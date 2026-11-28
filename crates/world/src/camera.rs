@@ -3,6 +3,7 @@
 
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
+use bevy::render::view::{DebandDither, Msaa};
 use bevy::window::PrimaryWindow;
 use emberbound_core::{GameSet, GameState, MainCamera, Player, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT};
 use emberbound_domain::world::TileSource;
@@ -26,6 +27,10 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera2d,
         MainCamera,
+        // Pixel art needs neither anti-aliasing nor dithering, and both add
+        // render passes that some mobile WebGL2 drivers get wrong (#47).
+        Msaa::Off,
+        DebandDither::Disabled,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical { viewport_height: VIEW_HEIGHT },
             ..OrthographicProjection::default_2d()
