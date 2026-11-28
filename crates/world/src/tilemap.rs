@@ -9,7 +9,6 @@
 //! [`keep_terrain_loaded`].
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -136,22 +135,30 @@ fn stream_ground(
         keep
     });
 
+    for (chunk_x, chunk_y) in chunks_to_bake(&terrain, view, &shown) {
+        let entities = spawn_chunk(&mut commands, tiles, &library, &depth, &mut images, chunk_x, chunk_y);
+        shown.0.insert((chunk_x, chunk_y), entities);
+    }
+}
+
+/// The chunks around `view` that are not drawn yet and whose terrain is
+/// loaded. A chunk over unloaded terrain would bake as forest and stay that
+/// way, so it waits for a later frame, once [`keep_terrain_loaded`] has
+/// caught up.
+fn chunks_to_bake(terrain: &Terrain, view: Rect, shown: &ShownGround) -> Vec<(i32, i32)> {
     let (min, max) = chunks_over(view, DRAW_MARGIN);
+    let mut chunks = Vec::new();
     for chunk_y in min.y..=max.y {
         for chunk_x in min.x..=max.x {
-            if let Entry::Vacant(slot) = shown.0.entry((chunk_x, chunk_y)) {
-                slot.insert(spawn_chunk(
-                    &mut commands,
-                    tiles,
-                    &library,
-                    &depth,
-                    &mut images,
-                    chunk_x,
-                    chunk_y,
-                ));
+            let corner = IVec2::new(chunk_x, chunk_y) * CHUNK_TILES;
+            if !shown.0.contains_key(&(chunk_x, chunk_y))
+                && terrain.is_area_loaded(corner, corner + IVec2::splat(CHUNK_TILES - 1))
+            {
+                chunks.push((chunk_x, chunk_y));
             }
         }
     }
+    chunks
 }
 
 /// Spawns the ground image, water and obstacles of one chunk.
@@ -284,5 +291,55 @@ mod tests {
         let area = view_area(None, Vec2::new(100.0, 50.0));
         assert_eq!(area.center(), Vec2::new(100.0, 50.0));
         assert_eq!(area.half_size(), FALLBACK_HALF_VIEW);
+    }
+
+    /// Every chunk `chunks_over` reaches for a view.
+    fn chunk_count(view: Rect) -> usize {
+        let (min, max) = chunks_over(view, DRAW_MARGIN);
+        ((max.x - min.x + 1) * (max.y - min.y + 1)) as usize
+    }
+
+    #[test]
+    fn a_very_wide_view_never_bakes_ground_over_unloaded_terrain() {
+        let mut terrain = Terrain::endless(9);
+        let (sx, sy) = terrain.tiles().spawn_point();
+        let terrain_chunk = 32.0 * TILE_SIZE;
+        // Stand just inside a terrain-chunk border, so loaded ground ends
+        // one terrain chunk away on the right, and look through a very
+        // wide (5:1) window.
+        let hero = Vec2::new(((sx / terrain_chunk).floor() + 1.0) * terrain_chunk - 8.0, sy);
+        terrain.load_around(hero);
+        let view = Rect::from_center_half_size(hero, Vec2::new(VIEW_HEIGHT * 2.5, VIEW_HEIGHT * 0.5));
+
+        let mut shown = ShownGround::default();
+        let baked = chunks_to_bake(&terrain, view, &shown);
+        assert!(!baked.is_empty());
+        assert!(baked.len() < chunk_count(view), "the view should reach past the loaded terrain");
+        let Terrain::Endless(world) = &terrain else { unreachable!() };
+        for &(cx, cy) in &baked {
+            for ty in 0..CHUNK_TILES {
+                for tx in 0..CHUNK_TILES {
+                    let (x, y) = (cx * CHUNK_TILES + tx, cy * CHUNK_TILES + ty);
+                    assert!(
+                        world.loaded_tile(x, y).is_some(),
+                        "chunk ({cx}, {cy}) covers unloaded tile ({x}, {y})"
+                    );
+                }
+            }
+            shown.0.insert((cx, cy), Vec::new());
+        }
+
+        // Once the terrain further right loads, the skipped chunks are baked.
+        terrain.load_around(hero + Vec2::new(terrain_chunk, 0.0));
+        let late = chunks_to_bake(&terrain, view, &shown);
+        assert_eq!(baked.len() + late.len(), chunk_count(view));
+        assert!(late.iter().all(|chunk| !baked.contains(chunk)));
+    }
+
+    #[test]
+    fn a_valley_bakes_every_chunk_in_view() {
+        let terrain = Terrain::default();
+        let view = view_area(None, Vec2::ZERO);
+        assert_eq!(chunks_to_bake(&terrain, view, &ShownGround::default()).len(), chunk_count(view));
     }
 }

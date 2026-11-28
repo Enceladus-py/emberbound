@@ -121,6 +121,16 @@ impl Terrain {
         (-r..=r).all(|dy| (-r..=r).all(|dx| world.is_loaded(cx + dx, cy + dy)))
     }
 
+    /// Whether every tile in the rectangle from `min` to `max` (inclusive,
+    /// in tile coordinates) is loaded, so it reads as its real ground
+    /// rather than as forest. Always `true` for a valley.
+    pub fn is_area_loaded(&self, min: IVec2, max: IVec2) -> bool {
+        let Self::Endless(world) = self else { return true };
+        let ((x0, y0), _) = chunk_coords(min.x, min.y);
+        let ((x1, y1), _) = chunk_coords(max.x, max.y);
+        (y0..=y1).all(|cy| (x0..=x1).all(|cx| world.is_loaded(cx, cy)))
+    }
+
     /// Loads the chunks around a world position, dropping far ones once
     /// past capacity. Does nothing for a valley.
     pub fn load_around(&mut self, position: Vec2) {
@@ -229,5 +239,24 @@ mod tests {
             let (tx, ty) = WorldMap::tile_coords(far.x + dx, far.y + dy);
             assert!(world.loaded_tile(tx, ty).is_some(), "({dx}, {dy}) from the hero is not loaded");
         }
+    }
+
+    #[test]
+    fn area_loading_checks_every_chunk_the_area_touches() {
+        let terrain = Terrain::endless(5);
+        let Terrain::Endless(world) = &terrain else { unreachable!() };
+        let (sx, sy) = terrain.tiles().spawn_point();
+        let (tx, ty) = WorldMap::tile_coords(sx, sy);
+        let here = IVec2::new(tx, ty);
+        assert!(terrain.is_area_loaded(here, here));
+        // Walk right until the first tile that is not loaded.
+        let edge =
+            (0..).map(|dx| here + IVec2::new(dx, 0)).find(|t| world.loaded_tile(t.x, t.y).is_none()).unwrap();
+        assert!(terrain.is_area_loaded(here, edge - IVec2::X));
+        assert!(!terrain.is_area_loaded(here, edge));
+        assert!(!terrain.is_area_loaded(edge, edge + IVec2::splat(3)));
+        // A valley is always loaded.
+        let valley = Terrain::default();
+        assert!(valley.is_area_loaded(IVec2::splat(-1000), IVec2::splat(1000)));
     }
 }
