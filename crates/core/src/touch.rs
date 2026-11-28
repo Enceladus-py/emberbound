@@ -35,8 +35,8 @@ pub const AIM_DEAD_ZONE: f32 = 0.35;
 pub struct TouchPad {
     /// The movement stick, while a thumb is on it.
     pub stick: Option<Stick>,
-    /// The sword stick, while a sword finger is down: it floats under the
-    /// finger like the movement stick and aims once slid past
+    /// The sword stick, while a sword finger is down: anchored where the
+    /// finger landed like the movement stick, and aims once slid past
     /// [`AIM_DEAD_ZONE`]. Same radius as the movement stick.
     pub aim: Option<Stick>,
     pub attack_held: bool,
@@ -44,8 +44,9 @@ pub struct TouchPad {
 }
 
 /// Where the on-screen controls sit for a given window size. The stick
-/// floats: it appears wherever a thumb lands on the left part of the
-/// screen, so [`PadLayout::stick_home`] is only where its hint is drawn.
+/// appears wherever a thumb lands on the left part of the screen and stays
+/// there until it lifts, so [`PadLayout::stick_home`] is only where its hint
+/// is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PadLayout {
     pub stick_radius: f32,
