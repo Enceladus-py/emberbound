@@ -215,8 +215,8 @@ mod tests {
         for _ in 0..40 {
             app.update();
             assert_eq!(brain(&app, dragon).action, Action::Orbit);
+            assert!(shots(&mut app).is_empty());
         }
-        assert!(shots(&mut app).is_empty());
         assert!(velocity(&app, dragon).length() > 0.0, "it keeps closing in");
     }
 
@@ -253,6 +253,7 @@ mod tests {
         let mut charging = 0;
         while matches!(brain(&app, dragon).action, Action::Charge { .. }) {
             app.update();
+            assert!(shots(&mut app).is_empty(), "charging dragons do not breathe");
             if let Action::Charge { direction: now, .. } = brain(&app, dragon).action {
                 assert_eq!(now, direction);
                 assert!((velocity(&app, dragon) - direction * speed).length() < 1e-3);
@@ -266,19 +267,33 @@ mod tests {
         assert_eq!(brain.action, Action::Orbit);
         assert!(brain.breath_in >= BREATH_AFTER_CHARGE, "breath_in is {}", brain.breath_in);
         assert!(brain.charge_in >= CHARGE_EVERY.0);
-        assert!(shots(&mut app).is_empty());
     }
 
     #[test]
     fn a_long_charge_is_cut_short() {
         let mut app = app(fly);
-        let far = DragonKind::MossWyrm.spec().orbit_distance * ATTACK_RANGE_FACTOR;
-        let dragon = dragon_at(&mut app, far, |brain| brain.charge_in = 0.0);
+        let distance = DragonKind::MossWyrm.spec().orbit_distance;
+        let dragon = dragon_at(&mut app, distance, |brain| brain.charge_in = 0.0);
         app.update();
+        assert!(matches!(brain(&app, dragon).action, Action::ChargeWindup { .. }));
+        // The hero backs far away while the dragon coils: the charge would
+        // take ~3.7 s at full length, so the cap has to cut it.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = Vec3::new(-400.0, 0.0, 0.0);
+        let speed = charge_speed(brain(&app, dragon).spec.speed);
+        assert!((distance + 400.0 + CHARGE_OVERSHOOT) / speed > CHARGE_MAX_SECONDS * 2.0);
         for _ in 0..100 {
             app.update();
             if let Action::Charge { left, .. } = brain(&app, dragon).action {
-                assert!(left <= CHARGE_MAX_SECONDS);
+                assert_eq!(left, CHARGE_MAX_SECONDS);
+                let mut frames = 0;
+                while matches!(brain(&app, dragon).action, Action::Charge { .. }) {
+                    app.update();
+                    frames += 1;
+                    assert!(frames < 200, "the charge never ends");
+                }
+                let expected = (CHARGE_MAX_SECONDS / DT).round() as i32 + 1;
+                assert!((frames - expected).abs() <= 1, "charged for {frames} frames, expected ~{expected}");
                 return;
             }
         }

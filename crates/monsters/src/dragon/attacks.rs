@@ -174,9 +174,9 @@ mod tests {
         let dragon = spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |_| {});
         for _ in 0..3 {
             app.update();
+            assert_eq!(announcements(&mut app), 0);
         }
         assert!(!brain(&app, dragon).enraged);
-        assert_eq!(announcements(&mut app), 0);
 
         let max = app.world().get::<Health>(dragon).unwrap().max();
         let wound = max * (1.0 - brain(&app, dragon).spec.enrage_below) + 1.0;
@@ -188,8 +188,8 @@ mod tests {
         app.world_mut().get_mut::<Health>(dragon).unwrap().damage(1.0);
         for _ in 0..5 {
             app.update();
+            assert_eq!(announcements(&mut app), 0, "enraging is announced only once");
         }
-        assert_eq!(announcements(&mut app), 0, "enraging is announced only once");
     }
 
     #[test]
@@ -203,8 +203,8 @@ mod tests {
         });
         for _ in 0..10 {
             app.update();
+            assert!(shots(&mut app).is_empty());
         }
-        assert!(shots(&mut app).is_empty());
         assert_eq!(brain(&app, calm).nova_in, 0.0, "the timer only runs while enraged");
         assert_eq!(brain(&app, busy).nova_in, 0.0, "the timer only runs while orbiting");
     }
