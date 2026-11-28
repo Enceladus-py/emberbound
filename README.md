@@ -88,6 +88,22 @@ cargo test -p emberbound_domain -p emberbound_pixelart   # engine-free, fast
 
 The build uses relative URLs, so it works under `https://<user>.github.io/<repo>/`.
 
+## Reporting a rendering bug on a phone
+
+If the game draws garbage on a phone, two things pin down the cause:
+
+1. **The GPU.** Open the game with `?debug` at the end of the URL. The GPU,
+   driver and graphics backend show in the bottom-left corner; take a
+   screenshot. (Natively, run with `EMBERBOUND_DEBUG=1`.)
+2. **The console.** On the phone, turn on *Developer options → USB
+   debugging* and connect it to a computer with Chrome. Open
+   `chrome://inspect` on the computer, pick the game's tab under the phone
+   and copy the console output (the game logs a `GPU: ...` line at start).
+   Also open `chrome://gpu` on the phone and save the page.
+
+Attach the screenshot, the console output and the `chrome://gpu` report to
+the issue.
+
 ## Architecture
 
 The code is organised by bounded context, and dependencies point inwards: the

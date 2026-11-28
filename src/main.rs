@@ -5,6 +5,7 @@
 
 #[cfg(feature = "cheats")]
 mod cheats;
+mod diagnostics;
 mod input;
 mod records;
 mod session;
@@ -35,7 +36,12 @@ fn main() {
     )
     .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
     .add_plugins(CorePlugin)
-    .add_plugins((input::InputPlugin, session::SessionPlugin, records::RecordsPlugin))
+    .add_plugins((
+        input::InputPlugin,
+        session::SessionPlugin,
+        records::RecordsPlugin,
+        diagnostics::DiagnosticsPlugin,
+    ))
     .add_plugins((WorldPlugin, CombatPlugin, MonstersPlugin, UiPlugin));
     #[cfg(feature = "cheats")]
     app.add_plugins(cheats::CheatsPlugin);
