@@ -147,3 +147,156 @@ pub(super) fn telegraph(mut dragons: Query<(&DragonBrain, &mut Transform), With<
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use emberbound_core::Player;
+    use emberbound_domain::bestiary::DragonKind;
+
+    use super::super::test_support::*;
+    use super::*;
+
+    /// A dragon `distance` units to the right of the hero.
+    fn dragon_at(app: &mut App, distance: f32, setup: impl FnOnce(&mut DragonBrain)) -> Entity {
+        spawn_dragon(app, Vec2::new(distance, 0.0), setup)
+    }
+
+    #[test]
+    fn charge_speed_stays_within_its_limits() {
+        let (low, high) = CHARGE_SPEED_LIMITS;
+        for cruise in [0.0, 1.0, 20.0, 40.0, 45.0, 52.0, 80.0, 1_000.0] {
+            let speed = charge_speed(cruise);
+            assert!((low..=high).contains(&speed), "cruise {cruise} charges at {speed}");
+        }
+        assert_eq!(charge_speed(45.0), 45.0 * CHARGE_SPEED_FACTOR);
+    }
+
+    #[test]
+    fn a_dragon_in_range_winds_up_then_breathes_a_fan_at_the_hero() {
+        let mut app = app(fly);
+        let distance = DragonKind::MossWyrm.spec().orbit_distance;
+        let dragon = dragon_at(&mut app, distance, |brain| brain.breath_in = 0.0);
+        app.update();
+        assert!(matches!(brain(&app, dragon).action, Action::BreathWindup { .. }));
+        assert!(shots(&mut app).is_empty(), "no breath before the telegraph ends");
+
+        let mut fired = Vec::new();
+        for _ in 0..100 {
+            app.update();
+            fired.extend(shots(&mut app));
+            if brain(&app, dragon).action == Action::Orbit {
+                break;
+            }
+            assert_eq!(velocity(&app, dragon), Vec2::ZERO, "a dragon stands still while winding up");
+        }
+        let brain = brain(&app, dragon);
+        assert_eq!(brain.action, Action::Orbit);
+        assert!(brain.breath_in > 0.0, "the breath cooldown restarts");
+        assert_eq!(fired.len(), brain.spec.breath_projectiles as usize);
+
+        // The hero is straight to the left; every bolt is angled relative to that.
+        let to_hero = Vec2::NEG_X;
+        let angles: Vec<f32> = fired.iter().map(|shot| to_hero.angle_to(shot.velocity)).collect();
+        let (min, max) = angles.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &a| (lo.min(a), hi.max(a)));
+        let half = brain.spec.breath_spread_degrees.to_radians() * 0.5;
+        assert!((min + half).abs() < 1e-3 && (max - half).abs() < 1e-3, "fan spans {min}..{max}");
+        let mean = angles.iter().sum::<f32>() / angles.len() as f32;
+        assert!(mean.abs() < 1e-3, "fan is centred on the hero, off by {mean}");
+    }
+
+    #[test]
+    fn a_dragon_out_of_range_neither_breathes_nor_charges() {
+        let mut app = app(fly);
+        let distance = DragonKind::MossWyrm.spec().orbit_distance * ATTACK_RANGE_FACTOR + 10.0;
+        let dragon = dragon_at(&mut app, distance, |brain| {
+            brain.breath_in = 0.0;
+            brain.charge_in = 0.0;
+        });
+        for _ in 0..40 {
+            app.update();
+            assert_eq!(brain(&app, dragon).action, Action::Orbit);
+            assert!(shots(&mut app).is_empty());
+        }
+        assert!(velocity(&app, dragon).length() > 0.0, "it keeps closing in");
+    }
+
+    #[test]
+    fn a_charge_locks_its_aim_is_bounded_and_rests_before_breathing() {
+        let mut app = app(fly);
+        let distance = DragonKind::MossWyrm.spec().orbit_distance * 1.5;
+        let dragon = dragon_at(&mut app, distance, |brain| {
+            brain.breath_in = 0.0;
+            brain.charge_in = 0.0;
+        });
+        app.update();
+        assert!(
+            matches!(brain(&app, dragon).action, Action::ChargeWindup { .. }),
+            "a due charge goes before a due breath"
+        );
+
+        for _ in 0..100 {
+            app.update();
+            if matches!(brain(&app, dragon).action, Action::Charge { .. }) {
+                break;
+            }
+            assert_eq!(velocity(&app, dragon), Vec2::ZERO, "a dragon stands still while coiling");
+        }
+        let Action::Charge { direction, .. } = brain(&app, dragon).action else {
+            panic!("the windup should end in a charge")
+        };
+        assert!(direction.distance(Vec2::NEG_X) < 1e-5, "aimed at the hero, got {direction}");
+
+        // Dodging afterwards does not steer the charge.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = Vec3::new(0.0, 200.0, 0.0);
+        let speed = charge_speed(brain(&app, dragon).spec.speed);
+        let mut charging = 0;
+        while matches!(brain(&app, dragon).action, Action::Charge { .. }) {
+            app.update();
+            assert!(shots(&mut app).is_empty(), "charging dragons do not breathe");
+            if let Action::Charge { direction: now, .. } = brain(&app, dragon).action {
+                assert_eq!(now, direction);
+                assert!((velocity(&app, dragon) - direction * speed).length() < 1e-3);
+            }
+            charging += 1;
+            assert!(charging < 200, "the charge never ends");
+        }
+        // One frame of `Charge { left <= 0 }` hands back to orbiting.
+        assert!((charging - 1) as f32 * DT <= CHARGE_MAX_SECONDS + DT, "charged for {charging} frames");
+        let brain = brain(&app, dragon);
+        assert_eq!(brain.action, Action::Orbit);
+        assert!(brain.breath_in >= BREATH_AFTER_CHARGE, "breath_in is {}", brain.breath_in);
+        assert!(brain.charge_in >= CHARGE_EVERY.0);
+    }
+
+    #[test]
+    fn a_long_charge_is_cut_short() {
+        let mut app = app(fly);
+        let distance = DragonKind::MossWyrm.spec().orbit_distance;
+        let dragon = dragon_at(&mut app, distance, |brain| brain.charge_in = 0.0);
+        app.update();
+        assert!(matches!(brain(&app, dragon).action, Action::ChargeWindup { .. }));
+        // The hero backs far away while the dragon coils: the charge would
+        // take ~3.7 s at full length, so the cap has to cut it.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = Vec3::new(-400.0, 0.0, 0.0);
+        let speed = charge_speed(brain(&app, dragon).spec.speed);
+        assert!((distance + 400.0 + CHARGE_OVERSHOOT) / speed > CHARGE_MAX_SECONDS * 2.0);
+        for _ in 0..100 {
+            app.update();
+            if let Action::Charge { left, .. } = brain(&app, dragon).action {
+                assert_eq!(left, CHARGE_MAX_SECONDS);
+                let mut frames = 0;
+                while matches!(brain(&app, dragon).action, Action::Charge { .. }) {
+                    app.update();
+                    frames += 1;
+                    assert!(frames < 200, "the charge never ends");
+                }
+                let expected = (CHARGE_MAX_SECONDS / DT).round() as i32 + 1;
+                assert!((frames - expected).abs() <= 1, "charged for {frames} frames, expected ~{expected}");
+                return;
+            }
+        }
+        panic!("no charge started");
+    }
+}
