@@ -1,6 +1,7 @@
 //! The on-screen controls for touch players: a thumb-stick that appears
 //! under the left thumb, a sword stick that appears under the right finger
-//! (hold to swing, slide past its inner ring to aim) and the dash button. Drawn from
+//! (hold to swing, slide away from its centre to aim), both staying where the
+//! finger landed, and the dash button. Drawn from
 //! core's [`TouchPad`] and [`PadLayout`], the same layout the input adapter
 //! hit-tests against, so every button is exactly where it is drawn.
 
