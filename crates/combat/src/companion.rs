@@ -191,3 +191,193 @@ pub fn aim_and_fire(
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::ecs::system::{RunSystemOnce, ScheduleSystem};
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use emberbound_core::CorePlugin;
+    use emberbound_domain::progression::Progress;
+
+    use super::*;
+
+    /// Seconds per frame.
+    const DT: f32 = 0.05;
+
+    /// An app running `systems`, with the hero and Cinder spawned.
+    fn app<M>(systems: impl IntoScheduleConfigs<ScheduleSystem, M>) -> (App, Entity, Entity) {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // The sprite library uploads into these; no renderer is needed.
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
+            .add_systems(Update, systems);
+        let start = Vec2::from(app.world().resource::<Terrain>().tiles().spawn_point());
+        let hero = app
+            .world_mut()
+            .spawn((Player, Transform::from_translation(start.extend(0.0)), Facing(Vec2::X)))
+            .id();
+        app.world_mut().run_system_once(spawn).unwrap();
+        let cinder = app.world_mut().query_filtered::<Entity, With<Companion>>().single(app.world()).unwrap();
+        // The first update only starts the clock.
+        app.update();
+        (app, hero, cinder)
+    }
+
+    fn flight(app: &mut App, cinder: Entity) -> Mut<'_, Flight> {
+        app.world_mut().get_mut::<Flight>(cinder).unwrap()
+    }
+
+    fn muzzle(app: &App, cinder: Entity) -> Vec2 {
+        app.world().get::<Transform>(cinder).unwrap().translation.truncate()
+    }
+
+    fn spawn_actor(app: &mut App, position: Vec2, team: Team, alive: bool) -> Entity {
+        let mut health = Health::full(10.0);
+        if !alive {
+            health.damage(100.0);
+        }
+        app.world_mut().spawn((Transform::from_translation(position.extend(0.0)), team, health)).id()
+    }
+
+    fn shots(app: &mut App) -> Vec<SpawnProjectile> {
+        app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect()
+    }
+
+    fn announcements(app: &mut App) -> usize {
+        app.world_mut().resource_mut::<Messages<Announce>>().drain().count()
+    }
+
+    fn level_to(app: &mut App, level: u32) {
+        let mut hero_state = app.world_mut().resource_mut::<HeroState>();
+        while hero_state.progress.level() < level {
+            let needed = Progress::xp_required(hero_state.progress.level());
+            hero_state.progress.add_xp(needed);
+        }
+    }
+
+    #[test]
+    fn no_volley_without_a_living_horde_member_in_sight() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        let sight = GrowthStage::Hatchling.sight_range();
+        spawn_actor(&mut app, at + Vec2::X * (sight + 5.0), Team::Horde, true);
+        spawn_actor(&mut app, at + Vec2::X * 10.0, Team::Horde, false);
+        spawn_actor(&mut app, at + Vec2::Y * 10.0, Team::Hero, true);
+        for _ in 0..40 {
+            app.update();
+        }
+        assert!(shots(&mut app).is_empty());
+    }
+
+    #[test]
+    fn a_volley_fans_out_at_the_nearest_target_then_waits_for_the_cooldown() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        level_to(&mut app, 8);
+        {
+            let mut hero_state = app.world_mut().resource_mut::<HeroState>();
+            hero_state.stats.companion_pierce = 2;
+        }
+        let stats = app.world().resource::<HeroState>().stats;
+        let stage = GrowthStage::Drake;
+        {
+            let mut flight = flight(&mut app, cinder);
+            flight.stage = stage;
+            flight.cooldown = 0.0;
+        }
+        let at = muzzle(&app, cinder);
+        let near = at + Vec2::new(-30.0, 40.0);
+        spawn_actor(&mut app, at + Vec2::new(90.0, 0.0), Team::Horde, true);
+        spawn_actor(&mut app, near, Team::Horde, true);
+        spawn_actor(&mut app, at + Vec2::new(0.0, 5.0), Team::Horde, false);
+
+        app.update();
+        let volley = shots(&mut app);
+        assert_eq!(volley.len(), stage.bolts_per_volley() as usize);
+        let aim = (near - at).normalize();
+        let middle = volley[volley.len() / 2].velocity.normalize();
+        assert!(middle.distance(aim) < 1e-4, "the fan centres on the nearest target: {middle} vs {aim}");
+        for pair in volley.windows(2) {
+            let between = pair[0].velocity.angle_to(pair[1].velocity);
+            assert!((between - BOLT_SPREAD).abs() < 1e-4, "bolts {between} rad apart");
+        }
+        let damage = stats.companion_damage * stage.damage_multiplier();
+        for bolt in &volley {
+            assert_eq!(bolt.team, Team::Hero);
+            assert_eq!(bolt.position, at);
+            assert!((bolt.attack.damage - damage).abs() < 1e-5);
+            assert_eq!(bolt.pierce, 2);
+        }
+
+        // Quiet until the cooldown has run out, then the next volley.
+        let frames = (stats.companion_cooldown / DT).round() as usize;
+        for _ in 1..frames {
+            app.update();
+            assert!(shots(&mut app).is_empty(), "fired before the cooldown elapsed");
+        }
+        app.update();
+        app.update();
+        assert_eq!(shots(&mut app).len(), stage.bolts_per_volley() as usize);
+    }
+
+    #[test]
+    fn cinder_grows_once_per_stage_with_a_banner() {
+        let (mut app, _, cinder) = app(grow);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(announcements(&mut app), 0, "no banner while the stage holds");
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Hatchling);
+
+        level_to(&mut app, 4);
+        app.update();
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Fledgling);
+        assert_eq!(announcements(&mut app), 1);
+        let bursts = app.world_mut().resource_mut::<Messages<FxRequest>>().drain().count();
+        assert_eq!(bursts, 1);
+
+        // Another level within the same stage changes nothing.
+        level_to(&mut app, 5);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(announcements(&mut app), 0);
+
+        level_to(&mut app, 8);
+        app.update();
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Drake);
+        assert_eq!(announcements(&mut app), 1);
+    }
+
+    #[test]
+    fn cinder_hovers_behind_the_heros_back_and_switches_sides() {
+        let (mut app, hero, cinder) = app(follow);
+        let hero_x = app.world().get::<Transform>(hero).unwrap().translation.x;
+        // Wander plus a little spring overshoot.
+        let slack = WANDER.x + 4.0;
+        let settle = |app: &mut App| {
+            for _ in 0..(4.0 / DT) as usize {
+                app.update();
+            }
+        };
+
+        settle(&mut app);
+        let ground = flight(&mut app, cinder).ground;
+        assert!((ground.x - (hero_x - SIDE_DISTANCE)).abs() <= slack, "facing right, Cinder is at {ground}");
+        let body = muzzle(&app, cinder);
+        let mut shadow = app.world_mut().query_filtered::<&Transform, With<CompanionShadow>>();
+        let shadow_y = shadow.single(app.world()).unwrap().translation.y;
+        assert!((shadow_y - (ground.y - body.y)).abs() < 1e-4, "the shadow stays on the ground");
+
+        app.world_mut().get_mut::<Facing>(hero).unwrap().0 = Vec2::NEG_X;
+        settle(&mut app);
+        let ground = flight(&mut app, cinder).ground;
+        assert!((ground.x - (hero_x + SIDE_DISTANCE)).abs() <= slack, "facing left, Cinder is at {ground}");
+    }
+}
