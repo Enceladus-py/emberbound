@@ -24,13 +24,23 @@ impl Screen {
     }
 }
 
+/// Where a stick sits for one press. Its ring is drawn around `base`, but
+/// input is measured from `landing`, where the finger came down: they differ
+/// only when the ring had to be moved in from the screen edge, and a finger
+/// held still must still neither move nor aim.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Anchor {
+    base: Vec2,
+    landing: Vec2,
+}
+
 /// Which finger is doing what.
 #[derive(Resource, Default)]
 pub(super) struct Fingers {
     /// The stick finger and where the stick is anchored for this press.
-    stick: Option<(u64, Vec2)>,
+    stick: Option<(u64, Anchor)>,
     /// Sword fingers and where each one's stick is anchored; the first aims.
-    sword: Vec<(u64, Vec2)>,
+    sword: Vec<(u64, Anchor)>,
     dash: Option<u64>,
     /// Touches that began on a menu, and on which one.
     taps: Vec<(u64, Screen)>,
@@ -52,19 +62,20 @@ pub(super) fn read_touches(
     for touch in touches.iter_just_pressed() {
         let (id, position) = (touch.id(), touch.position());
         // Where a stick appears if this finger turns out to hold one.
-        let base = anchor(position, window.size(), layout.stick_radius);
+        let anchor =
+            Anchor { base: ring_base(position, window.size(), layout.stick_radius), landing: position };
         if screen.is_menu() {
             fingers.taps.push((id, screen));
         }
         if position.x < layout.stick_zone_right {
             if fingers.stick.is_none() {
-                fingers.stick = Some((id, base));
+                fingers.stick = Some((id, anchor));
             }
         } else if layout.hits_dash(position) {
             fingers.dash = Some(id);
             intent.dash = true;
         } else {
-            fingers.sword.push((id, base));
+            fingers.sword.push((id, anchor));
         }
     }
 
@@ -88,26 +99,28 @@ pub(super) fn read_touches(
 
     // Both sticks stay where their finger landed for the whole press; a
     // finger past the rim only keeps the direction.
-    let stick = fingers.stick.and_then(|(id, origin)| {
+    let stick = fingers.stick.and_then(|(id, anchor)| {
         let touch = touches.get_pressed(id)?;
-        Some((origin, touch.position()))
+        Some((anchor, touch.position() - anchor.landing))
     });
-    if let Some((origin, finger)) = stick {
-        intent.movement = steer(finger - origin, layout.stick_radius);
+    if let Some((_, offset)) = stick {
+        intent.movement = steer(offset, layout.stick_radius);
     }
 
     intent.confirm = intent.tap.is_some() && screen.0 != GameState::InRun;
     intent.attack = !fingers.sword.is_empty();
-    let aim_stick = fingers.sword.first().and_then(|&(id, origin)| {
+    let aim_stick = fingers.sword.first().and_then(|&(id, anchor)| {
         let touch = touches.get_pressed(id)?;
-        Some((origin, touch.position()))
+        Some((anchor, touch.position() - anchor.landing))
     });
-    if let Some((origin, finger)) = aim_stick {
-        intent.aim = sword_aim(finger - origin, layout.stick_radius);
+    if let Some((_, offset)) = aim_stick {
+        intent.aim = sword_aim(offset, layout.stick_radius);
     }
     fingers.intent = intent;
-    let drawn =
-        |(origin, finger): (Vec2, Vec2)| Stick { origin, knob: knob(origin, finger, layout.stick_radius) };
+    let drawn = |(anchor, offset): (Anchor, Vec2)| Stick {
+        origin: anchor.base,
+        knob: knob(anchor.base, offset, layout.stick_radius),
+    };
     pad.set_if_neq(TouchPad {
         stick: stick.map(drawn),
         aim: aim_stick.map(drawn),
@@ -123,22 +136,23 @@ fn sword_aim(offset: Vec2, radius: f32) -> Option<Vec2> {
     (offset.length() > radius * AIM_DEAD_ZONE).then(|| Vec2::new(offset.x, -offset.y).normalize())
 }
 
-/// Where a stick is anchored for a finger landing at `touch`: right there,
+/// Where a stick's ring is drawn for a finger landing at `touch`: right there,
 /// unless that is so close to the screen edge that part of the ring would be
 /// off-screen, in which case it is moved inward just enough.
-fn anchor(touch: Vec2, screen: Vec2, radius: f32) -> Vec2 {
+fn ring_base(touch: Vec2, screen: Vec2, radius: f32) -> Vec2 {
     let clamp_axis = |value: f32, size: f32| {
         if size > radius * 2.0 { value.clamp(radius, size - radius) } else { size * 0.5 }
     };
     Vec2::new(clamp_axis(touch.x, screen.x), clamp_axis(touch.y, screen.y))
 }
 
-/// Where a stick's knob is drawn: under the finger, but never past the rim.
-fn knob(origin: Vec2, finger: Vec2, radius: f32) -> Vec2 {
-    origin + (finger - origin).clamp_length_max(radius)
+/// Where a stick's knob is drawn for the finger's offset from where it
+/// landed: that far from the base, but never past the rim.
+fn knob(base: Vec2, offset: Vec2, radius: f32) -> Vec2 {
+    base + offset.clamp_length_max(radius)
 }
 
-/// World movement for a finger's offset from the stick's base: full
+/// World movement for a finger's offset from where it landed: full
 /// strength at the rim and beyond, nothing inside the dead zone. Screen y
 /// grows downwards, world y upwards.
 fn steer(offset: Vec2, radius: f32) -> Vec2 {
@@ -168,9 +182,9 @@ mod tests {
     #[test]
     fn the_knob_stays_on_the_rim() {
         let base = Vec2::new(100.0, 100.0);
-        assert_eq!(knob(base, Vec2::new(110.0, 95.0), RADIUS), Vec2::new(110.0, 95.0));
-        assert_eq!(knob(base, Vec2::new(400.0, 100.0), RADIUS), Vec2::new(100.0 + RADIUS, 100.0));
-        let far = knob(base, Vec2::new(-200.0, 500.0), RADIUS);
+        assert_eq!(knob(base, Vec2::new(10.0, -5.0), RADIUS), Vec2::new(110.0, 95.0));
+        assert_eq!(knob(base, Vec2::new(300.0, 0.0), RADIUS), Vec2::new(100.0 + RADIUS, 100.0));
+        let far = knob(base, Vec2::new(-300.0, 400.0), RADIUS);
         assert!((far.distance(base) - RADIUS).abs() < 1e-3);
     }
 
@@ -186,9 +200,9 @@ mod tests {
     #[test]
     fn a_stick_near_the_edge_is_moved_inward_once() {
         let screen = Vec2::new(800.0, 400.0);
-        assert_eq!(anchor(Vec2::new(300.0, 200.0), screen, RADIUS), Vec2::new(300.0, 200.0));
-        assert_eq!(anchor(Vec2::new(5.0, 390.0), screen, RADIUS), Vec2::new(RADIUS, 400.0 - RADIUS));
-        assert_eq!(anchor(Vec2::new(799.0, 0.0), screen, RADIUS), Vec2::new(800.0 - RADIUS, RADIUS));
+        assert_eq!(ring_base(Vec2::new(300.0, 200.0), screen, RADIUS), Vec2::new(300.0, 200.0));
+        assert_eq!(ring_base(Vec2::new(5.0, 390.0), screen, RADIUS), Vec2::new(RADIUS, 400.0 - RADIUS));
+        assert_eq!(ring_base(Vec2::new(799.0, 0.0), screen, RADIUS), Vec2::new(800.0 - RADIUS, RADIUS));
     }
 
     /// Drives [`read_touches`] with real touch events on an 800x400 window.
@@ -208,6 +222,7 @@ mod tests {
                 .init_state::<GameState>()
                 .init_resource::<Fingers>()
                 .init_resource::<TouchPad>()
+                // Ordered as in `InputPlugin`.
                 .add_systems(PreUpdate, read_touches.after(bevy::input::InputSystems));
             app.world_mut().spawn((
                 Window { resolution: WindowResolution::new(SIZE.x as u32, SIZE.y as u32), ..default() },
@@ -258,6 +273,10 @@ mod tests {
             let landed = Vec2::new(500.0, 150.0);
             touch(&mut app, 2, TouchPhase::Started, landed);
             assert_eq!(app.world().resource::<Fingers>().intent.aim, None, "holding still swings unaimed");
+            let nudge = landed + Vec2::new(radius() * AIM_DEAD_ZONE * 0.8, 0.0);
+            touch(&mut app, 2, TouchPhase::Moved, nudge);
+            assert_eq!(app.world().resource::<Fingers>().intent.aim, None, "a nudge inside the dead zone");
+            assert_eq!(pad(&app).aim.unwrap().knob, nudge);
             touch(&mut app, 2, TouchPhase::Moved, landed + Vec2::new(0.0, -radius() * 5.0));
             let aim = pad(&app).aim.unwrap();
             assert_eq!(aim.origin, landed);
@@ -281,6 +300,18 @@ mod tests {
             let r = radius();
             assert_eq!(pad(&app).stick.unwrap().origin, Vec2::new(r, SIZE.y - r));
             assert_eq!(pad(&app).aim.unwrap().origin, Vec2::new(SIZE.x * 0.6, r));
+
+            // Held still, neither finger moves the hero or aims, and the
+            // knobs sit at the centre of their moved-in rings.
+            let intent = app.world().resource::<Fingers>().intent;
+            assert_eq!(intent.movement, Vec2::ZERO);
+            assert_eq!(intent.aim, None);
+            assert!(intent.attack);
+            assert_eq!(pad(&app).stick.unwrap().knob, Vec2::new(r, SIZE.y - r));
+
+            // Sliding a radius up from where the thumb landed is full speed up.
+            touch(&mut app, 1, TouchPhase::Moved, Vec2::new(2.0, SIZE.y - 1.0 - r));
+            assert_eq!(app.world().resource::<Fingers>().intent.movement, Vec2::Y);
         }
     }
 }

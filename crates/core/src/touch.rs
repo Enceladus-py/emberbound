@@ -44,8 +44,9 @@ pub struct TouchPad {
 }
 
 /// Where the on-screen controls sit for a given window size. The stick
-/// floats: it appears wherever a thumb lands on the left part of the
-/// screen, so [`PadLayout::stick_home`] is only where its hint is drawn.
+/// appears wherever a thumb lands on the left part of the screen and stays
+/// there until it lifts, so [`PadLayout::stick_home`] is only where its hint
+/// is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PadLayout {
     pub stick_radius: f32,

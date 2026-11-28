@@ -19,7 +19,9 @@ impl Plugin for InputPlugin {
             .add_systems(Startup, device::guess_input_mode)
             .add_systems(
                 PreUpdate,
-                (device::follow_last_device, mouse::track_activity, touch::read_touches, combine).chain(),
+                (device::follow_last_device, mouse::track_activity, touch::read_touches, combine)
+                    .chain()
+                    .after(bevy::input::InputSystems),
             );
     }
 }
