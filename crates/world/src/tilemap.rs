@@ -7,6 +7,12 @@
 //! (with its water and obstacles) once it is well out of view. The chunks
 //! of terrain this reads are kept loaded around the hero by
 //! [`keep_terrain_loaded`].
+//!
+//! Chunks are drawn as a `Mesh2d` quad with a `ColorMaterial` rather than a
+//! `Sprite`. On Adreno GPUs under WebGL2 (Galaxy S25, #47) the sprite
+//! pipeline samples each sprite at a single texel, so every chunk came out
+//! as one flat colour. The mesh pipeline passes texture coordinates per
+//! vertex instead of per instance.
 
 use std::collections::HashMap;
 
@@ -73,6 +79,20 @@ fn tile_hash(x: i32, y: i32, salt: u32) -> usize {
     h as usize
 }
 
+/// The quad every ground chunk is drawn on: one chunk wide, with its
+/// bottom-left corner at the origin.
+#[derive(Resource, Debug)]
+struct ChunkQuad(Handle<Mesh>);
+
+impl FromWorld for ChunkQuad {
+    fn from_world(world: &mut World) -> Self {
+        let side = CHUNK_TILES as f32 * TILE_SIZE;
+        let quad =
+            Mesh::from(Rectangle::new(side, side)).translated_by(Vec3::new(side * 0.5, side * 0.5, 0.0));
+        Self(world.resource_mut::<Assets<Mesh>>().add(quad))
+    }
+}
+
 /// The chunks drawn right now, with the entities that make up each one.
 #[derive(Resource, Debug, Default)]
 struct ShownGround(HashMap<(i32, i32), Vec<Entity>>);
@@ -117,7 +137,9 @@ fn stream_ground(
     terrain: Res<Terrain>,
     library: Res<SpriteLibrary>,
     depth: Res<DepthOrigin>,
+    quad: Res<ChunkQuad>,
     mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
     mut shown: ResMut<ShownGround>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
 ) {
@@ -136,7 +158,8 @@ fn stream_ground(
     });
 
     for (chunk_x, chunk_y) in chunks_to_bake(&terrain, view, &shown) {
-        let entities = spawn_chunk(&mut commands, tiles, &library, &depth, &mut images, chunk_x, chunk_y);
+        let ground = GroundAssets { quad: &quad.0, images: &mut images, materials: &mut materials };
+        let entities = spawn_chunk(&mut commands, tiles, &library, &depth, ground, chunk_x, chunk_y);
         shown.0.insert((chunk_x, chunk_y), entities);
     }
 }
@@ -161,24 +184,34 @@ fn chunks_to_bake(terrain: &Terrain, view: Rect, shown: &ShownGround) -> Vec<(i3
     chunks
 }
 
+/// What a chunk's ground is drawn with.
+struct GroundAssets<'a> {
+    quad: &'a Handle<Mesh>,
+    images: &'a mut Assets<Image>,
+    materials: &'a mut Assets<ColorMaterial>,
+}
+
 /// Spawns the ground image, water and obstacles of one chunk.
 fn spawn_chunk(
     commands: &mut Commands,
     tiles: &dyn TileSource,
     library: &SpriteLibrary,
     depth: &DepthOrigin,
-    images: &mut Assets<Image>,
+    ground: GroundAssets,
     chunk_x: i32,
     chunk_y: i32,
 ) -> Vec<Entity> {
     let scope = DespawnOnExit(GameState::InRun);
     let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
-    let image = images.add(bake_chunk(tiles, library, left, bottom));
+    let image = ground.images.add(bake_chunk(tiles, library, left, bottom));
+    // Keeps the default blended mode, so the chunk is drawn in the same
+    // pass and z-order as the sprites around it, just like the old sprite.
+    let material = ground.materials.add(ColorMaterial { texture: Some(image), ..default() });
     let mut entities = vec![
         commands
             .spawn((
-                Sprite::from_image(image),
-                Anchor::BOTTOM_LEFT,
+                Mesh2d(ground.quad.clone()),
+                MeshMaterial2d(material),
                 Transform::from_xyz(left as f32 * TILE_SIZE, bottom as f32 * TILE_SIZE, layer::GROUND),
                 scope.clone(),
             ))
@@ -259,6 +292,7 @@ fn forget_ground(mut shown: ResMut<ShownGround>) {
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<ShownGround>()
+        .init_resource::<ChunkQuad>()
         .add_systems(OnEnter(GameState::InRun), forget_ground.in_set(RunSetup::Reset))
         .add_systems(
             OnEnter(GameState::InRun),
