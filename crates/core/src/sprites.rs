@@ -165,8 +165,69 @@ fn build_library(world: &mut World) -> SpriteLibrary {
     SpriteLibrary { entries }
 }
 
+/// A plain (uncompressed) unit quad that every sprite is drawn on.
+///
+/// Bevy draws each `Sprite` as a `Mesh2d` on a shared unit quad whose
+/// vertices are compressed: positions and texture coordinates are packed
+/// and unpacked in the shader. On Adreno GPUs under WebGL2 (Galaxy S25,
+/// #47) every sprite then samples a single texel and comes out as one flat
+/// colour, while the uncompressed ground quads render fine. Swapping in an
+/// uncompressed quad of the same shape works around it.
+#[derive(Resource, Debug)]
+struct PlainSpriteQuad(Handle<Mesh>);
+
+impl FromWorld for PlainSpriteQuad {
+    fn from_world(world: &mut World) -> Self {
+        // Same shape as Bevy's own sprite quad, minus the compression.
+        let quad = Mesh::from(Rectangle::from_size(Vec2::ONE)).with_removed_attribute(Mesh::ATTRIBUTE_NORMAL);
+        Self(world.resource_mut::<Assets<Mesh>>().add(quad))
+    }
+}
+
+/// Replaces the compressed quad Bevy gives a sprite with [`PlainSpriteQuad`].
+fn use_plain_sprite_quad(
+    insert: On<Insert<Mesh2d>>,
+    sprites: Query<&Mesh2d, With<Sprite>>,
+    quad: Res<PlainSpriteQuad>,
+    mut commands: Commands,
+) {
+    // Ignores our own insert, so this never loops.
+    if let Ok(mesh) = sprites.get(insert.entity)
+        && mesh.0 != quad.0
+    {
+        commands.entity(insert.entity).insert(Mesh2d(quad.0.clone()));
+    }
+}
+
 pub(crate) fn register(app: &mut App) {
     // Built eagerly so the library exists before any schedule runs.
     let library = build_library(app.world_mut());
-    app.insert_resource(library).add_systems(Update, animate_sprites);
+    app.insert_resource(library)
+        .init_resource::<PlainSpriteQuad>()
+        .add_observer(use_plain_sprite_quad)
+        .add_systems(Update, animate_sprites);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprites_are_moved_onto_the_plain_quad() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<PlainSpriteQuad>();
+        world.add_observer(use_plain_sprite_quad);
+        let compressed =
+            world.resource_mut::<Assets<Mesh>>().add(Mesh::from(Rectangle::from_size(Vec2::ONE)));
+        let plain = world.resource::<PlainSpriteQuad>().0.clone();
+
+        let sprite = world.spawn((Sprite::default(), Mesh2d(compressed.clone()))).id();
+        let other = world.spawn(Mesh2d(compressed.clone())).id();
+        world.flush();
+
+        assert_eq!(world.get::<Mesh2d>(sprite).unwrap().0, plain);
+        // Meshes that are not sprites, such as the ground chunks, keep theirs.
+        assert_eq!(world.get::<Mesh2d>(other).unwrap().0, compressed);
+    }
 }
