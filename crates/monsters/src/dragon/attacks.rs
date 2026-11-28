@@ -151,3 +151,139 @@ pub(super) fn summon(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use emberbound_domain::bestiary::MonsterKind;
+
+    use super::super::test_support::*;
+    use super::*;
+
+    fn announcements(app: &mut App) -> usize {
+        app.world_mut().resource_mut::<Messages<Announce>>().drain().count()
+    }
+
+    fn monsters(app: &mut App) -> usize {
+        let world = app.world_mut();
+        world.query_filtered::<(), With<Monster>>().iter(world).count()
+    }
+
+    #[test]
+    fn enrage_fires_once_when_health_crosses_the_threshold() {
+        let mut app = app(enrage);
+        let dragon = spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |_| {});
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(!brain(&app, dragon).enraged);
+        assert_eq!(announcements(&mut app), 0);
+
+        let max = app.world().get::<Health>(dragon).unwrap().max();
+        let wound = max * (1.0 - brain(&app, dragon).spec.enrage_below) + 1.0;
+        app.world_mut().get_mut::<Health>(dragon).unwrap().damage(wound);
+        app.update();
+        assert!(brain(&app, dragon).enraged);
+        assert_eq!(announcements(&mut app), 1);
+
+        app.world_mut().get_mut::<Health>(dragon).unwrap().damage(1.0);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(announcements(&mut app), 0, "enraging is announced only once");
+    }
+
+    #[test]
+    fn nova_needs_rage_and_an_orbiting_dragon() {
+        let mut app = app(nova);
+        let calm = spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| brain.nova_in = 0.0);
+        let busy = spawn_dragon(&mut app, Vec2::new(-80.0, 0.0), |brain| {
+            brain.nova_in = 0.0;
+            brain.enraged = true;
+            brain.action = Action::BreathWindup { left: 100.0 };
+        });
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(shots(&mut app).is_empty());
+        assert_eq!(brain(&app, calm).nova_in, 0.0, "the timer only runs while enraged");
+        assert_eq!(brain(&app, busy).nova_in, 0.0, "the timer only runs while orbiting");
+    }
+
+    #[test]
+    fn each_nova_is_a_full_ring_rotated_from_the_last() {
+        let mut app = app(nova);
+        let dragon = spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| {
+            brain.nova_in = 0.0;
+            brain.enraged = true;
+        });
+        app.update();
+        let first = shots(&mut app);
+        let spec = brain(&app, dragon).spec;
+        let count = spec.nova_projectiles as usize;
+        assert_eq!(first.len(), count);
+        let step = TAU / count as f32;
+        assert!(first[0].velocity.to_angle().abs() < 1e-4, "the first nova starts at angle 0");
+        assert!(first.iter().all(|shot| shot.team == Team::Horde));
+        assert!((brain(&app, dragon).nova_angle - step * 0.5).abs() < 1e-5);
+        assert_eq!(brain(&app, dragon).nova_in, spec.nova_cooldown);
+
+        // Nothing more until the cooldown runs out.
+        app.update();
+        assert!(shots(&mut app).is_empty());
+        brain_mut(&mut app, dragon).nova_in = 0.0;
+        app.update();
+        let second = shots(&mut app);
+        assert_eq!(second.len(), count);
+        let rotated = second[0].velocity.to_angle();
+        assert!((rotated - step * 0.5).abs() < 1e-4, "second nova starts at {rotated}, not {}", step * 0.5);
+    }
+
+    #[test]
+    fn an_enraged_dragon_calls_minions() {
+        let mut app = app(summon);
+        let dragon = spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| {
+            brain.enraged = true;
+            brain.summon_in = 0.0;
+        });
+        app.update();
+        assert!(monsters(&mut app) > 0, "a pack answers the call");
+        assert_eq!(brain(&app, dragon).summon_in, SUMMON_EVERY);
+    }
+
+    #[test]
+    fn no_minions_without_rage() {
+        let mut app = app(summon);
+        spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| brain.summon_in = 0.0);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(monsters(&mut app), 0);
+    }
+
+    #[test]
+    fn no_minions_while_the_valley_is_crowded() {
+        let mut app = app(summon);
+        for i in 0..SUMMON_CAP {
+            let monster = Monster { kind: MonsterKind::Slime, xp_reward: 1 };
+            app.world_mut().spawn((monster, Transform::from_xyz(i as f32, 0.0, 0.0)));
+        }
+        spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| {
+            brain.enraged = true;
+            brain.summon_in = 0.0;
+        });
+        app.update();
+        assert_eq!(monsters(&mut app), SUMMON_CAP);
+    }
+
+    #[test]
+    fn no_minions_for_a_dragon_without_summons() {
+        let mut app = app(summon);
+        spawn_dragon(&mut app, Vec2::new(80.0, 0.0), |brain| {
+            brain.enraged = true;
+            brain.summon_in = 0.0;
+            brain.spec.summons = None;
+        });
+        app.update();
+        assert_eq!(monsters(&mut app), 0);
+    }
+}

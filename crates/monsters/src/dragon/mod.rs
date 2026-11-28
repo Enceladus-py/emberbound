@@ -81,3 +81,79 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(AiStep::Decide),
     );
 }
+
+/// A headless app for driving dragon systems frame by frame.
+#[cfg(test)]
+pub(super) mod test_support {
+    use std::time::Duration;
+
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use emberbound_core::{CorePlugin, Dragon, Health, Player, SpawnProjectile, Terrain, Velocity};
+    use emberbound_domain::bestiary::DragonKind;
+    use emberbound_domain::world;
+
+    use super::*;
+
+    /// Seconds per frame.
+    pub const DT: f32 = 0.05;
+
+    /// An app that runs `systems` every frame, with a hero at the origin.
+    pub fn app<M>(systems: impl IntoScheduleConfigs<bevy::ecs::system::ScheduleSystem, M>) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // The sprite library uploads into these; no renderer is needed.
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .insert_resource(Terrain::Valley(world::generate(72, 72, &mut GameRng::new(3))))
+            .insert_resource(GameRng::new(4))
+            .init_resource::<crate::director::RunDirector>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
+            .add_systems(Update, systems);
+        app.world_mut().spawn((Player, Transform::default(), Health::full(100.0)));
+        // The first update only starts the clock.
+        app.update();
+        app
+    }
+
+    /// Spawns a Moss Wyrm at `position` whose brain `setup` adjusts.
+    pub fn spawn_dragon(app: &mut App, position: Vec2, setup: impl FnOnce(&mut DragonBrain)) -> Entity {
+        let kind = DragonKind::MossWyrm;
+        let mut brain = DragonBrain::new(kind.spec(), &mut GameRng::new(5));
+        // Quiet unless a test asks for something.
+        brain.breath_in = 100.0;
+        brain.charge_in = 100.0;
+        brain.reverse_in = 100.0;
+        brain.nova_in = 100.0;
+        brain.summon_in = 100.0;
+        setup(&mut brain);
+        let spec = brain.spec;
+        app.world_mut()
+            .spawn((
+                Dragon { kind, xp_reward: spec.xp_reward },
+                Transform::from_translation(position.extend(0.0)),
+                Health::full(spec.max_health),
+                Velocity::default(),
+                brain,
+            ))
+            .id()
+    }
+
+    pub fn brain(app: &App, dragon: Entity) -> DragonBrain {
+        app.world().get::<DragonBrain>(dragon).unwrap().clone()
+    }
+
+    pub fn brain_mut(app: &mut App, dragon: Entity) -> Mut<'_, DragonBrain> {
+        app.world_mut().get_mut::<DragonBrain>(dragon).unwrap()
+    }
+
+    pub fn velocity(app: &App, dragon: Entity) -> Vec2 {
+        app.world().get::<Velocity>(dragon).unwrap().0
+    }
+
+    /// Projectiles written since the last call.
+    pub fn shots(app: &mut App) -> Vec<SpawnProjectile> {
+        app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect()
+    }
+}
