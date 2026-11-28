@@ -17,6 +17,12 @@ const BURN_INTERVAL: f32 = 0.4;
 const BURN_RADIUS: f32 = 9.0;
 const BURN_KNOCKBACK: f32 = 20.0;
 const PATCH_FPS: f32 = 9.0;
+/// Alpha steps of the fade-out. Fading in steps, and touching the sprite
+/// only when the step changes, keeps a patch's `Sprite` unchanged on most
+/// frames. Bevy picks a new material for a sprite whenever its `Sprite`
+/// changes, and on some phones (Galaxy S25, #47) a sprite whose material
+/// changes every frame never shows up.
+const FADE_STEPS: f32 = 6.0;
 /// Burning patches lie on the ground, under everything standing on it.
 const PATCH_Z: f32 = layer::SHADOW + 0.5;
 
@@ -86,6 +92,12 @@ pub fn lay_trail(
     ));
 }
 
+/// A patch's alpha with `left` of its life to go (1 = fresh, 0 = gone):
+/// opaque for the first two thirds, then fading out in [`FADE_STEPS`].
+fn fade_alpha(left: f32) -> f32 {
+    ((left * 3.0).min(1.0) * FADE_STEPS).ceil() / FADE_STEPS
+}
+
 /// Patches burn whatever of the horde stands in them, then gutter out.
 pub fn burn(
     time: Res<Time>,
@@ -101,7 +113,10 @@ pub fn burn(
         }
         // Fade over the last third of its life.
         let left = patch.life.remaining_secs() / PATCH_LIFETIME;
-        sprite.color.set_alpha((left * 3.0).min(1.0));
+        let alpha = fade_alpha(left);
+        if sprite.color.alpha() != alpha {
+            sprite.color.set_alpha(alpha);
+        }
         if !patch.burn.tick(time.delta()).just_finished() {
             continue;
         }
@@ -179,6 +194,17 @@ mod tests {
             .iter(world)
             .map(|t| t.translation.truncate())
             .collect()
+    }
+
+    #[test]
+    fn a_patch_fades_in_a_few_steps_over_the_last_third_of_its_life() {
+        assert_eq!(fade_alpha(1.0), 1.0);
+        assert_eq!(fade_alpha(0.34), 1.0);
+        assert_eq!(fade_alpha(0.0), 0.0);
+        let mut steps: Vec<f32> = (0..=1000).map(|i| fade_alpha(i as f32 / 1000.0)).collect();
+        steps.dedup();
+        assert_eq!(steps.len(), FADE_STEPS as usize + 1);
+        assert!(steps.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
