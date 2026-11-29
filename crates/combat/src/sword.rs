@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Body, DamageRequest, Facing, GameState, Health, HeroState, Player, PlayerIntent, SpawnProjectile,
+    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent, SpawnProjectile,
     SpriteId, SpriteLibrary, Team, layer,
 };
 use emberbound_domain::combat::AttackProfile;
@@ -73,6 +73,7 @@ pub fn swing(
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
     mut projectiles: MessageWriter<SpawnProjectile>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     cooldown.remaining = (cooldown.remaining - time.delta_secs()).max(0.0);
     let (hero_transform, facing, health, aim) = *hero;
@@ -82,6 +83,7 @@ pub fn swing(
     let stats = &hero_state.stats;
     cooldown.remaining = stats.attack_cooldown;
     cooldown.swings += 1;
+    cues.write(GameCue::SwordSwing);
     let attack = stats.sword_attack(health.fraction());
 
     let origin = hero_transform.translation.truncate();

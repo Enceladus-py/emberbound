@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::PlayerIntent;
+use emberbound_core::{GameCue, PlayerIntent};
 
 use crate::theme::{self, font};
 use crate::widgets::label;
@@ -15,7 +15,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_message::<MenuPressed>()
         .add_systems(
             Update,
-            (keep_focus, navigate, press_by_tap, show_focus).chain().run_if(any_with_component::<MenuItem>),
+            (keep_focus, navigate, press_by_tap, show_focus, click_on_press).chain().run_if(any_with_component::<MenuItem>),
         )
         .add_observer(press_by_click)
         .add_observer(focus_by_hover);
@@ -118,6 +118,13 @@ fn focus_by_hover(over: On<PointerOver>, items: Query<(), With<MenuItem>>, mut f
     let item = over.event_target();
     if !over.pointer.id.is_touch() && items.contains(item) {
         focus.0 = Some(item);
+    }
+}
+
+/// Every press clicks.
+fn click_on_press(mut pressed: MessageReader<MenuPressed>, mut cues: MessageWriter<GameCue>) {
+    if pressed.read().count() > 0 {
+        cues.write(GameCue::UiTap);
     }
 }
 

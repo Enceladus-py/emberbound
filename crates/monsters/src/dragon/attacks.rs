@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Dragon, Health, Language, Monster, ScreenShake, SpawnProjectile, SpriteId, Team,
+    Announce, Dragon, GameCue, Health, Language, Monster, ScreenShake, SpawnProjectile, SpriteId, Team,
 };
 use emberbound_domain::bestiary::{DragonKind, DragonPhase, DragonSpec};
 use emberbound_domain::combat::AttackProfile;
@@ -79,6 +79,7 @@ pub(super) fn breathe(
 pub(super) fn enrage(
     mut dragons: Query<(&Health, &mut DragonBrain), With<Dragon>>,
     mut announce: MessageWriter<Announce>,
+    mut cues: MessageWriter<GameCue>,
     mut shake: ResMut<ScreenShake>,
     language: Res<Language>,
 ) {
@@ -93,6 +94,7 @@ pub(super) fn enrage(
             subtitle: fill(lang, Key::DragonDefiant, &[&text(lang, Key::DragonEpithet(brain.spec.kind))]),
         });
         shake.add(ENRAGE_SHAKE);
+        cues.write(GameCue::DragonRoar);
     }
 }
 

@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Armor, Body, DashCooldown, Facing, GameSet, GameState, Health, HeroState, Invulnerable, Knockback,
+    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable, Knockback,
     Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort,
 };
 
@@ -63,6 +63,7 @@ fn update_dash(
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
     mut commands: Commands,
+    mut cues: MessageWriter<GameCue>,
     mut player: Single<
         (Entity, &Health, &Facing, &mut DashCooldown, &mut Dash, Option<&Invulnerable>),
         With<Player>,
@@ -86,6 +87,7 @@ fn update_dash(
     dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
     dash.remaining = DASH_SECONDS;
     cooldown.remaining = cooldown.total;
+    cues.write(GameCue::Dash);
     // Never cut short a longer grace period the hero already enjoys.
     if invulnerable.is_none_or(|i| i.0.remaining_secs() < DASH_INVULNERABLE_SECONDS) {
         commands.entity(*entity).insert(Invulnerable::seconds(DASH_INVULNERABLE_SECONDS));

@@ -112,6 +112,20 @@ pub struct FxRequest {
     pub position: Vec2,
 }
 
+/// A moment worth a sound that no other message marks. Written by whoever
+/// sees it happen; played by `audio`.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameCue {
+    /// The hero swung the sword (`combat`).
+    SwordSwing,
+    /// The hero dashed (`world`).
+    Dash,
+    /// An elder dragon arrived or became enraged (`monsters`).
+    DragonRoar,
+    /// A menu button was pressed (`ui`).
+    UiTap,
+}
+
 /// Written by `ui` when the player picks another screen from a menu (Play,
 /// Settings, Back...). The app makes the transition.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,5 +142,6 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<Announce>()
         .add_message::<FxRequest>()
         .add_message::<SpawnHorde>()
-        .add_message::<ChangeScreen>();
+        .add_message::<ChangeScreen>()
+        .add_message::<GameCue>();
 }

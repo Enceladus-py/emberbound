@@ -130,6 +130,72 @@ impl StickSize {
     }
 }
 
+/// A sound bus, mixed on top of the master volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Bus {
+    Music,
+    Effects,
+    Interface,
+}
+
+impl Bus {
+    pub const ALL: [Bus; 3] = [Bus::Music, Bus::Effects, Bus::Interface];
+
+    fn slug(self) -> &'static str {
+        match self {
+            Bus::Music => "music",
+            Bus::Effects => "sfx",
+            Bus::Interface => "ui",
+        }
+    }
+}
+
+/// Volume steps: `0` is silent, [`Volumes::MAX`] is full.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Volumes {
+    pub master: u8,
+    pub music: u8,
+    pub effects: u8,
+    pub interface: u8,
+    pub muted: bool,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Volumes { master: 8, music: 6, effects: 8, interface: 7, muted: false }
+    }
+}
+
+impl Volumes {
+    pub const MAX: u8 = 10;
+
+    pub fn bus(&self, bus: Bus) -> u8 {
+        match bus {
+            Bus::Music => self.music,
+            Bus::Effects => self.effects,
+            Bus::Interface => self.interface,
+        }
+    }
+
+    pub fn bus_mut(&mut self, bus: Bus) -> &mut u8 {
+        match bus {
+            Bus::Music => &mut self.music,
+            Bus::Effects => &mut self.effects,
+            Bus::Interface => &mut self.interface,
+        }
+    }
+
+    /// The loudness `0..=1` a sound on `bus` plays at: master times bus,
+    /// nothing when muted.
+    pub fn gain(&self, bus: Bus) -> f32 {
+        if self.muted {
+            return 0.0;
+        }
+        let step = |value: u8| f32::from(value.min(Volumes::MAX)) / f32::from(Volumes::MAX);
+        step(self.master) * step(self.bus(bus))
+    }
+}
+
 /// The player's preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -141,6 +207,7 @@ pub struct Settings {
     /// Swap the touch stick and buttons to the other sides.
     pub left_handed: bool,
     pub show_fps: bool,
+    pub volumes: Volumes,
 }
 
 impl Default for Settings {
@@ -152,6 +219,7 @@ impl Default for Settings {
             stick_size: StickSize::Medium,
             left_handed: false,
             show_fps: false,
+            volumes: Volumes::default(),
         }
     }
 }
@@ -268,6 +336,11 @@ impl Profile {
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
         lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
         lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+        lines.push(format!("settings.volume.master={}", s.volumes.master));
+        for bus in Bus::ALL {
+            lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
+        }
+        lines.push(format!("settings.muted={}", flag(s.volumes.muted)));
 
         let t = &self.stats;
         lines.push(format!("stats.runs={}", t.runs));
@@ -320,6 +393,13 @@ impl Profile {
                 _ => {}
             }
         }
+        fn set_volume(slot: &mut u8, value: &str) {
+            if let Ok(volume) = value.parse::<u8>()
+                && volume <= Volumes::MAX
+            {
+                *slot = volume;
+            }
+        }
         fn set_some<T>(slot: &mut T, value: Option<T>) {
             if let Some(value) = value {
                 *slot = value;
@@ -343,6 +423,8 @@ impl Profile {
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
             "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
+            "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
             "stats.runs" => set(&mut self.stats.runs, value),
             "stats.victories" => set(&mut self.stats.victories, value),
             "stats.kills" => set(&mut self.stats.kills, value),
@@ -354,6 +436,12 @@ impl Profile {
                     && seconds >= 0.0
                 {
                     self.stats.seconds_played = seconds;
+                }
+            }
+            _ if key.starts_with("settings.volume.") => {
+                let slug = &key["settings.volume.".len()..];
+                if let Some(bus) = Bus::ALL.into_iter().find(|bus| bus.slug() == slug) {
+                    set_volume(self.settings.volumes.bus_mut(bus), value);
                 }
             }
             _ => {
@@ -398,6 +486,7 @@ mod tests {
                 stick_size: StickSize::Large,
                 left_handed: true,
                 show_fps: true,
+                volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             },
             stats: LifetimeStats {
                 runs: 42,
@@ -471,6 +560,7 @@ mod tests {
     fn corrupt_input_keeps_what_can_be_read() {
         let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
                     selected.dragon=rime\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                    settings.volume.master=11\nsettings.volume.sfx=x\nsettings.volume.drums=4\n\
                     stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
                     realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
         let profile = Profile::from_text(text);
@@ -484,6 +574,15 @@ mod tests {
             BTreeMap::from([(RealmId::Emberwood, RealmProgress { objectives_done: 4, best_time: None })])
         );
         assert_eq!(profile.best_run, None, "a partial best run is no best run");
+    }
+
+    #[test]
+    fn volumes_mix_master_and_bus_and_mute_silences() {
+        let volumes = Volumes { master: 5, music: 10, effects: 4, interface: 0, muted: false };
+        assert!((volumes.gain(Bus::Music) - 0.5).abs() < 1e-6);
+        assert!((volumes.gain(Bus::Effects) - 0.2).abs() < 1e-6);
+        assert_eq!(volumes.gain(Bus::Interface), 0.0);
+        assert_eq!(Volumes { muted: true, ..volumes }.gain(Bus::Music), 0.0);
     }
 
     #[test]
