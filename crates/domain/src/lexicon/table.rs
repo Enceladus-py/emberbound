@@ -1,7 +1,8 @@
 //! The lexicon's entries: `[English, Turkish]` for every [`Key`].
 //!
-//! Names are working names until the final list in issue #79 is signed off;
-//! renaming anything is a change to this file alone.
+//! Proper nouns are the signed-off ALAZ names from issue #79 (the roots
+//! behind each are listed there); renaming anything is a change to this file
+//! alone.
 
 use super::Key;
 use crate::bestiary::{DragonKind, MonsterKind};
@@ -11,13 +12,13 @@ use crate::companion;
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
     match key {
-        GameName => same("Emberbound"),
-        HeroOrder => same("Wyrmwarden"),
-        CompanionName => same("Cinder"),
+        GameName => same("Alaz"),
+        HeroOrder => same("Alazar"),
+        CompanionName => same("Kivo"),
         DragonName(kind) => same(match kind {
-            DragonKind::MossWyrm => "Vyrdmaw",
-            DragonKind::FrostDrake => "Hrimvald",
-            DragonKind::AshenTyrant => "Morkhaal",
+            DragonKind::MossWyrm => "Yosgar",
+            DragonKind::FrostDrake => "Buzhan",
+            DragonKind::AshenTyrant => "Kulhan",
         }),
 
         DragonEpithet(kind) => match kind {

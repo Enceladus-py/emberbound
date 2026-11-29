@@ -1,4 +1,4 @@
-//! # Emberbound
+//! # Alaz (crate `emberbound`)
 //!
 //! Composition root: wires the engine, the shared kernel and one plugin per
 //! bounded context together. The only place that knows every crate.
@@ -14,6 +14,7 @@ mod session;
 use bevy::prelude::*;
 use emberbound_combat::CombatPlugin;
 use emberbound_core::CorePlugin;
+use emberbound_domain::lexicon::{self, Key, Lang};
 use emberbound_monsters::MonstersPlugin;
 use emberbound_ui::UiPlugin;
 use emberbound_world::WorldPlugin;
@@ -26,7 +27,7 @@ fn main() {
             .set(ImagePlugin::default_nearest())
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Emberbound".into(),
+                    title: lexicon::text(Lang::En, Key::GameName).into(),
                     canvas: Some("#game".into()),
                     fit_canvas_to_parent: true,
                     prevent_default_event_handling: true,

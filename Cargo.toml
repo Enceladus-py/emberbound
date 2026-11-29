@@ -24,7 +24,7 @@ emberbound_ui = { path = "crates/ui" }
 
 [package]
 name = "emberbound"
-description = "Emberbound - a pixel-art dragon action RPG for the web"
+description = "Alaz - a pixel-art dragon action RPG for the web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

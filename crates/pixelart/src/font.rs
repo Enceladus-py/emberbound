@@ -291,7 +291,7 @@ fn build(outlines: &[(Vec<(u16, i16, u16, u16)>, u16)], chars: &[(char, u16)]) -
     cmap.u16(0).u16(2).u16(0).u16(4).u32(20).u16(3).u16(10).u32(20);
     cmap.0.extend(&subtable.0);
 
-    let names = [(1u16, "Emberbound Pixel"), (2, "Regular"), (4, "Emberbound Pixel"), (6, "EmberboundPixel")];
+    let names = [(1u16, "Alaz Pixel"), (2, "Regular"), (4, "Alaz Pixel"), (6, "AlazPixel")];
     let mut strings = Bytes::default();
     let mut name = Bytes::default();
     name.u16(0).u16(names.len() as u16).u16(6 + 12 * names.len() as u16);

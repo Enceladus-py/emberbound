@@ -328,6 +328,24 @@ mod tests {
     }
 
     #[test]
+    fn the_signed_off_alaz_names_are_in_place() {
+        let names = [
+            (Key::GameName, "Alaz"),
+            (Key::HeroOrder, "Alazar"),
+            (Key::CompanionName, "Kivo"),
+            (Key::DragonName(DragonKind::MossWyrm), "Yosgar"),
+            (Key::DragonName(DragonKind::FrostDrake), "Buzhan"),
+            (Key::DragonName(DragonKind::AshenTyrant), "Kulhan"),
+        ];
+        for (key, name) in names {
+            for lang in Lang::ALL {
+                assert_eq!(text(lang, key), name, "{key:?} in {lang:?}");
+            }
+        }
+        assert_eq!(upper(Lang::Tr, text(Lang::Tr, Key::GameName)), "ALAZ");
+    }
+
+    #[test]
     fn proper_nouns_are_plain_letters_and_the_same_everywhere() {
         for key in Key::all().into_iter().filter(|key| key.is_proper_noun()) {
             let name = text(Lang::En, key);

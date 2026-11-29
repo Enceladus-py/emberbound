@@ -1,12 +1,16 @@
-# Emberbound
+# Alaz
+
+*Alaz* is Turkish for "flame". The repository and crates keep their working
+name, `emberbound`.
 
 A pixel-art dragon action RPG that runs in the browser, written in Rust with
 [Bevy](https://bevyengine.org) and compiled to WebAssembly.
 
-You are the last Wyrmwarden, bonded to a hatchling dragon called Cinder. Cut
+You are the last of the Alazar, bonded to a hatchling dragon called Kivo. Cut
 through the monsters of a procedurally generated valley, gather their embers,
-choose a boon every level, and lure out and slay three elder dragons: the Moss
-Wyrm, the Frost Drake and the Ashen Tyrant. Cinder grows up alongside you.
+choose a boon every level, and lure out and slay three elder dragons: Yosgar
+the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant. Kivo grows
+up alongside you.
 Your best run is remembered and shown on the end screens (in the browser's
 local storage on the web, in `emberbound-best-run.txt` natively).
 
@@ -50,7 +54,7 @@ rarer ones change how a run plays rather than just its numbers:
   damage), Scalemail (+2 armor), Thornhide (monsters that touch you get hurt)
   or Ember Tithe (+25% experience).
 - **Rare** (frost): Ember Wake (your dash leaves a trail of fire), Sanguine
-  Edge (critical hits heal), Twin Flame (Cinder's bolts pierce), Wildfire
+  Edge (critical hits heal), Twin Flame (Kivo's bolts pierce), Wildfire
   (slain monsters burst into fire bolts), Last Stand (stronger and faster
   when wounded) and more.
 - **Legendary** (gold, smouldering frame): Crescent Wave (every third swing
