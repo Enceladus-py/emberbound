@@ -1,0 +1,229 @@
+//! Analytics context: the gameplay events worth counting to tune difficulty
+//! and the economy and to see where new players quit, and the [`Analytics`]
+//! port they are sent through.
+//!
+//! Events carry no personal data: only what happened in the game. Where
+//! they go (nowhere, by default) is up to the platform adapter, so gameplay
+//! code never depends on a vendor SDK.
+
+use std::fmt::Write as _;
+
+use crate::boons::Boon;
+use crate::profile::{DragonId, HeroId, RealmId};
+
+/// Port: where gameplay events are sent. Implemented by outer layers.
+pub trait Analytics {
+    fn record(&mut self, event: &GameEvent);
+}
+
+/// The default backend: drops every event.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoAnalytics;
+
+impl Analytics for NoAnalytics {
+    fn record(&mut self, _event: &GameEvent) {}
+}
+
+/// How a run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunOutcome {
+    /// Every elder dragon slain.
+    Victory,
+    /// The hero fell.
+    Fallen,
+}
+
+impl RunOutcome {
+    pub fn slug(self) -> &'static str {
+        match self {
+            RunOutcome::Victory => "victory",
+            RunOutcome::Fallen => "fallen",
+        }
+    }
+}
+
+/// Something that happened in the game, worth counting.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GameEvent {
+    /// The game was opened.
+    SessionStart,
+    /// A run began with this loadout.
+    RunStart { hero: HeroId, dragon: DragonId, realm: RealmId },
+    /// A boon was picked on reaching `level`.
+    BoonPicked { boon: Boon, level: u32 },
+    /// A run ended.
+    RunEnd { outcome: RunOutcome, seconds: f32, level: u32, kills: u32, dragons_slain: u32 },
+}
+
+/// A property value of an event.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Text(String),
+    Int(i64),
+    Num(f64),
+}
+
+impl GameEvent {
+    /// The event's name, as backends know it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            GameEvent::SessionStart => "session_start",
+            GameEvent::RunStart { .. } => "run_start",
+            GameEvent::BoonPicked { .. } => "boon_picked",
+            GameEvent::RunEnd { .. } => "run_end",
+        }
+    }
+
+    /// The event's properties, in a fixed order.
+    pub fn props(&self) -> Vec<(&'static str, Value)> {
+        let text = |s: &str| Value::Text(s.to_owned());
+        match *self {
+            GameEvent::SessionStart => Vec::new(),
+            GameEvent::RunStart { hero, dragon, realm } => {
+                vec![
+                    ("hero", text(hero.slug())),
+                    ("dragon", text(dragon.slug())),
+                    ("realm", text(realm.slug())),
+                ]
+            }
+            GameEvent::BoonPicked { boon, level } => {
+                vec![("boon", Value::Text(boon_slug(boon))), ("level", Value::Int(level.into()))]
+            }
+            GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain } => vec![
+                ("outcome", text(outcome.slug())),
+                // Whole seconds are plenty, and keep payloads tidy.
+                ("seconds", Value::Int(seconds.max(0.0).round() as i64)),
+                ("level", Value::Int(level.into())),
+                ("kills", Value::Int(kills.into())),
+                ("dragons_slain", Value::Int(dragons_slain.into())),
+            ],
+        }
+    }
+
+    /// The event as one JSON object: `{"event":"<name>",<props>}`.
+    pub fn to_json(&self) -> String {
+        let mut out = String::from("{\"event\":");
+        push_json_string(&mut out, self.name());
+        for (key, value) in self.props() {
+            out.push(',');
+            push_json_string(&mut out, key);
+            out.push(':');
+            match value {
+                Value::Text(text) => push_json_string(&mut out, &text),
+                Value::Int(int) => {
+                    let _ = write!(out, "{int}");
+                }
+                Value::Num(num) if num.is_finite() => {
+                    let _ = write!(out, "{num}");
+                }
+                Value::Num(_) => out.push_str("null"),
+            }
+        }
+        out.push('}');
+        out
+    }
+}
+
+/// A boon's stable name: its variant in snake case (`WhettedEdge` is
+/// `whetted_edge`).
+pub fn boon_slug(boon: Boon) -> String {
+    let mut slug = String::new();
+    for (i, c) in format!("{boon:?}").chars().enumerate() {
+        if c.is_ascii_uppercase() && i > 0 {
+            slug.push('_');
+        }
+        slug.push(c.to_ascii_lowercase());
+    }
+    slug
+}
+
+fn push_json_string(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_carry_their_payloads() {
+        let start = GameEvent::RunStart {
+            hero: HeroId::Warrior,
+            dragon: DragonId::default(),
+            realm: RealmId::default(),
+        };
+        assert_eq!(
+            start.to_json(),
+            format!(
+                r#"{{"event":"run_start","hero":"warrior","dragon":"{}","realm":"{}"}}"#,
+                DragonId::default().slug(),
+                RealmId::default().slug()
+            )
+        );
+        let end = GameEvent::RunEnd {
+            outcome: RunOutcome::Fallen,
+            seconds: 401.6,
+            level: 12,
+            kills: 340,
+            dragons_slain: 2,
+        };
+        assert_eq!(
+            end.to_json(),
+            r#"{"event":"run_end","outcome":"fallen","seconds":402,"level":12,"kills":340,"dragons_slain":2}"#
+        );
+        let boon = GameEvent::BoonPicked { boon: Boon::WhettedEdge, level: 3 };
+        assert_eq!(boon.to_json(), r#"{"event":"boon_picked","boon":"whetted_edge","level":3}"#);
+        assert_eq!(GameEvent::SessionStart.to_json(), r#"{"event":"session_start"}"#);
+    }
+
+    #[test]
+    fn boon_slugs_are_unique_snake_case() {
+        let mut slugs: Vec<String> = Boon::ALL.into_iter().map(boon_slug).collect();
+        for slug in &slugs {
+            assert!(slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{slug}");
+            assert!(!slug.starts_with('_') && !slug.ends_with('_'), "{slug}");
+        }
+        let total = slugs.len();
+        slugs.sort();
+        slugs.dedup();
+        assert_eq!(slugs.len(), total);
+    }
+
+    #[test]
+    fn json_strings_are_escaped() {
+        let mut out = String::new();
+        push_json_string(&mut out, "a\"b\\c\nd");
+        assert_eq!(out, r#""a\"b\\c\u000ad""#);
+    }
+
+    #[test]
+    fn a_negative_or_odd_duration_never_breaks_the_payload() {
+        let end = GameEvent::RunEnd {
+            outcome: RunOutcome::Victory,
+            seconds: -3.0,
+            level: 1,
+            kills: 0,
+            dragons_slain: 3,
+        };
+        assert!(end.to_json().contains(r#""seconds":0"#));
+        let end = GameEvent::RunEnd {
+            outcome: RunOutcome::Victory,
+            seconds: f32::NAN,
+            level: 1,
+            kills: 0,
+            dragons_slain: 3,
+        };
+        assert!(end.to_json().contains(r#""seconds":0"#));
+    }
+}

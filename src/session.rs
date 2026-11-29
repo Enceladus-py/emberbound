@@ -5,10 +5,11 @@
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorDied, ActorKind, Armor, BoonChosen, BoonOffer, ChangeScreen, GameRng, GameSet, GameState, Health,
-    HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase, RunSetup, RunStats,
-    Terrain, XpCollected,
+    ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, ChangeScreen, GameRng, GameSet,
+    GameState, Health, HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase,
+    RunSetup, RunStats, Terrain, XpCollected,
 };
+use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::offer_boons;
 use emberbound_domain::records::BestRun;
 
@@ -22,6 +23,9 @@ impl Plugin for SessionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PendingBoons>()
             .init_resource::<Aftermath>()
+            .add_systems(Startup, |mut analytics: ResMut<AnalyticsSink>| {
+                analytics.record(GameEvent::SessionStart)
+            })
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
             .add_systems(Update, (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve))
             .add_systems(Update, apply_chosen_boon.run_if(in_state(RunPhase::ChoosingBoon)))
@@ -58,7 +62,15 @@ fn reset_run(
     mut offer: ResMut<BoonOffer>,
     mut pending: ResMut<PendingBoons>,
     mut aftermath: ResMut<Aftermath>,
+    profile: Res<PlayerProfile>,
+    mut analytics: ResMut<AnalyticsSink>,
 ) {
+    let loadout = profile.selected;
+    analytics.record(GameEvent::RunStart {
+        hero: loadout.hero,
+        dragon: loadout.dragon,
+        realm: loadout.realm,
+    });
     // The moment the player pressed start is as good a seed as any.
     *rng = GameRng::new(time.elapsed().as_nanos() as u64);
     *terrain = Terrain::endless(rng.next_u64());
@@ -131,11 +143,13 @@ fn apply_chosen_boon(
     mut offer: ResMut<BoonOffer>,
     mut phase: ResMut<NextState<RunPhase>>,
     mut player: Query<(&mut Health, &mut Armor), With<Player>>,
+    mut analytics: ResMut<AnalyticsSink>,
 ) {
     for BoonChosen(boon) in chosen.read() {
         if pending.0 == 0 {
             continue;
         }
+        analytics.record(GameEvent::BoonPicked { boon: *boon, level: hero.progress.level() });
         hero.stats.apply(*boon);
         if let Ok((mut health, mut armor)) = player.single_mut() {
             health.set_max(hero.stats.max_health);
@@ -182,6 +196,7 @@ fn finish_run(
     mut new_best: ResMut<NewBest>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
+    mut analytics: ResMut<AnalyticsSink>,
 ) {
     if let Some((timer, outcome)) = aftermath.0.as_mut()
         && timer.tick(time.delta()).is_finished()
@@ -193,6 +208,13 @@ fn finish_run(
             elapsed: stats.elapsed,
         };
         new_best.0 = profile.record_run(run);
+        analytics.record(GameEvent::RunEnd {
+            outcome: if *outcome == GameState::Victory { RunOutcome::Victory } else { RunOutcome::Fallen },
+            seconds: run.elapsed,
+            level: run.level,
+            kills: run.kills,
+            dragons_slain: run.dragons_slain,
+        });
         next.set(*outcome);
         aftermath.0 = None;
     }
@@ -208,8 +230,29 @@ mod tests {
 
     use super::*;
 
+    /// Every event recorded, for checking what analytics would see.
+    #[derive(Clone, Default)]
+    struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<GameEvent>>>);
+
+    impl emberbound_domain::analytics::Analytics for Recorder {
+        fn record(&mut self, event: &GameEvent) {
+            self.0.lock().unwrap().push(event.clone());
+        }
+    }
+
+    impl Recorder {
+        fn events(&self) -> Vec<GameEvent> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
     /// A run in progress, fighting, with a deterministic rng.
     fn app() -> App {
+        app_recording(Recorder::default())
+    }
+
+    /// Like [`app`], with analytics going to `recorder` from the start.
+    fn app_recording(recorder: Recorder) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             // The sprite library uploads into these; no renderer is needed.
@@ -217,7 +260,8 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_message::<WindowFocused>()
             .add_message::<WindowOccluded>()
-            .add_plugins((CorePlugin, SessionPlugin));
+            .add_plugins((CorePlugin, SessionPlugin))
+            .insert_resource(AnalyticsSink(Box::new(recorder)));
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update(); // Play asks for the run...
         app.update(); // ...which begins (and resets) here.
@@ -534,5 +578,36 @@ mod tests {
         end_aftermath(&mut app);
         assert!(new_best(&app));
         assert_eq!(best(&app).map(|best| best.dragons_slain), Some(1));
+    }
+
+    #[test]
+    fn analytics_sees_the_session_the_run_its_boons_and_its_end() {
+        let recorder = Recorder::default();
+        let mut app = app_recording(recorder.clone());
+        spawn_hero(&mut app);
+        let loadout = app.world().resource::<PlayerProfile>().selected;
+        app.world_mut().write_message(XpCollected { amount: xp_for_levels(1).0 });
+        app.update();
+        app.update();
+        app.world_mut().write_message(BoonChosen(Boon::Scalemail));
+        app.update();
+        die(&mut app, ActorKind::Monster(MonsterKind::Slime));
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        end_aftermath(&mut app);
+
+        let events = recorder.events();
+        let names: Vec<&str> = events.iter().map(GameEvent::name).collect();
+        assert_eq!(names, ["session_start", "run_start", "boon_picked", "run_end"]);
+        assert_eq!(
+            events[1],
+            GameEvent::RunStart { hero: loadout.hero, dragon: loadout.dragon, realm: loadout.realm }
+        );
+        assert_eq!(events[2], GameEvent::BoonPicked { boon: Boon::Scalemail, level: 2 });
+        let GameEvent::RunEnd { outcome, level, kills, dragons_slain, seconds } = events[3] else {
+            panic!("the run ends last")
+        };
+        assert_eq!((outcome, level, kills, dragons_slain), (RunOutcome::Fallen, 2, 1, 0));
+        assert!(seconds > 0.0);
     }
 }
