@@ -8,12 +8,14 @@ use emberbound_core::{
     DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats,
 };
 use emberbound_domain::bestiary::{DragonKind, DragonPhase};
-use emberbound_domain::lexicon::upper;
+use emberbound_domain::lexicon::{Key, Lang, text};
 
 use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
 use crate::theme::{self, font};
-use crate::widgets::{Bar, bar, clock, device_label, label, panel, set_text, shadowed_label, text_shadow};
+use crate::widgets::{
+    Bar, bar, clock, device_label, label, panel, say, say_with, set_text, shadowed_label, text_shadow,
+};
 
 /// Seconds of run time after which the controls hint starts to fade.
 const HINT_VISIBLE_SECONDS: f32 = 12.0;
@@ -72,7 +74,8 @@ struct Vignette {
     strength: f32,
 }
 
-fn spawn_hud(mut commands: Commands) {
+fn spawn_hud(mut commands: Commands, language: Res<Language>) {
+    let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
         GlobalZIndex(theme::z::HUD),
@@ -88,7 +91,7 @@ fn spawn_hud(mut commands: Commands) {
             ..default()
         },
         children![
-            (column(8.0), children![vitals(), (BoonStrip, boon_strip_node(HUD_PANEL_WIDTH))]),
+            (column(8.0), children![vitals(lang), (BoonStrip, boon_strip_node(HUD_PANEL_WIDTH))]),
             dragon_bars(),
             (
                 Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
@@ -114,7 +117,7 @@ fn boon_strip_node(width: f32) -> Node {
     Node { width: px(width), flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }
 }
 
-fn vitals() -> impl Bundle {
+fn vitals(lang: Lang) -> impl Bundle {
     (
         panel(Node { padding: px(10).all(), width: px(HUD_PANEL_WIDTH), ..column(7.0) }),
         children![
@@ -122,21 +125,21 @@ fn vitals() -> impl Bundle {
                 row(8.0),
                 children![
                     bar(HealthFill, px(128), px(16), theme::HEALTH),
-                    (label("HP", font::SMALL, theme::PARCHMENT), HealthText),
+                    (label("", font::SMALL, theme::PARCHMENT), HealthText),
                 ],
             ),
             (
                 row(8.0),
                 children![
                     bar(XpFill, px(128), px(10), theme::XP),
-                    (label("LV 1", font::SMALL, theme::XP), LevelText),
+                    (label("", font::SMALL, theme::XP), LevelText),
                 ],
             ),
             (
                 row(8.0),
                 children![
                     bar(DashFill, px(56), px(8), theme::FROST),
-                    label("DASH", font::SMALL, theme::MUTED),
+                    label(say(lang, Key::ActionDash), font::SMALL, theme::MUTED),
                 ],
             ),
         ],
@@ -153,8 +156,8 @@ fn run_facts() -> impl Bundle {
         }),
         children![
             (label("00:00", font::TITLE, theme::PARCHMENT), TimeText),
-            (label("KILLS 0", font::SMALL, theme::MUTED), KillsText),
-            (label("DRAGONS 0/3", font::SMALL, theme::EMBER), DragonsText),
+            (label("", font::SMALL, theme::MUTED), KillsText),
+            (label("", font::SMALL, theme::EMBER), DragonsText),
         ],
     )
 }
@@ -200,12 +203,7 @@ fn hint() -> impl Bundle {
             ..default()
         },
         children![(
-            device_label(
-                "MOVE: WASD / ARROWS  -  SWORD: SPACE / J / CLICK  -  DASH: SHIFT / K  -  PAUSE: ESC",
-                "MOVE: LEFT THUMB  -  SWORD: HOLD RIGHT SIDE, SLIDE TO AIM  -  DASH: DASH BUTTON",
-                font::SMALL,
-                theme::PARCHMENT,
-            ),
+            device_label(Key::HintKeyboard, Key::HintTouch, font::SMALL, theme::PARCHMENT),
             text_shadow(font::SMALL),
             HintText,
         )],
@@ -234,6 +232,7 @@ fn vignette(width: f32, strength: f32) -> impl Bundle {
 fn update_vitals(
     player: Single<(&Health, &DashCooldown), With<Player>>,
     hero: Res<HeroState>,
+    language: Res<Language>,
     mut health_fill: Single<&mut Bar, (With<HealthFill>, Without<XpFill>, Without<DashFill>)>,
     mut xp_fill: Single<&mut Bar, (With<XpFill>, Without<HealthFill>, Without<DashFill>)>,
     mut dash_fill: Single<
@@ -245,10 +244,12 @@ fn update_vitals(
 ) {
     let (health, dash) = *player;
     health_fill.target = health.fraction();
-    set_text(&mut health_text, format!("HP {:.0}/{:.0}", health.current().ceil(), health.max()));
+    let lang = language.0;
+    let (current, max) = (format!("{:.0}", health.current().ceil()), format!("{:.0}", health.max()));
+    set_text(&mut health_text, say_with(lang, Key::HudHealth, &[&current, &max]));
 
     xp_fill.target = hero.progress.fraction();
-    set_text(&mut level_text, format!("LV {}", hero.progress.level()));
+    set_text(&mut level_text, say_with(lang, Key::HudLevel, &[&hero.progress.level()]));
 
     let ready = dash.remaining <= 0.0;
     dash_fill.0.target = if ready || dash.total <= 0.0 { 1.0 } else { 1.0 - dash.remaining / dash.total };
@@ -260,13 +261,15 @@ fn update_vitals(
 
 fn update_run_facts(
     stats: Res<RunStats>,
+    language: Res<Language>,
     mut time: Single<&mut Text, (With<TimeText>, Without<KillsText>, Without<DragonsText>)>,
     mut kills: Single<&mut Text, (With<KillsText>, Without<TimeText>, Without<DragonsText>)>,
     mut dragons: Single<&mut Text, (With<DragonsText>, Without<TimeText>, Without<KillsText>)>,
 ) {
     set_text(&mut time, clock(stats.elapsed));
-    set_text(&mut kills, format!("KILLS {}", stats.kills));
-    set_text(&mut dragons, format!("DRAGONS {}/{}", stats.dragons_slain, DragonKind::ALL.len()));
+    let lang = language.0;
+    set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
+    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &DragonKind::ALL.len()]));
 }
 
 fn dragon_color(kind: DragonKind) -> Color {
@@ -307,7 +310,8 @@ fn update_dragon_bars(
     let Some((dragon, health)) = boss else {
         if let Some(next) = stats.next_dragon {
             lure_fill.target = stats.lure_progress;
-            set_text(&mut lure_text, format!("{} STIRS", upper(language.0, next.spec().epithet)));
+            let epithet = text(language.0, Key::DragonEpithet(next));
+            set_text(&mut lure_text, say_with(language.0, Key::LureStirs, &[&epithet]));
         }
         return;
     };
@@ -316,16 +320,17 @@ fn update_dragon_bars(
     let fraction = health.fraction();
     let enraged = spec.phase(fraction) == DragonPhase::Enraged;
     boss_fill.0.target = fraction;
-    set_text(&mut boss_name, upper(language.0, spec.name));
+    set_text(&mut boss_name, say(language.0, Key::DragonName(dragon.kind)));
+    let epithet = text(language.0, Key::DragonEpithet(dragon.kind));
 
     let base = dragon_color(dragon.kind);
     let (color, epithet, epithet_color) = if enraged {
         // An enraged dragon's bar burns hotter and throbs.
         let throb = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
         let hot = base.mix(&theme::FLAME, 0.45).lighter(0.05 + 0.12 * throb);
-        (hot, format!("{} - ENRAGED", upper(language.0, spec.epithet)), theme::FLAME)
+        (hot, say_with(language.0, Key::BossEnraged, &[&epithet]), theme::FLAME)
     } else {
-        (base, upper(language.0, spec.epithet), theme::MUTED)
+        (base, say(language.0, Key::DragonEpithet(dragon.kind)), theme::MUTED)
     };
     boss_fill.1.0 = color;
     set_text(&mut boss_epithet.0, epithet);

@@ -17,14 +17,6 @@ impl GrowthStage {
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            GrowthStage::Hatchling => "Hatchling",
-            GrowthStage::Fledgling => "Fledgling",
-            GrowthStage::Drake => "Drake",
-        }
-    }
-
     /// Fire bolts spat per volley.
     pub fn bolts_per_volley(self) -> u32 {
         match self {

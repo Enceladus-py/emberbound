@@ -6,6 +6,7 @@ use emberbound_core::{
     SpriteId, Team, Velocity, YSort,
 };
 use emberbound_domain::bestiary::DragonKind;
+use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
 use crate::spawning::{Spawner, actor_transform, shadow};
@@ -56,6 +57,10 @@ pub(crate) fn spawn_dragon(
         DespawnOnExit(GameState::InRun),
         children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
     ));
-    announce.write(Announce { title: spec.name.into(), subtitle: format!("{} descends", spec.epithet) });
+    let lang = spawner.language.0;
+    announce.write(Announce {
+        title: text(lang, Key::DragonName(kind)).into(),
+        subtitle: fill(lang, Key::DragonDescends, &[&text(lang, Key::DragonEpithet(kind))]),
+    });
     shake.add(ARRIVAL_SHAKE);
 }

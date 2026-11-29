@@ -16,7 +16,7 @@ mod palette;
 mod sheets;
 
 pub use canvas::{Canvas, Rgba};
-pub use font::{CAP_HEIGHT, EM_PIXELS, pixel_font_ttf};
+pub use font::{CAP_HEIGHT, EM_PIXELS, draws, pixel_font_ttf};
 
 /// Identifies every sprite (possibly animated) in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

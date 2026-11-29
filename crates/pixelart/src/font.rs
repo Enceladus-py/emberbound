@@ -150,6 +150,12 @@ fn shape(rows: &str, rise: u16) -> (Vec<(u16, i16, u16, u16)>, u16) {
     (rects, width)
 }
 
+/// Whether the font has a glyph for `c`; anything else is drawn as a
+/// hollow box.
+pub fn draws(c: char) -> bool {
+    GLYPHS.iter().any(|glyph| glyph.chars.contains(c))
+}
+
 /// The font as a TrueType (`.ttf`) file.
 pub fn pixel_font_ttf() -> Vec<u8> {
     let mut outlines = vec![shape(MISSING, 0)];

@@ -8,10 +8,12 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Armor, DamageRequest, Dragon, GameSet, Health, HeroState, Monster, Player, XpCollected,
+    Announce, Armor, DamageRequest, Dragon, GameSet, Health, HeroState, Language, Monster, Player,
+    XpCollected,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::lexicon::{Key, text};
 
 pub struct CheatsPlugin;
 
@@ -57,6 +59,7 @@ fn bless(
     mut hero: ResMut<HeroState>,
     mut player: Query<(&mut Health, &mut Armor), With<Player>>,
     mut announce: MessageWriter<Announce>,
+    language: Res<Language>,
 ) {
     if !keys.just_pressed(KeyCode::KeyB) {
         return;
@@ -68,5 +71,9 @@ fn bless(
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
     }
-    announce.write(Announce { title: boon.title().into(), subtitle: boon.description().into() });
+    let lang = language.0;
+    announce.write(Announce {
+        title: text(lang, Key::BoonTitle(boon)).into(),
+        subtitle: text(lang, Key::BoonDescription(boon)).into(),
+    });
 }

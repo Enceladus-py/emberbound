@@ -5,8 +5,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Knockback, Monster, Player,
-    SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
+    Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Knockback, Language, Monster,
+    Player, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
 };
 use emberbound_domain::bestiary::{MonsterKind, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
@@ -62,6 +62,7 @@ pub(crate) struct Spawner<'w, 's> {
     pub sprites: Res<'w, SpriteLibrary>,
     pub terrain: Res<'w, Terrain>,
     pub rng: ResMut<'w, GameRng>,
+    pub language: Res<'w, Language>,
 }
 
 impl Spawner<'_, '_> {

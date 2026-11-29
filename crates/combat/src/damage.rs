@@ -3,9 +3,11 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, DamageApplied, DamageRequest, Dragon, FxKind, FxRequest,
-    GameRng, Health, HeroState, Invulnerable, Knockback, Monster, Player, ScreenShake, Team,
+    GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake, Team,
 };
+use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
+use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::ports::RandomSource;
 
 /// Mercy window after the hero is hurt.
@@ -76,6 +78,7 @@ pub fn resolve(
     mut rng: ResMut<GameRng>,
     mut shake: ResMut<ScreenShake>,
     mut announce: MessageWriter<Announce>,
+    language: Res<Language>,
     mut victims: Query<Victim>,
     mut commands: Commands,
     mut applied: MessageWriter<DamageApplied>,
@@ -122,8 +125,12 @@ pub fn resolve(
                 fx.write(FxRequest { kind: FxKind::EmberBurst, position: position + offset });
             }
             announce.write(Announce {
-                title: "REKINDLED".into(),
-                subtitle: "The phoenix feather burns away".into(),
+                title: text(language.0, Key::Rekindled).into(),
+                subtitle: fill(
+                    language.0,
+                    Key::BoonBurnsAway,
+                    &[&text(language.0, Key::BoonTitle(Boon::PhoenixFeather))],
+                ),
             });
         }
         if outcome.critical && !is_hero {
@@ -221,6 +228,7 @@ mod tests {
             .init_resource::<Rebirths>()
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
+            .init_resource::<Language>()
             // `bury` runs before `resolve` here so a slain actor keeps its
             // `Dying` marker until the next update, where it is despawned.
             .add_systems(Update, (bury.before(resolve), resolve));

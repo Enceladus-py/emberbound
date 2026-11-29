@@ -7,6 +7,7 @@
 mod cheats;
 mod diagnostics;
 mod input;
+mod language;
 mod records;
 mod session;
 
@@ -38,6 +39,7 @@ fn main() {
     .add_plugins(CorePlugin)
     .add_plugins((
         input::InputPlugin,
+        language::LanguagePlugin,
         session::SessionPlugin,
         records::RecordsPlugin,
         diagnostics::DiagnosticsPlugin,

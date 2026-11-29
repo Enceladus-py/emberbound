@@ -1,0 +1,221 @@
+//! The lexicon's entries: `[English, Turkish]` for every [`Key`].
+//!
+//! Names are working names until the final list in issue #79 is signed off;
+//! renaming anything is a change to this file alone.
+
+use super::Key;
+use crate::bestiary::{DragonKind, MonsterKind};
+use crate::boons::{self, Boon};
+use crate::companion;
+
+pub(super) fn entry(key: Key) -> [&'static str; 2] {
+    use Key::*;
+    match key {
+        GameName => same("Emberbound"),
+        HeroOrder => same("Wyrmwarden"),
+        CompanionName => same("Cinder"),
+        DragonName(kind) => same(match kind {
+            DragonKind::MossWyrm => "Vyrdmaw",
+            DragonKind::FrostDrake => "Hrimvald",
+            DragonKind::AshenTyrant => "Morkhaal",
+        }),
+
+        DragonEpithet(kind) => match kind {
+            DragonKind::MossWyrm => ["the Moss Wyrm", "Yosun Ejderi"],
+            DragonKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
+            DragonKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
+        },
+        Monster(kind) => match kind {
+            MonsterKind::Slime => ["Bog Slime", "Bataklık Balçığı"],
+            MonsterKind::Bat => ["Dusk Bat", "Akşam Yarasası"],
+            MonsterKind::Goblin => ["Goblin Slinger", "Sapancı Goblin"],
+            MonsterKind::Wyrmling => ["Wyrmling", "Ejder Yavrusu"],
+        },
+        GrowthStage(stage) => match stage {
+            companion::GrowthStage::Hatchling => ["Hatchling", "Yavru"],
+            companion::GrowthStage::Fledgling => ["Fledgling", "Genç"],
+            companion::GrowthStage::Drake => ["Drake", "Ejder"],
+        },
+        Rarity(rarity) => match rarity {
+            boons::Rarity::Common => ["Common", "Sıradan"],
+            boons::Rarity::Rare => ["Rare", "Nadir"],
+            boons::Rarity::Legendary => ["Legendary", "Efsanevi"],
+        },
+        Aspect(aspect) => match aspect {
+            boons::Aspect::Blade => ["Blade", "Kılıç"],
+            boons::Aspect::Vigor => ["Vigor", "Dirilik"],
+            boons::Aspect::Flight => ["Flight", "Çeviklik"],
+            // The companion's own aspect carries its name.
+            boons::Aspect::Cinder => entry(CompanionName),
+            boons::Aspect::Embers => ["Embers", "Köz"],
+        },
+        BoonTitle(boon) => boon_title(boon),
+        BoonDescription(boon) => boon_description(boon),
+        BoonCurse(boon) => match boon {
+            Boon::MoltenHeart => ["-30 max health", "-30 azami can"],
+            _ => ["", ""],
+        },
+
+        Tagline => [
+            "The last {0} and her hatchling against three elder dragons",
+            "Son {0} ve yavru ejderi, üç kadim ejderhaya karşı",
+        ],
+        PressEnter => ["Press Enter", "Enter'a bas"],
+        TapToStart => ["Tap to start", "Başlamak için dokun"],
+        ActionMove => ["Move", "Yürü"],
+        ActionSword => ["Sword", "Kılıç"],
+        ActionDash => ["Dash", "Atıl"],
+        ActionBoons => ["Boons", "Lütuflar"],
+        KeysMove => ["WASD / Arrows", "WASD / Oklar"],
+        KeysSword => ["Space / J / Click", "Boşluk / J / Tık"],
+        KeysDash => same("Shift / K"),
+        KeysBoons => same("1  2  3"),
+        TouchMove => ["Left thumb", "Sol başparmak"],
+        TouchSword => ["Hold + slide right", "Sağda tut + kaydır"],
+        TouchDash => ["Dash button", "Atılma düğmesi"],
+        TouchBoons => ["Tap a card", "Bir karta dokun"],
+
+        HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
+        HudLevel => ["Lv {0}", "Sv {0}"],
+        HudKills => ["Kills {0}", "Leş {0}"],
+        HudDragons => ["Dragons {0}/{1}", "Ejderha {0}/{1}"],
+        HintKeyboard => [
+            "Move: WASD / Arrows  -  Sword: Space / J / Click  -  Dash: Shift / K  -  Pause: Esc",
+            "Yürü: WASD / Oklar  -  Kılıç: Boşluk / J / Tık  -  Atıl: Shift / K  -  Duraklat: Esc",
+        ],
+        HintTouch => [
+            "Move: left thumb  -  Sword: hold right side, slide to aim  -  Dash: dash button",
+            "Yürü: sol başparmak  -  Kılıç: sağ tarafı tut, nişan için kaydır  -  Atıl: atılma düğmesi",
+        ],
+        LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
+        BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
+
+        LevelUp => ["Level up", "Seviye atladın"],
+        ChooseBoon => ["Level {0}  -  choose a boon", "Seviye {0}  -  bir lütuf seç"],
+        OncePerRun => ["Once per run", "Turda bir kez"],
+        New => ["New", "Yeni"],
+        NewUpTo => ["New - up to {0}", "Yeni - en çok {0}"],
+        Owned => ["Owned {0}", "Sende {0}"],
+        OwnedOf => ["Owned {0}/{1}", "Sende {0}/{1}"],
+        Curse => ["Curse: {0}", "Lanet: {0}"],
+        CardHotkey(index) => same(match index {
+            0 => "[1]",
+            1 => "[2]",
+            _ => "[3]",
+        }),
+
+        Paused => ["Paused", "Duraklatıldı"],
+        ResumeKeys => ["Press Esc or Enter to resume", "Devam için Esc ya da Enter'a bas"],
+        ResumeTouch => ["Tap to resume", "Devam için dokun"],
+
+        GameOverHeadline => ["The ember fades", "Köz söndü"],
+        GameOverVerdict => [
+            "The {0} has fallen and the dragons rule the valley",
+            "{0} düştü, vadiye artık ejderhalar hükmediyor",
+        ],
+        VictoryVerdict => {
+            ["The elder dragons are slain and the valley is free", "Kadim ejderhalar öldü, vadi artık özgür"]
+        }
+        PlayAgainKeys => ["Press Enter to play again", "Yeniden oynamak için Enter'a bas"],
+        PlayAgainTouch => ["Tap to play again", "Yeniden oynamak için dokun"],
+        NewBest => ["New best!", "Yeni rekor!"],
+        BestRun => [
+            "Best  {0}/{1} dragons  level {2}  {3} slain  {4}",
+            "Rekor  {0}/{1} ejderha  seviye {2}  {3} leş  {4}",
+        ],
+        StatTime => ["Time", "Süre"],
+        StatLevel => ["Level reached", "Ulaşılan seviye"],
+        StatMonsters => ["Monsters slain", "Öldürülen canavar"],
+        StatDragons => ["Dragons slain", "Öldürülen ejderha"],
+
+        DragonDescends => ["{0} descends", "{0} iniyor"],
+        DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
+        DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
+        CompanionGrows => ["{0} grows!", "{0} büyüyor!"],
+        CompanionVolley => ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"],
+        Rekindled => ["Rekindled", "Yeniden alevlendin"],
+        BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
+    }
+}
+
+/// A proper noun: the same in every language.
+const fn same(name: &'static str) -> [&'static str; 2] {
+    [name, name]
+}
+
+fn boon_title(boon: Boon) -> [&'static str; 2] {
+    match boon {
+        Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Kılıç"],
+        Boon::WardensVigor => ["Warden's Vigor", "Bekçinin Gücü"],
+        Boon::Fleetfoot => ["Fleetfoot", "Çevik Adım"],
+        Boon::KeenEye => ["Keen Eye", "Keskin Göz"],
+        Boon::EmberHeart => ["Ember Heart", "Köz Yürek"],
+        Boon::Wingbeat => ["Wingbeat", "Kanat Çırpışı"],
+        Boon::Lodestone => ["Lodestone", "Mıknatıs Taşı"],
+        Boon::Scalemail => ["Scalemail", "Pul Zırh"],
+        Boon::SweepingArc => ["Sweeping Arc", "Geniş Savuruş"],
+        Boon::Kindling => ["Kindling", "Çıra"],
+        Boon::Fervor => ["Fervor", "Coşku"],
+        Boon::Stokedflame => ["Stoked Flame", "Harlanan Alev"],
+        Boon::EmberWake => ["Ember Wake", "Köz İzi"],
+        Boon::Thornhide => ["Thornhide", "Diken Deri"],
+        Boon::SanguineEdge => ["Sanguine Edge", "Kanlı Kılıç"],
+        Boon::CrescentWave => ["Crescent Wave", "Hilal Dalgası"],
+        Boon::TwinFlame => ["Twin Flame", "İkiz Alev"],
+        Boon::LastStand => ["Last Stand", "Son Direniş"],
+        Boon::MoltenHeart => ["Molten Heart", "Erimiş Yürek"],
+        Boon::PhoenixFeather => ["Phoenix Feather", "Anka Tüyü"],
+        Boon::EmberTithe => ["Ember Tithe", "Köz Vergisi"],
+        Boon::Wildfire => ["Wildfire", "Yangın Fırtınası"],
+        Boon::Hearthkeeper => ["Hearthkeeper", "Ocak Bekçisi"],
+    }
+}
+
+fn boon_description(boon: Boon) -> [&'static str; 2] {
+    match boon {
+        Boon::WhettedEdge => ["+25% sword damage", "+%25 kılıç hasarı"],
+        Boon::WardensVigor => ["+25 max health, and heal it", "+25 azami can ve o kadar iyileşme"],
+        Boon::Fleetfoot => ["+12% movement speed", "+%12 hareket hızı"],
+        Boon::KeenEye => ["+10% critical chance", "+%10 kritik vuruş şansı"],
+        Boon::EmberHeart => ["+40% dragon bolt damage", "+%40 ejder ateşi hasarı"],
+        Boon::Wingbeat => ["Dash recharges 25% faster", "Atılma %25 daha hızlı dolar"],
+        Boon::Lodestone => ["+50% ember pickup range", "+%50 köz toplama menzili"],
+        Boon::Scalemail => ["+2 armor", "+2 zırh"],
+        Boon::SweepingArc => ["+20% sword reach", "+%20 kılıç menzili"],
+        Boon::Kindling => ["Regenerate 1 health per second", "Saniyede 1 can yenilenir"],
+        Boon::Fervor => ["Swing 15% faster", "%15 daha hızlı savur"],
+        Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],
+        Boon::EmberWake => [
+            "Your dash leaves a trail of fire that burns the horde",
+            "Atılman, sürüyü yakan bir ateş izi bırakır",
+        ],
+        Boon::Thornhide => ["Monsters that touch you take 8 damage", "Sana dokunan canavarlar 8 hasar alır"],
+        Boon::SanguineEdge => ["Critical hits heal you for 2", "Kritik vuruşlar 2 can iyileştirir"],
+        Boon::CrescentWave => [
+            "Every third swing hurls a crescent of light that cuts through foes",
+            "Her üçüncü savuruş, düşmanları biçen bir ışık hilali fırlatır",
+        ],
+        Boon::TwinFlame => {
+            ["Your dragon's bolts pierce one more foe", "Ejderinin ateşi bir düşmanı daha deler"]
+        }
+        Boon::LastStand => [
+            "Below 35% health: +50% sword damage and +15% speed",
+            "Can %35'in altındayken: +%50 kılıç hasarı ve +%15 hız",
+        ],
+        Boon::MoltenHeart => {
+            ["+60% sword damage and +30% dragon bolt damage", "+%60 kılıç hasarı ve +%30 ejder ateşi hasarı"]
+        }
+        Boon::PhoenixFeather => [
+            "Once, a fatal blow instead rekindles you at half health in a burst of flame",
+            "Bir kez, ölümcül darbe seni öldürmek yerine bir alev patlamasıyla yarı canla diriltir",
+        ],
+        Boon::EmberTithe => ["Embers grant 25% more experience", "Közler %25 daha fazla deneyim verir"],
+        Boon::Wildfire => [
+            "Slain monsters have a 20% chance to burst into fire bolts",
+            "Ölen canavarlar %20 ihtimalle ateş toplarına dönüşüp patlar",
+        ],
+        Boon::Hearthkeeper => {
+            ["Hearts drop more often and heal 10 more", "Kalpler daha sık düşer ve 10 can fazla iyileştirir"]
+        }
+    }
+}

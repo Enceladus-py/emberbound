@@ -2,12 +2,15 @@
 //! The world is already despawned, so both are opaque.
 
 use bevy::prelude::*;
-use emberbound_core::{BestRunRecord, GameState, HeroState, RunStats};
+use emberbound_core::{BestRunRecord, GameState, HeroState, Language, RunStats};
 use emberbound_domain::bestiary::DragonKind;
+use emberbound_domain::lexicon::{Key, Lang, text};
 
 use crate::boon_strip::{BoonStrip, ICON_SIZE};
 use crate::theme::{self, font};
-use crate::widgets::{Pulse, centered_label, clock, device_label, label, panel, screen_root, text_shadow};
+use crate::widgets::{
+    Pulse, centered_label, clock, device_label, label, panel, say, say_with, screen_root, text_shadow,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::GameOver), spawn_game_over)
@@ -19,16 +22,19 @@ fn spawn_game_over(
     stats: Res<RunStats>,
     hero: Res<HeroState>,
     record: Res<BestRunRecord>,
+    language: Res<Language>,
 ) {
+    let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::GameOver),
         end_screen(
-            "THE EMBER FADES",
-            "THE WYRMWARDEN HAS FALLEN AND THE DRAGONS RULE THE VALLEY",
+            say(lang, Key::GameOverHeadline),
+            say_with(lang, Key::GameOverVerdict, &[&text(lang, Key::HeroOrder)]),
             theme::HEALTH,
             &stats,
             &hero,
             &record,
+            lang,
         ),
     ));
 }
@@ -38,27 +44,31 @@ fn spawn_victory(
     stats: Res<RunStats>,
     hero: Res<HeroState>,
     record: Res<BestRunRecord>,
+    language: Res<Language>,
 ) {
+    let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::Victory),
         end_screen(
-            "WYRMWARDEN",
-            "THE ELDER DRAGONS ARE SLAIN AND THE VALLEY IS FREE",
+            say(lang, Key::HeroOrder),
+            say(lang, Key::VictoryVerdict),
             theme::XP,
             &stats,
             &hero,
             &record,
+            lang,
         ),
     ));
 }
 
 fn end_screen(
-    headline: &str,
-    verdict: &str,
+    headline: String,
+    verdict: String,
     accent: Color,
     stats: &RunStats,
     hero: &HeroState,
     record: &BestRunRecord,
+    lang: Lang,
 ) -> impl Bundle {
     (
         screen_root(),
@@ -68,30 +78,30 @@ fn end_screen(
                 TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
-            summary(stats, hero),
-            best_run(record),
+            summary(stats, hero, lang),
+            best_run(record, lang),
             taken_boons(),
-            (
-                device_label("PRESS ENTER TO PLAY AGAIN", "TAP TO PLAY AGAIN", font::TITLE, theme::PARCHMENT),
-                Pulse
-            ),
+            (device_label(Key::PlayAgainKeys, Key::PlayAgainTouch, font::TITLE, theme::PARCHMENT), Pulse),
         ],
     )
 }
 
 /// "NEW BEST!" when the finished run set the record, otherwise the record
 /// to beat.
-fn best_run(record: &BestRunRecord) -> impl Bundle {
+fn best_run(record: &BestRunRecord, lang: Lang) -> impl Bundle {
     let (text, size, color) = match record.best {
-        Some(_) if record.new_best => ("NEW BEST!".to_string(), font::TITLE, theme::XP),
+        Some(_) if record.new_best => (say(lang, Key::NewBest), font::TITLE, theme::XP),
         Some(best) => (
-            format!(
-                "BEST  {}/{} DRAGONS  LEVEL {}  {} SLAIN  {}",
-                best.dragons_slain,
-                DragonKind::ALL.len(),
-                best.level,
-                best.kills,
-                clock(best.elapsed)
+            say_with(
+                lang,
+                Key::BestRun,
+                &[
+                    &best.dragons_slain,
+                    &DragonKind::ALL.len(),
+                    &best.level,
+                    &best.kills,
+                    &clock(best.elapsed),
+                ],
             ),
             font::BODY,
             theme::MUTED,
@@ -116,12 +126,12 @@ fn taken_boons() -> impl Bundle {
     )
 }
 
-fn summary(stats: &RunStats, hero: &HeroState) -> impl Bundle {
+fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
     let rows = [
-        ("TIME", clock(stats.elapsed)),
-        ("LEVEL REACHED", hero.progress.level().to_string()),
-        ("MONSTERS SLAIN", stats.kills.to_string()),
-        ("DRAGONS SLAIN", format!("{}/{}", stats.dragons_slain, DragonKind::ALL.len())),
+        (say(lang, Key::StatTime), clock(stats.elapsed)),
+        (say(lang, Key::StatLevel), hero.progress.level().to_string()),
+        (say(lang, Key::StatMonsters), stats.kills.to_string()),
+        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, DragonKind::ALL.len())),
     ];
     (
         panel(Node {

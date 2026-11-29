@@ -2,16 +2,17 @@
 //! job; this screen only says how.
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, RunPhase};
+use emberbound_core::{GameState, Language, RunPhase};
+use emberbound_domain::lexicon::Key;
 
 use crate::theme::{self, font};
-use crate::widgets::{Pulse, device_label, label, text_shadow};
+use crate::widgets::{Pulse, device_label, label, say, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::Paused), spawn_overlay);
 }
 
-fn spawn_overlay(mut commands: Commands) {
+fn spawn_overlay(mut commands: Commands, language: Res<Language>) {
     commands.spawn((
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Paused),
@@ -30,13 +31,10 @@ fn spawn_overlay(mut commands: Commands) {
         BackgroundColor(theme::NIGHT.with_alpha(0.72)),
         children![
             (
-                label("PAUSED", font::HEADLINE, theme::EMBER),
+                label(say(language.0, Key::Paused), font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) }
             ),
-            (
-                device_label("PRESS ESC OR ENTER TO RESUME", "TAP TO RESUME", font::TITLE, theme::PARCHMENT),
-                Pulse
-            ),
+            (device_label(Key::ResumeKeys, Key::ResumeTouch, font::TITLE, theme::PARCHMENT), Pulse),
         ],
     ));
 }
