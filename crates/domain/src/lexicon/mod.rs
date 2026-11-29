@@ -31,6 +31,15 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Lang; 2] = [Lang::En, Lang::Tr];
 
+    /// The short tag this language is saved under, read back by
+    /// [`Lang::from_tag`].
+    pub fn tag(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::Tr => "tr",
+        }
+    }
+
     /// The language a locale tag names, such as `tr`, `tr-TR` (browsers) or
     /// `tr_TR.UTF-8` (POSIX). `None` for languages the game doesn't speak.
     pub fn from_tag(tag: &str) -> Option<Lang> {

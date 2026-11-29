@@ -14,6 +14,7 @@ pub mod companion;
 pub mod encounter;
 pub mod lexicon;
 pub mod ports;
+pub mod profile;
 pub mod progression;
 pub mod records;
 pub mod world;

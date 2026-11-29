@@ -2,9 +2,10 @@
 //! The world is already despawned, so both are opaque.
 
 use bevy::prelude::*;
-use emberbound_core::{BestRunRecord, GameState, HeroState, Language, RunStats};
+use emberbound_core::{GameState, HeroState, Language, NewBest, PlayerProfile, RunStats};
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::lexicon::{Key, Lang, text};
+use emberbound_domain::records::BestRun;
 
 use crate::boon_strip::{BoonStrip, ICON_SIZE};
 use crate::theme::{self, font};
@@ -21,7 +22,8 @@ fn spawn_game_over(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
-    record: Res<BestRunRecord>,
+    profile: Res<PlayerProfile>,
+    new_best: Res<NewBest>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -33,7 +35,8 @@ fn spawn_game_over(
             theme::HEALTH,
             &stats,
             &hero,
-            &record,
+            profile.best_run,
+            new_best.0,
             lang,
         ),
     ));
@@ -43,7 +46,8 @@ fn spawn_victory(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
-    record: Res<BestRunRecord>,
+    profile: Res<PlayerProfile>,
+    new_best: Res<NewBest>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -55,7 +59,8 @@ fn spawn_victory(
             theme::XP,
             &stats,
             &hero,
-            &record,
+            profile.best_run,
+            new_best.0,
             lang,
         ),
     ));
@@ -67,7 +72,8 @@ fn end_screen(
     accent: Color,
     stats: &RunStats,
     hero: &HeroState,
-    record: &BestRunRecord,
+    best: Option<BestRun>,
+    new_best: bool,
     lang: Lang,
 ) -> impl Bundle {
     (
@@ -79,7 +85,7 @@ fn end_screen(
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
             summary(stats, hero, lang),
-            best_run(record, lang),
+            best_run(best, new_best, lang),
             taken_boons(),
             (device_label(Key::PlayAgainKeys, Key::PlayAgainTouch, font::TITLE, theme::PARCHMENT), Pulse),
         ],
@@ -88,9 +94,9 @@ fn end_screen(
 
 /// "NEW BEST!" when the finished run set the record, otherwise the record
 /// to beat.
-fn best_run(record: &BestRunRecord, lang: Lang) -> impl Bundle {
-    let (text, size, color) = match record.best {
-        Some(_) if record.new_best => (say(lang, Key::NewBest), font::TITLE, theme::XP),
+fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
+    let (text, size, color) = match best {
+        Some(_) if new_best => (say(lang, Key::NewBest), font::TITLE, theme::XP),
         Some(best) => (
             say_with(
                 lang,

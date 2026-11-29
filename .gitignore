@@ -1,5 +1,6 @@
 /target
 /dist
 .DS_Store
-# The best run, remembered by native builds.
+# The player profile (and the best run of older builds), kept by native builds.
 emberbound-best-run.txt
+emberbound-profile.txt
