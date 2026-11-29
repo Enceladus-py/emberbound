@@ -61,6 +61,14 @@ pub struct SpawnProjectile {
     pub pierce: u32,
 }
 
+/// Ask `monsters` to spawn this many lesser monsters around the hero at
+/// once, in view, on top of the director's pacing. For stress testing (the
+/// `cheats` build); anyone may write this.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct SpawnHorde {
+    pub count: u32,
+}
+
 /// Written by `combat` when the hero picks up embers.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct XpCollected {
@@ -119,5 +127,6 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<BoonChosen>()
         .add_message::<Announce>()
         .add_message::<FxRequest>()
+        .add_message::<SpawnHorde>()
         .add_message::<ChangeScreen>();
 }

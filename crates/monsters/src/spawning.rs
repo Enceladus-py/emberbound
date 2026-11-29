@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
     Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Knockback, Language, Monster,
-    Player, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
+    Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
 };
 use emberbound_domain::bestiary::{MonsterKind, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
@@ -19,6 +19,11 @@ use crate::hero::{HeroPos, hero_alive};
 /// Monsters appear on a ring just outside the ~384x216 view.
 const RING_MIN: f32 = 235.0;
 const RING_MAX: f32 = 280.0;
+/// A horde fills the view around the hero: from just outside sword reach
+/// out to the spawn ring.
+const HORDE_MIN: f32 = 60.0;
+/// Difficulty of horde monsters: a late-run spec.
+const HORDE_DIFFICULTY: f32 = 3.0;
 /// Random spots tried before a spawn is given up.
 const SPOT_ATTEMPTS: usize = 8;
 /// Beyond this distance from the hero a creature is moved back to the ring.
@@ -161,8 +166,21 @@ fn recall_strays(
     }
 }
 
+/// Spawns every requested horde at once, cycling through the lesser
+/// monster kinds. Monsters that find no spot are skipped.
+fn spawn_horde(mut requests: MessageReader<SpawnHorde>, hero: HeroPos, mut spawner: Spawner) {
+    let hero_pos = hero.translation.truncate();
+    let count: u32 = requests.read().map(|request| request.count).sum();
+    for kind in MonsterKind::ALL.into_iter().cycle().take(count as usize) {
+        let spec = kind.spec(HORDE_DIFFICULTY);
+        if let Some(spot) = spawner.spot_around(hero_pos, (HORDE_MIN, RING_MAX), spec.radius, !spec.flies) {
+            spawner.spawn_monster(&spec, spot);
+        }
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, recall_strays.run_if(hero_alive).in_set(AiStep::Direct));
+    app.add_systems(Update, (spawn_horde, recall_strays).run_if(hero_alive).in_set(AiStep::Direct));
 }
 
 #[cfg(test)]
@@ -379,5 +397,35 @@ mod tests {
             // No map edge to pull a dragon back to: it always arrives on the ring.
             assert!(in_ring(dragon, hero), "dragon at {dragon}");
         }
+    }
+
+    #[test]
+    fn a_horde_surrounds_the_hero_in_view() {
+        let mut app = app(21);
+        let hero = centre(&app);
+        app.world_mut().spawn((Player, Transform::from_translation(hero.extend(0.0)), Health::full(100.0)));
+        app.add_systems(Update, spawn_horde);
+        app.world_mut().write_message(SpawnHorde { count: 120 });
+        app.update();
+
+        let world = app.world_mut();
+        let monsters: Vec<(MonsterKind, Vec2)> = world
+            .query::<(&Monster, &Transform)>()
+            .iter(world)
+            .map(|(monster, transform)| (monster.kind, transform.translation.truncate()))
+            .collect();
+        assert!(monsters.len() > 100, "only {} of 120 spawned", monsters.len());
+        for kind in MonsterKind::ALL {
+            assert!(monsters.iter().any(|(k, _)| *k == kind), "no {kind:?} in the horde");
+        }
+        for (_, spot) in monsters {
+            let distance = spot.distance(hero);
+            assert!((HORDE_MIN - 0.01..=RING_MAX + 0.01).contains(&distance), "{spot} is {distance} away");
+        }
+
+        // The request is used up: nothing more spawns on the next frame.
+        let before = app.world_mut().query::<&Monster>().iter(app.world()).count();
+        app.update();
+        assert_eq!(app.world_mut().query::<&Monster>().iter(app.world()).count(), before);
     }
 }
