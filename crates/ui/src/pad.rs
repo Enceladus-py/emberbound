@@ -8,8 +8,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, DashCooldown, GameState, InputMode, Language, PadLayout, Player, RunPhase, RunSetup,
-    TouchPad,
+    AIM_DEAD_ZONE, DashCooldown, GameState, InputMode, Language, PadLayout, Player, PlayerProfile, RunPhase,
+    RunSetup, TouchPad,
 };
 use emberbound_domain::lexicon::Key;
 
@@ -97,11 +97,12 @@ fn show_pad(
 fn place_pad(
     pad: Res<TouchPad>,
     scale: Res<UiScale>,
+    profile: Res<PlayerProfile>,
     window: Single<&Window, With<PrimaryWindow>>,
     dash: Query<&DashCooldown, With<Player>>,
     mut parts: Query<(&PadPart, &mut Node, &mut BackgroundColor, &mut BorderColor)>,
 ) {
-    let layout = PadLayout::for_window(window.size());
+    let layout = PadLayout::for_window_with(window.size(), &profile.settings);
     let dash_ready = dash.single().is_ok_and(|cooldown| cooldown.remaining <= 0.0);
     for (part, mut node, mut fill, mut border) in &mut parts {
         let (center, radius, (fill_alpha, border_alpha), color) = match part {

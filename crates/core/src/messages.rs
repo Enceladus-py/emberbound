@@ -112,6 +112,11 @@ pub struct FxRequest {
     pub position: Vec2,
 }
 
+/// Written by `ui` when the player picks another screen from a menu (Play,
+/// Settings, Back...). The app makes the transition.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChangeScreen(pub crate::GameState);
+
 pub(crate) fn register(app: &mut App) {
     app.add_message::<DamageRequest>()
         .add_message::<DamageApplied>()
@@ -122,5 +127,6 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<BoonChosen>()
         .add_message::<Announce>()
         .add_message::<FxRequest>()
-        .add_message::<SpawnHorde>();
+        .add_message::<SpawnHorde>()
+        .add_message::<ChangeScreen>();
 }

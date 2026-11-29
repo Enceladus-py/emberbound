@@ -11,11 +11,13 @@
 //! top row first.
 
 mod canvas;
+mod fire;
 mod font;
 mod palette;
 mod sheets;
 
 pub use canvas::{Canvas, Rgba};
+pub use fire::{Hearth, MAX_HEAT};
 pub use font::{CAP_HEIGHT, EM_PIXELS, draws, pixel_font_ttf};
 
 /// Identifies every sprite (possibly animated) in the game.

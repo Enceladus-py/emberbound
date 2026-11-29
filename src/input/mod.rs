@@ -32,7 +32,6 @@ struct TouchIntent {
     movement: Vec2,
     attack: bool,
     dash: bool,
-    confirm: bool,
     tap: Option<Vec2>,
     aim: Option<Vec2>,
 }
@@ -58,8 +57,11 @@ fn combine(
         attack: keyboard.attack || touch.attack,
         dash: keyboard.dash || touch.dash,
         aim: touch.aim.or(mouse_aim),
-        confirm: keyboard.confirm || touch.confirm,
+        // Fingers press menu buttons by tapping them (see `tap`).
+        confirm: keyboard.confirm,
         pause: keyboard.pause,
+        navigate: keyboard.navigate,
+        back: keyboard.back,
         minimap: keyboard.minimap,
         choice: keyboard.choice,
         tap: touch.tap,

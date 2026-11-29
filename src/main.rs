@@ -6,6 +6,7 @@
 #[cfg(feature = "cheats")]
 mod cheats;
 mod diagnostics;
+mod haptics;
 mod input;
 mod language;
 mod profile;
@@ -39,10 +40,12 @@ fn main() {
     .add_plugins(CorePlugin)
     .add_plugins((
         input::InputPlugin,
+        // Before the language, which starts in the profile's.
+        profile::ProfilePlugin,
         language::LanguagePlugin,
         session::SessionPlugin,
-        profile::ProfilePlugin,
         diagnostics::DiagnosticsPlugin,
+        haptics::HapticsPlugin,
     ))
     .add_plugins((WorldPlugin, CombatPlugin, MonstersPlugin, UiPlugin));
     #[cfg(feature = "cheats")]

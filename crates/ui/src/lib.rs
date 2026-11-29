@@ -1,8 +1,9 @@
 //! # Emberbound UI
 //!
-//! Everything the player reads rather than fights: the title, boon, pause
-//! and end screens, the HUD, announcement banners and cosmetic world-space feedback
-//! (damage numbers, hit flashes, particles). One module per concern; they
+//! Everything the player reads rather than fights: the main menu over the
+//! Hearth, Settings, the boon, pause and end screens, the HUD, announcement
+//! banners and cosmetic world-space feedback (damage numbers, hit flashes,
+//! particles). One module per concern; they
 //! share only [`theme`] and [`widgets`].
 //!
 //! The UI never touches devices: it reads [`emberbound_core::PlayerIntent`]
@@ -12,13 +13,17 @@ mod announce;
 mod boon_strip;
 mod boons;
 mod end_screens;
+mod fps;
 mod fx;
+mod hearth;
 mod hud;
+mod main_menu;
+mod menu;
 mod minimap;
 mod pad;
 mod pause;
+mod settings;
 mod theme;
-mod title;
 mod widgets;
 
 use bevy::prelude::*;
@@ -30,7 +35,13 @@ impl Plugin for UiPlugin {
         app.add_plugins((
             theme::plugin,
             widgets::plugin,
-            title::plugin,
+            menu::plugin,
+            hearth::plugin,
+            main_menu::plugin,
+            settings::plugin,
+            fps::plugin,
+        ))
+        .add_plugins((
             hud::plugin,
             minimap::plugin,
             pad::plugin,

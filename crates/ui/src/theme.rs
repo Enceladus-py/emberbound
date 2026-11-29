@@ -14,6 +14,8 @@ use emberbound_pixelart::pixel_font_ttf;
 pub const NIGHT: Color = Color::srgb_u8(0x12, 0x10, 0x1a);
 pub const PANEL: Color = Color::srgb_u8(0x1f, 0x1b, 0x2e);
 pub const PANEL_BORDER: Color = Color::srgb_u8(0x3a, 0x33, 0x52);
+/// A focused menu item.
+pub const PANEL_FOCUS: Color = Color::srgb_u8(0x33, 0x24, 0x2c);
 pub const PARCHMENT: Color = Color::srgb_u8(0xf4, 0xe9, 0xd8);
 pub const MUTED: Color = Color::srgb_u8(0xa5, 0x9f, 0xb8);
 pub const EMBER: Color = Color::srgb_u8(0xf2, 0xa6, 0x5a);
@@ -54,6 +56,7 @@ pub mod z {
     pub const PAD: i32 = 5;
     pub const BOONS: i32 = 10;
     pub const BANNER: i32 = 20;
+    pub const FPS: i32 = 30;
 }
 
 /// Window height the layouts are designed for.

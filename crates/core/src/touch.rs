@@ -7,6 +7,7 @@
 //! `Touch::position`.
 
 use bevy::prelude::*;
+use emberbound_domain::profile::{Settings, StickSize};
 
 /// The kind of device the player is using right now. The UI adapts its
 /// prompts and shows the on-screen controls only in [`InputMode::Touch`].
@@ -55,27 +56,57 @@ pub struct PadLayout {
     pub attack_radius: f32,
     pub dash_center: Vec2,
     pub dash_radius: f32,
-    /// Touches starting left of this x drive the stick; the rest of the
+    /// Touches starting between these x drive the stick; the rest of the
     /// screen is the sword, except the dash button.
-    pub stick_zone_right: f32,
+    pub stick_zone: (f32, f32),
 }
 
 impl PadLayout {
+    /// The right-handed layout with a medium stick.
     pub fn for_window(size: Vec2) -> Self {
+        Self::for_window_with(size, &Settings::default())
+    }
+
+    /// The layout for the player's stick size and handedness: left-handed
+    /// players get the stick on the right and the sword and dash on the left.
+    pub fn for_window_with(size: Vec2, settings: &Settings) -> Self {
         let short = size.x.min(size.y);
         let attack_radius = (short * 0.12).clamp(34.0, 64.0);
-        let stick_radius = (short * 0.13).clamp(40.0, 72.0);
+        let stick_scale = match settings.stick_size {
+            StickSize::Small => 0.8,
+            StickSize::Medium => 1.0,
+            StickSize::Large => 1.25,
+        };
+        let stick_radius = (short * 0.13).clamp(40.0, 72.0) * stick_scale;
         let margin = attack_radius * 0.6;
         let attack_center = size - Vec2::splat(margin + attack_radius);
-        Self {
+        let layout = Self {
             stick_radius,
             stick_home: Vec2::new(margin + stick_radius * 1.4, size.y - margin - stick_radius * 1.4),
             attack_center,
             attack_radius,
             dash_center: attack_center + Vec2::new(-1.8, -1.2) * attack_radius,
             dash_radius: attack_radius * 0.72,
-            stick_zone_right: size.x * 0.45,
+            stick_zone: (0.0, size.x * 0.45),
+        };
+        if settings.left_handed { layout.mirrored(size.x) } else { layout }
+    }
+
+    /// The same layout reflected left to right.
+    fn mirrored(self, width: f32) -> Self {
+        let flip = |point: Vec2| Vec2::new(width - point.x, point.y);
+        Self {
+            stick_home: flip(self.stick_home),
+            attack_center: flip(self.attack_center),
+            dash_center: flip(self.dash_center),
+            stick_zone: (width - self.stick_zone.1, width - self.stick_zone.0),
+            ..self
         }
+    }
+
+    /// Whether a touch landing at `position` drives the stick.
+    pub fn in_stick_zone(&self, position: Vec2) -> bool {
+        (self.stick_zone.0..=self.stick_zone.1).contains(&position.x)
     }
 
     /// Whether a touch landing at `position` presses the dash button. The
@@ -95,16 +126,47 @@ mod tests {
 
     #[test]
     fn controls_fit_a_landscape_phone_without_overlapping() {
-        for size in [Vec2::new(844.0, 390.0), Vec2::new(667.0, 375.0), Vec2::new(1920.0, 1080.0)] {
-            let pad = PadLayout::for_window(size);
-            let inside =
-                |c: Vec2, r: f32| c.x - r >= 0.0 && c.y - r >= 0.0 && c.x + r <= size.x && c.y + r <= size.y;
-            assert!(inside(pad.attack_center, pad.attack_radius), "{size}");
-            assert!(inside(pad.dash_center, pad.dash_radius), "{size}");
-            assert!(inside(pad.stick_home, pad.stick_radius), "{size}");
-            assert!(pad.attack_center.distance(pad.dash_center) > pad.attack_radius + pad.dash_radius);
-            assert!(pad.stick_home.x + pad.stick_radius < pad.stick_zone_right);
-            assert!(pad.dash_center.x - pad.dash_radius * 1.3 > pad.stick_zone_right);
+        let mut every = Vec::new();
+        for stick_size in StickSize::ALL {
+            for left_handed in [false, true] {
+                every.push(Settings { stick_size, left_handed, ..Settings::default() });
+            }
         }
+        for size in [Vec2::new(844.0, 390.0), Vec2::new(667.0, 375.0), Vec2::new(1920.0, 1080.0)] {
+            for settings in &every {
+                let pad = PadLayout::for_window_with(size, settings);
+                let inside = |c: Vec2, r: f32| {
+                    c.x - r >= 0.0 && c.y - r >= 0.0 && c.x + r <= size.x && c.y + r <= size.y
+                };
+                assert!(inside(pad.attack_center, pad.attack_radius), "{size} {settings:?}");
+                assert!(inside(pad.dash_center, pad.dash_radius), "{size} {settings:?}");
+                assert!(inside(pad.stick_home, pad.stick_radius), "{size} {settings:?}");
+                assert!(pad.attack_center.distance(pad.dash_center) > pad.attack_radius + pad.dash_radius);
+                assert!(pad.in_stick_zone(pad.stick_home + Vec2::X * pad.stick_radius));
+                assert!(pad.in_stick_zone(pad.stick_home - Vec2::X * pad.stick_radius));
+                assert!(!pad.in_stick_zone(pad.dash_center - Vec2::X * pad.dash_radius * 1.3));
+                assert!(!pad.in_stick_zone(pad.dash_center + Vec2::X * pad.dash_radius * 1.3));
+                assert!(!pad.in_stick_zone(pad.attack_center));
+            }
+        }
+    }
+
+    #[test]
+    fn left_handed_players_get_the_stick_on_the_right() {
+        let size = Vec2::new(844.0, 390.0);
+        let left = PadLayout::for_window_with(size, &Settings { left_handed: true, ..Settings::default() });
+        assert!(left.stick_home.x > size.x / 2.0 && left.attack_center.x < size.x / 2.0);
+        assert!(left.in_stick_zone(Vec2::new(size.x - 10.0, 200.0)));
+        assert!(!left.in_stick_zone(Vec2::new(10.0, 200.0)));
+    }
+
+    #[test]
+    fn the_stick_size_setting_scales_the_stick() {
+        let size = Vec2::new(844.0, 390.0);
+        let radius = |stick_size| {
+            PadLayout::for_window_with(size, &Settings { stick_size, ..Settings::default() }).stick_radius
+        };
+        assert!(radius(StickSize::Small) < radius(StickSize::Medium));
+        assert!(radius(StickSize::Medium) < radius(StickSize::Large));
     }
 }

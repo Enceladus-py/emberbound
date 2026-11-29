@@ -19,6 +19,7 @@ use std::fmt::Display;
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::GrowthStage as Stage;
+use crate::profile::StickSize;
 
 /// A language the game's text can be shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -75,11 +76,15 @@ pub enum Key {
     /// The price of a cursed boon; only valid when [`Boon::is_cursed`].
     BoonCurse(Boon),
 
-    // Title screen.
+    // Main menu.
     /// `{0}` the hero, `{1}` her order, `{2}` the companion.
     Tagline,
-    PressEnter,
-    TapToStart,
+    MenuPlay,
+    MenuSettings,
+    /// `{0}`: gold in the wallet.
+    GoldAmount,
+    /// How to work a menu with keys (touch players just tap).
+    MenuKeys,
     ActionMove,
     ActionSword,
     ActionDash,
@@ -136,8 +141,8 @@ pub enum Key {
     /// `{0}`: the hero's name.
     GameOverVerdict,
     VictoryVerdict,
-    PlayAgainKeys,
-    PlayAgainTouch,
+    PlayAgain,
+    MainMenu,
     NewBest,
     /// `{0}`/`{1}` dragons, `{2}` level, `{3}` kills, `{4}` time.
     BestRun,
@@ -160,21 +165,44 @@ pub enum Key {
     Rekindled,
     /// `{0}`: the boon's title.
     BoonBurnsAway,
+
+    // Settings.
+    SettingsTitle,
+    SettingLanguage,
+    /// A language, by its own name.
+    LanguageName(Lang),
+    SettingScreenShake,
+    SettingHaptics,
+    SettingStickSize,
+    StickSize(StickSize),
+    SettingLeftHanded,
+    SettingShowFps,
+    On,
+    Off,
+    ResetProgress,
+    ResetConfirm,
+    ProgressErased,
+    HowToPlay,
+    Back,
+    /// `{0}`: frames per second.
+    FpsCounter,
 }
 
 impl Key {
     /// Every key the game uses, for checks over the whole lexicon.
     pub fn all() -> Vec<Key> {
         use Key::{
-            ActionBoons, ActionDash, ActionMove, ActionSword, BestRun, BoonBurnsAway, BoonCurse,
+            ActionBoons, ActionDash, ActionMove, ActionSword, Back, BestRun, BoonBurnsAway, BoonCurse,
             BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName,
             CompanionVolley, Curse, DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName,
-            GameName, GameOverHeadline, GameOverVerdict, HeroName, HeroOrder, HintKeyboard, HintTouch,
-            HudDragons, HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword, LevelUp,
-            LureStirs, Monster, New, NewBest, NewUpTo, OncePerRun, Owned, OwnedOf, Paused, PlayAgainKeys,
-            PlayAgainTouch, PressEnter, Rekindled, ResumeKeys, ResumeTouch, StatDragons, StatLevel,
-            StatMonsters, StatTime, Tagline, TapToStart, TouchBoons, TouchDash, TouchMove, TouchSword,
-            VictoryVerdict,
+            FpsCounter, GameName, GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder,
+            HintKeyboard, HintTouch, HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons,
+            KeysDash, KeysMove, KeysSword, LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings,
+            Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, PlayAgain,
+            ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, SettingHaptics,
+            SettingLanguage, SettingLeftHanded, SettingScreenShake, SettingShowFps, SettingStickSize,
+            SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime, Tagline, TouchBoons, TouchDash,
+            TouchMove, TouchSword, VictoryVerdict,
         };
         let mut keys = vec![
             GameName,
@@ -182,8 +210,10 @@ impl Key {
             HeroOrder,
             CompanionName,
             Tagline,
-            PressEnter,
-            TapToStart,
+            MenuPlay,
+            MenuSettings,
+            GoldAmount,
+            MenuKeys,
             ActionMove,
             ActionSword,
             ActionDash,
@@ -218,8 +248,8 @@ impl Key {
             GameOverHeadline,
             GameOverVerdict,
             VictoryVerdict,
-            PlayAgainKeys,
-            PlayAgainTouch,
+            PlayAgain,
+            MainMenu,
             NewBest,
             BestRun,
             StatTime,
@@ -233,7 +263,24 @@ impl Key {
             CompanionVolley,
             Rekindled,
             BoonBurnsAway,
+            SettingsTitle,
+            SettingLanguage,
+            SettingScreenShake,
+            SettingHaptics,
+            SettingStickSize,
+            SettingLeftHanded,
+            SettingShowFps,
+            On,
+            Off,
+            ResetProgress,
+            ResetConfirm,
+            ProgressErased,
+            HowToPlay,
+            Back,
+            FpsCounter,
         ];
+        keys.extend(Lang::ALL.map(Key::LanguageName));
+        keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend([Stage::Hatchling, Stage::Fledgling, Stage::Drake].map(Key::GrowthStage));
@@ -363,7 +410,7 @@ mod tests {
     fn fill_replaces_numbered_blanks_in_any_order() {
         assert_eq!(fill(Lang::En, Key::HudDragons, &[&1, &3]), "Dragons 1/3");
         assert_eq!(fill(Lang::En, Key::ChooseBoon, &[&4]), "Level 4  -  choose a kut");
-        assert_eq!(fill(Lang::En, Key::PressEnter, &[]), "Press Enter");
+        assert_eq!(fill(Lang::En, Key::MenuPlay, &[]), "Play");
     }
 
     #[test]
