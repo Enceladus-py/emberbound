@@ -4,8 +4,8 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
+use emberbound_domain::profile::Profile;
 use emberbound_domain::progression::{HeroStats, Progress};
-use emberbound_domain::records::BestRun;
 use emberbound_domain::world::{self, TileSource, WorldMap};
 
 /// Device-independent player input for this frame. Gameplay reads this, never
@@ -59,14 +59,16 @@ pub struct RunStats {
     pub next_dragon: Option<DragonKind>,
 }
 
-/// The best run so far, kept between runs (and page reloads). Loaded and
-/// updated by the app when a run ends; read by `ui` for the end screens.
+/// Everything kept between runs (and page reloads): wallet, unlocks,
+/// settings, lifetime stats and the best run. Loaded at start-up and saved
+/// whenever it changes by the app's storage adapter.
+#[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
+pub struct PlayerProfile(pub Profile);
+
+/// Whether the run that just ended set a new best run. Set by the app when
+/// a run ends; read by `ui` for the end screens.
 #[derive(Resource, Debug, Clone, Copy, Default)]
-pub struct BestRunRecord {
-    pub best: Option<BestRun>,
-    /// The run that just ended set the record.
-    pub new_best: bool,
-}
+pub struct NewBest(pub bool);
 
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].
 #[derive(Resource, Debug, Clone, Default)]
@@ -209,7 +211,8 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<PlayerIntent>()
         .init_resource::<HeroState>()
         .init_resource::<RunStats>()
-        .init_resource::<BestRunRecord>()
+        .init_resource::<PlayerProfile>()
+        .init_resource::<NewBest>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()

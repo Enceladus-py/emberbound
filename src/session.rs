@@ -5,8 +5,9 @@
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorDied, ActorKind, Armor, BestRunRecord, BoonChosen, BoonOffer, GameRng, GameSet, GameState, Health,
-    HeroState, LeveledUp, Player, PlayerIntent, RunPhase, RunSetup, RunStats, Terrain, XpCollected,
+    ActorDied, ActorKind, Armor, BoonChosen, BoonOffer, GameRng, GameSet, GameState, Health, HeroState,
+    LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase, RunSetup, RunStats, Terrain,
+    XpCollected,
 };
 use emberbound_domain::boons::offer_boons;
 use emberbound_domain::records::BestRun;
@@ -176,7 +177,8 @@ fn finish_run(
     time: Res<Time>,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
-    mut record: ResMut<BestRunRecord>,
+    mut profile: ResMut<PlayerProfile>,
+    mut new_best: ResMut<NewBest>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
 ) {
@@ -189,8 +191,7 @@ fn finish_run(
             kills: stats.kills,
             elapsed: stats.elapsed,
         };
-        let (best, new_best) = BestRun::record(record.best, run);
-        *record = BestRunRecord { best: Some(best), new_best };
+        new_best.0 = profile.record_run(run);
         next.set(*outcome);
         aftermath.0 = None;
     }
@@ -485,8 +486,12 @@ mod tests {
         app.update();
     }
 
-    fn record(app: &App) -> BestRunRecord {
-        *app.world().resource::<BestRunRecord>()
+    fn best(app: &App) -> Option<BestRun> {
+        app.world().resource::<PlayerProfile>().best_run
+    }
+
+    fn new_best(app: &App) -> bool {
+        app.world().resource::<NewBest>().0
     }
 
     #[test]
@@ -495,38 +500,39 @@ mod tests {
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Hero);
         app.update();
-        assert!(record(&app).best.is_none(), "nothing is recorded before the run ends");
+        assert!(best(&app).is_none(), "nothing is recorded before the run ends");
         end_aftermath(&mut app);
 
-        let record = record(&app);
-        assert!(record.new_best);
-        let best = record.best.expect("the run was recorded");
+        assert!(new_best(&app));
+        let best = best(&app).expect("the run was recorded");
         assert_eq!((best.dragons_slain, best.level, best.kills), (0, 1, 1));
         assert!(best.elapsed > 0.0);
+        let stats = app.world().resource::<PlayerProfile>().stats;
+        assert_eq!((stats.runs, stats.kills), (1, 1), "the run counts towards the lifetime stats");
     }
 
     #[test]
     fn a_worse_run_keeps_the_old_record() {
         let mut app = app();
         let old = BestRun { dragons_slain: 2, level: 12, kills: 300, elapsed: 600.0 };
-        app.world_mut().resource_mut::<BestRunRecord>().best = Some(old);
+        app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Hero);
         app.update();
         end_aftermath(&mut app);
-        assert_eq!(record(&app).best, Some(old));
-        assert!(!record(&app).new_best);
+        assert_eq!(best(&app), Some(old));
+        assert!(!new_best(&app));
     }
 
     #[test]
     fn a_better_run_breaks_the_record() {
         let mut app = app();
         let old = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0 };
-        *app.world_mut().resource_mut::<BestRunRecord>() = BestRunRecord { best: Some(old), new_best: false };
+        app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Dragon(DragonKind::MossWyrm));
         die(&mut app, ActorKind::Hero);
         app.update();
         end_aftermath(&mut app);
-        assert!(record(&app).new_best);
-        assert_eq!(record(&app).best.map(|best| best.dragons_slain), Some(1));
+        assert!(new_best(&app));
+        assert_eq!(best(&app).map(|best| best.dragons_slain), Some(1));
     }
 }

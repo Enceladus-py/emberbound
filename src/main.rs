@@ -8,7 +8,7 @@ mod cheats;
 mod diagnostics;
 mod input;
 mod language;
-mod records;
+mod profile;
 mod session;
 
 use bevy::prelude::*;
@@ -41,7 +41,7 @@ fn main() {
         input::InputPlugin,
         language::LanguagePlugin,
         session::SessionPlugin,
-        records::RecordsPlugin,
+        profile::ProfilePlugin,
         diagnostics::DiagnosticsPlugin,
     ))
     .add_plugins((WorldPlugin, CombatPlugin, MonstersPlugin, UiPlugin));

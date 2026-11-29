@@ -1,0 +1,533 @@
+//! Profile context: everything that outlives a run. The wallet, what the
+//! player has unlocked, how far they got in each realm, what they picked
+//! last, their settings, lifetime totals and the best run.
+//!
+//! Saved as plain `key=value` lines ([`Profile::to_text`]) so a save stays
+//! readable and survives the game changing around it: unknown keys and
+//! malformed values are skipped, and anything missing keeps its default
+//! ([`Profile::from_text`] never fails).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::lexicon::Lang;
+use crate::records::BestRun;
+
+/// While testing, every hero and dragon counts as unlocked whatever the
+/// profile says. Realms still unlock through their progress.
+pub const TESTING_UNLOCK_ALL: bool = true;
+
+/// Declares a small ID enum that is saved by a stable lowercase slug, so
+/// saves stay readable and survive variants being reordered or added.
+macro_rules! slug_id {
+    ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $slug:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        pub enum $name {
+            $($(#[$vmeta])* $variant),+
+        }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$variant),+];
+
+            /// The stable name this is saved under.
+            pub fn slug(self) -> &'static str {
+                match self {
+                    $($name::$variant => $slug),+
+                }
+            }
+
+            /// The ID saved as `slug`; `None` for one this build doesn't know.
+            pub fn from_slug(slug: &str) -> Option<$name> {
+                match slug.trim() {
+                    $($slug => Some($name::$variant),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+slug_id! {
+    /// A playable hero (see the hero roster).
+    HeroId {
+        /// Tamrin, the sword knight. Always unlocked.
+        #[default]
+        Warrior => "warrior",
+        Duelist => "duelist",
+        Emberseer => "emberseer",
+        Ranger => "ranger",
+        Bastion => "bastion",
+        Wyrmcaller => "wyrmcaller",
+    }
+}
+
+slug_id! {
+    /// A dragon friend (see the companion roster).
+    DragonId {
+        /// Kivo, the spark hatchling. Always unlocked.
+        #[default]
+        Cinder => "cinder",
+        Rime => "rime",
+        Volta => "volta",
+        Mossback => "mossback",
+        Umbra => "umbra",
+        Aurelion => "aurelion",
+    }
+}
+
+slug_id! {
+    /// A realm to play a run in.
+    RealmId {
+        /// Yarpak Woods, today's forest valley. Always unlocked.
+        #[default]
+        Emberwood => "emberwood",
+        Frostfang => "frostfang",
+        Sunscar => "sunscar",
+        Marsh => "marsh",
+        Caldera => "caldera",
+    }
+}
+
+/// How far the player has got in one realm.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RealmProgress {
+    /// Run objectives completed here, over all runs.
+    pub objectives_done: u32,
+    /// Quickest clear of the realm, in seconds.
+    pub best_time: Option<f32>,
+}
+
+/// The hero, dragon and realm picked last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Loadout {
+    pub hero: HeroId,
+    pub dragon: DragonId,
+    pub realm: RealmId,
+}
+
+/// Size of the touch movement stick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StickSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl StickSize {
+    pub const ALL: [StickSize; 3] = [StickSize::Small, StickSize::Medium, StickSize::Large];
+
+    fn slug(self) -> &'static str {
+        match self {
+            StickSize::Small => "s",
+            StickSize::Medium => "m",
+            StickSize::Large => "l",
+        }
+    }
+
+    fn from_slug(slug: &str) -> Option<StickSize> {
+        StickSize::ALL.into_iter().find(|size| size.slug() == slug)
+    }
+}
+
+/// The player's preferences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// Never detected: English until the player picks another.
+    pub language: Lang,
+    pub screen_shake: bool,
+    pub haptics: bool,
+    pub stick_size: StickSize,
+    /// Swap the touch stick and buttons to the other sides.
+    pub left_handed: bool,
+    pub show_fps: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            language: Lang::En,
+            screen_shake: true,
+            haptics: true,
+            stick_size: StickSize::Medium,
+            left_handed: false,
+            show_fps: false,
+        }
+    }
+}
+
+/// Totals over every run.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LifetimeStats {
+    pub runs: u32,
+    pub victories: u32,
+    /// Lesser monsters slain.
+    pub kills: u64,
+    pub dragons_slain: u64,
+    pub gold_earned: u64,
+    /// Seconds spent fighting.
+    pub seconds_played: f64,
+}
+
+/// Everything kept between runs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profile {
+    /// The format this profile was read from; [`Profile::VERSION`] once saved.
+    pub version: u32,
+    pub gold: u64,
+    pub unlocked_heroes: BTreeSet<HeroId>,
+    pub unlocked_dragons: BTreeSet<DragonId>,
+    pub realm_progress: BTreeMap<RealmId, RealmProgress>,
+    pub selected: Loadout,
+    pub settings: Settings,
+    pub stats: LifetimeStats,
+    pub best_run: Option<BestRun>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Profile {
+            version: Profile::VERSION,
+            gold: 0,
+            unlocked_heroes: BTreeSet::from([HeroId::Warrior]),
+            unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
+            realm_progress: BTreeMap::new(),
+            selected: Loadout::default(),
+            settings: Settings::default(),
+            stats: LifetimeStats::default(),
+            best_run: None,
+        }
+    }
+}
+
+impl Profile {
+    /// The format [`Profile::to_text`] writes.
+    pub const VERSION: u32 = 1;
+
+    /// The profile to start with, from what storage holds: the saved profile
+    /// if there is one, otherwise a fresh one that keeps the best run saved
+    /// by older builds (`legacy_best_run`, in [`BestRun::to_text`] form).
+    pub fn load(saved: Option<&str>, legacy_best_run: Option<&str>) -> Profile {
+        match saved {
+            Some(text) => Profile::from_text(text),
+            None => Profile { best_run: legacy_best_run.and_then(BestRun::from_text), ..Profile::default() },
+        }
+    }
+
+    /// Whether the hero can be picked.
+    pub fn has_hero(&self, hero: HeroId) -> bool {
+        TESTING_UNLOCK_ALL || self.unlocked_heroes.contains(&hero)
+    }
+
+    /// Whether the dragon can be picked.
+    pub fn has_dragon(&self, dragon: DragonId) -> bool {
+        TESTING_UNLOCK_ALL || self.unlocked_dragons.contains(&dragon)
+    }
+
+    /// Progress in `realm`, zero if never played.
+    pub fn realm(&self, realm: RealmId) -> RealmProgress {
+        self.realm_progress.get(&realm).copied().unwrap_or_default()
+    }
+
+    /// Adds a finished run to the lifetime totals and weighs it against the
+    /// best run. Returns whether it set a new best.
+    pub fn record_run(&mut self, run: BestRun) -> bool {
+        let stats = &mut self.stats;
+        stats.runs += 1;
+        stats.victories += u32::from(run.is_victory());
+        stats.kills += u64::from(run.kills);
+        stats.dragons_slain += u64::from(run.dragons_slain);
+        stats.seconds_played += f64::from(run.elapsed);
+        let (best, new_best) = BestRun::record(self.best_run, run);
+        self.best_run = Some(best);
+        new_best
+    }
+
+    /// Plain `key=value` lines, read back by [`Profile::from_text`].
+    pub fn to_text(&self) -> String {
+        let mut lines = vec![format!("version={}", Profile::VERSION), format!("gold={}", self.gold)];
+        let list = |slugs: Vec<&str>| slugs.join(",");
+        lines.push(format!("heroes={}", list(self.unlocked_heroes.iter().map(|id| id.slug()).collect())));
+        lines.push(format!("dragons={}", list(self.unlocked_dragons.iter().map(|id| id.slug()).collect())));
+        for (realm, progress) in &self.realm_progress {
+            lines.push(format!("realm.{}.objectives={}", realm.slug(), progress.objectives_done));
+            if let Some(time) = progress.best_time {
+                lines.push(format!("realm.{}.best_time={time}", realm.slug()));
+            }
+        }
+        let Loadout { hero, dragon, realm } = self.selected;
+        lines.push(format!("selected.hero={}", hero.slug()));
+        lines.push(format!("selected.dragon={}", dragon.slug()));
+        lines.push(format!("selected.realm={}", realm.slug()));
+
+        let s = &self.settings;
+        let flag = |on: bool| if on { "1" } else { "0" };
+        lines.push(format!("settings.language={}", s.language.tag()));
+        lines.push(format!("settings.screen_shake={}", flag(s.screen_shake)));
+        lines.push(format!("settings.haptics={}", flag(s.haptics)));
+        lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
+        lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
+        lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+
+        let t = &self.stats;
+        lines.push(format!("stats.runs={}", t.runs));
+        lines.push(format!("stats.victories={}", t.victories));
+        lines.push(format!("stats.kills={}", t.kills));
+        lines.push(format!("stats.dragons_slain={}", t.dragons_slain));
+        lines.push(format!("stats.gold_earned={}", t.gold_earned));
+        lines.push(format!("stats.seconds_played={}", t.seconds_played));
+
+        if let Some(best) = self.best_run {
+            lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
+        }
+        lines.push(String::new());
+        lines.join("\n")
+    }
+
+    /// Reads what [`Profile::to_text`] wrote. Never fails: unknown keys and
+    /// malformed values are skipped, so a damaged or newer save loses only
+    /// what can't be read. The starting hero, dragon and realm are always
+    /// unlocked.
+    pub fn from_text(text: &str) -> Profile {
+        let mut profile = Profile::default();
+        let mut best_run = String::new();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else { continue };
+            let (key, value) = (key.trim(), value.trim());
+            if let Some(field) = key.strip_prefix("best_run.") {
+                best_run.push_str(&format!("{field}={value}\n"));
+            } else {
+                profile.read(key, value);
+            }
+        }
+        if !best_run.is_empty() {
+            profile.best_run = BestRun::from_text(&best_run);
+        }
+        profile
+    }
+
+    /// Applies one saved `key=value`; ignores it if it can't be read.
+    fn read(&mut self, key: &str, value: &str) {
+        fn set<T: std::str::FromStr>(slot: &mut T, value: &str) {
+            if let Ok(parsed) = value.parse() {
+                *slot = parsed;
+            }
+        }
+        fn set_flag(slot: &mut bool, value: &str) {
+            match value {
+                "1" | "true" => *slot = true,
+                "0" | "false" => *slot = false,
+                _ => {}
+            }
+        }
+        fn set_some<T>(slot: &mut T, value: Option<T>) {
+            if let Some(value) = value {
+                *slot = value;
+            }
+        }
+        fn ids(value: &str) -> impl Iterator<Item = &str> {
+            value.split(',').map(str::trim).filter(|slug| !slug.is_empty())
+        }
+
+        match key {
+            "version" => set(&mut self.version, value),
+            "gold" => set(&mut self.gold, value),
+            "heroes" => self.unlocked_heroes.extend(ids(value).filter_map(HeroId::from_slug)),
+            "dragons" => self.unlocked_dragons.extend(ids(value).filter_map(DragonId::from_slug)),
+            "selected.hero" => set_some(&mut self.selected.hero, HeroId::from_slug(value)),
+            "selected.dragon" => set_some(&mut self.selected.dragon, DragonId::from_slug(value)),
+            "selected.realm" => set_some(&mut self.selected.realm, RealmId::from_slug(value)),
+            "settings.language" => set_some(&mut self.settings.language, Lang::from_tag(value)),
+            "settings.screen_shake" => set_flag(&mut self.settings.screen_shake, value),
+            "settings.haptics" => set_flag(&mut self.settings.haptics, value),
+            "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
+            "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
+            "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "stats.runs" => set(&mut self.stats.runs, value),
+            "stats.victories" => set(&mut self.stats.victories, value),
+            "stats.kills" => set(&mut self.stats.kills, value),
+            "stats.dragons_slain" => set(&mut self.stats.dragons_slain, value),
+            "stats.gold_earned" => set(&mut self.stats.gold_earned, value),
+            "stats.seconds_played" => {
+                if let Ok(seconds) = value.parse::<f64>()
+                    && seconds.is_finite()
+                    && seconds >= 0.0
+                {
+                    self.stats.seconds_played = seconds;
+                }
+            }
+            _ => {
+                let Some((realm, field)) = key.strip_prefix("realm.").and_then(|rest| rest.split_once('.'))
+                else {
+                    return;
+                };
+                let Some(realm) = RealmId::from_slug(realm) else { return };
+                match field {
+                    "objectives" => {
+                        if let Ok(done) = value.parse() {
+                            self.realm_progress.entry(realm).or_default().objectives_done = done;
+                        }
+                    }
+                    "best_time" => {
+                        if let Ok(time) = value.parse::<f32>()
+                            && time.is_finite()
+                            && time >= 0.0
+                        {
+                            self.realm_progress.entry(realm).or_default().best_time = Some(time);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rich_profile() -> Profile {
+        let mut profile = Profile {
+            gold: 12_345,
+            selected: Loadout { hero: HeroId::Ranger, dragon: DragonId::Rime, realm: RealmId::Frostfang },
+            settings: Settings {
+                language: Lang::Tr,
+                screen_shake: false,
+                haptics: false,
+                stick_size: StickSize::Large,
+                left_handed: true,
+                show_fps: true,
+            },
+            stats: LifetimeStats {
+                runs: 42,
+                victories: 3,
+                kills: 9_001,
+                dragons_slain: 17,
+                gold_earned: 50_000,
+                seconds_played: 12_345.5,
+            },
+            best_run: Some(BestRun { dragons_slain: 3, level: 17, kills: 1234, elapsed: 905.25 }),
+            ..Profile::default()
+        };
+        profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
+        profile.unlocked_dragons.insert(DragonId::Rime);
+        profile
+            .realm_progress
+            .insert(RealmId::Emberwood, RealmProgress { objectives_done: 5, best_time: Some(640.5) });
+        profile
+            .realm_progress
+            .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None });
+        profile
+    }
+
+    #[test]
+    fn a_profile_survives_a_round_trip_through_text() {
+        for profile in [Profile::default(), rich_profile()] {
+            assert_eq!(Profile::from_text(&profile.to_text()), profile);
+        }
+    }
+
+    #[test]
+    fn ids_keep_their_slugs() {
+        for &id in HeroId::ALL {
+            assert_eq!(HeroId::from_slug(id.slug()), Some(id));
+        }
+        for &id in DragonId::ALL {
+            assert_eq!(DragonId::from_slug(id.slug()), Some(id));
+        }
+        for &id in RealmId::ALL {
+            assert_eq!(RealmId::from_slug(id.slug()), Some(id));
+        }
+        // Saves depend on these exact strings.
+        assert_eq!(
+            (HeroId::Warrior.slug(), DragonId::Cinder.slug(), RealmId::Emberwood.slug()),
+            ("warrior", "cinder", "emberwood")
+        );
+    }
+
+    #[test]
+    fn the_old_best_run_is_migrated_into_a_new_profile() {
+        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let profile = Profile::load(None, Some(&old.to_text()));
+        assert_eq!(profile.best_run, Some(old));
+        assert_eq!(Profile { best_run: None, ..profile }, Profile::default());
+    }
+
+    #[test]
+    fn a_saved_profile_wins_over_the_old_record() {
+        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let saved = rich_profile();
+        assert_eq!(Profile::load(Some(&saved.to_text()), Some(&old.to_text())), saved);
+    }
+
+    #[test]
+    fn nothing_saved_is_a_fresh_profile() {
+        assert_eq!(Profile::load(None, None), Profile::default());
+        assert_eq!(Profile::load(None, Some("garbage")), Profile::default());
+    }
+
+    #[test]
+    fn corrupt_input_keeps_what_can_be_read() {
+        let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
+                    selected.dragon=rime\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                    stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
+                    realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
+        let profile = Profile::from_text(text);
+        assert_eq!(profile.gold, 0);
+        assert_eq!(profile.unlocked_heroes, BTreeSet::from([HeroId::Warrior, HeroId::Ranger]));
+        assert_eq!(profile.selected, Loadout { dragon: DragonId::Rime, ..Loadout::default() });
+        assert_eq!(profile.settings, Settings::default());
+        assert_eq!(profile.stats, LifetimeStats { kills: 12, ..LifetimeStats::default() });
+        assert_eq!(
+            profile.realm_progress,
+            BTreeMap::from([(RealmId::Emberwood, RealmProgress { objectives_done: 4, best_time: None })])
+        );
+        assert_eq!(profile.best_run, None, "a partial best run is no best run");
+    }
+
+    #[test]
+    fn garbage_is_a_fresh_profile() {
+        for garbage in ["", "garbage", "=\n==\n\n", "\u{feff}☃=☃"] {
+            assert_eq!(Profile::from_text(garbage), Profile::default());
+        }
+    }
+
+    #[test]
+    fn starting_picks_are_always_unlocked() {
+        let profile = Profile::from_text("heroes=\ndragons=rime\n");
+        assert!(profile.unlocked_heroes.contains(&HeroId::Warrior));
+        assert!(profile.unlocked_dragons.contains(&DragonId::Cinder));
+        assert!(profile.has_hero(HeroId::Warrior) && profile.has_dragon(DragonId::Cinder));
+    }
+
+    #[test]
+    fn a_newer_format_still_loads() {
+        let text =
+            format!("version=99\nwallet.scales=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
+        let profile = Profile::from_text(&text);
+        assert_eq!(profile.version, 99);
+        assert_eq!(Profile { version: Profile::VERSION, ..profile }, rich_profile());
+    }
+
+    #[test]
+    fn a_finished_run_adds_to_the_totals_and_the_record() {
+        let mut profile = Profile::default();
+        let first = BestRun { dragons_slain: 1, level: 5, kills: 40, elapsed: 100.0 };
+        assert!(profile.record_run(first));
+        let worse = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 50.0 };
+        assert!(!profile.record_run(worse));
+        assert_eq!(profile.best_run, Some(first));
+        assert_eq!(
+            profile.stats,
+            LifetimeStats {
+                runs: 2,
+                victories: 0,
+                kills: 50,
+                dragons_slain: 1,
+                gold_earned: 0,
+                seconds_played: 150.0,
+            }
+        );
+    }
+}
