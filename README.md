@@ -83,8 +83,14 @@ trunk serve --release        # http://localhost:8080
 A native window works too: `cargo run --release`.
 
 For play-testing, `--features cheats` adds debug keys (`G` embers, `H` smite
-monsters, `N` smite the dragon, `T` heal, `B` take the next boon); see
-`src/cheats.rs`.
+monsters, `N` smite the dragon, `T` heal, `B` take the next boon, `X` stress
+scenario); see `src/cheats.rs`.
+
+To measure performance, open a `cheats` build with `?debug` (natively,
+`EMBERBOUND_DEBUG=1`) and press `X`: 300 monsters surround the hero and a
+late run's boons are granted. Every 10 s the frame time's median, 95th and
+99th percentile and worst frame are logged and shown in the bottom-left
+corner.
 
 ```bash
 cargo test -p emberbound_domain -p emberbound_pixelart   # engine-free, fast
