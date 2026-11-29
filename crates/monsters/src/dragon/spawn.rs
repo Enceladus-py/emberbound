@@ -56,7 +56,6 @@ pub(crate) fn spawn_dragon(
         DespawnOnExit(GameState::InRun),
         children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
     ));
-    announce
-        .write(Announce { title: spec.name.to_uppercase(), subtitle: format!("{} descends", spec.epithet) });
+    announce.write(Announce { title: spec.name.into(), subtitle: format!("{} descends", spec.epithet) });
     shake.add(ARRIVAL_SHAKE);
 }

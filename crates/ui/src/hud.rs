@@ -4,8 +4,11 @@
 //! low-health vignette.
 
 use bevy::prelude::*;
-use emberbound_core::{DashCooldown, Dragon, GameState, Health, HeroState, Player, RunSetup, RunStats};
+use emberbound_core::{
+    DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats,
+};
 use emberbound_domain::bestiary::{DragonKind, DragonPhase};
+use emberbound_domain::lexicon::upper;
 
 use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
@@ -284,6 +287,7 @@ fn show(node: &mut Mut<Node>, visible: bool) {
 fn update_dragon_bars(
     time: Res<Time>,
     stats: Res<RunStats>,
+    language: Res<Language>,
     dragons: Query<(&Dragon, &Health)>,
     mut lure_box: Single<&mut Node, (With<LureBox>, Without<BossBox>)>,
     mut boss_box: Single<&mut Node, (With<BossBox>, Without<LureBox>)>,
@@ -303,7 +307,7 @@ fn update_dragon_bars(
     let Some((dragon, health)) = boss else {
         if let Some(next) = stats.next_dragon {
             lure_fill.target = stats.lure_progress;
-            set_text(&mut lure_text, format!("{} STIRS", next.spec().epithet.to_uppercase()));
+            set_text(&mut lure_text, format!("{} STIRS", upper(language.0, next.spec().epithet)));
         }
         return;
     };
@@ -312,16 +316,16 @@ fn update_dragon_bars(
     let fraction = health.fraction();
     let enraged = spec.phase(fraction) == DragonPhase::Enraged;
     boss_fill.0.target = fraction;
-    set_text(&mut boss_name, spec.name.to_uppercase());
+    set_text(&mut boss_name, upper(language.0, spec.name));
 
     let base = dragon_color(dragon.kind);
     let (color, epithet, epithet_color) = if enraged {
         // An enraged dragon's bar burns hotter and throbs.
         let throb = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
         let hot = base.mix(&theme::FLAME, 0.45).lighter(0.05 + 0.12 * throb);
-        (hot, format!("{} - ENRAGED", spec.epithet.to_uppercase()), theme::FLAME)
+        (hot, format!("{} - ENRAGED", upper(language.0, spec.epithet)), theme::FLAME)
     } else {
-        (base, spec.epithet.to_uppercase(), theme::MUTED)
+        (base, upper(language.0, spec.epithet), theme::MUTED)
     };
     boss_fill.1.0 = color;
     set_text(&mut boss_epithet.0, epithet);

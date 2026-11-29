@@ -4,7 +4,8 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, GameState, RunPhase};
+use emberbound_core::{Announce, GameState, Language, RunPhase};
+use emberbound_domain::lexicon::upper;
 
 use crate::theme::{self, font};
 use crate::widgets::{centered_label, text_shadow};
@@ -57,7 +58,12 @@ fn collect(mut announcements: MessageReader<Announce>, mut pending: ResMut<Pendi
     pending.0.extend(announcements.read().cloned());
 }
 
-fn show_next(mut commands: Commands, mut pending: ResMut<Pending>, banners: Query<(), With<Banner>>) {
+fn show_next(
+    mut commands: Commands,
+    mut pending: ResMut<Pending>,
+    language: Res<Language>,
+    banners: Query<(), With<Banner>>,
+) {
     if !banners.is_empty() {
         return;
     }
@@ -83,8 +89,8 @@ fn show_next(mut commands: Commands, mut pending: ResMut<Pending>, banners: Quer
         BorderColor::all(Color::NONE),
         UiTransform::IDENTITY,
         children![
-            banner_text(announce.title.to_uppercase(), font::HEADLINE, theme::EMBER),
-            banner_text(announce.subtitle.to_uppercase(), font::BODY, theme::PARCHMENT),
+            banner_text(upper(language.0, &announce.title), font::HEADLINE, theme::EMBER),
+            banner_text(upper(language.0, &announce.subtitle), font::BODY, theme::PARCHMENT),
         ],
     ));
 }

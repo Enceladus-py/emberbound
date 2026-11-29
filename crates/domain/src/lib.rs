@@ -12,6 +12,7 @@ pub mod chunk;
 pub mod combat;
 pub mod companion;
 pub mod encounter;
+pub mod lexicon;
 pub mod ports;
 pub mod progression;
 pub mod records;
