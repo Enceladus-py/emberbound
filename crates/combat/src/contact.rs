@@ -50,7 +50,9 @@ pub fn touch(
 
 #[cfg(test)]
 mod tests {
-    use emberbound_core::{ActorDied, Announce, DamageApplied, FxRequest, GameRng, Monster, ScreenShake};
+    use emberbound_core::{
+        ActorDied, Announce, DamageApplied, FxRequest, GameRng, Language, Monster, ScreenShake,
+    };
     use emberbound_domain::bestiary::MonsterKind;
 
     use super::*;
@@ -71,6 +73,7 @@ mod tests {
             .init_resource::<Rebirths>()
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
+            .init_resource::<Language>()
             .add_systems(Update, (touch, bury, resolve).chain());
         app.world_mut().resource_mut::<HeroState>().stats.thorns = THORNS;
         app

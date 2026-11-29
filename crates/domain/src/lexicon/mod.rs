@@ -1,0 +1,382 @@
+//! Player-facing language: every name and line of text the game shows, in
+//! each language it speaks, plus the language-aware casing the UI needs to
+//! draw it.
+//!
+//! Text is looked up by a typed [`Key`], so a name is changed in one place
+//! ([`table`]) and a missing translation does not compile. Entries are
+//! written in natural case; the UI capitalises them with [`upper`] because
+//! the pixel font only has capitals.
+//!
+//! Proper nouns (the game, the hero's order, the companion, the elder
+//! dragons) read the same in every language; everything else is translated.
+//! Lines with blanks use numbered placeholders (`{0}`, `{1}`), so a
+//! language can put them in its own order; fill them with [`fill`].
+
+mod table;
+
+use std::fmt::Display;
+
+use crate::bestiary::{DragonKind, MonsterKind};
+use crate::boons::{Aspect, Boon, Rarity};
+use crate::companion::GrowthStage as Stage;
+
+/// A language the game's text can be shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Lang {
+    #[default]
+    En,
+    Tr,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 2] = [Lang::En, Lang::Tr];
+
+    /// The language a locale tag names, such as `tr`, `tr-TR` (browsers) or
+    /// `tr_TR.UTF-8` (POSIX). `None` for languages the game doesn't speak.
+    pub fn from_tag(tag: &str) -> Option<Lang> {
+        let primary = tag.trim().split(['-', '_', '.', '@']).next()?;
+        match primary.to_ascii_lowercase().as_str() {
+            "en" => Some(Lang::En),
+            "tr" => Some(Lang::Tr),
+            _ => None,
+        }
+    }
+}
+
+/// One piece of player-facing text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Key {
+    // Proper nouns: the same in every language.
+    GameName,
+    /// The hero's order (and the hero's title).
+    HeroOrder,
+    CompanionName,
+    DragonName(DragonKind),
+
+    // Names with a meaning, translated.
+    DragonEpithet(DragonKind),
+    Monster(MonsterKind),
+    GrowthStage(Stage),
+    Rarity(Rarity),
+    Aspect(Aspect),
+    BoonTitle(Boon),
+    BoonDescription(Boon),
+    /// The price of a cursed boon; only valid when [`Boon::is_cursed`].
+    BoonCurse(Boon),
+
+    // Title screen.
+    /// `{0}`: the hero's order.
+    Tagline,
+    PressEnter,
+    TapToStart,
+    ActionMove,
+    ActionSword,
+    ActionDash,
+    ActionBoons,
+    KeysMove,
+    KeysSword,
+    KeysDash,
+    KeysBoons,
+    TouchMove,
+    TouchSword,
+    TouchDash,
+    TouchBoons,
+
+    // In-run HUD.
+    /// `{0}` current, `{1}` max health.
+    HudHealth,
+    /// `{0}`: level.
+    HudLevel,
+    /// `{0}`: kills.
+    HudKills,
+    /// `{0}` slain, `{1}` total.
+    HudDragons,
+    HintKeyboard,
+    HintTouch,
+    /// `{0}`: the next dragon's epithet.
+    LureStirs,
+    /// `{0}`: the dragon's epithet.
+    BossEnraged,
+
+    // Boon choice.
+    LevelUp,
+    /// `{0}`: level.
+    ChooseBoon,
+    OncePerRun,
+    New,
+    /// `{0}`: the most stacks.
+    NewUpTo,
+    /// `{0}`: stacks owned.
+    Owned,
+    /// `{0}` owned, `{1}` most.
+    OwnedOf,
+    /// `{0}`: the curse's price.
+    Curse,
+    /// The keyboard key that picks card `0..3`.
+    CardHotkey(u8),
+
+    // Pause.
+    Paused,
+    ResumeKeys,
+    ResumeTouch,
+
+    // End screens.
+    GameOverHeadline,
+    /// `{0}`: the hero's order.
+    GameOverVerdict,
+    VictoryVerdict,
+    PlayAgainKeys,
+    PlayAgainTouch,
+    NewBest,
+    /// `{0}`/`{1}` dragons, `{2}` level, `{3}` kills, `{4}` time.
+    BestRun,
+    StatTime,
+    StatLevel,
+    StatMonsters,
+    StatDragons,
+
+    // Announcements.
+    /// `{0}`: the dragon's epithet.
+    DragonDescends,
+    /// `{0}`: the dragon's name.
+    DragonEnrages,
+    /// `{0}`: the dragon's epithet.
+    DragonDefiant,
+    /// `{0}`: the companion's name.
+    CompanionGrows,
+    /// `{0}` growth stage, `{1}` bolts per volley.
+    CompanionVolley,
+    Rekindled,
+    /// `{0}`: the boon's title.
+    BoonBurnsAway,
+}
+
+impl Key {
+    /// Every key the game uses, for checks over the whole lexicon.
+    pub fn all() -> Vec<Key> {
+        use Key::{
+            ActionBoons, ActionDash, ActionMove, ActionSword, BestRun, BoonBurnsAway, BoonCurse,
+            BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName,
+            CompanionVolley, Curse, DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName,
+            GameName, GameOverHeadline, GameOverVerdict, HeroOrder, HintKeyboard, HintTouch, HudDragons,
+            HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword, LevelUp, LureStirs,
+            Monster, New, NewBest, NewUpTo, OncePerRun, Owned, OwnedOf, Paused, PlayAgainKeys,
+            PlayAgainTouch, PressEnter, Rekindled, ResumeKeys, ResumeTouch, StatDragons, StatLevel,
+            StatMonsters, StatTime, Tagline, TapToStart, TouchBoons, TouchDash, TouchMove, TouchSword,
+            VictoryVerdict,
+        };
+        let mut keys = vec![
+            GameName,
+            HeroOrder,
+            CompanionName,
+            Tagline,
+            PressEnter,
+            TapToStart,
+            ActionMove,
+            ActionSword,
+            ActionDash,
+            ActionBoons,
+            KeysMove,
+            KeysSword,
+            KeysDash,
+            KeysBoons,
+            TouchMove,
+            TouchSword,
+            TouchDash,
+            TouchBoons,
+            HudHealth,
+            HudLevel,
+            HudKills,
+            HudDragons,
+            HintKeyboard,
+            HintTouch,
+            LureStirs,
+            BossEnraged,
+            LevelUp,
+            ChooseBoon,
+            OncePerRun,
+            New,
+            NewUpTo,
+            Owned,
+            OwnedOf,
+            Curse,
+            Paused,
+            ResumeKeys,
+            ResumeTouch,
+            GameOverHeadline,
+            GameOverVerdict,
+            VictoryVerdict,
+            PlayAgainKeys,
+            PlayAgainTouch,
+            NewBest,
+            BestRun,
+            StatTime,
+            StatLevel,
+            StatMonsters,
+            StatDragons,
+            DragonDescends,
+            DragonEnrages,
+            DragonDefiant,
+            CompanionGrows,
+            CompanionVolley,
+            Rekindled,
+            BoonBurnsAway,
+        ];
+        keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
+        keys.extend(MonsterKind::ALL.map(Monster));
+        keys.extend([Stage::Hatchling, Stage::Fledgling, Stage::Drake].map(Key::GrowthStage));
+        keys.extend([Rarity::Common, Rarity::Rare, Rarity::Legendary].map(Key::Rarity));
+        keys.extend(
+            [Aspect::Blade, Aspect::Vigor, Aspect::Flight, Aspect::Cinder, Aspect::Embers].map(Key::Aspect),
+        );
+        keys.extend(Boon::ALL.into_iter().flat_map(|b| [BoonTitle(b), BoonDescription(b)]));
+        keys.extend(Boon::ALL.into_iter().filter(|b| b.is_cursed()).map(BoonCurse));
+        keys.extend((0..3).map(Key::CardHotkey));
+        keys
+    }
+
+    /// Whether this key names someone or something, and so reads the same
+    /// in every language.
+    pub fn is_proper_noun(self) -> bool {
+        matches!(self, Key::GameName | Key::HeroOrder | Key::CompanionName | Key::DragonName(_))
+    }
+}
+
+/// The text for `key` in `lang`, in natural case.
+pub fn text(lang: Lang, key: Key) -> &'static str {
+    let [en, tr] = table::entry(key);
+    match lang {
+        Lang::En => en,
+        Lang::Tr => tr,
+    }
+}
+
+/// The text for `key` in `lang` with its `{0}`, `{1}`... placeholders
+/// replaced by `args`.
+pub fn fill(lang: Lang, key: Key, args: &[&dyn Display]) -> String {
+    let template = text(lang, key);
+    let mut out = String::with_capacity(template.len() + 16);
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let index =
+            after.find('}').and_then(|close| after[..close].parse::<usize>().ok().map(|i| (i, close)));
+        match index {
+            Some((i, close)) => {
+                if let Some(arg) = args.get(i) {
+                    out.push_str(&arg.to_string());
+                }
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `text` in capitals, by the rules of `lang`.
+///
+/// Turkish has two letters i: dotted `i` capitalises to `İ` and dotless `ı`
+/// to `I`, where `str::to_uppercase` would turn both into `I`.
+pub fn upper(lang: Lang, text: &str) -> String {
+    match lang {
+        Lang::En => text.to_uppercase(),
+        Lang::Tr => {
+            let mut out = String::with_capacity(text.len());
+            for c in text.chars() {
+                match c {
+                    'i' => out.push('İ'),
+                    c => out.extend(c.to_uppercase()),
+                }
+            }
+            out
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The placeholder numbers a template uses, sorted.
+    fn placeholders(template: &str) -> Vec<usize> {
+        let mut found: Vec<usize> =
+            template.split('{').skip(1).filter_map(|part| part.split('}').next()?.parse().ok()).collect();
+        found.sort_unstable();
+        found
+    }
+
+    #[test]
+    fn every_key_has_both_languages() {
+        for key in Key::all() {
+            for lang in Lang::ALL {
+                assert!(!text(lang, key).trim().is_empty(), "{key:?} has no {lang:?} text");
+            }
+        }
+    }
+
+    #[test]
+    fn translations_fill_the_same_blanks() {
+        for key in Key::all() {
+            assert_eq!(placeholders(text(Lang::En, key)), placeholders(text(Lang::Tr, key)), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn proper_nouns_are_plain_letters_and_the_same_everywhere() {
+        for key in Key::all().into_iter().filter(|key| key.is_proper_noun()) {
+            let name = text(Lang::En, key);
+            assert!(!name.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c)), "{key:?}: {name}");
+            assert_eq!(name, text(Lang::Tr, key), "{key:?} must not be translated");
+        }
+    }
+
+    #[test]
+    fn keys_are_listed_once() {
+        let keys = Key::all();
+        for (i, key) in keys.iter().enumerate() {
+            assert!(!keys[i + 1..].contains(key), "{key:?} listed twice");
+        }
+    }
+
+    #[test]
+    fn fill_replaces_numbered_blanks_in_any_order() {
+        assert_eq!(fill(Lang::En, Key::HudDragons, &[&1, &3]), "Dragons 1/3");
+        assert_eq!(fill(Lang::En, Key::ChooseBoon, &[&4]), "Level 4  -  choose a boon");
+        assert_eq!(fill(Lang::En, Key::PressEnter, &[]), "Press Enter");
+    }
+
+    #[test]
+    fn locale_tags_pick_a_language() {
+        assert_eq!(Lang::from_tag("tr"), Some(Lang::Tr));
+        assert_eq!(Lang::from_tag("tr-TR"), Some(Lang::Tr));
+        assert_eq!(Lang::from_tag("tr_TR.UTF-8"), Some(Lang::Tr));
+        assert_eq!(Lang::from_tag("en-GB"), Some(Lang::En));
+        assert_eq!(Lang::from_tag("de-DE"), None);
+        assert_eq!(Lang::from_tag(""), None);
+    }
+
+    #[test]
+    fn turkish_keeps_the_dot_on_its_capitals() {
+        assert_eq!(upper(Lang::Tr, "ışık"), "IŞIK");
+        assert_eq!(upper(Lang::Tr, "evren"), "EVREN");
+        assert_eq!(upper(Lang::Tr, "ilik"), "İLİK");
+        assert_eq!(upper(Lang::Tr, "çğöşü"), "ÇĞÖŞÜ");
+    }
+
+    #[test]
+    fn capitals_and_other_characters_pass_through() {
+        assert_eq!(upper(Lang::Tr, "İstanbul, Iğdır 72/100!"), "İSTANBUL, IĞDIR 72/100!");
+    }
+
+    #[test]
+    fn english_uses_the_usual_rules() {
+        assert_eq!(upper(Lang::En, "dragon fire"), "DRAGON FIRE");
+        assert_eq!(upper(Lang::En, "ilik"), "ILIK");
+    }
+}

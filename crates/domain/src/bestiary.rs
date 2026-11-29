@@ -41,15 +41,6 @@ impl MonsterKind {
     pub const ALL: [MonsterKind; 4] =
         [MonsterKind::Slime, MonsterKind::Bat, MonsterKind::Goblin, MonsterKind::Wyrmling];
 
-    pub fn name(self) -> &'static str {
-        match self {
-            MonsterKind::Slime => "Bog Slime",
-            MonsterKind::Bat => "Dusk Bat",
-            MonsterKind::Goblin => "Goblin Slinger",
-            MonsterKind::Wyrmling => "Wyrmling",
-        }
-    }
-
     /// Stats at `difficulty` (1.0 is the start of a run). Health and damage
     /// scale with difficulty; speed only creeps up so fights stay readable.
     pub fn spec(self, difficulty: f32) -> MonsterSpec {
@@ -117,8 +108,6 @@ pub enum DragonPhase {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DragonSpec {
     pub kind: DragonKind,
-    pub name: &'static str,
-    pub epithet: &'static str,
     pub max_health: f32,
     pub speed: f32,
     pub contact_damage: f32,
@@ -158,8 +147,6 @@ impl DragonKind {
         match self {
             DragonKind::MossWyrm => DragonSpec {
                 kind: self,
-                name: "Vyrdmaw",
-                epithet: "the Moss Wyrm",
                 max_health: 420.0,
                 speed: 34.0,
                 contact_damage: 16.0,
@@ -179,8 +166,6 @@ impl DragonKind {
             },
             DragonKind::FrostDrake => DragonSpec {
                 kind: self,
-                name: "Hrimvald",
-                epithet: "the Frost Drake",
                 max_health: 800.0,
                 speed: 44.0,
                 contact_damage: 20.0,
@@ -200,8 +185,6 @@ impl DragonKind {
             },
             DragonKind::AshenTyrant => DragonSpec {
                 kind: self,
-                name: "Morkhaal",
-                epithet: "the Ashen Tyrant",
                 max_health: 1400.0,
                 speed: 50.0,
                 contact_damage: 26.0,

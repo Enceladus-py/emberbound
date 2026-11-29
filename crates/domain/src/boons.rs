@@ -14,14 +14,6 @@ pub enum Rarity {
 }
 
 impl Rarity {
-    pub fn name(self) -> &'static str {
-        match self {
-            Rarity::Common => "Common",
-            Rarity::Rare => "Rare",
-            Rarity::Legendary => "Legendary",
-        }
-    }
-
     /// Relative chance of being drawn at a given hero level. Legendaries
     /// grow likelier as the run goes on.
     fn weight(self, level: u32) -> f32 {
@@ -41,18 +33,6 @@ pub enum Aspect {
     Flight,
     Cinder,
     Embers,
-}
-
-impl Aspect {
-    pub fn name(self) -> &'static str {
-        match self {
-            Aspect::Blade => "Blade",
-            Aspect::Vigor => "Vigor",
-            Aspect::Flight => "Flight",
-            Aspect::Cinder => "Cinder",
-            Aspect::Embers => "Embers",
-        }
-    }
 }
 
 /// A permanent upgrade offered on level up.
@@ -110,71 +90,10 @@ impl Boon {
         Boon::Hearthkeeper,
     ];
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Boon::WhettedEdge => "Whetted Edge",
-            Boon::WardensVigor => "Warden's Vigor",
-            Boon::Fleetfoot => "Fleetfoot",
-            Boon::KeenEye => "Keen Eye",
-            Boon::EmberHeart => "Ember Heart",
-            Boon::Wingbeat => "Wingbeat",
-            Boon::Lodestone => "Lodestone",
-            Boon::Scalemail => "Scalemail",
-            Boon::SweepingArc => "Sweeping Arc",
-            Boon::Kindling => "Kindling",
-            Boon::Fervor => "Fervor",
-            Boon::Stokedflame => "Stoked Flame",
-            Boon::EmberWake => "Ember Wake",
-            Boon::Thornhide => "Thornhide",
-            Boon::SanguineEdge => "Sanguine Edge",
-            Boon::CrescentWave => "Crescent Wave",
-            Boon::TwinFlame => "Twin Flame",
-            Boon::LastStand => "Last Stand",
-            Boon::MoltenHeart => "Molten Heart",
-            Boon::PhoenixFeather => "Phoenix Feather",
-            Boon::EmberTithe => "Ember Tithe",
-            Boon::Wildfire => "Wildfire",
-            Boon::Hearthkeeper => "Hearthkeeper",
-        }
-    }
-
-    /// What the boon grants.
-    pub fn description(self) -> &'static str {
-        match self {
-            Boon::WhettedEdge => "+25% sword damage",
-            Boon::WardensVigor => "+25 max health, and heal it",
-            Boon::Fleetfoot => "+12% movement speed",
-            Boon::KeenEye => "+10% critical chance",
-            Boon::EmberHeart => "+40% dragon bolt damage",
-            Boon::Wingbeat => "Dash recharges 25% faster",
-            Boon::Lodestone => "+50% ember pickup range",
-            Boon::Scalemail => "+2 armor",
-            Boon::SweepingArc => "+20% sword reach",
-            Boon::Kindling => "Regenerate 1 health per second",
-            Boon::Fervor => "Swing 15% faster",
-            Boon::Stokedflame => "Your dragon attacks 20% faster",
-            Boon::EmberWake => "Your dash leaves a trail of fire that burns the horde",
-            Boon::Thornhide => "Monsters that touch you take 8 damage",
-            Boon::SanguineEdge => "Critical hits heal you for 2",
-            Boon::CrescentWave => "Every third swing hurls a crescent of light that cuts through foes",
-            Boon::TwinFlame => "Cinder's bolts pierce one more foe",
-            Boon::LastStand => "Below 35% health: +50% sword damage and +15% speed",
-            Boon::MoltenHeart => "+60% sword damage and +30% dragon bolt damage",
-            Boon::PhoenixFeather => {
-                "Once, a fatal blow instead rekindles you at half health in a burst of flame"
-            }
-            Boon::EmberTithe => "Embers grant 25% more experience",
-            Boon::Wildfire => "Slain monsters have a 20% chance to burst into fire bolts",
-            Boon::Hearthkeeper => "Hearts drop more often and heal 10 more",
-        }
-    }
-
-    /// The price of a cursed boon, if it has one.
-    pub fn curse(self) -> Option<&'static str> {
-        match self {
-            Boon::MoltenHeart => Some("-30 max health"),
-            _ => None,
-        }
+    /// Whether the boon comes at a price (shown with
+    /// [`Key::BoonCurse`](crate::lexicon::Key::BoonCurse)).
+    pub fn is_cursed(self) -> bool {
+        matches!(self, Boon::MoltenHeart)
     }
 
     pub fn rarity(self) -> Rarity {
@@ -301,13 +220,12 @@ mod tests {
     }
 
     #[test]
-    fn every_boon_changes_the_hero_and_explains_itself() {
+    fn every_boon_changes_the_hero() {
         for boon in Boon::ALL {
             // `bless` skips the stack counter, so any difference is the effect.
             let mut blessed = HeroStats::default();
             boon.bless(&mut blessed);
             assert_ne!(blessed, HeroStats::default(), "{boon:?} had no effect");
-            assert!(!boon.title().is_empty() && !boon.description().is_empty());
         }
     }
 
@@ -349,7 +267,7 @@ mod tests {
         stats.apply(Boon::MoltenHeart);
         assert_eq!(stats.max_health, 70.0);
         assert!(stats.attack.damage > HeroStats::default().attack.damage);
-        assert_eq!(Boon::MoltenHeart.curse(), Some("-30 max health"));
+        assert!(Boon::MoltenHeart.is_cursed());
         let mut frail = HeroStats::default();
         frail.max_health = 40.0;
         Boon::MoltenHeart.bless(&mut frail);

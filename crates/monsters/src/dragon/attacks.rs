@@ -3,9 +3,12 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, Dragon, Health, Monster, ScreenShake, SpawnProjectile, SpriteId, Team};
+use emberbound_core::{
+    Announce, Dragon, Health, Language, Monster, ScreenShake, SpawnProjectile, SpriteId, Team,
+};
 use emberbound_domain::bestiary::{DragonKind, DragonPhase, DragonSpec};
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::ports::RandomSource;
 
 use super::{Action, DragonBrain};
@@ -77,15 +80,17 @@ pub(super) fn enrage(
     mut dragons: Query<(&Health, &mut DragonBrain), With<Dragon>>,
     mut announce: MessageWriter<Announce>,
     mut shake: ResMut<ScreenShake>,
+    language: Res<Language>,
 ) {
+    let lang = language.0;
     for (health, mut brain) in &mut dragons {
         if brain.enraged || brain.spec.phase(health.fraction()) != DragonPhase::Enraged {
             continue;
         }
         brain.enraged = true;
         announce.write(Announce {
-            title: format!("{} enrages", brain.spec.name),
-            subtitle: format!("{} will not fall quietly", brain.spec.epithet),
+            title: fill(lang, Key::DragonEnrages, &[&text(lang, Key::DragonName(brain.spec.kind))]),
+            subtitle: fill(lang, Key::DragonDefiant, &[&text(lang, Key::DragonEpithet(brain.spec.kind))]),
         });
         shake.add(ENRAGE_SHAKE);
     }

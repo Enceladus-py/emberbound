@@ -2,11 +2,12 @@
 //! Starting the run is the app's job; this screen only shows itself.
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, SpriteId, SpriteLibrary};
+use emberbound_core::{GameState, Language, SpriteId, SpriteLibrary};
+use emberbound_domain::lexicon::{Key, Lang};
 
 use crate::theme::{self, font};
 use crate::widgets::{
-    Pulse, centered_label, device_label, label, panel, screen_root, sprite_image, text_shadow,
+    Pulse, centered_label, device_label, label, panel, say, say_with, screen_root, sprite_image, text_shadow,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -14,30 +15,31 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Action, keyboard binding, touch binding.
-const CONTROLS: [(&str, &str, &str); 4] = [
-    ("MOVE", "WASD / ARROWS", "LEFT THUMB"),
-    ("SWORD", "SPACE / J / CLICK", "HOLD + SLIDE RIGHT"),
-    ("DASH", "SHIFT / K", "DASH BUTTON"),
-    ("BOONS", "1  2  3", "TAP A CARD"),
+const CONTROLS: [(Key, Key, Key); 4] = [
+    (Key::ActionMove, Key::KeysMove, Key::TouchMove),
+    (Key::ActionSword, Key::KeysSword, Key::TouchSword),
+    (Key::ActionDash, Key::KeysDash, Key::TouchDash),
+    (Key::ActionBoons, Key::KeysBoons, Key::TouchBoons),
 ];
 
-fn spawn_title(mut commands: Commands, library: Res<SpriteLibrary>) {
+fn spawn_title(mut commands: Commands, library: Res<SpriteLibrary>, language: Res<Language>) {
+    let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::Title),
         screen_root(),
         children![
             (
-                label("EMBERBOUND", font::LOGO, theme::EMBER),
+                label(say(lang, Key::GameName), font::LOGO, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::LOGO) }
             ),
             centered_label(
-                "THE LAST WYRMWARDEN AND HER HATCHLING AGAINST THREE ELDER DRAGONS",
+                say_with(lang, Key::Tagline, &[&say(lang, Key::HeroOrder)]),
                 font::BODY,
                 theme::MUTED,
             ),
             cast(&library),
-            controls(),
-            (device_label("PRESS ENTER", "TAP TO START", font::TITLE, theme::PARCHMENT), Pulse),
+            controls(lang),
+            (device_label(Key::PressEnter, Key::TapToStart, font::TITLE, theme::PARCHMENT), Pulse),
         ],
     ));
 }
@@ -68,10 +70,10 @@ fn dragon(library: &SpriteLibrary, id: SpriteId) -> impl Bundle {
     (sprite_image(library, id, 3.0, 6.0), UiTransform::from_scale(Vec2::new(-1.0, 1.0)))
 }
 
-fn controls() -> impl Bundle {
+fn controls(lang: Lang) -> impl Bundle {
     (
         panel(Node { column_gap: px(34), padding: UiRect::axes(px(28), px(14)), ..default() }),
-        Children::spawn(SpawnIter(CONTROLS.into_iter().map(|(action, keys, touch)| {
+        Children::spawn(SpawnIter(CONTROLS.into_iter().map(move |(action, keys, touch)| {
             (
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -80,7 +82,7 @@ fn controls() -> impl Bundle {
                     ..default()
                 },
                 children![
-                    label(action, font::SMALL, theme::EMBER),
+                    label(say(lang, action), font::SMALL, theme::EMBER),
                     device_label(keys, touch, font::BODY, theme::PARCHMENT)
                 ],
             )

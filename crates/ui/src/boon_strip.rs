@@ -76,7 +76,7 @@ fn fill_strips(
 /// count once taken more than once, and a flame-red outline if cursed.
 pub(crate) fn boon_icon(boon: Boon, stacks: u8, library: &SpriteLibrary) -> impl Bundle + use<> {
     let frame = rarity_color(boon.rarity());
-    let cursed = boon.curse().is_some();
+    let cursed = boon.is_cursed();
     let count = if stacks > 1 { format!("x{stacks}") } else { String::new() };
     (
         Node {

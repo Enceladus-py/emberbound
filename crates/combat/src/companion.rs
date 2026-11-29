@@ -3,11 +3,12 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Player, SpawnProjectile,
-    SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
+    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Language, Player,
+    SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::GrowthStage;
+use emberbound_domain::lexicon::{Key, fill, text};
 
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
@@ -93,6 +94,7 @@ pub fn spawn(
 pub fn grow(
     hero_state: Res<HeroState>,
     library: Res<SpriteLibrary>,
+    language: Res<Language>,
     mut companion: Single<(&Transform, &mut Sprite, &mut SpriteAnim, &mut Flight), With<Companion>>,
     mut announce: MessageWriter<Announce>,
     mut fx: MessageWriter<FxRequest>,
@@ -105,8 +107,12 @@ pub fn grow(
     flight.stage = stage;
     library.switch(sprite, anim, sprite_for(stage));
     announce.write(Announce {
-        title: "Cinder grows!".into(),
-        subtitle: format!("{} - spits {} fire bolts per volley", stage.name(), stage.bolts_per_volley()),
+        title: fill(language.0, Key::CompanionGrows, &[&text(language.0, Key::CompanionName)]),
+        subtitle: fill(
+            language.0,
+            Key::CompanionVolley,
+            &[&text(language.0, Key::GrowthStage(stage)), &stage.bolts_per_volley()],
+        ),
     });
     fx.write(FxRequest { kind: FxKind::EmberBurst, position: transform.translation.truncate() });
 }

@@ -8,11 +8,13 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, DashCooldown, GameState, InputMode, PadLayout, Player, RunPhase, RunSetup, TouchPad,
+    AIM_DEAD_ZONE, DashCooldown, GameState, InputMode, Language, PadLayout, Player, RunPhase, RunSetup,
+    TouchPad,
 };
+use emberbound_domain::lexicon::Key;
 
 use crate::theme::{self, font};
-use crate::widgets::label;
+use crate::widgets::{label, say};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_pad.in_set(RunSetup::Spawn))
@@ -36,7 +38,8 @@ enum PadPart {
 #[derive(Component)]
 struct PadRoot;
 
-fn spawn_pad(mut commands: Commands) {
+fn spawn_pad(mut commands: Commands, language: Res<Language>) {
+    let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
         PadRoot,
@@ -50,18 +53,18 @@ fn spawn_pad(mut commands: Commands) {
         Pickable::IGNORE,
         Visibility::Hidden,
         children![
-            circle(PadPart::StickBase, ""),
-            circle(PadPart::StickKnob, ""),
-            circle(PadPart::Sword, "SWORD"),
-            circle(PadPart::AimRing, ""),
-            circle(PadPart::AimKnob, ""),
-            circle(PadPart::Dash, "DASH"),
+            circle(PadPart::StickBase, String::new()),
+            circle(PadPart::StickKnob, String::new()),
+            circle(PadPart::Sword, say(lang, Key::ActionSword)),
+            circle(PadPart::AimRing, String::new()),
+            circle(PadPart::AimKnob, String::new()),
+            circle(PadPart::Dash, say(lang, Key::ActionDash)),
         ],
     ));
 }
 
 /// A round, translucent control, positioned every frame by [`place_pad`].
-fn circle(part: PadPart, caption: &'static str) -> impl Bundle {
+fn circle(part: PadPart, caption: String) -> impl Bundle {
     (
         part,
         Node {

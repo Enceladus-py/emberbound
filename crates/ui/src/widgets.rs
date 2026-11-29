@@ -2,13 +2,44 @@
 //! generic animations (smooth bars, pulsing text, animated sprite images).
 
 use bevy::prelude::*;
-use emberbound_core::{InputMode, SpriteId, SpriteLibrary};
+use emberbound_core::{InputMode, Language, SpriteId, SpriteLibrary};
+use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_pixelart::EM_PIXELS;
 
 use crate::theme;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Update, (animate_bars, pulse_text, animate_sprite_images, speak_to_device));
+}
+
+/// The lexicon's text for `key`, in capitals as the pixel font draws it.
+pub fn say(lang: Lang, key: Key) -> String {
+    upper(lang, text(lang, key))
+}
+
+/// [`say`] with the line's placeholders filled by `args`.
+pub fn say_with(lang: Lang, key: Key, args: &[&dyn std::fmt::Display]) -> String {
+    upper(lang, &fill(lang, key, args))
+}
+
+#[cfg(test)]
+mod lexicon_tests {
+    use emberbound_domain::lexicon::{Key, Lang};
+    use emberbound_pixelart::draws;
+
+    use super::say_with;
+
+    #[test]
+    fn the_pixel_font_draws_every_line_in_every_language() {
+        for lang in Lang::ALL {
+            for key in Key::all() {
+                // Fill any blanks, as the game always does.
+                let line = say_with(lang, key, &[&0, &0, &0, &0, &0]);
+                let missing: String = line.chars().filter(|&c| !draws(c)).collect();
+                assert!(missing.is_empty(), "{lang:?} {key:?}: no glyph for {missing:?} in {line:?}");
+            }
+        }
+    }
 }
 
 /// A line of text in the pixel font.
@@ -62,26 +93,31 @@ pub fn panel(node: Node) -> impl Bundle {
 
 /// A text that reads differently for keyboard and touch players, e.g.
 /// "PRESS ENTER" versus "TAP TO START". Spawn it with a [`Text`]; the
-/// wording follows [`InputMode`].
+/// wording follows [`InputMode`] and the [`Language`].
 #[derive(Component, Debug, Clone, Copy)]
 pub struct DeviceText {
-    pub keyboard: &'static str,
-    pub touch: &'static str,
+    pub keyboard: Key,
+    /// `None` leaves the text blank for touch players.
+    pub touch: Option<Key>,
 }
 
 /// A [`label`] whose wording follows the player's device.
-pub fn device_label(keyboard: &'static str, touch: &'static str, size: f32, color: Color) -> impl Bundle {
-    (label(keyboard, size, color), DeviceText { keyboard, touch })
+pub fn device_label(keyboard: Key, touch: Key, size: f32, color: Color) -> impl Bundle {
+    (label("", size, color), DeviceText { keyboard, touch: Some(touch) })
 }
 
-fn speak_to_device(mode: Res<InputMode>, mut texts: Query<(Ref<DeviceText>, &mut Text)>) {
+fn speak_to_device(
+    mode: Res<InputMode>,
+    language: Res<Language>,
+    mut texts: Query<(Ref<DeviceText>, &mut Text)>,
+) {
     for (words, mut text) in &mut texts {
-        if mode.is_changed() || words.is_added() {
-            let wording = match *mode {
-                InputMode::Keyboard => words.keyboard,
+        if mode.is_changed() || language.is_changed() || words.is_added() {
+            let key = match *mode {
+                InputMode::Keyboard => Some(words.keyboard),
                 InputMode::Touch => words.touch,
             };
-            set_text(&mut text, wording.to_owned());
+            set_text(&mut text, key.map(|key| say(language.0, key)).unwrap_or_default());
         }
     }
 }

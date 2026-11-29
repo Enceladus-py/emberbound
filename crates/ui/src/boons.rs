@@ -13,10 +13,10 @@ use emberbound_core::{
     SpriteLibrary,
 };
 use emberbound_domain::boons::{Boon, Rarity};
-use emberbound_domain::lexicon::{Lang, upper};
+use emberbound_domain::lexicon::{Key, Lang};
 
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, centered_label, label, text_shadow};
+use crate::widgets::{DeviceText, centered_label, label, say, say_with, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::ChoosingBoon), spawn_overlay)
@@ -39,8 +39,6 @@ const ENTRANCE: f32 = 0.32;
 /// How far a card rises from as it enters, and lifts when hovered.
 const RISE: f32 = 46.0;
 const HOVER_LIFT: f32 = 8.0;
-/// Keyboard hints shown on each card; touch players tap instead.
-const KEY_HINTS: [&str; 3] = ["[1]", "[2]", "[3]"];
 
 /// The row that holds the cards; its children are rebuilt per offer.
 #[derive(Component)]
@@ -120,10 +118,10 @@ fn spawn_overlay(
         BackgroundColor(theme::NIGHT.with_alpha(0.82)),
         children![
             (
-                label("LEVEL UP", font::HEADLINE, theme::XP),
+                label(say(language.0, Key::LevelUp), font::HEADLINE, theme::XP),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) }
             ),
-            label(format!("LEVEL {}  -  CHOOSE A BOON", hero.progress.level()), font::BODY, theme::MUTED),
+            label(say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]), font::BODY, theme::MUTED),
             (
                 CardRow,
                 Node {
@@ -157,11 +155,11 @@ fn card(
     let border = if rarity == Rarity::Legendary { 4.0 } else { 3.0 };
     let owned = hero.stats.stacks(boon);
     let stacks = match (boon.max_stacks(), owned) {
-        (Some(1), _) => "ONCE PER RUN".to_owned(),
-        (Some(max), 0) => format!("NEW - UP TO {max}"),
-        (Some(max), _) => format!("OWNED {owned}/{max}"),
-        (None, 0) => "NEW".to_owned(),
-        (None, _) => format!("OWNED {owned}"),
+        (Some(1), _) => say(lang, Key::OncePerRun),
+        (Some(max), 0) => say_with(lang, Key::NewUpTo, &[&max]),
+        (Some(max), _) => say_with(lang, Key::OwnedOf, &[&owned, &max]),
+        (None, 0) => say(lang, Key::New),
+        (None, _) => say_with(lang, Key::Owned, &[&owned]),
     };
     (
         BoonCard { boon, age: -(index as f32) * STAGGER, hovered: false, lift: 0.0 },
@@ -184,10 +182,10 @@ fn card(
         Children::spawn((
             Spawn(ribbon(rarity, color, lang)),
             Spawn(medallion(boon, color, library)),
-            Spawn(centered_label(upper(lang, boon.title()), font::BODY, theme::PARCHMENT)),
+            Spawn(centered_label(say(lang, Key::BoonTitle(boon)), font::BODY, theme::PARCHMENT)),
             Spawn(aspect_tag(boon, lang)),
             Spawn(centered_label(
-                upper(lang, boon.description()),
+                say(lang, Key::BoonDescription(boon)),
                 font::SMALL,
                 theme::PARCHMENT.with_alpha(0.8),
             )),
@@ -209,7 +207,7 @@ fn ribbon(rarity: Rarity, color: Color, lang: Lang) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color.with_alpha(0.18)),
-        children![label(upper(lang, rarity.name()), font::SMALL, color)],
+        children![label(say(lang, Key::Rarity(rarity)), font::SMALL, color)],
     )
 }
 
@@ -252,19 +250,24 @@ fn aspect_tag(boon: Boon, lang: Lang) -> impl Bundle {
             ..default()
         },
         BorderColor::all(theme::PANEL_BORDER),
-        children![label(upper(lang, boon.aspect().name()), font::SMALL, theme::EMBER)],
+        children![label(say(lang, Key::Aspect(boon.aspect())), font::SMALL, theme::EMBER)],
     )
 }
 
 /// A cursed boon's price, or nothing.
 fn curse(boon: Boon, lang: Lang) -> impl Bundle {
-    let text = boon.curse().map(|cost| format!("CURSE: {}", upper(lang, cost))).unwrap_or_default();
+    let text = if boon.is_cursed() {
+        say_with(lang, Key::Curse, &[&say(lang, Key::BoonCurse(boon))])
+    } else {
+        String::new()
+    };
     centered_label(text, font::SMALL, theme::FLAME)
 }
 
-/// How often it has been taken, and the key that picks it.
+/// How often it has been taken, and the key that picks it (touch players
+/// tap the card instead).
 fn footer(index: usize, stacks: String) -> impl Bundle {
-    let key = KEY_HINTS.get(index).copied().unwrap_or("");
+    let key = Key::CardHotkey(index.min(2) as u8);
     (
         Node {
             width: percent(100),
@@ -275,7 +278,7 @@ fn footer(index: usize, stacks: String) -> impl Bundle {
         },
         children![
             label(stacks, font::SMALL, theme::MUTED),
-            (label(key, font::BODY, theme::EMBER), DeviceText { keyboard: key, touch: "" }),
+            (label("", font::BODY, theme::EMBER), DeviceText { keyboard: key, touch: None }),
         ],
     )
 }
