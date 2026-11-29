@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{GameState, Language, SpriteId, SpriteLibrary};
-use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::lexicon::{Key, Lang, text};
 
 use crate::theme::{self, font};
 use crate::widgets::{
@@ -33,7 +33,15 @@ fn spawn_title(mut commands: Commands, library: Res<SpriteLibrary>, language: Re
                 TextShadow { color: theme::FLAME, ..text_shadow(font::LOGO) }
             ),
             centered_label(
-                say_with(lang, Key::Tagline, &[&say(lang, Key::HeroOrder)]),
+                say_with(
+                    lang,
+                    Key::Tagline,
+                    &[
+                        &text(lang, Key::HeroName),
+                        &text(lang, Key::HeroOrder),
+                        &text(lang, Key::CompanionName)
+                    ],
+                ),
                 font::BODY,
                 theme::MUTED,
             ),

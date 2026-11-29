@@ -48,7 +48,9 @@ impl Lang {
 pub enum Key {
     // Proper nouns: the same in every language.
     GameName,
-    /// The hero's order (and the hero's title).
+    /// The hero.
+    HeroName,
+    /// The hero's order, "those of the flame".
     HeroOrder,
     CompanionName,
     DragonName(DragonKind),
@@ -65,7 +67,7 @@ pub enum Key {
     BoonCurse(Boon),
 
     // Title screen.
-    /// `{0}`: the hero's order.
+    /// `{0}` the hero, `{1}` her order, `{2}` the companion.
     Tagline,
     PressEnter,
     TapToStart,
@@ -122,7 +124,7 @@ pub enum Key {
 
     // End screens.
     GameOverHeadline,
-    /// `{0}`: the hero's order.
+    /// `{0}`: the hero's name.
     GameOverVerdict,
     VictoryVerdict,
     PlayAgainKeys,
@@ -158,15 +160,16 @@ impl Key {
             ActionBoons, ActionDash, ActionMove, ActionSword, BestRun, BoonBurnsAway, BoonCurse,
             BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName,
             CompanionVolley, Curse, DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName,
-            GameName, GameOverHeadline, GameOverVerdict, HeroOrder, HintKeyboard, HintTouch, HudDragons,
-            HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword, LevelUp, LureStirs,
-            Monster, New, NewBest, NewUpTo, OncePerRun, Owned, OwnedOf, Paused, PlayAgainKeys,
+            GameName, GameOverHeadline, GameOverVerdict, HeroName, HeroOrder, HintKeyboard, HintTouch,
+            HudDragons, HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword, LevelUp,
+            LureStirs, Monster, New, NewBest, NewUpTo, OncePerRun, Owned, OwnedOf, Paused, PlayAgainKeys,
             PlayAgainTouch, PressEnter, Rekindled, ResumeKeys, ResumeTouch, StatDragons, StatLevel,
             StatMonsters, StatTime, Tagline, TapToStart, TouchBoons, TouchDash, TouchMove, TouchSword,
             VictoryVerdict,
         };
         let mut keys = vec![
             GameName,
+            HeroName,
             HeroOrder,
             CompanionName,
             Tagline,
@@ -238,7 +241,10 @@ impl Key {
     /// Whether this key names someone or something, and so reads the same
     /// in every language.
     pub fn is_proper_noun(self) -> bool {
-        matches!(self, Key::GameName | Key::HeroOrder | Key::CompanionName | Key::DragonName(_))
+        matches!(
+            self,
+            Key::GameName | Key::HeroName | Key::HeroOrder | Key::CompanionName | Key::DragonName(_)
+        )
     }
 }
 
@@ -347,7 +353,7 @@ mod tests {
     #[test]
     fn fill_replaces_numbered_blanks_in_any_order() {
         assert_eq!(fill(Lang::En, Key::HudDragons, &[&1, &3]), "Dragons 1/3");
-        assert_eq!(fill(Lang::En, Key::ChooseBoon, &[&4]), "Level 4  -  choose a boon");
+        assert_eq!(fill(Lang::En, Key::ChooseBoon, &[&4]), "Level 4  -  choose a kut");
         assert_eq!(fill(Lang::En, Key::PressEnter, &[]), "Press Enter");
     }
 

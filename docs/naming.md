@@ -1,0 +1,107 @@
+# Naming: the ALAZ lexicon
+
+The game is **ALAZ** (Turkish: "flame"); its store title is **Alaz: Dragon Bond**.
+Every hero, dragon, realm, boss and currency has an original name: an invented
+word built from Turkic roots, so it sounds Turkic and carries meaning, but is
+our own, unique, searchable and easy to say in English. Signed off in issue #79.
+
+The names live in one place in code, the lexicon
+(`crates/domain/src/lexicon/table.rs`). Names not yet in the game (heroes,
+dragons, realms and currencies from the v0.2 issues) join it as their screens
+land.
+
+## Rules
+
+- Coin new words from Turkic roots (old or modern) plus a sound that fits the
+  character. Strong real words are fine (Alaz, Kut, Ocak); invented ones are
+  preferred for characters.
+- Short (2-3 syllables), readable in English, unique enough to search for.
+- **Plain letters only in names:** no ç, ğ, ı, ö, ş, ü, so anyone can say and
+  type them (the roots may use them). A unit test enforces this.
+- **Proper nouns** are the same in every language, with a short English gloss
+  where helpful ("Kivo, the spark hatchling").
+- **Common UI words** (Play, Settings, Health...) are translated per language.
+- The repository, crates (`emberbound_*`) and save keys (`emberbound.*`) keep
+  their original names, so existing saves still load.
+
+## Lexicon
+
+**Game:** **Alaz** (flame). Store title *Alaz: Dragon Bond*.
+**The hero's order:** the **Alazar**, "those of the flame" (from *alaz*).
+
+Lore line: *Tamrin, last of the Alazar, and her hatchling Kivo against the
+elder dragons of Alaz.*
+
+### Heroes (#60)
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Wyrmwarden (sword, current hero) | **Tamrin** | *tamga* (seal): "the sealed one", bound to her dragon | yes |
+| Ashblade Duelist | **Yildra** | *yıldırım* (lightning): "the lightning-quick" | |
+| Emberseer (mage) | **Odhan** | *od* (fire) + *han* (lord): "fire-lord" | |
+| Thornwood Ranger (archer) | **Tozgun** | *toz* (dust) + *gün*: "the dust-runner" | |
+| Bastion (shield) | **Taskurt** | *taş* (stone) + *kurt* (wolf): "stonewolf" | |
+| Wyrmcaller (dragon priestess) | **Evrenya** | *evren* (dragon): "dragon-daughter" | |
+
+### Dragon friends (#61)
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Cinder (current) | **Kivo** | *kıvılcım* (spark): the spark hatchling | yes |
+| Rime (frost) | **Ayazel** | *ayaz* (frost) + *el*: "frost-wing" | |
+| Volta (storm) | **Simrek** | *şimşek* (lightning) | |
+| Mossback (earth) | **Ormak** | *orman* (forest): "the forest-back" | |
+| Umbra (shadow) | **Karanu** | *karanlık* (darkness) | |
+| Aurelion (radiant) | **Kunay** | *kün* (sun) + *ay* (moon): "sun-and-moon" | |
+
+### Realms (#62)
+
+| Working name | Name | Built from |
+|---|---|---|
+| Emberwood Vale (current) | **Yarpak Woods** | *yaprak* (leaf) |
+| Frostfang Tundra | **Buzkar** | *buz* (ice) + *kar* (snow) |
+| Sunscar Dunes | **Kumsar** | *kum* (sand) |
+| Drowned Marsh | **Sazkara** | *saz* (reeds) + *kara* (dark) |
+| Ashen Caldera | **Kulzar** | *kül* (ash) |
+
+### Elder dragons
+
+Each keeps its old title as an epithet, translated per language
+("Yosgar, the Moss Wyrm" / "Yosgar, Yosun Ejderi").
+
+| Epithet | Name | Built from | In game |
+|---|---|---|---|
+| the Moss Wyrm | **Yosgar** | *yosun* (moss) | yes |
+| the Frost Drake | **Buzhan** | *buz* (ice) + *han*: "the ice lord" | yes |
+| the Sand Serpent (new) | **Sahrak** | *sahra* (desert) | |
+| the Hydra (new) | **Yedra** | *yedi* (seven), after the seven-headed dragons of folk tales | |
+| the Ashen Tyrant | **Kulhan** | *kül* (ash) + *han*: "the ash lord" | yes |
+
+### Systems and currencies
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Boons | **Kut** | heaven-given blessing | yes |
+| Gold (#64) | **Altun** | gold (Old Turkic) | |
+| Dragon Scales (premium) | **Pul** | both "scale" and "coin" | |
+| The Forge | **Ocak** | hearth/forge; also the menu's fire (#59) | |
+| Wyrmwarden's Pact (#76) | **Tamga Pact** | clan seal; echoes Tamrin | |
+| In-run embers (XP) | EN "embers", TR "köz" | common noun, translated | yes |
+
+## Name check
+
+First pass, 2026-11-29, by web search. The formal trademark searches still
+have to be done before launch.
+
+| Check | Result |
+|---|---|
+| Games called "Alaz" on Google Play, the App Store, Steam | None found. Closest titles: *Alaa: Mogus Must Die* (Steam, Yakut mythology action game) and *Almazy* (Steam puzzle game); neither is a conflict. |
+| "Alaz: Dragon Bond" | No game found. **Note:** *Dragonbond: Lords of Vaala* (2022 board game) uses "Dragonbond" in its title; consider the overlap when finalising the store subtitle. |
+| Trademarks on "Alaz" | A Turkish woodworking company, Alaz Ahşap Teknolojileri, holds a US mark (TECHNOWOOD, display boards and frames). Different goods; no game or software mark found. |
+| Hero and dragon names (Tamrin, Kivo, Yosgar, Buzhan, Kulhan) | No well-known characters or brands found with these names. |
+
+Still to do before the store listing (v1.0):
+
+- [ ] TÜRKPATENT search for "Alaz" in classes 9 (software) and 41 (entertainment).
+- [ ] EUIPO (eSearch plus) and USPTO searches for the same classes.
+- [ ] Re-check the stores for "Alaz" and the final subtitle right before submitting.

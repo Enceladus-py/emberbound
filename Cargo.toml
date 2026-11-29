@@ -24,7 +24,7 @@ emberbound_ui = { path = "crates/ui" }
 
 [package]
 name = "emberbound"
-description = "Emberbound - a pixel-art dragon action RPG for the web"
+description = "Alaz: Dragon Bond - a pixel-art dragon action RPG for the web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -44,7 +44,7 @@ workspace = true
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Already in the tree through Bevy; used to ask the browser about its pointer,
 # to keep the best run in localStorage and to read `?debug` from the URL.
-web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Storage", "Location", "Navigator"] }
+web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Storage", "Location"] }
 
 [features]
 # Debug keys for play-testing (see src/cheats.rs). Never enabled in releases.
