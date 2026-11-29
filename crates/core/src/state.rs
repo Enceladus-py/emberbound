@@ -3,8 +3,11 @@ use bevy::prelude::*;
 /// Top-level screens.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GameState {
+    /// The main menu over the Hearth, where the game starts.
     #[default]
-    Title,
+    MainMenu,
+    /// Preferences, reached from the main menu.
+    Settings,
     /// A run is in progress. Entering it starts a fresh run ([`RunSetup`]).
     /// Tag run-scoped entities with `DespawnOnExit(GameState::InRun)`.
     InRun,

@@ -3,7 +3,7 @@
 //! a nicety, so every failure (private mode, quota, IO, corrupt data) is
 //! silently ignored: the worst case is a fresh profile.
 //!
-//! The profile loads at start-up, taking over the best run older builds
+//! The profile loads as the app is built, taking over the best run older builds
 //! kept under their own key, and is written back shortly after it changes,
 //! so a burst of changes (a run ending) is written once.
 
@@ -27,7 +27,10 @@ impl Plugin for ProfilePlugin {
         if !app.world().contains_resource::<ProfileStore>() {
             app.insert_resource(ProfileStore(Box::new(storage::Platform)));
         }
-        app.init_resource::<PendingSave>().add_systems(Startup, load_profile).add_systems(
+        // Loaded right away: the first screen is entered before `Startup`
+        // and already shows the wallet, in the player's language.
+        let profile = app.world().resource::<ProfileStore>().load();
+        app.insert_resource(PlayerProfile(profile)).init_resource::<PendingSave>().add_systems(
             Update,
             (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled).chain(),
         );
@@ -58,10 +61,6 @@ impl ProfileStore {
 /// (pausing the game doesn't hold a save back).
 #[derive(Resource, Default)]
 struct PendingSave(Option<Duration>);
-
-fn load_profile(store: Res<ProfileStore>, mut profile: ResMut<PlayerProfile>) {
-    profile.0 = store.load();
-}
 
 /// Every change pushes the save back, so it happens once things settle.
 fn schedule_save(time: Res<Time<Real>>, mut pending: ResMut<PendingSave>) {
