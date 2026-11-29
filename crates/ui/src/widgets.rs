@@ -193,9 +193,22 @@ pub struct SpriteImageAnim {
 /// A game sprite as a UI image, magnified `scale` times and animated at
 /// `fps` (the app's nearest-neighbour sampling keeps the pixels crisp).
 pub fn sprite_image(library: &SpriteLibrary, id: SpriteId, scale: f32, fps: f32) -> impl Bundle {
+    tinted_sprite_image(library, id, scale, fps, Color::WHITE)
+}
+
+/// A [`sprite_image`] with its colours multiplied by `tint` (black makes a
+/// silhouette).
+pub fn tinted_sprite_image(
+    library: &SpriteLibrary,
+    id: SpriteId,
+    scale: f32,
+    fps: f32,
+    tint: Color,
+) -> impl Bundle {
     let size = library.size(id) * scale;
     (
-        ImageNode::from_atlas_image(library.image(id), TextureAtlas { layout: library.layout(id), index: 0 }),
+        ImageNode::from_atlas_image(library.image(id), TextureAtlas { layout: library.layout(id), index: 0 })
+            .with_color(tint),
         Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() },
         SpriteImageAnim {
             frames: library.frames(id),

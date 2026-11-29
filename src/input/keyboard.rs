@@ -20,6 +20,13 @@ pub(super) fn read(keys: &ButtonInput<KeyCode>, mouse: &ButtonInput<MouseButton>
         aim: None,
         confirm: keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]),
         pause: keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP]),
+        navigate: IVec2::new(
+            keys.any_just_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) as i32
+                - keys.any_just_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) as i32,
+            keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) as i32
+                - keys.any_just_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) as i32,
+        ),
+        back: keys.any_just_pressed([KeyCode::Escape, KeyCode::Backspace]),
         minimap: keys.just_pressed(KeyCode::KeyM),
         choice: [
             [KeyCode::Digit1, KeyCode::Numpad1],

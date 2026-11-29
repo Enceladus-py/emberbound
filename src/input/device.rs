@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use emberbound_core::InputMode;
 
 /// Starts in touch mode on phones and tablets, before the first tap, so
-/// the title screen already says "tap" instead of "press enter".
+/// the first screen already speaks to fingers.
 pub(super) fn guess_input_mode(mut mode: ResMut<InputMode>) {
     if primary_pointer_is_coarse() {
         *mode = InputMode::Touch;

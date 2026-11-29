@@ -12,8 +12,8 @@
 //! | Camera, tile map, hero entity, hero movement and dash, integrating [`Velocity`]/[`Knockback`] with terrain collision, y-sorting, screen shake | `world` |
 //! | Sword attack, projectiles, contact damage, resolving [`DamageRequest`], death, ember/heart pickups, the dragon companion, regeneration | `combat` |
 //! | The run director, spawning and AI of monsters and elder dragons | `monsters` |
-//! | HUD, on-screen touch controls, title / boon / game-over / victory screens, announcements, damage numbers and other effects | `ui` |
-//! | Reading devices into [`PlayerIntent`], [`InputMode`] and [`TouchPad`], run reset, XP and levels, applying boons, state transitions | the `emberbound` binary |
+//! | HUD, on-screen touch controls, main menu / Settings / boon / game-over / victory screens, announcements, damage numbers and other effects | `ui` |
+//! | Reading devices into [`PlayerIntent`], [`InputMode`] and [`TouchPad`], storing the profile, run reset, XP and levels, applying boons, state transitions (menus ask with [`ChangeScreen`]) | the `emberbound` binary |
 //!
 //! ## Frame flow
 //!

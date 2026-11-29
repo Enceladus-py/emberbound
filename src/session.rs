@@ -5,9 +5,9 @@
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorDied, ActorKind, Armor, BoonChosen, BoonOffer, GameRng, GameSet, GameState, Health, HeroState,
-    LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase, RunSetup, RunStats, Terrain,
-    XpCollected,
+    ActorDied, ActorKind, Armor, BoonChosen, BoonOffer, ChangeScreen, GameRng, GameSet, GameState, Health,
+    HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase, RunSetup, RunStats,
+    Terrain, XpCollected,
 };
 use emberbound_domain::boons::offer_boons;
 use emberbound_domain::records::BestRun;
@@ -30,7 +30,7 @@ impl Plugin for SessionPlugin {
                 Update,
                 finish_run.run_if(in_state(GameState::InRun)).run_if(not(in_state(RunPhase::Paused))),
             )
-            .add_systems(Update, start_run.run_if(not(in_state(GameState::InRun))));
+            .add_systems(Update, change_screen);
     }
 }
 
@@ -42,9 +42,10 @@ struct PendingBoons(u32);
 #[derive(Resource, Default)]
 struct Aftermath(Option<(Timer, GameState)>);
 
-fn start_run(intent: Res<PlayerIntent>, mut next: ResMut<NextState<GameState>>) {
-    if intent.confirm {
-        next.set(GameState::InRun);
+/// Menus ask for screens; picking Play enters a fresh run.
+fn change_screen(mut requests: MessageReader<ChangeScreen>, mut next: ResMut<NextState<GameState>>) {
+    if let Some(ChangeScreen(screen)) = requests.read().last() {
+        next.set(*screen);
     }
 }
 
@@ -217,9 +218,8 @@ mod tests {
             .add_message::<WindowFocused>()
             .add_message::<WindowOccluded>()
             .add_plugins((CorePlugin, SessionPlugin));
-        app.world_mut().resource_mut::<PlayerIntent>().confirm = true;
-        app.update(); // start_run asks for the run...
-        app.world_mut().resource_mut::<PlayerIntent>().confirm = false;
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update(); // Play asks for the run...
         app.update(); // ...which begins (and resets) here.
         assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Fighting);
         app.insert_resource(GameRng::new(7));
@@ -384,7 +384,7 @@ mod tests {
             Some((Timer::from_seconds(60.0, TimerMode::Once), GameState::GameOver));
         assert!(pending(&app) > 0 && !offer(&app).is_empty() && outcome(&app).is_some());
 
-        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Title);
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
         app.update();
         app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
         app.update();

@@ -3,10 +3,10 @@
 //! Names follow the lexicon signed off in issue #79 (roots and meanings in
 //! `docs/naming.md`); renaming anything is a change to this file alone.
 
-use super::Key;
+use super::{Key, Lang};
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{self, Boon};
-use crate::companion;
+use crate::{companion, profile};
 
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
@@ -61,8 +61,12 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "{0}, last of the {1}, and her hatchling {2} against the elder dragons",
             "{1} soyunun sonu {0} ve yavru ejderi {2}, kadim ejderhalara karşı",
         ],
-        PressEnter => ["Press Enter", "Enter'a bas"],
-        TapToStart => ["Tap to start", "Başlamak için dokun"],
+        MenuPlay => ["Play", "Oyna"],
+        MenuSettings => ["Settings", "Ayarlar"],
+        GoldAmount => ["{0} gold", "{0} altın"],
+        MenuKeys => {
+            ["Arrows: choose  -  Enter: select  -  Esc: back", "Oklar: seç  -  Enter: onayla  -  Esc: geri"]
+        }
         ActionMove => ["Move", "Yürü"],
         ActionSword => ["Sword", "Kılıç"],
         ActionDash => ["Dash", "Atıl"],
@@ -117,8 +121,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         VictoryVerdict => {
             ["The elder dragons are slain and the valley is free", "Kadim ejderhalar öldü, vadi artık özgür"]
         }
-        PlayAgainKeys => ["Press Enter to play again", "Yeniden oynamak için Enter'a bas"],
-        PlayAgainTouch => ["Tap to play again", "Yeniden oynamak için dokun"],
+        PlayAgain => ["Play again", "Yeniden oyna"],
+        MainMenu => ["Main menu", "Ana menü"],
         NewBest => ["New best!", "Yeni rekor!"],
         BestRun => [
             "Best  {0}/{1} dragons  level {2}  {3} slain  {4}",
@@ -136,6 +140,32 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         CompanionVolley => ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"],
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
+
+        SettingsTitle => ["Settings", "Ayarlar"],
+        SettingLanguage => ["Language", "Dil"],
+        // Each language by its own name, whatever the game speaks.
+        LanguageName(lang) => match lang {
+            Lang::En => ["English", "English"],
+            Lang::Tr => ["Türkçe", "Türkçe"],
+        },
+        SettingScreenShake => ["Screen shake", "Ekran sarsıntısı"],
+        SettingHaptics => ["Vibration", "Titreşim"],
+        SettingStickSize => ["Stick size", "Joystick boyutu"],
+        StickSize(size) => match size {
+            profile::StickSize::Small => ["Small", "Küçük"],
+            profile::StickSize::Medium => ["Medium", "Orta"],
+            profile::StickSize::Large => ["Large", "Büyük"],
+        },
+        SettingLeftHanded => ["Left-handed controls", "Solak kontroller"],
+        SettingShowFps => ["Show FPS", "FPS göster"],
+        On => ["On", "Açık"],
+        Off => ["Off", "Kapalı"],
+        ResetProgress => ["Reset progress", "İlerlemeyi sıfırla"],
+        ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
+        ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],
+        HowToPlay => ["How to play", "Nasıl oynanır"],
+        Back => ["Back", "Geri"],
+        FpsCounter => same("{0} FPS"),
     }
 }
 

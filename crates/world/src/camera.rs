@@ -5,7 +5,9 @@ use bevy::camera::ScalingMode;
 use bevy::prelude::*;
 use bevy::render::view::{DebandDither, Msaa};
 use bevy::window::PrimaryWindow;
-use emberbound_core::{GameSet, GameState, MainCamera, Player, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT};
+use emberbound_core::{
+    GameSet, GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT,
+};
 use emberbound_domain::world::TileSource;
 
 /// How quickly the camera closes the gap to the hero (1/s); the gap shrinks
@@ -87,10 +89,11 @@ fn follow_hero(
 
 /// Places the camera at the focus plus this frame's shake, and lets the
 /// trauma fade. The offset is trauma squared, so small hits barely register
-/// while big ones kick.
+/// while big ones kick. Players who turned screen shake off get none.
 pub(crate) fn apply_shake(
     time: Res<Time>,
     focus: Res<CameraFocus>,
+    profile: Res<PlayerProfile>,
     mut shake: ResMut<ScreenShake>,
     mut camera: Single<&mut Transform, With<MainCamera>>,
 ) {
@@ -102,7 +105,9 @@ pub(crate) fn apply_shake(
             (t * 47.0).sin() * 0.6 + (t * 83.0 + 1.7).sin() * 0.4,
             (t * 59.0 + 4.1).sin() * 0.6 + (t * 71.0 + 2.3).sin() * 0.4,
         );
-        offset = noise * shake.trauma * shake.trauma * SHAKE_STRENGTH;
+        if profile.settings.screen_shake {
+            offset = noise * shake.trauma * shake.trauma * SHAKE_STRENGTH;
+        }
         shake.trauma = (shake.trauma - SHAKE_DECAY * time.delta_secs()).max(0.0);
     }
     let position = (focus.0 + offset).extend(camera.translation.z);

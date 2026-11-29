@@ -28,6 +28,11 @@ pub struct PlayerIntent {
     pub pause: bool,
     /// Show / hide the minimap was pressed this frame.
     pub minimap: bool,
+    /// Menu navigation pressed this frame: `x` -1 left / +1 right, `y` +1 up /
+    /// -1 down.
+    pub navigate: IVec2,
+    /// Back / cancel was pressed this frame (leaves a menu screen).
+    pub back: bool,
     /// A numbered choice (0-based) was pressed this frame.
     pub choice: Option<usize>,
     /// A finger tapped here this frame, in logical window pixels from the

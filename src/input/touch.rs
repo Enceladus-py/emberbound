@@ -1,10 +1,10 @@
 //! Fingers: a thumb-stick on the left and a sword stick on the right (hold
 //! to swing, slide to aim), each anchored where its finger lands, with a
-//! dash button, and taps to get past the title, pause and end screens.
+//! dash button, and taps to press menu buttons and resume from pause.
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{AIM_DEAD_ZONE, GameState, PadLayout, RunPhase, Stick, TouchPad};
+use emberbound_core::{AIM_DEAD_ZONE, GameState, PadLayout, PlayerProfile, RunPhase, Stick, TouchPad};
 
 use super::TouchIntent;
 
@@ -52,10 +52,11 @@ pub(super) fn read_touches(
     window: Single<&Window, With<PrimaryWindow>>,
     state: Res<State<GameState>>,
     phase: Option<Res<State<RunPhase>>>,
+    profile: Res<PlayerProfile>,
     mut fingers: ResMut<Fingers>,
     mut pad: ResMut<TouchPad>,
 ) {
-    let layout = PadLayout::for_window(window.size());
+    let layout = PadLayout::for_window_with(window.size(), &profile.settings);
     let screen = Screen(*state.get(), phase.map(|phase| *phase.get()));
     let mut intent = TouchIntent::default();
 
@@ -67,7 +68,7 @@ pub(super) fn read_touches(
         if screen.is_menu() {
             fingers.taps.push((id, screen));
         }
-        if position.x < layout.stick_zone_right {
+        if layout.in_stick_zone(position) {
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
             }
@@ -107,7 +108,6 @@ pub(super) fn read_touches(
         intent.movement = steer(offset, layout.stick_radius);
     }
 
-    intent.confirm = intent.tap.is_some() && screen.0 != GameState::InRun;
     intent.attack = !fingers.sword.is_empty();
     let aim_stick = fingers.sword.first().and_then(|&(id, anchor)| {
         let touch = touches.get_pressed(id)?;
@@ -222,6 +222,7 @@ mod tests {
                 .init_state::<GameState>()
                 .init_resource::<Fingers>()
                 .init_resource::<TouchPad>()
+                .init_resource::<PlayerProfile>()
                 // Ordered as in `InputPlugin`.
                 .add_systems(PreUpdate, read_touches.after(bevy::input::InputSystems));
             app.world_mut().spawn((
