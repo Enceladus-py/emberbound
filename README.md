@@ -1,18 +1,29 @@
-# Emberbound
+# Alaz: Dragon Bond
 
 A pixel-art dragon action RPG that runs in the browser, written in Rust with
 [Bevy](https://bevyengine.org) and compiled to WebAssembly.
 
-You are the last Wyrmwarden, bonded to a hatchling dragon called Cinder. Cut
-through the monsters of a procedurally generated valley, gather their embers,
-choose a boon every level, and lure out and slay three elder dragons: the Moss
-Wyrm, the Frost Drake and the Ashen Tyrant. Cinder grows up alongside you.
+*Alaz* is Turkish for "flame". You are Tamrin, last of the Alazar ("those of
+the flame"), bonded to a hatchling dragon called Kivo. Cut through the
+monsters of a procedurally generated valley, gather their embers, choose a
+kut (a blessing) every level, and lure out and slay three elder dragons:
+Yosgar the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant.
+Kivo grows up alongside you.
 Your best run is remembered and shown on the end screens (in the browser's
 local storage on the web, in `emberbound-best-run.txt` natively).
 
 Every sprite is drawn procedurally in code, and so is the pixel font (its
 glyphs are compiled into a TrueType file at start-up), so the repository
 contains no image or font files at all.
+
+The game speaks English and Turkish. Every name and line of text lives in
+one lexicon (`crates/domain/src/lexicon`); the names are invented words built
+from Turkic roots, listed with their meanings in [docs/naming.md](docs/naming.md).
+English is the default; add `?lang=tr` to the page URL (or set
+`EMBERBOUND_LANG=tr` natively) to play in Turkish.
+
+The repository and crates keep their original `emberbound` names, and so do
+the save keys, so existing saves still load.
 
 ## Controls
 
@@ -22,7 +33,7 @@ contains no image or font files at all.
 | Sword | `Space` / `J` / left click (hold) |
 | Aim the sword | The mouse, while you use it; otherwise it turns to the nearest enemy in reach, or where you face |
 | Dash (brief invulnerability) | `Shift` / `K` |
-| Pick a boon | `1` `2` `3` |
+| Pick a kut | `1` `2` `3` |
 | Pause / resume | `Esc` / `P` (`Enter` also resumes) |
 | Show / hide the minimap | `M` |
 | Start / restart | `Enter` |
@@ -37,20 +48,20 @@ browser allows it.
 | Move | Thumb anywhere on the left side (a stick appears under it and stays put until you lift) |
 | Sword | Hold anywhere on the right side (a sword stick appears under it and stays put); slide away from its centre to aim |
 | Dash | The DASH button above the sword |
-| Pick a boon | Tap a card |
+| Pick a kut | Tap a card |
 | Resume | Tap (the run pauses itself when you switch apps or tabs) |
 | Start / restart | Tap |
 
-## Boons
+## Kut (boons)
 
-Every level offers three boons. They come in three rarities, and the
+Every level offers three kut, blessings for the rest of the run. They come in three rarities, and the
 rarer ones change how a run plays rather than just its numbers:
 
 - **Common** (grey): steady upgrades such as Whetted Edge (+25% sword
   damage), Scalemail (+2 armor), Thornhide (monsters that touch you get hurt)
   or Ember Tithe (+25% experience).
 - **Rare** (frost): Ember Wake (your dash leaves a trail of fire), Sanguine
-  Edge (critical hits heal), Twin Flame (Cinder's bolts pierce), Wildfire
+  Edge (critical hits heal), Twin Flame (Kivo's bolts pierce), Wildfire
   (slain monsters burst into fire bolts), Last Stand (stronger and faster
   when wounded) and more.
 - **Legendary** (gold, smouldering frame): Crescent Wave (every third swing
@@ -58,7 +69,7 @@ rarer ones change how a run plays rather than just its numbers:
   blow in a burst of flame) and Molten Heart (huge damage, but it is
   *cursed* and costs 30 max health).
 
-Legendaries become likelier as you level. Most boons stack up to a limit;
+Legendaries become likelier as you level. Most kut stack up to a limit;
 the card shows how many you already have.
 
 ## Run it

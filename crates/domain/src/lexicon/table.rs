@@ -1,7 +1,7 @@
 //! The lexicon's entries: `[English, Turkish]` for every [`Key`].
 //!
-//! Names are working names until the final list in issue #79 is signed off;
-//! renaming anything is a change to this file alone.
+//! Names follow the lexicon signed off in issue #79 (roots and meanings in
+//! `docs/naming.md`); renaming anything is a change to this file alone.
 
 use super::Key;
 use crate::bestiary::{DragonKind, MonsterKind};
@@ -11,13 +11,14 @@ use crate::companion;
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
     match key {
-        GameName => same("Emberbound"),
-        HeroOrder => same("Wyrmwarden"),
-        CompanionName => same("Cinder"),
+        GameName => same("Alaz"),
+        HeroName => same("Tamrin"),
+        HeroOrder => same("Alazar"),
+        CompanionName => same("Kivo"),
         DragonName(kind) => same(match kind {
-            DragonKind::MossWyrm => "Vyrdmaw",
-            DragonKind::FrostDrake => "Hrimvald",
-            DragonKind::AshenTyrant => "Morkhaal",
+            DragonKind::MossWyrm => "Yosgar",
+            DragonKind::FrostDrake => "Buzhan",
+            DragonKind::AshenTyrant => "Kulhan",
         }),
 
         DragonEpithet(kind) => match kind {
@@ -57,15 +58,15 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
 
         Tagline => [
-            "The last {0} and her hatchling against three elder dragons",
-            "Son {0} ve yavru ejderi, üç kadim ejderhaya karşı",
+            "{0}, last of the {1}, and her hatchling {2} against the elder dragons",
+            "{1} soyunun sonu {0} ve yavru ejderi {2}, kadim ejderhalara karşı",
         ],
         PressEnter => ["Press Enter", "Enter'a bas"],
         TapToStart => ["Tap to start", "Başlamak için dokun"],
         ActionMove => ["Move", "Yürü"],
         ActionSword => ["Sword", "Kılıç"],
         ActionDash => ["Dash", "Atıl"],
-        ActionBoons => ["Boons", "Lütuflar"],
+        ActionBoons => same("Kut"),
         KeysMove => ["WASD / Arrows", "WASD / Oklar"],
         KeysSword => ["Space / J / Click", "Boşluk / J / Tık"],
         KeysDash => same("Shift / K"),
@@ -91,7 +92,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
 
         LevelUp => ["Level up", "Seviye atladın"],
-        ChooseBoon => ["Level {0}  -  choose a boon", "Seviye {0}  -  bir lütuf seç"],
+        ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
         OncePerRun => ["Once per run", "Turda bir kez"],
         New => ["New", "Yeni"],
         NewUpTo => ["New - up to {0}", "Yeni - en çok {0}"],
@@ -110,7 +111,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         GameOverHeadline => ["The ember fades", "Köz söndü"],
         GameOverVerdict => [
-            "The {0} has fallen and the dragons rule the valley",
+            "{0} has fallen and the dragons rule the valley",
             "{0} düştü, vadiye artık ejderhalar hükmediyor",
         ],
         VictoryVerdict => {
@@ -146,7 +147,7 @@ const fn same(name: &'static str) -> [&'static str; 2] {
 fn boon_title(boon: Boon) -> [&'static str; 2] {
     match boon {
         Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Kılıç"],
-        Boon::WardensVigor => ["Warden's Vigor", "Bekçinin Gücü"],
+        Boon::WardensVigor => ["Alazar's Vigor", "Alazar Gücü"],
         Boon::Fleetfoot => ["Fleetfoot", "Çevik Adım"],
         Boon::KeenEye => ["Keen Eye", "Keskin Göz"],
         Boon::EmberHeart => ["Ember Heart", "Köz Yürek"],
