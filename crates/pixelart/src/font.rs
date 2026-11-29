@@ -6,6 +6,11 @@
 //! [`CAP_HEIGHT`] pixels tall, and one em is [`EM_PIXELS`] pixels. Text is
 //! therefore crispest at font sizes that are a multiple of [`EM_PIXELS`].
 //! Lowercase letters map to the capitals.
+//!
+//! Turkish capitals are included. With one font pixel of headroom above the
+//! capitals, Ö, Ü, İ and Ğ put their mark in that row over a body one pixel
+//! shorter than the other capitals (as 5x8 LCD fonts do), so lines keep their
+//! height; Ç and Ş hang their cedilla below the baseline. Dotless ı shares I.
 
 /// Font pixels per em: a font size of `8 * n` draws each font pixel as an
 /// `n` x `n` square.
@@ -21,17 +26,25 @@ const ASCENT: i16 = 8;
 const DESCENT: i16 = 2;
 /// Blank font pixels after every glyph.
 const SPACING: u16 = 1;
+/// Rows a glyph may draw above the capitals: the headroom below [`ASCENT`].
+const HEADROOM: u16 = ASCENT as u16 - CAP_HEIGHT;
 
 /// One glyph: `#` is ink, `.` is paper, rows separated by `/`, top row
-/// first. The first [`CAP_HEIGHT`] rows stand on the baseline; any further
-/// rows hang below it.
+/// first. The first `rise` rows sit above the capitals, the next
+/// [`CAP_HEIGHT`] stand on the baseline, and any further rows hang below it.
 struct Glyph {
     chars: &'static str,
     rows: &'static str,
+    rise: u16,
 }
 
 const fn g(chars: &'static str, rows: &'static str) -> Glyph {
-    Glyph { chars, rows }
+    Glyph { chars, rows, rise: 0 }
+}
+
+/// A glyph whose top row is a mark in the headroom above the capitals.
+const fn marked(chars: &'static str, rows: &'static str) -> Glyph {
+    Glyph { chars, rows, rise: HEADROOM }
 }
 
 #[rustfmt::skip]
@@ -45,7 +58,7 @@ const GLYPHS: &[Glyph] = &[
     g("Ff", "####/#.../#.../###./#.../#.../#..."),
     g("Gg", ".###./#...#/#..../#.###/#...#/#...#/.####"),
     g("Hh", "#...#/#...#/#...#/#####/#...#/#...#/#...#"),
-    g("Ii", "###/.#./.#./.#./.#./.#./###"),
+    g("Iiı", "###/.#./.#./.#./.#./.#./###"),
     g("Jj", "..###/...#./...#./...#./#..#./#..#./.##.."),
     g("Kk", "#...#/#..#./#.#../##.../#.#../#..#./#...#"),
     g("Ll", "#.../#.../#.../#.../#.../#.../####"),
@@ -63,6 +76,12 @@ const GLYPHS: &[Glyph] = &[
     g("Xx", "#...#/#...#/.#.#./..#../.#.#./#...#/#...#"),
     g("Yy", "#...#/#...#/.#.#./..#../..#../..#../..#.."),
     g("Zz", "#####/....#/...#./..#../.#.../#..../#####"),
+    g("Çç", ".###./#...#/#..../#..../#..../#...#/.###./..#../.##.."),
+    marked("Ğğ", ".###./...../.###./#...#/#..../#.###/#...#/.####"),
+    marked("İ", ".#./.../###/.#./.#./.#./.#./###"),
+    marked("Öö", ".#.#./...../.###./#...#/#...#/#...#/#...#/.###."),
+    g("Şş", ".####/#..../#..../.###./....#/....#/####./..#../.##.."),
+    marked("Üü", ".#.#./...../#...#/#...#/#...#/#...#/#...#/.###."),
     g("0", ".###./#...#/#..##/#.#.#/##..#/#...#/.###."),
     g("1", "..#../.##../..#../..#../..#../..#../.###."),
     g("2", ".###./#...#/....#/...#./..#../.#.../#####"),
@@ -103,12 +122,12 @@ const MISSING: &str = "#####/#...#/#...#/#...#/#...#/#...#/#####";
 
 /// A glyph's ink as rectangles `(x, y, width, height)` in font pixels,
 /// `y` up from the baseline, and its width.
-fn shape(rows: &str) -> (Vec<(u16, i16, u16, u16)>, u16) {
+fn shape(rows: &str, rise: u16) -> (Vec<(u16, i16, u16, u16)>, u16) {
     let rows: Vec<&[u8]> = rows.split('/').map(str::as_bytes).collect();
     let width = rows.iter().map(|row| row.len()).max().unwrap_or(0) as u16;
     let mut rects: Vec<(u16, i16, u16, u16)> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
-        let y = CAP_HEIGHT as i16 - 1 - index as i16;
+        let y = (CAP_HEIGHT + rise) as i16 - 1 - index as i16;
         let mut x = 0;
         while x < row.len() {
             if row[x] != b'#' {
@@ -133,11 +152,11 @@ fn shape(rows: &str) -> (Vec<(u16, i16, u16, u16)>, u16) {
 
 /// The font as a TrueType (`.ttf`) file.
 pub fn pixel_font_ttf() -> Vec<u8> {
-    let mut outlines = vec![shape(MISSING)];
+    let mut outlines = vec![shape(MISSING, 0)];
     let mut chars: Vec<(char, u16)> = Vec::new();
     for glyph in GLYPHS {
         let id = outlines.len() as u16;
-        outlines.push(shape(glyph.rows));
+        outlines.push(shape(glyph.rows, glyph.rise));
         chars.extend(glyph.chars.chars().map(|c| (c, id)));
     }
     chars.sort_unstable();
@@ -337,10 +356,11 @@ mod tests {
 
     #[test]
     fn every_glyph_is_well_formed() {
-        for glyph in GLYPHS.iter().map(|g| g.rows).chain([MISSING]) {
+        for (glyph, rise) in GLYPHS.iter().map(|g| (g.rows, g.rise)).chain([(MISSING, 0)]) {
             let rows: Vec<&str> = glyph.split('/').collect();
-            assert!(rows.len() >= CAP_HEIGHT as usize, "{glyph}: too short");
-            assert!(rows.len() <= (CAP_HEIGHT as i16 + DESCENT) as usize, "{glyph}: hangs too low");
+            assert!(rise <= HEADROOM, "{glyph}: rises above the ascent");
+            assert!(rows.len() >= (CAP_HEIGHT + rise) as usize, "{glyph}: too short");
+            assert!(rows.len() <= (CAP_HEIGHT + rise) as usize + DESCENT as usize, "{glyph}: hangs too low");
             assert!(rows.iter().all(|row| row.len() == rows[0].len()), "{glyph}: ragged rows");
             assert!(rows.iter().all(|row| row.bytes().all(|b| b == b'#' || b == b'.')), "{glyph}");
         }
@@ -357,11 +377,11 @@ mod tests {
 
     #[test]
     fn rectangles_cover_exactly_the_ink() {
-        for glyph in GLYPHS.iter().map(|g| g.rows).chain([MISSING]) {
-            let (rects, width) = shape(glyph);
+        for (glyph, rise) in GLYPHS.iter().map(|g| (g.rows, g.rise)).chain([(MISSING, 0)]) {
+            let (rects, width) = shape(glyph, rise);
             let rows: Vec<&[u8]> = glyph.split('/').map(str::as_bytes).collect();
             for (index, row) in rows.iter().enumerate() {
-                let y = CAP_HEIGHT as i16 - 1 - index as i16;
+                let y = (CAP_HEIGHT + rise) as i16 - 1 - index as i16;
                 for x in 0..width {
                     let covering = rects
                         .iter()
@@ -372,6 +392,33 @@ mod tests {
                     assert_eq!(covering, (row[x as usize] == b'#') as usize, "{glyph} at ({x}, {y})");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn turkish_letters_have_glyphs() {
+        let drawn: Vec<char> = GLYPHS.iter().flat_map(|g| g.chars.chars()).collect();
+        for c in "ÇĞİIÖŞÜçğıiöşü".chars() {
+            assert!(drawn.contains(&c), "{c} falls back to the missing box");
+        }
+    }
+
+    #[test]
+    fn marks_sit_in_the_headroom_and_cedillas_below() {
+        let top = |rows: &str, rise| shape(rows, rise).0.iter().map(|r| r.1).max().unwrap();
+        let bottom =
+            |rows: &str, rise| shape(rows, rise).0.iter().map(|r| r.1 - r.3 as i16 + 1).min().unwrap();
+        for glyph in GLYPHS.iter().filter(|g| g.rows.contains('#')) {
+            let (high, low) = (top(glyph.rows, glyph.rise), bottom(glyph.rows, glyph.rise));
+            assert!(high < ASCENT, "{}: above the ascent", glyph.chars);
+            assert!(low >= -DESCENT, "{}: below the descent", glyph.chars);
+        }
+        let get = |c: char| GLYPHS.iter().find(|g| g.chars.contains(c)).unwrap();
+        for c in ['Ğ', 'İ', 'Ö', 'Ü'] {
+            assert_eq!(top(get(c).rows, get(c).rise), ASCENT - 1, "{c}: mark in the top row");
+        }
+        for c in ['Ç', 'Ş'] {
+            assert!(bottom(get(c).rows, get(c).rise) < 0, "{c}: cedilla below the baseline");
         }
     }
 

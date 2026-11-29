@@ -68,5 +68,5 @@ fn bless(
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
     }
-    announce.write(Announce { title: boon.title().to_uppercase(), subtitle: boon.description().into() });
+    announce.write(Announce { title: boon.title().into(), subtitle: boon.description().into() });
 }

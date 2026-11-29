@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
+use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::progression::{HeroStats, Progress};
 use emberbound_domain::records::BestRun;
@@ -147,6 +148,11 @@ impl Default for Terrain {
     }
 }
 
+/// The language player-facing text is shown in. English until the player
+/// picks another in Settings.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Language(pub Lang);
+
 /// Add trauma (`0..=1`) to shake the camera; `world` applies and decays it.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct ScreenShake {
@@ -207,6 +213,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()
+        .init_resource::<Language>()
         .init_resource::<GameRng>();
 }
 

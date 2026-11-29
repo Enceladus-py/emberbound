@@ -9,9 +9,11 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    BoonChosen, BoonGlyph, BoonOffer, GameState, HeroState, PlayerIntent, RunPhase, SpriteId, SpriteLibrary,
+    BoonChosen, BoonGlyph, BoonOffer, GameState, HeroState, Language, PlayerIntent, RunPhase, SpriteId,
+    SpriteLibrary,
 };
 use emberbound_domain::boons::{Boon, Rarity};
+use emberbound_domain::lexicon::{Lang, upper};
 
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, centered_label, label, text_shadow};
@@ -97,6 +99,7 @@ fn spawn_overlay(
     offer: Res<BoonOffer>,
     hero: Res<HeroState>,
     library: Res<SpriteLibrary>,
+    language: Res<Language>,
 ) {
     commands.spawn((
         // The phase exit removes it; the run-scoped tag is a safety net.
@@ -130,19 +133,25 @@ fn spawn_overlay(
                     margin: px(12).top(),
                     ..default()
                 },
-                cards(&offer, &hero, &library),
+                cards(&offer, &hero, &library, language.0),
             ),
         ],
     ));
 }
 
-fn cards(offer: &BoonOffer, hero: &HeroState, library: &SpriteLibrary) -> impl Bundle + use<> {
+fn cards(offer: &BoonOffer, hero: &HeroState, library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
     let built: Vec<_> =
-        offer.0.iter().enumerate().map(|(index, boon)| card(index, *boon, hero, library)).collect();
+        offer.0.iter().enumerate().map(|(index, boon)| card(index, *boon, hero, library, lang)).collect();
     Children::spawn(SpawnIter(built.into_iter()))
 }
 
-fn card(index: usize, boon: Boon, hero: &HeroState, library: &SpriteLibrary) -> impl Bundle + use<> {
+fn card(
+    index: usize,
+    boon: Boon,
+    hero: &HeroState,
+    library: &SpriteLibrary,
+    lang: Lang,
+) -> impl Bundle + use<> {
     let rarity = boon.rarity();
     let color = rarity_color(rarity);
     let border = if rarity == Rarity::Legendary { 4.0 } else { 3.0 };
@@ -173,23 +182,23 @@ fn card(index: usize, boon: Boon, hero: &HeroState, library: &SpriteLibrary) -> 
         // Hidden until its turn to enter comes.
         Visibility::Hidden,
         Children::spawn((
-            Spawn(ribbon(rarity, color)),
+            Spawn(ribbon(rarity, color, lang)),
             Spawn(medallion(boon, color, library)),
-            Spawn(centered_label(boon.title().to_uppercase(), font::BODY, theme::PARCHMENT)),
-            Spawn(aspect_tag(boon)),
+            Spawn(centered_label(upper(lang, boon.title()), font::BODY, theme::PARCHMENT)),
+            Spawn(aspect_tag(boon, lang)),
             Spawn(centered_label(
-                boon.description().to_uppercase(),
+                upper(lang, boon.description()),
                 font::SMALL,
                 theme::PARCHMENT.with_alpha(0.8),
             )),
-            Spawn(curse(boon)),
+            Spawn(curse(boon, lang)),
             Spawn(footer(index, stacks)),
         )),
     )
 }
 
 /// The rarity name on a coloured band across the top of the card.
-fn ribbon(rarity: Rarity, color: Color) -> impl Bundle {
+fn ribbon(rarity: Rarity, color: Color, lang: Lang) -> impl Bundle {
     (
         Node {
             // Bleed through the card's side padding to span it edge to edge.
@@ -200,7 +209,7 @@ fn ribbon(rarity: Rarity, color: Color) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color.with_alpha(0.18)),
-        children![label(rarity.name().to_uppercase(), font::SMALL, color)],
+        children![label(upper(lang, rarity.name()), font::SMALL, color)],
     )
 }
 
@@ -234,7 +243,7 @@ fn medallion(boon: Boon, color: Color, library: &SpriteLibrary) -> impl Bundle +
     )
 }
 
-fn aspect_tag(boon: Boon) -> impl Bundle {
+fn aspect_tag(boon: Boon, lang: Lang) -> impl Bundle {
     (
         Node {
             padding: UiRect::axes(px(8), px(2)),
@@ -243,13 +252,13 @@ fn aspect_tag(boon: Boon) -> impl Bundle {
             ..default()
         },
         BorderColor::all(theme::PANEL_BORDER),
-        children![label(boon.aspect().name().to_uppercase(), font::SMALL, theme::EMBER)],
+        children![label(upper(lang, boon.aspect().name()), font::SMALL, theme::EMBER)],
     )
 }
 
 /// A cursed boon's price, or nothing.
-fn curse(boon: Boon) -> impl Bundle {
-    let text = boon.curse().map(|cost| format!("CURSE: {}", cost.to_uppercase())).unwrap_or_default();
+fn curse(boon: Boon, lang: Lang) -> impl Bundle {
+    let text = boon.curse().map(|cost| format!("CURSE: {}", upper(lang, cost))).unwrap_or_default();
     centered_label(text, font::SMALL, theme::FLAME)
 }
 
@@ -278,10 +287,14 @@ fn rebuild_cards(
     offer: Res<BoonOffer>,
     hero: Res<HeroState>,
     library: Res<SpriteLibrary>,
+    language: Res<Language>,
     row: Single<Entity, With<CardRow>>,
 ) {
     if offer.is_changed() {
-        commands.entity(*row).despawn_related::<Children>().insert(cards(&offer, &hero, &library));
+        commands
+            .entity(*row)
+            .despawn_related::<Children>()
+            .insert(cards(&offer, &hero, &library, language.0));
     }
 }
 

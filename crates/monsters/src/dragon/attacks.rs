@@ -84,7 +84,7 @@ pub(super) fn enrage(
         }
         brain.enraged = true;
         announce.write(Announce {
-            title: format!("{} ENRAGES", brain.spec.name.to_uppercase()),
+            title: format!("{} enrages", brain.spec.name),
             subtitle: format!("{} will not fall quietly", brain.spec.epithet),
         });
         shake.add(ENRAGE_SHAKE);
