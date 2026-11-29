@@ -6,6 +6,7 @@
 //! this crate, never the other way round. Anything the domain needs from the
 //! outside world is expressed as a port in [`ports`].
 
+pub mod analytics;
 pub mod bestiary;
 pub mod boons;
 pub mod chunk;
