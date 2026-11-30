@@ -13,7 +13,7 @@ too_many_arguments = "allow"
 type_complexity = "allow"
 
 [workspace.dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui"] }
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
 emberbound_domain = { path = "crates/domain" }
 emberbound_pixelart = { path = "crates/pixelart" }
 emberbound_core = { path = "crates/core" }
@@ -21,6 +21,8 @@ emberbound_world = { path = "crates/world" }
 emberbound_combat = { path = "crates/combat" }
 emberbound_monsters = { path = "crates/monsters" }
 emberbound_ui = { path = "crates/ui" }
+emberbound_sound = { path = "crates/sound" }
+emberbound_audio = { path = "crates/audio" }
 
 [package]
 name = "emberbound"
@@ -37,6 +39,7 @@ emberbound_world.workspace = true
 emberbound_combat.workspace = true
 emberbound_monsters.workspace = true
 emberbound_ui.workspace = true
+emberbound_audio.workspace = true
 
 [lints]
 workspace = true

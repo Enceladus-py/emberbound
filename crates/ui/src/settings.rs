@@ -1,17 +1,20 @@
-//! Settings: the player's preferences, kept in the profile, next to a
-//! "How to play" panel. Each row steps through its values with Enter, a
-//! click, a tap or left/right. Rows that would do nothing on this device
-//! (touch controls on a keyboard) are left out.
+//! Settings: the player's preferences, kept in the profile. General rows on
+//! the left; sound rows and a "How to play" panel on the right. Each row
+//! steps through its values with Enter, a click, a tap or left/right (volumes
+//! wrap from full back to silent, so a finger can reach every step, but left
+//! stops at silent). Rows
+//! that would do nothing on this device (touch controls on a keyboard) are
+//! left out.
 
 use bevy::prelude::*;
 use emberbound_core::{ChangeScreen, GameState, InputMode, Language, PlayerIntent, PlayerProfile};
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{Profile, Settings, StickSize};
+use emberbound_domain::profile::{Bus, Profile, Settings, StickSize, Volumes};
 
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, device_label, label, panel, say, set_text, text_shadow};
+use crate::widgets::{DeviceText, device_label, label, panel, say, say_with, set_text, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Settings), spawn_settings)
@@ -28,7 +31,8 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
-const ROW_WIDTH: f32 = 520.0;
+/// Two columns of this fit the 960 design pixel minimum width.
+const ROW_WIDTH: f32 = 460.0;
 
 /// Action, keyboard binding, touch binding.
 const CONTROLS: [(Key, Key, Key); 4] = [
@@ -47,6 +51,9 @@ enum Row {
     StickSize,
     LeftHanded,
     ShowFps,
+    Volume,
+    BusVolume(Bus),
+    Mute,
     Reset,
     Back,
 }
@@ -59,8 +66,23 @@ impl Row {
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
-        rows.extend([Row::ShowFps, Row::Reset, Row::Back]);
+        rows.push(Row::ShowFps);
+        rows.extend(Row::SOUND);
+        rows.extend([Row::Reset, Row::Back]);
         rows
+    }
+
+    /// The sound rows, shown in their own column.
+    const SOUND: [Row; 5] = [
+        Row::Volume,
+        Row::BusVolume(Bus::Music),
+        Row::BusVolume(Bus::Effects),
+        Row::BusVolume(Bus::Interface),
+        Row::Mute,
+    ];
+
+    fn is_sound(self) -> bool {
+        Row::SOUND.contains(&self)
     }
 
     fn name(self) -> Key {
@@ -71,23 +93,38 @@ impl Row {
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
             Row::ShowFps => Key::SettingShowFps,
+            Row::Volume => Key::SettingMasterVolume,
+            Row::BusVolume(bus) => Key::SettingVolume(bus),
+            Row::Mute => Key::SettingMute,
             Row::Reset => Key::ResetProgress,
             Row::Back => Key::Back,
         }
     }
 
     /// The value shown at the end of the row, if it has one.
-    fn value(self, settings: &Settings) -> Option<Key> {
-        let flag = |on: bool| Some(if on { Key::On } else { Key::Off });
+    fn value(self, settings: &Settings, lang: Lang) -> Option<String> {
+        let flag = |on: bool| Some(say(lang, if on { Key::On } else { Key::Off }));
+        let percent = |step: u8| {
+            let share = u32::from(step) * 100 / u32::from(Volumes::MAX);
+            Some(say_with(lang, Key::Percent, &[&share]))
+        };
+        let volumes = &settings.volumes;
         match self {
-            Row::Language => Some(Key::LanguageName(settings.language)),
+            Row::Language => Some(say(lang, Key::LanguageName(settings.language))),
             Row::ScreenShake => flag(settings.screen_shake),
             Row::Haptics => flag(settings.haptics),
-            Row::StickSize => Some(Key::StickSize(settings.stick_size)),
+            Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
             Row::ShowFps => flag(settings.show_fps),
+            Row::Volume => percent(volumes.master),
+            Row::BusVolume(bus) => percent(volumes.bus(bus)),
+            Row::Mute => flag(volumes.muted),
             Row::Reset | Row::Back => None,
         }
+    }
+
+    fn adjustable(self) -> bool {
+        !matches!(self, Row::Reset | Row::Back)
     }
 }
 
@@ -97,6 +134,13 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         let at = all.iter().position(|value| *value == current).unwrap_or(0) as i32;
         all[(at + step).rem_euclid(all.len() as i32) as usize]
     }
+    // Up from full wraps to silent, so presses alone reach every step; down
+    // stops at silent, so it never jumps to full.
+    let volume = |value: &mut u8| {
+        let max = i32::from(Volumes::MAX);
+        let next = i32::from(*value) + step;
+        *value = if step < 0 { next.max(0) } else { next.rem_euclid(max + 1) } as u8;
+    };
     match row {
         Row::Language => settings.language = cycle(&Lang::ALL, settings.language, step),
         Row::ScreenShake => settings.screen_shake = !settings.screen_shake,
@@ -104,6 +148,9 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
         Row::ShowFps => settings.show_fps = !settings.show_fps,
+        Row::Volume => volume(&mut settings.volumes.master),
+        Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
+        Row::Mute => settings.volumes.muted = !settings.volumes.muted,
         Row::Reset | Row::Back => {}
     }
 }
@@ -136,11 +183,11 @@ fn spawn_settings(
     language: Res<Language>,
 ) {
     let lang = language.0;
-    let rows: Vec<_> = Row::shown(*mode)
+    let (sound, general): (Vec<_>, Vec<_>) = Row::shown(*mode)
         .into_iter()
         .enumerate()
-        .map(|(order, row)| row_bundle(order as u32, row, &profile.settings, lang))
-        .collect();
+        .map(|(order, row)| (row.is_sound(), row_bundle(order as u32, row, &profile.settings, lang)))
+        .partition(|(is_sound, _)| *is_sound);
     commands
         .spawn((
             SettingsRoot,
@@ -165,19 +212,22 @@ fn spawn_settings(
             ));
             root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
                 .with_children(|columns| {
-                    columns
-                        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() })
-                        .with_children(|list| {
-                            for row in rows {
-                                list.spawn(row);
-                            }
-                            list.spawn((
-                                Notice,
-                                label("", font::SMALL, theme::HEALTH),
-                                Node { max_width: px(ROW_WIDTH), ..default() },
-                            ));
-                        });
-                    columns.spawn(how_to_play(lang));
+                    columns.spawn(column()).with_children(|list| {
+                        for (_, row) in general {
+                            list.spawn(row);
+                        }
+                        list.spawn((
+                            Notice,
+                            label("", font::SMALL, theme::HEALTH),
+                            Node { max_width: px(ROW_WIDTH), ..default() },
+                        ));
+                    });
+                    columns.spawn(column()).with_children(|list| {
+                        for (_, row) in sound {
+                            list.spawn(row);
+                        }
+                        list.spawn(how_to_play(lang));
+                    });
                 });
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
@@ -186,12 +236,16 @@ fn spawn_settings(
         });
 }
 
+fn column() -> Node {
+    Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() }
+}
+
 fn row_bundle(order: u32, row: Row, settings: &Settings, lang: Lang) -> impl Bundle + use<> {
-    let value = row.value(settings).map(|key| say(lang, key)).unwrap_or_default();
+    let value = row.value(settings, lang).unwrap_or_default();
     let name_color = if row == Row::Reset { theme::HEALTH } else { theme::PARCHMENT };
     (
         row,
-        MenuItem { order, adjustable: row.value(settings).is_some() },
+        MenuItem { order, adjustable: row.adjustable() },
         Node {
             width: px(ROW_WIDTH),
             padding: UiRect::axes(px(16), px(8)),
@@ -208,13 +262,15 @@ fn row_bundle(order: u32, row: Row, settings: &Settings, lang: Lang) -> impl Bun
     )
 }
 
-/// The controls, for keys or fingers.
+/// The controls, for keys or fingers: one line each, to fit under the
+/// sound rows.
 fn how_to_play(lang: Lang) -> impl Bundle {
     (
         panel(Node {
+            width: px(ROW_WIDTH),
             flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            padding: UiRect::axes(px(20), px(14)),
+            row_gap: px(6),
+            padding: UiRect::axes(px(16), px(10)),
             ..default()
         }),
         Pickable::IGNORE,
@@ -222,7 +278,12 @@ fn how_to_play(lang: Lang) -> impl Bundle {
             Spawn(label(say(lang, Key::HowToPlay), font::TITLE, theme::EMBER)),
             SpawnIter(CONTROLS.into_iter().map(move |(action, keys, touch)| {
                 (
-                    Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() },
+                    Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        column_gap: px(12),
+                        ..default()
+                    },
                     children![
                         label(say(lang, action), font::SMALL, theme::MUTED),
                         device_label(keys, touch, font::BODY, theme::PARCHMENT)
@@ -300,7 +361,7 @@ fn refresh_values(
         return;
     }
     for (value, mut text) in &mut values {
-        let shown = value.0.value(&profile.settings).map(|key| say(language.0, key)).unwrap_or_default();
+        let shown = value.0.value(&profile.settings, language.0).unwrap_or_default();
         set_text(&mut text, shown);
     }
 }
@@ -355,6 +416,52 @@ mod tests {
         assert!(!settings.screen_shake);
         adjusted(Row::ShowFps, &mut settings, 1);
         assert!(settings.show_fps);
+    }
+
+    #[test]
+    fn sound_rows_show_for_everyone_between_the_general_rows_and_reset() {
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            let rows = Row::shown(mode);
+            let first = rows.iter().position(|row| row.is_sound()).unwrap();
+            assert_eq!(rows[first..first + Row::SOUND.len()], Row::SOUND);
+            assert_eq!(rows[first - 1], Row::ShowFps);
+            assert_eq!(rows[first + Row::SOUND.len()], Row::Reset);
+        }
+    }
+
+    #[test]
+    fn volumes_wrap_up_but_stop_at_silent_going_down() {
+        let mut settings = Settings::default();
+        settings.volumes.master = Volumes::MAX;
+        adjusted(Row::Volume, &mut settings, 1);
+        assert_eq!(settings.volumes.master, 0, "full wraps to silent");
+        adjusted(Row::Volume, &mut settings, -1);
+        assert_eq!(settings.volumes.master, 0, "down stops at silent, never jumping to full");
+        adjusted(Row::Volume, &mut settings, 1);
+        assert_eq!(settings.volumes.master, 1);
+
+        let effects = settings.volumes.effects;
+        adjusted(Row::BusVolume(Bus::Effects), &mut settings, -1);
+        assert_eq!(settings.volumes.effects, effects - 1);
+        assert_eq!(settings.volumes.music, Volumes::default().music, "other buses are untouched");
+
+        adjusted(Row::Mute, &mut settings, 1);
+        assert!(settings.volumes.muted);
+        adjusted(Row::Mute, &mut settings, -1);
+        assert!(!settings.volumes.muted);
+    }
+
+    #[test]
+    fn volumes_read_as_percentages() {
+        let mut settings = Settings::default();
+        settings.volumes.master = Volumes::MAX;
+        settings.volumes.music = 0;
+        assert_eq!(Row::Volume.value(&settings, Lang::En).as_deref(), Some("100%"));
+        assert_eq!(Row::BusVolume(Bus::Music).value(&settings, Lang::En).as_deref(), Some("0%"));
+        assert_eq!(Row::Volume.value(&settings, Lang::Tr).as_deref(), Some("%100"));
+        assert_eq!(Row::Mute.value(&settings, Lang::En), Some(say(Lang::En, Key::Off)));
+        assert_eq!(Row::Back.value(&settings, Lang::En), None);
+        assert!(Row::Volume.adjustable() && !Row::Reset.adjustable());
     }
 
     #[test]

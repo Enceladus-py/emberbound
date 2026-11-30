@@ -1,0 +1,357 @@
+//! The synth: oscillators, an envelope, pitch slide and vibrato, a one-pole
+//! low-pass filter and a bit-crusher, mixed in layers.
+
+use std::f32::consts::TAU;
+
+/// The oscillator shape.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Wave {
+    /// A pulse wave; `duty` is the share of each cycle spent high (0.5 is a
+    /// square).
+    Square {
+        duty: f32,
+    },
+    Saw,
+    Triangle,
+    Sine,
+    /// White noise, resampled at the oscillator's pitch: low pitches rumble,
+    /// high ones hiss.
+    Noise,
+    /// Fire crackle: silence broken by random short pops, about `density`
+    /// a second.
+    Crackle {
+        density: f32,
+    },
+}
+
+/// Loudness over time, in seconds: rise, fall to the sustain level, hold it,
+/// then fade out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Envelope {
+    pub attack: f32,
+    pub decay: f32,
+    /// Level held after the decay, `0..=1`.
+    pub sustain: f32,
+    pub hold: f32,
+    pub release: f32,
+}
+
+impl Envelope {
+    /// A quick attack and a fade over `release` seconds: a blip.
+    pub const fn blip(release: f32) -> Envelope {
+        Envelope { attack: 0.003, decay: 0.0, sustain: 1.0, hold: 0.0, release }
+    }
+
+    /// The whole length in seconds.
+    pub fn length(&self) -> f32 {
+        self.attack + self.decay + self.hold + self.release
+    }
+
+    /// Loudness `0..=1` at `t` seconds.
+    pub fn level(&self, t: f32) -> f32 {
+        let mut t = t;
+        if t < self.attack {
+            return t / self.attack.max(1e-6);
+        }
+        t -= self.attack;
+        if t < self.decay {
+            return 1.0 - (1.0 - self.sustain) * t / self.decay;
+        }
+        t -= self.decay;
+        if t < self.hold {
+            return self.sustain;
+        }
+        t -= self.hold;
+        if t < self.release {
+            return self.sustain * (1.0 - t / self.release);
+        }
+        0.0
+    }
+}
+
+/// One synthesised voice.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SoundSpec {
+    pub wave: Wave,
+    pub envelope: Envelope,
+    /// Pitch at the start and the end, in Hz; it slides exponentially.
+    pub start_hz: f32,
+    pub end_hz: f32,
+    /// Vibrato depth as a share of the pitch, and its rate in Hz.
+    pub vibrato_depth: f32,
+    pub vibrato_hz: f32,
+    /// Low-pass cut-off in Hz; `None` leaves the sound bright.
+    pub lowpass_hz: Option<f32>,
+    /// Bits kept by the bit-crusher; `None` keeps them all.
+    pub crush_bits: Option<u8>,
+    /// Loudness `0..=1`.
+    pub volume: f32,
+}
+
+impl SoundSpec {
+    /// A plain tone: `wave` at `hz`, shaped by `envelope`.
+    pub const fn tone(wave: Wave, hz: f32, envelope: Envelope) -> SoundSpec {
+        SoundSpec {
+            wave,
+            envelope,
+            start_hz: hz,
+            end_hz: hz,
+            vibrato_depth: 0.0,
+            vibrato_hz: 0.0,
+            lowpass_hz: None,
+            crush_bits: None,
+            volume: 0.8,
+        }
+    }
+
+    pub const fn slide(self, to_hz: f32) -> SoundSpec {
+        SoundSpec { end_hz: to_hz, ..self }
+    }
+
+    pub const fn vibrato(self, depth: f32, hz: f32) -> SoundSpec {
+        SoundSpec { vibrato_depth: depth, vibrato_hz: hz, ..self }
+    }
+
+    pub const fn lowpass(self, hz: f32) -> SoundSpec {
+        SoundSpec { lowpass_hz: Some(hz), ..self }
+    }
+
+    pub const fn crush(self, bits: u8) -> SoundSpec {
+        SoundSpec { crush_bits: Some(bits), ..self }
+    }
+
+    pub const fn volume(self, volume: f32) -> SoundSpec {
+        SoundSpec { volume, ..self }
+    }
+}
+
+/// A voice that starts `delay` seconds into the sound.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Layer {
+    pub spec: SoundSpec,
+    pub delay: f32,
+}
+
+/// One or more voices mixed together.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sound {
+    pub layers: Vec<Layer>,
+}
+
+impl Sound {
+    pub fn of(spec: SoundSpec) -> Sound {
+        Sound { layers: vec![Layer { spec, delay: 0.0 }] }
+    }
+
+    /// Adds a voice `delay` seconds in.
+    pub fn and(mut self, delay: f32, spec: SoundSpec) -> Sound {
+        self.layers.push(Layer { spec, delay });
+        self
+    }
+
+    /// The whole length in seconds.
+    pub fn length(&self) -> f32 {
+        self.layers.iter().map(|layer| layer.delay + layer.spec.envelope.length()).fold(0.0, f32::max)
+    }
+}
+
+/// Synthesises `sound` at `sample_rate` into mono 16-bit samples. The same
+/// sound always gives the same samples, and they never clip.
+pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
+    let rate = sample_rate as f32;
+    let mut mix = vec![0.0f32; (sound.length() * rate).ceil() as usize];
+    for (index, layer) in sound.layers.iter().enumerate() {
+        let start = (layer.delay * rate) as usize;
+        let voice = render_voice(&layer.spec, rate, 0x5eed_0000 + index as u64);
+        for (out, sample) in mix[start..].iter_mut().zip(voice) {
+            *out += sample;
+        }
+    }
+    mix.into_iter().map(|sample| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).collect()
+}
+
+fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
+    let length = (spec.envelope.length() * rate).ceil() as usize;
+    let duration = spec.envelope.length().max(1e-6);
+    let mut rng = seed | 1;
+    let mut random = move || {
+        rng ^= rng >> 12;
+        rng ^= rng << 25;
+        rng ^= rng >> 27;
+        (rng.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let mut phase = 0.0f32;
+    let mut noise = random() * 2.0 - 1.0;
+    let mut filtered = 0.0f32;
+    // Crackle: the pop being played, as samples left and its loudness.
+    let mut pop = (0usize, 0.0f32);
+    let ratio = spec.end_hz / spec.start_hz.max(1e-3);
+
+    (0..length)
+        .map(|i| {
+            let t = i as f32 / rate;
+            let progress = t / duration;
+            let vibrato = 1.0 + spec.vibrato_depth * (TAU * spec.vibrato_hz * t).sin();
+            let hz = spec.start_hz * ratio.powf(progress) * vibrato;
+            let last_phase = phase;
+            phase = (phase + hz / rate).fract();
+            let sample = match spec.wave {
+                Wave::Square { duty } => {
+                    if phase < duty {
+                        1.0
+                    } else {
+                        -1.0
+                    }
+                }
+                Wave::Saw => phase * 2.0 - 1.0,
+                Wave::Triangle => 1.0 - 4.0 * (phase - 0.5).abs(),
+                Wave::Sine => (TAU * phase).sin(),
+                Wave::Noise => {
+                    // A new random value each cycle of the oscillator.
+                    if phase < last_phase {
+                        noise = random() * 2.0 - 1.0;
+                    }
+                    noise
+                }
+                Wave::Crackle { density } => {
+                    if pop.0 == 0 && random() < density / rate {
+                        pop = ((rate * (0.002 + 0.006 * random())) as usize, 0.4 + 0.6 * random());
+                    }
+                    if pop.0 > 0 {
+                        pop.0 -= 1;
+                        (random() * 2.0 - 1.0) * pop.1
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            let mut sample = sample * spec.envelope.level(t) * spec.volume;
+            if let Some(cutoff) = spec.lowpass_hz {
+                let alpha = 1.0 - (-TAU * cutoff / rate).exp();
+                filtered += alpha * (sample - filtered);
+                sample = filtered;
+            }
+            if let Some(bits) = spec.crush_bits {
+                let steps = (1u32 << bits.clamp(1, 15)) as f32 / 2.0;
+                sample = (sample * steps).round() / steps;
+            }
+            sample
+        })
+        .collect()
+}
+
+/// `samples` as a mono 16-bit PCM WAV file.
+pub fn wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+    bytes.extend_from_slice(&sample_rate.to_le_bytes());
+    bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // bytes per second
+    bytes.extend_from_slice(&2u16.to_le_bytes()); // block align
+    bytes.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for sample in samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: u32 = 22_050;
+
+    fn beep(wave: Wave) -> Sound {
+        Sound::of(SoundSpec::tone(wave, 440.0, Envelope::blip(0.1)))
+    }
+
+    #[test]
+    fn the_envelope_rises_holds_and_fades() {
+        let envelope = Envelope { attack: 0.1, decay: 0.1, sustain: 0.5, hold: 0.2, release: 0.2 };
+        assert_eq!(envelope.level(0.0), 0.0);
+        assert!((envelope.level(0.1) - 1.0).abs() < 1e-5);
+        assert!((envelope.level(0.3) - 0.5).abs() < 1e-5);
+        assert!((envelope.level(0.5) - 0.25).abs() < 1e-5);
+        assert_eq!(envelope.level(0.7), 0.0);
+        assert!((envelope.length() - 0.6).abs() < 1e-6);
+    }
+
+    #[test]
+    fn every_wave_renders_the_right_length_and_is_audible() {
+        let waves = [
+            Wave::Square { duty: 0.5 },
+            Wave::Saw,
+            Wave::Triangle,
+            Wave::Sine,
+            Wave::Noise,
+            Wave::Crackle { density: 400.0 },
+        ];
+        for wave in waves {
+            let samples = render(&beep(wave), RATE);
+            assert_eq!(samples.len(), (0.103 * RATE as f32).ceil() as usize, "{wave:?}");
+            let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
+            assert!(peak > 3_000, "{wave:?} is too quiet ({peak})");
+        }
+    }
+
+    #[test]
+    fn rendering_is_deterministic() {
+        let sound = beep(Wave::Noise).and(0.05, SoundSpec::tone(Wave::Saw, 200.0, Envelope::blip(0.1)));
+        assert_eq!(render(&sound, RATE), render(&sound, RATE));
+    }
+
+    #[test]
+    fn loud_layers_are_clamped_instead_of_wrapping() {
+        let loud = SoundSpec::tone(Wave::Square { duty: 0.5 }, 100.0, Envelope::blip(0.05)).volume(1.0);
+        let sound = Sound::of(loud).and(0.0, loud).and(0.0, loud);
+        let samples = render(&sound, RATE);
+        assert!(samples.contains(&i16::MAX) || samples.contains(&-i16::MAX));
+        // A wrapped sample would flip sign in the middle of a high stretch.
+        assert!(samples.windows(2).all(|pair| (pair[0] as i32 - pair[1] as i32).abs() <= u16::MAX as i32));
+    }
+
+    #[test]
+    fn a_pitch_slide_ends_where_it_says() {
+        // Count zero crossings in the first and last tenths.
+        let sound = Sound::of(SoundSpec::tone(Wave::Sine, 200.0, Envelope::blip(1.0)).slide(800.0));
+        let samples = render(&sound, RATE);
+        let crossings = |part: &[i16]| part.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count();
+        let tenth = samples.len() / 10;
+        assert!(crossings(&samples[samples.len() - tenth..]) > crossings(&samples[..tenth]) * 3);
+    }
+
+    #[test]
+    fn the_low_pass_softens_and_the_crusher_quantises() {
+        let hiss = SoundSpec::tone(Wave::Noise, 10_000.0, Envelope::blip(0.1));
+        let bright = render(&Sound::of(hiss), RATE);
+        let soft = render(&Sound::of(hiss.lowpass(300.0)), RATE);
+        let roughness = |s: &[i16]| s.windows(2).map(|w| (w[0] as i64 - w[1] as i64).abs()).sum::<i64>();
+        assert!(roughness(&soft) < roughness(&bright) / 2);
+
+        let crushed =
+            render(&Sound::of(SoundSpec::tone(Wave::Sine, 440.0, Envelope::blip(0.1)).crush(3)), RATE);
+        let mut levels: Vec<_> = crushed.clone();
+        levels.sort_unstable();
+        levels.dedup();
+        assert!(levels.len() <= 9, "3 bits leave at most 9 levels, got {}", levels.len());
+    }
+
+    #[test]
+    fn wav_has_a_valid_header() {
+        let samples = render(&beep(Wave::Sine), RATE);
+        let bytes = wav(&samples, RATE);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..16], b"WAVEfmt ");
+        assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), RATE);
+        assert_eq!(&bytes[36..40], b"data");
+        assert_eq!(bytes.len(), 44 + samples.len() * 2);
+        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize, bytes.len() - 8);
+    }
+}

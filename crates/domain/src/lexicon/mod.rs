@@ -19,7 +19,7 @@ use std::fmt::Display;
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::GrowthStage as Stage;
-use crate::profile::StickSize;
+use crate::profile::{Bus, StickSize};
 
 /// A language the game's text can be shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -177,6 +177,11 @@ pub enum Key {
     StickSize(StickSize),
     SettingLeftHanded,
     SettingShowFps,
+    SettingMasterVolume,
+    SettingVolume(Bus),
+    SettingMute,
+    /// `{0}`: a share in percent.
+    Percent,
     On,
     Off,
     ResetProgress,
@@ -198,11 +203,11 @@ impl Key {
             FpsCounter, GameName, GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder,
             HintKeyboard, HintTouch, HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons,
             KeysDash, KeysMove, KeysSword, LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings,
-            Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, PlayAgain,
+            Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain,
             ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, SettingHaptics,
-            SettingLanguage, SettingLeftHanded, SettingScreenShake, SettingShowFps, SettingStickSize,
-            SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime, Tagline, TouchBoons, TouchDash,
-            TouchMove, TouchSword, VictoryVerdict,
+            SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute, SettingScreenShake,
+            SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime,
+            Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         let mut keys = vec![
             GameName,
@@ -270,6 +275,9 @@ impl Key {
             SettingStickSize,
             SettingLeftHanded,
             SettingShowFps,
+            SettingMasterVolume,
+            SettingMute,
+            Percent,
             On,
             Off,
             ResetProgress,
@@ -281,6 +289,7 @@ impl Key {
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));
+        keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend([Stage::Hatchling, Stage::Fledgling, Stage::Drake].map(Key::GrowthStage));

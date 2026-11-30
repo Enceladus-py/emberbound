@@ -13,6 +13,7 @@ mod profile;
 mod session;
 
 use bevy::prelude::*;
+use emberbound_audio::SoundPlugin;
 use emberbound_combat::CombatPlugin;
 use emberbound_core::CorePlugin;
 use emberbound_monsters::MonstersPlugin;
@@ -47,7 +48,7 @@ fn main() {
         diagnostics::DiagnosticsPlugin,
         haptics::HapticsPlugin,
     ))
-    .add_plugins((WorldPlugin, CombatPlugin, MonstersPlugin, UiPlugin));
+    .add_plugins((WorldPlugin, CombatPlugin, MonstersPlugin, UiPlugin, SoundPlugin));
     #[cfg(feature = "cheats")]
     app.add_plugins(cheats::CheatsPlugin);
     app.run();
