@@ -2,8 +2,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable, Knockback,
-    Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort,
+    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
+    Knockback, Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Velocity,
+    YSort,
 };
 
 /// Collision / hurt radius of the hero.

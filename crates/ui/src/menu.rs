@@ -15,7 +15,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_message::<MenuPressed>()
         .add_systems(
             Update,
-            (keep_focus, navigate, press_by_tap, show_focus, click_on_press).chain().run_if(any_with_component::<MenuItem>),
+            (keep_focus, navigate, press_by_tap, show_focus, click_on_press)
+                .chain()
+                .run_if(any_with_component::<MenuItem>),
         )
         .add_observer(press_by_click)
         .add_observer(focus_by_hover);

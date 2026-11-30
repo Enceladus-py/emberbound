@@ -26,7 +26,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # The rules and the art are engine-free, so they test in seconds.
-      - run: cargo test -p emberbound_domain -p emberbound_pixelart
+      - run: cargo test -p emberbound_domain -p emberbound_pixelart -p emberbound_sound
 
   build:
     name: Build WebAssembly

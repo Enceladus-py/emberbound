@@ -11,7 +11,6 @@
 
 mod cues;
 
-use std::collections::HashMap;
 use bevy::audio::{AudioSinkPlayback, Volume};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
@@ -20,6 +19,7 @@ use bevy::window::WindowOccluded;
 use emberbound_core::{GameCue, PlayerProfile};
 use emberbound_domain::profile::{Bus, Volumes};
 use emberbound_sound::{SoundId, render, sound, wav};
+use std::collections::HashMap;
 
 /// Synthesis rate: plenty for chiptune-style effects, and cheap.
 const SAMPLE_RATE: u32 = 22_050;
@@ -137,7 +137,12 @@ impl Speaker<'_, '_> {
     /// Starts `id` looping, tagged with `marker`, at its own pitch.
     fn start_loop(&mut self, id: SoundId, marker: impl Bundle) {
         let settings = PlaybackSettings { volume: Volume::Linear(self.gain(id)), ..PlaybackSettings::LOOP };
-        self.commands.spawn((AudioPlayer(self.bank.0[&id].clone()), settings, Voice { id, loudness: 1.0 }, marker));
+        self.commands.spawn((
+            AudioPlayer(self.bank.0[&id].clone()),
+            settings,
+            Voice { id, loudness: 1.0 },
+            marker,
+        ));
     }
 
     fn gain(&self, id: SoundId) -> f32 {

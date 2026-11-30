@@ -77,7 +77,11 @@ fn embers(
     }
 }
 
-fn milestones(mut levels: MessageReader<LeveledUp>, mut boons: MessageReader<BoonChosen>, mut speaker: Speaker) {
+fn milestones(
+    mut levels: MessageReader<LeveledUp>,
+    mut boons: MessageReader<BoonChosen>,
+    mut speaker: Speaker,
+) {
     if levels.read().count() > 0 {
         speaker.play(SoundId::LevelUp, 1.0);
     }
@@ -109,7 +113,8 @@ fn heartbeat(
     mut speaker: Speaker,
 ) {
     let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
-    let in_danger = hero.single().is_ok_and(|health| !health.is_dead() && health.fraction() < HEARTBEAT_BELOW);
+    let in_danger =
+        hero.single().is_ok_and(|health| !health.is_dead() && health.fraction() < HEARTBEAT_BELOW);
     if !fighting || !in_danger {
         *since = HEARTBEAT_SECONDS;
         return;
@@ -125,11 +130,7 @@ fn heartbeat(
 #[derive(Component)]
 struct Crackle;
 
-fn hearth_crackle(
-    state: Res<State<GameState>>,
-    loops: Query<Entity, With<Crackle>>,
-    mut speaker: Speaker,
-) {
+fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackle>>, mut speaker: Speaker) {
     let wanted = matches!(state.get(), GameState::MainMenu | GameState::Settings);
     match (wanted, loops.is_empty()) {
         (true, true) => speaker.start_loop(SoundId::FireCrackle, Crackle),

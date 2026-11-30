@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent, SpawnProjectile,
-    SpriteId, SpriteLibrary, Team, layer,
+    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent,
+    SpawnProjectile, SpriteId, SpriteLibrary, Team, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 
