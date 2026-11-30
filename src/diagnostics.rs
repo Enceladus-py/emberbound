@@ -5,10 +5,12 @@
 //! With `?debug`, frame times are also reported every [`REPORT_EVERY`]
 //! seconds (median, 95th and 99th percentile, worst), in the log and in the
 //! same corner. The `cheats` build's stress scenario (`X`) is the load to
-//! measure them under.
+//! measure them under. The current run's seed is shown there too, so a
+//! report of a bug names the run that hit it.
 
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
+use emberbound_core::RunSeed;
 
 pub struct DiagnosticsPlugin;
 
@@ -17,8 +19,9 @@ impl Plugin for DiagnosticsPlugin {
         app.add_systems(Update, report_adapter.run_if(not(resource_exists::<AdapterReported>)));
         if debug_requested() {
             app.init_resource::<FrameTimes>()
-                .add_systems(Startup, spawn_frame_time_text)
-                .add_systems(Last, report_frame_times);
+                .add_systems(Startup, (spawn_frame_time_text, spawn_seed_text))
+                .add_systems(Last, report_frame_times)
+                .add_systems(Last, show_seed.run_if(resource_changed::<RunSeed>));
         }
     }
 }
@@ -78,6 +81,34 @@ fn spawn_frame_time_text(mut commands: Commands) {
         GlobalZIndex(i32::MAX),
         Pickable::IGNORE,
     ));
+}
+
+/// The overlay line naming the run seed.
+#[derive(Component)]
+struct SeedText;
+
+fn spawn_seed_text(mut commands: Commands) {
+    commands.spawn((
+        SeedText,
+        Text::new(""),
+        TextFont { font_size: FontSize::Px(8.0), ..default() },
+        TextColor(Color::srgba(1.0, 1.0, 1.0, 0.8)),
+        Node { position_type: PositionType::Absolute, left: px(4), bottom: px(28), ..default() },
+        GlobalZIndex(i32::MAX),
+        Pickable::IGNORE,
+    ));
+}
+
+fn show_seed(seed: Res<RunSeed>, mut text: Query<&mut Text, With<SeedText>>) {
+    let line = match seed.fixed {
+        Some(fixed) => format!("seed {fixed} (fixed)"),
+        // No run yet.
+        None if *seed == RunSeed::default() => String::new(),
+        None => format!("seed {}", seed.current),
+    };
+    for mut text in &mut text {
+        text.0.clone_from(&line);
+    }
 }
 
 /// Collects each frame's wall-clock time and reports the window's

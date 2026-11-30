@@ -230,6 +230,42 @@ impl RandomSource for GameRng {
     }
 }
 
+/// Randomness for presentation only (particles, damage-number jitter).
+/// Kept apart from [`GameRng`] so a cosmetic change never shifts spawns or
+/// loot: gameplay draws from `GameRng` alone.
+#[derive(Resource, Debug, Clone, Deref, DerefMut)]
+pub struct FxRng(pub GameRng);
+
+impl Default for FxRng {
+    fn default() -> Self {
+        Self(GameRng::new(0xF0F0_F0F0))
+    }
+}
+
+/// The seed of the current (or last) run, so a bug report can name it and
+/// the run can be played again.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunSeed {
+    /// Asked for up front (`?seed=` on the web, `EMBERBOUND_SEED`
+    /// natively): every run uses it instead of a fresh one.
+    pub fixed: Option<u64>,
+    /// The seed the current run's [`GameRng`] started from.
+    pub current: u64,
+}
+
+impl RunSeed {
+    /// Every run starts from `seed`.
+    pub fn fixed(seed: u64) -> Self {
+        Self { fixed: Some(seed), current: seed }
+    }
+
+    /// Picks the next run's seed: the fixed one, or else `fresh`.
+    pub fn next(&mut self, fresh: u64) -> u64 {
+        self.current = self.fixed.unwrap_or(fresh);
+        self.current
+    }
+}
+
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<PlayerIntent>()
         .init_resource::<HeroState>()
@@ -241,7 +277,9 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()
         .init_resource::<Language>()
-        .init_resource::<GameRng>();
+        .init_resource::<GameRng>()
+        .init_resource::<FxRng>()
+        .init_resource::<RunSeed>();
 }
 
 #[cfg(test)]
@@ -255,6 +293,16 @@ mod tests {
         assert!(samples.iter().all(|v| (0.0..1.0).contains(v)));
         let mean = samples.iter().sum::<f32>() / samples.len() as f32;
         assert!((mean - 0.5).abs() < 0.02, "mean was {mean}");
+    }
+
+    #[test]
+    fn a_fixed_seed_starts_every_run() {
+        let mut seed = RunSeed::default();
+        assert_eq!(seed.next(42), 42);
+        assert_eq!(seed.current, 42);
+        let mut seed = RunSeed::fixed(7);
+        assert_eq!((seed.next(42), seed.next(43)), (7, 7));
+        assert_eq!(seed.current, 7);
     }
 
     #[test]

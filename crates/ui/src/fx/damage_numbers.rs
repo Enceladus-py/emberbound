@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{ActorKind, DamageApplied, GameRng, GameState, layer};
+use emberbound_core::{ActorKind, DamageApplied, FxRng, GameState, layer};
 use emberbound_domain::ports::RandomSource;
 
 use crate::theme;
@@ -30,7 +30,7 @@ struct DamageNumber {
     scale: f32,
 }
 
-fn spawn_numbers(mut commands: Commands, mut hits: MessageReader<DamageApplied>, mut rng: ResMut<GameRng>) {
+fn spawn_numbers(mut commands: Commands, mut hits: MessageReader<DamageApplied>, mut rng: ResMut<FxRng>) {
     for hit in hits.read() {
         let amount = hit.amount.round().max(1.0);
         let (text, color, scale) = match (hit.victim, hit.critical) {

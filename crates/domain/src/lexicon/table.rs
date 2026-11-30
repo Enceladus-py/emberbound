@@ -132,6 +132,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         StatLevel => ["Level reached", "Ulaşılan seviye"],
         StatMonsters => ["Monsters slain", "Öldürülen canavar"],
         StatDragons => ["Dragons slain", "Öldürülen ejderha"],
+        RunSeed => ["Seed {0}", "Tohum {0}"],
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
