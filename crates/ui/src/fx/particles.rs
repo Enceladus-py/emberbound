@@ -59,7 +59,11 @@ fn play_requests(
     mut rng: ResMut<FxRng>,
 ) {
     for request in requests.read() {
-        let at = Transform::from_translation(request.position.extend(layer::FX));
+        let mut position = request.position;
+        if request.spread > 0.0 {
+            position += rng.direction() * rng.range(0.0, request.spread);
+        }
+        let at = Transform::from_translation(position.extend(layer::FX));
         match request.kind {
             FxKind::HitSpark => {
                 commands.spawn((
@@ -79,14 +83,7 @@ fn play_requests(
                 for _ in 0..rng.range(10.0, 15.0) as usize {
                     let velocity = rng.direction() * rng.range(35.0, 95.0) + Vec2::Y * 25.0;
                     let size = rng.range(0.55, 1.0);
-                    commands.spawn(ember(
-                        &library,
-                        request.position,
-                        velocity,
-                        EMBER_GRAVITY,
-                        size,
-                        Color::WHITE,
-                    ));
+                    commands.spawn(ember(&library, position, velocity, EMBER_GRAVITY, size, Color::WHITE));
                 }
             }
         }

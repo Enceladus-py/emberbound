@@ -110,6 +110,22 @@ pub enum FxKind {
 pub struct FxRequest {
     pub kind: FxKind,
     pub position: Vec2,
+    /// The effect lands somewhere within this many world units of
+    /// `position`. The scatter is drawn by `ui` from its own rng, so
+    /// gameplay never spends `GameRng` on looks.
+    pub spread: f32,
+}
+
+impl FxRequest {
+    /// `kind` exactly at `position`.
+    pub fn at(kind: FxKind, position: Vec2) -> Self {
+        Self { kind, position, spread: 0.0 }
+    }
+
+    /// `kind` somewhere within `spread` world units of `position`.
+    pub fn scattered(kind: FxKind, position: Vec2, spread: f32) -> Self {
+        Self { kind, position, spread }
+    }
 }
 
 /// A moment worth a sound that no other message marks. Written by whoever

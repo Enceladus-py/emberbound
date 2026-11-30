@@ -19,6 +19,8 @@ mod tests {
         ActorKind, CorePlugin, DamageApplied, FxKind, FxRequest, FxRng, GameRng, GameState,
     };
 
+    use emberbound_domain::ports::RandomSource;
+
     use super::*;
 
     fn app() -> App {
@@ -34,11 +36,11 @@ mod tests {
 
     /// Requests `bursts` ember bursts and as many damage numbers, then
     /// returns the next draws of the gameplay and the FX rng.
-    fn play_effects(bursts: usize) -> (u64, u64) {
+    fn play_effects(bursts: usize) -> (u64, f32) {
         let mut app = app();
         for i in 0..bursts {
             let position = Vec2::splat(i as f32);
-            app.world_mut().write_message(FxRequest { kind: FxKind::EmberBurst, position });
+            app.world_mut().write_message(FxRequest::scattered(FxKind::EmberBurst, position, 10.0));
             app.world_mut().write_message(DamageApplied {
                 target: Entity::PLACEHOLDER,
                 victim: ActorKind::Hero,
@@ -50,7 +52,7 @@ mod tests {
         }
         app.update();
         let gameplay = app.world_mut().resource_mut::<GameRng>().next_u64();
-        let fx = app.world_mut().resource_mut::<FxRng>().next_u64();
+        let fx = app.world_mut().resource_mut::<FxRng>().next_f32();
         (gameplay, fx)
     }
 
