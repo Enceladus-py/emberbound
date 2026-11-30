@@ -1,15 +1,18 @@
 //! Storage adapter for the player profile: the browser's `localStorage` on
-//! the web, small text files in the working directory natively. Storage is
-//! a nicety, so every failure (private mode, quota, IO, corrupt data) is
-//! silently ignored: the worst case is a fresh profile.
+//! the web, small text files in the per-user data directory natively. Storage
+//! is a nicety, so no failure (private mode, quota, IO, corrupt data) stops
+//! the game: the worst case is a fresh profile. Failed writes are logged.
 //!
 //! The profile loads as the app is built, taking over the best run older builds
 //! kept under their own key, and is written back shortly after it changes,
-//! so a burst of changes (a run ending) is written once.
+//! so a burst of changes (a run ending) is written once. A pending save is
+//! written at once when the app exits or goes into the background (focus lost,
+//! window hidden), so closing the game right after a run keeps the run.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::PlayerProfile;
 use emberbound_domain::profile::Profile;
 
@@ -30,10 +33,18 @@ impl Plugin for ProfilePlugin {
         // Loaded right away: the first screen is entered before `Startup`
         // and already shows the wallet, in the player's language.
         let profile = app.world().resource::<ProfileStore>().load();
-        app.insert_resource(PlayerProfile(profile)).init_resource::<PendingSave>().add_systems(
-            Update,
-            (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled).chain(),
-        );
+        app.insert_resource(PlayerProfile(profile))
+            .init_resource::<PendingSave>()
+            // Registered by the window plugin in a full app; a headless app has none.
+            .add_message::<WindowFocused>()
+            .add_message::<WindowOccluded>()
+            .add_systems(
+                Update,
+                (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled).chain(),
+            )
+            // `Last`, so an exit asked for anywhere in the frame is seen before
+            // the app stops.
+            .add_systems(Last, save_before_leaving);
     }
 }
 
@@ -79,6 +90,25 @@ fn save_when_settled(
     }
 }
 
+/// The app may not get another frame: write a pending save now.
+fn save_before_leaving(
+    mut exit: MessageReader<AppExit>,
+    mut focus: MessageReader<WindowFocused>,
+    mut occlusion: MessageReader<WindowOccluded>,
+    store: Res<ProfileStore>,
+    profile: Res<PlayerProfile>,
+    mut pending: ResMut<PendingSave>,
+) {
+    // Read them all, so old messages never trigger a later save.
+    let exiting = exit.read().count() > 0;
+    let lost_focus = focus.read().filter(|event| !event.focused).count() > 0;
+    let hidden = occlusion.read().filter(|event| event.occluded).count() > 0;
+    if pending.0.is_some() && (exiting || lost_focus || hidden) {
+        pending.0 = None;
+        store.save(&profile);
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod storage {
     pub struct Platform;
@@ -93,8 +123,9 @@ mod storage {
         }
 
         fn write(&self, key: &str, text: &str) {
-            if let Some(storage) = local_storage() {
-                let _ = storage.set_item(key, text);
+            let saved = local_storage().is_some_and(|storage| storage.set_item(key, text).is_ok());
+            if !saved {
+                bevy::log::warn!("Could not save {key} to localStorage");
             }
         }
     }
@@ -102,29 +133,123 @@ mod storage {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod storage {
-    pub struct Platform;
+    use std::io;
+    use std::path::{Path, PathBuf};
 
-    /// `emberbound.best_run` lives in `emberbound-best-run.txt`, as it
-    /// always has.
-    fn path(key: &str) -> String {
-        format!("{}.txt", key.replace(['.', '_'], "-"))
-    }
+    /// Files in the per-user data directory, falling back to the ones older
+    /// builds kept in the working directory.
+    pub struct Platform;
 
     impl super::KeyValueStore for Platform {
         fn read(&self, key: &str) -> Option<String> {
-            std::fs::read_to_string(path(key)).ok()
+            Files::platform().read(key)
         }
 
         fn write(&self, key: &str, text: &str) {
-            let _ = std::fs::write(path(key), text);
+            Files::platform().write(key, text)
         }
     }
 
+    /// Text files in `dir`, read from `legacy` while `dir` has none.
+    pub(super) struct Files {
+        pub dir: PathBuf,
+        pub legacy: PathBuf,
+    }
+
+    impl Files {
+        fn platform() -> Self {
+            Self { dir: data_dir().unwrap_or_default(), legacy: PathBuf::new() }
+        }
+
+        pub fn read(&self, key: &str) -> Option<String> {
+            std::fs::read_to_string(self.dir.join(file_name(key)))
+                .or_else(|_| std::fs::read_to_string(self.legacy.join(file_name(key))))
+                .ok()
+        }
+
+        pub fn write(&self, key: &str, text: &str) {
+            if let Err(error) = write_atomically(&self.dir.join(file_name(key)), text) {
+                bevy::log::warn!("Could not save {key} in {}: {error}", self.dir.display());
+            }
+        }
+    }
+
+    /// Written beside the target and renamed over it, so a crash mid-write
+    /// leaves the old file whole.
+    fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        let temp = path.with_extension("txt.tmp");
+        std::fs::write(&temp, text)?;
+        std::fs::rename(&temp, path)
+    }
+
+    /// `emberbound/` in the platform's per-user data directory, if there is one.
+    fn data_dir() -> Option<PathBuf> {
+        let var = |name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+        let base = if cfg!(target_os = "windows") {
+            var("APPDATA")
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+            var("HOME").map(|home| home.join("Library/Application Support"))
+        } else {
+            var("XDG_DATA_HOME").or_else(|| var("HOME").map(|home| home.join(".local/share")))
+        };
+        base.map(|base| base.join("emberbound"))
+    }
+
+    /// `emberbound.best_run` lives in `emberbound-best-run.txt`, as it
+    /// always has.
+    fn file_name(key: &str) -> String {
+        format!("{}.txt", key.replace(['.', '_'], "-"))
+    }
+
     #[cfg(test)]
-    #[test]
-    fn keys_map_to_the_old_file_names() {
-        assert_eq!(path(super::LEGACY_BEST_RUN_KEY), "emberbound-best-run.txt");
-        assert_eq!(path(super::PROFILE_KEY), "emberbound-profile.txt");
+    mod tests {
+        use super::super::{LEGACY_BEST_RUN_KEY, PROFILE_KEY};
+        use super::*;
+
+        #[test]
+        fn keys_map_to_the_old_file_names() {
+            assert_eq!(file_name(LEGACY_BEST_RUN_KEY), "emberbound-best-run.txt");
+            assert_eq!(file_name(PROFILE_KEY), "emberbound-profile.txt");
+        }
+
+        /// A fresh, empty directory for one test.
+        fn scratch(name: &str) -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("emberbound-test-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }
+
+        #[test]
+        fn writes_replace_the_file_in_a_new_data_directory() {
+            let root = scratch("write");
+            let files = Files { dir: root.join("data/emberbound"), legacy: root.clone() };
+            files.write(PROFILE_KEY, "gold 1");
+            files.write(PROFILE_KEY, "gold 2");
+
+            let path = files.dir.join("emberbound-profile.txt");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "gold 2");
+            assert!(!path.with_extension("txt.tmp").exists(), "no temp file is left behind");
+            assert_eq!(files.read(PROFILE_KEY).as_deref(), Some("gold 2"));
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn legacy_files_are_read_until_the_data_directory_has_its_own() {
+            let root = scratch("legacy");
+            let files = Files { dir: root.join("data"), legacy: root.clone() };
+            std::fs::write(root.join("emberbound-best-run.txt"), "old").unwrap();
+            assert_eq!(files.read(LEGACY_BEST_RUN_KEY).as_deref(), Some("old"));
+            assert_eq!(files.read(PROFILE_KEY), None);
+
+            std::fs::write(root.join("emberbound-profile.txt"), "legacy").unwrap();
+            files.write(PROFILE_KEY, "new");
+            assert_eq!(files.read(PROFILE_KEY).as_deref(), Some("new"));
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 }
 
@@ -204,6 +329,69 @@ mod tests {
         let mut app = app(&memory);
         app.update();
         assert_eq!(app.world().resource::<PlayerProfile>().0, profile);
+    }
+
+    /// Changes the profile and lets one frame see `leaving`, well inside
+    /// the save delay; returns how many writes there were before.
+    fn change_then(app: &mut App, memory: &Memory, leaving: impl FnOnce(&mut World)) -> usize {
+        run_for(app, 10);
+        let writes = memory.writes();
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 42;
+        leaving(app.world_mut());
+        app.update();
+        writes
+    }
+
+    #[test]
+    fn a_pending_save_is_written_when_the_app_exits() {
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        let writes = change_then(&mut app, &memory, |world| {
+            world.write_message(AppExit::Success);
+        });
+        assert_eq!(memory.writes(), writes + 1, "saved in the same update");
+        assert_eq!(Profile::from_text(&memory.get(PROFILE_KEY).unwrap()).gold, 42);
+
+        run_for(&mut app, 10);
+        assert_eq!(memory.writes(), writes + 1, "and not written again once the delay is over");
+    }
+
+    #[test]
+    fn a_pending_save_is_written_when_the_game_goes_into_the_background() {
+        let window = Entity::PLACEHOLDER;
+        let lost_focus = WindowFocused { window, focused: false };
+        let hidden = WindowOccluded { window, occluded: true };
+        for leave in [
+            Box::new(move |world: &mut World| {
+                world.write_message(lost_focus);
+            }) as Box<dyn FnOnce(&mut World)>,
+            Box::new(move |world: &mut World| {
+                world.write_message(hidden);
+            }),
+        ] {
+            let memory = Memory::default();
+            let mut app = app(&memory);
+            let writes = change_then(&mut app, &memory, leave);
+            assert_eq!(memory.writes(), writes + 1, "saved in the same update");
+        }
+
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        let writes = change_then(&mut app, &memory, |world| {
+            world.write_message(WindowFocused { window, focused: true });
+        });
+        assert_eq!(memory.writes(), writes, "coming back waits for the delay");
+    }
+
+    #[test]
+    fn leaving_with_nothing_pending_writes_nothing() {
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        run_for(&mut app, 10);
+        let writes = memory.writes();
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        assert_eq!(memory.writes(), writes);
     }
 
     #[test]
