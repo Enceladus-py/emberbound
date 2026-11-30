@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
@@ -69,6 +70,23 @@ pub struct RunStats {
 /// whenever it changes by the app's storage adapter.
 #[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
 pub struct PlayerProfile(pub Profile);
+
+/// Where gameplay events go: the [`Analytics`] backend the app plugs in,
+/// [`NoAnalytics`] unless one is. Anyone may record an event.
+#[derive(Resource)]
+pub struct AnalyticsSink(pub Box<dyn Analytics + Send + Sync>);
+
+impl Default for AnalyticsSink {
+    fn default() -> Self {
+        AnalyticsSink(Box::new(NoAnalytics))
+    }
+}
+
+impl AnalyticsSink {
+    pub fn record(&mut self, event: GameEvent) {
+        self.0.record(&event);
+    }
+}
 
 /// Whether the run that just ended set a new best run. Set by the app when
 /// a run ends; read by `ui` for the end screens.
@@ -217,6 +235,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<HeroState>()
         .init_resource::<RunStats>()
         .init_resource::<PlayerProfile>()
+        .init_resource::<AnalyticsSink>()
         .init_resource::<NewBest>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
