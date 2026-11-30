@@ -1,7 +1,8 @@
 //! Settings: the player's preferences, kept in the profile. General rows on
 //! the left; sound rows and a "How to play" panel on the right. Each row
 //! steps through its values with Enter, a click, a tap or left/right (volumes
-//! wrap from full back to silent, so a finger can reach every step). Rows
+//! wrap from full back to silent, so a finger can reach every step, but left
+//! stops at silent). Rows
 //! that would do nothing on this device (touch controls on a keyboard) are
 //! left out.
 
@@ -133,9 +134,12 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         let at = all.iter().position(|value| *value == current).unwrap_or(0) as i32;
         all[(at + step).rem_euclid(all.len() as i32) as usize]
     }
-    // Full wraps to silent and back, so presses alone reach every step.
+    // Up from full wraps to silent, so presses alone reach every step; down
+    // stops at silent, so it never jumps to full.
     let volume = |value: &mut u8| {
-        *value = (i32::from(*value) + step).rem_euclid(i32::from(Volumes::MAX) + 1) as u8;
+        let max = i32::from(Volumes::MAX);
+        let next = i32::from(*value) + step;
+        *value = if step < 0 { next.max(0) } else { next.rem_euclid(max + 1) } as u8;
     };
     match row {
         Row::Language => settings.language = cycle(&Lang::ALL, settings.language, step),
@@ -426,13 +430,15 @@ mod tests {
     }
 
     #[test]
-    fn volumes_step_and_wrap_both_ways() {
+    fn volumes_wrap_up_but_stop_at_silent_going_down() {
         let mut settings = Settings::default();
         settings.volumes.master = Volumes::MAX;
         adjusted(Row::Volume, &mut settings, 1);
         assert_eq!(settings.volumes.master, 0, "full wraps to silent");
         adjusted(Row::Volume, &mut settings, -1);
-        assert_eq!(settings.volumes.master, Volumes::MAX, "and back");
+        assert_eq!(settings.volumes.master, 0, "down stops at silent, never jumping to full");
+        adjusted(Row::Volume, &mut settings, 1);
+        assert_eq!(settings.volumes.master, 1);
 
         let effects = settings.volumes.effects;
         adjusted(Row::BusVolume(Bus::Effects), &mut settings, -1);
@@ -452,6 +458,7 @@ mod tests {
         settings.volumes.music = 0;
         assert_eq!(Row::Volume.value(&settings, Lang::En).as_deref(), Some("100%"));
         assert_eq!(Row::BusVolume(Bus::Music).value(&settings, Lang::En).as_deref(), Some("0%"));
+        assert_eq!(Row::Volume.value(&settings, Lang::Tr).as_deref(), Some("%100"));
         assert_eq!(Row::Mute.value(&settings, Lang::En), Some(say(Lang::En, Key::Off)));
         assert_eq!(Row::Back.value(&settings, Lang::En), None);
         assert!(Row::Volume.adjustable() && !Row::Reset.adjustable());

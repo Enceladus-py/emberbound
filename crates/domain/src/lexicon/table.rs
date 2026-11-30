@@ -165,7 +165,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             profile::Bus::Interface => ["Interface", "Arayüz"],
         },
         SettingMute => ["Mute", "Sessiz"],
-        Percent => same("{0}%"),
+        Percent => ["{0}%", "%{0}"],
         On => ["On", "Açık"],
         Off => ["Off", "Kapalı"],
         ResetProgress => ["Reset progress", "İlerlemeyi sıfırla"],

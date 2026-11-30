@@ -35,7 +35,9 @@ impl Plugin for SoundPlugin {
         let bank = SoundBank::synthesise(&mut app.world_mut().resource_mut::<Assets<AudioSource>>());
         app.insert_resource(bank)
             .init_resource::<Hidden>()
+            .init_resource::<Queued>()
             .insert_resource(SoundRng(0x2545_f491_4f6c_dd1d))
+            .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear())
             .add_systems(PreUpdate, follow_occlusion)
             .add_systems(PostUpdate, apply_volumes);
         cues::register(app);
@@ -60,6 +62,13 @@ impl SoundBank {
         SoundBank(bank)
     }
 }
+
+/// Voices asked for this frame, per sound. They are spawned through
+/// commands, so the [`Voice`] query can't see them until the frame ends;
+/// counting them here keeps a burst (ten slimes in one swing) within the
+/// limit.
+#[derive(Resource, Default)]
+struct Queued(HashMap<SoundId, usize>);
 
 /// The game is hidden (another tab, the app in the background): stay quiet.
 #[derive(Resource, Default, PartialEq)]
@@ -115,15 +124,19 @@ pub(crate) struct Speaker<'w, 's> {
     profile: Res<'w, PlayerProfile>,
     hidden: Res<'w, Hidden>,
     rng: ResMut<'w, SoundRng>,
+    queued: ResMut<'w, Queued>,
 }
 
 impl Speaker<'_, '_> {
     /// Plays `id` once, at `pitch` times its own pitch (give or take a
     /// little), unless as many are already playing as it may.
     fn play(&mut self, id: SoundId, pitch: f32) {
-        if self.voices.iter().filter(|voice| voice.id == id).count() >= voice_limit(id) {
+        let playing = self.voices.iter().filter(|voice| voice.id == id).count();
+        let queued = self.queued.0.entry(id).or_default();
+        if playing + *queued >= voice_limit(id) {
             return;
         }
+        *queued += 1;
         let loudness = 1.0 + VOLUME_JITTER * self.rng.spread();
         let speed = pitch * (1.0 + PITCH_JITTER * self.rng.spread());
         let settings = PlaybackSettings {
@@ -211,6 +224,46 @@ mod tests {
         for id in SoundId::ALL {
             assert!(voice_limit(id) >= 1);
         }
+    }
+
+    /// Just enough app for a [`Speaker`]: no audio output, so voices stay.
+    fn speaker_app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<PlayerProfile>()
+            .init_resource::<Hidden>()
+            .init_resource::<Queued>()
+            .insert_resource(SoundRng(1))
+            .insert_resource(SoundBank(SoundId::ALL.into_iter().map(|id| (id, Handle::default())).collect()))
+            .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear());
+        app
+    }
+
+    fn voices(app: &mut App, id: SoundId) -> usize {
+        let world = app.world_mut();
+        world.query::<&Voice>().iter(world).filter(|voice| voice.id == id).count()
+    }
+
+    #[test]
+    fn a_burst_in_one_frame_stays_within_the_voice_limit() {
+        let mut app = speaker_app();
+        // Two systems in the same frame, ten plays each.
+        let burst = |mut speaker: Speaker| {
+            for _ in 0..10 {
+                speaker.play(SoundId::SlimeDeath, 1.0);
+            }
+        };
+        app.add_systems(Update, (burst, burst));
+        app.update();
+        assert_eq!(voices(&mut app, SoundId::SlimeDeath), voice_limit(SoundId::SlimeDeath));
+
+        app.update();
+        assert_eq!(
+            voices(&mut app, SoundId::SlimeDeath),
+            voice_limit(SoundId::SlimeDeath),
+            "the next frame sees the voices still playing"
+        );
+        assert_eq!(voices(&mut app, SoundId::SwordHit), 0);
     }
 
     #[test]
