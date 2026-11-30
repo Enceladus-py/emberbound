@@ -5,12 +5,12 @@
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, ChangeScreen, GameRng, GameSet,
-    GameState, Health, HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase,
+    ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, GameRng,
+    GameSet, GameState, Health, HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase,
     RunSetup, RunStats, Terrain, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
-use emberbound_domain::boons::offer_boons;
+use emberbound_domain::boons::{Boon, offer_boons};
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
@@ -28,7 +28,10 @@ impl Plugin for SessionPlugin {
             })
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
             .add_systems(Update, (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve))
-            .add_systems(Update, apply_chosen_boon.run_if(in_state(RunPhase::ChoosingBoon)))
+            .add_systems(
+                Update,
+                apply_chosen_boon.in_set(BoonStep::Apply).run_if(in_state(RunPhase::ChoosingBoon)),
+            )
             .add_systems(Update, toggle_pause.run_if(in_state(GameState::InRun)))
             .add_systems(
                 Update,
@@ -135,6 +138,9 @@ fn offer_next_boon(
     }
 }
 
+/// Applies the first pick of the frame that names a boon from the current
+/// offer. Key, tap and click can all fire in one frame; the rest are dropped,
+/// so each offer yields at most one boon and the next offer is always seen.
 fn apply_chosen_boon(
     mut chosen: MessageReader<BoonChosen>,
     mut hero: ResMut<HeroState>,
@@ -145,23 +151,26 @@ fn apply_chosen_boon(
     mut player: Query<(&mut Health, &mut Armor), With<Player>>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
-    for BoonChosen(boon) in chosen.read() {
-        if pending.0 == 0 {
-            continue;
-        }
-        analytics.record(GameEvent::BoonPicked { boon: *boon, level: hero.progress.level() });
-        hero.stats.apply(*boon);
-        if let Ok((mut health, mut armor)) = player.single_mut() {
-            health.set_max(hero.stats.max_health);
-            armor.0 = hero.stats.armor;
-        }
-        pending.0 -= 1;
-        if pending.0 > 0 {
-            offer.0 = offer_boons(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
-        } else {
-            offer.0.clear();
-            phase.set(RunPhase::Fighting);
-        }
+    // Read every pick, so none is left over for a later offer.
+    let picks: Vec<Boon> = chosen.read().map(|&BoonChosen(boon)| boon).collect();
+    let Some(boon) = picks.into_iter().find(|boon| offer.0.contains(boon)) else {
+        return;
+    };
+    if pending.0 == 0 {
+        return;
+    }
+    analytics.record(GameEvent::BoonPicked { boon, level: hero.progress.level() });
+    hero.stats.apply(boon);
+    if let Ok((mut health, mut armor)) = player.single_mut() {
+        health.set_max(hero.stats.max_health);
+        armor.0 = hero.stats.armor;
+    }
+    pending.0 -= 1;
+    if pending.0 > 0 {
+        offer.0 = offer_boons(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+    } else {
+        offer.0.clear();
+        phase.set(RunPhase::Fighting);
     }
 }
 
@@ -225,7 +234,6 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::{CorePlugin, PlayerIntent};
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
-    use emberbound_domain::boons::Boon;
     use emberbound_domain::progression::Progress;
 
     use super::*;
@@ -291,6 +299,15 @@ mod tests {
         app.world().resource::<BoonOffer>().0.clone()
     }
 
+    /// Picks `boon`, first making sure the current offer holds it.
+    fn choose(app: &mut App, boon: Boon) {
+        let mut offer = app.world_mut().resource_mut::<BoonOffer>();
+        if !offer.0.contains(&boon) {
+            offer.0.push(boon);
+        }
+        app.world_mut().write_message(BoonChosen(boon));
+    }
+
     fn outcome(app: &App) -> Option<GameState> {
         app.world().resource::<Aftermath>().0.as_ref().map(|(_, outcome)| *outcome)
     }
@@ -354,14 +371,14 @@ mod tests {
         app.update();
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
 
-        app.world_mut().write_message(BoonChosen(Boon::Scalemail));
+        choose(&mut app, Boon::Scalemail);
         app.update();
         assert_eq!(pending(&app), 1);
         assert_eq!(offer(&app).len(), BOONS_PER_OFFER, "a fresh offer for the next level");
         assert_eq!(app.world().get::<Armor>(hero).unwrap().0, 2.0);
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
 
-        app.world_mut().write_message(BoonChosen(Boon::WardensVigor));
+        choose(&mut app, Boon::WardensVigor);
         app.update();
         assert_eq!(pending(&app), 0);
         assert!(offer(&app).is_empty());
@@ -380,13 +397,62 @@ mod tests {
         let mut app = app();
         let hero = spawn_hero(&mut app);
         set_phase(&mut app, RunPhase::ChoosingBoon);
-        app.world_mut().write_message(BoonChosen(Boon::Scalemail));
+        choose(&mut app, Boon::Scalemail);
         app.update();
         app.update();
 
         assert_eq!(app.world().resource::<HeroState>().stats.stacks(Boon::Scalemail), 0);
         assert_eq!(app.world().get::<Armor>(hero).unwrap().0, 0.0);
         assert_eq!(pending(&app), 0);
+        assert_eq!(phase(&app), RunPhase::ChoosingBoon);
+    }
+
+    /// Two level-ups pending, on the boon screen; returns the first offer.
+    fn choosing_with_two_pending(app: &mut App) -> Vec<Boon> {
+        app.world_mut().write_message(XpCollected { amount: xp_for_levels(2).0 });
+        app.update();
+        app.update();
+        assert_eq!((phase(app), pending(app)), (RunPhase::ChoosingBoon, 2));
+        offer(app)
+    }
+
+    fn stacks(app: &App, boon: Boon) -> u8 {
+        app.world().resource::<HeroState>().stats.stacks(boon)
+    }
+
+    #[test]
+    fn picks_landing_in_one_frame_apply_only_once() {
+        let mut app = app();
+        let first = choosing_with_two_pending(&mut app);
+        let (a, b) = (first[0], first[1]);
+        // A key press and a click (or a tap) in the same frame.
+        app.world_mut().write_message(BoonChosen(a));
+        app.world_mut().write_message(BoonChosen(b));
+        app.world_mut().write_message(BoonChosen(a));
+        app.update();
+
+        assert_eq!((stacks(&app, a), stacks(&app, b)), (1, 0), "only the first pick counts");
+        assert_eq!(pending(&app), 1);
+        assert_eq!(offer(&app).len(), BOONS_PER_OFFER, "a fresh offer for the next level");
+        assert_eq!(phase(&app), RunPhase::ChoosingBoon);
+
+        app.update();
+        assert_eq!(pending(&app), 1, "the extra picks are not carried into the next frame");
+        assert_eq!(phase(&app), RunPhase::ChoosingBoon);
+    }
+
+    #[test]
+    fn a_boon_outside_the_offer_is_ignored() {
+        let mut app = app();
+        let first = choosing_with_two_pending(&mut app);
+        let outsider =
+            Boon::ALL.iter().copied().find(|boon| !first.contains(boon)).expect("more boons than one offer");
+        app.world_mut().write_message(BoonChosen(outsider));
+        app.update();
+
+        assert_eq!(stacks(&app, outsider), 0);
+        assert_eq!(pending(&app), 2, "nothing is consumed");
+        assert_eq!(offer(&app), first, "the offer stands");
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
     }
 
@@ -589,7 +655,7 @@ mod tests {
         app.world_mut().write_message(XpCollected { amount: xp_for_levels(1).0 });
         app.update();
         app.update();
-        app.world_mut().write_message(BoonChosen(Boon::Scalemail));
+        choose(&mut app, Boon::Scalemail);
         app.update();
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Hero);

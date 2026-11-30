@@ -47,6 +47,16 @@ pub enum GameSet {
     Cleanup,
 }
 
+/// Ordered steps of a boon pick in `Update`: the `ui` writes
+/// [`crate::BoonChosen`] in `Choose`, the app applies it in `Apply`, so a
+/// pick is always read in the frame it was made, against the offer it was
+/// made from.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BoonStep {
+    Choose,
+    Apply,
+}
+
 /// Ordered phases of `OnEnter(GameState::InRun)`.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunSetup {
@@ -72,5 +82,6 @@ pub(crate) fn register(app: &mut App) {
                 .chain()
                 .run_if(in_state(RunPhase::Fighting)),
         )
+        .configure_sets(Update, (BoonStep::Choose, BoonStep::Apply).chain())
         .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain());
 }
