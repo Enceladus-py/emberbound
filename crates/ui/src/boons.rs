@@ -9,8 +9,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    BoonChosen, BoonGlyph, BoonOffer, GameState, HeroState, Language, PlayerIntent, RunPhase, SpriteId,
-    SpriteLibrary,
+    BoonChosen, BoonGlyph, BoonOffer, BoonStep, GameState, HeroState, Language, PlayerIntent, RunPhase,
+    SpriteId, SpriteLibrary,
 };
 use emberbound_domain::boons::{Boon, Rarity};
 use emberbound_domain::lexicon::{Key, Lang};
@@ -22,7 +22,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::ChoosingBoon), spawn_overlay)
         .add_systems(
             Update,
-            (choose_by_key, choose_by_tap, rebuild_cards, animate_cards)
+            ((choose_by_key, choose_by_tap).in_set(BoonStep::Choose), rebuild_cards, animate_cards)
                 .run_if(in_state(RunPhase::ChoosingBoon)),
         )
         .add_observer(choose_by_click)
