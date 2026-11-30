@@ -82,7 +82,7 @@ pub fn strike(
             attack: projectile.attack,
             origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
         });
-        fx.write(FxRequest { kind: FxKind::HitSpark, position });
+        fx.write(FxRequest::at(FxKind::HitSpark, position));
         if projectile.pierce > 0 {
             projectile.pierce -= 1;
             projectile.already_hit.push(target);

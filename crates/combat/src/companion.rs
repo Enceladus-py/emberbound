@@ -114,7 +114,7 @@ pub fn grow(
             &[&text(language.0, Key::GrowthStage(stage)), &stage.bolts_per_volley()],
         ),
     });
-    fx.write(FxRequest { kind: FxKind::EmberBurst, position: transform.translation.truncate() });
+    fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
 }
 
 /// Springs towards a wandering point behind the hero and hovers above it.

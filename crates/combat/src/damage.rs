@@ -8,7 +8,6 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
 use emberbound_domain::lexicon::{Key, fill, text};
-use emberbound_domain::ports::RandomSource;
 
 /// Mercy window after the hero is hurt.
 const HURT_INVULNERABILITY: f32 = 0.85;
@@ -24,6 +23,8 @@ const REBIRTH_HEALTH: f32 = 0.5;
 const REBIRTH_INVULNERABILITY: f32 = 2.0;
 const REBIRTH_SHAKE: f32 = 0.8;
 const REBIRTH_BURSTS: usize = 8;
+/// Ember bursts land within this many world units of the reborn hero.
+const REBIRTH_BURST_SPREAD: f32 = 18.0;
 const REBIRTH_BLAST_RADIUS: f32 = 80.0;
 const REBIRTH_BLAST: AttackProfile = AttackProfile::flat(40.0, 260.0);
 
@@ -121,8 +122,7 @@ pub fn resolve(
             shake.add(REBIRTH_SHAKE);
             commands.entity(request.target).try_insert(Invulnerable::seconds(REBIRTH_INVULNERABILITY));
             for _ in 0..REBIRTH_BURSTS {
-                let offset = rng.direction() * rng.range(0.0, 18.0);
-                fx.write(FxRequest { kind: FxKind::EmberBurst, position: position + offset });
+                fx.write(FxRequest::scattered(FxKind::EmberBurst, position, REBIRTH_BURST_SPREAD));
             }
             announce.write(Announce {
                 title: text(language.0, Key::Rekindled).into(),
@@ -161,14 +161,13 @@ pub fn resolve(
         match kind {
             ActorKind::Hero => {}
             ActorKind::Monster(_) => {
-                fx.write(FxRequest { kind: FxKind::DeathPuff, position });
+                fx.write(FxRequest::at(FxKind::DeathPuff, position));
                 commands.entity(request.target).try_insert(Dying);
             }
             ActorKind::Dragon(_) => {
                 let radius = body.map_or(DRAGON_BURST_RADIUS, |body| body.radius);
                 for _ in 0..DRAGON_DEATH_BURSTS {
-                    let offset = rng.direction() * rng.range(0.0, radius);
-                    fx.write(FxRequest { kind: FxKind::EmberBurst, position: position + offset });
+                    fx.write(FxRequest::scattered(FxKind::EmberBurst, position, radius));
                 }
                 shake.add(DRAGON_DEATH_SHAKE);
                 commands.entity(request.target).try_insert(Dying);
@@ -207,7 +206,7 @@ pub fn bury(dying: Query<Entity, With<Dying>>, mut commands: Commands) {
 
 #[cfg(test)]
 mod tests {
-    use emberbound_domain::bestiary::MonsterKind;
+    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
 
     use super::*;
 
@@ -386,5 +385,34 @@ mod tests {
         hit(&mut app, monster, CRIT);
         app.update();
         assert_eq!(health(&app, hero), 0.0, "a dead hero is not healed");
+    }
+
+    /// The next draw from the gameplay rng after one lethal blow on the
+    /// hero (with or without a rebirth) or on a dragon.
+    fn rng_after_lethal_blow(rebirth: bool, dragon: bool) -> (u64, usize) {
+        let mut app = app();
+        app.insert_resource(GameRng::new(9));
+        app.world_mut().resource_mut::<HeroState>().stats.rebirths = u32::from(rebirth);
+        let target = if dragon {
+            let dragon = Dragon { kind: DragonKind::MossWyrm, xp_reward: 1 };
+            app.world_mut().spawn((dragon, Transform::default(), Health::full(20.0))).id()
+        } else {
+            spawn_hero(&mut app)
+        };
+        hit(&mut app, target, LETHAL);
+        app.update();
+        let bursts = drain::<FxRequest>(&mut app).iter().filter(|fx| fx.kind == FxKind::EmberBurst).count();
+        (app.world_mut().resource_mut::<GameRng>().next_u64(), bursts)
+    }
+
+    #[test]
+    fn ember_bursts_never_draw_from_the_gameplay_rng() {
+        let (died, no_bursts) = rng_after_lethal_blow(false, false);
+        let (reborn, rebirth_bursts) = rng_after_lethal_blow(true, false);
+        let (dragon_slain, dragon_bursts) = rng_after_lethal_blow(false, true);
+        assert_eq!(no_bursts, 0);
+        assert_eq!((rebirth_bursts, dragon_bursts), (REBIRTH_BURSTS, DRAGON_DEATH_BURSTS));
+        assert_eq!(died, reborn, "a rebirth's embers must not shift gameplay randomness");
+        assert_eq!(died, dragon_slain, "a dragon's death embers must not shift gameplay randomness");
     }
 }

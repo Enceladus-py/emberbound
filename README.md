@@ -121,6 +121,16 @@ If the game draws garbage on a phone, two things pin down the cause:
 Attach the screenshot, the console output and the `chrome://gpu` report to
 the issue.
 
+## Replaying a run
+
+Every run starts from a seed, shown at the bottom of the game-over and
+victory screens (and in the `?debug` overlay). Add `?seed=<number>` to the
+page URL (natively, `EMBERBOUND_SEED=<number>`) and every run starts from
+that seed: the same world and the same random rolls. Gameplay randomness is
+kept apart from cosmetic effects, so particles never change a run. Inputs and
+frame timing still vary, so for now a seed reproduces the world, not the
+whole fight.
+
 ## Architecture
 
 The code is organised by bounded context, and dependencies point inwards: the

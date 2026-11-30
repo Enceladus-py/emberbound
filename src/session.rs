@@ -7,7 +7,7 @@ use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, GameRng,
     GameSet, GameState, Health, HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase,
-    RunSetup, RunStats, Terrain, XpCollected,
+    RunSeed, RunSetup, RunStats, Terrain, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, offer_boons};
@@ -21,6 +21,15 @@ pub struct SessionPlugin;
 
 impl Plugin for SessionPlugin {
     fn build(&self, app: &mut App) {
+        if let Some(seed) = crate::query::setting("seed", "EMBERBOUND_SEED") {
+            match crate::query::parse_seed(&seed) {
+                Some(seed) => {
+                    info!("Every run starts from seed {seed}");
+                    app.insert_resource(RunSeed::fixed(seed));
+                }
+                None => warn!("Ignoring seed {seed:?}: not a whole number"),
+            }
+        }
         app.init_resource::<PendingBoons>()
             .init_resource::<Aftermath>()
             .add_systems(Startup, |mut analytics: ResMut<AnalyticsSink>| {
@@ -58,6 +67,7 @@ fn change_screen(mut requests: MessageReader<ChangeScreen>, mut next: ResMut<Nex
 
 fn reset_run(
     time: Res<Time<Real>>,
+    mut seed: ResMut<RunSeed>,
     mut rng: ResMut<GameRng>,
     mut terrain: ResMut<Terrain>,
     mut hero: ResMut<HeroState>,
@@ -74,8 +84,11 @@ fn reset_run(
         dragon: loadout.dragon,
         realm: loadout.realm,
     });
-    // The moment the player pressed start is as good a seed as any.
-    *rng = GameRng::new(time.elapsed().as_nanos() as u64);
+    // Unless a seed was asked for, the moment the player pressed start is
+    // as good a seed as any.
+    let seed = seed.next(time.elapsed().as_nanos() as u64);
+    info!("Run seed: {seed}");
+    *rng = GameRng::new(seed);
     *terrain = Terrain::endless(rng.next_u64());
     *hero = HeroState::default();
     *stats = RunStats::default();
@@ -506,6 +519,45 @@ mod tests {
         assert_eq!((stats.kills, stats.dragons_slain), (0, 0));
         assert_eq!(app.world().resource::<HeroState>().progress.level(), Progress::default().level());
         assert_eq!(phase(&app), RunPhase::Fighting);
+    }
+
+    fn restart(app: &mut App) {
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
+        app.update();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+    }
+
+    /// The terrain's seed and the next draw from the rng: enough to tell
+    /// two runs apart.
+    fn run_fingerprint(app: &mut App) -> (u64, u64) {
+        let Terrain::Endless(world) = app.world().resource::<Terrain>() else { panic!("a run is endless") };
+        let world_seed = world.seed();
+        (world_seed, app.world_mut().resource_mut::<GameRng>().next_u64())
+    }
+
+    #[test]
+    fn a_fixed_seed_replays_the_same_world() {
+        let mut app = app();
+        app.insert_resource(RunSeed::fixed(1234));
+        restart(&mut app);
+        assert_eq!(app.world().resource::<RunSeed>().current, 1234);
+        let first = run_fingerprint(&mut app);
+        restart(&mut app);
+        assert_eq!(run_fingerprint(&mut app), first);
+        assert_eq!(app.world().resource::<RunSeed>().current, 1234);
+    }
+
+    #[test]
+    fn the_run_seed_names_the_runs_rng() {
+        let mut app = app();
+        restart(&mut app);
+        let seed = app.world().resource::<RunSeed>().current;
+        let fingerprint = run_fingerprint(&mut app);
+        // Replaying that seed gives the same run.
+        app.insert_resource(RunSeed::fixed(seed));
+        restart(&mut app);
+        assert_eq!(run_fingerprint(&mut app), fingerprint);
     }
 
     fn press(app: &mut App, edit: impl FnOnce(&mut PlayerIntent)) {

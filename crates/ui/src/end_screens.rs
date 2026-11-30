@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, HeroState, Language, NewBest, PlayerIntent, PlayerProfile, RunStats,
+    ChangeScreen, GameState, HeroState, Language, NewBest, PlayerIntent, PlayerProfile, RunSeed, RunStats,
 };
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::lexicon::{Key, Lang, text};
@@ -57,6 +57,7 @@ fn spawn_game_over(
     hero: Res<HeroState>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
+    seed: Res<RunSeed>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -70,6 +71,7 @@ fn spawn_game_over(
             &hero,
             profile.best_run,
             new_best.0,
+            seed.current,
             lang,
         ),
     ));
@@ -81,6 +83,7 @@ fn spawn_victory(
     hero: Res<HeroState>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
+    seed: Res<RunSeed>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -94,6 +97,7 @@ fn spawn_victory(
             &hero,
             profile.best_run,
             new_best.0,
+            seed.current,
             lang,
         ),
     ));
@@ -107,6 +111,7 @@ fn end_screen(
     hero: &HeroState,
     best: Option<BestRun>,
     new_best: bool,
+    seed: u64,
     lang: Lang,
 ) -> impl Bundle {
     (
@@ -127,6 +132,8 @@ fn end_screen(
                     (After::MainMenu, button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)),
                 ],
             ),
+            // So a bug report names the run, and it can be played again.
+            centered_label(say_with(lang, Key::RunSeed, &[&seed]), font::SMALL, theme::MUTED),
         ],
     )
 }

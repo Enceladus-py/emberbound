@@ -150,6 +150,8 @@ pub enum Key {
     StatLevel,
     StatMonsters,
     StatDragons,
+    /// `{0}`: the run's seed, for bug reports and replays.
+    RunSeed,
 
     // Announcements.
     /// `{0}`: the dragon's epithet.
@@ -204,10 +206,10 @@ impl Key {
             HintKeyboard, HintTouch, HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons,
             KeysDash, KeysMove, KeysSword, LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings,
             Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain,
-            ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, SettingHaptics,
-            SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute, SettingScreenShake,
-            SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime,
-            Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
+            ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, RunSeed,
+            SettingHaptics, SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute,
+            SettingScreenShake, SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel,
+            StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         let mut keys = vec![
             GameName,
@@ -261,6 +263,7 @@ impl Key {
             StatLevel,
             StatMonsters,
             StatDragons,
+            RunSeed,
             DragonDescends,
             DragonEnrages,
             DragonDefiant,

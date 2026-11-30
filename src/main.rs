@@ -10,6 +10,7 @@ mod haptics;
 mod input;
 mod language;
 mod profile;
+mod query;
 mod session;
 
 use bevy::prelude::*;
