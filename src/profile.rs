@@ -7,12 +7,12 @@
 //! kept under their own key, and is written back shortly after it changes,
 //! so a burst of changes (a run ending) is written once. A pending save is
 //! written at once when the app exits or goes into the background (focus lost,
-//! window hidden), so closing the game right after a run keeps the run.
+//! window hidden, app suspended), so closing the game right after a run keeps the run.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
-use bevy::window::{WindowFocused, WindowOccluded};
+use bevy::window::{AppLifecycle, ExitSystems, WindowFocused, WindowOccluded};
 use emberbound_core::PlayerProfile;
 use emberbound_domain::profile::Profile;
 
@@ -38,13 +38,14 @@ impl Plugin for ProfilePlugin {
             // Registered by the window plugin in a full app; a headless app has none.
             .add_message::<WindowFocused>()
             .add_message::<WindowOccluded>()
+            .add_message::<AppLifecycle>()
             .add_systems(
                 Update,
                 (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled).chain(),
             )
-            // `Last`, so an exit asked for anywhere in the frame is seen before
-            // the app stops.
-            .add_systems(Last, save_before_leaving);
+            // After the window plugin turns a closed window into `AppExit`
+            // (in `Last`): the runner stops right after this update.
+            .add_systems(Last, save_before_leaving.after(ExitSystems));
     }
 }
 
@@ -90,11 +91,13 @@ fn save_when_settled(
     }
 }
 
-/// The app may not get another frame: write a pending save now.
+/// The app may not get another frame: write a pending save now, including a
+/// change made this frame after [`schedule_save`] ran.
 fn save_before_leaving(
     mut exit: MessageReader<AppExit>,
     mut focus: MessageReader<WindowFocused>,
     mut occlusion: MessageReader<WindowOccluded>,
+    mut lifecycle: MessageReader<AppLifecycle>,
     store: Res<ProfileStore>,
     profile: Res<PlayerProfile>,
     mut pending: ResMut<PendingSave>,
@@ -103,7 +106,8 @@ fn save_before_leaving(
     let exiting = exit.read().count() > 0;
     let lost_focus = focus.read().filter(|event| !event.focused).count() > 0;
     let hidden = occlusion.read().filter(|event| event.occluded).count() > 0;
-    if pending.0.is_some() && (exiting || lost_focus || hidden) {
+    let suspending = lifecycle.read().filter(|event| matches!(event, AppLifecycle::WillSuspend)).count() > 0;
+    if (pending.0.is_some() || profile.is_changed()) && (exiting || lost_focus || hidden || suspending) {
         pending.0 = None;
         store.save(&profile);
     }
@@ -133,7 +137,7 @@ mod storage {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod storage {
-    use std::io;
+    use std::io::{self, Write};
     use std::path::{Path, PathBuf};
 
     /// Files in the per-user data directory, falling back to the ones older
@@ -162,9 +166,14 @@ mod storage {
         }
 
         pub fn read(&self, key: &str) -> Option<String> {
-            std::fs::read_to_string(self.dir.join(file_name(key)))
-                .or_else(|_| std::fs::read_to_string(self.legacy.join(file_name(key))))
-                .ok()
+            match std::fs::read_to_string(self.dir.join(file_name(key))) {
+                // Only a missing file falls back: an unreadable new one must
+                // not bring back older progress.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    std::fs::read_to_string(self.legacy.join(file_name(key))).ok()
+                }
+                result => result.ok(),
+            }
         }
 
         pub fn write(&self, key: &str, text: &str) {
@@ -181,13 +190,16 @@ mod storage {
             std::fs::create_dir_all(dir)?;
         }
         let temp = path.with_extension("txt.tmp");
-        std::fs::write(&temp, text)?;
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
         std::fs::rename(&temp, path)
     }
 
     /// `emberbound/` in the platform's per-user data directory, if there is one.
     fn data_dir() -> Option<PathBuf> {
-        let var = |name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+        // Relative paths are ignored, as the XDG spec asks.
+        let var = |name| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
         let base = if cfg!(target_os = "windows") {
             var("APPDATA")
         } else if cfg!(any(target_os = "macos", target_os = "ios")) {
@@ -248,6 +260,10 @@ mod storage {
             std::fs::write(root.join("emberbound-profile.txt"), "legacy").unwrap();
             files.write(PROFILE_KEY, "new");
             assert_eq!(files.read(PROFILE_KEY).as_deref(), Some("new"));
+
+            // A new file that can't be read doesn't bring the old one back.
+            std::fs::write(files.dir.join("emberbound-profile.txt"), [0xff, 0xfe]).unwrap();
+            assert_eq!(files.read(PROFILE_KEY), None);
             std::fs::remove_dir_all(root).unwrap();
         }
     }
@@ -381,6 +397,54 @@ mod tests {
             world.write_message(WindowFocused { window, focused: true });
         });
         assert_eq!(memory.writes(), writes, "coming back waits for the delay");
+    }
+
+    #[test]
+    fn a_window_closing_late_in_the_frame_still_saves() {
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        // As the window plugin does when the last window closes.
+        app.add_systems(
+            Last,
+            (|mut exit: MessageWriter<AppExit>| {
+                exit.write(AppExit::Success);
+            })
+            .in_set(ExitSystems)
+            .run_if(resource_exists::<Closing>),
+        );
+        let writes = change_then(&mut app, &memory, |world| world.insert_resource(Closing));
+        assert_eq!(memory.writes(), writes + 1, "saved in the update the app exits on");
+    }
+
+    #[derive(Resource)]
+    struct Closing;
+
+    #[test]
+    fn a_change_in_the_frame_the_app_leaves_is_saved() {
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        // Changes the profile after `schedule_save` has run.
+        app.add_systems(
+            PostUpdate,
+            |mut profile: ResMut<PlayerProfile>, mut exit: MessageWriter<AppExit>| {
+                if profile.gold == 0 {
+                    profile.gold = 7;
+                    exit.write(AppExit::Success);
+                }
+            },
+        );
+        app.update();
+        assert_eq!(Profile::from_text(&memory.get(PROFILE_KEY).expect("saved")).gold, 7);
+    }
+
+    #[test]
+    fn a_pending_save_is_written_when_a_mobile_app_suspends() {
+        let memory = Memory::default();
+        let mut app = app(&memory);
+        let writes = change_then(&mut app, &memory, |world| {
+            world.write_message(AppLifecycle::WillSuspend);
+        });
+        assert_eq!(memory.writes(), writes + 1);
     }
 
     #[test]
