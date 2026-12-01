@@ -17,15 +17,17 @@ mod route;
 mod spawning;
 
 use bevy::prelude::*;
-use emberbound_core::GameSet;
+use emberbound_core::{GameSet, Owner};
 
 /// Order of this crate's work inside [`GameSet::Ai`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum AiStep {
     /// The director spawns, strays are brought back.
     Direct,
-    /// Every creature picks its velocity and attacks.
-    Decide,
+    /// Every lesser monster picks its velocity and attacks.
+    Horde,
+    /// Then the elder dragons.
+    Dragon,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -36,7 +38,9 @@ impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
             FixedUpdate,
-            (AiStep::Direct, AiStep::Decide, AiStep::Settle).chain().in_set(GameSet::Ai),
+            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Settle)
+                .chain()
+                .in_set(GameSet::Ai.of(Owner::Monsters)),
         );
         director::plugin(app);
         spawning::plugin(app);

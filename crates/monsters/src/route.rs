@@ -3,7 +3,7 @@
 //! big (or endless) the world is.
 
 use bevy::prelude::*;
-use emberbound_core::{GameSet, GameState, RunSetup, Terrain};
+use emberbound_core::{GameState, RunSetup, Terrain};
 use emberbound_domain::world::{FlowField, WorldMap};
 
 use crate::AiStep;
@@ -51,5 +51,5 @@ fn track_hero(hero: HeroPos, terrain: Res<Terrain>, mut trail: ResMut<Trail>) {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Trail>()
         .add_systems(OnEnter(GameState::InRun), forget.in_set(RunSetup::Reset))
-        .add_systems(FixedUpdate, track_hero.in_set(AiStep::Direct).in_set(GameSet::Ai));
+        .add_systems(FixedUpdate, track_hero.before(crate::director::direct).in_set(AiStep::Direct));
 }

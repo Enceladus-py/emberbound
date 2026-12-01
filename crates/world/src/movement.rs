@@ -2,7 +2,7 @@
 //! out of water, trees, rocks and ruins.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, GameSet, Knockback, Player, Terrain, Velocity};
+use emberbound_core::{Body, GameSet, Knockback, Owner, Player, Terrain, Velocity};
 use emberbound_domain::world::{TILE_SIZE, TileSource};
 
 /// Seconds in which knockback loses half of its speed.
@@ -85,7 +85,9 @@ fn confine_hero(terrain: Res<Terrain>, mut hero: Single<(&mut Transform, &Body),
 pub(crate) fn register(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (integrate_velocities, decay_knockback, confine_hero).chain().in_set(GameSet::Movement),
+        (integrate_velocities, decay_knockback, confine_hero)
+            .chain()
+            .in_set(GameSet::Movement.of(Owner::World)),
     );
 }
 

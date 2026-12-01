@@ -161,3 +161,69 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<ChangeScreen>()
         .add_message::<GameCue>();
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
+    use super::*;
+
+    /// Numbers written by gameplay steps and read by a frame system.
+    #[derive(Resource, Default)]
+    struct Log {
+        written: Vec<u32>,
+        read: Vec<u32>,
+    }
+
+    fn write_in_step(mut log: ResMut<Log>, mut applied: MessageWriter<DamageApplied>) {
+        let n = log.written.len() as u32 + 1;
+        log.written.push(n);
+        applied.write(DamageApplied {
+            target: Entity::PLACEHOLDER,
+            victim: ActorKind::Hero,
+            amount: n as f32,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        });
+    }
+
+    fn read_in_frame(mut log: ResMut<Log>, mut applied: MessageReader<DamageApplied>) {
+        let read: Vec<u32> = applied.read().map(|hit| hit.amount as u32).collect();
+        log.read.extend(read);
+    }
+
+    #[test]
+    fn step_messages_reach_frame_readers_exactly_once_however_many_steps_a_frame_runs() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Log>()
+            .add_systems(FixedUpdate, write_in_step)
+            .add_systems(Update, read_in_frame);
+        register(&mut app);
+        crate::interpolate::register(&mut app);
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+
+        // Runs of frames with no step, one step, several steps, and a long
+        // stretch of step-less frames (a 240 Hz screen) in between.
+        let frames: Vec<Duration> = [0.25, 0.25, 0.25, 0.25, 1.0, 3.0, 0.5, 0.5, 5.0, 0.0, 0.0, 1.0]
+            .into_iter()
+            .chain(std::iter::repeat_n(0.25, 20))
+            .chain([4.0, 1.0, 0.1, 2.0])
+            .map(|steps| step.mul_f64(steps))
+            .collect();
+        for frame in frames {
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+            app.update();
+        }
+        // Let the last steps' messages reach the reader.
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        app.update();
+
+        let log = app.world().resource::<Log>();
+        assert!(log.written.len() >= 20, "{:?}", log.written);
+        assert_eq!(log.read, log.written, "each message read once, in order");
+    }
+}

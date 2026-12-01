@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Velocity,
-    YSort,
+    Knockback, Owner, Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain,
+    Velocity, YSort,
 };
 
 /// Collision / hurt radius of the hero.
@@ -143,8 +143,10 @@ fn animate_hero(
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
-        .add_systems(FixedUpdate, (update_dash, steer_hero, animate_hero).chain().in_set(GameSet::Input));
+    app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn)).add_systems(
+        FixedUpdate,
+        (update_dash, steer_hero, animate_hero).chain().in_set(GameSet::Input.of(Owner::World)),
+    );
 }
 
 #[cfg(test)]

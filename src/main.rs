@@ -12,6 +12,7 @@ mod input;
 mod language;
 mod profile;
 mod query;
+mod schedule_check;
 mod session;
 
 use bevy::prelude::*;

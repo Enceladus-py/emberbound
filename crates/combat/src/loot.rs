@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, Dragon, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, SpriteId,
+    ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, SpriteId,
     SpriteLibrary, XpCollected, layer,
 };
 use emberbound_domain::ports::RandomSource;
@@ -58,6 +58,7 @@ fn spawn_pickup(
     commands: &mut Commands,
     library: &SpriteLibrary,
     rng: &mut GameRng,
+    fx_rng: &mut FxRng,
     reward: Reward,
     origin: Vec2,
     speed: (f32, f32),
@@ -73,7 +74,8 @@ fn spawn_pickup(
             reward,
             position: origin,
             velocity: rng.direction() * rng.range(speed.0, speed.1),
-            phase: rng.range(0.0, std::f32::consts::TAU),
+            // Cosmetic, so it never shifts the run's own draws.
+            phase: fx_rng.range(0.0, std::f32::consts::TAU),
         },
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
@@ -89,6 +91,7 @@ pub fn drop_loot(
     library: Res<SpriteLibrary>,
     hero_state: Res<HeroState>,
     mut rng: ResMut<GameRng>,
+    mut fx_rng: ResMut<FxRng>,
     mut commands: Commands,
 ) {
     let (heart_chance, heart_heal) = (hero_state.stats.heart_chance, hero_state.stats.heart_heal);
@@ -97,18 +100,50 @@ pub fn drop_loot(
         if let Ok(monster) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(MONSTER_ORBS_MAX as usize) as u32;
             for share in shares(monster.xp_reward, orbs) {
-                spawn_pickup(&mut commands, &library, &mut rng, Reward::Embers(share), at, SCATTER_SPEED);
+                spawn_pickup(
+                    &mut commands,
+                    &library,
+                    &mut rng,
+                    &mut fx_rng,
+                    Reward::Embers(share),
+                    at,
+                    SCATTER_SPEED,
+                );
             }
             if rng.chance(heart_chance) {
-                spawn_pickup(&mut commands, &library, &mut rng, Reward::Heart(heart_heal), at, SCATTER_SPEED);
+                spawn_pickup(
+                    &mut commands,
+                    &library,
+                    &mut rng,
+                    &mut fx_rng,
+                    Reward::Heart(heart_heal),
+                    at,
+                    SCATTER_SPEED,
+                );
             }
         } else if let Ok(dragon) = dragons.get(death.entity) {
             let orbs = DRAGON_ORBS.0 + rng.index((DRAGON_ORBS.1 - DRAGON_ORBS.0 + 1) as usize) as u32;
             for share in shares(dragon.xp_reward, orbs) {
-                spawn_pickup(&mut commands, &library, &mut rng, Reward::Embers(share), at, SHOWER_SPEED);
+                spawn_pickup(
+                    &mut commands,
+                    &library,
+                    &mut rng,
+                    &mut fx_rng,
+                    Reward::Embers(share),
+                    at,
+                    SHOWER_SPEED,
+                );
             }
             for _ in 0..DRAGON_HEARTS {
-                spawn_pickup(&mut commands, &library, &mut rng, Reward::Heart(heart_heal), at, SHOWER_SPEED);
+                spawn_pickup(
+                    &mut commands,
+                    &library,
+                    &mut rng,
+                    &mut fx_rng,
+                    Reward::Heart(heart_heal),
+                    at,
+                    SHOWER_SPEED,
+                );
             }
         }
     }
@@ -290,6 +325,31 @@ mod tests {
 
     fn total_embers(app: &mut App) -> u32 {
         embers(&rewards(app)).iter().sum()
+    }
+
+    /// Loot from one slain bat, with presentation randomness seeded by
+    /// `fx_seed`: each pickup's motion and bob phase, then the next roll of
+    /// the run's own rng.
+    fn bat_loot(fx_seed: u64) -> (Vec<(Vec2, f32)>, u64) {
+        let mut app = app();
+        app.insert_resource(FxRng(GameRng::new(fx_seed)));
+        let bat = app.world_mut().spawn(Monster { kind: MonsterKind::Bat, xp_reward: 9 }).id();
+        kill(&mut app, bat, ActorKind::Monster(MonsterKind::Bat));
+        app.update();
+        let world = app.world_mut();
+        let pickups = world.query::<&Pickup>().iter(world).map(|p| (p.velocity, p.phase)).collect();
+        (pickups, app.world_mut().resource_mut::<GameRng>().next_u64())
+    }
+
+    #[test]
+    fn the_bob_phase_never_touches_the_runs_randomness() {
+        let (a, roll_a) = bat_loot(1);
+        let (b, roll_b) = bat_loot(2);
+        assert!(!a.is_empty());
+        let velocities = |loot: &[(Vec2, f32)]| loot.iter().map(|(v, _)| *v).collect::<Vec<_>>();
+        assert_eq!(velocities(&a), velocities(&b), "same scatter");
+        assert_eq!(roll_a, roll_b, "same draws from the run's rng");
+        assert_ne!(a, b, "only the bob differs");
     }
 
     #[test]

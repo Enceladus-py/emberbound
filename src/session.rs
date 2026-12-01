@@ -6,8 +6,8 @@ use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, GameRng,
-    GameSet, GameState, Health, HeroState, LeveledUp, NewBest, Player, PlayerIntent, PlayerProfile, RunPhase,
-    RunSeed, RunSetup, RunStats, Terrain, XpCollected,
+    GameSet, GameState, Health, HeroState, LeveledUp, NewBest, Owner, Player, PlayerIntent, PlayerProfile,
+    RunPhase, RunSeed, RunSetup, RunStats, Terrain, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, offer_boons};
@@ -38,17 +38,15 @@ impl Plugin for SessionPlugin {
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
             .add_systems(
                 FixedUpdate,
-                (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve),
+                (track_run, grant_levels, offer_next_boon, finish_run)
+                    .chain()
+                    .in_set(GameSet::Resolve.of(Owner::App)),
             )
             .add_systems(
                 Update,
                 apply_chosen_boon.in_set(BoonStep::Apply).run_if(in_state(RunPhase::ChoosingBoon)),
             )
             .add_systems(Update, toggle_pause.run_if(in_state(GameState::InRun)))
-            .add_systems(
-                Update,
-                finish_run.run_if(in_state(GameState::InRun)).run_if(not(in_state(RunPhase::Paused))),
-            )
             .add_systems(Update, change_screen);
     }
 }
@@ -212,7 +210,8 @@ fn toggle_pause(
 }
 
 /// Shows the outcome once the aftermath is over, after weighing the run
-/// against the best one so far.
+/// against the best one so far. Counts gameplay steps, like the rest of the
+/// run, so the final stats never depend on the frame rate.
 fn finish_run(
     time: Res<Time>,
     stats: Res<RunStats>,
@@ -666,6 +665,30 @@ mod tests {
         app.update();
         assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::InRun);
         assert_eq!(phase(&app), RunPhase::Paused);
+    }
+
+    /// Plays out a run lost at once, in frames of `steps` gameplay steps,
+    /// until the outcome screen shows, and returns the recorded run.
+    fn lose_in_frames_of(steps: u32) -> BestRun {
+        let mut app = app();
+        die(&mut app, ActorKind::Hero);
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step * steps));
+        for _ in 0..1000 {
+            app.update();
+            if *app.world().resource::<State<GameState>>().get() == GameState::GameOver {
+                return best(&app).expect("the run was recorded");
+            }
+        }
+        panic!("the run never ended");
+    }
+
+    #[test]
+    fn the_aftermath_lasts_the_same_number_of_steps_at_any_frame_rate() {
+        let one = lose_in_frames_of(1);
+        assert!(one.elapsed >= AFTERMATH_SECONDS, "{one:?}");
+        assert_eq!(lose_in_frames_of(4), one);
+        assert_eq!(lose_in_frames_of(7), one);
     }
 
     /// Lets the decided run's aftermath run out, so the outcome screen follows.

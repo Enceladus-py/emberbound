@@ -51,9 +51,22 @@ pub struct Flight {
     cooldown: f32,
 }
 
-/// The companion's shadow, kept on the ground while the body bobs.
-#[derive(Component)]
-pub struct CompanionShadow;
+/// The companion's shadow, kept on the ground while the body bobs. Its
+/// offset below the body is set each gameplay step and, like the body's
+/// [`Interpolated`] position, drawn blended between steps by [`place_shadow`].
+#[derive(Component, Debug, Clone, Copy)]
+pub struct CompanionShadow {
+    /// Offset below the body (local `y`) before the latest step.
+    previous: f32,
+    /// Offset below the body after the latest step.
+    current: f32,
+}
+
+impl CompanionShadow {
+    fn at(offset: f32) -> Self {
+        Self { previous: offset, current: offset }
+    }
+}
 
 fn sprite_for(stage: GrowthStage) -> SpriteId {
     match stage {
@@ -79,7 +92,7 @@ pub fn spawn(
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
         children![(
-            CompanionShadow,
+            CompanionShadow::at(-HOVER_HEIGHT),
             library.sprite(SpriteId::Shadow),
             // Local to the parent: back down on the ground, in the shadow layer.
             Transform::from_xyz(0.0, -HOVER_HEIGHT, layer::SHADOW - COMPANION_Z).with_scale(Vec3::new(
@@ -123,7 +136,7 @@ pub fn follow(
     time: Res<Time>,
     hero: Single<(&Transform, &Facing), (With<Player>, Without<Companion>)>,
     mut companion: Single<(&mut Transform, &mut Flight), With<Companion>>,
-    mut shadow: Single<&mut Transform, (With<CompanionShadow>, Without<Companion>, Without<Player>)>,
+    mut shadow: Single<(&mut Transform, &mut CompanionShadow), (Without<Companion>, Without<Player>)>,
 ) {
     let dt = time.delta_secs();
     let t = time.elapsed_secs();
@@ -143,7 +156,20 @@ pub fn follow(
 
     let hover = HOVER_HEIGHT + (t * HOVER_BOB_SPEED).sin() * HOVER_BOB;
     transform.translation = (flight.ground + Vec2::Y * hover).extend(COMPANION_Z);
-    shadow.translation.y = -hover;
+    let (shadow_transform, offset) = &mut *shadow;
+    offset.previous = offset.current;
+    offset.current = -hover;
+    shadow_transform.translation.y = -hover;
+}
+
+/// Draws the shadow's offset part of the way into the latest step, in step
+/// with the body it hangs from.
+pub fn place_shadow(time: Res<Time<Fixed>>, mut shadow: Single<(&mut Transform, &CompanionShadow)>) {
+    let (transform, offset) = &mut *shadow;
+    let y = offset.previous + (offset.current - offset.previous) * time.overstep_fraction();
+    if transform.translation.y != y {
+        transform.translation.y = y;
+    }
 }
 
 /// Looks at the nearest enemy in sight (or along its travel) and spits a
