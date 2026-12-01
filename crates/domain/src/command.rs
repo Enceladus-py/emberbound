@@ -1,0 +1,211 @@
+//! Command context: every state change a player, a debug tool, a replay or a
+//! test can ask of the game, as plain serialisable data.
+//!
+//! Commands are written as RON ([`to_ron`] / [`from_ron`]), the format the
+//! harness uses for replays, scenarios and tuning data alike:
+//!
+//! ```ron
+//! [
+//!     StartRun(seed: Some(42)),
+//!     Hold(intent: (movement: (1.0, 0.0), attack: true), ticks: 120),
+//!     ChooseBoon(index: 0),
+//!     SpawnHorde(count: 50),
+//! ]
+//! ```
+
+use serde::{Deserialize, Serialize};
+
+use crate::boons::Boon;
+use crate::profile::{DragonId, HeroId, RealmId};
+
+/// A point or direction in world units, `(x, y)`.
+pub type Point = (f32, f32);
+
+/// What the player asks of the hero for one gameplay tick. Every field is
+/// optional in RON and defaults to "nothing".
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Intent {
+    /// Desired movement, length `0..=1`.
+    pub movement: Point,
+    /// Attack is held down.
+    pub attack: bool,
+    /// Dash is pressed.
+    pub dash: bool,
+    /// Where the sword is deliberately aimed (unit vector); `None` leaves
+    /// the aim to aim assist and facing.
+    pub aim: Option<Point>,
+}
+
+/// One thing to do to the game.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Command {
+    /// The player's input for one tick.
+    Intent(Intent),
+    /// The same input held for `ticks` ticks (run-length encoded [`Command::Intent`]).
+    Hold {
+        intent: Intent,
+        ticks: u32,
+    },
+    /// No input for `ticks` ticks.
+    Wait {
+        ticks: u32,
+    },
+    /// Take the boon at `index` (0-based) of the current offer.
+    ChooseBoon {
+        index: usize,
+    },
+    Pause,
+    Resume,
+    /// Pick the hero, dragon and realm for the next run.
+    SetLoadout {
+        hero: HeroId,
+        dragon: DragonId,
+        realm: RealmId,
+    },
+    /// Start a run; `None` seeds it from the clock.
+    StartRun {
+        seed: Option<u64>,
+    },
+
+    // Debug commands: play-testing shortcuts, scenarios and tests.
+    /// Hand the hero `amount` embers (experience).
+    GrantEmbers {
+        amount: u32,
+    },
+    /// Strike down every lesser monster.
+    SmiteMonsters,
+    /// Strike down every elder dragon.
+    SmiteDragon,
+    /// Fill the hero's health.
+    Heal,
+    /// Give the hero `boon` without an offer.
+    GrantBoon {
+        boon: Boon,
+    },
+    /// Add `count` monsters around the hero.
+    SpawnHorde {
+        count: u32,
+    },
+    /// Move the hero to `pos`.
+    Teleport {
+        pos: Point,
+    },
+    /// Set the hero's health to `value` (at least 1, at most their maximum).
+    SetHealth {
+        value: f32,
+    },
+}
+
+impl Command {
+    /// Debug commands change the game in ways a player cannot.
+    pub fn is_debug(&self) -> bool {
+        matches!(
+            self,
+            Command::GrantEmbers { .. }
+                | Command::SmiteMonsters
+                | Command::SmiteDragon
+                | Command::Heal
+                | Command::GrantBoon { .. }
+                | Command::SpawnHorde { .. }
+                | Command::Teleport { .. }
+                | Command::SetHealth { .. }
+        )
+    }
+}
+
+/// Writes `commands` as pretty RON, one command per line.
+pub fn to_ron(commands: &[Command]) -> String {
+    let config = ron::ser::PrettyConfig::new().depth_limit(1);
+    ron::ser::to_string_pretty(commands, config).expect("commands always serialise")
+}
+
+/// Reads a RON list of commands, as written by [`to_ron`] or by hand.
+pub fn from_ron(text: &str) -> Result<Vec<Command>, ron::error::SpannedError> {
+    ron::from_str(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every_command() -> Vec<Command> {
+        let intent = Intent { movement: (0.6, -0.8), attack: true, dash: true, aim: Some((0.0, 1.0)) };
+        vec![
+            Command::Intent(intent),
+            Command::Intent(Intent::default()),
+            Command::Hold { intent, ticks: 90 },
+            Command::Wait { ticks: 30 },
+            Command::ChooseBoon { index: 2 },
+            Command::Pause,
+            Command::Resume,
+            Command::SetLoadout { hero: HeroId::Ranger, dragon: DragonId::Volta, realm: RealmId::Marsh },
+            Command::StartRun { seed: Some(u64::MAX) },
+            Command::StartRun { seed: None },
+            Command::GrantEmbers { amount: 40 },
+            Command::SmiteMonsters,
+            Command::SmiteDragon,
+            Command::Heal,
+            Command::GrantBoon { boon: Boon::PhoenixFeather },
+            Command::SpawnHorde { count: 300 },
+            Command::Teleport { pos: (-12.5, 300.25) },
+            Command::SetHealth { value: 7.5 },
+        ]
+    }
+
+    #[test]
+    fn every_command_round_trips_through_ron() {
+        let commands = every_command();
+        let text = to_ron(&commands);
+        assert_eq!(from_ron(&text).unwrap(), commands, "{text}");
+    }
+
+    #[test]
+    fn every_boon_and_id_round_trips() {
+        let commands: Vec<Command> = Boon::ALL
+            .iter()
+            .map(|&boon| Command::GrantBoon { boon })
+            .chain(HeroId::ALL.iter().flat_map(|&hero| {
+                DragonId::ALL.iter().flat_map(move |&dragon| {
+                    RealmId::ALL.iter().map(move |&realm| Command::SetLoadout { hero, dragon, realm })
+                })
+            }))
+            .collect();
+        assert_eq!(from_ron(&to_ron(&commands)).unwrap(), commands);
+    }
+
+    #[test]
+    fn hand_written_ron_reads_with_defaults() {
+        let text = "[
+            StartRun(seed: Some(42)),
+            Hold(intent: (movement: (1.0, 0.0), attack: true), ticks: 120),
+            Intent(()),
+            ChooseBoon(index: 0),
+            SpawnHorde(count: 50),
+        ]";
+        let walk_and_swing = Intent { movement: (1.0, 0.0), attack: true, ..Default::default() };
+        assert_eq!(
+            from_ron(text).unwrap(),
+            vec![
+                Command::StartRun { seed: Some(42) },
+                Command::Hold { intent: walk_and_swing, ticks: 120 },
+                Command::Intent(Intent::default()),
+                Command::ChooseBoon { index: 0 },
+                Command::SpawnHorde { count: 50 },
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_commands_are_an_error() {
+        assert!(from_ron("[Fly(height: 3)]").is_err());
+    }
+
+    #[test]
+    fn debug_commands_are_marked() {
+        assert!(Command::SmiteDragon.is_debug());
+        assert!(Command::Teleport { pos: (0.0, 0.0) }.is_debug());
+        assert!(!Command::Pause.is_debug());
+        assert!(!Command::Intent(Intent::default()).is_debug());
+    }
+}

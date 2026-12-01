@@ -11,6 +11,7 @@ pub mod bestiary;
 pub mod boons;
 pub mod chunk;
 pub mod combat;
+pub mod command;
 pub mod companion;
 pub mod encounter;
 pub mod lexicon;

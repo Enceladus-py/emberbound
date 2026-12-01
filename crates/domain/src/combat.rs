@@ -53,6 +53,12 @@ impl Health {
         self.current = (self.max * fraction.clamp(0.0, 1.0)).max(1.0);
     }
 
+    /// Sets the current health outright, kept within `1.0..=max` so this
+    /// never kills (only a hit may, so death is always resolved by combat).
+    pub fn set_current(&mut self, value: f32) {
+        self.current = value.clamp(1.0, self.max);
+    }
+
     /// Changes the maximum; any gained capacity is also healed.
     pub fn set_max(&mut self, max: f32) {
         let max = max.max(1.0);
@@ -98,6 +104,17 @@ pub fn resolve_hit(attack: &AttackProfile, armor: f32, rng: &mut dyn RandomSourc
 mod tests {
     use super::*;
     use crate::ports::testing::Fixed;
+
+    #[test]
+    fn set_current_stays_alive_and_within_max() {
+        let mut hp = Health::full(10.0);
+        hp.set_current(4.0);
+        assert_eq!(hp.current(), 4.0);
+        hp.set_current(0.0);
+        assert_eq!(hp.current(), 1.0);
+        hp.set_current(50.0);
+        assert_eq!(hp.current(), 10.0);
+    }
 
     #[test]
     fn damage_is_fatal_exactly_once() {

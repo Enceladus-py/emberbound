@@ -3,6 +3,7 @@ use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
+use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::Profile;
@@ -41,6 +42,12 @@ pub struct PlayerIntent {
     /// (title, pause, boon choice or end screen). Never set while fighting.
     pub tap: Option<Vec2>,
 }
+
+/// Commands waiting to be carried out, oldest first. Anyone may push one;
+/// the app's command handler drains the queue at the start of the gameplay
+/// step ([`crate::GameSet::Input`]).
+#[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
+pub struct CommandQueue(pub std::collections::VecDeque<Command>);
 
 /// The hero's stats and progression for the current run.
 /// Reset by the app on [`crate::RunSetup::Reset`]; boons are applied by the app.
@@ -279,7 +286,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<Language>()
         .init_resource::<GameRng>()
         .init_resource::<FxRng>()
-        .init_resource::<RunSeed>();
+        .init_resource::<RunSeed>()
+        .init_resource::<CommandQueue>();
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
-//! Play-testing shortcuts, compiled only with `--features cheats`.
+//! Play-testing shortcuts, compiled only with `--features cheats`. Each key
+//! queues a debug [`Command`]; `crate::commands` carries it out.
 //!
 //! * `G` - grant a pile of embers (levels up)
 //! * `H` - smite every lesser monster on the map
@@ -10,12 +11,9 @@
 //!   `EMBERBOUND_DEBUG=1`) for the frame-time report in `diagnostics`.
 
 use bevy::prelude::*;
-use emberbound_core::{
-    Announce, Armor, DamageRequest, Dragon, GameSet, Health, HeroState, Language, Monster, Player,
-    SpawnHorde, XpCollected,
-};
+use emberbound_core::{Announce, CommandQueue, GameSet, Language};
 use emberbound_domain::boons::Boon;
-use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, text};
 
 /// Monsters the stress scenario adds at once.
@@ -27,36 +25,25 @@ pub struct CheatsPlugin;
 
 impl Plugin for CheatsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (cheat, bless, stress).in_set(GameSet::Input));
+        // The keys only queue commands; `commands` carries them out in the same step.
+        app.add_systems(
+            Update,
+            (cheat, bless, stress).in_set(GameSet::Input).before(crate::commands::apply_commands),
+        );
     }
 }
 
-fn cheat(
-    keys: Res<ButtonInput<KeyCode>>,
-    monsters: Query<(Entity, &Transform), With<Monster>>,
-    dragons: Query<(Entity, &Transform), With<Dragon>>,
-    mut hero: Query<&mut Health, With<Player>>,
-    mut xp: MessageWriter<XpCollected>,
-    mut damage: MessageWriter<DamageRequest>,
-) {
-    if keys.just_pressed(KeyCode::KeyG) {
-        xp.write(XpCollected { amount: 40 });
-    }
-    let smite = AttackProfile::flat(99_999.0, 0.0);
-    if keys.just_pressed(KeyCode::KeyH) {
-        for (target, transform) in &monsters {
-            damage.write(DamageRequest { target, attack: smite, origin: transform.translation.truncate() });
+fn cheat(keys: Res<ButtonInput<KeyCode>>, mut queue: ResMut<CommandQueue>) {
+    let bindings = [
+        (KeyCode::KeyG, Command::GrantEmbers { amount: 40 }),
+        (KeyCode::KeyH, Command::SmiteMonsters),
+        (KeyCode::KeyN, Command::SmiteDragon),
+        (KeyCode::KeyT, Command::Heal),
+    ];
+    for (key, command) in bindings {
+        if keys.just_pressed(key) {
+            queue.push_back(command);
         }
-    }
-    if keys.just_pressed(KeyCode::KeyN) {
-        for (target, transform) in &dragons {
-            damage.write(DamageRequest { target, attack: smite, origin: transform.translation.truncate() });
-        }
-    }
-    if keys.just_pressed(KeyCode::KeyT)
-        && let Ok(mut health) = hero.single_mut()
-    {
-        health.heal(99_999.0);
     }
 }
 
@@ -64,8 +51,7 @@ fn cheat(
 fn bless(
     keys: Res<ButtonInput<KeyCode>>,
     mut next: Local<usize>,
-    mut hero: ResMut<HeroState>,
-    mut player: Query<(&mut Health, &mut Armor), With<Player>>,
+    mut queue: ResMut<CommandQueue>,
     mut announce: MessageWriter<Announce>,
     language: Res<Language>,
 ) {
@@ -74,7 +60,7 @@ fn bless(
     }
     let boon = Boon::ALL[*next % Boon::ALL.len()];
     *next += 1;
-    grant(boon, &mut hero, &mut player);
+    queue.push_back(Command::GrantBoon { boon });
     let lang = language.0;
     announce.write(Announce {
         title: text(lang, Key::BoonTitle(boon)).into(),
@@ -82,28 +68,12 @@ fn bless(
     });
 }
 
-/// Applies `boon` to the hero's stats and their health and armour.
-fn grant(boon: Boon, hero: &mut HeroState, player: &mut Query<(&mut Health, &mut Armor), With<Player>>) {
-    hero.stats.apply(boon);
-    if let Ok((mut health, mut armor)) = player.single_mut() {
-        health.set_max(hero.stats.max_health);
-        armor.0 = hero.stats.armor;
-    }
-}
-
 /// The stress scenario: crowds, projectiles and effects as a long run
 /// would have them, all at once.
-fn stress(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut hero: ResMut<HeroState>,
-    mut player: Query<(&mut Health, &mut Armor), With<Player>>,
-    mut horde: MessageWriter<SpawnHorde>,
-) {
+fn stress(keys: Res<ButtonInput<KeyCode>>, mut queue: ResMut<CommandQueue>) {
     if !keys.just_pressed(KeyCode::KeyX) {
         return;
     }
-    for boon in Boon::ALL.into_iter().cycle().take(STRESS_BOONS) {
-        grant(boon, &mut hero, &mut player);
-    }
-    horde.write(SpawnHorde { count: STRESS_HORDE });
+    queue.extend(Boon::ALL.into_iter().cycle().take(STRESS_BOONS).map(|boon| Command::GrantBoon { boon }));
+    queue.push_back(Command::SpawnHorde { count: STRESS_HORDE });
 }
