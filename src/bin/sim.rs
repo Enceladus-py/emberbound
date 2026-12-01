@@ -4,7 +4,13 @@
 //! ```text
 //! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N]
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
+//! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! ```
+//!
+//! `--replay` plays a replay saved by the game (`replays/`) and checks it
+//! ends in the state the game recorded; with `--until` it stops after that
+//! gameplay step and dumps the state there. Either way it exits with 1 if
+//! the replay cannot be played or does not match.
 //!
 //! `--check` plays scenarios (`emberbound_domain::scenario`) and checks their
 //! expectations instead; it exits with 1 if any fails.
@@ -17,9 +23,10 @@ use std::time::Instant;
 
 use emberbound::sim::{self, Options};
 use emberbound_domain::command;
+use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 
-const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N]\n       sim --check [scenarios/ | scenario.ron ...]";
+const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]";
 
 #[derive(Debug)]
 struct Args {
@@ -123,10 +130,68 @@ fn check(paths: &[String]) -> ExitCode {
     if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
+/// `sim --replay`: plays a saved replay and compares the end state.
+fn replay(args: &[String]) -> ExitCode {
+    let (path, until) = match args {
+        [path] => (path, None),
+        [path, flag, step] if flag == "--until" => match step.parse::<u64>() {
+            Ok(step) => (path, Some(step)),
+            Err(_) => {
+                eprintln!("--until takes a whole number of steps");
+                return ExitCode::from(2);
+            }
+        },
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let recorded = match Replay::from_ron(&text, emberbound::GAME_VERSION) {
+        Ok(replay) => replay,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let to_play = until.map_or_else(|| recorded.clone(), |step| recorded.truncated(step));
+    let started = Instant::now();
+    let (hash, dump) = match sim::play_replay(&to_play) {
+        Ok(end) => end,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let hash = format!("{hash:016x}");
+    println!("{{\"step\":{},\"dump\":{dump}}}", to_play.steps);
+    let matches = to_play.hash.as_ref().map(|recorded| *recorded == hash);
+    let recorded_hash = to_play.hash.as_ref().map_or("null".to_owned(), |hash| format!("\"{hash}\""));
+    let matched = matches.map_or("null".to_owned(), |matched| matched.to_string());
+    println!(
+        "{{\"replay\":\"{path}\",\"steps\":{},\"hash\":\"{hash}\",\"recorded_hash\":{recorded_hash},\"match\":{matched},\"seconds\":{:.3}}}",
+        to_play.steps,
+        started.elapsed().as_secs_f64()
+    );
+    if matches == Some(false) {
+        eprintln!("{path}: the replay ended in a different state than the game recorded");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
-    if raw.first().is_some_and(|arg| arg == "--check") {
-        return check(&raw[1..]);
+    match raw.first().map(String::as_str) {
+        Some("--check") => return check(&raw[1..]),
+        Some("--replay") => return replay(&raw[1..]),
+        _ => {}
     }
     let args = match parse(raw.into_iter()) {
         Ok(args) => args,

@@ -2489,6 +2489,8 @@ dependencies = [
  "emberbound_monsters",
  "emberbound_ui",
  "emberbound_world",
+ "js-sys",
+ "wasm-bindgen",
  "web-sys",
 ]
 

@@ -22,6 +22,7 @@ use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::profile::Loadout;
+use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
 
 /// Keeps every analytics event for the simulator to print.
@@ -224,6 +225,40 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         monsters,
         dragons,
     }
+}
+
+/// Plays `replay` headless and returns the state hash and the state dump
+/// at its end, to compare with what the game recorded.
+pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
+    let mut app = crate::headless_gameplay();
+    let (hero, dragon, realm) = replay.loadout;
+    app.world_mut().resource_mut::<PlayerProfile>().selected = Loadout { hero, dragon, realm };
+    // Queued with the start, so the run's very first step is a recorded one.
+    let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+    queue.push_back(Command::StartRun { seed: Some(replay.seed) });
+    queue.extend(replay.commands.iter().copied());
+
+    let ticking = |app: &App| app.world().resource::<CommandQueue>().iter().any(|c| tick_count(c) > 0);
+    let limit = replay.steps * 2 + 10_000;
+    let mut frames = 0;
+    while ticking(&app) {
+        if frames == limit {
+            let (state, phase) = screen(app.world());
+            return Err(format!(
+                "the replay stalled on {state:?} {phase:?} with steps left to play; is a boon pick missing?"
+            ));
+        }
+        app.update();
+        frames += 1;
+    }
+    // Let screen changes and picks after the last step settle, without
+    // playing another step.
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::ZERO));
+    for _ in 0..5 {
+        app.update();
+    }
+    let world = app.world_mut();
+    Ok((state_hash(world), dump(world)))
 }
 
 /// Where gameplay has an entity: its fixed-step position, not the blend
@@ -488,5 +523,119 @@ mod tests {
         assert!(text.contains("state: {\"state\":\"InRun\""), "{text}");
         assert!(failures[1].problems[0].contains("run_end"));
         assert!(failures[2].problems[0].contains("past the scenario"));
+    }
+
+    /// Plays like a person at the keyboard would: the devices' intent
+    /// changes from frame to frame, frames run 0, 1 or 2 steps, a cheat
+    /// lands now and then and every offer gets a pick. Then the recording
+    /// is saved as the game would, and played back.
+    fn record_and_replay(frames: usize, doom: bool) -> (u64, u64, Replay) {
+        use bevy::time::TimeUpdateStrategy;
+        use emberbound_core::RunPhase;
+
+        let mut app = crate::headless_app(11);
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        let pacing = [0.7, 1.3, 2.0, 0.4, 1.0];
+        for frame in 0..frames {
+            let angle = frame as f32 * 0.05;
+            let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            queue.set_live(Intent {
+                movement: (angle.cos(), angle.sin()),
+                attack: frame % 7 != 0,
+                dash: frame % 97 == 0,
+                aim: (frame % 3 == 0).then_some((angle.sin(), angle.cos())),
+            });
+            if frame % 400 == 10 {
+                queue.push_back(Command::SpawnHorde { count: 15 });
+            }
+            if !doom && frame % 120 == 0 {
+                queue.push_back(Command::Heal);
+            }
+            if doom && frame == 300 {
+                queue.push_back(Command::SetHealth { value: 1.0 });
+                queue.push_back(Command::SpawnHorde { count: 60 });
+            }
+            if phase == Some(RunPhase::ChoosingBoon) && !queue.has_waiting(&Command::ChooseBoon { index: 0 })
+            {
+                queue.push_back(Command::ChooseBoon { index: frame % 3 });
+            }
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(
+                step.mul_f64(pacing[frame % pacing.len()]),
+            ));
+            app.update();
+        }
+        let world = app.world_mut();
+        let live = state_hash(world);
+        let recorded = world.resource::<crate::commands::RunRecording>().replay(Some(live));
+        let text = recorded.to_ron();
+        let replay = Replay::from_ron(&text, crate::GAME_VERSION).expect("a saved replay reads back");
+        let (replayed, _) = play_replay(&replay).expect("the replay plays");
+        (live, replayed, replay)
+    }
+
+    #[test]
+    fn a_recorded_run_replays_to_the_same_state() {
+        let (live, replayed, replay) = record_and_replay(1500, false);
+        assert!(replay.steps > 1000, "{} steps", replay.steps);
+        assert!(replay.commands.iter().any(|c| matches!(c, Command::SpawnHorde { .. })));
+        assert!(
+            replay.commands.iter().any(|c| matches!(c, Command::ChooseBoon { .. })),
+            "offers were answered"
+        );
+        assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+    }
+
+    #[test]
+    fn a_recorded_death_replays_to_the_same_end() {
+        let (live, replayed, replay) = record_and_replay(900, true);
+        assert!(replay.commands.contains(&Command::SetHealth { value: 1.0 }));
+        assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+    }
+
+    #[test]
+    fn recording_costs_well_under_a_tenth_of_a_millisecond_per_frame() {
+        use emberbound_domain::replay::Recorder;
+        // A frame runs at most a few steps; time ten minutes of them.
+        let mut recorder = Recorder::default();
+        let started = std::time::Instant::now();
+        for step in 0..36_000u32 {
+            let angle = step as f32 * 0.01;
+            recorder.step(Intent {
+                movement: (angle.cos(), angle.sin()),
+                attack: step % 5 != 0,
+                ..Default::default()
+            });
+        }
+        let per_step = started.elapsed().as_secs_f64() * 1000.0 / 36_000.0;
+        println!("recording: {:.6} ms per step", per_step);
+        assert!(per_step < 0.01, "{per_step} ms per step");
+    }
+
+    /// Every replay committed in `scenarios/replays/` (runs played in the
+    /// real game) plays back to the state the game recorded.
+    #[test]
+    fn every_committed_replay_reproduces_its_run() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios/replays");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("scenarios/replays/")
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "no committed replay in {}", dir.display());
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let replay = Replay::from_ron(&text, crate::GAME_VERSION)
+                .unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            let (hash, dump) =
+                play_replay(&replay).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            assert_eq!(
+                Some(format!("{hash:016x}")),
+                replay.hash,
+                "{} ended in another state than the game recorded:\n{dump}",
+                file.display()
+            );
+        }
     }
 }

@@ -129,7 +129,18 @@ page URL (natively, `EMBERBOUND_SEED=<number>`) and every run starts from
 that seed: the same world and the same random rolls. Gameplay randomness is
 kept apart from cosmetic effects, so particles never change a run, and the
 fight plays out in fixed steps, so the same seed and the same inputs give the
-same run at any frame rate. Recording a played run's inputs comes next.
+same run at any frame rate.
+
+With `?debug` (natively `EMBERBOUND_DEBUG=1`) every run is recorded:
+natively it is saved to `replays/` when it ends, and `F8` saves it at any
+moment (the web downloads the file). Play it back, and check it ends in the
+same state, with:
+
+```bash
+cargo run --release --bin sim -- --replay replays/<file>.ron
+```
+
+`--until <step>` stops after that gameplay step and prints the state there.
 
 ## Simulating runs
 

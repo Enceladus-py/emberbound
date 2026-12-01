@@ -94,4 +94,7 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   - Queue `ChooseBoon` picks at the end of `commands`: they wait there and answer offers whenever level-ups come. Keep the hero alive with explicit `Heal`s when the scenario tests something else.
   - Find good numbers by probing first: an impossible check such as `At(tick: 600, dragons: 99)` prints the state at that tick. Then check the expectations hold for seeds 1-10, not just one.
   - Every gameplay bug fix from now on adds a regression scenario.
-- Still to come: record/replay (#93), scenario tests (#94), RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).
+- **Replays** (#93): the command handler records every run (`RunRecording`: seed, loadout, each step's intent run-length encoded into `Hold`s, and the debug commands and boon picks in between). In debug mode a native run is saved to `replays/<time>-seed<N>.ron` when it ends, and `F8` saves the run so far (a download on the web). Each file stores the game version and the live state hash.
+  - `cargo run --release --bin sim -- --replay <file> [--until STEP]` plays one back and checks that hash (or dumps the state after STEP). Replays from another `GAME_VERSION` are refused with a message.
+  - Runs worth keeping go in `scenarios/replays/`; `every_committed_replay_reproduces_its_run` plays them in CI. When a gameplay change alters how a committed replay ends, play it with `sim --replay`, check the new end state makes sense, and update its `hash`.
+- Still to come: RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).
