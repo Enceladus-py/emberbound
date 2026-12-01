@@ -78,7 +78,7 @@ pub(crate) fn plugin(app: &mut App) {
         (attacks::enrage, flight::fly, attacks::nova, attacks::summon, flight::telegraph)
             .chain()
             .run_if(hero_alive)
-            .in_set(AiStep::Decide),
+            .in_set(AiStep::Dragon),
     );
 }
 

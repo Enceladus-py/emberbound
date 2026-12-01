@@ -25,7 +25,7 @@ Rules:
 - `domain`, `pixelart` and `sound` stay **engine-free**. They must build and test without Bevy, and they hold the logic worth unit-testing.
 - Gameplay crates (`world`, `combat`, `monsters`, `ui`, `audio`) **never depend on each other**. They cooperate only through what `core` defines. The "who owns what" table in `crates/core/src/lib.rs` says which crate owns which concern.
 - The binary (`src/`) owns input devices, the command handler, the profile store, run setup, XP and levels, applying boons, and state transitions.
-- Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, which runs only while `RunPhase::Fighting`). They read `PlayerIntent`, never devices.
+- Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, in `FixedUpdate`, which runs only while `RunPhase::Fighting`). Put them in their owner's share, e.g. `.in_set(GameSet::Ai.of(Owner::Combat))`, and chain systems of one crate that touch the same data: `no_two_gameplay_systems_race_for_the_same_data` (in `src/schedule_check.rs`) fails on any unordered pair. They read `PlayerIntent`, never devices.
 - Gameplay randomness comes from `GameRng`. Cosmetic randomness (particles, damage numbers) comes from `FxRng`, so effects never change a run.
 - All player-facing text goes through the lexicon (`crates/domain/src/lexicon`), in both English and Turkish. New names follow [docs/naming.md](docs/naming.md).
 - There are no asset files. Sprites, fonts and sounds are all generated in code.

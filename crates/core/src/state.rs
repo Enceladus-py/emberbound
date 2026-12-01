@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy::state::state::FreelyMutableState;
 
 /// Top-level screens.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -47,6 +48,48 @@ pub enum GameSet {
     Cleanup,
 }
 
+impl GameSet {
+    pub const ALL: [GameSet; 6] =
+        [GameSet::Input, GameSet::Ai, GameSet::Movement, GameSet::Combat, GameSet::Resolve, GameSet::Cleanup];
+
+    /// `owner`'s share of this step. Gameplay systems go in one of these
+    /// rather than in the bare step, so systems of different crates that
+    /// touch the same data run in a fixed order (see [`Owner`]).
+    pub fn of(self, owner: Owner) -> StepOf {
+        StepOf { step: self, owner }
+    }
+
+    /// The order in which the owners take their turn inside this step.
+    fn turns(self) -> [Owner; 4] {
+        match self {
+            // Deaths are settled before the director and the session count them.
+            GameSet::Resolve => [Owner::Combat, Owner::Monsters, Owner::App, Owner::World],
+            // The hero steers before the sword swings, monsters move before
+            // the companion picks a target, the hero moves before loot does.
+            _ => [Owner::App, Owner::World, Owner::Monsters, Owner::Combat],
+        }
+    }
+}
+
+/// Who a gameplay system belongs to: the binary or one of the gameplay
+/// crates. Inside each [`GameSet`] the owners take turns in a fixed order,
+/// so a run plays out the same on every machine, however many threads run
+/// the systems. Within one owner, the crate orders its own systems.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Owner {
+    App,
+    World,
+    Monsters,
+    Combat,
+}
+
+/// One owner's share of a gameplay step; see [`GameSet::of`].
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StepOf {
+    pub step: GameSet,
+    pub owner: Owner,
+}
+
 /// Ordered steps of a boon pick in `Update`: the `ui` writes
 /// [`crate::BoonChosen`] in `Choose`, the app applies it in `Apply`, so a
 /// pick is always read in the frame it was made, against the offer it was
@@ -66,16 +109,29 @@ pub enum RunSetup {
     Spawn,
 }
 
-/// Gameplay steps run while [`RunPhase::Fighting`] and no phase change is
-/// waiting. States only change once per frame, so a step that asks for a
-/// boon pick must freeze the steps after it in the same frame; otherwise how
-/// much of the run plays out would depend on how many steps fit in a frame.
-pub fn fighting(phase: Option<Res<State<RunPhase>>>, next: Option<Res<NextState<RunPhase>>>) -> bool {
+/// Gameplay steps run while [`RunPhase::Fighting`] and no phase or screen
+/// change is waiting. States only change once per frame, so a step that asks
+/// for a boon pick or ends the run must freeze the steps after it in the
+/// same frame; otherwise how much of the run plays out would depend on how
+/// many steps fit in a frame.
+pub fn fighting(
+    phase: Option<Res<State<RunPhase>>>,
+    next_phase: Option<Res<NextState<RunPhase>>>,
+    next_screen: Option<Res<NextState<GameState>>>,
+) -> bool {
+    fn unchanged<S: FreelyMutableState>(next: &NextState<S>) -> bool {
+        matches!(next, NextState::Unchanged)
+    }
     phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting)
-        && next.is_none_or(|next| matches!(*next, NextState::Unchanged))
+        && next_phase.is_none_or(|next| unchanged(&next))
+        && next_screen.is_none_or(|next| unchanged(&next))
 }
 
 pub(crate) fn register(app: &mut App) {
+    for step in GameSet::ALL {
+        let [a, b, c, d] = step.turns().map(|owner| step.of(owner));
+        app.configure_sets(FixedUpdate, (a, b, c, d).chain().in_set(step));
+    }
     app.init_state::<GameState>()
         .add_sub_state::<RunPhase>()
         .configure_sets(

@@ -2,7 +2,9 @@
 //! kills, executes its spawn orders and mirrors its state into [`RunStats`].
 
 use bevy::prelude::*;
-use emberbound_core::{ActorDied, ActorKind, Announce, GameState, Monster, RunSetup, RunStats, ScreenShake};
+use emberbound_core::{
+    ActorDied, ActorKind, Announce, GameSet, GameState, Monster, Owner, RunSetup, RunStats, ScreenShake,
+};
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
 use crate::AiStep;
@@ -33,7 +35,7 @@ fn observe_deaths(mut deaths: MessageReader<ActorDied>, mut director: ResMut<Run
 }
 
 /// Advances the director and spawns whatever it orders.
-fn direct(
+pub(crate) fn direct(
     time: Res<Time>,
     mut director: ResMut<RunDirector>,
     hero: HeroPos,
@@ -67,7 +69,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedUpdate,
             (
-                (observe_deaths, sync_run_stats).chain().run_if(in_state(GameState::InRun)),
+                (observe_deaths, sync_run_stats).chain().in_set(GameSet::Resolve.of(Owner::Monsters)),
                 direct.run_if(hero_alive).in_set(AiStep::Direct),
             ),
         );

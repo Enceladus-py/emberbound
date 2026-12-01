@@ -21,7 +21,7 @@ mod wake;
 mod wildfire;
 
 use bevy::prelude::*;
-use emberbound_core::{GameSet, GameState, RunSetup};
+use emberbound_core::{GameSet, GameState, Owner, RunSetup};
 
 pub struct CombatPlugin;
 
@@ -30,6 +30,7 @@ impl Plugin for CombatPlugin {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<wake::Trail>()
+            .add_systems(Update, companion::place_shadow.run_if(in_state(GameState::InRun)))
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
@@ -40,12 +41,21 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (aim::aim, sword::swing).chain().in_set(GameSet::Input),
-                    (companion::grow, companion::follow, companion::aim_and_fire).chain().in_set(GameSet::Ai),
-                    loot::drift.in_set(GameSet::Movement),
-                    (projectile::launch, projectile::strike).chain().in_set(GameSet::Combat),
-                    (contact::touch, damage::rebirth_blast, wake::lay_trail, wake::burn)
-                        .in_set(GameSet::Combat),
+                    (aim::aim, sword::swing).chain().in_set(GameSet::Input.of(Owner::Combat)),
+                    (companion::grow, companion::follow, companion::aim_and_fire)
+                        .chain()
+                        .in_set(GameSet::Ai.of(Owner::Combat)),
+                    loot::drift.in_set(GameSet::Movement.of(Owner::Combat)),
+                    (
+                        projectile::launch,
+                        projectile::strike,
+                        contact::touch,
+                        damage::rebirth_blast,
+                        wake::lay_trail,
+                        wake::burn,
+                    )
+                        .chain()
+                        .in_set(GameSet::Combat.of(Owner::Combat)),
                     (
                         damage::tick_invulnerability,
                         damage::resolve,
@@ -56,8 +66,8 @@ impl Plugin for CombatPlugin {
                         regen::regenerate,
                     )
                         .chain()
-                        .in_set(GameSet::Resolve),
-                    (damage::bury, projectile::fizzle).in_set(GameSet::Cleanup),
+                        .in_set(GameSet::Resolve.of(Owner::Combat)),
+                    (damage::bury, projectile::fizzle).chain().in_set(GameSet::Cleanup.of(Owner::Combat)),
                 ),
             );
     }

@@ -43,8 +43,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
         (
-            (chase::chase, swoop::swoop, skirmish::skirmish, lunge::lunge).in_set(AiStep::Decide),
-            crowd::keep_apart.in_set(AiStep::Settle),
+            (chase::chase, swoop::swoop, skirmish::skirmish, lunge::lunge).chain().in_set(AiStep::Horde),
+            crowd::keep_apart.before(crate::posture::face_hero).in_set(AiStep::Settle),
         )
             .run_if(hero_alive),
     );

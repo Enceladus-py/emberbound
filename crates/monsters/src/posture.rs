@@ -12,7 +12,7 @@ const FLIP_DEAD_ZONE: f32 = 1.0;
 type Horde = Or<(With<Monster>, With<Dragon>)>;
 
 /// Looks at the hero. Sprites are drawn facing right.
-fn face_hero(hero: HeroPos, mut horde: Query<(&Transform, &mut Facing, &mut Sprite), Horde>) {
+pub(crate) fn face_hero(hero: HeroPos, mut horde: Query<(&Transform, &mut Facing, &mut Sprite), Horde>) {
     let hero_pos = hero.translation.truncate();
     for (transform, mut facing, mut sprite) in &mut horde {
         let to_hero = hero_pos - transform.translation.truncate();
@@ -36,6 +36,6 @@ fn stand_still(mut horde: Query<&mut Velocity, Horde>) {
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (face_hero.run_if(hero_alive), stand_still.run_if(not(hero_alive))).in_set(AiStep::Settle),
+        (face_hero.run_if(hero_alive), stand_still.run_if(not(hero_alive))).chain().in_set(AiStep::Settle),
     );
 }

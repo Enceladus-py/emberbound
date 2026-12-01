@@ -21,8 +21,11 @@
 //! run plays out the same at any frame rate. While [`RunPhase::Fighting`],
 //! each step runs the [`GameSet`]s in order:
 //! `Input -> Ai -> Movement -> Combat -> Resolve -> Cleanup`.
-//! Gameplay systems belong in one of these sets in `FixedUpdate`; `Res<Time>`
-//! there is the fixed clock. Presentation (UI, effects, sound, camera,
+//! Gameplay systems go in their owner's share of a step,
+//! `GameSet::Ai.of(Owner::Combat)` (see [`Owner`]), in `FixedUpdate`, and are
+//! ordered within their crate wherever they touch the same data; a test in
+//! the binary fails on any pair left unordered. `Res<Time>` there is the
+//! fixed clock. Presentation (UI, effects, sound, camera,
 //! y-sorting) stays in `Update` and reads messages written by the steps.
 //! [`Interpolated`] entities are drawn between steps so motion stays smooth
 //! on fast screens.

@@ -46,6 +46,10 @@ emberbound_audio.workspace = true
 [lints]
 workspace = true
 
+[dev-dependencies]
+# System and resource names in test failures (e.g. the schedule ambiguity check).
+bevy = { workspace = true, features = ["debug"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Already in the tree through Bevy; used to ask the browser about its pointer, to vibrate on hits,
 # to keep the player profile in localStorage and to read `?debug` from the URL.
