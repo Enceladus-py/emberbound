@@ -290,20 +290,25 @@ fn forget_ground(mut shown: ResMut<ShownGround>) {
     shown.0.clear();
 }
 
+/// Gameplay: the terrain stays loaded around the hero.
 pub(crate) fn register(app: &mut App) {
+    app.add_systems(
+        FixedUpdate,
+        keep_terrain_loaded
+            .after(GameSet::Movement)
+            .before(GameSet::Combat)
+            .run_if(in_state(GameState::InRun)),
+    );
+}
+
+/// Presentation: the ground is drawn around the camera.
+pub(crate) fn register_view(app: &mut App) {
     app.init_resource::<ShownGround>()
         .init_resource::<ChunkQuad>()
         .add_systems(OnEnter(GameState::InRun), forget_ground.in_set(RunSetup::Reset))
         .add_systems(
             OnEnter(GameState::InRun),
             stream_ground.in_set(RunSetup::Spawn).after(camera::snap_to_start),
-        )
-        .add_systems(
-            FixedUpdate,
-            keep_terrain_loaded
-                .after(GameSet::Movement)
-                .before(GameSet::Combat)
-                .run_if(in_state(GameState::InRun)),
         )
         .add_systems(Update, stream_ground.after(camera::apply_shake).run_if(in_state(GameState::InRun)));
 }

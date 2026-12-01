@@ -5,36 +5,13 @@
 mod tests {
     use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings};
     use bevy::prelude::*;
-    use bevy::state::app::StatesPlugin;
-
-    /// Every plugin that adds gameplay systems, without a window or renderer.
-    fn gameplay_app() -> App {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
-            // Presentation resources some plugins create while building.
-            .init_asset::<Image>()
-            .init_asset::<TextureAtlasLayout>()
-            .init_asset::<Mesh>()
-            .init_asset::<ColorMaterial>()
-            // Window events the session listens to; no window sends them here.
-            .add_message::<bevy::window::WindowFocused>()
-            .add_message::<bevy::window::WindowOccluded>()
-            .add_plugins(emberbound_core::CorePlugin)
-            .add_plugins((crate::session::SessionPlugin, crate::commands::CommandsPlugin))
-            .add_plugins((
-                emberbound_world::WorldPlugin,
-                emberbound_combat::CombatPlugin,
-                emberbound_monsters::MonstersPlugin,
-            ));
-        app
-    }
 
     /// Two systems that touch the same data with no order between them run
     /// in either order on a multi-threaded executor, so a run would not play
     /// out the same twice. Order them (see `emberbound_core::Owner`).
     #[test]
     fn no_two_gameplay_systems_race_for_the_same_data() {
-        let mut app = gameplay_app();
+        let mut app = crate::headless_gameplay();
         let world = app.world_mut();
         let mut schedule = world.resource_mut::<Schedules>().remove(FixedUpdate).expect("gameplay step");
         schedule
@@ -71,7 +48,7 @@ mod tests {
     /// Plays `script(seed)` headless in frames of `steps_per_frame`
     /// gameplay steps, then describes everything the run decided.
     fn play(seed: u64, steps_per_frame: f64) -> String {
-        let mut app = gameplay_app();
+        let mut app = crate::headless_gameplay();
         let step = app.world().resource::<Time<Fixed>>().timestep();
         app.insert_resource(TimeUpdateStrategy::ManualDuration(step.mul_f64(steps_per_frame)));
         app.world_mut().resource_mut::<CommandQueue>().extend(script(seed));
@@ -133,5 +110,62 @@ mod tests {
         assert_eq!(play(42, 2.0), first, "two steps per frame");
         assert_eq!(play(42, 0.7), first, "an uneven frame rate");
         assert_ne!(play(43, 1.0), first, "another seed, another run");
+    }
+
+    /// Ten minutes of game time with no window, renderer, audio, assets or
+    /// input devices: walking, swinging, dashing, picking boons, and a new
+    /// run whenever one ends. A gameplay system that comes to need a
+    /// presentation resource (`Res<Assets<Image>>`, a window, ...) panics here.
+    #[test]
+    fn ten_minutes_of_play_need_no_window_renderer_or_audio() {
+        const GOAL: f32 = 600.0;
+        let mut app = crate::headless_app(7);
+        assert!(!app.world().contains_resource::<Assets<Image>>(), "no image assets headless");
+        let started = std::time::Instant::now();
+        let sides = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+        // Game time and kills of the runs that are over.
+        let (mut played, mut kills, mut runs) = (0.0, 0, 1);
+        let mut corner = 0;
+        let mut was_in_run = true;
+        for frame in 0.. {
+            let state = *app.world().resource::<State<GameState>>().get();
+            let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
+            let stats = *app.world().resource::<RunStats>();
+            let in_run = state == GameState::InRun;
+            if in_run && played + stats.elapsed >= GOAL {
+                played += stats.elapsed;
+                kills += stats.kills;
+                break;
+            }
+            assert!(frame < 200_000, "stuck after {played:.0} s: {state:?} {phase:?} {stats:?}");
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            if was_in_run && !in_run {
+                // The run just ended: count it and start the next.
+                played += stats.elapsed;
+                kills += stats.kills;
+                runs += 1;
+                queue.push_back(Command::StartRun { seed: Some(7 + runs) });
+            }
+            was_in_run = in_run;
+            // Every offer gets a pick, however many level-ups a walk brings.
+            if phase == Some(RunPhase::ChoosingBoon) && !queue.has_waiting(&Command::ChooseBoon { index: 0 })
+            {
+                queue.push_back(Command::ChooseBoon { index: corner % 3 });
+            }
+            if in_run && !queue.iter().any(|command| matches!(command, Command::Hold { .. })) {
+                // Five seconds along one side of a square, swinging and
+                // dashing, healed now and then so runs last a while.
+                let walk = Intent { movement: sides[corner % 4], attack: true, dash: true, ..default() };
+                corner += 1;
+                queue.push_back(Command::Heal);
+                queue.push_back(Command::Hold { intent: walk, ticks: 300 });
+            }
+            app.update();
+        }
+        println!(
+            "{played:.0} s of game time over {runs} run(s), {kills} kills, simulated in {:.1} s",
+            started.elapsed().as_secs_f32()
+        );
+        assert!(kills > 0, "the hero fought");
     }
 }

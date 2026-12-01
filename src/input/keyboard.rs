@@ -42,6 +42,7 @@ pub(super) fn read(
         .iter()
         .position(|pair| keys.any_just_pressed(*pair)),
         tap: None,
+        unwatched: false,
     };
     (intent, menu)
 }

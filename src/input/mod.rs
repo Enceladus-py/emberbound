@@ -9,6 +9,7 @@ mod mouse;
 mod touch;
 
 use bevy::prelude::*;
+use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{CommandQueue, InputMode, MenuInput, RunPhase};
 use emberbound_domain::command::Intent;
 
@@ -21,7 +22,13 @@ impl Plugin for InputPlugin {
             .add_systems(Startup, device::guess_input_mode)
             .add_systems(
                 PreUpdate,
-                (device::follow_last_device, mouse::track_activity, touch::read_touches, combine)
+                (
+                    device::follow_last_device,
+                    mouse::track_activity,
+                    touch::read_touches,
+                    combine,
+                    watch_window,
+                )
                     .chain()
                     .after(bevy::input::InputSystems),
             );
@@ -71,4 +78,15 @@ fn combine(
     });
     // Fingers press menu buttons by tapping them (see `tap`).
     *menu = MenuInput { tap: touch.tap, ..keyboard_menu };
+}
+
+/// Notes when the window loses focus or is hidden, so a fight pauses.
+fn watch_window(
+    mut focus: MessageReader<WindowFocused>,
+    mut occlusion: MessageReader<WindowOccluded>,
+    mut menu: ResMut<MenuInput>,
+) {
+    let lost_focus = focus.read().any(|event| !event.focused);
+    let hidden = occlusion.read().any(|event| event.occluded);
+    menu.unwatched = lost_focus || hidden;
 }

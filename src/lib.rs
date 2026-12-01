@@ -1,0 +1,100 @@
+//! # Emberbound
+//!
+//! Composition root: wires the engine, the shared kernel and one plugin per
+//! bounded context together. The only place that knows every crate.
+//!
+//! The game comes in two plugin groups:
+//!
+//! * [`GameplayPlugins`]: the shared kernel, the run's life cycle, the
+//!   command handler and the simulation of the world, combat and monsters.
+//!   They need no window, renderer, audio or input device.
+//! * [`PresentationPlugins`]: everything a player sees, hears and touches:
+//!   devices, the stored profile, language, camera, ground drawing,
+//!   y-sorting, UI, effects, sound, haptics and diagnostics.
+//!
+//! The game adds both on top of Bevy's `DefaultPlugins` (see `main.rs`);
+//! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
+
+#[cfg(feature = "cheats")]
+mod cheats;
+mod checks;
+mod commands;
+mod diagnostics;
+mod haptics;
+mod input;
+mod language;
+mod profile;
+mod query;
+mod session;
+
+use bevy::app::PluginGroupBuilder;
+use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
+use bevy::time::TimeUpdateStrategy;
+use emberbound_core::{CommandQueue, GameState};
+use emberbound_domain::command::Command;
+
+/// The rules of the game, with no window, renderer, audio or devices.
+/// Add after Bevy's time and state plugins (`DefaultPlugins`, or
+/// `MinimalPlugins` and `StatesPlugin`).
+pub struct GameplayPlugins;
+
+impl PluginGroup for GameplayPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>()
+            .add(emberbound_core::CorePlugin)
+            .add(session::SessionPlugin)
+            .add(commands::CommandsPlugin)
+            .add(emberbound_world::WorldPlugin)
+            .add(emberbound_combat::CombatPlugin)
+            .add(emberbound_monsters::MonstersPlugin)
+    }
+}
+
+/// What the player sees, hears and touches. Add after [`GameplayPlugins`],
+/// on top of Bevy's `DefaultPlugins`.
+pub struct PresentationPlugins;
+
+impl PluginGroup for PresentationPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        let group = PluginGroupBuilder::start::<Self>()
+            .add(input::InputPlugin)
+            // Before the language, which starts in the profile's.
+            .add(profile::ProfilePlugin)
+            .add(language::LanguagePlugin)
+            .add(diagnostics::DiagnosticsPlugin)
+            .add(haptics::HapticsPlugin)
+            .add(emberbound_world::WorldViewPlugin)
+            .add(emberbound_combat::CombatViewPlugin)
+            .add(emberbound_ui::UiPlugin)
+            .add(emberbound_audio::SoundPlugin);
+        #[cfg(feature = "cheats")]
+        let group = group.add(cheats::CheatsPlugin);
+        group
+    }
+}
+
+/// The gameplay alone, not started: no window, renderer, audio or devices,
+/// and a manual clock that runs exactly one gameplay step per `update`.
+/// Push commands onto the [`CommandQueue`] to play it.
+pub fn headless_gameplay() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, StatesPlugin)).add_plugins(GameplayPlugins);
+    let step = app.world().resource::<Time<Fixed>>().timestep();
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
+    app
+}
+
+/// [`headless_gameplay`] with a run from `seed` already started: the menus
+/// are skipped and the run is entered through `StartRun`.
+pub fn headless_app(seed: u64) -> App {
+    let mut app = headless_gameplay();
+    app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
+    for _ in 0..10 {
+        if *app.world().resource::<State<GameState>>().get() == GameState::InRun {
+            return app;
+        }
+        app.update();
+    }
+    panic!("the headless run never started");
+}

@@ -7,7 +7,7 @@ docs live in [README.md](README.md).
 
 ## Layout and dependency rules
 
-The binary (`src/`) wires the crates together; the crates live in `crates/`.
+The app (`src/`, a library plus the `emberbound` binary) wires the crates together; the crates live in `crates/`.
 
 | Crate | Role | May depend on |
 |---|---|---|
@@ -25,7 +25,8 @@ Rules:
 - `domain`, `pixelart` and `sound` stay **engine-free**. They must build and test without Bevy, and they hold the logic worth unit-testing.
 - Gameplay crates (`world`, `combat`, `monsters`, `ui`, `audio`) **never depend on each other**. They cooperate only through what `core` defines. The "who owns what" table in `crates/core/src/lib.rs` says which crate owns which concern.
 - The binary (`src/`) owns input devices, the command handler, the profile store, run setup, XP and levels, applying boons, and state transitions.
-- Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, in `FixedUpdate`, which runs only while `RunPhase::Fighting`). Put them in their owner's share, e.g. `.in_set(GameSet::Ai.of(Owner::Combat))`, and chain systems of one crate that touch the same data: `no_two_gameplay_systems_race_for_the_same_data` (in `src/schedule_check.rs`) fails on any unordered pair. They read `PlayerIntent`, never devices.
+- The app comes in two plugin groups (`src/lib.rs`): `GameplayPlugins` (core, session, commands, and the gameplay plugins `WorldPlugin`, `CombatPlugin`, `MonstersPlugin`) and `PresentationPlugins` (input, profile store, language, diagnostics, haptics, `WorldViewPlugin`, `CombatViewPlugin`, UI, sound, cheats). Gameplay must run without a window, renderer, assets, audio or devices: what it needs from them goes behind a message or a resource with a headless default (the `SpriteLibrary` keeps frames but uploads nothing without `Assets<Image>`).
+- Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, in `FixedUpdate`, which runs only while `RunPhase::Fighting`). Put them in their owner's share, e.g. `.in_set(GameSet::Ai.of(Owner::Combat))`, and chain systems of one crate that touch the same data: `no_two_gameplay_systems_race_for_the_same_data` (in `src/checks.rs`) fails on any unordered pair. They read `PlayerIntent`, never devices.
 - Gameplay randomness comes from `GameRng`. Cosmetic randomness (particles, damage numbers) comes from `FxRng`, so effects never change a run.
 - All player-facing text goes through the lexicon (`crates/domain/src/lexicon`), in both English and Turkish. New names follow [docs/naming.md](docs/naming.md).
 - There are no asset files. Sprites, fonts and sounds are all generated in code.
@@ -80,5 +81,6 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   - Each gameplay step (before `GameSet::Input`) carries out debug commands and `SetLoadout` up to the first tick command: `Intent` takes one step, `Hold`/`Wait` one step per tick. A step with no tick command queued uses the devices' live intent (`CommandQueue::set_live`, set every frame by `src/input`). `Pause` freezes the step.
   - While gameplay is frozen, the first waiting command that can act on the screen is carried out, one per frame: `Resume` (paused), `ChooseBoon` (choosing), `StartRun`/`SetLoadout` (outside a run). So `Hold(..), ChooseBoon(index: 0)` picks whenever the level-up comes, and the rest of the `Hold` resumes after.
   - Menus read `MenuInput` (confirm, back, navigate, taps). Pause, resume and boon picks from any device are sent as commands. A new run clears the live intent but keeps the queue.
-- **Determinism** (#89): `the_same_seed_and_inputs_play_out_the_same_at_any_frame_rate` (`src/schedule_check.rs`) plays a scripted minute headless at 1, 2 and 0.7 steps per frame and compares the end state. Gameplay must never read the app's clock (`Time::elapsed`, which also counts menu time); use the run's clock, `RunStats::elapsed`.
+- **Headless** (#90): `emberbound::headless_app(seed)` runs the gameplay alone (`MinimalPlugins`, `StatesPlugin`, `GameplayPlugins`), one gameplay step per `update`, with a run already started through `StartRun`; `headless_gameplay()` is the same without the run. Drive it through the `CommandQueue`. `ten_minutes_of_play_need_no_window_renderer_or_audio` (`src/checks.rs`) plays ten minutes of game time on it, so a gameplay plugin that comes to need a presentation resource fails CI.
+- **Determinism** (#89): `the_same_seed_and_inputs_play_out_the_same_at_any_frame_rate` (`src/checks.rs`) plays a scripted minute headless at 1, 2 and 0.7 steps per frame and compares the end state. Gameplay must never read the app's clock (`Time::elapsed`, which also counts menu time); use the run's clock, `RunStats::elapsed`.
 - Still to come: the `sim` tool with state dumps and a state hash (#92), record/replay (#93), scenario tests (#94), RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).

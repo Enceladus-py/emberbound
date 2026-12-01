@@ -137,7 +137,8 @@ The code is organised by bounded context, and dependencies point inwards: the
 engine depends on the rules, never the reverse.
 
 ```
-                 emberbound (binary)        composition root, input adapter, run session
+                 emberbound (app)           composition root: GameplayPlugins + PresentationPlugins,
+                                            input adapter, run session, command handler
                         |
      +---------+--------+--------+---------+
    world    combat    monsters    ui         one Bevy plugin per bounded context
@@ -157,7 +158,7 @@ engine depends on the rules, never the reverse.
 | `crates/combat` | Sword, projectiles, damage resolution, loot, the dragon companion. |
 | `crates/monsters` | Drives the domain's director; monster and dragon AI. |
 | `crates/ui` | HUD, screens, announcements, damage numbers and effects. |
-| `src/` | Wires everything together; turns devices into `PlayerIntent`; owns the life cycle of a run. |
+| `src/` | Wires everything together as two plugin groups, `GameplayPlugins` (runs headless: `emberbound::headless_app(seed)`) and `PresentationPlugins`; turns devices into commands; owns the life cycle of a run. |
 
 Gameplay crates talk only through messages (`DamageRequest`, `ActorDied`,
 `SpawnProjectile`, ...) and components defined in `core`, and read input as a

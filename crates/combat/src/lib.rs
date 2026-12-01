@@ -23,14 +23,24 @@ mod wildfire;
 use bevy::prelude::*;
 use emberbound_core::{GameSet, GameState, Owner, RunSetup};
 
+/// Combat's gameplay. Needs no renderer.
 pub struct CombatPlugin;
+
+/// How combat is shown beyond its sprites: the companion's shadow, blended
+/// between steps.
+pub struct CombatViewPlugin;
+
+impl Plugin for CombatViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, companion::place_shadow.run_if(in_state(GameState::InRun)));
+    }
+}
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<wake::Trail>()
-            .add_systems(Update, companion::place_shadow.run_if(in_state(GameState::InRun)))
             .add_systems(
                 OnEnter(GameState::InRun),
                 (

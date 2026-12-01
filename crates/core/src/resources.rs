@@ -62,6 +62,9 @@ pub struct MenuInput {
     /// top-left: a short touch that began and ended on the same menu
     /// (title, pause, boon choice or end screen). Never set while fighting.
     pub tap: Option<Vec2>,
+    /// The window lost focus or was hidden this frame (another tab, app or
+    /// notification): nobody is watching the game.
+    pub unwatched: bool,
 }
 
 /// Commands waiting to be carried out, oldest first, plus the input devices'
