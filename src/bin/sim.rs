@@ -3,7 +3,11 @@
 //!
 //! ```text
 //! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N]
+//! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! ```
+//!
+//! `--check` plays scenarios (`emberbound_domain::scenario`) and checks their
+//! expectations instead; it exits with 1 if any fails.
 //!
 //! The script is a RON list of commands (`-` reads it from stdin). The run
 //! starts from `--seed` (0 by default) before the script's first command.
@@ -13,8 +17,9 @@ use std::time::Instant;
 
 use emberbound::sim::{self, Options};
 use emberbound_domain::command;
+use emberbound_domain::scenario::Scenario;
 
-const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N]";
+const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N]\n       sim --check [scenarios/ | scenario.ron ...]";
 
 #[derive(Debug)]
 struct Args {
@@ -56,8 +61,74 @@ fn read_script(path: &str) -> Result<String, String> {
     }
 }
 
+/// The scenario files named by `paths` (directories give their `.ron`
+/// files, sorted); `scenarios/` if none.
+fn scenario_files(paths: &[String]) -> Result<Vec<std::path::PathBuf>, String> {
+    let paths = if paths.is_empty() { vec!["scenarios".to_owned()] } else { paths.to_vec() };
+    let mut files = Vec::new();
+    for path in paths {
+        let path = std::path::PathBuf::from(path);
+        if path.is_dir() {
+            let entries = std::fs::read_dir(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+            let mut found: Vec<_> = entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|file| file.extension().is_some_and(|ext| ext == "ron"))
+                .collect();
+            found.sort();
+            files.extend(found);
+        } else {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+/// `sim --check`: plays every scenario and reports each one.
+fn check(paths: &[String]) -> ExitCode {
+    let files = match scenario_files(paths) {
+        Ok(files) => files,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut failed = 0;
+    for file in &files {
+        let name = file.display();
+        let scenario = match std::fs::read_to_string(file)
+            .map_err(|error| error.to_string())
+            .and_then(|text| Scenario::from_ron(&text).map_err(|error| error.to_string()))
+        {
+            Ok(scenario) => scenario,
+            Err(error) => {
+                println!("FAIL {name}: {error}");
+                failed += 1;
+                continue;
+            }
+        };
+        let started = Instant::now();
+        let failures = sim::run_scenario(&scenario);
+        let seconds = started.elapsed().as_secs_f64();
+        if failures.is_empty() {
+            println!("ok   {name} ({} ticks, {seconds:.2} s)", scenario.ticks);
+        } else {
+            failed += 1;
+            println!("FAIL {name}");
+            for failure in failures {
+                println!("{failure}");
+            }
+        }
+    }
+    println!("{} scenario(s), {failed} failed", files.len());
+    if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+}
+
 fn main() -> ExitCode {
-    let args = match parse(std::env::args().skip(1)) {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().is_some_and(|arg| arg == "--check") {
+        return check(&raw[1..]);
+    }
+    let args = match parse(raw.into_iter()) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");

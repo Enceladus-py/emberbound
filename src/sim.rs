@@ -16,11 +16,13 @@ use std::sync::{Arc, Mutex};
 use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, CommandQueue, Dragon, GameRng, GameState, Health, HeroState, Interpolated, Monster,
-    Player, RunPhase, RunSeed, RunStats,
+    Player, PlayerProfile, RunPhase, RunSeed, RunStats,
 };
-use emberbound_domain::analytics::{Analytics, GameEvent, boon_slug};
+use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::profile::Loadout;
+use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
 
 /// Keeps every analytics event for the simulator to print.
 #[derive(Clone, Default)]
@@ -93,6 +95,135 @@ pub fn run(script: &[Command], options: &Options, out: &mut impl FnMut(&str)) ->
         out(&format!("{{\"tick\":{tick},\"dump\":{}}}", dump(world)));
     }
     Outcome { ticks: tick, hash: state_hash(world) }
+}
+
+/// An expectation that did not hold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure {
+    /// The tick it was checked at (the last tick for event expectations).
+    pub tick: u64,
+    pub expectation: Expect,
+    /// What was wrong, one line each.
+    pub problems: Vec<String>,
+    /// The state dump at that tick (see [`dump`]).
+    pub dump: String,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "at tick {}: {:?}", self.tick, self.expectation)?;
+        for problem in &self.problems {
+            writeln!(f, "  - {problem}")?;
+        }
+        write!(f, "  state: {}", self.dump)
+    }
+}
+
+/// Plays `scenario` from the moment its run starts (tick 0) and checks its
+/// expectations. Returns every failure, in the order they happened.
+pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
+    let recorder = Recorder::default();
+    let mut app = crate::headless_gameplay();
+    app.insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+    if let Some((hero, dragon, realm)) = scenario.loadout {
+        // A test fixture, not a player's pick: no unlocks needed.
+        app.world_mut().resource_mut::<PlayerProfile>().selected = Loadout { hero, dragon, realm };
+    }
+    app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
+    for _ in 0..10 {
+        app.update();
+        if screen(app.world()).0 == GameState::InRun {
+            break;
+        }
+    }
+    app.world_mut().resource_mut::<CommandQueue>().extend(scenario.commands.iter().copied());
+
+    let seen = |tick, events: Vec<GameEvent>| -> Vec<SeenEvent> {
+        events
+            .into_iter()
+            .map(|event| SeenEvent {
+                tick,
+                name: event.name().to_owned(),
+                outcome: event.props().into_iter().find(|(key, _)| *key == "outcome").and_then(
+                    |(_, value)| match value {
+                        Value::Text(text) => Some(text),
+                        _ => None,
+                    },
+                ),
+            })
+            .collect()
+    };
+    let mut events = seen(0, recorder.take());
+    let mut failures = Vec::new();
+    let check = |tick: u64, world: &mut World, failures: &mut Vec<Failure>| {
+        for expectation in &scenario.expect {
+            let Expect::At(conditions) = expectation else { continue };
+            if conditions.tick != tick {
+                continue;
+            }
+            let problems = conditions.failures(&snapshot(world, tick));
+            if !problems.is_empty() {
+                failures.push(Failure {
+                    tick,
+                    expectation: expectation.clone(),
+                    problems,
+                    dump: dump(world),
+                });
+            }
+        }
+    };
+    check(0, app.world_mut(), &mut failures);
+    for tick in 1..=scenario.ticks {
+        app.update();
+        events.extend(seen(tick, recorder.take()));
+        check(tick, app.world_mut(), &mut failures);
+    }
+
+    let world = app.world_mut();
+    let end = scenario.ticks;
+    for expectation in &scenario.expect {
+        let problem = match expectation {
+            Expect::At(conditions) if conditions.tick > end => {
+                Some(format!("tick {} is past the scenario's {end} ticks", conditions.tick))
+            }
+            other => other.event_failure(&events),
+        };
+        if let Some(problem) = problem {
+            failures.push(Failure {
+                tick: end,
+                expectation: expectation.clone(),
+                problems: vec![problem],
+                dump: dump(world),
+            });
+        }
+    }
+    failures
+}
+
+/// The game at `tick`, as scenario expectations see it.
+pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
+    let (state, phase) = screen(world);
+    let hero = *world.resource::<HeroState>();
+    let stats = *world.resource::<RunStats>();
+    let hero_health = world
+        .query_filtered::<&Health, With<Player>>()
+        .iter(world)
+        .next()
+        .map(|health| (health.current(), health.max()));
+    let monsters =
+        world.query::<&Monster>().iter(world).map(|monster| format!("{:?}", monster.kind)).collect();
+    let dragons = world.query::<&Dragon>().iter(world).map(|dragon| format!("{:?}", dragon.kind)).collect();
+    Snapshot {
+        tick,
+        screen: format!("{state:?}"),
+        phase: phase.map(|phase| format!("{phase:?}")),
+        hero_health,
+        level: hero.progress.level(),
+        kills: stats.kills,
+        dragons_slain: stats.dragons_slain,
+        monsters,
+        dragons,
+    }
 }
 
 /// Where gameplay has an entity: its fixed-step position, not the blend
@@ -256,6 +387,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use emberbound_domain::command::Intent;
+    use emberbound_domain::scenario::Scenario;
 
     use super::*;
 
@@ -312,5 +444,49 @@ mod tests {
     fn a_tick_limit_stops_early() {
         let options = Options { seed: 1, ticks: Some(50), dump_every: None };
         assert_eq!(run(&script(), &options, &mut |_| {}).ticks, 50);
+    }
+
+    /// Every scenario in `scenarios/` holds. Add a file there to add one.
+    #[test]
+    fn every_scenario_passes() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("scenarios/")
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
+            .collect();
+        files.sort();
+        assert!(files.len() >= 3, "{files:?}");
+        let mut report = String::new();
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap();
+            let scenario =
+                Scenario::from_ron(&text).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            for failure in run_scenario(&scenario) {
+                report.push_str(&format!("{}\n{failure}\n", file.display()));
+            }
+        }
+        assert!(report.is_empty(), "scenarios failed:\n{report}");
+    }
+
+    #[test]
+    fn a_failure_names_the_tick_the_expectation_and_the_state() {
+        let scenario = Scenario::from_ron(
+            r#"(seed: 3, ticks: 120, expect: [
+                At(tick: 60, dragons: 2, screen: "InRun"),
+                Event(name: "run_end"),
+                At(tick: 500),
+            ])"#,
+        )
+        .unwrap();
+        let failures = run_scenario(&scenario);
+        assert_eq!(failures.len(), 3, "{failures:#?}");
+        assert_eq!(failures[0].tick, 60);
+        assert_eq!(failures[0].problems, ["dragons are [], expected 2"]);
+        let text = failures[0].to_string();
+        assert!(text.starts_with("at tick 60: At("), "{text}");
+        assert!(text.contains("state: {\"state\":\"InRun\""), "{text}");
+        assert!(failures[1].problems[0].contains("run_end"));
+        assert!(failures[2].problems[0].contains("past the scenario"));
     }
 }

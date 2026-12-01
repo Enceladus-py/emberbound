@@ -88,4 +88,10 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   - `{"tick":T,"dump":{...}}`: screen, phase, seed, hero (position, health, level, xp, boons), monsters by kind with positions, dragons, run stats. One every N ticks and one at the end.
   - `{"hash":"...","ticks":...,"ticks_per_second":...}`: the final state hash (floats by their bits) and the speed.
   - A tick is one gameplay step (1/60 s of game time), frozen or not. Without `--ticks` it stops when the queue is empty or the run is over. The library side is `emberbound::sim` (`run`, `dump`, `state_hash`). Example script: `scripts/ten_minutes.ron`.
+- **Scenarios** (#94): `scenarios/*.ron` are fixed situations with expected results, run by `cargo test` (`sim::tests::every_scenario_passes`) and by `cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]`. A failure prints the tick, the expectation and the state dump at that tick.
+  - To add one, write `scenarios/<name>.ron`: `(seed, ticks, loadout: (Warrior, Cinder, Emberwood) /* optional */, commands: [...], expect: [...])`. Ticks count from the start of the run, at 60 per second.
+  - Expectations (`emberbound_domain::scenario`): `At(tick: N, <conditions>)` with any of `screen`, `phase`, `hero_alive`, `hero_health_at_least/at_most`, `level_at_least`, `kills_at_least/at_most`, `dragons_slain_at_least`, `monsters_at_least/at_most`, `only_monsters: ["Slime"]`, `dragons`. Also `Event(name: "run_end", outcome: "victory", by_tick: N)` and `NoEvent(name: "run_end")`.
+  - Queue `ChooseBoon` picks at the end of `commands`: they wait there and answer offers whenever level-ups come. Keep the hero alive with explicit `Heal`s when the scenario tests something else.
+  - Find good numbers by probing first: an impossible check such as `At(tick: 600, dragons: 99)` prints the state at that tick. Then check the expectations hold for seeds 1-10, not just one.
+  - Every gameplay bug fix from now on adds a regression scenario.
 - Still to come: record/replay (#93), scenario tests (#94), RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).

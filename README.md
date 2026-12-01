@@ -146,6 +146,10 @@ A script is a RON list of commands (`Hold`, `Wait`, `ChooseBoon`, `Heal`,
 N gameplay steps (60 per second of game time), and `-` reads the script from
 stdin. The same script and seed always give the same hash.
 
+`scenarios/` holds fixed situations with expected results (the first minute's
+pacing, the stress horde, a dragon fight). `cargo test` plays them all, and
+so does `cargo run --release --bin sim -- --check`.
+
 ## Architecture
 
 The code is organised by bounded context, and dependencies point inwards: the
