@@ -2522,6 +2522,10 @@ dependencies = [
 [[package]]
 name = "emberbound_domain"
 version = "0.1.0"
+dependencies = [
+ "ron",
+ "serde",
+]
 
 [[package]]
 name = "emberbound_monsters"

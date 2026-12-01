@@ -5,6 +5,7 @@
 
 #[cfg(feature = "cheats")]
 mod cheats;
+mod commands;
 mod diagnostics;
 mod haptics;
 mod input;
@@ -46,6 +47,7 @@ fn main() {
         profile::ProfilePlugin,
         language::LanguagePlugin,
         session::SessionPlugin,
+        commands::CommandsPlugin,
         diagnostics::DiagnosticsPlugin,
         haptics::HapticsPlugin,
     ))

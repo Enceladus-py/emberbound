@@ -14,6 +14,8 @@ type_complexity = "allow"
 
 [workspace.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"
 emberbound_domain = { path = "crates/domain" }
 emberbound_pixelart = { path = "crates/pixelart" }
 emberbound_core = { path = "crates/core" }

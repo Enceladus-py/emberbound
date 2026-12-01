@@ -36,7 +36,7 @@ pub enum Aspect {
 }
 
 /// A permanent upgrade offered on level up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Boon {
     WhettedEdge,
     WardensVigor,
