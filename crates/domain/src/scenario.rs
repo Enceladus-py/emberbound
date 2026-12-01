@@ -1,0 +1,316 @@
+//! Scenario context: a fixed gameplay situation with expected results, run
+//! headless and checked in CI. A scenario is RON:
+//!
+//! ```ron
+//! (
+//!     seed: 42,
+//!     ticks: 3600,
+//!     commands: [Hold(intent: (attack: true), ticks: 3600)],
+//!     expect: [
+//!         At(tick: 600, monsters_at_least: 5, only_monsters: ["Slime"]),
+//!         At(tick: 3600, hero_alive: true),
+//!         Event(name: "run_end", outcome: "victory"),
+//!         NoEvent(name: "run_end"),
+//!     ],
+//! )
+//! ```
+//!
+//! A tick is one gameplay step (1/60 s of game time). The runner turns the
+//! game at each tick into a [`Snapshot`]; this module decides whether an
+//! expectation holds, without an engine.
+
+use serde::{Deserialize, Serialize};
+
+use crate::command::Command;
+use crate::profile::{DragonId, HeroId, RealmId};
+
+/// A situation to play and what must come of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Scenario {
+    /// The run's seed.
+    pub seed: u64,
+    /// Hero, dragon and realm for the run; the profile's default if absent.
+    #[serde(default)]
+    pub loadout: Option<(HeroId, DragonId, RealmId)>,
+    /// How many ticks to play.
+    pub ticks: u64,
+    /// Played from the start of the run (see `command`).
+    #[serde(default)]
+    pub commands: Vec<Command>,
+    #[serde(default)]
+    pub expect: Vec<Expect>,
+}
+
+impl Scenario {
+    /// Reads a scenario. Optional fields take a bare value (`hero_alive:
+    /// true`, not `Some(true)`), and `At(tick: 600, ...)` needs no extra
+    /// parentheses.
+    pub fn from_ron(text: &str) -> Result<Self, ron::error::SpannedError> {
+        use ron::extensions::Extensions;
+        ron::Options::default()
+            .with_default_extension(Extensions::IMPLICIT_SOME | Extensions::UNWRAP_VARIANT_NEWTYPES)
+            .from_str(text)
+    }
+}
+
+/// Something that must be true.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Expect {
+    /// The game at `tick` matches every field given.
+    At(Conditions),
+    /// An analytics event `name` (with this `outcome`, if given) happens,
+    /// by `by_tick` if given, else by the end.
+    Event {
+        name: String,
+        #[serde(default)]
+        outcome: Option<String>,
+        #[serde(default)]
+        by_tick: Option<u64>,
+    },
+    /// No analytics event `name` happens in the whole scenario.
+    NoEvent { name: String },
+}
+
+/// Conditions on the game at one tick; absent fields are not checked.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Conditions {
+    pub tick: u64,
+    /// `"MainMenu"`, `"InRun"`, `"GameOver"`, `"Victory"`, ...
+    pub screen: Option<String>,
+    /// `"Fighting"`, `"ChoosingBoon"`, `"Paused"`.
+    pub phase: Option<String>,
+    pub hero_alive: Option<bool>,
+    pub hero_health_at_least: Option<f32>,
+    pub hero_health_at_most: Option<f32>,
+    pub level_at_least: Option<u32>,
+    pub kills_at_least: Option<u32>,
+    pub kills_at_most: Option<u32>,
+    pub dragons_slain_at_least: Option<u32>,
+    pub monsters_at_least: Option<usize>,
+    pub monsters_at_most: Option<usize>,
+    /// Every lesser monster alive is one of these kinds (`"Slime"`, ...).
+    pub only_monsters: Option<Vec<String>>,
+    /// How many elder dragons are in the valley.
+    pub dragons: Option<usize>,
+}
+
+/// The game at one tick, as expectations see it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Snapshot {
+    pub tick: u64,
+    pub screen: String,
+    pub phase: Option<String>,
+    /// The hero's health and maximum, if there is a hero.
+    pub hero_health: Option<(f32, f32)>,
+    pub level: u32,
+    pub kills: u32,
+    pub dragons_slain: u32,
+    /// The kind of every lesser monster alive.
+    pub monsters: Vec<String>,
+    /// The kind of every elder dragon in the valley.
+    pub dragons: Vec<String>,
+}
+
+impl Conditions {
+    /// What does not hold in `snapshot`, one line each; empty if all holds.
+    pub fn failures(&self, snapshot: &Snapshot) -> Vec<String> {
+        let mut failures = Vec::new();
+        let mut check = |holds: bool, what: String| {
+            if !holds {
+                failures.push(what);
+            }
+        };
+        let health = snapshot.hero_health.map(|(health, _)| health);
+        if let Some(screen) = &self.screen {
+            check(&snapshot.screen == screen, format!("screen is {}, expected {screen}", snapshot.screen));
+        }
+        if let Some(phase) = &self.phase {
+            let actual = snapshot.phase.as_deref().unwrap_or("none");
+            check(actual == phase, format!("phase is {actual}, expected {phase}"));
+        }
+        if let Some(alive) = self.hero_alive {
+            let actual = health.is_some_and(|health| health > 0.0);
+            check(actual == alive, format!("hero alive is {actual}, expected {alive}"));
+        }
+        if let Some(least) = self.hero_health_at_least {
+            check(
+                health.is_some_and(|h| h >= least),
+                format!("hero health is {health:?}, expected >= {least}"),
+            );
+        }
+        if let Some(most) = self.hero_health_at_most {
+            check(
+                health.is_some_and(|h| h <= most),
+                format!("hero health is {health:?}, expected <= {most}"),
+            );
+        }
+        let at_least = |actual: u32, least: Option<u32>, what: &str| {
+            least
+                .filter(|least| actual < *least)
+                .map(|least| format!("{what} is {actual}, expected >= {least}"))
+        };
+        failures.extend(at_least(snapshot.level, self.level_at_least, "level"));
+        failures.extend(at_least(snapshot.kills, self.kills_at_least, "kills"));
+        failures.extend(at_least(snapshot.dragons_slain, self.dragons_slain_at_least, "dragons slain"));
+        if let Some(most) = self.kills_at_most.filter(|most| snapshot.kills > *most) {
+            failures.push(format!("kills is {}, expected <= {most}", snapshot.kills));
+        }
+        let monsters = snapshot.monsters.len();
+        if let Some(least) = self.monsters_at_least.filter(|least| monsters < *least) {
+            failures.push(format!("monsters is {monsters}, expected >= {least}"));
+        }
+        if let Some(most) = self.monsters_at_most.filter(|most| monsters > *most) {
+            failures.push(format!("monsters is {monsters}, expected <= {most}"));
+        }
+        if let Some(kinds) = &self.only_monsters {
+            let mut others: Vec<&String> =
+                snapshot.monsters.iter().filter(|kind| !kinds.contains(kind)).collect();
+            others.sort();
+            others.dedup();
+            if !others.is_empty() {
+                failures.push(format!("monsters include {others:?}, expected only {kinds:?}"));
+            }
+        }
+        if let Some(dragons) = self.dragons.filter(|dragons| snapshot.dragons.len() != *dragons) {
+            failures.push(format!("dragons are {:?}, expected {dragons}", snapshot.dragons));
+        }
+        failures
+    }
+}
+
+/// An analytics event as the runner saw it: its name and `outcome`, if any.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeenEvent {
+    pub tick: u64,
+    pub name: String,
+    pub outcome: Option<String>,
+}
+
+impl Expect {
+    /// For an event expectation: what is wrong with the events of a whole
+    /// scenario, if anything. `None` for [`Expect::At`].
+    pub fn event_failure(&self, events: &[SeenEvent]) -> Option<String> {
+        match self {
+            Expect::At(_) => None,
+            Expect::Event { name, outcome, by_tick } => {
+                let found = events.iter().any(|event| {
+                    &event.name == name
+                        && outcome.as_ref().is_none_or(|outcome| event.outcome.as_ref() == Some(outcome))
+                        && by_tick.is_none_or(|by| event.tick <= by)
+                });
+                let seen: Vec<String> = events
+                    .iter()
+                    .filter(|event| &event.name == name)
+                    .map(|event| format!("{} at tick {} ({:?})", event.name, event.tick, event.outcome))
+                    .collect();
+                (!found)
+                    .then(|| format!("expected event {name} {outcome:?} by tick {by_tick:?}; saw {seen:?}"))
+            }
+            Expect::NoEvent { name } => events
+                .iter()
+                .find(|event| &event.name == name)
+                .map(|event| format!("unexpected event {name} at tick {} ({:?})", event.tick, event.outcome)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot() -> Snapshot {
+        Snapshot {
+            tick: 600,
+            screen: "InRun".into(),
+            phase: Some("Fighting".into()),
+            hero_health: Some((40.0, 100.0)),
+            level: 3,
+            kills: 12,
+            dragons_slain: 0,
+            monsters: vec!["Slime".into(), "Slime".into(), "Bat".into()],
+            dragons: vec![],
+        }
+    }
+
+    #[test]
+    fn conditions_that_hold_report_nothing() {
+        let conditions = Conditions {
+            tick: 600,
+            screen: Some("InRun".into()),
+            phase: Some("Fighting".into()),
+            hero_alive: Some(true),
+            hero_health_at_least: Some(40.0),
+            hero_health_at_most: Some(99.0),
+            level_at_least: Some(3),
+            kills_at_least: Some(12),
+            kills_at_most: Some(12),
+            monsters_at_least: Some(3),
+            monsters_at_most: Some(3),
+            only_monsters: Some(vec!["Slime".into(), "Bat".into()]),
+            dragons: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(conditions.failures(&snapshot()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn each_broken_condition_is_reported() {
+        let conditions = Conditions {
+            screen: Some("Victory".into()),
+            hero_alive: Some(false),
+            level_at_least: Some(4),
+            monsters_at_most: Some(2),
+            only_monsters: Some(vec!["Slime".into()]),
+            dragons: Some(1),
+            ..Default::default()
+        };
+        let failures = conditions.failures(&snapshot());
+        assert_eq!(failures.len(), 6, "{failures:#?}");
+        assert!(failures.iter().any(|f| f.contains("[\"Bat\"]")), "{failures:#?}");
+    }
+
+    #[test]
+    fn events_are_checked_by_name_outcome_and_tick() {
+        let events = vec![
+            SeenEvent { tick: 2, name: "run_start".into(), outcome: None },
+            SeenEvent { tick: 900, name: "run_end".into(), outcome: Some("fallen".into()) },
+        ];
+        let event = |name: &str, outcome: Option<&str>, by_tick| Expect::Event {
+            name: name.into(),
+            outcome: outcome.map(Into::into),
+            by_tick,
+        };
+        assert_eq!(event("run_end", Some("fallen"), None).event_failure(&events), None);
+        assert!(event("run_end", Some("victory"), None).event_failure(&events).is_some());
+        assert!(event("run_end", None, Some(600)).event_failure(&events).is_some(), "too late");
+        assert!(
+            Expect::NoEvent { name: "run_end".into() }.event_failure(&events).unwrap().contains("tick 900")
+        );
+        assert_eq!(Expect::NoEvent { name: "boon_picked".into() }.event_failure(&events), None);
+    }
+
+    #[test]
+    fn scenarios_read_from_ron_with_defaults() {
+        let scenario = Scenario::from_ron(
+            r#"(
+                seed: 42,
+                loadout: (Warrior, Cinder, Emberwood),
+                ticks: 3600,
+                commands: [Hold(intent: (attack: true), ticks: 3600)],
+                expect: [
+                    At(tick: 600, monsters_at_least: 5, only_monsters: ["Slime"]),
+                    Event(name: "run_end", outcome: "victory"),
+                    NoEvent(name: "boon_picked"),
+                ],
+            )"#,
+        )
+        .unwrap();
+        assert_eq!(scenario.seed, 42);
+        assert_eq!(scenario.commands.len(), 1);
+        let Expect::At(conditions) = &scenario.expect[0] else { panic!() };
+        assert_eq!((conditions.tick, conditions.monsters_at_least), (600, Some(5)));
+        assert_eq!(conditions.hero_alive, None);
+        assert!(Scenario::from_ron("(seed: 1, ticks: 1, commands: [], expect: []) junk").is_err());
+    }
+}

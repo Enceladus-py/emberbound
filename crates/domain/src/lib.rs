@@ -19,4 +19,5 @@ pub mod ports;
 pub mod profile;
 pub mod progression;
 pub mod records;
+pub mod scenario;
 pub mod world;

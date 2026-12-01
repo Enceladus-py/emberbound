@@ -1,0 +1,35 @@
+// An idle hero for the first minute: takes damage, and the director paces
+// the valley as its spec says (`crates/domain/src/encounter.rs`): nothing
+// before 0.5 s, then one monster or a pack of three, at most 12 alive plus
+// one every 15 s, slimes only for the first 25 s, and no dragon before 18
+// kills. The hero is healed every 5 s so the minute is played out; an
+// unhealed idle hero falls at about 24 s. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 3600,
+    commands: [
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal,
+        // Level-ups from the companion's kills: take the first card.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 25, monsters_at_most: 0),
+        At(tick: 40, monsters_at_least: 1, monsters_at_most: 3),
+        At(tick: 600, monsters_at_least: 6, monsters_at_most: 12, only_monsters: ["Slime"]),
+        // Just before a heal: the slimes have reached the hero.
+        At(tick: 1500, hero_alive: true, hero_health_at_most: 95, monsters_at_most: 13, only_monsters: ["Slime"]),
+        At(tick: 3600, screen: "InRun", hero_alive: true, monsters_at_least: 10, monsters_at_most: 16, dragons: 0),
+        NoEvent(name: "run_end"),
+    ],
+)
