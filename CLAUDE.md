@@ -1,0 +1,81 @@
+# CLAUDE.md
+
+Guidance for agents (and humans) working on **Alaz: Dragon Bond**, a pixel-art
+dragon action RPG in Rust + Bevy 0.20 that ships to the web as WebAssembly.
+The repository and crates keep the original `emberbound` name. Player-facing
+docs live in [README.md](README.md).
+
+## Layout and dependency rules
+
+The binary (`src/`) wires the crates together; the crates live in `crates/`.
+
+| Crate | Role | May depend on |
+|---|---|---|
+| `domain` | Pure game rules: combat, boons, progression, bestiary, encounter director, world gen, profile, records, analytics events, lexicon (EN/TR text), commands | `serde`, `ron`; **no engine** |
+| `pixelart` | Every sprite and the pixel font, drawn in code | nothing |
+| `sound` | Every sound effect, synthesised in code | nothing |
+| `core` | Shared kernel: states, `GameSet`s, components, messages, resources | `domain`, `pixelart`, Bevy |
+| `world` | Camera, tile map, hero entity and movement, y-sort | `core`, `domain`, Bevy |
+| `combat` | Sword, projectiles, damage, loot, companion | `core`, `domain`, Bevy |
+| `monsters` | Run director, spawning, monster and dragon AI | `core`, `domain`, Bevy |
+| `ui` | HUD, menus, end screens, effects | `core`, `domain`, `pixelart`, Bevy |
+| `audio` | Plays the synthesised sounds | `core`, `domain`, `sound`, Bevy |
+
+Rules:
+- `domain`, `pixelart` and `sound` stay **engine-free**. They must build and test without Bevy, and they hold the logic worth unit-testing.
+- Gameplay crates (`world`, `combat`, `monsters`, `ui`, `audio`) **never depend on each other**. They cooperate only through what `core` defines. The "who owns what" table in `crates/core/src/lib.rs` says which crate owns which concern.
+- The binary (`src/`) owns input devices, the command handler, the profile store, run setup, XP and levels, applying boons, and state transitions.
+- Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, which runs only while `RunPhase::Fighting`). They read `PlayerIntent`, never devices.
+- Gameplay randomness comes from `GameRng`. Cosmetic randomness (particles, damage numbers) comes from `FxRng`, so effects never change a run.
+- All player-facing text goes through the lexicon (`crates/domain/src/lexicon`), in both English and Turkish. New names follow [docs/naming.md](docs/naming.md).
+- There are no asset files. Sprites, fonts and sounds are all generated in code.
+
+## Checks (what CI runs)
+
+`.github/workflows/ci.yml`, job **"Format, lint and test"**, on the latest stable Rust:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+```
+
+- Formatting follows `rustfmt.toml` (`max_width = 110`).
+- A native build needs `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`. The first build takes several minutes.
+- If your local `rustc` is older than a dependency's `rust-version`, add `--ignore-rust-version`. CI's newer clippy may flag lints your local one doesn't.
+- Quick engine-free loop: `cargo test -p emberbound_domain -p emberbound_pixelart -p emberbound_sound`.
+- The web build (`deploy.yml`) runs `trunk build --release` for `wasm32-unknown-unknown`. Every merge to `main` deploys to GitHub Pages.
+
+## Branches, commits and PRs
+
+- Branch from an up-to-date `main` as `agent/<issue>-<short-slug>`.
+- Commit messages follow Conventional Commits with a scope, e.g. `feat(harness): …`, `fix(encounter): …`. Add `(part of #N)` when the commit is a slice of a larger issue.
+- The PR body says `Closes #N`, or `Part of #N` with what is left. It summarises the change and includes test evidence: the three commands above and the test count.
+- PRs are squash-merged after an independent review and a green CI. Never force-push `main`.
+- Issue labels: `agent-ready` (can be picked up), priorities `P0`–`P3`, `epic`, `blocked` and `needs-human`.
+
+## Debugging and play-testing
+
+- `--features cheats` adds debug keys: `G` embers, `H` smite monsters, `N` smite the dragon, `T` heal, `B` next boon, `X` stress scenario. Each key only queues a debug `Command` (see below). It is never enabled in releases.
+- `?debug` on the web (`EMBERBOUND_DEBUG=1` natively) shows the GPU/backend, the run seed and a frame-time report. Pair it with `X` to stress-test.
+- `?seed=N` (`EMBERBOUND_SEED=N`) fixes the run seed. The seed is also shown on the end screens.
+- `?lang=tr` (`EMBERBOUND_LANG=tr`) plays in Turkish.
+
+## Harness
+
+The game harness lets an agent or a test drive the game without a keyboard. It lands in pieces (#89–#98), and this section grows as they merge.
+
+- **Commands** (#91, in progress): every debug action is an `emberbound_domain::command::Command`, written as RON with `command::to_ron`/`from_ron`:
+
+  ```ron
+  [
+      StartRun(seed: Some(42)),
+      Hold(intent: (movement: (1.0, 0.0), attack: true), ticks: 120),
+      GrantBoon(boon: Fervor),
+      SpawnHorde(count: 50),
+  ]
+  ```
+
+  - Push commands onto the `CommandQueue` resource. `src/commands.rs` carries them out while fighting, before `GameSet::Input`.
+  - Only the debug commands (`GrantEmbers`, `SmiteMonsters`, `SmiteDragon`, `Heal`, `GrantBoon`, `SpawnHorde`, `Teleport`, `SetHealth`) are handled so far. Player commands (`Intent`, `Hold`, `Wait`, `ChooseBoon`, `Pause`, `Resume`, `SetLoadout`, `StartRun`) are logged and dropped until input is routed through the queue.
+- Still to come: the `sim` tool with state dumps and a state hash (#92), record/replay (#93), scenario tests (#94), RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).
