@@ -36,6 +36,13 @@ impl Interpolated {
     fn at(position: Vec2) -> Self {
         Self { previous: position, current: position, shown: position }
     }
+
+    /// Call from a fixed step that moves the entity to `to` in one jump (set
+    /// the `Transform` too): it is drawn there at once instead of sliding
+    /// across the screen.
+    pub fn teleport(&mut self, to: Vec2) {
+        *self = Self::at(to);
+    }
 }
 
 fn start_at_transform(mut world: DeferredWorld, context: HookContext) {
@@ -78,7 +85,12 @@ fn record_current(mut query: Query<(&Transform, &mut Interpolated)>) {
 fn blend(time: Res<Time<Fixed>>, mut query: Query<(&mut Transform, &mut Interpolated)>) {
     let alpha = time.overstep_fraction();
     for (mut transform, mut interpolated) in &mut query {
-        let shown = interpolated.previous.lerp(interpolated.current, alpha);
+        // `lerp` is not exact for equal ends; still things stay put.
+        let shown = if interpolated.previous == interpolated.current {
+            interpolated.current
+        } else {
+            interpolated.previous.lerp(interpolated.current, alpha)
+        };
         interpolated.shown = shown;
         if transform.translation.truncate() != shown {
             transform.translation = shown.extend(transform.translation.z);
@@ -161,6 +173,34 @@ mod tests {
         }
         // z is left alone.
         assert_eq!(app.world().get::<Transform>(entity).unwrap().translation.z, 7.0);
+    }
+
+    /// Jumps from x = 100 to x = -100 in the fourth step.
+    fn jump(mut steps: Local<u32>, mut query: Query<(&mut Transform, &mut Interpolated)>) {
+        *steps += 1;
+        if *steps == 4 {
+            for (mut transform, mut interpolated) in &mut query {
+                transform.translation.x = -100.0;
+                interpolated.teleport(Vec2::new(-100.0, transform.translation.y));
+            }
+        }
+    }
+
+    #[test]
+    fn a_teleport_inside_a_step_is_never_drawn_in_between() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(1.0 / 240.0)))
+            .add_systems(FixedUpdate, jump);
+        register(&mut app);
+        let entity =
+            app.world_mut().spawn((Transform::from_xyz(100.0, 0.0, 0.0), Interpolated::default())).id();
+        for _ in 0..40 {
+            app.update();
+            let x = x(&app, entity);
+            assert!(x == 100.0 || x == -100.0, "drawn mid-jump at {x}");
+        }
+        assert_eq!(x(&app, entity), -100.0);
     }
 
     #[test]

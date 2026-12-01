@@ -5,8 +5,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Knockback, Language, Monster,
-    Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
+    Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Interpolated, Knockback,
+    Language, Monster, Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
 };
 use emberbound_domain::bestiary::{MonsterKind, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
@@ -151,17 +151,24 @@ impl Spawner<'_, '_> {
 /// instead of being lost somewhere in the valley.
 fn recall_strays(
     hero: HeroPos,
-    mut strays: Query<(&mut Transform, &Body), (Or<(With<Monster>, With<Dragon>)>, Without<Player>)>,
+    mut strays: Query<
+        (&mut Transform, &Body, Option<&mut Interpolated>),
+        (Or<(With<Monster>, With<Dragon>)>, Without<Player>),
+    >,
     mut spawner: Spawner,
 ) {
     let hero_pos = hero.translation.truncate();
-    for (mut transform, body) in &mut strays {
+    for (mut transform, body, interpolated) in &mut strays {
         if transform.translation.truncate().distance_squared(hero_pos) <= LEASH * LEASH {
             continue;
         }
         if let Some(spot) = spawner.ring_spot(hero_pos, body.radius, body.walks) {
             transform.translation.x = spot.x;
             transform.translation.y = spot.y;
+            // Drawn at the ring at once, not sliding across the screen.
+            if let Some(mut interpolated) = interpolated {
+                interpolated.teleport(spot);
+            }
         }
     }
 }
