@@ -26,8 +26,10 @@ mod language;
 mod profile;
 mod query;
 mod session;
+pub mod sim;
 
 use bevy::app::PluginGroupBuilder;
+use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
@@ -80,6 +82,15 @@ impl PluginGroup for PresentationPlugins {
 pub fn headless_gameplay() -> App {
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin)).add_plugins(GameplayPlugins);
+    // One thread: a step's systems are tiny, so waking worker threads costs
+    // more than the work (over ten times slower in the `sim` tool).
+    let world = app.world_mut();
+    let labels: Vec<_> = world.resource::<Schedules>().iter().map(|(_, schedule)| schedule.label()).collect();
+    for label in labels {
+        if let Some(schedule) = world.resource_mut::<Schedules>().get_mut(label) {
+            schedule.set_executor(SingleThreadedExecutor::new());
+        }
+    }
     let step = app.world().resource::<Time<Fixed>>().timestep();
     app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
     app

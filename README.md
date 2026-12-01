@@ -127,9 +127,24 @@ Every run starts from a seed, shown at the bottom of the game-over and
 victory screens (and in the `?debug` overlay). Add `?seed=<number>` to the
 page URL (natively, `EMBERBOUND_SEED=<number>`) and every run starts from
 that seed: the same world and the same random rolls. Gameplay randomness is
-kept apart from cosmetic effects, so particles never change a run. Inputs and
-frame timing still vary, so for now a seed reproduces the world, not the
-whole fight.
+kept apart from cosmetic effects, so particles never change a run, and the
+fight plays out in fixed steps, so the same seed and the same inputs give the
+same run at any frame rate. Recording a played run's inputs comes next.
+
+## Simulating runs
+
+`sim` plays a script of commands with no window, as fast as the CPU allows,
+and prints what happened as JSON lines: every analytics event, state dumps,
+and a final state hash.
+
+```bash
+cargo run --release --bin sim -- scripts/ten_minutes.ron --seed 7 --dump every:3600
+```
+
+A script is a RON list of commands (`Hold`, `Wait`, `ChooseBoon`, `Heal`,
+`SpawnHorde`, ...; see `crates/domain/src/command.rs`). `--ticks N` stops after
+N gameplay steps (60 per second of game time), and `-` reads the script from
+stdin. The same script and seed always give the same hash.
 
 ## Architecture
 
