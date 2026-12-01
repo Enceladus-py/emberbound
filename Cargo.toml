@@ -29,6 +29,8 @@ emberbound_audio = { path = "crates/audio" }
 [package]
 name = "emberbound"
 description = "Alaz: Dragon Bond - a pixel-art dragon action RPG for the web"
+# `cargo run` plays the game; the `sim` tool is `cargo run --bin sim`.
+default-run = "emberbound"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -52,8 +54,13 @@ bevy = { workspace = true, features = ["debug"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Already in the tree through Bevy; used to ask the browser about its pointer, to vibrate on hits,
-# to keep the player profile in localStorage and to read `?debug` from the URL.
-web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Storage", "Location", "Navigator"] }
+# to keep the player profile in localStorage, to read `?debug` from the URL and to download replays.
+web-sys = { version = "0.3", features = [
+    "Window", "MediaQueryList", "Storage", "Location", "Navigator",
+    "Document", "Element", "HtmlElement", "HtmlAnchorElement", "Blob", "BlobPropertyBag", "Url",
+] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
 
 [features]
 # Debug keys for play-testing (see src/cheats.rs). Never enabled in releases.

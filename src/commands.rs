@@ -33,18 +33,57 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::profile::Loadout;
+use emberbound_domain::replay::{Recorder, Replay};
 
 pub struct CommandsPlugin;
 
 impl Plugin for CommandsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(GameState::InRun), forget_live_intent.in_set(RunSetup::Reset))
+        app.init_resource::<RunRecording>()
+            .add_systems(OnEnter(GameState::InRun), forget_live_intent.in_set(RunSetup::Reset))
+            // After the reset, which picks the run's seed.
+            .add_systems(OnEnter(GameState::InRun), start_recording.in_set(RunSetup::Spawn))
             // Ahead of every gameplay system, so a command lands before the
             // hero moves or swings in the same step.
             .add_systems(FixedUpdate, apply_commands.before(GameSet::Input).run_if(fighting))
             // Before the pick is applied, so it is read in the frame it was made.
             .add_systems(Update, apply_frozen_commands.in_set(BoonStep::Apply));
     }
+}
+
+/// The current run as a replay in the making: its seed, loadout and every
+/// step's commands, as the handler carried them out. Saved by the app's
+/// presentation side (see `replays`); played back by `sim --replay`.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct RunRecording {
+    seed: u64,
+    loadout: Loadout,
+    recorder: Recorder,
+}
+
+impl RunRecording {
+    /// The run so far as a replay, with the game's state hash now.
+    pub fn replay(&self, hash: Option<u64>) -> Replay {
+        let Loadout { hero, dragon, realm } = self.loadout;
+        Replay {
+            version: crate::GAME_VERSION.to_owned(),
+            seed: self.seed,
+            loadout: (hero, dragon, realm),
+            steps: self.recorder.steps(),
+            hash: hash.map(|hash| format!("{hash:016x}")),
+            commands: self.recorder.commands().to_vec(),
+        }
+    }
+
+    /// Whether the recording ran out of room and is incomplete.
+    pub fn is_full(&self) -> bool {
+        self.recorder.is_full()
+    }
+}
+
+fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recording: ResMut<RunRecording>) {
+    *recording =
+        RunRecording { seed: seed.current, loadout: profile.selected, recorder: Recorder::default() };
 }
 
 /// A blow nothing survives.
@@ -105,6 +144,7 @@ pub(crate) fn apply_commands(
     mut xp: MessageWriter<XpCollected>,
     mut damage: MessageWriter<DamageRequest>,
     mut horde: MessageWriter<SpawnHorde>,
+    mut recording: ResMut<RunRecording>,
 ) {
     let step = loop {
         // A zero-tick `Hold` or `Wait` takes no step.
@@ -118,6 +158,10 @@ pub(crate) fn apply_commands(
         let Some(command) = queue.pop_front() else {
             break Turn::Step(queue.take_live());
         };
+        if command.is_debug() {
+            // Exactly as carried out, so a replay does the same.
+            recording.recorder.command(command);
+        }
         let turn = match command {
             Command::Pause => {
                 phase.set(RunPhase::Paused);
@@ -200,6 +244,7 @@ pub(crate) fn apply_commands(
         }
     };
     if let Turn::Step(next) = step {
+        recording.recorder.step(next);
         *intent = next.into();
     }
 }
@@ -246,6 +291,7 @@ pub(crate) fn apply_frozen_commands(
     mut next_state: ResMut<NextState<GameState>>,
     mut next_phase: ResMut<NextState<RunPhase>>,
     mut chosen: MessageWriter<BoonChosen>,
+    mut recording: ResMut<RunRecording>,
 ) {
     let phase = phase.map(|phase| *phase.get());
     if phase == Some(RunPhase::Fighting) {
@@ -267,6 +313,7 @@ pub(crate) fn apply_frozen_commands(
         Command::ChooseBoon { index } => match offer.0.get(index) {
             Some(boon) => {
                 chosen.write(BoonChosen(*boon));
+                recording.recorder.command(command);
             }
             None => warn!("ignored {command:?}: the offer has {} boons", offer.0.len()),
         },
@@ -302,6 +349,7 @@ mod tests {
             .init_resource::<PlayerProfile>()
             .init_resource::<PlayerIntent>()
             .init_resource::<NextState<RunPhase>>()
+            .init_resource::<RunRecording>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()

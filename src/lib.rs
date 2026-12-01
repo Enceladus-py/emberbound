@@ -25,6 +25,7 @@ mod input;
 mod language;
 mod profile;
 mod query;
+mod replays;
 mod session;
 pub mod sim;
 
@@ -35,6 +36,10 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
 use emberbound_core::{CommandQueue, GameState};
 use emberbound_domain::command::Command;
+
+/// The game's version, stamped on replays: a replay only plays back on the
+/// version that recorded it.
+pub const GAME_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The rules of the game, with no window, renderer, audio or devices.
 /// Add after Bevy's time and state plugins (`DefaultPlugins`, or
@@ -65,6 +70,7 @@ impl PluginGroup for PresentationPlugins {
             .add(profile::ProfilePlugin)
             .add(language::LanguagePlugin)
             .add(diagnostics::DiagnosticsPlugin)
+            .add(replays::ReplaysPlugin)
             .add(haptics::HapticsPlugin)
             .add(emberbound_world::WorldViewPlugin)
             .add(emberbound_combat::CombatViewPlugin)

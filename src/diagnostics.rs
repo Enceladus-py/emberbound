@@ -106,6 +106,8 @@ fn show_seed(seed: Res<RunSeed>, mut text: Query<&mut Text, With<SeedText>>) {
         None if *seed == RunSeed::default() => String::new(),
         None => format!("seed {}", seed.current),
     };
+    // Replays are saved in debug mode (see `replays`).
+    let line = if line.is_empty() { line } else { format!("{line} | F8 or R saves a replay") };
     for mut text in &mut text {
         text.0.clone_from(&line);
     }
@@ -158,7 +160,7 @@ fn wants_debug(search: &str) -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn debug_requested() -> bool {
+pub(crate) fn debug_requested() -> bool {
     web_sys::window()
         .and_then(|window| window.location().search().ok())
         .is_some_and(|search| wants_debug(&search))
@@ -166,7 +168,7 @@ fn debug_requested() -> bool {
 
 /// Natively, `EMBERBOUND_DEBUG=1` plays the part of `?debug`.
 #[cfg(not(target_arch = "wasm32"))]
-fn debug_requested() -> bool {
+pub(crate) fn debug_requested() -> bool {
     std::env::var_os("EMBERBOUND_DEBUG").is_some()
 }
 
