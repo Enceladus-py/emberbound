@@ -37,6 +37,12 @@ impl Interpolated {
         Self { previous: position, current: position, shown: position }
     }
 
+    /// Where gameplay has the entity after the latest fixed step; its
+    /// `Transform` may show a blend on the way there.
+    pub fn position(&self) -> Vec2 {
+        self.current
+    }
+
     /// Call from a fixed step that moves the entity to `to` in one jump (set
     /// the `Transform` too): it is drawn there at once instead of sliding
     /// across the screen.
