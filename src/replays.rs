@@ -1,6 +1,8 @@
 //! Saving replays of played runs, in debug mode (`?debug`, natively
 //! `EMBERBOUND_DEBUG=1`): natively `replays/<time>-seed<N>.ron` when a run
-//! ends, and `F8` saves the run so far (on the web it is downloaded).
+//! ends, and `F8` or `R` saves the run so far (on the web it is
+//! downloaded). `R` is there because macOS keeps `F8` for media control
+//! unless `fn` is held.
 //! `sim --replay <file>` plays one back and checks it ends in the same
 //! state (see `crate::sim::play_replay`).
 
@@ -9,8 +11,8 @@ use emberbound_core::GameState;
 
 use crate::commands::RunRecording;
 
-/// Saves the run so far.
-const SAVE_KEY: KeyCode = KeyCode::F8;
+/// Save the run so far.
+const SAVE_KEYS: [KeyCode; 2] = [KeyCode::F8, KeyCode::KeyR];
 
 pub struct ReplaysPlugin;
 
@@ -27,7 +29,7 @@ impl Plugin for ReplaysPlugin {
 }
 
 fn save_on_key(world: &mut World) {
-    let pressed = world.resource::<ButtonInput<KeyCode>>().just_pressed(SAVE_KEY);
+    let pressed = world.resource::<ButtonInput<KeyCode>>().any_just_pressed(SAVE_KEYS);
     let screen = *world.resource::<State<GameState>>().get();
     if pressed && matches!(screen, GameState::InRun | GameState::GameOver | GameState::Victory) {
         save(world);

@@ -132,8 +132,8 @@ fight plays out in fixed steps, so the same seed and the same inputs give the
 same run at any frame rate.
 
 With `?debug` (natively `EMBERBOUND_DEBUG=1`) every run is recorded:
-natively it is saved to `replays/` when it ends, and `F8` saves it at any
-moment (the web downloads the file). Play it back, and check it ends in the
+natively it is saved to `replays/` when it ends, and `F8` or `R` saves it at
+any moment (the web downloads the file). Play it back, and check it ends in the
 same state, with:
 
 ```bash
