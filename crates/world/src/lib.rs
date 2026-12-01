@@ -1,4 +1,5 @@
-//! World adapter: camera, tile map, the hero and movement.
+//! World adapter: camera, tile map, the hero and movement. [`WorldPlugin`]
+//! is the gameplay, [`WorldViewPlugin`] what is drawn.
 //!
 //! One module per concern:
 //!
@@ -16,14 +17,25 @@ mod ysort;
 
 use bevy::prelude::*;
 
+/// The world's gameplay: the hero, movement and collision, and keeping the
+/// terrain loaded around the hero. Needs no renderer.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        camera::register(app);
         tilemap::register(app);
         hero::register(app);
         movement::register(app);
+    }
+}
+
+/// How the world is shown: the camera, the drawn ground and y-sorting.
+pub struct WorldViewPlugin;
+
+impl Plugin for WorldViewPlugin {
+    fn build(&self, app: &mut App) {
+        camera::register(app);
+        tilemap::register_view(app);
         ysort::register(app);
     }
 }

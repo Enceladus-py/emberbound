@@ -17,7 +17,10 @@ struct Entry {
     size: Vec2,
 }
 
-/// Every sprite of the game, uploaded and ready to spawn.
+/// Every sprite of the game, uploaded and ready to spawn. In an app with no
+/// image assets (a headless app) the frames are kept but nothing is
+/// uploaded: sprites spawn with empty handles and are never drawn, so
+/// gameplay can spawn what it needs without a renderer.
 #[derive(Resource)]
 pub struct SpriteLibrary {
     entries: HashMap<SpriteId, Entry>,
@@ -154,8 +157,14 @@ fn build_library(world: &mut World) -> SpriteLibrary {
             None,
         );
         let entry = Entry {
-            image: world.resource_mut::<Assets<Image>>().add(image),
-            layout: world.resource_mut::<Assets<TextureAtlasLayout>>().add(layout),
+            image: world
+                .get_resource_mut::<Assets<Image>>()
+                .map(|mut images| images.add(image))
+                .unwrap_or_default(),
+            layout: world
+                .get_resource_mut::<Assets<TextureAtlasLayout>>()
+                .map(|mut layouts| layouts.add(layout))
+                .unwrap_or_default(),
             frames: sheet.frames.len(),
             size: Vec2::new(sheet.frame_width as f32, sheet.frame_height as f32),
             sheet,

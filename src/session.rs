@@ -3,7 +3,6 @@
 //! or won. It orchestrates the domain; it holds no rules of its own.
 
 use bevy::prelude::*;
-use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
@@ -202,17 +201,9 @@ fn apply_chosen_boon(
 /// window focus (another tab, app or notification) pauses too, so the hero
 /// is never left to die unattended. Boon choice is never paused. Each asks
 /// with a [`Command`], which `commands` carries out.
-fn toggle_pause(
-    input: Res<MenuInput>,
-    phase: Res<State<RunPhase>>,
-    mut focus: MessageReader<WindowFocused>,
-    mut occlusion: MessageReader<WindowOccluded>,
-    mut queue: ResMut<CommandQueue>,
-) {
-    let lost_focus = focus.read().any(|event| !event.focused);
-    let hidden = occlusion.read().any(|event| event.occluded);
+fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: ResMut<CommandQueue>) {
     let command = match phase.get() {
-        RunPhase::Fighting if input.pause || lost_focus || hidden => Command::Pause,
+        RunPhase::Fighting if input.pause || input.unwatched => Command::Pause,
         RunPhase::Paused if input.pause || input.confirm || input.tap.is_some() => Command::Resume,
         _ => return,
     };
@@ -294,8 +285,6 @@ mod tests {
             // The sprite library uploads into these; no renderer is needed.
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
-            .add_message::<WindowFocused>()
-            .add_message::<WindowOccluded>()
             .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
             .insert_resource(AnalyticsSink(Box::new(recorder)));
         // Exactly one gameplay step per update.
@@ -638,12 +627,9 @@ mod tests {
     #[test]
     fn losing_focus_pauses_but_regaining_it_does_not_resume() {
         let mut app = app();
-        app.world_mut().write_message(WindowFocused { window: Entity::PLACEHOLDER, focused: false });
-        app.update();
-        app.update();
+        press(&mut app, |input| input.unwatched = true);
         assert_eq!(phase(&app), RunPhase::Paused);
 
-        app.world_mut().write_message(WindowFocused { window: Entity::PLACEHOLDER, focused: true });
         app.update();
         app.update();
         assert_eq!(phase(&app), RunPhase::Paused, "the player resumes when ready");
@@ -654,9 +640,7 @@ mod tests {
         let mut app = app();
         set_phase(&mut app, RunPhase::ChoosingBoon);
         press(&mut app, |intent| intent.pause = true);
-        app.world_mut().write_message(WindowFocused { window: Entity::PLACEHOLDER, focused: false });
-        app.update();
-        app.update();
+        press(&mut app, |input| input.unwatched = true);
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
     }
 
