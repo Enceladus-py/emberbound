@@ -29,6 +29,8 @@ emberbound_audio = { path = "crates/audio" }
 [package]
 name = "emberbound"
 description = "Alaz: Dragon Bond - a pixel-art dragon action RPG for the web"
+# `cargo run` plays the game; the `sim` tool is `cargo run --bin sim`.
+default-run = "emberbound"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
