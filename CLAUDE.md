@@ -44,7 +44,7 @@ cargo test --workspace --all-features
 - A native build needs `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`. The first build takes several minutes.
 - If your local `rustc` is older than a dependency's `rust-version`, add `--ignore-rust-version`. CI's newer clippy may flag lints your local one doesn't.
 - Quick engine-free loop: `cargo test -p emberbound_domain -p emberbound_pixelart -p emberbound_sound`.
-- The web build (`deploy.yml`) runs `trunk build --release` for `wasm32-unknown-unknown`. Every merge to `main` deploys to GitHub Pages.
+- `deploy.yml` also gates every PR: "Domain tests" (the engine-free crates) and "Build WebAssembly" (`trunk build --release` for `wasm32-unknown-unknown`), so a change that breaks the wasm build fails a check. Only merges to `main` deploy to GitHub Pages.
 
 ## Branches, commits and PRs
 
