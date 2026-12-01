@@ -274,8 +274,12 @@ mod tests {
         let (mut director, mut rng) = (Director::default(), TestRng(4));
         // One wave is due at 0.5 s, then one every ~1.1 s: a 3 s hitch owes
         // three waves.
+        // The same RNG draws happen per wave, so one 3 s tick must spawn
+        // exactly what 3 s of small ticks spawn.
         let spawned = director.tick(3.0, 0, &mut rng).len();
-        assert!(spawned >= 3, "three waves of at least one monster each, got {spawned}");
+        let (mut smooth, mut rng) = (Director::default(), TestRng(4));
+        let expected: usize = (0..432).map(|_| smooth.tick(1.0 / 144.0, 0, &mut rng).len()).sum();
+        assert_eq!(spawned, expected);
         // A huge hitch is capped and doesn't leave a backlog behind it.
         let (mut director, mut rng) = (Director::default(), TestRng(4));
         let spawned = director.tick(60.0, 0, &mut rng).len();
