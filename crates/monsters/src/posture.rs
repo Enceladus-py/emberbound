@@ -35,7 +35,7 @@ fn stand_still(mut horde: Query<&mut Velocity, Horde>) {
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
-        Update,
+        FixedUpdate,
         (face_hero.run_if(hero_alive), stand_still.run_if(not(hero_alive))).in_set(AiStep::Settle),
     );
 }

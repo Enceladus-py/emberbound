@@ -65,7 +65,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunDirector>()
         .add_systems(OnEnter(GameState::InRun), reset_director.in_set(RunSetup::Reset))
         .add_systems(
-            Update,
+            FixedUpdate,
             (
                 (observe_deaths, sync_run_stats).chain().run_if(in_state(GameState::InRun)),
                 direct.run_if(hero_alive).in_set(AiStep::Direct),

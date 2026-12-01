@@ -38,7 +38,7 @@ impl Plugin for CombatPlugin {
                 ),
             )
             .add_systems(
-                Update,
+                FixedUpdate,
                 (
                     (aim::aim, sword::swing).chain().in_set(GameSet::Input),
                     (companion::grow, companion::follow, companion::aim_and_fire).chain().in_set(GameSet::Ai),

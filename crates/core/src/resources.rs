@@ -18,7 +18,9 @@ pub struct PlayerIntent {
     pub movement: Vec2,
     /// Attack is held down.
     pub attack: bool,
-    /// Dash was pressed this frame.
+    /// Dash was pressed and no gameplay step has run since. Held over frames
+    /// in which no fixed step runs, and cleared after every step, so each
+    /// press is seen by exactly one step.
     pub dash: bool,
     /// Where the player is deliberately aiming the sword (unit vector), from
     /// the mouse while it is in use or a dragging sword finger. `None` leaves
@@ -287,7 +289,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<GameRng>()
         .init_resource::<FxRng>()
         .init_resource::<RunSeed>()
-        .init_resource::<CommandQueue>();
+        .init_resource::<CommandQueue>()
+        .add_systems(FixedPostUpdate, |mut intent: ResMut<PlayerIntent>| intent.dash = false);
 }
 
 #[cfg(test)]
@@ -348,5 +351,45 @@ mod tests {
         // A valley is always loaded.
         let valley = Terrain::default();
         assert!(valley.is_area_loaded(IVec2::splat(-1000), IVec2::splat(1000)));
+    }
+
+    /// Counts the gameplay steps that saw a dash.
+    #[derive(Resource, Default)]
+    struct DashesSeen(u32);
+
+    fn see_dash(intent: Res<PlayerIntent>, mut seen: ResMut<DashesSeen>) {
+        if intent.dash {
+            seen.0 += 1;
+        }
+    }
+
+    #[test]
+    fn a_dash_waits_for_a_step_and_is_seen_by_exactly_one() {
+        use std::time::Duration;
+
+        use bevy::state::app::StatesPlugin;
+        use bevy::time::TimeUpdateStrategy;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // The sprite library uploads into these; no renderer is needed.
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(crate::CorePlugin)
+            .init_resource::<DashesSeen>()
+            .add_systems(FixedUpdate, see_dash)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        app.update();
+        app.world_mut().resource_mut::<PlayerIntent>().dash = true;
+        // Frames too short for a step keep the press.
+        app.update();
+        assert!(app.world().resource::<PlayerIntent>().dash);
+        assert_eq!(app.world().resource::<DashesSeen>().0, 0);
+        // A long frame runs several steps; only the first sees the press.
+        let three_steps = app.world().resource::<Time<Fixed>>().timestep() * 3;
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(three_steps));
+        app.update();
+        assert_eq!(app.world().resource::<DashesSeen>().0, 1);
+        assert!(!app.world().resource::<PlayerIntent>().dash);
     }
 }

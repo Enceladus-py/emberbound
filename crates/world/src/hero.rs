@@ -144,7 +144,7 @@ fn animate_hero(
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
-        .add_systems(Update, (update_dash, steer_hero, animate_hero).chain().in_set(GameSet::Input));
+        .add_systems(FixedUpdate, (update_dash, steer_hero, animate_hero).chain().in_set(GameSet::Input));
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::render::view::{DebandDither, Msaa};
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    GameSet, GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT,
+    GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT,
 };
 use emberbound_domain::world::TileSource;
 
@@ -120,8 +120,5 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<CameraFocus>()
         .add_systems(Startup, spawn_camera)
         .add_systems(OnEnter(GameState::InRun), snap_to_start.in_set(RunSetup::Spawn))
-        .add_systems(
-            Update,
-            (follow_hero, apply_shake).chain().after(GameSet::Movement).run_if(in_state(GameState::InRun)),
-        );
+        .add_systems(Update, (follow_hero, apply_shake).chain().run_if(in_state(GameState::InRun)));
 }

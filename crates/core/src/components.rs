@@ -52,7 +52,9 @@ pub enum Team {
 }
 
 /// Intended velocity in world units per second. Integrated by `world`.
+/// Moving things are drawn smoothly between fixed steps ([`Interpolated`]).
 #[derive(Component, Debug, Clone, Copy, Default, Deref, DerefMut)]
+#[require(crate::Interpolated)]
 pub struct Velocity(pub Vec2);
 
 /// Extra velocity from being hit; added to [`Velocity`] and decayed by `world`.

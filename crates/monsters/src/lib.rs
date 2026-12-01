@@ -35,7 +35,7 @@ pub struct MonstersPlugin;
 impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
-            Update,
+            FixedUpdate,
             (AiStep::Direct, AiStep::Decide, AiStep::Settle).chain().in_set(GameSet::Ai),
         );
         director::plugin(app);

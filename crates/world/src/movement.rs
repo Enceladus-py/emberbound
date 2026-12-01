@@ -84,7 +84,7 @@ fn confine_hero(terrain: Res<Terrain>, mut hero: Single<(&mut Transform, &Body),
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(
-        Update,
+        FixedUpdate,
         (integrate_velocities, decay_knockback, confine_hero).chain().in_set(GameSet::Movement),
     );
 }

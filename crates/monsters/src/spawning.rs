@@ -180,7 +180,7 @@ fn spawn_horde(mut requests: MessageReader<SpawnHorde>, hero: HeroPos, mut spawn
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, (spawn_horde, recall_strays).run_if(hero_alive).in_set(AiStep::Direct));
+    app.add_systems(FixedUpdate, (spawn_horde, recall_strays).run_if(hero_alive).in_set(AiStep::Direct));
 }
 
 #[cfg(test)]

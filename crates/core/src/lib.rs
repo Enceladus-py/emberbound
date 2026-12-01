@@ -17,10 +17,18 @@
 //!
 //! ## Frame flow
 //!
-//! While [`RunPhase::Fighting`], `Update` runs the [`GameSet`]s in order:
+//! Gameplay runs in `FixedUpdate` at [`FIXED_HZ`] steps per second, so a
+//! run plays out the same at any frame rate. While [`RunPhase::Fighting`],
+//! each step runs the [`GameSet`]s in order:
 //! `Input -> Ai -> Movement -> Combat -> Resolve -> Cleanup`.
+//! Gameplay systems belong in one of these sets in `FixedUpdate`; `Res<Time>`
+//! there is the fixed clock. Presentation (UI, effects, sound, camera,
+//! y-sorting) stays in `Update` and reads messages written by the steps.
+//! [`Interpolated`] entities are drawn between steps so motion stays smooth
+//! on fast screens.
 
 mod components;
+mod interpolate;
 mod messages;
 mod resources;
 mod sprites;
@@ -28,6 +36,7 @@ mod state;
 mod touch;
 
 pub use components::*;
+pub use interpolate::{FIXED_HZ, Interpolated};
 pub use messages::*;
 pub use resources::*;
 pub use sprites::*;
@@ -60,6 +69,7 @@ pub struct CorePlugin;
 impl Plugin for CorePlugin {
     fn build(&self, app: &mut App) {
         state::register(app);
+        interpolate::register(app);
         messages::register(app);
         resources::register(app);
         sprites::register(app);

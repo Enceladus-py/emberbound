@@ -36,7 +36,10 @@ impl Plugin for SessionPlugin {
                 analytics.record(GameEvent::SessionStart)
             })
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
-            .add_systems(Update, (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve))
+            .add_systems(
+                FixedUpdate,
+                (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve),
+            )
             .add_systems(
                 Update,
                 apply_chosen_boon.in_set(BoonStep::Apply).run_if(in_state(RunPhase::ChoosingBoon)),
@@ -245,6 +248,7 @@ fn finish_run(
 #[cfg(test)]
 mod tests {
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, PlayerIntent};
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
     use emberbound_domain::progression::Progress;
@@ -283,6 +287,9 @@ mod tests {
             .add_message::<WindowOccluded>()
             .add_plugins((CorePlugin, SessionPlugin))
             .insert_resource(AnalyticsSink(Box::new(recorder)));
+        // Exactly one gameplay step per update.
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update(); // Play asks for the run...
         app.update(); // ...which begins (and resets) here.

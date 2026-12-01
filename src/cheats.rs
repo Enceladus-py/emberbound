@@ -25,13 +25,9 @@ pub struct CheatsPlugin;
 
 impl Plugin for CheatsPlugin {
     fn build(&self, app: &mut App) {
-        // The keys only queue commands; `commands` carries them out in the same step.
-        app.add_systems(
-            Update,
-            (cheat, bless, stress)
-                .before(crate::commands::apply_commands)
-                .run_if(in_state(RunPhase::Fighting)),
-        );
+        // Read key presses per frame; the keys only queue commands, and
+        // `commands` carries them out at the start of the next gameplay step.
+        app.add_systems(Update, (cheat, bless, stress).run_if(in_state(RunPhase::Fighting)));
     }
 }
 

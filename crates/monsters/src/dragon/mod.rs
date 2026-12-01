@@ -74,7 +74,7 @@ impl DragonBrain {
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
-        Update,
+        FixedUpdate,
         (attacks::enrage, flight::fly, attacks::nova, attacks::summon, flight::telegraph)
             .chain()
             .run_if(hero_alive)

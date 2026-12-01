@@ -55,7 +55,8 @@ fn combine(
     *intent = PlayerIntent {
         movement,
         attack: keyboard.attack || touch.attack,
-        dash: keyboard.dash || touch.dash,
+        // Held until a gameplay step has seen it (see `PlayerIntent::dash`).
+        dash: keyboard.dash || touch.dash || intent.dash,
         aim: touch.aim.or(mouse_aim),
         // Fingers press menu buttons by tapping them (see `tap`).
         confirm: keyboard.confirm,

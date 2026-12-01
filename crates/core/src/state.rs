@@ -29,7 +29,7 @@ pub enum RunPhase {
     Paused,
 }
 
-/// Ordered phases of a gameplay frame in `Update`.
+/// Ordered phases of a gameplay step in `FixedUpdate`.
 /// They only run while in [`RunPhase::Fighting`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameSet {
@@ -70,7 +70,7 @@ pub(crate) fn register(app: &mut App) {
     app.init_state::<GameState>()
         .add_sub_state::<RunPhase>()
         .configure_sets(
-            Update,
+            FixedUpdate,
             (
                 GameSet::Input,
                 GameSet::Ai,
