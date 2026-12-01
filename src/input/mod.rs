@@ -1,5 +1,6 @@
-//! Input adapter: translates keyboard, mouse and touch into the
-//! device-independent [`PlayerIntent`] that gameplay reads, and keeps
+//! Input adapter: translates keyboard, mouse and touch into the devices'
+//! live [`Intent`] on the [`CommandQueue`] (which the command handler turns
+//! into each step's `PlayerIntent`) and this frame's [`MenuInput`], and keeps
 //! [`emberbound_core::InputMode`] in step with the device the player last used.
 
 mod device;
@@ -8,7 +9,8 @@ mod mouse;
 mod touch;
 
 use bevy::prelude::*;
-use emberbound_core::{InputMode, PlayerIntent};
+use emberbound_core::{CommandQueue, InputMode, MenuInput, RunPhase};
+use emberbound_domain::command::Intent;
 
 pub struct InputPlugin;
 
@@ -36,7 +38,12 @@ struct TouchIntent {
     aim: Option<Vec2>,
 }
 
-/// Merges every device into this frame's [`PlayerIntent`].
+/// A vector as a command [`emberbound_domain::command::Point`].
+fn point(v: Vec2) -> (f32, f32) {
+    (v.x, v.y)
+}
+
+/// Merges every device into the live intent and this frame's menu presses.
 fn combine(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -44,27 +51,24 @@ fn combine(
     time: Res<Time<Real>>,
     activity: Res<mouse::MouseActivity>,
     mode: Res<InputMode>,
+    phase: Option<Res<State<RunPhase>>>,
     (window, camera, hero): mouse::AimQueries,
-    mut intent: ResMut<PlayerIntent>,
+    mut queue: ResMut<CommandQueue>,
+    mut menu: ResMut<MenuInput>,
 ) {
-    let keyboard = keyboard::read(&keys, &mouse);
+    let (keyboard, keyboard_menu) = keyboard::read(&keys, &mouse);
     let touch = fingers.intent;
     let mouse_aim =
         mouse::aim(&time, &activity, *mode, window.single().ok(), camera.single().ok(), hero.single().ok());
     let movement = if touch.movement != Vec2::ZERO { touch.movement } else { keyboard.movement };
-    *intent = PlayerIntent {
-        movement,
+    // A dash pressed on a menu must not fire when the fight resumes.
+    let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
+    queue.set_live(Intent {
+        movement: point(movement),
         attack: keyboard.attack || touch.attack,
-        // Held until a gameplay step has seen it (see `PlayerIntent::dash`).
-        dash: keyboard.dash || touch.dash || intent.dash,
-        aim: touch.aim.or(mouse_aim),
-        // Fingers press menu buttons by tapping them (see `tap`).
-        confirm: keyboard.confirm,
-        pause: keyboard.pause,
-        navigate: keyboard.navigate,
-        back: keyboard.back,
-        minimap: keyboard.minimap,
-        choice: keyboard.choice,
-        tap: touch.tap,
-    };
+        dash: fighting && (keyboard.dash || touch.dash),
+        aim: touch.aim.or(mouse_aim).map(point),
+    });
+    // Fingers press menu buttons by tapping them (see `tap`).
+    *menu = MenuInput { tap: touch.tap, ..keyboard_menu };
 }

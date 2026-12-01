@@ -1,5 +1,6 @@
 //! Boon choice overlay: shown while [`RunPhase::ChoosingBoon`]. Pick with
-//! the number keys (via [`PlayerIntent`]), a tap or a click.
+//! the number keys (via [`MenuInput`]), a tap or a click; each pick is sent
+//! as a [`Command::ChooseBoon`], which the app carries out.
 //!
 //! Each card wears its rarity: a coloured frame and ribbon, a medallion
 //! with the boon's pixel-art icon, its aspect, any curse in flame red and
@@ -9,10 +10,11 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    BoonChosen, BoonGlyph, BoonOffer, BoonStep, GameState, HeroState, Language, PlayerIntent, RunPhase,
+    BoonGlyph, BoonOffer, BoonStep, CommandQueue, GameState, HeroState, Language, MenuInput, RunPhase,
     SpriteId, SpriteLibrary,
 };
 use emberbound_domain::boons::{Boon, Rarity};
+use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
 
 use crate::theme::{self, font};
@@ -340,38 +342,61 @@ fn animate_cards(
     }
 }
 
-fn choose_by_key(intent: Res<PlayerIntent>, offer: Res<BoonOffer>, mut chosen: MessageWriter<BoonChosen>) {
-    if let Some(boon) = intent.choice.and_then(|index| offer.0.get(index)) {
-        chosen.write(BoonChosen(*boon));
+/// Sends a pick of the card at `index`, unless one is already waiting: a
+/// key, a tap and a click in the same frame make one pick, not three.
+fn pick(queue: &mut CommandQueue, index: usize) {
+    let command = Command::ChooseBoon { index };
+    if !queue.has_waiting(&command) {
+        queue.push_back(command);
     }
 }
 
-/// Fingers choose through [`PlayerIntent::tap`]: picking can miss a quick
+fn choose_by_key(intent: Res<MenuInput>, offer: Res<BoonOffer>, mut queue: ResMut<CommandQueue>) {
+    if let Some(index) = intent.choice.filter(|index| *index < offer.0.len()) {
+        pick(&mut queue, index);
+    }
+}
+
+/// The card's place in the current offer.
+fn index_of(offer: &BoonOffer, boon: Boon) -> Option<usize> {
+    offer.0.iter().position(|offered| *offered == boon)
+}
+
+/// Fingers choose through [`MenuInput::tap`]: picking can miss a quick
 /// tap from a brand-new touch pointer, so the card under the tap is found
 /// here instead.
 fn choose_by_tap(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     window: Single<&Window, With<PrimaryWindow>>,
     cards: Query<(&BoonCard, &ComputedNode, &UiGlobalTransform)>,
-    mut chosen: MessageWriter<BoonChosen>,
+    offer: Res<BoonOffer>,
+    mut queue: ResMut<CommandQueue>,
 ) {
     let Some(tap) = intent.tap else { return };
     // Layout is in physical pixels; taps are logical.
     let point = tap * window.scale_factor();
     if let Some((card, ..)) =
         cards.iter().find(|(card, node, transform)| card.age > 0.0 && node.contains_point(**transform, point))
+        && let Some(index) = index_of(&offer, card.boon)
     {
-        chosen.write(BoonChosen(card.boon));
+        pick(&mut queue, index);
     }
 }
 
 /// Mouse clicks; touches are handled by [`choose_by_tap`].
-fn choose_by_click(click: On<PointerClick>, cards: Query<&BoonCard>, mut chosen: MessageWriter<BoonChosen>) {
+fn choose_by_click(
+    click: On<PointerClick>,
+    cards: Query<&BoonCard>,
+    offer: Res<BoonOffer>,
+    mut queue: ResMut<CommandQueue>,
+) {
     if click.pointer.id.is_touch() {
         return;
     }
-    if let Ok(card) = cards.get(click.event_target()) {
-        chosen.write(BoonChosen(card.boon));
+    if let Ok(card) = cards.get(click.event_target())
+        && let Some(index) = index_of(&offer, card.boon)
+    {
+        pick(&mut queue, index);
     }
 }
 

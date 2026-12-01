@@ -7,7 +7,7 @@
 //! left out.
 
 use bevy::prelude::*;
-use emberbound_core::{ChangeScreen, GameState, InputMode, Language, PlayerIntent, PlayerProfile};
+use emberbound_core::{ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{Bus, Profile, Settings, StickSize, Volumes};
 
@@ -329,7 +329,7 @@ fn adjust(
     }
 }
 
-fn go_back(intent: Res<PlayerIntent>, mut screens: MessageWriter<ChangeScreen>) {
+fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     if intent.back {
         screens.write(ChangeScreen(GameState::MainMenu));
     }

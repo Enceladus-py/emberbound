@@ -9,7 +9,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use emberbound_core::{Dragon, GameState, MainCamera, Monster, Player, PlayerIntent, Terrain};
+use emberbound_core::{Dragon, GameState, MainCamera, MenuInput, Monster, Player, Terrain};
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::theme;
@@ -227,7 +227,7 @@ fn visibility(shown: bool) -> Visibility {
 }
 
 fn toggle(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     mut shown: ResMut<MinimapShown>,
     mut root: Query<&mut Visibility, With<MinimapRoot>>,
 ) {

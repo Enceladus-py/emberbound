@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{GameCue, PlayerIntent};
+use emberbound_core::{GameCue, MenuInput};
 
 use crate::theme::{self, font};
 use crate::widgets::label;
@@ -51,7 +51,7 @@ fn keep_focus(items: Query<(Entity, &MenuItem)>, mut focus: ResMut<MenuFocus>) {
 }
 
 fn navigate(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     items: Query<(Entity, &MenuItem)>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
@@ -71,10 +71,10 @@ fn navigate(
     }
 }
 
-/// Fingers press through [`PlayerIntent::tap`], hit-testing the items
+/// Fingers press through [`MenuInput::tap`], hit-testing the items
 /// directly, as picking can miss a quick tap from a new touch pointer.
 fn press_by_tap(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     window: Single<&Window, With<PrimaryWindow>>,
     items: Query<(Entity, &ComputedNode, &UiGlobalTransform), With<MenuItem>>,
     mut focus: ResMut<MenuFocus>,
@@ -202,10 +202,10 @@ mod tests {
         (app, [a, b, c])
     }
 
-    fn press(app: &mut App, edit: impl FnOnce(&mut PlayerIntent)) -> Vec<MenuPressed> {
-        edit(&mut app.world_mut().resource_mut::<PlayerIntent>());
+    fn press(app: &mut App, edit: impl FnOnce(&mut MenuInput)) -> Vec<MenuPressed> {
+        edit(&mut app.world_mut().resource_mut::<MenuInput>());
         app.update();
-        *app.world_mut().resource_mut::<PlayerIntent>() = PlayerIntent::default();
+        *app.world_mut().resource_mut::<MenuInput>() = MenuInput::default();
         app.world_mut().resource_mut::<Messages<MenuPressed>>().drain().collect()
     }
 

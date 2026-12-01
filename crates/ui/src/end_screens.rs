@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, HeroState, Language, NewBest, PlayerIntent, PlayerProfile, RunSeed, RunStats,
+    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunSeed, RunStats,
 };
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::lexicon::{Key, Lang, text};
@@ -33,7 +33,7 @@ enum After {
 }
 
 fn choose(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&After>,
     mut screens: MessageWriter<ChangeScreen>,

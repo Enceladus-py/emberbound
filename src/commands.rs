@@ -1,34 +1,49 @@
 //! Command handler: carries out the [`Command`]s waiting in the
-//! [`CommandQueue`] at the start of the gameplay step.
+//! [`CommandQueue`]. It is the only writer of [`PlayerIntent`].
 //!
-//! Debug commands (cheat keys, scenarios, tests) are handled here. Player
-//! commands (`Intent`, `Hold`, `Wait`, `ChooseBoon`, `Pause`, `Resume`,
-//! `SetLoadout`, `StartRun`) are not routed through the queue yet: input
-//! devices still write [`emberbound_core::PlayerIntent`] directly until the
-//! next part of #91, so for now they are dropped with a warning.
+//! Commands are carried out oldest first, in two places:
 //!
-//! The handler runs only while fighting, before [`GameSet::Input`]; commands
-//! queued at other times wait for the next gameplay frame.
+//! * **Each gameplay step** (in `FixedUpdate`, before [`GameSet::Input`],
+//!   while [`fighting`]): debug commands and `SetLoadout` are carried out
+//!   until the first command that takes a step. `Intent` takes one step,
+//!   `Hold` and `Wait` one step each per tick. A step that no queued command
+//!   speaks for uses the devices' live intent. `Pause` freezes the step.
+//! * **While gameplay is frozen** (in `Update`): `Pause` at the front of the
+//!   queue pauses a fight between steps. Otherwise the first waiting command
+//!   that can act on the current screen is carried out, one per frame (states
+//!   change once per frame): `Resume` while paused, `ChooseBoon` while
+//!   choosing, `StartRun` and `SetLoadout` outside a run. Commands ahead of
+//!   it that need the fight (the rest of a `Hold`, debug commands) wait for
+//!   it to resume, so a script can say `Hold(..), ChooseBoon(index: 0)` and
+//!   the pick lands whenever the level-up comes.
+//!
+//! `ChooseBoon` reaching the front while fighting has no offer to act on, and
+//! `Resume` and `StartRun` have nothing to do then; they are dropped with a
+//! warning, so a stray pick cannot answer a later offer. A new run forgets
+//! the devices' live intent but keeps the queue: a script queues its run's
+//! commands before `StartRun`.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Armor, CommandQueue, DamageRequest, Dragon, GameSet, Health, HeroState, Monster, Player, RunPhase,
-    SpawnHorde, XpCollected,
+    Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet, GameState, Health,
+    HeroState, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed, RunSetup,
+    SpawnHorde, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::command::Command;
+use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::profile::Loadout;
 
 pub struct CommandsPlugin;
 
 impl Plugin for CommandsPlugin {
     fn build(&self, app: &mut App) {
-        // Ahead of every gameplay system, so a command lands before the hero
-        // moves or swings in the same step.
-        app.add_systems(
-            FixedUpdate,
-            apply_commands.before(GameSet::Input).run_if(in_state(RunPhase::Fighting)),
-        );
+        app.add_systems(OnEnter(GameState::InRun), forget_live_intent.in_set(RunSetup::Reset))
+            // Ahead of every gameplay system, so a command lands before the
+            // hero moves or swings in the same step.
+            .add_systems(FixedUpdate, apply_commands.before(GameSet::Input).run_if(fighting))
+            // Before the pick is applied, so it is read in the frame it was made.
+            .add_systems(Update, apply_frozen_commands.in_set(BoonStep::Apply));
     }
 }
 
@@ -37,21 +52,88 @@ fn smite() -> AttackProfile {
     AttackProfile::flat(99_999.0, 0.0)
 }
 
-/// Drains the queue, oldest command first.
+fn forget_live_intent(mut queue: ResMut<CommandQueue>, mut intent: ResMut<PlayerIntent>) {
+    queue.clear_live();
+    *intent = PlayerIntent::default();
+}
+
+/// The hero, as debug commands change it.
+type HeroQuery<'w, 's> =
+    Query<'w, 's, (&'static mut Health, &'static mut Armor, &'static mut Transform), With<Player>>;
+
+/// What one step does with the command at the front of the queue.
+enum Turn {
+    /// Carried out (or dropped); look at the next one.
+    Next,
+    /// This step's input; the step can run.
+    Step(Intent),
+    /// Gameplay is frozen; this step must not run.
+    Freeze,
+}
+
+/// Takes one step's worth of the tick command at the front of the queue:
+/// an `Intent`, or one tick of a `Hold` or `Wait`.
+fn take_tick(queue: &mut CommandQueue) -> Option<Intent> {
+    let front = queue.front_mut()?;
+    let (intent, ticks) = match front {
+        Command::Intent(intent) => (*intent, None),
+        Command::Hold { intent, ticks } => (*intent, Some(ticks)),
+        Command::Wait { ticks } => (Intent::default(), Some(ticks)),
+        _ => return None,
+    };
+    match ticks {
+        Some(ticks) if *ticks > 1 => *ticks -= 1,
+        _ => {
+            queue.pop_front();
+        }
+    }
+    Some(intent)
+}
+
+/// Carries out commands until one takes this step, and writes the step's
+/// [`PlayerIntent`].
 pub(crate) fn apply_commands(
     mut queue: ResMut<CommandQueue>,
     monsters: Query<(Entity, &Transform), (With<Monster>, Without<Player>)>,
     dragons: Query<(Entity, &Transform), (With<Dragon>, Without<Player>)>,
-    mut player: Query<(&mut Health, &mut Armor, &mut Transform), With<Player>>,
+    mut player: HeroQuery,
+    mut moved: Query<&mut Interpolated, With<Player>>,
     mut hero: ResMut<HeroState>,
+    mut profile: ResMut<PlayerProfile>,
+    mut phase: ResMut<NextState<RunPhase>>,
+    mut intent: ResMut<PlayerIntent>,
     mut xp: MessageWriter<XpCollected>,
     mut damage: MessageWriter<DamageRequest>,
     mut horde: MessageWriter<SpawnHorde>,
 ) {
-    for command in queue.drain(..) {
-        match command {
+    let step = loop {
+        // A zero-tick `Hold` or `Wait` takes no step.
+        if matches!(queue.front(), Some(Command::Hold { ticks: 0, .. } | Command::Wait { ticks: 0 })) {
+            queue.pop_front();
+            continue;
+        }
+        if let Some(scripted) = take_tick(&mut queue) {
+            break Turn::Step(scripted);
+        }
+        let Some(command) = queue.pop_front() else {
+            break Turn::Step(queue.take_live());
+        };
+        let turn = match command {
+            Command::Pause => {
+                phase.set(RunPhase::Paused);
+                Turn::Freeze
+            }
+            Command::Resume | Command::ChooseBoon { .. } | Command::StartRun { .. } => {
+                warn!("dropped {command:?}: nothing to do while fighting");
+                Turn::Next
+            }
+            Command::SetLoadout { hero, dragon, realm } => {
+                set_loadout(&mut profile, Loadout { hero, dragon, realm });
+                Turn::Next
+            }
             Command::GrantEmbers { amount } => {
                 xp.write(XpCollected { amount });
+                Turn::Next
             }
             Command::SmiteMonsters => {
                 for (target, transform) in &monsters {
@@ -61,6 +143,7 @@ pub(crate) fn apply_commands(
                         origin: transform.translation.truncate(),
                     });
                 }
+                Turn::Next
             }
             Command::SmiteDragon => {
                 for (target, transform) in &dragons {
@@ -70,50 +153,69 @@ pub(crate) fn apply_commands(
                         origin: transform.translation.truncate(),
                     });
                 }
+                Turn::Next
             }
             Command::Heal => {
                 if let Ok((mut health, _, _)) = player.single_mut() {
                     health.heal(99_999.0);
                 }
+                Turn::Next
             }
             Command::SetHealth { value } => {
                 if let Ok((mut health, _, _)) = player.single_mut() {
                     health.set_current(value);
                 }
+                Turn::Next
             }
-            Command::GrantBoon { boon } => grant(boon, &mut hero, &mut player),
+            Command::GrantBoon { boon } => {
+                grant(boon, &mut hero, &mut player);
+                Turn::Next
+            }
             Command::SpawnHorde { count } => {
                 horde.write(SpawnHorde { count });
+                Turn::Next
             }
             Command::Teleport { pos: (x, y) } if !(x.is_finite() && y.is_finite()) => {
                 warn!("ignored {command:?}: not a finite position");
+                Turn::Next
             }
             Command::Teleport { pos: (x, y) } => {
                 if let Ok((_, _, mut transform)) = player.single_mut() {
                     transform.translation.x = x;
                     transform.translation.y = y;
                 }
+                // Drawn there at once, not slid across the screen.
+                if let Ok(mut interpolated) = moved.single_mut() {
+                    interpolated.teleport(Vec2::new(x, y));
+                }
+                Turn::Next
             }
-            Command::Intent(_)
-            | Command::Hold { .. }
-            | Command::Wait { .. }
-            | Command::ChooseBoon { .. }
-            | Command::Pause
-            | Command::Resume
-            | Command::SetLoadout { .. }
-            | Command::StartRun { .. } => {
-                warn!("{command:?} is not handled through the command queue yet");
+            Command::Intent(_) | Command::Hold { .. } | Command::Wait { .. } => {
+                unreachable!("tick commands are taken above")
             }
+        };
+        match turn {
+            Turn::Next => continue,
+            other => break other,
         }
+    };
+    if let Turn::Step(next) = step {
+        *intent = next.into();
+    }
+}
+
+/// Picks the loadout for the next run, if the profile owns the hero and
+/// dragon.
+fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout) {
+    if profile.has_hero(loadout.hero) && profile.has_dragon(loadout.dragon) {
+        profile.selected = loadout;
+    } else {
+        warn!("ignored loadout {loadout:?}: not unlocked");
     }
 }
 
 /// Applies `boon` to the hero's stats and their health and armour.
-fn grant(
-    boon: Boon,
-    hero: &mut HeroState,
-    player: &mut Query<(&mut Health, &mut Armor, &mut Transform), With<Player>>,
-) {
+fn grant(boon: Boon, hero: &mut HeroState, player: &mut HeroQuery) {
     hero.stats.apply(boon);
     if let Ok((mut health, mut armor, _)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
@@ -121,9 +223,73 @@ fn grant(
     }
 }
 
+/// Whether `command` can act on the screen `(state, phase)` while gameplay
+/// is frozen.
+fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase>) -> bool {
+    match command {
+        Command::Resume => phase == Some(RunPhase::Paused),
+        Command::ChooseBoon { .. } => phase == Some(RunPhase::ChoosingBoon),
+        Command::StartRun { .. } | Command::SetLoadout { .. } => state != GameState::InRun,
+        _ => false,
+    }
+}
+
+/// Carries out pause between steps, and the commands that act while
+/// gameplay is frozen (see the module docs).
+pub(crate) fn apply_frozen_commands(
+    mut queue: ResMut<CommandQueue>,
+    state: Res<State<GameState>>,
+    phase: Option<Res<State<RunPhase>>>,
+    offer: Res<BoonOffer>,
+    mut seed: ResMut<RunSeed>,
+    mut profile: ResMut<PlayerProfile>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut next_phase: ResMut<NextState<RunPhase>>,
+    mut chosen: MessageWriter<BoonChosen>,
+) {
+    let phase = phase.map(|phase| *phase.get());
+    if phase == Some(RunPhase::Fighting) {
+        // Between steps only a pause at the front acts; the rest is the
+        // steps' business, in order.
+        if queue.front() == Some(&Command::Pause) && matches!(*next_phase, NextState::Unchanged) {
+            queue.pop_front();
+            next_phase.set(RunPhase::Paused);
+        }
+        return;
+    }
+    let state = *state.get();
+    let Some(at) = queue.iter().position(|command| acts_while_frozen(command, state, phase)) else {
+        return;
+    };
+    let command = queue.remove(at).expect("found above");
+    match command {
+        Command::Resume => next_phase.set(RunPhase::Fighting),
+        Command::ChooseBoon { index } => match offer.0.get(index) {
+            Some(boon) => {
+                chosen.write(BoonChosen(*boon));
+            }
+            None => warn!("ignored {command:?}: the offer has {} boons", offer.0.len()),
+        },
+        Command::StartRun { seed: requested } => {
+            seed.requested = requested;
+            next_state.set(GameState::InRun);
+        }
+        Command::SetLoadout { hero, dragon, realm } => {
+            set_loadout(&mut profile, Loadout { hero, dragon, realm })
+        }
+        _ => unreachable!("only commands that act while frozen are taken"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use emberbound_core::{CorePlugin, RunPhase};
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::profile::{DragonId, HeroId, RealmId};
 
     use super::*;
 
@@ -133,6 +299,9 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .init_resource::<CommandQueue>()
             .init_resource::<HeroState>()
+            .init_resource::<PlayerProfile>()
+            .init_resource::<PlayerIntent>()
+            .init_resource::<NextState<RunPhase>>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()
@@ -158,9 +327,21 @@ mod tests {
         app.world_mut().query_filtered::<&Health, With<Player>>().single(app.world()).unwrap().current()
     }
 
+    fn hero_at(app: &mut App) -> Vec3 {
+        app.world_mut().query_filtered::<&Transform, With<Player>>().single(app.world()).unwrap().translation
+    }
+
     fn written<M: Message + Clone>(app: &App) -> Vec<M> {
         let messages = app.world().resource::<Messages<M>>();
         messages.get_cursor().read(messages).cloned().collect()
+    }
+
+    fn intent(app: &App) -> PlayerIntent {
+        *app.world().resource::<PlayerIntent>()
+    }
+
+    fn walk(x: f32) -> Intent {
+        Intent { movement: (x, 0.0), ..default() }
     }
 
     #[test]
@@ -216,39 +397,181 @@ mod tests {
             ],
         );
         assert_eq!(hero_health(&mut app), 50.0);
-        let at = app
-            .world_mut()
-            .query_filtered::<&Transform, With<Player>>()
-            .single(app.world())
-            .unwrap()
-            .translation;
-        assert_eq!(at, Vec3::new(0.0, 0.0, 10.0));
+        assert_eq!(hero_at(&mut app), Vec3::new(0.0, 0.0, 10.0));
     }
 
     #[test]
-    fn player_commands_leave_the_game_alone() {
+    fn commands_with_nothing_to_do_while_fighting_are_dropped() {
         let mut app = app();
         let stats = app.world().resource::<HeroState>().stats;
         run(
             &mut app,
-            &[Command::Pause, Command::ChooseBoon { index: 0 }, Command::StartRun { seed: Some(1) }],
+            &[Command::Resume, Command::ChooseBoon { index: 0 }, Command::StartRun { seed: Some(1) }],
         );
         assert_eq!(app.world().resource::<HeroState>().stats, stats);
         assert_eq!(hero_health(&mut app), 50.0);
         assert!(written::<DamageRequest>(&app).is_empty());
-        assert!(written::<XpCollected>(&app).is_empty());
     }
 
     #[test]
-    fn teleport_moves_the_hero_and_keeps_its_layer() {
+    fn teleport_moves_the_hero_at_once_and_keeps_its_layer() {
         let mut app = app();
+        let hero = app.world_mut().query_filtered::<Entity, With<Player>>().single(app.world()).unwrap();
+        app.world_mut().entity_mut(hero).insert(Interpolated::default());
         run(&mut app, &[Command::Teleport { pos: (120.0, -40.0) }]);
-        let at = app
-            .world_mut()
-            .query_filtered::<&Transform, With<Player>>()
-            .single(app.world())
-            .unwrap()
-            .translation;
-        assert_eq!(at, Vec3::new(120.0, -40.0, 10.0));
+        assert_eq!(hero_at(&mut app), Vec3::new(120.0, -40.0, 10.0));
+        let mut jumped = Interpolated::default();
+        jumped.teleport(Vec2::new(120.0, -40.0));
+        assert_eq!(*app.world().get::<Interpolated>(hero).unwrap(), jumped, "never drawn in between");
+    }
+
+    #[test]
+    fn debug_commands_and_the_steps_intent_land_in_the_same_step() {
+        let mut app = app();
+        let queue = [Command::Teleport { pos: (30.0, 0.0) }, Command::Intent(walk(1.0)), Command::Heal];
+        app.world_mut().resource_mut::<CommandQueue>().extend(queue);
+        app.update();
+        assert_eq!(hero_at(&mut app).x, 30.0);
+        assert_eq!(intent(&app).movement, Vec2::X);
+        assert_eq!(hero_health(&mut app), 50.0, "the heal waits for the next step");
+        app.update();
+        assert_eq!(hero_health(&mut app), 100.0);
+        assert_eq!(intent(&app), PlayerIntent::default(), "no input of its own: the devices' (none)");
+    }
+
+    #[test]
+    fn hold_and_wait_take_one_step_per_tick() {
+        let mut app = app();
+        let queue = [
+            Command::Hold { intent: walk(1.0), ticks: 3 },
+            Command::Wait { ticks: 2 },
+            Command::Hold { intent: walk(-1.0), ticks: 0 },
+            Command::Intent(walk(0.5)),
+        ];
+        app.world_mut().resource_mut::<CommandQueue>().extend(queue);
+        let mut seen = Vec::new();
+        for _ in 0..7 {
+            app.update();
+            seen.push(intent(&app).movement.x);
+        }
+        assert_eq!(seen, [1.0, 1.0, 1.0, 0.0, 0.0, 0.5, 0.0]);
+        assert!(app.world().resource::<CommandQueue>().is_empty());
+    }
+
+    #[test]
+    fn scripted_input_wins_over_the_devices_until_it_runs_out() {
+        let mut app = app();
+        let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+        queue.set_live(Intent { dash: true, ..walk(-1.0) });
+        queue.push_back(Command::Intent(walk(1.0)));
+        app.update();
+        assert_eq!(intent(&app).movement, Vec2::X);
+        app.update();
+        assert_eq!((intent(&app).movement, intent(&app).dash), (Vec2::NEG_X, true));
+        app.update();
+        assert!(!intent(&app).dash, "one dash per press");
+    }
+
+    #[test]
+    fn pause_freezes_the_step_and_keeps_what_follows() {
+        let mut app = app();
+        run(&mut app, &[Command::Intent(walk(1.0))]);
+        app.world_mut().resource_mut::<CommandQueue>().extend([Command::Pause, Command::Heal]);
+        app.update();
+        assert!(matches!(
+            *app.world().resource::<NextState<RunPhase>>(),
+            NextState::Pending(RunPhase::Paused)
+        ));
+        assert_eq!(intent(&app).movement, Vec2::X, "no step ran, nothing new was written");
+        assert_eq!(app.world().resource::<CommandQueue>().len(), 1, "the heal waits for the fight");
+    }
+
+    #[test]
+    fn a_loadout_needs_unlocked_picks() {
+        let mut app = app();
+        let unlocked = app.world().resource::<PlayerProfile>().selected;
+        run(
+            &mut app,
+            &[Command::SetLoadout { hero: unlocked.hero, dragon: unlocked.dragon, realm: RealmId::ALL[1] }],
+        );
+        assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, RealmId::ALL[1]);
+        let profile = app.world().resource::<PlayerProfile>();
+        if let Some(locked) = HeroId::ALL.iter().copied().find(|hero| !profile.has_hero(*hero)) {
+            run(
+                &mut app,
+                &[Command::SetLoadout { hero: locked, dragon: DragonId::ALL[0], realm: RealmId::ALL[0] }],
+            );
+            assert_ne!(app.world().resource::<PlayerProfile>().selected.hero, locked);
+        }
+    }
+
+    /// The real game loop around the handler: states, fixed steps (one per
+    /// update) and the boon pick, on the main menu.
+    fn game() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, CommandsPlugin));
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
+        app.update();
+        app
+    }
+
+    fn screen(app: &App) -> (GameState, Option<RunPhase>) {
+        let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
+        (*app.world().resource::<State<GameState>>().get(), phase)
+    }
+
+    #[test]
+    fn start_run_enters_a_run_with_the_requested_seed() {
+        let mut app = game();
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(77) });
+        app.update();
+        app.update();
+        assert_eq!(screen(&app), (GameState::InRun, Some(RunPhase::Fighting)));
+        assert_eq!(app.world().resource::<RunSeed>().requested, Some(77), "for the run reset to use");
+    }
+
+    #[test]
+    fn a_pick_behind_a_hold_lands_when_the_offer_comes() {
+        let mut app = game();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        app.world_mut()
+            .resource_mut::<CommandQueue>()
+            .extend([Command::Hold { intent: walk(1.0), ticks: 10 }, Command::ChooseBoon { index: 1 }]);
+        for _ in 0..3 {
+            app.update();
+        }
+        // A level-up three steps in.
+        app.insert_resource(BoonOffer(vec![Boon::Scalemail, Boon::Fervor, Boon::WardensVigor]));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::ChoosingBoon);
+        app.update();
+        assert_eq!(screen(&app).1, Some(RunPhase::ChoosingBoon));
+        app.update();
+        let picks: Vec<Boon> = written::<BoonChosen>(&app).iter().map(|pick| pick.0).collect();
+        assert_eq!(picks, [Boon::Fervor]);
+        let queue = app.world().resource::<CommandQueue>();
+        assert_eq!(queue.len(), 1, "the rest of the hold waits for the fight");
+        assert!(matches!(queue[0], Command::Hold { ticks: 7, .. }), "{queue:?}");
+    }
+
+    #[test]
+    fn pause_and_resume_between_steps() {
+        let mut app = game();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        // A frame with no step still pauses.
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Pause);
+        app.update();
+        app.update();
+        assert_eq!(screen(&app).1, Some(RunPhase::Paused));
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Resume);
+        app.update();
+        app.update();
+        assert_eq!(screen(&app).1, Some(RunPhase::Fighting));
     }
 }

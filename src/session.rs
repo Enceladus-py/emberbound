@@ -5,12 +5,13 @@
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, GameRng,
-    GameSet, GameState, Health, HeroState, LeveledUp, NewBest, Owner, Player, PlayerIntent, PlayerProfile,
-    RunPhase, RunSeed, RunSetup, RunStats, Terrain, XpCollected,
+    ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
+    GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
+    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, offer_boons};
+use emberbound_domain::command::Command;
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
@@ -44,9 +45,18 @@ impl Plugin for SessionPlugin {
             )
             .add_systems(
                 Update,
-                apply_chosen_boon.in_set(BoonStep::Apply).run_if(in_state(RunPhase::ChoosingBoon)),
+                apply_chosen_boon
+                    .in_set(BoonStep::Apply)
+                    // Picks arrive as commands.
+                    .after(crate::commands::apply_frozen_commands)
+                    .run_if(in_state(RunPhase::ChoosingBoon)),
             )
-            .add_systems(Update, toggle_pause.run_if(in_state(GameState::InRun)))
+            .add_systems(
+                Update,
+                toggle_pause
+                    .before(crate::commands::apply_frozen_commands)
+                    .run_if(in_state(GameState::InRun)),
+            )
             .add_systems(Update, change_screen);
     }
 }
@@ -190,22 +200,24 @@ fn apply_chosen_boon(
 
 /// Esc / P pause and resume a fight; Enter or a tap also resume. Losing
 /// window focus (another tab, app or notification) pauses too, so the hero
-/// is never left to die unattended. Boon choice is never paused.
+/// is never left to die unattended. Boon choice is never paused. Each asks
+/// with a [`Command`], which `commands` carries out.
 fn toggle_pause(
-    intent: Res<PlayerIntent>,
+    input: Res<MenuInput>,
     phase: Res<State<RunPhase>>,
     mut focus: MessageReader<WindowFocused>,
     mut occlusion: MessageReader<WindowOccluded>,
-    mut next: ResMut<NextState<RunPhase>>,
+    mut queue: ResMut<CommandQueue>,
 ) {
     let lost_focus = focus.read().any(|event| !event.focused);
     let hidden = occlusion.read().any(|event| event.occluded);
-    match phase.get() {
-        RunPhase::Fighting if intent.pause || lost_focus || hidden => next.set(RunPhase::Paused),
-        RunPhase::Paused if intent.pause || intent.confirm || intent.tap.is_some() => {
-            next.set(RunPhase::Fighting)
-        }
-        _ => {}
+    let command = match phase.get() {
+        RunPhase::Fighting if input.pause || lost_focus || hidden => Command::Pause,
+        RunPhase::Paused if input.pause || input.confirm || input.tap.is_some() => Command::Resume,
+        _ => return,
+    };
+    if !queue.has_waiting(&command) {
+        queue.push_back(command);
     }
 }
 
@@ -248,7 +260,7 @@ fn finish_run(
 mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
-    use emberbound_core::{CorePlugin, PlayerIntent};
+    use emberbound_core::CorePlugin;
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
     use emberbound_domain::progression::Progress;
 
@@ -284,7 +296,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_message::<WindowFocused>()
             .add_message::<WindowOccluded>()
-            .add_plugins((CorePlugin, SessionPlugin))
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
             .insert_resource(AnalyticsSink(Box::new(recorder)));
         // Exactly one gameplay step per update.
         let step = app.world().resource::<Time<Fixed>>().timestep();
@@ -587,10 +599,10 @@ mod tests {
         assert_eq!(run_fingerprint(&mut app), fingerprint);
     }
 
-    fn press(app: &mut App, edit: impl FnOnce(&mut PlayerIntent)) {
-        edit(&mut app.world_mut().resource_mut::<PlayerIntent>());
+    fn press(app: &mut App, edit: impl FnOnce(&mut MenuInput)) {
+        edit(&mut app.world_mut().resource_mut::<MenuInput>());
         app.update();
-        *app.world_mut().resource_mut::<PlayerIntent>() = PlayerIntent::default();
+        *app.world_mut().resource_mut::<MenuInput>() = MenuInput::default();
         app.update();
     }
 
