@@ -45,7 +45,7 @@ pub struct PlayerIntent {
 
 /// Commands waiting to be carried out, oldest first. Anyone may push one;
 /// the app's command handler drains the queue at the start of the gameplay
-/// step ([`crate::GameSet::Input`]).
+/// step (while fighting, before [`crate::GameSet::Input`]).
 #[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
 pub struct CommandQueue(pub std::collections::VecDeque<Command>);
 

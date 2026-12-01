@@ -11,7 +11,7 @@
 //!   `EMBERBOUND_DEBUG=1`) for the frame-time report in `diagnostics`.
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, CommandQueue, GameSet, Language};
+use emberbound_core::{Announce, CommandQueue, Language, RunPhase};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, text};
@@ -28,7 +28,9 @@ impl Plugin for CheatsPlugin {
         // The keys only queue commands; `commands` carries them out in the same step.
         app.add_systems(
             Update,
-            (cheat, bless, stress).in_set(GameSet::Input).before(crate::commands::apply_commands),
+            (cheat, bless, stress)
+                .before(crate::commands::apply_commands)
+                .run_if(in_state(RunPhase::Fighting)),
         );
     }
 }
