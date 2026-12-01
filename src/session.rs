@@ -36,7 +36,10 @@ impl Plugin for SessionPlugin {
                 analytics.record(GameEvent::SessionStart)
             })
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
-            .add_systems(Update, (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve))
+            .add_systems(
+                FixedUpdate,
+                (track_run, grant_levels, offer_next_boon).chain().in_set(GameSet::Resolve),
+            )
             .add_systems(
                 Update,
                 apply_chosen_boon.in_set(BoonStep::Apply).run_if(in_state(RunPhase::ChoosingBoon)),
@@ -245,6 +248,7 @@ fn finish_run(
 #[cfg(test)]
 mod tests {
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, PlayerIntent};
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
     use emberbound_domain::progression::Progress;
@@ -283,6 +287,9 @@ mod tests {
             .add_message::<WindowOccluded>()
             .add_plugins((CorePlugin, SessionPlugin))
             .insert_resource(AnalyticsSink(Box::new(recorder)));
+        // Exactly one gameplay step per update.
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update(); // Play asks for the run...
         app.update(); // ...which begins (and resets) here.
@@ -358,6 +365,27 @@ mod tests {
         assert_eq!(offer(&app).len(), BOONS_PER_OFFER);
         app.update();
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
+    }
+
+    /// Levels up in a frame of `steps` gameplay steps and reports what the
+    /// run looks like afterwards.
+    fn level_up_in_a_frame_of(steps: u32) -> (Vec<Boon>, f32, f32) {
+        use emberbound_domain::ports::RandomSource;
+        let mut app = app();
+        app.world_mut().write_message(XpCollected { amount: xp_for_levels(1).0 });
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step * steps));
+        app.update();
+        let elapsed = app.world().resource::<RunStats>().elapsed;
+        let roll = app.world_mut().resource_mut::<GameRng>().next_f32();
+        (offer(&app), elapsed, roll)
+    }
+
+    #[test]
+    fn a_level_up_freezes_the_rest_of_the_frames_steps() {
+        let one = level_up_in_a_frame_of(1);
+        assert_eq!(one.0.len(), BOONS_PER_OFFER);
+        assert_eq!(level_up_in_a_frame_of(3), one, "same offer, time and rng however many steps ran");
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! far from the origin it jumps to the hero and everything is re-sorted.
 
 use bevy::prelude::*;
-use emberbound_core::{GameSet, GameState, Player, RunSetup, YSort, layer};
+use emberbound_core::{GameState, Player, RunSetup, YSort, layer};
 
 /// How much z one world unit of y is worth.
 const Z_PER_UNIT: f32 = 0.001;
@@ -72,7 +72,7 @@ pub(crate) fn register(app: &mut App) {
     // need a depth.
     app.init_resource::<DepthOrigin>()
         .add_systems(OnEnter(GameState::InRun), reset_origin.in_set(RunSetup::Reset))
-        .add_systems(Update, (recentre, sort_by_y).chain().after(GameSet::Movement));
+        .add_systems(Update, (recentre, sort_by_y).chain());
 }
 
 #[cfg(test)]

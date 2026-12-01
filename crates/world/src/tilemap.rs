@@ -299,13 +299,13 @@ pub(crate) fn register(app: &mut App) {
             stream_ground.in_set(RunSetup::Spawn).after(camera::snap_to_start),
         )
         .add_systems(
-            Update,
-            (
-                keep_terrain_loaded.after(GameSet::Movement).before(GameSet::Combat),
-                stream_ground.after(camera::apply_shake),
-            )
+            FixedUpdate,
+            keep_terrain_loaded
+                .after(GameSet::Movement)
+                .before(GameSet::Combat)
                 .run_if(in_state(GameState::InRun)),
-        );
+        )
+        .add_systems(Update, stream_ground.after(camera::apply_shake).run_if(in_state(GameState::InRun)));
 }
 
 #[cfg(test)]

@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Language, Player,
-    SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
+    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
+    Player, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::GrowthStage;
@@ -76,6 +76,7 @@ pub fn spawn(
         library.animated(sprite_for(stage), COMPANION_FPS),
         Transform::from_translation((ground + Vec2::Y * HOVER_HEIGHT).extend(COMPANION_Z)),
         Flight { stage, ground, velocity: Vec2::ZERO, cooldown: hero_state.stats.companion_cooldown },
+        Interpolated::default(),
         DespawnOnExit(GameState::InRun),
         children![(
             CompanionShadow,

@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, Dragon, GameRng, GameState, Health, HeroState, Monster, Player, SpriteId, SpriteLibrary,
-    XpCollected, layer,
+    ActorDied, Dragon, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, SpriteId,
+    SpriteLibrary, XpCollected, layer,
 };
 use emberbound_domain::ports::RandomSource;
 
@@ -75,6 +75,7 @@ fn spawn_pickup(
             velocity: rng.direction() * rng.range(speed.0, speed.1),
             phase: rng.range(0.0, std::f32::consts::TAU),
         },
+        Interpolated::default(),
         DespawnOnExit(GameState::InRun),
     ));
 }

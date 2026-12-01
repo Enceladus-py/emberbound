@@ -41,7 +41,7 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
-        Update,
+        FixedUpdate,
         (
             (chase::chase, swoop::swoop, skirmish::skirmish, lunge::lunge).in_set(AiStep::Decide),
             crowd::keep_apart.in_set(AiStep::Settle),

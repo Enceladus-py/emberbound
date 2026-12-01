@@ -25,7 +25,10 @@ impl Plugin for CommandsPlugin {
     fn build(&self, app: &mut App) {
         // Ahead of every gameplay system, so a command lands before the hero
         // moves or swings in the same step.
-        app.add_systems(Update, apply_commands.before(GameSet::Input).run_if(in_state(RunPhase::Fighting)));
+        app.add_systems(
+            FixedUpdate,
+            apply_commands.before(GameSet::Input).run_if(in_state(RunPhase::Fighting)),
+        );
     }
 }
 
