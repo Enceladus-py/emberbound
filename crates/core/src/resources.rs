@@ -3,29 +3,48 @@ use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
-use emberbound_domain::command::Command;
+use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::Profile;
 use emberbound_domain::progression::{HeroStats, Progress};
 use emberbound_domain::world::{self, TileSource, WorldMap};
 
-/// Device-independent player input for this frame. Gameplay reads this, never
-/// the keyboard: the app's input adapter fills it in `PreUpdate`.
-#[derive(Resource, Debug, Clone, Copy, Default)]
+/// What the player asks of the hero in this gameplay step. Gameplay reads
+/// this, never a device. Only the app's command handler writes it, at the
+/// start of every step, from the [`CommandQueue`]: a scripted
+/// [`Command::Intent`] / `Hold` / `Wait`, or else the devices' live intent.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
 pub struct PlayerIntent {
     /// Desired movement, length `0..=1`.
     pub movement: Vec2,
     /// Attack is held down.
     pub attack: bool,
-    /// Dash was pressed and no gameplay step has run since. Held over frames
-    /// in which no fixed step runs, and cleared after every step, so each
-    /// press is seen by exactly one step.
+    /// Dash was pressed. Seen by exactly one step per press.
     pub dash: bool,
     /// Where the player is deliberately aiming the sword (unit vector), from
     /// the mouse while it is in use or a dragging sword finger. `None` leaves
     /// the aim to aim assist and facing.
     pub aim: Option<Vec2>,
+}
+
+impl From<Intent> for PlayerIntent {
+    fn from(intent: Intent) -> Self {
+        let vec = |(x, y): (f32, f32)| Vec2::new(x, y);
+        Self {
+            movement: vec(intent.movement),
+            attack: intent.attack,
+            dash: intent.dash,
+            aim: intent.aim.map(vec),
+        }
+    }
+}
+
+/// Menu presses this frame, device-independent: the app's input adapter
+/// fills it in `PreUpdate` and menus read it. Nothing here changes a run by
+/// itself; what does (pause, resume, a boon pick) is sent as a [`Command`].
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct MenuInput {
     /// Confirm / start was pressed this frame.
     pub confirm: bool,
     /// Pause / resume was pressed this frame.
@@ -45,11 +64,45 @@ pub struct PlayerIntent {
     pub tap: Option<Vec2>,
 }
 
-/// Commands waiting to be carried out, oldest first. Anyone may push one;
-/// the app's command handler drains the queue at the start of the gameplay
-/// step (while fighting, before [`crate::GameSet::Input`]).
+/// Commands waiting to be carried out, oldest first, plus the input devices'
+/// live intent. Anyone may push a command; the app's command handler carries
+/// them out at the start of each gameplay step and, for pause, boon picks and
+/// starting a run, while gameplay is frozen.
 #[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
-pub struct CommandQueue(pub std::collections::VecDeque<Command>);
+pub struct CommandQueue {
+    #[deref]
+    commands: std::collections::VecDeque<Command>,
+    /// What the devices ask for right now; used by steps that no queued
+    /// `Intent`, `Hold` or `Wait` speaks for.
+    live: Option<Intent>,
+}
+
+impl CommandQueue {
+    /// The devices' intent from now on, replacing the last. A dash press is
+    /// kept until a step takes it, so a frame without a step never loses it.
+    pub fn set_live(&mut self, intent: Intent) {
+        let dash = intent.dash || self.live.is_some_and(|live| live.dash);
+        self.live = Some(Intent { dash, ..intent });
+    }
+
+    /// The devices' intent for one step. A dash press is handed out once.
+    pub fn take_live(&mut self) -> Intent {
+        let Some(live) = self.live.as_mut() else { return Intent::default() };
+        let intent = *live;
+        live.dash = false;
+        intent
+    }
+
+    /// Forgets the devices' intent (a new run starts from standing still).
+    pub fn clear_live(&mut self) {
+        self.live = None;
+    }
+
+    /// Whether a command like `command` (same variant) is already waiting.
+    pub fn has_waiting(&self, command: &Command) -> bool {
+        self.commands.iter().any(|waiting| std::mem::discriminant(waiting) == std::mem::discriminant(command))
+    }
+}
 
 /// The hero's stats and progression for the current run.
 /// Reset by the app on [`crate::RunSetup::Reset`]; boons are applied by the app.
@@ -258,6 +311,9 @@ pub struct RunSeed {
     /// Asked for up front (`?seed=` on the web, `EMBERBOUND_SEED`
     /// natively): every run uses it instead of a fresh one.
     pub fixed: Option<u64>,
+    /// Asked for the next run only (`StartRun { seed: Some(_) }`); wins
+    /// over [`RunSeed::fixed`].
+    pub requested: Option<u64>,
     /// The seed the current run's [`GameRng`] started from.
     pub current: u64,
 }
@@ -265,18 +321,20 @@ pub struct RunSeed {
 impl RunSeed {
     /// Every run starts from `seed`.
     pub fn fixed(seed: u64) -> Self {
-        Self { fixed: Some(seed), current: seed }
+        Self { fixed: Some(seed), requested: None, current: seed }
     }
 
-    /// Picks the next run's seed: the fixed one, or else `fresh`.
+    /// Picks the next run's seed: the requested one, the fixed one, or else
+    /// `fresh`.
     pub fn next(&mut self, fresh: u64) -> u64 {
-        self.current = self.fixed.unwrap_or(fresh);
+        self.current = self.requested.take().or(self.fixed).unwrap_or(fresh);
         self.current
     }
 }
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<PlayerIntent>()
+        .init_resource::<MenuInput>()
         .init_resource::<HeroState>()
         .init_resource::<RunStats>()
         .init_resource::<PlayerProfile>()
@@ -289,8 +347,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<GameRng>()
         .init_resource::<FxRng>()
         .init_resource::<RunSeed>()
-        .init_resource::<CommandQueue>()
-        .add_systems(FixedPostUpdate, |mut intent: ResMut<PlayerIntent>| intent.dash = false);
+        .init_resource::<CommandQueue>();
 }
 
 #[cfg(test)]
@@ -353,43 +410,35 @@ mod tests {
         assert!(valley.is_area_loaded(IVec2::splat(-1000), IVec2::splat(1000)));
     }
 
-    /// Counts the gameplay steps that saw a dash.
-    #[derive(Resource, Default)]
-    struct DashesSeen(u32);
-
-    fn see_dash(intent: Res<PlayerIntent>, mut seen: ResMut<DashesSeen>) {
-        if intent.dash {
-            seen.0 += 1;
-        }
+    #[test]
+    fn a_requested_seed_starts_one_run() {
+        let mut seed = RunSeed::fixed(7);
+        seed.requested = Some(99);
+        assert_eq!((seed.next(42), seed.next(43)), (99, 7));
+        let mut seed = RunSeed { requested: Some(5), ..default() };
+        assert_eq!((seed.next(42), seed.next(43)), (5, 43));
     }
 
     #[test]
-    fn a_dash_waits_for_a_step_and_is_seen_by_exactly_one() {
-        use std::time::Duration;
+    fn a_live_dash_is_kept_until_one_step_takes_it() {
+        let mut queue = CommandQueue::default();
+        assert_eq!(queue.take_live(), Intent::default(), "no device yet");
+        queue.set_live(Intent { dash: true, ..default() });
+        // A frame without a step: the next reading lacks the press but keeps it.
+        queue.set_live(Intent { movement: (1.0, 0.0), ..default() });
+        let first = queue.take_live();
+        assert_eq!((first.movement, first.dash), ((1.0, 0.0), true));
+        let second = queue.take_live();
+        assert_eq!((second.movement, second.dash), ((1.0, 0.0), false), "the press is used up");
+        queue.clear_live();
+        assert_eq!(queue.take_live(), Intent::default());
+    }
 
-        use bevy::state::app::StatesPlugin;
-        use bevy::time::TimeUpdateStrategy;
-
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            // The sprite library uploads into these; no renderer is needed.
-            .init_resource::<Assets<Image>>()
-            .init_resource::<Assets<TextureAtlasLayout>>()
-            .add_plugins(crate::CorePlugin)
-            .init_resource::<DashesSeen>()
-            .add_systems(FixedUpdate, see_dash)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
-        app.update();
-        app.world_mut().resource_mut::<PlayerIntent>().dash = true;
-        // Frames too short for a step keep the press.
-        app.update();
-        assert!(app.world().resource::<PlayerIntent>().dash);
-        assert_eq!(app.world().resource::<DashesSeen>().0, 0);
-        // A long frame runs several steps; only the first sees the press.
-        let three_steps = app.world().resource::<Time<Fixed>>().timestep() * 3;
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(three_steps));
-        app.update();
-        assert_eq!(app.world().resource::<DashesSeen>().0, 1);
-        assert!(!app.world().resource::<PlayerIntent>().dash);
+    #[test]
+    fn waiting_commands_are_found_by_kind() {
+        let mut queue = CommandQueue::default();
+        queue.push_back(Command::ChooseBoon { index: 2 });
+        assert!(queue.has_waiting(&Command::ChooseBoon { index: 0 }));
+        assert!(!queue.has_waiting(&Command::Pause));
     }
 }

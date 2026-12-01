@@ -65,7 +65,7 @@ cargo test --workspace --all-features
 
 The game harness lets an agent or a test drive the game without a keyboard. It lands in pieces (#89–#98), and this section grows as they merge.
 
-- **Commands** (#91, in progress): every debug action is an `emberbound_domain::command::Command`, written as RON with `command::to_ron`/`from_ron`:
+- **Commands** (#91): every input and debug action is an `emberbound_domain::command::Command`, written as RON with `command::to_ron`/`from_ron`:
 
   ```ron
   [
@@ -76,6 +76,8 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   ]
   ```
 
-  - Push commands onto the `CommandQueue` resource. `src/commands.rs` carries them out while fighting, before `GameSet::Input`.
-  - Only the debug commands (`GrantEmbers`, `SmiteMonsters`, `SmiteDragon`, `Heal`, `GrantBoon`, `SpawnHorde`, `Teleport`, `SetHealth`) are handled so far. Player commands (`Intent`, `Hold`, `Wait`, `ChooseBoon`, `Pause`, `Resume`, `SetLoadout`, `StartRun`) are logged and dropped until input is routed through the queue.
+  - Push commands onto the `CommandQueue` resource. `src/commands.rs` carries them out and is the only writer of `PlayerIntent`.
+  - Each gameplay step (before `GameSet::Input`) carries out debug commands and `SetLoadout` up to the first tick command: `Intent` takes one step, `Hold`/`Wait` one step per tick. A step with no tick command queued uses the devices' live intent (`CommandQueue::set_live`, set every frame by `src/input`). `Pause` freezes the step.
+  - While gameplay is frozen, the first waiting command that can act on the screen is carried out, one per frame: `Resume` (paused), `ChooseBoon` (choosing), `StartRun`/`SetLoadout` (outside a run). So `Hold(..), ChooseBoon(index: 0)` picks whenever the level-up comes, and the rest of the `Hold` resumes after.
+  - Menus read `MenuInput` (confirm, back, navigate, taps). Pause, resume and boon picks from any device are sent as commands. A new run clears the live intent but keeps the queue.
 - Still to come: the `sim` tool with state dumps and a state hash (#92), record/replay (#93), scenario tests (#94), RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).

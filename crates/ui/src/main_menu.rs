@@ -5,9 +5,7 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{
-    ChangeScreen, GameState, Language, PlayerIntent, PlayerProfile, SpriteId, SpriteLibrary,
-};
+use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, text};
 
 use crate::hearth::{HearthBackdrop, HearthFire, backdrop};
@@ -181,7 +179,7 @@ fn choose(
 
 /// A tap that misses the buttons pokes the fire.
 fn puff_sparks(
-    intent: Res<PlayerIntent>,
+    intent: Res<MenuInput>,
     window: Single<&Window, With<PrimaryWindow>>,
     items: Query<(Entity, &ComputedNode, &UiGlobalTransform), With<MenuItem>>,
     mut fire: ResMut<HearthFire>,

@@ -6,7 +6,7 @@
 //! particles). One module per concern; they
 //! share only [`theme`] and [`widgets`].
 //!
-//! The UI never touches devices: it reads [`emberbound_core::PlayerIntent`]
+//! The UI never touches devices: it reads [`emberbound_core::MenuInput`]
 //! and observes the game through core's components, resources and messages.
 
 mod announce;
