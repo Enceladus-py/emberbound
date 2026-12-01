@@ -66,6 +66,15 @@ pub enum RunSetup {
     Spawn,
 }
 
+/// Gameplay steps run while [`RunPhase::Fighting`] and no phase change is
+/// waiting. States only change once per frame, so a step that asks for a
+/// boon pick must freeze the steps after it in the same frame; otherwise how
+/// much of the run plays out would depend on how many steps fit in a frame.
+pub fn fighting(phase: Option<Res<State<RunPhase>>>, next: Option<Res<NextState<RunPhase>>>) -> bool {
+    phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting)
+        && next.is_none_or(|next| matches!(*next, NextState::Unchanged))
+}
+
 pub(crate) fn register(app: &mut App) {
     app.init_state::<GameState>()
         .add_sub_state::<RunPhase>()
@@ -80,7 +89,7 @@ pub(crate) fn register(app: &mut App) {
                 GameSet::Cleanup,
             )
                 .chain()
-                .run_if(in_state(RunPhase::Fighting)),
+                .run_if(fighting),
         )
         .configure_sets(Update, (BoonStep::Choose, BoonStep::Apply).chain())
         .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain());

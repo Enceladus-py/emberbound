@@ -367,6 +367,27 @@ mod tests {
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
     }
 
+    /// Levels up in a frame of `steps` gameplay steps and reports what the
+    /// run looks like afterwards.
+    fn level_up_in_a_frame_of(steps: u32) -> (Vec<Boon>, f32, f32) {
+        use emberbound_domain::ports::RandomSource;
+        let mut app = app();
+        app.world_mut().write_message(XpCollected { amount: xp_for_levels(1).0 });
+        let step = app.world().resource::<Time<Fixed>>().timestep();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(step * steps));
+        app.update();
+        let elapsed = app.world().resource::<RunStats>().elapsed;
+        let roll = app.world_mut().resource_mut::<GameRng>().next_f32();
+        (offer(&app), elapsed, roll)
+    }
+
+    #[test]
+    fn a_level_up_freezes_the_rest_of_the_frames_steps() {
+        let one = level_up_in_a_frame_of(1);
+        assert_eq!(one.0.len(), BOONS_PER_OFFER);
+        assert_eq!(level_up_in_a_frame_of(3), one, "same offer, time and rng however many steps ran");
+    }
+
     #[test]
     fn no_boon_screen_once_the_run_is_decided() {
         let mut app = app();

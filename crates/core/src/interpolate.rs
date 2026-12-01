@@ -51,11 +51,13 @@ fn start_at_transform(mut world: DeferredWorld, context: HookContext) {
 fn restore(mut query: Query<(&mut Transform, &mut Interpolated)>) {
     for (mut transform, mut interpolated) in &mut query {
         let position = transform.translation.truncate();
-        if position == interpolated.shown {
-            transform.translation = interpolated.current.extend(transform.translation.z);
-        } else {
+        if position != interpolated.shown {
             // Moved outside the fixed steps: a teleport, not motion.
             *interpolated = Interpolated::at(position);
+        } else if position != interpolated.current {
+            // Only written when it differs, so things standing still are
+            // not marked changed (y-sorting visits changed transforms).
+            transform.translation = interpolated.current.extend(transform.translation.z);
         }
     }
 }
@@ -78,7 +80,9 @@ fn blend(time: Res<Time<Fixed>>, mut query: Query<(&mut Transform, &mut Interpol
     for (mut transform, mut interpolated) in &mut query {
         let shown = interpolated.previous.lerp(interpolated.current, alpha);
         interpolated.shown = shown;
-        transform.translation = shown.extend(transform.translation.z);
+        if transform.translation.truncate() != shown {
+            transform.translation = shown.extend(transform.translation.z);
+        }
     }
 }
 
