@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, SpriteId,
-    SpriteLibrary, XpCollected, layer,
+    ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, RunStats,
+    SpriteId, SpriteLibrary, XpCollected, layer,
 };
 use emberbound_domain::ports::RandomSource;
 
@@ -153,6 +153,7 @@ pub fn drop_loot(
 /// sprite bobs gently around the resting position.
 pub fn drift(
     time: Res<Time>,
+    run: Res<RunStats>,
     hero_state: Res<HeroState>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Pickup>)>,
     mut pickups: Query<(&mut Transform, &mut Pickup)>,
@@ -172,7 +173,7 @@ pub fn drift(
         }
         let step = pickup.velocity * dt;
         pickup.position += step;
-        let bob = (time.elapsed_secs() * BOB_SPEED + pickup.phase).sin() * BOB_HEIGHT;
+        let bob = (run.elapsed * BOB_SPEED + pickup.phase).sin() * BOB_HEIGHT;
         transform.translation = (pickup.position + Vec2::Y * bob).extend(layer::PICKUP);
     }
 }

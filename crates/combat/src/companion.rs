@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
-    Player, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
+    Player, RunStats, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::GrowthStage;
@@ -134,12 +134,15 @@ pub fn grow(
 /// Springs towards a wandering point behind the hero and hovers above it.
 pub fn follow(
     time: Res<Time>,
+    run: Res<RunStats>,
     hero: Single<(&Transform, &Facing), (With<Player>, Without<Companion>)>,
     mut companion: Single<(&mut Transform, &mut Flight), With<Companion>>,
     mut shadow: Single<(&mut Transform, &mut CompanionShadow), (Without<Companion>, Without<Player>)>,
 ) {
     let dt = time.delta_secs();
-    let t = time.elapsed_secs();
+    // The run's own clock: the app's counts time on menus too, so the
+    // wander would depend on how long the player took to press Play.
+    let t = run.elapsed;
     let (hero_transform, facing) = *hero;
     let (transform, flight) = &mut *companion;
 
