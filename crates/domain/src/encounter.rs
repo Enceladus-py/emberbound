@@ -16,6 +16,11 @@ pub enum SpawnOrder {
 /// Kills needed (since the previous dragon fell) to lure out each dragon.
 const KILLS_TO_LURE: [u32; 3] = [18, 30, 42];
 
+/// Most spawn waves a single tick may fire. A long frame hitch or a resume
+/// after a pause fires the waves that were due, up to this many; any backlog
+/// beyond it is dropped so the valley isn't flooded all at once.
+const MAX_WAVES_PER_TICK: u32 = 3;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     elapsed: f32,
@@ -138,15 +143,25 @@ impl Director {
             orders.push(SpawnOrder::Dragon(dragon));
         }
 
+        // The timer carries its overshoot into the next interval, so the
+        // spawn rate doesn't depend on the frame rate.
         self.spawn_timer -= dt;
-        if self.spawn_timer <= 0.0 {
-            self.spawn_timer = self.spawn_interval();
-            let room = self.monster_cap().saturating_sub(alive_monsters);
+        let mut spawned = 0;
+        let mut waves = 0;
+        while self.spawn_timer <= 0.0 {
+            if waves == MAX_WAVES_PER_TICK {
+                self.spawn_timer = self.spawn_interval();
+                break;
+            }
+            waves += 1;
+            self.spawn_timer += self.spawn_interval();
+            let room = self.monster_cap().saturating_sub(alive_monsters + spawned);
             // Occasionally a small pack arrives together.
             let pack = if rng.chance(0.3) { 3 } else { 1 };
             let kind = self.pick_monster(rng);
             for _ in 0..pack.min(room) {
                 orders.push(SpawnOrder::Monster { kind, difficulty: self.difficulty() });
+                spawned += 1;
             }
         }
         orders
@@ -231,6 +246,50 @@ mod tests {
         assert!(director.dragon_slain());
         assert!(director.is_complete());
         assert!(director.tick(1.0, 0, &mut rng).is_empty());
+    }
+
+    /// Ticks a fresh director for `seconds` at a fixed `dt` with an empty
+    /// valley and returns how many ticks fired a wave (one wave per tick at
+    /// most, as long as `dt` is shorter than the spawn interval).
+    fn waves_over(seconds: f32, dt: f32) -> usize {
+        let (mut director, mut rng) = (Director::default(), TestRng(9));
+        let ticks = (seconds / dt).round() as usize;
+        (0..ticks).filter(|_| !director.tick(dt, 0, &mut rng).is_empty()).count()
+    }
+
+    #[test]
+    fn spawn_rate_does_not_depend_on_frame_rate() {
+        let slow = waves_over(60.0, 1.0 / 30.0);
+        let fast = waves_over(60.0, 1.0 / 144.0);
+        assert!(slow > 40, "expected a steady stream of waves, got {slow}");
+        assert!(slow.abs_diff(fast) <= 1, "30 fps: {slow} waves, 144 fps: {fast} waves");
+        // A choppy 4 fps tick drops up to a quarter second per wave unless
+        // the overshoot is carried, which makes the difference obvious.
+        let choppy = waves_over(60.0, 0.25);
+        assert!(choppy.abs_diff(fast) <= 1, "4 fps: {choppy} waves, 144 fps: {fast} waves");
+    }
+
+    #[test]
+    fn a_long_hitch_fires_the_due_waves_up_to_a_cap() {
+        let (mut director, mut rng) = (Director::default(), TestRng(4));
+        // One wave is due at 0.5 s, then one every ~1.1 s: a 3 s hitch owes
+        // three waves.
+        let spawned = director.tick(3.0, 0, &mut rng).len();
+        assert!(spawned >= 3, "three waves of at least one monster each, got {spawned}");
+        // A huge hitch is capped and doesn't leave a backlog behind it.
+        let (mut director, mut rng) = (Director::default(), TestRng(4));
+        let spawned = director.tick(60.0, 0, &mut rng).len();
+        assert!(spawned <= MAX_WAVES_PER_TICK as usize * 3);
+        assert!(director.tick(0.01, 0, &mut rng).is_empty());
+    }
+
+    #[test]
+    fn hitch_waves_share_the_monster_cap() {
+        let (mut director, mut rng) = (Director::default(), TestRng(4));
+        let cap = director.monster_cap();
+        // Three waves are due; the cap barely moves over 3 s.
+        let spawned = director.tick(3.0, cap - 2, &mut rng).len();
+        assert!(spawned <= 2, "only two free slots, got {spawned}");
     }
 
     #[test]
