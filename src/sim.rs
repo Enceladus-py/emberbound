@@ -369,8 +369,12 @@ pub fn dump(world: &mut World) -> String {
 /// progress and stats, gameplay positions and health of every actor, the
 /// run stats and the state of the run's rng. Floats are hashed by their
 /// bits, so two runs agree only if they played out exactly the same.
+///
+/// A pause counts as fighting: pausing never changes a run, so a replay
+/// (which never pauses) of a run saved while paused still matches.
 pub fn state_hash(world: &mut World) -> u64 {
     let (state, phase) = screen(world);
+    let phase = phase.map(|phase| if phase == RunPhase::Paused { RunPhase::Fighting } else { phase });
     let mut text = format!(
         "{state:?} {phase:?} {} {:?} {:?} {:?}\n",
         world.resource::<RunSeed>().current,
@@ -637,5 +641,77 @@ mod tests {
                 file.display()
             );
         }
+    }
+
+    #[derive(Component)]
+    struct Nudge;
+
+    /// Reshuffles monsters between tables the way presentation does when it
+    /// adds and removes its own components, without touching gameplay data.
+    fn reshuffle(
+        mut frame: Local<u32>,
+        monsters: Query<(Entity, Has<Nudge>), With<Monster>>,
+        mut commands: Commands,
+    ) {
+        *frame += 1;
+        for (i, (entity, nudged)) in monsters.iter().enumerate() {
+            if (i as u32 + *frame).is_multiple_of(5) {
+                if nudged {
+                    commands.entity(entity).remove::<Nudge>();
+                } else {
+                    commands.entity(entity).insert(Nudge);
+                }
+            }
+        }
+    }
+
+    /// A healed hero walking a square for 40 s, with monsters reshuffled
+    /// between tables every frame if `shuffle`.
+    fn probe_run(shuffle: bool) -> String {
+        let mut app = crate::headless_app(11);
+        if shuffle {
+            app.add_systems(Update, reshuffle);
+        }
+        let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+        for i in 0..20 {
+            let side = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][i % 4];
+            queue.push_back(Command::Heal);
+            queue.push_back(Command::Hold {
+                intent: Intent { movement: side, attack: true, ..Default::default() },
+                ticks: 120,
+            });
+        }
+        queue.extend((0..20).map(|_| Command::ChooseBoon { index: 0 }));
+        for _ in 0..2400 {
+            app.update();
+        }
+        let world = app.world_mut();
+        format!("{:016x}\n{}", state_hash(world), dump(world))
+    }
+
+    /// Presentation adds and removes its own components on gameplay
+    /// entities, which moves them between tables and changes the order
+    /// queries visit them in. A run must not depend on that order, or the
+    /// game and its headless replay would part ways.
+    #[test]
+    fn a_run_does_not_depend_on_which_table_its_monsters_are_in() {
+        let plain = probe_run(false);
+        let shuffled = probe_run(true);
+        assert_eq!(plain.lines().next(), shuffled.lines().next(), "\nplain: {plain}\nshuffled: {shuffled}");
+    }
+
+    #[test]
+    fn a_pause_does_not_change_the_state_hash() {
+        use emberbound_core::RunPhase;
+        let mut app = crate::headless_app(4);
+        for _ in 0..30 {
+            app.update();
+        }
+        let fighting = state_hash(app.world_mut());
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::ZERO));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.update();
+        assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Paused);
+        assert_eq!(state_hash(app.world_mut()), fighting);
     }
 }
