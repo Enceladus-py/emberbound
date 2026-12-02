@@ -147,6 +147,13 @@ pub enum GameCue {
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeScreen(pub crate::GameState);
 
+/// Written by the app after it replaced [`crate::Tuning`] with edited data
+/// files mid-session (the native hot reload). Owners of state built from the
+/// tuning at the start of a run (the director's pacing, the hero's stats)
+/// adopt the new tables; everything else reads `Tuning` as it goes.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TuningReloaded;
+
 pub(crate) fn register(app: &mut App) {
     app.add_message::<DamageRequest>()
         .add_message::<DamageApplied>()
@@ -159,7 +166,8 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<FxRequest>()
         .add_message::<SpawnHorde>()
         .add_message::<ChangeScreen>()
-        .add_message::<GameCue>();
+        .add_message::<GameCue>()
+        .add_message::<TuningReloaded>();
 }
 
 #[cfg(test)]

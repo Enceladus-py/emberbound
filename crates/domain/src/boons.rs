@@ -358,6 +358,17 @@ impl BoonTable {
                 {
                     return fail(format!("{name}: {stat} at_least must not be above at_most"));
                 }
+                if kind == "Set" && value < 0.0 {
+                    return fail(format!("{name}: {stat} Set must not be negative, got {value}"));
+                }
+                let shrinks = matches!(effect.change, Change::Plus(v) if v < 0.0)
+                    || matches!(effect.change, Change::Times(v) if v < 1.0);
+                if effect.stat == Stat::MaxHealth
+                    && shrinks
+                    && effect.at_least.is_none_or(|floor| floor < 1.0)
+                {
+                    return fail(format!("{name}: lowering MaxHealth needs at_least of 1 or more"));
+                }
                 if effect.stat.is_whole() && numbers.iter().flatten().any(|number| number.fract() != 0.0) {
                     return fail(format!("{name}: {stat} only takes whole numbers, got {kind}({value})"));
                 }
@@ -533,6 +544,10 @@ mod tests {
         assert_eq!(boons.rarity_weights.weight(Rarity::Common, 10), 60.0);
     }
 
+    fn spec_of(table: &mut BoonTable, boon: Boon) -> &mut BoonSpec {
+        table.boons.iter_mut().find(|spec| spec.boon == boon).unwrap()
+    }
+
     fn refused(edit: impl FnOnce(&mut BoonTable)) -> String {
         let mut boons = BoonTable::shipped();
         edit(&mut boons);
@@ -572,10 +587,17 @@ mod tests {
             })
             .contains("at_least must not be above at_most")
         );
-        let twin = Boon::ALL.iter().position(|b| *b == Boon::TwinFlame).unwrap();
         assert_eq!(
-            refused(|b| b.boons[twin].effects[0].change = Change::Plus(0.5)),
+            refused(|b| spec_of(b, Boon::TwinFlame).effects[0].change = Change::Plus(0.5)),
             "TwinFlame: CompanionPierce only takes whole numbers, got Plus(0.5)"
+        );
+        assert!(
+            refused(|b| spec_of(b, Boon::TwinFlame).effects[0].change = Change::Set(-1.0))
+                .contains("must not be negative")
+        );
+        assert_eq!(
+            refused(|b| spec_of(b, Boon::MoltenHeart).effects[2].at_least = None),
+            "MoltenHeart: lowering MaxHealth needs at_least of 1 or more"
         );
     }
 }

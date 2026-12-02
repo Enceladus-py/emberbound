@@ -28,7 +28,7 @@ use emberbound::sim::{self, Options};
 use emberbound_domain::command;
 use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
-use emberbound_domain::tuning::{self, Tables};
+use emberbound_domain::tuning::Tables;
 
 const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]";
 
@@ -67,28 +67,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(Args { script: script.ok_or(USAGE)?, data, options })
 }
 
-/// The tuning tables in `dir`: each file found there (`bestiary.ron`, ...)
-/// replaces the shipped table, the others stay as shipped.
+/// The tuning tables in `dir` (see [`emberbound::data_dir::read_tables`]).
 fn read_data(dir: &str) -> Result<Tables, String> {
-    let dir = std::path::Path::new(dir);
-    if !dir.is_dir() {
-        return Err(format!("--data {}: not a directory", dir.display()));
-    }
-    let mut found = std::collections::HashMap::new();
-    for file in tuning::FILES {
-        let path = dir.join(file);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                found.insert(file, text);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(format!("--data {}: {error}", path.display())),
-        }
-    }
-    if found.is_empty() {
-        return Err(format!("--data {}: none of {} found", dir.display(), tuning::FILES.join(", ")));
-    }
-    Tables::with_files(|file| found.remove(file)).map_err(|error| format!("--data {}/{error}", dir.display()))
+    emberbound::data_dir::read_tables(std::path::Path::new(dir)).map_err(|error| format!("--data {error}"))
 }
 
 fn read_script(path: &str) -> Result<String, String> {

@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
-    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
+    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
@@ -56,7 +56,8 @@ impl Plugin for SessionPlugin {
                     .before(crate::commands::apply_frozen_commands)
                     .run_if(in_state(GameState::InRun)),
             )
-            .add_systems(Update, change_screen);
+            .add_systems(Update, change_screen)
+            .add_systems(Update, adopt_reloaded_progression.run_if(in_state(GameState::InRun)));
     }
 }
 
@@ -106,6 +107,28 @@ fn reset_run(
     offer.0.clear();
     pending.0 = 0;
     aftermath.0 = None;
+}
+
+/// Rebuilds the hero from reloaded tuning data mid-run: the new starting
+/// stats with the boons taken so far, and the new XP curve.
+fn adopt_reloaded_progression(
+    mut reloads: MessageReader<TuningReloaded>,
+    tuning: Res<Tuning>,
+    mut hero: ResMut<HeroState>,
+    mut player: Query<(&mut Health, &mut Armor), With<Player>>,
+) {
+    if reloads.read().count() == 0 {
+        return;
+    }
+    hero.stats = hero.stats.rebuilt(&tuning.progression, &tuning.boons);
+    hero.progress.set_curve(tuning.progression.xp_curve);
+    // A fallen hero stays fallen: raising the max would heal them.
+    if let Ok((mut health, mut armor)) = player.single_mut()
+        && !health.is_dead()
+    {
+        health.set_max(hero.stats.max_health);
+        armor.0 = hero.stats.armor;
+    }
 }
 
 fn track_run(

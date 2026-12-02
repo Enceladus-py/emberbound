@@ -19,8 +19,11 @@
 mod cheats;
 mod checks;
 mod commands;
+pub mod data_dir;
 mod diagnostics;
 mod haptics;
+#[cfg(not(target_arch = "wasm32"))]
+mod hot_reload;
 mod input;
 mod language;
 mod profile;
@@ -76,6 +79,8 @@ impl PluginGroup for PresentationPlugins {
             .add(emberbound_combat::CombatViewPlugin)
             .add(emberbound_ui::UiPlugin)
             .add(emberbound_audio::SoundPlugin);
+        #[cfg(not(target_arch = "wasm32"))]
+        let group = group.add(hot_reload::HotReloadPlugin);
         #[cfg(feature = "cheats")]
         let group = group.add(cheats::CheatsPlugin);
         group

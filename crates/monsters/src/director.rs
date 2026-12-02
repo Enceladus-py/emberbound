@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, GameSet, GameState, Monster, Owner, RunSetup, RunStats, ScreenShake,
-    Tuning,
+    Tuning, TuningReloaded,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
@@ -20,6 +20,17 @@ pub(crate) struct RunDirector(Director);
 /// Starts the run's pacing from the tuning data in effect when it begins.
 fn reset_director(tuning: Res<Tuning>, mut director: ResMut<RunDirector>) {
     *director = RunDirector(Director::new(tuning.director.clone()));
+}
+
+/// Hands reloaded pacing to the run's director, keeping its clock and kills.
+fn adopt_reloaded_pacing(
+    mut reloads: MessageReader<TuningReloaded>,
+    tuning: Res<Tuning>,
+    mut director: ResMut<RunDirector>,
+) {
+    if reloads.read().count() > 0 {
+        director.set_pacing(tuning.director.clone());
+    }
 }
 
 /// Tells the director about kills. Runs in every run phase so that a death
@@ -69,6 +80,7 @@ fn sync_run_stats(director: Res<RunDirector>, mut stats: ResMut<RunStats>) {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunDirector>()
         .add_systems(OnEnter(GameState::InRun), reset_director.in_set(RunSetup::Reset))
+        .add_systems(Update, adopt_reloaded_pacing.run_if(in_state(GameState::InRun)))
         .add_systems(
             FixedUpdate,
             (
