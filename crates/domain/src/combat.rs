@@ -73,7 +73,8 @@ impl Health {
 }
 
 /// Everything needed to describe one offensive blow.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AttackProfile {
     pub damage: f32,
     /// Probability in `0.0..=1.0`.

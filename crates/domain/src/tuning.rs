@@ -6,6 +6,7 @@ use std::fmt;
 
 use crate::bestiary::Bestiary;
 use crate::encounter::Pacing;
+use crate::progression::Progression;
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -13,15 +14,19 @@ pub struct Tables {
     pub bestiary: Bestiary,
     /// How the encounter director paces a run.
     pub director: Pacing,
+    /// How the hero starts a run and grows.
+    pub progression: Progression,
 }
 
 /// The bestiary's file name in a data directory.
 pub const BESTIARY_FILE: &str = "bestiary.ron";
 /// The director's file name in a data directory.
 pub const DIRECTOR_FILE: &str = "director.ron";
+/// The progression's file name in a data directory.
+pub const PROGRESSION_FILE: &str = "progression.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 2] = [BESTIARY_FILE, DIRECTOR_FILE];
+pub const FILES: [&str; 3] = [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE];
 
 impl Tables {
     /// The tables every build ships with.
@@ -39,6 +44,10 @@ impl Tables {
         }
         if let Some(text) = read(DIRECTOR_FILE) {
             tables.director = Pacing::from_ron(&text).map_err(|error| named(DIRECTOR_FILE, error))?;
+        }
+        if let Some(text) = read(PROGRESSION_FILE) {
+            tables.progression =
+                Progression::from_ron(&text).map_err(|error| named(PROGRESSION_FILE, error))?;
         }
         Ok(tables)
     }
@@ -78,6 +87,7 @@ mod tests {
     use super::*;
     use crate::bestiary::{MonsterKind, SHIPPED_BESTIARY};
     use crate::encounter::SHIPPED_PACING;
+    use crate::progression::SHIPPED_PROGRESSION;
 
     #[test]
     fn missing_files_keep_the_shipped_table() {
@@ -95,6 +105,10 @@ mod tests {
         let tables = Tables::with_files(|file| (file == DIRECTOR_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.director.max_waves_per_tick, 5);
         assert_eq!(tables.bestiary, Bestiary::shipped());
+
+        let edited = SHIPPED_PROGRESSION.replacen("max_health: 100.0", "max_health: 140.0", 1);
+        let tables = Tables::with_files(|file| (file == PROGRESSION_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.progression.hero.max_health, 140.0);
     }
 
     #[test]
@@ -103,5 +117,7 @@ mod tests {
         assert!(error.0.starts_with("bestiary.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == DIRECTOR_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("director.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == PROGRESSION_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("progression.ron: "), "{error}");
     }
 }

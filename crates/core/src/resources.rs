@@ -116,6 +116,14 @@ pub struct HeroState {
     pub progress: Progress,
 }
 
+impl HeroState {
+    /// A fresh level 1 hero, as the tuning data starts one.
+    pub fn new(tuning: &Tuning) -> Self {
+        let progression = &tuning.progression;
+        Self { stats: progression.hero_stats(), progress: progression.progress() }
+    }
+}
+
 /// Facts about the current run, for the HUD and end screens.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct RunStats {

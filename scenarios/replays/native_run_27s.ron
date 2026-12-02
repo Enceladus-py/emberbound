@@ -3,7 +3,7 @@
     seed: 2079679333,
     loadout: (Warrior, Cinder, Emberwood),
     steps: 1653,
-    hash: Some("7ecf1b4ced006270"),
+    hash: Some("d2b669ecc887a5c2"),
     commands: [
         Intent((movement: (0.0, 0.0), attack: false, dash: false, aim: None)),
         Hold(intent: (movement: (0.0, 0.0), attack: false, dash: false, aim: Some((-0.9992081, 0.039789025))), ticks: 91),

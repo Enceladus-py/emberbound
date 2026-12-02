@@ -18,8 +18,8 @@
 //! The script is a RON list of commands (`-` reads it from stdin). The run
 //! starts from `--seed` (0 by default) before the script's first command.
 //! `--data DIR` plays with the tuning files found in `DIR` (`bestiary.ron`,
-//! `director.ron`) instead of the shipped ones in `assets/data/`, so a value
-//! can be tried without a rebuild.
+//! `director.ron`, `progression.ron`) instead of the shipped ones in
+//! `assets/data/`, so a value can be tried without a rebuild.
 
 use std::process::ExitCode;
 use std::time::Instant;
