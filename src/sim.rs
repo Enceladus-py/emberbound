@@ -162,8 +162,16 @@ impl TickTimes {
 /// breakdown. The headless app runs on one thread, so the time between two
 /// stamps is the time of the set between them (and of any unordered
 /// `FixedUpdate` system the executor happened to run there).
+///
+/// The stamps are systems, and adding systems to `FixedUpdate` can change
+/// the order the executor runs the unordered ones in, and so the order of
+/// deferred spawns: a run timed per set may play out slightly differently
+/// from the same run without (its hash differs). The overall step times are
+/// taken without any extra system.
 #[derive(Resource, Default)]
 struct SetClock {
+    /// A step is being timed: the first stamp saw gameplay running.
+    active: bool,
     last: Option<Instant>,
     /// This step's time per set, in [`GameSet::ALL`] order.
     step: [f64; 6],
@@ -172,22 +180,31 @@ struct SetClock {
 fn add_set_clock(app: &mut App) {
     app.init_resource::<SetClock>();
     for k in 0..=GameSet::ALL.len() {
+        // Only the first stamp asks whether gameplay runs: a step that ends
+        // the fight half-way (a level-up, the end of the run) still closes
+        // its timing, and the sets it skipped take no time.
         let stamp = move |mut clock: ResMut<SetClock>| {
             let now = Instant::now();
-            if k > 0
-                && let Some(last) = clock.last
-            {
-                clock.step[k - 1] = now.duration_since(last).as_secs_f64() * 1e6;
+            if k > 0 {
+                if !clock.active {
+                    return;
+                }
+                if let Some(last) = clock.last {
+                    clock.step[k - 1] = now.duration_since(last).as_secs_f64() * 1e6;
+                }
+            } else {
+                clock.step = [0.0; 6];
+                clock.active = true;
             }
             clock.last = Some(now);
-        };
-        let system = stamp.run_if(fighting);
-        match (k.checked_sub(1).map(|i| GameSet::ALL[i]), GameSet::ALL.get(k)) {
-            (None, Some(&first)) => app.add_systems(FixedUpdate, system.before(first)),
-            (Some(previous), Some(&next)) => {
-                app.add_systems(FixedUpdate, system.after(previous).before(next))
+            if k == GameSet::ALL.len() {
+                clock.active = false;
             }
-            (Some(last), None) => app.add_systems(FixedUpdate, system.after(last)),
+        };
+        match (k.checked_sub(1).map(|i| GameSet::ALL[i]), GameSet::ALL.get(k)) {
+            (None, Some(&first)) => app.add_systems(FixedUpdate, stamp.run_if(fighting).before(first)),
+            (Some(previous), Some(&next)) => app.add_systems(FixedUpdate, stamp.after(previous).before(next)),
+            (Some(last), None) => app.add_systems(FixedUpdate, stamp.after(last)),
             (None, None) => unreachable!("there are game sets"),
         };
     }
@@ -911,7 +928,10 @@ mod tests {
     fn steps_are_timed_overall_and_per_set() {
         let options = Options { seed: 2, ticks: Some(120), dump_every: None, tuning: None };
         let (timed, times) = run_timed(&script(), &options, true, &mut |_| {});
-        assert_eq!(timed, run(&script(), &options, &mut |_| {}), "timing changes nothing");
+        assert_eq!(timed.ticks, 120);
+        // Overall timing adds no system: the run is exactly the untimed one.
+        let untimed = run(&script(), &options, &mut |_| {});
+        assert_eq!(run_timed(&script(), &options, false, &mut |_| {}).0, untimed);
         assert!(times.ticks.len() > 100 && times.ticks.iter().all(|spent| *spent > 0.0), "{times:?}");
         assert_eq!(times.sets.len(), GameSet::ALL.len());
         assert!(times.sets.iter().all(|(_, spent)| spent.len() == times.ticks.len()));

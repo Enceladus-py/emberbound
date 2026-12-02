@@ -16,10 +16,12 @@
 //! shows the change from them; `--csv` writes one line per run.
 //!
 //! The script may also be a scenario file (`scenarios/*.ron`): its commands
-//! are played from its seed for its ticks (`--seed`/`--ticks` still win), its
-//! expectations are not checked. The last lines report the cost of each
+//! are played from its seed for its ticks (`--seed`/`--ticks` still win; the
+//! ticks count from the first frame, the start-up frames included), its
+//! loadout and expectations are not used. The last lines report the cost of each
 //! gameplay step in microseconds (`{"tick_time":{"p50":...}}`), and with
-//! `--per-set` the share of each `GameSet`. `sim --profile <file> [--per-set]`
+//! `--per-set` the share of each `GameSet` (timed by extra systems, which can
+//! make the run play out slightly differently: its hash may differ). `sim --profile <file> [--per-set]`
 //! prints only that, as a Markdown table (CI shows it for
 //! `scenarios/stress.ron` on every PR).
 //!
@@ -117,6 +119,9 @@ fn script_or_scenario(text: &str, args: &mut Args) -> Result<Vec<command::Comman
             }
             Ok(scenario.commands)
         }
+        // A scenario is a `(...)` tuple, a script a `[...]` list: report
+        // the error of what the file looks like.
+        Err(error) if text.trim_start().starts_with('(') => Err(format!("{}: {error}", args.script)),
         Err(_) => Err(format!("{}: {script_error}", args.script)),
     }
 }
