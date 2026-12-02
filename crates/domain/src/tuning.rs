@@ -2,16 +2,26 @@
 //! than in code. Every build embeds the shipped files; tools can swap in
 //! edited copies (`sim --data <dir>`) to try values without a rebuild.
 
-use crate::bestiary::{Bestiary, TuningError};
+use std::fmt;
+
+use crate::bestiary::Bestiary;
+use crate::encounter::Pacing;
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Tables {
     pub bestiary: Bestiary,
+    /// How the encounter director paces a run.
+    pub director: Pacing,
 }
 
+/// The bestiary's file name in a data directory.
+pub const BESTIARY_FILE: &str = "bestiary.ron";
+/// The director's file name in a data directory.
+pub const DIRECTOR_FILE: &str = "director.ron";
+
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 1] = ["bestiary.ron"];
+pub const FILES: [&str; 2] = [BESTIARY_FILE, DIRECTOR_FILE];
 
 impl Tables {
     /// The tables every build ships with.
@@ -24,8 +34,11 @@ impl Tables {
     /// parse or validate, naming it.
     pub fn with_files(mut read: impl FnMut(&str) -> Option<String>) -> Result<Self, TuningError> {
         let mut tables = Self::shipped();
-        if let Some(text) = read("bestiary.ron") {
-            tables.bestiary = Bestiary::from_ron(&text).map_err(|error| named("bestiary.ron", error))?;
+        if let Some(text) = read(BESTIARY_FILE) {
+            tables.bestiary = Bestiary::from_ron(&text).map_err(|error| named(BESTIARY_FILE, error))?;
+        }
+        if let Some(text) = read(DIRECTOR_FILE) {
+            tables.director = Pacing::from_ron(&text).map_err(|error| named(DIRECTOR_FILE, error))?;
         }
         Ok(tables)
     }
@@ -35,10 +48,36 @@ fn named(file: &str, error: TuningError) -> TuningError {
     TuningError(format!("{file}: {error}"))
 }
 
+/// Why a tuning file was refused.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TuningError(pub String);
+
+impl fmt::Display for TuningError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TuningError {}
+
+/// Fails on the first number that is negative (or not finite), or zero
+/// where `positive` asks for more.
+pub(crate) fn check_numbers(name: &str, numbers: &[(&str, f32, bool)]) -> Result<(), TuningError> {
+    for &(field, value, positive) in numbers {
+        let ok = value.is_finite() && if positive { value > 0.0 } else { value >= 0.0 };
+        if !ok {
+            let rule = if positive { "above 0" } else { "0 or more" };
+            return Err(TuningError(format!("{name}: {field} must be {rule}, got {value}")));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bestiary::{MonsterKind, SHIPPED_BESTIARY};
+    use crate::encounter::SHIPPED_PACING;
 
     #[test]
     fn missing_files_keep_the_shipped_table() {
@@ -48,13 +87,21 @@ mod tests {
     #[test]
     fn a_file_replaces_its_table() {
         let edited = SHIPPED_BESTIARY.replacen("max_health: 18.0", "max_health: 99.0", 1);
-        let tables = Tables::with_files(|file| (file == "bestiary.ron").then(|| edited.clone())).unwrap();
+        let tables = Tables::with_files(|file| (file == BESTIARY_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.bestiary.monster(MonsterKind::Slime, 1.0).max_health, 99.0);
+        assert_eq!(tables.director, Pacing::shipped());
+
+        let edited = SHIPPED_PACING.replacen("max_waves_per_tick: 3", "max_waves_per_tick: 5", 1);
+        let tables = Tables::with_files(|file| (file == DIRECTOR_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.director.max_waves_per_tick, 5);
+        assert_eq!(tables.bestiary, Bestiary::shipped());
     }
 
     #[test]
     fn a_bad_file_is_named_in_the_error() {
         let error = Tables::with_files(|_| Some("(".into())).unwrap_err();
         assert!(error.0.starts_with("bestiary.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == DIRECTOR_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("director.ron: "), "{error}");
     }
 }

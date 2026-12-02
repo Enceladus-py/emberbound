@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, GameSet, GameState, Monster, Owner, RunSetup, RunStats, ScreenShake,
+    Tuning,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
@@ -16,8 +17,9 @@ use crate::spawning::Spawner;
 #[derive(Resource, Debug, Default, Deref, DerefMut)]
 pub(crate) struct RunDirector(Director);
 
-fn reset_director(mut director: ResMut<RunDirector>) {
-    *director = RunDirector::default();
+/// Starts the run's pacing from the tuning data in effect when it begins.
+fn reset_director(tuning: Res<Tuning>, mut director: ResMut<RunDirector>) {
+    *director = RunDirector(Director::new(tuning.director.clone()));
 }
 
 /// Tells the director about kills. Runs in every run phase so that a death
