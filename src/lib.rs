@@ -15,6 +15,7 @@
 //! The game adds both on top of Bevy's `DefaultPlugins` (see `main.rs`);
 //! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
 
+pub mod balance;
 #[cfg(feature = "cheats")]
 mod cheats;
 mod checks;
