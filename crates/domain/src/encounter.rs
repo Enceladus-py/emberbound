@@ -278,7 +278,8 @@ impl Director {
     pub fn monster_cap(&self) -> usize {
         let cap = &self.pacing.monster_cap;
         if self.dragon_active {
-            return (cap.during_dragon.base + self.dragons_slain * cap.during_dragon.per_dragon) as usize;
+            let extra = self.dragons_slain.saturating_mul(cap.during_dragon.per_dragon);
+            return cap.during_dragon.base.saturating_add(extra) as usize;
         }
         (cap.base + self.dragons_slain as f32 * cap.per_dragon + self.elapsed / cap.plus_one_every)
             .min(cap.max as f32) as usize
