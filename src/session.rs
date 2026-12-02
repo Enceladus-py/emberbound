@@ -9,7 +9,7 @@ use emberbound_core::{
     PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
-use emberbound_domain::boons::{Boon, offer_boons};
+use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::records::BestRun;
 
@@ -151,13 +151,14 @@ fn grant_levels(
 fn offer_next_boon(
     pending: Res<PendingBoons>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     aftermath: Res<Aftermath>,
     mut rng: ResMut<GameRng>,
     mut offer: ResMut<BoonOffer>,
     mut phase: ResMut<NextState<RunPhase>>,
 ) {
     if pending.0 > 0 && aftermath.0.is_none() {
-        offer.0 = offer_boons(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
         phase.set(RunPhase::ChoosingBoon);
     }
 }
@@ -168,6 +169,7 @@ fn offer_next_boon(
 fn apply_chosen_boon(
     mut chosen: MessageReader<BoonChosen>,
     mut hero: ResMut<HeroState>,
+    tuning: Res<Tuning>,
     mut pending: ResMut<PendingBoons>,
     mut rng: ResMut<GameRng>,
     mut offer: ResMut<BoonOffer>,
@@ -184,14 +186,14 @@ fn apply_chosen_boon(
         return;
     }
     analytics.record(GameEvent::BoonPicked { boon, level: hero.progress.level() });
-    hero.stats.apply(boon);
+    hero.stats.apply(boon, &tuning.boons);
     if let Ok((mut health, mut armor)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
     }
     pending.0 -= 1;
     if pending.0 > 0 {
-        offer.0 = offer_boons(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
     } else {
         offer.0.clear();
         phase.set(RunPhase::Fighting);

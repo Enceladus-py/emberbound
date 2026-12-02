@@ -508,6 +508,13 @@ mod tests {
         })
         .unwrap();
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
+        let edited =
+            emberbound_domain::boons::SHIPPED_BOONS.replace("common: (base: 60.0", "common: (base: 0.1");
+        let tables = Tables::with_files(|file| {
+            (file == emberbound_domain::tuning::BOONS_FILE).then(|| edited.clone())
+        })
+        .unwrap();
+        assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
         let edited = emberbound_domain::progression::SHIPPED_PROGRESSION
             .replace("move_speed: 78.0", "move_speed: 90.0");
         let tables = Tables::with_files(|file| {

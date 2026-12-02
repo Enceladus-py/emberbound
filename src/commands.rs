@@ -27,7 +27,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet, GameState, Health,
     HeroState, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed, RunSetup,
-    SpawnHorde, XpCollected, fighting,
+    SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
@@ -145,6 +145,7 @@ pub(crate) fn apply_commands(
     mut damage: MessageWriter<DamageRequest>,
     mut horde: MessageWriter<SpawnHorde>,
     mut recording: ResMut<RunRecording>,
+    tuning: Res<Tuning>,
 ) {
     let step = loop {
         // A zero-tick `Hold` or `Wait` takes no step.
@@ -212,7 +213,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::GrantBoon { boon } => {
-                grant(boon, &mut hero, &mut player);
+                grant(boon, &tuning, &mut hero, &mut player);
                 Turn::Next
             }
             Command::SpawnHorde { count } => {
@@ -260,8 +261,8 @@ fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout) {
 }
 
 /// Applies `boon` to the hero's stats and their health and armour.
-fn grant(boon: Boon, hero: &mut HeroState, player: &mut HeroQuery) {
-    hero.stats.apply(boon);
+fn grant(boon: Boon, tuning: &Tuning, hero: &mut HeroState, player: &mut HeroQuery) {
+    hero.stats.apply(boon, &tuning.boons);
     if let Ok((mut health, mut armor, _)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
@@ -350,6 +351,7 @@ mod tests {
             .init_resource::<PlayerIntent>()
             .init_resource::<NextState<RunPhase>>()
             .init_resource::<RunRecording>()
+            .init_resource::<Tuning>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()

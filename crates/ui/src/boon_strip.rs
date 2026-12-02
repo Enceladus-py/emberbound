@@ -6,8 +6,8 @@
 //! outline. The strip is rebuilt only when what it shows changes.
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, HeroState, RunSetup, SpriteId, SpriteLibrary};
-use emberbound_domain::boons::Boon;
+use emberbound_core::{GameState, HeroState, RunSetup, SpriteId, SpriteLibrary, Tuning};
+use emberbound_domain::boons::{Boon, Rarity};
 
 use crate::boons::{glyph, rarity_color};
 use crate::theme::{self, font};
@@ -58,6 +58,7 @@ fn fill_strips(
     mut commands: Commands,
     taken: Res<TakenBoons>,
     library: Res<SpriteLibrary>,
+    tuning: Res<Tuning>,
     strips: Query<Entity, With<BoonStrip>>,
     added: Query<(), Added<BoonStrip>>,
 ) {
@@ -67,15 +68,20 @@ fn fill_strips(
     for strip in &strips {
         commands.entity(strip).despawn_related::<Children>();
         for &(boon, stacks) in &taken.0 {
-            commands.spawn((boon_icon(boon, stacks, &library), ChildOf(strip)));
+            commands.spawn((boon_icon(boon, tuning.boons.rarity(boon), stacks, &library), ChildOf(strip)));
         }
     }
 }
 
 /// One boon: its card icon on a plate framed in its rarity colour, a stack
 /// count once taken more than once, and a flame-red outline if cursed.
-pub(crate) fn boon_icon(boon: Boon, stacks: u8, library: &SpriteLibrary) -> impl Bundle + use<> {
-    let frame = rarity_color(boon.rarity());
+pub(crate) fn boon_icon(
+    boon: Boon,
+    rarity: Rarity,
+    stacks: u8,
+    library: &SpriteLibrary,
+) -> impl Bundle + use<> {
+    let frame = rarity_color(rarity);
     let cursed = boon.is_cursed();
     let count = if stacks > 1 { format!("x{stacks}") } else { String::new() };
     (
@@ -141,7 +147,8 @@ mod tests {
     }
 
     fn take(app: &mut App, boon: Boon) {
-        app.world_mut().resource_mut::<HeroState>().stats.apply(boon);
+        let boons = app.world().resource::<Tuning>().boons.clone();
+        app.world_mut().resource_mut::<HeroState>().stats.apply(boon, &boons);
         app.update();
     }
 

@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::boons::Boon;
+use crate::boons::{Boon, BoonTable};
 use crate::combat::AttackProfile;
 use crate::tuning::{TuningError, check_numbers};
 
@@ -308,14 +308,14 @@ impl HeroStats {
     }
 
     /// Whether `boon` may still be offered.
-    pub fn can_take(&self, boon: Boon) -> bool {
-        boon.max_stacks().is_none_or(|max| self.stacks(boon) < max)
+    pub fn can_take(&self, boon: Boon, boons: &BoonTable) -> bool {
+        boons.max_stacks(boon).is_none_or(|max| self.stacks(boon) < max)
     }
 
     /// Applies a boon permanently.
-    pub fn apply(&mut self, boon: Boon) {
+    pub fn apply(&mut self, boon: Boon, boons: &BoonTable) {
         self.stacks[boon as usize] = self.stacks[boon as usize].saturating_add(1);
-        boon.bless(self);
+        boons.bless(boon, self);
     }
 
     fn in_last_stand(&self, health_fraction: f32) -> bool {
