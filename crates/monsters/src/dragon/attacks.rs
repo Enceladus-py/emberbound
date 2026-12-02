@@ -148,7 +148,7 @@ pub(super) fn summon(
         if monsters.iter().len() >= SUMMON_CAP {
             continue;
         }
-        let spec = kind.spec(director.difficulty());
+        let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
         let lair = transform.translation.truncate();
         let pack = if spawner.rng.chance(0.5) { 3 } else { 2 };
         for _ in 0..pack {

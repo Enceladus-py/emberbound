@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats,
+    DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats, Tuning,
 };
 use emberbound_domain::bestiary::{DragonKind, DragonPhase};
 use emberbound_domain::lexicon::{Key, Lang, text};
@@ -291,6 +291,7 @@ fn update_dragon_bars(
     time: Res<Time>,
     stats: Res<RunStats>,
     language: Res<Language>,
+    tuning: Res<Tuning>,
     dragons: Query<(&Dragon, &Health)>,
     mut lure_box: Single<&mut Node, (With<LureBox>, Without<BossBox>)>,
     mut boss_box: Single<&mut Node, (With<BossBox>, Without<LureBox>)>,
@@ -316,7 +317,7 @@ fn update_dragon_bars(
         return;
     };
 
-    let spec = dragon.kind.spec();
+    let spec = tuning.bestiary.dragon(dragon.kind);
     let fraction = health.fraction();
     let enraged = spec.phase(fraction) == DragonPhase::Enraged;
     boss_fill.0.target = fraction;

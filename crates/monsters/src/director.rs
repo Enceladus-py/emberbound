@@ -49,7 +49,8 @@ pub(crate) fn direct(
     for order in orders {
         match order {
             SpawnOrder::Monster { kind, difficulty } => {
-                spawner.spawn_monster_on_ring(&kind.spec(difficulty), hero_pos);
+                let spec = spawner.tuning.bestiary.monster(kind, difficulty);
+                spawner.spawn_monster_on_ring(&spec, hero_pos);
             }
             SpawnOrder::Dragon(kind) => {
                 spawn_dragon(&mut spawner, kind, hero_pos, &mut announce, &mut shake);

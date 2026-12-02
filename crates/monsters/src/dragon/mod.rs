@@ -117,10 +117,15 @@ pub(super) mod test_support {
         app
     }
 
+    /// The shipped Moss Wyrm's stats.
+    pub fn moss_wyrm() -> DragonSpec {
+        emberbound_domain::bestiary::Bestiary::shipped().dragon(DragonKind::MossWyrm)
+    }
+
     /// Spawns a Moss Wyrm at `position` whose brain `setup` adjusts.
     pub fn spawn_dragon(app: &mut App, position: Vec2, setup: impl FnOnce(&mut DragonBrain)) -> Entity {
         let kind = DragonKind::MossWyrm;
-        let mut brain = DragonBrain::new(kind.spec(), &mut GameRng::new(5));
+        let mut brain = DragonBrain::new(moss_wyrm(), &mut GameRng::new(5));
         // Quiet unless a test asks for something.
         brain.breath_in = 100.0;
         brain.charge_in = 100.0;

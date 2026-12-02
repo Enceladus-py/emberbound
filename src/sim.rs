@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, CommandQueue, Dragon, GameRng, GameState, Health, HeroState, Interpolated, Monster,
-    Player, PlayerProfile, RunPhase, RunSeed, RunStats,
+    Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -24,6 +24,7 @@ use emberbound_domain::command::Command;
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
+use emberbound_domain::tuning::Tables;
 
 /// Keeps every analytics event for the simulator to print.
 #[derive(Clone, Default)]
@@ -51,6 +52,8 @@ pub struct Options {
     pub ticks: Option<u64>,
     /// Print a state dump every this many ticks (and always at the end).
     pub dump_every: Option<u64>,
+    /// Tuning tables to play with instead of the shipped ones (`--data`).
+    pub tuning: Option<Tables>,
 }
 
 /// What a finished simulation reports.
@@ -65,6 +68,9 @@ pub fn run(script: &[Command], options: &Options, out: &mut impl FnMut(&str)) ->
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+    if let Some(tables) = &options.tuning {
+        app.insert_resource(Tuning(tables.clone()));
+    }
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(options.seed) });
     queue.extend(script.iter().copied());
@@ -443,7 +449,7 @@ mod tests {
 
     fn simulate(seed: u64, dump_every: Option<u64>) -> (Outcome, Vec<String>) {
         let mut lines = Vec::new();
-        let options = Options { seed, ticks: None, dump_every };
+        let options = Options { seed, ticks: None, dump_every, tuning: None };
         let outcome = run(&script(), &options, &mut |line| lines.push(line.to_owned()));
         (outcome, lines)
     }
@@ -481,8 +487,18 @@ mod tests {
 
     #[test]
     fn a_tick_limit_stops_early() {
-        let options = Options { seed: 1, ticks: Some(50), dump_every: None };
+        let options = Options { seed: 1, ticks: Some(50), dump_every: None, tuning: None };
         assert_eq!(run(&script(), &options, &mut |_| {}).ticks, 50);
+    }
+
+    #[test]
+    fn edited_tuning_data_changes_the_run() {
+        let options = |tuning| Options { seed: 7, ticks: Some(1200), dump_every: None, tuning };
+        let shipped = run(&script(), &options(None), &mut |_| {});
+        let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
+        let tables = Tables::with_files(|_| Some(edited.clone())).unwrap();
+        assert_eq!(run(&script(), &options(Some(Tables::shipped())), &mut |_| {}), shipped);
+        assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
     }
 
     /// Every scenario in `scenarios/` holds. Add a file there to add one.

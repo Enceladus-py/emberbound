@@ -29,7 +29,7 @@ Rules:
 - Gameplay systems belong in a `GameSet` (`Input → Ai → Movement → Combat → Resolve → Cleanup`, in `FixedUpdate`, which runs only while `RunPhase::Fighting`). Put them in their owner's share, e.g. `.in_set(GameSet::Ai.of(Owner::Combat))`, and chain systems of one crate that touch the same data: `no_two_gameplay_systems_race_for_the_same_data` (in `src/checks.rs`) fails on any unordered pair. They read `PlayerIntent`, never devices.
 - Gameplay randomness comes from `GameRng`. Cosmetic randomness (particles, damage numbers) comes from `FxRng`, so effects never change a run.
 - All player-facing text goes through the lexicon (`crates/domain/src/lexicon`), in both English and Turkish. New names follow [docs/naming.md](docs/naming.md).
-- There are no asset files. Sprites, fonts and sounds are all generated in code.
+- There are no asset files. Sprites, fonts and sounds are all generated in code. Tuning numbers are data in `assets/data/*.ron`, embedded in every build (see Harness).
 
 ## Checks (what CI runs)
 
@@ -83,7 +83,7 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   - Menus read `MenuInput` (confirm, back, navigate, taps). Pause, resume and boon picks from any device are sent as commands. A new run clears the live intent but keeps the queue.
 - **Headless** (#90): `emberbound::headless_app(seed)` runs the gameplay alone (`MinimalPlugins`, `StatesPlugin`, `GameplayPlugins`), one gameplay step per `update`, with a run already started through `StartRun`; `headless_gameplay()` is the same without the run. Drive it through the `CommandQueue`. `ten_minutes_of_play_need_no_window_renderer_or_audio` (`src/checks.rs`) plays ten minutes of game time on it, so a gameplay plugin that comes to need a presentation resource fails CI.
 - **Determinism** (#89): `the_same_seed_and_inputs_play_out_the_same_at_any_frame_rate` (`src/checks.rs`) plays a scripted minute headless at 1, 2 and 0.7 steps per frame and compares the end state. Gameplay must never read the app's clock (`Time::elapsed`, which also counts menu time); use the run's clock, `RunStats::elapsed`.
-- **`sim`** (#92): `cargo run --release --bin sim -- <script.ron | -> [--seed N] [--ticks N] [--dump every:N]` plays a RON command list on the headless app (single-threaded, about 55,000 ticks/s in release on an M1) and prints JSON lines to stdout:
+- **`sim`** (#92): `cargo run --release --bin sim -- <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]` plays a RON command list on the headless app (single-threaded, about 55,000 ticks/s in release on an M1) and prints JSON lines to stdout:
   - `{"tick":T,"event":"run_end",...}`: every analytics `GameEvent`.
   - `{"tick":T,"dump":{...}}`: screen, phase, seed, hero (position, health, level, xp, boons), monsters by kind with positions, dragons, run stats. One every N ticks and one at the end.
   - `{"hash":"...","ticks":...,"ticks_per_second":...}`: the final state hash (floats by their bits) and the speed.
@@ -97,4 +97,5 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
 - **Replays** (#93): the command handler records every run (`RunRecording`: seed, loadout, each step's intent run-length encoded into `Hold`s, and the debug commands and boon picks in between). In debug mode a native run is saved to `replays/<time>-seed<N>.ron` when it ends, and `F8` or `R` saves the run so far (a download on the web; macOS needs `fn`+`F8`). Each file stores the game version and the live state hash.
   - `cargo run --release --bin sim -- --replay <file> [--until STEP]` plays one back and checks that hash (or dumps the state after STEP). Replays from another `GAME_VERSION` are refused with a message.
   - Runs worth keeping go in `scenarios/replays/`; `every_committed_replay_reproduces_its_run` plays them in CI. When a gameplay change alters how a committed replay ends, play it with `sim --replay`, check the new end state makes sense, and update its `hash`.
-- Still to come: RON tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).
+- **Tuning data** (#95, in progress): the bestiary (every monster's and dragon's stats, and how monsters scale with difficulty) is `assets/data/bestiary.ron`, read into `emberbound_domain::bestiary::Bestiary` and validated on load (`Bestiary::from_ron`). Every build embeds it with `include_str!`; gameplay reads it from the `Tuning` resource (`tuning.bestiary.monster(kind, difficulty)`, `.dragon(kind)`). `sim --data <dir>` plays with the files found in `<dir>` instead, so a value can be tried without a rebuild. Still to move: boons, the director and progression; native hot reload.
+- Still to come: the rest of the tuning data (#95), bot policies and balance reports (#96), tick-time profiling (#97), and a `run-scenario` skill (#98).
