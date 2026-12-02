@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
-    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, XpCollected,
+    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, offer_boons};
@@ -86,6 +86,7 @@ fn reset_run(
     mut pending: ResMut<PendingBoons>,
     mut aftermath: ResMut<Aftermath>,
     profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     let loadout = profile.selected;
@@ -100,7 +101,7 @@ fn reset_run(
     info!("Run seed: {seed}");
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless(rng.next_u64());
-    *hero = HeroState::default();
+    *hero = HeroState::new(&tuning);
     *stats = RunStats::default();
     offer.0.clear();
     pending.0 = 0;

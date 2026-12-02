@@ -1,0 +1,32 @@
+// How the hero starts a run and grows. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/progression.ron` instead, so a value can be
+// tried without a rebuild.
+//
+// Speeds and distances are in world units (per second), times in seconds.
+(
+    // Experience from level L to L + 1: base + per_level * L + per_level_squared * L * L.
+    xp_curve: (base: 6, per_level: 5, per_level_squared: 1),
+    // The hero's stats at the start of a run, before any boon.
+    hero: (
+        max_health: 100.0,
+        move_speed: 78.0,
+        attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
+        // Seconds between sword slashes, and the radius of the sword arc.
+        attack_cooldown: 0.42,
+        attack_reach: 26.0,
+        armor: 0.0,
+        dash_cooldown: 1.6,
+        // Distance at which embers fly to the hero.
+        pickup_radius: 34.0,
+        regen_per_second: 0.0,
+        // One fire bolt of the dragon companion, and the seconds between volleys.
+        companion_damage: 6.0,
+        companion_cooldown: 1.5,
+        // Chance that a slain monster drops a heart, and the health it restores.
+        heart_chance: 0.06,
+        heart_heal: 20.0,
+    ),
+    // With the Last Stand boon, below `below` of max health the sword hits
+    // `damage` times harder and the hero walks `speed` times faster.
+    last_stand: (below: 0.35, damage: 1.5, speed: 1.15),
+)

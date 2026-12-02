@@ -236,7 +236,6 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::progression::Progress;
 
     use super::*;
 
@@ -292,7 +291,7 @@ mod tests {
     fn level_to(app: &mut App, level: u32) {
         let mut hero_state = app.world_mut().resource_mut::<HeroState>();
         while hero_state.progress.level() < level {
-            let needed = Progress::xp_required(hero_state.progress.level());
+            let needed = hero_state.progress.xp_to_next();
             hero_state.progress.add_xp(needed);
         }
     }
