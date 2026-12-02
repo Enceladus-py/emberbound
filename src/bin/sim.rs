@@ -17,9 +17,9 @@
 //!
 //! The script is a RON list of commands (`-` reads it from stdin). The run
 //! starts from `--seed` (0 by default) before the script's first command.
-//! `--data DIR` plays with the tuning files found in `DIR` (`bestiary.ron`)
-//! instead of the shipped ones in `assets/data/`, so a value can be tried
-//! without a rebuild.
+//! `--data DIR` plays with the tuning files found in `DIR` (`bestiary.ron`,
+//! `director.ron`) instead of the shipped ones in `assets/data/`, so a value
+//! can be tried without a rebuild.
 
 use std::process::ExitCode;
 use std::time::Instant;
@@ -74,11 +74,21 @@ fn read_data(dir: &str) -> Result<Tables, String> {
     if !dir.is_dir() {
         return Err(format!("--data {}: not a directory", dir.display()));
     }
-    if !tuning::FILES.iter().any(|file| dir.join(file).is_file()) {
+    let mut found = std::collections::HashMap::new();
+    for file in tuning::FILES {
+        let path = dir.join(file);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                found.insert(file, text);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("--data {}: {error}", path.display())),
+        }
+    }
+    if found.is_empty() {
         return Err(format!("--data {}: none of {} found", dir.display(), tuning::FILES.join(", ")));
     }
-    Tables::with_files(|file| std::fs::read_to_string(dir.join(file)).ok())
-        .map_err(|error| format!("--data {}/{error}", dir.display()))
+    Tables::with_files(|file| found.remove(file)).map_err(|error| format!("--data {}/{error}", dir.display()))
 }
 
 fn read_script(path: &str) -> Result<String, String> {

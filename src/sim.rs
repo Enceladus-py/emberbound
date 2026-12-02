@@ -496,8 +496,11 @@ mod tests {
         let options = |tuning| Options { seed: 7, ticks: Some(1200), dump_every: None, tuning };
         let shipped = run(&script(), &options(None), &mut |_| {});
         let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
-        let tables = Tables::with_files(|_| Some(edited.clone())).unwrap();
+        let tables = Tables::with_files(|file| (file == "bestiary.ron").then(|| edited.clone())).unwrap();
         assert_eq!(run(&script(), &options(Some(Tables::shipped())), &mut |_| {}), shipped);
+        assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
+        let edited = emberbound_domain::encounter::SHIPPED_PACING.replace("base: 1.1", "base: 0.5");
+        let tables = Tables::with_files(|file| (file == "director.ron").then(|| edited.clone())).unwrap();
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
     }
 

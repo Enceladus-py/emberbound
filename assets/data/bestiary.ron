@@ -53,7 +53,8 @@
             behavior: Lunge(windup: 0.55, lunge_speed: 170.0, lunge_time: 0.45),
         ),
     ],
-    // In the order they are fought. `enrage_below` is a fraction of max health.
+    // Always fought MossWyrm, FrostDrake, then AshenTyrant, whatever the order
+    // here. `enrage_below` is a fraction of max health.
     dragons: [
         (
             kind: MossWyrm,

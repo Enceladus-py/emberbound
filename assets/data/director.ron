@@ -1,0 +1,45 @@
+// How the encounter director paces a run. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/director.ron` instead, so a value can be
+// tried without a rebuild.
+//
+// Times are in seconds of the run; `per_dragon` is per dragon slain so far.
+(
+    first_wave_after: 0.5,
+    // Kills since the previous dragon fell that lure out the next one, one
+    // entry per dragon (MossWyrm, FrostDrake, AshenTyrant).
+    kills_to_lure: [18, 30, 42],
+    // A long hitch or a resume fires the waves that were due, up to this many.
+    max_waves_per_tick: 3,
+    // Fed into the bestiary: 1.0 + per_dragon * slain + seconds / plus_one_every.
+    difficulty: (per_dragon: 0.45, plus_one_every: 300.0),
+    // Lesser monsters alive at once: base + per_dragon * slain + seconds /
+    // plus_one_every, at most `max`; while a dragon is out, `during_dragon`.
+    monster_cap: (
+        base: 12.0,
+        per_dragon: 8.0,
+        plus_one_every: 15.0,
+        max: 48,
+        during_dragon: (base: 6, per_dragon: 2),
+    ),
+    // Seconds between waves: base - per_dragon * slain - seconds /
+    // minus_one_every, at least `min`, times `during_dragon` while a dragon is out.
+    spawn_interval: (base: 1.1, per_dragon: 0.2, minus_one_every: 400.0, min: 0.4, during_dragon: 2.5),
+    // The chance that a wave is a pack of `size` instead of one monster.
+    packs: (chance: 0.3, size: 3),
+    // The monster mix grows nastier with every dragon slain. The last stage
+    // reached applies; weights are relative.
+    stages: [
+        (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
+        (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+        (
+            dragons_slain: 1,
+            after_seconds: 0.0,
+            monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+        ),
+        (
+            dragons_slain: 2,
+            after_seconds: 0.0,
+            monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+        ),
+    ],
+)

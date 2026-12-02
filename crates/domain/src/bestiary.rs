@@ -4,12 +4,14 @@
 //! `assets/data/bestiary.ron`, which every build embeds, and tools such as
 //! `sim --data` can load another copy without a rebuild.
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
+
+pub use crate::tuning::TuningError;
+use crate::tuning::check_numbers;
 
 /// How a lesser monster moves and fights.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Behavior {
     /// Walks straight at the hero.
     Chase,
@@ -31,6 +33,7 @@ pub enum MonsterKind {
 
 /// Concrete numbers for one monster at a given difficulty.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MonsterSpec {
     pub kind: MonsterKind,
     pub max_health: f32,
@@ -95,6 +98,7 @@ pub enum DragonPhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DragonSpec {
     pub kind: DragonKind,
     pub max_health: f32,
@@ -141,6 +145,7 @@ impl DragonSpec {
 
 /// How monster stats grow with difficulty, per point above 1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DifficultyScaling {
     /// Extra speed, as a fraction of the base speed.
     pub speed: f32,
@@ -151,6 +156,7 @@ pub struct DifficultyScaling {
 /// Every monster and dragon, as read from `assets/data/bestiary.ron`.
 /// Monster stats are the ones at difficulty 1.0.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Bestiary {
     pub difficulty: DifficultyScaling,
     pub monsters: Vec<MonsterSpec>,
@@ -159,18 +165,6 @@ pub struct Bestiary {
 
 /// The shipped bestiary file, embedded in every build.
 pub const SHIPPED_BESTIARY: &str = include_str!("../../../assets/data/bestiary.ron");
-
-/// Why a tuning file was refused.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TuningError(pub String);
-
-impl fmt::Display for TuningError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for TuningError {}
 
 impl Default for Bestiary {
     fn default() -> Self {
@@ -195,9 +189,7 @@ impl Bestiary {
     pub fn validate(&self) -> Result<(), TuningError> {
         let fail = |message: String| Err(TuningError(message));
         let DifficultyScaling { speed, contact_damage } = self.difficulty;
-        if !(speed >= 0.0 && contact_damage >= 0.0) {
-            return fail("difficulty: scaling must not be negative".into());
-        }
+        check_numbers("difficulty", &[("speed", speed, false), ("contact_damage", contact_damage, false)])?;
         for kind in MonsterKind::ALL {
             let count = self.monsters.iter().filter(|spec| spec.kind == kind).count();
             if count != 1 {
@@ -257,6 +249,9 @@ impl Bestiary {
             if spec.breath_projectiles == 0 {
                 return fail(format!("{name}: breath_projectiles must be at least 1"));
             }
+            if spec.nova_projectiles == 0 {
+                return fail(format!("{name}: nova_projectiles must be at least 1"));
+            }
             if !(0.0..=1.0).contains(&spec.enrage_below) {
                 return fail(format!(
                     "{name}: enrage_below must be between 0.0 and 1.0, got {}",
@@ -277,19 +272,6 @@ impl Bestiary {
     pub fn dragon(&self, kind: DragonKind) -> DragonSpec {
         *self.dragons.iter().find(|spec| spec.kind == kind).expect("validated: every dragon kind")
     }
-}
-
-/// Fails on the first number that is negative (or not finite), or zero
-/// where `positive` asks for more.
-fn check_numbers(name: &str, numbers: &[(&str, f32, bool)]) -> Result<(), TuningError> {
-    for &(field, value, positive) in numbers {
-        let ok = value.is_finite() && if positive { value > 0.0 } else { value >= 0.0 };
-        if !ok {
-            let rule = if positive { "above 0" } else { "0 or more" };
-            return Err(TuningError(format!("{name}: {field} must be {rule}, got {value}")));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -318,6 +300,19 @@ mod tests {
             panic!("goblins skirmish");
         };
         assert_eq!(shot_damage, 14.0);
+    }
+
+    #[test]
+    fn scaled_stats_match_the_formula() {
+        // A wyrmling at difficulty 2.0 in the shipped file: health doubles,
+        // speed grows by 12 % per point and contact damage by 60 %.
+        let wyrmling = Bestiary::shipped().monster(MonsterKind::Wyrmling, 2.0);
+        assert_eq!(wyrmling.max_health, 84.0);
+        assert_eq!(wyrmling.speed, 30.0 * 1.12);
+        assert_eq!(wyrmling.contact_damage, 19.0);
+        // Below 1.0 nothing gets weaker than at the start of a run.
+        let slime = Bestiary::shipped().monster(MonsterKind::Slime, 0.5);
+        assert_eq!((slime.max_health, slime.speed, slime.contact_damage), (18.0, 34.0, 6.0));
     }
 
     #[test]
@@ -372,7 +367,14 @@ mod tests {
         assert!(
             refused(|b| b.dragons[2].breath_projectiles = 0).starts_with("AshenTyrant: breath_projectiles")
         );
-        assert!(refused(|b| b.difficulty.speed = -0.1).starts_with("difficulty"));
+        assert!(refused(|b| b.dragons[0].nova_projectiles = 0).starts_with("MossWyrm: nova_projectiles"));
+        assert!(refused(|b| b.difficulty.speed = -0.1).starts_with("difficulty: speed"));
+        assert_eq!(
+            refused(|b| b.difficulty.contact_damage = f32::INFINITY),
+            "difficulty: contact_damage must be 0 or more, got inf"
+        );
+        let typo = SHIPPED_BESTIARY.replacen("max_health: 18.0", "max_heath: 18.0", 1);
+        assert!(Bestiary::from_ron(&typo).unwrap_err().0.contains("max_heath"));
         let goblin = b_index(MonsterKind::Goblin);
         assert_eq!(
             refused(|b| b.monsters[goblin].behavior = Behavior::Skirmish {
