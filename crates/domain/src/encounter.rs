@@ -191,6 +191,11 @@ impl Pacing {
             if stage.monsters.is_empty() {
                 return fail(format!("{name}: needs at least one monster"));
             }
+            for (position, (kind, _)) in stage.monsters.iter().enumerate() {
+                if stage.monsters[..position].iter().any(|(earlier, _)| earlier == kind) {
+                    return fail(format!("{name}: {kind:?} is listed twice"));
+                }
+            }
             for (kind, weight) in &stage.monsters {
                 check_numbers(&name, &[(&format!("{kind:?} weight"), *weight, true)])?;
             }
@@ -236,6 +241,12 @@ impl Director {
             dragons_slain: 0,
             pacing,
         }
+    }
+
+    /// Swaps in other pacing (reloaded tuning data) mid-run. The run's
+    /// clock, kills and dragons stay; the next wave keeps its timer.
+    pub fn set_pacing(&mut self, pacing: Pacing) {
+        self.pacing = pacing;
     }
 
     pub fn elapsed(&self) -> f32 {
@@ -563,8 +574,24 @@ mod tests {
         assert!(refused(|p| p.stages.swap(2, 3)).starts_with("stages[3]: stages must be in order"));
         assert!(refused(|p| p.stages[1].monsters.clear()).starts_with("stages[1]: needs at least one"));
         assert_eq!(
+            refused(|p| p.stages[1].monsters.push((MonsterKind::Bat, 1.0))),
+            "stages[1]: Bat is listed twice"
+        );
+        assert_eq!(
             refused(|p| p.stages[2].monsters[0].1 = -1.0),
             "stages[2]: Slime weight must be above 0, got -1"
         );
+    }
+
+    #[test]
+    fn new_pacing_applies_mid_run() {
+        let (mut director, mut rng) = (Director::default(), TestRng(2));
+        director.tick(30.0, 0, &mut rng);
+        let before = director.monster_cap();
+        let mut pacing = Pacing::shipped();
+        pacing.monster_cap.base += 10.0;
+        director.set_pacing(pacing);
+        assert_eq!(director.elapsed(), 30.0);
+        assert_eq!(director.monster_cap(), before + 10);
     }
 }

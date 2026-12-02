@@ -204,6 +204,8 @@ pub struct Progress {
 }
 
 impl Default for Progress {
+    /// From the shipped data, not the [`Tuning`](crate::tuning::Tables) in
+    /// use: gameplay starts a hero with [`Progression::progress`].
     fn default() -> Self {
         Progression::shipped().progress()
     }
@@ -221,6 +223,12 @@ impl Progress {
     /// Experience needed to go from `level` to `level + 1`.
     pub fn xp_required(&self, level: u32) -> u32 {
         self.curve.required(level)
+    }
+
+    /// Swaps in another XP curve (reloaded tuning data), keeping the level
+    /// and the experience gathered towards the next one.
+    pub fn set_curve(&mut self, curve: XpCurve) {
+        self.curve = curve;
     }
 
     pub fn xp_to_next(&self) -> u32 {
@@ -295,7 +303,8 @@ pub struct HeroStats {
 }
 
 impl Default for HeroStats {
-    /// The shipped starting stats.
+    /// The shipped starting stats, not the tuning in use: gameplay starts a
+    /// hero with [`Progression::hero_stats`].
     fn default() -> Self {
         Progression::shipped().hero_stats()
     }
@@ -316,6 +325,19 @@ impl HeroStats {
     pub fn apply(&mut self, boon: Boon, boons: &BoonTable) {
         self.stacks[boon as usize] = self.stacks[boon as usize].saturating_add(1);
         boons.bless(boon, self);
+    }
+
+    /// These stats rebuilt from other tuning data (a reload mid-run): the
+    /// starting stats of `progression` with every boon taken so far applied
+    /// again, as many times as it was taken, in [`Boon::ALL`] order.
+    pub fn rebuilt(&self, progression: &Progression, boons: &BoonTable) -> HeroStats {
+        let mut stats = progression.hero_stats();
+        for boon in Boon::ALL {
+            for _ in 0..self.stacks(boon) {
+                stats.apply(boon, boons);
+            }
+        }
+        stats
     }
 
     fn in_last_stand(&self, health_fraction: f32) -> bool {
@@ -432,5 +454,30 @@ mod tests {
         assert!(refused(|p| p.hero.heart_chance = f32::NAN).starts_with("hero: heart_chance"));
         assert!(refused(|p| p.last_stand.below = 1.2).starts_with("last_stand: below"));
         assert!(refused(|p| p.last_stand.speed = 0.0).starts_with("last_stand: speed"));
+    }
+
+    #[test]
+    fn rebuilt_stats_keep_the_boons_and_take_the_new_numbers() {
+        let boons = BoonTable::shipped();
+        let mut stats = HeroStats::default();
+        stats.apply(Boon::WardensVigor, &boons);
+        stats.apply(Boon::WardensVigor, &boons);
+        stats.apply(Boon::Fervor, &boons);
+        assert_eq!(stats.rebuilt(&Progression::shipped(), &boons), stats);
+
+        let mut progression = Progression::shipped();
+        progression.hero.max_health = 200.0;
+        let rebuilt = stats.rebuilt(&progression, &boons);
+        assert_eq!(rebuilt.max_health, 250.0);
+        assert_eq!(rebuilt.stacks(Boon::WardensVigor), 2);
+        assert_eq!(rebuilt.attack_cooldown, stats.attack_cooldown);
+    }
+
+    #[test]
+    fn a_new_curve_keeps_level_and_xp() {
+        let mut progress = Progress::default();
+        progress.add_xp(15);
+        progress.set_curve(XpCurve { base: 100, per_level: 0, per_level_squared: 0 });
+        assert_eq!((progress.level(), progress.xp(), progress.xp_to_next()), (2, 3, 100));
     }
 }
