@@ -64,7 +64,7 @@ cargo test --workspace --all-features
 
 ## Harness
 
-The game harness lets an agent or a test drive the game without a keyboard. It lands in pieces (#89–#98), and this section grows as they merge.
+The game harness lets an agent or a test drive the game without a keyboard. It landed in pieces (#89–#98).
 
 - **Commands** (#91): every input and debug action is an `emberbound_domain::command::Command`, written as RON with `command::to_ron`/`from_ron`:
 
@@ -105,4 +105,4 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   - Native CPU profile: build with symbols, `CARGO_PROFILE_RELEASE_DEBUG=true CARGO_PROFILE_RELEASE_STRIP=false cargo build --release --bin sim`. For text an agent can read, `perf record -g ./target/release/sim --profile scenarios/stress.ron` then `perf report --stdio --no-children | head -80`. For a flame graph, `samply record ./target/release/sim --profile scenarios/stress.ron` opens the Firefox Profiler (`samply record --save-only -o profile.json` saves it instead).
   - The game itself: `?debug` (`EMBERBOUND_DEBUG=1`) shows frame-time percentiles in-game; `X` (with `cheats`) loads the stress scenario.
   - WebAssembly: `trunk serve --release`, open the page with `?debug`, and record in the browser dev tools' Performance panel. For readable function names, set `data-wasm-opt="0"` in `index.html` and `strip = false` in `[profile.release]` locally (don't commit them).
-- Still to come: a `run-scenario` skill (#98).
+- **Skill** (#98): `.claude/skills/run-scenario/SKILL.md` is the agent's loop for scenarios: build `sim` once, run `--check`, read and summarise failures, dig in with dumps, and write a new scenario (probe first, check seeds 1-10).
