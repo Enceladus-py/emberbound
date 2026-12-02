@@ -241,10 +241,19 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             "--boons" => boons = BoonPolicy::parse(&value("--boons")?)?,
             "--runs" => plan.runs = whole("--runs", value("--runs")?)?,
             "--seeds" => {
+                // `N..` starts at N; `N..M` also sets the runs to M - N.
                 let seeds = value("--seeds")?;
-                plan.first_seed = whole("--seeds", seeds.trim_end_matches("..").to_owned())?;
+                let (from, to) = seeds.split_once("..").unwrap_or((&seeds, ""));
+                plan.first_seed = whole("--seeds", from.to_owned())?;
+                if !to.is_empty() {
+                    let to = whole("--seeds", to.to_owned())?;
+                    plan.runs = to
+                        .checked_sub(plan.first_seed)
+                        .filter(|runs| *runs > 0)
+                        .ok_or("--seeds N..M needs M above N")?;
+                }
             }
-            "--minutes" => plan.max_ticks = whole("--minutes", value("--minutes")?)? * 60 * 60,
+            "--minutes" => plan.max_ticks = whole("--minutes", value("--minutes")?)?.saturating_mul(60 * 60),
             "--threads" => plan.threads = whole("--threads", value("--threads")?)?.max(1) as usize,
             "--data" => data = Some(value("--data")?),
             "--baseline" => baseline = Some(value("--baseline")?),
@@ -252,7 +261,12 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             other => return Err(format!("unknown balance option {other}\n{USAGE}")),
         }
     }
-    plan.bots = policies.into_iter().map(|policy| Bot { policy, boons: boons.clone() }).collect();
+    for policy in policies {
+        let bot = Bot { policy, boons: boons.clone() };
+        if !plan.bots.contains(&bot) {
+            plan.bots.push(bot);
+        }
+    }
     Ok(BalanceArgs { plan, data, baseline, csv })
 }
 
@@ -390,6 +404,9 @@ mod tests {
             ["kite/first", "aggressive/first"]
         );
         assert!(parse_balance(&words("--bots sleepy")).unwrap_err().contains("sleepy"));
+        let range = parse_balance(&words("--seeds 10..60 --bots kite,kite")).unwrap();
+        assert_eq!((range.plan.first_seed, range.plan.runs, range.plan.bots.len()), (10, 50, 1));
+        assert!(parse_balance(&words("--seeds 5..5")).is_err());
         assert!(parse_balance(&words("--runs")).unwrap_err().contains("needs a value"));
     }
 }

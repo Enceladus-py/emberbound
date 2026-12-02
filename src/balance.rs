@@ -79,7 +79,9 @@ pub fn play(bot: &Bot, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
             match world.get_resource::<State<RunPhase>>().map(|phase| *phase.get()) {
                 // An intent queued on the tick the level-up came is left
                 // waiting behind the frozen step: drop it, and pick.
-                Some(RunPhase::ChoosingBoon) => {
+                // An empty offer: the last pick is in, and the switch back
+                // to fighting lands with the next step.
+                Some(RunPhase::ChoosingBoon) if !world.resource::<BoonOffer>().0.is_empty() => {
                     let index = bot.boons.choose(&world.resource::<BoonOffer>().0);
                     let mut queue = world.resource_mut::<CommandQueue>();
                     if !matches!(queue.front(), Some(Command::ChooseBoon { .. })) {
@@ -152,7 +154,7 @@ pub struct Plan {
 /// plan order (bot by bot, seed by seed).
 pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
     let jobs: Vec<(usize, u64)> = (0..plan.bots.len())
-        .flat_map(|bot| (0..plan.runs).map(move |n| (bot, plan.first_seed + n)))
+        .flat_map(|bot| (0..plan.runs).map(move |n| (bot, plan.first_seed.saturating_add(n))))
         .collect();
     let next = AtomicUsize::new(0);
     let done = Mutex::new(vec![None; jobs.len()]);
@@ -189,8 +191,9 @@ pub struct Summary {
     /// Runs lost, by the minute they were lost in.
     pub deaths_by_minute: BTreeMap<u32, usize>,
     /// For each boon picked at least once: (runs that picked it, of those
-    /// the runs won).
-    pub boons: BTreeMap<String, (usize, usize)>,
+    /// the runs won, their mean length in seconds). The length still says
+    /// something when bots rarely win.
+    pub boons: BTreeMap<String, (usize, usize, f32)>,
 }
 
 /// The `p`-th percentile (`0..=100`) of sorted values, nearest rank.
@@ -229,9 +232,10 @@ pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
                 picked.sort_by_key(|boon| *boon as usize);
                 picked.dedup();
                 for boon in picked {
-                    let entry = boons.entry(boon_slug(boon)).or_insert((0, 0));
+                    let entry = boons.entry(boon_slug(boon)).or_insert((0, 0, 0.0));
                     entry.0 += 1;
                     entry.1 += usize::from(won(run));
+                    entry.2 += run.seconds;
                 }
             }
             let count = mine.len();
@@ -245,7 +249,10 @@ pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
                 kills_median: percentile(&kills, 50),
                 dragons_mean: mine.iter().map(|run| run.dragons_slain as f32).sum::<f32>() / count as f32,
                 deaths_by_minute,
-                boons,
+                boons: boons
+                    .into_iter()
+                    .map(|(boon, (picked, won, seconds))| (boon, (picked, won, seconds / picked as f32)))
+                    .collect(),
             }
         })
         .collect()
@@ -296,13 +303,15 @@ pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
             }
         }
         if !summary.boons.is_empty() {
-            out.push_str("\n| boon | pick rate % | win rate when picked % |\n|---|---|---|\n");
+            out.push_str(
+                "\n| boon | pick rate % | win rate when picked % | mean length when picked (s) |\n|---|---|---|---|\n",
+            );
             let mut boons: Vec<_> = summary.boons.iter().collect();
             boons.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
-            for (boon, (picked, won)) in boons {
+            for (boon, (picked, won, seconds)) in boons {
                 let _ = writeln!(
                     out,
-                    "| {boon} | {:.1} | {:.1} |",
+                    "| {boon} | {:.1} | {:.1} | {seconds:.0} |",
                     *picked as f32 * 100.0 / summary.runs as f32,
                     *won as f32 * 100.0 / *picked as f32
                 );
@@ -399,13 +408,13 @@ mod tests {
         assert_eq!(summary.seconds, [70.0, 100.0, 1200.0]);
         assert_eq!(summary.level, [1, 2, 4]);
         assert_eq!(summary.deaths_by_minute, BTreeMap::from([(1, 2)]));
-        assert_eq!(summary.boons["fervor"], (2, 1));
-        assert_eq!(summary.boons["thornhide"], (1, 0));
+        assert_eq!(summary.boons["fervor"], (2, 1, 335.0));
+        assert_eq!(summary.boons["thornhide"], (1, 0, 70.0));
         assert_eq!(summary.dragons_mean, 0.75);
 
         let report = markdown(std::slice::from_ref(&summary), None);
         assert!(report.contains("| kite/first | 4 | 25.0 | 1 | 70 / 100 / 1200 | 1 / 2 / 4 |"), "{report}");
-        assert!(report.contains("| fervor | 50.0 | 50.0 |"), "{report}");
+        assert!(report.contains("| fervor | 50.0 | 50.0 | 335 |"), "{report}");
         let mut baseline = summary.clone();
         baseline.clear_rate = 0.5;
         let compared = markdown(&[summary], Some(&[baseline]));
