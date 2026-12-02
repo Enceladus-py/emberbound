@@ -36,8 +36,11 @@ at tick 600: At(Conditions { tick: 600, ..., dragons_slain_at_least: Some(9), ..
 
 - `at tick N` is when it was checked (the last tick for `Event`/`NoEvent` expectations).
 - The `- ...` lines are what was wrong; they are the important part.
-- `state:` is the full state dump at that tick: screen, phase, seed, hero (position,
-  health, level, xp, boons), monsters by kind with positions, dragons, run stats.
+- `state:` is the full state dump at that tick, as JSON: `state` (the screen), `phase`,
+  `seed`, `hero` (position, health, level, xp, boons), `monster_count`, `monsters` (by
+  kind, with positions), `dragons` and `stats` (elapsed, kills, dragons slain, lure).
+- A file that doesn't parse (or doesn't exist) is one line, `FAIL <file>: <error>`: fix
+  the RON first.
 
 The last line counts the scenarios and failures. The exit code is 1 if any failed.
 
@@ -59,7 +62,9 @@ Don't paste whole dumps unless asked.
 ## Digging into a failure
 
 - **Watch the run unfold.** Play the scenario as a script with dumps along the way. Its
-  seed, ticks and commands are used; its expectations are not checked.
+  seed, ticks and commands are used; its expectations and loadout are not. Ticks here
+  count from the first frame, about 2 before the run starts, so a dump's tick is about 2
+  ahead of the same moment in `--check`.
   ```bash
   ./target/release/sim scenarios/first_minute.ron --dump every:300 | grep '"dump"'
   ```
@@ -99,10 +104,10 @@ Don't paste whole dumps unless asked.
    that tick. Pick thresholds with some margin, then remove the probe.
 3. **Check seeds 1-10, not just one.** Run the file with each seed swapped in:
    ```bash
-   mkdir -p /tmp/seeds && for n in $(seq 1 10); do
-     sed "s/seed: [0-9]*/seed: $n/" scenarios/<name>.ron > /tmp/seeds/<name>-$n.ron
+   seeds=$(mktemp -d) && for n in $(seq 1 10); do
+     sed "s/^    seed: [0-9][0-9]*/    seed: $n/" scenarios/<name>.ron > "$seeds/<name>-$n.ron"
    done
-   ./target/release/sim --check /tmp/seeds/
+   ./target/release/sim --check "$seeds"; rm -r "$seeds"
    ```
    Loosen the expectations until all ten pass, then say "Checked to hold for seeds 1-10"
    in the file's comment.
