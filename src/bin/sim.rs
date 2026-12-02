@@ -15,6 +15,16 @@
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
 //! shows the change from them; `--csv` writes one line per run.
 //!
+//! The script may also be a scenario file (`scenarios/*.ron`): its commands
+//! are played from its seed for its ticks (`--seed`/`--ticks` still win; the
+//! ticks count from the first frame, the start-up frames included), its
+//! loadout and expectations are not used. The last lines report the cost of each
+//! gameplay step in microseconds (`{"tick_time":{"p50":...}}`), and with
+//! `--per-set` the share of each `GameSet` (timed by extra systems, which can
+//! make the run play out slightly differently: its hash may differ). `sim --profile <file> [--per-set]`
+//! prints only that, as a Markdown table (CI shows it for
+//! `scenarios/stress.ron` on every PR).
+//!
 //! `--replay` plays a replay saved by the game (`replays/`) and checks it
 //! ends in the state the game recorded; with `--until` it stops after that
 //! gameplay step and dumps the state there. Either way it exits with 1 if
@@ -40,7 +50,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -48,20 +58,30 @@ struct Args {
     /// A directory of tuning files (`bestiary.ron`, ...) to use instead of the shipped ones.
     data: Option<String>,
     options: Options,
+    /// Time each `GameSet` of every step too.
+    per_set: bool,
+    seed_given: bool,
+    ticks_given: bool,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut script = None;
     let mut data = None;
     let mut options = Options { seed: 0, ticks: None, dump_every: None, tuning: None };
+    let (mut per_set, mut seed_given, mut ticks_given) = (false, false, false);
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
         match arg.as_str() {
-            "--seed" => options.seed = value("--seed")?.parse().map_err(|_| "--seed takes a whole number")?,
-            "--ticks" => {
-                options.ticks = Some(value("--ticks")?.parse().map_err(|_| "--ticks takes a whole number")?)
+            "--seed" => {
+                options.seed = value("--seed")?.parse().map_err(|_| "--seed takes a whole number")?;
+                seed_given = true;
             }
+            "--ticks" => {
+                options.ticks = Some(value("--ticks")?.parse().map_err(|_| "--ticks takes a whole number")?);
+                ticks_given = true;
+            }
+            "--per-set" => per_set = true,
             "--dump" => {
                 let every = value("--dump")?;
                 let every = every.strip_prefix("every:").ok_or("--dump takes every:N")?;
@@ -74,12 +94,36 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
             extra => return Err(format!("unexpected argument {extra}")),
         }
     }
-    Ok(Args { script: script.ok_or(USAGE)?, data, options })
+    Ok(Args { script: script.ok_or(USAGE)?, data, options, per_set, seed_given, ticks_given })
 }
 
 /// The tuning tables in `dir` (see [`emberbound::data_dir::read_tables`]).
 fn read_data(dir: &str) -> Result<Tables, String> {
     emberbound::data_dir::read_tables(std::path::Path::new(dir)).map_err(|error| format!("--data {error}"))
+}
+
+/// The commands in `text`: a command list, or a scenario's commands (its
+/// seed and ticks apply unless `--seed` or `--ticks` were given).
+fn script_or_scenario(text: &str, args: &mut Args) -> Result<Vec<command::Command>, String> {
+    let script_error = match command::from_ron(text) {
+        Ok(script) => return Ok(script),
+        Err(error) => error,
+    };
+    match Scenario::from_ron(text) {
+        Ok(scenario) => {
+            if !args.seed_given {
+                args.options.seed = scenario.seed;
+            }
+            if !args.ticks_given {
+                args.options.ticks = Some(scenario.ticks);
+            }
+            Ok(scenario.commands)
+        }
+        // A scenario is a `(...)` tuple, a script a `[...]` list: report
+        // the error of what the file looks like.
+        Err(error) if text.trim_start().starts_with('(') => Err(format!("{}: {error}", args.script)),
+        Err(_) => Err(format!("{}: {script_error}", args.script)),
+    }
 }
 
 fn read_script(path: &str) -> Result<String, String> {
@@ -312,6 +356,8 @@ fn balance(args: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    let profile = raw.first().is_some_and(|first| first == "--profile");
+    let raw = if profile { raw[1..].to_vec() } else { raw };
     match raw.first().map(String::as_str) {
         Some("balance") => return balance(&raw[1..]),
         Some("--check") => return check(&raw[1..]),
@@ -325,9 +371,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let script = match read_script(&args.script)
-        .and_then(|text| command::from_ron(&text).map_err(|error| format!("{}: {error}", args.script)))
-    {
+    let script = match read_script(&args.script).and_then(|text| script_or_scenario(&text, &mut args)) {
         Ok(script) => script,
         Err(message) => {
             eprintln!("{message}");
@@ -346,8 +390,23 @@ fn main() -> ExitCode {
     }
 
     let started = Instant::now();
-    let outcome = sim::run(&script, &args.options, &mut |line| println!("{line}"));
+    let (outcome, times) = sim::run_timed(&script, &args.options, args.per_set, &mut |line| {
+        if !profile {
+            println!("{line}");
+        }
+    });
     let seconds = started.elapsed().as_secs_f64();
+    if profile {
+        print!("{}", times.markdown(&args.script));
+        println!(
+            "\n{} ticks ({:.0} s of game time) in {seconds:.2} s: {:.0} ticks per second.",
+            outcome.ticks,
+            outcome.ticks as f64 / emberbound_core::FIXED_HZ,
+            outcome.ticks as f64 / seconds.max(1e-9)
+        );
+        return ExitCode::SUCCESS;
+    }
+    println!("{}", times.to_json());
     println!(
         "{{\"hash\":\"{:016x}\",\"ticks\":{},\"game_seconds\":{:.3},\"seconds\":{seconds:.3},\"ticks_per_second\":{:.0}}}",
         outcome.hash,
@@ -375,6 +434,21 @@ mod tests {
         assert_eq!(parsed.options, options);
         let defaults = Options { seed: 0, ticks: None, dump_every: None, tuning: None };
         assert_eq!(args("-").unwrap().options, defaults);
+        assert!(args("a.ron --per-set").unwrap().per_set);
+    }
+
+    #[test]
+    fn a_scenario_plays_as_a_script_from_its_seed_for_its_ticks() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/scenarios/stress.ron")).unwrap();
+        let mut parsed = args("scenarios/stress.ron").unwrap();
+        let script = script_or_scenario(&text, &mut parsed).unwrap();
+        assert!(script.len() > 50);
+        assert_eq!((parsed.options.seed, parsed.options.ticks), (1, Some(3600)));
+        let mut parsed = args("scenarios/stress.ron --seed 4 --ticks 10").unwrap();
+        script_or_scenario(&text, &mut parsed).unwrap();
+        assert_eq!((parsed.options.seed, parsed.options.ticks), (4, Some(10)));
+        assert!(script_or_scenario("[Oops]", &mut parsed).is_err());
     }
 
     #[test]

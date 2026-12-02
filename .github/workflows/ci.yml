@@ -33,3 +33,23 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
+
+  # Tick-time numbers for the reference load, shown in the job summary.
+  # CI hardware is noisy, so this only informs: it never fails the build.
+  tick-time:
+    name: Tick-time report
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: cargo build --release --bin sim
+      - name: Time scenarios/stress.ron
+        run: |
+          set -o pipefail
+          ./target/release/sim --profile scenarios/stress.ron --per-set | tee -a "$GITHUB_STEP_SUMMARY"
