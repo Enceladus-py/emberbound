@@ -1,7 +1,15 @@
 //! Bestiary context: what lives in the valley and how dangerous it is.
+//!
+//! The numbers are data: [`Bestiary`] is read from
+//! `assets/data/bestiary.ron`, which every build embeds, and tools such as
+//! `sim --data` can load another copy without a rebuild.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
 
 /// How a lesser monster moves and fights.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Behavior {
     /// Walks straight at the hero.
     Chase,
@@ -13,7 +21,7 @@ pub enum Behavior {
     Lunge { windup: f32, lunge_speed: f32, lunge_time: f32 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MonsterKind {
     Slime,
     Bat,
@@ -22,7 +30,7 @@ pub enum MonsterKind {
 }
 
 /// Concrete numbers for one monster at a given difficulty.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MonsterSpec {
     pub kind: MonsterKind,
     pub max_health: f32,
@@ -40,57 +48,38 @@ pub struct MonsterSpec {
 impl MonsterKind {
     pub const ALL: [MonsterKind; 4] =
         [MonsterKind::Slime, MonsterKind::Bat, MonsterKind::Goblin, MonsterKind::Wyrmling];
+}
 
-    /// Stats at `difficulty` (1.0 is the start of a run). Health and damage
-    /// scale with difficulty; speed only creeps up so fights stay readable.
-    pub fn spec(self, difficulty: f32) -> MonsterSpec {
+impl MonsterSpec {
+    /// These stats (the ones at difficulty 1.0, the start of a run) at
+    /// `difficulty`. Health and damage scale with difficulty; speed only
+    /// creeps up so fights stay readable.
+    pub fn at(&self, difficulty: f32, scaling: &DifficultyScaling) -> MonsterSpec {
         let d = difficulty.max(1.0);
-        let speed_scale = 1.0 + (d - 1.0) * 0.12;
-        let (hp, speed, dmg, armor, xp, radius, flies, behavior) = match self {
-            MonsterKind::Slime => (18.0, 34.0, 6.0, 0.0, 2, 6.0, false, Behavior::Chase),
-            MonsterKind::Bat => (10.0, 52.0, 5.0, 0.0, 2, 5.0, true, Behavior::Swoop),
-            MonsterKind::Goblin => (
-                24.0,
-                34.0,
-                7.0,
-                1.0,
-                4,
-                6.0,
-                false,
+        let speed_scale = 1.0 + (d - 1.0) * scaling.speed;
+        let behavior = match self.behavior {
+            Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } => {
                 Behavior::Skirmish {
-                    preferred_distance: 72.0,
-                    shot_cooldown: 2.2,
-                    shot_damage: 7.0 * d,
-                    shot_speed: 95.0,
-                },
-            ),
-            MonsterKind::Wyrmling => (
-                42.0,
-                30.0,
-                12.0,
-                2.0,
-                7,
-                7.0,
-                false,
-                Behavior::Lunge { windup: 0.55, lunge_speed: 170.0, lunge_time: 0.45 },
-            ),
+                    preferred_distance,
+                    shot_cooldown,
+                    shot_damage: shot_damage * d,
+                    shot_speed,
+                }
+            }
+            other => other,
         };
         MonsterSpec {
-            kind: self,
-            max_health: (hp * d).round(),
-            speed: speed * speed_scale,
-            contact_damage: (dmg * (1.0 + (d - 1.0) * 0.6)).round(),
-            armor,
-            xp_reward: xp,
-            radius,
-            flies,
+            max_health: (self.max_health * d).round(),
+            speed: self.speed * speed_scale,
+            contact_damage: (self.contact_damage * (1.0 + (d - 1.0) * scaling.contact_damage)).round(),
             behavior,
+            ..*self
         }
     }
 }
 
 /// The three elder dragons, in the order they must be slain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum DragonKind {
     MossWyrm,
     FrostDrake,
@@ -105,7 +94,7 @@ pub enum DragonPhase {
     Enraged,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DragonSpec {
     pub kind: DragonKind,
     pub max_health: f32,
@@ -142,68 +131,6 @@ impl DragonKind {
             DragonKind::AshenTyrant => None,
         }
     }
-
-    pub fn spec(self) -> DragonSpec {
-        match self {
-            DragonKind::MossWyrm => DragonSpec {
-                kind: self,
-                max_health: 420.0,
-                speed: 34.0,
-                contact_damage: 16.0,
-                armor: 1.0,
-                xp_reward: 40,
-                radius: 16.0,
-                orbit_distance: 80.0,
-                breath_damage: 9.0,
-                breath_projectiles: 5,
-                breath_spread_degrees: 50.0,
-                breath_cooldown: 2.6,
-                projectile_speed: 80.0,
-                nova_projectiles: 10,
-                nova_cooldown: 5.0,
-                enrage_below: 0.4,
-                summons: Some(MonsterKind::Slime),
-            },
-            DragonKind::FrostDrake => DragonSpec {
-                kind: self,
-                max_health: 800.0,
-                speed: 44.0,
-                contact_damage: 20.0,
-                armor: 2.0,
-                xp_reward: 70,
-                radius: 16.0,
-                orbit_distance: 90.0,
-                breath_damage: 12.0,
-                breath_projectiles: 7,
-                breath_spread_degrees: 70.0,
-                breath_cooldown: 2.2,
-                projectile_speed: 95.0,
-                nova_projectiles: 14,
-                nova_cooldown: 4.2,
-                enrage_below: 0.45,
-                summons: Some(MonsterKind::Bat),
-            },
-            DragonKind::AshenTyrant => DragonSpec {
-                kind: self,
-                max_health: 1400.0,
-                speed: 50.0,
-                contact_damage: 26.0,
-                armor: 3.0,
-                xp_reward: 0,
-                radius: 22.0,
-                orbit_distance: 96.0,
-                breath_damage: 15.0,
-                breath_projectiles: 9,
-                breath_spread_degrees: 90.0,
-                breath_cooldown: 1.9,
-                projectile_speed: 105.0,
-                nova_projectiles: 18,
-                nova_cooldown: 3.6,
-                enrage_below: 0.5,
-                summons: Some(MonsterKind::Wyrmling),
-            },
-        }
-    }
 }
 
 impl DragonSpec {
@@ -212,23 +139,191 @@ impl DragonSpec {
     }
 }
 
+/// How monster stats grow with difficulty, per point above 1.0.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DifficultyScaling {
+    /// Extra speed, as a fraction of the base speed.
+    pub speed: f32,
+    /// Extra contact damage, as a fraction of the base damage.
+    pub contact_damage: f32,
+}
+
+/// Every monster and dragon, as read from `assets/data/bestiary.ron`.
+/// Monster stats are the ones at difficulty 1.0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bestiary {
+    pub difficulty: DifficultyScaling,
+    pub monsters: Vec<MonsterSpec>,
+    pub dragons: Vec<DragonSpec>,
+}
+
+/// The shipped bestiary file, embedded in every build.
+pub const SHIPPED_BESTIARY: &str = include_str!("../../../assets/data/bestiary.ron");
+
+/// Why a tuning file was refused.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TuningError(pub String);
+
+impl fmt::Display for TuningError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for TuningError {}
+
+impl Default for Bestiary {
+    fn default() -> Self {
+        Self::shipped()
+    }
+}
+
+impl Bestiary {
+    /// The bestiary every build ships with. Its tests make sure it loads.
+    pub fn shipped() -> Self {
+        Self::from_ron(SHIPPED_BESTIARY).unwrap_or_else(|error| panic!("assets/data/bestiary.ron: {error}"))
+    }
+
+    /// Reads and validates a bestiary file.
+    pub fn from_ron(text: &str) -> Result<Self, TuningError> {
+        let bestiary: Bestiary = ron::from_str(text).map_err(|error| TuningError(error.to_string()))?;
+        bestiary.validate()?;
+        Ok(bestiary)
+    }
+
+    /// Checks every kind is present once and no number is out of range.
+    pub fn validate(&self) -> Result<(), TuningError> {
+        let fail = |message: String| Err(TuningError(message));
+        let DifficultyScaling { speed, contact_damage } = self.difficulty;
+        if !(speed >= 0.0 && contact_damage >= 0.0) {
+            return fail("difficulty: scaling must not be negative".into());
+        }
+        for kind in MonsterKind::ALL {
+            let count = self.monsters.iter().filter(|spec| spec.kind == kind).count();
+            if count != 1 {
+                return fail(format!("monsters: {kind:?} must appear once, found {count}"));
+            }
+        }
+        for spec in &self.monsters {
+            let mut numbers = vec![
+                ("max_health", spec.max_health, true),
+                ("speed", spec.speed, false),
+                ("contact_damage", spec.contact_damage, false),
+                ("armor", spec.armor, false),
+                ("radius", spec.radius, true),
+            ];
+            match spec.behavior {
+                Behavior::Chase | Behavior::Swoop => {}
+                Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } => {
+                    numbers.extend([
+                        ("preferred_distance", preferred_distance, false),
+                        ("shot_cooldown", shot_cooldown, true),
+                        ("shot_damage", shot_damage, false),
+                        ("shot_speed", shot_speed, true),
+                    ]);
+                }
+                Behavior::Lunge { windup, lunge_speed, lunge_time } => numbers.extend([
+                    ("windup", windup, false),
+                    ("lunge_speed", lunge_speed, true),
+                    ("lunge_time", lunge_time, true),
+                ]),
+            }
+            check_numbers(&format!("{:?}", spec.kind), &numbers)?;
+        }
+        for kind in DragonKind::ALL {
+            let count = self.dragons.iter().filter(|spec| spec.kind == kind).count();
+            if count != 1 {
+                return fail(format!("dragons: {kind:?} must appear once, found {count}"));
+            }
+        }
+        for spec in &self.dragons {
+            let name = format!("{:?}", spec.kind);
+            check_numbers(
+                &name,
+                &[
+                    ("max_health", spec.max_health, true),
+                    ("speed", spec.speed, false),
+                    ("contact_damage", spec.contact_damage, false),
+                    ("armor", spec.armor, false),
+                    ("radius", spec.radius, true),
+                    ("orbit_distance", spec.orbit_distance, false),
+                    ("breath_damage", spec.breath_damage, false),
+                    ("breath_spread_degrees", spec.breath_spread_degrees, false),
+                    ("breath_cooldown", spec.breath_cooldown, true),
+                    ("projectile_speed", spec.projectile_speed, true),
+                    ("nova_cooldown", spec.nova_cooldown, true),
+                ],
+            )?;
+            if spec.breath_projectiles == 0 {
+                return fail(format!("{name}: breath_projectiles must be at least 1"));
+            }
+            if !(0.0..=1.0).contains(&spec.enrage_below) {
+                return fail(format!(
+                    "{name}: enrage_below must be between 0.0 and 1.0, got {}",
+                    spec.enrage_below
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `kind`'s stats at `difficulty` (1.0 is the start of a run).
+    pub fn monster(&self, kind: MonsterKind, difficulty: f32) -> MonsterSpec {
+        let base =
+            self.monsters.iter().find(|spec| spec.kind == kind).expect("validated: every monster kind");
+        base.at(difficulty, &self.difficulty)
+    }
+
+    pub fn dragon(&self, kind: DragonKind) -> DragonSpec {
+        *self.dragons.iter().find(|spec| spec.kind == kind).expect("validated: every dragon kind")
+    }
+}
+
+/// Fails on the first number that is negative (or not finite), or zero
+/// where `positive` asks for more.
+fn check_numbers(name: &str, numbers: &[(&str, f32, bool)]) -> Result<(), TuningError> {
+    for &(field, value, positive) in numbers {
+        let ok = value.is_finite() && if positive { value > 0.0 } else { value >= 0.0 };
+        if !ok {
+            let rule = if positive { "above 0" } else { "0 or more" };
+            return Err(TuningError(format!("{name}: {field} must be {rule}, got {value}")));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn the_shipped_bestiary_loads() {
+        let bestiary = Bestiary::shipped();
+        assert_eq!(bestiary.monsters.len(), MonsterKind::ALL.len());
+        assert_eq!(bestiary.dragons.len(), DragonKind::ALL.len());
+    }
+
+    #[test]
     fn difficulty_makes_monsters_tougher() {
+        let bestiary = Bestiary::shipped();
         for kind in MonsterKind::ALL {
-            let (easy, hard) = (kind.spec(1.0), kind.spec(3.0));
+            let (easy, hard) = (bestiary.monster(kind, 1.0), bestiary.monster(kind, 3.0));
+            assert_eq!(easy, *bestiary.monsters.iter().find(|spec| spec.kind == kind).unwrap());
             assert!(hard.max_health > easy.max_health);
             assert!(hard.contact_damage > easy.contact_damage);
             assert!(hard.speed < easy.speed * 1.5, "speed must not explode");
         }
+        let Behavior::Skirmish { shot_damage, .. } = bestiary.monster(MonsterKind::Goblin, 2.0).behavior
+        else {
+            panic!("goblins skirmish");
+        };
+        assert_eq!(shot_damage, 14.0);
     }
 
     #[test]
     fn dragons_escalate_and_end_with_the_tyrant() {
-        let specs: Vec<_> = DragonKind::ALL.iter().map(|k| k.spec()).collect();
+        let bestiary = Bestiary::shipped();
+        let specs: Vec<_> = DragonKind::ALL.iter().map(|&k| bestiary.dragon(k)).collect();
         assert!(specs.windows(2).all(|w| w[1].max_health > w[0].max_health));
         assert_eq!(DragonKind::MossWyrm.next(), Some(DragonKind::FrostDrake));
         assert_eq!(DragonKind::AshenTyrant.next(), None);
@@ -236,8 +331,61 @@ mod tests {
 
     #[test]
     fn dragons_enrage_when_wounded() {
-        let spec = DragonKind::MossWyrm.spec();
+        let spec = Bestiary::shipped().dragon(DragonKind::MossWyrm);
         assert_eq!(spec.phase(1.0), DragonPhase::Stalking);
         assert_eq!(spec.phase(0.1), DragonPhase::Enraged);
+    }
+
+    #[test]
+    fn a_written_bestiary_reads_back() {
+        let bestiary = Bestiary::shipped();
+        let text = ron::ser::to_string_pretty(&bestiary, Default::default()).unwrap();
+        assert_eq!(Bestiary::from_ron(&text), Ok(bestiary));
+    }
+
+    fn refused(edit: impl FnOnce(&mut Bestiary)) -> String {
+        let mut bestiary = Bestiary::shipped();
+        edit(&mut bestiary);
+        let text = ron::ser::to_string(&bestiary).unwrap();
+        Bestiary::from_ron(&text).expect_err("should be refused").0
+    }
+
+    #[test]
+    fn malformed_files_are_refused_with_a_clear_error() {
+        let error = Bestiary::from_ron("(difficulty: (speed: 0.1), monsters: [], dragons: [])").unwrap_err();
+        assert!(error.0.contains("contact_damage"), "{error}");
+        assert!(Bestiary::from_ron("not ron at all").is_err());
+
+        assert_eq!(refused(|b| b.monsters[0].max_health = -5.0), "Slime: max_health must be above 0, got -5");
+        assert_eq!(
+            refused(|b| b.monsters.retain(|m| m.kind != MonsterKind::Bat)),
+            "monsters: Bat must appear once, found 0"
+        );
+        assert_eq!(
+            refused(|b| {
+                let copy = b.dragons[0];
+                b.dragons.push(copy);
+            }),
+            "dragons: MossWyrm must appear once, found 2"
+        );
+        assert!(refused(|b| b.dragons[1].enrage_below = 1.5).starts_with("FrostDrake: enrage_below"));
+        assert!(
+            refused(|b| b.dragons[2].breath_projectiles = 0).starts_with("AshenTyrant: breath_projectiles")
+        );
+        assert!(refused(|b| b.difficulty.speed = -0.1).starts_with("difficulty"));
+        let goblin = b_index(MonsterKind::Goblin);
+        assert_eq!(
+            refused(|b| b.monsters[goblin].behavior = Behavior::Skirmish {
+                preferred_distance: 72.0,
+                shot_cooldown: 0.0,
+                shot_damage: 7.0,
+                shot_speed: 95.0
+            }),
+            "Goblin: shot_cooldown must be above 0, got 0"
+        );
+    }
+
+    fn b_index(kind: MonsterKind) -> usize {
+        Bestiary::shipped().monsters.iter().position(|spec| spec.kind == kind).unwrap()
     }
 }

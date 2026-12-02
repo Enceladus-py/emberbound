@@ -6,7 +6,8 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
     Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, Interpolated, Knockback,
-    Language, Monster, Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Velocity, YSort, layer,
+    Language, Monster, Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort,
+    layer,
 };
 use emberbound_domain::bestiary::{MonsterKind, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
@@ -68,6 +69,7 @@ pub(crate) struct Spawner<'w, 's> {
     pub terrain: Res<'w, Terrain>,
     pub rng: ResMut<'w, GameRng>,
     pub language: Res<'w, Language>,
+    pub tuning: Res<'w, Tuning>,
 }
 
 impl Spawner<'_, '_> {
@@ -179,7 +181,7 @@ fn spawn_horde(mut requests: MessageReader<SpawnHorde>, hero: HeroPos, mut spawn
     let hero_pos = hero.translation.truncate();
     let count: u32 = requests.read().map(|request| request.count).sum();
     for kind in MonsterKind::ALL.into_iter().cycle().take(count as usize) {
-        let spec = kind.spec(HORDE_DIFFICULTY);
+        let spec = spawner.tuning.bestiary.monster(kind, HORDE_DIFFICULTY);
         if let Some(spot) = spawner.spot_around(hero_pos, (HORDE_MIN, RING_MAX), spec.radius, !spec.flies) {
             spawner.spawn_monster(&spec, spot);
         }

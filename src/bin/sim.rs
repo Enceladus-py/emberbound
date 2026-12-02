@@ -2,7 +2,7 @@
 //! and prints what happened as JSON lines (see `emberbound::sim`).
 //!
 //! ```text
-//! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N]
+//! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N] [--data DIR]
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! ```
@@ -17,6 +17,9 @@
 //!
 //! The script is a RON list of commands (`-` reads it from stdin). The run
 //! starts from `--seed` (0 by default) before the script's first command.
+//! `--data DIR` plays with the tuning files found in `DIR` (`bestiary.ron`)
+//! instead of the shipped ones in `assets/data/`, so a value can be tried
+//! without a rebuild.
 
 use std::process::ExitCode;
 use std::time::Instant;
@@ -25,18 +28,22 @@ use emberbound::sim::{self, Options};
 use emberbound_domain::command;
 use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
+use emberbound_domain::tuning::{self, Tables};
 
-const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]";
+const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]";
 
 #[derive(Debug)]
 struct Args {
     script: String,
+    /// A directory of tuning files (`bestiary.ron`, ...) to use instead of the shipped ones.
+    data: Option<String>,
     options: Options,
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut script = None;
-    let mut options = Options { seed: 0, ticks: None, dump_every: None };
+    let mut data = None;
+    let mut options = Options { seed: 0, ticks: None, dump_every: None, tuning: None };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or(format!("{name} needs a value"));
@@ -50,14 +57,28 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
                 let every = every.strip_prefix("every:").ok_or("--dump takes every:N")?;
                 options.dump_every = Some(every.parse().map_err(|_| "--dump every:N takes a whole number")?);
             }
-            "--data" => return Err("--data: tuning data files arrive with #95".into()),
+            "--data" => data = Some(value("--data")?),
             "-h" | "--help" => return Err(USAGE.into()),
             flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
             path if script.is_none() => script = Some(path.to_owned()),
             extra => return Err(format!("unexpected argument {extra}")),
         }
     }
-    Ok(Args { script: script.ok_or(USAGE)?, options })
+    Ok(Args { script: script.ok_or(USAGE)?, data, options })
+}
+
+/// The tuning tables in `dir`: each file found there (`bestiary.ron`, ...)
+/// replaces the shipped table, the others stay as shipped.
+fn read_data(dir: &str) -> Result<Tables, String> {
+    let dir = std::path::Path::new(dir);
+    if !dir.is_dir() {
+        return Err(format!("--data {}: not a directory", dir.display()));
+    }
+    if !tuning::FILES.iter().any(|file| dir.join(file).is_file()) {
+        return Err(format!("--data {}: none of {} found", dir.display(), tuning::FILES.join(", ")));
+    }
+    Tables::with_files(|file| std::fs::read_to_string(dir.join(file)).ok())
+        .map_err(|error| format!("--data {}/{error}", dir.display()))
 }
 
 fn read_script(path: &str) -> Result<String, String> {
@@ -193,7 +214,7 @@ fn main() -> ExitCode {
         Some("--replay") => return replay(&raw[1..]),
         _ => {}
     }
-    let args = match parse(raw.into_iter()) {
+    let mut args = match parse(raw.into_iter()) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
@@ -209,6 +230,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    if let Some(dir) = &args.data {
+        match read_data(dir) {
+            Ok(tables) => args.options.tuning = Some(tables),
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(2);
+            }
+        }
+    }
 
     let started = Instant::now();
     let outcome = sim::run(&script, &args.options, &mut |line| println!("{line}"));
@@ -233,10 +264,13 @@ mod tests {
 
     #[test]
     fn options_are_read() {
-        let parsed = args("walk.ron --seed 9 --ticks 36000 --dump every:600").unwrap();
+        let parsed = args("walk.ron --seed 9 --ticks 36000 --dump every:600 --data tuning").unwrap();
         assert_eq!(parsed.script, "walk.ron");
-        assert_eq!(parsed.options, Options { seed: 9, ticks: Some(36000), dump_every: Some(600) });
-        assert_eq!(args("-").unwrap().options, Options { seed: 0, ticks: None, dump_every: None });
+        assert_eq!(parsed.data.as_deref(), Some("tuning"));
+        let options = Options { seed: 9, ticks: Some(36000), dump_every: Some(600), tuning: None };
+        assert_eq!(parsed.options, options);
+        let defaults = Options { seed: 0, ticks: None, dump_every: None, tuning: None };
+        assert_eq!(args("-").unwrap().options, defaults);
     }
 
     #[test]
@@ -244,7 +278,7 @@ mod tests {
         assert!(args("").is_err(), "a script is needed");
         assert!(args("a.ron --seed x").unwrap_err().contains("--seed"));
         assert!(args("a.ron --dump 5").unwrap_err().contains("every:N"));
-        assert!(args("a.ron --data tuning").unwrap_err().contains("#95"));
+        assert!(args("a.ron --data").unwrap_err().contains("--data"));
         assert!(args("a.ron b.ron").is_err());
     }
 }

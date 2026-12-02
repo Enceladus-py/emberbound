@@ -151,7 +151,6 @@ pub(super) fn telegraph(mut dragons: Query<(&DragonBrain, &mut Transform), With<
 #[cfg(test)]
 mod tests {
     use emberbound_core::Player;
-    use emberbound_domain::bestiary::DragonKind;
 
     use super::super::test_support::*;
     use super::*;
@@ -174,7 +173,7 @@ mod tests {
     #[test]
     fn a_dragon_in_range_winds_up_then_breathes_a_fan_at_the_hero() {
         let mut app = app(fly);
-        let distance = DragonKind::MossWyrm.spec().orbit_distance;
+        let distance = moss_wyrm().orbit_distance;
         let dragon = dragon_at(&mut app, distance, |brain| brain.breath_in = 0.0);
         app.update();
         assert!(matches!(brain(&app, dragon).action, Action::BreathWindup { .. }));
@@ -207,7 +206,7 @@ mod tests {
     #[test]
     fn a_dragon_out_of_range_neither_breathes_nor_charges() {
         let mut app = app(fly);
-        let distance = DragonKind::MossWyrm.spec().orbit_distance * ATTACK_RANGE_FACTOR + 10.0;
+        let distance = moss_wyrm().orbit_distance * ATTACK_RANGE_FACTOR + 10.0;
         let dragon = dragon_at(&mut app, distance, |brain| {
             brain.breath_in = 0.0;
             brain.charge_in = 0.0;
@@ -223,7 +222,7 @@ mod tests {
     #[test]
     fn a_charge_locks_its_aim_is_bounded_and_rests_before_breathing() {
         let mut app = app(fly);
-        let distance = DragonKind::MossWyrm.spec().orbit_distance * 1.5;
+        let distance = moss_wyrm().orbit_distance * 1.5;
         let dragon = dragon_at(&mut app, distance, |brain| {
             brain.breath_in = 0.0;
             brain.charge_in = 0.0;
@@ -272,7 +271,7 @@ mod tests {
     #[test]
     fn a_long_charge_is_cut_short() {
         let mut app = app(fly);
-        let distance = DragonKind::MossWyrm.spec().orbit_distance;
+        let distance = moss_wyrm().orbit_distance;
         let dragon = dragon_at(&mut app, distance, |brain| brain.charge_in = 0.0);
         app.update();
         assert!(matches!(brain(&app, dragon).action, Action::ChargeWindup { .. }));

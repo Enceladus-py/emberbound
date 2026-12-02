@@ -34,7 +34,7 @@ pub(crate) fn spawn_dragon(
     announce: &mut MessageWriter<Announce>,
     shake: &mut ScreenShake,
 ) {
-    let spec = kind.spec();
+    let spec = spawner.tuning.bestiary.dragon(kind);
     let id = sprite_of(kind);
     let position = spawner.ring_spot_or_nearest(hero, spec.radius);
     let shadow_scale = spec.radius * 2.0 * SHADOW_WIDTH_FACTOR / SHADOW_SPRITE_WIDTH;

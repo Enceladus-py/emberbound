@@ -8,6 +8,7 @@ use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::Profile;
 use emberbound_domain::progression::{HeroStats, Progress};
+use emberbound_domain::tuning::Tables;
 use emberbound_domain::world::{self, TileSource, WorldMap};
 
 /// What the player asks of the hero in this gameplay step. Gameplay reads
@@ -335,6 +336,11 @@ impl RunSeed {
     }
 }
 
+/// The tuning tables gameplay reads its numbers from (`assets/data/`).
+/// The shipped ones by default; tools may insert edited ones before a run.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Deref, DerefMut)]
+pub struct Tuning(pub Tables);
+
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<PlayerIntent>()
         .init_resource::<MenuInput>()
@@ -350,6 +356,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<GameRng>()
         .init_resource::<FxRng>()
         .init_resource::<RunSeed>()
+        .init_resource::<Tuning>()
         .init_resource::<CommandQueue>();
 }
 
