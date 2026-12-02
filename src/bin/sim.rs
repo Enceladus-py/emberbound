@@ -5,7 +5,15 @@
 //! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N] [--data DIR]
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
+//! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
+//!     [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]
 //! ```
+//!
+//! `balance` lets bots (`emberbound::balance`) play `--runs` seeded runs each,
+//! in parallel, and prints a Markdown report: clear rate, run length and
+//! level percentiles, deaths by minute, and pick and win rates per boon.
+//! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
+//! shows the change from them; `--csv` writes one line per run.
 //!
 //! `--replay` plays a replay saved by the game (`replays/`) and checks it
 //! ends in the state the game recorded; with `--until` it stops after that
@@ -24,13 +32,15 @@
 use std::process::ExitCode;
 use std::time::Instant;
 
+use emberbound::balance::{self, Bot, Plan};
 use emberbound::sim::{self, Options};
+use emberbound_domain::bot::{BoonPolicy, Policy};
 use emberbound_domain::command;
 use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]";
+const USAGE: &str = "usage: sim <script.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -198,9 +208,112 @@ fn replay(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// What `sim balance` was asked for.
+#[derive(Debug)]
+struct BalanceArgs {
+    plan: Plan,
+    data: Option<String>,
+    baseline: Option<String>,
+    csv: Option<String>,
+}
+
+fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let mut plan = Plan { bots: Vec::new(), runs: 50, first_seed: 1, max_ticks: 20 * 60 * 60, threads };
+    let (mut policies, mut boons) = (vec![Policy::Kite, Policy::Aggressive], BoonPolicy::First);
+    let (mut data, mut baseline, mut csv) = (None, None, None);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut value = |name: &str| args.next().cloned().ok_or(format!("{name} needs a value"));
+        let whole = |name: &str, text: String| {
+            text.parse::<u64>().map_err(|_| format!("{name} takes a whole number"))
+        };
+        match arg.as_str() {
+            "--bots" => {
+                policies = value("--bots")?
+                    .split(',')
+                    .map(|slug| {
+                        Policy::from_slug(slug.trim())
+                            .ok_or(format!("unknown bot {slug:?}: idle, kite or aggressive"))
+                    })
+                    .collect::<Result<_, _>>()?
+            }
+            "--boons" => boons = BoonPolicy::parse(&value("--boons")?)?,
+            "--runs" => plan.runs = whole("--runs", value("--runs")?)?,
+            "--seeds" => {
+                // `N..` starts at N; `N..M` also sets the runs to M - N.
+                let seeds = value("--seeds")?;
+                let (from, to) = seeds.split_once("..").unwrap_or((&seeds, ""));
+                plan.first_seed = whole("--seeds", from.to_owned())?;
+                if !to.is_empty() {
+                    let to = whole("--seeds", to.to_owned())?;
+                    plan.runs = to
+                        .checked_sub(plan.first_seed)
+                        .filter(|runs| *runs > 0)
+                        .ok_or("--seeds N..M needs M above N")?;
+                }
+            }
+            "--minutes" => plan.max_ticks = whole("--minutes", value("--minutes")?)?.saturating_mul(60 * 60),
+            "--threads" => plan.threads = whole("--threads", value("--threads")?)?.max(1) as usize,
+            "--data" => data = Some(value("--data")?),
+            "--baseline" => baseline = Some(value("--baseline")?),
+            "--csv" => csv = Some(value("--csv")?),
+            other => return Err(format!("unknown balance option {other}\n{USAGE}")),
+        }
+    }
+    for policy in policies {
+        let bot = Bot { policy, boons: boons.clone() };
+        if !plan.bots.contains(&bot) {
+            plan.bots.push(bot);
+        }
+    }
+    Ok(BalanceArgs { plan, data, baseline, csv })
+}
+
+/// `sim balance`: bots play seeded runs and the results are reported.
+fn balance(args: &[String]) -> ExitCode {
+    let args = match parse_balance(args) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let tables = |dir: &Option<String>, flag: &str| match dir {
+        Some(dir) => emberbound::data_dir::read_tables(std::path::Path::new(dir))
+            .map_err(|error| format!("{flag} {error}")),
+        None => Ok(Tables::shipped()),
+    };
+    let (data, baseline) = match (
+        tables(&args.data, "--data"),
+        args.baseline.as_ref().map(|_| tables(&args.baseline, "--baseline")),
+    ) {
+        (Ok(data), None) => (data, None),
+        (Ok(data), Some(Ok(baseline))) => (data, Some(baseline)),
+        (Err(message), _) | (_, Some(Err(message))) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
+    let started = Instant::now();
+    let runs = balance::play_all(&args.plan, &data);
+    let base = baseline.map(|tables| balance::summarize(&balance::play_all(&args.plan, &tables)));
+    print!("{}", balance::markdown(&balance::summarize(&runs), base.as_deref()));
+    if let Some(path) = &args.csv
+        && let Err(error) = std::fs::write(path, balance::csv(&runs))
+    {
+        eprintln!("{path}: {error}");
+        return ExitCode::from(1);
+    }
+    let played = runs.len() * if base.is_some() { 2 } else { 1 };
+    eprintln!("{played} runs in {:.1} s on {} threads", started.elapsed().as_secs_f64(), args.plan.threads);
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     match raw.first().map(String::as_str) {
+        Some("balance") => return balance(&raw[1..]),
         Some("--check") => return check(&raw[1..]),
         Some("--replay") => return replay(&raw[1..]),
         _ => {}
@@ -271,5 +384,29 @@ mod tests {
         assert!(args("a.ron --dump 5").unwrap_err().contains("every:N"));
         assert!(args("a.ron --data").unwrap_err().contains("--data"));
         assert!(args("a.ron b.ron").is_err());
+    }
+
+    #[test]
+    fn balance_options_parse() {
+        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let parsed = parse_balance(&words(
+            "--bots idle,kite --boons priority:fervor --runs 200 --seeds 7.. --minutes 5 --threads 2 --baseline old --csv runs.csv",
+        ))
+        .unwrap();
+        assert_eq!(parsed.plan.bots.len(), 2);
+        assert_eq!(parsed.plan.bots[1].label(), "kite/priority:fervor");
+        assert_eq!((parsed.plan.runs, parsed.plan.first_seed, parsed.plan.max_ticks), (200, 7, 5 * 3600));
+        assert_eq!(parsed.plan.threads, 2);
+        assert_eq!((parsed.baseline.as_deref(), parsed.csv.as_deref()), (Some("old"), Some("runs.csv")));
+        let defaults = parse_balance(&[]).unwrap();
+        assert_eq!(
+            defaults.plan.bots.iter().map(Bot::label).collect::<Vec<_>>(),
+            ["kite/first", "aggressive/first"]
+        );
+        assert!(parse_balance(&words("--bots sleepy")).unwrap_err().contains("sleepy"));
+        let range = parse_balance(&words("--seeds 10..60 --bots kite,kite")).unwrap();
+        assert_eq!((range.plan.first_seed, range.plan.runs, range.plan.bots.len()), (10, 50, 1));
+        assert!(parse_balance(&words("--seeds 5..5")).is_err());
+        assert!(parse_balance(&words("--runs")).unwrap_err().contains("needs a value"));
     }
 }

@@ -9,6 +9,7 @@
 pub mod analytics;
 pub mod bestiary;
 pub mod boons;
+pub mod bot;
 pub mod chunk;
 pub mod combat;
 pub mod command;
