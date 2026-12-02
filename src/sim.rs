@@ -14,9 +14,11 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
+use std::time::Instant;
+
 use emberbound_core::{
-    AnalyticsSink, CommandQueue, Dragon, GameRng, GameState, Health, HeroState, Interpolated, Monster,
-    Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning,
+    AnalyticsSink, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState, Interpolated,
+    Monster, Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -65,11 +67,150 @@ pub struct Outcome {
 
 /// Plays `script` from a fresh run and writes JSON lines to `out`.
 pub fn run(script: &[Command], options: &Options, out: &mut impl FnMut(&str)) -> Outcome {
+    run_timed(script, options, false, out).0
+}
+
+/// How long gameplay steps took, in microseconds of wall time. Only ticks
+/// that ran a gameplay step count (not frozen ones, which cost nothing).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TickTimes {
+    /// Each gameplay step, from start to end of the app's update.
+    pub ticks: Vec<f64>,
+    /// With a per-set breakdown: each [`GameSet`]'s share of each step.
+    pub sets: Vec<(GameSet, Vec<f64>)>,
+}
+
+/// Percentiles of a list of durations, in microseconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spread {
+    pub p50: f64,
+    pub p95: f64,
+    pub p99: f64,
+    pub worst: f64,
+    pub mean: f64,
+}
+
+impl Spread {
+    /// Nearest-rank percentiles of `values` (all zero if there are none).
+    pub fn of(values: &[f64]) -> Spread {
+        if values.is_empty() {
+            return Spread { p50: 0.0, p95: 0.0, p99: 0.0, worst: 0.0, mean: 0.0 };
+        }
+        let mut sorted = values.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        let at = |p: usize| sorted[(p * sorted.len()).div_ceil(100).max(1) - 1];
+        Spread {
+            p50: at(50),
+            p95: at(95),
+            p99: at(99),
+            worst: sorted[sorted.len() - 1],
+            mean: sorted.iter().sum::<f64>() / sorted.len() as f64,
+        }
+    }
+
+    fn json(&self) -> String {
+        format!(
+            "{{\"p50\":{:.1},\"p95\":{:.1},\"p99\":{:.1},\"worst\":{:.1},\"mean\":{:.1}}}",
+            self.p50, self.p95, self.p99, self.worst, self.mean
+        )
+    }
+}
+
+impl TickTimes {
+    /// One JSON object: `{"tick_time":{"unit":"us","ticks":N,"p50":...,"sets":{...}}}`.
+    pub fn to_json(&self) -> String {
+        let total = Spread::of(&self.ticks).json();
+        let mut out = format!(
+            "{{\"tick_time\":{{\"unit\":\"us\",\"ticks\":{},{}",
+            self.ticks.len(),
+            &total[1..total.len() - 1]
+        );
+        if !self.sets.is_empty() {
+            let sets: Vec<String> = self
+                .sets
+                .iter()
+                .map(|(set, times)| format!("\"{set:?}\":{}", Spread::of(times).json()))
+                .collect();
+            let _ = write!(out, ",\"sets\":{{{}}}", sets.join(","));
+        }
+        out.push_str("}}");
+        out
+    }
+
+    /// A Markdown table, for people and CI job summaries.
+    pub fn markdown(&self, title: &str) -> String {
+        let mut out = format!(
+            "### Tick time: {title}\n\n{} gameplay steps, microseconds of wall time.\n\n| | p50 | p95 | p99 | worst | mean |\n|---|---|---|---|---|---|\n",
+            self.ticks.len()
+        );
+        let mut row = |name: &str, spread: Spread| {
+            let _ = writeln!(
+                out,
+                "| {name} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} |",
+                spread.p50, spread.p95, spread.p99, spread.worst, spread.mean
+            );
+        };
+        row("**whole step**", Spread::of(&self.ticks));
+        for (set, times) in &self.sets {
+            row(&format!("{set:?}"), Spread::of(times));
+        }
+        out
+    }
+}
+
+/// Wall-clock stamps between the [`GameSet`]s of a step, for the per-set
+/// breakdown. The headless app runs on one thread, so the time between two
+/// stamps is the time of the set between them (and of any unordered
+/// `FixedUpdate` system the executor happened to run there).
+#[derive(Resource, Default)]
+struct SetClock {
+    last: Option<Instant>,
+    /// This step's time per set, in [`GameSet::ALL`] order.
+    step: [f64; 6],
+}
+
+fn add_set_clock(app: &mut App) {
+    app.init_resource::<SetClock>();
+    for k in 0..=GameSet::ALL.len() {
+        let stamp = move |mut clock: ResMut<SetClock>| {
+            let now = Instant::now();
+            if k > 0
+                && let Some(last) = clock.last
+            {
+                clock.step[k - 1] = now.duration_since(last).as_secs_f64() * 1e6;
+            }
+            clock.last = Some(now);
+        };
+        let system = stamp.run_if(fighting);
+        match (k.checked_sub(1).map(|i| GameSet::ALL[i]), GameSet::ALL.get(k)) {
+            (None, Some(&first)) => app.add_systems(FixedUpdate, system.before(first)),
+            (Some(previous), Some(&next)) => {
+                app.add_systems(FixedUpdate, system.after(previous).before(next))
+            }
+            (Some(last), None) => app.add_systems(FixedUpdate, system.after(last)),
+            (None, None) => unreachable!("there are game sets"),
+        };
+    }
+}
+
+/// [`run`], also timing every gameplay step (and, with `per_set`, each
+/// [`GameSet`] of it).
+pub fn run_timed(
+    script: &[Command],
+    options: &Options,
+    per_set: bool,
+    out: &mut impl FnMut(&str),
+) -> (Outcome, TickTimes) {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone())));
     if let Some(tables) = &options.tuning {
         app.insert_resource(Tuning(tables.clone()));
+    }
+    let mut times = TickTimes::default();
+    if per_set {
+        add_set_clock(&mut app);
+        times.sets = GameSet::ALL.iter().map(|set| (*set, Vec::new())).collect();
     }
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(options.seed) });
@@ -78,7 +219,19 @@ pub fn run(script: &[Command], options: &Options, out: &mut impl FnMut(&str)) ->
     let mut tick = 0;
     let mut started = false;
     loop {
+        let before = app.world().resource::<RunStats>().elapsed;
+        let clock = Instant::now();
         app.update();
+        let spent = clock.elapsed().as_secs_f64() * 1e6;
+        if app.world().resource::<RunStats>().elapsed != before {
+            times.ticks.push(spent);
+            if per_set {
+                let step = app.world().resource::<SetClock>().step;
+                for ((_, set), spent) in times.sets.iter_mut().zip(step) {
+                    set.push(spent);
+                }
+            }
+        }
         tick += 1;
         for event in recorder.take() {
             out(&format!("{{\"tick\":{tick},{}", &event.to_json()[1..]));
@@ -101,7 +254,7 @@ pub fn run(script: &[Command], options: &Options, out: &mut impl FnMut(&str)) ->
     if options.dump_every.is_none_or(|every| every == 0 || tick % every != 0) {
         out(&format!("{{\"tick\":{tick},\"dump\":{}}}", dump(world)));
     }
-    Outcome { ticks: tick, hash: state_hash(world) }
+    (Outcome { ticks: tick, hash: state_hash(world) }, times)
 }
 
 /// An expectation that did not hold.
@@ -752,5 +905,37 @@ mod tests {
         app.update();
         assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Paused);
         assert_eq!(state_hash(app.world_mut()), fighting);
+    }
+
+    #[test]
+    fn steps_are_timed_overall_and_per_set() {
+        let options = Options { seed: 2, ticks: Some(120), dump_every: None, tuning: None };
+        let (timed, times) = run_timed(&script(), &options, true, &mut |_| {});
+        assert_eq!(timed, run(&script(), &options, &mut |_| {}), "timing changes nothing");
+        assert!(times.ticks.len() > 100 && times.ticks.iter().all(|spent| *spent > 0.0), "{times:?}");
+        assert_eq!(times.sets.len(), GameSet::ALL.len());
+        assert!(times.sets.iter().all(|(_, spent)| spent.len() == times.ticks.len()));
+        let total: f64 = times.ticks.iter().sum();
+        let sets: f64 = times.sets.iter().flat_map(|(_, spent)| spent).sum();
+        assert!(sets > 0.0 && sets < total, "sets {sets} within steps {total}");
+        let json = times.to_json();
+        assert!(
+            json.starts_with("{\"tick_time\":{\"unit\":\"us\",\"ticks\":")
+                && json.contains("\"Resolve\":{\"p50\":"),
+            "{json}"
+        );
+        assert!(times.markdown("t").contains("| Movement |"));
+        assert!(!run_timed(&script(), &options, false, &mut |_| {}).1.to_json().contains("sets"));
+    }
+
+    #[test]
+    fn spreads_use_nearest_rank() {
+        let values: Vec<f64> = (1..=100).map(f64::from).collect();
+        let spread = Spread::of(&values);
+        assert_eq!(
+            (spread.p50, spread.p95, spread.p99, spread.worst, spread.mean),
+            (50.0, 95.0, 99.0, 100.0, 50.5)
+        );
+        assert_eq!(Spread::of(&[]).worst, 0.0);
     }
 }
