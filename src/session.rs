@@ -122,7 +122,10 @@ fn adopt_reloaded_progression(
     }
     hero.stats = hero.stats.rebuilt(&tuning.progression, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
-    if let Ok((mut health, mut armor)) = player.single_mut() {
+    // A fallen hero stays fallen: raising the max would heal them.
+    if let Ok((mut health, mut armor)) = player.single_mut()
+        && !health.is_dead()
+    {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
     }

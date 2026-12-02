@@ -237,7 +237,9 @@ impl Progress {
 
     /// Progress towards the next level in `0.0..=1.0`.
     pub fn fraction(&self) -> f32 {
-        self.xp as f32 / self.xp_to_next() as f32
+        // A reloaded, cheaper curve can leave more XP than the next level
+        // needs until the next pickup levels up.
+        (self.xp as f32 / self.xp_to_next() as f32).min(1.0)
     }
 
     /// Adds experience and returns how many levels were gained.
@@ -329,7 +331,10 @@ impl HeroStats {
 
     /// These stats rebuilt from other tuning data (a reload mid-run): the
     /// starting stats of `progression` with every boon taken so far applied
-    /// again, as many times as it was taken, in [`Boon::ALL`] order.
+    /// again, as many times as it was taken, in [`Boon::ALL`] order. Where
+    /// clamps make boons not commute (a health floor reached, say), the
+    /// result can differ from the order they were taken in; a dev-tool
+    /// approximation.
     pub fn rebuilt(&self, progression: &Progression, boons: &BoonTable) -> HeroStats {
         let mut stats = progression.hero_stats();
         for boon in Boon::ALL {
@@ -479,5 +484,7 @@ mod tests {
         progress.add_xp(15);
         progress.set_curve(XpCurve { base: 100, per_level: 0, per_level_squared: 0 });
         assert_eq!((progress.level(), progress.xp(), progress.xp_to_next()), (2, 3, 100));
+        progress.set_curve(XpCurve { base: 1, per_level: 0, per_level_squared: 0 });
+        assert_eq!(progress.fraction(), 1.0);
     }
 }
