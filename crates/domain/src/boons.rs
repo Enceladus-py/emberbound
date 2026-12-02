@@ -1,28 +1,23 @@
 //! Boons context: the permanent upgrades offered on level up, how rare they
 //! are, how often they can be taken and what they do to the hero.
+//!
+//! The numbers are data: [`BoonTable`] is read from `assets/data/boons.ron`,
+//! which every build embeds. A boon's identity (its name, aspect and whether
+//! it carries a curse, which the lexicon describes) stays in code.
+
+use serde::{Deserialize, Serialize};
 
 use crate::ports::RandomSource;
 use crate::progression::HeroStats;
+use crate::tuning::{TuningError, check_numbers};
 
 /// How rare a boon is. Rarer boons change how a run plays, not just its
 /// numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Rarity {
     Common,
     Rare,
     Legendary,
-}
-
-impl Rarity {
-    /// Relative chance of being drawn at a given hero level. Legendaries
-    /// grow likelier as the run goes on.
-    fn weight(self, level: u32) -> f32 {
-        match self {
-            Rarity::Common => 60.0,
-            Rarity::Rare => 26.0,
-            Rarity::Legendary => 2.0 + level as f32 * 1.2,
-        }
-    }
 }
 
 /// What part of the hero's craft a boon belongs to.
@@ -96,20 +91,6 @@ impl Boon {
         matches!(self, Boon::MoltenHeart)
     }
 
-    pub fn rarity(self) -> Rarity {
-        match self {
-            Boon::Kindling
-            | Boon::Stokedflame
-            | Boon::EmberWake
-            | Boon::SanguineEdge
-            | Boon::TwinFlame
-            | Boon::LastStand
-            | Boon::Wildfire => Rarity::Rare,
-            Boon::CrescentWave | Boon::MoltenHeart | Boon::PhoenixFeather => Rarity::Legendary,
-            _ => Rarity::Common,
-        }
-    }
-
     pub fn aspect(self) -> Aspect {
         match self {
             Boon::WhettedEdge
@@ -131,82 +112,320 @@ impl Boon {
             Boon::Lodestone | Boon::EmberTithe => Aspect::Embers,
         }
     }
+}
 
-    /// How many times it can be taken in one run (`None` = without limit).
-    pub fn max_stacks(self) -> Option<u8> {
+/// A stat of the hero that a boon can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Stat {
+    MaxHealth,
+    MoveSpeed,
+    Damage,
+    CritChance,
+    AttackCooldown,
+    AttackReach,
+    Armor,
+    DashCooldown,
+    PickupRadius,
+    RegenPerSecond,
+    CompanionDamage,
+    CompanionCooldown,
+    CompanionPierce,
+    DashTrailDamage,
+    Thorns,
+    CritHeal,
+    WaveEvery,
+    LastStand,
+    Rebirths,
+    XpMultiplier,
+    CorpseBurstChance,
+    HeartChance,
+    HeartHeal,
+}
+
+impl Stat {
+    /// Whole-number stats (and the Last Stand switch) only take whole numbers.
+    fn is_whole(self) -> bool {
+        matches!(self, Stat::CompanionPierce | Stat::WaveEvery | Stat::LastStand | Stat::Rebirths)
+    }
+
+    fn get(self, stats: &HeroStats) -> f32 {
         match self {
-            Boon::CrescentWave | Boon::LastStand | Boon::MoltenHeart | Boon::PhoenixFeather => Some(1),
-            Boon::EmberWake | Boon::TwinFlame | Boon::Hearthkeeper => Some(2),
-            Boon::Thornhide | Boon::SanguineEdge | Boon::EmberTithe | Boon::Wildfire => Some(3),
-            Boon::Wingbeat | Boon::Stokedflame => Some(4),
-            Boon::KeenEye | Boon::Fervor => Some(5),
-            _ => None,
+            Stat::MaxHealth => stats.max_health,
+            Stat::MoveSpeed => stats.move_speed,
+            Stat::Damage => stats.attack.damage,
+            Stat::CritChance => stats.attack.crit_chance,
+            Stat::AttackCooldown => stats.attack_cooldown,
+            Stat::AttackReach => stats.attack_reach,
+            Stat::Armor => stats.armor,
+            Stat::DashCooldown => stats.dash_cooldown,
+            Stat::PickupRadius => stats.pickup_radius,
+            Stat::RegenPerSecond => stats.regen_per_second,
+            Stat::CompanionDamage => stats.companion_damage,
+            Stat::CompanionCooldown => stats.companion_cooldown,
+            Stat::CompanionPierce => stats.companion_pierce as f32,
+            Stat::DashTrailDamage => stats.dash_trail_damage,
+            Stat::Thorns => stats.thorns,
+            Stat::CritHeal => stats.crit_heal,
+            Stat::WaveEvery => stats.wave_every as f32,
+            Stat::LastStand => u8::from(stats.last_stand) as f32,
+            Stat::Rebirths => stats.rebirths as f32,
+            Stat::XpMultiplier => stats.xp_multiplier,
+            Stat::CorpseBurstChance => stats.corpse_burst_chance,
+            Stat::HeartChance => stats.heart_chance,
+            Stat::HeartHeal => stats.heart_heal,
         }
     }
 
-    /// Changes the hero's stats. Called once per stack by [`HeroStats::apply`].
-    pub(crate) fn bless(self, stats: &mut HeroStats) {
+    fn set(self, stats: &mut HeroStats, value: f32) {
+        let whole = value.round().max(0.0) as u32;
         match self {
-            Boon::WhettedEdge => stats.attack.damage *= 1.25,
-            Boon::WardensVigor => stats.max_health += 25.0,
-            Boon::Fleetfoot => stats.move_speed *= 1.12,
-            Boon::KeenEye => stats.attack.crit_chance = (stats.attack.crit_chance + 0.10).min(1.0),
-            Boon::EmberHeart => stats.companion_damage *= 1.4,
-            Boon::Wingbeat => stats.dash_cooldown = (stats.dash_cooldown * 0.75).max(0.3),
-            Boon::Lodestone => stats.pickup_radius *= 1.5,
-            Boon::Scalemail => stats.armor += 2.0,
-            Boon::SweepingArc => stats.attack_reach *= 1.2,
-            Boon::Kindling => stats.regen_per_second += 1.0,
-            Boon::Fervor => stats.attack_cooldown = (stats.attack_cooldown * 0.85).max(0.12),
-            Boon::Stokedflame => stats.companion_cooldown = (stats.companion_cooldown * 0.8).max(0.25),
-            Boon::EmberWake => stats.dash_trail_damage += 7.0,
-            Boon::Thornhide => stats.thorns += 8.0,
-            Boon::SanguineEdge => stats.crit_heal += 2.0,
-            Boon::CrescentWave => stats.wave_every = 3,
-            Boon::TwinFlame => stats.companion_pierce += 1,
-            Boon::LastStand => stats.last_stand = true,
-            Boon::MoltenHeart => {
-                stats.attack.damage *= 1.6;
-                stats.companion_damage *= 1.3;
-                stats.max_health = (stats.max_health - 30.0).max(30.0);
-            }
-            Boon::PhoenixFeather => stats.rebirths += 1,
-            Boon::EmberTithe => stats.xp_multiplier += 0.25,
-            Boon::Wildfire => stats.corpse_burst_chance = (stats.corpse_burst_chance + 0.2).min(1.0),
-            Boon::Hearthkeeper => {
-                stats.heart_chance += 0.04;
-                stats.heart_heal += 10.0;
-            }
+            Stat::MaxHealth => stats.max_health = value,
+            Stat::MoveSpeed => stats.move_speed = value,
+            Stat::Damage => stats.attack.damage = value,
+            Stat::CritChance => stats.attack.crit_chance = value,
+            Stat::AttackCooldown => stats.attack_cooldown = value,
+            Stat::AttackReach => stats.attack_reach = value,
+            Stat::Armor => stats.armor = value,
+            Stat::DashCooldown => stats.dash_cooldown = value,
+            Stat::PickupRadius => stats.pickup_radius = value,
+            Stat::RegenPerSecond => stats.regen_per_second = value,
+            Stat::CompanionDamage => stats.companion_damage = value,
+            Stat::CompanionCooldown => stats.companion_cooldown = value,
+            Stat::CompanionPierce => stats.companion_pierce = whole,
+            Stat::DashTrailDamage => stats.dash_trail_damage = value,
+            Stat::Thorns => stats.thorns = value,
+            Stat::CritHeal => stats.crit_heal = value,
+            Stat::WaveEvery => stats.wave_every = whole,
+            Stat::LastStand => stats.last_stand = whole > 0,
+            Stat::Rebirths => stats.rebirths = whole,
+            Stat::XpMultiplier => stats.xp_multiplier = value,
+            Stat::CorpseBurstChance => stats.corpse_burst_chance = value,
+            Stat::HeartChance => stats.heart_chance = value,
+            Stat::HeartHeal => stats.heart_heal = value,
         }
     }
 }
 
-/// Draws up to `count` distinct boons the hero can still take, weighted by
-/// rarity at the hero's `level`.
-pub fn offer_boons(count: usize, stats: &HeroStats, level: u32, rng: &mut dyn RandomSource) -> Vec<Boon> {
-    let mut pool: Vec<Boon> = Boon::ALL.into_iter().filter(|boon| stats.can_take(*boon)).collect();
-    let mut offer = Vec::with_capacity(count);
-    while offer.len() < count && !pool.is_empty() {
-        let total: f32 = pool.iter().map(|boon| boon.rarity().weight(level)).sum();
-        let mut roll = rng.range(0.0, total);
-        let mut picked = pool.len() - 1;
-        for (index, boon) in pool.iter().enumerate() {
-            let weight = boon.rarity().weight(level);
-            if roll < weight {
-                picked = index;
-                break;
-            }
-            roll -= weight;
+/// How an effect changes its stat.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Change {
+    Times(f32),
+    Plus(f32),
+    Set(f32),
+}
+
+/// One change to one stat, applied once per stack, then clamped.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Effect {
+    pub stat: Stat,
+    pub change: Change,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most: Option<f32>,
+}
+
+impl Effect {
+    fn apply(&self, stats: &mut HeroStats) {
+        let current = self.stat.get(stats);
+        let mut value = match self.change {
+            Change::Times(factor) => current * factor,
+            Change::Plus(amount) => current + amount,
+            Change::Set(value) => value,
+        };
+        if let Some(floor) = self.at_least {
+            value = value.max(floor);
         }
-        offer.push(pool.swap_remove(picked));
+        if let Some(ceiling) = self.at_most {
+            value = value.min(ceiling);
+        }
+        self.stat.set(stats, value);
     }
-    offer
+}
+
+/// One boon's numbers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoonSpec {
+    pub boon: Boon,
+    pub rarity: Rarity,
+    /// How many times it can be taken in one run (`None` = without limit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_stacks: Option<u8>,
+    pub effects: Vec<Effect>,
+}
+
+/// A rarity's draw weight at a hero level: `base + per_level * level`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Weight {
+    pub base: f32,
+    pub per_level: f32,
+}
+
+/// The relative chance of drawing each rarity.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RarityWeights {
+    pub common: Weight,
+    pub rare: Weight,
+    pub legendary: Weight,
+}
+
+impl RarityWeights {
+    /// Relative chance of drawing a boon of `rarity` at a hero level.
+    pub fn weight(&self, rarity: Rarity, level: u32) -> f32 {
+        let weight = match rarity {
+            Rarity::Common => self.common,
+            Rarity::Rare => self.rare,
+            Rarity::Legendary => self.legendary,
+        };
+        weight.base + level as f32 * weight.per_level
+    }
+}
+
+/// Every boon's numbers, as read from `assets/data/boons.ron`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoonTable {
+    pub rarity_weights: RarityWeights,
+    pub boons: Vec<BoonSpec>,
+}
+
+/// The shipped boons file, embedded in every build.
+pub const SHIPPED_BOONS: &str = include_str!("../../../assets/data/boons.ron");
+
+impl Default for BoonTable {
+    fn default() -> Self {
+        Self::shipped()
+    }
+}
+
+impl BoonTable {
+    /// The boons every build ships with. Its tests make sure they load.
+    pub fn shipped() -> Self {
+        Self::from_ron(SHIPPED_BOONS).unwrap_or_else(|error| panic!("assets/data/boons.ron: {error}"))
+    }
+
+    /// Reads and validates a boons file.
+    pub fn from_ron(text: &str) -> Result<Self, TuningError> {
+        let table: BoonTable = ron::from_str(text).map_err(|error| TuningError(error.to_string()))?;
+        table.validate()?;
+        Ok(table)
+    }
+
+    /// Checks every boon is present once and no number is out of range.
+    pub fn validate(&self) -> Result<(), TuningError> {
+        let fail = |message: String| Err(TuningError(message));
+        let RarityWeights { common, rare, legendary } = self.rarity_weights;
+        for (name, weight) in [("common", common), ("rare", rare), ("legendary", legendary)] {
+            check_numbers(
+                &format!("rarity_weights.{name}"),
+                &[("base", weight.base, true), ("per_level", weight.per_level, false)],
+            )?;
+        }
+        for boon in Boon::ALL {
+            let count = self.boons.iter().filter(|spec| spec.boon == boon).count();
+            if count != 1 {
+                return fail(format!("boons: {boon:?} must appear once, found {count}"));
+            }
+        }
+        for spec in &self.boons {
+            let name = format!("{:?}", spec.boon);
+            if spec.max_stacks == Some(0) {
+                return fail(format!("{name}: max_stacks must be at least 1 (or None for no limit)"));
+            }
+            if spec.effects.is_empty() {
+                return fail(format!("{name}: needs at least one effect"));
+            }
+            for effect in &spec.effects {
+                let stat = format!("{:?}", effect.stat);
+                let (kind, value) = match effect.change {
+                    Change::Times(value) => ("Times", value),
+                    Change::Plus(value) => ("Plus", value),
+                    Change::Set(value) => ("Set", value),
+                };
+                let numbers = [Some(value), effect.at_least, effect.at_most];
+                if numbers.iter().flatten().any(|number| !number.is_finite()) {
+                    return fail(format!("{name}: {stat} numbers must be finite"));
+                }
+                if kind == "Times" && value <= 0.0 {
+                    return fail(format!("{name}: {stat} Times must be above 0, got {value}"));
+                }
+                if let (Some(low), Some(high)) = (effect.at_least, effect.at_most)
+                    && low > high
+                {
+                    return fail(format!("{name}: {stat} at_least must not be above at_most"));
+                }
+                if effect.stat.is_whole() && numbers.iter().flatten().any(|number| number.fract() != 0.0) {
+                    return fail(format!("{name}: {stat} only takes whole numbers, got {kind}({value})"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `boon`'s numbers.
+    pub fn spec(&self, boon: Boon) -> &BoonSpec {
+        self.boons.iter().find(|spec| spec.boon == boon).expect("validated: every boon")
+    }
+
+    pub fn rarity(&self, boon: Boon) -> Rarity {
+        self.spec(boon).rarity
+    }
+
+    /// How many times `boon` can be taken in one run (`None` = without limit).
+    pub fn max_stacks(&self, boon: Boon) -> Option<u8> {
+        self.spec(boon).max_stacks
+    }
+
+    /// Changes the hero's stats by one stack of `boon`. Called by
+    /// [`HeroStats::apply`], which also counts the stack.
+    pub(crate) fn bless(&self, boon: Boon, stats: &mut HeroStats) {
+        for effect in &self.spec(boon).effects {
+            effect.apply(stats);
+        }
+    }
+
+    /// Draws up to `count` distinct boons the hero can still take, weighted
+    /// by rarity at the hero's `level`.
+    pub fn offer(
+        &self,
+        count: usize,
+        stats: &HeroStats,
+        level: u32,
+        rng: &mut dyn RandomSource,
+    ) -> Vec<Boon> {
+        let weight = |boon: &Boon| self.rarity_weights.weight(self.rarity(*boon), level);
+        let mut pool: Vec<Boon> = Boon::ALL.into_iter().filter(|boon| stats.can_take(*boon, self)).collect();
+        let mut offer = Vec::with_capacity(count);
+        while offer.len() < count && !pool.is_empty() {
+            let total: f32 = pool.iter().map(weight).sum();
+            let mut roll = rng.range(0.0, total);
+            let mut picked = pool.len() - 1;
+            for (index, boon) in pool.iter().enumerate() {
+                let weight = weight(boon);
+                if roll < weight {
+                    picked = index;
+                    break;
+                }
+                roll -= weight;
+            }
+            offer.push(pool.swap_remove(picked));
+        }
+        offer
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ports::testing::TestRng;
+
+    fn offer_boons(count: usize, stats: &HeroStats, level: u32, rng: &mut TestRng) -> Vec<Boon> {
+        BoonTable::shipped().offer(count, stats, level, rng)
+    }
 
     #[test]
     fn offers_are_distinct() {
@@ -224,7 +443,7 @@ mod tests {
         for boon in Boon::ALL {
             // `bless` skips the stack counter, so any difference is the effect.
             let mut blessed = HeroStats::default();
-            boon.bless(&mut blessed);
+            BoonTable::shipped().bless(boon, &mut blessed);
             assert_ne!(blessed, HeroStats::default(), "{boon:?} had no effect");
         }
     }
@@ -233,26 +452,26 @@ mod tests {
     fn capped_boons_stop_being_offered() {
         let mut stats = HeroStats::default();
         let mut rng = TestRng(9);
-        stats.apply(Boon::PhoenixFeather);
-        assert!(!stats.can_take(Boon::PhoenixFeather));
+        stats.apply(Boon::PhoenixFeather, &BoonTable::shipped());
+        assert!(!stats.can_take(Boon::PhoenixFeather, &BoonTable::shipped()));
         for _ in 0..200 {
             assert!(!offer_boons(3, &stats, 20, &mut rng).contains(&Boon::PhoenixFeather));
         }
-        stats.apply(Boon::Thornhide);
-        stats.apply(Boon::Thornhide);
-        assert!(stats.can_take(Boon::Thornhide));
-        stats.apply(Boon::Thornhide);
-        assert!(!stats.can_take(Boon::Thornhide));
+        stats.apply(Boon::Thornhide, &BoonTable::shipped());
+        stats.apply(Boon::Thornhide, &BoonTable::shipped());
+        assert!(stats.can_take(Boon::Thornhide, &BoonTable::shipped()));
+        stats.apply(Boon::Thornhide, &BoonTable::shipped());
+        assert!(!stats.can_take(Boon::Thornhide, &BoonTable::shipped()));
         assert_eq!(stats.stacks(Boon::Thornhide), 3);
     }
 
     #[test]
     fn legendaries_are_rare_early_and_commoner_late() {
-        let stats = HeroStats::default();
+        let (stats, boons) = (HeroStats::default(), BoonTable::shipped());
         let count = |level, rng: &mut TestRng| {
             (0..2000)
-                .flat_map(|_| offer_boons(3, &stats, level, rng))
-                .filter(|boon| boon.rarity() == Rarity::Legendary)
+                .flat_map(|_| boons.offer(3, &stats, level, rng))
+                .filter(|boon| boons.rarity(*boon) == Rarity::Legendary)
                 .count()
         };
         let mut rng = TestRng(77);
@@ -264,13 +483,99 @@ mod tests {
     #[test]
     fn molten_heart_costs_health_but_never_all_of_it() {
         let mut stats = HeroStats::default();
-        stats.apply(Boon::MoltenHeart);
+        stats.apply(Boon::MoltenHeart, &BoonTable::shipped());
         assert_eq!(stats.max_health, 70.0);
         assert!(stats.attack.damage > HeroStats::default().attack.damage);
         assert!(Boon::MoltenHeart.is_cursed());
         let mut frail = HeroStats::default();
         frail.max_health = 40.0;
-        Boon::MoltenHeart.bless(&mut frail);
+        BoonTable::shipped().bless(Boon::MoltenHeart, &mut frail);
         assert_eq!(frail.max_health, 30.0);
+    }
+
+    #[test]
+    fn the_shipped_boons_load_and_read_back() {
+        let boons = BoonTable::shipped();
+        assert_eq!(boons.boons.len(), Boon::ALL.len());
+        let text = ron::ser::to_string_pretty(&boons, Default::default()).unwrap();
+        assert_eq!(BoonTable::from_ron(&text), Ok(boons));
+    }
+
+    #[test]
+    fn effects_stack_and_clamp() {
+        let boons = BoonTable::shipped();
+        let mut stats = HeroStats::default();
+        for _ in 0..10 {
+            boons.bless(Boon::Wingbeat, &mut stats);
+            boons.bless(Boon::KeenEye, &mut stats);
+            boons.bless(Boon::TwinFlame, &mut stats);
+        }
+        assert_eq!(stats.dash_cooldown, 0.3);
+        assert_eq!(stats.attack.crit_chance, 1.0);
+        assert_eq!(stats.companion_pierce, 10);
+        boons.bless(Boon::CrescentWave, &mut stats);
+        boons.bless(Boon::LastStand, &mut stats);
+        assert_eq!((stats.wave_every, stats.last_stand), (3, true));
+        let mut hearth = HeroStats::default();
+        boons.bless(Boon::Hearthkeeper, &mut hearth);
+        assert_eq!((hearth.heart_chance, hearth.heart_heal), (0.06 + 0.04, 30.0));
+    }
+
+    #[test]
+    fn rarities_and_caps_come_from_the_table() {
+        let boons = BoonTable::shipped();
+        assert_eq!(boons.rarity(Boon::CrescentWave), Rarity::Legendary);
+        assert_eq!(boons.rarity(Boon::Kindling), Rarity::Rare);
+        assert_eq!(boons.rarity(Boon::WhettedEdge), Rarity::Common);
+        assert_eq!(boons.max_stacks(Boon::Fervor), Some(5));
+        assert_eq!(boons.max_stacks(Boon::WhettedEdge), None);
+        assert_eq!(boons.rarity_weights.weight(Rarity::Legendary, 10), 14.0);
+        assert_eq!(boons.rarity_weights.weight(Rarity::Common, 10), 60.0);
+    }
+
+    fn refused(edit: impl FnOnce(&mut BoonTable)) -> String {
+        let mut boons = BoonTable::shipped();
+        edit(&mut boons);
+        let text = ron::ser::to_string(&boons).unwrap();
+        BoonTable::from_ron(&text).expect_err("should be refused").0
+    }
+
+    #[test]
+    fn malformed_files_are_refused_with_a_clear_error() {
+        assert!(BoonTable::from_ron("not ron at all").is_err());
+        let typo = SHIPPED_BOONS.replacen("max_stacks", "max_stack", 1);
+        assert!(BoonTable::from_ron(&typo).unwrap_err().0.contains("max_stack"));
+
+        assert_eq!(
+            refused(|b| b.boons.retain(|spec| spec.boon != Boon::Fervor)),
+            "boons: Fervor must appear once, found 0"
+        );
+        assert_eq!(
+            refused(|b| {
+                let copy = b.boons[0].clone();
+                b.boons.push(copy);
+            }),
+            "boons: WhettedEdge must appear once, found 2"
+        );
+        assert!(refused(|b| b.rarity_weights.rare.base = 0.0).starts_with("rarity_weights.rare: base"));
+        assert!(refused(|b| b.boons[0].max_stacks = Some(0)).starts_with("WhettedEdge: max_stacks"));
+        assert!(refused(|b| b.boons[0].effects.clear()).starts_with("WhettedEdge: needs at least one"));
+        assert_eq!(
+            refused(|b| b.boons[0].effects[0].change = Change::Times(0.0)),
+            "WhettedEdge: Damage Times must be above 0, got 0"
+        );
+        assert!(refused(|b| b.boons[0].effects[0].at_most = Some(f32::NAN)).contains("finite"));
+        assert!(
+            refused(|b| {
+                b.boons[0].effects[0].at_least = Some(5.0);
+                b.boons[0].effects[0].at_most = Some(1.0);
+            })
+            .contains("at_least must not be above at_most")
+        );
+        let twin = Boon::ALL.iter().position(|b| *b == Boon::TwinFlame).unwrap();
+        assert_eq!(
+            refused(|b| b.boons[twin].effects[0].change = Change::Plus(0.5)),
+            "TwinFlame: CompanionPierce only takes whole numbers, got Plus(0.5)"
+        );
     }
 }

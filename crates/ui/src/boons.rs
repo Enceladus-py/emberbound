@@ -11,9 +11,9 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
     BoonGlyph, BoonOffer, BoonStep, CommandQueue, GameState, HeroState, Language, MenuInput, RunPhase,
-    SpriteId, SpriteLibrary,
+    SpriteId, SpriteLibrary, Tuning,
 };
-use emberbound_domain::boons::{Boon, Rarity};
+use emberbound_domain::boons::{Boon, BoonTable, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
 
@@ -50,6 +50,7 @@ struct CardRow;
 #[derive(Component)]
 struct BoonCard {
     boon: Boon,
+    rarity: Rarity,
     /// Seconds since the card started entering (negative = still waiting).
     age: f32,
     hovered: bool,
@@ -98,6 +99,7 @@ fn spawn_overlay(
     mut commands: Commands,
     offer: Res<BoonOffer>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     language: Res<Language>,
 ) {
@@ -133,15 +135,25 @@ fn spawn_overlay(
                     margin: px(12).top(),
                     ..default()
                 },
-                cards(&offer, &hero, &library, language.0),
+                cards(&offer, &hero, &tuning.boons, &library, language.0),
             ),
         ],
     ));
 }
 
-fn cards(offer: &BoonOffer, hero: &HeroState, library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
-    let built: Vec<_> =
-        offer.0.iter().enumerate().map(|(index, boon)| card(index, *boon, hero, library, lang)).collect();
+fn cards(
+    offer: &BoonOffer,
+    hero: &HeroState,
+    boons: &BoonTable,
+    library: &SpriteLibrary,
+    lang: Lang,
+) -> impl Bundle + use<> {
+    let built: Vec<_> = offer
+        .0
+        .iter()
+        .enumerate()
+        .map(|(index, boon)| card(index, *boon, hero, boons, library, lang))
+        .collect();
     Children::spawn(SpawnIter(built.into_iter()))
 }
 
@@ -149,14 +161,15 @@ fn card(
     index: usize,
     boon: Boon,
     hero: &HeroState,
+    boons: &BoonTable,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
-    let rarity = boon.rarity();
+    let rarity = boons.rarity(boon);
     let color = rarity_color(rarity);
     let border = if rarity == Rarity::Legendary { 4.0 } else { 3.0 };
     let owned = hero.stats.stacks(boon);
-    let stacks = match (boon.max_stacks(), owned) {
+    let stacks = match (boons.max_stacks(boon), owned) {
         (Some(1), _) => say(lang, Key::OncePerRun),
         (Some(max), 0) => say_with(lang, Key::NewUpTo, &[&max]),
         (Some(max), _) => say_with(lang, Key::OwnedOf, &[&owned, &max]),
@@ -164,7 +177,7 @@ fn card(
         (None, _) => say_with(lang, Key::Owned, &[&owned]),
     };
     (
-        BoonCard { boon, age: -(index as f32) * STAGGER, hovered: false, lift: 0.0 },
+        BoonCard { boon, rarity, age: -(index as f32) * STAGGER, hovered: false, lift: 0.0 },
         Node {
             width: px(CARD_WIDTH),
             min_height: px(300),
@@ -291,15 +304,19 @@ fn rebuild_cards(
     mut commands: Commands,
     offer: Res<BoonOffer>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     language: Res<Language>,
     row: Single<Entity, With<CardRow>>,
 ) {
     if offer.is_changed() {
-        commands
-            .entity(*row)
-            .despawn_related::<Children>()
-            .insert(cards(&offer, &hero, &library, language.0));
+        commands.entity(*row).despawn_related::<Children>().insert(cards(
+            &offer,
+            &hero,
+            &tuning.boons,
+            &library,
+            language.0,
+        ));
     }
 }
 
@@ -328,7 +345,7 @@ fn animate_cards(
         transform.translation = Val2::px(0.0, rise);
         transform.scale = Vec2::splat(scale);
 
-        let rarity = card.boon.rarity();
+        let rarity = card.rarity;
         let base = rarity_color(rarity);
         let color = if rarity == Rarity::Legendary {
             let glow = 0.5 + 0.5 * (time.elapsed_secs() * 4.0).sin();

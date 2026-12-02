@@ -1,0 +1,112 @@
+// The boons offered on level up: how rare each one is, how often it can be
+// taken and what it does to the hero. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/boons.ron` instead, so a value can be tried
+// without a rebuild. A boon's name, aspect and curse text live in code.
+//
+// Each effect changes one stat, once per stack, in the order listed:
+// `Times(x)` multiplies it, `Plus(x)` adds to it, `Set(x)` replaces it. Then
+// `at_least`/`at_most` clamp the result. Whole-number stats (CompanionPierce,
+// WaveEvery, Rebirths) take whole numbers; LastStand is on when set to 1.
+(
+    // The chance of drawing each rarity, relative to the others:
+    // base + per_level * hero level.
+    rarity_weights: (
+        common: (base: 60.0, per_level: 0.0),
+        rare: (base: 26.0, per_level: 0.0),
+        legendary: (base: 2.0, per_level: 1.2),
+    ),
+    boons: [
+        (boon: WhettedEdge, rarity: Common, effects: [(stat: Damage, change: Times(1.25))]),
+        (boon: WardensVigor, rarity: Common, effects: [(stat: MaxHealth, change: Plus(25.0))]),
+        (boon: Fleetfoot, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.12))]),
+        (
+            boon: KeenEye,
+            rarity: Common,
+            max_stacks: Some(5),
+            effects: [(stat: CritChance, change: Plus(0.1), at_most: Some(1.0))],
+        ),
+        (boon: EmberHeart, rarity: Common, effects: [(stat: CompanionDamage, change: Times(1.4))]),
+        (
+            boon: Wingbeat,
+            rarity: Common,
+            max_stacks: Some(4),
+            effects: [(stat: DashCooldown, change: Times(0.75), at_least: Some(0.3))],
+        ),
+        (boon: Lodestone, rarity: Common, effects: [(stat: PickupRadius, change: Times(1.5))]),
+        (boon: Scalemail, rarity: Common, effects: [(stat: Armor, change: Plus(2.0))]),
+        (boon: SweepingArc, rarity: Common, effects: [(stat: AttackReach, change: Times(1.2))]),
+        (boon: Kindling, rarity: Rare, effects: [(stat: RegenPerSecond, change: Plus(1.0))]),
+        (
+            boon: Fervor,
+            rarity: Common,
+            max_stacks: Some(5),
+            effects: [(stat: AttackCooldown, change: Times(0.85), at_least: Some(0.12))],
+        ),
+        (
+            boon: Stokedflame,
+            rarity: Rare,
+            max_stacks: Some(4),
+            effects: [(stat: CompanionCooldown, change: Times(0.8), at_least: Some(0.25))],
+        ),
+        (
+            boon: EmberWake,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [(stat: DashTrailDamage, change: Plus(7.0))],
+        ),
+        (boon: Thornhide, rarity: Common, max_stacks: Some(3), effects: [(stat: Thorns, change: Plus(8.0))]),
+        (
+            boon: SanguineEdge,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: CritHeal, change: Plus(2.0))],
+        ),
+        (
+            boon: CrescentWave,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [(stat: WaveEvery, change: Set(3.0))],
+        ),
+        (
+            boon: TwinFlame,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [(stat: CompanionPierce, change: Plus(1.0))],
+        ),
+        (boon: LastStand, rarity: Rare, max_stacks: Some(1), effects: [(stat: LastStand, change: Set(1.0))]),
+        (
+            boon: MoltenHeart,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [
+                (stat: Damage, change: Times(1.6)),
+                (stat: CompanionDamage, change: Times(1.3)),
+                (stat: MaxHealth, change: Plus(-30.0), at_least: Some(30.0)),
+            ],
+        ),
+        (
+            boon: PhoenixFeather,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [(stat: Rebirths, change: Plus(1.0))],
+        ),
+        (
+            boon: EmberTithe,
+            rarity: Common,
+            max_stacks: Some(3),
+            effects: [(stat: XpMultiplier, change: Plus(0.25))],
+        ),
+        (
+            boon: Wildfire,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: CorpseBurstChance, change: Plus(0.2), at_most: Some(1.0))],
+        ),
+        (
+            boon: Hearthkeeper,
+            rarity: Common,
+            max_stacks: Some(2),
+            effects: [(stat: HeartChance, change: Plus(0.04)), (stat: HeartHeal, change: Plus(10.0))],
+        ),
+    ],
+)
