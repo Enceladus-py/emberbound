@@ -1,0 +1,19 @@
+// Without a defensive boon: a 30-point `Hurt` takes exactly 30 health (the
+// baseline for `scalemail.ron`), and once the 0.85 s mercy window is over,
+// one lethal `Hurt` ends the run. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    commands: [
+        Wait(ticks: 10), Hurt(amount: 30.0),
+        Wait(ticks: 90), Hurt(amount: 9999.0),
+        Wait(ticks: 600),
+    ],
+    expect: [
+        At(tick: 15, hero_alive: true, hero_health_at_least: 70.0, hero_health_at_most: 70.0),
+        At(tick: 95, hero_alive: true),
+        At(tick: 105, hero_alive: false),
+        // The run ends once the hero's fall has played out.
+        Event(name: "run_end", outcome: "fallen", by_tick: 240),
+    ],
+)

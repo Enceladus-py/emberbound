@@ -95,6 +95,12 @@ pub enum Command {
     SetHealth {
         value: f32,
     },
+    /// Deal `amount` damage to the hero as a blow, so armour and the
+    /// defensive boons apply as they do to a monster's hit (an untouchable
+    /// hero takes nothing).
+    Hurt {
+        amount: f32,
+    },
 }
 
 impl Command {
@@ -110,6 +116,7 @@ impl Command {
                 | Command::SpawnHorde { .. }
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
+                | Command::Hurt { .. }
         )
     }
 }
@@ -150,6 +157,7 @@ mod tests {
             Command::SpawnHorde { count: 300 },
             Command::Teleport { pos: (-12.5, 300.25) },
             Command::SetHealth { value: 7.5 },
+            Command::Hurt { amount: 12.25 },
         ]
     }
 

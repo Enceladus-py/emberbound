@@ -143,6 +143,7 @@ pub(crate) fn apply_commands(
     monsters: Query<(Entity, &Transform), (With<Monster>, Without<Player>)>,
     dragons: Query<(Entity, &Transform), (With<Dragon>, Without<Player>)>,
     mut player: HeroQuery,
+    heroes: Query<Entity, With<Player>>,
     mut moved: Query<&mut Interpolated, With<Player>>,
     mut hero: ResMut<HeroState>,
     mut profile: ResMut<PlayerProfile>,
@@ -216,6 +217,18 @@ pub(crate) fn apply_commands(
             Command::SetHealth { value } => {
                 if let Ok((mut health, _, _)) = player.single_mut() {
                     health.set_current(value);
+                }
+                Turn::Next
+            }
+            Command::Hurt { amount } if !(amount.is_finite() && amount >= 0.0) => {
+                warn!("ignored {command:?}: not a finite, non-negative amount");
+                Turn::Next
+            }
+            Command::Hurt { amount } => {
+                if let (Ok(target), Ok((_, _, transform))) = (heroes.single(), player.single()) {
+                    // From where the hero stands: no knockback direction.
+                    let origin = transform.translation.truncate();
+                    damage.write(DamageRequest { target, attack: AttackProfile::flat(amount, 0.0), origin });
                 }
                 Turn::Next
             }
@@ -424,6 +437,19 @@ mod tests {
         let hits = written::<DamageRequest>(&app);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].origin, Vec2::new(0.0, 50.0));
+    }
+
+    #[test]
+    fn hurt_is_a_blow_on_the_hero() {
+        let mut app = app();
+        run(&mut app, &[Command::Hurt { amount: 30.0 }, Command::Hurt { amount: f32::NAN }]);
+        let hits = written::<DamageRequest>(&app);
+        assert_eq!(hits.len(), 1, "a NaN amount is ignored");
+        let hero = app.world_mut().query_filtered::<Entity, With<Player>>().single(app.world()).unwrap();
+        assert_eq!(hits[0].target, hero);
+        assert_eq!(hits[0].attack.damage, 30.0);
+        assert_eq!(hits[0].attack.crit_chance, 0.0);
+        assert_eq!(hero_health(&mut app), 50.0, "combat, not the handler, applies the blow");
     }
 
     #[test]
