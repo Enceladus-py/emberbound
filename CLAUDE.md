@@ -77,6 +77,7 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
   ]
   ```
 
+  - Debug commands: `GrantEmbers(amount)`, `SmiteMonsters`, `SmiteDragon`, `Heal`, `SetHealth(value)`, `Hurt(amount)` (a blow on the hero through `DamageRequest`, so armour, mercy frames and the defensive boons apply), `GrantBoon(boon)`, `SpawnHorde(count)` and `Teleport(pos)`. They are recorded in replays.
   - Push commands onto the `CommandQueue` resource. `src/commands.rs` carries them out and is the only writer of `PlayerIntent`.
   - Each gameplay step (before `GameSet::Input`) carries out debug commands and `SetLoadout` up to the first tick command: `Intent` takes one step, `Hold`/`Wait` one step per tick. A step with no tick command queued uses the devices' live intent (`CommandQueue::set_live`, set every frame by `src/input`). `Pause` freezes the step.
   - While gameplay is frozen, the first waiting command that can act on the screen is carried out, one per frame: `Resume` (paused), `ChooseBoon` (choosing), `StartRun`/`SetLoadout` (outside a run). So `Hold(..), ChooseBoon(index: 0)` picks whenever the level-up comes, and the rest of the `Hold` resumes after.
@@ -91,6 +92,7 @@ The game harness lets an agent or a test drive the game without a keyboard. It l
 - **Scenarios** (#94): `scenarios/*.ron` are fixed situations with expected results, run by `cargo test` (`sim::tests::every_scenario_passes`) and by `cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]`. A failure prints the tick, the expectation and the state dump at that tick.
   - To add one, write `scenarios/<name>.ron`: `(seed, ticks, loadout: (Warrior, Cinder, Emberwood) /* optional */, commands: [...], expect: [...])`. Ticks count from the start of the run, at 60 per second.
   - Expectations (`emberbound_domain::scenario`): `At(tick: N, <conditions>)` with any of `screen`, `phase`, `hero_alive`, `hero_health_at_least/at_most`, `level_at_least`, `kills_at_least/at_most`, `dragons_slain_at_least`, `monsters_at_least/at_most`, `only_monsters: ["Slime"]`, `dragons`. Also `Event(name: "run_end", outcome: "victory", by_tick: N)` and `NoEvent(name: "run_end")`.
+  - `scenarios/phoenix_feather.ron`, `no_feather.ron` and `scalemail.ron` show how to test the defensive boons with `Hurt` (space blows past the mercy window: 0.85 s after a hit, 2 s after a rebirth).
   - Queue `ChooseBoon` picks at the end of `commands`: they wait there and answer offers whenever level-ups come. Keep the hero alive with explicit `Heal`s when the scenario tests something else.
   - Find good numbers by probing first: an impossible check such as `At(tick: 600, dragons: 99)` prints the state at that tick. Then check the expectations hold for seeds 1-10, not just one.
   - Every gameplay bug fix from now on adds a regression scenario.

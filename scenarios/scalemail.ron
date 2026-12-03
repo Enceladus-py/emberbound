@@ -1,0 +1,16 @@
+// Scalemail: five stacks give 10 armour, so the same 30-point `Hurt` that
+// takes 30 health in `no_feather.ron` takes only 20. Checked to hold for
+// seeds 1-10.
+(
+    seed: 1,
+    ticks: 60,
+    commands: [
+        GrantBoon(boon: Scalemail), GrantBoon(boon: Scalemail), GrantBoon(boon: Scalemail),
+        GrantBoon(boon: Scalemail), GrantBoon(boon: Scalemail),
+        Wait(ticks: 10), Hurt(amount: 30.0),
+        Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 15, hero_alive: true, hero_health_at_least: 80.0, hero_health_at_most: 80.0),
+    ],
+)
