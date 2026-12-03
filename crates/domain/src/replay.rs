@@ -128,25 +128,45 @@ pub fn tick_count(command: &Command) -> u64 {
 
 /// Builds a replay's command list step by step, run-length encoding steps
 /// with the same input into a `Hold`.
-#[derive(Debug, Clone, Default, PartialEq)]
+///
+/// It keeps at most its cap of commands ([`MAX_RECORDED`] by default). Once
+/// full it is frozen: later steps and commands are neither kept nor
+/// counted, so [`Recorder::steps`] always equals the steps its commands
+/// play, and the recording is a correct (if short) start of the run.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Recorder {
     commands: Vec<Command>,
     steps: u64,
+    cap: usize,
 }
 
 /// Commands kept at most (about a megabyte); recording stops beyond it.
 pub const MAX_RECORDED: usize = 100_000;
 
+impl Default for Recorder {
+    fn default() -> Self {
+        Recorder::with_cap(MAX_RECORDED)
+    }
+}
+
 impl Recorder {
+    /// A recorder that keeps at most `cap` commands.
+    pub fn with_cap(cap: usize) -> Self {
+        Recorder { commands: Vec::new(), steps: 0, cap }
+    }
+
     /// A debug command or boon pick carried out before the next step.
     pub fn command(&mut self, command: Command) {
-        if self.commands.len() < MAX_RECORDED {
+        if !self.is_full() {
             self.commands.push(command);
         }
     }
 
     /// One gameplay step played with `intent`.
     pub fn step(&mut self, intent: Intent) {
+        if self.is_full() {
+            return;
+        }
         self.steps += 1;
         match self.commands.last_mut() {
             Some(Command::Hold { intent: held, ticks }) if *held == intent && *ticks < u32::MAX => {
@@ -155,18 +175,19 @@ impl Recorder {
             Some(last @ Command::Intent(_)) if *last == Command::Intent(intent) => {
                 *last = Command::Hold { intent, ticks: 2 };
             }
-            _ => self.command(Command::Intent(intent)),
+            _ => self.commands.push(Command::Intent(intent)),
         }
     }
 
-    /// Steps recorded so far.
+    /// Steps recorded so far (all of them until the recorder is full).
     pub fn steps(&self) -> u64 {
         self.steps
     }
 
-    /// Whether the recording hit [`MAX_RECORDED`] and is incomplete.
+    /// Whether the recording hit its cap: it stops at [`Recorder::steps`]
+    /// and the run went on without it.
     pub fn is_full(&self) -> bool {
-        self.commands.len() >= MAX_RECORDED
+        self.commands.len() >= self.cap
     }
 
     pub fn commands(&self) -> &[Command] {
@@ -217,6 +238,57 @@ mod tests {
         );
         let ticks: u64 = recorder.commands().iter().map(tick_count).sum();
         assert_eq!(ticks, recorder.steps());
+    }
+
+    #[test]
+    fn a_full_recorder_freezes_so_its_steps_match_its_commands() {
+        let mut recorder = Recorder::with_cap(3);
+        recorder.step(walk(1.0));
+        recorder.step(walk(1.0));
+        recorder.command(Command::ChooseBoon { index: 0 });
+        recorder.step(walk(0.5));
+        assert!(recorder.is_full());
+        let kept = recorder.commands().to_vec();
+        // Other intents, a pick, then the last held intent again: none of it
+        // is kept or counted, and the last command is not extended.
+        recorder.step(walk(-1.0));
+        recorder.command(Command::Heal);
+        recorder.step(walk(0.5));
+        recorder.step(walk(0.5));
+        assert_eq!(recorder.commands(), kept);
+        assert_eq!(recorder.steps(), 3);
+        let ticks: u64 = recorder.commands().iter().map(tick_count).sum();
+        assert_eq!(ticks, recorder.steps());
+    }
+
+    #[test]
+    fn a_full_recorder_does_not_extend_its_last_command() {
+        let mut recorder = Recorder::with_cap(2);
+        recorder.step(walk(1.0));
+        recorder.step(walk(1.0));
+        recorder.step(walk(0.5));
+        assert!(recorder.is_full());
+        // A step with another intent is dropped, so the same intent after it
+        // must not turn the last `Intent` into a `Hold` of steps that were
+        // never played back to back.
+        recorder.step(walk(-1.0));
+        recorder.step(walk(0.5));
+        assert_eq!(
+            recorder.commands(),
+            [Command::Hold { intent: walk(1.0), ticks: 2 }, Command::Intent(walk(0.5))]
+        );
+        assert_eq!(recorder.steps(), 3);
+    }
+
+    #[test]
+    fn the_default_recorder_keeps_up_to_the_shared_cap() {
+        let mut recorder = Recorder::default();
+        for step in 0..MAX_RECORDED + 10 {
+            recorder.step(walk(if step % 2 == 0 { 1.0 } else { -1.0 }));
+        }
+        assert!(recorder.is_full());
+        assert_eq!(recorder.commands().len(), MAX_RECORDED);
+        assert_eq!(recorder.steps(), MAX_RECORDED as u64);
     }
 
     #[test]

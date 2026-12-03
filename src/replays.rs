@@ -36,17 +36,25 @@ fn save_on_key(world: &mut World) {
     }
 }
 
-/// Writes the current run's replay, stamped with the game's state hash now.
+/// Writes the current run's replay, stamped with the game's state hash now
+/// (unless the recording is full and stops early).
 fn save(world: &mut World) {
     let hash = crate::sim::state_hash(world);
     let recording = world.resource::<RunRecording>();
+    let replay = recording.replay_to_save(hash);
     if recording.is_full() {
-        warn!("The run was too long to record in full; this replay stops early");
+        warn!(
+            "The run was too long to record in full; this replay stops early, at step {}, \
+             and has no state hash to check",
+            replay.steps
+        );
     }
-    let replay = recording.replay(Some(hash));
     let name = format!("{}-seed{}.ron", unix_seconds(), replay.seed);
     match write(&name, &replay.to_ron()) {
-        Ok(place) => info!("Replay of {} steps saved to {place} (state hash {hash:016x})", replay.steps),
+        Ok(place) => match &replay.hash {
+            Some(hash) => info!("Replay of {} steps saved to {place} (state hash {hash})", replay.steps),
+            None => info!("Replay of the first {} steps saved to {place}", replay.steps),
+        },
         Err(error) => warn!("Could not save the replay: {error}"),
     }
 }
