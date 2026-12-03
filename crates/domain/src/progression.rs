@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::boons::{Boon, BoonTable};
 use crate::combat::AttackProfile;
+use crate::profile::HeroId;
+use crate::roster::{HeroSpec, Roster, WeaponId, WeaponSpec};
 use crate::tuning::{TuningError, check_numbers};
 
 /// How the hero starts a run and grows, as read from
@@ -16,7 +18,8 @@ use crate::tuning::{TuningError, check_numbers};
 #[serde(deny_unknown_fields)]
 pub struct Progression {
     pub xp_curve: XpCurve,
-    /// The hero's stats at the start of a run, before any boon.
+    /// What every hero starts a run with, before any boon. Each hero's
+    /// body and weapon come from the [`Roster`].
     pub hero: HeroBase,
     pub last_stand: LastStand,
 }
@@ -40,17 +43,11 @@ impl XpCurve {
     }
 }
 
-/// The starting values of the [`HeroStats`] that are not boon-only.
+/// The starting values of the [`HeroStats`] that every hero shares and
+/// that are not boon-only.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeroBase {
-    pub max_health: f32,
-    pub move_speed: f32,
-    pub attack: AttackProfile,
-    pub attack_cooldown: f32,
-    pub attack_reach: f32,
-    pub armor: f32,
-    pub dash_cooldown: f32,
     pub pickup_radius: f32,
     pub regen_per_second: f32,
     pub companion_damage: f32,
@@ -99,19 +96,9 @@ impl Progression {
             return fail("xp_curve: base must be at least 1".into());
         }
         let hero = &self.hero;
-        let attack = &hero.attack;
         check_numbers(
             "hero",
             &[
-                ("max_health", hero.max_health, true),
-                ("move_speed", hero.move_speed, true),
-                ("attack.damage", attack.damage, true),
-                ("attack.crit_chance", attack.crit_chance, false),
-                ("attack.knockback", attack.knockback, false),
-                ("attack_cooldown", hero.attack_cooldown, true),
-                ("attack_reach", hero.attack_reach, true),
-                ("armor", hero.armor, false),
-                ("dash_cooldown", hero.dash_cooldown, true),
                 ("pickup_radius", hero.pickup_radius, false),
                 ("regen_per_second", hero.regen_per_second, false),
                 ("companion_damage", hero.companion_damage, false),
@@ -120,18 +107,11 @@ impl Progression {
                 ("heart_heal", hero.heart_heal, false),
             ],
         )?;
-        if !(attack.crit_multiplier >= 1.0 && attack.crit_multiplier.is_finite()) {
+        if hero.heart_chance > 1.0 {
             return fail(format!(
-                "hero: attack.crit_multiplier must be 1 or more, got {}",
-                attack.crit_multiplier
+                "hero: heart_chance must be between 0.0 and 1.0, got {}",
+                hero.heart_chance
             ));
-        }
-        for (field, chance) in
-            [("attack.crit_chance", attack.crit_chance), ("heart_chance", hero.heart_chance)]
-        {
-            if chance > 1.0 {
-                return fail(format!("hero: {field} must be between 0.0 and 1.0, got {chance}"));
-            }
         }
         let LastStand { below, damage, speed } = self.last_stand;
         check_numbers(
@@ -144,16 +124,11 @@ impl Progression {
         Ok(())
     }
 
-    /// The hero's stats at the start of a run.
-    pub fn hero_stats(&self) -> HeroStats {
+    /// The stats a hero with this body and weapon starts a run with.
+    pub fn hero_stats(&self, hero: &HeroSpec, weapon: &WeaponSpec) -> HeroStats {
+        let HeroSpec { max_health, move_speed, armor, signature_cooldown } = *hero;
+        let WeaponSpec { attack, cooldown: attack_cooldown, reach: attack_reach } = *weapon;
         let HeroBase {
-            max_health,
-            move_speed,
-            attack,
-            attack_cooldown,
-            attack_reach,
-            armor,
-            dash_cooldown,
             pickup_radius,
             regen_per_second,
             companion_damage,
@@ -168,7 +143,7 @@ impl Progression {
             attack_cooldown,
             attack_reach,
             armor,
-            dash_cooldown,
+            dash_cooldown: signature_cooldown,
             pickup_radius,
             regen_per_second,
             companion_damage,
@@ -267,7 +242,7 @@ pub struct HeroStats {
     /// Radius of the sword arc in world units.
     pub attack_reach: f32,
     pub armor: f32,
-    /// Seconds between dashes.
+    /// Seconds between dashes (or the hero's signature move).
     pub dash_cooldown: f32,
     /// Distance at which embers fly to the hero.
     pub pickup_radius: f32,
@@ -305,10 +280,12 @@ pub struct HeroStats {
 }
 
 impl Default for HeroStats {
-    /// The shipped starting stats, not the tuning in use: gameplay starts a
-    /// hero with [`Progression::hero_stats`].
+    /// The shipped Warrior with the Longsword, not the tuning in use:
+    /// gameplay starts a hero with [`Tables::hero_stats`](crate::tuning::Tables::hero_stats).
     fn default() -> Self {
-        Progression::shipped().hero_stats()
+        let roster = Roster::shipped();
+        let (hero, weapon) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        Progression::shipped().hero_stats(hero, weapon)
     }
 }
 
@@ -330,13 +307,13 @@ impl HeroStats {
     }
 
     /// These stats rebuilt from other tuning data (a reload mid-run): the
-    /// starting stats of `progression` with every boon taken so far applied
+    /// fresh starting stats `start` with every boon taken so far applied
     /// again, as many times as it was taken, in [`Boon::ALL`] order. Where
     /// clamps make boons not commute (a health floor reached, say), the
     /// result can differ from the order they were taken in; a dev-tool
     /// approximation.
-    pub fn rebuilt(&self, progression: &Progression, boons: &BoonTable) -> HeroStats {
-        let mut stats = progression.hero_stats();
+    pub fn rebuilt(&self, start: HeroStats, boons: &BoonTable) -> HeroStats {
+        let mut stats = start;
         for boon in Boon::ALL {
             for _ in 0..self.stacks(boon) {
                 stats.apply(boon, boons);
@@ -418,19 +395,23 @@ mod tests {
         let progression = Progression::shipped();
         let text = ron::ser::to_string_pretty(&progression, Default::default()).unwrap();
         assert_eq!(Progression::from_ron(&text), Ok(progression));
-        let stats = progression.hero_stats();
+        let stats = HeroStats::default();
         assert_eq!((stats.max_health, stats.move_speed, stats.attack.damage), (100.0, 78.0, 12.0));
+        assert_eq!((stats.attack_cooldown, stats.attack_reach, stats.dash_cooldown), (0.42, 26.0, 1.6));
+        assert_eq!((stats.pickup_radius, stats.companion_damage, stats.heart_chance), (34.0, 6.0, 0.06));
         assert_eq!(stats.last_stand_boost, LastStand { below: 0.35, damage: 1.5, speed: 1.15 });
     }
 
     #[test]
     fn edited_progression_changes_the_hero() {
         let mut progression = Progression::shipped();
-        progression.hero.max_health = 150.0;
+        progression.hero.pickup_radius = 50.0;
         progression.xp_curve = XpCurve { base: 1, per_level: 0, per_level_squared: 0 };
         progression.last_stand.damage = 3.0;
-        let mut stats = progression.hero_stats();
-        assert_eq!(stats.max_health, 150.0);
+        let roster = Roster::shipped();
+        let (hero, weapon) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        let mut stats = progression.hero_stats(hero, weapon);
+        assert_eq!(stats.pickup_radius, 50.0);
         stats.last_stand = true;
         assert_eq!(stats.sword_attack(0.1).damage, 36.0);
         let mut progress = progression.progress();
@@ -448,14 +429,13 @@ mod tests {
     #[test]
     fn malformed_files_are_refused_with_a_clear_error() {
         assert!(Progression::from_ron("not ron at all").is_err());
-        let typo = SHIPPED_PROGRESSION.replacen("max_health", "max_heath", 1);
-        assert!(Progression::from_ron(&typo).unwrap_err().0.contains("max_heath"));
+        let typo = SHIPPED_PROGRESSION.replacen("pickup_radius", "pickup_radios", 1);
+        assert!(Progression::from_ron(&typo).unwrap_err().0.contains("pickup_radios"));
 
         assert!(refused(|p| p.xp_curve.base = 0).starts_with("xp_curve"));
-        assert_eq!(refused(|p| p.hero.max_health = -1.0), "hero: max_health must be above 0, got -1");
-        assert!(refused(|p| p.hero.attack_cooldown = 0.0).starts_with("hero: attack_cooldown"));
-        assert!(refused(|p| p.hero.attack.crit_chance = 1.5).starts_with("hero: attack.crit_chance"));
-        assert!(refused(|p| p.hero.attack.crit_multiplier = 0.5).starts_with("hero: attack.crit_multiplier"));
+        assert_eq!(refused(|p| p.hero.pickup_radius = -1.0), "hero: pickup_radius must be 0 or more, got -1");
+        assert!(refused(|p| p.hero.companion_cooldown = 0.0).starts_with("hero: companion_cooldown"));
+        assert!(refused(|p| p.hero.heart_chance = 1.5).starts_with("hero: heart_chance"));
         assert!(refused(|p| p.hero.heart_chance = f32::NAN).starts_with("hero: heart_chance"));
         assert!(refused(|p| p.last_stand.below = 1.2).starts_with("last_stand: below"));
         assert!(refused(|p| p.last_stand.speed = 0.0).starts_with("last_stand: speed"));
@@ -468,11 +448,10 @@ mod tests {
         stats.apply(Boon::WardensVigor, &boons);
         stats.apply(Boon::WardensVigor, &boons);
         stats.apply(Boon::Fervor, &boons);
-        assert_eq!(stats.rebuilt(&Progression::shipped(), &boons), stats);
+        assert_eq!(stats.rebuilt(HeroStats::default(), &boons), stats);
 
-        let mut progression = Progression::shipped();
-        progression.hero.max_health = 200.0;
-        let rebuilt = stats.rebuilt(&progression, &boons);
+        let start = HeroStats { max_health: 200.0, ..HeroStats::default() };
+        let rebuilt = stats.rebuilt(start, &boons);
         assert_eq!(rebuilt.max_health, 250.0);
         assert_eq!(rebuilt.stacks(Boon::WardensVigor), 2);
         assert_eq!(rebuilt.attack_cooldown, stats.attack_cooldown);

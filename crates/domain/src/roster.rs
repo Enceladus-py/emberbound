@@ -1,0 +1,384 @@
+//! Roster context: who the player can be. Each hero has a body (health,
+//! speed, armour), a signature move and an armory of three weapons; each
+//! weapon has its own blow.
+//!
+//! What a hero or weapon *is* (the armory, the signature, the attack pattern)
+//! stays in code. The numbers are data: [`Roster`] is read from
+//! `assets/data/heroes.ron`, which every build embeds. A hero is playable once
+//! the roster lists it and its starting weapon; [`Roster::resolve`] turns any
+//! pick into a playable one.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::combat::AttackProfile;
+use crate::profile::{HeroId, slug_id};
+use crate::tuning::{TuningError, check_numbers};
+
+slug_id! {
+    /// A weapon in one hero's armory.
+    WeaponId {
+        /// The Warrior's wide sword arc. Today's sword.
+        #[default]
+        Longsword => "longsword",
+        Greatsword => "greatsword",
+        Spear => "spear",
+        TwinDaggers => "twin_daggers",
+        Katana => "katana",
+        ThrowingKnives => "throwing_knives",
+        EmberStaff => "ember_staff",
+        FlameTome => "flame_tome",
+        MeteorRod => "meteor_rod",
+        Longbow => "longbow",
+        Crossbow => "crossbow",
+        Glaive => "glaive",
+        ShieldMace => "shield_mace",
+        Warhammer => "warhammer",
+        Halberd => "halberd",
+        BoneStaff => "bone_staff",
+        DragonWhistle => "dragon_whistle",
+        ChainFlail => "chain_flail",
+    }
+}
+
+/// A hero's signature move, which takes the place of the dash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Signature {
+    /// A quick dash with mercy frames.
+    Dash,
+    /// A dash through enemies; the next hit crits.
+    Shadowstep,
+    /// A ring of fire that knocks back what is close.
+    FlameNova,
+    /// A roll backward that fires a fan of arrows.
+    VolleyRoll,
+    /// A short block that reflects projectiles.
+    Bulwark,
+    /// The dragon attacks twice as fast for a while.
+    Rally,
+}
+
+/// How a weapon strikes. Several weapons share a pattern, with their own numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WeaponPattern {
+    /// A sweep around the hero's facing.
+    Arc,
+    /// A straight line ahead.
+    Thrust,
+    /// A short cone ahead.
+    Cone,
+    /// Something thrown or shot.
+    Projectile,
+    /// Circles the hero.
+    Orbit,
+    /// An impact on the ground at a distance.
+    Ground,
+    /// Hits everything the hero dashes through.
+    DashCut,
+    /// No attack of its own: the dragon fights harder instead.
+    Companion,
+}
+
+impl HeroId {
+    /// The hero's three weapons; the first is unlocked with the hero.
+    pub fn armory(self) -> [WeaponId; 3] {
+        use WeaponId::*;
+        match self {
+            HeroId::Warrior => [Longsword, Greatsword, Spear],
+            HeroId::Duelist => [TwinDaggers, Katana, ThrowingKnives],
+            HeroId::Emberseer => [EmberStaff, FlameTome, MeteorRod],
+            HeroId::Ranger => [Longbow, Crossbow, Glaive],
+            HeroId::Bastion => [ShieldMace, Warhammer, Halberd],
+            HeroId::Wyrmcaller => [BoneStaff, DragonWhistle, ChainFlail],
+        }
+    }
+
+    /// The weapon the hero comes with.
+    pub fn starting_weapon(self) -> WeaponId {
+        self.armory()[0]
+    }
+
+    /// The hero's signature move.
+    pub fn signature(self) -> Signature {
+        match self {
+            HeroId::Warrior => Signature::Dash,
+            HeroId::Duelist => Signature::Shadowstep,
+            HeroId::Emberseer => Signature::FlameNova,
+            HeroId::Ranger => Signature::VolleyRoll,
+            HeroId::Bastion => Signature::Bulwark,
+            HeroId::Wyrmcaller => Signature::Rally,
+        }
+    }
+}
+
+impl WeaponId {
+    /// The hero whose armory holds this weapon.
+    pub fn hero(self) -> HeroId {
+        HeroId::ALL.iter().copied().find(|hero| hero.armory().contains(&self)).unwrap_or_default()
+    }
+
+    /// How the weapon strikes.
+    pub fn pattern(self) -> WeaponPattern {
+        use WeaponId::*;
+        match self {
+            Longsword | Greatsword | Halberd => WeaponPattern::Arc,
+            Spear | TwinDaggers | BoneStaff => WeaponPattern::Thrust,
+            FlameTome | ShieldMace => WeaponPattern::Cone,
+            ThrowingKnives | EmberStaff | Longbow | Crossbow | Glaive => WeaponPattern::Projectile,
+            ChainFlail => WeaponPattern::Orbit,
+            MeteorRod | Warhammer => WeaponPattern::Ground,
+            Katana => WeaponPattern::DashCut,
+            DragonWhistle => WeaponPattern::Companion,
+        }
+    }
+}
+
+/// A hero's body, as read from `assets/data/heroes.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeroSpec {
+    pub max_health: f32,
+    /// World units per second.
+    pub move_speed: f32,
+    pub armor: f32,
+    /// Seconds between uses of the signature move.
+    pub signature_cooldown: f32,
+}
+
+/// A weapon's blow, as read from `assets/data/heroes.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeaponSpec {
+    pub attack: AttackProfile,
+    /// Seconds between blows.
+    pub cooldown: f32,
+    /// How far a blow reaches, in world units (the radius of an arc).
+    pub reach: f32,
+}
+
+/// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Roster {
+    pub heroes: BTreeMap<HeroId, HeroSpec>,
+    pub weapons: BTreeMap<WeaponId, WeaponSpec>,
+}
+
+/// The shipped roster file, embedded in every build.
+pub const SHIPPED_ROSTER: &str = include_str!("../../../assets/data/heroes.ron");
+
+impl Default for Roster {
+    fn default() -> Self {
+        Self::shipped()
+    }
+}
+
+impl Roster {
+    /// The roster every build ships with. Its tests make sure it loads.
+    pub fn shipped() -> Self {
+        Self::from_ron(SHIPPED_ROSTER).unwrap_or_else(|error| panic!("assets/data/heroes.ron: {error}"))
+    }
+
+    /// Reads and validates a roster file.
+    pub fn from_ron(text: &str) -> Result<Self, TuningError> {
+        let roster: Roster = ron::from_str(text).map_err(|error| TuningError(error.to_string()))?;
+        roster.validate()?;
+        Ok(roster)
+    }
+
+    /// Checks the Warrior and every listed hero's starting weapon are there,
+    /// and no number is out of range.
+    pub fn validate(&self) -> Result<(), TuningError> {
+        let fail = |message: String| Err(TuningError(message));
+        if !self.heroes.contains_key(&HeroId::Warrior) {
+            return fail("heroes: Warrior must be listed".into());
+        }
+        for (hero, spec) in &self.heroes {
+            check_numbers(
+                &format!("heroes.{hero:?}"),
+                &[
+                    ("max_health", spec.max_health, true),
+                    ("move_speed", spec.move_speed, true),
+                    ("armor", spec.armor, false),
+                    ("signature_cooldown", spec.signature_cooldown, true),
+                ],
+            )?;
+            if !self.weapons.contains_key(&hero.starting_weapon()) {
+                return fail(format!(
+                    "heroes.{hero:?}: its starting weapon {:?} is not listed",
+                    hero.starting_weapon()
+                ));
+            }
+        }
+        for (weapon, spec) in &self.weapons {
+            let name = format!("weapons.{weapon:?}");
+            let attack = &spec.attack;
+            check_numbers(
+                &name,
+                &[
+                    ("attack.damage", attack.damage, true),
+                    ("attack.crit_chance", attack.crit_chance, false),
+                    ("attack.knockback", attack.knockback, false),
+                    ("cooldown", spec.cooldown, true),
+                    ("reach", spec.reach, true),
+                ],
+            )?;
+            if attack.crit_chance > 1.0 {
+                return fail(format!(
+                    "{name}: attack.crit_chance must be between 0.0 and 1.0, got {}",
+                    attack.crit_chance
+                ));
+            }
+            if !(attack.crit_multiplier >= 1.0 && attack.crit_multiplier.is_finite()) {
+                return fail(format!(
+                    "{name}: attack.crit_multiplier must be 1 or more, got {}",
+                    attack.crit_multiplier
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `hero` can be played: the roster lists it.
+    pub fn is_playable(&self, hero: HeroId) -> bool {
+        self.heroes.contains_key(&hero)
+    }
+
+    /// The hero and weapon a run with this pick plays: the Warrior in place
+    /// of a hero the roster does not list, and the hero's starting weapon in
+    /// place of a weapon that is not in their armory or not listed.
+    pub fn resolve(&self, hero: HeroId, weapon: WeaponId) -> (HeroId, WeaponId) {
+        let hero = if self.is_playable(hero) { hero } else { HeroId::Warrior };
+        let weapon = if hero.armory().contains(&weapon) && self.weapons.contains_key(&weapon) {
+            weapon
+        } else {
+            hero.starting_weapon()
+        };
+        (hero, weapon)
+    }
+
+    /// The specs of a pick, after [`Roster::resolve`].
+    pub fn specs(&self, hero: HeroId, weapon: WeaponId) -> (&HeroSpec, &WeaponSpec) {
+        let (hero, weapon) = self.resolve(hero, weapon);
+        (&self.heroes[&hero], &self.weapons[&weapon])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_weapon_is_in_exactly_one_armory() {
+        for &weapon in WeaponId::ALL {
+            let owners = HeroId::ALL.iter().filter(|hero| hero.armory().contains(&weapon)).count();
+            assert_eq!(owners, 1, "{weapon:?}");
+            assert!(weapon.hero().armory().contains(&weapon));
+        }
+        assert_eq!(HeroId::ALL.len() * 3, WeaponId::ALL.len());
+        assert_eq!(HeroId::Warrior.signature(), Signature::Dash);
+        assert_eq!(WeaponId::Longsword.pattern(), WeaponPattern::Arc);
+    }
+
+    #[test]
+    fn weapons_save_by_slug() {
+        for &weapon in WeaponId::ALL {
+            assert_eq!(WeaponId::from_slug(weapon.slug()), Some(weapon));
+        }
+        assert_eq!(WeaponId::from_slug("twin_daggers"), Some(WeaponId::TwinDaggers));
+        assert_eq!(WeaponId::from_slug("lightsaber"), None);
+    }
+
+    /// Regression: the Warrior with the Longsword is today's hero, number for number.
+    #[test]
+    fn the_warrior_keeps_todays_numbers() {
+        let roster = Roster::shipped();
+        let (hero, weapon) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        assert_eq!(
+            *hero,
+            HeroSpec { max_health: 100.0, move_speed: 78.0, armor: 0.0, signature_cooldown: 1.6 }
+        );
+        assert_eq!(
+            *weapon,
+            WeaponSpec {
+                attack: AttackProfile {
+                    damage: 12.0,
+                    crit_chance: 0.05,
+                    crit_multiplier: 2.0,
+                    knockback: 120.0
+                },
+                cooldown: 0.42,
+                reach: 26.0,
+            }
+        );
+    }
+
+    #[test]
+    fn the_shipped_roster_loads_and_reads_back() {
+        let roster = Roster::shipped();
+        let text = ron::ser::to_string_pretty(&roster, Default::default()).unwrap();
+        assert_eq!(Roster::from_ron(&text), Ok(roster));
+    }
+
+    #[test]
+    fn a_pick_resolves_to_something_playable() {
+        let mut roster = Roster::shipped();
+        roster.heroes.retain(|hero, _| *hero == HeroId::Warrior);
+        roster.weapons.retain(|weapon, _| *weapon == WeaponId::Longsword);
+        assert_eq!(
+            roster.resolve(HeroId::Warrior, WeaponId::Longsword),
+            (HeroId::Warrior, WeaponId::Longsword)
+        );
+        assert!(!roster.is_playable(HeroId::Ranger));
+        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Longbow), (HeroId::Warrior, WeaponId::Longsword));
+        assert_eq!(roster.resolve(HeroId::Warrior, WeaponId::Spear), (HeroId::Warrior, WeaponId::Longsword));
+
+        let longsword = roster.weapons[&WeaponId::Longsword];
+        let ranger = HeroSpec { max_health: 80.0, ..roster.heroes[&HeroId::Warrior] };
+        roster.heroes.insert(HeroId::Ranger, ranger);
+        roster.weapons.insert(WeaponId::Longbow, WeaponSpec { reach: 140.0, ..longsword });
+        roster.weapons.insert(WeaponId::Spear, WeaponSpec { reach: 40.0, ..longsword });
+        assert_eq!(roster.validate(), Ok(()));
+        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Crossbow), (HeroId::Ranger, WeaponId::Longbow));
+        assert_eq!(roster.resolve(HeroId::Warrior, WeaponId::Spear), (HeroId::Warrior, WeaponId::Spear));
+        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Spear), (HeroId::Ranger, WeaponId::Longbow));
+        assert_eq!(roster.specs(HeroId::Ranger, WeaponId::Spear).0.max_health, 80.0);
+    }
+
+    fn refused(edit: impl FnOnce(&mut Roster)) -> String {
+        let mut roster = Roster::shipped();
+        edit(&mut roster);
+        let text = ron::ser::to_string(&roster).unwrap();
+        Roster::from_ron(&text).expect_err("should be refused").0
+    }
+
+    #[test]
+    fn malformed_files_are_refused_with_a_clear_error() {
+        assert!(Roster::from_ron("not ron at all").is_err());
+        let typo = SHIPPED_ROSTER.replacen("max_health", "max_heath", 1);
+        assert!(Roster::from_ron(&typo).unwrap_err().0.contains("max_heath"));
+
+        assert_eq!(refused(|r| r.heroes.clear()), "heroes: Warrior must be listed");
+        assert_eq!(
+            refused(|r| r.weapons.clear()),
+            "heroes.Warrior: its starting weapon Longsword is not listed"
+        );
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Warrior).unwrap().max_health = -1.0),
+            "heroes.Warrior: max_health must be above 0, got -1"
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().cooldown = 0.0)
+                .starts_with("weapons.Longsword: cooldown")
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().attack.crit_chance = 1.5)
+                .starts_with("weapons.Longsword: attack.crit_chance")
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().attack.crit_multiplier = 0.5)
+                .starts_with("weapons.Longsword: attack.crit_multiplier")
+        );
+    }
+}

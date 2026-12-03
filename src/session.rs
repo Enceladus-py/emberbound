@@ -91,18 +91,14 @@ fn reset_run(
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     let loadout = profile.selected;
-    analytics.record(GameEvent::RunStart {
-        hero: loadout.hero,
-        dragon: loadout.dragon,
-        realm: loadout.realm,
-    });
+    *hero = HeroState::new(&tuning, loadout.hero, loadout.hero.starting_weapon());
+    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: loadout.dragon, realm: loadout.realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
     let seed = seed.next(time.elapsed().as_nanos() as u64);
     info!("Run seed: {seed}");
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless(rng.next_u64());
-    *hero = HeroState::new(&tuning);
     *stats = RunStats::default();
     offer.0.clear();
     pending.0 = 0;
@@ -120,7 +116,7 @@ fn adopt_reloaded_progression(
     if reloads.read().count() == 0 {
         return;
     }
-    hero.stats = hero.stats.rebuilt(&tuning.progression, &tuning.boons);
+    hero.stats = hero.stats.rebuilt(tuning.hero_stats(hero.hero, hero.weapon), &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
     // A fallen hero stays fallen: raising the max would heal them.
     if let Ok((mut health, mut armor)) = player.single_mut()

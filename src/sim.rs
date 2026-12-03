@@ -685,10 +685,10 @@ mod tests {
         })
         .unwrap();
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
-        let edited = emberbound_domain::progression::SHIPPED_PROGRESSION
-            .replace("move_speed: 78.0", "move_speed: 90.0");
+        let edited =
+            emberbound_domain::roster::SHIPPED_ROSTER.replace("move_speed: 78.0", "move_speed: 90.0");
         let tables = Tables::with_files(|file| {
-            (file == emberbound_domain::tuning::PROGRESSION_FILE).then(|| edited.clone())
+            (file == emberbound_domain::tuning::HEROES_FILE).then(|| edited.clone())
         })
         .unwrap();
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);

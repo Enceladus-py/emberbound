@@ -91,7 +91,8 @@ fn reload_tuning(
 mod tests {
     use emberbound_domain::bestiary::SHIPPED_BESTIARY;
     use emberbound_domain::progression::SHIPPED_PROGRESSION;
-    use emberbound_domain::tuning::{BESTIARY_FILE, PROGRESSION_FILE, Tables};
+    use emberbound_domain::roster::SHIPPED_ROSTER;
+    use emberbound_domain::tuning::{BESTIARY_FILE, HEROES_FILE, PROGRESSION_FILE, Tables};
 
     use super::*;
     use crate::headless_app;
@@ -164,15 +165,17 @@ mod tests {
         let mut app = watching(&dir);
         app.update();
         let level = app.world().resource::<emberbound_core::HeroState>().progress.level();
+        write(&dir, HEROES_FILE, &SHIPPED_ROSTER.replacen("max_health: 100.0", "max_health: 160.0", 1));
         write(
             &dir,
             PROGRESSION_FILE,
-            &SHIPPED_PROGRESSION.replacen("max_health: 100.0", "max_health: 160.0", 1),
+            &SHIPPED_PROGRESSION.replacen("pickup_radius: 34.0", "pickup_radius: 50.0", 1),
         );
         app.update();
         app.update();
         let hero = app.world().resource::<emberbound_core::HeroState>();
         assert_eq!(hero.stats.max_health, 160.0);
+        assert_eq!(hero.stats.pickup_radius, 50.0);
         assert_eq!(hero.progress.level(), level);
         let max = app
             .world_mut()

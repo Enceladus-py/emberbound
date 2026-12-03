@@ -6,8 +6,9 @@ use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
-use emberbound_domain::profile::Profile;
+use emberbound_domain::profile::{HeroId, Profile};
 use emberbound_domain::progression::{HeroStats, Progress};
+use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
 use emberbound_domain::world::{self, TileSource, WorldMap};
 
@@ -108,19 +109,24 @@ impl CommandQueue {
     }
 }
 
-/// The hero's stats and progression for the current run.
+/// Who the hero is, and their stats and progression, for the current run.
 /// Reset by the app on [`crate::RunSetup::Reset`]; boons are applied by the app.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct HeroState {
+    /// The hero being played (a playable one, see `Roster::resolve`).
+    pub hero: HeroId,
+    /// The weapon they fight with, from their armory.
+    pub weapon: WeaponId,
     pub stats: HeroStats,
     pub progress: Progress,
 }
 
 impl HeroState {
-    /// A fresh level 1 hero, as the tuning data starts one.
-    pub fn new(tuning: &Tuning) -> Self {
-        let progression = &tuning.progression;
-        Self { stats: progression.hero_stats(), progress: progression.progress() }
+    /// A fresh level 1 hero, as the tuning data starts one. A pick the
+    /// roster cannot play yet plays what `Roster::resolve` makes of it.
+    pub fn new(tuning: &Tuning, hero: HeroId, weapon: WeaponId) -> Self {
+        let (hero, weapon) = tuning.roster.resolve(hero, weapon);
+        Self { hero, weapon, stats: tuning.hero_stats(hero, weapon), progress: tuning.progression.progress() }
     }
 }
 

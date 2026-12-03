@@ -48,6 +48,8 @@ macro_rules! slug_id {
     };
 }
 
+pub(crate) use slug_id;
+
 slug_id! {
     /// A playable hero (see the hero roster).
     HeroId {
