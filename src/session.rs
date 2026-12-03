@@ -91,18 +91,15 @@ fn reset_run(
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     let loadout = profile.selected;
-    analytics.record(GameEvent::RunStart {
-        hero: loadout.hero,
-        dragon: loadout.dragon,
-        realm: loadout.realm,
-    });
+    // TODO(#60 phase 2): play `Profile.selected`'s weapon once it is picked.
+    *hero = HeroState::new(&tuning, loadout.hero, loadout.hero.starting_weapon());
+    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: loadout.dragon, realm: loadout.realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
     let seed = seed.next(time.elapsed().as_nanos() as u64);
     info!("Run seed: {seed}");
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless(rng.next_u64());
-    *hero = HeroState::new(&tuning);
     *stats = RunStats::default();
     offer.0.clear();
     pending.0 = 0;
@@ -120,7 +117,9 @@ fn adopt_reloaded_progression(
     if reloads.read().count() == 0 {
         return;
     }
-    hero.stats = hero.stats.rebuilt(&tuning.progression, &tuning.boons);
+    // A hero the reloaded roster no longer lists plays as `resolve` says.
+    (hero.hero, hero.weapon) = tuning.roster.resolve(hero.hero, hero.weapon);
+    hero.stats = hero.stats.rebuilt(tuning.hero_stats(hero.hero, hero.weapon), &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
     // A fallen hero stays fallen: raising the max would heal them.
     if let Ok((mut health, mut armor)) = player.single_mut()
@@ -322,6 +321,33 @@ mod tests {
         assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Fighting);
         app.insert_resource(GameRng::new(7));
         app
+    }
+
+    /// A hero the roster cannot play yet starts the run as the Warrior,
+    /// and analytics report the hero actually played.
+    #[test]
+    fn an_unplayable_pick_plays_the_warrior() {
+        use emberbound_domain::profile::HeroId;
+        use emberbound_domain::roster::WeaponId;
+
+        let recorder = Recorder::default();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
+            .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+        assert!(!app.world().resource::<Tuning>().roster.is_playable(HeroId::Ranger));
+        app.world_mut().resource_mut::<PlayerProfile>().selected.hero = HeroId::Ranger;
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+
+        let hero = app.world().resource::<HeroState>();
+        assert_eq!((hero.hero, hero.weapon), (HeroId::Warrior, WeaponId::Longsword));
+        assert_eq!(hero.stats, emberbound_domain::progression::HeroStats::default());
+        let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
+        assert!(matches!(start, Some(GameEvent::RunStart { hero: HeroId::Warrior, .. })), "{start:?}");
     }
 
     fn spawn_hero(app: &mut App) -> Entity {

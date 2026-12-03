@@ -6,16 +6,9 @@
 (
     // Experience from level L to L + 1: base + per_level * L + per_level_squared * L * L.
     xp_curve: (base: 6, per_level: 5, per_level_squared: 1),
-    // The hero's stats at the start of a run, before any boon.
+    // What every hero starts a run with, before any boon. Each hero's health,
+    // speed, armour, signature cooldown and weapon are in heroes.ron.
     hero: (
-        max_health: 100.0,
-        move_speed: 78.0,
-        attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
-        // Seconds between sword slashes, and the radius of the sword arc.
-        attack_cooldown: 0.42,
-        attack_reach: 26.0,
-        armor: 0.0,
-        dash_cooldown: 1.6,
         // Distance at which embers fly to the hero.
         pickup_radius: 34.0,
         regen_per_second: 0.0,

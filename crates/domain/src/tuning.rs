@@ -7,7 +7,9 @@ use std::fmt;
 use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
 use crate::encounter::Pacing;
-use crate::progression::Progression;
+use crate::profile::HeroId;
+use crate::progression::{HeroStats, Progression};
+use crate::roster::{Roster, WeaponId};
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -19,6 +21,8 @@ pub struct Tables {
     pub progression: Progression,
     /// What each boon does, how rare it is and how often it can be taken.
     pub boons: BoonTable,
+    /// Each playable hero's body and each weapon's blow.
+    pub roster: Roster,
 }
 
 /// The bestiary's file name in a data directory.
@@ -30,8 +34,11 @@ pub const PROGRESSION_FILE: &str = "progression.ron";
 /// The boons' file name in a data directory.
 pub const BOONS_FILE: &str = "boons.ron";
 
+/// The roster's file name in a data directory.
+pub const HEROES_FILE: &str = "heroes.ron";
+
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 4] = [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE];
+pub const FILES: [&str; 5] = [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE];
 
 impl Tables {
     /// The tables every build ships with.
@@ -57,7 +64,17 @@ impl Tables {
         if let Some(text) = read(BOONS_FILE) {
             tables.boons = BoonTable::from_ron(&text).map_err(|error| named(BOONS_FILE, error))?;
         }
+        if let Some(text) = read(HEROES_FILE) {
+            tables.roster = Roster::from_ron(&text).map_err(|error| named(HEROES_FILE, error))?;
+        }
         Ok(tables)
+    }
+
+    /// The stats a run with this hero and weapon starts with, before any
+    /// boon. An unplayable pick plays what [`Roster::resolve`] makes of it.
+    pub fn hero_stats(&self, hero: HeroId, weapon: WeaponId) -> HeroStats {
+        let (hero, weapon) = self.roster.specs(hero, weapon);
+        self.progression.hero_stats(hero, weapon)
     }
 }
 
@@ -97,6 +114,7 @@ mod tests {
     use crate::boons::{Boon, SHIPPED_BOONS};
     use crate::encounter::SHIPPED_PACING;
     use crate::progression::SHIPPED_PROGRESSION;
+    use crate::roster::SHIPPED_ROSTER;
 
     #[test]
     fn missing_files_keep_the_shipped_table() {
@@ -115,13 +133,22 @@ mod tests {
         assert_eq!(tables.director.max_waves_per_tick, 5);
         assert_eq!(tables.bestiary, Bestiary::shipped());
 
-        let edited = SHIPPED_PROGRESSION.replacen("max_health: 100.0", "max_health: 140.0", 1);
+        let edited = SHIPPED_PROGRESSION.replacen("pickup_radius: 34.0", "pickup_radius: 40.0", 1);
         let tables = Tables::with_files(|file| (file == PROGRESSION_FILE).then(|| edited.clone())).unwrap();
-        assert_eq!(tables.progression.hero.max_health, 140.0);
+        assert_eq!(tables.progression.hero.pickup_radius, 40.0);
+
+        let edited = SHIPPED_ROSTER.replacen("max_health: 100.0", "max_health: 140.0", 1);
+        let tables = Tables::with_files(|file| (file == HEROES_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.hero_stats(HeroId::Warrior, WeaponId::Longsword).max_health, 140.0);
+        assert_eq!(
+            tables.hero_stats(HeroId::Ranger, WeaponId::Longbow).max_health,
+            140.0,
+            "plays the Warrior"
+        );
 
         let edited = SHIPPED_BOONS.replacen("Times(1.25)", "Times(2.0)", 1);
         let tables = Tables::with_files(|file| (file == BOONS_FILE).then(|| edited.clone())).unwrap();
-        let mut stats = tables.progression.hero_stats();
+        let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
         stats.apply(Boon::WhettedEdge, &tables.boons);
         assert_eq!(stats.attack.damage, 24.0);
     }
@@ -136,5 +163,7 @@ mod tests {
         assert!(error.0.starts_with("progression.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == BOONS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("boons.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == HEROES_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("heroes.ron: "), "{error}");
     }
 }

@@ -1,0 +1,30 @@
+// The hero roster: each playable hero's body and signature cooldown, and each
+// weapon's blow. Every build embeds this file; `sim --data <dir>` reads
+// `<dir>/heroes.ron` instead, so a value can be tried without a rebuild.
+//
+// Which weapons belong to which hero (the armory), each hero's signature move
+// and each weapon's attack pattern stay in code. A hero is playable once it
+// is listed here with its starting weapon; until then a run with it plays the
+// Warrior. Speeds and distances are in world units (per second), times in
+// seconds.
+(
+    heroes: {
+        // The Wyrmwarden: balanced sword knight whose signature is the dash.
+        Warrior: (
+            max_health: 100.0,
+            move_speed: 78.0,
+            armor: 0.0,
+            // Seconds between uses of the signature move.
+            signature_cooldown: 1.6,
+        ),
+    },
+    weapons: {
+        // A wide sword arc.
+        Longsword: (
+            attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
+            // Seconds between blows, and how far a blow reaches.
+            cooldown: 0.42,
+            reach: 26.0,
+        ),
+    },
+)
