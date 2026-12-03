@@ -97,7 +97,7 @@ pub enum Command {
     },
     /// Deal `amount` damage to the hero as a blow, so armour and the
     /// defensive boons apply as they do to a monster's hit (an untouchable
-    /// hero takes nothing).
+    /// hero takes nothing). Like any blow it takes at least 1 health.
     Hurt {
         amount: f32,
     },
@@ -213,6 +213,7 @@ mod tests {
     fn debug_commands_are_marked() {
         assert!(Command::SmiteDragon.is_debug());
         assert!(Command::Teleport { pos: (0.0, 0.0) }.is_debug());
+        assert!(Command::Hurt { amount: 1.0 }.is_debug(), "recorded in replays");
         assert!(!Command::Pause.is_debug());
         assert!(!Command::Intent(Intent::default()).is_debug());
     }
