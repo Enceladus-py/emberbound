@@ -79,6 +79,13 @@ impl RunRecording {
     pub fn is_full(&self) -> bool {
         self.recorder.is_full()
     }
+
+    /// The replay to save now, the game's state hash being `live_hash`. A
+    /// full recording stops before now, so it carries no hash: `sim
+    /// --replay` then dumps its end state instead of reporting a mismatch.
+    pub fn replay_to_save(&self, live_hash: u64) -> Replay {
+        self.replay((!self.is_full()).then_some(live_hash))
+    }
 }
 
 fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recording: ResMut<RunRecording>) {
@@ -392,6 +399,19 @@ mod tests {
 
     fn walk(x: f32) -> Intent {
         Intent { movement: (x, 0.0), ..default() }
+    }
+
+    #[test]
+    fn a_full_recording_is_saved_without_the_live_hash() {
+        let mut recording = RunRecording { seed: 5, recorder: Recorder::with_cap(2), ..default() };
+        recording.recorder.step(Intent::default());
+        assert_eq!(recording.replay_to_save(0xabc).hash.as_deref(), Some("0000000000000abc"));
+        recording.recorder.command(Command::Heal);
+        recording.recorder.step(Intent { attack: true, ..default() });
+        assert!(recording.is_full());
+        let replay = recording.replay_to_save(0xabc);
+        assert_eq!(replay.hash, None);
+        assert_eq!(replay.steps, 1);
     }
 
     #[test]
