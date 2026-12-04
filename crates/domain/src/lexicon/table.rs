@@ -128,6 +128,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TouchBoons => ["Tap a card", "Bir karta dokun"],
 
         HeroLabel => ["Hero", "Kahraman"],
+        BeginRun => ["Begin", "Başla"],
         StatHealth => ["Health", "Can"],
         StatSpeed => ["Speed", "Hız"],
         StatArmor => ["Armor", "Zırh"],

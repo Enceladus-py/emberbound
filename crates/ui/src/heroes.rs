@@ -1,10 +1,13 @@
-//! Hero selection, reached from the main menu: a card for the hero on show
+//! The loadout screen between Play and the run: a card for the hero on show
 //! (portrait, name, three stat bars, signature move, whether they can be
-//! picked) and rows to step through the heroes and their armory. Left/right
+//! picked), rows to step through the heroes and their armory, and Begin,
+//! focused from the start so a returning player starts with Enter. Left/right
 //! (or Enter, a click or a tap) steps a row; a hero and weapon the player
 //! owns and the roster can play become the selected loadout at once, sent as
 //! a [`Command::SetLoadout`]. Locked ones show their price and an Unlock row
 //! that spends gold; ones the roster cannot play yet show "Coming soon".
+//! Begin throws fuel on the fire and the run starts; on a pick that cannot
+//! be played it shows the selected loadout again instead.
 //!
 //! The rows stay put while the screen changes (only their texts do, and the
 //! Unlock row comes and goes), so the focus and the pointer's hover stay on
@@ -30,8 +33,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
+            commands.remove_resource::<Departure>();
         })
-        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Heroes)));
+        .add_systems(Update, (choose, go_back, refresh, depart).chain().run_if(in_state(GameState::Heroes)));
 }
 
 /// Width of the card and of the rows beside it; both fit the 960 design
@@ -41,6 +45,15 @@ const COLUMN_WIDTH: f32 = 420.0;
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
 const FULL_ARMOR: f32 = 10.0;
+/// Seconds between pressing Begin and the run starting, while the fire
+/// flares.
+const DEPARTURE_SECONDS: f32 = 0.45;
+/// Sparks thrown up by Begin.
+const BEGIN_SPARKS: usize = 30;
+
+/// Set once Begin is pressed; the run starts when it runs out.
+#[derive(Resource)]
+struct Departure(Timer);
 
 /// One row beside the card.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,18 +61,20 @@ enum Row {
     Hero,
     Weapon,
     Unlock,
+    Begin,
     Back,
 }
 
 impl Row {
     /// Where the row sits in the menu's order; Unlock comes and goes
-    /// between Weapon and Back.
+    /// between Weapon and Begin.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
             Row::Unlock => 2,
-            Row::Back => 3,
+            Row::Begin => 3,
+            Row::Back => 4,
         }
     }
 }
@@ -187,6 +202,12 @@ impl Browse {
         })
     }
 
+    /// Whether Begin starts a run with what is on show: it is the selected
+    /// loadout, or can become it.
+    fn can_begin(self, shop: &Shop) -> bool {
+        self.is_selected(shop.profile) || self.pick(shop).is_some()
+    }
+
     /// What the Unlock row buys, and for how much: the hero first, then the
     /// weapon.
     fn to_unlock(self, shop: &Shop) -> Option<(Unlock, u64)> {
@@ -249,7 +270,12 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
                     (
                         RowList,
                         column(),
-                        children![blank_row(Row::Hero), blank_row(Row::Weapon), blank_row(Row::Back)],
+                        children![
+                            blank_row(Row::Hero),
+                            blank_row(Row::Weapon),
+                            blank_row(Row::Begin),
+                            blank_row(Row::Back)
+                        ],
                     ),
                 ],
             ),
@@ -266,12 +292,13 @@ fn blank_row(row: Row) -> impl Bundle {
 }
 
 fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Color); 2]) -> impl Bundle {
+    let (size, padding) = if row == Row::Begin { (font::TITLE, 12) } else { (font::BODY, 8) };
     (
         row,
         MenuItem { order: row.order(), adjustable: matches!(row, Row::Hero | Row::Weapon) },
         Node {
             width: px(COLUMN_WIDTH),
-            padding: UiRect::axes(px(16), px(8)),
+            padding: UiRect::axes(px(16), px(padding)),
             border: px(3).all(),
             justify_content: JustifyContent::SpaceBetween,
             ..default()
@@ -279,8 +306,8 @@ fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Co
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
         children![
-            (RowName(row), label(name, font::BODY, name_color)),
-            (RowValue(row), label(value, font::BODY, value_color)),
+            (RowName(row), label(name, size, name_color)),
+            (RowValue(row), label(value, size, value_color)),
         ],
     )
 }
@@ -303,6 +330,10 @@ fn row_texts(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> [(String, Col
             let price = browse.to_unlock(shop).map_or(0, |(_, price)| price);
             let color = if shop.profile.gold >= price { theme::XP } else { theme::MUTED };
             [(say_with(lang, Key::UnlockFor, &[&price]), color), (String::new(), color)]
+        }
+        Row::Begin => {
+            let color = if browse.can_begin(shop) { theme::EMBER } else { theme::MUTED };
+            [(say(lang, Key::BeginRun), color), (String::new(), color)]
         }
         Row::Back => [(say(lang, Key::Back), theme::PARCHMENT), (String::new(), theme::PARCHMENT)],
     }
@@ -397,15 +428,31 @@ fn choose(
     mut profile: ResMut<PlayerProfile>,
     tuning: Res<Tuning>,
     unlock_all: Res<UnlockAll>,
+    departure: Option<Res<Departure>>,
+    mut fire: ResMut<HearthFire>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
+    mut commands: Commands,
 ) {
     let Some(mut browse) = browse else { return };
+    if departure.is_some() {
+        // Setting off: the picks are made.
+        pressed.clear();
+        return;
+    }
     let mut stepped = false;
     for press in pressed.read() {
         let Ok(&row) = rows.get(press.item) else { continue };
         stepped = true;
         match row {
+            Row::Begin if browse.can_begin(&Shop::new(&profile, &tuning.roster, *unlock_all)) => {
+                fire.flare();
+                fire.burst(BEGIN_SPARKS);
+                commands.insert_resource(Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)));
+                break;
+            }
+            // Nothing to begin with what is on show: show what would be played.
+            Row::Begin => *browse = Browse::selected(&profile),
             Row::Hero => *browse = browse.step_hero(press.step, &profile),
             Row::Weapon => *browse = browse.step_weapon(press.step),
             Row::Unlock => {
@@ -433,9 +480,21 @@ fn choose(
     }
 }
 
-fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
-    if intent.back {
+fn go_back(
+    intent: Res<MenuInput>,
+    departure: Option<Res<Departure>>,
+    mut screens: MessageWriter<ChangeScreen>,
+) {
+    if intent.back && departure.is_none() {
         screens.write(ChangeScreen(GameState::MainMenu));
+    }
+}
+
+fn depart(time: Res<Time>, departure: Option<ResMut<Departure>>, mut screens: MessageWriter<ChangeScreen>) {
+    if let Some(mut departure) = departure
+        && departure.0.tick(time.delta()).just_finished()
+    {
+        screens.write(ChangeScreen(GameState::InRun));
     }
 }
 
@@ -482,6 +541,12 @@ fn refresh(
     let (shop, lang) = (Shop::new(&profile, &tuning.roster, *unlock_all), language.0);
 
     // The Unlock row, between Weapon and Back, while there is something to buy.
+    // The screen opens on Begin, so a returning player only presses Enter.
+    if browse.is_added()
+        && let Some((begin, _)) = rows.iter().find(|(_, row)| **row == Row::Begin)
+    {
+        focus.0 = Some(begin);
+    }
     let unlock_row = rows.iter().find(|(_, row)| **row == Row::Unlock).map(|(entity, _)| entity);
     match (browse.to_unlock(&shop), unlock_row, list.single()) {
         (Some(_), None, Ok(list)) => {
@@ -736,6 +801,41 @@ mod tests {
         assert_eq!(row(&mut app, Row::Unlock), None, "bought");
         assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
         assert_eq!((row(&mut app, Row::Hero), row(&mut app, Row::Weapon)), (Some(hero), Some(weapon)));
+    }
+
+    fn screens(app: &mut App) -> Vec<ChangeScreen> {
+        app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    #[test]
+    fn begin_is_focused_and_starts_the_run_after_the_flare() {
+        let mut app = app();
+        let begin = row(&mut app, Row::Begin);
+        assert!(begin.is_some());
+        assert_eq!(app.world().resource::<MenuFocus>().0, begin, "Enter alone starts a run");
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(100),
+        ));
+        press(&mut app, Row::Begin, 1);
+        assert!(app.world().contains_resource::<Departure>());
+        let mut seen = screens(&mut app);
+        assert!(!seen.contains(&ChangeScreen(GameState::InRun)), "the fire flares first");
+        for _ in 0..8 {
+            app.update();
+            seen.extend(screens(&mut app));
+        }
+        assert_eq!(seen, [ChangeScreen(GameState::InRun)]);
+    }
+
+    #[test]
+    fn begin_on_a_pick_that_cannot_be_played_shows_the_selected_loadout() {
+        let mut app = app();
+        press(&mut app, Row::Hero, 4);
+        assert_eq!(value(&mut app, Row::Hero), "<  TASKURT  >");
+        press(&mut app, Row::Begin, 1);
+        assert!(!app.world().contains_resource::<Departure>());
+        assert_eq!(value(&mut app, Row::Hero), "<  TAMRIN  >");
+        assert_eq!(value(&mut app, Row::Weapon), "<  LONGSWORD  >");
     }
 
     #[test]

@@ -110,6 +110,8 @@ pub enum Key {
 
     // Hero selection.
     HeroLabel,
+    /// Starts the run with the loadout picked.
+    BeginRun,
     StatHealth,
     StatSpeed,
     StatArmor,
@@ -234,8 +236,8 @@ impl Key {
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
-            ArmoryWeapon, ComingSoon, Hero, HeroEpithet, HeroLabel, MenuHeroes, Selected, SignatureBlurb,
-            SignatureMove, StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
+            ArmoryWeapon, BeginRun, ComingSoon, Hero, HeroEpithet, HeroLabel, MenuHeroes, Selected,
+            SignatureBlurb, SignatureMove, StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -261,6 +263,7 @@ impl Key {
             TouchDash,
             TouchBoons,
             HeroLabel,
+            BeginRun,
             StatHealth,
             StatSpeed,
             StatArmor,
