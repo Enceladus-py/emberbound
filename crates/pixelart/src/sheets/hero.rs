@@ -1,4 +1,5 @@
-//! The Wyrmwarden: a small knight with a steel helm, red cloak and sword.
+//! The Wyrmwarden: a small knight with a steel helm, red cloak and the
+//! weapon picked from his armory (sword, greatsword or spear).
 
 use crate::canvas::Canvas;
 use crate::palette::{OUTLINE, art};
@@ -18,6 +19,36 @@ const UPPER: [&str; 11] = [
     "..mrrbbybbn.....",
 ];
 
+/// The same knight holding a greatsword upright, its blade above the helm.
+const UPPER_GREATSWORD: [&str; 11] = [
+    "......rR........",
+    ".....344444..w4.",
+    "....33444443.w4.",
+    "....2333yy33.w4.",
+    "....223fffff.w4.",
+    "....222fofof.w4.",
+    ".....22ffff..w4.",
+    "...rr.uuuu.yyyy.",
+    "..rrruUuuunffb..",
+    "..rmruuuuun.....",
+    "..mrrbbybbn.....",
+];
+
+/// The same knight with a spear held upright, its head above the helm.
+const UPPER_SPEAR: [&str; 11] = [
+    "......rR.....w..",
+    ".....344444.4w4.",
+    "....33444443.4..",
+    "....2333yy33.B..",
+    "....223fffff.B..",
+    "....222fofof.B..",
+    ".....22ffff..B..",
+    "...rr.uuuu...B..",
+    "..rrruUuuunffB..",
+    "..rmruuuuun..B..",
+    "..mrrbbybbn..b..",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -25,17 +56,41 @@ const PASS: [&str; 3] = ["..mrrnnnnnn.....", "...mr..nnn......", "..mm...bbb....
 const STRIDE_B: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn..nn....", "..m..bb....bb..."];
 
 /// Stacks the upper body (raised by `lift` pixels) on a leg pose.
-fn pose(legs: &[&str; 3], lift: i32) -> Canvas {
+fn pose(upper: &[&str; 11], legs: &[&str; 3], lift: i32) -> Canvas {
     let mut frame = Canvas::new(16, 16);
     frame.blit(&art(legs), 0, 12);
-    frame.blit(&art(&UPPER), 0, 2 - lift);
+    frame.blit(&art(upper), 0, 2 - lift);
     frame.outlined(OUTLINE)
 }
 
+fn idle_with(upper: &[&str; 11]) -> Vec<Canvas> {
+    vec![pose(upper, &STAND, 0), pose(upper, &STAND, 1)]
+}
+
+fn walk_with(upper: &[&str; 11]) -> Vec<Canvas> {
+    vec![pose(upper, &STRIDE_A, 0), pose(upper, &PASS, 1), pose(upper, &STRIDE_B, 0), pose(upper, &PASS, 1)]
+}
+
 pub fn idle() -> Vec<Canvas> {
-    vec![pose(&STAND, 0), pose(&STAND, 1)]
+    idle_with(&UPPER)
 }
 
 pub fn walk() -> Vec<Canvas> {
-    vec![pose(&STRIDE_A, 0), pose(&PASS, 1), pose(&STRIDE_B, 0), pose(&PASS, 1)]
+    walk_with(&UPPER)
+}
+
+pub fn idle_greatsword() -> Vec<Canvas> {
+    idle_with(&UPPER_GREATSWORD)
+}
+
+pub fn walk_greatsword() -> Vec<Canvas> {
+    walk_with(&UPPER_GREATSWORD)
+}
+
+pub fn idle_spear() -> Vec<Canvas> {
+    idle_with(&UPPER_SPEAR)
+}
+
+pub fn walk_spear() -> Vec<Canvas> {
+    walk_with(&UPPER_SPEAR)
 }

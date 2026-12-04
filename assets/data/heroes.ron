@@ -25,6 +25,26 @@
             // Seconds between blows, and how far a blow reaches.
             cooldown: 0.42,
             reach: 26.0,
+            // How wide a blow is: for an arc, half its sweep in degrees.
+            spread: 75.0,
+        ),
+        // A slow, huge arc with heavy knockback; every third swing also slams
+        // the ground all around the hero.
+        Greatsword: (
+            attack: (damage: 22.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 210.0),
+            cooldown: 0.75,
+            reach: 32.0,
+            spread: 100.0,
+            // Every n-th blow slams the ground (0: never).
+            slam_every: 3,
+        ),
+        // A long thrust in a line that pierces everything along it.
+        Spear: (
+            attack: (damage: 14.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 90.0),
+            cooldown: 0.48,
+            reach: 46.0,
+            // For a thrust, half the line's width in world units.
+            spread: 6.0,
         ),
     },
 )
