@@ -1,5 +1,6 @@
 //! The main menu, over the Hearth: the logotype, Tamrin silhouetted against
-//! the fire with Kivo asleep beside it, the wallet, and Play / Settings.
+//! the fire with Kivo asleep beside it, the wallet, and Play / Heroes /
+//! Settings.
 //! Tapping or clicking the fire puffs sparks; Play throws fuel on it and Kivo
 //! wakes before the run begins.
 
@@ -32,6 +33,7 @@ const PLAY_SPARKS: usize = 30;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Choice {
     Play,
+    Heroes,
     Settings,
 }
 
@@ -105,7 +107,8 @@ fn spawn_menu(
                 },
                 children![
                     (Choice::Play, primary_button(0, say(lang, Key::MenuPlay), 300.0)),
-                    (Choice::Settings, button(1, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
+                    (Choice::Heroes, button(1, say(lang, Key::MenuHeroes), font::TITLE, 300.0)),
+                    (Choice::Settings, button(2, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
                 ],
             ),
             (
@@ -168,6 +171,9 @@ fn choose(
                     DespawnOnExit(GameState::MainMenu),
                     Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)),
                 ));
+            }
+            Ok(Choice::Heroes) => {
+                screens.write(ChangeScreen(GameState::Heroes));
             }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));

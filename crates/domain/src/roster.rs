@@ -99,6 +99,18 @@ impl HeroId {
         self.armory()[0]
     }
 
+    /// Gold to unlock the hero; the Warrior comes free. Placeholder prices
+    /// from the roster design until the economy (#64) tunes them.
+    pub fn price(self) -> u64 {
+        match self {
+            HeroId::Warrior => 0,
+            HeroId::Duelist => 1_500,
+            HeroId::Emberseer | HeroId::Ranger => 2_500,
+            HeroId::Bastion => 4_000,
+            HeroId::Wyrmcaller => 6_000,
+        }
+    }
+
     /// The hero's signature move.
     pub fn signature(self) -> Signature {
         match self {
@@ -116,6 +128,18 @@ impl WeaponId {
     /// The hero whose armory holds this weapon.
     pub fn hero(self) -> HeroId {
         HeroId::ALL.iter().copied().find(|hero| hero.armory().contains(&self)).unwrap_or_default()
+    }
+
+    /// Gold to unlock the weapon once its hero is unlocked; the starting
+    /// weapon comes with the hero. Placeholder prices until the economy (#64)
+    /// tunes them.
+    pub fn price(self) -> u64 {
+        let hero = self.hero();
+        match hero.armory().iter().position(|weapon| *weapon == self) {
+            Some(0) | None => 0,
+            Some(1) => 800,
+            Some(_) => 1_200,
+        }
     }
 
     /// How the weapon strikes.
@@ -279,6 +303,16 @@ mod tests {
         assert_eq!(HeroId::ALL.len() * 3, WeaponId::ALL.len());
         assert_eq!(HeroId::Warrior.signature(), Signature::Dash);
         assert_eq!(WeaponId::Longsword.pattern(), WeaponPattern::Arc);
+    }
+
+    #[test]
+    fn starting_picks_are_free_and_the_rest_cost_gold() {
+        assert_eq!(HeroId::Warrior.price(), 0);
+        for &hero in HeroId::ALL {
+            assert_eq!(hero.starting_weapon().price(), 0, "{hero:?}");
+            assert!(hero.armory()[1..].iter().all(|weapon| weapon.price() > 0), "{hero:?}");
+            assert!(hero == HeroId::Warrior || hero.price() > 0, "{hero:?}");
+        }
     }
 
     #[test]

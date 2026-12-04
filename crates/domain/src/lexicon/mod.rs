@@ -19,7 +19,8 @@ use std::fmt::Display;
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::GrowthStage as Stage;
-use crate::profile::{Bus, StickSize};
+use crate::profile::{Bus, HeroId, StickSize};
+use crate::roster::{Signature, WeaponId};
 
 /// A language the game's text can be shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -64,9 +65,17 @@ pub enum Key {
     HeroOrder,
     CompanionName,
     DragonName(DragonKind),
+    /// A hero of the roster ([`Key::HeroName`] for the Warrior).
+    Hero(HeroId),
 
     // Names with a meaning, translated.
     DragonEpithet(DragonKind),
+    /// What the hero is, e.g. "the sword knight".
+    HeroEpithet(HeroId),
+    Weapon(WeaponId),
+    Signature(Signature),
+    /// What the signature move does.
+    SignatureBlurb(Signature),
     Monster(MonsterKind),
     GrowthStage(Stage),
     Rarity(Rarity),
@@ -81,6 +90,7 @@ pub enum Key {
     Tagline,
     MenuPlay,
     MenuSettings,
+    MenuHeroes,
     /// `{0}`: gold in the wallet.
     GoldAmount,
     /// How to work a menu with keys (touch players just tap).
@@ -97,6 +107,17 @@ pub enum Key {
     TouchSword,
     TouchDash,
     TouchBoons,
+
+    // Hero selection.
+    StatHealth,
+    StatSpeed,
+    StatArmor,
+    ArmoryWeapon,
+    SignatureMove,
+    ComingSoon,
+    Selected,
+    /// `{0}`: the price in gold.
+    UnlockFor,
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -211,6 +232,10 @@ impl Key {
             SettingScreenShake, SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel,
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
+        use Key::{
+            ArmoryWeapon, ComingSoon, Hero, HeroEpithet, MenuHeroes, Selected, SignatureBlurb, SignatureMove,
+            StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
+        };
         let mut keys = vec![
             GameName,
             HeroName,
@@ -219,6 +244,7 @@ impl Key {
             Tagline,
             MenuPlay,
             MenuSettings,
+            MenuHeroes,
             GoldAmount,
             MenuKeys,
             ActionMove,
@@ -233,6 +259,14 @@ impl Key {
             TouchSword,
             TouchDash,
             TouchBoons,
+            StatHealth,
+            StatSpeed,
+            StatArmor,
+            ArmoryWeapon,
+            SignatureMove,
+            ComingSoon,
+            Selected,
+            UnlockFor,
             HudHealth,
             HudLevel,
             HudKills,
@@ -295,6 +329,13 @@ impl Key {
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
+        keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
+        keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
+        keys.extend(
+            HeroId::ALL
+                .iter()
+                .flat_map(|hero| [Key::Signature(hero.signature()), SignatureBlurb(hero.signature())]),
+        );
         keys.extend([Stage::Hatchling, Stage::Fledgling, Stage::Drake].map(Key::GrowthStage));
         keys.extend([Rarity::Common, Rarity::Rare, Rarity::Legendary].map(Key::Rarity));
         keys.extend(
@@ -311,7 +352,12 @@ impl Key {
     pub fn is_proper_noun(self) -> bool {
         matches!(
             self,
-            Key::GameName | Key::HeroName | Key::HeroOrder | Key::CompanionName | Key::DragonName(_)
+            Key::GameName
+                | Key::HeroName
+                | Key::HeroOrder
+                | Key::CompanionName
+                | Key::DragonName(_)
+                | Key::Hero(_)
         )
     }
 }
