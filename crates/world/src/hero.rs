@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
     Knockback, Owner, Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain,
-    Velocity, YSort,
+    Velocity, YSort, hero_cycle,
 };
 
 /// Collision / hurt radius of the hero.
@@ -43,7 +43,7 @@ fn spawn_hero(
     let stats = &hero.stats;
     commands.spawn((
         Player,
-        library.animated(SpriteId::HeroIdle, ANIMATION_FPS),
+        library.animated(hero_cycle(hero.weapon, false), ANIMATION_FPS),
         // `YSort` settles the real depth before the first frame is drawn.
         Transform::from_xyz(x, y, 0.0),
         (Health::full(stats.max_health), Armor(stats.armor), Team::Hero),
@@ -128,6 +128,7 @@ fn steer_hero(
 /// walk cycle.
 fn animate_hero(
     library: Res<SpriteLibrary>,
+    hero: Res<HeroState>,
     mut player: Single<(&Velocity, &Facing, &mut Sprite, &mut SpriteAnim), With<Player>>,
 ) {
     let (velocity, facing, sprite, anim) = &mut *player;
@@ -138,7 +139,7 @@ fn animate_hero(
             sprite.flip_x = flip;
         }
     }
-    let cycle = if velocity.0 == Vec2::ZERO { SpriteId::HeroIdle } else { SpriteId::HeroWalk };
+    let cycle = hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO);
     library.switch(sprite, anim, cycle);
 }
 

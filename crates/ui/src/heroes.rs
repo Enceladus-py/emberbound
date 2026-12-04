@@ -15,8 +15,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
-    Tuning,
+    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
+    hero_cycle,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
@@ -361,7 +361,7 @@ fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> imp
         }),
         Pickable::IGNORE,
         children![
-            tinted_sprite_image(library, SpriteId::HeroIdle, 5.0, 4.0, tint),
+            tinted_sprite_image(library, hero_cycle(browse.weapon, false), 5.0, 4.0, tint),
             label(say(lang, Key::Hero(hero)), font::TITLE, theme::PARCHMENT),
             label(say(lang, Key::HeroEpithet(hero)), font::SMALL, theme::MUTED),
             stat(Key::StatHealth, spec.map(|spec| spec.max_health), FULL_HEALTH, theme::HEALTH),
@@ -609,14 +609,15 @@ mod tests {
 
     use super::*;
 
-    /// The shipped roster with the Ranger and the Spear playable too.
+    /// The shipped roster with the Ranger playable too, and without the
+    /// Greatsword, so one of the Warrior's weapons is still to come.
     fn roster() -> Roster {
         let mut roster = Roster::shipped();
         let warrior = roster.heroes[&HeroId::Warrior];
         let longsword = roster.weapons[&WeaponId::Longsword];
         roster.heroes.insert(HeroId::Ranger, warrior);
-        roster.weapons.insert(WeaponId::Longbow, longsword);
-        roster.weapons.insert(WeaponId::Spear, WeaponSpec { reach: 40.0, ..longsword });
+        roster.weapons.insert(WeaponId::Longbow, WeaponSpec { reach: 140.0, ..longsword });
+        roster.weapons.remove(&WeaponId::Greatsword);
         roster
     }
 

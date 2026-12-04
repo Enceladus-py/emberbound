@@ -239,7 +239,13 @@ fn main() -> std::io::Result<()> {
             &[
                 HeroIdle,
                 HeroWalk,
+                HeroIdleGreatsword,
+                HeroWalkGreatsword,
+                HeroIdleSpear,
+                HeroWalkSpear,
                 SlashArc,
+                ThrustStreak,
+                GroundSlam,
                 CompanionHatchling,
                 CompanionFledgling,
                 CompanionDrake,

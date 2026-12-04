@@ -16,7 +16,13 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
     let frames = match id {
         SpriteId::HeroIdle => hero::idle(),
         SpriteId::HeroWalk => hero::walk(),
+        SpriteId::HeroIdleGreatsword => hero::idle_greatsword(),
+        SpriteId::HeroWalkGreatsword => hero::walk_greatsword(),
+        SpriteId::HeroIdleSpear => hero::idle_spear(),
+        SpriteId::HeroWalkSpear => hero::walk_spear(),
         SpriteId::SlashArc => effects::slash_arc(),
+        SpriteId::ThrustStreak => effects::thrust_streak(),
+        SpriteId::GroundSlam => effects::ground_slam(),
         SpriteId::CompanionHatchling => companion::hatchling(),
         SpriteId::CompanionFledgling => companion::fledgling(),
         SpriteId::CompanionDrake => companion::drake(),

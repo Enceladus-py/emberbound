@@ -177,8 +177,15 @@ pub struct WeaponSpec {
     pub attack: AttackProfile,
     /// Seconds between blows.
     pub cooldown: f32,
-    /// How far a blow reaches, in world units (the radius of an arc).
+    /// How far a blow reaches, in world units (the radius of an arc, the
+    /// length of a thrust).
     pub reach: f32,
+    /// How wide a blow is: half the sweep of an arc in degrees, or half the
+    /// width of a thrust in world units.
+    pub spread: f32,
+    /// Every n-th blow also slams the ground around the hero (0: never).
+    #[serde(default)]
+    pub slam_every: u32,
 }
 
 /// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
@@ -246,8 +253,15 @@ impl Roster {
                     ("attack.knockback", attack.knockback, false),
                     ("cooldown", spec.cooldown, true),
                     ("reach", spec.reach, true),
+                    ("spread", spec.spread, true),
                 ],
             )?;
+            if weapon.pattern() == WeaponPattern::Arc && spec.spread > 180.0 {
+                return fail(format!(
+                    "{name}: spread is half an arc in degrees, at most 180, got {}",
+                    spec.spread
+                ));
+            }
             if attack.crit_chance > 1.0 {
                 return fail(format!(
                     "{name}: attack.crit_chance must be between 0.0 and 1.0, got {}",
@@ -344,8 +358,32 @@ mod tests {
                 },
                 cooldown: 0.42,
                 reach: 26.0,
+                spread: 75.0,
+                slam_every: 0,
             }
         );
+    }
+
+    /// The Warrior's other two weapons play: the Greatsword is a slow, wide
+    /// arc that hits harder and slams, the Spear a long, narrow thrust.
+    #[test]
+    fn the_warrior_wields_the_greatsword_and_the_spear() {
+        let roster = Roster::shipped();
+        let longsword = roster.weapons[&WeaponId::Longsword];
+        for weapon in HeroId::Warrior.armory() {
+            assert_eq!(roster.resolve(HeroId::Warrior, weapon), (HeroId::Warrior, weapon));
+        }
+        let greatsword = roster.weapons[&WeaponId::Greatsword];
+        assert!(greatsword.cooldown > longsword.cooldown);
+        assert!(greatsword.attack.damage > longsword.attack.damage);
+        assert!(greatsword.attack.knockback > longsword.attack.knockback);
+        assert!(greatsword.spread > longsword.spread && greatsword.reach > longsword.reach);
+        assert_eq!(greatsword.slam_every, 3);
+        let spear = roster.weapons[&WeaponId::Spear];
+        assert_eq!(WeaponId::Spear.pattern(), WeaponPattern::Thrust);
+        assert!(spear.reach > greatsword.reach);
+        assert!(spear.spread < spear.reach / 4.0, "a thrust is a narrow line");
+        assert_eq!(spear.slam_every, 0);
     }
 
     #[test]
@@ -405,6 +443,14 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().cooldown = 0.0)
                 .starts_with("weapons.Longsword: cooldown")
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().spread = 200.0),
+            "weapons.Longsword: spread is half an arc in degrees, at most 180, got 200"
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Spear).unwrap().spread = 0.0)
+                .starts_with("weapons.Spear: spread")
         );
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().attack.crit_chance = 1.5)

@@ -6,7 +6,21 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, SpriteId};
+
+/// The hero's idle or walk cycle, holding `weapon`. Weapons without a sprite
+/// of their own yet show the sword.
+pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
+    match (weapon, walking) {
+        (WeaponId::Greatsword, false) => SpriteId::HeroIdleGreatsword,
+        (WeaponId::Greatsword, true) => SpriteId::HeroWalkGreatsword,
+        (WeaponId::Spear, false) => SpriteId::HeroIdleSpear,
+        (WeaponId::Spear, true) => SpriteId::HeroWalkSpear,
+        (_, false) => SpriteId::HeroIdle,
+        (_, true) => SpriteId::HeroWalk,
+    }
+}
 
 struct Entry {
     /// CPU copy of the frames, for baking sprites into bigger images.
@@ -209,6 +223,13 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hero_holds_the_weapon_picked() {
+        assert_eq!(hero_cycle(WeaponId::Longsword, false), SpriteId::HeroIdle);
+        assert_eq!(hero_cycle(WeaponId::Greatsword, true), SpriteId::HeroWalkGreatsword);
+        assert_eq!(hero_cycle(WeaponId::Spear, false), SpriteId::HeroIdleSpear);
+    }
 
     #[test]
     fn sprites_are_moved_onto_the_plain_quad() {

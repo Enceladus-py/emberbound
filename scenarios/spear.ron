@@ -1,0 +1,25 @@
+// The Wyrmwarden with the Spear (#60): long, narrow thrusts that pierce
+// everything on their line. Standing in a 40-monster horde and thrusting for
+// 10 s (healed every second: this tests the weapon, not the hero), he cuts
+// some of it down. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    weapon: Spear,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 5),
+    ],
+)

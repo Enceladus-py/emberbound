@@ -49,6 +49,83 @@ pub fn slash_arc() -> Vec<Canvas> {
     ]
 }
 
+/// A spear's jab pointing right: a streak of light that shoots out to its
+/// full length (24x8), then thins and breaks up into embers.
+pub fn thrust_streak() -> Vec<Canvas> {
+    let streak = |length: f32, thickness: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(24, 8);
+        for y in 0..8 {
+            for x in 0..24 {
+                let along = (x as f32 + 0.5) / 24.0;
+                if along > length {
+                    continue;
+                }
+                // Thickest near the tip, tapering back toward the hero.
+                let width = thickness * (0.35 + 0.65 * along / length);
+                let off = (y as f32 + 0.5 - 4.0).abs();
+                if off > width / 2.0 {
+                    continue;
+                }
+                let depth = off / (width / 2.0).max(0.01);
+                let color = if depth < 0.4 {
+                    WHITE
+                } else if depth < 0.75 {
+                    CREAM
+                } else {
+                    GOLD
+                };
+                if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
+                    continue;
+                }
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(120)]);
+            }
+        }
+        frame
+    };
+    vec![
+        streak(0.55, 4.0, 255, 11),
+        streak(1.0, 5.0, 255, 12),
+        streak(1.0, 3.0, 190, 13),
+        streak(1.0, 2.0, 100, 14),
+    ]
+}
+
+/// A greatsword's slam: a ring of dust and embers spreading over the ground
+/// from the centre (32x32), fading as it grows.
+pub fn ground_slam() -> Vec<Canvas> {
+    let ring = |radius: f32, thickness: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(32, 32);
+        for y in 0..32 {
+            for x in 0..32 {
+                let (dx, dy) = (x as f32 + 0.5 - 16.0, y as f32 + 0.5 - 16.0);
+                let depth = radius - dx.hypot(dy);
+                if !(0.0..=thickness).contains(&depth) {
+                    continue;
+                }
+                let share = depth / thickness;
+                let color = if share < 0.3 {
+                    CREAM
+                } else if share < 0.6 {
+                    ORANGE
+                } else {
+                    STONE_LIGHT
+                };
+                if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
+                    continue;
+                }
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(120)]);
+            }
+        }
+        frame
+    };
+    vec![
+        ring(6.0, 4.0, 255, 21),
+        ring(10.0, 4.0, 255, 22),
+        ring(13.0, 3.0, 190, 23),
+        ring(15.5, 2.0, 110, 24),
+    ]
+}
+
 pub fn ember_orb() -> Vec<Canvas> {
     vec![
         art(&[

@@ -1,21 +1,30 @@
-//! The hero's sword: a short arc swung along the hero's [`Aim`] (see
-//! [`crate::aim`]), or along facing where there is no aim.
+//! The hero's melee weapon, swung along the hero's [`Aim`] (see
+//! [`crate::aim`]), or along facing where there is no aim. An arc weapon
+//! (the Longsword, the Greatsword) sweeps around that direction, a thrust
+//! (the Spear) strikes everything on a line along it. Each weapon's reach and
+//! width come from the roster (`assets/data/heroes.ron`).
 
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent,
-    SpawnProjectile, SpriteId, SpriteLibrary, Team, layer,
+    SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::roster::WeaponPattern;
 
-/// Half-angle of the arc that a swing covers, in degrees.
-const ARC_HALF_ANGLE_DEG: f32 = 75.0;
-/// Anything this close to the hero is hit regardless of angle.
+/// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;
 const SLASH_FPS: f32 = 20.0;
 /// Size of the slash sprite and how far out it is drawn, in reaches.
 const ARC_SPAN: f32 = 1.6;
 const ARC_OFFSET: f32 = 0.6;
+
+/// A slam (the Greatsword's every few swings): its radius in reaches, and
+/// how much harder and further than the swing it hits.
+const SLAM_REACH: f32 = 1.3;
+const SLAM_DAMAGE: f32 = 1.25;
+const SLAM_KNOCKBACK: f32 = 1.5;
+const SLAM_FPS: f32 = 16.0;
 
 /// Crescent Wave: share of the sword's damage the flying crescent deals,
 /// and how it flies.
@@ -46,10 +55,11 @@ pub fn reset(mut cooldown: ResMut<SwingCooldown>) {
 }
 
 /// Whether a body of `radius` whose centre sits at `offset` from the hero
-/// overlaps the arc swung along the unit vector `facing`. The arc is widened
-/// by the angle the body subtends, so a big monster whose centre lies just
-/// outside the arc is still hit when its flank is inside it.
-fn in_arc(offset: Vec2, facing: Vec2, reach: f32, radius: f32) -> bool {
+/// overlaps the arc of `half_angle` degrees either side of the unit vector
+/// `facing`. The arc is widened by the angle the body subtends, so a big
+/// monster whose centre lies just outside the arc is still hit when its
+/// flank is inside it.
+fn in_arc(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32) -> bool {
     let distance = offset.length();
     if distance > reach + radius {
         return false;
@@ -59,13 +69,29 @@ fn in_arc(offset: Vec2, facing: Vec2, reach: f32, radius: f32) -> bool {
     }
     let angle = (offset.dot(facing) / distance).clamp(-1.0, 1.0).acos();
     let subtended = (radius / distance).min(1.0).asin();
-    angle <= ARC_HALF_ANGLE_DEG.to_radians() + subtended
+    angle <= half_angle.to_radians() + subtended
+}
+
+/// Whether a body of `radius` whose centre sits at `offset` from the hero
+/// overlaps the thrust along the unit vector `facing`: a line `reach` long
+/// and `half_width` either side, starting at the hero.
+fn in_line(offset: Vec2, facing: Vec2, reach: f32, half_width: f32, radius: f32) -> bool {
+    let along = offset.dot(facing);
+    let across = facing.perp_dot(offset).abs();
+    (-radius..=reach + radius).contains(&along) && across <= half_width + radius
+}
+
+/// Whether a body of `radius` whose centre sits at `offset` from the hero is
+/// caught by a slam of `slam_radius` all around the hero.
+fn in_slam(offset: Vec2, slam_radius: f32, radius: f32) -> bool {
+    offset.length() <= slam_radius + radius
 }
 
 pub fn swing(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     mut cooldown: ResMut<SwingCooldown>,
     hero: Single<(&Transform, &Facing, &Health, Option<&Aim>), With<Player>>,
@@ -89,22 +115,68 @@ pub fn swing(
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     let reach = stats.attack_reach;
+    let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
+    let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
+    let thrust = weapon_id.pattern() == WeaponPattern::Thrust;
+    let spread = weapon.spread;
 
-    // The crescent sits near the middle of its frame: drawn ARC_SPAN reaches
-    // wide and ARC_OFFSET reaches out, its outer edge lands at the reach.
-    let scale = reach * ARC_SPAN / library.size(SpriteId::SlashArc).x;
-    commands.spawn((
-        library.one_shot(SpriteId::SlashArc, SLASH_FPS),
-        Transform::from_translation((origin + facing * reach * ARC_OFFSET).extend(layer::FX))
-            .with_rotation(Quat::from_rotation_z(facing.to_angle()))
-            .with_scale(Vec3::new(scale, scale, 1.0)),
-        DespawnOnExit(GameState::InRun),
-    ));
+    let rotation = Quat::from_rotation_z(facing.to_angle());
+    if thrust {
+        // The streak starts at the hero and its tip lands at the reach.
+        let scale = reach / library.size(SpriteId::ThrustStreak).x;
+        commands.spawn((
+            library.one_shot(SpriteId::ThrustStreak, SLASH_FPS),
+            Transform::from_translation((origin + facing * reach * 0.5).extend(layer::FX))
+                .with_rotation(rotation)
+                .with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
+    } else {
+        // The crescent sits near the middle of its frame: drawn ARC_SPAN
+        // reaches wide and ARC_OFFSET reaches out, its outer edge lands at
+        // the reach.
+        let scale = reach * ARC_SPAN / library.size(SpriteId::SlashArc).x;
+        commands.spawn((
+            library.one_shot(SpriteId::SlashArc, SLASH_FPS),
+            Transform::from_translation((origin + facing * reach * ARC_OFFSET).extend(layer::FX))
+                .with_rotation(rotation)
+                .with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+
+    // Every few swings a slam also strikes all around the hero, harder.
+    let slams = weapon.slam_every > 0 && cooldown.swings.is_multiple_of(weapon.slam_every);
+    let slam_radius = reach * SLAM_REACH;
+    if slams {
+        let scale = 2.0 * slam_radius / library.size(SpriteId::GroundSlam).x;
+        commands.spawn((
+            library.one_shot(SpriteId::GroundSlam, SLAM_FPS),
+            Transform::from_translation(origin.extend(layer::FX)).with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+    let slam_attack = AttackProfile {
+        damage: attack.damage * SLAM_DAMAGE,
+        knockback: attack.knockback * SLAM_KNOCKBACK,
+        ..attack
+    };
 
     for (target, transform, team, body) in &targets {
-        if *team == Team::Horde
-            && in_arc(transform.translation.truncate() - origin, facing, reach, body.radius)
-        {
+        if *team != Team::Horde {
+            continue;
+        }
+        let offset = transform.translation.truncate() - origin;
+        if slams && in_slam(offset, slam_radius, body.radius) {
+            damage.write(DamageRequest { target, attack: slam_attack, origin });
+            continue;
+        }
+        let struck = if thrust {
+            in_line(offset, facing, reach, spread, body.radius)
+        } else {
+            in_arc(offset, facing, reach, spread, body.radius)
+        };
+        if struck {
             damage.write(DamageRequest { target, attack, origin });
         }
     }
@@ -127,10 +199,13 @@ pub fn swing(
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
+    use emberbound_domain::roster::{Roster, WeaponId};
 
     use super::*;
 
     const REACH: f32 = 26.0;
+    /// The Longsword's half arc, in degrees.
+    const ARC: f32 = 75.0;
     const SMALL: f32 = 5.0;
     /// The Ashen Tyrant's size.
     const DRAGON: f32 = 22.0;
@@ -141,41 +216,64 @@ mod tests {
 
     #[test]
     fn a_centre_inside_the_arc_is_hit() {
-        assert!(in_arc(at(0.0, 20.0), Vec2::X, REACH, SMALL));
-        assert!(in_arc(at(70.0, 20.0), Vec2::X, REACH, SMALL));
-        assert!(in_arc(at(-70.0, 20.0), Vec2::X, REACH, SMALL));
+        assert!(in_arc(at(0.0, 20.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(in_arc(at(70.0, 20.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(in_arc(at(-70.0, 20.0), Vec2::X, REACH, ARC, SMALL));
     }
 
     #[test]
     fn a_big_body_overlapping_the_arc_edge_is_hit() {
         // Centre 100 degrees off the facing, but the flank reaches into the arc.
-        assert!(in_arc(at(100.0, 35.0), Vec2::X, REACH, DRAGON));
-        assert!(in_arc(at(-100.0, 35.0), Vec2::X, REACH, DRAGON));
+        assert!(in_arc(at(100.0, 35.0), Vec2::X, REACH, ARC, DRAGON));
+        assert!(in_arc(at(-100.0, 35.0), Vec2::X, REACH, ARC, DRAGON));
     }
 
     #[test]
     fn a_small_body_just_outside_the_arc_edge_is_missed() {
-        assert!(!in_arc(at(110.0, 20.0), Vec2::X, REACH, SMALL));
+        assert!(!in_arc(at(110.0, 20.0), Vec2::X, REACH, ARC, SMALL));
     }
 
     #[test]
     fn a_target_behind_the_hero_is_missed() {
-        assert!(!in_arc(at(180.0, 20.0), Vec2::X, REACH, SMALL));
+        assert!(!in_arc(at(180.0, 20.0), Vec2::X, REACH, ARC, SMALL));
         // A dragon behind the hero whose body stays clear of the arc.
-        assert!(!in_arc(at(180.0, 40.0), Vec2::X, REACH, DRAGON));
+        assert!(!in_arc(at(180.0, 40.0), Vec2::X, REACH, ARC, DRAGON));
     }
 
     #[test]
     fn anything_at_point_blank_is_hit() {
-        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, REACH, SMALL));
+        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, REACH, ARC, SMALL));
         // A big body pressed against the hero's back.
-        assert!(in_arc(at(180.0, POINT_BLANK + DRAGON - 1.0), Vec2::X, REACH, DRAGON));
+        assert!(in_arc(at(180.0, POINT_BLANK + DRAGON - 1.0), Vec2::X, REACH, ARC, DRAGON));
     }
 
     #[test]
     fn a_target_out_of_reach_is_missed() {
-        assert!(!in_arc(at(0.0, REACH + SMALL + 1.0), Vec2::X, REACH, SMALL));
-        assert!(in_arc(at(0.0, REACH + SMALL - 1.0), Vec2::X, REACH, SMALL));
+        assert!(!in_arc(at(0.0, REACH + SMALL + 1.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(in_arc(at(0.0, REACH + SMALL - 1.0), Vec2::X, REACH, ARC, SMALL));
+    }
+
+    #[test]
+    fn a_thrust_hits_a_narrow_line_ahead() {
+        let (reach, half_width) = (46.0, 6.0);
+        assert!(in_line(at(0.0, 40.0), Vec2::X, reach, half_width, SMALL));
+        assert!(in_line(Vec2::new(30.0, 10.0), Vec2::X, reach, half_width, SMALL));
+        // Too far to the side, behind, or past the tip.
+        assert!(!in_line(Vec2::new(30.0, 12.0), Vec2::X, reach, half_width, SMALL));
+        assert!(!in_line(at(180.0, 20.0), Vec2::X, reach, half_width, SMALL));
+        assert!(!in_line(at(0.0, reach + SMALL + 1.0), Vec2::X, reach, half_width, SMALL));
+        // A dragon's flank across the line is hit.
+        assert!(in_line(Vec2::new(30.0, 25.0), Vec2::X, reach, half_width, DRAGON));
+        // The line follows the facing.
+        assert!(in_line(at(90.0, 40.0), Vec2::Y, reach, half_width, SMALL));
+        assert!(!in_line(at(0.0, 40.0), Vec2::Y, reach, half_width, SMALL));
+    }
+
+    #[test]
+    fn a_slam_hits_all_around() {
+        assert!(in_slam(at(180.0, 30.0), 33.8, SMALL));
+        assert!(in_slam(at(90.0, 38.0), 33.8, SMALL));
+        assert!(!in_slam(at(0.0, 40.0), 33.8, SMALL));
     }
 
     fn app() -> App {
@@ -223,6 +321,46 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![dragon]);
+    }
+
+    fn wield(app: &mut App, weapon: WeaponId) {
+        let mut hero = app.world_mut().resource_mut::<HeroState>();
+        hero.weapon = weapon;
+        hero.stats.attack_reach = Roster::shipped().weapons[&weapon].reach;
+    }
+
+    #[test]
+    fn a_spear_thrust_pierces_a_line_and_misses_the_flanks() {
+        let mut app = app();
+        wield(&mut app, WeaponId::Spear);
+        let near = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
+        let far = spawn_target(&mut app, Team::Horde, at(0.0, 40.0), SMALL);
+        // Inside a sword's arc, but off the spear's line.
+        spawn_target(&mut app, Team::Horde, at(60.0, 20.0), SMALL);
+        app.update();
+
+        assert_eq!(struck(&mut app), vec![near, far]);
+    }
+
+    #[test]
+    fn every_third_greatsword_swing_slams_all_around_and_hits_harder() {
+        let mut app = app();
+        wield(&mut app, WeaponId::Greatsword);
+        let ahead = spawn_target(&mut app, Team::Horde, at(0.0, 20.0), SMALL);
+        let behind = spawn_target(&mut app, Team::Horde, at(180.0, 20.0), SMALL);
+        let mut blows = Vec::new();
+        for _ in 0..3 {
+            app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
+            app.update();
+            blows.push(app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>());
+        }
+        let targets = |swing: &Vec<DamageRequest>| swing.iter().map(|blow| blow.target).collect::<Vec<_>>();
+        assert_eq!(targets(&blows[0]), vec![ahead]);
+        assert_eq!(targets(&blows[1]), vec![ahead]);
+        assert_eq!(targets(&blows[2]), vec![ahead, behind]);
+        let swing = blows[0][0].attack;
+        let slam = blows[2][0].attack;
+        assert!(slam.damage > swing.damage && slam.knockback > swing.knockback);
     }
 
     #[test]

@@ -26,8 +26,17 @@ pub enum SpriteId {
     // --- Hero (16x16) ---
     HeroIdle,
     HeroWalk,
+    /// The hero holding the greatsword or the spear instead of the sword.
+    HeroIdleGreatsword,
+    HeroWalkGreatsword,
+    HeroIdleSpear,
+    HeroWalkSpear,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
+    /// A spear's jab pointing right (24x8).
+    ThrustStreak,
+    /// A ring spreading over the ground from a greatsword's slam (32x32).
+    GroundSlam,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -168,10 +177,16 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 37] = [
+    pub const ALL: [SpriteId; 43] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
+        SpriteId::HeroIdleGreatsword,
+        SpriteId::HeroWalkGreatsword,
+        SpriteId::HeroIdleSpear,
+        SpriteId::HeroWalkSpear,
         SpriteId::SlashArc,
+        SpriteId::ThrustStreak,
+        SpriteId::GroundSlam,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -272,6 +287,8 @@ mod tests {
         use SpriteId::*;
         match id {
             SlashArc => (24, 24),
+            ThrustStreak => (24, 8),
+            GroundSlam => (32, 32),
             CompanionHatchling => (12, 12),
             CompanionDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
@@ -283,9 +300,9 @@ mod tests {
             BoonGlyphs => (24, 24),
             AimPointer => (7, 7),
             AimMark => (9, 9),
-            HeroIdle | HeroWalk | CompanionFledgling | Slime | Bat | Goblin | Wyrmling | TileGrass
-            | TileTallGrass | TileFlowers | TileDirt | TileSand | TileWater | Rock | Puff | FirePatch
-            | SlashWave => (16, 16),
+            HeroIdle | HeroWalk | HeroIdleGreatsword | HeroWalkGreatsword | HeroIdleSpear | HeroWalkSpear
+            | CompanionFledgling | Slime | Bat | Goblin | Wyrmling | TileGrass | TileTallGrass
+            | TileFlowers | TileDirt | TileSand | TileWater | Rock | Puff | FirePatch | SlashWave => (16, 16),
         }
     }
 
