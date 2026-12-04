@@ -64,11 +64,12 @@ pub struct RunRecording {
 impl RunRecording {
     /// The run so far as a replay, with the game's state hash now.
     pub fn replay(&self, hash: Option<u64>) -> Replay {
-        let Loadout { hero, dragon, realm } = self.loadout;
+        let Loadout { hero, weapon, dragon, realm } = self.loadout;
         Replay {
             version: crate::GAME_VERSION.to_owned(),
             seed: self.seed,
             loadout: (hero, dragon, realm),
+            weapon: Some(weapon),
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
             commands: self.recorder.commands().to_vec(),
@@ -180,8 +181,8 @@ pub(crate) fn apply_commands(
                 warn!("dropped {command:?}: nothing to do while fighting");
                 Turn::Next
             }
-            Command::SetLoadout { hero, dragon, realm } => {
-                set_loadout(&mut profile, Loadout { hero, dragon, realm });
+            Command::SetLoadout { hero, weapon, dragon, realm } => {
+                set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm));
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
@@ -270,10 +271,13 @@ pub(crate) fn apply_commands(
     }
 }
 
-/// Picks the loadout for the next run, if the profile owns the hero and
-/// dragon.
+/// Picks the loadout for the next run, if the profile owns the hero, weapon
+/// and dragon.
 fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout) {
-    if profile.has_hero(loadout.hero) && profile.has_dragon(loadout.dragon) {
+    if profile.has_hero(loadout.hero)
+        && profile.has_weapon(loadout.weapon)
+        && profile.has_dragon(loadout.dragon)
+    {
         profile.selected = loadout;
     } else {
         warn!("ignored loadout {loadout:?}: not unlocked");
@@ -342,8 +346,8 @@ pub(crate) fn apply_frozen_commands(
             seed.requested = requested;
             next_state.set(GameState::InRun);
         }
-        Command::SetLoadout { hero, dragon, realm } => {
-            set_loadout(&mut profile, Loadout { hero, dragon, realm })
+        Command::SetLoadout { hero, weapon, dragon, realm } => {
+            set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm))
         }
         _ => unreachable!("only commands that act while frozen are taken"),
     }
@@ -588,14 +592,38 @@ mod tests {
         let unlocked = app.world().resource::<PlayerProfile>().selected;
         run(
             &mut app,
-            &[Command::SetLoadout { hero: unlocked.hero, dragon: unlocked.dragon, realm: RealmId::ALL[1] }],
+            &[Command::SetLoadout {
+                hero: unlocked.hero,
+                weapon: None,
+                dragon: unlocked.dragon,
+                realm: RealmId::ALL[1],
+            }],
         );
         assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, RealmId::ALL[1]);
+        assert_eq!(app.world().resource::<PlayerProfile>().selected.weapon, unlocked.hero.starting_weapon());
+        let second = unlocked.hero.armory()[1];
+        if app.world().resource::<PlayerProfile>().has_weapon(second) {
+            run(
+                &mut app,
+                &[Command::SetLoadout {
+                    hero: unlocked.hero,
+                    weapon: Some(second),
+                    dragon: unlocked.dragon,
+                    realm: RealmId::ALL[1],
+                }],
+            );
+            assert_eq!(app.world().resource::<PlayerProfile>().selected.weapon, second);
+        }
         let profile = app.world().resource::<PlayerProfile>();
         if let Some(locked) = HeroId::ALL.iter().copied().find(|hero| !profile.has_hero(*hero)) {
             run(
                 &mut app,
-                &[Command::SetLoadout { hero: locked, dragon: DragonId::ALL[0], realm: RealmId::ALL[0] }],
+                &[Command::SetLoadout {
+                    hero: locked,
+                    weapon: None,
+                    dragon: DragonId::ALL[0],
+                    realm: RealmId::ALL[0],
+                }],
             );
             assert_ne!(app.world().resource::<PlayerProfile>().selected.hero, locked);
         }

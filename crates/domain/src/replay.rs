@@ -9,6 +9,7 @@
 //!     version: "0.1.0",
 //!     seed: 42,
 //!     loadout: (Warrior, Cinder, Emberwood),
+//!     weapon: Some(Longsword),
 //!     steps: 1260,
 //!     hash: Some("36b27ade8afd5f8e"),
 //!     commands: [
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, Intent};
 use crate::profile::{DragonId, HeroId, RealmId};
+use crate::roster::WeaponId;
 
 /// A recorded run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,6 +38,10 @@ pub struct Replay {
     pub version: String,
     pub seed: u64,
     pub loadout: (HeroId, DragonId, RealmId),
+    /// The hero's weapon; their starting weapon if absent (replays recorded
+    /// before weapons were picked).
+    #[serde(default)]
+    pub weapon: Option<WeaponId>,
     /// Gameplay steps recorded.
     pub steps: u64,
     /// The game's state hash when it was saved, as 16 hex digits.
@@ -208,6 +214,7 @@ mod tests {
             version: "1.2.3".into(),
             seed: 9,
             loadout: (HeroId::ALL[0], DragonId::ALL[0], RealmId::ALL[0]),
+            weapon: Some(WeaponId::Spear),
             steps,
             hash: Some("00000000deadbeef".into()),
             commands,
@@ -307,6 +314,13 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("recorded with version 1.2.3") && message.contains("this is version 1.3.0"));
         assert!(matches!(Replay::from_ron("(nonsense)", "1.2.3"), Err(ReplayError::Malformed(_))));
+    }
+
+    #[test]
+    fn a_replay_from_before_weapons_still_reads() {
+        let text = replay(vec![Command::Heal], 0).to_ron().replace("weapon: Some(Spear),", "");
+        assert!(!text.contains("weapon"), "{text}");
+        assert_eq!(Replay::from_ron(&text, "1.2.3").unwrap().weapon, None);
     }
 
     #[test]

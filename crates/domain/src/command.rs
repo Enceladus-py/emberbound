@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::boons::Boon;
 use crate::profile::{DragonId, HeroId, RealmId};
+use crate::roster::WeaponId;
 
 /// A point or direction in world units, `(x, y)`.
 pub type Point = (f32, f32);
@@ -57,9 +58,13 @@ pub enum Command {
     },
     Pause,
     Resume,
-    /// Pick the hero, dragon and realm for the next run.
+    /// Pick the hero, weapon, dragon and realm for the next run. Without a
+    /// weapon (or with one from another hero's armory) the hero takes their
+    /// starting weapon.
     SetLoadout {
         hero: HeroId,
+        #[serde(default)]
+        weapon: Option<WeaponId>,
         dragon: DragonId,
         realm: RealmId,
     },
@@ -146,7 +151,18 @@ mod tests {
             Command::ChooseBoon { index: 2 },
             Command::Pause,
             Command::Resume,
-            Command::SetLoadout { hero: HeroId::Ranger, dragon: DragonId::Volta, realm: RealmId::Marsh },
+            Command::SetLoadout {
+                hero: HeroId::Ranger,
+                weapon: Some(WeaponId::Glaive),
+                dragon: DragonId::Volta,
+                realm: RealmId::Marsh,
+            },
+            Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },
             Command::GrantEmbers { amount: 40 },
@@ -175,7 +191,12 @@ mod tests {
             .map(|&boon| Command::GrantBoon { boon })
             .chain(HeroId::ALL.iter().flat_map(|&hero| {
                 DragonId::ALL.iter().flat_map(move |&dragon| {
-                    RealmId::ALL.iter().map(move |&realm| Command::SetLoadout { hero, dragon, realm })
+                    RealmId::ALL.iter().map(move |&realm| Command::SetLoadout {
+                        hero,
+                        weapon: Some(hero.armory()[2]),
+                        dragon,
+                        realm,
+                    })
                 })
             }))
             .collect();
@@ -202,6 +223,23 @@ mod tests {
                 Command::SpawnHorde { count: 50 },
             ]
         );
+    }
+
+    #[test]
+    fn a_loadout_without_a_weapon_still_reads() {
+        let commands = from_ron("[SetLoadout(hero: Warrior, dragon: Cinder, realm: Emberwood)]").unwrap();
+        assert_eq!(
+            commands,
+            [Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood
+            }]
+        );
+        let spear =
+            from_ron("[SetLoadout(hero: Warrior, weapon: Some(Spear), dragon: Cinder, realm: Emberwood)]");
+        assert!(matches!(spear.unwrap()[0], Command::SetLoadout { weapon: Some(WeaponId::Spear), .. }));
     }
 
     #[test]

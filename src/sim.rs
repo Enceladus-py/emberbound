@@ -302,10 +302,13 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone())));
-    if let Some((hero, dragon, realm)) = scenario.loadout {
-        // A test fixture, not a player's pick: no unlocks needed.
-        app.world_mut().resource_mut::<PlayerProfile>().selected = Loadout { hero, dragon, realm };
-    }
+    let (hero, dragon, realm) = scenario.loadout.unwrap_or_else(|| {
+        let Loadout { hero, dragon, realm, .. } = Loadout::default();
+        (hero, dragon, realm)
+    });
+    // A test fixture, not a player's pick: no unlocks needed.
+    app.world_mut().resource_mut::<PlayerProfile>().selected =
+        Loadout::new(hero, scenario.weapon, dragon, realm);
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -408,7 +411,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let (hero, dragon, realm) = replay.loadout;
-    app.world_mut().resource_mut::<PlayerProfile>().selected = Loadout { hero, dragon, realm };
+    app.world_mut().resource_mut::<PlayerProfile>().selected =
+        Loadout::new(hero, replay.weapon, dragon, realm);
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });
