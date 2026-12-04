@@ -115,8 +115,9 @@ pub fn swing(
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     let reach = stats.attack_reach;
-    let (_, weapon) = tuning.roster.specs(hero_state.hero, hero_state.weapon);
-    let thrust = hero_state.weapon.pattern() == WeaponPattern::Thrust;
+    let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
+    let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
+    let thrust = weapon_id.pattern() == WeaponPattern::Thrust;
     let spread = weapon.spread;
 
     let rotation = Quat::from_rotation_z(facing.to_angle());

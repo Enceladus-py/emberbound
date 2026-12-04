@@ -5,8 +5,11 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary};
+use emberbound_core::{
+    ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary, hero_cycle,
+};
 use emberbound_domain::lexicon::{Key, text};
+use emberbound_domain::roster::WeaponId;
 
 use crate::hearth::{HearthBackdrop, HearthFire, backdrop};
 use crate::menu::{MenuItem, MenuPressed, button, primary_button, tap_hits_item};
@@ -54,7 +57,7 @@ fn spawn_menu(
         BackgroundColor(theme::NIGHT),
         children![
             backdrop(&fire, 0.0),
-            campfire_cast(&library),
+            campfire_cast(&library, profile.selected.weapon),
             (
                 Node {
                     position_type: PositionType::Absolute,
@@ -120,7 +123,7 @@ fn spawn_menu(
 
 /// Tamrin's silhouette on one side of the fire and Kivo curled up on the
 /// other.
-fn campfire_cast(library: &SpriteLibrary) -> impl Bundle {
+fn campfire_cast(library: &SpriteLibrary, weapon: WeaponId) -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -133,7 +136,7 @@ fn campfire_cast(library: &SpriteLibrary) -> impl Bundle {
         Pickable::IGNORE,
         children![
             // Backlit by the fire: only her outline shows.
-            tinted_sprite_image(library, SpriteId::HeroIdle, 9.0, 4.0, theme::NIGHT),
+            tinted_sprite_image(library, hero_cycle(weapon, false), 9.0, 4.0, theme::NIGHT),
             (Node { width: percent(16), ..default() },),
             (Kivo, sprite_image(library, SpriteId::CompanionHatchling, 6.0, 0.5)),
         ],
