@@ -5,6 +5,10 @@
 //! owns and the roster can play become the selected loadout at once, sent as
 //! a [`Command::SetLoadout`]. Locked ones show their price and an Unlock row
 //! that spends gold; ones the roster cannot play yet show "Coming soon".
+//!
+//! The rows stay put while the screen changes (only their texts do, and the
+//! Unlock row comes and goes), so the focus and the pointer's hover stay on
+//! the row they were on. The card and the carousel's dots are drawn again.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -13,21 +17,20 @@ use emberbound_core::{
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{HeroId, Profile};
+use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, text_shadow, tinted_sprite_image};
+use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
-            commands.remove_resource::<RefocusRow>();
         })
-        .add_systems(Update, (choose, go_back, rebuild, refocus).chain().run_if(in_state(GameState::Heroes)));
+        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Heroes)));
 }
 
 /// Width of the card and of the rows beside it; both fit the 960 design
@@ -38,13 +41,26 @@ const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
 const FULL_ARMOR: f32 = 10.0;
 
-/// One row under the card.
+/// One row beside the card.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
     Hero,
     Weapon,
     Unlock,
     Back,
+}
+
+impl Row {
+    /// Where the row sits in the menu's order; Unlock comes and goes
+    /// between Weapon and Back.
+    fn order(self) -> u32 {
+        match self {
+            Row::Hero => 0,
+            Row::Weapon => 1,
+            Row::Unlock => 2,
+            Row::Back => 3,
+        }
+    }
 }
 
 /// The hero and weapon on show. They may be ones the player cannot pick
@@ -55,12 +71,23 @@ struct Browse {
     weapon: WeaponId,
 }
 
-/// The row to focus once the screen is rebuilt.
-#[derive(Resource, Debug, Clone, Copy)]
-struct RefocusRow(Row);
-
+/// The parts of the screen that change.
 #[derive(Component)]
-struct HeroesRoot;
+struct CardSlot;
+#[derive(Component)]
+struct DotsSlot;
+#[derive(Component)]
+struct RowList;
+#[derive(Component)]
+struct Wallet;
+#[derive(Component)]
+struct Title;
+/// A row's caption, on its left.
+#[derive(Component)]
+struct RowName(Row);
+/// A row's value, on its right.
+#[derive(Component)]
+struct RowValue(Row);
 
 /// Whether a hero or weapon can be picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,23 +99,38 @@ enum Standing {
     ComingSoon,
 }
 
-fn hero_standing(hero: HeroId, profile: &Profile, roster: &Roster) -> Standing {
-    if !roster.is_playable(hero) {
-        Standing::ComingSoon
-    } else if profile.has_hero(hero) {
-        Standing::Owned
-    } else {
-        Standing::Locked(hero.price())
-    }
+/// What picks are judged by: the profile, the roster, and whether
+/// everything counts as unlocked for testing.
+#[derive(Clone, Copy)]
+struct Shop<'a> {
+    profile: &'a Profile,
+    roster: &'a Roster,
+    unlock_all: bool,
 }
 
-fn weapon_standing(weapon: WeaponId, profile: &Profile, roster: &Roster) -> Standing {
-    if !roster.is_playable(weapon.hero()) || !roster.weapons.contains_key(&weapon) {
-        Standing::ComingSoon
-    } else if profile.has_weapon(weapon) {
-        Standing::Owned
-    } else {
-        Standing::Locked(weapon.price())
+impl<'a> Shop<'a> {
+    fn new(profile: &'a Profile, roster: &'a Roster) -> Self {
+        Shop { profile, roster, unlock_all: TESTING_UNLOCK_ALL }
+    }
+
+    fn hero(&self, hero: HeroId) -> Standing {
+        if !self.roster.is_playable(hero) {
+            Standing::ComingSoon
+        } else if self.unlock_all || self.profile.owns_hero(hero) {
+            Standing::Owned
+        } else {
+            Standing::Locked(hero.price())
+        }
+    }
+
+    fn weapon(&self, weapon: WeaponId) -> Standing {
+        if !self.roster.is_playable(weapon.hero()) || !self.roster.weapons.contains_key(&weapon) {
+            Standing::ComingSoon
+        } else if self.unlock_all || self.profile.owns_weapon(weapon) {
+            Standing::Owned
+        } else {
+            Standing::Locked(weapon.price())
+        }
     }
 }
 
@@ -96,6 +138,12 @@ fn weapon_standing(weapon: WeaponId, profile: &Profile, roster: &Roster) -> Stan
 fn cycle<T: Copy + PartialEq>(all: &[T], current: T, step: i32) -> T {
     let at = all.iter().position(|value| *value == current).unwrap_or(0) as i32;
     all[(at + step).rem_euclid(all.len() as i32) as usize]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unlock {
+    Hero(HeroId),
+    Weapon(WeaponId),
 }
 
 impl Browse {
@@ -116,14 +164,16 @@ impl Browse {
         Browse { weapon: cycle(&self.hero.armory(), self.weapon, step), ..self }
     }
 
+    fn is_selected(self, profile: &Profile) -> bool {
+        (self.hero, self.weapon) == (profile.selected.hero, profile.selected.weapon)
+    }
+
     /// The loadout command that picks what is on show, if it can be picked
     /// and is not picked already.
-    fn pick(self, profile: &Profile, roster: &Roster) -> Option<Command> {
-        let owned = hero_standing(self.hero, profile, roster) == Standing::Owned
-            && weapon_standing(self.weapon, profile, roster) == Standing::Owned;
-        let selected = profile.selected;
-        let new = (self.hero, self.weapon) != (selected.hero, selected.weapon);
-        (owned && new).then_some(Command::SetLoadout {
+    fn pick(self, shop: &Shop) -> Option<Command> {
+        let owned = shop.hero(self.hero) == Standing::Owned && shop.weapon(self.weapon) == Standing::Owned;
+        let selected = shop.profile.selected;
+        (owned && !self.is_selected(shop.profile)).then_some(Command::SetLoadout {
             hero: self.hero,
             weapon: Some(self.weapon),
             dragon: selected.dragon,
@@ -131,129 +181,131 @@ impl Browse {
         })
     }
 
-    /// What the Unlock row buys: the hero first, then the weapon.
-    fn to_unlock(self, profile: &Profile, roster: &Roster) -> Option<(Unlock, u64)> {
-        match (hero_standing(self.hero, profile, roster), weapon_standing(self.weapon, profile, roster)) {
+    /// What the Unlock row buys, and for how much: the hero first, then the
+    /// weapon.
+    fn to_unlock(self, shop: &Shop) -> Option<(Unlock, u64)> {
+        match (shop.hero(self.hero), shop.weapon(self.weapon)) {
             (Standing::Locked(price), _) => Some((Unlock::Hero(self.hero), price)),
             (Standing::Owned, Standing::Locked(price)) => Some((Unlock::Weapon(self.weapon), price)),
             _ => None,
         }
     }
+
+    /// The line under the card, and its colour.
+    fn status(self, shop: &Shop, lang: Lang) -> (String, Color) {
+        match (shop.hero(self.hero), shop.weapon(self.weapon)) {
+            (Standing::ComingSoon, _) | (_, Standing::ComingSoon) => {
+                (say(lang, Key::ComingSoon), theme::MUTED)
+            }
+            (Standing::Locked(price), _) | (_, Standing::Locked(price)) => {
+                (say_with(lang, Key::UnlockFor, &[&price]), theme::XP)
+            }
+            (Standing::Owned, Standing::Owned) if self.is_selected(shop.profile) => {
+                (say(lang, Key::Selected), theme::MOSS)
+            }
+            (Standing::Owned, Standing::Owned) => (String::new(), theme::MUTED),
+        }
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Unlock {
-    Hero(HeroId),
-    Weapon(WeaponId),
-}
-
-fn open(
-    mut commands: Commands,
-    fire: Res<HearthFire>,
-    library: Res<SpriteLibrary>,
-    profile: Res<PlayerProfile>,
-    tuning: Res<Tuning>,
-    language: Res<Language>,
-) {
-    let browse = Browse::selected(&profile);
-    commands.insert_resource(browse);
-    spawn_screen(&mut commands, browse, &fire, &library, &profile, &tuning.roster, language.0);
-}
-
-fn spawn_screen(
-    commands: &mut Commands,
-    browse: Browse,
-    fire: &HearthFire,
-    library: &SpriteLibrary,
-    profile: &Profile,
-    roster: &Roster,
-    lang: Lang,
-) {
-    let unlock = browse.to_unlock(profile, roster);
-    let mut rows = vec![Row::Hero, Row::Weapon];
-    rows.extend(unlock.map(|_| Row::Unlock));
-    rows.push(Row::Back);
-    commands
-        .spawn((
-            HeroesRoot,
-            DespawnOnExit(GameState::Heroes),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(18),
-                ..default()
-            },
-            BackgroundColor(theme::NIGHT),
-        ))
-        .with_children(|root| {
-            root.spawn(backdrop(fire, 0.8));
-            root.spawn((
+/// Builds the screen's frame; [`refresh`] fills it in.
+fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfile>) {
+    commands.insert_resource(Browse::selected(&profile));
+    let column = || Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() };
+    commands.spawn((
+        DespawnOnExit(GameState::Heroes),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(18),
+            ..default()
+        },
+        BackgroundColor(theme::NIGHT),
+        children![
+            backdrop(&fire, 0.8),
+            (
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
-                children![(
-                    label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
-                    text_shadow(font::TITLE),
-                )],
-            ));
-            root.spawn((
-                label(say(lang, Key::MenuHeroes), font::HEADLINE, theme::EMBER),
+                children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
+            ),
+            (
+                Title,
+                label("", font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
-            ));
-            root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
-                .with_children(|columns| {
-                    columns.spawn(card(browse, library, profile, roster, lang));
-                    columns
-                        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() })
-                        .with_children(|list| {
-                            for (order, row) in rows.into_iter().enumerate() {
-                                list.spawn(row_bundle(
-                                    order as u32,
-                                    row,
-                                    browse,
-                                    unlock,
-                                    profile,
-                                    roster,
-                                    lang,
-                                ));
-                            }
-                        });
-                });
-            root.spawn(carousel_dots(browse.hero));
-            root.spawn((
-                label("", font::SMALL, theme::MUTED),
-                DeviceText { keyboard: Key::MenuKeys, touch: None },
-            ));
-        });
+            ),
+            (
+                Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() },
+                children![
+                    (CardSlot, Node::default(), Pickable::IGNORE),
+                    (
+                        RowList,
+                        column(),
+                        children![row_bundle(Row::Hero), row_bundle(Row::Weapon), row_bundle(Row::Back)],
+                    ),
+                ],
+            ),
+            (DotsSlot, Node { column_gap: px(10), ..default() }, Pickable::IGNORE),
+            (label("", font::SMALL, theme::MUTED), DeviceText { keyboard: Key::MenuKeys, touch: None }),
+        ],
+    ));
+}
+
+fn row_bundle(row: Row) -> impl Bundle {
+    (
+        row,
+        MenuItem { order: row.order(), adjustable: matches!(row, Row::Hero | Row::Weapon) },
+        Node {
+            width: px(COLUMN_WIDTH),
+            padding: UiRect::axes(px(16), px(8)),
+            border: px(3).all(),
+            justify_content: JustifyContent::SpaceBetween,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            (RowName(row), label("", font::BODY, theme::PARCHMENT)),
+            (RowValue(row), label("", font::BODY, theme::EMBER)),
+        ],
+    )
+}
+
+/// A row's caption and value, with their colours.
+fn row_texts(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> [(String, Color); 2] {
+    let stepper = |name: String| format!("<  {name}  >");
+    let value_color =
+        |standing: Standing| if standing == Standing::Owned { theme::EMBER } else { theme::MUTED };
+    match row {
+        Row::Hero => [
+            (say(lang, Key::HeroLabel), theme::PARCHMENT),
+            (stepper(say(lang, Key::Hero(browse.hero))), value_color(shop.hero(browse.hero))),
+        ],
+        Row::Weapon => [
+            (say(lang, Key::ArmoryWeapon), theme::PARCHMENT),
+            (stepper(say(lang, Key::Weapon(browse.weapon))), value_color(shop.weapon(browse.weapon))),
+        ],
+        Row::Unlock => {
+            let price = browse.to_unlock(shop).map_or(0, |(_, price)| price);
+            let color = if shop.profile.gold >= price { theme::XP } else { theme::MUTED };
+            [(say_with(lang, Key::UnlockFor, &[&price]), color), (String::new(), color)]
+        }
+        Row::Back => [(say(lang, Key::Back), theme::PARCHMENT), (String::new(), theme::PARCHMENT)],
+    }
 }
 
 /// The hero on show: portrait, name, stats, signature and standing.
-fn card(
-    browse: Browse,
-    library: &SpriteLibrary,
-    profile: &Profile,
-    roster: &Roster,
-    lang: Lang,
-) -> impl Bundle {
+fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> impl Bundle {
     let hero = browse.hero;
-    let standing = hero_standing(hero, profile, roster);
     // Heroes the roster cannot play yet are only a silhouette.
-    let tint = if standing == Standing::ComingSoon { theme::PANEL_BORDER } else { Color::WHITE };
-    let spec = roster.heroes.get(&hero).copied();
+    let tint = if shop.hero(hero) == Standing::ComingSoon { theme::PANEL_BORDER } else { Color::WHITE };
+    let spec = shop.roster.heroes.get(&hero).copied();
     let stat = |key: Key, value: Option<f32>, full: f32, color: Color| {
         stat_bar(say(lang, key), value.map_or(0.0, |value| value / full), color)
     };
-    let selected = (profile.selected.hero, profile.selected.weapon) == (browse.hero, browse.weapon);
-    let status = match (standing, weapon_standing(browse.weapon, profile, roster)) {
-        (Standing::ComingSoon, _) | (_, Standing::ComingSoon) => say(lang, Key::ComingSoon),
-        (Standing::Locked(price), _) | (_, Standing::Locked(price)) => {
-            say_with(lang, Key::UnlockFor, &[&price])
-        }
-        (Standing::Owned, Standing::Owned) if selected => say(lang, Key::Selected),
-        (Standing::Owned, Standing::Owned) => String::new(),
-    };
+    let (status, status_color) = browse.status(shop, lang);
     let signature = hero.signature();
     (
         panel(Node {
@@ -291,12 +343,12 @@ fn card(
                     ),
                 ],
             ),
-            label(status, font::BODY, if selected { theme::MOSS } else { theme::XP }),
+            label(status, font::BODY, status_color),
         ],
     )
 }
 
-/// A stat's name over a bar filled `0..=1`.
+/// A stat's name beside a bar filled `0..=1`.
 fn stat_bar(name: String, fill: f32, color: Color) -> impl Bundle {
     (
         Node {
@@ -321,61 +373,9 @@ fn stat_bar(name: String, fill: f32, color: Color) -> impl Bundle {
 }
 
 /// One mark per hero, the one on show lit.
-fn carousel_dots(shown: HeroId) -> impl Bundle {
-    (
-        Node { column_gap: px(10), ..default() },
-        Pickable::IGNORE,
-        Children::spawn(SpawnIter(HeroId::ALL.iter().map(move |&hero| {
-            let color = if hero == shown { theme::EMBER } else { theme::PANEL_BORDER };
-            (Node { width: px(12), height: px(12), ..default() }, BackgroundColor(color))
-        }))),
-    )
-}
-
-fn row_bundle(
-    order: u32,
-    row: Row,
-    browse: Browse,
-    unlock: Option<(Unlock, u64)>,
-    profile: &Profile,
-    roster: &Roster,
-    lang: Lang,
-) -> impl Bundle + use<> {
-    let stepper = |name: String| format!("<  {name}  >");
-    let (name, value) = match row {
-        Row::Hero => (say(lang, Key::MenuHeroes), stepper(say(lang, Key::Hero(browse.hero)))),
-        Row::Weapon => (say(lang, Key::ArmoryWeapon), stepper(say(lang, Key::Weapon(browse.weapon)))),
-        Row::Unlock => {
-            let price = unlock.map_or(0, |(_, price)| price);
-            (say_with(lang, Key::UnlockFor, &[&price]), String::new())
-        }
-        Row::Back => (say(lang, Key::Back), String::new()),
-    };
-    let affordable = unlock.is_some_and(|(_, price)| profile.gold >= price);
-    let name_color = match row {
-        Row::Unlock if !affordable => theme::MUTED,
-        Row::Unlock => theme::XP,
-        _ => theme::PARCHMENT,
-    };
-    let value_color = match row {
-        Row::Weapon if weapon_standing(browse.weapon, profile, roster) != Standing::Owned => theme::MUTED,
-        Row::Hero if hero_standing(browse.hero, profile, roster) != Standing::Owned => theme::MUTED,
-        _ => theme::EMBER,
-    };
-    (
-        row,
-        MenuItem { order, adjustable: matches!(row, Row::Hero | Row::Weapon) },
-        Node {
-            width: px(COLUMN_WIDTH),
-            padding: UiRect::axes(px(16), px(8)),
-            border: px(3).all(),
-            justify_content: JustifyContent::SpaceBetween,
-            ..default()
-        },
-        BackgroundColor(theme::PANEL),
-        BorderColor::all(theme::PANEL_BORDER),
-        children![label(name, font::BODY, name_color), label(value, font::BODY, value_color)],
-    )
+fn dot(lit: bool) -> impl Bundle {
+    let color = if lit { theme::EMBER } else { theme::PANEL_BORDER };
+    (Node { width: px(12), height: px(12), ..default() }, BackgroundColor(color))
 }
 
 fn choose(
@@ -388,32 +388,34 @@ fn choose(
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     let Some(mut browse) = browse else { return };
-    // One press a frame: the screen is rebuilt after it.
-    let Some((press, &row)) =
-        pressed.read().find_map(|press| rows.get(press.item).ok().map(|row| (press, row)))
-    else {
-        return;
-    };
-    match row {
-        Row::Hero => *browse = browse.step_hero(press.step, &profile),
-        Row::Weapon => *browse = browse.step_weapon(press.step),
-        Row::Unlock => match browse.to_unlock(&profile, &tuning.roster) {
-            Some((Unlock::Hero(hero), _)) => {
-                profile.unlock_hero(hero);
+    let mut stepped = false;
+    for press in pressed.read() {
+        let Ok(&row) = rows.get(press.item) else { continue };
+        stepped = true;
+        match row {
+            Row::Hero => *browse = browse.step_hero(press.step, &profile),
+            Row::Weapon => *browse = browse.step_weapon(press.step),
+            Row::Unlock => {
+                let offer = browse.to_unlock(&Shop::new(&profile, &tuning.roster));
+                // Short of gold: nothing happens, and the profile is untouched.
+                match offer.filter(|(_, price)| profile.gold >= *price) {
+                    Some((Unlock::Hero(hero), _)) => _ = profile.unlock_hero(hero),
+                    Some((Unlock::Weapon(weapon), _)) => _ = profile.unlock_weapon(weapon),
+                    None => {}
+                }
             }
-            Some((Unlock::Weapon(weapon), _)) => {
-                profile.unlock_weapon(weapon);
+            Row::Back => {
+                screens.write(ChangeScreen(GameState::MainMenu));
+                return;
             }
-            None => {}
-        },
-        Row::Back => {
-            screens.write(ChangeScreen(GameState::MainMenu));
-            return;
         }
     }
-    if let Some(command) = browse.pick(&profile, &tuning.roster)
-        && !queue.has_waiting(&command)
-    {
+    if !stepped {
+        return;
+    }
+    // The latest pick replaces one still waiting.
+    queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
+    if let Some(command) = browse.pick(&Shop::new(&profile, &tuning.roster)) {
         queue.push_back(command);
     }
 }
@@ -424,50 +426,99 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     }
 }
 
-/// What is shown changed (the hero or weapon on show, the profile once a
-/// pick or a purchase lands, the language): the screen is built again.
-fn rebuild(
+type ScreenTexts<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Text,
+        &'static mut TextColor,
+        Option<&'static RowName>,
+        Option<&'static RowValue>,
+        Has<Wallet>,
+        Has<Title>,
+    ),
+>;
+
+/// Shows what is on show: row texts in place, the Unlock row when there is
+/// something to buy, and the card and dots drawn again.
+#[allow(clippy::too_many_arguments)]
+fn refresh(
     mut commands: Commands,
     browse: Option<Res<Browse>>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
     tuning: Res<Tuning>,
-    roots: Query<Entity, With<HeroesRoot>>,
-    rows: Query<&Row>,
-    focus: Res<MenuFocus>,
-    fire: Res<HearthFire>,
     library: Res<SpriteLibrary>,
+    slots: Query<(Entity, Has<CardSlot>), Or<(With<CardSlot>, With<DotsSlot>)>>,
+    list: Query<Entity, With<RowList>>,
+    rows: Query<(Entity, &Row)>,
+    mut focus: ResMut<MenuFocus>,
+    mut texts: ScreenTexts,
 ) {
     let Some(browse) = browse else { return };
     let changed = browse.is_changed() || profile.is_changed() || language.is_changed() || tuning.is_changed();
-    if !changed || browse.is_added() || roots.is_empty() {
+    if !changed {
         return;
     }
-    if let Some(&row) = focus.0.and_then(|item| rows.get(item).ok()) {
-        commands.insert_resource(RefocusRow(row));
-    }
-    for root in &roots {
-        commands.entity(root).despawn();
-    }
-    spawn_screen(&mut commands, *browse, &fire, &library, &profile, &tuning.roster, language.0);
-}
+    let (shop, lang) = (Shop::new(&profile, &tuning.roster), language.0);
 
-/// Keeps the focus on the row it was on once the screen is built again.
-fn refocus(
-    wanted: Option<Res<RefocusRow>>,
-    rows: Query<(Entity, &Row)>,
-    mut focus: ResMut<MenuFocus>,
-    mut commands: Commands,
-) {
-    let Some(wanted) = wanted else { return };
-    if let Some((entity, _)) = rows.iter().find(|(_, row)| **row == wanted.0) {
-        focus.0 = Some(entity);
+    // The Unlock row, between Weapon and Back, while there is something to buy.
+    let unlock_row = rows.iter().find(|(_, row)| **row == Row::Unlock).map(|(entity, _)| entity);
+    match (browse.to_unlock(&shop), unlock_row, list.single()) {
+        (Some(_), None, Ok(list)) => {
+            let unlock = commands.spawn(row_bundle(Row::Unlock)).id();
+            commands.entity(list).insert_children(2, &[unlock]);
+        }
+        (None, Some(unlock), _) => {
+            if focus.0 == Some(unlock) {
+                focus.0 = rows.iter().find(|(_, row)| **row == Row::Weapon).map(|(entity, _)| entity);
+            }
+            commands.entity(unlock).despawn();
+        }
+        _ => {}
     }
-    commands.remove_resource::<RefocusRow>();
+
+    for (mut text, mut color, name, value, wallet, title) in &mut texts {
+        let shown = if let Some(RowName(row)) = name {
+            let [name, _] = row_texts(*row, *browse, &shop, lang);
+            Some(name)
+        } else if let Some(RowValue(row)) = value {
+            let [_, value] = row_texts(*row, *browse, &shop, lang);
+            Some(value)
+        } else if wallet {
+            Some((say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP))
+        } else if title {
+            Some((say(lang, Key::MenuHeroes), theme::EMBER))
+        } else {
+            None
+        };
+        if let Some((shown, shown_color)) = shown {
+            set_text(&mut text, shown);
+            color.set_if_neq(TextColor(shown_color));
+        }
+    }
+
+    for (slot, is_card) in &slots {
+        let mut slot = commands.entity(slot);
+        slot.despawn_related::<Children>();
+        if is_card {
+            slot.with_child(card(*browse, &library, &shop, lang));
+        } else {
+            slot.with_children(|dots| {
+                for &hero in HeroId::ALL {
+                    dots.spawn(dot(hero == browse.hero));
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
     use emberbound_domain::profile::{DragonId, RealmId};
     use emberbound_domain::roster::WeaponSpec;
 
@@ -484,15 +535,23 @@ mod tests {
         roster
     }
 
+    fn shop<'a>(profile: &'a Profile, roster: &'a Roster) -> Shop<'a> {
+        Shop { profile, roster, unlock_all: false }
+    }
+
     #[test]
     fn heroes_and_weapons_the_roster_lacks_are_coming_soon() {
-        let (profile, roster) = (Profile::default(), roster());
-        assert_eq!(hero_standing(HeroId::Warrior, &profile, &roster), Standing::Owned);
-        assert_eq!(hero_standing(HeroId::Bastion, &profile, &roster), Standing::ComingSoon);
-        assert_eq!(weapon_standing(WeaponId::Greatsword, &profile, &roster), Standing::ComingSoon);
-        assert_eq!(weapon_standing(WeaponId::Spear, &profile, &roster), Standing::Owned);
+        let (mut profile, roster) = (Profile::default(), roster());
+        profile.unlocked_weapons.insert(WeaponId::Spear);
+        let shop = shop(&profile, &roster);
+        assert_eq!(shop.hero(HeroId::Warrior), Standing::Owned);
+        assert_eq!(shop.hero(HeroId::Bastion), Standing::ComingSoon);
+        assert_eq!(shop.weapon(WeaponId::Greatsword), Standing::ComingSoon);
+        assert_eq!(shop.weapon(WeaponId::Spear), Standing::Owned);
+        assert_eq!(Shop { unlock_all: true, ..shop }.weapon(WeaponId::Longbow), Standing::Owned);
+        let shipped = Roster::shipped();
         assert_eq!(
-            weapon_standing(WeaponId::Longbow, &profile, &Roster::shipped()),
+            Shop { roster: &shipped, unlock_all: true, ..shop }.weapon(WeaponId::Longbow),
             Standing::ComingSoon,
             "a weapon is only as playable as its hero"
         );
@@ -516,10 +575,13 @@ mod tests {
         let (mut profile, roster) = (Profile::default(), roster());
         profile.selected.dragon = DragonId::Rime;
         profile.selected.realm = RealmId::Marsh;
+        let locked = shop(&profile, &roster);
         let browse = Browse::selected(&profile);
-        assert_eq!(browse.pick(&profile, &roster), None, "already selected");
+        assert_eq!(browse.pick(&locked), None, "already selected");
+        assert_eq!(browse.step_weapon(-1).pick(&locked), None, "the Spear is not bought");
+        let unlocked = Shop { unlock_all: true, ..locked };
         assert_eq!(
-            browse.step_weapon(-1).pick(&profile, &roster),
+            browse.step_weapon(-1).pick(&unlocked),
             Some(Command::SetLoadout {
                 hero: HeroId::Warrior,
                 weapon: Some(WeaponId::Spear),
@@ -527,24 +589,95 @@ mod tests {
                 realm: RealmId::Marsh,
             })
         );
-        assert_eq!(browse.step_weapon(1).pick(&profile, &roster), None, "the Greatsword is coming soon");
+        assert_eq!(browse.step_weapon(1).pick(&unlocked), None, "the Greatsword is coming soon");
         let bastion = Browse { hero: HeroId::Bastion, weapon: WeaponId::ShieldMace };
-        assert_eq!(bastion.pick(&profile, &roster), None, "the Bastion is coming soon");
+        assert_eq!(bastion.pick(&unlocked), None, "the Bastion is coming soon");
     }
 
     #[test]
-    fn locked_picks_offer_an_unlock() {
-        let (profile, roster) = (Profile::default(), roster());
+    fn locked_picks_offer_an_unlock_and_show_their_price() {
+        let (mut profile, roster) = (Profile::default(), roster());
         let ranger = Browse { hero: HeroId::Ranger, weapon: WeaponId::Longbow };
         let spear = Browse { hero: HeroId::Warrior, weapon: WeaponId::Spear };
-        if emberbound_domain::profile::TESTING_UNLOCK_ALL {
-            assert_eq!(ranger.to_unlock(&profile, &roster), None, "everything is unlocked for testing");
-            assert_eq!(spear.to_unlock(&profile, &roster), None);
-        } else {
-            assert_eq!(ranger.to_unlock(&profile, &roster), Some((Unlock::Hero(HeroId::Ranger), 2_500)));
-            assert_eq!(spear.to_unlock(&profile, &roster), Some((Unlock::Weapon(WeaponId::Spear), 800)));
-        }
         let soon = Browse { hero: HeroId::Bastion, weapon: WeaponId::ShieldMace };
-        assert_eq!(soon.to_unlock(&profile, &roster), None, "nothing to buy that cannot be played");
+        let locked = shop(&profile, &roster);
+        assert_eq!(ranger.to_unlock(&locked), Some((Unlock::Hero(HeroId::Ranger), 2_500)));
+        assert_eq!(spear.to_unlock(&locked), Some((Unlock::Weapon(WeaponId::Spear), 1_200)));
+        assert_eq!(soon.to_unlock(&locked), None, "nothing to buy that cannot be played");
+        assert_eq!(ranger.status(&locked, Lang::En).0, "UNLOCK FOR 2500 GOLD");
+        assert_eq!(soon.status(&locked, Lang::En).0, "COMING SOON");
+        assert_eq!(Browse::selected(&profile).status(&locked, Lang::En), ("SELECTED".into(), theme::MOSS));
+        let everything = Shop { unlock_all: true, ..locked };
+        assert_eq!(ranger.to_unlock(&everything), None, "everything is unlocked for testing");
+
+        profile.unlocked_heroes = BTreeSet::from([HeroId::Warrior, HeroId::Ranger]);
+        assert_eq!(ranger.to_unlock(&shop(&profile, &roster)), None, "bought");
+    }
+
+    /// The screen on its own, with a roster where the Warrior's Spear can be
+    /// played.
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .init_resource::<MenuFocus>()
+            .add_message::<MenuPressed>()
+            .add_plugins((crate::hearth::plugin, plugin));
+        app.world_mut().resource_mut::<Tuning>().roster = roster();
+        app.world_mut().resource_mut::<PlayerProfile>().unlocked_weapons.insert(WeaponId::Spear);
+        app.update();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Heroes);
+        app.update();
+        app.update();
+        app
+    }
+
+    fn row(app: &mut App, wanted: Row) -> Option<Entity> {
+        let mut rows = app.world_mut().query::<(Entity, &Row)>();
+        rows.iter(app.world()).find(|(_, row)| **row == wanted).map(|(entity, _)| entity)
+    }
+
+    fn value(app: &mut App, wanted: Row) -> String {
+        let mut values = app.world_mut().query::<(&RowValue, &Text)>();
+        values.iter(app.world()).find(|(value, _)| value.0 == wanted).map(|(_, text)| text.0.clone()).unwrap()
+    }
+
+    #[test]
+    fn stepping_the_weapon_picks_it_and_keeps_the_row() {
+        let mut app = app();
+        assert_eq!(value(&mut app, Row::Hero), "<  TAMRIN  >");
+        assert_eq!(value(&mut app, Row::Weapon), "<  LONGSWORD  >");
+        let weapon = row(&mut app, Row::Weapon).unwrap();
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(weapon);
+        app.world_mut().write_message(MenuPressed { item: weapon, step: -1 });
+        app.update();
+
+        let queue = app.world().resource::<CommandQueue>();
+        assert!(
+            queue.iter().any(|command| matches!(
+                command,
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: Some(WeaponId::Spear), .. }
+            )),
+            "{queue:?}"
+        );
+        assert_eq!(value(&mut app, Row::Weapon), "<  SPEAR  >");
+        // The app's handler carries the pick out; the rows stay the same entities.
+        app.world_mut().resource_mut::<PlayerProfile>().selected.weapon = WeaponId::Spear;
+        app.update();
+        assert_eq!(row(&mut app, Row::Weapon), Some(weapon));
+        assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
+        assert_eq!(row(&mut app, Row::Unlock), None, "nothing to buy while everything is unlocked");
+    }
+
+    #[test]
+    fn back_returns_to_the_main_menu() {
+        let mut app = app();
+        app.world_mut().resource_mut::<MenuInput>().back = true;
+        app.update();
+        let screens: Vec<ChangeScreen> =
+            app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect();
+        assert_eq!(screens, [ChangeScreen(GameState::MainMenu)]);
     }
 }

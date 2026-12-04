@@ -109,6 +109,7 @@ pub enum Key {
     TouchBoons,
 
     // Hero selection.
+    HeroLabel,
     StatHealth,
     StatSpeed,
     StatArmor,
@@ -233,8 +234,8 @@ impl Key {
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
-            ArmoryWeapon, ComingSoon, Hero, HeroEpithet, MenuHeroes, Selected, SignatureBlurb, SignatureMove,
-            StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
+            ArmoryWeapon, ComingSoon, Hero, HeroEpithet, HeroLabel, MenuHeroes, Selected, SignatureBlurb,
+            SignatureMove, StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -259,6 +260,7 @@ impl Key {
             TouchSword,
             TouchDash,
             TouchBoons,
+            HeroLabel,
             StatHealth,
             StatSpeed,
             StatArmor,

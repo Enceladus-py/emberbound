@@ -127,6 +127,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TouchDash => ["Dash button", "Atılma düğmesi"],
         TouchBoons => ["Tap a card", "Bir karta dokun"],
 
+        HeroLabel => ["Hero", "Kahraman"],
         StatHealth => ["Health", "Can"],
         StatSpeed => ["Speed", "Hız"],
         StatArmor => ["Armor", "Zırh"],
