@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lexicon::Lang;
 use crate::records::BestRun;
+use crate::roster::WeaponId;
 
-/// While testing, every hero and dragon counts as unlocked whatever the
-/// profile says. Realms still unlock through their progress.
+/// While testing, every hero, weapon and dragon counts as unlocked whatever
+/// the profile says. Realms still unlock through their progress.
 pub const TESTING_UNLOCK_ALL: bool = true;
 
 /// Declares a small ID enum that is saved by a stable lowercase slug, so
@@ -100,12 +101,23 @@ pub struct RealmProgress {
     pub best_time: Option<f32>,
 }
 
-/// The hero, dragon and realm picked last.
+/// The hero, weapon, dragon and realm picked last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Loadout {
     pub hero: HeroId,
+    /// A weapon from the hero's armory.
+    pub weapon: WeaponId,
     pub dragon: DragonId,
     pub realm: RealmId,
+}
+
+impl Loadout {
+    /// A loadout with `hero` and `weapon`, or the hero's starting weapon when
+    /// `weapon` is `None` or not in their armory.
+    pub fn new(hero: HeroId, weapon: Option<WeaponId>, dragon: DragonId, realm: RealmId) -> Loadout {
+        let weapon = weapon.filter(|weapon| hero.armory().contains(weapon)).unwrap_or(hero.starting_weapon());
+        Loadout { hero, weapon, dragon, realm }
+    }
 }
 
 /// Size of the touch movement stick.
@@ -247,6 +259,9 @@ pub struct Profile {
     pub version: u32,
     pub gold: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
+    /// Weapons bought on top of each hero's starting weapon, which comes
+    /// with the hero.
+    pub unlocked_weapons: BTreeSet<WeaponId>,
     pub unlocked_dragons: BTreeSet<DragonId>,
     pub realm_progress: BTreeMap<RealmId, RealmProgress>,
     pub selected: Loadout,
@@ -261,6 +276,7 @@ impl Default for Profile {
             version: Profile::VERSION,
             gold: 0,
             unlocked_heroes: BTreeSet::from([HeroId::Warrior]),
+            unlocked_weapons: BTreeSet::new(),
             unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
             realm_progress: BTreeMap::new(),
             selected: Loadout::default(),
@@ -288,6 +304,15 @@ impl Profile {
     /// Whether the hero can be picked.
     pub fn has_hero(&self, hero: HeroId) -> bool {
         TESTING_UNLOCK_ALL || self.unlocked_heroes.contains(&hero)
+    }
+
+    /// Whether the weapon can be picked: its hero is unlocked, and it is
+    /// their starting weapon or was bought.
+    pub fn has_weapon(&self, weapon: WeaponId) -> bool {
+        let hero = weapon.hero();
+        TESTING_UNLOCK_ALL
+            || (self.has_hero(hero)
+                && (weapon == hero.starting_weapon() || self.unlocked_weapons.contains(&weapon)))
     }
 
     /// Whether the dragon can be picked.
@@ -319,6 +344,7 @@ impl Profile {
         let mut lines = vec![format!("version={}", Profile::VERSION), format!("gold={}", self.gold)];
         let list = |slugs: Vec<&str>| slugs.join(",");
         lines.push(format!("heroes={}", list(self.unlocked_heroes.iter().map(|id| id.slug()).collect())));
+        lines.push(format!("weapons={}", list(self.unlocked_weapons.iter().map(|id| id.slug()).collect())));
         lines.push(format!("dragons={}", list(self.unlocked_dragons.iter().map(|id| id.slug()).collect())));
         for (realm, progress) in &self.realm_progress {
             lines.push(format!("realm.{}.objectives={}", realm.slug(), progress.objectives_done));
@@ -326,8 +352,9 @@ impl Profile {
                 lines.push(format!("realm.{}.best_time={time}", realm.slug()));
             }
         }
-        let Loadout { hero, dragon, realm } = self.selected;
+        let Loadout { hero, weapon, dragon, realm } = self.selected;
         lines.push(format!("selected.hero={}", hero.slug()));
+        lines.push(format!("selected.weapon={}", weapon.slug()));
         lines.push(format!("selected.dragon={}", dragon.slug()));
         lines.push(format!("selected.realm={}", realm.slug()));
 
@@ -363,7 +390,8 @@ impl Profile {
     /// Reads what [`Profile::to_text`] wrote. Never fails: unknown keys and
     /// malformed values are skipped, so a damaged or newer save loses only
     /// what can't be read. The starting hero, dragon and realm are always
-    /// unlocked.
+    /// unlocked, and a selected weapon outside the selected hero's armory
+    /// (or saved before weapons were picked) becomes their starting weapon.
     pub fn from_text(text: &str) -> Profile {
         let mut profile = Profile::default();
         let mut best_run = String::new();
@@ -379,6 +407,8 @@ impl Profile {
         if !best_run.is_empty() {
             profile.best_run = BestRun::from_text(&best_run);
         }
+        let Loadout { hero, weapon, dragon, realm } = profile.selected;
+        profile.selected = Loadout::new(hero, Some(weapon), dragon, realm);
         profile
     }
 
@@ -416,8 +446,10 @@ impl Profile {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
             "heroes" => self.unlocked_heroes.extend(ids(value).filter_map(HeroId::from_slug)),
+            "weapons" => self.unlocked_weapons.extend(ids(value).filter_map(WeaponId::from_slug)),
             "dragons" => self.unlocked_dragons.extend(ids(value).filter_map(DragonId::from_slug)),
             "selected.hero" => set_some(&mut self.selected.hero, HeroId::from_slug(value)),
+            "selected.weapon" => set_some(&mut self.selected.weapon, WeaponId::from_slug(value)),
             "selected.dragon" => set_some(&mut self.selected.dragon, DragonId::from_slug(value)),
             "selected.realm" => set_some(&mut self.selected.realm, RealmId::from_slug(value)),
             "settings.language" => set_some(&mut self.settings.language, Lang::from_tag(value)),
@@ -481,7 +513,12 @@ mod tests {
     fn rich_profile() -> Profile {
         let mut profile = Profile {
             gold: 12_345,
-            selected: Loadout { hero: HeroId::Ranger, dragon: DragonId::Rime, realm: RealmId::Frostfang },
+            selected: Loadout {
+                hero: HeroId::Ranger,
+                weapon: WeaponId::Crossbow,
+                dragon: DragonId::Rime,
+                realm: RealmId::Frostfang,
+            },
             settings: Settings {
                 language: Lang::Tr,
                 screen_shake: false,
@@ -503,6 +540,7 @@ mod tests {
             ..Profile::default()
         };
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
+        profile.unlocked_weapons.extend([WeaponId::Crossbow, WeaponId::Spear]);
         profile.unlocked_dragons.insert(DragonId::Rime);
         profile
             .realm_progress
@@ -562,13 +600,14 @@ mod tests {
     #[test]
     fn corrupt_input_keeps_what_can_be_read() {
         let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
-                    selected.dragon=rime\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                    selected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
                     settings.volume.master=11\nsettings.volume.sfx=x\nsettings.volume.drums=4\n\
                     stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
                     realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
         let profile = Profile::from_text(text);
         assert_eq!(profile.gold, 0);
         assert_eq!(profile.unlocked_heroes, BTreeSet::from([HeroId::Warrior, HeroId::Ranger]));
+        assert_eq!(profile.unlocked_weapons, BTreeSet::from([WeaponId::Spear]));
         assert_eq!(profile.selected, Loadout { dragon: DragonId::Rime, ..Loadout::default() });
         assert_eq!(profile.settings, Settings::default());
         assert_eq!(profile.stats, LifetimeStats { kills: 12, ..LifetimeStats::default() });
@@ -601,6 +640,42 @@ mod tests {
         assert!(profile.unlocked_heroes.contains(&HeroId::Warrior));
         assert!(profile.unlocked_dragons.contains(&DragonId::Cinder));
         assert!(profile.has_hero(HeroId::Warrior) && profile.has_dragon(DragonId::Cinder));
+    }
+
+    #[test]
+    fn the_selected_weapon_always_belongs_to_the_selected_hero() {
+        let old_save = Profile::from_text("selected.hero=ranger\n");
+        assert_eq!((old_save.selected.hero, old_save.selected.weapon), (HeroId::Ranger, WeaponId::Longbow));
+        let mismatched = Profile::from_text("selected.weapon=spear\nselected.hero=bastion\n");
+        assert_eq!(mismatched.selected.weapon, WeaponId::ShieldMace);
+        let kept = Profile::from_text("selected.weapon=spear\n");
+        assert_eq!(kept.selected, Loadout { weapon: WeaponId::Spear, ..Loadout::default() });
+
+        let loadout = Loadout::new(HeroId::Duelist, None, DragonId::Cinder, RealmId::Emberwood);
+        assert_eq!(loadout.weapon, WeaponId::TwinDaggers);
+        assert_eq!(
+            Loadout::new(HeroId::Duelist, Some(WeaponId::Katana), DragonId::Cinder, RealmId::Emberwood)
+                .weapon,
+            WeaponId::Katana
+        );
+        assert_eq!(
+            Loadout::new(HeroId::Duelist, Some(WeaponId::Spear), DragonId::Cinder, RealmId::Emberwood).weapon,
+            WeaponId::TwinDaggers
+        );
+    }
+
+    #[test]
+    fn a_weapon_comes_with_its_hero_or_is_bought() {
+        let mut profile = Profile::default();
+        assert!(profile.has_weapon(WeaponId::Longsword));
+        if !TESTING_UNLOCK_ALL {
+            assert!(!profile.has_weapon(WeaponId::Spear));
+            assert!(!profile.has_weapon(WeaponId::Longbow), "the Ranger is locked");
+            profile.unlocked_weapons.insert(WeaponId::Spear);
+            assert!(profile.has_weapon(WeaponId::Spear));
+        }
+        profile.unlocked_heroes.insert(HeroId::Ranger);
+        assert!(profile.has_weapon(WeaponId::Longbow));
     }
 
     #[test]

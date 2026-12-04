@@ -91,8 +91,7 @@ fn reset_run(
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     let loadout = profile.selected;
-    // TODO(#60 phase 2): play `Profile.selected`'s weapon once it is picked.
-    *hero = HeroState::new(&tuning, loadout.hero, loadout.hero.starting_weapon());
+    *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: loadout.dragon, realm: loadout.realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
@@ -321,6 +320,34 @@ mod tests {
         assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Fighting);
         app.insert_resource(GameRng::new(7));
         app
+    }
+
+    /// The run plays the weapon the profile has selected, once the roster
+    /// lists it.
+    #[test]
+    fn the_run_plays_the_selected_weapon() {
+        use emberbound_domain::profile::HeroId;
+        use emberbound_domain::roster::{WeaponId, WeaponSpec};
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+        let mut tuning = app.world_mut().resource_mut::<Tuning>();
+        let longsword = tuning.roster.weapons[&WeaponId::Longsword];
+        tuning.roster.weapons.insert(WeaponId::Spear, WeaponSpec { reach: 44.0, ..longsword });
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.selected.weapon = WeaponId::Spear;
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+
+        let hero = app.world().resource::<HeroState>();
+        assert_eq!((hero.hero, hero.weapon), (HeroId::Warrior, WeaponId::Spear));
+        let expected = app.world().resource::<Tuning>().hero_stats(HeroId::Warrior, WeaponId::Spear);
+        assert_eq!(hero.stats, expected);
+        assert_eq!(hero.stats.attack_reach, 44.0);
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,

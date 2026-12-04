@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::profile::{DragonId, HeroId, RealmId};
+use crate::roster::WeaponId;
 
 /// A situation to play and what must come of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +33,9 @@ pub struct Scenario {
     /// Hero, dragon and realm for the run; the profile's default if absent.
     #[serde(default)]
     pub loadout: Option<(HeroId, DragonId, RealmId)>,
+    /// The hero's weapon; their starting weapon if absent.
+    #[serde(default)]
+    pub weapon: Option<WeaponId>,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).
