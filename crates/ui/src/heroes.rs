@@ -26,7 +26,8 @@ use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::Heroes), open)
+    app.insert_resource(UnlockAll(TESTING_UNLOCK_ALL))
+        .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
         })
@@ -71,6 +72,11 @@ struct Browse {
     weapon: WeaponId,
 }
 
+/// Whether every hero and weapon counts as owned: [`TESTING_UNLOCK_ALL`],
+/// which tests can turn off to see the shop.
+#[derive(Resource, Debug, Clone, Copy)]
+struct UnlockAll(bool);
+
 /// The parts of the screen that change.
 #[derive(Component)]
 struct CardSlot;
@@ -109,8 +115,8 @@ struct Shop<'a> {
 }
 
 impl<'a> Shop<'a> {
-    fn new(profile: &'a Profile, roster: &'a Roster) -> Self {
-        Shop { profile, roster, unlock_all: TESTING_UNLOCK_ALL }
+    fn new(profile: &'a Profile, roster: &'a Roster, unlock_all: UnlockAll) -> Self {
+        Shop { profile, roster, unlock_all: unlock_all.0 }
     }
 
     fn hero(&self, hero: HeroId) -> Standing {
@@ -243,7 +249,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
                     (
                         RowList,
                         column(),
-                        children![row_bundle(Row::Hero), row_bundle(Row::Weapon), row_bundle(Row::Back)],
+                        children![blank_row(Row::Hero), blank_row(Row::Weapon), blank_row(Row::Back)],
                     ),
                 ],
             ),
@@ -253,7 +259,13 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
     ));
 }
 
-fn row_bundle(row: Row) -> impl Bundle {
+/// A row whose texts [`refresh`] fills in the frame it is spawned.
+fn blank_row(row: Row) -> impl Bundle {
+    let blank = (String::new(), theme::PARCHMENT);
+    row_bundle(row, [blank.clone(), blank])
+}
+
+fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Color); 2]) -> impl Bundle {
     (
         row,
         MenuItem { order: row.order(), adjustable: matches!(row, Row::Hero | Row::Weapon) },
@@ -267,8 +279,8 @@ fn row_bundle(row: Row) -> impl Bundle {
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
         children![
-            (RowName(row), label("", font::BODY, theme::PARCHMENT)),
-            (RowValue(row), label("", font::BODY, theme::EMBER)),
+            (RowName(row), label(name, font::BODY, name_color)),
+            (RowValue(row), label(value, font::BODY, value_color)),
         ],
     )
 }
@@ -384,6 +396,7 @@ fn choose(
     browse: Option<ResMut<Browse>>,
     mut profile: ResMut<PlayerProfile>,
     tuning: Res<Tuning>,
+    unlock_all: Res<UnlockAll>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
@@ -396,7 +409,7 @@ fn choose(
             Row::Hero => *browse = browse.step_hero(press.step, &profile),
             Row::Weapon => *browse = browse.step_weapon(press.step),
             Row::Unlock => {
-                let offer = browse.to_unlock(&Shop::new(&profile, &tuning.roster));
+                let offer = browse.to_unlock(&Shop::new(&profile, &tuning.roster, *unlock_all));
                 // Short of gold: nothing happens, and the profile is untouched.
                 match offer.filter(|(_, price)| profile.gold >= *price) {
                     Some((Unlock::Hero(hero), _)) => _ = profile.unlock_hero(hero),
@@ -415,7 +428,7 @@ fn choose(
     }
     // The latest pick replaces one still waiting.
     queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
-    if let Some(command) = browse.pick(&Shop::new(&profile, &tuning.roster)) {
+    if let Some(command) = browse.pick(&Shop::new(&profile, &tuning.roster, *unlock_all)) {
         queue.push_back(command);
     }
 }
@@ -437,6 +450,7 @@ type ScreenTexts<'w, 's> = Query<
         Has<Wallet>,
         Has<Title>,
     ),
+    Or<(With<RowName>, With<RowValue>, With<Wallet>, With<Title>)>,
 >;
 
 /// Shows what is on show: row texts in place, the Unlock row when there is
@@ -448,6 +462,7 @@ fn refresh(
     profile: Res<PlayerProfile>,
     language: Res<Language>,
     tuning: Res<Tuning>,
+    unlock_all: Res<UnlockAll>,
     library: Res<SpriteLibrary>,
     slots: Query<(Entity, Has<CardSlot>), Or<(With<CardSlot>, With<DotsSlot>)>>,
     list: Query<Entity, With<RowList>>,
@@ -456,17 +471,22 @@ fn refresh(
     mut texts: ScreenTexts,
 ) {
     let Some(browse) = browse else { return };
-    let changed = browse.is_changed() || profile.is_changed() || language.is_changed() || tuning.is_changed();
+    let changed = browse.is_changed()
+        || profile.is_changed()
+        || language.is_changed()
+        || tuning.is_changed()
+        || unlock_all.is_changed();
     if !changed {
         return;
     }
-    let (shop, lang) = (Shop::new(&profile, &tuning.roster), language.0);
+    let (shop, lang) = (Shop::new(&profile, &tuning.roster, *unlock_all), language.0);
 
     // The Unlock row, between Weapon and Back, while there is something to buy.
     let unlock_row = rows.iter().find(|(_, row)| **row == Row::Unlock).map(|(entity, _)| entity);
     match (browse.to_unlock(&shop), unlock_row, list.single()) {
         (Some(_), None, Ok(list)) => {
-            let unlock = commands.spawn(row_bundle(Row::Unlock)).id();
+            let texts = row_texts(Row::Unlock, *browse, &shop, lang);
+            let unlock = commands.spawn(row_bundle(Row::Unlock, texts)).id();
             commands.entity(list).insert_children(2, &[unlock]);
         }
         (None, Some(unlock), _) => {
@@ -627,6 +647,8 @@ mod tests {
             .add_plugins((crate::hearth::plugin, plugin));
         app.world_mut().resource_mut::<Tuning>().roster = roster();
         app.world_mut().resource_mut::<PlayerProfile>().unlocked_weapons.insert(WeaponId::Spear);
+        // The shop as players will see it once testing ends.
+        app.insert_resource(UnlockAll(false));
         app.update();
         app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Heroes);
         app.update();
@@ -668,7 +690,52 @@ mod tests {
         app.update();
         assert_eq!(row(&mut app, Row::Weapon), Some(weapon));
         assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
-        assert_eq!(row(&mut app, Row::Unlock), None, "nothing to buy while everything is unlocked");
+        assert_eq!(row(&mut app, Row::Unlock), None, "nothing to buy: the Spear is owned");
+    }
+
+    fn name(app: &mut App, wanted: Row) -> Option<String> {
+        let mut names = app.world_mut().query::<(&RowName, &Text)>();
+        names.iter(app.world()).find(|(name, _)| name.0 == wanted).map(|(_, text)| text.0.clone())
+    }
+
+    fn press(app: &mut App, wanted: Row, step: i32) {
+        let item = row(app, wanted).unwrap();
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(item);
+        app.world_mut().write_message(MenuPressed { item, step });
+        app.update();
+    }
+
+    #[test]
+    fn a_locked_hero_is_bought_from_its_unlock_row() {
+        let mut app = app();
+        let (hero, weapon) = (row(&mut app, Row::Hero).unwrap(), row(&mut app, Row::Weapon).unwrap());
+        press(&mut app, Row::Hero, 3);
+        assert_eq!(value(&mut app, Row::Hero), "<  TOZGUN  >");
+        assert_eq!(name(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+        assert!(app.world().resource::<CommandQueue>().is_empty(), "a locked hero is not picked");
+
+        press(&mut app, Row::Unlock, 1);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(!profile.owns_hero(HeroId::Ranger) && profile.gold == 0, "too little gold: nothing happens");
+        assert_eq!(name(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 2_500;
+        app.update();
+        press(&mut app, Row::Unlock, 1);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.owns_hero(HeroId::Ranger) && profile.gold == 0);
+        let queue = app.world().resource::<CommandQueue>();
+        assert!(
+            queue.iter().any(|command| matches!(
+                command,
+                Command::SetLoadout { hero: HeroId::Ranger, weapon: Some(WeaponId::Longbow), .. }
+            )),
+            "{queue:?}"
+        );
+        app.update();
+        assert_eq!(row(&mut app, Row::Unlock), None, "bought");
+        assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
+        assert_eq!((row(&mut app, Row::Hero), row(&mut app, Row::Weapon)), (Some(hero), Some(weapon)));
     }
 
     #[test]
