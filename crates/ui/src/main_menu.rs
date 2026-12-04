@@ -1,7 +1,7 @@
 //! The main menu, over the Hearth: the logotype, Tamrin silhouetted against
 //! the fire with Kivo asleep beside it, the wallet, and Play / Settings.
-//! Tapping or clicking the fire puffs sparks; Play throws fuel on it and Kivo
-//! wakes before the run begins.
+//! Tapping or clicking the fire puffs sparks. Play opens the hero screen,
+//! where the run's loadout is picked and the run begins.
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -17,16 +17,12 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::MainMenu), spawn_menu)
-        .add_systems(Update, (choose, puff_sparks, breathe, depart).run_if(in_state(GameState::MainMenu)))
+        .add_systems(Update, (choose, puff_sparks, breathe).run_if(in_state(GameState::MainMenu)))
         .add_observer(puff_sparks_on_click);
 }
 
-/// Seconds between pressing Play and the run starting: the fire flares and
-/// Kivo wakes.
-const DEPARTURE_SECONDS: f32 = 0.45;
-/// Sparks puffed by a tap on the fire, and by Play.
+/// Sparks puffed by a tap on the fire.
 const TAP_SPARKS: usize = 10;
-const PLAY_SPARKS: usize = 30;
 
 /// What a main-menu button does.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,13 +31,9 @@ enum Choice {
     Settings,
 }
 
-/// Kivo, asleep by the fire until the player sets off.
+/// Kivo, asleep by the fire.
 #[derive(Component)]
 struct Kivo;
-
-/// Set once Play is pressed; the run starts when it runs out.
-#[derive(Component)]
-struct Departure(Timer);
 
 fn spawn_menu(
     mut commands: Commands,
@@ -151,23 +143,12 @@ fn campfire_cast(library: &SpriteLibrary) -> impl Bundle {
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&Choice>,
-    departing: Query<(), With<Departure>>,
-    mut commands: Commands,
-    mut fire: ResMut<HearthFire>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     for press in pressed.read() {
-        if !departing.is_empty() {
-            return;
-        }
         match choices.get(press.item) {
             Ok(Choice::Play) => {
-                fire.flare();
-                fire.burst(PLAY_SPARKS);
-                commands.spawn((
-                    DespawnOnExit(GameState::MainMenu),
-                    Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)),
-                ));
+                screens.write(ChangeScreen(GameState::Heroes));
             }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
@@ -205,26 +186,10 @@ fn puff_sparks_on_click(
     }
 }
 
-/// Kivo breathes slowly in its sleep, and hops up when the player sets off.
-fn breathe(time: Res<Time>, departing: Query<&Departure>, mut kivo: Query<&mut UiTransform, With<Kivo>>) {
+/// Kivo breathes slowly in its sleep.
+fn breathe(time: Res<Time>, mut kivo: Query<&mut UiTransform, With<Kivo>>) {
     let t = time.elapsed_secs();
-    let (scale, lift) = match departing.single() {
-        Ok(departure) => {
-            let awake = departure.0.fraction();
-            (Vec2::splat(1.0 + 0.2 * awake), -24.0 * (awake * std::f32::consts::PI).sin())
-        }
-        Err(_) => (Vec2::new(1.0, 1.0 + 0.04 * (t * 1.6).sin()), 0.0),
-    };
     for mut transform in &mut kivo {
-        transform.scale = scale;
-        transform.translation = Val2::px(0.0, lift);
-    }
-}
-
-fn depart(time: Res<Time>, mut departing: Query<&mut Departure>, mut screens: MessageWriter<ChangeScreen>) {
-    if let Ok(mut departure) = departing.single_mut()
-        && departure.0.tick(time.delta()).just_finished()
-    {
-        screens.write(ChangeScreen(GameState::InRun));
+        transform.scale = Vec2::new(1.0, 1.0 + 0.04 * (t * 1.6).sin());
     }
 }

@@ -9,6 +9,8 @@ pub enum GameState {
     MainMenu,
     /// Preferences, reached from the main menu.
     Settings,
+    /// Hero and weapon selection, reached from the main menu.
+    Heroes,
     /// A run is in progress. Entering it starts a fresh run ([`RunSetup`]).
     /// Tag run-scoped entities with `DespawnOnExit(GameState::InRun)`.
     InRun,

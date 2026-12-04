@@ -6,6 +6,8 @@
 use super::{Key, Lang};
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{self, Boon};
+use crate::profile::HeroId;
+use crate::roster::{Signature as Move, WeaponId};
 use crate::{companion, profile};
 
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
@@ -20,11 +22,55 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             DragonKind::FrostDrake => "Buzhan",
             DragonKind::AshenTyrant => "Kulhan",
         }),
+        Hero(hero) => match hero {
+            HeroId::Warrior => entry(HeroName),
+            HeroId::Duelist => same("Yildra"),
+            HeroId::Emberseer => same("Odhan"),
+            HeroId::Ranger => same("Tozgun"),
+            HeroId::Bastion => same("Taskurt"),
+            HeroId::Wyrmcaller => same("Evrenya"),
+        },
 
         DragonEpithet(kind) => match kind {
             DragonKind::MossWyrm => ["the Moss Wyrm", "Yosun Ejderi"],
             DragonKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
             DragonKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
+        },
+        HeroEpithet(hero) => match hero {
+            HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
+            HeroId::Duelist => ["the lightning duelist", "şimşek düellocu"],
+            HeroId::Emberseer => ["the fire mage", "ateş büyücüsü"],
+            HeroId::Ranger => ["the dust-runner archer", "toz koşucusu okçu"],
+            HeroId::Bastion => ["the stone shield", "taş kalkan"],
+            HeroId::Wyrmcaller => ["the dragon priestess", "ejder rahibesi"],
+        },
+        Weapon(weapon) => weapon_name(weapon),
+        Signature(signature) => match signature {
+            Move::Dash => ["Dash", "Atılma"],
+            Move::Shadowstep => ["Shadowstep", "Gölge Adımı"],
+            Move::FlameNova => ["Flame Nova", "Alev Halkası"],
+            Move::VolleyRoll => ["Volley Roll", "Yaylım Takla"],
+            Move::Bulwark => ["Bulwark", "Siper"],
+            Move::Rally => ["Rally", "Çağrı"],
+        },
+        SignatureBlurb(signature) => match signature {
+            Move::Dash => ["A quick dash that slips past blows", "Darbelerden sıyıran hızlı bir atılma"],
+            Move::Shadowstep => [
+                "Dash through foes; your next hit is critical",
+                "Düşmanların içinden geç; sonraki vuruşun kritik olur",
+            ],
+            Move::FlameNova => {
+                ["A ring of fire throws back what is close", "Bir ateş halkası yakındakileri savurur"]
+            }
+            Move::VolleyRoll => {
+                ["Roll back and loose a fan of arrows", "Geri yuvarlan ve yelpaze gibi ok sal"]
+            }
+            Move::Bulwark => {
+                ["Block for a moment and turn missiles back", "Bir an siper al ve mermileri geri çevir"]
+            }
+            Move::Rally => {
+                ["Your dragon attacks twice as fast for a while", "Ejderin bir süre iki kat hızlı saldırır"]
+            }
         },
         Monster(kind) => match kind {
             MonsterKind::Slime => ["Bog Slime", "Bataklık Balçığı"],
@@ -63,6 +109,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         MenuPlay => ["Play", "Oyna"],
         MenuSettings => ["Settings", "Ayarlar"],
+        MenuHeroes => ["Heroes", "Kahramanlar"],
         GoldAmount => ["{0} gold", "{0} altın"],
         MenuKeys => {
             ["Arrows: choose  -  Enter: select  -  Esc: back", "Oklar: seç  -  Enter: onayla  -  Esc: geri"]
@@ -79,6 +126,17 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TouchSword => ["Hold + slide right", "Sağda tut + kaydır"],
         TouchDash => ["Dash button", "Atılma düğmesi"],
         TouchBoons => ["Tap a card", "Bir karta dokun"],
+
+        HeroLabel => ["Hero", "Kahraman"],
+        BeginRun => ["Begin", "Başla"],
+        StatHealth => ["Health", "Can"],
+        StatSpeed => ["Speed", "Hız"],
+        StatArmor => ["Armor", "Zırh"],
+        ArmoryWeapon => ["Weapon", "Silah"],
+        SignatureMove => ["Signature", "Özel hamle"],
+        ComingSoon => ["Coming soon", "Yakında"],
+        Selected => ["Selected", "Seçili"],
+        UnlockFor => ["Unlock for {0} gold", "{0} altına aç"],
 
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
         HudLevel => ["Lv {0}", "Sv {0}"],
@@ -181,6 +239,29 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 /// A proper noun: the same in every language.
 const fn same(name: &'static str) -> [&'static str; 2] {
     [name, name]
+}
+
+fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
+    match weapon {
+        WeaponId::Longsword => ["Longsword", "Uzun Kılıç"],
+        WeaponId::Greatsword => ["Greatsword", "Koca Kılıç"],
+        WeaponId::Spear => ["Spear", "Mızrak"],
+        WeaponId::TwinDaggers => ["Twin Daggers", "İkiz Hançer"],
+        WeaponId::Katana => ["Katana", "Katana"],
+        WeaponId::ThrowingKnives => ["Throwing Knives", "Atma Bıçakları"],
+        WeaponId::EmberStaff => ["Ember Staff", "Köz Asası"],
+        WeaponId::FlameTome => ["Flame Tome", "Alev Kitabı"],
+        WeaponId::MeteorRod => ["Meteor Rod", "Göktaşı Değneği"],
+        WeaponId::Longbow => ["Longbow", "Uzun Yay"],
+        WeaponId::Crossbow => ["Crossbow", "Arbalet"],
+        WeaponId::Glaive => ["Boomerang Glaive", "Bumerang Pala"],
+        WeaponId::ShieldMace => ["Shield and Mace", "Kalkan ve Gürz"],
+        WeaponId::Warhammer => ["Warhammer", "Savaş Çekici"],
+        WeaponId::Halberd => ["Halberd", "Teber"],
+        WeaponId::BoneStaff => ["Bone Staff", "Kemik Asa"],
+        WeaponId::DragonWhistle => ["Dragon Whistle", "Ejder Düdüğü"],
+        WeaponId::ChainFlail => ["Chain Flail", "Zincirli Topuz"],
+    }
 }
 
 fn boon_title(boon: Boon) -> [&'static str; 2] {

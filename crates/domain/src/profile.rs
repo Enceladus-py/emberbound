@@ -303,16 +303,48 @@ impl Profile {
 
     /// Whether the hero can be picked.
     pub fn has_hero(&self, hero: HeroId) -> bool {
-        TESTING_UNLOCK_ALL || self.unlocked_heroes.contains(&hero)
+        TESTING_UNLOCK_ALL || self.owns_hero(hero)
+    }
+
+    /// Whether the profile owns the hero, whatever [`TESTING_UNLOCK_ALL`] says.
+    pub fn owns_hero(&self, hero: HeroId) -> bool {
+        self.unlocked_heroes.contains(&hero)
     }
 
     /// Whether the weapon can be picked: its hero is unlocked, and it is
     /// their starting weapon or was bought.
     pub fn has_weapon(&self, weapon: WeaponId) -> bool {
+        TESTING_UNLOCK_ALL || self.owns_weapon(weapon)
+    }
+
+    /// Whether the profile owns the weapon (its hero, and the weapon came
+    /// with them or was bought), whatever [`TESTING_UNLOCK_ALL`] says.
+    pub fn owns_weapon(&self, weapon: WeaponId) -> bool {
         let hero = weapon.hero();
-        TESTING_UNLOCK_ALL
-            || (self.has_hero(hero)
-                && (weapon == hero.starting_weapon() || self.unlocked_weapons.contains(&weapon)))
+        self.owns_hero(hero) && (weapon == hero.starting_weapon() || self.unlocked_weapons.contains(&weapon))
+    }
+
+    /// Buys `hero` with gold. False, and nothing spent, if it is already
+    /// owned or the wallet is short.
+    pub fn unlock_hero(&mut self, hero: HeroId) -> bool {
+        if self.owns_hero(hero) || self.gold < hero.price() {
+            return false;
+        }
+        self.gold -= hero.price();
+        self.unlocked_heroes.insert(hero);
+        true
+    }
+
+    /// Buys `weapon` with gold. False, and nothing spent, if it is already
+    /// owned (or comes with its hero), its hero is not owned, or the wallet
+    /// is short.
+    pub fn unlock_weapon(&mut self, weapon: WeaponId) -> bool {
+        if self.owns_weapon(weapon) || !self.owns_hero(weapon.hero()) || self.gold < weapon.price() {
+            return false;
+        }
+        self.gold -= weapon.price();
+        self.unlocked_weapons.insert(weapon);
+        true
     }
 
     /// Whether the dragon can be picked.
@@ -674,8 +706,28 @@ mod tests {
             profile.unlocked_weapons.insert(WeaponId::Spear);
             assert!(profile.has_weapon(WeaponId::Spear));
         }
+        assert!(!profile.owns_weapon(WeaponId::Longbow) && !profile.owns_weapon(WeaponId::Spear));
         profile.unlocked_heroes.insert(HeroId::Ranger);
-        assert!(profile.has_weapon(WeaponId::Longbow));
+        assert!(profile.has_weapon(WeaponId::Longbow) && profile.owns_weapon(WeaponId::Longbow));
+    }
+
+    #[test]
+    fn heroes_and_weapons_are_bought_with_gold() {
+        let mut profile = Profile { gold: 2_000, ..Profile::default() };
+        assert!(!profile.unlock_hero(HeroId::Warrior), "already owned");
+        assert!(!profile.unlock_weapon(WeaponId::Longbow), "the Ranger is not owned");
+        assert!(!profile.unlock_hero(HeroId::Ranger), "2,500 is more than 2,000");
+        assert_eq!(profile.gold, 2_000);
+        assert!(profile.unlock_hero(HeroId::Duelist));
+        assert_eq!(profile.gold, 500);
+        assert!(profile.unlocked_heroes.contains(&HeroId::Duelist));
+        assert!(!profile.unlock_weapon(WeaponId::TwinDaggers), "comes with the hero");
+        assert!(!profile.unlock_weapon(WeaponId::Katana), "800 is more than 500");
+        profile.gold = 1_000;
+        assert!(profile.unlock_weapon(WeaponId::Katana));
+        assert_eq!(profile.gold, 200);
+        assert!(!profile.unlock_weapon(WeaponId::Katana), "bought once");
+        assert_eq!(Profile::from_text(&profile.to_text()), profile);
     }
 
     #[test]
