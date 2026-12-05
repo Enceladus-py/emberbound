@@ -1,6 +1,7 @@
 //! The Wyrmwarden: a small knight with a steel helm, red cloak and the
 //! weapon picked from his armory (sword, greatsword or spear). The
-//! Ranger (Tozgun): a hooded archer in green with a longbow.
+//! Ranger (Tozgun): a hooded archer in green with a longbow, a crossbow or
+//! a glaive.
 
 use crate::canvas::Canvas;
 use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, RED, art};
@@ -67,6 +68,38 @@ const UPPER_RANGER: [&str; 11] = [
     "..gGGtttttt...B.",
 ];
 
+/// The Ranger with a crossbow levelled at the hip: a dark stock running
+/// forward from the hands to a steel-tipped prod standing upright.
+const UPPER_RANGER_CROSSBOW: [&str; 11] = [
+    "......gG........",
+    ".....gGGGGG.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff....",
+    ".....gGffff...B.",
+    "...GG.ttttffbbB.",
+    "..GGgtBttffBBB4B",
+    "..GgGttbttt...B.",
+    "..gGGbbybbt.....",
+    "..gGGtttttt.....",
+];
+
+/// The Ranger with a glaive raised over the shoulder, ready to throw: a
+/// four-bladed steel disc with a wooden grip, held high in the hand.
+const UPPER_RANGER_GLAIVE: [&str; 11] = [
+    "......gG....4...",
+    ".....gGGGGG.3B4.",
+    "....gGGGGGGG.4..",
+    "....ggGffffG.f..",
+    "....gGfofoff.f..",
+    ".....gGffff.tf..",
+    "...GG.ttttt.t...",
+    "..GGgtBtttt.....",
+    "..GgGttbttt.....",
+    "..gGGbbybbt.....",
+    "..gGGtttttt.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -128,4 +161,20 @@ pub fn idle_ranger() -> Vec<Canvas> {
 
 pub fn walk_ranger() -> Vec<Canvas> {
     as_ranger(walk_with(&UPPER_RANGER))
+}
+
+pub fn idle_ranger_crossbow() -> Vec<Canvas> {
+    as_ranger(idle_with(&UPPER_RANGER_CROSSBOW))
+}
+
+pub fn walk_ranger_crossbow() -> Vec<Canvas> {
+    as_ranger(walk_with(&UPPER_RANGER_CROSSBOW))
+}
+
+pub fn idle_ranger_glaive() -> Vec<Canvas> {
+    as_ranger(idle_with(&UPPER_RANGER_GLAIVE))
+}
+
+pub fn walk_ranger_glaive() -> Vec<Canvas> {
+    as_ranger(walk_with(&UPPER_RANGER_GLAIVE))
 }

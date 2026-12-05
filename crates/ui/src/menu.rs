@@ -1,7 +1,8 @@
 //! Menus that work the same with keys, mouse and fingers: up/down moves the
 //! focus between [`MenuItem`]s, Enter or a click or a tap presses one, and
-//! left/right steps an adjustable one (a setting). Screens only build their
-//! items and answer [`MenuPressed`].
+//! left/right steps an adjustable one (a setting). A click or tap on the left
+//! third of an adjustable item (where its "<" is) steps it back, anywhere
+//! else forward. Screens only build their items and answer [`MenuPressed`].
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -33,7 +34,7 @@ pub struct MenuItem {
 }
 
 /// An item was pressed: `step` is +1 for Enter, a click, a tap or right,
-/// and -1 for left.
+/// and -1 for left or a click or tap on an adjustable item's left third.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MenuPressed {
     pub item: Entity,
@@ -76,19 +77,26 @@ fn navigate(
 fn press_by_tap(
     intent: Res<MenuInput>,
     window: Single<&Window, With<PrimaryWindow>>,
-    items: Query<(Entity, &ComputedNode, &UiGlobalTransform), With<MenuItem>>,
+    items: Query<(Entity, &ComputedNode, &UiGlobalTransform, &MenuItem)>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
 ) {
     let Some(tap) = intent.tap else { return };
     // Layout is in physical pixels; taps are logical.
     let point = tap * window.scale_factor();
-    if let Some((item, ..)) =
-        items.iter().find(|(_, node, transform)| node.contains_point(**transform, point))
+    if let Some((item, node, transform, menu_item)) =
+        items.iter().find(|(_, node, transform, _)| node.contains_point(**transform, point))
     {
         focus.0 = Some(item);
-        pressed.write(MenuPressed { item, step: 1 });
+        pressed.write(MenuPressed { item, step: step_at(menu_item, node, *transform, point) });
     }
+}
+
+/// Which way a press at `point` (physical pixels) on an item steps it: back
+/// on the left third of an adjustable item, where its "<" sits, else forward.
+fn step_at(item: &MenuItem, node: &ComputedNode, transform: UiGlobalTransform, point: Vec2) -> i32 {
+    let across = node.normalize_point(transform, point).map_or(0.0, |local| local.x);
+    if item.adjustable && across < -1.0 / 6.0 { -1 } else { 1 }
 }
 
 /// Whether a tap at `tap` (logical pixels) landed on any menu item.
@@ -104,16 +112,21 @@ pub fn tap_hits_item(
 /// Mouse clicks; touches are handled by [`press_by_tap`].
 fn press_by_click(
     click: On<PointerClick>,
-    items: Query<(), With<MenuItem>>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    items: Query<(&MenuItem, &ComputedNode, &UiGlobalTransform)>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
 ) {
     let item = click.event_target();
-    if click.pointer.id.is_touch() || !items.contains(item) {
+    let Ok((menu_item, node, transform)) = items.get(item) else { return };
+    if click.pointer.id.is_touch() {
         return;
     }
     focus.0 = Some(item);
-    pressed.write(MenuPressed { item, step: 1 });
+    // Layout is in physical pixels; the pointer is logical.
+    let scale = window.map_or(1.0, |window| window.scale_factor());
+    let point = click.pointer.position * scale;
+    pressed.write(MenuPressed { item, step: step_at(menu_item, node, *transform, point) });
 }
 
 fn focus_by_hover(over: On<PointerOver>, items: Query<(), With<MenuItem>>, mut focus: ResMut<MenuFocus>) {
@@ -233,6 +246,19 @@ mod tests {
         assert!(press(&mut app, |intent| intent.navigate.x = 1).is_empty(), "a button has no values");
         press(&mut app, |intent| intent.navigate.y = -1);
         assert_eq!(press(&mut app, |intent| intent.navigate.x = -1), vec![MenuPressed { item: b, step: -1 }]);
+    }
+
+    #[test]
+    fn a_press_on_the_left_third_of_an_adjustable_item_steps_back() {
+        // A 300 x 40 item centred at (500, 100).
+        let node = ComputedNode { size: Vec2::new(300.0, 40.0), ..default() };
+        let transform = UiGlobalTransform::from_translation(Vec2::new(500.0, 100.0));
+        let row = MenuItem { order: 0, adjustable: true };
+        let button = MenuItem { order: 0, adjustable: false };
+        assert_eq!(step_at(&row, &node, transform, Vec2::new(360.0, 100.0)), -1, "on the \"<\"");
+        assert_eq!(step_at(&row, &node, transform, Vec2::new(500.0, 100.0)), 1, "the middle steps on");
+        assert_eq!(step_at(&row, &node, transform, Vec2::new(640.0, 100.0)), 1, "on the \">\"");
+        assert_eq!(step_at(&button, &node, transform, Vec2::new(360.0, 100.0)), 1, "a button only presses");
     }
 
     #[test]

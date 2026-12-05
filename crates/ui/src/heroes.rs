@@ -11,7 +11,9 @@
 //!
 //! The rows stay put while the screen changes (only their texts do, and the
 //! Unlock row comes and goes), so the focus and the pointer's hover stay on
-//! the row they were on. The card and the carousel's dots are drawn again.
+//! the row they were on. The card and the carousel's dots are drawn again,
+//! the card always the same height (its lines that come and go or wrap keep
+//! their room), so nothing on the centred screen moves as the player steps.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -41,6 +43,12 @@ pub(crate) fn plugin(app: &mut App) {
 /// Width of the card and of the rows beside it; both fit the 960 design
 /// pixel minimum width.
 const COLUMN_WIDTH: f32 = 420.0;
+/// Room kept for the signature's blurb (two lines of small text) and the
+/// status line (one line of body text), so the card's height never changes.
+const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
+/// Bevy's default line height, as a share of the font size.
+const LINE_HEIGHT: f32 = 1.2;
 /// What a full stat bar stands for.
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
@@ -382,11 +390,15 @@ fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> imp
                     (
                         label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
                         TextLayout::justify(Justify::Center),
-                        Node { max_width: px(COLUMN_WIDTH - 40.0), ..default() },
+                        Node {
+                            max_width: px(COLUMN_WIDTH - 40.0),
+                            min_height: px(BLURB_HEIGHT),
+                            ..default()
+                        },
                     ),
                 ],
             ),
-            label(status, font::BODY, status_color),
+            (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
         ],
     )
 }
