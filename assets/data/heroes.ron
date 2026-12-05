@@ -25,6 +25,15 @@
             armor: 0.0,
             signature_cooldown: 2.4,
         ),
+        // The Emberseer (Odhan): a fire mage, a glass cannon. Their
+        // signature, the Flame Nova, stays put and throws back everything
+        // close in a ring of fire.
+        Emberseer: (
+            max_health: 70.0,
+            move_speed: 76.0,
+            armor: 0.0,
+            signature_cooldown: 3.0,
+        ),
     },
     weapons: {
         // A wide sword arc.
@@ -87,6 +96,14 @@
             spread: 6.0,
             speed: 180.0,
             pierce: 99,
+        ),
+        // Slow orbs of fire that seek the nearest enemy as they fly.
+        EmberStaff: (
+            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 70.0),
+            cooldown: 0.8,
+            reach: 130.0,
+            spread: 5.0,
+            speed: 120.0,
         ),
     },
 )

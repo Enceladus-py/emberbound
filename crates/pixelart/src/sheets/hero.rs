@@ -1,10 +1,11 @@
 //! The Wyrmwarden: a small knight with a steel helm, red cloak and the
 //! weapon picked from his armory (sword, greatsword or spear). The
 //! Ranger (Tozgun): a hooded archer in green with a longbow, a crossbow or
-//! a glaive.
+//! a glaive. The Emberseer (Odhan): a fire mage in a violet robe with an
+//! ember staff.
 
 use crate::canvas::Canvas;
-use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, RED, art};
+use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, VIOLET, art};
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
@@ -100,6 +101,23 @@ const UPPER_RANGER_GLAIVE: [&str; 11] = [
     "..gGGtttttt.....",
 ];
 
+/// The Emberseer: a violet hood and robe trimmed with gold down the front,
+/// and a tall staff held out in front, an ember burning on its tip. No red,
+/// maroon or navy, so the knight's legs can be recoloured under it.
+const UPPER_EMBERSEER: [&str; 11] = [
+    "......pP....yO..",
+    ".....pPPPPP.OyO.",
+    "....pPPPPPPP.B..",
+    "....ppPffffP.B..",
+    "....pPfofoff.B..",
+    ".....pPffff..B..",
+    "...PP.PyPP..fB..",
+    "..PPpPPyPPff.B..",
+    "..PpPPPyPPP..B..",
+    "..pPPbbybbP..B..",
+    "..pPPPPyPPP..B..",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -177,4 +195,21 @@ pub fn idle_ranger_glaive() -> Vec<Canvas> {
 
 pub fn walk_ranger_glaive() -> Vec<Canvas> {
     as_ranger(walk_with(&UPPER_RANGER_GLAIVE))
+}
+
+/// The knight's legs and cloak worn the Emberseer's way: a violet cloak
+/// and a long plum robe.
+fn as_emberseer(frames: Vec<Canvas>) -> Vec<Canvas> {
+    frames
+        .into_iter()
+        .map(|frame| frame.recolored(RED, VIOLET).recolored(MAROON, PLUM).recolored(NAVY, PLUM))
+        .collect()
+}
+
+pub fn idle_emberseer() -> Vec<Canvas> {
+    as_emberseer(idle_with(&UPPER_EMBERSEER))
+}
+
+pub fn walk_emberseer() -> Vec<Canvas> {
+    as_emberseer(walk_with(&UPPER_EMBERSEER))
 }

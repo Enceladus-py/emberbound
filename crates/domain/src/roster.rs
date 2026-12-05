@@ -147,6 +147,11 @@ impl WeaponId {
         self == WeaponId::Glaive
     }
 
+    /// Whether its shots seek the nearest enemy as they fly (the Ember Staff).
+    pub fn homes(self) -> bool {
+        self == WeaponId::EmberStaff
+    }
+
     /// How the weapon strikes.
     pub fn pattern(self) -> WeaponPattern {
         use WeaponId::*;
@@ -438,6 +443,26 @@ mod tests {
         assert!(WeaponId::Glaive.returns() && glaive.burst == 0.0);
         assert!(glaive.pierce >= 10, "flies through everything");
         assert!(glaive.reach < longbow.reach, "a shorter throw, out and back");
+    }
+
+    #[test]
+    fn the_emberseer_casts_slow_homing_orbs() {
+        let roster = Roster::shipped();
+        assert!(roster.is_playable(HeroId::Emberseer));
+        assert_eq!(
+            roster.resolve(HeroId::Emberseer, WeaponId::EmberStaff),
+            (HeroId::Emberseer, WeaponId::EmberStaff)
+        );
+        assert_eq!(HeroId::Emberseer.signature(), Signature::FlameNova);
+        let (seer, staff) = roster.specs(HeroId::Emberseer, WeaponId::EmberStaff);
+        let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        let longbow = roster.weapons[&WeaponId::Longbow];
+        assert!(seer.max_health < warrior.max_health, "a glass cannon");
+        assert_eq!(WeaponId::EmberStaff.pattern(), WeaponPattern::Projectile);
+        assert!(WeaponId::EmberStaff.homes() && !WeaponId::Longbow.homes());
+        assert!(staff.cooldown > longbow.cooldown, "a slow fire rate");
+        assert!(staff.attack.damage > longsword.attack.damage, "each orb hits hard");
+        assert!(staff.speed < longbow.speed && staff.pierce == 0 && staff.burst == 0.0);
     }
 
     #[test]

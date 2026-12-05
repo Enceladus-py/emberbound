@@ -2,7 +2,7 @@
 
 use super::hash;
 use crate::canvas::Canvas;
-use crate::palette::{CREAM, GOLD, ORANGE, STEEL, STONE_LIGHT, WHITE, art};
+use crate::palette::{CREAM, GOLD, ORANGE, RED, STEEL, STONE_LIGHT, WHITE, art};
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
 /// travelled (the arc grows from the top), `thickness` thins it as it fades.
@@ -93,6 +93,18 @@ pub fn thrust_streak() -> Vec<Canvas> {
 /// A greatsword's slam: a ring of dust and embers spreading over the ground
 /// from the centre (32x32), fading as it grows.
 pub fn ground_slam() -> Vec<Canvas> {
+    spreading_ring([CREAM, ORANGE, STONE_LIGHT])
+}
+
+/// The Emberseer's Flame Nova: the same spreading ring, all fire (32x32).
+pub fn flame_nova() -> Vec<Canvas> {
+    spreading_ring([GOLD, ORANGE, RED])
+}
+
+/// A ring spreading from the centre (32x32), fading as it grows, painted
+/// from its outer edge inward with `colors`.
+fn spreading_ring(colors: [crate::Rgba; 3]) -> Vec<Canvas> {
+    let [outer, middle, inner] = colors;
     let ring = |radius: f32, thickness: f32, alpha: u8, seed: u32| {
         let mut frame = Canvas::new(32, 32);
         for y in 0..32 {
@@ -104,11 +116,11 @@ pub fn ground_slam() -> Vec<Canvas> {
                 }
                 let share = depth / thickness;
                 let color = if share < 0.3 {
-                    CREAM
+                    outer
                 } else if share < 0.6 {
-                    ORANGE
+                    middle
                 } else {
-                    STONE_LIGHT
+                    inner
                 };
                 if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
                     continue;

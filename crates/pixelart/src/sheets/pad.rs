@@ -108,6 +108,13 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.disc(8.0, 8.0, 3.2, STONE_LIGHT);
             c.disc(8.0, 8.0, 1.3, BARK);
         }
+        PadGlyph::EmberStaff => {
+            c.line((3.0, 14.5), (10.5, 5.5), 1.8, BARK);
+            c.disc(11.5, 4.5, 2.6, ORANGE);
+            c.disc(11.5, 4.5, 1.6, GOLD);
+            c.disc(11.0, 4.0, 0.7, CREAM);
+            c.disc(14.5, 1.5, 0.7, RED);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

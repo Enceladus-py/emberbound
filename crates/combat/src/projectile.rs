@@ -1,7 +1,8 @@
 //! Projectiles of both sides: launched on request, flown by `world`'s
 //! movement system, and tested here against the opposing team. A bursting
 //! shot also hits what stands around its impact; a returning one turns back
-//! halfway through its flight (see [`ShotFlight`]).
+//! halfway through its flight; a homing one steers toward the nearest
+//! target (see [`ShotFlight`]).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -58,6 +59,36 @@ pub fn launch(
             },
             DespawnOnExit(GameState::InRun),
         ));
+    }
+}
+
+/// Steers each homing shot toward the nearest living target of the other
+/// side within its seek range, turning by at most its turn rate. The shot
+/// keeps its speed; with nothing in range it flies straight on.
+pub fn home(
+    time: Res<Time>,
+    mut projectiles: Query<(&mut Transform, &mut Velocity, &Projectile)>,
+    targets: Query<(&Transform, &Team, &Health), Without<Projectile>>,
+) {
+    for (mut transform, mut velocity, projectile) in &mut projectiles {
+        let ShotFlight::Homing { seek, turn } = projectile.flight else { continue };
+        if projectile.spent {
+            continue;
+        }
+        let position = transform.translation.truncate();
+        let nearest = targets
+            .iter()
+            .filter(|(_, team, health)| **team != projectile.team && !health.is_dead())
+            .map(|(target, ..)| target.translation.truncate() - position)
+            .filter(|offset| offset.length() <= seek)
+            .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+        let Some(offset) = nearest else { continue };
+        let heading = velocity.0.normalize_or(Vec2::X);
+        let Some(wanted) = offset.try_normalize() else { continue };
+        let max_turn = turn * time.delta_secs();
+        let angle = heading.angle_to(wanted).clamp(-max_turn, max_turn);
+        velocity.0 = Vec2::from_angle(angle).rotate(velocity.0);
+        transform.rotation = Quat::from_rotation_z(velocity.0.to_angle());
     }
 }
 
@@ -165,7 +196,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
-            .add_systems(Update, (launch, strike, turn_back, fizzle).chain());
+            .add_systems(Update, (launch, home, strike, turn_back, fizzle).chain());
         app
     }
 
@@ -394,6 +425,41 @@ mod tests {
         assert!((4..=5).contains(&out), "turns halfway: {headings:?}");
         assert!(headings[out..].iter().all(|heading| *heading < 0.0), "and only once: {headings:?}");
         assert_eq!(landed, vec![monster, monster], "once out, once back");
+    }
+
+    #[test]
+    fn a_homing_shot_turns_toward_the_nearest_enemy_a_little_at_a_time() {
+        let mut app = app();
+        // Ahead and to the left, in range; a farther one to the right; the
+        // hero (the shot's own side) closest of all.
+        spawn_monster(&mut app, Vec2::new(30.0, 30.0));
+        spawn_monster(&mut app, Vec2::new(60.0, -60.0));
+        spawn_hero(&mut app, Vec2::new(5.0, -5.0));
+        let homing = ShotFlight::Homing { seek: 60.0, turn: 2.0 };
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 2.0, homing);
+        app.update();
+        let before = velocity_of_the_shot(&mut app).to_angle();
+        app.update();
+        let first = velocity_of_the_shot(&mut app);
+        // One 50 ms frame at 2 rad/s: a tenth of a radian toward the monster.
+        assert!((first.to_angle() - before - 0.1).abs() < 1e-4, "{before} -> {first}");
+        assert!((first.length() - 100.0).abs() < 1e-3, "it keeps its speed");
+        for _ in 0..20 {
+            app.update();
+        }
+        let settled = velocity_of_the_shot(&mut app).to_angle();
+        assert!((settled - std::f32::consts::FRAC_PI_4).abs() < 0.1, "it closes on the target: {settled}");
+    }
+
+    #[test]
+    fn a_homing_shot_with_nothing_in_range_flies_straight() {
+        let mut app = app();
+        spawn_monster(&mut app, Vec2::new(0.0, 80.0));
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 2.0, ShotFlight::Homing { seek: 60.0, turn: 2.0 });
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(velocity_of_the_shot(&mut app), Vec2::X * 100.0);
+        }
     }
 
     #[test]
