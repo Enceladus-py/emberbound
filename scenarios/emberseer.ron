@@ -1,0 +1,30 @@
+// The Emberseer (Odhan) with the Ember Staff (#60): slow orbs of fire that
+// seek the nearest enemy, and a Flame Nova that throws back everything close
+// whenever it is ready (asked every second, it goes off every 3 s: four novas).
+// Standing in a 40-monster horde and casting for 10 s (healed every second:
+// this tests the weapon, not the hero), they burn some of it down: 6-9 kills
+// on seeds 1-10, where the same run without the novas makes 1-5, so the check
+// needs the novas.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Emberseer, Cinder, Emberwood),
+    weapon: EmberStaff,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 6),
+    ],
+)

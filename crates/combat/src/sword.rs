@@ -2,7 +2,7 @@
 //! [`crate::aim`]), or along facing where there is no aim. An arc weapon
 //! (the Longsword, the Greatsword) sweeps around that direction, a thrust
 //! (the Spear) strikes everything on a line along it, a projectile weapon
-//! (the Longbow) looses a shot along it. Each weapon's reach and width come
+//! (the Longbow, the Ember Staff) looses a shot along it. Each weapon's reach and width come
 //! from the roster (`assets/data/heroes.ron`).
 
 use bevy::prelude::*;
@@ -38,10 +38,16 @@ const WAVE_PIERCE: u32 = 4;
 /// A shot leaves the hero this far (world units) along its heading.
 const SHOT_OFFSET: f32 = 6.0;
 
+/// A seeking orb (the Ember Staff) turns toward the nearest enemy within
+/// this many world units, by at most this many radians a second.
+const HOMING_SEEK: f32 = 80.0;
+const HOMING_TURN: f32 = 4.0;
+
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
 /// extra enemies as it pierces. A bolt with a burst radius bursts where it
-/// strikes; a glaive flies `reach` out and as far back.
+/// strikes; a glaive flies `reach` out and as far back; an ember staff's
+/// orb seeks the nearest enemy as it flies.
 pub(crate) fn shot(
     origin: Vec2,
     direction: Vec2,
@@ -51,6 +57,8 @@ pub(crate) fn shot(
 ) -> SpawnProjectile {
     let (flight, legs) = if weapon_id.returns() {
         (ShotFlight::Return, 2.0)
+    } else if weapon_id.homes() {
+        (ShotFlight::Homing { seek: HOMING_SEEK, turn: HOMING_TURN }, 1.0)
     } else if weapon.burst > 0.0 {
         (ShotFlight::Burst { radius: weapon.burst }, 1.0)
     } else {
@@ -59,6 +67,7 @@ pub(crate) fn shot(
     let sprite = match weapon_id {
         WeaponId::Crossbow => SpriteId::Bolt,
         WeaponId::Glaive => SpriteId::Glaive,
+        WeaponId::EmberStaff => SpriteId::FireOrb,
         _ => SpriteId::Arrow,
     };
     SpawnProjectile {
@@ -459,6 +468,11 @@ mod tests {
         let (sprite, flight, legs, _) = fly(WeaponId::Glaive);
         assert_eq!((sprite, flight), (SpriteId::Glaive, ShotFlight::Return));
         assert!(close(legs, 2.0), "its reach out, and as far back");
+
+        let (sprite, flight, legs, pierce) = fly(WeaponId::EmberStaff);
+        let homing = ShotFlight::Homing { seek: HOMING_SEEK, turn: HOMING_TURN };
+        assert_eq!((sprite, flight, pierce), (SpriteId::FireOrb, homing, 0));
+        assert!(close(legs, 1.0));
     }
 
     #[test]

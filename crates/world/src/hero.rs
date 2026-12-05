@@ -1,5 +1,6 @@
 //! The hero: spawning, steering from [`PlayerIntent`], and the dash (the
-//! signature move's movement: a dash, or the Ranger's roll backward).
+//! signature move's movement: a dash, the Ranger's roll backward, or none
+//! for the Emberseer's Flame Nova, cast where they stand).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -65,7 +66,8 @@ fn spawn_hero(
 /// Recharges the dash and starts a new one when asked and ready. Most
 /// heroes dash where they walk (or face); the Ranger's Volley Roll goes
 /// backward from their aim and keeps facing it, so `combat`'s arrows fly
-/// where the hero looks.
+/// where the hero looks; the Emberseer stays put while `combat` bursts the
+/// Flame Nova around them.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
@@ -107,15 +109,20 @@ fn update_dash(
     let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
     // The aim settled last step: the player's, an assist lock, or facing.
     let looking = aim.map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
-    if signature == Signature::VolleyRoll {
-        dash.direction = -looking;
-        dash.keep_facing = true;
-        facing.0 = looking;
-    } else {
-        dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
-        dash.keep_facing = false;
+    match signature {
+        Signature::VolleyRoll => {
+            dash.direction = -looking;
+            dash.keep_facing = true;
+            facing.0 = looking;
+            dash.remaining = DASH_SECONDS;
+        }
+        Signature::FlameNova => {}
+        _ => {
+            dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
+            dash.keep_facing = false;
+            dash.remaining = DASH_SECONDS;
+        }
     }
-    dash.remaining = DASH_SECONDS;
     cooldown.remaining = cooldown.total;
     cues.write(GameCue::Dash);
     signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
@@ -280,6 +287,22 @@ mod tests {
             used,
             vec![SignatureUsed { signature: Signature::VolleyRoll, origin: Vec2::ZERO, aim: Vec2::X }]
         );
+    }
+
+    #[test]
+    fn the_emberseer_casts_the_flame_nova_where_they_stand() {
+        let intent = PlayerIntent { movement: Vec2::X, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::Y, ..default() });
+        let used = dash_with(&mut app, hero, HeroId::Emberseer);
+
+        // No dash: they just walk on at their own pace.
+        let walk = app.world().resource::<HeroState>().stats.speed(1.0);
+        assert_eq!(velocity(&app, hero), Vec2::X * walk);
+        assert_eq!(
+            used,
+            vec![SignatureUsed { signature: Signature::FlameNova, origin: Vec2::ZERO, aim: Vec2::Y }]
+        );
+        assert!(app.world().get::<Invulnerable>(hero).is_some(), "a moment's grace, like a dash");
     }
 
     #[test]

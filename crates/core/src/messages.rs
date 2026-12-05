@@ -74,6 +74,9 @@ pub enum ShotFlight {
     /// Halfway through its lifetime it turns and flies back the way it came,
     /// and may hit each target again on the way (the Glaive).
     Return,
+    /// It turns toward the nearest target of the other side within `seek`
+    /// world units, by at most `turn` radians a second (the Ember Staff).
+    Homing { seek: f32, turn: f32 },
 }
 
 /// Written by `world` when the hero starts their signature move (it moves

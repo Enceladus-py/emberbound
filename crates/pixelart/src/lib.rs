@@ -39,12 +39,17 @@ pub enum SpriteId {
     HeroWalkRangerCrossbow,
     HeroIdleRangerGlaive,
     HeroWalkRangerGlaive,
+    /// Odhan, the Emberseer: a robed fire mage with an ember staff.
+    HeroIdleEmberseer,
+    HeroWalkEmberseer,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
     ThrustStreak,
     /// A ring spreading over the ground from a greatsword's slam (32x32).
     GroundSlam,
+    /// A ring of fire spreading from the Emberseer's Flame Nova (32x32).
+    FlameNova,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -82,6 +87,8 @@ pub enum SpriteId {
     Arrow,
     Bolt,
     Glaive,
+    /// The Emberseer's seeking orb of fire.
+    FireOrb,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -123,6 +130,8 @@ pub enum PadGlyph {
     Bow,
     Crossbow,
     Glaive,
+    /// A staff crowned with an ember.
+    EmberStaff,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -138,13 +147,14 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 12] = [
+    pub const ALL: [PadGlyph; 13] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
         PadGlyph::Bow,
         PadGlyph::Crossbow,
         PadGlyph::Glaive,
+        PadGlyph::EmberStaff,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -236,7 +246,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 55] = [
+    pub const ALL: [SpriteId; 59] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -249,9 +259,12 @@ impl SpriteId {
         SpriteId::HeroWalkRangerCrossbow,
         SpriteId::HeroIdleRangerGlaive,
         SpriteId::HeroWalkRangerGlaive,
+        SpriteId::HeroIdleEmberseer,
+        SpriteId::HeroWalkEmberseer,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
+        SpriteId::FlameNova,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -279,6 +292,7 @@ impl SpriteId {
         SpriteId::Arrow,
         SpriteId::Bolt,
         SpriteId::Glaive,
+        SpriteId::FireOrb,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -359,15 +373,15 @@ mod tests {
         match id {
             SlashArc => (24, 24),
             ThrustStreak => (24, 8),
-            GroundSlam => (32, 32),
+            GroundSlam | FlameNova => (32, 32),
             CompanionHatchling => (12, 12),
             CompanionDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
-            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | EmberOrb
-            | Heart | Spark => (8, 8),
+            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
+            | EmberOrb | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -386,6 +400,8 @@ mod tests {
             | HeroWalkRangerCrossbow
             | HeroIdleRangerGlaive
             | HeroWalkRangerGlaive
+            | HeroIdleEmberseer
+            | HeroWalkEmberseer
             | CompanionFledgling
             | Slime
             | Bat

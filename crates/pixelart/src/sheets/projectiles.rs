@@ -96,3 +96,15 @@ pub fn glaive() -> Vec<Canvas> {
         ]),
     ]
 }
+
+/// A round orb of fire with a hot white heart, flickering.
+pub fn fire_orb() -> Vec<Canvas> {
+    vec![
+        art(&[
+            "........", "..rOOr..", ".rOyyOr.", "rOyYwyO.", ".OyYYyOr", ".rOyyOr.", "..rOOr..", "........",
+        ]),
+        art(&[
+            "........", "..rOOr..", ".rOyyOr.", ".OyYYyOr", "rOyYwyO.", ".rOyyOr.", "..rOOr..", "........",
+        ]),
+    ]
+}

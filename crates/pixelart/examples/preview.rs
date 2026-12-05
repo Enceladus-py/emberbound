@@ -249,9 +249,12 @@ fn main() -> std::io::Result<()> {
                 HeroWalkRangerCrossbow,
                 HeroIdleRangerGlaive,
                 HeroWalkRangerGlaive,
+                HeroIdleEmberseer,
+                HeroWalkEmberseer,
                 SlashArc,
                 ThrustStreak,
                 GroundSlam,
+                FlameNova,
                 CompanionHatchling,
                 CompanionFledgling,
                 CompanionDrake,
@@ -265,8 +268,8 @@ fn main() -> std::io::Result<()> {
         ));
         picture.append(contact_sheet(
             &[
-                Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, EmberOrb, Heart,
-                Spark, Puff, Shadow,
+                Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb,
+                EmberOrb, Heart, Spark, Puff, Shadow,
             ],
             6,
             1120,
