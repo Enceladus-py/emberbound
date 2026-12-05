@@ -1,6 +1,6 @@
 //! The Wyrmwarden: a small knight with a steel helm, red cloak and the
 //! weapon picked from his armory (sword, greatsword or spear). The
-//! Thornwood Ranger: a hooded archer in green with a longbow.
+//! Ranger (Tozgun): a hooded archer in green with a longbow.
 
 use crate::canvas::Canvas;
 use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, RED, art};

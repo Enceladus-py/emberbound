@@ -3,9 +3,9 @@
 // `<dir>/heroes.ron` instead, so a value can be tried without a rebuild.
 //
 // Which weapons belong to which hero (the armory), each hero's signature move
-// and each weapon's attack pattern (arc, thrust, projectile...) stay in code. A hero is playable once it
-// is listed here with its starting weapon; until then a run with it plays the
-// Warrior. Speeds and distances are in world units (per second), times in
+// and each weapon's attack pattern (arc, thrust, projectile...) stay in code.
+// A hero is playable once it is listed here with its starting weapon; until
+// then a run with it plays the Warrior. Speeds and distances are in world units (per second), times in
 // seconds.
 (
     heroes: {
@@ -17,7 +17,7 @@
             // Seconds between uses of the signature move.
             signature_cooldown: 1.6,
         ),
-        // The Thornwood Ranger: a light archer who kites. Their signature,
+        // The Ranger (Tozgun): a light archer who kites. Their signature,
         // the Volley Roll, rolls away from the aim and looses a fan of arrows.
         Ranger: (
             max_health: 80.0,

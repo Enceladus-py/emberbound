@@ -422,6 +422,22 @@ mod tests {
     }
 
     #[test]
+    fn a_crescent_wave_from_a_bow_leaves_from_the_hero() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        let mut ranger =
+            HeroState::new(&tuning, emberbound_domain::profile::HeroId::Ranger, WeaponId::Longbow);
+        ranger.stats.wave_every = 1;
+        *app.world_mut().resource_mut::<HeroState>() = ranger;
+        app.update();
+
+        let shots = app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+        let sprites = shots.iter().map(|shot| shot.sprite).collect::<Vec<_>>();
+        assert_eq!(sprites, vec![SpriteId::SlashWave, SpriteId::Arrow]);
+        assert_eq!(shots[0].position, Vec2::X * SHOT_OFFSET, "not half the bow's reach out");
+    }
+
+    #[test]
     fn a_swing_follows_the_aim() {
         let mut app = app();
         let hero = app.world_mut().query_filtered::<Entity, With<Player>>().single(app.world()).unwrap();

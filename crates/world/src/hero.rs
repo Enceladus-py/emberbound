@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
     Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
-    Team, Terrain, Velocity, YSort, hero_cycle,
+    Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
 };
 use emberbound_domain::roster::Signature;
 
@@ -70,6 +70,7 @@ fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut commands: Commands,
     mut cues: MessageWriter<GameCue>,
     mut signatures: MessageWriter<SignatureUsed>,
@@ -102,7 +103,8 @@ fn update_dash(
     if !intent.dash || cooldown.remaining > 0.0 {
         return;
     }
-    let signature = hero.hero.signature();
+    // The hero actually played: one the data does not list plays the Warrior.
+    let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
     // The aim settled last step: the player's, an assist lock, or facing.
     let looking = aim.map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     if signature == Signature::VolleyRoll {

@@ -1,5 +1,6 @@
-// The Thornwood Ranger with the Longbow (#60): piercing arrows along the
-// aim, and every second a Volley Roll backward that looses a fan of arrows.
+// The Ranger (Tozgun) with the Longbow (#60): piercing arrows along the aim,
+// and a Volley Roll backward that looses a fan of arrows whenever it is ready
+// (asked every second, it goes off every 2.4 s: four rolls).
 // Standing in a 40-monster horde and shooting for 10 s (healed every second:
 // this tests the weapon, not the hero), she cuts some of it down: 10-12
 // kills on seeds 1-10, where the same run without the rolls makes 3-8, so

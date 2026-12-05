@@ -10,10 +10,13 @@ use emberbound_core::{
 
 use crate::theme;
 
-/// How far out the arrowhead sits, as a share of the sword's reach, and
-/// never closer than this many world units (it must clear the hero).
+/// How far out the arrowhead sits, as a share of the weapon's reach, never
+/// closer than this many world units (it must clear the hero) and never
+/// further (a bow's reach is how far its arrows fly, which would put the
+/// pointer off a phone's screen).
 const POINTER_REACH: f32 = 0.75;
 const POINTER_MIN_DISTANCE: f32 = 13.0;
+const POINTER_MAX_DISTANCE: f32 = 36.0;
 /// Pointer opacity when the sword is ready, and while it recovers.
 const READY_ALPHA: f32 = 0.95;
 const RECOVERING_ALPHA: f32 = 0.35;
@@ -44,6 +47,11 @@ fn spawn_pointer(mut commands: Commands, library: Res<SpriteLibrary>) {
     commands.spawn((LockMark, hidden(SpriteId::AimMark)));
 }
 
+/// How far from the hero the pointer sits for a weapon of `reach`.
+fn pointer_distance(reach: f32) -> f32 {
+    (reach * POINTER_REACH).clamp(POINTER_MIN_DISTANCE, POINTER_MAX_DISTANCE)
+}
+
 fn follow_aim(
     time: Res<Time>,
     phase: Option<Res<State<RunPhase>>>,
@@ -68,7 +76,7 @@ fn follow_aim(
     };
 
     let (transform, sprite, visibility) = &mut *pointer;
-    let distance = (hero_state.stats.attack_reach * POINTER_REACH).max(POINTER_MIN_DISTANCE);
+    let distance = pointer_distance(hero_state.stats.attack_reach);
     let origin = hero.translation.truncate();
     transform.translation = (origin + aim.direction * distance).extend(layer::FX);
     transform.rotation = Quat::from_rotation_z(aim.direction.to_angle());
@@ -90,5 +98,27 @@ fn follow_aim(
         None => {
             mark_visibility.set_if_neq(Visibility::Hidden);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use emberbound_domain::roster::{Roster, WeaponId};
+
+    use super::*;
+
+    #[test]
+    fn the_pointer_clears_the_hero_and_stays_on_screen_for_every_weapon() {
+        let roster = Roster::shipped();
+        for (weapon, spec) in &roster.weapons {
+            let distance = pointer_distance(spec.reach);
+            assert!((POINTER_MIN_DISTANCE..=POINTER_MAX_DISTANCE).contains(&distance), "{weapon:?}");
+        }
+        // A sword's pointer follows its reach; a bow's is held close.
+        let longsword = roster.weapons[&WeaponId::Longsword].reach;
+        assert_eq!(pointer_distance(longsword), longsword * POINTER_REACH);
+        let spear = roster.weapons[&WeaponId::Spear].reach;
+        assert_eq!(pointer_distance(spear), spear * POINTER_REACH);
+        assert_eq!(pointer_distance(roster.weapons[&WeaponId::Longbow].reach), POINTER_MAX_DISTANCE);
     }
 }

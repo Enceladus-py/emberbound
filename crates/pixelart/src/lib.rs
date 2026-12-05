@@ -31,7 +31,7 @@ pub enum SpriteId {
     HeroWalkGreatsword,
     HeroIdleSpear,
     HeroWalkSpear,
-    /// The Thornwood Ranger: a hooded archer with a longbow.
+    /// Tozgun, the Ranger: a hooded archer with a longbow.
     HeroIdleRanger,
     HeroWalkRanger,
     /// Crescent sword-swing effect pointing right (24x24).
