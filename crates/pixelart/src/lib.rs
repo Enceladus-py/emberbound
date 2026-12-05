@@ -105,6 +105,53 @@ pub enum SpriteId {
     // --- UI ---
     /// 24x24 boon card icons: one frame per [`BoonGlyph`], in its order.
     BoonGlyphs,
+    /// Touch pad: a 32x32 ring (stick bases and buttons), a 16x16 knob, and
+    /// 16x16 button icons, one frame per [`PadGlyph`], in its order.
+    PadRing,
+    PadKnob,
+    PadGlyphs,
+}
+
+/// Pictures for the touch pad's attack and special buttons. Frame
+/// `glyph as usize` of [`SpriteId::PadGlyphs`] shows it. The UI picks one
+/// for the weapon in hand and one for the hero's signature move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PadGlyph {
+    Sword,
+    Greatsword,
+    Spear,
+    Bow,
+    Crossbow,
+    Glaive,
+    /// Two chevrons: a dash.
+    Dash,
+    /// Violet chevrons with a crit star.
+    Shadowstep,
+    /// A ring of fire.
+    FlameNova,
+    /// A fan of arrows.
+    VolleyRoll,
+    /// A shield.
+    Bulwark,
+    /// Two rising chevrons.
+    Rally,
+}
+
+impl PadGlyph {
+    pub const ALL: [PadGlyph; 12] = [
+        PadGlyph::Sword,
+        PadGlyph::Greatsword,
+        PadGlyph::Spear,
+        PadGlyph::Bow,
+        PadGlyph::Crossbow,
+        PadGlyph::Glaive,
+        PadGlyph::Dash,
+        PadGlyph::Shadowstep,
+        PadGlyph::FlameNova,
+        PadGlyph::VolleyRoll,
+        PadGlyph::Bulwark,
+        PadGlyph::Rally,
+    ];
 }
 
 /// Pictures for boon cards. Frame `glyph as usize` of
@@ -189,7 +236,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 52] = [
+    pub const ALL: [SpriteId; 55] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -242,6 +289,9 @@ impl SpriteId {
         SpriteId::AimPointer,
         SpriteId::AimMark,
         SpriteId::BoonGlyphs,
+        SpriteId::PadRing,
+        SpriteId::PadKnob,
+        SpriteId::PadGlyphs,
     ];
 }
 
@@ -320,6 +370,8 @@ mod tests {
             | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
+            PadRing => (32, 32),
+            PadKnob | PadGlyphs => (16, 16),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -356,6 +408,12 @@ mod tests {
     fn there_is_one_boon_icon_per_glyph() {
         assert_eq!(sheet(SpriteId::BoonGlyphs).frames.len(), BoonGlyph::ALL.len());
         assert!(BoonGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
+    }
+
+    #[test]
+    fn there_is_one_pad_icon_per_glyph() {
+        assert_eq!(sheet(SpriteId::PadGlyphs).frames.len(), PadGlyph::ALL.len());
+        assert!(PadGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
     }
 
     #[test]

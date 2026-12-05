@@ -1,24 +1,58 @@
 //! The on-screen controls for touch players: a thumb-stick that appears
-//! under the left thumb, a sword stick that appears under the right finger
-//! (hold to swing, slide away from its centre to aim), both staying where the
-//! finger landed, and the dash button. Drawn from
-//! core's [`TouchPad`] and [`PadLayout`], the same layout the input adapter
+//! under the left thumb, an attack stick that appears under the right finger
+//! (hold to attack, slide away from its centre to aim), both staying where
+//! the finger landed, and the special-move button. Drawn from core's
+//! [`TouchPad`] and [`PadLayout`], the same layout the input adapter
 //! hit-tests against, so every button is exactly where it is drawn.
+//!
+//! Everything is pixel art from the sprite library, tinted: rings for the
+//! stick bases and buttons, knobs for the sticks. The attack button shows
+//! the weapon in hand and the special button the hero's signature move.
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, DashCooldown, GameState, InputMode, Language, PadLayout, Player, PlayerProfile, RunPhase,
-    RunSetup, TouchPad,
+    AIM_DEAD_ZONE, DashCooldown, GameState, HeroState, InputMode, PadLayout, Player, PlayerProfile, RunPhase,
+    RunSetup, SpriteId, SpriteLibrary, TouchPad, Tuning,
 };
-use emberbound_domain::lexicon::Key;
+use emberbound_domain::roster::{Signature, WeaponId, WeaponPattern};
+use emberbound_pixelart::PadGlyph;
 
-use crate::theme::{self, font};
-use crate::widgets::{label, say};
+use crate::theme;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_pad.in_set(RunSetup::Spawn))
-        .add_systems(Update, (show_pad, place_pad).chain().run_if(in_state(GameState::InRun)));
+        .add_systems(Update, (show_pad, place_pad, show_icons).chain().run_if(in_state(GameState::InRun)));
+}
+
+/// Share of a button an icon covers.
+const ICON_SHARE: f32 = 56.0;
+
+/// The icon on the attack button for a weapon. Weapons without an icon of
+/// their own yet show their pattern's.
+pub(crate) fn attack_glyph(weapon: WeaponId) -> PadGlyph {
+    match weapon {
+        WeaponId::Greatsword => PadGlyph::Greatsword,
+        WeaponId::Crossbow => PadGlyph::Crossbow,
+        WeaponId::Glaive => PadGlyph::Glaive,
+        _ => match weapon.pattern() {
+            WeaponPattern::Thrust => PadGlyph::Spear,
+            WeaponPattern::Projectile => PadGlyph::Bow,
+            _ => PadGlyph::Sword,
+        },
+    }
+}
+
+/// The icon on the special button for a signature move.
+pub(crate) fn signature_glyph(signature: Signature) -> PadGlyph {
+    match signature {
+        Signature::Dash => PadGlyph::Dash,
+        Signature::Shadowstep => PadGlyph::Shadowstep,
+        Signature::FlameNova => PadGlyph::FlameNova,
+        Signature::VolleyRoll => PadGlyph::VolleyRoll,
+        Signature::Bulwark => PadGlyph::Bulwark,
+        Signature::Rally => PadGlyph::Rally,
+    }
 }
 
 /// Which part of the pad a node draws.
@@ -38,8 +72,12 @@ enum PadPart {
 #[derive(Component)]
 struct PadRoot;
 
-fn spawn_pad(mut commands: Commands, language: Res<Language>) {
-    let lang = language.0;
+/// The icon inside a pad part; only the buttons show one.
+#[derive(Component)]
+struct PadIcon(PadPart);
+
+fn spawn_pad(mut commands: Commands, library: Res<SpriteLibrary>) {
+    let part = |part| pad_part(part, &library);
     commands.spawn((
         DespawnOnExit(GameState::InRun),
         PadRoot,
@@ -53,32 +91,47 @@ fn spawn_pad(mut commands: Commands, language: Res<Language>) {
         Pickable::IGNORE,
         Visibility::Hidden,
         children![
-            circle(PadPart::StickBase, String::new()),
-            circle(PadPart::StickKnob, String::new()),
-            circle(PadPart::Sword, say(lang, Key::ActionSword)),
-            circle(PadPart::AimRing, String::new()),
-            circle(PadPart::AimKnob, String::new()),
-            circle(PadPart::Dash, say(lang, Key::ActionDash)),
+            part(PadPart::StickBase),
+            part(PadPart::StickKnob),
+            part(PadPart::Sword),
+            part(PadPart::AimRing),
+            part(PadPart::AimKnob),
+            part(PadPart::Dash),
         ],
     ));
 }
 
-/// A round, translucent control, positioned every frame by [`place_pad`].
-fn circle(part: PadPart, caption: String) -> impl Bundle {
+/// The pixel art a part is drawn with.
+fn art(part: PadPart) -> SpriteId {
+    match part {
+        PadPart::StickKnob | PadPart::AimKnob => SpriteId::PadKnob,
+        _ => SpriteId::PadRing,
+    }
+}
+
+/// A tinted pixel-art control, positioned every frame by [`place_pad`],
+/// with an icon [`show_icons`] fills in on the buttons.
+fn pad_part(part: PadPart, library: &SpriteLibrary) -> impl Bundle {
     (
         part,
         Node {
             position_type: PositionType::Absolute,
-            border: px(3).all(),
-            border_radius: BorderRadius::MAX,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(Color::NONE),
-        BorderColor::all(Color::NONE),
+        ImageNode::new(library.image(art(part))).with_color(Color::NONE),
         Pickable::IGNORE,
-        children![label(caption, font::SMALL, theme::PARCHMENT.with_alpha(0.85))],
+        children![(
+            PadIcon(part),
+            ImageNode::from_atlas_image(
+                library.image(SpriteId::PadGlyphs),
+                TextureAtlas { layout: library.layout(SpriteId::PadGlyphs), index: 0 },
+            ),
+            Node { width: percent(ICON_SHARE), height: percent(ICON_SHARE), ..default() },
+            Visibility::Hidden,
+            Pickable::IGNORE,
+        )],
     )
 }
 
@@ -100,12 +153,13 @@ fn place_pad(
     profile: Res<PlayerProfile>,
     window: Single<&Window, With<PrimaryWindow>>,
     dash: Query<&DashCooldown, With<Player>>,
-    mut parts: Query<(&PadPart, &mut Node, &mut BackgroundColor, &mut BorderColor)>,
+    mut parts: Query<(&PadPart, &mut Node, &mut ImageNode), Without<PadIcon>>,
 ) {
     let layout = PadLayout::for_window_with(window.size(), &profile.settings);
     let dash_ready = dash.single().is_ok_and(|cooldown| cooldown.remaining <= 0.0);
-    for (part, mut node, mut fill, mut border) in &mut parts {
-        let (center, radius, (fill_alpha, border_alpha), color) = match part {
+    for (part, mut node, mut image) in &mut parts {
+        // (The rim's opacity; the art's own inside is fainter.)
+        let (center, radius, (_, border_alpha), color) = match part {
             PadPart::StickBase => match pad.stick {
                 Some(stick) => (stick.origin, layout.stick_radius, (0.10, 0.45), theme::PARCHMENT),
                 None => (layout.stick_home, layout.stick_radius, (0.04, 0.18), theme::PARCHMENT),
@@ -153,8 +207,42 @@ fn place_pad(
             node.width = wanted.2;
             node.height = wanted.2;
         }
-        fill.set_if_neq(BackgroundColor(color.with_alpha(fill_alpha)));
-        border.set_if_neq(BorderColor::all(color.with_alpha(border_alpha)));
+        let tint = color.with_alpha(border_alpha);
+        if image.color != tint {
+            image.color = tint;
+        }
+    }
+}
+
+/// Puts the weapon's icon on the attack button and the signature move's on
+/// the special button, dimmed while it recharges.
+fn show_icons(
+    hero: Res<HeroState>,
+    tuning: Res<Tuning>,
+    pad: Res<TouchPad>,
+    dash: Query<&DashCooldown, With<Player>>,
+    mut icons: Query<(&PadIcon, &mut ImageNode, &mut Visibility)>,
+) {
+    let (hero_id, weapon) = tuning.roster.resolve(hero.hero, hero.weapon);
+    let dash_ready = dash.single().is_ok_and(|cooldown| cooldown.remaining <= 0.0);
+    for (PadIcon(part), mut image, mut visibility) in &mut icons {
+        let (glyph, alpha) = match part {
+            // While aiming, the button is the aim stick's base; its knob is the finger.
+            PadPart::Sword if pad.aim.is_none() => (Some(attack_glyph(weapon)), 0.9),
+            PadPart::Dash => {
+                (Some(signature_glyph(hero_id.signature())), if dash_ready { 0.9 } else { 0.35 })
+            }
+            _ => (None, 0.0),
+        };
+        visibility.set_if_neq(if glyph.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        let Some(glyph) = glyph else { continue };
+        if image.texture_atlas.as_ref().is_some_and(|atlas| atlas.index != glyph as usize) {
+            image.texture_atlas.as_mut().unwrap().index = glyph as usize;
+        }
+        let tint = Color::WHITE.with_alpha(alpha);
+        if image.color != tint {
+            image.color = tint;
+        }
     }
 }
 
@@ -182,12 +270,7 @@ mod tests {
             PrimaryWindow,
         ));
         for part in [PadPart::Sword, PadPart::AimRing, PadPart::AimKnob] {
-            app.world_mut().spawn((
-                part,
-                Node::default(),
-                BackgroundColor::default(),
-                BorderColor::default(),
-            ));
+            app.world_mut().spawn((part, Node::default(), ImageNode::default()));
         }
         app.update();
         app
@@ -229,5 +312,23 @@ mod tests {
         assert!((radius - layout.attack_radius).abs() < 0.01);
         assert_eq!(placed(&mut app, PadPart::AimKnob).1, 0.0);
         assert_eq!(placed(&mut app, PadPart::AimRing).1, 0.0);
+    }
+
+    #[test]
+    fn each_weapon_and_signature_has_its_own_icon() {
+        use emberbound_domain::profile::HeroId;
+        assert_eq!(attack_glyph(WeaponId::Longsword), PadGlyph::Sword);
+        assert_eq!(attack_glyph(WeaponId::Greatsword), PadGlyph::Greatsword);
+        assert_eq!(attack_glyph(WeaponId::Spear), PadGlyph::Spear);
+        assert_eq!(attack_glyph(WeaponId::Longbow), PadGlyph::Bow);
+        assert_eq!(attack_glyph(WeaponId::Crossbow), PadGlyph::Crossbow);
+        assert_eq!(attack_glyph(WeaponId::Glaive), PadGlyph::Glaive);
+        assert_eq!(signature_glyph(HeroId::Warrior.signature()), PadGlyph::Dash);
+        assert_eq!(signature_glyph(HeroId::Ranger.signature()), PadGlyph::VolleyRoll);
+        // Every hero's move has a different icon.
+        let mut moves: Vec<_> =
+            HeroId::ALL.iter().map(|hero| signature_glyph(hero.signature()) as usize).collect();
+        moves.dedup();
+        assert_eq!(moves.len(), HeroId::ALL.len());
     }
 }

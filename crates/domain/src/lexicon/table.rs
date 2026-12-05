@@ -115,8 +115,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             ["Arrows: choose  -  Enter: select  -  Esc: back", "Oklar: seç  -  Enter: onayla  -  Esc: geri"]
         }
         ActionMove => ["Move", "Yürü"],
-        ActionSword => ["Sword", "Kılıç"],
-        ActionDash => ["Dash", "Atıl"],
+        ActionSword => ["Attack", "Saldır"],
+        ActionDash => ["Special", "Özel hamle"],
         ActionBoons => same("Kut"),
         KeysMove => ["WASD / Arrows", "WASD / Oklar"],
         KeysSword => ["Space / J / Click", "Boşluk / J / Tık"],
@@ -124,7 +124,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         KeysBoons => same("1  2  3"),
         TouchMove => ["Left thumb", "Sol başparmak"],
         TouchSword => ["Hold + slide right", "Sağda tut + kaydır"],
-        TouchDash => ["Dash button", "Atılma düğmesi"],
+        TouchDash => ["Special button", "Özel hamle düğmesi"],
         TouchBoons => ["Tap a card", "Bir karta dokun"],
 
         HeroLabel => ["Hero", "Kahraman"],
@@ -143,12 +143,12 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudKills => ["Kills {0}", "Leş {0}"],
         HudDragons => ["Dragons {0}/{1}", "Ejderha {0}/{1}"],
         HintKeyboard => [
-            "Move: WASD / Arrows  -  Sword: Space / J / Click  -  Dash: Shift / K  -  Pause: Esc",
-            "Yürü: WASD / Oklar  -  Kılıç: Boşluk / J / Tık  -  Atıl: Shift / K  -  Duraklat: Esc",
+            "Move: WASD / Arrows  -  Attack: Space / J / Click  -  Special: Shift / K  -  Pause: Esc",
+            "Yürü: WASD / Oklar  -  Saldır: Boşluk / J / Tık  -  Özel: Shift / K  -  Duraklat: Esc",
         ],
         HintTouch => [
-            "Move: left thumb  -  Sword: hold right side, slide to aim  -  Dash: dash button",
-            "Yürü: sol başparmak  -  Kılıç: sağ tarafı tut, nişan için kaydır  -  Atıl: atılma düğmesi",
+            "Move: left thumb  -  Attack: hold right side, slide to aim  -  Special: its button",
+            "Yürü: sol başparmak  -  Saldır: sağ tarafı tut, nişan için kaydır  -  Özel: kendi düğmesi",
         ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
@@ -266,7 +266,7 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
 
 fn boon_title(boon: Boon) -> [&'static str; 2] {
     match boon {
-        Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Kılıç"],
+        Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Ağız"],
         Boon::WardensVigor => ["Alazar's Vigor", "Alazar Gücü"],
         Boon::Fleetfoot => ["Fleetfoot", "Çevik Adım"],
         Boon::KeenEye => ["Keen Eye", "Keskin Göz"],
@@ -274,13 +274,13 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::Wingbeat => ["Wingbeat", "Kanat Çırpışı"],
         Boon::Lodestone => ["Lodestone", "Mıknatıs Taşı"],
         Boon::Scalemail => ["Scalemail", "Pul Zırh"],
-        Boon::SweepingArc => ["Sweeping Arc", "Geniş Savuruş"],
+        Boon::SweepingArc => ["Long Reach", "Uzun Erim"],
         Boon::Kindling => ["Kindling", "Çıra"],
         Boon::Fervor => ["Fervor", "Coşku"],
         Boon::Stokedflame => ["Stoked Flame", "Harlanan Alev"],
         Boon::EmberWake => ["Ember Wake", "Köz İzi"],
         Boon::Thornhide => ["Thornhide", "Diken Deri"],
-        Boon::SanguineEdge => ["Sanguine Edge", "Kanlı Kılıç"],
+        Boon::SanguineEdge => ["Sanguine Edge", "Kanlı Ağız"],
         Boon::CrescentWave => ["Crescent Wave", "Hilal Dalgası"],
         Boon::TwinFlame => ["Twin Flame", "İkiz Alev"],
         Boon::LastStand => ["Last Stand", "Son Direniş"],
@@ -294,38 +294,39 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
 
 fn boon_description(boon: Boon) -> [&'static str; 2] {
     match boon {
-        Boon::WhettedEdge => ["+25% sword damage", "+%25 kılıç hasarı"],
+        Boon::WhettedEdge => ["+25% attack damage", "+%25 saldırı hasarı"],
         Boon::WardensVigor => ["+25 max health, and heal it", "+25 azami can ve o kadar iyileşme"],
         Boon::Fleetfoot => ["+12% movement speed", "+%12 hareket hızı"],
         Boon::KeenEye => ["+10% critical chance", "+%10 kritik vuruş şansı"],
         Boon::EmberHeart => ["+40% dragon bolt damage", "+%40 ejder ateşi hasarı"],
-        Boon::Wingbeat => ["Dash recharges 25% faster", "Atılma %25 daha hızlı dolar"],
+        Boon::Wingbeat => ["Your special move recharges 25% faster", "Özel hamlen %25 daha hızlı dolar"],
         Boon::Lodestone => ["+50% ember pickup range", "+%50 köz toplama menzili"],
         Boon::Scalemail => ["+2 armor", "+2 zırh"],
-        Boon::SweepingArc => ["+20% sword reach", "+%20 kılıç menzili"],
+        Boon::SweepingArc => ["+20% attack reach", "+%20 saldırı menzili"],
         Boon::Kindling => ["Regenerate 1 health per second", "Saniyede 1 can yenilenir"],
-        Boon::Fervor => ["Swing 15% faster", "%15 daha hızlı savur"],
+        Boon::Fervor => ["Attack 15% faster", "%15 daha hızlı saldır"],
         Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],
         Boon::EmberWake => [
-            "Your dash leaves a trail of fire that burns the horde",
-            "Atılman, sürüyü yakan bir ateş izi bırakır",
+            "Your special move leaves a trail of fire that burns the horde",
+            "Özel hamlen, sürüyü yakan bir ateş izi bırakır",
         ],
         Boon::Thornhide => ["Monsters that touch you take 8 damage", "Sana dokunan canavarlar 8 hasar alır"],
         Boon::SanguineEdge => ["Critical hits heal you for 2", "Kritik vuruşlar 2 can iyileştirir"],
         Boon::CrescentWave => [
-            "Every third swing hurls a crescent of light that cuts through foes",
-            "Her üçüncü savuruş, düşmanları biçen bir ışık hilali fırlatır",
+            "Every third attack hurls a crescent of light that cuts through foes",
+            "Her üçüncü saldırın, düşmanları biçen bir ışık hilali fırlatır",
         ],
         Boon::TwinFlame => {
             ["Your dragon's bolts pierce one more foe", "Ejderinin ateşi bir düşmanı daha deler"]
         }
         Boon::LastStand => [
-            "Below 35% health: +50% sword damage and +15% speed",
-            "Can %35'in altındayken: +%50 kılıç hasarı ve +%15 hız",
+            "Below 35% health: +50% attack damage and +15% speed",
+            "Can %35'in altındayken: +%50 saldırı hasarı ve +%15 hız",
         ],
-        Boon::MoltenHeart => {
-            ["+60% sword damage and +30% dragon bolt damage", "+%60 kılıç hasarı ve +%30 ejder ateşi hasarı"]
-        }
+        Boon::MoltenHeart => [
+            "+60% attack damage and +30% dragon bolt damage",
+            "+%60 saldırı hasarı ve +%30 ejder ateşi hasarı",
+        ],
         Boon::PhoenixFeather => [
             "Once, a fatal blow instead rekindles you at half health in a burst of flame",
             "Bir kez, ölümcül darbe seni öldürmek yerine bir alev patlamasıyla yarı canla diriltir",

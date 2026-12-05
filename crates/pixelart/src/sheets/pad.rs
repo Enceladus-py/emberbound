@@ -1,0 +1,153 @@
+//! The touch pad: a ring for stick bases and buttons, a knob, and a 16x16
+//! icon per [`PadGlyph`] for what the attack and special buttons do. The
+//! ring and knob are drawn in white and greys so the UI can tint them.
+
+use crate::PadGlyph;
+use crate::canvas::Canvas;
+use crate::palette::*;
+
+/// `color` at a given opacity.
+fn alpha(color: crate::Rgba, a: u8) -> crate::Rgba {
+    [color[0], color[1], color[2], a]
+}
+
+/// Paints every pixel of a square canvas by its distance from the centre.
+fn round(size: u32, paint: impl Fn(f32, i32, i32) -> Option<crate::Rgba>) -> Canvas {
+    let mut canvas = Canvas::new(size, size);
+    let centre = size as f32 / 2.0;
+    for y in 0..size as i32 {
+        for x in 0..size as i32 {
+            let d = (x as f32 + 0.5 - centre).hypot(y as f32 + 0.5 - centre);
+            if let Some(color) = paint(d, x, y) {
+                canvas.set(x, y, color);
+            }
+        }
+    }
+    canvas
+}
+
+/// A 32x32 ring with a chunky outlined rim and a faint inside.
+pub fn ring() -> Vec<Canvas> {
+    vec![round(32, |d, x, y| match d {
+        d if d > 16.0 => None,
+        d if d > 15.0 => Some(OUTLINE),
+        // Lit from the top-left.
+        d if d > 13.0 => Some(if x + y < 30 { WHITE } else { STONE_LIGHT }),
+        d if d > 12.0 => Some(alpha(OUTLINE, 160)),
+        _ => Some(alpha(WHITE, 60)),
+    })]
+}
+
+/// A 16x16 knob: a bevelled, outlined disc.
+pub fn knob() -> Vec<Canvas> {
+    vec![round(16, |d, x, y| match d {
+        d if d > 8.0 => None,
+        d if d > 7.0 => Some(OUTLINE),
+        _ if x + y < 10 && d < 5.0 && d > 2.5 => Some(WHITE),
+        _ if x + y > 18 => Some(STONE),
+        _ => Some(STONE_LIGHT),
+    })]
+}
+
+/// One icon per [`PadGlyph`], in its order.
+pub fn icons() -> Vec<Canvas> {
+    PadGlyph::ALL.iter().map(|glyph| icon(*glyph).outlined(OUTLINE)).collect()
+}
+
+fn icon(glyph: PadGlyph) -> Canvas {
+    let mut c = Canvas::new(16, 16);
+    match glyph {
+        PadGlyph::Sword => {
+            c.line((5.0, 11.0), (13.0, 3.0), 2.0, STEEL);
+            c.line((6.5, 10.5), (13.0, 3.5), 1.0, WHITE);
+            c.line((3.0, 9.0), (7.0, 13.0), 1.6, GOLD);
+            c.line((2.5, 13.5), (4.5, 11.5), 1.6, BARK);
+        }
+        PadGlyph::Greatsword => {
+            c.line((4.5, 11.5), (13.0, 3.0), 3.4, STEEL);
+            c.line((6.0, 10.0), (13.0, 3.0), 1.0, WHITE);
+            c.line((2.0, 8.5), (7.5, 14.0), 2.0, GOLD);
+            c.line((1.5, 14.5), (3.5, 12.5), 1.8, BARK);
+        }
+        PadGlyph::Spear => {
+            c.line((2.0, 14.0), (10.5, 5.5), 1.6, BARK);
+            c.polygon(&[(9.0, 5.0), (15.0, 1.0), (11.0, 7.0)], STEEL);
+            c.line((10.0, 4.0), (14.0, 2.0), 1.0, WHITE);
+            c.disc(9.5, 6.5, 1.1, GOLD);
+        }
+        PadGlyph::Bow => {
+            for (from, to) in
+                [((5.0, 1.5), (9.5, 5.0)), ((9.5, 5.0), (10.5, 8.0)), ((10.5, 8.0), (9.5, 11.0))]
+            {
+                c.line(from, to, 1.8, BARK);
+            }
+            c.line((9.5, 11.0), (5.0, 14.5), 1.8, BARK);
+            c.line((5.0, 2.0), (5.0, 14.0), 1.0, WHITE);
+            c.line((1.5, 8.0), (13.0, 8.0), 1.0, STEEL);
+            c.polygon(&[(12.0, 6.0), (15.5, 8.0), (12.0, 10.0)], STEEL);
+            c.line((1.0, 7.0), (2.5, 9.0), 1.0, WHITE);
+        }
+        PadGlyph::Crossbow => {
+            c.line((1.5, 10.5), (12.0, 10.5), 2.6, BARK);
+            c.line((10.0, 3.0), (6.0, 9.0), 1.0, WHITE);
+            c.line((10.0, 15.0), (6.0, 9.0), 1.0, WHITE);
+            c.line((10.0, 3.0), (12.0, 9.0), 1.8, STEEL);
+            c.line((12.0, 9.0), (10.0, 15.0), 1.8, STEEL);
+            c.line((5.0, 8.0), (14.0, 8.0), 1.0, STONE_LIGHT);
+            c.disc(14.0, 8.0, 1.2, ORANGE);
+        }
+        PadGlyph::Glaive => {
+            for blade in [
+                [(6.5, 6.0), (9.0, 0.5), (10.0, 6.0)],
+                [(10.0, 6.5), (15.5, 9.0), (10.0, 10.0)],
+                [(9.5, 10.0), (7.0, 15.5), (6.0, 10.0)],
+                [(6.0, 9.5), (0.5, 7.0), (6.0, 6.0)],
+            ] {
+                c.polygon(&blade, STEEL);
+            }
+            c.disc(8.0, 8.0, 3.2, STONE_LIGHT);
+            c.disc(8.0, 8.0, 1.3, BARK);
+        }
+        PadGlyph::Dash => {
+            for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
+                c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);
+                c.line((x + 5.0, 8.0), (x, 13.0), 2.2, color);
+            }
+        }
+        PadGlyph::Shadowstep => {
+            for (x, color) in [(2.0, PLUM), (7.0, VIOLET)] {
+                c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);
+                c.line((x + 5.0, 8.0), (x, 13.0), 2.2, color);
+            }
+            c.disc(13.5, 3.0, 1.4, GOLD);
+        }
+        PadGlyph::FlameNova => {
+            for i in 0..10 {
+                let angle = i as f32 / 10.0 * std::f32::consts::TAU;
+                let (x, y) = (8.0 + 5.5 * angle.cos(), 8.0 + 5.5 * angle.sin());
+                c.disc(x, y, 1.6, if i % 2 == 0 { ORANGE } else { RED });
+            }
+            c.disc(8.0, 8.0, 1.8, GOLD);
+            c.disc(8.0, 8.0, 0.8, CREAM);
+        }
+        PadGlyph::VolleyRoll => {
+            for tip in [(14.0, 9.0), (13.0, 3.0), (7.5, 2.0)] {
+                c.line((2.5, 13.5), tip, 1.0, STEEL);
+                c.disc(tip.0, tip.1, 1.1, WHITE);
+            }
+            c.line((1.5, 12.0), (3.5, 15.0), 1.4, GREEN);
+        }
+        PadGlyph::Bulwark => {
+            c.polygon(&[(2.5, 2.0), (13.5, 2.0), (13.5, 8.0), (8.0, 15.0), (2.5, 8.0)], STEEL);
+            c.polygon(&[(4.5, 4.0), (11.5, 4.0), (11.5, 8.0), (8.0, 12.5), (4.5, 8.0)], BLUE);
+            c.disc(8.0, 7.0, 1.3, GOLD);
+        }
+        PadGlyph::Rally => {
+            for (y, color) in [(4.0, ORANGE), (9.0, GOLD)] {
+                c.line((2.5, y + 5.0), (8.0, y), 2.2, color);
+                c.line((8.0, y), (13.5, y + 5.0), 2.2, color);
+            }
+        }
+    }
+    c
+}
