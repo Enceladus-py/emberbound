@@ -30,9 +30,9 @@ the save keys, so existing saves still load.
 | Action | Keys |
 |---|---|
 | Move | `WASD` / arrow keys |
-| Sword | `Space` / `J` / left click (hold) |
-| Aim the sword | The mouse, while you use it; otherwise it turns to the nearest enemy in reach, or where you face |
-| Dash (brief invulnerability) | `Shift` / `K` |
+| Attack | `Space` / `J` / left click (hold) |
+| Aim | The mouse, while you use it; otherwise it turns to the nearest enemy in reach, or where you face |
+| Special move: the hero's signature, such as the Warrior's dash or the Ranger's Volley Roll (brief invulnerability) | `Shift` / `K` |
 | Pick a kut | `1` `2` `3` |
 | Pause / resume | `Esc` / `P` (`Enter` also resumes) |
 | Show / hide the minimap | `M` |
@@ -46,8 +46,8 @@ browser allows it.
 | Action | Touch |
 |---|---|
 | Move | Thumb anywhere on the left side (a stick appears under it and stays put until you lift) |
-| Sword | Hold anywhere on the right side (a sword stick appears under it and stays put); slide away from its centre to aim |
-| Dash | The DASH button above the sword |
+| Attack | Hold anywhere on the right side (an attack stick appears under it and stays put); slide away from its centre to aim. Its button shows the weapon in hand |
+| Special move | The small button beside it, showing the hero's move |
 | Pick a kut | Tap a card |
 | Resume | Tap (the run pauses itself when you switch apps or tabs) |
 | Start / restart | Tap |
@@ -57,10 +57,10 @@ browser allows it.
 Every level offers three kut, blessings for the rest of the run. They come in three rarities, and the
 rarer ones change how a run plays rather than just its numbers:
 
-- **Common** (grey): steady upgrades such as Whetted Edge (+25% sword
+- **Common** (grey): steady upgrades such as Whetted Edge (+25% attack
   damage), Scalemail (+2 armor), Thornhide (monsters that touch you get hurt)
   or Ember Tithe (+25% experience).
-- **Rare** (frost): Ember Wake (your dash leaves a trail of fire), Sanguine
+- **Rare** (frost): Ember Wake (your special move leaves a trail of fire), Sanguine
   Edge (critical hits heal), Twin Flame (Kivo's bolts pierce), Wildfire
   (slain monsters burst into fire bolts), Last Stand (stronger and faster
   when wounded) and more.

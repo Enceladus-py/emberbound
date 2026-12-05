@@ -9,6 +9,7 @@ use emberbound_core::{
 };
 use emberbound_domain::bestiary::{DragonKind, DragonPhase};
 use emberbound_domain::lexicon::{Key, Lang, text};
+use emberbound_domain::roster::Signature;
 
 use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
@@ -44,6 +45,9 @@ struct XpFill;
 struct LevelText;
 #[derive(Component)]
 struct DashFill;
+/// The name of the hero's signature move, beside its recharge bar.
+#[derive(Component)]
+struct SignatureName;
 #[derive(Component)]
 struct TimeText;
 #[derive(Component)]
@@ -74,7 +78,7 @@ struct Vignette {
     strength: f32,
 }
 
-fn spawn_hud(mut commands: Commands, language: Res<Language>) {
+fn spawn_hud(mut commands: Commands, language: Res<Language>, hero: Res<HeroState>) {
     let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
@@ -91,7 +95,10 @@ fn spawn_hud(mut commands: Commands, language: Res<Language>) {
             ..default()
         },
         children![
-            (column(8.0), children![vitals(lang), (BoonStrip, boon_strip_node(HUD_PANEL_WIDTH))]),
+            (
+                column(8.0),
+                children![vitals(lang, hero.hero.signature()), (BoonStrip, boon_strip_node(HUD_PANEL_WIDTH))]
+            ),
             dragon_bars(),
             (
                 Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
@@ -117,7 +124,7 @@ fn boon_strip_node(width: f32) -> Node {
     Node { width: px(width), flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }
 }
 
-fn vitals(lang: Lang) -> impl Bundle {
+fn vitals(lang: Lang, signature: Signature) -> impl Bundle {
     (
         panel(Node { padding: px(10).all(), width: px(HUD_PANEL_WIDTH), ..column(7.0) }),
         children![
@@ -139,7 +146,7 @@ fn vitals(lang: Lang) -> impl Bundle {
                 row(8.0),
                 children![
                     bar(DashFill, px(56), px(8), theme::FROST),
-                    label(say(lang, Key::ActionDash), font::SMALL, theme::MUTED),
+                    (SignatureName, label(say(lang, Key::Signature(signature)), font::SMALL, theme::MUTED)),
                 ],
             ),
         ],
@@ -239,8 +246,9 @@ fn update_vitals(
         (&mut Bar, &mut BackgroundColor),
         (With<DashFill>, Without<HealthFill>, Without<XpFill>),
     >,
-    mut health_text: Single<&mut Text, (With<HealthText>, Without<LevelText>)>,
-    mut level_text: Single<&mut Text, (With<LevelText>, Without<HealthText>)>,
+    mut health_text: Single<&mut Text, (With<HealthText>, Without<LevelText>, Without<SignatureName>)>,
+    mut level_text: Single<&mut Text, (With<LevelText>, Without<HealthText>, Without<SignatureName>)>,
+    mut signature_text: Single<&mut Text, (With<SignatureName>, Without<HealthText>, Without<LevelText>)>,
 ) {
     let (health, dash) = *player;
     health_fill.target = health.fraction();
@@ -250,6 +258,7 @@ fn update_vitals(
 
     xp_fill.target = hero.progress.fraction();
     set_text(&mut level_text, say_with(lang, Key::HudLevel, &[&hero.progress.level()]));
+    set_text(&mut signature_text, say(lang, Key::Signature(hero.hero.signature())));
 
     let ready = dash.remaining <= 0.0;
     dash_fill.0.target = if ready || dash.total <= 0.0 { 1.0 } else { 1.0 - dash.remaining / dash.total };

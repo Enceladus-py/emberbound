@@ -328,6 +328,7 @@ mod tests {
         // Every hero's move has a different icon.
         let mut moves: Vec<_> =
             HeroId::ALL.iter().map(|hero| signature_glyph(hero.signature()) as usize).collect();
+        moves.sort();
         moves.dedup();
         assert_eq!(moves.len(), HeroId::ALL.len());
     }

@@ -89,7 +89,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             boons::Rarity::Legendary => ["Legendary", "Efsanevi"],
         },
         Aspect(aspect) => match aspect {
-            boons::Aspect::Blade => ["Blade", "Kılıç"],
+            boons::Aspect::Blade => ["Strike", "Vuruş"],
             boons::Aspect::Vigor => ["Vigor", "Dirilik"],
             boons::Aspect::Flight => ["Flight", "Çeviklik"],
             // The companion's own aspect carries its name.
@@ -147,8 +147,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Yürü: WASD / Oklar  -  Saldır: Boşluk / J / Tık  -  Özel: Shift / K  -  Duraklat: Esc",
         ],
         HintTouch => [
-            "Move: left thumb  -  Attack: hold right side, slide to aim  -  Special: its button",
-            "Yürü: sol başparmak  -  Saldır: sağ tarafı tut, nişan için kaydır  -  Özel: kendi düğmesi",
+            "Move: left thumb  -  Attack: hold right side, slide to aim  -  Special: the small button",
+            "Yürü: sol başparmak  -  Saldır: sağ tarafı tut, nişan için kaydır  -  Özel: küçük düğme",
         ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
@@ -266,7 +266,7 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
 
 fn boon_title(boon: Boon) -> [&'static str; 2] {
     match boon {
-        Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Ağız"],
+        Boon::WhettedEdge => ["Whetted Edge", "Bilenmiş Uç"],
         Boon::WardensVigor => ["Alazar's Vigor", "Alazar Gücü"],
         Boon::Fleetfoot => ["Fleetfoot", "Çevik Adım"],
         Boon::KeenEye => ["Keen Eye", "Keskin Göz"],
@@ -280,7 +280,7 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::Stokedflame => ["Stoked Flame", "Harlanan Alev"],
         Boon::EmberWake => ["Ember Wake", "Köz İzi"],
         Boon::Thornhide => ["Thornhide", "Diken Deri"],
-        Boon::SanguineEdge => ["Sanguine Edge", "Kanlı Ağız"],
+        Boon::SanguineEdge => ["Sanguine Edge", "Kanlı Uç"],
         Boon::CrescentWave => ["Crescent Wave", "Hilal Dalgası"],
         Boon::TwinFlame => ["Twin Flame", "İkiz Alev"],
         Boon::LastStand => ["Last Stand", "Son Direniş"],
