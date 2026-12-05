@@ -1,0 +1,30 @@
+// The Thornwood Ranger with the Longbow (#60): piercing arrows along the
+// aim, and every second a Volley Roll backward that looses a fan of arrows.
+// Standing in a 40-monster horde and shooting for 10 s (healed every second:
+// this tests the weapon, not the hero), she cuts some of it down: 10-12
+// kills on seeds 1-10, where the same run without the rolls makes 3-8, so
+// the check needs the volleys.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Ranger, Cinder, Emberwood),
+    weapon: Longbow,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 9),
+    ],
+)

@@ -178,14 +178,20 @@ pub struct WeaponSpec {
     /// Seconds between blows.
     pub cooldown: f32,
     /// How far a blow reaches, in world units (the radius of an arc, the
-    /// length of a thrust).
+    /// length of a thrust, how far a shot flies).
     pub reach: f32,
     /// How wide a blow is: half the sweep of an arc in degrees, or half the
-    /// width of a thrust in world units.
+    /// width of a thrust or of a shot in world units.
     pub spread: f32,
     /// Every n-th blow also slams the ground around the hero (0: never).
     #[serde(default)]
     pub slam_every: u32,
+    /// A shot's speed in world units per second (projectile weapons only).
+    #[serde(default)]
+    pub speed: f32,
+    /// How many extra targets a shot passes through (projectile weapons only).
+    #[serde(default)]
+    pub pierce: u32,
 }
 
 /// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
@@ -260,6 +266,13 @@ impl Roster {
                 return fail(format!(
                     "{name}: spread is half an arc in degrees, at most 180, got {}",
                     spec.spread
+                ));
+            }
+            if weapon.pattern() == WeaponPattern::Projectile && !(spec.speed > 0.0 && spec.speed.is_finite())
+            {
+                return fail(format!(
+                    "{name}: a projectile weapon needs a speed above 0, got {}",
+                    spec.speed
                 ));
             }
             if attack.crit_chance > 1.0 {
@@ -360,6 +373,8 @@ mod tests {
                 reach: 26.0,
                 spread: 75.0,
                 slam_every: 0,
+                speed: 0.0,
+                pierce: 0,
             }
         );
     }
@@ -387,6 +402,22 @@ mod tests {
     }
 
     #[test]
+    fn the_ranger_shoots_piercing_arrows_from_afar() {
+        let roster = Roster::shipped();
+        assert!(roster.is_playable(HeroId::Ranger));
+        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Longbow), (HeroId::Ranger, WeaponId::Longbow));
+        // Not listed yet: the Crossbow plays the Longbow.
+        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Crossbow), (HeroId::Ranger, WeaponId::Longbow));
+        let (ranger, longbow) = roster.specs(HeroId::Ranger, WeaponId::Longbow);
+        let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        assert!(ranger.max_health < warrior.max_health, "kites rather than tanks");
+        assert_eq!(WeaponId::Longbow.pattern(), WeaponPattern::Projectile);
+        assert!(longbow.reach > 4.0 * longsword.reach, "shoots from afar");
+        assert!(longbow.speed > 0.0);
+        assert_eq!(longbow.pierce, 1, "an arrow pierces one enemy");
+    }
+
+    #[test]
     fn the_shipped_roster_loads_and_reads_back() {
         let roster = Roster::shipped();
         let text = ron::ser::to_string_pretty(&roster, Default::default()).unwrap();
@@ -409,7 +440,7 @@ mod tests {
         let longsword = roster.weapons[&WeaponId::Longsword];
         let ranger = HeroSpec { max_health: 80.0, ..roster.heroes[&HeroId::Warrior] };
         roster.heroes.insert(HeroId::Ranger, ranger);
-        roster.weapons.insert(WeaponId::Longbow, WeaponSpec { reach: 140.0, ..longsword });
+        roster.weapons.insert(WeaponId::Longbow, WeaponSpec { reach: 140.0, speed: 200.0, ..longsword });
         roster.weapons.insert(WeaponId::Spear, WeaponSpec { reach: 40.0, ..longsword });
         assert_eq!(roster.validate(), Ok(()));
         assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Crossbow), (HeroId::Ranger, WeaponId::Longbow));
@@ -451,6 +482,10 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Spear).unwrap().spread = 0.0)
                 .starts_with("weapons.Spear: spread")
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longbow).unwrap().speed = 0.0),
+            "weapons.Longbow: a projectile weapon needs a speed above 0, got 0"
         );
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().attack.crit_chance = 1.5)

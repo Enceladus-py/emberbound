@@ -31,6 +31,9 @@ pub enum SpriteId {
     HeroWalkGreatsword,
     HeroIdleSpear,
     HeroWalkSpear,
+    /// The Thornwood Ranger: a hooded archer with a longbow.
+    HeroIdleRanger,
+    HeroWalkRanger,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -70,6 +73,8 @@ pub enum SpriteId {
     FrostShard,
     AshFlame,
     SlingStone,
+    /// The Ranger's arrow.
+    Arrow,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -177,13 +182,15 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 43] = [
+    pub const ALL: [SpriteId; 46] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
         SpriteId::HeroWalkGreatsword,
         SpriteId::HeroIdleSpear,
         SpriteId::HeroWalkSpear,
+        SpriteId::HeroIdleRanger,
+        SpriteId::HeroWalkRanger,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
@@ -211,6 +218,7 @@ impl SpriteId {
         SpriteId::FrostShard,
         SpriteId::AshFlame,
         SpriteId::SlingStone,
+        SpriteId::Arrow,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -295,14 +303,17 @@ mod tests {
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
-            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | EmberOrb | Heart | Spark => (8, 8),
+            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | EmberOrb | Heart | Spark => {
+                (8, 8)
+            }
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle | HeroWalk | HeroIdleGreatsword | HeroWalkGreatsword | HeroIdleSpear | HeroWalkSpear
-            | CompanionFledgling | Slime | Bat | Goblin | Wyrmling | TileGrass | TileTallGrass
-            | TileFlowers | TileDirt | TileSand | TileWater | Rock | Puff | FirePatch | SlashWave => (16, 16),
+            | HeroIdleRanger | HeroWalkRanger | CompanionFledgling | Slime | Bat | Goblin | Wyrmling
+            | TileGrass | TileTallGrass | TileFlowers | TileDirt | TileSand | TileWater | Rock | Puff
+            | FirePatch | SlashWave => (16, 16),
         }
     }
 

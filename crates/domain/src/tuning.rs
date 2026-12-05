@@ -141,7 +141,7 @@ mod tests {
         let tables = Tables::with_files(|file| (file == HEROES_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.hero_stats(HeroId::Warrior, WeaponId::Longsword).max_health, 140.0);
         assert_eq!(
-            tables.hero_stats(HeroId::Ranger, WeaponId::Longbow).max_health,
+            tables.hero_stats(HeroId::Bastion, WeaponId::ShieldMace).max_health,
             140.0,
             "plays the Warrior"
         );

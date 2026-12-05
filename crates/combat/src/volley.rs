@@ -1,0 +1,105 @@
+//! The Ranger's Volley Roll: as `world` rolls the hero backward, a fan of
+//! arrows flies the other way, where the hero aimed. Each arrow is a shot of
+//! the hero's bow (see [`crate::sword::shot`]), a little weaker.
+
+use bevy::prelude::*;
+use emberbound_core::{Health, HeroState, Player, SignatureUsed, SpawnProjectile, Tuning};
+use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::roster::{Signature, WeaponPattern};
+
+use crate::sword::shot;
+
+/// Arrows in the fan, spread evenly up to this many degrees either side of the aim.
+const ARROWS: u32 = 5;
+const HALF_FAN_DEGREES: f32 = 30.0;
+/// Share of a bow shot's damage each arrow of the fan deals.
+const DAMAGE: f32 = 0.75;
+
+/// The unit headings of the fan around `aim`, from one edge to the other.
+fn fan(aim: Vec2) -> impl Iterator<Item = Vec2> {
+    let aim = aim.normalize_or(Vec2::X);
+    (0..ARROWS).map(move |i| {
+        let t = i as f32 / (ARROWS - 1) as f32 * 2.0 - 1.0;
+        Vec2::from_angle((t * HALF_FAN_DEGREES).to_radians()).rotate(aim)
+    })
+}
+
+pub fn loose(
+    mut used: MessageReader<SignatureUsed>,
+    hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
+    hero: Single<&Health, With<Player>>,
+    mut projectiles: MessageWriter<SpawnProjectile>,
+) {
+    for used in used.read() {
+        if used.signature != Signature::VolleyRoll || hero.is_dead() {
+            continue;
+        }
+        let (_, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
+        if weapon_id.pattern() != WeaponPattern::Projectile {
+            continue;
+        }
+        let (_, weapon) = tuning.roster.specs(hero_state.hero, weapon_id);
+        let stats = &hero_state.stats;
+        let attack = stats.sword_attack(hero.fraction());
+        let attack = AttackProfile { damage: attack.damage * DAMAGE, ..attack };
+        for direction in fan(used.aim) {
+            projectiles.write(shot(used.origin, direction, attack, weapon, stats.attack_reach));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
+    use emberbound_domain::profile::HeroId;
+    use emberbound_domain::roster::{Roster, WeaponId};
+
+    use super::*;
+
+    fn app(hero: HeroId, weapon: WeaponId) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .add_systems(Update, loose);
+        let tuning = app.world().resource::<Tuning>().clone();
+        *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, hero, weapon);
+        app.world_mut().spawn((Player, Health::full(100.0)));
+        app
+    }
+
+    fn roll(app: &mut App, signature: Signature, aim: Vec2) -> Vec<SpawnProjectile> {
+        app.world_mut().write_message(SignatureUsed { signature, origin: Vec2::new(10.0, 0.0), aim });
+        app.update();
+        app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect()
+    }
+
+    #[test]
+    fn a_volley_roll_looses_a_fan_of_weaker_arrows_where_the_hero_aimed() {
+        let mut app = app(HeroId::Ranger, WeaponId::Longbow);
+        let arrows = roll(&mut app, Signature::VolleyRoll, Vec2::Y);
+        let longbow = Roster::shipped().weapons[&WeaponId::Longbow];
+
+        assert_eq!(arrows.len(), ARROWS as usize);
+        let headings: Vec<Vec2> = arrows.iter().map(|arrow| arrow.velocity.normalize()).collect();
+        assert!(headings[2].distance(Vec2::Y) < 1e-5, "the middle arrow flies along the aim");
+        assert!(headings.iter().all(|heading| heading.angle_to(Vec2::Y).abs() <= 30f32.to_radians() + 1e-5));
+        assert!(headings[0].distance(headings[4]) > 0.5, "the fan spreads");
+        for arrow in &arrows {
+            assert_eq!(arrow.attack.damage, longbow.attack.damage * DAMAGE);
+            assert_eq!(arrow.pierce, longbow.pierce);
+            assert!(arrow.position.distance(Vec2::new(10.0, 0.0)) < 10.0, "from where the roll began");
+        }
+    }
+
+    #[test]
+    fn other_signatures_loose_nothing() {
+        let mut app = app(HeroId::Warrior, WeaponId::Longsword);
+        assert!(roll(&mut app, Signature::Dash, Vec2::X).is_empty());
+        // A Volley Roll with a weapon that shoots nothing looses nothing either.
+        assert!(roll(&mut app, Signature::VolleyRoll, Vec2::X).is_empty());
+    }
+}

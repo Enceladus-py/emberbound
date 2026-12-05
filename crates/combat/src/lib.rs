@@ -5,7 +5,7 @@
 //! [`damage`] settles them, [`loot`] reacts to the resulting deaths.
 //!
 //! Frame order inside this crate:
-//! `aim -> sword -> companion -> pickup motion -> projectiles / contact ->
+//! `aim -> sword -> volley -> companion -> pickup motion -> projectiles / contact ->
 //! invulnerability, damage, loot, collection, folding far loot, regeneration ->
 //! burial`.
 
@@ -17,6 +17,7 @@ mod loot;
 mod projectile;
 mod regen;
 mod sword;
+mod volley;
 mod wake;
 mod wildfire;
 
@@ -51,7 +52,7 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (aim::aim, sword::swing).chain().in_set(GameSet::Input.of(Owner::Combat)),
+                    (aim::aim, sword::swing, volley::loose).chain().in_set(GameSet::Input.of(Owner::Combat)),
                     (companion::grow, companion::follow, companion::aim_and_fire)
                         .chain()
                         .in_set(GameSet::Ai.of(Owner::Combat)),

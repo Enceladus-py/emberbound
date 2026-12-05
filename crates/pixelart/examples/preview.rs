@@ -243,6 +243,8 @@ fn main() -> std::io::Result<()> {
                 HeroWalkGreatsword,
                 HeroIdleSpear,
                 HeroWalkSpear,
+                HeroIdleRanger,
+                HeroWalkRanger,
                 SlashArc,
                 ThrustStreak,
                 GroundSlam,
@@ -258,7 +260,10 @@ fn main() -> std::io::Result<()> {
             1120,
         ));
         picture.append(contact_sheet(
-            &[Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, EmberOrb, Heart, Spark, Puff, Shadow],
+            &[
+                Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, EmberOrb, Heart, Spark, Puff,
+                Shadow,
+            ],
             6,
             1120,
         ));

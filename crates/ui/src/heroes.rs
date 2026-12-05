@@ -635,9 +635,11 @@ mod tests {
         assert_eq!(shop.weapon(WeaponId::Greatsword), Standing::ComingSoon);
         assert_eq!(shop.weapon(WeaponId::Spear), Standing::Owned);
         assert_eq!(Shop { unlock_all: true, ..shop }.weapon(WeaponId::Longbow), Standing::Owned);
-        let shipped = Roster::shipped();
+        // The Longbow is listed, the Ranger is not.
+        let mut no_ranger = Roster::shipped();
+        no_ranger.heroes.remove(&HeroId::Ranger);
         assert_eq!(
-            Shop { roster: &shipped, unlock_all: true, ..shop }.weapon(WeaponId::Longbow),
+            Shop { roster: &no_ranger, unlock_all: true, ..shop }.weapon(WeaponId::Longbow),
             Standing::ComingSoon,
             "a weapon is only as playable as its hero"
         );
