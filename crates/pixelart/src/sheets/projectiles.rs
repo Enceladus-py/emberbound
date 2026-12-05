@@ -72,3 +72,27 @@ pub fn arrow() -> Vec<Canvas> {
         ]),
     ]
 }
+
+/// A short, heavy crossbow bolt with a glowing ember tip (it bursts).
+pub fn bolt() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "........", "........", "3bBBB1Oy", "3bBBB1yY", "........", "........", "........",
+        ]),
+        outlined_art(&[
+            "........", "........", "........", "3bBBB1yY", "3bBBB1Oy", "........", "........", "........",
+        ]),
+    ]
+}
+
+/// A four-bladed steel glaive, spinning.
+pub fn glaive() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "...4....", "...34...", ".2.BB44.", ".44BB.2.", "...43...", "....4...", "........",
+        ]),
+        outlined_art(&[
+            "........", ".....4..", ".2..43..", "..4BB...", "...BB4..", "..34..2.", "..4.....", "........",
+        ]),
+    ]
+}

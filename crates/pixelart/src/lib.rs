@@ -73,8 +73,10 @@ pub enum SpriteId {
     FrostShard,
     AshFlame,
     SlingStone,
-    /// The Ranger's arrow.
+    /// The Ranger's arrow, crossbow bolt and spinning glaive.
     Arrow,
+    Bolt,
+    Glaive,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -182,7 +184,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 46] = [
+    pub const ALL: [SpriteId; 48] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -219,6 +221,8 @@ impl SpriteId {
         SpriteId::AshFlame,
         SpriteId::SlingStone,
         SpriteId::Arrow,
+        SpriteId::Bolt,
+        SpriteId::Glaive,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -303,9 +307,8 @@ mod tests {
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
-            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | EmberOrb | Heart | Spark => {
-                (8, 8)
-            }
+            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | EmberOrb
+            | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             AimPointer => (7, 7),

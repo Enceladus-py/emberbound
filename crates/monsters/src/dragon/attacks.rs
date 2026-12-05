@@ -4,7 +4,8 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Dragon, GameCue, Health, Language, Monster, ScreenShake, SpawnProjectile, SpriteId, Team,
+    Announce, Dragon, GameCue, Health, Language, Monster, ScreenShake, ShotFlight, SpawnProjectile, SpriteId,
+    Team,
 };
 use emberbound_domain::bestiary::{DragonKind, DragonPhase, DragonSpec};
 use emberbound_domain::combat::AttackProfile;
@@ -54,6 +55,7 @@ fn volley(
         radius: PROJECTILE_RADIUS,
         lifetime: PROJECTILE_LIFETIME,
         pierce: 0,
+        flight: ShotFlight::Straight,
     }));
 }
 

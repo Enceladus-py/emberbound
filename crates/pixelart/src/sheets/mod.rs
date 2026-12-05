@@ -50,6 +50,8 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::AshFlame => projectiles::ash_flame(),
         SpriteId::SlingStone => projectiles::sling_stone(),
         SpriteId::Arrow => projectiles::arrow(),
+        SpriteId::Bolt => projectiles::bolt(),
+        SpriteId::Glaive => projectiles::glaive(),
         SpriteId::EmberOrb => effects::ember_orb(),
         SpriteId::Heart => effects::heart(),
         SpriteId::Spark => effects::spark(),

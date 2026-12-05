@@ -60,6 +60,7 @@ impl Plugin for CombatPlugin {
                     (
                         projectile::launch,
                         projectile::strike,
+                        projectile::turn_back,
                         contact::touch,
                         damage::rebirth_blast,
                         wake::lay_trail,

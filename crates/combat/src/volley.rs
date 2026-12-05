@@ -40,6 +40,7 @@ pub fn loose(
             continue;
         }
         let (_, weapon) = tuning.roster.specs(hero_state.hero, weapon_id);
+        let weapon = (weapon_id, weapon);
         let stats = &hero_state.stats;
         let attack = stats.sword_attack(hero.fraction());
         let attack = AttackProfile { damage: attack.damage * DAMAGE, ..attack };

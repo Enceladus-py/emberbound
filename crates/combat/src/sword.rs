@@ -8,10 +8,10 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent,
-    SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
+    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::roster::{WeaponPattern, WeaponSpec};
+use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
 
 /// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;
@@ -40,23 +40,37 @@ const SHOT_OFFSET: f32 = 6.0;
 
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
-/// extra enemies as it pierces.
+/// extra enemies as it pierces. A bolt with a burst radius bursts where it
+/// strikes; a glaive flies `reach` out and as far back.
 pub(crate) fn shot(
     origin: Vec2,
     direction: Vec2,
     attack: AttackProfile,
-    weapon: &WeaponSpec,
+    (weapon_id, weapon): (WeaponId, &WeaponSpec),
     reach: f32,
 ) -> SpawnProjectile {
+    let (flight, legs) = if weapon_id.returns() {
+        (ShotFlight::Return, 2.0)
+    } else if weapon.burst > 0.0 {
+        (ShotFlight::Burst { radius: weapon.burst }, 1.0)
+    } else {
+        (ShotFlight::Straight, 1.0)
+    };
+    let sprite = match weapon_id {
+        WeaponId::Crossbow => SpriteId::Bolt,
+        WeaponId::Glaive => SpriteId::Glaive,
+        _ => SpriteId::Arrow,
+    };
     SpawnProjectile {
         team: Team::Hero,
-        sprite: SpriteId::Arrow,
+        sprite,
         position: origin + direction * SHOT_OFFSET,
         velocity: direction * weapon.speed,
         attack,
         radius: weapon.spread,
-        lifetime: reach / weapon.speed,
+        lifetime: legs * reach / weapon.speed,
         pierce: weapon.pierce,
+        flight,
     }
 }
 
@@ -157,11 +171,12 @@ pub fn swing(
             radius: WAVE_RADIUS,
             lifetime: WAVE_LIFETIME,
             pierce: WAVE_PIERCE,
+            flight: ShotFlight::Straight,
         });
     }
 
     if shoots {
-        projectiles.write(shot(origin, facing, attack, weapon, reach));
+        projectiles.write(shot(origin, facing, attack, (weapon_id, weapon), reach));
         return;
     }
     let thrust = weapon_id.pattern() == WeaponPattern::Thrust;
@@ -233,7 +248,7 @@ pub fn swing(
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::roster::{Roster, WeaponId};
+    use emberbound_domain::roster::Roster;
 
     use super::*;
 
@@ -419,6 +434,31 @@ mod tests {
             "it flies as far as the bow reaches"
         );
         assert_eq!(arrow.attack.damage, longbow.attack.damage);
+    }
+
+    #[test]
+    fn a_crossbow_bolt_bursts_and_a_glaive_flies_out_and_back() {
+        let roster = Roster::shipped();
+        let attack = AttackProfile::flat(1.0, 0.0);
+        let fly = |weapon: WeaponId| {
+            let spec = roster.weapons[&weapon];
+            let shot = shot(Vec2::ZERO, Vec2::X, attack, (weapon, &spec), spec.reach);
+            (shot.sprite, shot.flight, shot.lifetime * spec.speed / spec.reach, shot.pierce)
+        };
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+
+        let (sprite, flight, legs, _) = fly(WeaponId::Longbow);
+        assert_eq!((sprite, flight), (SpriteId::Arrow, ShotFlight::Straight));
+        assert!(close(legs, 1.0));
+
+        let (sprite, flight, legs, pierce) = fly(WeaponId::Crossbow);
+        let burst = roster.weapons[&WeaponId::Crossbow].burst;
+        assert_eq!((sprite, flight, pierce), (SpriteId::Bolt, ShotFlight::Burst { radius: burst }, 0));
+        assert!(close(legs, 1.0));
+
+        let (sprite, flight, legs, _) = fly(WeaponId::Glaive);
+        assert_eq!((sprite, flight), (SpriteId::Glaive, ShotFlight::Return));
+        assert!(close(legs, 2.0), "its reach out, and as far back");
     }
 
     #[test]

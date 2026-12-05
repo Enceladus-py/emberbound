@@ -1,0 +1,29 @@
+// The Ranger (Tozgun) with the Crossbow (#60): slow, heavy bolts that burst
+// where they strike, hitting everything around the impact.
+// Standing in a 40-monster horde and attacking for 10 s (healed every
+// second: this tests the weapon, not the hero), Tozgun cuts some of it down:
+// 15-19 kills on seeds 1-10, where the Longbow alone makes 3-8.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Ranger, Cinder, Emberwood),
+    weapon: Crossbow,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 12),
+    ],
+)

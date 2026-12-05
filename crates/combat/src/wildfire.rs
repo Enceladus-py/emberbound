@@ -1,7 +1,9 @@
 //! Wildfire: slain monsters may burst into a ring of fire bolts.
 
 use bevy::prelude::*;
-use emberbound_core::{ActorDied, ActorKind, GameRng, HeroState, SpawnProjectile, SpriteId, Team};
+use emberbound_core::{
+    ActorDied, ActorKind, GameRng, HeroState, ShotFlight, SpawnProjectile, SpriteId, Team,
+};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
 
@@ -36,6 +38,7 @@ pub fn burst_corpses(
                 radius: BOLT_RADIUS,
                 lifetime: BOLT_LIFETIME,
                 pierce: 0,
+                flight: ShotFlight::Straight,
             });
         }
     }
