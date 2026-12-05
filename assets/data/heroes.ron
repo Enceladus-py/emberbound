@@ -3,9 +3,9 @@
 // `<dir>/heroes.ron` instead, so a value can be tried without a rebuild.
 //
 // Which weapons belong to which hero (the armory), each hero's signature move
-// and each weapon's attack pattern stay in code. A hero is playable once it
-// is listed here with its starting weapon; until then a run with it plays the
-// Warrior. Speeds and distances are in world units (per second), times in
+// and each weapon's attack pattern (arc, thrust, projectile...) stay in code.
+// A hero is playable once it is listed here with its starting weapon; until
+// then a run with it plays the Warrior. Speeds and distances are in world units (per second), times in
 // seconds.
 (
     heroes: {
@@ -16,6 +16,14 @@
             armor: 0.0,
             // Seconds between uses of the signature move.
             signature_cooldown: 1.6,
+        ),
+        // The Ranger (Tozgun): a light archer who kites. Their signature,
+        // the Volley Roll, rolls away from the aim and looses a fan of arrows.
+        Ranger: (
+            max_health: 80.0,
+            move_speed: 82.0,
+            armor: 0.0,
+            signature_cooldown: 2.4,
         ),
     },
     weapons: {
@@ -45,6 +53,19 @@
             reach: 46.0,
             // For a thrust, half the line's width in world units.
             spread: 6.0,
+        ),
+        // Arrows that fly far and pierce one enemy.
+        Longbow: (
+            attack: (damage: 11.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 60.0),
+            cooldown: 0.5,
+            // For a shot, how far it flies...
+            reach: 150.0,
+            // ...the shot's own radius...
+            spread: 4.0,
+            // ...its speed (world units per second) and how many extra
+            // enemies it passes through.
+            speed: 260.0,
+            pierce: 1,
         ),
     },
 )

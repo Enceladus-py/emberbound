@@ -60,3 +60,15 @@ pub fn sling_stone() -> Vec<Canvas> {
         ]),
     ]
 }
+
+/// A wooden shaft with a steel head and white fletching.
+pub fn arrow() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "........", "w.....3.", "wBBBBB44", "w.....3.", "........", "........", "........",
+        ]),
+        outlined_art(&[
+            "........", "........", ".w....3.", "SwBBBB44", ".w....3.", "........", "........", "........",
+        ]),
+    ]
+}

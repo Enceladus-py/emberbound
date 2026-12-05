@@ -1,8 +1,9 @@
-//! The hero's melee weapon, swung along the hero's [`Aim`] (see
+//! The hero's weapon, swung (or shot) along the hero's [`Aim`] (see
 //! [`crate::aim`]), or along facing where there is no aim. An arc weapon
 //! (the Longsword, the Greatsword) sweeps around that direction, a thrust
-//! (the Spear) strikes everything on a line along it. Each weapon's reach and
-//! width come from the roster (`assets/data/heroes.ron`).
+//! (the Spear) strikes everything on a line along it, a projectile weapon
+//! (the Longbow) looses a shot along it. Each weapon's reach and width come
+//! from the roster (`assets/data/heroes.ron`).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -10,7 +11,7 @@ use emberbound_core::{
     SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::roster::WeaponPattern;
+use emberbound_domain::roster::{WeaponPattern, WeaponSpec};
 
 /// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;
@@ -33,6 +34,31 @@ const WAVE_SPEED: f32 = 175.0;
 const WAVE_RADIUS: f32 = 7.0;
 const WAVE_LIFETIME: f32 = 0.75;
 const WAVE_PIERCE: u32 = 4;
+
+/// A shot leaves the hero this far (world units) along its heading.
+const SHOT_OFFSET: f32 = 6.0;
+
+/// The hero's shot from a projectile weapon: it flies `reach` along
+/// `direction` at the weapon's speed, as wide as its spread, through as many
+/// extra enemies as it pierces.
+pub(crate) fn shot(
+    origin: Vec2,
+    direction: Vec2,
+    attack: AttackProfile,
+    weapon: &WeaponSpec,
+    reach: f32,
+) -> SpawnProjectile {
+    SpawnProjectile {
+        team: Team::Hero,
+        sprite: SpriteId::Arrow,
+        position: origin + direction * SHOT_OFFSET,
+        velocity: direction * weapon.speed,
+        attack,
+        radius: weapon.spread,
+        lifetime: reach / weapon.speed,
+        pierce: weapon.pierce,
+    }
+}
 
 /// Seconds until the next swing is allowed. Kept as a plain countdown because
 /// boons shorten `attack_cooldown` in the middle of a run. Also counts swings
@@ -117,6 +143,27 @@ pub fn swing(
     let reach = stats.attack_reach;
     let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
+    let shoots = weapon_id.pattern() == WeaponPattern::Projectile;
+    if stats.wave_every > 0 && cooldown.swings.is_multiple_of(stats.wave_every) {
+        // A sword's crescent leaves from halfway along its reach, a bow's
+        // from the hero (its reach is how far its arrows fly).
+        let start = if shoots { SHOT_OFFSET } else { reach * 0.5 };
+        projectiles.write(SpawnProjectile {
+            team: Team::Hero,
+            sprite: SpriteId::SlashWave,
+            position: origin + facing * start,
+            velocity: facing * WAVE_SPEED,
+            attack: AttackProfile { damage: attack.damage * WAVE_DAMAGE, ..attack },
+            radius: WAVE_RADIUS,
+            lifetime: WAVE_LIFETIME,
+            pierce: WAVE_PIERCE,
+        });
+    }
+
+    if shoots {
+        projectiles.write(shot(origin, facing, attack, weapon, reach));
+        return;
+    }
     let thrust = weapon_id.pattern() == WeaponPattern::Thrust;
     let spread = weapon.spread;
 
@@ -179,19 +226,6 @@ pub fn swing(
         if struck {
             damage.write(DamageRequest { target, attack, origin });
         }
-    }
-
-    if stats.wave_every > 0 && cooldown.swings.is_multiple_of(stats.wave_every) {
-        projectiles.write(SpawnProjectile {
-            team: Team::Hero,
-            sprite: SpriteId::SlashWave,
-            position: origin + facing * reach * 0.5,
-            velocity: facing * WAVE_SPEED,
-            attack: AttackProfile { damage: attack.damage * WAVE_DAMAGE, ..attack },
-            radius: WAVE_RADIUS,
-            lifetime: WAVE_LIFETIME,
-            pierce: WAVE_PIERCE,
-        });
     }
 }
 
@@ -361,6 +395,46 @@ mod tests {
         let swing = blows[0][0].attack;
         let slam = blows[2][0].attack;
         assert!(slam.damage > swing.damage && slam.knockback > swing.knockback);
+    }
+
+    #[test]
+    fn a_longbow_looses_a_piercing_arrow_along_the_aim_and_strikes_nothing_itself() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        let ranger = HeroState::new(&tuning, emberbound_domain::profile::HeroId::Ranger, WeaponId::Longbow);
+        *app.world_mut().resource_mut::<HeroState>() = ranger;
+        // Right next to the hero: a sword would hit it, an arrow has to reach it.
+        spawn_target(&mut app, Team::Horde, at(0.0, 5.0), SMALL);
+        app.update();
+
+        assert!(struck(&mut app).is_empty());
+        let shots = app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+        let longbow = Roster::shipped().weapons[&WeaponId::Longbow];
+        assert_eq!(shots.len(), 1);
+        let arrow = shots[0];
+        assert_eq!((arrow.team, arrow.sprite, arrow.pierce), (Team::Hero, SpriteId::Arrow, 1));
+        assert_eq!(arrow.velocity, Vec2::X * longbow.speed);
+        assert!(
+            (arrow.lifetime * longbow.speed - longbow.reach).abs() < 1e-3,
+            "it flies as far as the bow reaches"
+        );
+        assert_eq!(arrow.attack.damage, longbow.attack.damage);
+    }
+
+    #[test]
+    fn a_crescent_wave_from_a_bow_leaves_from_the_hero() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        let mut ranger =
+            HeroState::new(&tuning, emberbound_domain::profile::HeroId::Ranger, WeaponId::Longbow);
+        ranger.stats.wave_every = 1;
+        *app.world_mut().resource_mut::<HeroState>() = ranger;
+        app.update();
+
+        let shots = app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+        let sprites = shots.iter().map(|shot| shot.sprite).collect::<Vec<_>>();
+        assert_eq!(sprites, vec![SpriteId::SlashWave, SpriteId::Arrow]);
+        assert_eq!(shots[0].position, Vec2::X * SHOT_OFFSET, "not half the bow's reach out");
     }
 
     #[test]

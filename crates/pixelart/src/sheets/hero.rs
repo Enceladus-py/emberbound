@@ -1,8 +1,9 @@
 //! The Wyrmwarden: a small knight with a steel helm, red cloak and the
-//! weapon picked from his armory (sword, greatsword or spear).
+//! weapon picked from his armory (sword, greatsword or spear). The
+//! Ranger (Tozgun): a hooded archer in green with a longbow.
 
 use crate::canvas::Canvas;
-use crate::palette::{OUTLINE, art};
+use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, RED, art};
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
@@ -49,6 +50,23 @@ const UPPER_SPEAR: [&str; 11] = [
     "..mrrbbybbn..b..",
 ];
 
+/// The Ranger: green hood, tan jerkin, a quiver strap, and a longbow held
+/// out in front, its string towards the hero. No red, maroon or navy, so the
+/// knight's legs can be recoloured under it.
+const UPPER_RANGER: [&str; 11] = [
+    "......gG........",
+    ".....gGGGGG...B.",
+    "....gGGGGGGG.w.B",
+    "....ggGffffG.w.B",
+    "....gGfofoff.w.B",
+    ".....gGffff..w.B",
+    "...GG.tttt..fyBB",
+    "..GGgtBtttff.w.B",
+    "..GgGttbttt..w.B",
+    "..gGGbbybbt..wB.",
+    "..gGGtttttt...B.",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -93,4 +111,21 @@ pub fn idle_spear() -> Vec<Canvas> {
 
 pub fn walk_spear() -> Vec<Canvas> {
     walk_with(&UPPER_SPEAR)
+}
+
+/// The knight's legs and cloak worn the Ranger's way: a green cloak and
+/// brown breeches.
+fn as_ranger(frames: Vec<Canvas>) -> Vec<Canvas> {
+    frames
+        .into_iter()
+        .map(|frame| frame.recolored(RED, GREEN).recolored(MAROON, GREEN_DEEP).recolored(NAVY, BARK))
+        .collect()
+}
+
+pub fn idle_ranger() -> Vec<Canvas> {
+    as_ranger(idle_with(&UPPER_RANGER))
+}
+
+pub fn walk_ranger() -> Vec<Canvas> {
+    as_ranger(walk_with(&UPPER_RANGER))
 }

@@ -1,11 +1,13 @@
-//! The hero: spawning, steering from [`PlayerIntent`], and the dash.
+//! The hero: spawning, steering from [`PlayerIntent`], and the dash (the
+//! signature move's movement: a dash, or the Ranger's roll backward).
 
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, RunSetup, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain,
-    Velocity, YSort, hero_cycle,
+    Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
+    Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
 };
+use emberbound_domain::roster::Signature;
 
 /// Collision / hurt radius of the hero.
 const BODY_RADIUS: f32 = 5.0;
@@ -31,6 +33,8 @@ struct Dash {
     direction: Vec2,
     /// Seconds of dash left (`0.0` = not dashing).
     remaining: f32,
+    /// The hero keeps facing their aim while it lasts (a roll backward).
+    keep_facing: bool,
 }
 
 fn spawn_hero(
@@ -58,19 +62,33 @@ fn spawn_hero(
     ));
 }
 
-/// Recharges the dash and starts a new one when asked and ready.
+/// Recharges the dash and starts a new one when asked and ready. Most
+/// heroes dash where they walk (or face); the Ranger's Volley Roll goes
+/// backward from their aim and keeps facing it, so `combat`'s arrows fly
+/// where the hero looks.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut commands: Commands,
     mut cues: MessageWriter<GameCue>,
+    mut signatures: MessageWriter<SignatureUsed>,
     mut player: Single<
-        (Entity, &Health, &Facing, &mut DashCooldown, &mut Dash, Option<&Invulnerable>),
+        (
+            Entity,
+            &Transform,
+            &Health,
+            &mut Facing,
+            Option<&Aim>,
+            &mut DashCooldown,
+            &mut Dash,
+            Option<&Invulnerable>,
+        ),
         With<Player>,
     >,
 ) {
-    let (entity, health, facing, cooldown, dash, invulnerable) = &mut *player;
+    let (entity, transform, health, facing, aim, cooldown, dash, invulnerable) = &mut *player;
     let dt = time.delta_secs();
 
     // Boons can shorten the cooldown mid-run, so re-read it every frame.
@@ -85,10 +103,22 @@ fn update_dash(
     if !intent.dash || cooldown.remaining > 0.0 {
         return;
     }
-    dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
+    // The hero actually played: one the data does not list plays the Warrior.
+    let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
+    // The aim settled last step: the player's, an assist lock, or facing.
+    let looking = aim.map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
+    if signature == Signature::VolleyRoll {
+        dash.direction = -looking;
+        dash.keep_facing = true;
+        facing.0 = looking;
+    } else {
+        dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
+        dash.keep_facing = false;
+    }
     dash.remaining = DASH_SECONDS;
     cooldown.remaining = cooldown.total;
     cues.write(GameCue::Dash);
+    signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
     // Never cut short a longer grace period the hero already enjoys.
     if invulnerable.is_none_or(|i| i.0.remaining_secs() < DASH_INVULNERABLE_SECONDS) {
         commands.entity(*entity).insert(Invulnerable::seconds(DASH_INVULNERABLE_SECONDS));
@@ -116,7 +146,9 @@ fn steer_hero(
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.
     let strike = aim.filter(|aim| intent.attack && (aim.deliberate || aim.target.is_some()));
-    if let Some(aim) = strike {
+    if dash.remaining > 0.0 && dash.keep_facing {
+        // Rolling backward: keep looking where the arrows went.
+    } else if let Some(aim) = strike {
         facing.0 = aim.direction;
     } else if let Some(direction) = velocity.0.try_normalize() {
         // Standing still keeps the last direction, so attacks still have an aim.
@@ -154,6 +186,7 @@ pub(crate) fn register(app: &mut App) {
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
+    use emberbound_domain::profile::HeroId;
 
     use super::*;
 
@@ -217,5 +250,47 @@ mod tests {
         let (mut app, hero) = app(walking_left(false), aim);
         app.update();
         assert_eq!(facing(&app, hero), Vec2::NEG_X);
+    }
+
+    fn dash_with(app: &mut App, hero: Entity, who: HeroId) -> Vec<SignatureUsed> {
+        app.add_systems(Update, update_dash.before(steer_hero));
+        app.world_mut()
+            .entity_mut(hero)
+            .insert((Transform::default(), DashCooldown { remaining: 0.0, total: 1.0 }));
+        app.world_mut().resource_mut::<HeroState>().hero = who;
+        app.update();
+        app.world_mut().resource_mut::<Messages<SignatureUsed>>().drain().collect()
+    }
+
+    fn velocity(app: &App, hero: Entity) -> Vec2 {
+        app.world().get::<Velocity>(hero).unwrap().0
+    }
+
+    #[test]
+    fn the_rangers_volley_roll_goes_back_from_the_aim_and_keeps_facing_it() {
+        // Walking and looking right: the roll still goes left.
+        let intent = PlayerIntent { movement: Vec2::X, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+        let used = dash_with(&mut app, hero, HeroId::Ranger);
+
+        let velocity = velocity(&app, hero);
+        assert!(velocity.x < 0.0 && velocity.y == 0.0, "{velocity}");
+        assert_eq!(facing(&app, hero), Vec2::X);
+        assert_eq!(
+            used,
+            vec![SignatureUsed { signature: Signature::VolleyRoll, origin: Vec2::ZERO, aim: Vec2::X }]
+        );
+    }
+
+    #[test]
+    fn the_warriors_dash_goes_where_they_walk() {
+        let intent = PlayerIntent { movement: Vec2::NEG_X, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+        let used = dash_with(&mut app, hero, HeroId::Warrior);
+
+        let velocity = velocity(&app, hero);
+        assert!(velocity.x < 0.0 && velocity.y == 0.0, "{velocity}");
+        assert_eq!(facing(&app, hero), Vec2::NEG_X);
+        assert_eq!(used.iter().map(|used| used.signature).collect::<Vec<_>>(), vec![Signature::Dash]);
     }
 }

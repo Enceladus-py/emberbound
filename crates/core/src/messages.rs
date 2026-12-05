@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use emberbound_domain::bestiary::{DragonKind, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::roster::Signature;
 use emberbound_pixelart::SpriteId;
 
 use crate::Team;
@@ -59,6 +60,18 @@ pub struct SpawnProjectile {
     pub lifetime: f32,
     /// How many extra targets it passes through (0 = dies on first hit).
     pub pierce: u32,
+}
+
+/// Written by `world` when the hero starts their signature move (it moves
+/// the hero; other owners add what else the move does, such as the Volley
+/// Roll's arrows in `combat`).
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct SignatureUsed {
+    pub signature: Signature,
+    /// Where the hero stood.
+    pub origin: Vec2,
+    /// Unit direction the hero aimed in.
+    pub aim: Vec2,
 }
 
 /// Ask `monsters` to spawn this many lesser monsters around the hero at
@@ -159,6 +172,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<DamageApplied>()
         .add_message::<ActorDied>()
         .add_message::<SpawnProjectile>()
+        .add_message::<SignatureUsed>()
         .add_message::<XpCollected>()
         .add_message::<LeveledUp>()
         .add_message::<BoonChosen>()
