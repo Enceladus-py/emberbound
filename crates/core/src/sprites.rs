@@ -17,8 +17,12 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
         (WeaponId::Greatsword, true) => SpriteId::HeroWalkGreatsword,
         (WeaponId::Spear, false) => SpriteId::HeroIdleSpear,
         (WeaponId::Spear, true) => SpriteId::HeroWalkSpear,
-        (WeaponId::Longbow | WeaponId::Crossbow | WeaponId::Glaive, false) => SpriteId::HeroIdleRanger,
-        (WeaponId::Longbow | WeaponId::Crossbow | WeaponId::Glaive, true) => SpriteId::HeroWalkRanger,
+        (WeaponId::Longbow, false) => SpriteId::HeroIdleRanger,
+        (WeaponId::Longbow, true) => SpriteId::HeroWalkRanger,
+        (WeaponId::Crossbow, false) => SpriteId::HeroIdleRangerCrossbow,
+        (WeaponId::Crossbow, true) => SpriteId::HeroWalkRangerCrossbow,
+        (WeaponId::Glaive, false) => SpriteId::HeroIdleRangerGlaive,
+        (WeaponId::Glaive, true) => SpriteId::HeroWalkRangerGlaive,
         (_, false) => SpriteId::HeroIdle,
         (_, true) => SpriteId::HeroWalk,
     }
@@ -232,6 +236,8 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::Greatsword, true), SpriteId::HeroWalkGreatsword);
         assert_eq!(hero_cycle(WeaponId::Spear, false), SpriteId::HeroIdleSpear);
         assert_eq!(hero_cycle(WeaponId::Longbow, true), SpriteId::HeroWalkRanger);
+        assert_eq!(hero_cycle(WeaponId::Crossbow, false), SpriteId::HeroIdleRangerCrossbow);
+        assert_eq!(hero_cycle(WeaponId::Glaive, true), SpriteId::HeroWalkRangerGlaive);
     }
 
     #[test]

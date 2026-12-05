@@ -34,6 +34,11 @@ pub enum SpriteId {
     /// Tozgun, the Ranger: a hooded archer with a longbow.
     HeroIdleRanger,
     HeroWalkRanger,
+    /// The Ranger with a crossbow levelled at the hip, or a glaive raised to throw.
+    HeroIdleRangerCrossbow,
+    HeroWalkRangerCrossbow,
+    HeroIdleRangerGlaive,
+    HeroWalkRangerGlaive,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -184,7 +189,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 48] = [
+    pub const ALL: [SpriteId; 52] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -193,6 +198,10 @@ impl SpriteId {
         SpriteId::HeroWalkSpear,
         SpriteId::HeroIdleRanger,
         SpriteId::HeroWalkRanger,
+        SpriteId::HeroIdleRangerCrossbow,
+        SpriteId::HeroWalkRangerCrossbow,
+        SpriteId::HeroIdleRangerGlaive,
+        SpriteId::HeroWalkRangerGlaive,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
@@ -313,10 +322,33 @@ mod tests {
             BoonGlyphs => (24, 24),
             AimPointer => (7, 7),
             AimMark => (9, 9),
-            HeroIdle | HeroWalk | HeroIdleGreatsword | HeroWalkGreatsword | HeroIdleSpear | HeroWalkSpear
-            | HeroIdleRanger | HeroWalkRanger | CompanionFledgling | Slime | Bat | Goblin | Wyrmling
-            | TileGrass | TileTallGrass | TileFlowers | TileDirt | TileSand | TileWater | Rock | Puff
-            | FirePatch | SlashWave => (16, 16),
+            HeroIdle
+            | HeroWalk
+            | HeroIdleGreatsword
+            | HeroWalkGreatsword
+            | HeroIdleSpear
+            | HeroWalkSpear
+            | HeroIdleRanger
+            | HeroWalkRanger
+            | HeroIdleRangerCrossbow
+            | HeroWalkRangerCrossbow
+            | HeroIdleRangerGlaive
+            | HeroWalkRangerGlaive
+            | CompanionFledgling
+            | Slime
+            | Bat
+            | Goblin
+            | Wyrmling
+            | TileGrass
+            | TileTallGrass
+            | TileFlowers
+            | TileDirt
+            | TileSand
+            | TileWater
+            | Rock
+            | Puff
+            | FirePatch
+            | SlashWave => (16, 16),
         }
     }
 

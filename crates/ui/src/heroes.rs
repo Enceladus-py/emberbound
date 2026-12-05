@@ -11,7 +11,9 @@
 //!
 //! The rows stay put while the screen changes (only their texts do, and the
 //! Unlock row comes and goes), so the focus and the pointer's hover stay on
-//! the row they were on. The card and the carousel's dots are drawn again.
+//! the row they were on. The card and the carousel's dots are drawn again,
+//! the card always the same height (its lines that come and go or wrap keep
+//! their room), so nothing on the centred screen moves as the player steps.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -24,7 +26,7 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{MenuFocus, MenuItem, MenuPressed};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, StepBack};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
@@ -41,6 +43,14 @@ pub(crate) fn plugin(app: &mut App) {
 /// Width of the card and of the rows beside it; both fit the 960 design
 /// pixel minimum width.
 const COLUMN_WIDTH: f32 = 420.0;
+/// Room kept for the signature's blurb (two lines of small text) and the
+/// status line (one line of body text), so the card's height never changes.
+const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
+const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
+/// Bevy's default line height, as a share of the font size.
+const LINE_HEIGHT: f32 = 1.2;
+/// Room either side of a stepping row's "<" and ">", so a finger finds them.
+const ARROW_PADDING: f32 = 12.0;
 /// What a full stat bar stands for.
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
@@ -280,7 +290,12 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
                 ],
             ),
             (DotsSlot, Node { column_gap: px(10), ..default() }, Pickable::IGNORE),
-            (label("", font::SMALL, theme::MUTED), DeviceText { keyboard: Key::MenuKeys, touch: None }),
+            (
+                label("", font::SMALL, theme::MUTED),
+                DeviceText { keyboard: Key::MenuKeys, touch: None },
+                // Blank on touch screens; it keeps its room so nothing moves.
+                Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
+            ),
         ],
     ));
 }
@@ -291,11 +306,21 @@ fn blank_row(row: Row) -> impl Bundle {
     row_bundle(row, [blank.clone(), blank])
 }
 
+/// A row: its caption on the left, its value on the right. A row that steps
+/// (Hero, Weapon) frames its value with "<" and ">": pressing the "<" steps
+/// back, anywhere else on the row steps on.
 fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Color); 2]) -> impl Bundle {
     let (size, padding) = if row == Row::Begin { (font::TITLE, 12) } else { (font::BODY, 8) };
+    let adjustable = matches!(row, Row::Hero | Row::Weapon);
+    // Wide enough to hit with a finger, beside a value that changes width.
+    let arrow = |glyph: &'static str| {
+        let text = if adjustable { glyph } else { "" };
+        let pad = if adjustable { ARROW_PADDING } else { 0.0 };
+        (label(text, size, theme::PARCHMENT), Node { padding: UiRect::horizontal(px(pad)), ..default() })
+    };
     (
         row,
-        MenuItem { order: row.order(), adjustable: matches!(row, Row::Hero | Row::Weapon) },
+        MenuItem { order: row.order(), adjustable },
         Node {
             width: px(COLUMN_WIDTH),
             padding: UiRect::axes(px(16), px(padding)),
@@ -307,24 +332,31 @@ fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Co
         BorderColor::all(theme::PANEL_BORDER),
         children![
             (RowName(row), label(name, size, name_color)),
-            (RowValue(row), label(value, size, value_color)),
+            (
+                Node { align_items: AlignItems::Center, ..default() },
+                Pickable::IGNORE,
+                children![
+                    (StepBack, arrow("<")),
+                    (RowValue(row), label(value, size, value_color)),
+                    arrow(">"),
+                ],
+            ),
         ],
     )
 }
 
 /// A row's caption and value, with their colours.
 fn row_texts(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> [(String, Color); 2] {
-    let stepper = |name: String| format!("<  {name}  >");
     let value_color =
         |standing: Standing| if standing == Standing::Owned { theme::EMBER } else { theme::MUTED };
     match row {
         Row::Hero => [
             (say(lang, Key::HeroLabel), theme::PARCHMENT),
-            (stepper(say(lang, Key::Hero(browse.hero))), value_color(shop.hero(browse.hero))),
+            (say(lang, Key::Hero(browse.hero)), value_color(shop.hero(browse.hero))),
         ],
         Row::Weapon => [
             (say(lang, Key::ArmoryWeapon), theme::PARCHMENT),
-            (stepper(say(lang, Key::Weapon(browse.weapon))), value_color(shop.weapon(browse.weapon))),
+            (say(lang, Key::Weapon(browse.weapon)), value_color(shop.weapon(browse.weapon))),
         ],
         Row::Unlock => {
             let price = browse.to_unlock(shop).map_or(0, |(_, price)| price);
@@ -382,11 +414,15 @@ fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> imp
                     (
                         label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
                         TextLayout::justify(Justify::Center),
-                        Node { max_width: px(COLUMN_WIDTH - 40.0), ..default() },
+                        Node {
+                            max_width: px(COLUMN_WIDTH - 40.0),
+                            min_height: px(BLURB_HEIGHT),
+                            ..default()
+                        },
                     ),
                 ],
             ),
-            label(status, font::BODY, status_color),
+            (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
         ],
     )
 }
@@ -737,8 +773,8 @@ mod tests {
     #[test]
     fn stepping_the_weapon_picks_it_and_keeps_the_row() {
         let mut app = app();
-        assert_eq!(value(&mut app, Row::Hero), "<  TAMRIN  >");
-        assert_eq!(value(&mut app, Row::Weapon), "<  LONGSWORD  >");
+        assert_eq!(value(&mut app, Row::Hero), "TAMRIN");
+        assert_eq!(value(&mut app, Row::Weapon), "LONGSWORD");
         let weapon = row(&mut app, Row::Weapon).unwrap();
         app.world_mut().resource_mut::<MenuFocus>().0 = Some(weapon);
         app.world_mut().write_message(MenuPressed { item: weapon, step: -1 });
@@ -752,7 +788,7 @@ mod tests {
             )),
             "{queue:?}"
         );
-        assert_eq!(value(&mut app, Row::Weapon), "<  SPEAR  >");
+        assert_eq!(value(&mut app, Row::Weapon), "SPEAR");
         // The app's handler carries the pick out; the rows stay the same entities.
         app.world_mut().resource_mut::<PlayerProfile>().selected.weapon = WeaponId::Spear;
         app.update();
@@ -778,7 +814,7 @@ mod tests {
         let mut app = app();
         let (hero, weapon) = (row(&mut app, Row::Hero).unwrap(), row(&mut app, Row::Weapon).unwrap());
         press(&mut app, Row::Hero, 3);
-        assert_eq!(value(&mut app, Row::Hero), "<  TOZGUN  >");
+        assert_eq!(value(&mut app, Row::Hero), "TOZGUN");
         assert_eq!(name(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
         assert!(app.world().resource::<CommandQueue>().is_empty(), "a locked hero is not picked");
 
@@ -834,11 +870,11 @@ mod tests {
     fn begin_on_a_pick_that_cannot_be_played_shows_the_selected_loadout() {
         let mut app = app();
         press(&mut app, Row::Hero, 4);
-        assert_eq!(value(&mut app, Row::Hero), "<  TASKURT  >");
+        assert_eq!(value(&mut app, Row::Hero), "TASKURT");
         press(&mut app, Row::Begin, 1);
         assert!(!app.world().contains_resource::<Departure>());
-        assert_eq!(value(&mut app, Row::Hero), "<  TAMRIN  >");
-        assert_eq!(value(&mut app, Row::Weapon), "<  LONGSWORD  >");
+        assert_eq!(value(&mut app, Row::Hero), "TAMRIN");
+        assert_eq!(value(&mut app, Row::Weapon), "LONGSWORD");
     }
 
     #[test]
