@@ -42,6 +42,11 @@ pub enum SpriteId {
     /// Odhan, the Emberseer: a robed fire mage with an ember staff.
     HeroIdleEmberseer,
     HeroWalkEmberseer,
+    /// The Emberseer reading from a flame tome, or raising a meteor rod.
+    HeroIdleEmberseerTome,
+    HeroWalkEmberseerTome,
+    HeroIdleEmberseerRod,
+    HeroWalkEmberseerRod,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -50,6 +55,10 @@ pub enum SpriteId {
     GroundSlam,
     /// A ring of fire spreading from the Emberseer's Flame Nova (32x32).
     FlameNova,
+    /// A flame tome's cone of fire pointing right (24x24).
+    FlameCone,
+    /// Where a meteor is about to land: a pulsing ring on the ground (16x16).
+    MeteorMark,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -132,6 +141,10 @@ pub enum PadGlyph {
     Glaive,
     /// A staff crowned with an ember.
     EmberStaff,
+    /// A book with a flame over it.
+    FlameTome,
+    /// A falling rock trailing fire.
+    MeteorRod,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -147,7 +160,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 13] = [
+    pub const ALL: [PadGlyph; 15] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -155,6 +168,8 @@ impl PadGlyph {
         PadGlyph::Crossbow,
         PadGlyph::Glaive,
         PadGlyph::EmberStaff,
+        PadGlyph::FlameTome,
+        PadGlyph::MeteorRod,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -246,7 +261,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 59] = [
+    pub const ALL: [SpriteId; 65] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -261,10 +276,16 @@ impl SpriteId {
         SpriteId::HeroWalkRangerGlaive,
         SpriteId::HeroIdleEmberseer,
         SpriteId::HeroWalkEmberseer,
+        SpriteId::HeroIdleEmberseerTome,
+        SpriteId::HeroWalkEmberseerTome,
+        SpriteId::HeroIdleEmberseerRod,
+        SpriteId::HeroWalkEmberseerRod,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
         SpriteId::FlameNova,
+        SpriteId::FlameCone,
+        SpriteId::MeteorMark,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -371,7 +392,7 @@ mod tests {
     fn documented_size(id: SpriteId) -> (u32, u32) {
         use SpriteId::*;
         match id {
-            SlashArc => (24, 24),
+            SlashArc | FlameCone => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova => (32, 32),
             CompanionHatchling => (12, 12),
@@ -402,6 +423,11 @@ mod tests {
             | HeroWalkRangerGlaive
             | HeroIdleEmberseer
             | HeroWalkEmberseer
+            | HeroIdleEmberseerTome
+            | HeroWalkEmberseerTome
+            | HeroIdleEmberseerRod
+            | HeroWalkEmberseerRod
+            | MeteorMark
             | CompanionFledgling
             | Slime
             | Bat

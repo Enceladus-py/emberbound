@@ -115,6 +115,24 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.disc(11.0, 4.0, 0.7, CREAM);
             c.disc(14.5, 1.5, 0.7, RED);
         }
+        PadGlyph::FlameTome => {
+            c.polygon(
+                &[(2.0, 9.0), (8.0, 11.0), (14.0, 9.0), (14.0, 14.0), (8.0, 15.5), (2.0, 14.0)],
+                MAROON,
+            );
+            c.polygon(&[(3.0, 9.5), (8.0, 11.5), (8.0, 14.5), (3.0, 13.0)], SAND_LIGHT);
+            c.polygon(&[(8.0, 11.5), (13.0, 9.5), (13.0, 13.0), (8.0, 14.5)], SAND_LIGHT);
+            c.polygon(&[(5.5, 8.0), (8.0, 1.0), (10.5, 8.0)], ORANGE);
+            c.polygon(&[(6.8, 8.0), (8.0, 4.0), (9.2, 8.0)], GOLD);
+        }
+        PadGlyph::MeteorRod => {
+            c.line((1.5, 1.5), (8.0, 8.0), 2.6, RED);
+            c.line((3.0, 1.5), (8.5, 7.0), 1.2, ORANGE);
+            c.disc(10.0, 10.0, 4.2, STONE_DARK);
+            c.disc(9.5, 9.5, 2.8, STONE);
+            c.line((8.0, 11.5), (11.5, 8.0), 1.0, ORANGE);
+            c.disc(10.5, 10.5, 0.8, GOLD);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);
