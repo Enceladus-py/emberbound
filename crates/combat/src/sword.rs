@@ -2,8 +2,11 @@
 //! [`crate::aim`]), or along facing where there is no aim. An arc weapon
 //! (the Longsword, the Greatsword) sweeps around that direction, a thrust
 //! (the Spear) strikes everything on a line along it, a projectile weapon
-//! (the Longbow, the Ember Staff) looses a shot along it. Each weapon's reach and width come
-//! from the roster (`assets/data/heroes.ron`).
+//! (the Longbow, the Ember Staff) looses a shot along it, a cone (the Flame
+//! Tome) breathes fire a short way ahead, and a ground weapon (the Meteor
+//! Rod) calls an impact down where the hero aims (see [`crate::meteor`]).
+//! Each weapon's reach and width come from the roster
+//! (`assets/data/heroes.ron`).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -12,6 +15,8 @@ use emberbound_core::{
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
+
+use crate::meteor;
 
 /// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;
@@ -130,6 +135,29 @@ fn in_line(offset: Vec2, facing: Vec2, reach: f32, half_width: f32, radius: f32)
     (-radius..=reach + radius).contains(&along) && across <= half_width + radius
 }
 
+/// Whether a body of `radius` whose centre sits at `offset` from the hero
+/// overlaps the cone of `half_angle` degrees either side of the unit vector
+/// `facing`, `reach` long. Unlike an arc, nothing behind the hero is
+/// caught, however close, unless the hero stands inside its body.
+fn in_cone(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32) -> bool {
+    let distance = offset.length();
+    if distance > reach + radius {
+        return false;
+    }
+    if distance <= radius {
+        return true;
+    }
+    let angle = (offset.dot(facing) / distance).clamp(-1.0, 1.0).acos();
+    let subtended = (radius / distance).min(1.0).asin();
+    angle <= half_angle.to_radians() + subtended
+}
+
+/// Where a ground blow lands: on the enemy aim assist locked onto when it
+/// stands within `reach`, else `reach` along `facing`.
+fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2 {
+    locked.filter(|at| at.distance(origin) <= reach).unwrap_or(origin + facing * reach)
+}
+
 /// Whether a body of `radius` whose centre sits at `offset` from the hero is
 /// caught by a slam of `slam_radius` all around the hero.
 fn in_slam(offset: Vec2, slam_radius: f32, radius: f32) -> bool {
@@ -166,11 +194,13 @@ pub fn swing(
     let reach = stats.attack_reach;
     let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
-    let shoots = weapon_id.pattern() == WeaponPattern::Projectile;
+    let pattern = weapon_id.pattern();
+    let shoots = pattern == WeaponPattern::Projectile;
+    let lands_away = pattern == WeaponPattern::Ground;
     if stats.wave_every > 0 && cooldown.swings.is_multiple_of(stats.wave_every) {
         // A sword's crescent leaves from halfway along its reach, a bow's
-        // from the hero (its reach is how far its arrows fly).
-        let start = if shoots { SHOT_OFFSET } else { reach * 0.5 };
+        // or a rod's from the hero (their reach is how far their blows go).
+        let start = if shoots || lands_away { SHOT_OFFSET } else { reach * 0.5 };
         projectiles.write(SpawnProjectile {
             team: Team::Hero,
             sprite: SpriteId::SlashWave,
@@ -188,11 +218,31 @@ pub fn swing(
         projectiles.write(shot(origin, facing, attack, (weapon_id, weapon), reach));
         return;
     }
-    let thrust = weapon_id.pattern() == WeaponPattern::Thrust;
+    if lands_away {
+        let locked = aim
+            .and_then(|aim| aim.target)
+            .and_then(|target| targets.get(target).ok())
+            .map(|(_, transform, ..)| transform.translation.truncate());
+        let at = landing(origin, facing, reach, locked);
+        meteor::call(&mut commands, &library, at, attack, weapon.spread);
+        return;
+    }
+    let thrust = pattern == WeaponPattern::Thrust;
+    let cone = pattern == WeaponPattern::Cone;
     let spread = weapon.spread;
 
     let rotation = Quat::from_rotation_z(facing.to_angle());
-    if thrust {
+    if cone {
+        // The flames start at the hero and their tip lands at the reach.
+        let scale = reach / library.size(SpriteId::FlameCone).x;
+        commands.spawn((
+            library.one_shot(SpriteId::FlameCone, SLASH_FPS),
+            Transform::from_translation((origin + facing * reach * 0.5).extend(layer::FX))
+                .with_rotation(rotation)
+                .with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
+    } else if thrust {
         // The streak starts at the hero and its tip lands at the reach.
         let scale = reach / library.size(SpriteId::ThrustStreak).x;
         commands.spawn((
@@ -244,6 +294,8 @@ pub fn swing(
         }
         let struck = if thrust {
             in_line(offset, facing, reach, spread, body.radius)
+        } else if cone {
+            in_cone(offset, facing, reach, spread, body.radius)
         } else {
             in_arc(offset, facing, reach, spread, body.radius)
         };
@@ -328,6 +380,28 @@ mod tests {
     }
 
     #[test]
+    fn a_cone_hits_a_narrow_wedge_ahead_and_nothing_behind() {
+        let (reach, half) = (30.0, 30.0);
+        assert!(in_cone(at(0.0, 25.0), Vec2::X, reach, half, SMALL));
+        assert!(in_cone(at(28.0, 20.0), Vec2::X, reach, half, SMALL));
+        assert!(!in_cone(at(60.0, 20.0), Vec2::X, reach, half, SMALL));
+        assert!(!in_cone(at(0.0, reach + SMALL + 1.0), Vec2::X, reach, half, SMALL));
+        // Close behind the hero: an arc would hit it, a cone does not.
+        assert!(!in_cone(at(180.0, POINT_BLANK - 1.0), Vec2::X, reach, half, SMALL));
+        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, reach, half, SMALL));
+        // Pressed against the hero, it is caught.
+        assert!(in_cone(at(180.0, SMALL - 1.0), Vec2::X, reach, half, SMALL));
+    }
+
+    #[test]
+    fn a_ground_blow_lands_on_a_locked_enemy_in_reach_or_at_the_reach() {
+        let origin = Vec2::new(10.0, 0.0);
+        assert_eq!(landing(origin, Vec2::Y, 70.0, None), Vec2::new(10.0, 70.0));
+        assert_eq!(landing(origin, Vec2::Y, 70.0, Some(Vec2::new(40.0, 30.0))), Vec2::new(40.0, 30.0));
+        assert_eq!(landing(origin, Vec2::Y, 70.0, Some(Vec2::new(10.0, 90.0))), Vec2::new(10.0, 70.0));
+    }
+
+    #[test]
     fn a_slam_hits_all_around() {
         assert!(in_slam(at(180.0, 30.0), 33.8, SMALL));
         assert!(in_slam(at(90.0, 38.0), 33.8, SMALL));
@@ -383,6 +457,7 @@ mod tests {
 
     fn wield(app: &mut App, weapon: WeaponId) {
         let mut hero = app.world_mut().resource_mut::<HeroState>();
+        hero.hero = weapon.hero();
         hero.weapon = weapon;
         hero.stats.attack_reach = Roster::shipped().weapons[&weapon].reach;
     }
@@ -489,6 +564,37 @@ mod tests {
         let sprites = shots.iter().map(|shot| shot.sprite).collect::<Vec<_>>();
         assert_eq!(sprites, vec![SpriteId::SlashWave, SpriteId::Arrow]);
         assert_eq!(shots[0].position, Vec2::X * SHOT_OFFSET, "not half the bow's reach out");
+    }
+
+    #[test]
+    fn a_flame_tome_burns_a_cone_ahead() {
+        let mut app = app();
+        wield(&mut app, WeaponId::FlameTome);
+        let ahead = spawn_target(&mut app, Team::Horde, at(10.0, 20.0), SMALL);
+        // Inside a sword's arc, but outside the cone.
+        spawn_target(&mut app, Team::Horde, at(70.0, 20.0), SMALL);
+        spawn_target(&mut app, Team::Horde, at(180.0, 8.0), SMALL);
+        app.update();
+
+        assert_eq!(struck(&mut app), vec![ahead]);
+    }
+
+    #[test]
+    fn a_meteor_rod_strikes_nothing_at_once_and_calls_a_meteor_down_ahead() {
+        let mut app = app();
+        wield(&mut app, WeaponId::MeteorRod);
+        spawn_target(&mut app, Team::Horde, at(0.0, 10.0), SMALL);
+        app.update();
+
+        assert!(struck(&mut app).is_empty(), "the blow lands later");
+        let world = app.world_mut();
+        let marks: Vec<Vec2> = world
+            .query_filtered::<&Transform, With<meteor::Meteor>>()
+            .iter(world)
+            .map(|transform| transform.translation.truncate())
+            .collect();
+        let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
+        assert_eq!(marks, vec![Vec2::X * reach]);
     }
 
     #[test]

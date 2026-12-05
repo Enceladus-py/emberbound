@@ -1,0 +1,27 @@
+// The Emberseer with the Flame Tome (#60): a short cone of fire breathed
+// again and again while the attack is held. Standing in a 40-monster horde
+// and burning for 10 s (healed every second: this tests the weapon, not the
+// hero), they make 13-19 kills on seeds 1-10; standing idle makes none.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Emberseer, Cinder, Emberwood),
+    weapon: FlameTome,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 12),
+    ],
+)

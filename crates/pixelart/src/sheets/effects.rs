@@ -138,6 +138,63 @@ fn spreading_ring(colors: [crate::Rgba; 3]) -> Vec<Canvas> {
     ]
 }
 
+/// A flame tome's breath pointing right (24x24): a cone of fire from the
+/// left edge, hot gold near the book and red at its tip, that licks out to
+/// its full length and gutters.
+pub fn flame_cone() -> Vec<Canvas> {
+    let cone = |length: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(24, 24);
+        let half = 30f32.to_radians();
+        for y in 0..24 {
+            for x in 0..24 {
+                let (dx, dy) = (x as f32 + 0.5, y as f32 + 0.5 - 12.0);
+                let along = dx.hypot(dy) / 24.0;
+                if along > length || dy.atan2(dx).abs() > half {
+                    continue;
+                }
+                // Ragged flames: drop a few pixels, more towards the tip.
+                let flicker = hash(x as u32, y as u32, seed) % 255;
+                if flicker as f32 > 255.0 * (1.15 - along) || (alpha < 255 && flicker > alpha as u32) {
+                    continue;
+                }
+                let color = if along < 0.3 {
+                    CREAM
+                } else if along < 0.55 {
+                    GOLD
+                } else if along < 0.8 {
+                    ORANGE
+                } else {
+                    RED
+                };
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(140)]);
+            }
+        }
+        frame
+    };
+    vec![cone(0.6, 255, 31), cone(1.0, 255, 32), cone(1.0, 200, 33), cone(0.9, 120, 34)]
+}
+
+/// Where a meteor will land (16x16): a dashed red ring on the ground that
+/// pulses between two sizes.
+pub fn meteor_mark() -> Vec<Canvas> {
+    let mark = |radius: f32, color: crate::Rgba| {
+        let mut frame = Canvas::new(16, 16);
+        for y in 0..16 {
+            for x in 0..16 {
+                let (dx, dy) = (x as f32 + 0.5 - 8.0, y as f32 + 0.5 - 8.0);
+                let dashed = ((dy.atan2(dx) + std::f32::consts::PI) * 8.0 / std::f32::consts::TAU) as u32 % 2;
+                if (dx.hypot(dy) - radius).abs() <= 0.8 && dashed == 0 {
+                    frame.set(x, y, [color[0], color[1], color[2], 220]);
+                }
+            }
+        }
+        frame.set(7, 7, [ORANGE[0], ORANGE[1], ORANGE[2], 255]);
+        frame.set(8, 8, [ORANGE[0], ORANGE[1], ORANGE[2], 255]);
+        frame
+    };
+    vec![mark(7.0, RED), mark(5.5, ORANGE)]
+}
+
 pub fn ember_orb() -> Vec<Canvas> {
     vec![
         art(&[

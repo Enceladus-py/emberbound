@@ -118,6 +118,38 @@ const UPPER_EMBERSEER: [&str; 11] = [
     "..pPPPPyPPP..B..",
 ];
 
+/// The Emberseer reading from an open red tome held out in front, a flame
+/// dancing over its pages.
+const UPPER_EMBERSEER_TOME: [&str; 11] = [
+    "......pP........",
+    ".....pPPPPP.....",
+    "....pPPPPPPP....",
+    "....ppPffffP..O.",
+    "....pPfofoff.Oy.",
+    ".....pPffff..yO.",
+    "...PP.PyPP.mmmm.",
+    "..PPpPPyPPfmSSm.",
+    "..PpPPPyPPPmmmm.",
+    "..pPPbbybbP.....",
+    "..pPPPPyPPP.....",
+];
+
+/// The Emberseer raising a meteor rod: a staff crowned with a cracked,
+/// glowing rock.
+const UPPER_EMBERSEER_ROD: [&str; 11] = [
+    "......pP...12O..",
+    ".....pPPPPP1O21.",
+    "....pPPPPPPP12..",
+    "....ppPffffP.B..",
+    "....pPfofoff.B..",
+    ".....pPffff..B..",
+    "...PP.PyPP..fB..",
+    "..PPpPPyPPff.B..",
+    "..PpPPPyPPP..B..",
+    "..pPPbbybbP..B..",
+    "..pPPPPyPPP..B..",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -212,4 +244,20 @@ pub fn idle_emberseer() -> Vec<Canvas> {
 
 pub fn walk_emberseer() -> Vec<Canvas> {
     as_emberseer(walk_with(&UPPER_EMBERSEER))
+}
+
+pub fn idle_emberseer_tome() -> Vec<Canvas> {
+    as_emberseer(idle_with(&UPPER_EMBERSEER_TOME))
+}
+
+pub fn walk_emberseer_tome() -> Vec<Canvas> {
+    as_emberseer(walk_with(&UPPER_EMBERSEER_TOME))
+}
+
+pub fn idle_emberseer_rod() -> Vec<Canvas> {
+    as_emberseer(idle_with(&UPPER_EMBERSEER_ROD))
+}
+
+pub fn walk_emberseer_rod() -> Vec<Canvas> {
+    as_emberseer(walk_with(&UPPER_EMBERSEER_ROD))
 }

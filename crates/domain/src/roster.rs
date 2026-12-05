@@ -187,11 +187,13 @@ pub struct WeaponSpec {
     pub attack: AttackProfile,
     /// Seconds between blows.
     pub cooldown: f32,
-    /// How far a blow reaches, in world units (the radius of an arc, the
-    /// length of a thrust, how far a shot flies).
+    /// How far a blow reaches, in world units (the radius of an arc or a
+    /// cone, the length of a thrust, how far a shot flies, how far away a
+    /// ground blow lands).
     pub reach: f32,
-    /// How wide a blow is: half the sweep of an arc in degrees, or half the
-    /// width of a thrust or of a shot in world units.
+    /// How wide a blow is: half the sweep of an arc or a cone in degrees,
+    /// half the width of a thrust or of a shot, or the radius of a ground
+    /// blow's impact, in world units.
     pub spread: f32,
     /// Every n-th blow also slams the ground around the hero (0: never).
     #[serde(default)]
@@ -277,9 +279,9 @@ impl Roster {
                     ("burst", spec.burst, false),
                 ],
             )?;
-            if weapon.pattern() == WeaponPattern::Arc && spec.spread > 180.0 {
+            if matches!(weapon.pattern(), WeaponPattern::Arc | WeaponPattern::Cone) && spec.spread > 180.0 {
                 return fail(format!(
-                    "{name}: spread is half an arc in degrees, at most 180, got {}",
+                    "{name}: spread is half an arc or cone in degrees, at most 180, got {}",
                     spec.spread
                 ));
             }
@@ -463,6 +465,19 @@ mod tests {
         assert!(staff.cooldown > longbow.cooldown, "a slow fire rate");
         assert!(staff.attack.damage > longsword.attack.damage, "each orb hits hard");
         assert!(staff.speed < longbow.speed && staff.pierce == 0 && staff.burst == 0.0);
+
+        for weapon in HeroId::Emberseer.armory() {
+            assert_eq!(roster.resolve(HeroId::Emberseer, weapon), (HeroId::Emberseer, weapon));
+        }
+        let tome = roster.weapons[&WeaponId::FlameTome];
+        assert_eq!(WeaponId::FlameTome.pattern(), WeaponPattern::Cone);
+        assert!(tome.cooldown < longsword.cooldown / 2.0, "breathed again and again");
+        assert!(tome.attack.damage < longsword.attack.damage / 2.0, "many small burns");
+        assert!(tome.reach < 2.0 * longsword.reach && tome.spread <= 45.0, "a short, narrow cone");
+        let rod = roster.weapons[&WeaponId::MeteorRod];
+        assert_eq!(WeaponId::MeteorRod.pattern(), WeaponPattern::Ground);
+        assert!(rod.cooldown > staff.cooldown && rod.attack.damage > staff.attack.damage, "slow and heavy");
+        assert!(rod.spread < rod.reach, "lands away from the hero");
     }
 
     #[test]
@@ -525,7 +540,7 @@ mod tests {
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().spread = 200.0),
-            "weapons.Longsword: spread is half an arc in degrees, at most 180, got 200"
+            "weapons.Longsword: spread is half an arc or cone in degrees, at most 180, got 200"
         );
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Spear).unwrap().spread = 0.0)

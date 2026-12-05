@@ -6,7 +6,7 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> sword -> volley -> nova -> companion -> pickup motion -> projectiles / contact ->
-//! invulnerability, damage, loot, collection, folding far loot, regeneration ->
+//! meteors -> invulnerability, damage, loot, collection, folding far loot, regeneration ->
 //! burial`.
 
 mod aim;
@@ -14,6 +14,7 @@ mod companion;
 mod contact;
 mod damage;
 mod loot;
+mod meteor;
 mod nova;
 mod projectile;
 mod regen;
@@ -69,6 +70,7 @@ impl Plugin for CombatPlugin {
                         damage::rebirth_blast,
                         wake::lay_trail,
                         wake::burn,
+                        meteor::land,
                     )
                         .chain()
                         .in_set(GameSet::Combat.of(Owner::Combat)),

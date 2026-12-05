@@ -105,5 +105,25 @@
             spread: 5.0,
             speed: 120.0,
         ),
+        // A short cone of fire, breathed again and again while held: many
+        // small burns close by.
+        FlameTome: (
+            attack: (damage: 4.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 20.0),
+            cooldown: 0.15,
+            reach: 30.0,
+            // For a cone, half its width in degrees.
+            spread: 30.0,
+        ),
+        // A meteor called down where the hero aims (on the enemy aim assist
+        // locked onto, when it is within reach): it lands a moment later and
+        // burns everything around the impact.
+        MeteorRod: (
+            attack: (damage: 28.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 160.0),
+            cooldown: 1.4,
+            // For a ground blow, how far away it can land...
+            reach: 70.0,
+            // ...and the radius of the impact.
+            spread: 20.0,
+        ),
     },
 )
