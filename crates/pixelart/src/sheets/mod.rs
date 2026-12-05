@@ -6,6 +6,7 @@ mod effects;
 mod glyphs;
 mod hero;
 mod monsters;
+mod pad;
 mod projectiles;
 mod props;
 mod tiles;
@@ -66,6 +67,9 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::AimPointer => effects::aim_pointer(),
         SpriteId::AimMark => effects::aim_mark(),
         SpriteId::BoonGlyphs => glyphs::boon_glyphs(),
+        SpriteId::PadRing => pad::ring(),
+        SpriteId::PadKnob => pad::knob(),
+        SpriteId::PadGlyphs => pad::icons(),
     };
     SpriteSheet::from_frames(frames)
 }
