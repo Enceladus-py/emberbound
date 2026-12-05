@@ -1,0 +1,29 @@
+// The Ranger (Tozgun) with the Glaive (#60): it flies out and back through
+// everything, hitting each enemy on the way out and again on the way back.
+// Standing in a 40-monster horde and attacking for 10 s (healed every
+// second: this tests the weapon, not the hero), Tozgun cuts some of it down:
+// 12-17 kills on seeds 1-10, where the Longbow alone makes 3-8.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Ranger, Cinder, Emberwood),
+    weapon: Glaive,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 10),
+    ],
+)

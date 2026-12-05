@@ -142,6 +142,11 @@ impl WeaponId {
         }
     }
 
+    /// Whether its shots fly out and back, hitting on both ways (the Glaive).
+    pub fn returns(self) -> bool {
+        self == WeaponId::Glaive
+    }
+
     /// How the weapon strikes.
     pub fn pattern(self) -> WeaponPattern {
         use WeaponId::*;
@@ -192,6 +197,10 @@ pub struct WeaponSpec {
     /// How many extra targets a shot passes through (projectile weapons only).
     #[serde(default)]
     pub pierce: u32,
+    /// A shot that strikes also hits everything within this radius of the
+    /// impact, in world units (0: no burst; projectile weapons only).
+    #[serde(default)]
+    pub burst: f32,
 }
 
 /// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
@@ -260,6 +269,7 @@ impl Roster {
                     ("cooldown", spec.cooldown, true),
                     ("reach", spec.reach, true),
                     ("spread", spec.spread, true),
+                    ("burst", spec.burst, false),
                 ],
             )?;
             if weapon.pattern() == WeaponPattern::Arc && spec.spread > 180.0 {
@@ -375,6 +385,7 @@ mod tests {
                 slam_every: 0,
                 speed: 0.0,
                 pierce: 0,
+                burst: 0.0,
             }
         );
     }
@@ -406,8 +417,9 @@ mod tests {
         let roster = Roster::shipped();
         assert!(roster.is_playable(HeroId::Ranger));
         assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Longbow), (HeroId::Ranger, WeaponId::Longbow));
-        // Not listed yet: the Crossbow plays the Longbow.
-        assert_eq!(roster.resolve(HeroId::Ranger, WeaponId::Crossbow), (HeroId::Ranger, WeaponId::Longbow));
+        for weapon in HeroId::Ranger.armory() {
+            assert_eq!(roster.resolve(HeroId::Ranger, weapon), (HeroId::Ranger, weapon));
+        }
         let (ranger, longbow) = roster.specs(HeroId::Ranger, WeaponId::Longbow);
         let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
         assert!(ranger.max_health < warrior.max_health, "kites rather than tanks");
@@ -415,6 +427,17 @@ mod tests {
         assert!(longbow.reach > 4.0 * longsword.reach, "shoots from afar");
         assert!(longbow.speed > 0.0);
         assert_eq!(longbow.pierce, 1, "an arrow pierces one enemy");
+        assert!(!WeaponId::Longbow.returns() && longbow.burst == 0.0);
+
+        let crossbow = roster.weapons[&WeaponId::Crossbow];
+        assert!(crossbow.cooldown > longbow.cooldown && crossbow.speed < longbow.speed, "slow");
+        assert!(crossbow.attack.damage > longbow.attack.damage);
+        assert!(crossbow.burst > 0.0 && crossbow.pierce == 0, "a bolt bursts where it strikes");
+
+        let glaive = roster.weapons[&WeaponId::Glaive];
+        assert!(WeaponId::Glaive.returns() && glaive.burst == 0.0);
+        assert!(glaive.pierce >= 10, "flies through everything");
+        assert!(glaive.reach < longbow.reach, "a shorter throw, out and back");
     }
 
     #[test]
@@ -482,6 +505,10 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Spear).unwrap().spread = 0.0)
                 .starts_with("weapons.Spear: spread")
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Crossbow).unwrap().burst = -1.0)
+                .starts_with("weapons.Crossbow: burst")
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longbow).unwrap().speed = 0.0),

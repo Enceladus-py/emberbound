@@ -67,5 +67,26 @@
             speed: 260.0,
             pierce: 1,
         ),
+        // Slow, heavy bolts that burst where they strike.
+        Crossbow: (
+            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
+            cooldown: 0.9,
+            reach: 140.0,
+            spread: 4.0,
+            speed: 200.0,
+            // The burst's radius around the impact, in world units.
+            burst: 20.0,
+        ),
+        // A glaive that flies out as far as its reach and back, through
+        // everything, hitting each enemy on the way out and again on the way
+        // back.
+        Glaive: (
+            attack: (damage: 9.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 50.0),
+            cooldown: 0.7,
+            reach: 80.0,
+            spread: 6.0,
+            speed: 180.0,
+            pierce: 99,
+        ),
     },
 )

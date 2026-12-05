@@ -1,10 +1,12 @@
 //! Projectiles of both sides: launched on request, flown by `world`'s
-//! movement system, and tested here against the opposing team.
+//! movement system, and tested here against the opposing team. A bursting
+//! shot also hits what stands around its impact; a returning one turns back
+//! halfway through its flight (see [`ShotFlight`]).
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, FxKind, FxRequest, GameState, Health, Invulnerable, SpawnProjectile, SpriteLibrary,
-    Team, Velocity, layer,
+    Body, DamageRequest, FxKind, FxRequest, GameState, Health, Invulnerable, ShotFlight, SpawnProjectile,
+    SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 
@@ -26,6 +28,9 @@ pub struct Projectile {
     already_hit: Vec<Entity>,
     /// It hit its last target and waits for clean-up.
     spent: bool,
+    flight: ShotFlight,
+    /// A returning shot is on its way back.
+    turned: bool,
 }
 
 pub fn launch(
@@ -48,6 +53,8 @@ pub fn launch(
                 pierce: request.pierce,
                 already_hit: Vec::new(),
                 spent: false,
+                flight: request.flight,
+                turned: false,
             },
             DespawnOnExit(GameState::InRun),
         ));
@@ -83,12 +90,46 @@ pub fn strike(
             origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
         });
         fx.write(FxRequest::at(FxKind::HitSpark, position));
+        if let ShotFlight::Burst { radius } = projectile.flight {
+            // Everything else close to the impact is hit too, pushed away from it.
+            for (other, at, team, health, body, invulnerable) in &targets {
+                if other != target
+                    && *team != projectile.team
+                    && !health.is_dead()
+                    && !invulnerable
+                    && at.translation.truncate().distance(position) <= radius + body.radius
+                {
+                    damage.write(DamageRequest {
+                        target: other,
+                        attack: projectile.attack,
+                        origin: position,
+                    });
+                }
+            }
+            fx.write(FxRequest::at(FxKind::EmberBurst, position));
+        }
         if projectile.pierce > 0 {
             projectile.pierce -= 1;
             projectile.already_hit.push(target);
         } else {
             projectile.spent = true;
         }
+    }
+}
+
+/// Turns a returning shot around once half its lifetime is gone. On the way
+/// back it may hit each target again.
+pub fn turn_back(mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile)>) {
+    for (mut transform, mut velocity, mut projectile) in &mut projectiles {
+        let halfway =
+            projectile.lifetime.elapsed_secs() >= projectile.lifetime.duration().as_secs_f32() / 2.0;
+        if projectile.flight != ShotFlight::Return || projectile.turned || !halfway {
+            continue;
+        }
+        projectile.turned = true;
+        projectile.already_hit.clear();
+        velocity.0 = -velocity.0;
+        transform.rotate_z(std::f32::consts::PI);
     }
 }
 
@@ -124,11 +165,22 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
-            .add_systems(Update, (launch, strike, fizzle).chain());
+            .add_systems(Update, (launch, strike, turn_back, fizzle).chain());
         app
     }
 
     fn fire(app: &mut App, team: Team, position: Vec2, pierce: u32, lifetime: f32) {
+        fire_flying(app, team, position, pierce, lifetime, ShotFlight::Straight);
+    }
+
+    fn fire_flying(
+        app: &mut App,
+        team: Team,
+        position: Vec2,
+        pierce: u32,
+        lifetime: f32,
+        flight: ShotFlight,
+    ) {
         app.world_mut().write_message(SpawnProjectile {
             team,
             sprite: SpriteId::Firebolt,
@@ -139,6 +191,7 @@ mod tests {
             radius: 4.0,
             lifetime,
             pierce,
+            flight,
         });
     }
 
@@ -297,5 +350,59 @@ mod tests {
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].origin, Vec2::new(-IMPACT_SETBACK, 0.0));
         assert_eq!(requests[0].attack.damage, SHOT.damage);
+    }
+
+    #[test]
+    fn a_bursting_shot_also_hits_what_stands_around_its_impact() {
+        let mut app = app();
+        let struck = spawn_monster(&mut app, Vec2::ZERO);
+        let near = spawn_monster(&mut app, Vec2::new(0.0, 20.0));
+        // Beyond the burst radius plus its body.
+        spawn_monster(&mut app, Vec2::new(0.0, 20.0 + BODY.radius + 1.0 + 1.0));
+        let hero = spawn_hero(&mut app, Vec2::new(5.0, 5.0));
+
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 1.0, ShotFlight::Burst { radius: 21.0 });
+        app.update();
+        let requests: Vec<DamageRequest> =
+            app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+        let targets: Vec<Entity> = requests.iter().map(|request| request.target).collect();
+        assert_eq!(targets, vec![struck, near], "never the shooter's side or what is too far");
+        assert_eq!(requests[1].origin, Vec2::ZERO, "the burst pushes away from the impact");
+        assert!(!targets.contains(&hero));
+        assert_eq!(projectiles(&mut app), 0);
+    }
+
+    fn velocity_of_the_shot(app: &mut App) -> Vec2 {
+        let world = app.world_mut();
+        world.query_filtered::<&Velocity, With<Projectile>>().single(world).unwrap().0
+    }
+
+    #[test]
+    fn a_returning_shot_turns_back_halfway_and_may_hit_again() {
+        let mut app = app();
+        // A lifetime of 8 frames: it turns once 4 frames' time has passed.
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 10, 0.4, ShotFlight::Return);
+        let monster = spawn_monster(&mut app, Vec2::ZERO);
+        let mut landed = Vec::new();
+        let mut headings = Vec::new();
+        for _ in 0..7 {
+            app.update();
+            landed.extend(hits(&mut app));
+            headings.push(velocity_of_the_shot(&mut app).x.signum());
+        }
+        let out = headings.iter().take_while(|heading| **heading > 0.0).count();
+        assert!((4..=5).contains(&out), "turns halfway: {headings:?}");
+        assert!(headings[out..].iter().all(|heading| *heading < 0.0), "and only once: {headings:?}");
+        assert_eq!(landed, vec![monster, monster], "once out, once back");
+    }
+
+    #[test]
+    fn a_straight_shot_never_turns() {
+        let mut app = app();
+        fire(&mut app, Team::Hero, Vec2::ZERO, 0, 0.4);
+        for _ in 0..6 {
+            app.update();
+            assert!(velocity_of_the_shot(&mut app).x > 0.0);
+        }
     }
 }

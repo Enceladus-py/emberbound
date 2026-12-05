@@ -1,7 +1,7 @@
 //! `Behavior::Skirmish`: keep a distance, strafe and sling stones.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, GameRng, Monster, SpawnProjectile, SpriteId, Team, Velocity};
+use emberbound_core::{Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Velocity};
 use emberbound_domain::bestiary::Behavior;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
@@ -96,6 +96,7 @@ pub(super) fn skirmish(
                 radius: STONE_RADIUS,
                 lifetime: STONE_LIFETIME,
                 pierce: 0,
+                flight: ShotFlight::Straight,
             });
         }
     }

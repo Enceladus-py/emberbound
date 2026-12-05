@@ -60,6 +60,20 @@ pub struct SpawnProjectile {
     pub lifetime: f32,
     /// How many extra targets it passes through (0 = dies on first hit).
     pub pierce: u32,
+    pub flight: ShotFlight,
+}
+
+/// What a shot does beyond flying straight and hitting what it meets.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum ShotFlight {
+    #[default]
+    Straight,
+    /// When it hits, it also hits everything else of the other side within
+    /// `radius` of where it struck (the Crossbow's bolts).
+    Burst { radius: f32 },
+    /// Halfway through its lifetime it turns and flies back the way it came,
+    /// and may hit each target again on the way (the Glaive).
+    Return,
 }
 
 /// Written by `world` when the hero starts their signature move (it moves

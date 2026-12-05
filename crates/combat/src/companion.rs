@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
-    Player, RunStats, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
+    Player, RunStats, ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::GrowthStage;
@@ -224,6 +224,7 @@ pub fn aim_and_fire(
             radius: BOLT_RADIUS,
             lifetime: BOLT_LIFETIME,
             pierce: stats.companion_pierce,
+            flight: ShotFlight::Straight,
         });
     }
 }
