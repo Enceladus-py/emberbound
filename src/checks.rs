@@ -156,6 +156,95 @@ mod tests {
         }
     }
 
+    /// Regression: a Katana cut aimed at an elder dragon never ends inside
+    /// it (where its touch lands the moment the lunge's cover runs out). Cuts
+    /// that start with the dragon already on her (it charged into her) are
+    /// not the cut's doing and are left out. A driver chases the first dragon of seeds 1-10 to cutting range and
+    /// cuts; every lunge must finish clear of the dragon's body.
+    #[test]
+    fn a_katana_cut_never_ends_inside_a_dragon() {
+        use emberbound_core::{Body, Dragon, Lunging};
+        use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+        use emberbound_domain::roster::WeaponId;
+
+        let mut lunges = 0;
+        for seed in 1..=10u64 {
+            let mut app = crate::headless_gameplay();
+            let mut commands = vec![
+                Command::SetLoadout {
+                    hero: HeroId::Duelist,
+                    weapon: Some(WeaponId::Katana),
+                    dragon: DragonId::Cinder,
+                    realm: RealmId::Emberwood,
+                },
+                Command::StartRun { seed: Some(seed) },
+                Command::GrantEmbers { amount: 3000 },
+            ];
+            // Kills lure the first dragon out.
+            for _ in 0..4 {
+                commands.extend([
+                    Command::SpawnHorde { count: 20 },
+                    Command::Wait { ticks: 2 },
+                    Command::SmiteMonsters,
+                    Command::Wait { ticks: 28 },
+                ]);
+            }
+            commands.extend((0..30).map(|_| Command::ChooseBoon { index: 0 }));
+            app.world_mut().resource_mut::<CommandQueue>().extend(commands);
+            let mut was_lunging = false;
+            // How far clear of the dragon the hero stood as the lunge began.
+            let mut start_gap = 0.0;
+            let mut fought = 0;
+            for _ in 0..2_000 {
+                app.update();
+                let hero = {
+                    let mut query = app
+                        .world_mut()
+                        .query_filtered::<(&Transform, &Body, Has<Lunging>, &Health), With<Player>>();
+                    query
+                        .single(app.world())
+                        .ok()
+                        .map(|(t, b, l, h)| (t.translation.truncate(), b.radius, l, h.is_dead()))
+                };
+                let dragon = {
+                    let mut query = app.world_mut().query_filtered::<(&Transform, &Body), With<Dragon>>();
+                    query.iter(app.world()).next().map(|(t, b)| (t.translation.truncate(), b.radius))
+                };
+                let (Some((at, radius, lunging, dead)), Some((centre, dragon_radius))) = (hero, dragon)
+                else {
+                    if fought > 0 {
+                        break;
+                    }
+                    continue;
+                };
+                if dead {
+                    break;
+                }
+                fought += 1;
+                let gap = at.distance(centre) - radius - dragon_radius;
+                if lunging && !was_lunging {
+                    start_gap = gap;
+                }
+                if was_lunging && !lunging && start_gap >= 0.0 {
+                    lunges += 1;
+                    assert!(gap >= 0.0, "seed {seed}: a cut ended {:.1} inside the dragon", -gap);
+                }
+                was_lunging = lunging;
+                // Close to cutting range, then stand and cut at it.
+                let toward = (centre - at).normalize_or(Vec2::X);
+                let walk = if at.distance(centre) > dragon_radius + 30.0 {
+                    (toward.x, toward.y)
+                } else {
+                    (0.0, 0.0)
+                };
+                let intent =
+                    Intent { movement: walk, attack: true, dash: false, aim: Some((toward.x, toward.y)) };
+                app.world_mut().resource_mut::<CommandQueue>().set_live(intent);
+            }
+        }
+        assert!(lunges >= 5, "the driver should get some cuts in: {lunges}");
+    }
+
     /// Ten minutes of game time with no window, renderer, audio, assets or
     /// input devices: walking, swinging, dashing, picking boons, and a new
     /// run whenever one ends. A gameplay system that comes to need a
