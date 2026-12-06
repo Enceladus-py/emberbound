@@ -112,10 +112,6 @@ mod tests {
         assert_ne!(play(43, 1.0), first, "another seed, another run");
     }
 
-    /// Ten minutes of game time with no window, renderer, audio, assets or
-    /// input devices: walking, swinging, dashing, picking boons, and a new
-    /// run whenever one ends. A gameplay system that comes to need a
-    /// presentation resource (`Res<Assets<Image>>`, a window, ...) panics here.
     /// The Katana's cut carries the Duelist along it, as far as its reach,
     /// even when the game pauses right after the blow (a pause, or a boon
     /// pick, stops the steps that would have read a message).
@@ -160,6 +156,10 @@ mod tests {
         }
     }
 
+    /// Ten minutes of game time with no window, renderer, audio, assets or
+    /// input devices: walking, swinging, dashing, picking boons, and a new
+    /// run whenever one ends. A gameplay system that comes to need a
+    /// presentation resource (`Res<Assets<Image>>`, a window, ...) panics here.
     #[test]
     fn ten_minutes_of_play_need_no_window_renderer_or_audio() {
         const GOAL: f32 = 600.0;

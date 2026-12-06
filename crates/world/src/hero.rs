@@ -47,7 +47,7 @@ struct Dash {
 
 /// A blow that carries the hero (the Katana's dash-cut, written by
 /// `combat` in this step's `Input`) becomes a dash along it, without mercy
-/// frames or the signature's cooldown, unless a dash is already under way.
+/// frames or the signature's cooldown, unless a signature dash is under way.
 /// Taken in the same step, so a pause or a boon pick right after the blow
 /// (which stops the steps, and with them the message) cannot lose it.
 fn take_lunge(
@@ -58,9 +58,13 @@ fn take_lunge(
 ) {
     let Some(lunge) = lunges.read().last() else { return };
     let (health, facing, dash) = &mut *player;
-    if health.is_dead() || dash.remaining > 0.0 {
+    // A signature move under way wins; a new cut replaces a lunge still
+    // finishing (attack-speed boons can make the Katana that quick).
+    if health.is_dead() || (dash.remaining > 0.0 && !dash.lunge) {
         return;
     }
+    // The speed at the cut: healing or a hit mid-lunge shifts its length a
+    // little, as it shifts a walk's.
     let speed = (hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR).max(1.0);
     let step = time.delta_secs().max(f32::EPSILON);
     // Whole steps of dash speed that cover the distance most closely, at

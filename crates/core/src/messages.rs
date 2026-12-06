@@ -94,7 +94,8 @@ pub struct SignatureUsed {
 /// Written by `combat` when a blow carries the hero with it (the Katana's
 /// dash-cut): `world` moves them `distance` world units along `direction`
 /// (a unit vector), at dash speed and through terrain collision, from the
-/// next step.
+/// next step. `world` reads it in the same step's `Resolve`, so a pause or a
+/// boon pick right after the blow cannot drop it.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct Lunge {
     pub direction: Vec2,
