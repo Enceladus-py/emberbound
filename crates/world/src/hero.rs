@@ -41,6 +41,38 @@ struct Dash {
     remaining: f32,
     /// The hero keeps facing their aim while it lasts (a roll backward).
     keep_facing: bool,
+    /// A blow's lunge (the Katana's dash-cut) rather than a signature move.
+    lunge: bool,
+}
+
+/// A blow that carries the hero (the Katana's dash-cut, written by
+/// `combat` in this step's `Input`) becomes a dash along it, without mercy
+/// frames or the signature's cooldown, unless a dash is already under way.
+/// Taken in the same step, so a pause or a boon pick right after the blow
+/// (which stops the steps, and with them the message) cannot lose it.
+fn take_lunge(
+    time: Res<Time>,
+    hero: Res<HeroState>,
+    mut lunges: MessageReader<Lunge>,
+    mut player: Single<(&Health, &mut Facing, &mut Dash), With<Player>>,
+) {
+    let Some(lunge) = lunges.read().last() else { return };
+    let (health, facing, dash) = &mut *player;
+    if health.is_dead() || dash.remaining > 0.0 {
+        return;
+    }
+    let speed = (hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR).max(1.0);
+    let step = time.delta_secs().max(f32::EPSILON);
+    // Whole steps of dash speed that cover the distance most closely, at
+    // most `LUNGE_MAX_SECONDS`. The next step's `update_dash` takes a step
+    // off first; the extra half step keeps exactly `steps` of motion.
+    let steps =
+        (lunge.distance / speed / step).round().clamp(1.0, (LUNGE_MAX_SECONDS / step).floor().max(1.0));
+    dash.direction = lunge.direction.normalize_or(facing.0);
+    dash.keep_facing = true;
+    dash.lunge = true;
+    facing.0 = dash.direction;
+    dash.remaining = (steps + 0.5) * step;
 }
 
 fn spawn_hero(
@@ -81,7 +113,6 @@ fn update_dash(
     mut commands: Commands,
     mut cues: MessageWriter<GameCue>,
     mut signatures: MessageWriter<SignatureUsed>,
-    mut lunges: MessageReader<Lunge>,
     mut player: Single<
         (
             Entity,
@@ -106,20 +137,7 @@ fn update_dash(
 
     if health.is_dead() {
         dash.remaining = 0.0;
-        lunges.clear();
         return;
-    }
-    // A blow that carries the hero (the Katana's dash-cut, written by
-    // `combat` last step): a dash along it, without mercy frames, unless
-    // a dash is already under way.
-    if let Some(lunge) = lunges.read().last()
-        && dash.remaining <= 0.0
-    {
-        let speed = hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR;
-        dash.direction = lunge.direction.normalize_or(facing.0);
-        dash.keep_facing = true;
-        facing.0 = dash.direction;
-        dash.remaining = (lunge.distance / speed.max(1.0)).min(LUNGE_MAX_SECONDS);
     }
     if !intent.dash || cooldown.remaining > 0.0 {
         return;
@@ -132,6 +150,7 @@ fn update_dash(
         Signature::VolleyRoll => {
             dash.direction = -looking;
             dash.keep_facing = true;
+            dash.lunge = false;
             facing.0 = looking;
             dash.remaining = DASH_SECONDS;
         }
@@ -139,6 +158,7 @@ fn update_dash(
         _ => {
             dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
             dash.keep_facing = false;
+            dash.lunge = false;
             dash.remaining = DASH_SECONDS;
         }
     }
@@ -290,7 +310,8 @@ fn show_glint(
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
-        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)));
+        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)))
+        .add_systems(FixedUpdate, take_lunge.in_set(GameSet::Resolve.of(Owner::World)));
 }
 
 /// Seconds between after-images left along a dash, and how long each one
@@ -299,6 +320,8 @@ const GHOST_EVERY: f32 = 0.05;
 const GHOST_SECONDS: f32 = 0.22;
 /// How opaque an after-image starts.
 const GHOST_ALPHA: f32 = 0.6;
+/// The after-images a blow's lunge (the Katana's dash-cut) leaves: steel.
+const LUNGE_TINT: Color = Color::srgb(0.86, 0.9, 0.96);
 /// Seconds the Emberseer holds the casting pose for a Flame Nova.
 const CAST_SECONDS: f32 = 0.3;
 
@@ -347,7 +370,9 @@ fn show_signature(
         }
     }
     let (dash, transform, sprite) = *player;
-    let Some(tint) = afterimage_tint(signature).filter(|_| dash.remaining > 0.0) else {
+    // A blow's lunge leaves a steel streak; a signature move its own tint.
+    let tint = if dash.lunge { Some(LUNGE_TINT) } else { afterimage_tint(signature) };
+    let Some(tint) = tint.filter(|_| dash.remaining > 0.0) else {
         trail.0 = 0.0;
         return;
     };
@@ -548,8 +573,10 @@ mod tests {
     #[test]
     fn a_lunge_carries_the_hero_along_the_cut() {
         let (mut app, hero) = app(PlayerIntent::default(), Aim::default());
+        app.add_systems(Update, take_lunge.before(update_dash));
         app.world_mut().write_message(Lunge { direction: Vec2::NEG_Y, distance: 36.0 });
         let used = dash_with(&mut app, hero, HeroId::Duelist);
+        assert!(app.world().get::<Dash>(hero).unwrap().lunge, "a lunge, not a signature dash");
 
         let walk = app.world().resource::<HeroState>().stats.speed(1.0);
         let velocity = velocity(&app, hero);

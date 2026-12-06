@@ -232,6 +232,9 @@ impl WeaponSpec {
     }
 }
 
+/// The most shots one blow may loose.
+pub const MAX_SHOTS: u32 = 16;
+
 /// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -302,6 +305,12 @@ impl Roster {
                     ("fan", spec.fan, false),
                 ],
             )?;
+            if spec.shots > MAX_SHOTS {
+                return fail(format!("{name}: shots must be at most {MAX_SHOTS}, got {}", spec.shots));
+            }
+            if (spec.shots > 1 || spec.fan > 0.0) && weapon.pattern() != WeaponPattern::Projectile {
+                return fail(format!("{name}: shots and fan are for projectile weapons only"));
+            }
             if spec.fan > 90.0 {
                 return fail(format!("{name}: fan is degrees between shots, at most 90, got {}", spec.fan));
             }
@@ -618,6 +627,18 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Crossbow).unwrap().burst = -1.0)
                 .starts_with("weapons.Crossbow: burst")
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::ThrowingKnives).unwrap().shots = 100_000)
+                .starts_with("weapons.ThrowingKnives: shots must be at most")
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().shots = 3),
+            "weapons.Longsword: shots and fan are for projectile weapons only"
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::ThrowingKnives).unwrap().fan = 120.0)
+                .starts_with("weapons.ThrowingKnives: fan")
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longbow).unwrap().speed = 0.0),

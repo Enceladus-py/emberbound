@@ -221,7 +221,9 @@ pub fn swing(
     }
 
     if shoots {
-        // One shot, or a fan of them (the Throwing Knives).
+        // One shot, or a fan of them (the Throwing Knives). A Shadowstep's
+        // sure crit rides every shot of the blow, as it does every target
+        // of a swing.
         for (x, y) in weapon.headings((facing.x, facing.y)) {
             projectiles.write(shot(origin, Vec2::new(x, y), attack, (weapon_id, weapon), reach));
         }
@@ -238,8 +240,9 @@ pub fn swing(
         primed.spend();
         return;
     }
-    // A dash-cut (the Katana) strikes the line the hero is about to lunge
-    // along, and carries them to its end.
+    // A dash-cut (the Katana) strikes the line ahead, as it lies when the
+    // blow falls (like a thrust), and carries the hero along it: `world`
+    // moves them, stopping at terrain.
     let dash_cut = pattern == WeaponPattern::DashCut;
     if dash_cut {
         lunges.write(Lunge { direction: facing, distance: reach });
