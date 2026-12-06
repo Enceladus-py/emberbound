@@ -29,13 +29,15 @@ impl Plugin for WorldPlugin {
     }
 }
 
-/// How the world is shown: the camera, the drawn ground and y-sorting.
+/// How the world is shown: the camera, the drawn ground, the hero's pose
+/// and y-sorting.
 pub struct WorldViewPlugin;
 
 impl Plugin for WorldViewPlugin {
     fn build(&self, app: &mut App) {
         camera::register(app);
         tilemap::register_view(app);
+        hero::register_view(app);
         ysort::register(app);
     }
 }
