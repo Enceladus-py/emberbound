@@ -1,5 +1,10 @@
 //! A short buzz when the hero is hurt, for touch players who left haptics
 //! on. Phones that can't vibrate (and every desktop) simply ignore it.
+//!
+//! Some browsers (every iOS browser, since they all run on WebKit) have no
+//! `navigator.vibrate` at all. Calling the missing function throws, and a
+//! throw out of a Bevy system stops the game loop, so the game froze on the
+//! first hit. [`vibrate`] looks the function up first and catches any throw.
 
 use bevy::prelude::*;
 use emberbound_core::{ActorKind, DamageApplied, InputMode, PlayerProfile};
@@ -30,8 +35,16 @@ fn buzz_on_hurt(mut hits: MessageReader<DamageApplied>, mode: Res<InputMode>, pr
 
 #[cfg(target_arch = "wasm32")]
 fn vibrate(ms: u32) {
-    if let Some(window) = web_sys::window() {
-        let _ = window.navigator().vibrate_with_duration(ms);
+    use wasm_bindgen::JsCast;
+
+    // Not `Navigator::vibrate_with_duration`: its binding cannot catch the
+    // throw when the browser has no `vibrate`.
+    let Some(navigator) = web_sys::window().map(|window| window.navigator()) else { return };
+    let vibrate = js_sys::Reflect::get(&navigator, &"vibrate".into())
+        .ok()
+        .and_then(|function| function.dyn_into::<js_sys::Function>().ok());
+    if let Some(vibrate) = vibrate {
+        let _ = vibrate.call1(&navigator, &ms.into());
     }
 }
 
