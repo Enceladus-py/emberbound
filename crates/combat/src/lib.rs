@@ -5,7 +5,7 @@
 //! [`damage`] settles them, [`loot`] reacts to the resulting deaths.
 //!
 //! Frame order inside this crate:
-//! `aim -> sword -> volley -> nova -> companion -> pickup motion -> projectiles / contact ->
+//! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion -> projectiles / contact ->
 //! meteors -> invulnerability, damage, loot, collection, folding far loot, regeneration ->
 //! burial`.
 
@@ -18,6 +18,7 @@ mod meteor;
 mod nova;
 mod projectile;
 mod regen;
+mod shadowstep;
 mod sword;
 mod volley;
 mod wake;
@@ -43,18 +44,20 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
+            .init_resource::<shadowstep::Primed>()
             .init_resource::<wake::Trail>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
-                    (sword::reset, damage::reset_rebirths, wake::reset).in_set(RunSetup::Reset),
+                    (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
+                        .in_set(RunSetup::Reset),
                     companion::spawn.in_set(RunSetup::Spawn),
                 ),
             )
             .add_systems(
                 FixedUpdate,
                 (
-                    (aim::aim, sword::swing, volley::loose, nova::blast)
+                    (aim::aim, shadowstep::prime, sword::swing, volley::loose, nova::blast)
                         .chain()
                         .in_set(GameSet::Input.of(Owner::Combat)),
                     (companion::grow, companion::follow, companion::aim_and_fire)

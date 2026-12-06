@@ -47,6 +47,9 @@ pub enum SpriteId {
     HeroWalkEmberseerTome,
     HeroIdleEmberseerRod,
     HeroWalkEmberseerRod,
+    /// Yildra, the Duelist: a hooded lightning duelist with twin daggers.
+    HeroIdleDuelist,
+    HeroWalkDuelist,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -145,6 +148,8 @@ pub enum PadGlyph {
     FlameTome,
     /// A falling rock trailing fire.
     MeteorRod,
+    /// Two daggers crossed.
+    TwinDaggers,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -160,7 +165,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 15] = [
+    pub const ALL: [PadGlyph; 16] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -170,6 +175,7 @@ impl PadGlyph {
         PadGlyph::EmberStaff,
         PadGlyph::FlameTome,
         PadGlyph::MeteorRod,
+        PadGlyph::TwinDaggers,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -261,7 +267,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 65] = [
+    pub const ALL: [SpriteId; 67] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -280,6 +286,8 @@ impl SpriteId {
         SpriteId::HeroWalkEmberseerTome,
         SpriteId::HeroIdleEmberseerRod,
         SpriteId::HeroWalkEmberseerRod,
+        SpriteId::HeroIdleDuelist,
+        SpriteId::HeroWalkDuelist,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
@@ -427,6 +435,8 @@ mod tests {
             | HeroWalkEmberseerTome
             | HeroIdleEmberseerRod
             | HeroWalkEmberseerRod
+            | HeroIdleDuelist
+            | HeroWalkDuelist
             | MeteorMark
             | CompanionFledgling
             | Slime

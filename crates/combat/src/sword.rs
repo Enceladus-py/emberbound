@@ -17,6 +17,7 @@ use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
 
 use crate::meteor;
+use crate::shadowstep::Primed;
 
 /// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;
@@ -171,6 +172,7 @@ pub fn swing(
     tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     mut cooldown: ResMut<SwingCooldown>,
+    mut primed: ResMut<Primed>,
     hero: Single<(&Transform, &Facing, &Health, Option<&Aim>), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Body), With<Health>>,
     mut commands: Commands,
@@ -187,7 +189,8 @@ pub fn swing(
     cooldown.remaining = stats.attack_cooldown;
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
-    let attack = stats.sword_attack(health.fraction());
+    // A Shadowstep makes this blow a sure critical hit.
+    let attack = primed.spend(stats.sword_attack(health.fraction()));
 
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
@@ -416,7 +419,8 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .init_resource::<SwingCooldown>()
-            .add_systems(Update, swing);
+            .init_resource::<Primed>()
+            .add_systems(Update, (crate::shadowstep::prime, swing).chain());
         app.world_mut().resource_mut::<HeroState>().stats.attack_reach = REACH;
         app.world_mut().resource_mut::<PlayerIntent>().attack = true;
         app.world_mut().spawn((Player, Transform::default(), Facing(Vec2::X), Health::full(100.0)));
@@ -473,6 +477,33 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![near, far]);
+    }
+
+    #[test]
+    fn twin_daggers_stab_a_short_line_and_crit_surely_after_a_shadowstep() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        let duelist =
+            HeroState::new(&tuning, emberbound_domain::profile::HeroId::Duelist, WeaponId::TwinDaggers);
+        *app.world_mut().resource_mut::<HeroState>() = duelist;
+        let daggers = Roster::shipped().weapons[&WeaponId::TwinDaggers];
+        let near = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
+        // Within a spear's reach, past the daggers'.
+        spawn_target(&mut app, Team::Horde, at(0.0, daggers.reach + SMALL + 4.0), SMALL);
+        app.world_mut().write_message(emberbound_core::SignatureUsed {
+            signature: emberbound_domain::roster::Signature::Shadowstep,
+            origin: Vec2::ZERO,
+            aim: Vec2::X,
+        });
+        let mut blows = Vec::new();
+        for _ in 0..2 {
+            app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
+            app.update();
+            blows.push(app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>());
+        }
+        assert!(blows.iter().all(|blows| blows.len() == 1 && blows[0].target == near));
+        assert_eq!(blows[0][0].attack.crit_chance, 1.0, "the blow after a Shadowstep");
+        assert_eq!(blows[1][0].attack.crit_chance, daggers.attack.crit_chance, "and only that one");
     }
 
     #[test]

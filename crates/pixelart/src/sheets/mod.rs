@@ -33,6 +33,8 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::HeroWalkEmberseerTome => hero::walk_emberseer_tome(),
         SpriteId::HeroIdleEmberseerRod => hero::idle_emberseer_rod(),
         SpriteId::HeroWalkEmberseerRod => hero::walk_emberseer_rod(),
+        SpriteId::HeroIdleDuelist => hero::idle_duelist(),
+        SpriteId::HeroWalkDuelist => hero::walk_duelist(),
         SpriteId::SlashArc => effects::slash_arc(),
         SpriteId::ThrustStreak => effects::thrust_streak(),
         SpriteId::GroundSlam => effects::ground_slam(),

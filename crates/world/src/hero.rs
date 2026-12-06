@@ -1,6 +1,7 @@
 //! The hero: spawning, steering from [`PlayerIntent`], and the dash (the
-//! signature move's movement: a dash, the Ranger's roll backward, or none
-//! for the Emberseer's Flame Nova, cast where they stand).
+//! signature move's movement: a dash, the Duelist's Shadowstep through
+//! the horde, the Ranger's roll backward, or none for the Emberseer's Flame
+//! Nova, cast where they stand).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -315,5 +316,20 @@ mod tests {
         assert!(velocity.x < 0.0 && velocity.y == 0.0, "{velocity}");
         assert_eq!(facing(&app, hero), Vec2::NEG_X);
         assert_eq!(used.iter().map(|used| used.signature).collect::<Vec<_>>(), vec![Signature::Dash]);
+    }
+
+    #[test]
+    fn the_duelists_shadowstep_dashes_where_they_walk_unhurt() {
+        let intent = PlayerIntent { movement: Vec2::Y, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+        let used = dash_with(&mut app, hero, HeroId::Duelist);
+
+        let velocity = velocity(&app, hero);
+        assert!(velocity.y > 0.0 && velocity.x == 0.0, "{velocity}");
+        assert!(app.world().get::<Invulnerable>(hero).is_some(), "through the horde unhurt");
+        assert_eq!(
+            used,
+            vec![SignatureUsed { signature: Signature::Shadowstep, origin: Vec2::ZERO, aim: Vec2::X }]
+        );
     }
 }

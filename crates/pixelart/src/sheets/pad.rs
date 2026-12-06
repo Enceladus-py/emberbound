@@ -133,6 +133,17 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.line((8.0, 11.5), (11.5, 8.0), 1.0, ORANGE);
             c.disc(10.5, 10.5, 0.8, GOLD);
         }
+        PadGlyph::TwinDaggers => {
+            // Two short blades crossed, hilts down, guards in gold.
+            for (grip, tip) in [((3.0, 14.0), (12.5, 3.0)), ((13.0, 14.0), (3.5, 3.0))] {
+                let guard = (grip.0 + (tip.0 - grip.0) * 0.3, grip.1 + (tip.1 - grip.1) * 0.3);
+                c.line(grip, guard, 1.8, BARK);
+                c.line(guard, tip, 1.6, STEEL);
+                c.disc(guard.0, guard.1, 1.2, GOLD);
+            }
+            c.line((11.0, 4.5), (12.5, 3.0), 0.8, WHITE);
+            c.line((5.0, 4.5), (3.5, 3.0), 0.8, WHITE);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);
