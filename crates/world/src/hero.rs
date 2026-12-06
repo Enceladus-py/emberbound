@@ -6,8 +6,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
-    Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
+    Knockback, Owner, Player, PlayerIntent, RunPhase, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
+    SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
 };
 use emberbound_domain::roster::Signature;
 
@@ -227,7 +227,7 @@ pub(crate) fn register(app: &mut App) {
 
 /// Seconds between after-images left along a dash, and how long each one
 /// takes to fade.
-const GHOST_EVERY: f32 = 0.03;
+const GHOST_EVERY: f32 = 0.05;
 const GHOST_SECONDS: f32 = 0.22;
 /// How opaque an after-image starts.
 const GHOST_ALPHA: f32 = 0.6;
@@ -321,10 +321,19 @@ fn fade_afterimages(
 pub(crate) fn register_view(app: &mut App) {
     app.init_resource::<StrikePose>()
         .init_resource::<Trail>()
-        .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>| strike.0 = 0.0)
+        .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>, mut trail: ResMut<Trail>| {
+            strike.0 = 0.0;
+            trail.0 = 0.0;
+        })
         .add_systems(
             Update,
-            (fade_afterimages, show_signature)
+            (
+                fade_afterimages,
+                // Gameplay freezes outside `Fighting` (a boon pick mid-dash,
+                // a pause), and so does the dash: leave no more after-images
+                // then, only let the last ones fade.
+                show_signature.run_if(in_state(RunPhase::Fighting)),
+            )
                 .chain()
                 .before(animate_hero)
                 .run_if(in_state(GameState::InRun)),
@@ -528,7 +537,9 @@ mod tests {
         assert!(strike_hold(0.24) < 0.24);
     }
 
-    fn view_app(who: HeroId) -> App {
+    /// An app with `who` spawned: with the view `registered` as the game
+    /// does (run conditions and all), else with its systems always running.
+    fn view_app_with(who: HeroId, registered: bool) -> App {
         use std::time::Duration;
 
         use bevy::time::TimeUpdateStrategy;
@@ -538,10 +549,15 @@ mod tests {
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.02)))
-            .init_resource::<StrikePose>()
-            .init_resource::<Trail>()
-            .add_systems(Update, (fade_afterimages, show_signature).chain());
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.02)));
+        if registered {
+            register_view(&mut app);
+            app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        } else {
+            app.init_resource::<StrikePose>()
+                .init_resource::<Trail>()
+                .add_systems(Update, (fade_afterimages, show_signature).chain());
+        }
         let tuning = app.world().resource::<Tuning>().clone();
         let weapon = who.starting_weapon();
         *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, who, weapon);
@@ -549,6 +565,10 @@ mod tests {
         app.world_mut().spawn((Player, Dash::default(), Transform::default(), sprite));
         app.update();
         app
+    }
+
+    fn view_app(who: HeroId) -> App {
+        view_app_with(who, false)
     }
 
     fn ghosts(app: &mut App) -> Vec<Color> {
@@ -600,5 +620,25 @@ mod tests {
         });
         app.update();
         assert!(app.world().resource::<StrikePose>().0 >= CAST_SECONDS, "a casting pose");
+    }
+
+    /// While gameplay is frozen mid-dash (a boon pick, a pause) the dash
+    /// stands still, so no more after-images pile up on the hero.
+    #[test]
+    fn a_frozen_dash_leaves_no_more_afterimages() {
+        let mut app = view_app_with(HeroId::Duelist, true);
+        dash_for(&mut app, 0.15);
+        app.update();
+        app.update();
+        assert!(!ghosts(&mut app).is_empty(), "a trail while fighting");
+
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.update();
+        let frozen = ghosts(&mut app).len();
+        for _ in 0..20 {
+            app.update();
+            assert!(ghosts(&mut app).len() <= frozen, "no new after-images while frozen");
+        }
+        assert!(ghosts(&mut app).is_empty(), "the last ones fade");
     }
 }
