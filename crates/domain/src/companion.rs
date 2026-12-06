@@ -1,4 +1,190 @@
-//! Companion context: the bonded dragon that grows with the hero.
+//! Companion context: the bonded dragon that grows with the hero, and the
+//! roster of dragon friends to pick from.
+//!
+//! What a dragon *is* (its element, its breath and its bond perk) stays in
+//! code. How its breath flies is data: [`Companions`] is read from
+//! `assets/data/dragons.ron`, which every build embeds. A dragon is
+//! playable once the file lists it; [`Companions::resolve`] turns any pick
+//! into a playable one.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::profile::DragonId;
+use crate::tuning::{TuningError, check_numbers};
+
+/// What a dragon is made of: its look and the flavour of its breath.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Element {
+    Fire,
+    Frost,
+    Storm,
+    Earth,
+    Shadow,
+    Radiant,
+}
+
+/// What a dragon's volleys do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Breath {
+    /// Fire bolts (Cinder's).
+    FireBolts,
+    /// Shards that slow what they hit.
+    FrostShards,
+    /// Lightning that chains on to more enemies.
+    ChainLightning,
+    /// Slow spore lobs that leave a healing patch for the hero.
+    SporeLobs,
+    /// Bolts that lay a stacking curse: the cursed take more damage.
+    CurseBolts,
+    /// A beam that sweeps an arc.
+    SweepingBeam,
+}
+
+/// What being bonded to a dragon gives the hero, all run long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BondPerk {
+    /// Nothing beyond the dragon itself (Cinder).
+    None,
+    /// The hero takes less contact damage.
+    ContactWard,
+    /// The hero moves faster.
+    Swiftness,
+    /// The hero slowly regains health.
+    Regrowth,
+    /// Slain enemies sometimes drop double embers.
+    DoubleEmbers,
+    /// The run's one revive is free and automatic.
+    FreeRevive,
+}
+
+impl DragonId {
+    pub fn element(self) -> Element {
+        match self {
+            DragonId::Cinder => Element::Fire,
+            DragonId::Rime => Element::Frost,
+            DragonId::Volta => Element::Storm,
+            DragonId::Mossback => Element::Earth,
+            DragonId::Umbra => Element::Shadow,
+            DragonId::Aurelion => Element::Radiant,
+        }
+    }
+
+    pub fn breath(self) -> Breath {
+        match self {
+            DragonId::Cinder => Breath::FireBolts,
+            DragonId::Rime => Breath::FrostShards,
+            DragonId::Volta => Breath::ChainLightning,
+            DragonId::Mossback => Breath::SporeLobs,
+            DragonId::Umbra => Breath::CurseBolts,
+            DragonId::Aurelion => Breath::SweepingBeam,
+        }
+    }
+
+    pub fn bond_perk(self) -> BondPerk {
+        match self {
+            DragonId::Cinder => BondPerk::None,
+            DragonId::Rime => BondPerk::ContactWard,
+            DragonId::Volta => BondPerk::Swiftness,
+            DragonId::Mossback => BondPerk::Regrowth,
+            DragonId::Umbra => BondPerk::DoubleEmbers,
+            DragonId::Aurelion => BondPerk::FreeRevive,
+        }
+    }
+
+    /// Gold to unlock the dragon; Cinder comes free. Placeholder prices from
+    /// the roster design until the economy (#64) tunes them.
+    pub fn price(self) -> u64 {
+        match self {
+            DragonId::Cinder => 0,
+            DragonId::Rime => 1_500,
+            DragonId::Volta | DragonId::Mossback => 2_500,
+            DragonId::Umbra => 4_000,
+            DragonId::Aurelion => 10_000,
+        }
+    }
+}
+
+/// How a dragon's breath flies, as read from `assets/data/dragons.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionSpec {
+    /// World units per second.
+    pub bolt_speed: f32,
+    pub knockback: f32,
+    pub bolt_radius: f32,
+    /// Seconds a bolt flies.
+    pub bolt_lifetime: f32,
+    /// Angle between neighbouring bolts of one volley, in radians.
+    pub spread: f32,
+}
+
+/// Every playable dragon friend, as read from `assets/data/dragons.ron`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Companions {
+    pub dragons: BTreeMap<DragonId, CompanionSpec>,
+}
+
+/// The shipped dragons file, embedded in every build.
+pub const SHIPPED_COMPANIONS: &str = include_str!("../../../assets/data/dragons.ron");
+
+impl Default for Companions {
+    fn default() -> Self {
+        Self::shipped()
+    }
+}
+
+impl Companions {
+    /// The dragons every build ships with. Its tests make sure they load.
+    pub fn shipped() -> Self {
+        Self::from_ron(SHIPPED_COMPANIONS).unwrap_or_else(|error| panic!("assets/data/dragons.ron: {error}"))
+    }
+
+    /// Reads and validates a dragons file.
+    pub fn from_ron(text: &str) -> Result<Self, TuningError> {
+        let companions: Companions = ron::from_str(text).map_err(|error| TuningError(error.to_string()))?;
+        companions.validate()?;
+        Ok(companions)
+    }
+
+    /// Checks Cinder is listed and no number is out of range.
+    pub fn validate(&self) -> Result<(), TuningError> {
+        if !self.dragons.contains_key(&DragonId::Cinder) {
+            return Err(TuningError("dragons: Cinder must be listed".into()));
+        }
+        for (dragon, spec) in &self.dragons {
+            check_numbers(
+                &format!("dragons.{dragon:?}"),
+                &[
+                    ("bolt_speed", spec.bolt_speed, true),
+                    ("knockback", spec.knockback, false),
+                    ("bolt_radius", spec.bolt_radius, true),
+                    ("bolt_lifetime", spec.bolt_lifetime, true),
+                    ("spread", spec.spread, false),
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Whether `dragon` can be played: the file lists it.
+    pub fn is_playable(&self, dragon: DragonId) -> bool {
+        self.dragons.contains_key(&dragon)
+    }
+
+    /// The dragon a run with this pick plays: Cinder in place of a dragon
+    /// the file does not list.
+    pub fn resolve(&self, dragon: DragonId) -> DragonId {
+        if self.is_playable(dragon) { dragon } else { DragonId::Cinder }
+    }
+
+    /// The spec of a pick, after [`Companions::resolve`].
+    pub fn spec(&self, dragon: DragonId) -> &CompanionSpec {
+        &self.dragons[&self.resolve(dragon)]
+    }
+}
 
 /// The companion grows as the hero levels up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -54,5 +240,53 @@ mod tests {
         assert_eq!(GrowthStage::for_level(4), GrowthStage::Fledgling);
         assert_eq!(GrowthStage::for_level(8), GrowthStage::Drake);
         assert!((1..40).all(|l| GrowthStage::for_level(l + 1) >= GrowthStage::for_level(l)));
+    }
+
+    /// Regression: Cinder breathes today's fire bolts, number for number.
+    #[test]
+    fn cinder_keeps_todays_bolts() {
+        let companions = Companions::shipped();
+        assert_eq!(
+            *companions.spec(DragonId::Cinder),
+            CompanionSpec {
+                bolt_speed: 150.0,
+                knockback: 40.0,
+                bolt_radius: 4.0,
+                bolt_lifetime: 1.2,
+                spread: 0.16
+            }
+        );
+        assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
+        assert_eq!(DragonId::Cinder.bond_perk(), BondPerk::None);
+        assert_eq!(DragonId::Cinder.element(), Element::Fire);
+    }
+
+    #[test]
+    fn a_dragon_not_listed_yet_plays_cinder() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Cinder));
+        assert!(!companions.is_playable(DragonId::Rime));
+        assert_eq!(companions.resolve(DragonId::Rime), DragonId::Cinder);
+        assert_eq!(companions.spec(DragonId::Aurelion), companions.spec(DragonId::Cinder));
+    }
+
+    #[test]
+    fn every_dragon_is_distinct_and_only_cinder_is_free() {
+        use std::collections::HashSet;
+        let all = DragonId::ALL;
+        assert_eq!(all.iter().map(|d| d.element()).collect::<HashSet<_>>().len(), all.len());
+        assert_eq!(all.iter().map(|d| d.breath()).collect::<HashSet<_>>().len(), all.len());
+        assert_eq!(all.iter().map(|d| d.bond_perk()).collect::<HashSet<_>>().len(), all.len());
+        assert!(all.iter().all(|&d| (d.price() == 0) == (d == DragonId::Cinder)));
+    }
+
+    #[test]
+    fn malformed_files_are_refused_with_a_clear_error() {
+        let no_cinder = SHIPPED_COMPANIONS.replace("Cinder:", "Rime:");
+        assert!(Companions::from_ron(&no_cinder).unwrap_err().0.contains("Cinder must be listed"));
+        let slow = SHIPPED_COMPANIONS.replace("bolt_speed: 150.0", "bolt_speed: 0.0");
+        assert!(Companions::from_ron(&slow).unwrap_err().0.contains("bolt_speed"));
+        let unknown = SHIPPED_COMPANIONS.replace("spread: 0.16", "spread: 0.16, wings: 2");
+        assert!(Companions::from_ron(&unknown).is_err());
     }
 }

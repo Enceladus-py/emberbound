@@ -1,0 +1,25 @@
+// The dragon friends: how each dragon's breath flies. Every build embeds
+// this file; `sim --data <dir>` reads `<dir>/dragons.ron` instead, so a value
+// can be tried without a rebuild.
+//
+// What a dragon *is* (its element, its breath and its bond perk on the hero)
+// stays in code. How hard and how often it breathes is the hero's
+// `companion_damage` and `companion_cooldown` in `progression.ron`, which
+// boons change; its growth stages scale both. A dragon is playable once it
+// is listed here; until then a run with it plays Cinder. Speeds and
+// distances are in world units (per second), times in seconds.
+(
+    dragons: {
+        // Kivo, the spark hatchling: fire bolts spat at the horde.
+        Cinder: (
+            // How fast a bolt flies, how far it throws an enemy back, how
+            // wide it is and how long it flies.
+            bolt_speed: 150.0,
+            knockback: 40.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 1.2,
+            // Angle between neighbouring bolts of one volley, in radians.
+            spread: 0.16,
+        ),
+    },
+)

@@ -92,7 +92,9 @@ fn reset_run(
 ) {
     let loadout = profile.selected;
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
-    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: loadout.dragon, realm: loadout.realm });
+    // A dragon the tuning does not list yet plays as Cinder.
+    hero.dragon = tuning.companions.resolve(loadout.dragon);
+    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm: loadout.realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
     let seed = seed.next(time.elapsed().as_nanos() as u64);
@@ -118,6 +120,7 @@ fn adopt_reloaded_progression(
     }
     // A hero the reloaded roster no longer lists plays as `resolve` says.
     (hero.hero, hero.weapon) = tuning.roster.resolve(hero.hero, hero.weapon);
+    hero.dragon = tuning.companions.resolve(hero.dragon);
     hero.stats = hero.stats.rebuilt(tuning.hero_stats(hero.hero, hero.weapon), &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
     // A fallen hero stays fallen: raising the max would heal them.
@@ -375,6 +378,38 @@ mod tests {
         assert_eq!(hero.stats, emberbound_domain::progression::HeroStats::default());
         let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
         assert!(matches!(start, Some(GameEvent::RunStart { hero: HeroId::Warrior, .. })), "{start:?}");
+    }
+
+    /// A dragon the tuning does not list yet flies as Cinder, and analytics
+    /// report the dragon actually played; a listed one plays as picked.
+    #[test]
+    fn an_unplayable_dragon_plays_cinder() {
+        use emberbound_domain::profile::DragonId;
+
+        let run_with = |dragon: DragonId, list: bool| {
+            let recorder = Recorder::default();
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<TextureAtlasLayout>>()
+                .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
+                .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            if list {
+                let cinder = tuning.companions.dragons[&DragonId::Cinder];
+                tuning.companions.dragons.insert(dragon, cinder);
+            }
+            app.world_mut().resource_mut::<PlayerProfile>().selected.dragon = dragon;
+            app.world_mut().write_message(ChangeScreen(GameState::InRun));
+            app.update();
+            app.update();
+            let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
+            (app.world().resource::<HeroState>().dragon, start)
+        };
+        let (played, start) = run_with(DragonId::Umbra, false);
+        assert_eq!(played, DragonId::Cinder);
+        assert!(matches!(start, Some(GameEvent::RunStart { dragon: DragonId::Cinder, .. })), "{start:?}");
+        assert_eq!(run_with(DragonId::Rime, true).0, DragonId::Rime);
     }
 
     fn spawn_hero(app: &mut App) -> Entity {
