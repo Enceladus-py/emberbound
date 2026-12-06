@@ -255,6 +255,8 @@ fn main() -> std::io::Result<()> {
                 HeroWalkEmberseerTome,
                 HeroIdleEmberseerRod,
                 HeroWalkEmberseerRod,
+                HeroIdleDuelist,
+                HeroWalkDuelist,
                 SlashArc,
                 ThrustStreak,
                 GroundSlam,

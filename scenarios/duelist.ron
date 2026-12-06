@@ -1,0 +1,31 @@
+// The Duelist (Yildra) with the Twin Daggers (#60): quick, short stabs that
+// crit often, and a Shadowstep whenever it is ready (asked every second, it
+// goes off every 1.4 s): a dash through the horde under mercy frames that
+// makes the next stab a sure critical hit.
+// Standing in a 40-monster horde and stabbing for 10 s (healed every second:
+// this tests the weapon, not the hero), she cuts some of it down: 12-17 kills
+// on seeds 1-10. The dashes carry her out of the press, so standing still
+// kills a few more; the unit tests check the critical hit itself.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Duelist, Cinder, Emberwood),
+    weapon: TwinDaggers,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 10),
+    ],
+)

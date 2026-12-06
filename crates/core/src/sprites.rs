@@ -29,6 +29,8 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
         (WeaponId::FlameTome, true) => SpriteId::HeroWalkEmberseerTome,
         (WeaponId::MeteorRod, false) => SpriteId::HeroIdleEmberseerRod,
         (WeaponId::MeteorRod, true) => SpriteId::HeroWalkEmberseerRod,
+        (WeaponId::TwinDaggers, false) => SpriteId::HeroIdleDuelist,
+        (WeaponId::TwinDaggers, true) => SpriteId::HeroWalkDuelist,
         (_, false) => SpriteId::HeroIdle,
         (_, true) => SpriteId::HeroWalk,
     }
@@ -245,6 +247,7 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::Crossbow, false), SpriteId::HeroIdleRangerCrossbow);
         assert_eq!(hero_cycle(WeaponId::Glaive, true), SpriteId::HeroWalkRangerGlaive);
         assert_eq!(hero_cycle(WeaponId::EmberStaff, false), SpriteId::HeroIdleEmberseer);
+        assert_eq!(hero_cycle(WeaponId::TwinDaggers, true), SpriteId::HeroWalkDuelist);
         assert_eq!(hero_cycle(WeaponId::FlameTome, true), SpriteId::HeroWalkEmberseerTome);
         assert_eq!(hero_cycle(WeaponId::MeteorRod, false), SpriteId::HeroIdleEmberseerRod);
     }

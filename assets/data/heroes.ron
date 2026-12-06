@@ -34,8 +34,26 @@
             armor: 0.0,
             signature_cooldown: 3.0,
         ),
+        // The Ashblade Duelist (Yildra): fast and fragile, lives on crits.
+        // Their signature, the Shadowstep, dashes through the horde and makes
+        // the next blow a critical hit.
+        Duelist: (
+            max_health: 75.0,
+            move_speed: 86.0,
+            armor: 0.0,
+            signature_cooldown: 1.4,
+        ),
     },
     weapons: {
+        // Quick stabs with two daggers: a short, narrow thrust, often and
+        // with a keen eye for crits.
+        TwinDaggers: (
+            attack: (damage: 7.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
+            cooldown: 0.24,
+            reach: 22.0,
+            // For a thrust, half the line's width in world units.
+            spread: 6.0,
+        ),
         // A wide sword arc.
         Longsword: (
             attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),

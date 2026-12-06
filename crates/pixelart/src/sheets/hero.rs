@@ -2,10 +2,11 @@
 //! weapon picked from his armory (sword, greatsword or spear). The
 //! Ranger (Tozgun): a hooded archer in green with a longbow, a crossbow or
 //! a glaive. The Emberseer (Odhan): a fire mage in a violet robe with an
-//! ember staff.
+//! ember staff. The Duelist (Yildra): a lightning duelist in a charcoal hood
+//! with a sky-blue scarf and two daggers.
 
 use crate::canvas::Canvas;
-use crate::palette::{BARK, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, VIOLET, art};
+use crate::palette::{BARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, VIOLET, art};
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
@@ -150,6 +151,24 @@ const UPPER_EMBERSEER_ROD: [&str; 11] = [
     "..pPPPPyPPP..B..",
 ];
 
+/// The Duelist: a charcoal hood, a sky-blue scarf trailing behind, a dark
+/// leather jerkin, one dagger raised in the front hand and its twin worn
+/// at the hip. No red, maroon or navy, so the knight's legs can be
+/// recoloured under it.
+const UPPER_DUELIST: [&str; 11] = [
+    "......k1........",
+    ".....k11111.....",
+    "....k1111111....",
+    "....kk1ffff1....",
+    "....k1fofoff..w.",
+    ".....UUUUUU..4w.",
+    "...Uu.bBBb..y4..",
+    "..UukbBbbbff....",
+    "..ukkbBbbbb.....",
+    "..kkkbbybb4.....",
+    "..kkkbbbbbw.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -260,4 +279,21 @@ pub fn idle_emberseer_rod() -> Vec<Canvas> {
 
 pub fn walk_emberseer_rod() -> Vec<Canvas> {
     as_emberseer(walk_with(&UPPER_EMBERSEER_ROD))
+}
+
+/// The knight's legs and cloak worn the Duelist's way: a blue cloak and
+/// charcoal breeches.
+fn as_duelist(frames: Vec<Canvas>) -> Vec<Canvas> {
+    frames
+        .into_iter()
+        .map(|frame| frame.recolored(NAVY, COAL).recolored(RED, BLUE).recolored(MAROON, NAVY))
+        .collect()
+}
+
+pub fn idle_duelist() -> Vec<Canvas> {
+    as_duelist(idle_with(&UPPER_DUELIST))
+}
+
+pub fn walk_duelist() -> Vec<Canvas> {
+    as_duelist(walk_with(&UPPER_DUELIST))
 }
