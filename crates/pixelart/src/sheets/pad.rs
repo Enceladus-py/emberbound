@@ -144,6 +144,23 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.line((11.0, 4.5), (12.5, 3.0), 0.8, WHITE);
             c.line((5.0, 4.5), (3.5, 3.0), 0.8, WHITE);
         }
+        PadGlyph::Katana => {
+            // A long, slightly curved blade, hilt down-left, with a streak.
+            c.line((2.5, 14.0), (5.0, 11.5), 1.8, COAL);
+            c.disc(5.5, 11.0, 1.3, GOLD);
+            c.line((6.0, 10.5), (10.5, 5.0), 1.6, STEEL);
+            c.line((10.5, 5.0), (14.0, 1.5), 1.4, STEEL);
+            c.line((11.0, 3.5), (13.5, 1.5), 0.7, WHITE);
+            c.line((3.0, 6.5), (7.5, 2.0), 0.8, FROST);
+        }
+        PadGlyph::ThrowingKnives => {
+            // Three small knives fanned out from the grip.
+            for (tip, color) in [((6.0, 2.0), STEEL), ((11.0, 3.0), WHITE), ((14.0, 7.5), STEEL)] {
+                c.line((5.0, 13.0), tip, 1.4, color);
+            }
+            c.disc(5.0, 13.0, 1.8, BARK);
+            c.disc(5.0, 13.0, 0.8, GOLD);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

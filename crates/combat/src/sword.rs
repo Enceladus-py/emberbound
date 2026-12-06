@@ -10,8 +10,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent, Primed,
-    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
+    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Lunge, Player, PlayerIntent,
+    Primed, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
@@ -73,6 +73,7 @@ pub(crate) fn shot(
         WeaponId::Crossbow => SpriteId::Bolt,
         WeaponId::Glaive => SpriteId::Glaive,
         WeaponId::EmberStaff => SpriteId::FireOrb,
+        WeaponId::ThrowingKnives => SpriteId::Knife,
         _ => SpriteId::Arrow,
     };
     SpawnProjectile {
@@ -177,6 +178,7 @@ pub fn swing(
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
     mut projectiles: MessageWriter<SpawnProjectile>,
+    mut lunges: MessageWriter<Lunge>,
     mut cues: MessageWriter<GameCue>,
 ) {
     cooldown.remaining = (cooldown.remaining - time.delta_secs()).max(0.0);
@@ -219,7 +221,12 @@ pub fn swing(
     }
 
     if shoots {
-        projectiles.write(shot(origin, facing, attack, (weapon_id, weapon), reach));
+        // One shot, or a fan of them (the Throwing Knives). A Shadowstep's
+        // sure crit rides every shot of the blow, as it does every target
+        // of a swing.
+        for (x, y) in weapon.headings((facing.x, facing.y)) {
+            projectiles.write(shot(origin, Vec2::new(x, y), attack, (weapon_id, weapon), reach));
+        }
         primed.spend();
         return;
     }
@@ -233,7 +240,14 @@ pub fn swing(
         primed.spend();
         return;
     }
-    let thrust = pattern == WeaponPattern::Thrust;
+    // A dash-cut (the Katana) strikes the line ahead, as it lies when the
+    // blow falls (like a thrust), and carries the hero along it: `world`
+    // moves them, stopping at terrain.
+    let dash_cut = pattern == WeaponPattern::DashCut;
+    if dash_cut {
+        lunges.write(Lunge { direction: facing, distance: reach });
+    }
+    let thrust = pattern == WeaponPattern::Thrust || dash_cut;
     let cone = pattern == WeaponPattern::Cone;
     let spread = weapon.spread;
 
@@ -536,6 +550,46 @@ mod tests {
         }
         let usual = app.world().resource::<HeroState>().stats.attack.crit_chance;
         assert_eq!(waves, vec![1.0, usual], "the swing met nothing, its wave took the crit");
+    }
+
+    fn as_duelist(app: &mut App, weapon: WeaponId) {
+        let tuning = app.world().resource::<Tuning>().clone();
+        let duelist = HeroState::new(&tuning, emberbound_domain::profile::HeroId::Duelist, weapon);
+        *app.world_mut().resource_mut::<HeroState>() = duelist;
+    }
+
+    #[test]
+    fn a_katana_cuts_the_line_ahead_and_carries_the_hero_along_it() {
+        let mut app = app();
+        as_duelist(&mut app, WeaponId::Katana);
+        let katana = Roster::shipped().weapons[&WeaponId::Katana];
+        let near = spawn_target(&mut app, Team::Horde, at(0.0, 10.0), SMALL);
+        let far = spawn_target(&mut app, Team::Horde, at(0.0, katana.reach - 2.0), SMALL);
+        // Off the cut's path, and past its end.
+        spawn_target(&mut app, Team::Horde, at(60.0, 20.0), SMALL);
+        spawn_target(&mut app, Team::Horde, at(0.0, katana.reach + SMALL + 8.0), SMALL);
+        app.update();
+
+        assert_eq!(struck(&mut app), vec![near, far]);
+        let lunges = app.world_mut().resource_mut::<Messages<Lunge>>().drain().collect::<Vec<_>>();
+        assert_eq!(lunges, vec![Lunge { direction: Vec2::X, distance: katana.reach }]);
+    }
+
+    #[test]
+    fn throwing_knives_fan_three_knives_around_the_aim() {
+        let mut app = app();
+        as_duelist(&mut app, WeaponId::ThrowingKnives);
+        let knives = Roster::shipped().weapons[&WeaponId::ThrowingKnives];
+        app.update();
+
+        let shots = app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+        assert_eq!(shots.len(), 3);
+        assert!(shots.iter().all(|knife| knife.sprite == SpriteId::Knife && knife.team == Team::Hero));
+        let headings: Vec<Vec2> = shots.iter().map(|knife| knife.velocity.normalize()).collect();
+        assert!(headings[1].distance(Vec2::X) < 1e-5, "the middle knife flies along the aim");
+        let apart = headings[0].angle_to(headings[1]).to_degrees().abs();
+        assert!((apart - knives.fan).abs() < 1e-3, "{apart}");
+        assert!(app.world_mut().resource_mut::<Messages<Lunge>>().drain().next().is_none(), "no lunge");
     }
 
     #[test]

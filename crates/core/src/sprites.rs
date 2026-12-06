@@ -31,6 +31,10 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
         (WeaponId::MeteorRod, true) => SpriteId::HeroWalkEmberseerRod,
         (WeaponId::TwinDaggers, false) => SpriteId::HeroIdleDuelist,
         (WeaponId::TwinDaggers, true) => SpriteId::HeroWalkDuelist,
+        (WeaponId::Katana, false) => SpriteId::HeroIdleDuelistKatana,
+        (WeaponId::Katana, true) => SpriteId::HeroWalkDuelistKatana,
+        (WeaponId::ThrowingKnives, false) => SpriteId::HeroIdleDuelistKnives,
+        (WeaponId::ThrowingKnives, true) => SpriteId::HeroWalkDuelistKnives,
         (_, false) => SpriteId::HeroIdle,
         (_, true) => SpriteId::HeroWalk,
     }
@@ -49,6 +53,8 @@ pub fn hero_strike(weapon: WeaponId) -> SpriteId {
         SpriteId::HeroIdleEmberseerTome => SpriteId::HeroStrikeEmberseerTome,
         SpriteId::HeroIdleEmberseerRod => SpriteId::HeroStrikeEmberseerRod,
         SpriteId::HeroIdleDuelist => SpriteId::HeroStrikeDuelist,
+        SpriteId::HeroIdleDuelistKatana => SpriteId::HeroStrikeDuelistKatana,
+        SpriteId::HeroIdleDuelistKnives => SpriteId::HeroStrikeDuelistKnives,
         _ => SpriteId::HeroStrike,
     }
 }

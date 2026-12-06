@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
+    Knockback, Lunge, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
     SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::Signature;
@@ -28,6 +28,10 @@ const DASH_SECONDS: f32 = 0.18;
 /// Seconds the hero cannot be hurt after starting a dash.
 const DASH_INVULNERABLE_SECONDS: f32 = 0.3;
 
+/// A lunge's speed, as a multiple of the hero's move speed (like a dash).
+/// It lasts as long as it takes to cover its distance, at most this long.
+const LUNGE_MAX_SECONDS: f32 = 0.25;
+
 /// The dash in progress, if any. Lives on the [`Player`].
 #[derive(Component, Debug, Default)]
 struct Dash {
@@ -37,6 +41,42 @@ struct Dash {
     remaining: f32,
     /// The hero keeps facing their aim while it lasts (a roll backward).
     keep_facing: bool,
+    /// A blow's lunge (the Katana's dash-cut) rather than a signature move.
+    lunge: bool,
+}
+
+/// A blow that carries the hero (the Katana's dash-cut, written by
+/// `combat` in this step's `Input`) becomes a dash along it, without mercy
+/// frames or the signature's cooldown, unless a signature dash is under way.
+/// Taken in the same step, so a pause or a boon pick right after the blow
+/// (which stops the steps, and with them the message) cannot lose it.
+fn take_lunge(
+    time: Res<Time>,
+    hero: Res<HeroState>,
+    mut lunges: MessageReader<Lunge>,
+    mut player: Single<(&Health, &mut Facing, &mut Dash), With<Player>>,
+) {
+    let Some(lunge) = lunges.read().last() else { return };
+    let (health, facing, dash) = &mut *player;
+    // A signature move under way wins; a new cut replaces a lunge still
+    // finishing (attack-speed boons can make the Katana that quick).
+    if health.is_dead() || (dash.remaining > 0.0 && !dash.lunge) {
+        return;
+    }
+    // The speed at the cut: healing or a hit mid-lunge shifts its length a
+    // little, as it shifts a walk's.
+    let speed = (hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR).max(1.0);
+    let step = time.delta_secs().max(f32::EPSILON);
+    // Whole steps of dash speed that cover the distance most closely, at
+    // most `LUNGE_MAX_SECONDS`. The next step's `update_dash` takes a step
+    // off first; the extra half step keeps exactly `steps` of motion.
+    let steps =
+        (lunge.distance / speed / step).round().clamp(1.0, (LUNGE_MAX_SECONDS / step).floor().max(1.0));
+    dash.direction = lunge.direction.normalize_or(facing.0);
+    dash.keep_facing = true;
+    dash.lunge = true;
+    facing.0 = dash.direction;
+    dash.remaining = (steps + 0.5) * step;
 }
 
 fn spawn_hero(
@@ -114,6 +154,7 @@ fn update_dash(
         Signature::VolleyRoll => {
             dash.direction = -looking;
             dash.keep_facing = true;
+            dash.lunge = false;
             facing.0 = looking;
             dash.remaining = DASH_SECONDS;
         }
@@ -121,6 +162,7 @@ fn update_dash(
         _ => {
             dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
             dash.keep_facing = false;
+            dash.lunge = false;
             dash.remaining = DASH_SECONDS;
         }
     }
@@ -272,7 +314,8 @@ fn show_glint(
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
-        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)));
+        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)))
+        .add_systems(FixedUpdate, take_lunge.in_set(GameSet::Resolve.of(Owner::World)));
 }
 
 /// Seconds between after-images left along a dash, and how long each one
@@ -281,6 +324,8 @@ const GHOST_EVERY: f32 = 0.05;
 const GHOST_SECONDS: f32 = 0.22;
 /// How opaque an after-image starts.
 const GHOST_ALPHA: f32 = 0.6;
+/// The after-images a blow's lunge (the Katana's dash-cut) leaves: steel.
+const LUNGE_TINT: Color = Color::srgb(0.86, 0.9, 0.96);
 /// Seconds the Emberseer holds the casting pose for a Flame Nova.
 const CAST_SECONDS: f32 = 0.3;
 
@@ -329,7 +374,9 @@ fn show_signature(
         }
     }
     let (dash, transform, sprite) = *player;
-    let Some(tint) = afterimage_tint(signature).filter(|_| dash.remaining > 0.0) else {
+    // A blow's lunge leaves a steel streak; a signature move its own tint.
+    let tint = if dash.lunge { Some(LUNGE_TINT) } else { afterimage_tint(signature) };
+    let Some(tint) = tint.filter(|_| dash.remaining > 0.0) else {
         trail.0 = 0.0;
         return;
     };
@@ -523,6 +570,25 @@ mod tests {
         assert!(velocity.x < 0.0 && velocity.y == 0.0, "{velocity}");
         assert_eq!(facing(&app, hero), Vec2::NEG_X);
         assert_eq!(used.iter().map(|used| used.signature).collect::<Vec<_>>(), vec![Signature::Dash]);
+    }
+
+    /// A Katana's cut carries the hero along it at dash speed, facing it,
+    /// with no mercy frames and no signature spent.
+    #[test]
+    fn a_lunge_carries_the_hero_along_the_cut() {
+        let (mut app, hero) = app(PlayerIntent::default(), Aim::default());
+        app.add_systems(Update, take_lunge.before(update_dash));
+        app.world_mut().write_message(Lunge { direction: Vec2::NEG_Y, distance: 36.0 });
+        let used = dash_with(&mut app, hero, HeroId::Duelist);
+        assert!(app.world().get::<Dash>(hero).unwrap().lunge, "a lunge, not a signature dash");
+
+        let walk = app.world().resource::<HeroState>().stats.speed(1.0);
+        let velocity = velocity(&app, hero);
+        assert!((velocity - Vec2::NEG_Y * walk * DASH_SPEED_FACTOR).length() < 1e-3, "{velocity}");
+        assert_eq!(facing(&app, hero), Vec2::NEG_Y);
+        assert!(used.is_empty(), "not a signature");
+        assert!(app.world().get::<Invulnerable>(hero).is_none(), "no mercy frames");
+        assert_eq!(app.world().get::<DashCooldown>(hero).unwrap().remaining, 0.0, "the dash stays ready");
     }
 
     #[test]

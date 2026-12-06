@@ -112,6 +112,50 @@ mod tests {
         assert_ne!(play(43, 1.0), first, "another seed, another run");
     }
 
+    /// The Katana's cut carries the Duelist along it, as far as its reach,
+    /// even when the game pauses right after the blow (a pause, or a boon
+    /// pick, stops the steps that would have read a message).
+    #[test]
+    fn a_katana_cut_carries_the_duelist_even_through_a_pause() {
+        use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+        use emberbound_domain::roster::{Roster, WeaponId};
+
+        let reach = Roster::shipped().weapons[&WeaponId::Katana].reach;
+        for pause in [false, true] {
+            let mut app = crate::headless_gameplay();
+            let mut commands = vec![
+                Command::SetLoadout {
+                    hero: HeroId::Duelist,
+                    weapon: Some(WeaponId::Katana),
+                    dragon: DragonId::Cinder,
+                    realm: RealmId::Emberwood,
+                },
+                Command::StartRun { seed: Some(3) },
+                Command::Wait { ticks: 2 },
+            ];
+            commands.push(Command::Intent(Intent { attack: true, aim: Some((1.0, 0.0)), ..default() }));
+            if pause {
+                commands.extend([Command::Pause, Command::Resume]);
+            }
+            commands.push(Command::Wait { ticks: 30 });
+            app.world_mut().resource_mut::<CommandQueue>().extend(commands);
+            let hero_x = |app: &mut App| {
+                let mut query = app.world_mut().query_filtered::<&Interpolated, With<Player>>();
+                query.single(app.world()).map(|at| at.position().x).ok()
+            };
+            let mut start = None;
+            // Each update is one step; the pause and the resume take a frame each.
+            for _ in 0..60 {
+                app.update();
+                if start.is_none() && app.world().resource::<RunStats>().elapsed > 0.0 {
+                    start = hero_x(&mut app);
+                }
+            }
+            let moved = hero_x(&mut app).unwrap() - start.unwrap();
+            assert!((moved - reach).abs() <= 4.0, "pause {pause}: moved {moved} for a reach of {reach}");
+        }
+    }
+
     /// Ten minutes of game time with no window, renderer, audio, assets or
     /// input devices: walking, swinging, dashing, picking boons, and a new
     /// run whenever one ends. A gameplay system that comes to need a

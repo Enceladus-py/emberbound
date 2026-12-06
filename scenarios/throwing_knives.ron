@@ -1,0 +1,27 @@
+// The Duelist (Yildra) with the Throwing Knives (#60): a short-range fan of
+// three knives each throw. Standing in a 40-monster horde and throwing for
+// 10 s (healed every second: this tests the weapon, not the hero), she cuts
+// some of it down: 9-11 kills on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Duelist, Cinder, Emberwood),
+    weapon: ThrowingKnives,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 7),
+    ],
+)
