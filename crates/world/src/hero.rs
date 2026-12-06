@@ -75,11 +75,12 @@ fn take_lunge(
     // little, as it shifts a walk's.
     let speed = (hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR).max(1.0);
     let step = time.delta_secs().max(f32::EPSILON);
-    // Whole steps of dash speed that cover the distance most closely, at
+    // Whole steps of dash speed that cover the distance without passing it (a
+    // cut lands clear by a margin that a rounded-up step could eat), at
     // most `LUNGE_MAX_SECONDS`. The next step's `update_dash` takes a step
     // off first; the extra half step keeps exactly `steps` of motion.
     let steps =
-        (lunge.distance / speed / step).round().clamp(1.0, (LUNGE_MAX_SECONDS / step).floor().max(1.0));
+        (lunge.distance / speed / step).floor().clamp(1.0, (LUNGE_MAX_SECONDS / step).floor().max(1.0));
     dash.direction = lunge.direction.normalize_or(facing.0);
     dash.keep_facing = true;
     dash.lunge = true;

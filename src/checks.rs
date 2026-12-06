@@ -157,8 +157,9 @@ mod tests {
     }
 
     /// Regression: a Katana cut aimed at an elder dragon never ends inside
-    /// it (where its touch lands the moment the lunge's cover runs out). A
-    /// driver chases the first dragon of each seed to cutting range and
+    /// it (where its touch lands the moment the lunge's cover runs out). Cuts
+    /// that start with the dragon already on her (it charged into her) are
+    /// not the cut's doing and are left out. A driver chases the first dragon of seeds 1-10 to cutting range and
     /// cuts; every lunge must finish clear of the dragon's body.
     #[test]
     fn a_katana_cut_never_ends_inside_a_dragon() {
@@ -167,7 +168,7 @@ mod tests {
         use emberbound_domain::roster::WeaponId;
 
         let mut lunges = 0;
-        for seed in 1..=3u64 {
+        for seed in 1..=10u64 {
             let mut app = crate::headless_gameplay();
             let mut commands = vec![
                 Command::SetLoadout {
@@ -191,6 +192,8 @@ mod tests {
             commands.extend((0..30).map(|_| Command::ChooseBoon { index: 0 }));
             app.world_mut().resource_mut::<CommandQueue>().extend(commands);
             let mut was_lunging = false;
+            // How far clear of the dragon the hero stood as the lunge began.
+            let mut start_gap = 0.0;
             let mut fought = 0;
             for _ in 0..2_000 {
                 app.update();
@@ -218,9 +221,12 @@ mod tests {
                     break;
                 }
                 fought += 1;
-                if was_lunging && !lunging {
+                let gap = at.distance(centre) - radius - dragon_radius;
+                if lunging && !was_lunging {
+                    start_gap = gap;
+                }
+                if was_lunging && !lunging && start_gap >= 0.0 {
                     lunges += 1;
-                    let gap = at.distance(centre) - radius - dragon_radius;
                     assert!(gap >= 0.0, "seed {seed}: a cut ended {:.1} inside the dragon", -gap);
                 }
                 was_lunging = lunging;
