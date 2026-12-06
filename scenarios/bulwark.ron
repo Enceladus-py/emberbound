@@ -1,0 +1,25 @@
+// The Bastion's Bulwark (#60): for 1.5 s after it is raised nothing hurts
+// him; then blows land again (through his armour of 2).
+// Raised at tick 0; blows of 30 at 0.5 s and 1.2 s are blocked, the one at
+// 2.5 s lands: 140 health until then, 112 after (30 less his armour).
+// The same on seeds 1-10.
+(
+    seed: 1,
+    ticks: 180,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        Hold(intent: (dash: true), ticks: 1),
+        Hold(intent: (), ticks: 29),
+        Hurt(amount: 30.0),
+        Hold(intent: (), ticks: 42),
+        Hurt(amount: 30.0),
+        Hold(intent: (), ticks: 78),
+        Hurt(amount: 30.0),
+        Hold(intent: (), ticks: 30),
+    ],
+    expect: [
+        At(tick: 140, hero_health_at_least: 140.0),
+        At(tick: 170, hero_health_at_most: 112.0),
+    ],
+)

@@ -161,6 +161,15 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.disc(5.0, 13.0, 1.8, BARK);
             c.disc(5.0, 13.0, 0.8, GOLD);
         }
+        PadGlyph::ShieldMace => {
+            // A mace held up behind a round stone shield with a gold boss.
+            c.line((10.0, 13.0), (12.5, 4.5), 1.4, BARK);
+            c.disc(12.8, 3.6, 2.4, STEEL);
+            c.disc(12.8, 3.6, 1.0, STONE_LIGHT);
+            c.disc(6.5, 9.0, 5.2, STONE_DARK);
+            c.disc(6.5, 9.0, 4.0, STONE);
+            c.disc(6.5, 9.0, 1.5, GOLD);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

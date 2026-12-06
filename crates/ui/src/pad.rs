@@ -39,6 +39,7 @@ pub(crate) fn attack_glyph(weapon: WeaponId) -> PadGlyph {
         WeaponId::FlameTome => PadGlyph::FlameTome,
         WeaponId::MeteorRod => PadGlyph::MeteorRod,
         WeaponId::TwinDaggers => PadGlyph::TwinDaggers,
+        WeaponId::ShieldMace => PadGlyph::ShieldMace,
         WeaponId::Katana => PadGlyph::Katana,
         WeaponId::ThrowingKnives => PadGlyph::ThrowingKnives,
         _ => match weapon.pattern() {
@@ -329,6 +330,7 @@ mod tests {
         assert_eq!(attack_glyph(WeaponId::Longbow), PadGlyph::Bow);
         assert_eq!(attack_glyph(WeaponId::EmberStaff), PadGlyph::EmberStaff);
         assert_eq!(attack_glyph(WeaponId::TwinDaggers), PadGlyph::TwinDaggers);
+        assert_eq!(attack_glyph(WeaponId::ShieldMace), PadGlyph::ShieldMace);
         assert_eq!(attack_glyph(WeaponId::Katana), PadGlyph::Katana);
         assert_eq!(attack_glyph(WeaponId::ThrowingKnives), PadGlyph::ThrowingKnives);
         assert_eq!(attack_glyph(WeaponId::MeteorRod), PadGlyph::MeteorRod);

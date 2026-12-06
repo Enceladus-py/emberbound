@@ -1,13 +1,15 @@
 //! The hero: spawning, steering from [`PlayerIntent`], and the dash (the
 //! signature move's movement: a dash, the Duelist's Shadowstep through
 //! the horde, the Ranger's roll backward, or none for the Emberseer's Flame
-//! Nova, cast where they stand).
+//! Nova, cast where they stand, and the Bastion's Bulwark, a block held
+//! where they stand).
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim,
-    SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
+    Aim, Armor, BULWARK_SECONDS, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health,
+    HeroState, Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup,
+    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
+    hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::Signature;
 
@@ -136,7 +138,8 @@ fn spawn_hero(
 /// heroes dash where they walk (or face); the Ranger's Volley Roll goes
 /// backward from their aim and keeps facing it, so `combat`'s arrows fly
 /// where the hero looks; the Emberseer stays put while `combat` bursts the
-/// Flame Nova around them.
+/// Flame Nova around them; the Bastion raises the Bulwark: no dash, but
+/// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
@@ -155,17 +158,26 @@ fn update_dash(
             &mut DashCooldown,
             &mut Dash,
             Option<&Invulnerable>,
+            Option<&mut Guarding>,
         ),
         With<Player>,
     >,
 ) {
-    let (entity, transform, health, facing, aim, cooldown, dash, invulnerable) = &mut *player;
+    let (entity, transform, health, facing, aim, cooldown, dash, invulnerable, guarding) = &mut *player;
     let dt = time.delta_secs();
 
     // Boons can shorten the cooldown mid-run, so re-read it every frame.
     cooldown.total = hero.stats.dash_cooldown;
     cooldown.remaining = (cooldown.remaining - dt).clamp(0.0, cooldown.total);
     dash.remaining = (dash.remaining - dt).max(0.0);
+    // The Bulwark lowers once its time is up (a new one raised this very
+    // step replaces it below).
+    if let Some(guarding) = guarding.as_mut() {
+        guarding.remaining -= dt;
+        if guarding.remaining <= 0.0 {
+            commands.entity(*entity).remove::<Guarding>();
+        }
+    }
 
     if health.is_dead() {
         dash.remaining = 0.0;
@@ -187,6 +199,9 @@ fn update_dash(
             dash.remaining = DASH_SECONDS;
         }
         Signature::FlameNova => {}
+        Signature::Bulwark => {
+            commands.entity(*entity).insert(Guarding { remaining: BULWARK_SECONDS });
+        }
         _ => {
             dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
             dash.keep_facing = false;
@@ -198,8 +213,9 @@ fn update_dash(
     cues.write(GameCue::Dash);
     signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
     // Never cut short a longer grace period the hero already enjoys.
-    if invulnerable.is_none_or(|i| i.0.remaining_secs() < DASH_INVULNERABLE_SECONDS) {
-        commands.entity(*entity).insert(Invulnerable::seconds(DASH_INVULNERABLE_SECONDS));
+    let grace = if signature == Signature::Bulwark { BULWARK_SECONDS } else { DASH_INVULNERABLE_SECONDS };
+    if invulnerable.is_none_or(|i| i.0.remaining_secs() < grace) {
+        commands.entity(*entity).insert(Invulnerable::seconds(grace));
     }
 }
 
@@ -340,6 +356,39 @@ fn show_glint(
     }
 }
 
+/// How fast the Bulwark's ward shimmers.
+const WARD_FPS: f32 = 8.0;
+
+/// The ward drawn around the hero while the Bulwark holds. Presentation only.
+#[derive(Component, Debug)]
+struct Ward;
+
+/// Shows a ward of steel around the hero while the Bastion's Bulwark holds
+/// ([`Guarding`], kept by the gameplay step), and clears it once lowered.
+fn show_ward(
+    library: Res<SpriteLibrary>,
+    player: Single<(&Transform, Has<Guarding>), With<Player>>,
+    mut wards: Query<(Entity, &mut Transform), (With<Ward>, Without<Player>)>,
+    mut commands: Commands,
+) {
+    let (hero, guarding) = *player;
+    // Over the hero by a hair less than one unit of y-sorting.
+    let at = hero.translation + Vec3::Z * 0.0002;
+    match (guarding, wards.single_mut()) {
+        (false, Ok((ward, _))) => commands.entity(ward).despawn(),
+        (true, Err(_)) => {
+            commands.spawn((
+                Ward,
+                library.animated(SpriteId::BulwarkWard, WARD_FPS),
+                Transform::from_translation(at),
+                DespawnOnExit(GameState::InRun),
+            ));
+        }
+        (true, Ok((_, mut ward))) => ward.translation = at,
+        (false, Err(_)) => {}
+    }
+}
+
 pub(crate) fn register(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
         .add_systems(
@@ -464,6 +513,7 @@ pub(crate) fn register_view(app: &mut App) {
                 // then, only let the last ones fade.
                 show_signature.run_if(emberbound_core::fighting),
                 show_glint,
+                show_ward,
             )
                 .chain()
                 .before(animate_hero)
@@ -648,6 +698,40 @@ mod tests {
             used,
             vec![SignatureUsed { signature: Signature::Shadowstep, origin: Vec2::ZERO, aim: Vec2::X }]
         );
+    }
+
+    #[test]
+    fn the_bastions_bulwark_holds_still_unhurt_then_lowers() {
+        use std::time::Duration;
+
+        use bevy::time::TimeUpdateStrategy;
+
+        let intent = PlayerIntent { movement: Vec2::Y, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)));
+        let used = dash_with(&mut app, hero, HeroId::Bastion);
+
+        assert_eq!(
+            used,
+            vec![SignatureUsed { signature: Signature::Bulwark, origin: Vec2::ZERO, aim: Vec2::X }]
+        );
+        assert_eq!(app.world().get::<Guarding>(hero), Some(&Guarding { remaining: BULWARK_SECONDS }));
+        let grace = app.world().get::<Invulnerable>(hero).unwrap().0.remaining_secs();
+        assert_eq!(grace, BULWARK_SECONDS, "unhurt for the whole block");
+        // No dash: they walk on at their usual pace.
+        let speed = app.world().resource::<HeroState>().stats.move_speed;
+        assert!((velocity(&app, hero) - Vec2::Y * speed).length() < 1e-3, "{}", velocity(&app, hero));
+
+        app.world_mut().resource_mut::<PlayerIntent>().dash = false;
+        let mut held = 0;
+        while app.world().get::<Guarding>(hero).is_some() {
+            app.update();
+            held += 1;
+            assert!(held < 100, "the Bulwark never lowers");
+        }
+        // 0.1 s steps: up for 1.5 s, gone on the step that ends it (or the
+        // next, as the tenths add up).
+        assert!((15..=16).contains(&held), "{held}");
     }
 
     /// After a blow the hero holds their weapon's strike pose for a moment

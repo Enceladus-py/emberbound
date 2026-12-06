@@ -6,7 +6,7 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion ->
-//! projectiles / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot,
+//! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot,
 //! regeneration -> burial`.
 
 mod aim;
@@ -66,6 +66,7 @@ impl Plugin for CombatPlugin {
                     (
                         projectile::launch,
                         projectile::home,
+                        projectile::reflect,
                         projectile::strike,
                         projectile::turn_back,
                         contact::touch,

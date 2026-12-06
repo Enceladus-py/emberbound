@@ -1,0 +1,29 @@
+// The Bastion (Taskurt) with the Shield and Mace (#60): a short, wide bash
+// that throws back hard what it meets, and the Bulwark whenever it is ready
+// (asked every second, it goes off every 5 s): a 1.5 s block.
+// Standing in a 40-monster horde and bashing for 10 s (healed every second:
+// this tests the weapon, not the hero), he beats some of it down: 12-17
+// kills on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 10),
+    ],
+)

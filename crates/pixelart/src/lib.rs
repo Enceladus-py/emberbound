@@ -55,6 +55,9 @@ pub enum SpriteId {
     HeroWalkDuelistKatana,
     HeroIdleDuelistKnives,
     HeroWalkDuelistKnives,
+    /// Taskurt, the Bastion: a stone-grey shield guard with a shield and mace.
+    HeroIdleBastion,
+    HeroWalkBastion,
     /// Each hero-and-weapon look's strike pose, held for a moment after a
     /// blow (one frame each, in the same order as the cycles above).
     HeroStrike,
@@ -69,6 +72,7 @@ pub enum SpriteId {
     HeroStrikeDuelist,
     HeroStrikeDuelistKatana,
     HeroStrikeDuelistKnives,
+    HeroStrikeBastion,
     /// The Ranger's looks tumbling through a Volley Roll (four quarter turns).
     HeroTumbleRanger,
     HeroTumbleRangerCrossbow,
@@ -83,6 +87,10 @@ pub enum SpriteId {
     FlameNova,
     /// A flame tome's cone of fire pointing right (24x24).
     FlameCone,
+    /// A shield bash's shockwave pointing right (24x24).
+    ShieldBash,
+    /// The Bastion's Bulwark: a ward of steel around the hero (24x24).
+    BulwarkWard,
     /// Where a meteor is about to land: a pulsing ring on the ground (16x16).
     MeteorMark,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
@@ -179,6 +187,8 @@ pub enum PadGlyph {
     Katana,
     /// Three small knives fanned out.
     ThrowingKnives,
+    /// A round shield with a mace behind it.
+    ShieldMace,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -194,7 +204,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 18] = [
+    pub const ALL: [PadGlyph; 19] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -207,6 +217,7 @@ impl PadGlyph {
         PadGlyph::TwinDaggers,
         PadGlyph::Katana,
         PadGlyph::ThrowingKnives,
+        PadGlyph::ShieldMace,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -298,7 +309,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 87] = [
+    pub const ALL: [SpriteId; 92] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -323,6 +334,8 @@ impl SpriteId {
         SpriteId::HeroWalkDuelistKatana,
         SpriteId::HeroIdleDuelistKnives,
         SpriteId::HeroWalkDuelistKnives,
+        SpriteId::HeroIdleBastion,
+        SpriteId::HeroWalkBastion,
         SpriteId::HeroStrike,
         SpriteId::HeroStrikeGreatsword,
         SpriteId::HeroStrikeSpear,
@@ -335,6 +348,7 @@ impl SpriteId {
         SpriteId::HeroStrikeDuelist,
         SpriteId::HeroStrikeDuelistKatana,
         SpriteId::HeroStrikeDuelistKnives,
+        SpriteId::HeroStrikeBastion,
         SpriteId::HeroTumbleRanger,
         SpriteId::HeroTumbleRangerCrossbow,
         SpriteId::HeroTumbleRangerGlaive,
@@ -343,6 +357,8 @@ impl SpriteId {
         SpriteId::GroundSlam,
         SpriteId::FlameNova,
         SpriteId::FlameCone,
+        SpriteId::ShieldBash,
+        SpriteId::BulwarkWard,
         SpriteId::MeteorMark,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
@@ -451,7 +467,7 @@ mod tests {
     fn documented_size(id: SpriteId) -> (u32, u32) {
         use SpriteId::*;
         match id {
-            SlashArc | FlameCone => (24, 24),
+            SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova => (32, 32),
             CompanionHatchling => (12, 12),
@@ -504,6 +520,9 @@ mod tests {
             | HeroWalkDuelistKnives
             | HeroStrikeDuelistKatana
             | HeroStrikeDuelistKnives
+            | HeroIdleBastion
+            | HeroWalkBastion
+            | HeroStrikeBastion
             | HeroTumbleRanger
             | HeroTumbleRangerCrossbow
             | HeroTumbleRangerGlaive
@@ -574,6 +593,7 @@ mod tests {
             (HeroIdleDuelist, HeroStrikeDuelist),
             (HeroIdleDuelistKatana, HeroStrikeDuelistKatana),
             (HeroIdleDuelistKnives, HeroStrikeDuelistKnives),
+            (HeroIdleBastion, HeroStrikeBastion),
         ];
         let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
         assert_eq!(idles, looks.len(), "a hero look without a strike pose");
