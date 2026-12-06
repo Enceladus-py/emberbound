@@ -3,6 +3,7 @@ use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::bestiary::DragonKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
+use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
@@ -136,6 +137,34 @@ impl HeroState {
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
         }
+    }
+}
+
+/// Whether the hero's next hit is a sure critical hit, after the Duelist's
+/// Shadowstep. Maintained by `combat` (which primes, applies and spends
+/// it); `world` shows a glint on the blade while it lasts.
+#[derive(Resource, Default, Debug, PartialEq)]
+pub struct Primed(bool);
+
+impl Primed {
+    /// Primes the next hit.
+    pub fn prime(&mut self) {
+        self.0 = true;
+    }
+
+    pub fn is_primed(&self) -> bool {
+        self.0
+    }
+
+    /// The blow's `attack`, made a sure critical hit if the next hit is
+    /// primed. Leaves the priming in place: see [`Primed::spend`].
+    pub fn apply(&self, attack: AttackProfile) -> AttackProfile {
+        if self.0 { AttackProfile { crit_chance: 1.0, ..attack } } else { attack }
+    }
+
+    /// Spends the priming, once a primed blow has struck.
+    pub fn spend(&mut self) {
+        self.0 = false;
     }
 }
 
@@ -380,7 +409,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<FxRng>()
         .init_resource::<RunSeed>()
         .init_resource::<Tuning>()
-        .init_resource::<CommandQueue>();
+        .init_resource::<CommandQueue>()
+        .init_resource::<Primed>();
 }
 
 #[cfg(test)]

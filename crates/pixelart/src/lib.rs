@@ -62,6 +62,10 @@ pub enum SpriteId {
     HeroStrikeEmberseerTome,
     HeroStrikeEmberseerRod,
     HeroStrikeDuelist,
+    /// The Ranger's looks tumbling through a Volley Roll (four quarter turns).
+    HeroTumbleRanger,
+    HeroTumbleRangerCrossbow,
+    HeroTumbleRangerGlaive,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -279,7 +283,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 77] = [
+    pub const ALL: [SpriteId; 80] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -310,6 +314,9 @@ impl SpriteId {
         SpriteId::HeroStrikeEmberseerTome,
         SpriteId::HeroStrikeEmberseerRod,
         SpriteId::HeroStrikeDuelist,
+        SpriteId::HeroTumbleRanger,
+        SpriteId::HeroTumbleRangerCrossbow,
+        SpriteId::HeroTumbleRangerGlaive,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
@@ -469,6 +476,9 @@ mod tests {
             | HeroStrikeEmberseerTome
             | HeroStrikeEmberseerRod
             | HeroStrikeDuelist
+            | HeroTumbleRanger
+            | HeroTumbleRangerCrossbow
+            | HeroTumbleRangerGlaive
             | MeteorMark
             | CompanionFledgling
             | Slime

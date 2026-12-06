@@ -100,6 +100,18 @@ impl Canvas {
         out
     }
 
+    /// A copy turned a quarter turn counter-clockwise (as drawn, y down):
+    /// the top row becomes the left column. Width and height swap.
+    pub fn turned_left(&self) -> Canvas {
+        let mut out = Canvas::new(self.height, self.width);
+        for y in 0..self.height as i32 {
+            for x in 0..self.width as i32 {
+                out.set(y, self.width as i32 - 1 - x, self.get(x, y));
+            }
+        }
+        out
+    }
+
     /// A copy with every pixel of colour `from` replaced by `to`.
     pub fn recolored(&self, from: Rgba, to: Rgba) -> Canvas {
         let mut out = self.clone();

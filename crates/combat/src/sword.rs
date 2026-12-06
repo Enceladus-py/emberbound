@@ -10,14 +10,13 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent,
+    Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Player, PlayerIntent, Primed,
     ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
 
 use crate::meteor;
-use crate::shadowstep::Primed;
 
 /// Anything this close to the hero is hit by an arc regardless of angle.
 const POINT_BLANK: f32 = 10.0;

@@ -53,6 +53,17 @@ pub fn hero_strike(weapon: WeaponId) -> SpriteId {
     }
 }
 
+/// The hero tumbling through a Volley Roll with `weapon`, if their look
+/// tumbles (the Ranger's three looks).
+pub fn hero_tumble(weapon: WeaponId) -> Option<SpriteId> {
+    match hero_cycle(weapon, false) {
+        SpriteId::HeroIdleRanger => Some(SpriteId::HeroTumbleRanger),
+        SpriteId::HeroIdleRangerCrossbow => Some(SpriteId::HeroTumbleRangerCrossbow),
+        SpriteId::HeroIdleRangerGlaive => Some(SpriteId::HeroTumbleRangerGlaive),
+        _ => None,
+    }
+}
+
 struct Entry {
     /// CPU copy of the frames, for baking sprites into bigger images.
     sheet: pixelart::SpriteSheet,
@@ -273,6 +284,18 @@ mod tests {
 
     /// Every weapon strikes in its own look: a weapon with a look of its
     /// own (a new hero's, say) needs a strike pose of its own too.
+    #[test]
+    fn every_volley_roller_tumbles_in_their_own_look() {
+        use emberbound_domain::roster::Signature;
+        for &weapon in WeaponId::ALL {
+            let rolls = weapon.hero().signature() == Signature::VolleyRoll;
+            let tumble = hero_tumble(weapon).map(|id| format!("{id:?}"));
+            let idle = format!("{:?}", hero_cycle(weapon, false));
+            let expected = rolls.then(|| idle.replace("HeroIdle", "HeroTumble"));
+            assert_eq!(tumble, expected, "{weapon:?}");
+        }
+    }
+
     #[test]
     fn every_weapon_strikes_in_its_own_look() {
         for &weapon in WeaponId::ALL {
