@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
+    Knockback, Lunge, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
     SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::Signature;
@@ -27,6 +27,10 @@ const DASH_SPEED_FACTOR: f32 = 3.4;
 const DASH_SECONDS: f32 = 0.18;
 /// Seconds the hero cannot be hurt after starting a dash.
 const DASH_INVULNERABLE_SECONDS: f32 = 0.3;
+
+/// A lunge's speed, as a multiple of the hero's move speed (like a dash).
+/// It lasts as long as it takes to cover its distance, at most this long.
+const LUNGE_MAX_SECONDS: f32 = 0.25;
 
 /// The dash in progress, if any. Lives on the [`Player`].
 #[derive(Component, Debug, Default)]
@@ -77,6 +81,7 @@ fn update_dash(
     mut commands: Commands,
     mut cues: MessageWriter<GameCue>,
     mut signatures: MessageWriter<SignatureUsed>,
+    mut lunges: MessageReader<Lunge>,
     mut player: Single<
         (
             Entity,
@@ -101,7 +106,20 @@ fn update_dash(
 
     if health.is_dead() {
         dash.remaining = 0.0;
+        lunges.clear();
         return;
+    }
+    // A blow that carries the hero (the Katana's dash-cut, written by
+    // `combat` last step): a dash along it, without mercy frames, unless
+    // a dash is already under way.
+    if let Some(lunge) = lunges.read().last()
+        && dash.remaining <= 0.0
+    {
+        let speed = hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR;
+        dash.direction = lunge.direction.normalize_or(facing.0);
+        dash.keep_facing = true;
+        facing.0 = dash.direction;
+        dash.remaining = (lunge.distance / speed.max(1.0)).min(LUNGE_MAX_SECONDS);
     }
     if !intent.dash || cooldown.remaining > 0.0 {
         return;
@@ -523,6 +541,23 @@ mod tests {
         assert!(velocity.x < 0.0 && velocity.y == 0.0, "{velocity}");
         assert_eq!(facing(&app, hero), Vec2::NEG_X);
         assert_eq!(used.iter().map(|used| used.signature).collect::<Vec<_>>(), vec![Signature::Dash]);
+    }
+
+    /// A Katana's cut carries the hero along it at dash speed, facing it,
+    /// with no mercy frames and no signature spent.
+    #[test]
+    fn a_lunge_carries_the_hero_along_the_cut() {
+        let (mut app, hero) = app(PlayerIntent::default(), Aim::default());
+        app.world_mut().write_message(Lunge { direction: Vec2::NEG_Y, distance: 36.0 });
+        let used = dash_with(&mut app, hero, HeroId::Duelist);
+
+        let walk = app.world().resource::<HeroState>().stats.speed(1.0);
+        let velocity = velocity(&app, hero);
+        assert!((velocity - Vec2::NEG_Y * walk * DASH_SPEED_FACTOR).length() < 1e-3, "{velocity}");
+        assert_eq!(facing(&app, hero), Vec2::NEG_Y);
+        assert!(used.is_empty(), "not a signature");
+        assert!(app.world().get::<Invulnerable>(hero).is_none(), "no mercy frames");
+        assert_eq!(app.world().get::<DashCooldown>(hero).unwrap().remaining, 0.0, "the dash stays ready");
     }
 
     #[test]

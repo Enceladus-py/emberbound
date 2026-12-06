@@ -208,6 +208,28 @@ pub struct WeaponSpec {
     /// impact, in world units (0: no burst; projectile weapons only).
     #[serde(default)]
     pub burst: f32,
+    /// Shots loosed at once, fanned around the aim (projectile weapons
+    /// only; 0 or 1: a single shot).
+    #[serde(default)]
+    pub shots: u32,
+    /// Degrees between neighbouring shots of a fan.
+    #[serde(default)]
+    pub fan: f32,
+}
+
+impl WeaponSpec {
+    /// The unit headings of one blow's shots around `aim`, `fan` degrees
+    /// apart and centred on it: just `aim` for a single shot.
+    pub fn headings(&self, aim: (f32, f32)) -> Vec<(f32, f32)> {
+        let shots = self.shots.max(1);
+        (0..shots)
+            .map(|i| {
+                let turn = (i as f32 - (shots - 1) as f32 * 0.5) * self.fan.to_radians();
+                let (sin, cos) = turn.sin_cos();
+                (aim.0 * cos - aim.1 * sin, aim.0 * sin + aim.1 * cos)
+            })
+            .collect()
+    }
 }
 
 /// Every playable hero and weapon, as read from `assets/data/heroes.ron`.
@@ -277,8 +299,12 @@ impl Roster {
                     ("reach", spec.reach, true),
                     ("spread", spec.spread, true),
                     ("burst", spec.burst, false),
+                    ("fan", spec.fan, false),
                 ],
             )?;
+            if spec.fan > 90.0 {
+                return fail(format!("{name}: fan is degrees between shots, at most 90, got {}", spec.fan));
+            }
             if matches!(weapon.pattern(), WeaponPattern::Arc | WeaponPattern::Cone) && spec.spread > 180.0 {
                 return fail(format!(
                     "{name}: spread is half an arc or cone in degrees, at most 180, got {}",
@@ -393,6 +419,8 @@ mod tests {
                 speed: 0.0,
                 pierce: 0,
                 burst: 0.0,
+                shots: 0,
+                fan: 0.0,
             }
         );
     }
@@ -459,10 +487,33 @@ mod tests {
         assert_eq!(WeaponId::TwinDaggers.pattern(), WeaponPattern::Thrust);
         assert!(daggers.cooldown < longsword.cooldown && daggers.reach < longsword.reach, "quick and short");
         assert!(daggers.attack.crit_chance > longsword.attack.crit_chance, "keen");
-        // The rest of the armory plays the daggers until it ships.
-        for weapon in [WeaponId::Katana, WeaponId::ThrowingKnives] {
-            assert_eq!(roster.resolve(HeroId::Duelist, weapon), (HeroId::Duelist, WeaponId::TwinDaggers));
+    }
+
+    #[test]
+    fn the_duelists_katana_cuts_far_and_her_knives_fan_out() {
+        let roster = Roster::shipped();
+        for weapon in HeroId::Duelist.armory() {
+            assert_eq!(roster.resolve(HeroId::Duelist, weapon), (HeroId::Duelist, weapon));
         }
+        let daggers = roster.weapons[&WeaponId::TwinDaggers];
+        let katana = roster.weapons[&WeaponId::Katana];
+        assert_eq!(WeaponId::Katana.pattern(), WeaponPattern::DashCut);
+        assert!(katana.reach > daggers.reach && katana.attack.damage > daggers.attack.damage, "a long cut");
+        assert!(katana.cooldown > daggers.cooldown, "slower than the stabs");
+        let knives = roster.weapons[&WeaponId::ThrowingKnives];
+        assert_eq!(WeaponId::ThrowingKnives.pattern(), WeaponPattern::Projectile);
+        assert_eq!(knives.shots, 3);
+        assert!(knives.reach < roster.weapons[&WeaponId::Longbow].reach, "short range");
+        let fan = knives.headings((1.0, 0.0));
+        assert_eq!(fan.len(), 3);
+        assert!(
+            (fan[1].0 - 1.0).abs() < 1e-6 && fan[1].1.abs() < 1e-6,
+            "the middle knife flies along the aim"
+        );
+        let spread = fan[0].1.atan2(fan[0].0).to_degrees();
+        assert!((spread + knives.fan).abs() < 1e-3, "{spread}");
+        // A single-shot weapon looses along the aim.
+        assert_eq!(daggers.headings((0.0, 1.0)), vec![(0.0, 1.0)]);
     }
 
     #[test]

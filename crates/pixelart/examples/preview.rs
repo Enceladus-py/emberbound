@@ -257,6 +257,10 @@ fn main() -> std::io::Result<()> {
                 HeroWalkEmberseerRod,
                 HeroIdleDuelist,
                 HeroWalkDuelist,
+                HeroIdleDuelistKatana,
+                HeroWalkDuelistKatana,
+                HeroIdleDuelistKnives,
+                HeroWalkDuelistKnives,
                 HeroStrike,
                 HeroStrikeGreatsword,
                 HeroStrikeSpear,
@@ -267,6 +271,8 @@ fn main() -> std::io::Result<()> {
                 HeroStrikeEmberseerTome,
                 HeroStrikeEmberseerRod,
                 HeroStrikeDuelist,
+                HeroStrikeDuelistKatana,
+                HeroStrikeDuelistKnives,
                 HeroTumbleRanger,
                 HeroTumbleRangerCrossbow,
                 HeroTumbleRangerGlaive,
@@ -289,7 +295,7 @@ fn main() -> std::io::Result<()> {
         ));
         picture.append(contact_sheet(
             &[
-                Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb,
+                Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb, Knife,
                 EmberOrb, Heart, Spark, Puff, Shadow,
             ],
             6,

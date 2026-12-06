@@ -50,6 +50,11 @@ pub enum SpriteId {
     /// Yildra, the Duelist: a hooded lightning duelist with twin daggers.
     HeroIdleDuelist,
     HeroWalkDuelist,
+    /// The Duelist with her katana, or her throwing knives.
+    HeroIdleDuelistKatana,
+    HeroWalkDuelistKatana,
+    HeroIdleDuelistKnives,
+    HeroWalkDuelistKnives,
     /// Each hero-and-weapon look's strike pose, held for a moment after a
     /// blow (one frame each, in the same order as the cycles above).
     HeroStrike,
@@ -62,6 +67,8 @@ pub enum SpriteId {
     HeroStrikeEmberseerTome,
     HeroStrikeEmberseerRod,
     HeroStrikeDuelist,
+    HeroStrikeDuelistKatana,
+    HeroStrikeDuelistKnives,
     /// The Ranger's looks tumbling through a Volley Roll (four quarter turns).
     HeroTumbleRanger,
     HeroTumbleRangerCrossbow,
@@ -117,6 +124,8 @@ pub enum SpriteId {
     Glaive,
     /// The Emberseer's seeking orb of fire.
     FireOrb,
+    /// The Duelist's throwing knife.
+    Knife,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -166,6 +175,10 @@ pub enum PadGlyph {
     MeteorRod,
     /// Two daggers crossed.
     TwinDaggers,
+    /// A long blade with a streak behind it.
+    Katana,
+    /// Three small knives fanned out.
+    ThrowingKnives,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -181,7 +194,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 16] = [
+    pub const ALL: [PadGlyph; 18] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -192,6 +205,8 @@ impl PadGlyph {
         PadGlyph::FlameTome,
         PadGlyph::MeteorRod,
         PadGlyph::TwinDaggers,
+        PadGlyph::Katana,
+        PadGlyph::ThrowingKnives,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -283,7 +298,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 80] = [
+    pub const ALL: [SpriteId; 87] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -304,6 +319,10 @@ impl SpriteId {
         SpriteId::HeroWalkEmberseerRod,
         SpriteId::HeroIdleDuelist,
         SpriteId::HeroWalkDuelist,
+        SpriteId::HeroIdleDuelistKatana,
+        SpriteId::HeroWalkDuelistKatana,
+        SpriteId::HeroIdleDuelistKnives,
+        SpriteId::HeroWalkDuelistKnives,
         SpriteId::HeroStrike,
         SpriteId::HeroStrikeGreatsword,
         SpriteId::HeroStrikeSpear,
@@ -314,6 +333,8 @@ impl SpriteId {
         SpriteId::HeroStrikeEmberseerTome,
         SpriteId::HeroStrikeEmberseerRod,
         SpriteId::HeroStrikeDuelist,
+        SpriteId::HeroStrikeDuelistKatana,
+        SpriteId::HeroStrikeDuelistKnives,
         SpriteId::HeroTumbleRanger,
         SpriteId::HeroTumbleRangerCrossbow,
         SpriteId::HeroTumbleRangerGlaive,
@@ -351,6 +372,7 @@ impl SpriteId {
         SpriteId::Bolt,
         SpriteId::Glaive,
         SpriteId::FireOrb,
+        SpriteId::Knife,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -439,7 +461,7 @@ mod tests {
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | EmberOrb | Heart | Spark => (8, 8),
+            | Knife | EmberOrb | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -476,6 +498,12 @@ mod tests {
             | HeroStrikeEmberseerTome
             | HeroStrikeEmberseerRod
             | HeroStrikeDuelist
+            | HeroIdleDuelistKatana
+            | HeroWalkDuelistKatana
+            | HeroIdleDuelistKnives
+            | HeroWalkDuelistKnives
+            | HeroStrikeDuelistKatana
+            | HeroStrikeDuelistKnives
             | HeroTumbleRanger
             | HeroTumbleRangerCrossbow
             | HeroTumbleRangerGlaive
@@ -544,6 +572,8 @@ mod tests {
             (HeroIdleEmberseerTome, HeroStrikeEmberseerTome),
             (HeroIdleEmberseerRod, HeroStrikeEmberseerRod),
             (HeroIdleDuelist, HeroStrikeDuelist),
+            (HeroIdleDuelistKatana, HeroStrikeDuelistKatana),
+            (HeroIdleDuelistKnives, HeroStrikeDuelistKnives),
         ];
         let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
         assert_eq!(idles, looks.len(), "a hero look without a strike pose");

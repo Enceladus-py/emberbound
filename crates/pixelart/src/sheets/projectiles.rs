@@ -97,6 +97,18 @@ pub fn glaive() -> Vec<Canvas> {
     ]
 }
 
+/// A small steel throwing knife with a dark grip, glinting as it spins.
+pub fn knife() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "........", "........", ".bby444w", "........", "........", "........", "........",
+        ]),
+        outlined_art(&[
+            "........", "........", "........", ".bby44ww", "........", "........", "........", "........",
+        ]),
+    ]
+}
+
 /// A round orb of fire with a hot white heart, flickering.
 pub fn fire_orb() -> Vec<Canvas> {
     vec![

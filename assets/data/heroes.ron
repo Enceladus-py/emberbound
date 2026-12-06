@@ -54,6 +54,26 @@
             // For a thrust, half the line's width in world units.
             spread: 6.0,
         ),
+        // A dash-cut: the Duelist lunges along the aim as far as the reach,
+        // cutting everything on the way.
+        Katana: (
+            attack: (damage: 16.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 80.0),
+            cooldown: 0.7,
+            reach: 36.0,
+            // Half the width of the cut's path, in world units.
+            spread: 7.0,
+        ),
+        // A short-range fan of three knives.
+        ThrowingKnives: (
+            attack: (damage: 6.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 40.0),
+            cooldown: 0.42,
+            reach: 75.0,
+            spread: 3.0,
+            speed: 230.0,
+            // Knives per throw, and the degrees between neighbouring knives.
+            shots: 3,
+            fan: 14.0,
+        ),
         // A wide sword arc.
         Longsword: (
             attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),

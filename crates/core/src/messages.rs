@@ -91,6 +91,16 @@ pub struct SignatureUsed {
     pub aim: Vec2,
 }
 
+/// Written by `combat` when a blow carries the hero with it (the Katana's
+/// dash-cut): `world` moves them `distance` world units along `direction`
+/// (a unit vector), at dash speed and through terrain collision, from the
+/// next step.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct Lunge {
+    pub direction: Vec2,
+    pub distance: f32,
+}
+
 /// Ask `monsters` to spawn this many lesser monsters around the hero at
 /// once, in view, on top of the director's pacing. For stress testing (the
 /// `cheats` build); anyone may write this.
@@ -190,6 +200,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<ActorDied>()
         .add_message::<SpawnProjectile>()
         .add_message::<SignatureUsed>()
+        .add_message::<Lunge>()
         .add_message::<XpCollected>()
         .add_message::<LeveledUp>()
         .add_message::<BoonChosen>()

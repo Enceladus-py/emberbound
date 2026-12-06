@@ -1,0 +1,27 @@
+// The Duelist (Yildra) with the Katana (#60): a dash-cut that strikes the
+// line ahead and carries her along it. Standing in a 40-monster horde and
+// cutting for 10 s (healed every second: this tests the weapon, not the
+// hero), she cuts some of it down: 12-19 kills on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Duelist, Cinder, Emberwood),
+    weapon: Katana,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 10),
+    ],
+)

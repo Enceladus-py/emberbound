@@ -319,6 +319,66 @@ const UPPER_STRIKE_DUELIST: [&str; 11] = [
     "..kkkbbbbbw.....",
 ];
 
+/// The Duelist with a katana held high across the body, its scabbard at the hip.
+const UPPER_DUELIST_KATANA: [&str; 11] = [
+    "......k1......w.",
+    ".....k11111..w4.",
+    "....k1111111.4w.",
+    "....kk1ffff1.4..",
+    "....k1fofoff4w..",
+    ".....UUUUUU.4...",
+    "...Uu.bBBb.y....",
+    "..UukbBbbbffk...",
+    "..ukkbBbbbb.....",
+    "..kkkbbybbk.....",
+    "..kkkbbbbbk.....",
+];
+
+/// Strike pose: the katana cut through level, a streak of steel behind it.
+const UPPER_STRIKE_DUELIST_KATANA: [&str; 11] = [
+    "......k1........",
+    ".....k11111.....",
+    "....k1111111....",
+    "....kk1ffff1....",
+    "....k1fofoff....",
+    ".....UUUUUU.....",
+    "...Uu.bBBb..IIII",
+    "..UukbBbbbffy44w",
+    "..ukkbBbbbb.....",
+    "..kkkbbybbk.....",
+    "..kkkbbbbbk.....",
+];
+
+/// The Duelist with three throwing knives fanned out in the front hand.
+const UPPER_DUELIST_KNIVES: [&str; 11] = [
+    "......k1........",
+    ".....k11111.....",
+    "....k1111111..w.",
+    "....kk1ffff1.w4w",
+    "....k1fofoff.44.",
+    ".....UUUUUU.yyy.",
+    "...Uu.bBBb..ff..",
+    "..UukbBbbbf.....",
+    "..ukkbBbbbb.....",
+    "..kkkbbybb4.....",
+    "..kkkbbbbbw.....",
+];
+
+/// Strike pose: the arm flung out level, the knives just thrown.
+const UPPER_STRIKE_DUELIST_KNIVES: [&str; 11] = [
+    "......k1........",
+    ".....k11111.....",
+    "....k1111111....",
+    "....kk1ffff1....",
+    "....k1fofoff....",
+    ".....UUUUUU.....",
+    "...Uu.bBBb......",
+    "..UukbBbbbbfff..",
+    "..ukkbBbbbb.....",
+    "..kkkbbybb4.....",
+    "..kkkbbbbbw.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -517,6 +577,30 @@ pub fn tumble_ranger_crossbow() -> Vec<Canvas> {
 
 pub fn tumble_ranger_glaive() -> Vec<Canvas> {
     tumble(idle_ranger_glaive())
+}
+
+pub fn idle_duelist_katana() -> Vec<Canvas> {
+    as_duelist(idle_with(&UPPER_DUELIST_KATANA))
+}
+
+pub fn walk_duelist_katana() -> Vec<Canvas> {
+    as_duelist(walk_with(&UPPER_DUELIST_KATANA))
+}
+
+pub fn strike_duelist_katana() -> Vec<Canvas> {
+    as_duelist(strike_with(&UPPER_STRIKE_DUELIST_KATANA))
+}
+
+pub fn idle_duelist_knives() -> Vec<Canvas> {
+    as_duelist(idle_with(&UPPER_DUELIST_KNIVES))
+}
+
+pub fn walk_duelist_knives() -> Vec<Canvas> {
+    as_duelist(walk_with(&UPPER_DUELIST_KNIVES))
+}
+
+pub fn strike_duelist_knives() -> Vec<Canvas> {
+    as_duelist(strike_with(&UPPER_STRIKE_DUELIST_KNIVES))
 }
 
 #[cfg(test)]
