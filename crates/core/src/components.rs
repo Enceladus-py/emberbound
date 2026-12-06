@@ -131,8 +131,11 @@ pub struct Lunging;
 pub const BULWARK_SECONDS: f32 = 1.5;
 
 /// The Bastion's Bulwark is raised on the hero. For `remaining` seconds
-/// they cannot be hurt (`world` grants an [`Invulnerable`] as long) and
-/// `combat` turns the horde's missiles back as they reach them. `world` adds
+/// they cannot be hurt (`world` grants an [`Invulnerable`] of
+/// [`BULWARK_SECONDS`]; this counts down from the next step, so it lasts a
+/// step longer) and `combat` turns the horde's missiles back as they reach
+/// them, an elder dragon's breath included. Its cooldown starts once it
+/// lowers. `world` adds
 /// it, counts it down and removes it, and draws a ward around the hero
 /// meanwhile; `ui` does not blink the hero for it, as a block is not a hit
 /// taken.

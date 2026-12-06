@@ -139,7 +139,8 @@ fn spawn_hero(
 /// backward from their aim and keeps facing it, so `combat`'s arrows fly
 /// where the hero looks; the Emberseer stays put while `combat` bursts the
 /// Flame Nova around them; the Bastion raises the Bulwark: no dash, but
-/// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here.
+/// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here; its
+/// cooldown only starts once it lowers.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
@@ -168,10 +169,13 @@ fn update_dash(
 
     // Boons can shorten the cooldown mid-run, so re-read it every frame.
     cooldown.total = hero.stats.dash_cooldown;
-    cooldown.remaining = (cooldown.remaining - dt).clamp(0.0, cooldown.total);
+    // The Bulwark's cooldown starts once it lowers, so cooldown boons can
+    // never keep it up for good: it stays full while the block holds.
+    let blocking = guarding.as_ref().is_some_and(|guarding| guarding.remaining > 0.0);
+    cooldown.remaining =
+        if blocking { cooldown.total } else { (cooldown.remaining - dt).clamp(0.0, cooldown.total) };
     dash.remaining = (dash.remaining - dt).max(0.0);
-    // The Bulwark lowers once its time is up (a new one raised this very
-    // step replaces it below).
+    // The Bulwark lowers once its time is up.
     if let Some(guarding) = guarding.as_mut() {
         guarding.remaining -= dt;
         if guarding.remaining <= 0.0 {
@@ -725,6 +729,8 @@ mod tests {
         app.world_mut().resource_mut::<PlayerIntent>().dash = false;
         let mut held = 0;
         while app.world().get::<Guarding>(hero).is_some() {
+            let cooldown = *app.world().get::<DashCooldown>(hero).unwrap();
+            assert_eq!(cooldown.remaining, cooldown.total, "the cooldown waits for the block to lower");
             app.update();
             held += 1;
             assert!(held < 100, "the Bulwark never lowers");

@@ -100,7 +100,8 @@ const WARD_MARGIN: f32 = 6.0;
 /// While the Bastion's Bulwark holds ([`Guarding`]), every horde shot that
 /// comes within reach of the hero flies straight back the way it came, as
 /// the hero's own, with the same blow: it can hit every monster again (one
-/// it had already passed through included), never the hero.
+/// it had already passed through included), never the hero. An elder
+/// dragon's breath comes back at it too: the Bastion's retaliation.
 pub fn reflect(
     hero: Query<(&Transform, &Body), (With<Player>, With<Guarding>)>,
     mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile), Without<Player>>,
