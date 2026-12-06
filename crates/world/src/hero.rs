@@ -31,6 +31,10 @@ const DASH_INVULNERABLE_SECONDS: f32 = 0.3;
 /// A lunge's speed, as a multiple of the hero's move speed (like a dash).
 /// It lasts as long as it takes to cover its distance, at most this long.
 const LUNGE_MAX_SECONDS: f32 = 0.25;
+/// The hero is unhurt for a lunge's motion, at most this long: the base
+/// cut's length, so attack-speed and reach boons that lengthen or repeat the
+/// lunge cannot stretch the cover over most of a run.
+const LUNGE_COVER_SECONDS: f32 = 0.125;
 
 /// The dash in progress, if any. Lives on the [`Player`].
 #[derive(Component, Debug, Default)]
@@ -81,11 +85,13 @@ fn take_lunge(
     dash.lunge = true;
     facing.0 = dash.direction;
     dash.remaining = (steps + 0.5) * step;
-    // Unhurt from the next step's blows to the end of the motion.
-    let mut hero = commands.entity(*entity);
-    hero.insert(Lunging);
-    if invulnerable.is_none_or(|i| i.0.remaining_secs() < dash.remaining) {
-        hero.insert(Invulnerable::seconds(dash.remaining));
+    // Unhurt from the next step's blows through the motion (as with any
+    // cover, Thornhide does not strike back meanwhile).
+    let cover = dash.remaining.min(LUNGE_COVER_SECONDS);
+    let mut player_commands = commands.entity(*entity);
+    player_commands.insert(Lunging);
+    if invulnerable.is_none_or(|i| i.0.remaining_secs() < cover) {
+        player_commands.insert(Invulnerable::seconds(cover));
     }
 }
 
@@ -614,6 +620,18 @@ mod tests {
         assert!(app.world().get::<Invulnerable>(hero).is_some(), "unhurt while the cut carries her");
         assert!(app.world().get::<Lunging>(hero).is_some(), "a lunge, not a hit taken: no blink");
         assert_eq!(app.world().get::<DashCooldown>(hero).unwrap().remaining, 0.0, "the dash stays ready");
+        let cover = app.world().get::<Invulnerable>(hero).unwrap().0.duration().as_secs_f32();
+        assert!(cover <= LUNGE_COVER_SECONDS, "{cover}");
+
+        // Once the motion is over, the lunge ends.
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(20),
+        ));
+        for _ in 0..40 {
+            app.update();
+        }
+        assert!(!app.world().get::<Dash>(hero).unwrap().lunge);
+        assert!(app.world().get::<Lunging>(hero).is_none(), "the marker goes with the lunge");
     }
 
     #[test]
