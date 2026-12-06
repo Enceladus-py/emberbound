@@ -36,6 +36,23 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
     }
 }
 
+/// The hero's strike pose with `weapon`, held for a moment after each blow:
+/// the strike of the look [`hero_cycle`] shows for that weapon.
+pub fn hero_strike(weapon: WeaponId) -> SpriteId {
+    match hero_cycle(weapon, false) {
+        SpriteId::HeroIdleGreatsword => SpriteId::HeroStrikeGreatsword,
+        SpriteId::HeroIdleSpear => SpriteId::HeroStrikeSpear,
+        SpriteId::HeroIdleRanger => SpriteId::HeroStrikeRanger,
+        SpriteId::HeroIdleRangerCrossbow => SpriteId::HeroStrikeRangerCrossbow,
+        SpriteId::HeroIdleRangerGlaive => SpriteId::HeroStrikeRangerGlaive,
+        SpriteId::HeroIdleEmberseer => SpriteId::HeroStrikeEmberseer,
+        SpriteId::HeroIdleEmberseerTome => SpriteId::HeroStrikeEmberseerTome,
+        SpriteId::HeroIdleEmberseerRod => SpriteId::HeroStrikeEmberseerRod,
+        SpriteId::HeroIdleDuelist => SpriteId::HeroStrikeDuelist,
+        _ => SpriteId::HeroStrike,
+    }
+}
+
 struct Entry {
     /// CPU copy of the frames, for baking sprites into bigger images.
     sheet: pixelart::SpriteSheet,
@@ -250,6 +267,17 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::TwinDaggers, true), SpriteId::HeroWalkDuelist);
         assert_eq!(hero_cycle(WeaponId::FlameTome, true), SpriteId::HeroWalkEmberseerTome);
         assert_eq!(hero_cycle(WeaponId::MeteorRod, false), SpriteId::HeroIdleEmberseerRod);
+    }
+
+    /// Every weapon strikes in its own look: a weapon with a look of its
+    /// own (a new hero's, say) needs a strike pose of its own too.
+    #[test]
+    fn every_weapon_strikes_in_its_own_look() {
+        for &weapon in WeaponId::ALL {
+            let idle = format!("{:?}", hero_cycle(weapon, false));
+            let strike = format!("{:?}", hero_strike(weapon));
+            assert_eq!(idle.replace("HeroIdle", "HeroStrike"), strike, "{weapon:?}");
+        }
     }
 
     #[test]

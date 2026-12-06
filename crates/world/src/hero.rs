@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
     Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
-    Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
+    Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
 };
 use emberbound_domain::roster::Signature;
 
@@ -164,13 +164,32 @@ fn steer_hero(
     }
 }
 
-/// Mirrors the sprite to look where the hero faces and picks the idle or
-/// walk cycle.
+/// Seconds the hero holds the strike pose after a blow, and at most this
+/// share of the weapon's cooldown, so the pose of a quick weapon still
+/// ends between blows (or holds while a fast one keeps striking).
+const STRIKE_SECONDS: f32 = 0.16;
+const STRIKE_SHARE: f32 = 0.6;
+
+/// Seconds of strike pose left. Presentation only: gameplay never reads it.
+#[derive(Resource, Default)]
+struct StrikePose(f32);
+
+/// Mirrors the sprite to look where the hero faces and picks the pose: the
+/// weapon's strike for a moment after each blow (`GameCue::SwordSwing`),
+/// else the idle or walk cycle. Runs in `Update`, outside the gameplay step,
+/// so it never touches a run.
 fn animate_hero(
+    time: Res<Time>,
     library: Res<SpriteLibrary>,
     hero: Res<HeroState>,
+    mut cues: MessageReader<GameCue>,
+    mut strike: ResMut<StrikePose>,
     mut player: Single<(&Velocity, &Facing, &mut Sprite, &mut SpriteAnim), With<Player>>,
 ) {
+    strike.0 = (strike.0 - time.delta_secs()).max(0.0);
+    if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
+        strike.0 = STRIKE_SECONDS.min(hero.stats.attack_cooldown * STRIKE_SHARE);
+    }
     let (velocity, facing, sprite, anim) = &mut *player;
     // Straight up or down keeps the previous side.
     if facing.x != 0.0 {
@@ -179,15 +198,24 @@ fn animate_hero(
             sprite.flip_x = flip;
         }
     }
-    let cycle = hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO);
-    library.switch(sprite, anim, cycle);
+    let pose = if strike.0 > 0.0 {
+        hero_strike(hero.weapon)
+    } else {
+        hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO)
+    };
+    library.switch(sprite, anim, pose);
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn)).add_systems(
-        FixedUpdate,
-        (update_dash, steer_hero, animate_hero).chain().in_set(GameSet::Input.of(Owner::World)),
-    );
+    app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
+        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)));
+}
+
+/// How the hero is drawn: their pose.
+pub(crate) fn register_view(app: &mut App) {
+    app.init_resource::<StrikePose>()
+        .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>| strike.0 = 0.0)
+        .add_systems(Update, animate_hero.run_if(in_state(GameState::InRun)));
 }
 
 #[cfg(test)]
@@ -331,5 +359,46 @@ mod tests {
             used,
             vec![SignatureUsed { signature: Signature::Shadowstep, origin: Vec2::ZERO, aim: Vec2::X }]
         );
+    }
+
+    /// After a blow the hero holds their weapon's strike pose for a moment
+    /// (shorter than the weapon's cooldown), then walks on.
+    #[test]
+    fn a_blow_shows_the_weapons_strike_pose_for_a_moment() {
+        use std::time::Duration;
+
+        use bevy::time::TimeUpdateStrategy;
+        use emberbound_core::hero_strike;
+        use emberbound_domain::roster::WeaponId;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.05)))
+            .init_resource::<StrikePose>()
+            .add_systems(Update, animate_hero);
+        let tuning = app.world().resource::<Tuning>().clone();
+        *app.world_mut().resource_mut::<HeroState>() =
+            HeroState::new(&tuning, HeroId::Warrior, WeaponId::Spear);
+        let (sprite, anim) =
+            app.world().resource::<SpriteLibrary>().animated(hero_cycle(WeaponId::Spear, false), 8.0);
+        let hero = app.world_mut().spawn((Player, Velocity(Vec2::X), Facing(Vec2::X), sprite, anim)).id();
+        let shows = |app: &App, id: SpriteId| {
+            app.world().get::<Sprite>(hero).unwrap().image
+                == app.world().resource::<SpriteLibrary>().image(id)
+        };
+        app.update();
+        assert!(shows(&app, hero_cycle(WeaponId::Spear, true)), "walking");
+
+        app.world_mut().write_message(GameCue::SwordSwing);
+        app.update();
+        assert!(shows(&app, hero_strike(WeaponId::Spear)), "striking");
+        // The spear's pose lasts under its 0.48 s cooldown: walking again.
+        for _ in 0..6 {
+            app.update();
+        }
+        assert!(shows(&app, hero_cycle(WeaponId::Spear, true)), "walking on");
     }
 }

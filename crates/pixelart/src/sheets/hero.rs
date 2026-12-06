@@ -169,6 +169,156 @@ const UPPER_DUELIST: [&str; 11] = [
     "..kkkbbbbbw.....",
 ];
 
+/// Strike pose: The knight's sword swept forward, level with the belt.
+const UPPER_STRIKE: [&str; 11] = [
+    "......rR........",
+    ".....344444.....",
+    "....33444443....",
+    "....2333yy33....",
+    "....223fffff....",
+    "....222fofof....",
+    ".....22ffff.....",
+    "...rr.uuuu......",
+    "..rrruUuuuffy44w",
+    "..rmruuuuun.....",
+    "..mrrbbybbn.....",
+];
+
+/// Strike pose: The greatsword brought round in a wide, heavy sweep.
+const UPPER_STRIKE_GREATSWORD: [&str; 11] = [
+    "......rR........",
+    ".....344444.....",
+    "....33444443....",
+    "....2333yy33....",
+    "....223fffff....",
+    "....222fofof....",
+    ".....22ffff.....",
+    "...rr.uuuu...w44",
+    "..rrruUuuuffyw44",
+    "..rmruuuuun.....",
+    "..mrrbbybbn.....",
+];
+
+/// Strike pose: The spear thrust out level, its head past the knight's reach.
+const UPPER_STRIKE_SPEAR: [&str; 11] = [
+    "......rR........",
+    ".....344444.....",
+    "....33444443....",
+    "....2333yy33....",
+    "....223fffff....",
+    "....222fofof....",
+    ".....22ffff.....",
+    "...rr.uuuu.....4",
+    "..rrruUuuuffBB4w",
+    "..rmruuuuun....4",
+    "..mrrbbybbn.....",
+];
+
+/// Strike pose: The Ranger at full draw: the string pulled back to the cheek, an arrow nocked.
+const UPPER_STRIKE_RANGER: [&str; 11] = [
+    "......gG........",
+    ".....gGGGGG...B.",
+    "....gGGGGGGG..wB",
+    "....ggGffffG.w.B",
+    "....gGfofoffw..B",
+    ".....gGffffw...B",
+    "...GG.tttffBBB4B",
+    "..GGgtBtttt.w..B",
+    "..GgGttbttt..w.B",
+    "..gGGbbybbt...wB",
+    "..gGGtttttt...B.",
+];
+
+/// Strike pose: The crossbow kicking up as it looses, a flash at the prod.
+const UPPER_STRIKE_RANGER_CROSSBOW: [&str; 11] = [
+    "......gG........",
+    ".....gGGGGG.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff..B.",
+    ".....gGffff...BY",
+    "...GG.ttttffbbYY",
+    "..GGgtBttffBBBBY",
+    "..GgGttbttt.....",
+    "..gGGbbybbt.....",
+    "..gGGtttttt.....",
+];
+
+/// Strike pose: The Ranger's arm flung forward, the glaive just thrown.
+const UPPER_STRIKE_RANGER_GLAIVE: [&str; 11] = [
+    "......gG........",
+    ".....gGGGGG.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff....",
+    ".....gGffff.....",
+    "...GG.ttttttff..",
+    "..GGgtBtttt.....",
+    "..GgGttbttt.....",
+    "..gGGbbybbt.....",
+    "..gGGtttttt.....",
+];
+
+/// Strike pose: The ember staff thrust forward, its ember flaring.
+const UPPER_STRIKE_EMBERSEER: [&str; 11] = [
+    "......pP.....YO.",
+    ".....pPPPPP.OyO.",
+    "....pPPPPPPP.BO.",
+    "....ppPffffP.B..",
+    "....pPfofoffB...",
+    ".....pPffffB....",
+    "...PP.PyPPfB....",
+    "..PPpPPyPPf.....",
+    "..PpPPPyPPP.....",
+    "..pPPbbybbP.....",
+    "..pPPPPyPPP.....",
+];
+
+/// Strike pose: The tome's flame roaring out of its pages.
+const UPPER_STRIKE_EMBERSEER_TOME: [&str; 11] = [
+    "......pP........",
+    ".....pPPPPP.....",
+    "....pPPPPPPP..O.",
+    "....ppPffffP.OyO",
+    "....pPfofoff.yYO",
+    ".....pPffff.OyO.",
+    "...PP.PyPP.mmmm.",
+    "..PPpPPyPPfmSSm.",
+    "..PpPPPyPPPmmmm.",
+    "..pPPbbybbP.....",
+    "..pPPPPyPPP.....",
+];
+
+/// Strike pose: The meteor rod brought down level, the glowing rock in front.
+const UPPER_STRIKE_EMBERSEER_ROD: [&str; 11] = [
+    "......pP........",
+    ".....pPPPPP.....",
+    "....pPPPPPPP....",
+    "....ppPffffP....",
+    "....pPfofoff....",
+    ".....pPffff.....",
+    "...PP.PyPP....1O",
+    "..PPpPPyPPffBBO2",
+    "..PpPPPyPPP...21",
+    "..pPPbbybbP.....",
+    "..pPPPPyPPP.....",
+];
+
+/// Strike pose: The Duelist lunging, a dagger stabbed out level.
+const UPPER_STRIKE_DUELIST: [&str; 11] = [
+    "......k1........",
+    ".....k11111.....",
+    "....k1111111....",
+    "....kk1ffff1....",
+    "....k1fofoff....",
+    ".....UUUUUU.....",
+    "...Uu.bBBb......",
+    "..UukbBbbbffy44w",
+    "..ukkbBbbbb.....",
+    "..kkkbbybb4.....",
+    "..kkkbbbbbw.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -185,6 +335,12 @@ fn pose(upper: &[&str; 11], legs: &[&str; 3], lift: i32) -> Canvas {
 
 fn idle_with(upper: &[&str; 11]) -> Vec<Canvas> {
     vec![pose(upper, &STAND, 0), pose(upper, &STAND, 1)]
+}
+
+/// The strike pose a weapon is held in for a moment after each blow: the
+/// upper body mid-blow over a lunging stride.
+fn strike_with(upper: &[&str; 11]) -> Vec<Canvas> {
+    vec![pose(upper, &STRIDE_A, 0)]
 }
 
 fn walk_with(upper: &[&str; 11]) -> Vec<Canvas> {
@@ -296,4 +452,44 @@ pub fn idle_duelist() -> Vec<Canvas> {
 
 pub fn walk_duelist() -> Vec<Canvas> {
     as_duelist(walk_with(&UPPER_DUELIST))
+}
+
+pub fn strike() -> Vec<Canvas> {
+    strike_with(&UPPER_STRIKE)
+}
+
+pub fn strike_greatsword() -> Vec<Canvas> {
+    strike_with(&UPPER_STRIKE_GREATSWORD)
+}
+
+pub fn strike_spear() -> Vec<Canvas> {
+    strike_with(&UPPER_STRIKE_SPEAR)
+}
+
+pub fn strike_ranger() -> Vec<Canvas> {
+    as_ranger(strike_with(&UPPER_STRIKE_RANGER))
+}
+
+pub fn strike_ranger_crossbow() -> Vec<Canvas> {
+    as_ranger(strike_with(&UPPER_STRIKE_RANGER_CROSSBOW))
+}
+
+pub fn strike_ranger_glaive() -> Vec<Canvas> {
+    as_ranger(strike_with(&UPPER_STRIKE_RANGER_GLAIVE))
+}
+
+pub fn strike_emberseer() -> Vec<Canvas> {
+    as_emberseer(strike_with(&UPPER_STRIKE_EMBERSEER))
+}
+
+pub fn strike_emberseer_tome() -> Vec<Canvas> {
+    as_emberseer(strike_with(&UPPER_STRIKE_EMBERSEER_TOME))
+}
+
+pub fn strike_emberseer_rod() -> Vec<Canvas> {
+    as_emberseer(strike_with(&UPPER_STRIKE_EMBERSEER_ROD))
+}
+
+pub fn strike_duelist() -> Vec<Canvas> {
+    as_duelist(strike_with(&UPPER_STRIKE_DUELIST))
 }

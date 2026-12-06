@@ -50,6 +50,18 @@ pub enum SpriteId {
     /// Yildra, the Duelist: a hooded lightning duelist with twin daggers.
     HeroIdleDuelist,
     HeroWalkDuelist,
+    /// Each hero-and-weapon look's strike pose, held for a moment after a
+    /// blow (one frame each, in the same order as the cycles above).
+    HeroStrike,
+    HeroStrikeGreatsword,
+    HeroStrikeSpear,
+    HeroStrikeRanger,
+    HeroStrikeRangerCrossbow,
+    HeroStrikeRangerGlaive,
+    HeroStrikeEmberseer,
+    HeroStrikeEmberseerTome,
+    HeroStrikeEmberseerRod,
+    HeroStrikeDuelist,
     /// Crescent sword-swing effect pointing right (24x24).
     SlashArc,
     /// A spear's jab pointing right (24x8).
@@ -267,7 +279,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 67] = [
+    pub const ALL: [SpriteId; 77] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -288,6 +300,16 @@ impl SpriteId {
         SpriteId::HeroWalkEmberseerRod,
         SpriteId::HeroIdleDuelist,
         SpriteId::HeroWalkDuelist,
+        SpriteId::HeroStrike,
+        SpriteId::HeroStrikeGreatsword,
+        SpriteId::HeroStrikeSpear,
+        SpriteId::HeroStrikeRanger,
+        SpriteId::HeroStrikeRangerCrossbow,
+        SpriteId::HeroStrikeRangerGlaive,
+        SpriteId::HeroStrikeEmberseer,
+        SpriteId::HeroStrikeEmberseerTome,
+        SpriteId::HeroStrikeEmberseerRod,
+        SpriteId::HeroStrikeDuelist,
         SpriteId::SlashArc,
         SpriteId::ThrustStreak,
         SpriteId::GroundSlam,
@@ -437,6 +459,16 @@ mod tests {
             | HeroWalkEmberseerRod
             | HeroIdleDuelist
             | HeroWalkDuelist
+            | HeroStrike
+            | HeroStrikeGreatsword
+            | HeroStrikeSpear
+            | HeroStrikeRanger
+            | HeroStrikeRangerCrossbow
+            | HeroStrikeRangerGlaive
+            | HeroStrikeEmberseer
+            | HeroStrikeEmberseerTome
+            | HeroStrikeEmberseerRod
+            | HeroStrikeDuelist
             | MeteorMark
             | CompanionFledgling
             | Slime
@@ -483,6 +515,31 @@ mod tests {
             for (i, frame) in sheet(id).frames.iter().enumerate() {
                 assert!(frame.chunks(4).all(|px| px[3] == 255), "{id:?} frame {i} has a see-through pixel");
             }
+        }
+    }
+
+    /// Every hero look has a strike pose of its own, and it shows the blow:
+    /// it differs from the look's idle frame.
+    #[test]
+    fn every_hero_look_has_its_own_strike_pose() {
+        use SpriteId::*;
+        let looks = [
+            (HeroIdle, HeroStrike),
+            (HeroIdleGreatsword, HeroStrikeGreatsword),
+            (HeroIdleSpear, HeroStrikeSpear),
+            (HeroIdleRanger, HeroStrikeRanger),
+            (HeroIdleRangerCrossbow, HeroStrikeRangerCrossbow),
+            (HeroIdleRangerGlaive, HeroStrikeRangerGlaive),
+            (HeroIdleEmberseer, HeroStrikeEmberseer),
+            (HeroIdleEmberseerTome, HeroStrikeEmberseerTome),
+            (HeroIdleEmberseerRod, HeroStrikeEmberseerRod),
+            (HeroIdleDuelist, HeroStrikeDuelist),
+        ];
+        let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
+        assert_eq!(idles, looks.len(), "a hero look without a strike pose");
+        for (idle, strike) in looks {
+            assert_eq!(sheet(strike).frames.len(), 1, "{strike:?}");
+            assert_ne!(sheet(strike).frames[0], sheet(idle).frames[0], "{strike:?} looks idle");
         }
     }
 
