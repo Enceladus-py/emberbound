@@ -159,6 +159,38 @@ fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2
     locked.filter(|at| at.distance(origin) <= reach).unwrap_or(origin + facing * reach)
 }
 
+/// A dash-cut lands the hero this far clear of every body (world units), so
+/// that they do not finish the cut standing in the horde and take its
+/// touch the moment the lunge's cover ends.
+const LANDING_MARGIN: f32 = 3.0;
+/// How much further than its reach a cut may carry the hero to land clear
+/// past what it cut, as a share of the reach.
+const LANDING_OVERSHOOT: f32 = 0.5;
+/// The hero's own radius, should they have no body.
+const HERO_RADIUS: f32 = 5.0;
+
+/// How far a dash-cut along the unit vector `direction` carries a hero of
+/// `hero_radius`, with horde bodies at `bodies` (offset from the hero,
+/// radius): the reach when the hero lands clear there, else the clear
+/// landing nearest it, on the near side of what stands there (a big
+/// body, an elder dragon: the hero stops in front of it, cutting) or past
+/// it (a small one: the hero cuts through), up to half the reach further.
+/// With nowhere clear on the line, the hero holds their ground.
+fn clear_landing(direction: Vec2, reach: f32, hero_radius: f32, bodies: &[(Vec2, f32)]) -> f32 {
+    let clear = |t: f32| {
+        let at = direction * t;
+        bodies.iter().all(|(centre, radius)| at.distance(*centre) >= radius + hero_radius + LANDING_MARGIN)
+    };
+    let furthest = reach * (1.0 + LANDING_OVERSHOOT);
+    // Whole world units from the reach outwards, the shorter first at equal distance.
+    let steps = furthest.ceil() as i32;
+    (0..=steps)
+        .flat_map(|d| [reach - d as f32, reach + d as f32])
+        .filter(|t| (0.0..=furthest).contains(t))
+        .find(|t| clear(*t))
+        .unwrap_or(0.0)
+}
+
 /// Whether a body of `radius` whose centre sits at `offset` from the hero is
 /// caught by a slam of `slam_radius` all around the hero.
 fn in_slam(offset: Vec2, slam_radius: f32, radius: f32) -> bool {
@@ -173,7 +205,7 @@ pub fn swing(
     library: Res<SpriteLibrary>,
     mut cooldown: ResMut<SwingCooldown>,
     mut primed: ResMut<Primed>,
-    hero: Single<(&Transform, &Facing, &Health, Option<&Aim>), With<Player>>,
+    hero: Single<(&Transform, &Facing, &Health, Option<&Aim>, Option<&Body>), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Body), With<Health>>,
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
@@ -182,7 +214,7 @@ pub fn swing(
     mut cues: MessageWriter<GameCue>,
 ) {
     cooldown.remaining = (cooldown.remaining - time.delta_secs()).max(0.0);
-    let (hero_transform, facing, health, aim) = *hero;
+    let (hero_transform, facing, health, aim, hero_body) = *hero;
     if !intent.attack || health.is_dead() || cooldown.remaining > 0.0 {
         return;
     }
@@ -245,7 +277,16 @@ pub fn swing(
     // moves them, stopping at terrain.
     let dash_cut = pattern == WeaponPattern::DashCut;
     if dash_cut {
-        lunges.write(Lunge { direction: facing, distance: reach });
+        let bodies: Vec<(Vec2, f32)> = targets
+            .iter()
+            .filter(|(_, _, team, _)| **team == Team::Horde)
+            .map(|(_, transform, _, body)| (transform.translation.truncate() - origin, body.radius))
+            .collect();
+        let hero_radius = hero_body.map_or(HERO_RADIUS, |body| body.radius);
+        let distance = clear_landing(facing, reach, hero_radius, &bodies);
+        if distance > 0.0 {
+            lunges.write(Lunge { direction: facing, distance });
+        }
     }
     let thrust = pattern == WeaponPattern::Thrust || dash_cut;
     let cone = pattern == WeaponPattern::Cone;
@@ -559,6 +600,23 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_lands_clear_of_the_horde() {
+        let reach = 36.0;
+        // Nothing in the way: the full reach.
+        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[]), reach);
+        // A small monster right where the cut ends: through and past it.
+        let past = clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(reach, 0.0), 5.0)]);
+        assert!(past > reach + 12.0 || past < reach - 12.0, "{past}");
+        // An elder dragon ahead: she stops in front of it, out of its touch.
+        let dragon = (Vec2::new(40.0, 0.0), 22.0);
+        let short = clear_landing(Vec2::X, reach, 5.0, &[dragon]);
+        assert!(short <= 40.0 - 22.0 - 5.0 - LANDING_MARGIN + 1e-3, "{short}");
+        assert!((Vec2::X * short).distance(dragon.0) >= 22.0 + 5.0, "clear of its touch");
+        // Right up against it already: she holds her ground.
+        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(28.0, 0.0), 22.0)]), 0.0);
+    }
+
+    #[test]
     fn a_katana_cuts_the_line_ahead_and_carries_the_hero_along_it() {
         let mut app = app();
         as_duelist(&mut app, WeaponId::Katana);
@@ -571,6 +629,15 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![near, far]);
+        // Hemmed in on the line, she holds her ground and cuts.
+        assert!(app.world_mut().resource_mut::<Messages<Lunge>>().drain().next().is_none());
+
+        // With the way clear, the cut carries her its whole reach.
+        for target in [near, far] {
+            app.world_mut().despawn(target);
+        }
+        app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
+        app.update();
         let lunges = app.world_mut().resource_mut::<Messages<Lunge>>().drain().collect::<Vec<_>>();
         assert_eq!(lunges, vec![Lunge { direction: Vec2::X, distance: katana.reach }]);
     }
