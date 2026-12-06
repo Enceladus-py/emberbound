@@ -162,33 +162,26 @@ fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2
 /// A dash-cut lands the hero this far clear of every body (world units), so
 /// that they do not finish the cut standing in the horde and take its
 /// touch the moment the lunge's cover ends.
-const LANDING_MARGIN: f32 = 3.0;
-/// How much further than its reach a cut may carry the hero to land clear
-/// past what it cut, as a share of the reach.
-const LANDING_OVERSHOOT: f32 = 0.5;
+const LANDING_MARGIN: f32 = 5.0;
 /// The hero's own radius, should they have no body.
 const HERO_RADIUS: f32 = 5.0;
 
 /// How far a dash-cut along the unit vector `direction` carries a hero of
 /// `hero_radius`, with horde bodies at `bodies` (offset from the hero,
-/// radius): the reach when the hero lands clear there, else the clear
-/// landing nearest it, on the near side of what stands there (a big
-/// body, an elder dragon: the hero stops in front of it, cutting) or past
-/// it (a small one: the hero cuts through), up to half the reach further.
-/// With nowhere clear on the line, the hero holds their ground.
+/// radius): the reach when the hero lands clear there, else the furthest
+/// clear landing short of it, in front of what stands in the way (an elder
+/// dragon: she stops before it, out of its touch, and the cut's line still
+/// reaches it). Never past the reach, so the lunge's cover lasts it all.
+/// With nowhere clear on the line, the hero holds their ground. The bodies
+/// are where they stand as the blow falls: one this cut kills still counts,
+/// and a dragon's charge can still run into her.
 fn clear_landing(direction: Vec2, reach: f32, hero_radius: f32, bodies: &[(Vec2, f32)]) -> f32 {
     let clear = |t: f32| {
         let at = direction * t;
         bodies.iter().all(|(centre, radius)| at.distance(*centre) >= radius + hero_radius + LANDING_MARGIN)
     };
-    let furthest = reach * (1.0 + LANDING_OVERSHOOT);
-    // Whole world units from the reach outwards, the shorter first at equal distance.
-    let steps = furthest.ceil() as i32;
-    (0..=steps)
-        .flat_map(|d| [reach - d as f32, reach + d as f32])
-        .filter(|t| (0.0..=furthest).contains(t))
-        .find(|t| clear(*t))
-        .unwrap_or(0.0)
+    // Whole world units back from the reach.
+    (0..=reach.floor() as i32).map(|d| reach - d as f32).find(|t| clear(*t)).unwrap_or(0.0)
 }
 
 /// Whether a body of `radius` whose centre sits at `offset` from the hero is
@@ -604,9 +597,10 @@ mod tests {
         let reach = 36.0;
         // Nothing in the way: the full reach.
         assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[]), reach);
-        // A small monster right where the cut ends: through and past it.
-        let past = clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(reach, 0.0), 5.0)]);
-        assert!(past > reach + 12.0 || past < reach - 12.0, "{past}");
+        // A small monster right where the cut ends: she stops in front of
+        // it, never past the reach.
+        let short = clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(reach, 0.0), 5.0)]);
+        assert!(short <= reach - 15.0 + 1e-3, "{short}");
         // An elder dragon ahead: she stops in front of it, out of its touch.
         let dragon = (Vec2::new(40.0, 0.0), 22.0);
         let short = clear_landing(Vec2::X, reach, 5.0, &[dragon]);
@@ -625,7 +619,7 @@ mod tests {
         let far = spawn_target(&mut app, Team::Horde, at(0.0, katana.reach - 2.0), SMALL);
         // Off the cut's path, and past its end.
         spawn_target(&mut app, Team::Horde, at(60.0, 20.0), SMALL);
-        spawn_target(&mut app, Team::Horde, at(0.0, katana.reach + SMALL + 8.0), SMALL);
+        spawn_target(&mut app, Team::Horde, at(0.0, katana.reach + SMALL + LANDING_MARGIN + 12.0), SMALL);
         app.update();
 
         assert_eq!(struck(&mut app), vec![near, far]);
