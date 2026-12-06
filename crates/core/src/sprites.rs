@@ -282,8 +282,7 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::MeteorRod, false), SpriteId::HeroIdleEmberseerRod);
     }
 
-    /// Every weapon strikes in its own look: a weapon with a look of its
-    /// own (a new hero's, say) needs a strike pose of its own too.
+    /// Every look that Volley Rolls has a tumble of its own.
     #[test]
     fn every_volley_roller_tumbles_in_their_own_look() {
         use emberbound_domain::roster::Signature;
@@ -296,6 +295,8 @@ mod tests {
         }
     }
 
+    /// Every weapon strikes in its own look: a weapon with a look of its
+    /// own (a new hero's, say) needs a strike pose of its own too.
     #[test]
     fn every_weapon_strikes_in_its_own_look() {
         for &weapon in WeaponId::ALL {

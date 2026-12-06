@@ -253,19 +253,19 @@ fn show_glint(
 ) {
     let (hero, sprite, health) = *player;
     let wanted = primed.is_primed() && !health.is_dead();
+    // On the blade's side, in front of the hero by a hair less than one
+    // unit of y-sorting, twinkling.
+    let side = if sprite.flip_x { -1.0 } else { 1.0 };
+    let at = hero.translation.truncate() + GLINT_OFFSET * Vec2::new(side, 1.0);
+    let twinkle = 0.45 + 0.35 * (time.elapsed_secs() * GLINT_TWINKLE).sin().abs();
+    let placed = Transform::from_translation(at.extend(hero.translation.z + 0.0002))
+        .with_scale(Vec3::new(twinkle, twinkle, 1.0));
     match (wanted, glints.single_mut()) {
         (false, Ok((glint, _))) => commands.entity(glint).despawn(),
         (true, Err(_)) => {
-            commands.spawn((Glint, library.sprite(SpriteId::Spark), *hero, DespawnOnExit(GameState::InRun)));
+            commands.spawn((Glint, library.sprite(SpriteId::Spark), placed, DespawnOnExit(GameState::InRun)));
         }
-        (true, Ok((_, mut glint))) => {
-            let side = if sprite.flip_x { -1.0 } else { 1.0 };
-            let at = hero.translation.truncate() + GLINT_OFFSET * Vec2::new(side, 1.0);
-            // In front of the hero, by a hair less than one unit of y-sorting.
-            glint.translation = at.extend(hero.translation.z + 0.0002);
-            let twinkle = 0.45 + 0.35 * (time.elapsed_secs() * GLINT_TWINKLE).sin().abs();
-            glint.scale = Vec3::new(twinkle, twinkle, 1.0);
-        }
+        (true, Ok((_, mut glint))) => *glint = placed,
         (false, Err(_)) => {}
     }
 }
@@ -745,5 +745,34 @@ mod tests {
         app.world_mut().resource_mut::<Primed>().spend();
         app.update();
         assert_eq!(glints(&mut app), 0, "gone once spent");
+    }
+
+    #[test]
+    fn a_plain_dash_never_tumbles_and_a_roll_ends_on_its_feet() {
+        use emberbound_core::hero_tumble;
+
+        let mut app = view_app_with(HeroId::Ranger, true);
+        app.update();
+        let weapon = app.world().resource::<HeroState>().weapon;
+        let tumble = app.world().resource::<SpriteLibrary>().image(hero_tumble(weapon).unwrap());
+        let shows_tumble = |app: &mut App| {
+            let mut query = app.world_mut().query_filtered::<&Sprite, With<Player>>();
+            query.single(app.world()).unwrap().image == tumble
+        };
+        // A dash that does not keep facing (not a roll) never tumbles.
+        dash_for(&mut app, DASH_SECONDS * 0.5);
+        app.update();
+        assert!(!shows_tumble(&mut app));
+        // A roll tumbles, and once over the Ranger stands again.
+        {
+            let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
+            let mut dash = query.single_mut(app.world_mut()).unwrap();
+            (dash.remaining, dash.keep_facing) = (DASH_SECONDS * 0.5, true);
+        }
+        app.update();
+        assert!(shows_tumble(&mut app));
+        dash_for(&mut app, 0.0);
+        app.update();
+        assert!(!shows_tumble(&mut app), "back on their feet");
     }
 }
