@@ -6,8 +6,8 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion ->
-//! projectiles / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot, regeneration ->
-//! burial`.
+//! projectiles / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot,
+//! regeneration -> burial`.
 
 mod aim;
 mod companion;

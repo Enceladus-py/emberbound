@@ -2,8 +2,10 @@
 //! (unhurt, under the dash's mercy frames), their next hit is primed to
 //! land as a critical hit. The priming lasts until a blow strikes something
 //! (a swing that meets nothing keeps it; a shot or a meteor carries it away
-//! with it), and a second Shadowstep before then does not stack. A primed
-//! swing's slam and Crescent Wave are sure crits too: they are that blow.
+//! with it, a Crescent Wave included), and a second Shadowstep before then
+//! does not stack. A Shadowstep taken on the same step as a swing primes
+//! that very swing. Everything a primed blow strikes is a sure crit: every
+//! enemy on a stab's line, its slam and its Crescent Wave.
 
 use bevy::prelude::*;
 use emberbound_core::SignatureUsed;

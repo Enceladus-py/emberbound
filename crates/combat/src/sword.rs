@@ -215,6 +215,8 @@ pub fn swing(
             pierce: WAVE_PIERCE,
             flight: ShotFlight::Straight,
         });
+        // Like any shot, the crescent carries a Shadowstep's sure crit away.
+        primed.spend();
     }
 
     if shoots {
@@ -514,6 +516,27 @@ mod tests {
         assert!(blows.iter().all(|blows| blows.len() == 1 && blows[0].target == near));
         assert_eq!(blows[0][0].attack.crit_chance, 1.0, "the first hit after a Shadowstep");
         assert_eq!(blows[1][0].attack.crit_chance, daggers.attack.crit_chance, "and only that one");
+    }
+
+    #[test]
+    fn a_crescent_wave_carries_a_shadowsteps_crit_away() {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().stats.wave_every = 1;
+        app.world_mut().write_message(emberbound_core::SignatureUsed {
+            signature: emberbound_domain::roster::Signature::Shadowstep,
+            origin: Vec2::ZERO,
+            aim: Vec2::X,
+        });
+        let mut waves = Vec::new();
+        for _ in 0..2 {
+            app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
+            app.update();
+            let shots =
+                app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+            waves.push(shots[0].attack.crit_chance);
+        }
+        let usual = app.world().resource::<HeroState>().stats.attack.crit_chance;
+        assert_eq!(waves, vec![1.0, usual], "the swing met nothing, its wave took the crit");
     }
 
     #[test]
