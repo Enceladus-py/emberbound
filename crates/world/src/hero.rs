@@ -202,7 +202,7 @@ fn animate_hero(
 ) {
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
-        strike.0 = strike_hold(hero.stats.attack_cooldown);
+        strike.0 = strike.0.max(strike_hold(hero.stats.attack_cooldown));
     }
     let (velocity, facing, sprite, anim) = &mut *player;
     // Straight up or down keeps the previous side.
@@ -225,10 +225,110 @@ pub(crate) fn register(app: &mut App) {
         .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)));
 }
 
-/// How the hero is drawn: their pose.
+/// Seconds between after-images left along a dash, and how long each one
+/// takes to fade.
+const GHOST_EVERY: f32 = 0.03;
+const GHOST_SECONDS: f32 = 0.22;
+/// How opaque an after-image starts.
+const GHOST_ALPHA: f32 = 0.6;
+/// Seconds the Emberseer holds the casting pose for a Flame Nova.
+const CAST_SECONDS: f32 = 0.3;
+
+/// A fading copy of the hero left behind along a dash. Presentation only.
+#[derive(Component, Debug)]
+struct Afterimage {
+    /// Seconds since it was left.
+    age: f32,
+    tint: Color,
+}
+
+/// Seconds until the next after-image of the dash in progress.
+#[derive(Resource, Default)]
+struct Trail(f32);
+
+/// The tint of the after-images a signature move leaves, if it leaves any:
+/// pale frost for the Dash, violet for the Shadowstep, the Ranger's green
+/// for the Volley Roll. The Flame Nova moves nobody.
+fn afterimage_tint(signature: Signature) -> Option<Color> {
+    match signature {
+        Signature::Dash => Some(Color::srgb(0.75, 0.92, 1.0)),
+        Signature::Shadowstep => Some(Color::srgb(0.62, 0.32, 0.86)),
+        Signature::VolleyRoll => Some(Color::srgb(0.45, 0.8, 0.45)),
+        Signature::FlameNova | Signature::Bulwark | Signature::Rally => None,
+    }
+}
+
+/// Shows the signature moves: after-images along a dash, roll or
+/// Shadowstep, and a casting pose for the Flame Nova (the strike pose, the
+/// staff thrust up and its ember flaring). The Volley Roll also holds the
+/// bow's draw while the arrows fly.
+fn show_signature(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
+    mut used: MessageReader<SignatureUsed>,
+    mut trail: ResMut<Trail>,
+    mut strike: ResMut<StrikePose>,
+    player: Single<(&Dash, &Transform, &Sprite), With<Player>>,
+    mut commands: Commands,
+) {
+    let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
+    for used in used.read() {
+        if matches!(used.signature, Signature::FlameNova | Signature::VolleyRoll) {
+            strike.0 = strike.0.max(CAST_SECONDS);
+        }
+    }
+    let (dash, transform, sprite) = *player;
+    let Some(tint) = afterimage_tint(signature).filter(|_| dash.remaining > 0.0) else {
+        trail.0 = 0.0;
+        return;
+    };
+    trail.0 -= time.delta_secs();
+    if trail.0 > 0.0 {
+        return;
+    }
+    trail.0 = GHOST_EVERY;
+    let mut ghost = sprite.clone();
+    ghost.color = tint.with_alpha(GHOST_ALPHA);
+    // Just behind the hero, wherever y-sorting put them.
+    let at = transform.translation - Vec3::Z * 0.05;
+    commands.spawn((
+        Afterimage { age: 0.0, tint },
+        ghost,
+        Transform::from_translation(at),
+        DespawnOnExit(GameState::InRun),
+    ));
+}
+
+/// Fades the after-images out and clears the faded ones.
+fn fade_afterimages(
+    time: Res<Time>,
+    mut ghosts: Query<(Entity, &mut Afterimage, &mut Sprite)>,
+    mut commands: Commands,
+) {
+    for (entity, mut ghost, mut sprite) in &mut ghosts {
+        ghost.age += time.delta_secs();
+        let left = 1.0 - ghost.age / GHOST_SECONDS;
+        if left <= 0.0 {
+            commands.entity(entity).despawn();
+        } else {
+            sprite.color = ghost.tint.with_alpha(GHOST_ALPHA * left);
+        }
+    }
+}
+
+/// How the hero is drawn: their pose and the signature moves' visuals.
 pub(crate) fn register_view(app: &mut App) {
     app.init_resource::<StrikePose>()
+        .init_resource::<Trail>()
         .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>| strike.0 = 0.0)
+        .add_systems(
+            Update,
+            (fade_afterimages, show_signature)
+                .chain()
+                .before(animate_hero)
+                .run_if(in_state(GameState::InRun)),
+        )
         .add_systems(
             Update,
             animate_hero.before(emberbound_core::animate_sprites).run_if(in_state(GameState::InRun)),
@@ -426,5 +526,79 @@ mod tests {
         // A spear's thrust holds a moment, then the hero walks on.
         assert_eq!(strike_hold(0.48), STRIKE_SECONDS);
         assert!(strike_hold(0.24) < 0.24);
+    }
+
+    fn view_app(who: HeroId) -> App {
+        use std::time::Duration;
+
+        use bevy::time::TimeUpdateStrategy;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.02)))
+            .init_resource::<StrikePose>()
+            .init_resource::<Trail>()
+            .add_systems(Update, (fade_afterimages, show_signature).chain());
+        let tuning = app.world().resource::<Tuning>().clone();
+        let weapon = who.starting_weapon();
+        *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, who, weapon);
+        let sprite = app.world().resource::<SpriteLibrary>().sprite(hero_cycle(weapon, false));
+        app.world_mut().spawn((Player, Dash::default(), Transform::default(), sprite));
+        app.update();
+        app
+    }
+
+    fn ghosts(app: &mut App) -> Vec<Color> {
+        let mut query = app.world_mut().query::<(&Afterimage, &Sprite)>();
+        query.iter(app.world()).map(|(ghost, _)| ghost.tint).collect()
+    }
+
+    fn dash_for(app: &mut App, seconds: f32) {
+        let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
+        query.single_mut(app.world_mut()).unwrap().remaining = seconds;
+    }
+
+    #[test]
+    fn a_shadowstep_leaves_violet_afterimages_that_fade() {
+        let mut app = view_app(HeroId::Duelist);
+        dash_for(&mut app, 0.15);
+        for _ in 0..5 {
+            app.update();
+        }
+        let left = ghosts(&mut app);
+        assert!(left.len() >= 2, "a trail along the dash: {left:?}");
+        let violet = afterimage_tint(Signature::Shadowstep).unwrap();
+        assert!(left.iter().all(|tint| *tint == violet));
+
+        dash_for(&mut app, 0.0);
+        for _ in 0..15 {
+            app.update();
+        }
+        assert!(ghosts(&mut app).is_empty(), "faded away");
+    }
+
+    #[test]
+    fn each_moving_signature_has_its_own_trail_and_the_nova_casts() {
+        let tints: Vec<_> = [Signature::Dash, Signature::Shadowstep, Signature::VolleyRoll]
+            .into_iter()
+            .map(|signature| afterimage_tint(signature).unwrap())
+            .collect();
+        assert!(tints[0] != tints[1] && tints[1] != tints[2] && tints[0] != tints[2]);
+        assert_eq!(afterimage_tint(Signature::FlameNova), None);
+
+        let mut app = view_app(HeroId::Emberseer);
+        dash_for(&mut app, 0.15);
+        app.update();
+        assert!(ghosts(&mut app).is_empty(), "the Emberseer does not dash");
+        app.world_mut().write_message(SignatureUsed {
+            signature: Signature::FlameNova,
+            origin: Vec2::ZERO,
+            aim: Vec2::X,
+        });
+        app.update();
+        assert!(app.world().resource::<StrikePose>().0 >= CAST_SECONDS, "a casting pose");
     }
 }
