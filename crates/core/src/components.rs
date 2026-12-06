@@ -120,6 +120,13 @@ impl Invulnerable {
     }
 }
 
+/// Marker: the hero is lunging, carried by a blow (the Katana's dash-cut),
+/// and cannot be hurt while it lasts. `world` adds and removes it with the
+/// lunge's [`Invulnerable`]; `ui` does not blink the hero for it, as a cut
+/// is not a hit taken.
+#[derive(Component, Debug, Default)]
+pub struct Lunging;
+
 /// Marker: keep `Transform.translation.z` sorted by y so lower things draw
 /// in front. `world` sets `z` from `y`, measured from a depth origin near the hero.
 #[derive(Component, Debug, Default)]

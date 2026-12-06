@@ -6,8 +6,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Lunge, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
-    SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
+    Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim,
+    SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::Signature;
 
@@ -46,18 +46,22 @@ struct Dash {
 }
 
 /// A blow that carries the hero (the Katana's dash-cut, written by
-/// `combat` in this step's `Input`) becomes a dash along it, without mercy
-/// frames or the signature's cooldown, unless a signature dash is under way.
+/// `combat` in this step's `Input`) becomes a dash along it, unless a
+/// signature dash is under way. It spends no signature cooldown, and the
+/// hero cannot be hurt while it carries them (a cut into the horde is a
+/// committed move): [`Invulnerable`] for exactly the lunge, never cutting a
+/// longer grace short, with the [`Lunging`] marker so it does not blink.
 /// Taken in the same step, so a pause or a boon pick right after the blow
 /// (which stops the steps, and with them the message) cannot lose it.
 fn take_lunge(
     time: Res<Time>,
     hero: Res<HeroState>,
     mut lunges: MessageReader<Lunge>,
-    mut player: Single<(&Health, &mut Facing, &mut Dash), With<Player>>,
+    mut player: Single<(Entity, &Health, &mut Facing, &mut Dash, Option<&Invulnerable>), With<Player>>,
+    mut commands: Commands,
 ) {
     let Some(lunge) = lunges.read().last() else { return };
-    let (health, facing, dash) = &mut *player;
+    let (entity, health, facing, dash, invulnerable) = &mut *player;
     // A signature move under way wins; a new cut replaces a lunge still
     // finishing (attack-speed boons can make the Katana that quick).
     if health.is_dead() || (dash.remaining > 0.0 && !dash.lunge) {
@@ -77,6 +81,23 @@ fn take_lunge(
     dash.lunge = true;
     facing.0 = dash.direction;
     dash.remaining = (steps + 0.5) * step;
+    // Unhurt from the next step's blows to the end of the motion.
+    let mut hero = commands.entity(*entity);
+    hero.insert(Lunging);
+    if invulnerable.is_none_or(|i| i.0.remaining_secs() < dash.remaining) {
+        hero.insert(Invulnerable::seconds(dash.remaining));
+    }
+}
+
+/// Ends a lunge once its motion is over, or a signature dash took over.
+fn end_lunge(mut player: Single<(Entity, &mut Dash, Has<Lunging>), With<Player>>, mut commands: Commands) {
+    let (entity, dash, lunging) = &mut *player;
+    if dash.remaining <= 0.0 {
+        dash.lunge = false;
+    }
+    if *lunging && !dash.lunge {
+        commands.entity(*entity).remove::<Lunging>();
+    }
 }
 
 fn spawn_hero(
@@ -314,7 +335,10 @@ fn show_glint(
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_hero.in_set(RunSetup::Spawn))
-        .add_systems(FixedUpdate, (update_dash, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)))
+        .add_systems(
+            FixedUpdate,
+            (update_dash, end_lunge, steer_hero).chain().in_set(GameSet::Input.of(Owner::World)),
+        )
         .add_systems(FixedUpdate, take_lunge.in_set(GameSet::Resolve.of(Owner::World)));
 }
 
@@ -577,7 +601,7 @@ mod tests {
     #[test]
     fn a_lunge_carries_the_hero_along_the_cut() {
         let (mut app, hero) = app(PlayerIntent::default(), Aim::default());
-        app.add_systems(Update, take_lunge.before(update_dash));
+        app.add_systems(Update, (take_lunge, end_lunge).chain().before(update_dash));
         app.world_mut().write_message(Lunge { direction: Vec2::NEG_Y, distance: 36.0 });
         let used = dash_with(&mut app, hero, HeroId::Duelist);
         assert!(app.world().get::<Dash>(hero).unwrap().lunge, "a lunge, not a signature dash");
@@ -587,7 +611,8 @@ mod tests {
         assert!((velocity - Vec2::NEG_Y * walk * DASH_SPEED_FACTOR).length() < 1e-3, "{velocity}");
         assert_eq!(facing(&app, hero), Vec2::NEG_Y);
         assert!(used.is_empty(), "not a signature");
-        assert!(app.world().get::<Invulnerable>(hero).is_none(), "no mercy frames");
+        assert!(app.world().get::<Invulnerable>(hero).is_some(), "unhurt while the cut carries her");
+        assert!(app.world().get::<Lunging>(hero).is_some(), "a lunge, not a hit taken: no blink");
         assert_eq!(app.world().get::<DashCooldown>(hero).unwrap().remaining, 0.0, "the dash stays ready");
     }
 
