@@ -493,3 +493,57 @@ pub fn strike_emberseer_rod() -> Vec<Canvas> {
 pub fn strike_duelist() -> Vec<Canvas> {
     as_duelist(strike_with(&UPPER_STRIKE_DUELIST))
 }
+
+/// A tumble: the look's standing frame turned a quarter turn left each
+/// frame, head first backward, for the Volley Roll.
+fn tumble(frames: Vec<Canvas>) -> Vec<Canvas> {
+    let mut turn = frames[0].clone();
+    (0..4)
+        .map(|_| {
+            let frame = turn.clone();
+            turn = turn.turned_left();
+            frame
+        })
+        .collect()
+}
+
+pub fn tumble_ranger() -> Vec<Canvas> {
+    tumble(idle_ranger())
+}
+
+pub fn tumble_ranger_crossbow() -> Vec<Canvas> {
+    tumble(idle_ranger_crossbow())
+}
+
+pub fn tumble_ranger_glaive() -> Vec<Canvas> {
+    tumble(idle_ranger_glaive())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Volley Roll's tumble turns the look a quarter turn a frame.
+    #[test]
+    fn a_tumble_is_four_quarter_turns_of_the_look() {
+        for (idle, tumble) in [
+            (idle_ranger(), tumble_ranger()),
+            (idle_ranger_crossbow(), tumble_ranger_crossbow()),
+            (idle_ranger_glaive(), tumble_ranger_glaive()),
+        ] {
+            assert_eq!(tumble.len(), 4);
+            assert_eq!(tumble[0], idle[0]);
+            assert_eq!(tumble[1], tumble[0].turned_left());
+            assert_eq!(tumble[3].turned_left(), tumble[0], "a full turn");
+        }
+    }
+
+    #[test]
+    fn a_quarter_turn_left_moves_the_top_row_to_the_left_column() {
+        let mut c = Canvas::new(3, 2);
+        c.set(2, 0, [1, 1, 1, 255]);
+        let turned = c.turned_left();
+        assert_eq!((turned.width(), turned.height()), (2, 3));
+        assert_eq!(turned.get(0, 0), [1, 1, 1, 255]);
+    }
+}

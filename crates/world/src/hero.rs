@@ -6,8 +6,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
-    Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
+    Knockback, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
+    SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::Signature;
 
@@ -198,13 +198,13 @@ fn animate_hero(
     hero: Res<HeroState>,
     mut cues: MessageReader<GameCue>,
     mut strike: ResMut<StrikePose>,
-    mut player: Single<(&Velocity, &Facing, &mut Sprite, &mut SpriteAnim), With<Player>>,
+    mut player: Single<(&Velocity, &Facing, &Dash, &mut Sprite, &mut SpriteAnim), With<Player>>,
 ) {
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
         strike.0 = strike.0.max(strike_hold(hero.stats.attack_cooldown));
     }
-    let (velocity, facing, sprite, anim) = &mut *player;
+    let (velocity, facing, dash, sprite, anim) = &mut *player;
     // Straight up or down keeps the previous side.
     if facing.x != 0.0 {
         let flip = facing.x < 0.0;
@@ -212,12 +212,62 @@ fn animate_hero(
             sprite.flip_x = flip;
         }
     }
+    // Rolling backward (the Volley Roll): a tumble, a quarter turn per
+    // quarter of the roll, set by how far the roll has gone.
+    if let Some(tumble) = hero_tumble(hero.weapon).filter(|_| dash.remaining > 0.0 && dash.keep_facing) {
+        library.switch(sprite, anim, tumble);
+        let turns = ((1.0 - dash.remaining / DASH_SECONDS) * 4.0) as usize;
+        if let Some(atlas) = sprite.texture_atlas.as_mut() {
+            atlas.index = turns.min(3);
+        }
+        // The roll sets the frame, not the animator.
+        anim.timer.reset();
+        return;
+    }
     let pose = if strike.0 > 0.0 {
         hero_strike(hero.weapon)
     } else {
         hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO)
     };
     library.switch(sprite, anim, pose);
+}
+
+/// Where the primed blade's glint shows, from the hero's centre when they
+/// face right (mirrored when they face left), and how fast it twinkles.
+const GLINT_OFFSET: Vec2 = Vec2::new(6.0, 3.0);
+const GLINT_TWINKLE: f32 = 12.0;
+
+/// The glint on a primed blade. Presentation only.
+#[derive(Component, Debug)]
+struct Glint;
+
+/// Shows a glint on the hero's blade while a Shadowstep's sure crit waits
+/// for its hit (`Primed`, kept by `combat`), and clears it once spent.
+fn show_glint(
+    time: Res<Time>,
+    primed: Res<Primed>,
+    library: Res<SpriteLibrary>,
+    player: Single<(&Transform, &Sprite, &Health), With<Player>>,
+    mut glints: Query<(Entity, &mut Transform), (With<Glint>, Without<Player>)>,
+    mut commands: Commands,
+) {
+    let (hero, sprite, health) = *player;
+    let wanted = primed.is_primed() && !health.is_dead();
+    // On the blade's side, in front of the hero by a hair less than one
+    // unit of y-sorting, twinkling.
+    let side = if sprite.flip_x { -1.0 } else { 1.0 };
+    let at = hero.translation.truncate() + GLINT_OFFSET * Vec2::new(side, 1.0);
+    let twinkle = 0.45 + 0.35 * (time.elapsed_secs() * GLINT_TWINKLE).sin().abs();
+    let placed = Transform::from_translation(at.extend(hero.translation.z + 0.0002))
+        .with_scale(Vec3::new(twinkle, twinkle, 1.0));
+    match (wanted, glints.single_mut()) {
+        (false, Ok((glint, _))) => commands.entity(glint).despawn(),
+        (true, Err(_)) => {
+            commands.spawn((Glint, library.sprite(SpriteId::Spark), placed, DespawnOnExit(GameState::InRun)));
+        }
+        (true, Ok((_, mut glint))) => *glint = placed,
+        (false, Err(_)) => {}
+    }
 }
 
 pub(crate) fn register(app: &mut App) {
@@ -335,6 +385,7 @@ pub(crate) fn register_view(app: &mut App) {
                 // a pause), and so does the dash: leave no more after-images
                 // then, only let the last ones fade.
                 show_signature.run_if(emberbound_core::fighting),
+                show_glint,
             )
                 .chain()
                 .before(animate_hero)
@@ -512,7 +563,10 @@ mod tests {
             HeroState::new(&tuning, HeroId::Warrior, WeaponId::Spear);
         let (sprite, anim) =
             app.world().resource::<SpriteLibrary>().animated(hero_cycle(WeaponId::Spear, false), 8.0);
-        let hero = app.world_mut().spawn((Player, Velocity(Vec2::X), Facing(Vec2::X), sprite, anim)).id();
+        let hero = app
+            .world_mut()
+            .spawn((Player, Dash::default(), Velocity(Vec2::X), Facing(Vec2::X), sprite, anim))
+            .id();
         let shows = |app: &App, id: SpriteId| {
             app.world().get::<Sprite>(hero).unwrap().image
                 == app.world().resource::<SpriteLibrary>().image(id)
@@ -563,8 +617,17 @@ mod tests {
         let tuning = app.world().resource::<Tuning>().clone();
         let weapon = who.starting_weapon();
         *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, who, weapon);
-        let sprite = app.world().resource::<SpriteLibrary>().sprite(hero_cycle(weapon, false));
-        app.world_mut().spawn((Player, Dash::default(), Transform::default(), sprite));
+        let (sprite, anim) = app.world().resource::<SpriteLibrary>().animated(hero_cycle(weapon, false), 8.0);
+        app.world_mut().spawn((
+            Player,
+            Dash::default(),
+            Transform::default(),
+            Velocity::default(),
+            Facing(Vec2::X),
+            Health::full(100.0),
+            sprite,
+            anim,
+        ));
         app.update();
         app
     }
@@ -644,5 +707,72 @@ mod tests {
             assert!(ghosts(&mut app).len() <= frozen, "no new after-images while frozen");
         }
         assert!(ghosts(&mut app).is_empty(), "the last ones fade");
+    }
+
+    #[test]
+    fn the_volley_roll_tumbles_a_quarter_turn_at_a_time() {
+        use emberbound_core::hero_tumble;
+
+        let mut app = view_app_with(HeroId::Ranger, true);
+        app.update();
+        {
+            let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
+            let mut dash = query.single_mut(app.world_mut()).unwrap();
+            // Well into the roll: past its first quarter.
+            dash.remaining = DASH_SECONDS * 0.6;
+            dash.keep_facing = true;
+        }
+        app.update();
+        let tumble = hero_tumble(app.world().resource::<HeroState>().weapon).unwrap();
+        let mut query = app.world_mut().query_filtered::<&Sprite, With<Player>>();
+        let sprite = query.single(app.world()).unwrap();
+        assert_eq!(sprite.image, app.world().resource::<SpriteLibrary>().image(tumble));
+        assert_eq!(sprite.texture_atlas.as_ref().unwrap().index, 1, "a quarter turn in");
+    }
+
+    #[test]
+    fn a_primed_blade_glints_until_the_crit_is_spent() {
+        let mut app = view_app_with(HeroId::Duelist, true);
+        let glints = |app: &mut App| app.world_mut().query::<&Glint>().iter(app.world()).count();
+        app.update();
+        assert_eq!(glints(&mut app), 0);
+
+        app.world_mut().resource_mut::<Primed>().prime();
+        app.update();
+        app.update();
+        assert_eq!(glints(&mut app), 1, "one glint while primed");
+
+        app.world_mut().resource_mut::<Primed>().spend();
+        app.update();
+        assert_eq!(glints(&mut app), 0, "gone once spent");
+    }
+
+    #[test]
+    fn a_plain_dash_never_tumbles_and_a_roll_ends_on_its_feet() {
+        use emberbound_core::hero_tumble;
+
+        let mut app = view_app_with(HeroId::Ranger, true);
+        app.update();
+        let weapon = app.world().resource::<HeroState>().weapon;
+        let tumble = app.world().resource::<SpriteLibrary>().image(hero_tumble(weapon).unwrap());
+        let shows_tumble = |app: &mut App| {
+            let mut query = app.world_mut().query_filtered::<&Sprite, With<Player>>();
+            query.single(app.world()).unwrap().image == tumble
+        };
+        // A dash that does not keep facing (not a roll) never tumbles.
+        dash_for(&mut app, DASH_SECONDS * 0.5);
+        app.update();
+        assert!(!shows_tumble(&mut app));
+        // A roll tumbles, and once over the Ranger stands again.
+        {
+            let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
+            let mut dash = query.single_mut(app.world_mut()).unwrap();
+            (dash.remaining, dash.keep_facing) = (DASH_SECONDS * 0.5, true);
+        }
+        app.update();
+        assert!(shows_tumble(&mut app));
+        dash_for(&mut app, 0.0);
+        app.update();
+        assert!(!shows_tumble(&mut app), "back on their feet");
     }
 }

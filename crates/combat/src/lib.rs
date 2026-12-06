@@ -44,7 +44,6 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
-            .init_resource::<shadowstep::Primed>()
             .init_resource::<wake::Trail>()
             .add_systems(
                 OnEnter(GameState::InRun),

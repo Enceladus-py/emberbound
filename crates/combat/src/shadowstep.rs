@@ -8,13 +8,8 @@
 //! enemy on a stab's line, its slam and its Crescent Wave.
 
 use bevy::prelude::*;
-use emberbound_core::SignatureUsed;
-use emberbound_domain::combat::AttackProfile;
+use emberbound_core::{Primed, SignatureUsed};
 use emberbound_domain::roster::Signature;
-
-/// Whether the hero's next hit is a sure critical hit.
-#[derive(Resource, Default, Debug, PartialEq)]
-pub struct Primed(bool);
 
 pub fn reset(mut primed: ResMut<Primed>) {
     *primed = Primed::default();
@@ -23,25 +18,14 @@ pub fn reset(mut primed: ResMut<Primed>) {
 /// Primes the next hit when the hero shadowsteps.
 pub fn prime(mut used: MessageReader<SignatureUsed>, mut primed: ResMut<Primed>) {
     if used.read().any(|used| used.signature == Signature::Shadowstep) {
-        primed.0 = true;
-    }
-}
-
-impl Primed {
-    /// The blow's `attack`, made a sure critical hit if the next hit is
-    /// primed. Leaves the priming in place: see [`Primed::spend`].
-    pub(crate) fn apply(&self, attack: AttackProfile) -> AttackProfile {
-        if self.0 { AttackProfile { crit_chance: 1.0, ..attack } } else { attack }
-    }
-
-    /// Spends the priming, once a primed blow has struck.
-    pub(crate) fn spend(&mut self) {
-        self.0 = false;
+        primed.prime();
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use emberbound_domain::combat::AttackProfile;
+
     use super::*;
 
     fn app() -> App {
