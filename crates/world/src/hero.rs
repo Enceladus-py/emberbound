@@ -6,8 +6,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Health, HeroState, Invulnerable,
-    Knockback, Owner, Player, PlayerIntent, RunPhase, RunSetup, SignatureUsed, SpriteAnim, SpriteId,
-    SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
+    Knockback, Owner, Player, PlayerIntent, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary,
+    Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
 };
 use emberbound_domain::roster::Signature;
 
@@ -261,7 +261,7 @@ fn afterimage_tint(signature: Signature) -> Option<Color> {
 /// Shows the signature moves: after-images along a dash, roll or
 /// Shadowstep, and a casting pose for the Flame Nova (the strike pose, the
 /// staff thrust up and its ember flaring). The Volley Roll also holds the
-/// bow's draw while the arrows fly.
+/// bow's draw for a moment as the fan looses.
 fn show_signature(
     time: Res<Time>,
     tuning: Res<Tuning>,
@@ -290,8 +290,10 @@ fn show_signature(
     trail.0 = GHOST_EVERY;
     let mut ghost = sprite.clone();
     ghost.color = tint.with_alpha(GHOST_ALPHA);
-    // Just behind the hero, wherever y-sorting put them.
-    let at = transform.translation - Vec3::Z * 0.05;
+    // Just behind the hero, wherever y-sorting put them: a hair deeper,
+    // well under the depth of one world unit of y (`ysort`'s 0.001), so
+    // nothing standing above the hero is drawn over it.
+    let at = transform.translation - Vec3::Z * 0.0002;
     commands.spawn((
         Afterimage { age: 0.0, tint },
         ghost,
@@ -332,7 +334,7 @@ pub(crate) fn register_view(app: &mut App) {
                 // Gameplay freezes outside `Fighting` (a boon pick mid-dash,
                 // a pause), and so does the dash: leave no more after-images
                 // then, only let the last ones fade.
-                show_signature.run_if(in_state(RunPhase::Fighting)),
+                show_signature.run_if(emberbound_core::fighting),
             )
                 .chain()
                 .before(animate_hero)
@@ -632,7 +634,9 @@ mod tests {
         app.update();
         assert!(!ghosts(&mut app).is_empty(), "a trail while fighting");
 
-        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.world_mut()
+            .resource_mut::<NextState<emberbound_core::RunPhase>>()
+            .set(emberbound_core::RunPhase::Paused);
         app.update();
         let frozen = ghosts(&mut app).len();
         for _ in 0..20 {
