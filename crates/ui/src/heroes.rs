@@ -667,7 +667,7 @@ mod tests {
         profile.unlocked_weapons.insert(WeaponId::Spear);
         let shop = shop(&profile, &roster);
         assert_eq!(shop.hero(HeroId::Warrior), Standing::Owned);
-        assert_eq!(shop.hero(HeroId::Bastion), Standing::ComingSoon);
+        assert_eq!(shop.hero(HeroId::Wyrmcaller), Standing::ComingSoon);
         assert_eq!(shop.weapon(WeaponId::Greatsword), Standing::ComingSoon);
         assert_eq!(shop.weapon(WeaponId::Spear), Standing::Owned);
         assert_eq!(Shop { unlock_all: true, ..shop }.weapon(WeaponId::Longbow), Standing::Owned);
@@ -714,8 +714,8 @@ mod tests {
             })
         );
         assert_eq!(browse.step_weapon(1).pick(&unlocked), None, "the Greatsword is coming soon");
-        let bastion = Browse { hero: HeroId::Bastion, weapon: WeaponId::ShieldMace };
-        assert_eq!(bastion.pick(&unlocked), None, "the Bastion is coming soon");
+        let wyrmcaller = Browse { hero: HeroId::Wyrmcaller, weapon: WeaponId::BoneStaff };
+        assert_eq!(wyrmcaller.pick(&unlocked), None, "the Wyrmcaller is coming soon");
     }
 
     #[test]
@@ -723,7 +723,7 @@ mod tests {
         let (mut profile, roster) = (Profile::default(), roster());
         let ranger = Browse { hero: HeroId::Ranger, weapon: WeaponId::Longbow };
         let spear = Browse { hero: HeroId::Warrior, weapon: WeaponId::Spear };
-        let soon = Browse { hero: HeroId::Bastion, weapon: WeaponId::ShieldMace };
+        let soon = Browse { hero: HeroId::Wyrmcaller, weapon: WeaponId::BoneStaff };
         let locked = shop(&profile, &roster);
         assert_eq!(ranger.to_unlock(&locked), Some((Unlock::Hero(HeroId::Ranger), 2_500)));
         assert_eq!(spear.to_unlock(&locked), Some((Unlock::Weapon(WeaponId::Spear), 1_200)));

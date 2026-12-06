@@ -35,6 +35,8 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
         (WeaponId::Katana, true) => SpriteId::HeroWalkDuelistKatana,
         (WeaponId::ThrowingKnives, false) => SpriteId::HeroIdleDuelistKnives,
         (WeaponId::ThrowingKnives, true) => SpriteId::HeroWalkDuelistKnives,
+        (WeaponId::ShieldMace, false) => SpriteId::HeroIdleBastion,
+        (WeaponId::ShieldMace, true) => SpriteId::HeroWalkBastion,
         (_, false) => SpriteId::HeroIdle,
         (_, true) => SpriteId::HeroWalk,
     }
@@ -55,6 +57,7 @@ pub fn hero_strike(weapon: WeaponId) -> SpriteId {
         SpriteId::HeroIdleDuelist => SpriteId::HeroStrikeDuelist,
         SpriteId::HeroIdleDuelistKatana => SpriteId::HeroStrikeDuelistKatana,
         SpriteId::HeroIdleDuelistKnives => SpriteId::HeroStrikeDuelistKnives,
+        SpriteId::HeroIdleBastion => SpriteId::HeroStrikeBastion,
         _ => SpriteId::HeroStrike,
     }
 }
@@ -286,6 +289,7 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::TwinDaggers, true), SpriteId::HeroWalkDuelist);
         assert_eq!(hero_cycle(WeaponId::FlameTome, true), SpriteId::HeroWalkEmberseerTome);
         assert_eq!(hero_cycle(WeaponId::MeteorRod, false), SpriteId::HeroIdleEmberseerRod);
+        assert_eq!(hero_cycle(WeaponId::ShieldMace, true), SpriteId::HeroWalkBastion);
     }
 
     /// Every look that Volley Rolls has a tumble of its own.

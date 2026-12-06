@@ -2,12 +2,13 @@
 //! movement system, and tested here against the opposing team. A bursting
 //! shot also hits what stands around its impact; a returning one turns back
 //! halfway through its flight; a homing one steers toward the nearest
-//! target (see [`ShotFlight`]).
+//! target (see [`ShotFlight`]). While the Bastion's Bulwark holds, the
+//! horde's shots that reach the hero are turned back on the horde.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, FxKind, FxRequest, GameState, Health, Invulnerable, ShotFlight, SpawnProjectile,
-    SpriteLibrary, Team, Velocity, layer,
+    Body, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player, ShotFlight,
+    SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 
@@ -89,6 +90,37 @@ pub fn home(
         let angle = heading.angle_to(wanted).clamp(-max_turn, max_turn);
         velocity.0 = Vec2::from_angle(angle).rotate(velocity.0);
         transform.rotation = Quat::from_rotation_z(velocity.0.to_angle());
+    }
+}
+
+/// The Bulwark turns back a shot this far (world units) beyond where it
+/// would strike the hero, so it never reaches them first.
+const WARD_MARGIN: f32 = 6.0;
+
+/// While the Bastion's Bulwark holds ([`Guarding`]), every horde shot that
+/// comes within reach of the hero flies straight back the way it came, as
+/// the hero's own, with the same blow: it can hit every monster again (one
+/// it had already passed through included), never the hero. An elder
+/// dragon's breath comes back at it too: the Bastion's retaliation.
+pub fn reflect(
+    hero: Query<(&Transform, &Body), (With<Player>, With<Guarding>)>,
+    mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile), Without<Player>>,
+    mut fx: MessageWriter<FxRequest>,
+) {
+    let Ok((hero, body)) = hero.single() else { return };
+    let hero = hero.translation.truncate();
+    for (mut transform, mut velocity, mut projectile) in &mut projectiles {
+        let position = transform.translation.truncate();
+        let reach = projectile.radius + body.radius + WARD_MARGIN;
+        if projectile.team != Team::Horde || projectile.spent || position.distance(hero) > reach {
+            continue;
+        }
+        projectile.team = Team::Hero;
+        projectile.already_hit.clear();
+        // A homing shot keeps seeking, now the horde.
+        velocity.0 = -velocity.0;
+        transform.rotate_z(std::f32::consts::PI);
+        fx.write(FxRequest::at(FxKind::HitSpark, position));
     }
 }
 
@@ -196,7 +228,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
-            .add_systems(Update, (launch, home, strike, turn_back, fizzle).chain());
+            .add_systems(Update, (launch, home, reflect, strike, turn_back, fizzle).chain());
         app
     }
 
@@ -270,6 +302,49 @@ mod tests {
         let mut expected = vec![hero, monster];
         expected.sort();
         assert_eq!(landed, expected);
+    }
+
+    #[test]
+    fn a_bulwark_turns_the_hordes_shots_back_on_the_horde() {
+        let mut app = app();
+        let hero = spawn_hero(&mut app, Vec2::ZERO);
+        // A slinger's stone about to reach the hero, flying left to right
+        // (see `fire_flying`); one far off; and the hero's own arrow.
+        fire(&mut app, Team::Horde, Vec2::new(-8.0, 0.0), 0, 1.0);
+        fire(&mut app, Team::Horde, Vec2::new(-60.0, 0.0), 0, 1.0);
+        fire(&mut app, Team::Hero, Vec2::new(4.0, 0.0), 0, 1.0);
+        app.world_mut().entity_mut(hero).insert((Guarding { remaining: 1.0 }, Invulnerable::seconds(1.0)));
+        app.update();
+        assert!(hits(&mut app).is_empty());
+
+        let shots = |app: &mut App| {
+            let world = app.world_mut();
+            let mut shots: Vec<(f32, Team, Vec2)> = world
+                .query::<(&Transform, &Projectile, &Velocity)>()
+                .iter(world)
+                .map(|(transform, shot, velocity)| (transform.translation.x, shot.team, velocity.0))
+                .collect();
+            shots.sort_by(|a, b| a.0.total_cmp(&b.0));
+            shots
+        };
+        let flying = shots(&mut app);
+        assert_eq!((flying[0].1, flying[0].2), (Team::Horde, Vec2::X * 100.0), "out of reach, flies on");
+        assert_eq!((flying[1].1, flying[1].2), (Team::Hero, Vec2::NEG_X * 100.0), "turned back");
+        assert_eq!((flying[2].1, flying[2].2), (Team::Hero, Vec2::X * 100.0), "the hero's own, untouched");
+
+        // The stone now strikes the horde (it would have struck the hero).
+        let monster = spawn_monster(&mut app, Vec2::new(-12.0, 0.0));
+        app.update();
+        assert_eq!(hits(&mut app), vec![monster]);
+    }
+
+    #[test]
+    fn without_a_bulwark_the_hordes_shots_strike_the_hero() {
+        let mut app = app();
+        let hero = spawn_hero(&mut app, Vec2::ZERO);
+        fire(&mut app, Team::Horde, Vec2::new(-8.0, 0.0), 0, 1.0);
+        app.update();
+        assert_eq!(hits(&mut app), vec![hero]);
     }
 
     #[test]

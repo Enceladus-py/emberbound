@@ -3,7 +3,8 @@
 //! (the Longsword, the Greatsword) sweeps around that direction, a thrust
 //! (the Spear) strikes everything on a line along it, a projectile weapon
 //! (the Longbow, the Ember Staff) looses a shot along it, a cone (the Flame
-//! Tome) breathes fire a short way ahead, and a ground weapon (the Meteor
+//! Tome) breathes fire a short way ahead (the Shield and Mace bashes the
+//! same way, throwing back what it meets), and a ground weapon (the Meteor
 //! Rod) calls an impact down where the hero aims (see [`crate::meteor`]).
 //! Each weapon's reach and width come from the roster
 //! (`assets/data/heroes.ron`).
@@ -153,6 +154,15 @@ fn in_cone(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32)
     angle <= half_angle.to_radians() + subtended
 }
 
+/// What a cone weapon's blow looks like: the Bastion's shield bash sends
+/// out a shockwave, the Flame Tome (and any other) breathes fire.
+fn cone_sprite(weapon: WeaponId) -> SpriteId {
+    match weapon {
+        WeaponId::ShieldMace => SpriteId::ShieldBash,
+        _ => SpriteId::FlameCone,
+    }
+}
+
 /// Where a ground blow lands: on the enemy aim assist locked onto when it
 /// stands within `reach`, else `reach` along `facing`.
 fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2 {
@@ -287,10 +297,12 @@ pub fn swing(
 
     let rotation = Quat::from_rotation_z(facing.to_angle());
     if cone {
-        // The flames start at the hero and their tip lands at the reach.
-        let scale = reach / library.size(SpriteId::FlameCone).x;
+        // The flames (or a shield bash's shockwave) start at the hero and
+        // their tip lands at the reach.
+        let sprite = cone_sprite(weapon_id);
+        let scale = reach / library.size(sprite).x;
         commands.spawn((
-            library.one_shot(SpriteId::FlameCone, SLASH_FPS),
+            library.one_shot(sprite, SLASH_FPS),
             Transform::from_translation((origin + facing * reach * 0.5).extend(layer::FX))
                 .with_rotation(rotation)
                 .with_scale(Vec3::new(scale, scale, 1.0)),
@@ -755,6 +767,30 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![ahead]);
+    }
+
+    #[test]
+    fn a_shield_bash_strikes_a_short_wide_cone_ahead_and_never_behind() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        *app.world_mut().resource_mut::<HeroState>() =
+            HeroState::new(&tuning, emberbound_domain::profile::HeroId::Bastion, WeaponId::ShieldMace);
+        let shield = Roster::shipped().weapons[&WeaponId::ShieldMace];
+        let ahead = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
+        let flank = spawn_target(&mut app, Team::Horde, at(50.0, 15.0), SMALL);
+        // Close, but behind the shield; and ahead, past its reach.
+        spawn_target(&mut app, Team::Horde, at(180.0, 12.0), SMALL);
+        spawn_target(&mut app, Team::Horde, at(0.0, shield.reach + SMALL + 2.0), SMALL);
+        app.update();
+
+        let blows = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>();
+        assert_eq!(blows.iter().map(|blow| blow.target).collect::<Vec<_>>(), vec![ahead, flank]);
+        assert!(
+            blows.iter().all(|blow| blow.attack.knockback == shield.attack.knockback),
+            "thrown back hard"
+        );
+        assert_eq!(cone_sprite(WeaponId::ShieldMace), SpriteId::ShieldBash, "a shockwave, not flames");
+        assert_eq!(cone_sprite(WeaponId::FlameTome), SpriteId::FlameCone);
     }
 
     #[test]

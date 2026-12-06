@@ -43,6 +43,15 @@
             armor: 0.0,
             signature_cooldown: 1.4,
         ),
+        // The Bastion (Taskurt): a slow, tough shield guard who shrugs off
+        // small blows. Their signature, the Bulwark, raises the shield for a
+        // moment: nothing hurts them, and missiles that reach them fly back.
+        Bastion: (
+            max_health: 140.0,
+            move_speed: 70.0,
+            armor: 2.0,
+            signature_cooldown: 5.0,
+        ),
     },
     weapons: {
         // Quick stabs with two daggers: a short, narrow thrust, often and
@@ -151,6 +160,15 @@
             reach: 30.0,
             // For a cone, half its width in degrees.
             spread: 30.0,
+        ),
+        // A bash with the shield and a swing of the mace: a short, wide cone
+        // that throws back hard whatever it meets.
+        ShieldMace: (
+            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 260.0),
+            cooldown: 0.55,
+            reach: 22.0,
+            // For a cone, half its width in degrees.
+            spread: 55.0,
         ),
         // A meteor called down where the hero aims (on the enemy aim assist
         // locked onto, when it is within reach): it lands a moment later and

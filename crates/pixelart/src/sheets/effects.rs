@@ -2,7 +2,7 @@
 
 use super::hash;
 use crate::canvas::Canvas;
-use crate::palette::{CREAM, GOLD, ORANGE, RED, STEEL, STONE_LIGHT, WHITE, art};
+use crate::palette::{CREAM, FROST, GOLD, ICE, ORANGE, RED, SKY, STEEL, STONE_LIGHT, WHITE, art};
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
 /// travelled (the arc grows from the top), `thickness` thins it as it fades.
@@ -172,6 +172,70 @@ pub fn flame_cone() -> Vec<Canvas> {
         frame
     };
     vec![cone(0.6, 255, 31), cone(1.0, 255, 32), cone(1.0, 200, 33), cone(0.9, 120, 34)]
+}
+
+/// A shield bash pointing right (24x24): bands of shockwave, steel and
+/// dust, spreading out through a cone from the left edge and breaking up.
+pub fn shield_bash() -> Vec<Canvas> {
+    let bash = |front: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(24, 24);
+        let half = 40f32.to_radians();
+        for y in 0..24 {
+            for x in 0..24 {
+                let (dx, dy) = (x as f32 + 0.5, y as f32 + 0.5 - 12.0);
+                let along = dx.hypot(dy) / 24.0;
+                if along > front || dy.atan2(dx).abs() > half {
+                    continue;
+                }
+                // Two bands: the wave front and a fainter one behind it.
+                let behind = front - along;
+                let color = if behind < 0.08 {
+                    WHITE
+                } else if behind < 0.16 {
+                    STEEL
+                } else if (0.3..0.38).contains(&behind) {
+                    STONE_LIGHT
+                } else {
+                    continue;
+                };
+                if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
+                    continue;
+                }
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(120)]);
+            }
+        }
+        frame
+    };
+    vec![bash(0.45, 255, 41), bash(0.75, 255, 42), bash(0.95, 190, 43), bash(1.0, 110, 44)]
+}
+
+/// The Bastion's Bulwark (24x24): a ward of pale steel around the hero,
+/// its rim shimmering between two frames.
+pub fn bulwark_ward() -> Vec<Canvas> {
+    let ward = |seed: u32| {
+        let mut frame = Canvas::new(24, 24);
+        for y in 0..24 {
+            for x in 0..24 {
+                let (dx, dy) = (x as f32 + 0.5 - 12.0, y as f32 + 0.5 - 12.0);
+                let depth = 11.5 - dx.hypot(dy);
+                if depth < 0.0 {
+                    continue;
+                }
+                let (color, alpha) = if depth < 1.2 {
+                    (if hash(x as u32, y as u32, seed).is_multiple_of(3) { WHITE } else { FROST }, 230)
+                } else if depth < 2.4 {
+                    (ICE, 150)
+                } else if hash(x as u32, y as u32, seed).is_multiple_of(7) {
+                    (SKY, 70)
+                } else {
+                    continue;
+                };
+                frame.set(x, y, [color[0], color[1], color[2], alpha]);
+            }
+        }
+        frame
+    };
+    vec![ward(51), ward(52)]
 }
 
 /// Where a meteor will land (16x16): a dashed red ring on the ground that

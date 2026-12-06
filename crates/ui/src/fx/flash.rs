@@ -3,7 +3,7 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use emberbound_core::{ActorKind, DamageApplied, GameState, Invulnerable, Lunging, Player};
+use emberbound_core::{ActorKind, DamageApplied, GameState, Guarding, Invulnerable, Lunging, Player};
 
 const FLASH_SECONDS: f32 = 0.09;
 const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
@@ -60,12 +60,13 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
 
 /// Runs after the flash systems so the blink keeps whatever tint is active.
 /// A lunge's cover (the Katana's cut, [`Lunging`]) is a move made, not a hit
-/// taken: no blink for it.
+/// taken: no blink for it, nor for the Bastion's Bulwark ([`Guarding`]), a
+/// block shown by its own ward.
 fn blink_hero(
     time: Res<Time>,
-    mut hero: Single<(&mut Sprite, Has<Invulnerable>, Has<Lunging>), With<Player>>,
+    mut hero: Single<(&mut Sprite, Has<Invulnerable>, Has<Lunging>, Has<Guarding>), With<Player>>,
 ) {
-    let blink_off = hero.1 && !hero.2 && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
+    let blink_off = hero.1 && !hero.2 && !hero.3 && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
     let alpha = if blink_off { BLINK_ALPHA } else { 1.0 };
     if hero.0.color.alpha() != alpha {
         hero.0.color.set_alpha(alpha);
@@ -99,5 +100,7 @@ mod tests {
     fn mercy_frames_blink_but_a_lunges_cover_does_not() {
         assert!(alphas(Invulnerable::seconds(10.0)).contains(&BLINK_ALPHA), "mercy frames blink");
         assert!(alphas((Invulnerable::seconds(10.0), Lunging)).iter().all(|a| *a == 1.0), "a cut does not");
+        let block = (Invulnerable::seconds(10.0), Guarding { remaining: 10.0 });
+        assert!(alphas(block).iter().all(|a| *a == 1.0), "nor a Bulwark");
     }
 }

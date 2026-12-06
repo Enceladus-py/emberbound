@@ -1,0 +1,32 @@
+// Regression (#157 review): the Bulwark's cooldown starts once the block
+// lowers, so cooldown boons cannot keep it up for good. With four Wingbeats
+// (5 s down to about 1.6 s) and the signature held, the Bastion blocks
+// 1.5 s, then waits 1.6 s: blows of 10 every 0.9 s (past the mercy window)
+// still land between blocks. Counted from the start, the old cooldown kept
+// him unhurt about 95% of the time. 4-5 of the 11 blows land on seeds 1-10
+// (100-104 health left); at most 116 means at least three did.
+(
+    seed: 1,
+    ticks: 630,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        GrantBoon(boon: Wingbeat), GrantBoon(boon: Wingbeat),
+        GrantBoon(boon: Wingbeat), GrantBoon(boon: Wingbeat),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 54), Hurt(amount: 10.0),
+        Hold(intent: (dash: true), ticks: 30),
+    ],
+    expect: [
+        At(tick: 620, hero_alive: true, hero_health_at_most: 116.0),
+    ],
+)

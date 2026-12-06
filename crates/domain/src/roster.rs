@@ -526,6 +526,29 @@ mod tests {
     }
 
     #[test]
+    fn the_bastion_is_slow_and_tough_and_bashes_hard() {
+        let roster = Roster::shipped();
+        assert!(roster.is_playable(HeroId::Bastion));
+        assert_eq!(HeroId::Bastion.signature(), Signature::Bulwark);
+        assert_eq!(
+            roster.resolve(HeroId::Bastion, WeaponId::ShieldMace),
+            (HeroId::Bastion, WeaponId::ShieldMace)
+        );
+        let (bastion, shield) = roster.specs(HeroId::Bastion, WeaponId::ShieldMace);
+        let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        assert!(bastion.max_health > warrior.max_health && bastion.armor > warrior.armor, "a tank");
+        assert!(bastion.move_speed < warrior.move_speed, "slow");
+        assert!(bastion.signature_cooldown > warrior.signature_cooldown, "a long block, rarely");
+        assert_eq!(WeaponId::ShieldMace.pattern(), WeaponPattern::Cone);
+        assert!(shield.reach < longsword.reach, "a short cone");
+        assert!(shield.attack.knockback > 2.0 * longsword.attack.knockback, "big knockback");
+        // The rest of the armory plays the shield and mace until it ships.
+        for weapon in [WeaponId::Warhammer, WeaponId::Halberd] {
+            assert_eq!(roster.resolve(HeroId::Bastion, weapon), (HeroId::Bastion, WeaponId::ShieldMace));
+        }
+    }
+
+    #[test]
     fn the_emberseer_casts_slow_homing_orbs() {
         let roster = Roster::shipped();
         assert!(roster.is_playable(HeroId::Emberseer));

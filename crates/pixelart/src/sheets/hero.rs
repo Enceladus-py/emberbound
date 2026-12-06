@@ -3,10 +3,15 @@
 //! Ranger (Tozgun): a hooded archer in green with a longbow, a crossbow or
 //! a glaive. The Emberseer (Odhan): a fire mage in a violet robe with an
 //! ember staff. The Duelist (Yildra): a lightning duelist in a charcoal hood
-//! with a sky-blue scarf and two daggers.
+//! with a sky-blue scarf and two daggers. The Bastion (Taskurt): a shield
+//! guard in a stone-grey great helm and gold tabard, with a big round shield
+//! and a mace.
 
 use crate::canvas::Canvas;
-use crate::palette::{BARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, VIOLET, art};
+use crate::palette::{
+    BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, STONE, STONE_DARK,
+    VIOLET, art,
+};
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
@@ -379,6 +384,39 @@ const UPPER_STRIKE_DUELIST_KNIVES: [&str; 11] = [
     "..kkkbbbbbw.....",
 ];
 
+/// The Bastion: a stone-grey great helm with a visor slit and a gold crest,
+/// a gold tabard over dark mail, a big round shield held in front and a
+/// mace raised beside it. No red, maroon or navy, so the knight's legs can
+/// be recoloured under it.
+const UPPER_BASTION: [&str; 11] = [
+    "......yy........",
+    ".....3444443.4w.",
+    "....344444443444",
+    "....34kkkkk43.4.",
+    "....33444443..B.",
+    ".....1yyyy1...B.",
+    "...11.1yy12222B.",
+    "..1111yyy23332f.",
+    "..1111yyy23yy2..",
+    "..1111bby23332..",
+    "..1111yyyy2222..",
+];
+
+/// Strike pose: the shield driven out in a bash, the mace drawn back.
+const UPPER_STRIKE_BASTION: [&str; 11] = [
+    "......yy........",
+    ".....3444443....",
+    "....344444443...",
+    "....34kkkkk43...",
+    "....33444443....",
+    ".....1yyyy1.....",
+    "...11.1yy1f.2222",
+    "..1111yyyyff2332",
+    "..1111yyy...2yy2",
+    "..1111bby...2332",
+    "..1111yyyy...22.",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -601,6 +639,27 @@ pub fn walk_duelist_knives() -> Vec<Canvas> {
 
 pub fn strike_duelist_knives() -> Vec<Canvas> {
     as_duelist(strike_with(&UPPER_STRIKE_DUELIST_KNIVES))
+}
+
+/// The knight's legs and cloak worn the Bastion's way: a stone-grey cloak
+/// and leather breeches.
+fn as_bastion(frames: Vec<Canvas>) -> Vec<Canvas> {
+    frames
+        .into_iter()
+        .map(|frame| frame.recolored(NAVY, BARK_DARK).recolored(RED, STONE).recolored(MAROON, STONE_DARK))
+        .collect()
+}
+
+pub fn idle_bastion() -> Vec<Canvas> {
+    as_bastion(idle_with(&UPPER_BASTION))
+}
+
+pub fn walk_bastion() -> Vec<Canvas> {
+    as_bastion(walk_with(&UPPER_BASTION))
+}
+
+pub fn strike_bastion() -> Vec<Canvas> {
+    as_bastion(strike_with(&UPPER_STRIKE_BASTION))
 }
 
 #[cfg(test)]
