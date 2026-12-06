@@ -5,8 +5,8 @@
 //! [`damage`] settles them, [`loot`] reacts to the resulting deaths.
 //!
 //! Frame order inside this crate:
-//! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion -> projectiles / contact ->
-//! meteors -> invulnerability, damage, loot, collection, folding far loot, regeneration ->
+//! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion ->
+//! projectiles / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot, regeneration ->
 //! burial`.
 
 mod aim;

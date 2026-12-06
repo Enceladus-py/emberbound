@@ -189,8 +189,8 @@ pub fn swing(
     cooldown.remaining = stats.attack_cooldown;
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
-    // A Shadowstep makes this blow a sure critical hit.
-    let attack = primed.spend(stats.sword_attack(health.fraction()));
+    // After a Shadowstep, the next blow that strikes is a sure critical hit.
+    let attack = primed.apply(stats.sword_attack(health.fraction()));
 
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
@@ -219,6 +219,7 @@ pub fn swing(
 
     if shoots {
         projectiles.write(shot(origin, facing, attack, (weapon_id, weapon), reach));
+        primed.spend();
         return;
     }
     if lands_away {
@@ -228,6 +229,7 @@ pub fn swing(
             .map(|(_, transform, ..)| transform.translation.truncate());
         let at = landing(origin, facing, reach, locked);
         meteor::call(&mut commands, &library, at, attack, weapon.spread);
+        primed.spend();
         return;
     }
     let thrust = pattern == WeaponPattern::Thrust;
@@ -286,6 +288,7 @@ pub fn swing(
         ..attack
     };
 
+    let mut struck_any = false;
     for (target, transform, team, body) in &targets {
         if *team != Team::Horde {
             continue;
@@ -293,6 +296,7 @@ pub fn swing(
         let offset = transform.translation.truncate() - origin;
         if slams && in_slam(offset, slam_radius, body.radius) {
             damage.write(DamageRequest { target, attack: slam_attack, origin });
+            struck_any = true;
             continue;
         }
         let struck = if thrust {
@@ -304,7 +308,11 @@ pub fn swing(
         };
         if struck {
             damage.write(DamageRequest { target, attack, origin });
+            struck_any = true;
         }
+    }
+    if struck_any {
+        primed.spend();
     }
 }
 
@@ -480,14 +488,13 @@ mod tests {
     }
 
     #[test]
-    fn twin_daggers_stab_a_short_line_and_crit_surely_after_a_shadowstep() {
+    fn twin_daggers_stab_a_short_line_and_crit_surely_on_the_first_hit_after_a_shadowstep() {
         let mut app = app();
         let tuning = app.world().resource::<Tuning>().clone();
         let duelist =
             HeroState::new(&tuning, emberbound_domain::profile::HeroId::Duelist, WeaponId::TwinDaggers);
         *app.world_mut().resource_mut::<HeroState>() = duelist;
         let daggers = Roster::shipped().weapons[&WeaponId::TwinDaggers];
-        let near = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
         // Within a spear's reach, past the daggers'.
         spawn_target(&mut app, Team::Horde, at(0.0, daggers.reach + SMALL + 4.0), SMALL);
         app.world_mut().write_message(emberbound_core::SignatureUsed {
@@ -495,14 +502,17 @@ mod tests {
             origin: Vec2::ZERO,
             aim: Vec2::X,
         });
-        let mut blows = Vec::new();
-        for _ in 0..2 {
+        let swing_at = |app: &mut App| {
             app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
             app.update();
-            blows.push(app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>());
-        }
+            app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>()
+        };
+        assert!(swing_at(&mut app).is_empty(), "a stab that meets nothing");
+
+        let near = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
+        let blows = [swing_at(&mut app), swing_at(&mut app)];
         assert!(blows.iter().all(|blows| blows.len() == 1 && blows[0].target == near));
-        assert_eq!(blows[0][0].attack.crit_chance, 1.0, "the blow after a Shadowstep");
+        assert_eq!(blows[0][0].attack.crit_chance, 1.0, "the first hit after a Shadowstep");
         assert_eq!(blows[1][0].attack.crit_chance, daggers.attack.crit_chance, "and only that one");
     }
 

@@ -448,6 +448,24 @@ mod tests {
     }
 
     #[test]
+    fn the_duelist_is_fast_and_fragile_with_quick_keen_daggers() {
+        let roster = Roster::shipped();
+        assert!(roster.is_playable(HeroId::Duelist));
+        assert_eq!(HeroId::Duelist.signature(), Signature::Shadowstep);
+        let (duelist, daggers) = roster.specs(HeroId::Duelist, WeaponId::TwinDaggers);
+        let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        assert!(duelist.max_health < warrior.max_health && duelist.move_speed > warrior.move_speed);
+        assert!(duelist.signature_cooldown < warrior.signature_cooldown, "steps often");
+        assert_eq!(WeaponId::TwinDaggers.pattern(), WeaponPattern::Thrust);
+        assert!(daggers.cooldown < longsword.cooldown && daggers.reach < longsword.reach, "quick and short");
+        assert!(daggers.attack.crit_chance > longsword.attack.crit_chance, "keen");
+        // The rest of the armory plays the daggers until it ships.
+        for weapon in [WeaponId::Katana, WeaponId::ThrowingKnives] {
+            assert_eq!(roster.resolve(HeroId::Duelist, weapon), (HeroId::Duelist, WeaponId::TwinDaggers));
+        }
+    }
+
+    #[test]
     fn the_emberseer_casts_slow_homing_orbs() {
         let roster = Roster::shipped();
         assert!(roster.is_playable(HeroId::Emberseer));
