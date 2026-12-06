@@ -3,7 +3,7 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use emberbound_core::{ActorKind, DamageApplied, GameState, Invulnerable, Player};
+use emberbound_core::{ActorKind, DamageApplied, GameState, Invulnerable, Lunging, Player};
 
 const FLASH_SECONDS: f32 = 0.09;
 const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
@@ -59,10 +59,45 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
 }
 
 /// Runs after the flash systems so the blink keeps whatever tint is active.
-fn blink_hero(time: Res<Time>, mut hero: Single<(&mut Sprite, Has<Invulnerable>), With<Player>>) {
-    let blink_off = hero.1 && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
+/// A lunge's cover (the Katana's cut, [`Lunging`]) is a move made, not a hit
+/// taken: no blink for it.
+fn blink_hero(
+    time: Res<Time>,
+    mut hero: Single<(&mut Sprite, Has<Invulnerable>, Has<Lunging>), With<Player>>,
+) {
+    let blink_off = hero.1 && !hero.2 && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
     let alpha = if blink_off { BLINK_ALPHA } else { 1.0 };
     if hero.0.color.alpha() != alpha {
         hero.0.color.set_alpha(alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
+    use super::*;
+
+    /// Alpha of the hero over a second of frames, with `bundle` on them.
+    fn alphas(bundle: impl Bundle) -> Vec<f32> {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.01)))
+            .add_systems(Update, blink_hero);
+        let hero = app.world_mut().spawn((Player, Sprite::default(), bundle)).id();
+        (0..100)
+            .map(|_| {
+                app.update();
+                app.world().get::<Sprite>(hero).unwrap().color.alpha()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn mercy_frames_blink_but_a_lunges_cover_does_not() {
+        assert!(alphas(Invulnerable::seconds(10.0)).contains(&BLINK_ALPHA), "mercy frames blink");
+        assert!(alphas((Invulnerable::seconds(10.0), Lunging)).iter().all(|a| *a == 1.0), "a cut does not");
     }
 }
