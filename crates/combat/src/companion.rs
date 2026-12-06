@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
-    Player, RunStats, ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, layer,
+    Player, RunStats, ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain,
+    Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::GrowthStage;
@@ -32,13 +33,6 @@ const HOVER_BOB_SPEED: f32 = 3.1;
 /// Below this horizontal speed the travel direction does not flip the sprite.
 const TURN_SPEED: f32 = 6.0;
 const SHADOW_SCALE: f32 = 0.7;
-
-const BOLT_SPEED: f32 = 150.0;
-const BOLT_KNOCKBACK: f32 = 40.0;
-const BOLT_RADIUS: f32 = 4.0;
-const BOLT_LIFETIME: f32 = 1.2;
-/// Angle between neighbouring bolts of one volley, in radians.
-const BOLT_SPREAD: f32 = 0.16;
 
 /// Private flight state of the companion.
 #[derive(Component)]
@@ -180,6 +174,7 @@ pub fn place_shadow(time: Res<Time<Fixed>>, mut shadow: Single<(&mut Transform, 
 pub fn aim_and_fire(
     time: Res<Time>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut companion: Single<(&Transform, &mut Sprite, &mut Flight), With<Companion>>,
     horde: Query<(&Transform, &Team, &Health), Without<Companion>>,
     mut shots: MessageWriter<SpawnProjectile>,
@@ -208,21 +203,23 @@ pub fn aim_and_fire(
     }
 
     let stats = &hero_state.stats;
+    // How the bolts fly comes from the dragon in play (`dragons.ron`).
+    let breath = tuning.companions.spec(hero_state.dragon);
     flight.cooldown = stats.companion_cooldown;
     let aim = offset.normalize_or(Vec2::X);
     let bolts = flight.stage.bolts_per_volley();
     let attack =
-        AttackProfile::flat(stats.companion_damage * flight.stage.damage_multiplier(), BOLT_KNOCKBACK);
+        AttackProfile::flat(stats.companion_damage * flight.stage.damage_multiplier(), breath.knockback);
     for bolt in 0..bolts {
-        let fan = (bolt as f32 - (bolts - 1) as f32 * 0.5) * BOLT_SPREAD;
+        let fan = (bolt as f32 - (bolts - 1) as f32 * 0.5) * breath.spread;
         shots.write(SpawnProjectile {
             team: Team::Hero,
             sprite: SpriteId::Firebolt,
             position: muzzle,
-            velocity: Vec2::from_angle(fan).rotate(aim) * BOLT_SPEED,
+            velocity: Vec2::from_angle(fan).rotate(aim) * breath.bolt_speed,
             attack,
-            radius: BOLT_RADIUS,
-            lifetime: BOLT_LIFETIME,
+            radius: breath.bolt_radius,
+            lifetime: breath.bolt_lifetime,
             pierce: stats.companion_pierce,
             flight: ShotFlight::Straight,
         });
@@ -239,6 +236,7 @@ mod tests {
     use emberbound_core::CorePlugin;
 
     use super::*;
+    use emberbound_domain::profile::DragonId;
 
     /// Seconds per frame.
     const DT: f32 = 0.05;
@@ -320,6 +318,14 @@ mod tests {
             let mut hero_state = app.world_mut().resource_mut::<HeroState>();
             hero_state.stats.companion_pierce = 2;
         }
+        // The breath comes from `dragons.ron`: an edited spec flies as edited.
+        let breath = {
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            let cinder = tuning.companions.dragons.get_mut(&DragonId::Cinder).unwrap();
+            cinder.spread = 0.3;
+            cinder.bolt_speed = 170.0;
+            *cinder
+        };
         let stats = app.world().resource::<HeroState>().stats;
         let stage = GrowthStage::Drake;
         {
@@ -341,7 +347,7 @@ mod tests {
         assert!(middle.distance(aim) < 1e-4, "the fan centres on the nearest target: {middle} vs {aim}");
         for pair in volley.windows(2) {
             let between = pair[0].velocity.angle_to(pair[1].velocity);
-            assert!((between - BOLT_SPREAD).abs() < 1e-4, "bolts {between} rad apart");
+            assert!((between - breath.spread).abs() < 1e-4, "bolts {between} rad apart");
         }
         let damage = stats.companion_damage * stage.damage_multiplier();
         for bolt in &volley {
@@ -349,6 +355,9 @@ mod tests {
             assert_eq!(bolt.position, at);
             assert!((bolt.attack.damage - damage).abs() < 1e-5);
             assert_eq!(bolt.pierce, 2);
+            assert!((bolt.velocity.length() - breath.bolt_speed).abs() < 1e-3);
+            assert_eq!((bolt.radius, bolt.lifetime), (breath.bolt_radius, breath.bolt_lifetime));
+            assert_eq!(bolt.attack.knockback, breath.knockback);
         }
 
         // Quiet until the cooldown has run out, then the next volley.

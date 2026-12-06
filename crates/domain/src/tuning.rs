@@ -6,6 +6,7 @@ use std::fmt;
 
 use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
+use crate::companion::Companions;
 use crate::encounter::Pacing;
 use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
@@ -23,6 +24,8 @@ pub struct Tables {
     pub boons: BoonTable,
     /// Each playable hero's body and each weapon's blow.
     pub roster: Roster,
+    /// How each playable dragon friend's breath flies.
+    pub companions: Companions,
 }
 
 /// The bestiary's file name in a data directory.
@@ -36,9 +39,12 @@ pub const BOONS_FILE: &str = "boons.ron";
 
 /// The roster's file name in a data directory.
 pub const HEROES_FILE: &str = "heroes.ron";
+/// The dragon friends' file name in a data directory.
+pub const DRAGONS_FILE: &str = "dragons.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 5] = [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE];
+pub const FILES: [&str; 6] =
+    [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE, DRAGONS_FILE];
 
 impl Tables {
     /// The tables every build ships with.
@@ -66,6 +72,9 @@ impl Tables {
         }
         if let Some(text) = read(HEROES_FILE) {
             tables.roster = Roster::from_ron(&text).map_err(|error| named(HEROES_FILE, error))?;
+        }
+        if let Some(text) = read(DRAGONS_FILE) {
+            tables.companions = Companions::from_ron(&text).map_err(|error| named(DRAGONS_FILE, error))?;
         }
         Ok(tables)
     }

@@ -6,7 +6,7 @@ use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
-use emberbound_domain::profile::{HeroId, Profile};
+use emberbound_domain::profile::{DragonId, HeroId, Profile};
 use emberbound_domain::progression::{HeroStats, Progress};
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
@@ -117,6 +117,9 @@ pub struct HeroState {
     pub hero: HeroId,
     /// The weapon they fight with, from their armory.
     pub weapon: WeaponId,
+    /// The dragon friend at their side (a playable one, see
+    /// `Companions::resolve`). Set by the app when the run starts.
+    pub dragon: DragonId,
     pub stats: HeroStats,
     pub progress: Progress,
 }
@@ -126,7 +129,13 @@ impl HeroState {
     /// roster cannot play yet plays what `Roster::resolve` makes of it.
     pub fn new(tuning: &Tuning, hero: HeroId, weapon: WeaponId) -> Self {
         let (hero, weapon) = tuning.roster.resolve(hero, weapon);
-        Self { hero, weapon, stats: tuning.hero_stats(hero, weapon), progress: tuning.progression.progress() }
+        Self {
+            hero,
+            weapon,
+            dragon: DragonId::default(),
+            stats: tuning.hero_stats(hero, weapon),
+            progress: tuning.progression.progress(),
+        }
     }
 }
 
