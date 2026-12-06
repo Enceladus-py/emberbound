@@ -165,10 +165,24 @@ fn steer_hero(
 }
 
 /// Seconds the hero holds the strike pose after a blow, and at most this
-/// share of the weapon's cooldown, so the pose of a quick weapon still
-/// ends between blows (or holds while a fast one keeps striking).
+/// share of the weapon's cooldown, so the pose still ends between blows.
 const STRIKE_SECONDS: f32 = 0.16;
 const STRIKE_SHARE: f32 = 0.6;
+/// A weapon this quick (seconds between blows; the Flame Tome, or quick
+/// blades with attack-speed boons) holds the pose for as long as it keeps
+/// striking, rather than flickering between strike and walk.
+const RAPID_COOLDOWN: f32 = 0.2;
+/// How long past the next blow a rapid weapon holds the pose.
+const RAPID_SLACK: f32 = 0.05;
+
+/// Seconds a blow holds the strike pose, for a weapon with this cooldown.
+fn strike_hold(cooldown: f32) -> f32 {
+    if cooldown <= RAPID_COOLDOWN {
+        cooldown + RAPID_SLACK
+    } else {
+        STRIKE_SECONDS.min(cooldown * STRIKE_SHARE)
+    }
+}
 
 /// Seconds of strike pose left. Presentation only: gameplay never reads it.
 #[derive(Resource, Default)]
@@ -188,7 +202,7 @@ fn animate_hero(
 ) {
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
-        strike.0 = STRIKE_SECONDS.min(hero.stats.attack_cooldown * STRIKE_SHARE);
+        strike.0 = strike_hold(hero.stats.attack_cooldown);
     }
     let (velocity, facing, sprite, anim) = &mut *player;
     // Straight up or down keeps the previous side.
@@ -215,7 +229,10 @@ pub(crate) fn register(app: &mut App) {
 pub(crate) fn register_view(app: &mut App) {
     app.init_resource::<StrikePose>()
         .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>| strike.0 = 0.0)
-        .add_systems(Update, animate_hero.run_if(in_state(GameState::InRun)));
+        .add_systems(
+            Update,
+            animate_hero.before(emberbound_core::animate_sprites).run_if(in_state(GameState::InRun)),
+        );
 }
 
 #[cfg(test)]
@@ -400,5 +417,14 @@ mod tests {
             app.update();
         }
         assert!(shows(&app, hero_cycle(WeaponId::Spear, true)), "walking on");
+    }
+
+    #[test]
+    fn a_rapid_weapon_holds_the_strike_pose_between_blows() {
+        // The Flame Tome breathes every 0.15 s: the pose outlasts the gap.
+        assert!(strike_hold(0.15) > 0.15);
+        // A spear's thrust holds a moment, then the hero walks on.
+        assert_eq!(strike_hold(0.48), STRIKE_SECONDS);
+        assert!(strike_hold(0.24) < 0.24);
     }
 }

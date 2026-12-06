@@ -162,7 +162,9 @@ impl SpriteAnim {
     }
 }
 
-fn animate_sprites(
+/// Steps every [`SpriteAnim`] through its frames. Systems that switch an
+/// actor's sheet run before it, so the new sheet starts on this frame.
+pub fn animate_sprites(
     time: Res<Time>,
     mut commands: Commands,
     mut sprites: Query<(Entity, &mut Sprite, &mut SpriteAnim)>,
