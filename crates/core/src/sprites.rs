@@ -41,6 +41,8 @@ pub fn hero_cycle(weapon: WeaponId, walking: bool) -> SpriteId {
         (WeaponId::Warhammer, true) => SpriteId::HeroWalkBastionHammer,
         (WeaponId::Halberd, false) => SpriteId::HeroIdleBastionHalberd,
         (WeaponId::Halberd, true) => SpriteId::HeroWalkBastionHalberd,
+        (WeaponId::BoneStaff, false) => SpriteId::HeroIdleWyrmcaller,
+        (WeaponId::BoneStaff, true) => SpriteId::HeroWalkWyrmcaller,
         (_, false) => SpriteId::HeroIdle,
         (_, true) => SpriteId::HeroWalk,
     }
@@ -64,6 +66,7 @@ pub fn hero_strike(weapon: WeaponId) -> SpriteId {
         SpriteId::HeroIdleBastion => SpriteId::HeroStrikeBastion,
         SpriteId::HeroIdleBastionHammer => SpriteId::HeroStrikeBastionHammer,
         SpriteId::HeroIdleBastionHalberd => SpriteId::HeroStrikeBastionHalberd,
+        SpriteId::HeroIdleWyrmcaller => SpriteId::HeroStrikeWyrmcaller,
         _ => SpriteId::HeroStrike,
     }
 }
@@ -298,6 +301,7 @@ mod tests {
         assert_eq!(hero_cycle(WeaponId::ShieldMace, true), SpriteId::HeroWalkBastion);
         assert_eq!(hero_cycle(WeaponId::Warhammer, false), SpriteId::HeroIdleBastionHammer);
         assert_eq!(hero_cycle(WeaponId::Halberd, true), SpriteId::HeroWalkBastionHalberd);
+        assert_eq!(hero_cycle(WeaponId::BoneStaff, false), SpriteId::HeroIdleWyrmcaller);
     }
 
     /// Every look that Volley Rolls has a tumble of its own.

@@ -147,8 +147,10 @@ mod tests {
         assert_eq!(tables.progression.hero.pickup_radius, 40.0);
 
         let edited = SHIPPED_ROSTER.replacen("max_health: 100.0", "max_health: 140.0", 1);
-        let tables = Tables::with_files(|file| (file == HEROES_FILE).then(|| edited.clone())).unwrap();
+        let mut tables = Tables::with_files(|file| (file == HEROES_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.hero_stats(HeroId::Warrior, WeaponId::Longsword).max_health, 140.0);
+        // Every hero ships now: one the file does not list plays the Warrior.
+        tables.roster.heroes.remove(&HeroId::Wyrmcaller);
         assert_eq!(
             tables.hero_stats(HeroId::Wyrmcaller, WeaponId::BoneStaff).max_health,
             140.0,

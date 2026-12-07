@@ -1,8 +1,8 @@
 //! The hero: spawning, steering from [`PlayerIntent`], and the dash (the
 //! signature move's movement: a dash, the Duelist's Shadowstep through
 //! the horde, the Ranger's roll backward, or none for the Emberseer's Flame
-//! Nova, cast where they stand, and the Bastion's Bulwark, a block held
-//! where they stand).
+//! Nova, cast where they stand, the Bastion's Bulwark, a block held
+//! where they stand, and the Wyrmcaller's Rally, a call to her dragon).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -140,7 +140,9 @@ fn spawn_hero(
 /// where the hero looks; the Emberseer stays put while `combat` bursts the
 /// Flame Nova around them; the Bastion raises the Bulwark: no dash, but
 /// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here; its
-/// cooldown only starts once it lowers.
+/// cooldown only starts once it lowers; the Wyrmcaller calls the Rally where
+/// she stands (`combat` hastens her dragon), a call, not a dodge, so with no
+/// mercy frames.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
@@ -202,7 +204,7 @@ fn update_dash(
             facing.0 = looking;
             dash.remaining = DASH_SECONDS;
         }
-        Signature::FlameNova => {}
+        Signature::FlameNova | Signature::Rally => {}
         Signature::Bulwark => {
             commands.entity(*entity).insert(Guarding { remaining: BULWARK_SECONDS });
         }
@@ -217,7 +219,11 @@ fn update_dash(
     cues.write(GameCue::Dash);
     signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
     // Never cut short a longer grace period the hero already enjoys.
-    let grace = if signature == Signature::Bulwark { BULWARK_SECONDS } else { DASH_INVULNERABLE_SECONDS };
+    let grace = match signature {
+        Signature::Bulwark => BULWARK_SECONDS,
+        Signature::Rally => return,
+        _ => DASH_INVULNERABLE_SECONDS,
+    };
     if invulnerable.is_none_or(|i| i.0.remaining_secs() < grace) {
         commands.entity(*entity).insert(Invulnerable::seconds(grace));
     }
@@ -439,7 +445,8 @@ fn afterimage_tint(signature: Signature) -> Option<Color> {
 
 /// Shows the signature moves: after-images along a dash, roll or
 /// Shadowstep, and a casting pose for the Flame Nova (the strike pose, the
-/// staff thrust up and its ember flaring). The Volley Roll also holds the
+/// staff thrust up and its ember flaring) and the Rally (the bone staff
+/// raised to the dragon). The Volley Roll also holds the
 /// bow's draw for a moment as the fan looses.
 fn show_signature(
     time: Res<Time>,
@@ -453,7 +460,7 @@ fn show_signature(
 ) {
     let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
     for used in used.read() {
-        if matches!(used.signature, Signature::FlameNova | Signature::VolleyRoll) {
+        if matches!(used.signature, Signature::FlameNova | Signature::VolleyRoll | Signature::Rally) {
             strike.0 = strike.0.max(CAST_SECONDS);
         }
     }
@@ -643,6 +650,24 @@ mod tests {
             vec![SignatureUsed { signature: Signature::FlameNova, origin: Vec2::ZERO, aim: Vec2::Y }]
         );
         assert!(app.world().get::<Invulnerable>(hero).is_some(), "a moment's grace, like a dash");
+    }
+
+    #[test]
+    fn the_wyrmcaller_calls_the_rally_where_she_stands_with_no_grace() {
+        let intent = PlayerIntent { movement: Vec2::X, dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::Y, ..default() });
+        let used = dash_with(&mut app, hero, HeroId::Wyrmcaller);
+
+        // No dash: she walks on at her own pace.
+        let walk = app.world().resource::<HeroState>().stats.speed(1.0);
+        assert_eq!(velocity(&app, hero), Vec2::X * walk);
+        assert_eq!(
+            used,
+            vec![SignatureUsed { signature: Signature::Rally, origin: Vec2::ZERO, aim: Vec2::Y }]
+        );
+        assert!(app.world().get::<Invulnerable>(hero).is_none(), "a call, not a dodge");
+        let cooldown = *app.world().get::<DashCooldown>(hero).unwrap();
+        assert_eq!(cooldown.remaining, cooldown.total, "the cooldown starts");
     }
 
     #[test]

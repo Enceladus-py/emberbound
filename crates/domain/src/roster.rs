@@ -526,6 +526,27 @@ mod tests {
     }
 
     #[test]
+    fn the_wyrmcaller_pokes_weakly_and_fights_through_her_dragon() {
+        let roster = Roster::shipped();
+        assert!(roster.is_playable(HeroId::Wyrmcaller));
+        assert_eq!(HeroId::Wyrmcaller.signature(), Signature::Rally);
+        assert_eq!(
+            roster.resolve(HeroId::Wyrmcaller, WeaponId::BoneStaff),
+            (HeroId::Wyrmcaller, WeaponId::BoneStaff)
+        );
+        let (wyrmcaller, staff) = roster.specs(HeroId::Wyrmcaller, WeaponId::BoneStaff);
+        let (warrior, longsword) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
+        assert!(wyrmcaller.max_health < warrior.max_health, "frail");
+        assert!(wyrmcaller.signature_cooldown > warrior.signature_cooldown, "a long call, now and then");
+        assert_eq!(WeaponId::BoneStaff.pattern(), WeaponPattern::Thrust);
+        assert!(staff.attack.damage < longsword.attack.damage, "a weak poke");
+        // The rest of the armory plays the bone staff until it ships.
+        for weapon in [WeaponId::DragonWhistle, WeaponId::ChainFlail] {
+            assert_eq!(roster.resolve(HeroId::Wyrmcaller, weapon), (HeroId::Wyrmcaller, WeaponId::BoneStaff));
+        }
+    }
+
+    #[test]
     fn the_bastion_is_slow_and_tough_and_bashes_hard() {
         let roster = Roster::shipped();
         assert!(roster.is_playable(HeroId::Bastion));

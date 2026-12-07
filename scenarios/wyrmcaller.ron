@@ -1,0 +1,30 @@
+// The Wyrmcaller (Evrenya) with the Bone Staff (#60): a weak poke, and a
+// dragon a growth stage ahead (a Fledgling at level 1) that she Rallies
+// whenever she can (asked every second, it goes off every 9 s): her dragon
+// attacks twice as fast for 4 s.
+// Standing in a 40-monster horde for 10 s (healed every second: this tests
+// the hero, not her survival), she and her dragon beat some of it down:
+// 10-13 kills on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: BoneStaff,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 8),
+    ],
+)

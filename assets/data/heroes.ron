@@ -52,6 +52,16 @@
             armor: 2.0,
             signature_cooldown: 5.0,
         ),
+        // The Wyrmcaller (Evrenya): a dragon priestess who fights through her
+        // dragon. Her own blows are weak, but her dragon starts a growth
+        // stage ahead, and her signature, the Rally, has it attack twice as
+        // fast for a while.
+        Wyrmcaller: (
+            max_health: 85.0,
+            move_speed: 78.0,
+            armor: 0.0,
+            signature_cooldown: 9.0,
+        ),
     },
     weapons: {
         // Quick stabs with two daggers: a short, narrow thrust, often and
@@ -109,6 +119,14 @@
             reach: 46.0,
             // For a thrust, half the line's width in world units.
             spread: 6.0,
+        ),
+        // A weak poke with a bone staff: a short thrust in a line.
+        BoneStaff: (
+            attack: (damage: 7.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 80.0),
+            cooldown: 0.5,
+            reach: 30.0,
+            // For a thrust, half the line's width in world units.
+            spread: 5.0,
         ),
         // Arrows that fly far and pierce one enemy.
         Longbow: (

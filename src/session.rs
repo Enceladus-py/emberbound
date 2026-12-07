@@ -367,7 +367,8 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
             .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
-        assert!(!app.world().resource::<Tuning>().roster.is_playable(HeroId::Wyrmcaller));
+        // Every hero ships: take one out of the roster.
+        app.world_mut().resource_mut::<Tuning>().roster.heroes.remove(&HeroId::Wyrmcaller);
         app.world_mut().resource_mut::<PlayerProfile>().selected.hero = HeroId::Wyrmcaller;
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update();

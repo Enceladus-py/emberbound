@@ -5,7 +5,7 @@
 //! [`damage`] settles them, [`loot`] reacts to the resulting deaths.
 //!
 //! Frame order inside this crate:
-//! `aim -> shadowstep -> sword -> volley -> nova -> companion -> pickup motion ->
+//! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
 //! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot,
 //! regeneration -> burial`.
 
@@ -31,12 +31,15 @@ use emberbound_core::{GameSet, GameState, Owner, RunSetup};
 pub struct CombatPlugin;
 
 /// How combat is shown beyond its sprites: the companion's shadow, blended
-/// between steps.
+/// between steps, and its glow while rallied.
 pub struct CombatViewPlugin;
 
 impl Plugin for CombatViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, companion::place_shadow.run_if(in_state(GameState::InRun)));
+        app.add_systems(
+            Update,
+            (companion::place_shadow, companion::show_rally).run_if(in_state(GameState::InRun)),
+        );
     }
 }
 
@@ -59,7 +62,7 @@ impl Plugin for CombatPlugin {
                     (aim::aim, shadowstep::prime, sword::swing, volley::loose, nova::blast)
                         .chain()
                         .in_set(GameSet::Input.of(Owner::Combat)),
-                    (companion::grow, companion::follow, companion::aim_and_fire)
+                    (companion::grow, companion::rally, companion::follow, companion::aim_and_fire)
                         .chain()
                         .in_set(GameSet::Ai.of(Owner::Combat)),
                     loot::drift.in_set(GameSet::Movement.of(Owner::Combat)),
