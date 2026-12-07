@@ -193,6 +193,16 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.line((12.0, 1.5), (10.5, 0.3), 0.8, SAND_LIGHT);
             c.disc(12.6, 3.8, 0.7, COAL);
         }
+        PadGlyph::DragonWhistle => {
+            // A curved bone whistle, notes rising from its mouth.
+            c.line((2.5, 13.5), (7.0, 10.5), 2.2, SAND_LIGHT);
+            c.line((7.0, 10.5), (10.0, 6.5), 1.8, WHITE);
+            c.disc(4.5, 12.2, 0.7, COAL);
+            c.disc(6.6, 10.8, 0.7, COAL);
+            c.disc(12.0, 4.5, 1.2, GOLD);
+            c.line((13.0, 4.5), (13.0, 1.0), 0.7, GOLD);
+            c.disc(14.5, 8.0, 0.9, CREAM);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

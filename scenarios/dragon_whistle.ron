@@ -1,0 +1,49 @@
+// The Wyrmcaller with the Dragon Whistle (#60): she strikes nothing herself,
+// and her dragon attacks 50% more often while she holds it (and twice as
+// often again during a Rally, called whenever ready).
+// Standing in a 40-monster horde for 30 s, healed every second, her dragon
+// alone beats some of it down: 3-9 kills on seeds 1-10, where an idle hero
+// with the Bone Staff and the same Rallies gets 0-3.
+(
+    seed: 2,
+    ticks: 1800,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: DragonWhistle,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        Heal, Hold(intent: (attack: true, dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 1799, hero_alive: true, kills_at_least: 3),
+    ],
+)

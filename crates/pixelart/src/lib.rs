@@ -68,6 +68,9 @@ pub enum SpriteId {
     /// a sand robe, with a bone staff crowned by a dragon's skull.
     HeroIdleWyrmcaller,
     HeroWalkWyrmcaller,
+    /// The Wyrmcaller with a bone dragon whistle in her hand.
+    HeroIdleWyrmcallerWhistle,
+    HeroWalkWyrmcallerWhistle,
     /// Each hero-and-weapon look's strike pose, held for a moment after a
     /// blow (one frame each, in the same order as the cycles above).
     HeroStrike,
@@ -86,6 +89,7 @@ pub enum SpriteId {
     HeroStrikeBastionHammer,
     HeroStrikeBastionHalberd,
     HeroStrikeWyrmcaller,
+    HeroStrikeWyrmcallerWhistle,
     /// The Ranger's looks tumbling through a Volley Roll (four quarter turns).
     HeroTumbleRanger,
     HeroTumbleRangerCrossbow,
@@ -214,6 +218,8 @@ pub enum PadGlyph {
     Halberd,
     /// A bone staff crowned by a small dragon skull.
     BoneStaff,
+    /// A curved bone whistle with notes rising from it.
+    DragonWhistle,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -229,7 +235,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 22] = [
+    pub const ALL: [PadGlyph; 23] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -246,6 +252,7 @@ impl PadGlyph {
         PadGlyph::Warhammer,
         PadGlyph::Halberd,
         PadGlyph::BoneStaff,
+        PadGlyph::DragonWhistle,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -337,7 +344,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 103] = [
+    pub const ALL: [SpriteId; 106] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -370,6 +377,8 @@ impl SpriteId {
         SpriteId::HeroWalkBastionHalberd,
         SpriteId::HeroIdleWyrmcaller,
         SpriteId::HeroWalkWyrmcaller,
+        SpriteId::HeroIdleWyrmcallerWhistle,
+        SpriteId::HeroWalkWyrmcallerWhistle,
         SpriteId::HeroStrike,
         SpriteId::HeroStrikeGreatsword,
         SpriteId::HeroStrikeSpear,
@@ -386,6 +395,7 @@ impl SpriteId {
         SpriteId::HeroStrikeBastionHammer,
         SpriteId::HeroStrikeBastionHalberd,
         SpriteId::HeroStrikeWyrmcaller,
+        SpriteId::HeroStrikeWyrmcallerWhistle,
         SpriteId::HeroTumbleRanger,
         SpriteId::HeroTumbleRangerCrossbow,
         SpriteId::HeroTumbleRangerGlaive,
@@ -571,6 +581,9 @@ mod tests {
             | HeroIdleWyrmcaller
             | HeroWalkWyrmcaller
             | HeroStrikeWyrmcaller
+            | HeroIdleWyrmcallerWhistle
+            | HeroWalkWyrmcallerWhistle
+            | HeroStrikeWyrmcallerWhistle
             | HeroTumbleRanger
             | HeroTumbleRangerCrossbow
             | HeroTumbleRangerGlaive
@@ -645,6 +658,7 @@ mod tests {
             (HeroIdleBastionHammer, HeroStrikeBastionHammer),
             (HeroIdleBastionHalberd, HeroStrikeBastionHalberd),
             (HeroIdleWyrmcaller, HeroStrikeWyrmcaller),
+            (HeroIdleWyrmcallerWhistle, HeroStrikeWyrmcallerWhistle),
         ];
         let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
         assert_eq!(idles, looks.len(), "a hero look without a strike pose");

@@ -6,7 +6,8 @@
 //! with a sky-blue scarf and two daggers. The Bastion (Taskurt): a shield
 //! guard in a stone-grey great helm and gold tabard, with a big round shield
 //! and a mace. The Wyrmcaller (Evrenya): a dragon priestess in a horned
-//! green hood and a sand robe, with a bone staff crowned by a dragon's skull.
+//! green hood and a sand robe, with a bone staff crowned by a dragon's skull
+//! or a dragon whistle.
 
 use crate::canvas::Canvas;
 use crate::palette::{
@@ -514,6 +515,37 @@ const UPPER_STRIKE_WYRMCALLER: [&str; 11] = [
     "..gGSSSySSS.....",
 ];
 
+/// The Wyrmcaller with a dragon whistle: no staff, a small bone whistle
+/// held up in her front hand.
+const UPPER_WYRMCALLER_WHISTLE: [&str; 11] = [
+    "...3..gG..3.....",
+    "....3gGGGG3.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff....",
+    ".....gGffff.....",
+    "...GG.GySS.ff...",
+    "..GGgSSySSf.ww..",
+    "..GgSSSySSS.....",
+    "..gGSbbybbS.....",
+    "..gGSSSySSS.....",
+];
+
+/// Strike pose: the whistle at her lips, notes rising from it.
+const UPPER_STRIKE_WYRMCALLER_WHISTLE: [&str; 11] = [
+    "...3..gG..3..Y..",
+    "....3gGGGG3...Y.",
+    "....gGGGGGGG.Y..",
+    "....ggGffffG....",
+    "....gGfofoffww..",
+    ".....gGffffff...",
+    "...GG.GySS......",
+    "..GGgSSySS......",
+    "..GgSSSySSS.....",
+    "..gGSbbybbS.....",
+    "..gGSSSySSS.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -802,6 +834,18 @@ pub fn walk_wyrmcaller() -> Vec<Canvas> {
 
 pub fn strike_wyrmcaller() -> Vec<Canvas> {
     as_wyrmcaller(strike_with(&UPPER_STRIKE_WYRMCALLER))
+}
+
+pub fn idle_wyrmcaller_whistle() -> Vec<Canvas> {
+    as_wyrmcaller(idle_with(&UPPER_WYRMCALLER_WHISTLE))
+}
+
+pub fn walk_wyrmcaller_whistle() -> Vec<Canvas> {
+    as_wyrmcaller(walk_with(&UPPER_WYRMCALLER_WHISTLE))
+}
+
+pub fn strike_wyrmcaller_whistle() -> Vec<Canvas> {
+    as_wyrmcaller(strike_with(&UPPER_STRIKE_WYRMCALLER_WHISTLE))
 }
 
 #[cfg(test)]
