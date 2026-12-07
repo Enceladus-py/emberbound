@@ -1,0 +1,28 @@
+// The Bastion (Taskurt) with the Warhammer (#60): a charged slam that lands
+// a moment later just ahead of him and throws back everything around the
+// impact. Standing in a 40-monster horde and slamming for 10 s (healed every
+// second: this tests the weapon, not the hero), he beats some of it down:
+// 15-25 kills on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: Warhammer,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 18),
+    ],
+)

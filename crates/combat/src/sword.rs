@@ -5,7 +5,8 @@
 //! (the Longbow, the Ember Staff) looses a shot along it, a cone (the Flame
 //! Tome) breathes fire a short way ahead (the Shield and Mace bashes the
 //! same way, throwing back what it meets), and a ground weapon (the Meteor
-//! Rod) calls an impact down where the hero aims (see [`crate::meteor`]).
+//! Rod) calls an impact down where the hero aims (the Warhammer slams one
+//! down just ahead; see [`crate::meteor`]).
 //! Each weapon's reach and width come from the roster
 //! (`assets/data/heroes.ron`).
 
@@ -271,7 +272,7 @@ pub fn swing(
             .and_then(|target| targets.get(target).ok())
             .map(|(_, transform, ..)| transform.translation.truncate());
         let at = landing(origin, facing, reach, locked);
-        meteor::call(&mut commands, &library, at, attack, weapon.spread);
+        meteor::call(&mut commands, &library, at, attack, weapon.spread, meteor::Fall::of(weapon_id));
         primed.spend();
         return;
     }
@@ -809,6 +810,25 @@ mod tests {
             .collect();
         let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
         assert_eq!(marks, vec![Vec2::X * reach]);
+    }
+
+    #[test]
+    fn a_warhammer_slams_down_just_ahead_without_a_mark() {
+        let mut app = app();
+        wield(&mut app, WeaponId::Warhammer);
+        spawn_target(&mut app, Team::Horde, at(0.0, 10.0), SMALL);
+        app.update();
+
+        assert!(struck(&mut app).is_empty(), "the hammer comes down a moment later");
+        let world = app.world_mut();
+        let slams: Vec<(Vec2, bool)> = world
+            .query_filtered::<(&Transform, Has<Sprite>), With<meteor::Meteor>>()
+            .iter(world)
+            .map(|(transform, marked)| (transform.translation.truncate(), marked))
+            .collect();
+        let hammer = Roster::shipped().weapons[&WeaponId::Warhammer];
+        assert_eq!(slams, vec![(Vec2::X * hammer.reach, false)], "no meteor mark");
+        assert!(hammer.spread > hammer.reach, "the shockwave reaches back around the hero");
     }
 
     #[test]
