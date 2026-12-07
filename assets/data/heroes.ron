@@ -182,6 +182,15 @@
             // ...and the radius of the impact.
             spread: 30.0,
         ),
+        // A sweeping spin: the halberd swings once all the way around the
+        // Bastion, striking everything within its reach on every side.
+        Halberd: (
+            attack: (damage: 15.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 150.0),
+            cooldown: 0.8,
+            reach: 30.0,
+            // For an arc, half its sweep in degrees: 180 is the whole way round.
+            spread: 180.0,
+        ),
         // A meteor called down where the hero aims (on the enemy aim assist
         // locked onto, when it is within reach): it lands a moment later and
         // burns everything around the impact.

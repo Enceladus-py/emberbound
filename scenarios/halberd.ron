@@ -1,0 +1,28 @@
+// The Bastion (Taskurt) with the Halberd (#60): a spin that sweeps once
+// all the way around him, striking everything within its reach on every
+// side. Standing in a 40-monster horde and spinning for 10 s (healed every
+// second: this tests the weapon, not the hero), he beats some of it down:
+// 14-20 kills on seeds 1-10 (the Shield and Mace makes 12-17).
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: Halberd,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 15),
+    ],
+)

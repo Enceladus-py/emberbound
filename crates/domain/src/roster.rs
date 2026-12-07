@@ -542,11 +542,20 @@ mod tests {
         assert_eq!(WeaponId::ShieldMace.pattern(), WeaponPattern::Cone);
         assert!(shield.reach < longsword.reach, "a short cone");
         assert!(shield.attack.knockback > 2.0 * longsword.attack.knockback, "big knockback");
-        // The Halberd plays the shield and mace until it ships.
-        assert_eq!(
-            roster.resolve(HeroId::Bastion, WeaponId::Halberd),
-            (HeroId::Bastion, WeaponId::ShieldMace)
-        );
+        for weapon in HeroId::Bastion.armory() {
+            assert_eq!(roster.resolve(HeroId::Bastion, weapon), (HeroId::Bastion, weapon));
+        }
+    }
+
+    #[test]
+    fn the_bastions_halberd_sweeps_all_the_way_round() {
+        let roster = Roster::shipped();
+        let halberd = roster.weapons[&WeaponId::Halberd];
+        let shield = roster.weapons[&WeaponId::ShieldMace];
+        assert_eq!(WeaponId::Halberd.pattern(), WeaponPattern::Arc);
+        assert_eq!(halberd.spread, 180.0, "a full circle");
+        assert!(halberd.reach > shield.reach, "a long haft");
+        assert!(halberd.attack.knockback < shield.attack.knockback, "a sweep, not a bash");
     }
 
     #[test]
