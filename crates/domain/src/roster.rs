@@ -215,9 +215,19 @@ pub struct WeaponSpec {
     /// Degrees between neighbouring shots of a fan.
     #[serde(default)]
     pub fan: f32,
+    /// How many times as often the hero's dragon attacks while this weapon
+    /// is held (companion weapons only, at least 1; 0 elsewhere).
+    #[serde(default)]
+    pub dragon_haste: f32,
 }
 
 impl WeaponSpec {
+    /// How many times as often the dragon attacks with this weapon held: 1
+    /// unless it is a companion weapon (the Dragon Whistle).
+    pub fn dragon_haste_factor(&self) -> f32 {
+        self.dragon_haste.max(1.0)
+    }
+
     /// The unit headings of one blow's shots around `aim`, `fan` degrees
     /// apart and centred on it: just `aim` for a single shot.
     pub fn headings(&self, aim: (f32, f32)) -> Vec<(f32, f32)> {
@@ -303,8 +313,19 @@ impl Roster {
                     ("spread", spec.spread, true),
                     ("burst", spec.burst, false),
                     ("fan", spec.fan, false),
+                    ("dragon_haste", spec.dragon_haste, false),
                 ],
             )?;
+            let companion = weapon.pattern() == WeaponPattern::Companion;
+            if companion && spec.dragon_haste < 1.0 {
+                return fail(format!(
+                    "{name}: a companion weapon needs a dragon_haste of 1 or more, got {}",
+                    spec.dragon_haste
+                ));
+            }
+            if !companion && spec.dragon_haste != 0.0 {
+                return fail(format!("{name}: dragon_haste is for companion weapons only"));
+            }
             if spec.shots > MAX_SHOTS {
                 return fail(format!("{name}: shots must be at most {MAX_SHOTS}, got {}", spec.shots));
             }
@@ -430,6 +451,7 @@ mod tests {
                 burst: 0.0,
                 shots: 0,
                 fan: 0.0,
+                dragon_haste: 0.0,
             }
         );
     }
@@ -540,9 +562,25 @@ mod tests {
         assert!(wyrmcaller.signature_cooldown > warrior.signature_cooldown, "a long call, now and then");
         assert_eq!(WeaponId::BoneStaff.pattern(), WeaponPattern::Thrust);
         assert!(staff.attack.damage < longsword.attack.damage, "a weak poke");
-        // The rest of the armory plays the bone staff until it ships.
-        for weapon in [WeaponId::DragonWhistle, WeaponId::ChainFlail] {
-            assert_eq!(roster.resolve(HeroId::Wyrmcaller, weapon), (HeroId::Wyrmcaller, WeaponId::BoneStaff));
+        assert_eq!(staff.dragon_haste_factor(), 1.0, "her dragon at its usual pace");
+        // The Chain Flail plays the bone staff until it ships.
+        assert_eq!(
+            roster.resolve(HeroId::Wyrmcaller, WeaponId::ChainFlail),
+            (HeroId::Wyrmcaller, WeaponId::BoneStaff)
+        );
+    }
+
+    #[test]
+    fn the_dragon_whistle_strikes_nothing_and_hastens_the_dragon() {
+        let roster = Roster::shipped();
+        let whistle = WeaponId::DragonWhistle;
+        assert_eq!(roster.resolve(HeroId::Wyrmcaller, whistle), (HeroId::Wyrmcaller, whistle));
+        assert_eq!(whistle.pattern(), WeaponPattern::Companion);
+        assert_eq!(roster.weapons[&whistle].dragon_haste_factor(), 1.5, "fires 50% more");
+        for (weapon, spec) in &roster.weapons {
+            if *weapon != whistle {
+                assert_eq!(spec.dragon_haste_factor(), 1.0, "{weapon:?}");
+            }
         }
     }
 
@@ -712,6 +750,14 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::ThrowingKnives).unwrap().fan = 120.0)
                 .starts_with("weapons.ThrowingKnives: fan")
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::DragonWhistle).unwrap().dragon_haste = 0.5),
+            "weapons.DragonWhistle: a companion weapon needs a dragon_haste of 1 or more, got 0.5"
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().dragon_haste = 2.0),
+            "weapons.Longsword: dragon_haste is for companion weapons only"
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longbow).unwrap().speed = 0.0),

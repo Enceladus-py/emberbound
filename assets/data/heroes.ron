@@ -128,6 +128,17 @@
             // For a thrust, half the line's width in world units.
             spread: 5.0,
         ),
+        // A dragon whistle: she strikes nothing herself, but her dragon
+        // attacks more often while she plays it. Its blow, cooldown and reach
+        // are unused, but must be listed.
+        DragonWhistle: (
+            attack: (damage: 1.0, crit_chance: 0.0, crit_multiplier: 1.0, knockback: 0.0),
+            cooldown: 1.0,
+            reach: 1.0,
+            spread: 1.0,
+            // How many times as often the dragon attacks: 50% more.
+            dragon_haste: 1.5,
+        ),
         // Arrows that fly far and pierce one enemy.
         Longbow: (
             attack: (damage: 11.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 60.0),

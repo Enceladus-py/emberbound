@@ -229,6 +229,13 @@ pub fn swing(
     if !intent.attack || health.is_dead() || cooldown.remaining > 0.0 {
         return;
     }
+    let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
+    // A companion weapon (the Dragon Whistle) strikes nothing itself: the
+    // dragon fights harder instead (see `crate::companion`).
+    let pattern = weapon_id.pattern();
+    if pattern == WeaponPattern::Companion {
+        return;
+    }
     let stats = &hero_state.stats;
     cooldown.remaining = stats.attack_cooldown;
     cooldown.swings += 1;
@@ -239,9 +246,7 @@ pub fn swing(
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     let reach = stats.attack_reach;
-    let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
-    let pattern = weapon_id.pattern();
     let shoots = pattern == WeaponPattern::Projectile;
     let lands_away = pattern == WeaponPattern::Ground;
     if stats.wave_every > 0 && cooldown.swings.is_multiple_of(stats.wave_every) {
@@ -828,6 +833,20 @@ mod tests {
             .collect();
         let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
         assert_eq!(marks, vec![Vec2::X * reach]);
+    }
+
+    #[test]
+    fn a_dragon_whistle_strikes_nothing_not_even_a_crescent() {
+        let mut app = app();
+        wield(&mut app, WeaponId::DragonWhistle);
+        app.world_mut().resource_mut::<HeroState>().stats.wave_every = 1;
+        spawn_target(&mut app, Team::Horde, at(0.0, 0.5), SMALL);
+        app.update();
+
+        assert!(struck(&mut app).is_empty());
+        assert!(app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().next().is_none());
+        assert!(app.world_mut().resource_mut::<Messages<GameCue>>().drain().next().is_none(), "no swing");
+        assert_eq!(app.world().resource::<SwingCooldown>().swings, 0);
     }
 
     #[test]

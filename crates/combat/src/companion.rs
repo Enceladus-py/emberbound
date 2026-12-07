@@ -1,7 +1,7 @@
 //! Cinder, the hero's bonded dragon: hovers at their side, spits fire bolts
 //! at the horde and grows as the hero levels up. The Wyrmcaller's dragon
-//! starts a growth stage ahead, and her Rally has it attack twice as fast
-//! for a while.
+//! starts a growth stage ahead, her Rally has it attack twice as fast for a
+//! while, and her Dragon Whistle has it attack 50% more often.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -221,8 +221,11 @@ pub fn aim_and_fire(
 ) {
     let (transform, sprite, flight) = &mut *companion;
     let dt = time.delta_secs();
-    // A Rally makes the cooldown run out faster while it lasts.
-    let haste = if flight.rally > 0.0 { RALLY_HASTE } else { 1.0 };
+    // A Rally makes the cooldown run out faster while it lasts, and a
+    // companion weapon (the Dragon Whistle) while it is held.
+    let rally = if flight.rally > 0.0 { RALLY_HASTE } else { 1.0 };
+    let (hero, weapon) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
+    let haste = rally * tuning.roster.specs(hero, weapon).1.dragon_haste_factor();
     flight.rally = (flight.rally - dt).max(0.0);
     flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
 
@@ -504,6 +507,30 @@ mod tests {
         }
         assert_eq!(flight(&mut app, cinder).rally, 0.0);
         assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE);
+    }
+
+    #[test]
+    fn a_dragon_whistle_has_the_dragon_attack_half_again_as_often() {
+        let seconds = 6.0;
+        let (plain, ..) = volleys_over(seconds, false);
+        let (mut app, _, cinder) = app((rally, aim_and_fire, show_rally).chain());
+        {
+            let mut hero = app.world_mut().resource_mut::<HeroState>();
+            hero.hero = HeroId::Wyrmcaller;
+            hero.weapon = emberbound_domain::roster::WeaponId::DragonWhistle;
+        }
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        let mut whistled = 0;
+        for _ in 0..(seconds / DT).round() as usize {
+            app.update();
+            whistled += shots(&mut app).len();
+        }
+        assert!(plain >= 4, "{plain}");
+        let expected = plain as f32 * 1.5;
+        assert!((whistled as f32 - expected).abs() <= 1.0, "{whistled} whistled, {plain} without");
+        assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE, "no Rally glow");
     }
 
     #[test]
