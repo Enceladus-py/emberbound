@@ -445,8 +445,8 @@ fn afterimage_tint(signature: Signature) -> Option<Color> {
 
 /// Shows the signature moves: after-images along a dash, roll or
 /// Shadowstep, and a casting pose for the Flame Nova (the strike pose, the
-/// staff thrust up and its ember flaring) and the Rally (the bone staff
-/// held out towards the horde). The Volley Roll also holds the
+/// staff thrust up and its ember flaring) and the Rally (the Wyrmcaller's
+/// strike pose: the bone staff held out, or the whistle at her lips). The Volley Roll also holds the
 /// bow's draw for a moment as the fan looses.
 fn show_signature(
     time: Res<Time>,

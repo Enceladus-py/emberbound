@@ -242,6 +242,9 @@ impl WeaponSpec {
     }
 }
 
+/// The most a companion weapon may hasten the dragon.
+pub const MAX_DRAGON_HASTE: f32 = 5.0;
+
 /// The most shots one blow may loose.
 pub const MAX_SHOTS: u32 = 16;
 
@@ -317,9 +320,9 @@ impl Roster {
                 ],
             )?;
             let companion = weapon.pattern() == WeaponPattern::Companion;
-            if companion && spec.dragon_haste < 1.0 {
+            if companion && !(1.0..=MAX_DRAGON_HASTE).contains(&spec.dragon_haste) {
                 return fail(format!(
-                    "{name}: a companion weapon needs a dragon_haste of 1 or more, got {}",
+                    "{name}: a companion weapon needs a dragon_haste between 1 and {MAX_DRAGON_HASTE}, got {}",
                     spec.dragon_haste
                 ));
             }
@@ -753,7 +756,11 @@ mod tests {
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::DragonWhistle).unwrap().dragon_haste = 0.5),
-            "weapons.DragonWhistle: a companion weapon needs a dragon_haste of 1 or more, got 0.5"
+            "weapons.DragonWhistle: a companion weapon needs a dragon_haste between 1 and 5, got 0.5"
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::DragonWhistle).unwrap().dragon_haste = 150.0)
+                .starts_with("weapons.DragonWhistle: a companion weapon needs a dragon_haste between")
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().dragon_haste = 2.0),
