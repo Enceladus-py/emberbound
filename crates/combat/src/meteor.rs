@@ -73,17 +73,14 @@ pub(crate) fn call(
     kind: Fall,
 ) {
     let meteor = Meteor { attack, radius, kind, fall: Timer::from_seconds(kind.seconds(), TimerMode::Once) };
-    let mut entity = commands.spawn((
-        Transform::from_translation(at.extend(MARK_Z)),
-        meteor,
-        DespawnOnExit(GameState::InRun),
-    ));
+    let mut transform = Transform::from_translation(at.extend(MARK_Z));
     if kind == Fall::Meteor {
         let scale = 2.0 * radius / library.size(SpriteId::MeteorMark).x;
-        entity.insert((
-            library.animated(SpriteId::MeteorMark, MARK_FPS),
-            Transform::from_translation(at.extend(MARK_Z)).with_scale(Vec3::new(scale, scale, 1.0)),
-        ));
+        transform.scale = Vec3::new(scale, scale, 1.0);
+    }
+    let mut entity = commands.spawn((transform, meteor, DespawnOnExit(GameState::InRun)));
+    if kind == Fall::Meteor {
+        entity.insert(library.animated(SpriteId::MeteorMark, MARK_FPS));
     }
 }
 

@@ -23,6 +23,6 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 599, hero_alive: true, kills_at_least: 12),
+        At(tick: 599, hero_alive: true, kills_at_least: 18),
     ],
 )
