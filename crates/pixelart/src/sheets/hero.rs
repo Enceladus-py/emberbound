@@ -5,12 +5,13 @@
 //! ember staff. The Duelist (Yildra): a lightning duelist in a charcoal hood
 //! with a sky-blue scarf and two daggers. The Bastion (Taskurt): a shield
 //! guard in a stone-grey great helm and gold tabard, with a big round shield
-//! and a mace.
+//! and a mace. The Wyrmcaller (Evrenya): a dragon priestess in a horned
+//! green hood and a sand robe, with a bone staff crowned by a dragon's skull.
 
 use crate::canvas::Canvas;
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, STONE, STONE_DARK,
-    VIOLET, art,
+    BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, SAND, STONE,
+    STONE_DARK, VIOLET, art,
 };
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
@@ -480,6 +481,39 @@ const UPPER_STRIKE_BASTION_HALBERD: [&str; 11] = [
     "..1111yyyy1.....",
 ];
 
+/// The Wyrmcaller: a deep green hood with two pale horns, a green mantle
+/// over a sand robe trimmed with gold, and a bone staff held upright, a
+/// dragon's skull on its tip. No red, maroon or navy, so the knight's legs
+/// can be recoloured under it.
+const UPPER_WYRMCALLER: [&str; 11] = [
+    "...3..gG..3.ww..",
+    "....3gGGGG3.wkw.",
+    "....gGGGGGGG.S..",
+    "....ggGffffG.S..",
+    "....gGfofoff.S..",
+    ".....gGffff..S..",
+    "...GG.GySS..fS..",
+    "..GGgSSySSff.S..",
+    "..GgSSSySSS..S..",
+    "..gGSbbybbS..S..",
+    "..gGSSSySSS..S..",
+];
+
+/// Strike pose: the bone staff poked out level, its skull at the tip.
+const UPPER_STRIKE_WYRMCALLER: [&str; 11] = [
+    "...3..gG..3.....",
+    "....3gGGGG3.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff....",
+    ".....gGffff.....",
+    "...GG.GySSf.....",
+    "..GGgSSySSfSSSww",
+    "..GgSSSySSS...wk",
+    "..gGSbbybbS.....",
+    "..gGSSSySSS.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -747,6 +781,27 @@ pub fn walk_bastion_halberd() -> Vec<Canvas> {
 
 pub fn strike_bastion_halberd() -> Vec<Canvas> {
     as_bastion(strike_with(&UPPER_STRIKE_BASTION_HALBERD))
+}
+
+/// The knight's legs and cloak worn the Wyrmcaller's way: a deep green
+/// mantle and a long sand robe.
+fn as_wyrmcaller(frames: Vec<Canvas>) -> Vec<Canvas> {
+    frames
+        .into_iter()
+        .map(|frame| frame.recolored(RED, GREEN_DEEP).recolored(MAROON, COAL).recolored(NAVY, SAND))
+        .collect()
+}
+
+pub fn idle_wyrmcaller() -> Vec<Canvas> {
+    as_wyrmcaller(idle_with(&UPPER_WYRMCALLER))
+}
+
+pub fn walk_wyrmcaller() -> Vec<Canvas> {
+    as_wyrmcaller(walk_with(&UPPER_WYRMCALLER))
+}
+
+pub fn strike_wyrmcaller() -> Vec<Canvas> {
+    as_wyrmcaller(strike_with(&UPPER_STRIKE_WYRMCALLER))
 }
 
 #[cfg(test)]

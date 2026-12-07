@@ -185,6 +185,14 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.polygon(&[(9.0, 4.0), (12.5, 7.5), (15.0, 4.0), (12.0, 2.0)], STONE_DARK);
             c.polygon(&[(10.0, 4.2), (12.5, 6.4), (14.0, 4.2), (12.0, 3.0)], STEEL);
         }
+        PadGlyph::BoneStaff => {
+            // A pale bone staff, a small dragon skull with a dark eye on top.
+            c.line((3.0, 14.5), (10.5, 5.5), 1.6, SAND_LIGHT);
+            c.disc(6.0, 11.0, 0.9, GOLD);
+            c.polygon(&[(9.0, 5.0), (12.0, 1.5), (15.0, 3.0), (13.0, 7.0)], WHITE);
+            c.line((12.0, 1.5), (10.5, 0.3), 0.8, SAND_LIGHT);
+            c.disc(12.6, 3.8, 0.7, COAL);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

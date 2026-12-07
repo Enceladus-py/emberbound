@@ -1,15 +1,18 @@
 //! Cinder, the hero's bonded dragon: hovers at their side, spits fire bolts
-//! at the horde and grows as the hero levels up.
+//! at the horde and grows as the hero levels up. The Wyrmcaller's dragon
+//! starts a growth stage ahead, and her Rally has it attack twice as fast
+//! for a while.
 
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
-    Player, RunStats, ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain,
-    Tuning, layer,
+    Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team,
+    Terrain, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::companion::GrowthStage;
+use emberbound_domain::companion::{GrowthStage, RALLY_HASTE, RALLY_SECONDS};
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::roster::Signature;
 
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
@@ -33,6 +36,8 @@ const HOVER_BOB_SPEED: f32 = 3.1;
 /// Below this horizontal speed the travel direction does not flip the sprite.
 const TURN_SPEED: f32 = 6.0;
 const SHADOW_SCALE: f32 = 0.7;
+/// The warm glow a rallied dragon is drawn in.
+const RALLY_TINT: Color = Color::srgb(1.0, 0.82, 0.45);
 
 /// Private flight state of the companion.
 #[derive(Component)]
@@ -43,6 +48,8 @@ pub struct Flight {
     velocity: Vec2,
     /// Seconds until the next volley.
     cooldown: f32,
+    /// Seconds the Wyrmcaller's Rally still lasts (0: not rallied).
+    rally: f32,
 }
 
 /// The companion's shadow, kept on the ground while the body bobs. Its
@@ -76,13 +83,19 @@ pub fn spawn(
     library: Res<SpriteLibrary>,
     mut commands: Commands,
 ) {
-    let stage = GrowthStage::for_level(hero_state.progress.level());
+    let stage = GrowthStage::for_hero(hero_state.hero, hero_state.progress.level());
     let ground = Vec2::from(terrain.tiles().spawn_point()) + SPAWN_OFFSET;
     commands.spawn((
         Companion,
         library.animated(sprite_for(stage), COMPANION_FPS),
         Transform::from_translation((ground + Vec2::Y * HOVER_HEIGHT).extend(COMPANION_Z)),
-        Flight { stage, ground, velocity: Vec2::ZERO, cooldown: hero_state.stats.companion_cooldown },
+        Flight {
+            stage,
+            ground,
+            velocity: Vec2::ZERO,
+            cooldown: hero_state.stats.companion_cooldown,
+            rally: 0.0,
+        },
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
         children![(
@@ -107,7 +120,7 @@ pub fn grow(
     mut announce: MessageWriter<Announce>,
     mut fx: MessageWriter<FxRequest>,
 ) {
-    let stage = GrowthStage::for_level(hero_state.progress.level());
+    let stage = GrowthStage::for_hero(hero_state.hero, hero_state.progress.level());
     let (transform, sprite, anim, flight) = &mut *companion;
     if flight.stage == stage {
         return;
@@ -123,6 +136,33 @@ pub fn grow(
         ),
     });
     fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
+}
+
+/// The Wyrmcaller's Rally: for [`RALLY_SECONDS`] the dragon attacks
+/// [`RALLY_HASTE`] times as fast (counted down in [`aim_and_fire`]). A new
+/// Rally while one holds starts it afresh.
+pub fn rally(
+    mut used: MessageReader<SignatureUsed>,
+    mut companion: Single<(&Transform, &mut Flight), With<Companion>>,
+    mut fx: MessageWriter<FxRequest>,
+) {
+    let (transform, flight) = &mut *companion;
+    for used in used.read() {
+        if used.signature != Signature::Rally {
+            continue;
+        }
+        flight.rally = RALLY_SECONDS;
+        fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
+    }
+}
+
+/// Draws a rallied dragon in a warm glow. Presentation only.
+pub fn show_rally(mut companion: Single<(&mut Sprite, &Flight), With<Companion>>) {
+    let (sprite, flight) = &mut *companion;
+    let tint = if flight.rally > 0.0 { RALLY_TINT } else { Color::WHITE };
+    if sprite.color != tint {
+        sprite.color = tint;
+    }
 }
 
 /// Springs towards a wandering point behind the hero and hovers above it.
@@ -180,7 +220,11 @@ pub fn aim_and_fire(
     mut shots: MessageWriter<SpawnProjectile>,
 ) {
     let (transform, sprite, flight) = &mut *companion;
-    flight.cooldown = (flight.cooldown - time.delta_secs()).max(0.0);
+    let dt = time.delta_secs();
+    // A Rally makes the cooldown run out faster while it lasts.
+    let haste = if flight.rally > 0.0 { RALLY_HASTE } else { 1.0 };
+    flight.rally = (flight.rally - dt).max(0.0);
+    flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
 
     let muzzle = transform.translation.truncate();
     let sight = flight.stage.sight_range();
@@ -236,7 +280,7 @@ mod tests {
     use emberbound_core::CorePlugin;
 
     use super::*;
-    use emberbound_domain::profile::DragonId;
+    use emberbound_domain::profile::{DragonId, HeroId};
 
     /// Seconds per frame.
     const DT: f32 = 0.05;
@@ -398,6 +442,68 @@ mod tests {
         app.update();
         assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Drake);
         assert_eq!(announcements(&mut app), 1);
+    }
+
+    #[test]
+    fn the_wyrmcallers_dragon_hatches_a_stage_ahead_and_keeps_it() {
+        let (mut app, _, cinder) = app(grow);
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Hatchling);
+        app.world_mut().entity_mut(cinder).despawn();
+        app.world_mut().resource_mut::<HeroState>().hero = HeroId::Wyrmcaller;
+        app.world_mut().run_system_once(spawn).unwrap();
+        let cinder = app.world_mut().query_filtered::<Entity, With<Companion>>().single(app.world()).unwrap();
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Fledgling);
+        app.update();
+        assert_eq!(announcements(&mut app), 0, "no banner for the head start");
+
+        level_to(&mut app, 4);
+        app.update();
+        assert_eq!(flight(&mut app, cinder).stage, GrowthStage::Drake);
+        assert_eq!(announcements(&mut app), 1);
+    }
+
+    /// Bolts spat over `seconds` at a target close by, with or without a
+    /// Rally called first, and the bursts of embers seen meanwhile.
+    fn volleys_over(seconds: f32, rallied: bool) -> (usize, usize, App, Entity) {
+        let (mut app, _, cinder) = app((rally, aim_and_fire, show_rally).chain());
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        if rallied {
+            app.world_mut().write_message(SignatureUsed {
+                signature: Signature::Rally,
+                origin: Vec2::ZERO,
+                aim: Vec2::X,
+            });
+        }
+        let (mut volleys, mut bursts) = (0, 0);
+        for _ in 0..(seconds / DT).round() as usize {
+            app.update();
+            volleys += shots(&mut app).len();
+            bursts += app.world_mut().resource_mut::<Messages<FxRequest>>().drain().count();
+        }
+        (volleys, bursts, app, cinder)
+    }
+
+    #[test]
+    fn a_rally_has_the_dragon_attack_twice_as_fast_then_wears_off() {
+        // Just short of the Rally's end.
+        let seconds = RALLY_SECONDS - 0.2;
+        let (plain, bursts, app, cinder) = volleys_over(seconds, false);
+        assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE);
+        assert_eq!(bursts, 0);
+        let (rallied, bursts, mut app, cinder) = volleys_over(seconds, true);
+        assert!(plain >= 2, "{plain}");
+        assert!(rallied.abs_diff(2 * plain) <= 1, "{rallied} volleys rallied, {plain} without");
+        assert_eq!(bursts, 1, "a burst of embers as the dragon answers");
+
+        // It glows while rallied and wears off on time.
+        assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, RALLY_TINT);
+        for _ in 0..6 {
+            app.update();
+        }
+        assert_eq!(flight(&mut app, cinder).rally, 0.0);
+        assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE);
     }
 
     #[test]

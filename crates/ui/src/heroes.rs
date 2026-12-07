@@ -646,7 +646,8 @@ mod tests {
     use super::*;
 
     /// The shipped roster with the Ranger playable too, and without the
-    /// Greatsword, so one of the Warrior's weapons is still to come.
+    /// Greatsword and the Wyrmcaller, so one of the Warrior's weapons and
+    /// one hero are still to come.
     fn roster() -> Roster {
         let mut roster = Roster::shipped();
         let warrior = roster.heroes[&HeroId::Warrior];
@@ -654,6 +655,7 @@ mod tests {
         roster.heroes.insert(HeroId::Ranger, warrior);
         roster.weapons.insert(WeaponId::Longbow, WeaponSpec { reach: 140.0, ..longsword });
         roster.weapons.remove(&WeaponId::Greatsword);
+        roster.heroes.remove(&HeroId::Wyrmcaller);
         roster
     }
 

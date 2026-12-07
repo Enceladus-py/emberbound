@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile::DragonId;
+use crate::profile::{DragonId, HeroId};
 use crate::tuning::{TuningError, check_numbers};
 
 /// What a dragon is made of: its look and the flavour of its breath.
@@ -194,12 +194,32 @@ pub enum GrowthStage {
     Drake,
 }
 
+/// Seconds the Wyrmcaller's Rally lasts.
+pub const RALLY_SECONDS: f32 = 4.0;
+/// How much faster the dragon attacks while rallied.
+pub const RALLY_HASTE: f32 = 2.0;
+
 impl GrowthStage {
     pub fn for_level(level: u32) -> Self {
         match level {
             0..=3 => GrowthStage::Hatchling,
             4..=7 => GrowthStage::Fledgling,
             _ => GrowthStage::Drake,
+        }
+    }
+
+    /// The stage of `hero`'s dragon at `level`: the Wyrmcaller's dragon is
+    /// one stage ahead of everyone else's (a Drake stays a Drake).
+    pub fn for_hero(hero: HeroId, level: u32) -> Self {
+        let stage = Self::for_level(level);
+        if hero == HeroId::Wyrmcaller { stage.next() } else { stage }
+    }
+
+    /// The stage after this one; a Drake is fully grown.
+    pub fn next(self) -> Self {
+        match self {
+            GrowthStage::Hatchling => GrowthStage::Fledgling,
+            GrowthStage::Fledgling | GrowthStage::Drake => GrowthStage::Drake,
         }
     }
 
@@ -240,6 +260,16 @@ mod tests {
         assert_eq!(GrowthStage::for_level(4), GrowthStage::Fledgling);
         assert_eq!(GrowthStage::for_level(8), GrowthStage::Drake);
         assert!((1..40).all(|l| GrowthStage::for_level(l + 1) >= GrowthStage::for_level(l)));
+    }
+
+    #[test]
+    fn the_wyrmcallers_dragon_is_a_stage_ahead() {
+        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 1), GrowthStage::Fledgling);
+        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 4), GrowthStage::Drake);
+        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 20), GrowthStage::Drake);
+        for hero in [HeroId::Warrior, HeroId::Ranger, HeroId::Bastion] {
+            assert!((1..40).all(|l| GrowthStage::for_hero(hero, l) == GrowthStage::for_level(l)));
+        }
     }
 
     /// Regression: Cinder breathes today's fire bolts, number for number.
