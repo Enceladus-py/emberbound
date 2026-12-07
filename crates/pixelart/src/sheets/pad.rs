@@ -170,6 +170,14 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.disc(6.5, 9.0, 4.0, STONE);
             c.disc(6.5, 9.0, 1.5, GOLD);
         }
+        PadGlyph::Warhammer => {
+            // A long haft rising to a heavy steel head.
+            c.line((4.0, 13.0), (11.0, 5.0), 1.4, BARK);
+            // The head lies across the haft's end.
+            c.polygon(&[(9.3, 0.4), (15.3, 5.6), (12.7, 8.6), (6.7, 3.4)], STONE_DARK);
+            c.polygon(&[(9.5, 1.6), (14.0, 5.6), (12.5, 7.4), (8.0, 3.4)], STEEL);
+            c.disc(11.0, 4.5, 1.0, GOLD);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

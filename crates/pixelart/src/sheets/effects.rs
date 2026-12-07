@@ -2,7 +2,9 @@
 
 use super::hash;
 use crate::canvas::Canvas;
-use crate::palette::{CREAM, FROST, GOLD, ICE, ORANGE, RED, SKY, STEEL, STONE_LIGHT, WHITE, art};
+use crate::palette::{
+    CREAM, FROST, GOLD, ICE, ORANGE, RED, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, WHITE, art,
+};
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
 /// travelled (the arc grows from the top), `thickness` thins it as it fades.
@@ -99,6 +101,11 @@ pub fn ground_slam() -> Vec<Canvas> {
 /// The Emberseer's Flame Nova: the same spreading ring, all fire (32x32).
 pub fn flame_nova() -> Vec<Canvas> {
     spreading_ring([GOLD, ORANGE, RED])
+}
+
+/// A warhammer's slam: the same spreading ring, in dust and stone (32x32).
+pub fn hammer_quake() -> Vec<Canvas> {
+    spreading_ring([SAND_LIGHT, STONE_LIGHT, STONE])
 }
 
 /// A ring spreading from the centre (32x32), fading as it grows, painted

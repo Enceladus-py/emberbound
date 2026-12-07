@@ -542,10 +542,30 @@ mod tests {
         assert_eq!(WeaponId::ShieldMace.pattern(), WeaponPattern::Cone);
         assert!(shield.reach < longsword.reach, "a short cone");
         assert!(shield.attack.knockback > 2.0 * longsword.attack.knockback, "big knockback");
-        // The rest of the armory plays the shield and mace until it ships.
-        for weapon in [WeaponId::Warhammer, WeaponId::Halberd] {
-            assert_eq!(roster.resolve(HeroId::Bastion, weapon), (HeroId::Bastion, WeaponId::ShieldMace));
-        }
+        // The Halberd plays the shield and mace until it ships.
+        assert_eq!(
+            roster.resolve(HeroId::Bastion, WeaponId::Halberd),
+            (HeroId::Bastion, WeaponId::ShieldMace)
+        );
+    }
+
+    #[test]
+    fn the_bastions_warhammer_slams_slow_and_heavy_close_by() {
+        let roster = Roster::shipped();
+        assert_eq!(
+            roster.resolve(HeroId::Bastion, WeaponId::Warhammer),
+            (HeroId::Bastion, WeaponId::Warhammer)
+        );
+        let shield = roster.weapons[&WeaponId::ShieldMace];
+        let hammer = roster.weapons[&WeaponId::Warhammer];
+        let rod = roster.weapons[&WeaponId::MeteorRod];
+        assert_eq!(WeaponId::Warhammer.pattern(), WeaponPattern::Ground);
+        assert!(
+            hammer.cooldown > shield.cooldown && hammer.attack.damage > shield.attack.damage,
+            "slow, heavy"
+        );
+        assert!(hammer.reach < rod.reach / 2.0, "lands close, in front of him");
+        assert!(hammer.spread > hammer.reach, "its shockwave spreads all around");
     }
 
     #[test]

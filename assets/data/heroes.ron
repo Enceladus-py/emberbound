@@ -170,6 +170,18 @@
             // For a cone, half its width in degrees.
             spread: 55.0,
         ),
+        // A charged slam: the Bastion heaves the warhammer up and brings it
+        // down a moment later just ahead of him (on the enemy aim assist
+        // locked onto, when it is within reach), and a shockwave throws back
+        // everything around the impact.
+        Warhammer: (
+            attack: (damage: 26.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 240.0),
+            cooldown: 1.0,
+            // For a ground blow, how far away it can land...
+            reach: 18.0,
+            // ...and the radius of the impact.
+            spread: 30.0,
+        ),
         // A meteor called down where the hero aims (on the enemy aim assist
         // locked onto, when it is within reach): it lands a moment later and
         // burns everything around the impact.
