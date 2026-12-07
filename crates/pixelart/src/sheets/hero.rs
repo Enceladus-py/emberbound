@@ -449,6 +449,37 @@ const UPPER_STRIKE_BASTION_HAMMER: [&str; 11] = [
     "..1111yyyy1..121",
 ];
 
+/// The Bastion with a halberd held upright beside him: an axe blade and a
+/// spike above his helm on a long haft.
+const UPPER_BASTION_HALBERD: [&str; 11] = [
+    "......yy.....4..",
+    ".....3444443.423",
+    "....344444443423",
+    "....34kkkkk43.B3",
+    "....33444443..B.",
+    ".....1yyyy1...B.",
+    "...11.1yy11..fB.",
+    "..1111yyy111ffB.",
+    "..1111yyy1....B.",
+    "..1111bby1....B.",
+    "..1111yyyy1...b.",
+];
+
+/// Strike pose: the halberd swept out level at his side, mid-spin.
+const UPPER_STRIKE_BASTION_HALBERD: [&str; 11] = [
+    "......yy........",
+    ".....3444443....",
+    "....344444443...",
+    "....34kkkkk43...",
+    "....33444443....",
+    ".....1yyyy1..332",
+    "...11.1yy11ffBB4",
+    "..1111yyy111f.32",
+    "..1111yyy1......",
+    "..1111bby1......",
+    "..1111yyyy1.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -704,6 +735,18 @@ pub fn walk_bastion_hammer() -> Vec<Canvas> {
 
 pub fn strike_bastion_hammer() -> Vec<Canvas> {
     as_bastion(strike_with(&UPPER_STRIKE_BASTION_HAMMER))
+}
+
+pub fn idle_bastion_halberd() -> Vec<Canvas> {
+    as_bastion(idle_with(&UPPER_BASTION_HALBERD))
+}
+
+pub fn walk_bastion_halberd() -> Vec<Canvas> {
+    as_bastion(walk_with(&UPPER_BASTION_HALBERD))
+}
+
+pub fn strike_bastion_halberd() -> Vec<Canvas> {
+    as_bastion(strike_with(&UPPER_STRIKE_BASTION_HALBERD))
 }
 
 #[cfg(test)]

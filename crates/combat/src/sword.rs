@@ -6,7 +6,8 @@
 //! Tome) breathes fire a short way ahead (the Shield and Mace bashes the
 //! same way, throwing back what it meets), and a ground weapon (the Meteor
 //! Rod) calls an impact down where the hero aims (the Warhammer slams one
-//! down just ahead; see [`crate::meteor`]).
+//! down just ahead; see [`crate::meteor`]). The Halberd is an arc that
+//! sweeps the whole way round.
 //! Each weapon's reach and width come from the roster
 //! (`assets/data/heroes.ron`).
 
@@ -164,6 +165,12 @@ fn cone_sprite(weapon: WeaponId) -> SpriteId {
     }
 }
 
+/// Whether an arc weapon's blow is drawn as a spin all around the hero (the
+/// Bastion's Halberd) rather than a crescent ahead.
+fn spins(weapon: WeaponId) -> bool {
+    weapon == WeaponId::Halberd
+}
+
 /// Where a ground blow lands: on the enemy aim assist locked onto when it
 /// stands within `reach`, else `reach` along `facing`.
 fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2 {
@@ -315,6 +322,17 @@ pub fn swing(
         commands.spawn((
             library.one_shot(SpriteId::ThrustStreak, SLASH_FPS),
             Transform::from_translation((origin + facing * reach * 0.5).extend(layer::FX))
+                .with_rotation(rotation)
+                .with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
+    } else if spins(weapon_id) {
+        // The halberd's spin sweeps all the way around the hero, its outer
+        // edge at the reach.
+        let scale = 2.0 * reach / library.size(SpriteId::HalberdSpin).x;
+        commands.spawn((
+            library.one_shot(SpriteId::HalberdSpin, SLASH_FPS),
+            Transform::from_translation(origin.extend(layer::FX))
                 .with_rotation(rotation)
                 .with_scale(Vec3::new(scale, scale, 1.0)),
             DespawnOnExit(GameState::InRun),
@@ -829,6 +847,28 @@ mod tests {
         let hammer = Roster::shipped().weapons[&WeaponId::Warhammer];
         assert_eq!(slams, vec![(Vec2::X * hammer.reach, false)], "no meteor mark");
         assert!(hammer.spread > hammer.reach, "the shockwave reaches back around the hero");
+    }
+
+    #[test]
+    fn a_halberd_spin_strikes_all_around_within_its_reach() {
+        let mut app = app();
+        let tuning = app.world().resource::<Tuning>().clone();
+        *app.world_mut().resource_mut::<HeroState>() =
+            HeroState::new(&tuning, emberbound_domain::profile::HeroId::Bastion, WeaponId::Halberd);
+        let halberd = Roster::shipped().weapons[&WeaponId::Halberd];
+        let around: Vec<Entity> = [0.0, 90.0, 180.0, 270.0]
+            .into_iter()
+            .map(|degrees| spawn_target(&mut app, Team::Horde, at(degrees, halberd.reach - 2.0), SMALL))
+            .collect();
+        spawn_target(&mut app, Team::Horde, at(135.0, halberd.reach + SMALL + 2.0), SMALL);
+        app.update();
+
+        let mut hit = struck(&mut app);
+        hit.sort();
+        let mut expected = around;
+        expected.sort();
+        assert_eq!(hit, expected, "every side, but not past the reach");
+        assert!(spins(WeaponId::Halberd) && !spins(WeaponId::Longsword));
     }
 
     #[test]

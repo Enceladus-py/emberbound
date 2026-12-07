@@ -61,6 +61,9 @@ pub enum SpriteId {
     /// The Bastion with a two-handed warhammer held upright.
     HeroIdleBastionHammer,
     HeroWalkBastionHammer,
+    /// The Bastion with a halberd held upright, its axe blade above the helm.
+    HeroIdleBastionHalberd,
+    HeroWalkBastionHalberd,
     /// Each hero-and-weapon look's strike pose, held for a moment after a
     /// blow (one frame each, in the same order as the cycles above).
     HeroStrike,
@@ -77,6 +80,7 @@ pub enum SpriteId {
     HeroStrikeDuelistKnives,
     HeroStrikeBastion,
     HeroStrikeBastionHammer,
+    HeroStrikeBastionHalberd,
     /// The Ranger's looks tumbling through a Volley Roll (four quarter turns).
     HeroTumbleRanger,
     HeroTumbleRangerCrossbow,
@@ -98,6 +102,9 @@ pub enum SpriteId {
     /// A warhammer's slam: a ring of dust and stone spreading from the
     /// impact (32x32).
     HammerQuake,
+    /// A halberd's spin: a band of steel sweeping once around the hero
+    /// (32x32).
+    HalberdSpin,
     /// Where a meteor is about to land: a pulsing ring on the ground (16x16).
     MeteorMark,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
@@ -198,6 +205,8 @@ pub enum PadGlyph {
     ShieldMace,
     /// A warhammer with a heavy steel head.
     Warhammer,
+    /// A halberd: an axe blade and a spike on a long haft.
+    Halberd,
     /// Two chevrons: a dash.
     Dash,
     /// Violet chevrons with a crit star.
@@ -213,7 +222,7 @@ pub enum PadGlyph {
 }
 
 impl PadGlyph {
-    pub const ALL: [PadGlyph; 20] = [
+    pub const ALL: [PadGlyph; 21] = [
         PadGlyph::Sword,
         PadGlyph::Greatsword,
         PadGlyph::Spear,
@@ -228,6 +237,7 @@ impl PadGlyph {
         PadGlyph::ThrowingKnives,
         PadGlyph::ShieldMace,
         PadGlyph::Warhammer,
+        PadGlyph::Halberd,
         PadGlyph::Dash,
         PadGlyph::Shadowstep,
         PadGlyph::FlameNova,
@@ -319,7 +329,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 96] = [
+    pub const ALL: [SpriteId; 100] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -348,6 +358,8 @@ impl SpriteId {
         SpriteId::HeroWalkBastion,
         SpriteId::HeroIdleBastionHammer,
         SpriteId::HeroWalkBastionHammer,
+        SpriteId::HeroIdleBastionHalberd,
+        SpriteId::HeroWalkBastionHalberd,
         SpriteId::HeroStrike,
         SpriteId::HeroStrikeGreatsword,
         SpriteId::HeroStrikeSpear,
@@ -362,6 +374,7 @@ impl SpriteId {
         SpriteId::HeroStrikeDuelistKnives,
         SpriteId::HeroStrikeBastion,
         SpriteId::HeroStrikeBastionHammer,
+        SpriteId::HeroStrikeBastionHalberd,
         SpriteId::HeroTumbleRanger,
         SpriteId::HeroTumbleRangerCrossbow,
         SpriteId::HeroTumbleRangerGlaive,
@@ -373,6 +386,7 @@ impl SpriteId {
         SpriteId::ShieldBash,
         SpriteId::BulwarkWard,
         SpriteId::HammerQuake,
+        SpriteId::HalberdSpin,
         SpriteId::MeteorMark,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
@@ -483,7 +497,7 @@ mod tests {
         match id {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
-            GroundSlam | FlameNova | HammerQuake => (32, 32),
+            GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
             CompanionHatchling => (12, 12),
             CompanionDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
@@ -540,6 +554,9 @@ mod tests {
             | HeroIdleBastionHammer
             | HeroWalkBastionHammer
             | HeroStrikeBastionHammer
+            | HeroIdleBastionHalberd
+            | HeroWalkBastionHalberd
+            | HeroStrikeBastionHalberd
             | HeroTumbleRanger
             | HeroTumbleRangerCrossbow
             | HeroTumbleRangerGlaive
@@ -612,6 +629,7 @@ mod tests {
             (HeroIdleDuelistKnives, HeroStrikeDuelistKnives),
             (HeroIdleBastion, HeroStrikeBastion),
             (HeroIdleBastionHammer, HeroStrikeBastionHammer),
+            (HeroIdleBastionHalberd, HeroStrikeBastionHalberd),
         ];
         let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
         assert_eq!(idles, looks.len(), "a hero look without a strike pose");

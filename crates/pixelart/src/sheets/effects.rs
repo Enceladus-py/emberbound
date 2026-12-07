@@ -108,6 +108,44 @@ pub fn hammer_quake() -> Vec<Canvas> {
     spreading_ring([SAND_LIGHT, STONE_LIGHT, STONE])
 }
 
+/// A halberd's spin (32x32): a band of steel near the edge that sweeps once
+/// around the centre, counter-clockwise from the right, bright at its
+/// leading edge and fading behind, then thins away.
+pub fn halberd_spin() -> Vec<Canvas> {
+    let band = |sweep: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(32, 32);
+        for y in 0..32 {
+            for x in 0..32 {
+                let (dx, dy) = (x as f32 + 0.5 - 16.0, y as f32 + 0.5 - 16.0);
+                let depth = 15.5 - dx.hypot(dy);
+                if !(0.0..=4.0).contains(&depth) {
+                    continue;
+                }
+                // Counter-clockwise on screen: rows run downward.
+                let angle = (-dy).atan2(dx).rem_euclid(std::f32::consts::TAU).to_degrees();
+                if angle > sweep {
+                    continue;
+                }
+                let behind = (sweep - angle) / 360.0;
+                let color = if behind < 0.1 {
+                    WHITE
+                } else if behind < 0.35 {
+                    STEEL
+                } else {
+                    STONE_LIGHT
+                };
+                let fade = alpha as f32 * (1.0 - behind * 0.6);
+                if hash(x as u32, y as u32, seed) % 255 > fade as u32 {
+                    continue;
+                }
+                frame.set(x, y, [color[0], color[1], color[2], (fade as u8).max(120)]);
+            }
+        }
+        frame
+    };
+    vec![band(120.0, 255, 31), band(240.0, 255, 32), band(360.0, 230, 33), band(360.0, 130, 34)]
+}
+
 /// A ring spreading from the centre (32x32), fading as it grows, painted
 /// from its outer edge inward with `colors`.
 fn spreading_ring(colors: [crate::Rgba; 3]) -> Vec<Canvas> {
