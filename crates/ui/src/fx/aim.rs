@@ -1,12 +1,16 @@
 //! The aim pointer: a small arrowhead around the hero showing where the next
 //! sword swing goes, bright when the sword is ready and dim while it
 //! recovers. When aim assist picked the direction, the arrowhead glows ember
-//! and brackets frame the enemy it locked onto. Shown only while fighting.
+//! and brackets frame the enemy it locked onto. Shown only while fighting,
+//! and never for a companion weapon (the Dragon Whistle), which strikes
+//! nothing to aim.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Body, GameState, Health, HeroState, Player, RunPhase, RunSetup, SpriteId, SpriteLibrary, layer,
+    Aim, Body, GameState, Health, HeroState, Player, RunPhase, RunSetup, SpriteId, SpriteLibrary, Tuning,
+    layer,
 };
+use emberbound_domain::roster::WeaponPattern;
 
 use crate::theme;
 
@@ -47,6 +51,12 @@ fn spawn_pointer(mut commands: Commands, library: Res<SpriteLibrary>) {
     commands.spawn((LockMark, hidden(SpriteId::AimMark)));
 }
 
+/// Whether the hero's weapon strikes anything to aim: a companion weapon
+/// (the Dragon Whistle) only spurs the dragon on.
+fn aims(tuning: &Tuning, hero: &HeroState) -> bool {
+    tuning.roster.resolve(hero.hero, hero.weapon).1.pattern() != WeaponPattern::Companion
+}
+
 /// How far from the hero the pointer sits for a weapon of `reach`.
 fn pointer_distance(reach: f32) -> f32 {
     (reach * POINTER_REACH).clamp(POINTER_MIN_DISTANCE, POINTER_MAX_DISTANCE)
@@ -56,6 +66,7 @@ fn follow_aim(
     time: Res<Time>,
     phase: Option<Res<State<RunPhase>>>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     hero: Query<(&Transform, &Aim, &Health), With<Player>>,
     targets: Query<(&Transform, &Body), Without<Player>>,
     mut pointer: Single<
@@ -68,7 +79,8 @@ fn follow_aim(
     >,
 ) {
     let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
-    let hero = hero.single().ok().filter(|(.., health)| fighting && !health.is_dead());
+    let aims = aims(&tuning, &hero_state);
+    let hero = hero.single().ok().filter(|(.., health)| fighting && aims && !health.is_dead());
     let Some((hero, aim, _)) = hero else {
         pointer.2.set_if_neq(Visibility::Hidden);
         mark.1.set_if_neq(Visibility::Hidden);
@@ -103,9 +115,21 @@ fn follow_aim(
 
 #[cfg(test)]
 mod tests {
+    use emberbound_domain::profile::HeroId;
     use emberbound_domain::roster::{Roster, WeaponId};
 
     use super::*;
+
+    #[test]
+    fn no_pointer_for_the_dragon_whistle() {
+        let tuning = Tuning::default();
+        let mut hero = HeroState::new(&tuning, HeroId::Wyrmcaller, WeaponId::DragonWhistle);
+        assert!(!aims(&tuning, &hero));
+        for weapon in [WeaponId::BoneStaff, WeaponId::ChainFlail] {
+            hero.weapon = weapon;
+            assert!(aims(&tuning, &hero), "{weapon:?}");
+        }
+    }
 
     #[test]
     fn the_pointer_clears_the_hero_and_stays_on_screen_for_every_weapon() {
