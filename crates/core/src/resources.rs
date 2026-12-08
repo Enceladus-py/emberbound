@@ -65,6 +65,9 @@ pub struct MenuInput {
     /// top-left: a short touch that began and ended on the same menu
     /// (title, pause, boon choice or end screen). Never set while fighting.
     pub tap: Option<Vec2>,
+    /// A finger flicked sideways across a menu this frame: +1 to see the
+    /// next item (the finger moved left), -1 the previous, 0 none.
+    pub swipe: i32,
     /// The window lost focus or was hidden this frame (another tab, app or
     /// notification): nobody is watching the game.
     pub unwatched: bool,

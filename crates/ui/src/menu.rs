@@ -2,8 +2,9 @@
 //! focus between [`MenuItem`]s, Enter or a click or a tap presses one, and
 //! left/right steps an adjustable one (a setting). A click or tap on an
 //! adjustable item's [`StepBack`] (its "<", where it draws one) steps it
-//! back, anywhere else forward. Screens only build their items and answer
-//! [`MenuPressed`].
+//! back, anywhere else forward; a part marked [`StepBy`] steps it by its own
+//! amount (a weapon tile, a carousel's side card). Screens only build their
+//! items and answer [`MenuPressed`].
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -47,9 +48,30 @@ pub struct MenuPressed {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct StepBack;
 
-/// The "<"s, with where they are, to hit-test presses against.
-type StepBacks<'w, 's> =
-    Query<'w, 's, (Entity, &'static ComputedNode, &'static UiGlobalTransform), With<StepBack>>;
+/// Marks a part of an adjustable item that a click or tap steps the item by
+/// this much (0: leaves it be). Hidden parts are never hit.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StepBy(pub i32);
+
+/// An item whose focus shows on another entity's border (a frame drawn over
+/// it) instead of its own border and fill, which are left alone.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FocusRing(pub Entity);
+
+/// The "<"s and [`StepBy`] parts, with where they are, to hit-test presses
+/// against.
+type StepBacks<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        Option<&'static StepBy>,
+        Option<&'static InheritedVisibility>,
+    ),
+    Or<(With<StepBack>, With<StepBy>)>,
+>;
 
 /// The focused item; the first one when a menu appears.
 #[derive(Resource, Debug, Default)]
@@ -104,8 +126,9 @@ fn press_by_tap(
     }
 }
 
-/// Which way a press at `point` (physical pixels) on `item` steps it: back
-/// on an adjustable item's own "<", else forward.
+/// Which way a press at `point` (physical pixels) on `item` steps it: by a
+/// [`StepBy`] part's amount, back on an adjustable item's own "<", else
+/// forward.
 fn step_at(
     item: Entity,
     menu_item: &MenuItem,
@@ -113,10 +136,15 @@ fn step_at(
     backs: &StepBacks,
     parents: &Query<&ChildOf>,
 ) -> i32 {
-    let on_back = backs.iter().any(|(back, node, transform)| {
-        node.contains_point(*transform, point) && parents.iter_ancestors(back).any(|parent| parent == item)
+    let hit = backs.iter().find(|(back, node, transform, _, visible)| {
+        visible.is_none_or(|visible| visible.get())
+            && node.contains_point(**transform, point)
+            && parents.iter_ancestors(*back).any(|parent| parent == item)
     });
-    if menu_item.adjustable && on_back { -1 } else { 1 }
+    match hit {
+        Some((.., step, _)) if menu_item.adjustable => step.map_or(-1, |step| step.0),
+        _ => 1,
+    }
 }
 
 /// Whether a tap at `tap` (logical pixels) landed on any menu item.
@@ -168,15 +196,25 @@ fn click_on_press(mut pressed: MessageReader<MenuPressed>, mut cues: MessageWrit
 /// The focused item glows ember; the rest sit quietly.
 fn show_focus(
     focus: Res<MenuFocus>,
-    mut items: Query<(Entity, Ref<MenuItem>, &mut BorderColor, &mut BackgroundColor)>,
+    mut items: Query<(Entity, Ref<MenuItem>, &mut BorderColor, &mut BackgroundColor), Without<FocusRing>>,
+    ringed: Query<(Entity, Ref<MenuItem>, &FocusRing)>,
+    mut rings: Query<&mut BorderColor, Without<MenuItem>>,
 ) {
+    let color = |entity| if focus.0 == Some(entity) { theme::EMBER } else { theme::PANEL_BORDER };
     for (entity, item, mut border, mut fill) in &mut items {
         if !focus.is_changed() && !item.is_added() {
             continue;
         }
         let focused = focus.0 == Some(entity);
-        border.set_if_neq(BorderColor::all(if focused { theme::EMBER } else { theme::PANEL_BORDER }));
+        border.set_if_neq(BorderColor::all(color(entity)));
         fill.set_if_neq(BackgroundColor(if focused { theme::PANEL_FOCUS } else { theme::PANEL }));
+    }
+    for (entity, item, ring) in &ringed {
+        if (focus.is_changed() || item.is_added())
+            && let Ok(mut border) = rings.get_mut(ring.0)
+        {
+            border.set_if_neq(BorderColor::all(color(entity)));
+        }
     }
 }
 
@@ -308,6 +346,47 @@ mod tests {
         assert_eq!(steps(tap(true, None, Vec2::new(320.0, 100.0))), vec![1]);
         assert_eq!(steps(tap(false, back, Vec2::new(525.0, 105.0))), vec![1], "a button only presses");
         assert!(tap(true, back, Vec2::new(100.0, 100.0)).is_empty(), "off the item");
+    }
+
+    #[test]
+    fn a_tap_on_a_step_by_part_steps_the_item_by_its_amount() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<MenuInput>()
+            .init_resource::<MenuFocus>()
+            .add_message::<MenuPressed>()
+            .add_systems(Update, press_by_tap);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let node = |size: Vec2, at: Vec2| {
+            (ComputedNode { size, ..default() }, UiGlobalTransform::from_translation(at))
+        };
+        let item = app
+            .world_mut()
+            .spawn((
+                MenuItem { order: 0, adjustable: true },
+                node(Vec2::new(600.0, 100.0), Vec2::new(500.0, 100.0)),
+            ))
+            .id();
+        let tile = |step| (StepBy(step), ChildOf(item));
+        app.world_mut().spawn((tile(2), node(Vec2::new(100.0, 80.0), Vec2::new(700.0, 100.0))));
+        app.world_mut().spawn((tile(0), node(Vec2::new(100.0, 80.0), Vec2::new(500.0, 100.0))));
+        app.world_mut().spawn((
+            tile(-2),
+            node(Vec2::new(100.0, 80.0), Vec2::new(300.0, 100.0)),
+            InheritedVisibility::HIDDEN,
+        ));
+        let mut steps = |at: Vec2| {
+            app.world_mut().resource_mut::<MenuInput>().tap = Some(at);
+            app.update();
+            app.world_mut()
+                .resource_mut::<Messages<MenuPressed>>()
+                .drain()
+                .map(|press| press.step)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(steps(Vec2::new(710.0, 100.0)), vec![2]);
+        assert_eq!(steps(Vec2::new(500.0, 90.0)), vec![0], "the part on show stays");
+        assert_eq!(steps(Vec2::new(300.0, 100.0)), vec![1], "a hidden part is not hit");
     }
 
     #[test]

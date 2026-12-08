@@ -1,24 +1,31 @@
-//! The loadout screen between Play and the run: a card for the hero on show
-//! (portrait, name, three stat bars, signature move, whether they can be
-//! picked), rows to step through the heroes and their armory, and Begin,
-//! focused from the start so a returning player starts with Enter. Left/right
-//! (or Enter, a click or a tap) steps a row; a hero and weapon the player
-//! owns and the roster can play become the selected loadout at once, sent as
-//! a [`Command::SetLoadout`]. Locked ones show their price and an Unlock row
-//! that spends gold; ones the roster cannot play yet show "Coming soon".
+//! The loadout screen between Play and the run. Heroes stand in a carousel:
+//! the one on show in a big card in the middle, their neighbours peeking in
+//! either side, smaller and dimmed. Each card shows the hero (idling, and
+//! for the one on show striking in their weapon's pose now and then), their
+//! name, three stat bars, their signature move and whether they can be
+//! picked. Under it, a tile per weapon in the hero's armory, with its icon
+//! and, while locked, its price. Under those, Back, an Unlock button while
+//! there is something to buy, and Begin, focused from the start so a
+//! returning player starts with Enter.
+//!
+//! Left/right (or Enter, a click or tap on a side card, or a swipe) steps
+//! the carousel; the cards slide to the next hero. Left/right on the weapon
+//! row, or a click or tap on a tile, picks a weapon. A hero and weapon the
+//! player owns and the roster can play become the selected loadout at once,
+//! sent as a [`Command::SetLoadout`]. Locked ones show their price, and
+//! Unlock spends gold; ones the roster cannot play yet show "Coming soon".
 //! Begin throws fuel on the fire and the run starts; on a pick that cannot
 //! be played it shows the selected loadout again instead.
 //!
-//! The rows stay put while the screen changes (only their texts do, and the
-//! Unlock row comes and goes), so the focus and the pointer's hover stay on
-//! the row they were on. The card and the carousel's dots are drawn again,
-//! the card always the same height (its lines that come and go or wrap keep
-//! their room), so nothing on the centred screen moves as the player steps.
+//! The cards, tiles and buttons stay put while the screen changes (only
+//! what is inside them is drawn again, and Unlock comes and goes), so the
+//! focus and the pointer's hover stay where they were, and every card keeps
+//! the same size, so nothing moves as the player steps.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
-    hero_cycle,
+    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
+    Tuning, hero_cycle, hero_strike,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
@@ -26,9 +33,10 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{MenuFocus, MenuItem, MenuPressed, StepBack};
+use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, StepBy};
+use crate::pad::attack_glyph;
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, tinted_sprite_image};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
     app.insert_resource(UnlockAll(TESTING_UNLOCK_ALL))
@@ -36,21 +44,52 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
             commands.remove_resource::<Departure>();
+            commands.remove_resource::<Slide>();
         })
-        .add_systems(Update, (choose, go_back, refresh, depart).chain().run_if(in_state(GameState::Heroes)));
+        .add_systems(
+            Update,
+            (choose, go_back, refresh, slide_cards, show_off, depart)
+                .chain()
+                .run_if(in_state(GameState::Heroes)),
+        );
 }
 
-/// Width of the card and of the rows beside it; both fit the 960 design
-/// pixel minimum width.
-const COLUMN_WIDTH: f32 = 420.0;
+/// The card on show; the side cards are the same, scaled down.
+const CARD_WIDTH: f32 = 340.0;
+const CARD_HEIGHT: f32 = 404.0;
+/// How far apart the cards' centres sit, in design pixels: the side cards
+/// clear the one on show and peek in from the 960 pixel minimum width's
+/// edges.
+const CARD_SPACING: f32 = 330.0;
+/// How small and how dim a card one step from the middle is.
+const SIDE_SCALE: f32 = 0.8;
+const SIDE_SHADE: f32 = 0.6;
+/// Cards further than this many steps from the middle are hidden.
+const SHOWN_STEPS: f32 = 1.7;
+/// How quickly the carousel catches up with the hero on show (higher is
+/// snappier).
+const SLIDE_RATE: f32 = 12.0;
+/// The hero sprite's magnification on a card, and its idle animation's
+/// frames a second.
+const PORTRAIT_SCALE: f32 = 6.0;
+const PORTRAIT_FPS: f32 = 4.0;
+/// Room for the hero (16 x 17 pixels magnified) above their name.
+const STAGE_HEIGHT: f32 = 112.0;
+/// The hero on show strikes this long after coming to the middle, holds the
+/// pose this long, and strikes again after idling this long.
+const FIRST_STRIKE_SECONDS: f32 = 0.25;
+const STRIKE_SECONDS: f32 = 0.45;
+const IDLE_SECONDS: f32 = 2.4;
+/// A weapon tile, and its icon's magnification (icons are 16 pixels).
+const TILE_WIDTH: f32 = 160.0;
+const TILE_HEIGHT: f32 = 100.0;
+const ICON_SCALE: f32 = 3.0;
 /// Room kept for the signature's blurb (two lines of small text) and the
 /// status line (one line of body text), so the card's height never changes.
 const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
-/// Room either side of a stepping row's "<" and ">", so a finger finds them.
-const ARROW_PADDING: f32 = 12.0;
 /// What a full stat bar stands for.
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
@@ -65,10 +104,12 @@ const BEGIN_SPARKS: usize = 30;
 #[derive(Resource)]
 struct Departure(Timer);
 
-/// One row beside the card.
+/// A part of the screen that can be focused and pressed.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
+    /// The carousel of heroes.
     Hero,
+    /// The armory's tiles.
     Weapon,
     Unlock,
     Begin,
@@ -102,23 +143,46 @@ struct Browse {
 #[derive(Resource, Debug, Clone, Copy)]
 struct UnlockAll(bool);
 
+/// Where the carousel is, in heroes (`HeroId::ALL`'s index of the one in the
+/// middle); between two while it slides.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+struct Slide(f32);
+
+/// A hero's card in the carousel.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+struct HeroCard(HeroId);
+/// What a card shows, drawn again when it changes.
+#[derive(Component)]
+struct CardBody(HeroId);
+/// The veil that dims a card away from the middle.
+#[derive(Component)]
+struct CardShade(HeroId);
+/// The frame over the middle of the carousel that glows when it has focus.
+#[derive(Component)]
+struct Spotlight;
+/// One of the three weapon tiles, by its place in the armory.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+struct WeaponTile(usize);
 /// The parts of the screen that change.
 #[derive(Component)]
-struct CardSlot;
-#[derive(Component)]
-struct DotsSlot;
-#[derive(Component)]
-struct RowList;
+struct ButtonList;
 #[derive(Component)]
 struct Wallet;
 #[derive(Component)]
 struct Title;
-/// A row's caption, on its left.
+/// A button's caption.
 #[derive(Component)]
-struct RowName(Row);
-/// A row's value, on its right.
-#[derive(Component)]
-struct RowValue(Row);
+struct Caption(Row);
+
+/// A hero on a card. The one on show strikes now and then.
+#[derive(Component, Debug)]
+struct Portrait {
+    weapon: WeaponId,
+    tint: Color,
+    lively: bool,
+    striking: bool,
+    timer: Timer,
+}
 
 /// Whether a hero or weapon can be picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,182 +309,291 @@ impl Browse {
     }
 }
 
-/// Builds the screen's frame; [`refresh`] fills it in.
+/// The weapon a hero's card shows: the one on show for the hero on show,
+/// the selected one for the selected hero, else the hero's own.
+fn shown_weapon(hero: HeroId, browse: Browse, profile: &Profile) -> WeaponId {
+    if hero == browse.hero {
+        browse.weapon
+    } else if hero == profile.selected.hero {
+        profile.selected.weapon
+    } else {
+        hero.starting_weapon()
+    }
+}
+
+/// `hero`'s place in the carousel.
+fn hero_index(hero: HeroId) -> f32 {
+    HeroId::ALL.iter().position(|&each| each == hero).unwrap_or(0) as f32
+}
+
+/// `x` wrapped into `-n/2..n/2`: the shortest way round a ring of `n`.
+fn wrapped(x: f32, n: f32) -> f32 {
+    (x + n / 2.0).rem_euclid(n) - n / 2.0
+}
+
+/// Builds the screen's frame; [`refresh`] fills it in and [`slide_cards`]
+/// places the cards.
 fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfile>) {
-    commands.insert_resource(Browse::selected(&profile));
-    let column = || Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() };
-    commands.spawn((
-        DespawnOnExit(GameState::Heroes),
+    let browse = Browse::selected(&profile);
+    commands.insert_resource(browse);
+    commands.insert_resource(Slide(hero_index(browse.hero)));
+
+    // Centred in the carousel, as every card is before it slides.
+    let centred = |node: Node| Node {
+        position_type: PositionType::Absolute,
+        left: percent(50),
+        margin: UiRect::left(px(-CARD_WIDTH / 2.0)),
+        width: px(CARD_WIDTH),
+        height: px(CARD_HEIGHT),
+        border: px(3).all(),
+        ..node
+    };
+    let spotlight = commands
+        .spawn((
+            Spotlight,
+            centred(Node::default()),
+            BorderColor::all(theme::PANEL_BORDER),
+            ZIndex(100),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let cards: Vec<Entity> = HeroId::ALL
+        .iter()
+        .map(|&hero| {
+            commands
+                .spawn((
+                    HeroCard(hero),
+                    StepBy(0),
+                    centred(Node::default()),
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::PANEL_BORDER),
+                    UiTransform::IDENTITY,
+                    ZIndex(0),
+                    Visibility::Hidden,
+                    children![
+                        (CardBody(hero), Node { width: percent(100), height: percent(100), ..default() }),
+                        (
+                            CardShade(hero),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(0),
+                                top: px(0),
+                                width: percent(100),
+                                height: percent(100),
+                                ..default()
+                            },
+                            BackgroundColor(theme::NIGHT.with_alpha(0.0)),
+                            Pickable::IGNORE,
+                        ),
+                    ],
+                ))
+                .id()
+        })
+        .collect();
+    let carousel = commands
+        .spawn((
+            Row::Hero,
+            MenuItem { order: Row::Hero.order(), adjustable: true },
+            FocusRing(spotlight),
+            Node { width: percent(100), height: px(CARD_HEIGHT), flex_shrink: 0.0, ..default() },
+        ))
+        .add_children(&cards)
+        .add_child(spotlight)
+        .id();
+
+    let root = commands
+        .spawn((
+            DespawnOnExit(GameState::Heroes),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px(14),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(theme::NIGHT),
+        ))
+        .id();
+    commands.entity(root).with_children(|screen| {
+        screen.spawn(backdrop(&fire, 0.8));
+        screen.spawn((
+            Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
+            children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
+        ));
+        screen.spawn((
+            Title,
+            label("", font::TITLE, theme::EMBER),
+            TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+        ));
+    });
+    commands.entity(root).add_child(carousel);
+    commands.entity(root).with_children(|screen| {
+        screen.spawn((
+            Row::Weapon,
+            MenuItem { order: Row::Weapon.order(), adjustable: true },
+            Node { padding: px(6).all(), border: px(3).all(), column_gap: px(10), ..default() },
+            BackgroundColor(theme::PANEL),
+            BorderColor::all(theme::PANEL_BORDER),
+            children![weapon_tile(0), weapon_tile(1), weapon_tile(2)],
+        ));
+        screen.spawn((
+            ButtonList,
+            Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
+            children![
+                button(Row::Back, String::new(), theme::PARCHMENT),
+                button(Row::Begin, String::new(), theme::EMBER)
+            ],
+        ));
+        screen.spawn((
+            label("", font::SMALL, theme::MUTED),
+            DeviceText { keyboard: Key::MenuKeys, touch: Some(Key::SwipeHeroes) },
+            // It keeps its room, so nothing moves when the wording changes.
+            Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
+        ));
+    });
+}
+
+/// An empty weapon tile; [`refresh`] fills it in.
+fn weapon_tile(place: usize) -> impl Bundle {
+    (
+        WeaponTile(place),
+        StepBy(0),
         Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
+            width: px(TILE_WIDTH),
+            height: px(TILE_HEIGHT),
+            border: px(3).all(),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            row_gap: px(18),
+            row_gap: px(2),
             ..default()
         },
         BackgroundColor(theme::NIGHT),
-        children![
-            backdrop(&fire, 0.8),
-            (
-                Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
-                children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
-            ),
-            (
-                Title,
-                label("", font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
-            ),
-            (
-                Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() },
-                children![
-                    (CardSlot, Node::default(), Pickable::IGNORE),
-                    (
-                        RowList,
-                        column(),
-                        children![
-                            blank_row(Row::Hero),
-                            blank_row(Row::Weapon),
-                            blank_row(Row::Begin),
-                            blank_row(Row::Back)
-                        ],
-                    ),
-                ],
-            ),
-            (DotsSlot, Node { column_gap: px(10), ..default() }, Pickable::IGNORE),
-            (
-                label("", font::SMALL, theme::MUTED),
-                DeviceText { keyboard: Key::MenuKeys, touch: None },
-                // Blank on touch screens; it keeps its room so nothing moves.
-                Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
-            ),
-        ],
-    ));
+        BorderColor::all(theme::PANEL_BORDER),
+    )
 }
 
-/// A row whose texts [`refresh`] fills in the frame it is spawned.
-fn blank_row(row: Row) -> impl Bundle {
-    let blank = (String::new(), theme::PARCHMENT);
-    row_bundle(row, [blank.clone(), blank])
-}
-
-/// A row: its caption on the left, its value on the right. A row that steps
-/// (Hero, Weapon) frames its value with "<" and ">": pressing the "<" steps
-/// back, anywhere else on the row steps on.
-fn row_bundle(row: Row, [(name, name_color), (value, value_color)]: [(String, Color); 2]) -> impl Bundle {
-    let (size, padding) = if row == Row::Begin { (font::TITLE, 12) } else { (font::BODY, 8) };
-    let adjustable = matches!(row, Row::Hero | Row::Weapon);
-    // Wide enough to hit with a finger, beside a value that changes width.
-    let arrow = |glyph: &'static str| {
-        let text = if adjustable { glyph } else { "" };
-        let pad = if adjustable { ARROW_PADDING } else { 0.0 };
-        (label(text, size, theme::PARCHMENT), Node { padding: UiRect::horizontal(px(pad)), ..default() })
-    };
+/// A button with its caption.
+fn button(row: Row, caption: String, color: Color) -> impl Bundle {
+    let (size, padding) = if row == Row::Begin { (font::TITLE, 12) } else { (font::BODY, 10) };
     (
         row,
-        MenuItem { order: row.order(), adjustable },
+        MenuItem { order: row.order(), adjustable: false },
         Node {
-            width: px(COLUMN_WIDTH),
-            padding: UiRect::axes(px(16), px(padding)),
+            min_width: px(150),
+            padding: UiRect::axes(px(22), px(padding)),
             border: px(3).all(),
-            justify_content: JustifyContent::SpaceBetween,
+            justify_content: JustifyContent::Center,
             ..default()
         },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![
-            (RowName(row), label(name, size, name_color)),
-            (
-                Node { align_items: AlignItems::Center, ..default() },
-                Pickable::IGNORE,
-                children![
-                    (StepBack, arrow("<")),
-                    (RowValue(row), label(value, size, value_color)),
-                    arrow(">"),
-                ],
-            ),
-        ],
+        children![(Caption(row), label(caption, size, color))],
     )
 }
 
-/// A row's caption and value, with their colours.
-fn row_texts(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> [(String, Color); 2] {
-    let value_color =
-        |standing: Standing| if standing == Standing::Owned { theme::EMBER } else { theme::MUTED };
+/// A button's caption and its colour.
+fn caption(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> (String, Color) {
     match row {
-        Row::Hero => [
-            (say(lang, Key::HeroLabel), theme::PARCHMENT),
-            (say(lang, Key::Hero(browse.hero)), value_color(shop.hero(browse.hero))),
-        ],
-        Row::Weapon => [
-            (say(lang, Key::ArmoryWeapon), theme::PARCHMENT),
-            (say(lang, Key::Weapon(browse.weapon)), value_color(shop.weapon(browse.weapon))),
-        ],
         Row::Unlock => {
             let price = browse.to_unlock(shop).map_or(0, |(_, price)| price);
             let color = if shop.profile.gold >= price { theme::XP } else { theme::MUTED };
-            [(say_with(lang, Key::UnlockFor, &[&price]), color), (String::new(), color)]
+            (say_with(lang, Key::UnlockFor, &[&price]), color)
         }
         Row::Begin => {
             let color = if browse.can_begin(shop) { theme::EMBER } else { theme::MUTED };
-            [(say(lang, Key::BeginRun), color), (String::new(), color)]
+            (say(lang, Key::BeginRun), color)
         }
-        Row::Back => [(say(lang, Key::Back), theme::PARCHMENT), (String::new(), theme::PARCHMENT)],
+        Row::Back => (say(lang, Key::Back), theme::PARCHMENT),
+        Row::Hero | Row::Weapon => (String::new(), theme::PARCHMENT),
     }
 }
 
-/// The hero on show: portrait, name, stats, signature and standing.
-fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> impl Bundle {
-    let hero = browse.hero;
-    // Heroes the roster cannot play yet are only a silhouette.
-    let tint = if shop.hero(hero) == Standing::ComingSoon { theme::PANEL_BORDER } else { Color::WHITE };
+/// What a hero's card shows: the hero, name, stats, signature and standing.
+/// `shown` is the hero with the weapon they hold on it.
+fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> impl Bundle {
+    let hero = shown.hero;
+    let standing = shop.hero(hero);
+    // Heroes the roster cannot play yet are only a silhouette; locked ones
+    // stand in the shade.
+    let tint = match standing {
+        Standing::ComingSoon => theme::PANEL_BORDER,
+        Standing::Locked(_) => Color::srgb(0.55, 0.55, 0.62),
+        Standing::Owned => Color::WHITE,
+    };
+    let lively = lively && standing != Standing::ComingSoon;
+    let portrait = Portrait {
+        weapon: shown.weapon,
+        tint,
+        lively,
+        striking: false,
+        timer: Timer::from_seconds(FIRST_STRIKE_SECONDS, TimerMode::Once),
+    };
     let spec = shop.roster.heroes.get(&hero).copied();
     let stat = |key: Key, value: Option<f32>, full: f32, color: Color| {
         stat_bar(say(lang, key), value.map_or(0.0, |value| value / full), color)
     };
-    let (status, status_color) = browse.status(shop, lang);
+    let (status, status_color) = shown.status(shop, lang);
     let signature = hero.signature();
     (
-        panel(Node {
-            width: px(COLUMN_WIDTH),
+        Node {
+            width: percent(100),
+            height: percent(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(8),
-            padding: UiRect::axes(px(16), px(12)),
+            row_gap: px(6),
+            padding: UiRect::axes(px(14), px(10)),
             ..default()
-        }),
+        },
         Pickable::IGNORE,
         children![
-            tinted_sprite_image(library, hero_cycle(browse.weapon, false), 5.0, 4.0, tint),
+            (
+                Node {
+                    width: percent(100),
+                    height: px(STAGE_HEIGHT),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::FlexEnd,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![
+                    (
+                        portrait,
+                        tinted_sprite_image(
+                            library,
+                            hero_cycle(shown.weapon, false),
+                            PORTRAIT_SCALE,
+                            PORTRAIT_FPS,
+                            tint
+                        ),
+                    ),
+                    // An ember glow under their feet.
+                    (
+                        Node { width: px(120), height: px(6), ..default() },
+                        BackgroundColor(theme::FLAME.with_alpha(0.45)),
+                        Pickable::IGNORE,
+                    ),
+                ],
+            ),
             label(say(lang, Key::Hero(hero)), font::TITLE, theme::PARCHMENT),
             label(say(lang, Key::HeroEpithet(hero)), font::SMALL, theme::MUTED),
             stat(Key::StatHealth, spec.map(|spec| spec.max_health), FULL_HEALTH, theme::HEALTH),
             stat(Key::StatSpeed, spec.map(|spec| spec.move_speed), FULL_SPEED, theme::FROST),
             stat(Key::StatArmor, spec.map(|spec| spec.armor), FULL_ARMOR, theme::MOSS),
+            label(
+                format!("{}: {}", say(lang, Key::SignatureMove), say(lang, Key::Signature(signature))),
+                font::SMALL,
+                theme::EMBER
+            ),
             (
-                Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() },
-                children![
-                    label(
-                        format!(
-                            "{}: {}",
-                            say(lang, Key::SignatureMove),
-                            say(lang, Key::Signature(signature))
-                        ),
-                        font::BODY,
-                        theme::EMBER
-                    ),
-                    (
-                        label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
-                        TextLayout::justify(Justify::Center),
-                        Node {
-                            max_width: px(COLUMN_WIDTH - 40.0),
-                            min_height: px(BLURB_HEIGHT),
-                            ..default()
-                        },
-                    ),
-                ],
+                label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
+                TextLayout::justify(Justify::Center),
+                Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
             ),
             (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
         ],
@@ -431,34 +604,78 @@ fn card(browse: Browse, library: &SpriteLibrary, shop: &Shop, lang: Lang) -> imp
 fn stat_bar(name: String, fill: f32, color: Color) -> impl Bundle {
     (
         Node {
-            width: px(COLUMN_WIDTH - 48.0),
+            width: px(CARD_WIDTH - 48.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             ..default()
         },
+        Pickable::IGNORE,
         children![
             label(name, font::SMALL, theme::MUTED),
             (
-                Node { width: px(220), height: px(12), border: px(2).all(), ..default() },
+                Node { width: px(170), height: px(12), border: px(2).all(), ..default() },
                 BackgroundColor(theme::NIGHT),
                 BorderColor::all(theme::PANEL_BORDER),
+                Pickable::IGNORE,
                 children![(
                     Node { width: percent(fill.clamp(0.0, 1.0) * 100.0), height: percent(100), ..default() },
                     BackgroundColor(color),
+                    Pickable::IGNORE,
                 )],
             ),
         ],
     )
 }
 
-/// One mark per hero, the one on show lit.
-fn dot(lit: bool) -> impl Bundle {
-    let color = if lit { theme::EMBER } else { theme::PANEL_BORDER };
-    (Node { width: px(12), height: px(12), ..default() }, BackgroundColor(color))
+/// What a weapon tile shows: the weapon's icon, its name and, while
+/// locked, its price.
+fn tile_contents(weapon: WeaponId, shop: &Shop, library: &SpriteLibrary, lang: Lang) -> impl Bundle {
+    let standing = shop.weapon(weapon);
+    let (tint, name_color, price) = match standing {
+        Standing::Owned => (Color::WHITE, theme::PARCHMENT, String::new()),
+        Standing::Locked(price) => (theme::MUTED, theme::MUTED, say_with(lang, Key::GoldAmount, &[&price])),
+        Standing::ComingSoon => (theme::PANEL_BORDER, theme::MUTED, say(lang, Key::ComingSoon)),
+    };
+    let icon = 16.0 * ICON_SCALE;
+    (
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![
+            (
+                ImageNode::from_atlas_image(
+                    library.image(SpriteId::PadGlyphs),
+                    TextureAtlas {
+                        layout: library.layout(SpriteId::PadGlyphs),
+                        index: attack_glyph(weapon) as usize
+                    },
+                )
+                .with_color(tint),
+                Node { width: px(icon), height: px(icon), ..default() },
+                Pickable::IGNORE,
+            ),
+            // Long names wrap onto a second line, centred.
+            (
+                label(say(lang, Key::Weapon(weapon)), font::SMALL, name_color),
+                TextLayout::justify(Justify::Center),
+                Node { max_width: px(TILE_WIDTH - 12.0), ..default() },
+            ),
+            (
+                label(price, font::SMALL, theme::XP),
+                Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() }
+            ),
+        ],
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
+    input: Res<MenuInput>,
     rows: Query<&Row>,
     browse: Option<ResMut<Browse>>,
     mut profile: ResMut<PlayerProfile>,
@@ -477,6 +694,11 @@ fn choose(
         return;
     }
     let mut stepped = false;
+    // A finger flicked across the screen: the carousel turns.
+    if input.swipe != 0 {
+        *browse = browse.step_hero(input.swipe, &profile);
+        stepped = true;
+    }
     for press in pressed.read() {
         let Ok(&row) = rows.get(press.item) else { continue };
         stepped = true;
@@ -489,6 +711,8 @@ fn choose(
             }
             // Nothing to begin with what is on show: show what would be played.
             Row::Begin => *browse = Browse::selected(&profile),
+            // The card or tile already on show.
+            Row::Hero | Row::Weapon if press.step == 0 => {}
             Row::Hero => *browse = browse.step_hero(press.step, &profile),
             Row::Weapon => *browse = browse.step_weapon(press.step),
             Row::Unlock => {
@@ -537,19 +761,24 @@ fn depart(time: Res<Time>, departure: Option<ResMut<Departure>>, mut screens: Me
 type ScreenTexts<'w, 's> = Query<
     'w,
     's,
-    (
-        &'static mut Text,
-        &'static mut TextColor,
-        Option<&'static RowName>,
-        Option<&'static RowValue>,
-        Has<Wallet>,
-        Has<Title>,
-    ),
-    Or<(With<RowName>, With<RowValue>, With<Wallet>, With<Title>)>,
+    (&'static mut Text, &'static mut TextColor, Option<&'static Caption>, Has<Wallet>, Has<Title>),
+    Or<(With<Caption>, With<Wallet>, With<Title>)>,
 >;
 
-/// Shows what is on show: row texts in place, the Unlock row when there is
-/// something to buy, and the card and dots drawn again.
+type Tiles<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static WeaponTile,
+        &'static mut StepBy,
+        &'static mut BorderColor,
+        &'static mut BackgroundColor,
+    ),
+>;
+
+/// Shows what is on show: every card and tile drawn again, the captions in
+/// place, and the Unlock button while there is something to buy.
 #[allow(clippy::too_many_arguments)]
 fn refresh(
     mut commands: Commands,
@@ -559,8 +788,9 @@ fn refresh(
     tuning: Res<Tuning>,
     unlock_all: Res<UnlockAll>,
     library: Res<SpriteLibrary>,
-    slots: Query<(Entity, Has<CardSlot>), Or<(With<CardSlot>, With<DotsSlot>)>>,
-    list: Query<Entity, With<RowList>>,
+    bodies: Query<(Entity, &CardBody)>,
+    mut tiles: Tiles,
+    list: Query<Entity, With<ButtonList>>,
     rows: Query<(Entity, &Row)>,
     mut focus: ResMut<MenuFocus>,
     mut texts: ScreenTexts,
@@ -576,61 +806,134 @@ fn refresh(
     }
     let (shop, lang) = (Shop::new(&profile, &tuning.roster, *unlock_all), language.0);
 
-    // The Unlock row, between Weapon and Back, while there is something to buy.
     // The screen opens on Begin, so a returning player only presses Enter.
+    let find = |wanted: Row| rows.iter().find(|(_, row)| **row == wanted).map(|(entity, _)| entity);
     if browse.is_added()
-        && let Some((begin, _)) = rows.iter().find(|(_, row)| **row == Row::Begin)
+        && let Some(begin) = find(Row::Begin)
     {
         focus.0 = Some(begin);
     }
-    let unlock_row = rows.iter().find(|(_, row)| **row == Row::Unlock).map(|(entity, _)| entity);
-    match (browse.to_unlock(&shop), unlock_row, list.single()) {
+    // The Unlock button, between Back and Begin, while there is something to buy.
+    match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
-            let texts = row_texts(Row::Unlock, *browse, &shop, lang);
-            let unlock = commands.spawn(row_bundle(Row::Unlock, texts)).id();
-            commands.entity(list).insert_children(2, &[unlock]);
+            let (text, color) = caption(Row::Unlock, *browse, &shop, lang);
+            let unlock = commands.spawn(button(Row::Unlock, text, color)).id();
+            commands.entity(list).insert_children(1, &[unlock]);
         }
         (None, Some(unlock), _) => {
             if focus.0 == Some(unlock) {
-                focus.0 = rows.iter().find(|(_, row)| **row == Row::Weapon).map(|(entity, _)| entity);
+                focus.0 = find(Row::Weapon);
             }
             commands.entity(unlock).despawn();
         }
         _ => {}
     }
 
-    for (mut text, mut color, name, value, wallet, title) in &mut texts {
-        let shown = if let Some(RowName(row)) = name {
-            let [name, _] = row_texts(*row, *browse, &shop, lang);
-            Some(name)
-        } else if let Some(RowValue(row)) = value {
-            let [_, value] = row_texts(*row, *browse, &shop, lang);
-            Some(value)
+    for (mut text, mut color, row, wallet, title) in &mut texts {
+        let shown = if let Some(Caption(row)) = row {
+            caption(*row, *browse, &shop, lang)
         } else if wallet {
-            Some((say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP))
+            (say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP)
         } else if title {
-            Some((say(lang, Key::MenuHeroes), theme::EMBER))
+            (say(lang, Key::MenuHeroes), theme::EMBER)
         } else {
-            None
+            continue;
         };
-        if let Some((shown, shown_color)) = shown {
-            set_text(&mut text, shown);
-            color.set_if_neq(TextColor(shown_color));
-        }
+        set_text(&mut text, shown.0);
+        color.set_if_neq(TextColor(shown.1));
     }
 
-    for (slot, is_card) in &slots {
-        let mut slot = commands.entity(slot);
-        slot.despawn_related::<Children>();
-        if is_card {
-            slot.with_child(card(*browse, &library, &shop, lang));
+    for (body, &CardBody(hero)) in &bodies {
+        let shown = Browse { hero, weapon: shown_weapon(hero, *browse, &profile) };
+        let mut body = commands.entity(body);
+        body.despawn_related::<Children>();
+        body.with_child(card(shown, hero == browse.hero, &library, &shop, lang));
+    }
+
+    let armory = browse.hero.armory();
+    let on_show = armory.iter().position(|&weapon| weapon == browse.weapon).unwrap_or(0);
+    for (entity, &WeaponTile(place), mut step, mut border, mut fill) in &mut tiles {
+        let Some(&weapon) = armory.get(place) else { continue };
+        let lit = place == on_show;
+        step.set_if_neq(StepBy(place as i32 - on_show as i32));
+        border.set_if_neq(BorderColor::all(if lit { theme::EMBER } else { theme::PANEL_BORDER }));
+        fill.set_if_neq(BackgroundColor(if lit { theme::PANEL_FOCUS } else { theme::NIGHT }));
+        let mut tile = commands.entity(entity);
+        tile.despawn_related::<Children>();
+        tile.with_child(tile_contents(weapon, &shop, &library, lang));
+    }
+}
+
+/// Turns the carousel towards the hero on show and places every card by
+/// how far it is from the middle: the one there full size and lit, its
+/// neighbours smaller and dimmed beside it, the rest hidden. A click or tap
+/// on a card steps by its distance from the middle.
+fn slide_cards(
+    time: Res<Time>,
+    browse: Option<Res<Browse>>,
+    slide: Option<ResMut<Slide>>,
+    mut cards: Query<(&HeroCard, &mut StepBy, &mut UiTransform, &mut Visibility, &mut ZIndex)>,
+    mut shades: Query<(&CardShade, &mut BackgroundColor)>,
+) {
+    let (Some(browse), Some(mut slide)) = (browse, slide) else { return };
+    let ring = HeroId::ALL.len() as f32;
+    let gap = wrapped(hero_index(browse.hero) - slide.0, ring);
+    if gap != 0.0 {
+        let ease = 1.0 - (-SLIDE_RATE * time.delta_secs()).exp();
+        // Settle exactly once close, so the cards come to rest.
+        let step = if gap.abs() < 0.002 { gap } else { gap * ease };
+        slide.0 = (slide.0 + step).rem_euclid(ring);
+    }
+    let distance = |hero: HeroId| wrapped(hero_index(hero) - slide.0, ring);
+    for (card, mut step, mut transform, mut visibility, mut z) in &mut cards {
+        let away = distance(card.0);
+        let scale = 1.0 - (1.0 - SIDE_SCALE) * away.abs().min(1.0);
+        transform.set_if_neq(UiTransform {
+            translation: Val2::px(away * CARD_SPACING, 0.0),
+            scale: Vec2::splat(scale),
+            ..UiTransform::IDENTITY
+        });
+        visibility.set_if_neq(if away.abs() < SHOWN_STEPS {
+            Visibility::Inherited
         } else {
-            slot.with_children(|dots| {
-                for &hero in HeroId::ALL {
-                    dots.spawn(dot(hero == browse.hero));
-                }
-            });
+            Visibility::Hidden
+        });
+        // The nearer the middle, the more on top.
+        z.set_if_neq(ZIndex(10 - (away.abs() * 4.0) as i32));
+        step.set_if_neq(StepBy(away.round() as i32));
+    }
+    for (shade, mut fill) in &mut shades {
+        let dim = SIDE_SHADE * distance(shade.0).abs().min(1.0);
+        fill.set_if_neq(BackgroundColor(theme::NIGHT.with_alpha(dim)));
+    }
+}
+
+/// The hero on show strikes in their weapon's pose for a moment, then idles
+/// a while, and again.
+fn show_off(
+    time: Res<Time>,
+    library: Res<SpriteLibrary>,
+    mut commands: Commands,
+    mut portraits: Query<(Entity, &mut Portrait)>,
+) {
+    for (entity, mut portrait) in &mut portraits {
+        if !portrait.lively || !portrait.timer.tick(time.delta()).just_finished() {
+            continue;
         }
+        portrait.striking = !portrait.striking;
+        let (sprite, hold) = if portrait.striking {
+            (hero_strike(portrait.weapon), STRIKE_SECONDS)
+        } else {
+            (hero_cycle(portrait.weapon, false), IDLE_SECONDS)
+        };
+        portrait.timer = Timer::from_seconds(hold, TimerMode::Once);
+        commands.entity(entity).insert(tinted_sprite_image(
+            &library,
+            sprite,
+            PORTRAIT_SCALE,
+            PORTRAIT_FPS,
+            portrait.tint,
+        ));
     }
 }
 
@@ -741,7 +1044,7 @@ mod tests {
     }
 
     /// The screen on its own, with a roster where the Warrior's Spear can be
-    /// played.
+    /// played, and the clock stepping a tenth of a second each update.
     fn app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -750,7 +1053,10 @@ mod tests {
             .add_plugins(CorePlugin)
             .init_resource::<MenuFocus>()
             .add_message::<MenuPressed>()
-            .add_plugins((crate::hearth::plugin, plugin));
+            .add_plugins((crate::hearth::plugin, plugin))
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ));
         app.world_mut().resource_mut::<Tuning>().roster = roster();
         app.world_mut().resource_mut::<PlayerProfile>().unlocked_weapons.insert(WeaponId::Spear);
         // The shop as players will see it once testing ends.
@@ -767,41 +1073,13 @@ mod tests {
         rows.iter(app.world()).find(|(_, row)| **row == wanted).map(|(entity, _)| entity)
     }
 
-    fn value(app: &mut App, wanted: Row) -> String {
-        let mut values = app.world_mut().query::<(&RowValue, &Text)>();
-        values.iter(app.world()).find(|(value, _)| value.0 == wanted).map(|(_, text)| text.0.clone()).unwrap()
+    fn browse(app: &App) -> Browse {
+        *app.world().resource::<Browse>()
     }
 
-    #[test]
-    fn stepping_the_weapon_picks_it_and_keeps_the_row() {
-        let mut app = app();
-        assert_eq!(value(&mut app, Row::Hero), "TAMRIN");
-        assert_eq!(value(&mut app, Row::Weapon), "LONGSWORD");
-        let weapon = row(&mut app, Row::Weapon).unwrap();
-        app.world_mut().resource_mut::<MenuFocus>().0 = Some(weapon);
-        app.world_mut().write_message(MenuPressed { item: weapon, step: -1 });
-        app.update();
-
-        let queue = app.world().resource::<CommandQueue>();
-        assert!(
-            queue.iter().any(|command| matches!(
-                command,
-                Command::SetLoadout { hero: HeroId::Warrior, weapon: Some(WeaponId::Spear), .. }
-            )),
-            "{queue:?}"
-        );
-        assert_eq!(value(&mut app, Row::Weapon), "SPEAR");
-        // The app's handler carries the pick out; the rows stay the same entities.
-        app.world_mut().resource_mut::<PlayerProfile>().selected.weapon = WeaponId::Spear;
-        app.update();
-        assert_eq!(row(&mut app, Row::Weapon), Some(weapon));
-        assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
-        assert_eq!(row(&mut app, Row::Unlock), None, "nothing to buy: the Spear is owned");
-    }
-
-    fn name(app: &mut App, wanted: Row) -> Option<String> {
-        let mut names = app.world_mut().query::<(&RowName, &Text)>();
-        names.iter(app.world()).find(|(name, _)| name.0 == wanted).map(|(_, text)| text.0.clone())
+    fn caption_of(app: &mut App, wanted: Row) -> Option<String> {
+        let mut captions = app.world_mut().query::<(&Caption, &Text)>();
+        captions.iter(app.world()).find(|(caption, _)| caption.0 == wanted).map(|(_, text)| text.0.clone())
     }
 
     fn press(app: &mut App, wanted: Row, step: i32) {
@@ -812,18 +1090,126 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_hero_is_bought_from_its_unlock_row() {
+    fn stepping_the_weapon_picks_it_and_keeps_the_tiles() {
         let mut app = app();
-        let (hero, weapon) = (row(&mut app, Row::Hero).unwrap(), row(&mut app, Row::Weapon).unwrap());
+        assert_eq!(browse(&app), Browse { hero: HeroId::Warrior, weapon: WeaponId::Longsword });
+        let weapon = row(&mut app, Row::Weapon).unwrap();
+        let mut tiles = app.world_mut().query_filtered::<Entity, With<WeaponTile>>();
+        let before: Vec<Entity> = tiles.iter(app.world()).collect();
+        press(&mut app, Row::Weapon, -1);
+
+        let queue = app.world().resource::<CommandQueue>();
+        assert!(
+            queue.iter().any(|command| matches!(
+                command,
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: Some(WeaponId::Spear), .. }
+            )),
+            "{queue:?}"
+        );
+        assert_eq!(browse(&app).weapon, WeaponId::Spear);
+        // The app's handler carries the pick out; the tiles stay the same entities.
+        app.world_mut().resource_mut::<PlayerProfile>().selected.weapon = WeaponId::Spear;
+        app.update();
+        assert_eq!(tiles.iter(app.world()).collect::<Vec<_>>(), before);
+        assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
+        assert_eq!(row(&mut app, Row::Unlock), None, "nothing to buy: the Spear is owned");
+    }
+
+    #[test]
+    fn each_weapon_tile_steps_to_its_weapon() {
+        let mut app = app();
+        // Longsword, Greatsword, Spear: the Longsword is on show.
+        let steps = |app: &mut App| {
+            let mut tiles = app.world_mut().query::<(&WeaponTile, &StepBy)>();
+            let mut steps: Vec<_> = tiles.iter(app.world()).map(|(tile, step)| (tile.0, step.0)).collect();
+            steps.sort();
+            steps
+        };
+        assert_eq!(steps(&mut app), vec![(0, 0), (1, 1), (2, 2)]);
+        press(&mut app, Row::Weapon, 2);
+        assert_eq!(browse(&app).weapon, WeaponId::Spear);
+        assert_eq!(steps(&mut app), vec![(0, -2), (1, -1), (2, 0)]);
+        press(&mut app, Row::Weapon, 0);
+        assert_eq!(browse(&app).weapon, WeaponId::Spear, "the tile on show stays");
+    }
+
+    fn card(app: &mut App, hero: HeroId) -> (StepBy, Visibility, UiTransform) {
+        let mut cards = app.world_mut().query::<(&HeroCard, &StepBy, &Visibility, &UiTransform)>();
+        let (_, step, visibility, transform) =
+            cards.iter(app.world()).find(|(card, ..)| card.0 == hero).unwrap();
+        (*step, *visibility, *transform)
+    }
+
+    #[test]
+    fn the_carousel_slides_to_the_hero_on_show_with_their_neighbours_beside_them() {
+        let mut app = app();
+        let (step, visibility, transform) = card(&mut app, HeroId::Warrior);
+        assert_eq!((step, visibility, transform.scale), (StepBy(0), Visibility::Inherited, Vec2::ONE));
+        // The Wyrmcaller wraps round to the Warrior's left.
+        assert_eq!(card(&mut app, HeroId::Wyrmcaller).0, StepBy(-1));
+        assert_eq!(card(&mut app, HeroId::Duelist).0, StepBy(1));
+        assert_eq!(card(&mut app, HeroId::Ranger).1, Visibility::Hidden, "three away");
+
+        press(&mut app, Row::Hero, 1);
+        assert_eq!(browse(&app).hero, HeroId::Duelist);
+        let sliding = card(&mut app, HeroId::Duelist).2;
+        assert!(sliding.scale.x < 1.0 && sliding.scale.x > SIDE_SCALE, "on the way: {sliding:?}");
+        for _ in 0..20 {
+            app.update();
+        }
+        let (step, _, transform) = card(&mut app, HeroId::Duelist);
+        assert_eq!((step, transform.translation), (StepBy(0), Val2::px(0.0, 0.0)), "at rest in the middle");
+        assert_eq!(card(&mut app, HeroId::Warrior).0, StepBy(-1));
+        assert_eq!(card(&mut app, HeroId::Wyrmcaller).1, Visibility::Hidden);
+    }
+
+    #[test]
+    fn a_swipe_turns_the_carousel() {
+        let mut app = app();
+        app.world_mut().resource_mut::<MenuInput>().swipe = -1;
+        app.update();
+        app.world_mut().resource_mut::<MenuInput>().swipe = 0;
+        assert_eq!(browse(&app), Browse { hero: HeroId::Wyrmcaller, weapon: WeaponId::BoneStaff });
+        press(&mut app, Row::Hero, 0);
+        assert_eq!(browse(&app).hero, HeroId::Wyrmcaller, "the card on show stays");
+    }
+
+    #[test]
+    fn the_hero_on_show_strikes_now_and_then() {
+        let mut app = app();
+        let strike = app.world().resource::<SpriteLibrary>().image(hero_strike(WeaponId::Longsword));
+        let idle = app.world().resource::<SpriteLibrary>().image(hero_cycle(WeaponId::Longsword, false));
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            app.update();
+            let mut portraits = app.world_mut().query::<(&Portrait, &ImageNode)>();
+            let lively: Vec<_> = portraits
+                .iter(app.world())
+                .filter(|(portrait, _)| portrait.lively)
+                .map(|(_, image)| image.image.clone())
+                .collect();
+            assert_eq!(lively.len(), 1, "only the hero on show");
+            seen.push(lively[0] == strike);
+        }
+        let strikes = seen.windows(2).filter(|pair| !pair[0] && pair[1]).count();
+        assert!(seen[0] || seen[1] || seen[2], "a strike soon after showing up: {seen:?}");
+        assert!(strikes >= 1 && seen.iter().filter(|&&striking| striking).count() < 20, "{seen:?}");
+        assert_ne!(strike, idle);
+    }
+
+    #[test]
+    fn a_locked_hero_is_bought_from_its_unlock_button() {
+        let mut app = app();
+        let weapon = row(&mut app, Row::Weapon).unwrap();
         press(&mut app, Row::Hero, 3);
-        assert_eq!(value(&mut app, Row::Hero), "TOZGUN");
-        assert_eq!(name(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+        assert_eq!(browse(&app).hero, HeroId::Ranger);
+        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
         assert!(app.world().resource::<CommandQueue>().is_empty(), "a locked hero is not picked");
 
         press(&mut app, Row::Unlock, 1);
         let profile = app.world().resource::<PlayerProfile>();
         assert!(!profile.owns_hero(HeroId::Ranger) && profile.gold == 0, "too little gold: nothing happens");
-        assert_eq!(name(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
 
         app.world_mut().resource_mut::<PlayerProfile>().gold = 2_500;
         app.update();
@@ -841,7 +1227,6 @@ mod tests {
         app.update();
         assert_eq!(row(&mut app, Row::Unlock), None, "bought");
         assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
-        assert_eq!((row(&mut app, Row::Hero), row(&mut app, Row::Weapon)), (Some(hero), Some(weapon)));
     }
 
     fn screens(app: &mut App) -> Vec<ChangeScreen> {
@@ -854,9 +1239,6 @@ mod tests {
         let begin = row(&mut app, Row::Begin);
         assert!(begin.is_some());
         assert_eq!(app.world().resource::<MenuFocus>().0, begin, "Enter alone starts a run");
-        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-            std::time::Duration::from_millis(100),
-        ));
         press(&mut app, Row::Begin, 1);
         assert!(app.world().contains_resource::<Departure>());
         let mut seen = screens(&mut app);
@@ -872,11 +1254,10 @@ mod tests {
     fn begin_on_a_pick_that_cannot_be_played_shows_the_selected_loadout() {
         let mut app = app();
         press(&mut app, Row::Hero, 4);
-        assert_eq!(value(&mut app, Row::Hero), "TASKURT");
+        assert_eq!(browse(&app).hero, HeroId::Bastion);
         press(&mut app, Row::Begin, 1);
         assert!(!app.world().contains_resource::<Departure>());
-        assert_eq!(value(&mut app, Row::Hero), "TAMRIN");
-        assert_eq!(value(&mut app, Row::Weapon), "LONGSWORD");
+        assert_eq!(browse(&app), Browse { hero: HeroId::Warrior, weapon: WeaponId::Longsword });
     }
 
     #[test]
@@ -884,8 +1265,6 @@ mod tests {
         let mut app = app();
         app.world_mut().resource_mut::<MenuInput>().back = true;
         app.update();
-        let screens: Vec<ChangeScreen> =
-            app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect();
-        assert_eq!(screens, [ChangeScreen(GameState::MainMenu)]);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
     }
 }

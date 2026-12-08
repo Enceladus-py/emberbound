@@ -137,6 +137,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ComingSoon => ["Coming soon", "Yakında"],
         Selected => ["Selected", "Seçili"],
         UnlockFor => ["Unlock for {0} gold", "{0} altına aç"],
+        SwipeHeroes => ["Swipe to meet the other heroes", "Diğer kahramanlar için kaydır"],
 
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
         HudLevel => ["Lv {0}", "Sv {0}"],

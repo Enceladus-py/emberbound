@@ -12,6 +12,9 @@ use super::TouchIntent;
 const DEAD_ZONE: f32 = 0.18;
 /// A touch that slides further than this (logical pixels) is not a tap.
 const TAP_SLOP: f32 = 24.0;
+/// A touch that slides at least this far (logical pixels), mostly sideways,
+/// is a swipe.
+const SWIPE_DISTANCE: f32 = 60.0;
 
 /// The screen a touch began on. Taps only count where they began, so
 /// thumbs still down from the fight cannot pick a boon or restart a run.
@@ -45,6 +48,16 @@ pub(super) struct Fingers {
     /// Touches that began on a menu, and on which one.
     taps: Vec<(u64, Screen)>,
     pub(super) intent: TouchIntent,
+}
+
+/// Which way a finger that travelled `travel` swiped: +1 to the next item
+/// (it moved left), -1 to the previous, 0 if it was no sideways flick.
+fn swipe(travel: Vec2) -> i32 {
+    if travel.x.abs() >= SWIPE_DISTANCE && travel.x.abs() > 2.0 * travel.y.abs() {
+        -travel.x.signum() as i32
+    } else {
+        0
+    }
 }
 
 pub(super) fn read_touches(
@@ -85,8 +98,12 @@ pub(super) fn read_touches(
     for (touch, lifted) in lifted.chain(canceled) {
         let id = touch.id();
         let began_here = fingers.taps.iter().any(|&(tap, on)| tap == id && on == screen);
-        if lifted && began_here && touch.start_position().distance(touch.position()) <= TAP_SLOP {
+        let travel = touch.position() - touch.start_position();
+        if lifted && began_here && travel.length() <= TAP_SLOP {
             intent.tap = Some(touch.position());
+        }
+        if lifted && began_here {
+            intent.swipe = swipe(travel);
         }
         fingers.taps.retain(|&(tap, _)| tap != id);
         fingers.sword.retain(|&(sword, _)| sword != id);
@@ -165,6 +182,14 @@ mod tests {
     use super::*;
 
     const RADIUS: f32 = 50.0;
+
+    #[test]
+    fn a_long_sideways_flick_is_a_swipe() {
+        assert_eq!(swipe(Vec2::new(-90.0, 10.0)), 1, "left: the next one");
+        assert_eq!(swipe(Vec2::new(90.0, -10.0)), -1, "right: the previous one");
+        assert_eq!(swipe(Vec2::new(30.0, 0.0)), 0, "too short");
+        assert_eq!(swipe(Vec2::new(80.0, 70.0)), 0, "not sideways enough");
+    }
 
     #[test]
     fn a_sword_finger_held_still_does_not_aim() {
