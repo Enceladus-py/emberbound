@@ -547,10 +547,10 @@ mod tests {
             dragon: DragonId::Cinder,
             realm: RealmId::Emberwood,
         };
-        app.world_mut().resource_mut::<CommandQueue>().push_back(hero_pick.clone());
+        app.world_mut().resource_mut::<CommandQueue>().push_back(hero_pick);
         press(&mut app, Part::Dragons, 1);
         press(&mut app, Part::Dragons, -1);
-        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().cloned().collect();
+        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().copied().collect();
         assert_eq!(queue, vec![hero_pick], "no dragon to pick: the hero pick stays");
 
         // With another dragon selected, picking Kivo keeps the waiting hero.
