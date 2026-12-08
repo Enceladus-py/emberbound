@@ -1,7 +1,7 @@
 //! # Emberbound UI
 //!
 //! Everything the player reads rather than fights: the main menu over the
-//! Hearth, Settings, hero and dragon selection, the boon, pause and end screens, the HUD, announcement
+//! Hearth, Settings, hero, dragon and realm selection, the boon, pause and end screens, the HUD, announcement
 //! banners and cosmetic world-space feedback (damage numbers, hit flashes,
 //! particles). One module per concern; they
 //! share only [`theme`] and [`widgets`].
@@ -25,6 +25,7 @@ mod menu;
 mod minimap;
 mod pad;
 mod pause;
+mod realms;
 mod settings;
 mod theme;
 mod widgets;
@@ -44,6 +45,7 @@ impl Plugin for UiPlugin {
             settings::plugin,
             heroes::plugin,
             dragons::plugin,
+            realms::plugin,
             fps::plugin,
         ))
         .add_plugins((

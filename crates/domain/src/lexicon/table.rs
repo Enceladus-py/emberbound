@@ -6,7 +6,7 @@
 use super::{Key, Lang};
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{self, Boon};
-use crate::profile::{DragonId, HeroId};
+use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::{companion, profile};
 
@@ -148,6 +148,31 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             DragonId::Umbra => same("Karanu"),
             DragonId::Aurelion => same("Kunay"),
         },
+        MenuRealms => ["Realms", "Diyarlar"],
+        ElderLabel => ["Ruled by", "Hükümdarı"],
+        Realm(realm) => match realm {
+            RealmId::Emberwood => ["Yarpak Woods", "Yarpak Ormanı"],
+            RealmId::Frostfang => same("Buzkar"),
+            RealmId::Sunscar => same("Kumsar"),
+            RealmId::Marsh => same("Sazkara"),
+            RealmId::Caldera => same("Kulzar"),
+        },
+        RealmBlurb(realm) => match realm {
+            RealmId::Emberwood => ["Green woods and old ruins", "Yeşil ormanlar ve eski yıkıntılar"],
+            RealmId::Frostfang => ["Snow, ice and dark pines", "Kar, buz ve kara çamlar"],
+            RealmId::Sunscar => {
+                ["Dunes, oases and bleached bones", "Kum tepeleri, vahalar ve ağarmış kemikler"]
+            }
+            RealmId::Marsh => ["Dark water, reeds and fog", "Kara sular, sazlar ve sis"],
+            RealmId::Caldera => ["Basalt, lava and falling ash", "Bazalt, lav ve yağan kül"],
+        },
+        RealmElder(realm) => same(match realm {
+            RealmId::Emberwood => "Yosgar",
+            RealmId::Frostfang => "Buzhan",
+            RealmId::Sunscar => "Sahrak",
+            RealmId::Marsh => "Yedra",
+            RealmId::Caldera => "Kulhan",
+        }),
         CompanionEpithet(dragon) => match dragon {
             DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
             DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],
