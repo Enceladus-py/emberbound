@@ -109,6 +109,18 @@ pub fn knife() -> Vec<Canvas> {
     ]
 }
 
+/// The Chain Flail's spiked iron ball, its spikes turning as it whirls.
+pub fn flail_ball() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "...4....", "..1221..", ".412234.", "..2332..", "..1221..", "...4....", "........",
+        ]),
+        outlined_art(&[
+            "........", ".4...4..", "..1221..", "..2234..", "..2332..", "..1221..", ".4...4..", "........",
+        ]),
+    ]
+}
+
 /// A round orb of fire with a hot white heart, flickering.
 pub fn fire_orb() -> Vec<Canvas> {
     vec![

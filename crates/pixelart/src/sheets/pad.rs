@@ -203,6 +203,18 @@ fn icon(glyph: PadGlyph) -> Canvas {
             c.line((13.0, 4.5), (13.0, 1.0), 0.7, GOLD);
             c.disc(14.5, 8.0, 0.9, CREAM);
         }
+        PadGlyph::ChainFlail => {
+            // A short haft, a chain of links and a spiked iron ball.
+            c.line((2.0, 14.0), (5.5, 10.5), 2.2, BARK);
+            for (x, y) in [(7.0, 9.0), (8.6, 7.6), (10.0, 6.2)] {
+                c.disc(x, y, 0.8, STONE_LIGHT);
+            }
+            for (from, to) in [((12.0, 0.6), (12.0, 7.4)), ((8.6, 4.0), (15.4, 4.0))] {
+                c.line(from, to, 0.9, STEEL);
+            }
+            c.disc(12.0, 4.0, 2.6, STONE);
+            c.disc(11.3, 3.3, 0.9, STEEL);
+        }
         PadGlyph::Dash => {
             for (x, color) in [(3.0, FROST), (8.0, WHITE)] {
                 c.line((x, 3.0), (x + 5.0, 8.0), 2.2, color);

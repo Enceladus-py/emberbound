@@ -198,7 +198,8 @@ pub struct WeaponSpec {
     /// Every n-th blow also slams the ground around the hero (0: never).
     #[serde(default)]
     pub slam_every: u32,
-    /// A shot's speed in world units per second (projectile weapons only).
+    /// A shot's speed in world units per second (projectile weapons), or how
+    /// fast the ball flies round its circle (orbit weapons).
     #[serde(default)]
     pub speed: f32,
     /// How many extra targets a shot passes through (projectile weapons only).
@@ -244,6 +245,9 @@ impl WeaponSpec {
 
 /// The most a companion weapon may hasten the dragon.
 pub const MAX_DRAGON_HASTE: f32 = 5.0;
+
+/// One gameplay step, in seconds.
+const STEP_SECONDS: f32 = 1.0 / 60.0;
 
 /// The most shots one blow may loose.
 pub const MAX_SHOTS: u32 = 16;
@@ -350,6 +354,24 @@ impl Roster {
                     "{name}: a projectile weapon needs a speed above 0, got {}",
                     spec.speed
                 ));
+            }
+            if weapon.pattern() == WeaponPattern::Orbit {
+                if !(spec.speed > 0.0 && spec.speed.is_finite()) {
+                    return fail(format!(
+                        "{name}: an orbit weapon needs a speed above 0, got {}",
+                        spec.speed
+                    ));
+                }
+                // In one gameplay step the ball must not fly further than
+                // its own width, or it could skip past what it meets.
+                if spec.speed * STEP_SECONDS > 2.0 * spec.spread {
+                    return fail(format!(
+                        "{name}: an orbit weapon's ball would skip past what it meets: a speed of {} \
+                         needs a spread of at least {}",
+                        spec.speed,
+                        spec.speed * STEP_SECONDS / 2.0
+                    ));
+                }
             }
             if attack.crit_chance > 1.0 {
                 return fail(format!(
@@ -566,11 +588,22 @@ mod tests {
         assert_eq!(WeaponId::BoneStaff.pattern(), WeaponPattern::Thrust);
         assert!(staff.attack.damage < longsword.attack.damage, "a weak poke");
         assert_eq!(staff.dragon_haste_factor(), 1.0, "her dragon at its usual pace");
-        // The Chain Flail plays the bone staff until it ships.
-        assert_eq!(
-            roster.resolve(HeroId::Wyrmcaller, WeaponId::ChainFlail),
-            (HeroId::Wyrmcaller, WeaponId::BoneStaff)
-        );
+    }
+
+    #[test]
+    fn the_chain_flail_circles_her_with_a_ball() {
+        let roster = Roster::shipped();
+        let flail = WeaponId::ChainFlail;
+        assert_eq!(roster.resolve(HeroId::Wyrmcaller, flail), (HeroId::Wyrmcaller, flail));
+        assert_eq!(flail.pattern(), WeaponPattern::Orbit);
+        let spec = roster.weapons[&flail];
+        assert!(spec.speed > 0.0);
+        assert!(spec.speed / 60.0 <= 2.0 * spec.spread, "the ball never skips a step's width");
+        assert_eq!(spec.dragon_haste_factor(), 1.0);
+        // Every weapon in the roster now ships.
+        for &weapon in WeaponId::ALL {
+            assert!(roster.weapons.contains_key(&weapon), "{weapon:?}");
+        }
     }
 
     #[test]
@@ -765,6 +798,14 @@ mod tests {
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().dragon_haste = 2.0),
             "weapons.Longsword: dragon_haste is for companion weapons only"
+        );
+        assert_eq!(
+            refused(|r| r.weapons.get_mut(&WeaponId::ChainFlail).unwrap().speed = 0.0),
+            "weapons.ChainFlail: an orbit weapon needs a speed above 0, got 0"
+        );
+        assert!(
+            refused(|r| r.weapons.get_mut(&WeaponId::ChainFlail).unwrap().speed = 2_000.0)
+                .starts_with("weapons.ChainFlail: an orbit weapon's ball would skip past")
         );
         assert_eq!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longbow).unwrap().speed = 0.0),

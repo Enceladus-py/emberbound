@@ -42,6 +42,7 @@ pub(crate) fn attack_glyph(weapon: WeaponId) -> PadGlyph {
         WeaponId::ShieldMace => PadGlyph::ShieldMace,
         WeaponId::BoneStaff => PadGlyph::BoneStaff,
         WeaponId::DragonWhistle => PadGlyph::DragonWhistle,
+        WeaponId::ChainFlail => PadGlyph::ChainFlail,
         WeaponId::Warhammer => PadGlyph::Warhammer,
         WeaponId::Halberd => PadGlyph::Halberd,
         WeaponId::Katana => PadGlyph::Katana,
@@ -337,6 +338,7 @@ mod tests {
         assert_eq!(attack_glyph(WeaponId::ShieldMace), PadGlyph::ShieldMace);
         assert_eq!(attack_glyph(WeaponId::BoneStaff), PadGlyph::BoneStaff);
         assert_eq!(attack_glyph(WeaponId::DragonWhistle), PadGlyph::DragonWhistle);
+        assert_eq!(attack_glyph(WeaponId::ChainFlail), PadGlyph::ChainFlail);
         assert_eq!(attack_glyph(WeaponId::Warhammer), PadGlyph::Warhammer);
         assert_eq!(attack_glyph(WeaponId::Halberd), PadGlyph::Halberd);
         assert_eq!(attack_glyph(WeaponId::Katana), PadGlyph::Katana);

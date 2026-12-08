@@ -139,6 +139,20 @@
             // How many times as often the dragon attacks: 50% more.
             dragon_haste: 1.5,
         ),
+        // A chain flail: while she swings it, a spiked ball circles her at
+        // the reach, striking whatever it meets. Each enemy is struck at
+        // most once per cooldown.
+        ChainFlail: (
+            attack: (damage: 9.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
+            cooldown: 0.5,
+            // The radius of the ball's circle around her.
+            reach: 18.0,
+            // For an orbit, the ball's radius in world units.
+            spread: 7.0,
+            // How fast the ball flies round its circle, in world units per
+            // second: about one turn every 0.57 s at this reach.
+            speed: 200.0,
+        ),
         // Arrows that fly far and pierce one enemy.
         Longbow: (
             attack: (damage: 11.0, crit_chance: 0.08, crit_multiplier: 2.0, knockback: 60.0),
