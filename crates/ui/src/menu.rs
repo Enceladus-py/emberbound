@@ -58,6 +58,11 @@ pub struct StepBy(pub i32);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MenuRow(pub u32);
 
+/// The item of a [`MenuRow`] that up/down enters the row at (its first
+/// without one).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct RowEntry;
+
 /// An item whose focus shows on another entity's border (a frame drawn over
 /// it) instead of its own border and fill, which are left alone.
 #[derive(Component, Debug, Clone, Copy)]
@@ -90,20 +95,20 @@ fn keep_focus(items: Query<(Entity, &MenuItem)>, mut focus: ResMut<MenuFocus>) {
 
 fn navigate(
     intent: Res<MenuInput>,
-    items: Query<(Entity, &MenuItem, Option<&MenuRow>)>,
+    items: Query<(Entity, &MenuItem, Option<&MenuRow>, Has<RowEntry>)>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
 ) {
-    let Some((current, item, row)) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
+    let Some((current, item, row, _)) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
     let row = row.copied();
     let mut order: Vec<_> =
-        items.iter().map(|(entity, item, row)| (entity, item.order, row.copied())).collect();
+        items.iter().map(|(entity, item, row, _)| (entity, item.order, row.copied())).collect();
     order.sort_by_key(|(_, order, _)| *order);
     let at = order.iter().position(|(entity, ..)| *entity == current).unwrap_or(0) as i32;
     let len = order.len() as i32;
     if intent.navigate.y != 0 {
         // Up is +1 on the stick but earlier in the list. Items side by side
-        // in a row are one stop, entered at their first.
+        // in a row are one stop, entered at its [`RowEntry`] (or its first).
         let mut next = at;
         for _ in 0..len {
             next = (next - intent.navigate.y).rem_euclid(len);
@@ -111,9 +116,12 @@ fn navigate(
                 break;
             }
         }
-        let landed = order[next as usize].2;
-        let first = order.iter().find(|(.., each)| landed.is_some() && *each == landed);
-        focus.0 = Some(first.map_or(order[next as usize].0, |(entity, ..)| *entity));
+        let (landed, row) = (order[next as usize].0, order[next as usize].2);
+        let mates = || order.iter().filter(move |(.., each)| row.is_some() && *each == row);
+        let entry = mates()
+            .find(|(entity, ..)| items.get(*entity).is_ok_and(|(.., entry)| entry))
+            .or_else(|| mates().next());
+        focus.0 = Some(entry.map_or(landed, |(entity, ..)| *entity));
     } else if intent.navigate.x != 0 && item.adjustable {
         pressed.write(MenuPressed { item: current, step: intent.navigate.x.signum() });
     } else if intent.navigate.x != 0 && row.is_some() {
@@ -220,7 +228,8 @@ fn focus_by_hover(over: On<PointerOver>, items: Query<(), With<MenuItem>>, mut f
 
 /// Every press clicks.
 fn click_on_press(mut pressed: MessageReader<MenuPressed>, mut cues: MessageWriter<GameCue>) {
-    if pressed.read().count() > 0 {
+    // A press that steps nowhere (between an item's parts) stays quiet.
+    if pressed.read().filter(|press| press.step != 0).count() > 0 {
         cues.write(GameCue::UiTap);
     }
 }
@@ -440,21 +449,24 @@ mod tests {
             item
         };
         let (top, back, begin) = (spawn(0, None), spawn(1, Some(7)), spawn(2, Some(7)));
+        let other = spawn(3, Some(8));
+        app.world_mut().entity_mut(begin).insert(RowEntry);
         app.update();
         let go = |app: &mut App, edit: fn(&mut MenuInput)| {
             press(app, edit);
             focused(app)
         };
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = -1), Some(begin), "down enters at the entry");
+        assert_eq!(go(&mut app, |intent| intent.navigate.x = -1), Some(back));
+        assert_eq!(go(&mut app, |intent| intent.navigate.x = -1), Some(back), "the row's end stays");
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = -1), Some(other), "down leaves the row");
         assert_eq!(
             go(&mut app, |intent| intent.navigate.y = -1),
-            Some(back),
-            "down enters the row at its first"
+            Some(top),
+            "a row with no entry is one stop"
         );
-        assert_eq!(go(&mut app, |intent| intent.navigate.x = 1), Some(begin));
-        assert_eq!(go(&mut app, |intent| intent.navigate.x = 1), Some(begin), "the row's end stays");
-        assert_eq!(go(&mut app, |intent| intent.navigate.y = -1), Some(top), "down leaves the row");
-        assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(back), "up enters it at its first too");
-        assert_eq!(go(&mut app, |intent| intent.navigate.x = -1), Some(back));
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(other), "entered at its first");
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(begin), "up enters at the entry too");
     }
 
     #[test]

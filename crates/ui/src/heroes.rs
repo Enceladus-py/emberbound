@@ -33,7 +33,7 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, MenuRow, StepBy};
+use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
@@ -457,7 +457,8 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![
                 button(Row::Back, String::new(), theme::PARCHMENT),
-                button(Row::Begin, String::new(), theme::EMBER)
+                // Up/down from the tiles lands here, never on Back.
+                (button(Row::Begin, String::new(), theme::EMBER), RowEntry)
             ],
         ));
         screen.spawn((
@@ -839,7 +840,7 @@ fn refresh(
         }
         (None, Some(unlock), _) => {
             if focus.0 == Some(unlock) {
-                focus.0 = find(Row::Weapon);
+                focus.0 = find(Row::Begin);
             }
             commands.entity(unlock).despawn();
         }
@@ -1254,7 +1255,6 @@ mod tests {
     #[test]
     fn a_locked_hero_is_bought_from_its_unlock_button() {
         let mut app = app();
-        let weapon = row(&mut app, Row::Weapon).unwrap();
         press(&mut app, Row::Hero, 3);
         assert_eq!(browse(&app).hero, HeroId::Ranger);
         assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
@@ -1280,7 +1280,8 @@ mod tests {
         );
         app.update();
         assert_eq!(row(&mut app, Row::Unlock), None, "bought");
-        assert_eq!(app.world().resource::<MenuFocus>().0, Some(weapon));
+        let begin = row(&mut app, Row::Begin);
+        assert_eq!(app.world().resource::<MenuFocus>().0, begin, "its neighbour");
     }
 
     fn screens(app: &mut App) -> Vec<ChangeScreen> {
