@@ -194,6 +194,9 @@ pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) 
         let id = match cue {
             GameCue::SwordSwing => SoundId::SwordSwing,
             GameCue::Dash => SoundId::Dash,
+            GameCue::FlameNova => SoundId::FlameNova,
+            GameCue::Bulwark => SoundId::Bulwark,
+            GameCue::Rally => SoundId::Rally,
             GameCue::DragonRoar => SoundId::DragonRoar,
             GameCue::UiTap => SoundId::UiTap,
         };

@@ -175,12 +175,31 @@ impl FxRequest {
 pub enum GameCue {
     /// The hero swung the sword (`combat`).
     SwordSwing,
-    /// The hero dashed (`world`).
+    /// The hero dashed, rolled or stepped through the shadows (`world`).
     Dash,
+    /// The Emberseer burst the Flame Nova (`world`).
+    FlameNova,
+    /// The Bastion raised the Bulwark (`world`).
+    Bulwark,
+    /// The Wyrmcaller called the Rally (`world`).
+    Rally,
     /// An elder dragon arrived or became enraged (`monsters`).
     DragonRoar,
     /// A menu button was pressed (`ui`).
     UiTap,
+}
+
+impl GameCue {
+    /// The sound of a hero's signature: the moves that carry the hero share
+    /// the dash's whoosh, the ones cast where they stand have their own.
+    pub fn of(signature: Signature) -> GameCue {
+        match signature {
+            Signature::Dash | Signature::Shadowstep | Signature::VolleyRoll => GameCue::Dash,
+            Signature::FlameNova => GameCue::FlameNova,
+            Signature::Bulwark => GameCue::Bulwark,
+            Signature::Rally => GameCue::Rally,
+        }
+    }
 }
 
 /// Written by `ui` when the player picks another screen from a menu (Play,

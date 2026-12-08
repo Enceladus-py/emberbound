@@ -10,6 +10,12 @@ pub enum SoundId {
     CriticalHit,
     HeroHurt,
     Dash,
+    /// The Emberseer's ring of fire bursting out.
+    FlameNova,
+    /// The Bastion's shield coming up.
+    Bulwark,
+    /// The Wyrmcaller's call to her dragon.
+    Rally,
     /// Played higher the more embers are picked up in a row.
     EmberPickup,
     LevelUp,
@@ -29,12 +35,15 @@ pub enum SoundId {
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 17] = [
+    pub const ALL: [SoundId; 20] = [
         SoundId::SwordSwing,
         SoundId::SwordHit,
         SoundId::CriticalHit,
         SoundId::HeroHurt,
         SoundId::Dash,
+        SoundId::FlameNova,
+        SoundId::Bulwark,
+        SoundId::Rally,
         SoundId::EmberPickup,
         SoundId::LevelUp,
         SoundId::BoonPick,
@@ -75,6 +84,19 @@ pub fn sound(id: SoundId) -> Sound {
         Dash => Sound::of(
             tone(Wave::Noise, 600.0, Envelope::blip(0.18)).slide(4_000.0).lowpass(3_000.0).volume(0.4),
         ),
+        // A low whump of fire rushing outward.
+        FlameNova => Sound::of(
+            tone(Wave::Noise, 300.0, Envelope::blip(0.35)).slide(1_400.0).lowpass(1_800.0).volume(0.55),
+        )
+        .and(0.0, tone(Wave::Saw, 110.0, Envelope::blip(0.25)).slide(55.0).lowpass(900.0).volume(0.45)),
+        // A metallic clang: a short ring over a knock.
+        Bulwark => Sound::of(tone(SQUARE, 620.0, Envelope::blip(0.22)).vibrato(0.01, 30.0).volume(0.3))
+            .and(0.0, tone(THIN, 1_550.0, Envelope::blip(0.16)).volume(0.2))
+            .and(0.0, tone(Wave::Noise, 900.0, Envelope::blip(0.05)).lowpass(1_500.0).volume(0.45)),
+        // A rising two-note call, like a horn.
+        Rally => Sound::of(tone(Wave::Triangle, 392.0, Envelope::blip(0.14)).volume(0.45))
+            .and(0.1, tone(Wave::Triangle, 587.0, Envelope::blip(0.3)).vibrato(0.02, 6.0).volume(0.5))
+            .and(0.1, tone(SQUARE, 587.0, Envelope::blip(0.2)).lowpass(1_200.0).volume(0.15)),
         // A bright two-note chime.
         EmberPickup => Sound::of(tone(Wave::Triangle, 1_320.0, Envelope::blip(0.06)).volume(0.45))
             .and(0.035, tone(Wave::Triangle, 1_760.0, Envelope::blip(0.09)).volume(0.4)),
