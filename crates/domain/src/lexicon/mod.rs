@@ -19,7 +19,7 @@ use std::fmt::Display;
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
-use crate::profile::{Bus, DragonId, HeroId, StickSize};
+use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 
 /// A language the game's text can be shown in.
@@ -133,6 +133,17 @@ pub enum Key {
     CompanionEpithet(DragonId),
     BreathBlurb(Breath),
     BondBlurb(BondPerk),
+
+    // Realm selection.
+    MenuRealms,
+    /// Over the name of the elder dragon that rules a realm.
+    ElderLabel,
+    /// A realm's name.
+    Realm(RealmId),
+    /// What a realm looks like.
+    RealmBlurb(RealmId),
+    /// The elder dragon that rules a realm.
+    RealmElder(RealmId),
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -248,9 +259,9 @@ impl Key {
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
-            BeginRun, BondLabel, BreathLabel, ComingSoon, Hero, HeroEpithet, MenuDragons, MenuHeroes,
-            NextStep, Selected, SignatureBlurb, SignatureMove, StatArmor, StatHealth, StatSpeed, SwipeHint,
-            UnlockFor, Weapon,
+            BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
+            MenuHeroes, MenuRealms, NextStep, Selected, SignatureBlurb, SignatureMove, StatArmor, StatHealth,
+            StatSpeed, SwipeHint, UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -288,6 +299,8 @@ impl Key {
             NextStep,
             BreathLabel,
             BondLabel,
+            MenuRealms,
+            ElderLabel,
             HudHealth,
             HudLevel,
             HudKills,
@@ -361,6 +374,11 @@ impl Key {
             ]
         }));
         keys.extend(
+            RealmId::ALL
+                .iter()
+                .flat_map(|&realm| [Key::Realm(realm), Key::RealmBlurb(realm), Key::RealmElder(realm)]),
+        );
+        keys.extend(
             HeroId::ALL
                 .iter()
                 .flat_map(|hero| [Key::Signature(hero.signature()), SignatureBlurb(hero.signature())]),
@@ -388,6 +406,7 @@ impl Key {
                 | Key::DragonName(_)
                 | Key::Hero(_)
                 | Key::Companion(_)
+                | Key::RealmElder(_)
         )
     }
 }

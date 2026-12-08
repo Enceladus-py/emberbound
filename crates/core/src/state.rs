@@ -11,8 +11,10 @@ pub enum GameState {
     Settings,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
-    /// Dragon friend selection, after the hero; the run starts from it.
+    /// Dragon friend selection, after the hero.
     Dragons,
+    /// Realm selection, after the dragon; the run starts from it.
+    Realms,
     /// A run is in progress. Entering it starts a fresh run ([`RunSetup`]).
     /// Tag run-scoped entities with `DespawnOnExit(GameState::InRun)`.
     InRun,

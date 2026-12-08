@@ -2,12 +2,12 @@
 //! dragon friends ([`crate::carousel`]), each card showing the hatchling
 //! (its own colours while it cannot be played yet, as a silhouette), its
 //! name, what its breath does and the bond it gives the hero. Under it,
-//! Back (to the heroes) and Begin, focused from the start.
+//! Back (to the heroes) and Next, focused from the start.
 //!
 //! A dragon the player owns and the roster can play becomes the selected
 //! loadout at once, sent as a [`Command::SetLoadout`] with the hero and
-//! weapon already picked. Begin throws fuel on the fire and the run starts;
-//! on a dragon that cannot be played yet it shows the selected one again
+//! weapon already picked. Next goes on to the realms (`crate::realms`); on
+//! a dragon that cannot be played yet it shows the selected one again
 //! instead.
 
 use bevy::prelude::*;
@@ -30,12 +30,11 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Dragons), open)
         .add_systems(OnExit(GameState::Dragons), |mut commands: Commands| {
             commands.remove_resource::<OnShow>();
-            commands.remove_resource::<Departure>();
             commands.remove_resource::<Carousel>();
         })
         .add_systems(
             Update,
-            (choose, go_back, refresh, show_dragon, carousel::slide_cards, depart)
+            (choose, go_back, refresh, show_dragon, carousel::slide_cards)
                 .chain()
                 .run_if(in_state(GameState::Dragons)),
         );
@@ -53,16 +52,6 @@ const BLURB_HEIGHT: f32 = 2.0 * font::SMALL * LINE_HEIGHT;
 const STATUS_HEIGHT: f32 = font::BODY * LINE_HEIGHT;
 /// Bevy's default line height, as a share of the font size.
 const LINE_HEIGHT: f32 = 1.2;
-/// Seconds between pressing Begin and the run starting, while the fire
-/// flares.
-const DEPARTURE_SECONDS: f32 = 0.45;
-/// Sparks thrown up by Begin.
-const BEGIN_SPARKS: usize = 30;
-
-/// Set once Begin is pressed; the run starts when it runs out.
-#[derive(Resource)]
-struct Departure(Timer);
-
 /// The dragon on show. It may be one that cannot be picked yet; the
 /// selected loadout follows it whenever it can.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +63,7 @@ enum Part {
     /// The carousel of dragons.
     Dragons,
     Back,
-    Begin,
+    Next,
 }
 
 impl Part {
@@ -82,7 +71,7 @@ impl Part {
         match self {
             Part::Dragons => 0,
             Part::Back => 1,
-            Part::Begin => 2,
+            Part::Next => 2,
         }
     }
 }
@@ -137,7 +126,7 @@ impl OnShow {
 /// The loadout a run would start with: the latest pick still waiting in
 /// the queue (the hero screen's, which the command handler may not have
 /// carried out yet), else the selected one.
-fn waiting(queue: &CommandQueue, profile: &Profile) -> Loadout {
+pub(crate) fn waiting(queue: &CommandQueue, profile: &Profile) -> Loadout {
     queue
         .iter()
         .rev()
@@ -191,7 +180,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
     commands.entity(root).with_children(|screen| {
         screen.spawn((
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
-            children![button(Part::Back), (button(Part::Begin), RowEntry)],
+            children![button(Part::Back), (button(Part::Next), RowEntry)],
         ));
         screen.spawn((
             label("", font::SMALL, theme::MUTED),
@@ -203,7 +192,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
 
 /// A button; [`refresh`] writes its caption.
 fn button(part: Part) -> impl Bundle {
-    let (size, padding) = if part == Part::Begin { (font::TITLE, 12) } else { (font::BODY, 10) };
+    let (size, padding) = if part == Part::Next { (font::TITLE, 12) } else { (font::BODY, 10) };
     (
         part,
         MenuItem { order: part.order(), adjustable: false },
@@ -303,19 +292,11 @@ fn choose(
     on_show: Option<ResMut<OnShow>>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
-    departure: Option<Res<Departure>>,
-    mut fire: ResMut<HearthFire>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
-    mut commands: Commands,
 ) {
     let Some(mut on_show) = on_show else { return };
-    if departure.is_some() {
-        // Setting off: the picks are made.
-        pressed.clear();
-        return;
-    }
     let step = |dragon: DragonId, by: i32| {
         let at = dragon_index(dragon) as i32 + by;
         DragonId::ALL[at.rem_euclid(DragonId::ALL.len() as i32) as usize]
@@ -330,14 +311,12 @@ fn choose(
         let Ok(&part) = parts.get(press.item) else { continue };
         stepped = true;
         match part {
-            Part::Begin if playable(on_show.0, &profile, &tuning) => {
-                fire.flare();
-                fire.burst(BEGIN_SPARKS);
-                commands.insert_resource(Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)));
-                break;
+            // On to the realms, with the pick made below.
+            Part::Next if playable(on_show.0, &profile, &tuning) => {
+                screens.write(ChangeScreen(GameState::Realms));
             }
-            // Nothing to begin with: show the dragon that would come along.
-            Part::Begin => on_show.0 = profile.selected.dragon,
+            // Nothing to go on with: show the dragon that would come along.
+            Part::Next => on_show.0 = profile.selected.dragon,
             Part::Dragons => on_show.0 = step(on_show.0, press.step),
             Part::Back => {
                 screens.write(ChangeScreen(GameState::Heroes));
@@ -356,21 +335,9 @@ fn choose(
     }
 }
 
-fn go_back(
-    intent: Res<MenuInput>,
-    departure: Option<Res<Departure>>,
-    mut screens: MessageWriter<ChangeScreen>,
-) {
-    if intent.back && departure.is_none() {
+fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+    if intent.back {
         screens.write(ChangeScreen(GameState::Heroes));
-    }
-}
-
-fn depart(time: Res<Time>, departure: Option<ResMut<Departure>>, mut screens: MessageWriter<ChangeScreen>) {
-    if let Some(mut departure) = departure
-        && departure.0.tick(time.delta()).just_finished()
-    {
-        screens.write(ChangeScreen(GameState::InRun));
     }
 }
 
@@ -404,17 +371,17 @@ fn refresh(
         return;
     }
     let lang = language.0;
-    // The screen opens on Begin, so a returning player only presses Enter.
+    // The screen opens on Next, so a returning player only presses Enter.
     if on_show.is_added()
-        && let Some((begin, _)) = parts.iter().find(|(_, part)| **part == Part::Begin)
+        && let Some((begin, _)) = parts.iter().find(|(_, part)| **part == Part::Next)
     {
         focus.0 = Some(begin);
     }
     for (mut text, mut color, caption) in &mut texts {
         let (shown, shown_color) = match caption {
-            Some(Caption(Part::Begin)) => {
+            Some(Caption(Part::Next)) => {
                 let ready = playable(on_show.0, &profile, &tuning);
-                (say(lang, Key::BeginRun), if ready { theme::EMBER } else { theme::MUTED })
+                (say(lang, Key::NextStep), if ready { theme::EMBER } else { theme::MUTED })
             }
             Some(Caption(Part::Back)) => (say(lang, Key::Back), theme::PARCHMENT),
             Some(Caption(Part::Dragons)) => continue,
@@ -493,23 +460,23 @@ mod tests {
     }
 
     #[test]
-    fn it_opens_on_the_selected_dragon_with_begin_focused() {
+    fn it_opens_on_the_selected_dragon_with_next_focused() {
         let mut app = app();
         assert_eq!(on_show(&app), DragonId::Cinder);
-        let begin = part(&mut app, Part::Begin);
+        let begin = part(&mut app, Part::Next);
         assert_eq!(app.world().resource::<MenuFocus>().0, Some(begin));
         assert_eq!(app.world().resource::<Carousel>().on_show, 0);
     }
 
     #[test]
-    fn a_dragon_still_to_come_is_shown_but_not_picked_and_begin_brings_back_the_selected_one() {
+    fn a_dragon_still_to_come_is_shown_but_not_picked_and_next_brings_back_the_selected_one() {
         let mut app = app();
         press(&mut app, Part::Dragons, 1);
         assert_eq!(on_show(&app), DragonId::Rime);
         assert_eq!(app.world().resource::<Carousel>().on_show, 1);
         assert!(app.world().resource::<CommandQueue>().is_empty(), "Rime cannot be played yet");
-        press(&mut app, Part::Begin, 1);
-        assert!(!app.world().contains_resource::<Departure>());
+        press(&mut app, Part::Next, 1);
+        assert!(screens(&mut app).is_empty());
         assert_eq!(on_show(&app), DragonId::Cinder);
     }
 
@@ -573,17 +540,10 @@ mod tests {
     }
 
     #[test]
-    fn begin_on_kivo_starts_the_run_after_the_flare() {
+    fn next_on_kivo_goes_on_to_the_realms() {
         let mut app = app();
-        press(&mut app, Part::Begin, 1);
-        assert!(app.world().contains_resource::<Departure>());
-        let mut seen = screens(&mut app);
-        assert!(!seen.contains(&ChangeScreen(GameState::InRun)), "the fire flares first");
-        for _ in 0..8 {
-            app.update();
-            seen.extend(screens(&mut app));
-        }
-        assert_eq!(seen, [ChangeScreen(GameState::InRun)]);
+        press(&mut app, Part::Next, 1);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Realms)]);
     }
 
     #[test]
