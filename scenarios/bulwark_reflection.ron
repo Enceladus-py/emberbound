@@ -1,0 +1,50 @@
+// The Bastion's Bulwark turns the horde's shots back on it (#60). He stands
+// in a 40-monster horde for 30 s, never strikes, and raises the Bulwark
+// whenever it is ready (healed every second). The goblins' sling stones he
+// blocks fly back as his own and beat some of the horde down: 2-5 kills on
+// seeds 1-10, where the same stand without the Bulwark gets none, and so
+// does one with harmless stones (the kills are the stones', not his
+// dragon's). The floor of 2 is the lowest seen: re-probe it after tuning
+// goblins, their stones or the ward.
+(
+    seed: 1,
+    ticks: 1800,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+    ],
+    expect: [
+        At(tick: 1799, hero_alive: true, kills_at_least: 2),
+    ],
+)
