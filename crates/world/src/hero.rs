@@ -216,7 +216,7 @@ fn update_dash(
         }
     }
     cooldown.remaining = cooldown.total;
-    cues.write(GameCue::Dash);
+    cues.write(GameCue::of(signature));
     signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
     // Never cut short a longer grace period the hero already enjoys.
     let grace = match signature {
@@ -604,6 +604,23 @@ mod tests {
         let (mut app, hero) = app(walking_left(false), aim);
         app.update();
         assert_eq!(facing(&app, hero), Vec2::NEG_X);
+    }
+
+    #[test]
+    fn each_signature_plays_its_own_cue() {
+        for (who, cue) in [
+            (HeroId::Warrior, GameCue::Dash),
+            (HeroId::Ranger, GameCue::Dash),
+            (HeroId::Emberseer, GameCue::FlameNova),
+            (HeroId::Bastion, GameCue::Bulwark),
+            (HeroId::Wyrmcaller, GameCue::Rally),
+        ] {
+            let intent = PlayerIntent { movement: Vec2::X, dash: true, ..default() };
+            let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+            dash_with(&mut app, hero, who);
+            let cues: Vec<_> = app.world_mut().resource_mut::<Messages<GameCue>>().drain().collect();
+            assert_eq!(cues, vec![cue], "{who:?}");
+        }
     }
 
     fn dash_with(app: &mut App, hero: Entity, who: HeroId) -> Vec<SignatureUsed> {
