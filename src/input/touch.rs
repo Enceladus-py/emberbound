@@ -102,7 +102,8 @@ pub(super) fn read_touches(
         if lifted && began_here && travel.length() <= TAP_SLOP {
             intent.tap = Some(touch.position());
         }
-        if lifted && began_here {
+        // Another finger lifting in the same frame must not undo a swipe.
+        if lifted && began_here && swipe(travel) != 0 {
             intent.swipe = swipe(travel);
         }
         fingers.taps.retain(|&(tap, _)| tap != id);

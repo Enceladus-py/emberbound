@@ -53,6 +53,11 @@ pub struct StepBack;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StepBy(pub i32);
 
+/// Items side by side: left/right moves along them, and up/down treats
+/// them as one stop. Items of one row share the number.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuRow(pub u32);
+
 /// An item whose focus shows on another entity's border (a frame drawn over
 /// it) instead of its own border and fill, which are left alone.
 #[derive(Component, Debug, Clone, Copy)]
@@ -85,22 +90,41 @@ fn keep_focus(items: Query<(Entity, &MenuItem)>, mut focus: ResMut<MenuFocus>) {
 
 fn navigate(
     intent: Res<MenuInput>,
-    items: Query<(Entity, &MenuItem)>,
+    items: Query<(Entity, &MenuItem, Option<&MenuRow>)>,
     mut focus: ResMut<MenuFocus>,
     mut pressed: MessageWriter<MenuPressed>,
 ) {
-    let Some(current) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
+    let Some((current, item, row)) = focus.0.and_then(|entity| items.get(entity).ok()) else { return };
+    let row = row.copied();
+    let mut order: Vec<_> =
+        items.iter().map(|(entity, item, row)| (entity, item.order, row.copied())).collect();
+    order.sort_by_key(|(_, order, _)| *order);
+    let at = order.iter().position(|(entity, ..)| *entity == current).unwrap_or(0) as i32;
+    let len = order.len() as i32;
     if intent.navigate.y != 0 {
-        let mut order: Vec<_> = items.iter().collect();
-        order.sort_by_key(|(_, item)| item.order);
-        let at = order.iter().position(|(entity, _)| *entity == current.0).unwrap_or(0) as i32;
-        // Up is +1 on the stick but earlier in the list.
-        let next = (at - intent.navigate.y).rem_euclid(order.len() as i32);
-        focus.0 = Some(order[next as usize].0);
-    } else if intent.navigate.x != 0 && current.1.adjustable {
-        pressed.write(MenuPressed { item: current.0, step: intent.navigate.x.signum() });
+        // Up is +1 on the stick but earlier in the list. Items side by side
+        // in a row are one stop, entered at their first.
+        let mut next = at;
+        for _ in 0..len {
+            next = (next - intent.navigate.y).rem_euclid(len);
+            if row.is_none() || order[next as usize].2 != row {
+                break;
+            }
+        }
+        let landed = order[next as usize].2;
+        let first = order.iter().find(|(.., each)| landed.is_some() && *each == landed);
+        focus.0 = Some(first.map_or(order[next as usize].0, |(entity, ..)| *entity));
+    } else if intent.navigate.x != 0 && item.adjustable {
+        pressed.write(MenuPressed { item: current, step: intent.navigate.x.signum() });
+    } else if intent.navigate.x != 0 && row.is_some() {
+        // Along a row of buttons, without leaving it.
+        let mates: Vec<_> =
+            order.iter().filter(|(.., each)| *each == row).map(|(entity, ..)| *entity).collect();
+        let here = mates.iter().position(|entity| *entity == current).unwrap_or(0) as i32;
+        let next = (here + intent.navigate.x.signum()).clamp(0, mates.len() as i32 - 1);
+        focus.0 = Some(mates[next as usize]);
     } else if intent.confirm {
-        pressed.write(MenuPressed { item: current.0, step: 1 });
+        pressed.write(MenuPressed { item: current, step: 1 });
     }
 }
 
@@ -141,8 +165,16 @@ fn step_at(
             && node.contains_point(**transform, point)
             && parents.iter_ancestors(*back).any(|parent| parent == item)
     });
+    // Parts that step by their own amount make the rest of the item blank:
+    // a press between them steps nowhere.
+    let has_parts = || {
+        backs.iter().any(|(part, _, _, step, _)| {
+            step.is_some() && parents.iter_ancestors(part).any(|parent| parent == item)
+        })
+    };
     match hit {
         Some((.., step, _)) if menu_item.adjustable => step.map_or(-1, |step| step.0),
+        None if menu_item.adjustable && has_parts() => 0,
         _ => 1,
     }
 }
@@ -386,7 +418,64 @@ mod tests {
         };
         assert_eq!(steps(Vec2::new(710.0, 100.0)), vec![2]);
         assert_eq!(steps(Vec2::new(500.0, 90.0)), vec![0], "the part on show stays");
-        assert_eq!(steps(Vec2::new(300.0, 100.0)), vec![1], "a hidden part is not hit");
+        assert_eq!(steps(Vec2::new(300.0, 100.0)), vec![0], "a hidden part is not hit: blank");
+        assert_eq!(steps(Vec2::new(610.0, 100.0)), vec![0], "between parts steps nowhere");
+    }
+
+    #[test]
+    fn a_row_of_buttons_is_one_stop_up_and_down_and_walked_left_and_right() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .init_resource::<MenuFocus>()
+            .add_message::<MenuPressed>()
+            .add_systems(Update, (keep_focus, navigate).chain());
+        let mut spawn = |order, row: Option<u32>| {
+            let item = app.world_mut().spawn(MenuItem { order, adjustable: false }).id();
+            if let Some(row) = row {
+                app.world_mut().entity_mut(item).insert(MenuRow(row));
+            }
+            item
+        };
+        let (top, back, begin) = (spawn(0, None), spawn(1, Some(7)), spawn(2, Some(7)));
+        app.update();
+        let go = |app: &mut App, edit: fn(&mut MenuInput)| {
+            press(app, edit);
+            focused(app)
+        };
+        assert_eq!(
+            go(&mut app, |intent| intent.navigate.y = -1),
+            Some(back),
+            "down enters the row at its first"
+        );
+        assert_eq!(go(&mut app, |intent| intent.navigate.x = 1), Some(begin));
+        assert_eq!(go(&mut app, |intent| intent.navigate.x = 1), Some(begin), "the row's end stays");
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = -1), Some(top), "down leaves the row");
+        assert_eq!(go(&mut app, |intent| intent.navigate.y = 1), Some(back), "up enters it at its first too");
+        assert_eq!(go(&mut app, |intent| intent.navigate.x = -1), Some(back));
+    }
+
+    #[test]
+    fn a_ringed_item_shows_its_focus_on_the_ring_and_leaves_its_own_colours() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).init_resource::<MenuFocus>().add_systems(Update, show_focus);
+        let ring = app.world_mut().spawn(BorderColor::all(theme::PANEL_BORDER)).id();
+        let clear = (BorderColor::all(Color::NONE), BackgroundColor(Color::NONE));
+        let item =
+            app.world_mut().spawn((MenuItem { order: 0, adjustable: true }, FocusRing(ring), clear)).id();
+        let other = app.world_mut().spawn((MenuItem { order: 1, adjustable: false }, clear)).id();
+        let border = |app: &App, entity| app.world().get::<BorderColor>(entity).unwrap().top;
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(item);
+        app.update();
+        assert_eq!(border(&app, ring), theme::EMBER);
+        assert_eq!(border(&app, item), Color::NONE, "its own border is left alone");
+        assert_eq!(app.world().get::<BackgroundColor>(item).unwrap().0, Color::NONE);
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(other);
+        app.update();
+        assert_eq!(border(&app, ring), theme::PANEL_BORDER);
+        assert_eq!(border(&app, other), theme::EMBER);
     }
 
     #[test]

@@ -24,8 +24,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
-    Tuning, hero_cycle, hero_strike,
+    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteId,
+    SpriteLibrary, Tuning, hero_cycle, hero_strike,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
@@ -33,7 +33,7 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, StepBy};
+use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, MenuRow, StepBy};
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
@@ -111,24 +111,27 @@ enum Row {
     Hero,
     /// The armory's tiles.
     Weapon,
+    Back,
     Unlock,
     Begin,
-    Back,
 }
 
 impl Row {
-    /// Where the row sits in the menu's order; Unlock comes and goes
-    /// between Weapon and Begin.
+    /// Where the part sits in the menu's order, top to bottom and left to
+    /// right; Unlock comes and goes between Back and Begin.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
-            Row::Unlock => 2,
-            Row::Begin => 3,
-            Row::Back => 4,
+            Row::Back => 2,
+            Row::Unlock => 3,
+            Row::Begin => 4,
         }
     }
 }
+
+/// The buttons' [`MenuRow`]: left/right walks along them.
+const BUTTON_ROW: MenuRow = MenuRow(0);
 
 /// The hero and weapon on show. They may be ones the player cannot pick
 /// (yet); the selected loadout follows them whenever they can be picked.
@@ -173,6 +176,11 @@ struct Title;
 /// A button's caption.
 #[derive(Component)]
 struct Caption(Row);
+
+/// What a card or tile was last drawn from; it is drawn again only when
+/// this changes (or the tuning does).
+#[derive(Component, Debug, Clone, PartialEq, Default)]
+struct Drawn(Option<(Browse, bool, String, Lang)>);
 
 /// A hero on a card. The one on show strikes now and then.
 #[derive(Component, Debug)]
@@ -371,7 +379,11 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
                     ZIndex(0),
                     Visibility::Hidden,
                     children![
-                        (CardBody(hero), Node { width: percent(100), height: percent(100), ..default() }),
+                        (
+                            CardBody(hero),
+                            Drawn::default(),
+                            Node { width: percent(100), height: percent(100), ..default() }
+                        ),
                         (
                             CardShade(hero),
                             Node {
@@ -461,6 +473,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
 fn weapon_tile(place: usize) -> impl Bundle {
     (
         WeaponTile(place),
+        Drawn::default(),
         StepBy(0),
         Node {
             width: px(TILE_WIDTH),
@@ -483,6 +496,7 @@ fn button(row: Row, caption: String, color: Color) -> impl Bundle {
     (
         row,
         MenuItem { order: row.order(), adjustable: false },
+        BUTTON_ROW,
         Node {
             min_width: px(150),
             padding: UiRect::axes(px(22), px(padding)),
@@ -685,6 +699,7 @@ fn choose(
     mut fire: ResMut<HearthFire>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
+    mut cues: MessageWriter<GameCue>,
     mut commands: Commands,
 ) {
     let Some(mut browse) = browse else { return };
@@ -697,6 +712,7 @@ fn choose(
     // A finger flicked across the screen: the carousel turns.
     if input.swipe != 0 {
         *browse = browse.step_hero(input.swipe, &profile);
+        cues.write(GameCue::UiTap);
         stepped = true;
     }
     for press in pressed.read() {
@@ -771,6 +787,7 @@ type Tiles<'w, 's> = Query<
     (
         Entity,
         &'static WeaponTile,
+        &'static mut Drawn,
         &'static mut StepBy,
         &'static mut BorderColor,
         &'static mut BackgroundColor,
@@ -788,7 +805,7 @@ fn refresh(
     tuning: Res<Tuning>,
     unlock_all: Res<UnlockAll>,
     library: Res<SpriteLibrary>,
-    bodies: Query<(Entity, &CardBody)>,
+    mut bodies: Query<(Entity, &CardBody, &mut Drawn), Without<WeaponTile>>,
     mut tiles: Tiles,
     list: Query<Entity, With<ButtonList>>,
     rows: Query<(Entity, &Row)>,
@@ -843,21 +860,34 @@ fn refresh(
         color.set_if_neq(TextColor(shown.1));
     }
 
-    for (body, &CardBody(hero)) in &bodies {
+    // Only what changed is drawn again, so the other cards keep idling.
+    for (body, &CardBody(hero), mut drawn) in &mut bodies {
         let shown = Browse { hero, weapon: shown_weapon(hero, *browse, &profile) };
+        let lively = hero == browse.hero;
+        let key = Drawn(Some((shown, lively, format!("{:?}", shown.status(&shop, lang)), lang)));
+        if *drawn == key && !tuning.is_changed() {
+            continue;
+        }
+        *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(shown, hero == browse.hero, &library, &shop, lang));
+        body.with_child(card(shown, lively, &library, &shop, lang));
     }
 
     let armory = browse.hero.armory();
     let on_show = armory.iter().position(|&weapon| weapon == browse.weapon).unwrap_or(0);
-    for (entity, &WeaponTile(place), mut step, mut border, mut fill) in &mut tiles {
+    for (entity, &WeaponTile(place), mut drawn, mut step, mut border, mut fill) in &mut tiles {
         let Some(&weapon) = armory.get(place) else { continue };
         let lit = place == on_show;
         step.set_if_neq(StepBy(place as i32 - on_show as i32));
         border.set_if_neq(BorderColor::all(if lit { theme::EMBER } else { theme::PANEL_BORDER }));
         fill.set_if_neq(BackgroundColor(if lit { theme::PANEL_FOCUS } else { theme::NIGHT }));
+        let shown = Browse { hero: browse.hero, weapon };
+        let key = Drawn(Some((shown, false, format!("{:?}", shop.weapon(weapon)), lang)));
+        if *drawn == key && !tuning.is_changed() {
+            continue;
+        }
+        *drawn = key;
         let mut tile = commands.entity(entity);
         tile.despawn_related::<Children>();
         tile.with_child(tile_contents(weapon, &shop, &library, lang));
@@ -878,11 +908,12 @@ fn slide_cards(
     let (Some(browse), Some(mut slide)) = (browse, slide) else { return };
     let ring = HeroId::ALL.len() as f32;
     let gap = wrapped(hero_index(browse.hero) - slide.0, ring);
-    if gap != 0.0 {
-        let ease = 1.0 - (-SLIDE_RATE * time.delta_secs()).exp();
+    if gap.abs() < 0.002 {
         // Settle exactly once close, so the cards come to rest.
-        let step = if gap.abs() < 0.002 { gap } else { gap * ease };
-        slide.0 = (slide.0 + step).rem_euclid(ring);
+        slide.set_if_neq(Slide(hero_index(browse.hero)));
+    } else {
+        let ease = 1.0 - (-SLIDE_RATE * time.delta_secs()).exp();
+        slide.0 = (slide.0 + gap * ease).rem_euclid(ring);
     }
     let distance = |hero: HeroId| wrapped(hero_index(hero) - slide.0, ring);
     for (card, mut step, mut transform, mut visibility, mut z) in &mut cards {
@@ -1161,6 +1192,29 @@ mod tests {
         assert_eq!((step, transform.translation), (StepBy(0), Val2::px(0.0, 0.0)), "at rest in the middle");
         assert_eq!(card(&mut app, HeroId::Warrior).0, StepBy(-1));
         assert_eq!(card(&mut app, HeroId::Wyrmcaller).1, Visibility::Hidden);
+    }
+
+    #[test]
+    fn stepping_keeps_the_cards_and_draws_again_only_those_that_changed() {
+        let mut app = app();
+        let contents = |app: &mut App| {
+            let mut bodies = app.world_mut().query::<(&CardBody, &Children)>();
+            let mut all: Vec<_> =
+                bodies.iter(app.world()).map(|(body, children)| (body.0, children[0])).collect();
+            all.sort_by_key(|(hero, _)| hero_index(*hero) as usize);
+            all
+        };
+        let mut cards = app.world_mut().query_filtered::<Entity, With<HeroCard>>();
+        let before_cards: Vec<Entity> = cards.iter(app.world()).collect();
+        let before = contents(&mut app);
+        press(&mut app, Row::Hero, 1);
+        app.update();
+        let after = contents(&mut app);
+        assert_eq!(cards.iter(app.world()).collect::<Vec<_>>(), before_cards);
+        let redrawn: Vec<HeroId> =
+            before.iter().zip(&after).filter(|(old, new)| old.1 != new.1).map(|(old, _)| old.0).collect();
+        // The Warrior leaves the middle, the Duelist comes to it.
+        assert_eq!(redrawn, vec![HeroId::Warrior, HeroId::Duelist]);
     }
 
     #[test]
