@@ -166,10 +166,11 @@ fn cone_sprite(weapon: WeaponId) -> SpriteId {
     }
 }
 
-/// Whether an arc weapon's blow is drawn as a spin all around the hero (the
-/// Bastion's Halberd) rather than a crescent ahead.
-fn spins(weapon: WeaponId) -> bool {
-    weapon == WeaponId::Halberd
+/// Whether an arc weapon's blow is drawn as a spin all around the hero
+/// rather than a crescent ahead: an arc that sweeps the whole way round
+/// (the Bastion's Halberd, spread 180).
+fn spins(weapon: &WeaponSpec) -> bool {
+    weapon.spread >= 180.0
 }
 
 /// Where a ground blow lands: on the enemy aim assist locked onto when it
@@ -339,7 +340,7 @@ pub fn swing(
                 .with_scale(Vec3::new(scale, scale, 1.0)),
             DespawnOnExit(GameState::InRun),
         ));
-    } else if spins(weapon_id) {
+    } else if spins(weapon) {
         // The halberd's spin sweeps all the way around the hero, its outer
         // edge at the reach.
         let scale = 2.0 * reach / library.size(SpriteId::HalberdSpin).x;
@@ -835,7 +836,7 @@ mod tests {
         assert!(struck(&mut app).is_empty(), "the blow lands later");
         let world = app.world_mut();
         let marks: Vec<Vec2> = world
-            .query_filtered::<&Transform, With<meteor::Meteor>>()
+            .query_filtered::<&Transform, With<meteor::GroundBlow>>()
             .iter(world)
             .map(|transform| transform.translation.truncate())
             .collect();
@@ -885,7 +886,7 @@ mod tests {
         assert!(struck(&mut app).is_empty(), "the hammer comes down a moment later");
         let world = app.world_mut();
         let slams: Vec<(Vec2, bool)> = world
-            .query_filtered::<(&Transform, Has<Sprite>), With<meteor::Meteor>>()
+            .query_filtered::<(&Transform, Has<Sprite>), With<meteor::GroundBlow>>()
             .iter(world)
             .map(|(transform, marked)| (transform.translation.truncate(), marked))
             .collect();
@@ -913,7 +914,12 @@ mod tests {
         let mut expected = around;
         expected.sort();
         assert_eq!(hit, expected, "every side, but not past the reach");
-        assert!(spins(WeaponId::Halberd) && !spins(WeaponId::Longsword));
+        let roster = Roster::shipped();
+        assert!(spins(&roster.weapons[&WeaponId::Halberd]));
+        assert!(!spins(&roster.weapons[&WeaponId::Longsword]));
+        // Any arc that sweeps the whole way round spins, whatever the weapon.
+        let full_circle = WeaponSpec { spread: 180.0, ..roster.weapons[&WeaponId::Greatsword] };
+        assert!(spins(&full_circle));
     }
 
     #[test]

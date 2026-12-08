@@ -55,7 +55,7 @@ impl Fall {
 
 /// A ground blow on its way down to where it sits.
 #[derive(Component)]
-pub struct Meteor {
+pub struct GroundBlow {
     attack: AttackProfile,
     radius: f32,
     kind: Fall,
@@ -72,7 +72,8 @@ pub(crate) fn call(
     radius: f32,
     kind: Fall,
 ) {
-    let meteor = Meteor { attack, radius, kind, fall: Timer::from_seconds(kind.seconds(), TimerMode::Once) };
+    let meteor =
+        GroundBlow { attack, radius, kind, fall: Timer::from_seconds(kind.seconds(), TimerMode::Once) };
     let mut transform = Transform::from_translation(at.extend(MARK_Z));
     if kind == Fall::Meteor {
         let scale = 2.0 * radius / library.size(SpriteId::MeteorMark).x;
@@ -88,8 +89,8 @@ pub(crate) fn call(
 pub fn land(
     time: Res<Time>,
     library: Res<SpriteLibrary>,
-    mut meteors: Query<(Entity, &Transform, &mut Meteor)>,
-    targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Meteor>>,
+    mut meteors: Query<(Entity, &Transform, &mut GroundBlow)>,
+    targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<GroundBlow>>,
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
@@ -153,7 +154,7 @@ mod tests {
 
     fn meteors(app: &mut App) -> usize {
         let world = app.world_mut();
-        world.query::<&Meteor>().iter(world).count()
+        world.query::<&GroundBlow>().iter(world).count()
     }
 
     #[test]
