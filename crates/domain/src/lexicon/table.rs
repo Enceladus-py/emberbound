@@ -140,14 +140,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         NextStep => ["Next", "İleri"],
         BreathLabel => ["Breath", "Nefes"],
         BondLabel => ["Bond", "Bağ"],
-        Companion(dragon) => same(match dragon {
-            DragonId::Cinder => "Kivo",
-            DragonId::Rime => "Ayazel",
-            DragonId::Volta => "Simrek",
-            DragonId::Mossback => "Ormak",
-            DragonId::Umbra => "Karanu",
-            DragonId::Aurelion => "Kunay",
-        }),
+        Companion(dragon) => match dragon {
+            DragonId::Cinder => entry(CompanionName),
+            DragonId::Rime => same("Ayazel"),
+            DragonId::Volta => same("Simrek"),
+            DragonId::Mossback => same("Ormak"),
+            DragonId::Umbra => same("Karanu"),
+            DragonId::Aurelion => same("Kunay"),
+        },
         CompanionEpithet(dragon) => match dragon {
             DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
             DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],
@@ -170,7 +170,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
                 ["Spores that leave healing moss", "Şifalı yosun bırakan sporlar"]
             }
             companion::Breath::CurseBolts => {
-                ["Bolts that curse foes to take more harm", "Vurduğunu lanetler, daha çok yara alır"]
+                ["Bolts that curse foes to take more harm", "Vurduğu düşmanı lanetler, daha çok yara aldırır"]
             }
             companion::Breath::SweepingBeam => ["A beam that sweeps an arc", "Yay çizerek tarayan bir ışın"],
         },

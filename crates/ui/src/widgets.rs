@@ -13,11 +13,8 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// The lexicon's text for `key`, in capitals as the pixel font draws it.
-/// Names are the same in every language, capitals included: Turkish
-/// capitals would dot their i (KİVO for Kivo).
 pub fn say(lang: Lang, key: Key) -> String {
-    let case = if key.is_proper_noun() { Lang::En } else { lang };
-    upper(case, text(lang, key))
+    upper(lang, text(lang, key))
 }
 
 /// [`say`] with the line's placeholders filled by `args`.
@@ -31,17 +28,6 @@ mod lexicon_tests {
     use emberbound_pixelart::draws;
 
     use super::say_with;
-
-    #[test]
-    fn names_keep_their_plain_capitals_in_turkish() {
-        use emberbound_domain::profile::{DragonId, HeroId};
-
-        use super::say;
-        assert_eq!(say(Lang::Tr, Key::Companion(DragonId::Cinder)), "KIVO");
-        assert_eq!(say(Lang::Tr, Key::Hero(HeroId::Duelist)), "YILDRA");
-        assert_eq!(say(Lang::Tr, Key::BeginRun), "BAŞLA", "common words still take Turkish capitals");
-        assert_eq!(say(Lang::Tr, Key::Back), "GERİ");
-    }
 
     #[test]
     fn the_pixel_font_draws_every_line_in_every_language() {

@@ -18,7 +18,7 @@ use emberbound_core::{
 use emberbound_domain::command::Command;
 use emberbound_domain::companion::Element;
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{DragonId, Profile};
+use emberbound_domain::profile::{DragonId, Loadout, Profile};
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
 use crate::hearth::{HearthFire, backdrop};
@@ -122,17 +122,32 @@ fn element_color(element: Element) -> Color {
 }
 
 impl OnShow {
-    /// The loadout command that picks the dragon on show, if it can be
-    /// picked and is not picked already.
-    fn pick(self, profile: &Profile, tuning: &Tuning) -> Option<Command> {
-        let selected = profile.selected;
-        (playable(self.0, profile, tuning) && selected.dragon != self.0).then_some(Command::SetLoadout {
-            hero: selected.hero,
-            weapon: Some(selected.weapon),
+    /// The loadout command that picks the dragon on show over `base`, if it
+    /// can be picked and is not picked already.
+    fn pick(self, base: Loadout, profile: &Profile, tuning: &Tuning) -> Option<Command> {
+        (playable(self.0, profile, tuning) && base.dragon != self.0).then_some(Command::SetLoadout {
+            hero: base.hero,
+            weapon: Some(base.weapon),
             dragon: self.0,
-            realm: selected.realm,
+            realm: base.realm,
         })
     }
+}
+
+/// The loadout a run would start with: the latest pick still waiting in
+/// the queue (the hero screen's, which the command handler may not have
+/// carried out yet), else the selected one.
+fn waiting(queue: &CommandQueue, profile: &Profile) -> Loadout {
+    queue
+        .iter()
+        .rev()
+        .find_map(|command| match *command {
+            Command::SetLoadout { hero, weapon, dragon, realm } => {
+                Some(Loadout::new(hero, weapon, dragon, realm))
+            }
+            _ => None,
+        })
+        .unwrap_or(profile.selected)
 }
 
 /// Builds the screen's frame; [`refresh`] fills it in and
@@ -333,9 +348,10 @@ fn choose(
     if !stepped {
         return;
     }
-    // The latest pick replaces one still waiting.
-    queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
-    if let Some(command) = on_show.pick(&profile, &tuning) {
+    // The latest pick replaces one still waiting, keeping its hero and
+    // weapon; with nothing to pick, a waiting hero pick stays.
+    if let Some(command) = on_show.pick(waiting(&queue, &profile), &profile, &tuning) {
+        queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
         queue.push_back(command);
     }
 }
@@ -505,7 +521,7 @@ mod tests {
         let kivo = OnShow(DragonId::Cinder);
         let profile = app.world().resource::<PlayerProfile>().clone();
         assert_eq!(
-            kivo.pick(&profile, app.world().resource::<Tuning>()),
+            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>()),
             Some(Command::SetLoadout {
                 hero: HeroId::Ranger,
                 weapon: Some(WeaponId::Crossbow),
@@ -515,7 +531,37 @@ mod tests {
         );
         let mut profile = profile;
         profile.selected.dragon = DragonId::Cinder;
-        assert_eq!(kivo.pick(&profile, app.world().resource::<Tuning>()), None, "already picked");
+        assert_eq!(
+            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>()),
+            None,
+            "already picked"
+        );
+    }
+
+    #[test]
+    fn a_hero_pick_still_waiting_survives_the_dragon_step_and_carries_into_its_pick() {
+        let mut app = app();
+        let hero_pick = Command::SetLoadout {
+            hero: HeroId::Bastion,
+            weapon: Some(WeaponId::Halberd),
+            dragon: DragonId::Cinder,
+            realm: RealmId::Emberwood,
+        };
+        app.world_mut().resource_mut::<CommandQueue>().push_back(hero_pick.clone());
+        press(&mut app, Part::Dragons, 1);
+        press(&mut app, Part::Dragons, -1);
+        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().cloned().collect();
+        assert_eq!(queue, vec![hero_pick], "no dragon to pick: the hero pick stays");
+
+        // With another dragon selected, picking Kivo keeps the waiting hero.
+        let profile = app.world().resource::<PlayerProfile>().clone();
+        let base = waiting(app.world().resource::<CommandQueue>(), &profile);
+        assert_eq!((base.hero, base.weapon), (HeroId::Bastion, WeaponId::Halberd));
+        let base = Loadout { dragon: DragonId::Rime, ..base };
+        assert!(matches!(
+            OnShow(DragonId::Cinder).pick(base, &profile, app.world().resource::<Tuning>()),
+            Some(Command::SetLoadout { hero: HeroId::Bastion, weapon: Some(WeaponId::Halberd), .. })
+        ));
     }
 
     #[test]
