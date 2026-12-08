@@ -18,8 +18,8 @@ use std::fmt::Display;
 
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
-use crate::companion::GrowthStage as Stage;
-use crate::profile::{Bus, HeroId, StickSize};
+use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
+use crate::profile::{Bus, DragonId, HeroId, StickSize};
 use crate::roster::{Signature, WeaponId};
 
 /// A language the game's text can be shown in.
@@ -119,8 +119,20 @@ pub enum Key {
     Selected,
     /// `{0}`: the price in gold.
     UnlockFor,
-    /// The hint under the hero carousel for touch players.
-    SwipeHeroes,
+    /// The hint under a carousel for touch players.
+    SwipeHint,
+
+    // Dragon selection.
+    MenuDragons,
+    /// Goes on to the next step of picking a loadout.
+    NextStep,
+    BreathLabel,
+    BondLabel,
+    /// A dragon friend's name.
+    Companion(DragonId),
+    CompanionEpithet(DragonId),
+    BreathBlurb(Breath),
+    BondBlurb(BondPerk),
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -236,8 +248,9 @@ impl Key {
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
-            BeginRun, ComingSoon, Hero, HeroEpithet, MenuHeroes, Selected, SignatureBlurb, SignatureMove,
-            StatArmor, StatHealth, StatSpeed, SwipeHeroes, UnlockFor, Weapon,
+            BeginRun, BondLabel, BreathLabel, ComingSoon, Hero, HeroEpithet, MenuDragons, MenuHeroes,
+            NextStep, Selected, SignatureBlurb, SignatureMove, StatArmor, StatHealth, StatSpeed, SwipeHint,
+            UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -270,7 +283,11 @@ impl Key {
             ComingSoon,
             Selected,
             UnlockFor,
-            SwipeHeroes,
+            SwipeHint,
+            MenuDragons,
+            NextStep,
+            BreathLabel,
+            BondLabel,
             HudHealth,
             HudLevel,
             HudKills,
@@ -335,6 +352,14 @@ impl Key {
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
         keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
+        keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {
+            [
+                Key::Companion(dragon),
+                Key::CompanionEpithet(dragon),
+                Key::BreathBlurb(dragon.breath()),
+                Key::BondBlurb(dragon.bond_perk()),
+            ]
+        }));
         keys.extend(
             HeroId::ALL
                 .iter()
@@ -362,6 +387,7 @@ impl Key {
                 | Key::CompanionName
                 | Key::DragonName(_)
                 | Key::Hero(_)
+                | Key::Companion(_)
         )
     }
 }

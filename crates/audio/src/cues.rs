@@ -131,7 +131,10 @@ fn heartbeat(
 struct Crackle;
 
 fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackle>>, mut speaker: Speaker) {
-    let wanted = matches!(state.get(), GameState::MainMenu | GameState::Settings | GameState::Heroes);
+    let wanted = matches!(
+        state.get(),
+        GameState::MainMenu | GameState::Settings | GameState::Heroes | GameState::Dragons
+    );
     match (wanted, loops.is_empty()) {
         (true, true) => speaker.start_loop(SoundId::FireCrackle, Crackle),
         (false, false) => {

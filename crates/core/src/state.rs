@@ -11,6 +11,8 @@ pub enum GameState {
     Settings,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
+    /// Dragon friend selection, after the hero; the run starts from it.
+    Dragons,
     /// A run is in progress. Entering it starts a fresh run ([`RunSetup`]).
     /// Tag run-scoped entities with `DespawnOnExit(GameState::InRun)`.
     InRun,

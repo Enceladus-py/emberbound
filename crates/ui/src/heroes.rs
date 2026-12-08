@@ -5,8 +5,8 @@
 //! name, three stat bars, their signature move and whether they can be
 //! picked. Under it, a tile per weapon in the hero's armory, with its icon
 //! and, while locked, its price. Under those, Back, an Unlock button while
-//! there is something to buy, and Begin, focused from the start so a
-//! returning player starts with Enter.
+//! there is something to buy, and Next, focused from the start so a
+//! returning player goes on with Enter.
 //!
 //! Left/right (or Enter, a click or tap on a side card, or a swipe) steps
 //! the carousel; the cards slide to the next hero. Left/right on the weapon
@@ -14,7 +14,7 @@
 //! player owns and the roster can play become the selected loadout at once,
 //! sent as a [`Command::SetLoadout`]. Locked ones show their price, and
 //! Unlock spends gold; ones the roster cannot play yet show "Coming soon".
-//! Begin throws fuel on the fire and the run starts; on a pick that cannot
+//! Next goes on to the dragons (`crate::dragons`); on a pick that cannot
 //! be played it shows the selected loadout again instead.
 //!
 //! The cards, tiles and buttons stay put while the screen changes (only
@@ -32,8 +32,9 @@ use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
+use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
@@ -43,32 +44,16 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
-            commands.remove_resource::<Departure>();
-            commands.remove_resource::<Slide>();
+            commands.remove_resource::<Carousel>();
         })
         .add_systems(
             Update,
-            (choose, go_back, refresh, slide_cards, show_off, depart)
+            (choose, go_back, refresh, show_browse, carousel::slide_cards, show_off)
                 .chain()
                 .run_if(in_state(GameState::Heroes)),
         );
 }
 
-/// The card on show; the side cards are the same, scaled down.
-const CARD_WIDTH: f32 = 340.0;
-const CARD_HEIGHT: f32 = 404.0;
-/// How far apart the cards' centres sit, in design pixels: the side cards
-/// clear the one on show and peek in from the 960 pixel minimum width's
-/// edges.
-const CARD_SPACING: f32 = 330.0;
-/// How small and how dim a card one step from the middle is.
-const SIDE_SCALE: f32 = 0.8;
-const SIDE_SHADE: f32 = 0.6;
-/// Cards further than this many steps from the middle are hidden.
-const SHOWN_STEPS: f32 = 1.7;
-/// How quickly the carousel catches up with the hero on show (higher is
-/// snappier).
-const SLIDE_RATE: f32 = 12.0;
 /// The hero sprite's magnification on a card, and its idle animation's
 /// frames a second.
 const PORTRAIT_SCALE: f32 = 6.0;
@@ -94,15 +79,6 @@ const LINE_HEIGHT: f32 = 1.2;
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
 const FULL_ARMOR: f32 = 10.0;
-/// Seconds between pressing Begin and the run starting, while the fire
-/// flares.
-const DEPARTURE_SECONDS: f32 = 0.45;
-/// Sparks thrown up by Begin.
-const BEGIN_SPARKS: usize = 30;
-
-/// Set once Begin is pressed; the run starts when it runs out.
-#[derive(Resource)]
-struct Departure(Timer);
 
 /// A part of the screen that can be focused and pressed.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,19 +89,19 @@ enum Row {
     Weapon,
     Back,
     Unlock,
-    Begin,
+    Next,
 }
 
 impl Row {
     /// Where the part sits in the menu's order, top to bottom and left to
-    /// right; Unlock comes and goes between Back and Begin.
+    /// right; Unlock comes and goes between Back and Next.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
             Row::Back => 2,
             Row::Unlock => 3,
-            Row::Begin => 4,
+            Row::Next => 4,
         }
     }
 }
@@ -146,23 +122,6 @@ struct Browse {
 #[derive(Resource, Debug, Clone, Copy)]
 struct UnlockAll(bool);
 
-/// Where the carousel is, in heroes (`HeroId::ALL`'s index of the one in the
-/// middle); between two while it slides.
-#[derive(Resource, Debug, Clone, Copy, PartialEq)]
-struct Slide(f32);
-
-/// A hero's card in the carousel.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct HeroCard(HeroId);
-/// What a card shows, drawn again when it changes.
-#[derive(Component)]
-struct CardBody(HeroId);
-/// The veil that dims a card away from the middle.
-#[derive(Component)]
-struct CardShade(HeroId);
-/// The frame over the middle of the carousel that glows when it has focus.
-#[derive(Component)]
-struct Spotlight;
 /// One of the three weapon tiles, by its place in the armory.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct WeaponTile(usize);
@@ -284,7 +243,7 @@ impl Browse {
         })
     }
 
-    /// Whether Begin starts a run with what is on show: it is the selected
+    /// Whether Next can go on with what is on show: it is the selected
     /// loadout, or can become it.
     fn can_begin(self, shop: &Shop) -> bool {
         self.is_selected(shop.profile) || self.pick(shop).is_some()
@@ -329,89 +288,23 @@ fn shown_weapon(hero: HeroId, browse: Browse, profile: &Profile) -> WeaponId {
     }
 }
 
-/// `hero`'s place in the carousel.
-fn hero_index(hero: HeroId) -> f32 {
-    HeroId::ALL.iter().position(|&each| each == hero).unwrap_or(0) as f32
+/// `hero`'s card in the carousel.
+fn hero_index(hero: HeroId) -> usize {
+    HeroId::ALL.iter().position(|&each| each == hero).unwrap_or(0)
 }
 
-/// `x` wrapped into `-n/2..n/2`: the shortest way round a ring of `n`.
-fn wrapped(x: f32, n: f32) -> f32 {
-    (x + n / 2.0).rem_euclid(n) - n / 2.0
-}
-
-/// Builds the screen's frame; [`refresh`] fills it in and [`slide_cards`]
-/// places the cards.
+/// Builds the screen's frame; [`refresh`] fills it in and
+/// [`carousel::slide_cards`] places the cards.
 fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfile>) {
     let browse = Browse::selected(&profile);
     commands.insert_resource(browse);
-    commands.insert_resource(Slide(hero_index(browse.hero)));
-
-    // Centred in the carousel, as every card is before it slides.
-    let centred = |node: Node| Node {
-        position_type: PositionType::Absolute,
-        left: percent(50),
-        margin: UiRect::left(px(-CARD_WIDTH / 2.0)),
-        width: px(CARD_WIDTH),
-        height: px(CARD_HEIGHT),
-        border: px(3).all(),
-        ..node
-    };
-    let spotlight = commands
-        .spawn((
-            Spotlight,
-            centred(Node::default()),
-            BorderColor::all(theme::PANEL_BORDER),
-            ZIndex(100),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let cards: Vec<Entity> = HeroId::ALL
-        .iter()
-        .map(|&hero| {
-            commands
-                .spawn((
-                    HeroCard(hero),
-                    StepBy(0),
-                    centred(Node::default()),
-                    BackgroundColor(theme::PANEL),
-                    BorderColor::all(theme::PANEL_BORDER),
-                    UiTransform::IDENTITY,
-                    ZIndex(0),
-                    Visibility::Hidden,
-                    children![
-                        (
-                            CardBody(hero),
-                            Drawn::default(),
-                            Node { width: percent(100), height: percent(100), ..default() }
-                        ),
-                        (
-                            CardShade(hero),
-                            Node {
-                                position_type: PositionType::Absolute,
-                                left: px(0),
-                                top: px(0),
-                                width: percent(100),
-                                height: percent(100),
-                                ..default()
-                            },
-                            BackgroundColor(theme::NIGHT.with_alpha(0.0)),
-                            Pickable::IGNORE,
-                        ),
-                    ],
-                ))
-                .id()
-        })
-        .collect();
-    let carousel = commands
-        .spawn((
-            Row::Hero,
-            MenuItem { order: Row::Hero.order(), adjustable: true },
-            FocusRing(spotlight),
-            Node { width: percent(100), height: px(CARD_HEIGHT), flex_shrink: 0.0, ..default() },
-        ))
-        .add_children(&cards)
-        .add_child(spotlight)
-        .id();
+    let carousel = carousel::spawn(
+        &mut commands,
+        Carousel::new(HeroId::ALL.len(), hero_index(browse.hero)),
+        Row::Hero.order(),
+        Row::Hero,
+        Drawn::default(),
+    );
 
     let root = commands
         .spawn((
@@ -458,12 +351,12 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             children![
                 button(Row::Back, String::new(), theme::PARCHMENT),
                 // Up/down from the tiles lands here, never on Back.
-                (button(Row::Begin, String::new(), theme::EMBER), RowEntry)
+                (button(Row::Next, String::new(), theme::EMBER), RowEntry)
             ],
         ));
         screen.spawn((
             label("", font::SMALL, theme::MUTED),
-            DeviceText { keyboard: Key::MenuKeys, touch: Some(Key::SwipeHeroes) },
+            DeviceText { keyboard: Key::MenuKeys, touch: Some(Key::SwipeHint) },
             // It keeps its room, so nothing moves when the wording changes.
             Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
         ));
@@ -493,7 +386,7 @@ fn weapon_tile(place: usize) -> impl Bundle {
 
 /// A button with its caption.
 fn button(row: Row, caption: String, color: Color) -> impl Bundle {
-    let (size, padding) = if row == Row::Begin { (font::TITLE, 12) } else { (font::BODY, 10) };
+    let (size, padding) = if row == Row::Next { (font::TITLE, 12) } else { (font::BODY, 10) };
     (
         row,
         MenuItem { order: row.order(), adjustable: false },
@@ -519,9 +412,9 @@ fn caption(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> (String, Color)
             let color = if shop.profile.gold >= price { theme::XP } else { theme::MUTED };
             (say_with(lang, Key::UnlockFor, &[&price]), color)
         }
-        Row::Begin => {
+        Row::Next => {
             let color = if browse.can_begin(shop) { theme::EMBER } else { theme::MUTED };
-            (say(lang, Key::BeginRun), color)
+            (say(lang, Key::NextStep), color)
         }
         Row::Back => (say(lang, Key::Back), theme::PARCHMENT),
         Row::Hero | Row::Weapon => (String::new(), theme::PARCHMENT),
@@ -696,19 +589,11 @@ fn choose(
     mut profile: ResMut<PlayerProfile>,
     tuning: Res<Tuning>,
     unlock_all: Res<UnlockAll>,
-    departure: Option<Res<Departure>>,
-    mut fire: ResMut<HearthFire>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
-    mut commands: Commands,
 ) {
     let Some(mut browse) = browse else { return };
-    if departure.is_some() {
-        // Setting off: the picks are made.
-        pressed.clear();
-        return;
-    }
     let mut stepped = false;
     // A finger flicked across the screen: the carousel turns.
     if input.swipe != 0 {
@@ -720,14 +605,12 @@ fn choose(
         let Ok(&row) = rows.get(press.item) else { continue };
         stepped = true;
         match row {
-            Row::Begin if browse.can_begin(&Shop::new(&profile, &tuning.roster, *unlock_all)) => {
-                fire.flare();
-                fire.burst(BEGIN_SPARKS);
-                commands.insert_resource(Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)));
-                break;
+            // On to the dragons, with the pick made below.
+            Row::Next if browse.can_begin(&Shop::new(&profile, &tuning.roster, *unlock_all)) => {
+                screens.write(ChangeScreen(GameState::Dragons));
             }
-            // Nothing to begin with what is on show: show what would be played.
-            Row::Begin => *browse = Browse::selected(&profile),
+            // Nothing to go on with: show what would be played.
+            Row::Next => *browse = Browse::selected(&profile),
             // The card or tile already on show.
             Row::Hero | Row::Weapon if press.step == 0 => {}
             Row::Hero => *browse = browse.step_hero(press.step, &profile),
@@ -757,21 +640,9 @@ fn choose(
     }
 }
 
-fn go_back(
-    intent: Res<MenuInput>,
-    departure: Option<Res<Departure>>,
-    mut screens: MessageWriter<ChangeScreen>,
-) {
-    if intent.back && departure.is_none() {
+fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+    if intent.back {
         screens.write(ChangeScreen(GameState::MainMenu));
-    }
-}
-
-fn depart(time: Res<Time>, departure: Option<ResMut<Departure>>, mut screens: MessageWriter<ChangeScreen>) {
-    if let Some(mut departure) = departure
-        && departure.0.tick(time.delta()).just_finished()
-    {
-        screens.write(ChangeScreen(GameState::InRun));
     }
 }
 
@@ -824,14 +695,14 @@ fn refresh(
     }
     let (shop, lang) = (Shop::new(&profile, &tuning.roster, *unlock_all), language.0);
 
-    // The screen opens on Begin, so a returning player only presses Enter.
+    // The screen opens on Next, so a returning player only presses Enter.
     let find = |wanted: Row| rows.iter().find(|(_, row)| **row == wanted).map(|(entity, _)| entity);
     if browse.is_added()
-        && let Some(begin) = find(Row::Begin)
+        && let Some(begin) = find(Row::Next)
     {
         focus.0 = Some(begin);
     }
-    // The Unlock button, between Back and Begin, while there is something to buy.
+    // The Unlock button, between Back and Next, while there is something to buy.
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
             let (text, color) = caption(Row::Unlock, *browse, &shop, lang);
@@ -840,7 +711,7 @@ fn refresh(
         }
         (None, Some(unlock), _) => {
             if focus.0 == Some(unlock) {
-                focus.0 = find(Row::Begin);
+                focus.0 = find(Row::Next);
             }
             commands.entity(unlock).despawn();
         }
@@ -862,7 +733,8 @@ fn refresh(
     }
 
     // Only what changed is drawn again, so the other cards keep idling.
-    for (body, &CardBody(hero), mut drawn) in &mut bodies {
+    for (body, &CardBody(index), mut drawn) in &mut bodies {
+        let hero = HeroId::ALL[index];
         let shown = Browse { hero, weapon: shown_weapon(hero, *browse, &profile) };
         let lively = hero == browse.hero;
         let key = Drawn(Some((shown, lively, format!("{:?}", shown.status(&shop, lang)), lang)));
@@ -895,48 +767,13 @@ fn refresh(
     }
 }
 
-/// Turns the carousel towards the hero on show and places every card by
-/// how far it is from the middle: the one there full size and lit, its
-/// neighbours smaller and dimmed beside it, the rest hidden. A click or tap
-/// on a card steps by its distance from the middle.
-fn slide_cards(
-    time: Res<Time>,
-    browse: Option<Res<Browse>>,
-    slide: Option<ResMut<Slide>>,
-    mut cards: Query<(&HeroCard, &mut StepBy, &mut UiTransform, &mut Visibility, &mut ZIndex)>,
-    mut shades: Query<(&CardShade, &mut BackgroundColor)>,
-) {
-    let (Some(browse), Some(mut slide)) = (browse, slide) else { return };
-    let ring = HeroId::ALL.len() as f32;
-    let gap = wrapped(hero_index(browse.hero) - slide.0, ring);
-    if gap.abs() < 0.002 {
-        // Settle exactly once close, so the cards come to rest.
-        slide.set_if_neq(Slide(hero_index(browse.hero)));
-    } else {
-        let ease = 1.0 - (-SLIDE_RATE * time.delta_secs()).exp();
-        slide.0 = (slide.0 + gap * ease).rem_euclid(ring);
-    }
-    let distance = |hero: HeroId| wrapped(hero_index(hero) - slide.0, ring);
-    for (card, mut step, mut transform, mut visibility, mut z) in &mut cards {
-        let away = distance(card.0);
-        let scale = 1.0 - (1.0 - SIDE_SCALE) * away.abs().min(1.0);
-        transform.set_if_neq(UiTransform {
-            translation: Val2::px(away * CARD_SPACING, 0.0),
-            scale: Vec2::splat(scale),
-            ..UiTransform::IDENTITY
-        });
-        visibility.set_if_neq(if away.abs() < SHOWN_STEPS {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        // The nearer the middle, the more on top.
-        z.set_if_neq(ZIndex(10 - (away.abs() * 4.0) as i32));
-        step.set_if_neq(StepBy(away.round() as i32));
-    }
-    for (shade, mut fill) in &mut shades {
-        let dim = SIDE_SHADE * distance(shade.0).abs().min(1.0);
-        fill.set_if_neq(BackgroundColor(theme::NIGHT.with_alpha(dim)));
+/// Puts the hero on show in the middle of the carousel.
+fn show_browse(browse: Option<Res<Browse>>, carousel: Option<ResMut<Carousel>>) {
+    if let (Some(browse), Some(mut carousel)) = (browse, carousel) {
+        let index = hero_index(browse.hero);
+        if carousel.on_show != index {
+            carousel.on_show = index;
+        }
     }
 }
 
@@ -979,6 +816,7 @@ mod tests {
     use emberbound_domain::roster::WeaponSpec;
 
     use super::*;
+    use crate::carousel::{CarouselCard, SIDE_SCALE};
 
     /// The shipped roster with the Ranger playable too, and without the
     /// Greatsword and the Wyrmcaller, so one of the Warrior's weapons and
@@ -1166,9 +1004,9 @@ mod tests {
     }
 
     fn card(app: &mut App, hero: HeroId) -> (StepBy, Visibility, UiTransform) {
-        let mut cards = app.world_mut().query::<(&HeroCard, &StepBy, &Visibility, &UiTransform)>();
+        let mut cards = app.world_mut().query::<(&CarouselCard, &StepBy, &Visibility, &UiTransform)>();
         let (_, step, visibility, transform) =
-            cards.iter(app.world()).find(|(card, ..)| card.0 == hero).unwrap();
+            cards.iter(app.world()).find(|(card, ..)| card.0 == hero_index(hero)).unwrap();
         (*step, *visibility, *transform)
     }
 
@@ -1202,10 +1040,10 @@ mod tests {
             let mut bodies = app.world_mut().query::<(&CardBody, &Children)>();
             let mut all: Vec<_> =
                 bodies.iter(app.world()).map(|(body, children)| (body.0, children[0])).collect();
-            all.sort_by_key(|(hero, _)| hero_index(*hero) as usize);
-            all
+            all.sort_by_key(|(index, _)| *index);
+            all.into_iter().map(|(index, child)| (HeroId::ALL[index], child)).collect::<Vec<_>>()
         };
-        let mut cards = app.world_mut().query_filtered::<Entity, With<HeroCard>>();
+        let mut cards = app.world_mut().query_filtered::<Entity, With<CarouselCard>>();
         let before_cards: Vec<Entity> = cards.iter(app.world()).collect();
         let before = contents(&mut app);
         press(&mut app, Row::Hero, 1);
@@ -1280,7 +1118,7 @@ mod tests {
         );
         app.update();
         assert_eq!(row(&mut app, Row::Unlock), None, "bought");
-        let begin = row(&mut app, Row::Begin);
+        let begin = row(&mut app, Row::Next);
         assert_eq!(app.world().resource::<MenuFocus>().0, begin, "its neighbour");
     }
 
@@ -1289,29 +1127,22 @@ mod tests {
     }
 
     #[test]
-    fn begin_is_focused_and_starts_the_run_after_the_flare() {
+    fn next_is_focused_and_goes_on_to_the_dragons() {
         let mut app = app();
-        let begin = row(&mut app, Row::Begin);
-        assert!(begin.is_some());
-        assert_eq!(app.world().resource::<MenuFocus>().0, begin, "Enter alone starts a run");
-        press(&mut app, Row::Begin, 1);
-        assert!(app.world().contains_resource::<Departure>());
-        let mut seen = screens(&mut app);
-        assert!(!seen.contains(&ChangeScreen(GameState::InRun)), "the fire flares first");
-        for _ in 0..8 {
-            app.update();
-            seen.extend(screens(&mut app));
-        }
-        assert_eq!(seen, [ChangeScreen(GameState::InRun)]);
+        let next = row(&mut app, Row::Next);
+        assert!(next.is_some());
+        assert_eq!(app.world().resource::<MenuFocus>().0, next, "Enter alone goes on");
+        press(&mut app, Row::Next, 1);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Dragons)]);
     }
 
     #[test]
-    fn begin_on_a_pick_that_cannot_be_played_shows_the_selected_loadout() {
+    fn next_on_a_pick_that_cannot_be_played_shows_the_selected_loadout() {
         let mut app = app();
         press(&mut app, Row::Hero, 4);
         assert_eq!(browse(&app).hero, HeroId::Bastion);
-        press(&mut app, Row::Begin, 1);
-        assert!(!app.world().contains_resource::<Departure>());
+        press(&mut app, Row::Next, 1);
+        assert!(screens(&mut app).is_empty());
         assert_eq!(browse(&app), Browse { hero: HeroId::Warrior, weapon: WeaponId::Longsword });
     }
 

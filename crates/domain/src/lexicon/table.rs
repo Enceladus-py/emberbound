@@ -6,7 +6,7 @@
 use super::{Key, Lang};
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{self, Boon};
-use crate::profile::HeroId;
+use crate::profile::{DragonId, HeroId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::{companion, profile};
 
@@ -135,7 +135,59 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ComingSoon => ["Coming soon", "Yakında"],
         Selected => ["Selected", "Seçili"],
         UnlockFor => ["Unlock for {0} gold", "{0} altına aç"],
-        SwipeHeroes => ["Swipe to meet the other heroes", "Diğer kahramanları görmek için kaydır"],
+        SwipeHint => ["Swipe to see the others", "Diğerlerini görmek için kaydır"],
+        MenuDragons => ["Dragons", "Ejderler"],
+        NextStep => ["Next", "İleri"],
+        BreathLabel => ["Breath", "Nefes"],
+        BondLabel => ["Bond", "Bağ"],
+        Companion(dragon) => same(match dragon {
+            DragonId::Cinder => "Kivo",
+            DragonId::Rime => "Ayazel",
+            DragonId::Volta => "Simrek",
+            DragonId::Mossback => "Ormak",
+            DragonId::Umbra => "Karanu",
+            DragonId::Aurelion => "Kunay",
+        }),
+        CompanionEpithet(dragon) => match dragon {
+            DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
+            DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],
+            DragonId::Volta => ["the storm hatchling", "fırtına yavrusu"],
+            DragonId::Mossback => ["the forest hatchling", "orman yavrusu"],
+            DragonId::Umbra => ["the shadow hatchling", "gölge yavrusu"],
+            DragonId::Aurelion => ["the sun-and-moon hatchling", "gün-ay yavrusu"],
+        },
+        BreathBlurb(breath) => match breath {
+            companion::Breath::FireBolts => {
+                ["Spits fire bolts at your foes", "Düşmanlarına ateş topları tükürür"]
+            }
+            companion::Breath::FrostShards => {
+                ["Ice shards that slow your foes", "Düşmanları yavaşlatan buz kıymıkları"]
+            }
+            companion::Breath::ChainLightning => {
+                ["Lightning that leaps from foe to foe", "Düşmandan düşmana sıçrayan yıldırım"]
+            }
+            companion::Breath::SporeLobs => {
+                ["Spores that leave healing moss", "Şifalı yosun bırakan sporlar"]
+            }
+            companion::Breath::CurseBolts => {
+                ["Bolts that curse foes to take more harm", "Vurduğunu lanetler, daha çok yara alır"]
+            }
+            companion::Breath::SweepingBeam => ["A beam that sweeps an arc", "Yay çizerek tarayan bir ışın"],
+        },
+        BondBlurb(perk) => match perk {
+            companion::BondPerk::None => {
+                ["A loyal spark, growing with you", "Seninle büyüyen sadık bir kıvılcım"]
+            }
+            companion::BondPerk::ContactWard => {
+                ["You take less harm from blows", "Darbelerden daha az yara alırsın"]
+            }
+            companion::BondPerk::Swiftness => ["You run faster", "Daha hızlı koşarsın"],
+            companion::BondPerk::Regrowth => ["You slowly heal", "Yavaş yavaş iyileşirsin"],
+            companion::BondPerk::DoubleEmbers => {
+                ["Foes sometimes drop double embers", "Düşmanlar bazen çift köz düşürür"]
+            }
+            companion::BondPerk::FreeRevive => ["Your one revive is free", "Tek dirilişin bedava"],
+        },
 
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
         HudLevel => ["Lv {0}", "Sv {0}"],
