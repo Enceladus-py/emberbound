@@ -6,13 +6,14 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> invulnerability, damage, loot, collection, folding far loot,
+//! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> the flail's ball -> invulnerability, damage, loot, collection, folding far loot,
 //! regeneration -> burial`.
 
 mod aim;
 mod companion;
 mod contact;
 mod damage;
+mod flail;
 mod loot;
 mod meteor;
 mod nova;
@@ -53,7 +54,7 @@ impl Plugin for CombatPlugin {
                 (
                     (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
                         .in_set(RunSetup::Reset),
-                    companion::spawn.in_set(RunSetup::Spawn),
+                    (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
             )
             .add_systems(
@@ -77,6 +78,7 @@ impl Plugin for CombatPlugin {
                         wake::lay_trail,
                         wake::burn,
                         meteor::land,
+                        flail::whirl,
                     )
                         .chain()
                         .in_set(GameSet::Combat.of(Owner::Combat)),

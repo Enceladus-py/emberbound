@@ -1,0 +1,28 @@
+// The Wyrmcaller with the Chain Flail (#60): while she swings it, a spiked
+// ball circles her and strikes whatever it meets, each enemy at most once
+// per cooldown. Standing in a 40-monster horde and swinging for 10 s (healed
+// every second: this tests the weapon, not the hero), she beats some of it
+// down: 12-19 kills on seeds 1-10 (the Bone Staff makes 10-13).
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: ChainFlail,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 12),
+    ],
+)

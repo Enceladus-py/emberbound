@@ -7,7 +7,7 @@
 //! guard in a stone-grey great helm and gold tabard, with a big round shield
 //! and a mace. The Wyrmcaller (Evrenya): a dragon priestess in a horned
 //! green hood and a sand robe, with a bone staff crowned by a dragon's skull
-//! or a dragon whistle.
+//! a dragon whistle or a chain flail.
 
 use crate::canvas::Canvas;
 use crate::palette::{
@@ -546,6 +546,37 @@ const UPPER_STRIKE_WYRMCALLER_WHISTLE: [&str; 11] = [
     "..gGSSSySSS.....",
 ];
 
+/// The Wyrmcaller with a chain flail: a short haft in her front hand, its
+/// chain trailing up and away (the ball itself circles her on its own).
+const UPPER_WYRMCALLER_FLAIL: [&str; 11] = [
+    "...3..gG..3.....",
+    "....3gGGGG3.....",
+    "....gGGGGGGG....",
+    "....ggGffffG....",
+    "....gGfofoff.3..",
+    ".....gGffff.3...",
+    "...GG.GySS.b....",
+    "..GGgSSySSfb....",
+    "..GgSSSySSS.....",
+    "..gGSbbybbS.....",
+    "..gGSSSySSS.....",
+];
+
+/// Strike pose: the haft raised high, the chain whirling overhead.
+const UPPER_STRIKE_WYRMCALLER_FLAIL: [&str; 11] = [
+    "...3..gG..3.3.3.",
+    "....3gGGGG3....3",
+    "....gGGGGGGG...3",
+    "....ggGffffG.b3.",
+    "....gGfofoff.b..",
+    ".....gGffff.f...",
+    "...GG.GySS.f....",
+    "..GGgSSySSf.....",
+    "..GgSSSySSS.....",
+    "..gGSbbybbS.....",
+    "..gGSSSySSS.....",
+];
+
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
@@ -846,6 +877,18 @@ pub fn walk_wyrmcaller_whistle() -> Vec<Canvas> {
 
 pub fn strike_wyrmcaller_whistle() -> Vec<Canvas> {
     as_wyrmcaller(strike_with(&UPPER_STRIKE_WYRMCALLER_WHISTLE))
+}
+
+pub fn idle_wyrmcaller_flail() -> Vec<Canvas> {
+    as_wyrmcaller(idle_with(&UPPER_WYRMCALLER_FLAIL))
+}
+
+pub fn walk_wyrmcaller_flail() -> Vec<Canvas> {
+    as_wyrmcaller(walk_with(&UPPER_WYRMCALLER_FLAIL))
+}
+
+pub fn strike_wyrmcaller_flail() -> Vec<Canvas> {
+    as_wyrmcaller(strike_with(&UPPER_STRIKE_WYRMCALLER_FLAIL))
 }
 
 #[cfg(test)]

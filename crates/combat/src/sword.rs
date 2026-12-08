@@ -7,7 +7,8 @@
 //! same way, throwing back what it meets), and a ground weapon (the Meteor
 //! Rod) calls an impact down where the hero aims (the Warhammer slams one
 //! down just ahead; see [`crate::meteor`]). The Halberd is an arc that
-//! sweeps the whole way round.
+//! sweeps the whole way round. The Chain Flail's ball circles the hero on
+//! its own ([`crate::flail`]): here its blows are only counted.
 //! Each weapon's reach and width come from the roster
 //! (`assets/data/heroes.ron`).
 
@@ -249,10 +250,12 @@ pub fn swing(
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
     let shoots = pattern == WeaponPattern::Projectile;
     let lands_away = pattern == WeaponPattern::Ground;
+    let orbits = pattern == WeaponPattern::Orbit;
     if stats.wave_every > 0 && cooldown.swings.is_multiple_of(stats.wave_every) {
-        // A sword's crescent leaves from halfway along its reach, a bow's
-        // or a rod's from the hero (their reach is how far their blows go).
-        let start = if shoots || lands_away { SHOT_OFFSET } else { reach * 0.5 };
+        // A sword's crescent leaves from halfway along its reach, a bow's,
+        // a rod's or a flail's from the hero (their reach is how far their
+        // blows go, or how far the ball circles).
+        let start = if shoots || lands_away || orbits { SHOT_OFFSET } else { reach * 0.5 };
         projectiles.write(SpawnProjectile {
             team: Team::Hero,
             sprite: SpriteId::SlashWave,
@@ -268,6 +271,11 @@ pub fn swing(
         primed.spend();
     }
 
+    if orbits {
+        // A flail's ball strikes on its own as it circles (see
+        // `crate::flail`); the blow only counts towards the boons.
+        return;
+    }
     if shoots {
         // One shot, or a fan of them (the Throwing Knives). A Shadowstep's
         // sure crit rides every shot of the blow, as it does every target
@@ -833,6 +841,24 @@ mod tests {
             .collect();
         let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
         assert_eq!(marks, vec![Vec2::X * reach]);
+    }
+
+    #[test]
+    fn a_chain_flails_blow_strikes_nothing_itself_but_counts_and_looses_crescents() {
+        let mut app = app();
+        wield(&mut app, WeaponId::ChainFlail);
+        app.world_mut().resource_mut::<HeroState>().stats.wave_every = 1;
+        spawn_target(&mut app, Team::Horde, at(0.0, 0.5), SMALL);
+        app.update();
+
+        assert!(struck(&mut app).is_empty(), "the ball strikes, not the blow");
+        let shots = app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect::<Vec<_>>();
+        assert_eq!(shots.len(), 1, "a Crescent Wave");
+        assert_eq!(shots[0].sprite, SpriteId::SlashWave);
+        assert!(
+            app.world_mut().resource_mut::<Messages<GameCue>>().drain().any(|cue| cue == GameCue::SwordSwing)
+        );
+        assert_eq!(app.world().resource::<SwingCooldown>().swings, 1);
     }
 
     #[test]
