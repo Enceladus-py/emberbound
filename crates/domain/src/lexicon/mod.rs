@@ -109,18 +109,18 @@ pub enum Key {
     TouchBoons,
 
     // Hero selection.
-    HeroLabel,
     /// Starts the run with the loadout picked.
     BeginRun,
     StatHealth,
     StatSpeed,
     StatArmor,
-    ArmoryWeapon,
     SignatureMove,
     ComingSoon,
     Selected,
     /// `{0}`: the price in gold.
     UnlockFor,
+    /// The hint under the hero carousel for touch players.
+    SwipeHeroes,
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -236,8 +236,8 @@ impl Key {
             StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
-            ArmoryWeapon, BeginRun, ComingSoon, Hero, HeroEpithet, HeroLabel, MenuHeroes, Selected,
-            SignatureBlurb, SignatureMove, StatArmor, StatHealth, StatSpeed, UnlockFor, Weapon,
+            BeginRun, ComingSoon, Hero, HeroEpithet, MenuHeroes, Selected, SignatureBlurb, SignatureMove,
+            StatArmor, StatHealth, StatSpeed, SwipeHeroes, UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -262,16 +262,15 @@ impl Key {
             TouchSword,
             TouchDash,
             TouchBoons,
-            HeroLabel,
             BeginRun,
             StatHealth,
             StatSpeed,
             StatArmor,
-            ArmoryWeapon,
             SignatureMove,
             ComingSoon,
             Selected,
             UnlockFor,
+            SwipeHeroes,
             HudHealth,
             HudLevel,
             HudKills,

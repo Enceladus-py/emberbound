@@ -42,6 +42,7 @@ struct TouchIntent {
     attack: bool,
     dash: bool,
     tap: Option<Vec2>,
+    swipe: i32,
     aim: Option<Vec2>,
 }
 
@@ -77,7 +78,7 @@ fn combine(
         aim: touch.aim.or(mouse_aim).map(point),
     });
     // Fingers press menu buttons by tapping them (see `tap`).
-    *menu = MenuInput { tap: touch.tap, ..keyboard_menu };
+    *menu = MenuInput { tap: touch.tap, swipe: touch.swipe, ..keyboard_menu };
 }
 
 /// Notes when the window loses focus or is hidden, so a fight pauses.
