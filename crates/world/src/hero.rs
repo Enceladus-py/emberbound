@@ -11,7 +11,7 @@ use emberbound_core::{
     SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
     hero_strike, hero_tumble,
 };
-use emberbound_domain::roster::Signature;
+use emberbound_domain::roster::{Signature, WeaponPattern};
 
 /// Collision / hurt radius of the hero.
 const BODY_RADIUS: f32 = 5.0;
@@ -232,10 +232,13 @@ fn update_dash(
 /// Turns intent into velocity and facing. A dash overrides steering; a dead
 /// hero stands still. An attacking hero faces their strike when it has a
 /// direction of its own (the player's aim or an assist lock), so walking one
-/// way while striking the other is a steady backpedal.
+/// way while striking the other is a steady backpedal. A companion weapon
+/// (the Dragon Whistle) strikes nothing, so its hero just faces where she
+/// walks.
 fn steer_hero(
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut player: Single<(&Health, &Dash, Option<&Aim>, &mut Velocity, &mut Facing), With<Player>>,
 ) {
     let (health, dash, aim, velocity, facing) = &mut *player;
@@ -249,7 +252,8 @@ fn steer_hero(
     };
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.
-    let strike = aim.filter(|aim| intent.attack && (aim.deliberate || aim.target.is_some()));
+    let strikes = tuning.roster.resolve(hero.hero, hero.weapon).1.pattern() != WeaponPattern::Companion;
+    let strike = aim.filter(|aim| strikes && intent.attack && (aim.deliberate || aim.target.is_some()));
     if dash.remaining > 0.0 && dash.keep_facing {
         // Rolling backward: keep looking where the arrows went.
     } else if let Some(aim) = strike {
@@ -541,6 +545,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
     use emberbound_domain::profile::HeroId;
+    use emberbound_domain::roster::WeaponId;
 
     use super::*;
 
@@ -621,6 +626,22 @@ mod tests {
             let cues: Vec<_> = app.world_mut().resource_mut::<Messages<GameCue>>().drain().collect();
             assert_eq!(cues, vec![cue], "{who:?}");
         }
+    }
+
+    #[test]
+    fn with_the_dragon_whistle_she_faces_where_she_walks_not_the_aim() {
+        let aim = Aim { direction: Vec2::X, deliberate: true, ..default() };
+        let (mut app, hero) = app(walking_left(true), aim);
+        let mut state = app.world_mut().resource_mut::<HeroState>();
+        state.hero = HeroId::Wyrmcaller;
+        state.weapon = WeaponId::DragonWhistle;
+        app.update();
+        assert_eq!(facing(&app, hero), Vec2::NEG_X, "the whistle strikes nothing to face");
+
+        // Her Bone Staff strikes, so she faces the aim with it.
+        app.world_mut().resource_mut::<HeroState>().weapon = WeaponId::BoneStaff;
+        app.update();
+        assert_eq!(facing(&app, hero), Vec2::X);
     }
 
     fn dash_with(app: &mut App, hero: Entity, who: HeroId) -> Vec<SignatureUsed> {
