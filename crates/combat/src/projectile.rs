@@ -2,7 +2,8 @@
 //! movement system, and tested here against the opposing team. A bursting
 //! shot also hits what stands around its impact; a returning one turns back
 //! halfway through its flight; a homing one steers toward the nearest
-//! target (see [`ShotFlight`]); a blooming one leaves healing moss where it
+//! target (see [`ShotFlight`]). A chilling or cursing shot lays its chill
+//! or curse on what it hits; a blooming one leaves healing moss where it
 //! lands (see [`crate::bloom`]). While the Bastion's Bulwark holds, the
 //! horde's shots that reach the hero are turned back on the horde.
 
@@ -12,7 +13,7 @@ use emberbound_core::{
     ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::companion::Chill;
+use emberbound_domain::companion::{Chill, Curse};
 
 const PROJECTILE_FPS: f32 = 10.0;
 /// Knockback originates this far behind the projectile, so victims are pushed
@@ -37,6 +38,8 @@ pub struct Projectile {
     turned: bool,
     /// What it hits is chilled (a frost breath's shards).
     chill: Option<Chill>,
+    /// What it hits is cursed a stack more (a shadow breath's bolts).
+    curse: Option<Curse>,
 }
 
 pub fn launch(
@@ -62,6 +65,7 @@ pub fn launch(
                 flight: request.flight,
                 turned: false,
                 chill: request.chill,
+                curse: request.curse,
             },
             DespawnOnExit(GameState::InRun),
         ));
@@ -129,12 +133,17 @@ pub fn reflect(
     }
 }
 
-/// Chills `target` with `chill`, if any: afresh, or keeping a stronger slow
-/// it already has.
-fn chill_target(commands: &mut Commands, target: Entity, chill: Option<Chill>) {
-    let Some(chill) = chill else { return };
-    // The target may be slain and despawned before the commands apply.
-    commands.entity(target).try_insert(Chilled { slow: chill.slow, remaining: chill.seconds });
+/// Lays what `projectile` carries on `target`: chills it with its chill,
+/// if any, afresh, and curses it one stack more with its curse, if any
+/// (see [`curse`]).
+fn afflict(commands: &mut Commands, target: Entity, projectile: &Projectile) {
+    if let Some(chill) = projectile.chill {
+        // The target may be slain and despawned before the commands apply.
+        commands.entity(target).try_insert(Chilled { slow: chill.slow, remaining: chill.seconds });
+    }
+    if let Some(curse) = projectile.curse {
+        commands.queue(move |world: &mut World| crate::curse::lay(world, target, curse));
+    }
 }
 
 /// Ages every projectile and lets it hit at most one new target per frame.
@@ -167,7 +176,7 @@ pub fn strike(
             attack: projectile.attack,
             origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
         });
-        chill_target(&mut commands, target, projectile.chill);
+        afflict(&mut commands, target, &projectile);
         fx.write(FxRequest::at(FxKind::HitSpark, position));
         if let ShotFlight::Burst { radius } = projectile.flight {
             // Everything else close to the impact is hit too, pushed away from it.
@@ -183,7 +192,7 @@ pub fn strike(
                         attack: projectile.attack,
                         origin: position,
                     });
-                    chill_target(&mut commands, other, projectile.chill);
+                    afflict(&mut commands, other, &projectile);
                 }
             }
             fx.write(FxRequest::at(FxKind::EmberBurst, position));
@@ -208,7 +217,7 @@ pub fn strike(
                     .min_by(|a, b| a.1.distance_squared(from).total_cmp(&b.1.distance_squared(from)));
                 let Some((other, at, _)) = next else { break };
                 damage.write(DamageRequest { target: other, attack: projectile.attack, origin: from });
-                chill_target(&mut commands, other, projectile.chill);
+                afflict(&mut commands, other, &projectile);
                 // A spark on the way and one where it lands draw the leap.
                 fx.write(FxRequest::at(FxKind::HitSpark, from.lerp(at, 0.5)));
                 fx.write(FxRequest::at(FxKind::HitSpark, at));
@@ -264,7 +273,7 @@ mod tests {
 
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
-    use emberbound_core::{CorePlugin, Monster, Player, SpriteId};
+    use emberbound_core::{CorePlugin, Cursed, Monster, Player, SpriteId};
     use emberbound_domain::bestiary::MonsterKind;
     use emberbound_domain::companion::Bloom;
 
@@ -310,6 +319,7 @@ mod tests {
             pierce,
             flight,
             chill: None,
+            curse: None,
         });
     }
 
@@ -377,6 +387,7 @@ mod tests {
             pierce: 0,
             flight: ShotFlight::Straight,
             chill: Some(chill),
+            curse: None,
         });
         fire(&mut app, Team::Hero, Vec2::new(200.0, 0.0), 0, 1.0);
         app.update();
@@ -591,6 +602,35 @@ mod tests {
         assert_eq!(requests[2].origin, Vec2::new(0.0, 30.0), "pushed away from the foe before");
         assert!(requests.iter().all(|request| request.attack.damage == SHOT.damage));
         assert_eq!(projectiles(&mut app), 0);
+    }
+
+    #[test]
+    fn a_cursing_shot_stacks_its_curse_on_every_foe_it_hits() {
+        let mut app = app();
+        let first = spawn_monster(&mut app, Vec2::ZERO);
+        let second = spawn_monster(&mut app, Vec2::new(0.0, 30.0));
+        let curse = Curse { per_stack: 0.1, stacks: 3, seconds: 2.0 };
+        // Two cursing bolts in one step, one leaping on to the second foe.
+        for _ in 0..2 {
+            app.world_mut().write_message(SpawnProjectile {
+                team: Team::Hero,
+                sprite: SpriteId::Firebolt,
+                position: Vec2::ZERO,
+                velocity: Vec2::X * 100.0,
+                attack: SHOT,
+                radius: 4.0,
+                lifetime: 1.0,
+                pierce: 0,
+                flight: ShotFlight::Chain { leaps: 1, range: 40.0 },
+                chill: None,
+                curse: Some(curse),
+            });
+        }
+        app.update();
+        let stacks = |app: &App, foe| app.world().get::<Cursed>(foe).map(|cursed| cursed.stacks);
+        assert_eq!(stacks(&app, first), Some(2), "both bolts' stacks count");
+        assert_eq!(stacks(&app, second), Some(2), "and the leaps' too");
+        assert_eq!(app.world().get::<Cursed>(first).unwrap().remaining, 2.0);
     }
 
     fn moss(app: &mut App) -> Vec<Vec2> {

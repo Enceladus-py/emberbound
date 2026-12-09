@@ -1,6 +1,6 @@
 //! The hero's bonded dragon (Cinder, or the dragon friend picked): hovers at
 //! their side, breathes at the horde (Cinder's fire bolts, Rime's chilling
-//! ice shards, Volta's leaping lightning, Mossback's blooming spores) and grows as the hero levels up. The Wyrmcaller's dragon
+//! ice shards, Volta's leaping lightning, Mossback's blooming spores, Umbra's cursing bolts) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
 //! while, and her Dragon Whistle has it attack 50% more often.
 
@@ -275,6 +275,7 @@ pub fn aim_and_fire(
             pierce: stats.companion_pierce,
             flight: breath_flight(breath),
             chill: breath.chill,
+            curse: breath.curse,
         });
     }
 }
@@ -487,6 +488,25 @@ mod tests {
             assert_eq!(bolt.sprite, SpriteId::Spore);
             assert_eq!(bolt.flight, ShotFlight::Bloom(spec.bloom.unwrap()));
             assert!((bolt.velocity.length() - spec.bolt_speed).abs() < 1e-3, "a slow lob");
+        }
+    }
+
+    #[test]
+    fn umbra_spits_cursing_bolts() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Umbra;
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        let curse = app.world().resource::<Tuning>().companions.spec(DragonId::Umbra).curse;
+        assert!(curse.is_some());
+        let bolts = shots(&mut app);
+        assert!(!bolts.is_empty());
+        for bolt in bolts {
+            assert_eq!(bolt.sprite, SpriteId::CurseBolt);
+            assert_eq!(bolt.curse, curse);
+            assert_eq!((bolt.flight, bolt.chill), (ShotFlight::Straight, None));
         }
     }
 

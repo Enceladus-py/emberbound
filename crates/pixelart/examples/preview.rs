@@ -316,6 +316,9 @@ fn main() -> std::io::Result<()> {
                 MossbackHatchling,
                 MossbackFledgling,
                 MossbackDrake,
+                UmbraHatchling,
+                UmbraFledgling,
+                UmbraDrake,
                 Slime,
                 Bat,
                 Goblin,
@@ -327,7 +330,7 @@ fn main() -> std::io::Result<()> {
         picture.append(contact_sheet(
             &[
                 Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb, Knife,
-                FlailBall, IceShard, Lightning, Spore, EmberOrb, Heart, Spark, Puff, Shadow,
+                FlailBall, IceShard, Lightning, Spore, CurseBolt, EmberOrb, Heart, Spark, Puff, Shadow,
             ],
             6,
             1120,

@@ -2,8 +2,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, Armor, Body, DamageApplied, DamageRequest, Dragon, FxKind, FxRequest,
-    GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake, Team,
+    ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
+    FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake,
+    Team,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
@@ -54,6 +55,7 @@ type Victim = (
     Has<Player>,
     Option<&'static Monster>,
     Option<&'static Dragon>,
+    Option<&'static Cursed>,
 );
 
 /// Counts down every invulnerability window, including the ones `world`
@@ -94,8 +96,18 @@ pub fn resolve(
     let stats = &hero_state.stats;
 
     for request in requests.read() {
-        let Ok((transform, mut health, armor, knockback, body, invulnerable, is_hero, monster, dragon)) =
-            victims.get_mut(request.target)
+        let Ok((
+            transform,
+            mut health,
+            armor,
+            knockback,
+            body,
+            invulnerable,
+            is_hero,
+            monster,
+            dragon,
+            cursed,
+        )) = victims.get_mut(request.target)
         else {
             continue;
         };
@@ -110,7 +122,11 @@ pub fn resolve(
         };
 
         let position = transform.translation.truncate();
-        let outcome = resolve_hit(&request.attack, armor.map_or(0.0, |armor| armor.0), &mut *rng);
+        let mut outcome = resolve_hit(&request.attack, armor.map_or(0.0, |armor| armor.0), &mut *rng);
+        // A shadow breath's curse makes every blow land harder.
+        if let Some(cursed) = cursed {
+            outcome.amount = (outcome.amount * cursed.factor()).round();
+        }
         let mut fatal = health.damage(outcome.amount);
         if is_hero && fatal && rebirths.spent < stats.rebirths {
             // Phoenix Feather: the blow lands, then the hero rekindles.
@@ -328,6 +344,26 @@ mod tests {
         let died = drain::<ActorDied>(&mut app);
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].kind, ActorKind::Hero);
+    }
+
+    #[test]
+    fn a_cursed_monster_takes_more_from_every_blow() {
+        let mut app = app();
+        let monster = spawn_monster(&mut app);
+        hit(&mut app, monster, GRAZE);
+        app.update();
+        assert_eq!(health(&app, monster), 10.0, "uncursed: the full graze");
+
+        app.world_mut().entity_mut(monster).insert(Cursed {
+            stacks: 2,
+            max_stacks: 5,
+            per_stack: 0.25,
+            remaining: 1.0,
+        });
+        hit(&mut app, monster, AttackProfile::flat(4.0, 0.0));
+        app.update();
+        assert_eq!(health(&app, monster), 4.0, "two stacks of a quarter: 6 for a blow of 4");
+        assert_eq!(drain::<DamageApplied>(&mut app).last().unwrap().amount, 6.0);
     }
 
     #[test]

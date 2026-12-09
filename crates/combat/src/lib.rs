@@ -8,14 +8,15 @@
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
 //! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> the flail's ball -> invulnerability, damage, loot, collection, folding far loot,
 //! healing moss, regeneration -> burial`.
-//! Within resolution, a frost breath's chill wears off after invulnerability
-//! ticks down.
+//! Within resolution, a frost breath's chill and a shadow breath's curse wear
+//! off after invulnerability ticks down.
 
 mod aim;
 mod bloom;
 mod chill;
 mod companion;
 mod contact;
+mod curse;
 mod damage;
 mod flail;
 mod loot;
@@ -89,6 +90,7 @@ impl Plugin for CombatPlugin {
                     (
                         damage::tick_invulnerability,
                         chill::thaw,
+                        curse::lift,
                         damage::resolve,
                         loot::drop_loot,
                         wildfire::burst_corpses,

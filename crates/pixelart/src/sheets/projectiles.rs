@@ -2,7 +2,8 @@
 
 use crate::canvas::Canvas;
 use crate::palette::{
-    BLUE, CORAL, CREAM, FROST, GOLD, ICE, MAROON, ORANGE, PLUM, RED, SKY, WHITE, art, outlined_art,
+    BLUE, COAL, CORAL, CREAM, FROST, GOLD, ICE, MAROON, ORANGE, PLUM, RED, SKY, VIOLET, WHITE, art,
+    outlined_art,
 };
 
 /// A comet: bright head on the right, embers trailing behind.
@@ -36,6 +37,22 @@ pub fn ice_shard() -> Vec<Canvas> {
         .map(|rows| {
             // None of the new colours is one still to be repainted.
             art(rows).recolored(RED, BLUE).recolored(ORANGE, SKY).recolored(GOLD, ICE).recolored(CREAM, FROST)
+        })
+        .collect()
+}
+
+/// The firebolt shape in shadow with an ember heart: Umbra's cursing
+/// breath.
+pub fn curse_bolt() -> Vec<Canvas> {
+    BOLT.iter()
+        .map(|rows| {
+            // Each colour is painted only after it has been repainted itself.
+            art(rows)
+                .recolored(RED, COAL)
+                .recolored(ORANGE, PLUM)
+                .recolored(GOLD, VIOLET)
+                .recolored(CREAM, ORANGE)
+                .recolored(WHITE, GOLD)
         })
         .collect()
 }

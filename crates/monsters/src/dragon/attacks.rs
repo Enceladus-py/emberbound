@@ -57,6 +57,7 @@ fn volley(
         pierce: 0,
         flight: ShotFlight::Straight,
         chill: None,
+        curse: None,
     }));
 }
 

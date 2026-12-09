@@ -407,7 +407,7 @@ mod tests {
             let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
             (app.world().resource::<HeroState>().dragon, start)
         };
-        let (played, start) = run_with(DragonId::Umbra, false);
+        let (played, start) = run_with(DragonId::Aurelion, false);
         assert_eq!(played, DragonId::Cinder);
         assert!(matches!(start, Some(GameEvent::RunStart { dragon: DragonId::Cinder, .. })), "{start:?}");
         assert_eq!(run_with(DragonId::Rime, true).0, DragonId::Rime);

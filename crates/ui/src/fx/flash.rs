@@ -1,10 +1,11 @@
-//! Hit flash, the frost tint of the chilled and the invulnerability blink.
+//! Hit flash, the frost tint of the chilled, the shadow tint of the cursed
+//! and the invulnerability blink.
 //! This module is the only writer of actors' `Sprite.color`.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorKind, Chilled, DamageApplied, GameState, Guarding, Health, Invulnerable, Lunging, Player,
+    ActorKind, Chilled, Cursed, DamageApplied, GameState, Guarding, Health, Invulnerable, Lunging, Player,
 };
 
 const FLASH_SECONDS: f32 = 0.09;
@@ -12,6 +13,9 @@ const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
 const HERO_TINT: Color = Color::srgb(1.0, 0.2, 0.22);
 /// An actor chilled by a frost breath, between hit flashes.
 const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
+/// An actor cursed by a shadow breath, between hit flashes (a chill shows
+/// over it).
+const CURSE_TINT: Color = Color::srgb(0.72, 0.5, 0.85);
 /// Blinks per second while the hero is invulnerable.
 const BLINK_RATE: f32 = 12.0;
 const BLINK_ALPHA: f32 = 0.35;
@@ -62,17 +66,22 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
     });
 }
 
-/// Tints the chilled in frost and gives the thawed their own colours back,
-/// except while a hit flash shows.
+/// Tints the chilled in frost and the cursed in shadow, and gives the
+/// thawed and the lifted their own colours back, except while a hit flash
+/// shows.
 fn show_chill(
     flashes: Res<Flashes>,
-    mut actors: Query<(Entity, &mut Sprite, Has<Chilled>), (With<Health>, Without<Player>)>,
+    mut actors: Query<(Entity, &mut Sprite, Has<Chilled>, Has<Cursed>), (With<Health>, Without<Player>)>,
 ) {
-    for (entity, mut sprite, chilled) in &mut actors {
+    for (entity, mut sprite, chilled, cursed) in &mut actors {
         if flashes.0.contains_key(&entity) {
             continue;
         }
-        let tint = if chilled { CHILL_TINT } else { Color::WHITE };
+        let tint = match (chilled, cursed) {
+            (true, _) => CHILL_TINT,
+            (false, true) => CURSE_TINT,
+            (false, false) => Color::WHITE,
+        };
         if sprite.color != tint {
             sprite.color = tint;
         }
@@ -150,6 +159,24 @@ mod tests {
         app.world_mut().entity_mut(monster).remove::<Chilled>();
         app.update();
         assert_eq!(color(&app), Color::WHITE, "thawed");
+    }
+
+    #[test]
+    fn the_cursed_show_shadow_until_the_curse_lifts() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).init_resource::<Flashes>().add_systems(Update, show_chill);
+        let health = Health(emberbound_domain::combat::Health::full(10.0));
+        let curse = Cursed { stacks: 1, max_stacks: 5, per_stack: 0.1, remaining: 1.0 };
+        let monster = app.world_mut().spawn((Sprite::default(), health, curse)).id();
+        let color = |app: &App| app.world().get::<Sprite>(monster).unwrap().color;
+        app.update();
+        assert_eq!(color(&app), CURSE_TINT);
+        app.world_mut().entity_mut(monster).insert(Chilled { slow: 0.3, remaining: 1.0 });
+        app.update();
+        assert_eq!(color(&app), CHILL_TINT, "a chill shows over the curse");
+        app.world_mut().entity_mut(monster).remove::<(Chilled, Cursed)>();
+        app.update();
+        assert_eq!(color(&app), Color::WHITE, "lifted");
     }
 
     #[test]

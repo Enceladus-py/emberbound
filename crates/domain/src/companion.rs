@@ -141,6 +141,25 @@ pub struct CompanionSpec {
     /// [`BondPerk::Regrowth`]), on top of any regeneration of their own.
     #[serde(default)]
     pub regrowth: f32,
+    /// How a shadow breath curses what it hits (Umbra's); none for the
+    /// others.
+    #[serde(default)]
+    pub curse: Option<Curse>,
+    /// The chance, `0.0..=1.0`, that a slain monster drops its embers twice
+    /// (Umbra's [`BondPerk::DoubleEmbers`]).
+    #[serde(default)]
+    pub double_embers: f32,
+}
+
+/// A breath that curses: every hit lays one more stack on what it hits, up
+/// to `stacks`, and each stack makes it take `per_stack` more damage (a
+/// share of every blow). The curse lifts `seconds` after the last hit.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Curse {
+    pub per_stack: f32,
+    pub stacks: u32,
+    pub seconds: f32,
 }
 
 /// A breath that blooms: where a spore lands (on a foe, or at the end of
@@ -220,6 +239,7 @@ impl Companions {
                     ("contact_ward", spec.contact_ward, false),
                     ("swiftness", spec.swiftness, false),
                     ("regrowth", spec.regrowth, false),
+                    ("double_embers", spec.double_embers, false),
                 ],
             )?;
             if spec.contact_ward >= 1.0 {
@@ -227,6 +247,18 @@ impl Companions {
             }
             if let Some(chain) = spec.chain {
                 check_numbers(&format!("dragons.{dragon:?}.chain"), &[("range", chain.range, true)])?;
+            }
+            if spec.double_embers > 1.0 {
+                return Err(TuningError(format!("dragons.{dragon:?}.double_embers must be at most 1")));
+            }
+            if let Some(curse) = spec.curse {
+                check_numbers(
+                    &format!("dragons.{dragon:?}.curse"),
+                    &[("per_stack", curse.per_stack, true), ("seconds", curse.seconds, true)],
+                )?;
+                if curse.stacks == 0 {
+                    return Err(TuningError(format!("dragons.{dragon:?}.curse.stacks must be at least 1")));
+                }
             }
             if let Some(bloom) = spec.bloom {
                 check_numbers(
@@ -372,6 +404,8 @@ mod tests {
                 swiftness: 0.0,
                 bloom: None,
                 regrowth: 0.0,
+                curse: None,
+                double_embers: 0.0,
             }
         );
         assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
@@ -383,8 +417,8 @@ mod tests {
     fn a_dragon_not_listed_yet_plays_cinder() {
         let companions = Companions::shipped();
         assert!(companions.is_playable(DragonId::Cinder));
-        assert!(!companions.is_playable(DragonId::Umbra));
-        assert_eq!(companions.resolve(DragonId::Umbra), DragonId::Cinder);
+        assert!(!companions.is_playable(DragonId::Aurelion));
+        assert_eq!(companions.resolve(DragonId::Aurelion), DragonId::Cinder);
         assert_eq!(companions.spec(DragonId::Aurelion), companions.spec(DragonId::Cinder));
     }
 
@@ -438,6 +472,19 @@ mod tests {
     }
 
     #[test]
+    fn umbra_curses_what_she_hits_and_doubles_embers() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Umbra));
+        let umbra = companions.spec(DragonId::Umbra);
+        assert_eq!(umbra.curse, Some(Curse { per_stack: 0.08, stacks: 5, seconds: 4.0 }));
+        assert_eq!(umbra.double_embers, 0.05);
+        assert_eq!((umbra.chill, umbra.chain, umbra.bloom), (None, None, None));
+        assert_eq!((umbra.contact_ward, umbra.swiftness, umbra.regrowth), (0.0, 0.0, 0.0));
+        assert_eq!(DragonId::Umbra.breath(), Breath::CurseBolts);
+        assert_eq!(DragonId::Umbra.bond_perk(), BondPerk::DoubleEmbers);
+    }
+
+    #[test]
     fn malformed_files_are_refused_with_a_clear_error() {
         let no_cinder = SHIPPED_COMPANIONS.replace("Cinder:", "Rime:");
         assert!(Companions::from_ron(&no_cinder).unwrap_err().0.contains("Cinder must be listed"));
@@ -457,5 +504,9 @@ mod tests {
         assert!(Companions::from_ron(&barren).unwrap_err().0.contains("heal"));
         let withering = SHIPPED_COMPANIONS.replace("regrowth: 0.2", "regrowth: -1.0");
         assert!(Companions::from_ron(&withering).unwrap_err().0.contains("regrowth"));
+        let hexless = SHIPPED_COMPANIONS.replace("stacks: 5", "stacks: 0");
+        assert!(Companions::from_ron(&hexless).unwrap_err().0.contains("stacks"));
+        let greedy = SHIPPED_COMPANIONS.replace("double_embers: 0.05", "double_embers: 1.5");
+        assert!(Companions::from_ron(&greedy).unwrap_err().0.contains("double_embers"));
     }
 }

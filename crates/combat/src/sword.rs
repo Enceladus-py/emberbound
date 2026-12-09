@@ -91,6 +91,7 @@ pub(crate) fn shot(
         pierce: weapon.pierce,
         flight,
         chill: None,
+        curse: None,
     }
 }
 
@@ -269,6 +270,7 @@ pub fn swing(
             pierce: WAVE_PIERCE,
             flight: ShotFlight::Straight,
             chill: None,
+            curse: None,
         });
         // Like any shot, the crescent carries a Shadowstep's sure crit away.
         primed.spend();

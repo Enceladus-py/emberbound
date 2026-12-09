@@ -1,12 +1,13 @@
 //! The dragon friends at three ages: Cinder, the ember dragon; Rime, her
 //! frost sister in pale blue with icicle horns; and Volta, the storm
 //! dragon in violet with a glowing crest between her horns; and Mossback,
-//! the forest dragon in moss green, his wings grown into a shell of bark.
+//! the forest dragon in moss green, his wings grown into a shell of bark;
+//! and Umbra, the shadow dragon, black with pale horns and ember eyes.
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BLUE, CORAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, NAVY, ORANGE, PLUM,
-    RED, SKY, STEEL, TAN, VENOM, VIOLET, WHITE, outlined_art,
+    BARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, NAVY, ORANGE,
+    PLUM, RED, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, VENOM, VIOLET, WHITE, outlined_art,
 };
 
 fn cinder<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -74,6 +75,17 @@ fn shell(rows: &mut [Vec<char>]) {
     }
 }
 
+/// Umbra: pale horns and claws, and eyes that glow like embers.
+fn ember_eyes(rows: &mut [Vec<char>]) {
+    for cell in rows.iter_mut().flat_map(|row| row.iter_mut()) {
+        *cell = match *cell {
+            'y' => '3',
+            'w' => 'y',
+            other => other,
+        };
+    }
+}
+
 const RIME: [(Rgba, Rgba); 6] =
     [(MAROON, NAVY), (ORANGE, BLUE), (RED, SKY), (CORAL, ICE), (CREAM, FROST), (GOLD, WHITE)];
 
@@ -82,6 +94,13 @@ const VOLTA: [(Rgba, Rgba); 6] =
 
 const MOSSBACK: [(Rgba, Rgba); 6] =
     [(MAROON, GREEN_DEEP), (ORANGE, BARK), (RED, GREEN), (CORAL, GRASS), (CREAM, LIME), (GOLD, TAN)];
+
+const UMBRA: [(Rgba, Rgba); 6] =
+    [(MAROON, PLUM), (RED, COAL), (CORAL, STONE_DARK), (ORANGE, STONE), (CREAM, STONE_LIGHT), (GOLD, ORANGE)];
+
+fn umbra<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
+    sibling(frames, ember_eyes, &UMBRA)
+}
 
 fn mossback<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     sibling(frames, shell, &MOSSBACK)
@@ -142,6 +161,10 @@ pub fn mossback_hatchling() -> Vec<Canvas> {
     mossback(&HATCHLING)
 }
 
+pub fn umbra_hatchling() -> Vec<Canvas> {
+    umbra(&HATCHLING)
+}
+
 const FLEDGLING: [[&str; 16]; 2] = [
     [
         "................",
@@ -195,6 +218,10 @@ pub fn volta_fledgling() -> Vec<Canvas> {
 
 pub fn mossback_fledgling() -> Vec<Canvas> {
     mossback(&FLEDGLING)
+}
+
+pub fn umbra_fledgling() -> Vec<Canvas> {
+    umbra(&FLEDGLING)
 }
 
 const DRAKE: [[&str; 20]; 2] = [
@@ -258,4 +285,8 @@ pub fn volta_drake() -> Vec<Canvas> {
 
 pub fn mossback_drake() -> Vec<Canvas> {
     mossback(&DRAKE)
+}
+
+pub fn umbra_drake() -> Vec<Canvas> {
+    umbra(&DRAKE)
 }
