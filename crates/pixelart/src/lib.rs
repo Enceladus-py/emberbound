@@ -128,6 +128,10 @@ pub enum SpriteId {
     RimeHatchling,
     RimeFledgling,
     RimeDrake,
+    /// Volta, the storm dragon friend, at the same three ages and sizes.
+    VoltaHatchling,
+    VoltaFledgling,
+    VoltaDrake,
     // --- Lesser monsters (16x16) ---
     Slime,
     Bat,
@@ -170,6 +174,8 @@ pub enum SpriteId {
     /// Rime's breath: a comet of ice (the frost drake's own shard is
     /// [`SpriteId::FrostShard`]).
     IceShard,
+    /// Volta's breath: a jagged spark of lightning.
+    Lightning,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -360,7 +366,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 114] = [
+    pub const ALL: [SpriteId; 118] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -434,6 +440,9 @@ impl SpriteId {
         SpriteId::RimeHatchling,
         SpriteId::RimeFledgling,
         SpriteId::RimeDrake,
+        SpriteId::VoltaHatchling,
+        SpriteId::VoltaFledgling,
+        SpriteId::VoltaDrake,
         SpriteId::Slime,
         SpriteId::Bat,
         SpriteId::Goblin,
@@ -462,6 +471,7 @@ impl SpriteId {
         SpriteId::Knife,
         SpriteId::FlailBall,
         SpriteId::IceShard,
+        SpriteId::Lightning,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -543,14 +553,14 @@ mod tests {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
-            CompanionHatchling | RimeHatchling => (12, 12),
-            CompanionDrake | RimeDrake => (20, 20),
+            CompanionHatchling | RimeHatchling | VoltaHatchling => (12, 12),
+            CompanionDrake | RimeDrake | VoltaDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | EmberOrb | Heart | Spark => (8, 8),
+            | Knife | FlailBall | IceShard | Lightning | EmberOrb | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -617,6 +627,7 @@ mod tests {
             | MeteorMark
             | CompanionFledgling
             | RimeFledgling
+            | VoltaFledgling
             | Slime
             | Bat
             | Goblin

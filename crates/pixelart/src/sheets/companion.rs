@@ -1,42 +1,77 @@
-//! The dragon friends at three ages: Cinder, the ember dragon, and Rime,
-//! her frost sister in pale blue with icicle horns.
+//! The dragon friends at three ages: Cinder, the ember dragon; Rime, her
+//! frost sister in pale blue with icicle horns; and Volta, the storm
+//! dragon in violet with a glowing crest between her horns.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BLUE, CORAL, CREAM, FROST, GOLD, ICE, MAROON, NAVY, ORANGE, RED, SKY, WHITE, outlined_art,
+    BLUE, CORAL, CREAM, FROST, GOLD, ICE, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, VENOM, VIOLET, WHITE,
+    outlined_art,
 };
 
 fn cinder<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     frames.iter().map(|rows| outlined_art(rows)).collect()
 }
 
-/// Cinder's shape in frost colours, her horns grown a pixel taller into
-/// icicles.
-fn rime<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
+/// Cinder's shape with `feature` drawn on the art, in the colours of
+/// `palette` (pairs of Cinder's colour and its replacement; no colour
+/// painted may be one still to be repainted).
+fn sibling<const N: usize>(
+    frames: &[[&str; N]],
+    feature: fn(&mut [Vec<char>]),
+    palette: &[(Rgba, Rgba)],
+) -> Vec<Canvas> {
     frames
         .iter()
         .map(|rows| {
             let mut rows: Vec<Vec<char>> = rows.iter().map(|row| row.chars().collect()).collect();
-            // The horns are the gold of the topmost row that has any.
-            if let Some(top) = rows.iter().position(|row| row.contains(&'y')).filter(|&top| top > 0) {
-                for x in 0..rows[top].len() {
-                    if rows[top][x] == 'y' && rows[top - 1][x] == '.' {
-                        rows[top - 1][x] = 'y';
-                    }
-                }
-            }
+            feature(&mut rows);
             let rows: Vec<String> = rows.into_iter().map(String::from_iter).collect();
             let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
-            // No colour painted here is one still to be repainted.
-            outlined_art(&rows)
-                .recolored(MAROON, NAVY)
-                .recolored(ORANGE, BLUE)
-                .recolored(RED, SKY)
-                .recolored(CORAL, ICE)
-                .recolored(CREAM, FROST)
-                .recolored(GOLD, WHITE)
+            palette.iter().fold(outlined_art(&rows), |canvas, &(from, to)| canvas.recolored(from, to))
         })
         .collect()
+}
+
+/// The horns: the gold of the topmost row that has any.
+fn horn_row(rows: &[Vec<char>]) -> Option<usize> {
+    rows.iter().position(|row| row.contains(&'y'))
+}
+
+/// Rime: the horns grown a pixel taller into icicles.
+fn icicle_horns(rows: &mut [Vec<char>]) {
+    let Some(top) = horn_row(rows).filter(|&top| top > 0) else { return };
+    for x in 0..rows[top].len() {
+        if rows[top][x] == 'y' && rows[top - 1][x] == '.' {
+            rows[top - 1][x] = 'y';
+        }
+    }
+}
+
+/// Volta: the gap between the horns filled into one crest.
+fn crest(rows: &mut [Vec<char>]) {
+    let Some(top) = horn_row(rows) else { return };
+    let row = &mut rows[top];
+    let (Some(first), Some(last)) = (row.iter().position(|&c| c == 'y'), row.iter().rposition(|&c| c == 'y'))
+    else {
+        return;
+    };
+    for cell in &mut row[first..=last] {
+        *cell = 'y';
+    }
+}
+
+const RIME: [(Rgba, Rgba); 6] =
+    [(MAROON, NAVY), (ORANGE, BLUE), (RED, SKY), (CORAL, ICE), (CREAM, FROST), (GOLD, WHITE)];
+
+const VOLTA: [(Rgba, Rgba); 6] =
+    [(MAROON, NAVY), (ORANGE, SKY), (RED, PLUM), (CORAL, VIOLET), (CREAM, STEEL), (GOLD, VENOM)];
+
+fn rime<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
+    sibling(frames, icicle_horns, &RIME)
+}
+
+fn volta<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
+    sibling(frames, crest, &VOLTA)
 }
 
 const HATCHLING: [[&str; 12]; 2] = [
@@ -76,6 +111,10 @@ pub fn hatchling() -> Vec<Canvas> {
 
 pub fn rime_hatchling() -> Vec<Canvas> {
     rime(&HATCHLING)
+}
+
+pub fn volta_hatchling() -> Vec<Canvas> {
+    volta(&HATCHLING)
 }
 
 const FLEDGLING: [[&str; 16]; 2] = [
@@ -123,6 +162,10 @@ pub fn fledgling() -> Vec<Canvas> {
 
 pub fn rime_fledgling() -> Vec<Canvas> {
     rime(&FLEDGLING)
+}
+
+pub fn volta_fledgling() -> Vec<Canvas> {
+    volta(&FLEDGLING)
 }
 
 const DRAKE: [[&str; 20]; 2] = [
@@ -178,4 +221,8 @@ pub fn drake() -> Vec<Canvas> {
 
 pub fn rime_drake() -> Vec<Canvas> {
     rime(&DRAKE)
+}
+
+pub fn volta_drake() -> Vec<Canvas> {
+    volta(&DRAKE)
 }

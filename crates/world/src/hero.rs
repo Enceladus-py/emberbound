@@ -234,7 +234,7 @@ fn update_dash(
 /// direction of its own (the player's aim or an assist lock), so walking one
 /// way while striking the other is a steady backpedal. A companion weapon
 /// (the Dragon Whistle) strikes nothing, so its hero just faces where she
-/// walks.
+/// walks. A dragon's bond may quicken the walk (Volta's `swiftness`).
 fn steer_hero(
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
@@ -248,7 +248,8 @@ fn steer_hero(
     } else if dash.remaining > 0.0 {
         dash.direction * speed * DASH_SPEED_FACTOR
     } else {
-        intent.movement.clamp_length_max(1.0) * speed
+        let swiftness = tuning.companions.spec(hero.dragon).swiftness;
+        intent.movement.clamp_length_max(1.0) * speed * (1.0 + swiftness)
     };
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.
@@ -544,7 +545,7 @@ pub(crate) fn register_view(app: &mut App) {
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::profile::HeroId;
+    use emberbound_domain::profile::{DragonId, HeroId};
     use emberbound_domain::roster::WeaponId;
 
     use super::*;
@@ -570,6 +571,22 @@ mod tests {
 
     fn walking_left(attack: bool) -> PlayerIntent {
         PlayerIntent { movement: Vec2::NEG_X, attack, ..default() }
+    }
+
+    #[test]
+    fn voltas_bond_quickens_the_walk() {
+        let intent = PlayerIntent { movement: Vec2::X, ..default() };
+        let (mut app, hero) = app(intent, Aim::default());
+        app.update();
+        let walk = app.world().resource::<HeroState>().stats.speed(1.0);
+        assert_eq!(velocity(&app, hero), Vec2::X * walk, "Kivo's bond: the usual pace");
+
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Volta;
+        app.update();
+        let swiftness = app.world().resource::<Tuning>().companions.spec(DragonId::Volta).swiftness;
+        assert!(swiftness > 0.0);
+        let quick = velocity(&app, hero);
+        assert!((quick - Vec2::X * walk * (1.0 + swiftness)).length() < 1e-4, "{quick}");
     }
 
     #[test]

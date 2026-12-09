@@ -40,6 +40,18 @@ pub fn ice_shard() -> Vec<Canvas> {
         .collect()
 }
 
+/// A jagged spark of lightning, flickering: Volta's breath.
+pub fn lightning() -> Vec<Canvas> {
+    vec![
+        art(&[
+            "........", "......P.", "....PvP.", ".P.PvwP.", "PvPvwP.P", ".PwvP...", "..PP....", "........",
+        ]),
+        art(&[
+            "........", ".....P..", "...PvP.P", "..PvwPv.", "PPvwvP..", ".vwP.P..", "P.P.....", "........",
+        ]),
+    ]
+}
+
 pub fn venom_spit() -> Vec<Canvas> {
     vec![
         art(&[
