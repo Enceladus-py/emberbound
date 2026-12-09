@@ -80,6 +80,10 @@ pub enum ShotFlight {
     /// It turns toward the nearest target of the other side within `seek`
     /// world units, by at most `turn` radians a second (the Ember Staff).
     Homing { seek: f32, turn: f32 },
+    /// When it hits, it leaps on to the nearest target of the other side
+    /// not yet struck within `range` world units of the last one, up to
+    /// `leaps` times, with the same blow (Volta's lightning).
+    Chain { leaps: u32, range: f32 },
 }
 
 /// Written by `world` when the hero starts their signature move (it moves

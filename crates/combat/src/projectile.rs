@@ -187,6 +187,34 @@ pub fn strike(
             }
             fx.write(FxRequest::at(FxKind::EmberBurst, position));
         }
+        if let ShotFlight::Chain { leaps, range } = projectile.flight {
+            // It leaps from foe to foe, each time to the nearest not yet
+            // struck, pushing each away from the one before.
+            let mut struck = vec![target];
+            let mut from = targets.get(target).map_or(position, |(_, at, ..)| at.translation.truncate());
+            for _ in 0..leaps {
+                let next = targets
+                    .iter()
+                    .filter(|(other, _, team, health, _, invulnerable)| {
+                        **team != projectile.team
+                            && !health.is_dead()
+                            && !invulnerable
+                            && !struck.contains(other)
+                            && !projectile.already_hit.contains(other)
+                    })
+                    .map(|(other, at, _, _, body, _)| (other, at.translation.truncate(), body.radius))
+                    .filter(|(_, at, radius)| at.distance(from) <= range + radius)
+                    .min_by(|a, b| a.1.distance_squared(from).total_cmp(&b.1.distance_squared(from)));
+                let Some((other, at, _)) = next else { break };
+                damage.write(DamageRequest { target: other, attack: projectile.attack, origin: from });
+                chill_target(&mut commands, other, projectile.chill);
+                // A spark on the way and one where it lands draw the leap.
+                fx.write(FxRequest::at(FxKind::HitSpark, from.lerp(at, 0.5)));
+                fx.write(FxRequest::at(FxKind::HitSpark, at));
+                struck.push(other);
+                from = at;
+            }
+        }
         if projectile.pierce > 0 {
             projectile.pierce -= 1;
             projectile.already_hit.push(target);
@@ -528,6 +556,31 @@ mod tests {
     fn velocity_of_the_shot(app: &mut App) -> Vec2 {
         let world = app.world_mut();
         world.query_filtered::<&Velocity, With<Projectile>>().single(world).unwrap().0
+    }
+
+    #[test]
+    fn a_chaining_shot_leaps_to_the_nearest_foes_in_range_one_after_another() {
+        let mut app = app();
+        let struck = spawn_monster(&mut app, Vec2::ZERO);
+        // A line of foes 30 apart: it leaps to the first, then the second.
+        let first = spawn_monster(&mut app, Vec2::new(0.0, 30.0));
+        let second = spawn_monster(&mut app, Vec2::new(0.0, 60.0));
+        let third = spawn_monster(&mut app, Vec2::new(0.0, 90.0));
+        // Too far from anything struck.
+        let far = spawn_monster(&mut app, Vec2::new(80.0, -40.0));
+        // Never its own side.
+        let hero = spawn_hero(&mut app, Vec2::new(0.0, -20.0));
+
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 1.0, ShotFlight::Chain { leaps: 2, range: 25.0 });
+        app.update();
+        let requests: Vec<DamageRequest> =
+            app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+        let targets: Vec<Entity> = requests.iter().map(|request| request.target).collect();
+        assert_eq!(targets, vec![struck, first, second], "two leaps, nearest first");
+        assert!(!targets.contains(&third) && !targets.contains(&far) && !targets.contains(&hero));
+        assert_eq!(requests[2].origin, Vec2::new(0.0, 30.0), "pushed away from the foe before");
+        assert!(requests.iter().all(|request| request.attack.damage == SHOT.damage));
+        assert_eq!(projectiles(&mut app), 0);
     }
 
     #[test]

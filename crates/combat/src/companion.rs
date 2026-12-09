@@ -1,6 +1,6 @@
 //! The hero's bonded dragon (Cinder, or the dragon friend picked): hovers at
 //! their side, breathes at the horde (Cinder's fire bolts, Rime's chilling
-//! ice shards) and grows as the hero levels up. The Wyrmcaller's dragon
+//! ice shards, Volta's leaping lightning) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
 //! while, and her Dragon Whistle has it attack 50% more often.
 
@@ -261,7 +261,10 @@ pub fn aim_and_fire(
             radius: breath.bolt_radius,
             lifetime: breath.bolt_lifetime,
             pierce: stats.companion_pierce,
-            flight: ShotFlight::Straight,
+            flight: breath.chain.map_or(ShotFlight::Straight, |chain| ShotFlight::Chain {
+                leaps: chain.leaps,
+                range: chain.range,
+            }),
             chill: breath.chill,
         });
     }
@@ -440,6 +443,24 @@ mod tests {
         app.update();
         let fledgling = app.world().resource::<SpriteLibrary>().image(SpriteId::RimeFledgling);
         assert_eq!(app.world().get::<Sprite>(rime).unwrap().image, fledgling, "she grows as Rime");
+    }
+
+    #[test]
+    fn volta_breathes_lightning_that_leaps() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Volta;
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        let chain = app.world().resource::<Tuning>().companions.spec(DragonId::Volta).chain.unwrap();
+        let bolts = shots(&mut app);
+        assert!(!bolts.is_empty());
+        for bolt in bolts {
+            assert_eq!(bolt.sprite, SpriteId::Lightning);
+            assert_eq!(bolt.flight, ShotFlight::Chain { leaps: chain.leaps, range: chain.range });
+            assert_eq!(bolt.chill, None);
+        }
     }
 
     #[test]

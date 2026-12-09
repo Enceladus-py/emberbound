@@ -35,5 +35,19 @@
             // The share of every touch's damage taken off the hero.
             contact_ward: 0.1,
         ),
+        // Simrek, the storm hatchling: lightning that leaps from foe to
+        // foe. Bonded to her, the hero runs faster.
+        Volta: (
+            bolt_speed: 190.0,
+            knockback: 20.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 0.9,
+            spread: 0.16,
+            // After a hit it leaps on to the nearest foe not yet struck
+            // within `range` of the last, up to `leaps` more.
+            chain: Some((leaps: 2, range: 48.0)),
+            // The share faster the hero walks.
+            swiftness: 0.1,
+        ),
     },
 )

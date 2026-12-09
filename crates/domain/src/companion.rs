@@ -125,6 +125,24 @@ pub struct CompanionSpec {
     /// (Rime's [`BondPerk::ContactWard`]), `0.0..1.0`.
     #[serde(default)]
     pub contact_ward: f32,
+    /// How a storm breath leaps on from what it hits (Volta's); none for
+    /// the others.
+    #[serde(default)]
+    pub chain: Option<Chain>,
+    /// How much faster the bond has the hero walk (Volta's
+    /// [`BondPerk::Swiftness`]), as a share of their speed.
+    #[serde(default)]
+    pub swiftness: f32,
+}
+
+/// A breath that leaps: after a hit it strikes the nearest foe not yet
+/// struck within `range` world units of the last one, up to `leaps` times,
+/// with the same blow.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chain {
+    pub leaps: u32,
+    pub range: f32,
 }
 
 /// A breath that slows: what it hits moves `slow` slower (a share of its
@@ -180,10 +198,14 @@ impl Companions {
                     ("bolt_lifetime", spec.bolt_lifetime, true),
                     ("spread", spec.spread, false),
                     ("contact_ward", spec.contact_ward, false),
+                    ("swiftness", spec.swiftness, false),
                 ],
             )?;
             if spec.contact_ward >= 1.0 {
                 return Err(TuningError(format!("dragons.{dragon:?}.contact_ward must be below 1")));
+            }
+            if let Some(chain) = spec.chain {
+                check_numbers(&format!("dragons.{dragon:?}.chain"), &[("range", chain.range, true)])?;
             }
             if let Some(chill) = spec.chill {
                 check_numbers(
@@ -315,6 +337,8 @@ mod tests {
                 spread: 0.16,
                 chill: None,
                 contact_ward: 0.0,
+                chain: None,
+                swiftness: 0.0,
             }
         );
         assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
@@ -326,8 +350,8 @@ mod tests {
     fn a_dragon_not_listed_yet_plays_cinder() {
         let companions = Companions::shipped();
         assert!(companions.is_playable(DragonId::Cinder));
-        assert!(!companions.is_playable(DragonId::Volta));
-        assert_eq!(companions.resolve(DragonId::Volta), DragonId::Cinder);
+        assert!(!companions.is_playable(DragonId::Mossback));
+        assert_eq!(companions.resolve(DragonId::Mossback), DragonId::Cinder);
         assert_eq!(companions.spec(DragonId::Aurelion), companions.spec(DragonId::Cinder));
     }
 
@@ -353,6 +377,18 @@ mod tests {
     }
 
     #[test]
+    fn volta_breathes_chaining_lightning_and_quickens_the_hero() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Volta));
+        let volta = companions.spec(DragonId::Volta);
+        assert_eq!(volta.chain, Some(Chain { leaps: 2, range: 48.0 }));
+        assert_eq!(volta.swiftness, 0.1);
+        assert_eq!((volta.chill, volta.contact_ward), (None, 0.0));
+        assert_eq!(DragonId::Volta.breath(), Breath::ChainLightning);
+        assert_eq!(DragonId::Volta.bond_perk(), BondPerk::Swiftness);
+    }
+
+    #[test]
     fn malformed_files_are_refused_with_a_clear_error() {
         let no_cinder = SHIPPED_COMPANIONS.replace("Cinder:", "Rime:");
         assert!(Companions::from_ron(&no_cinder).unwrap_err().0.contains("Cinder must be listed"));
@@ -364,5 +400,9 @@ mod tests {
         assert!(Companions::from_ron(&frozen).unwrap_err().0.contains("slow"));
         let warded = SHIPPED_COMPANIONS.replace("contact_ward: 0.1", "contact_ward: 1.5");
         assert!(Companions::from_ron(&warded).unwrap_err().0.contains("contact_ward"));
+        let short = SHIPPED_COMPANIONS.replace("range: 48.0", "range: 0.0");
+        assert!(Companions::from_ron(&short).unwrap_err().0.contains("range"));
+        let sluggish = SHIPPED_COMPANIONS.replace("swiftness: 0.1", "swiftness: -0.5");
+        assert!(Companions::from_ron(&sluggish).unwrap_err().0.contains("swiftness"));
     }
 }
