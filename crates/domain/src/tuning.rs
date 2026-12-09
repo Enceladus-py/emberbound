@@ -121,7 +121,9 @@ mod tests {
     use super::*;
     use crate::bestiary::{MonsterKind, SHIPPED_BESTIARY};
     use crate::boons::{Boon, SHIPPED_BOONS};
+    use crate::companion::SHIPPED_COMPANIONS;
     use crate::encounter::SHIPPED_PACING;
+    use crate::profile::DragonId;
     use crate::progression::SHIPPED_PROGRESSION;
     use crate::roster::SHIPPED_ROSTER;
 
@@ -162,6 +164,10 @@ mod tests {
         let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
         stats.apply(Boon::WhettedEdge, &tables.boons);
         assert_eq!(stats.attack.damage, 24.0);
+
+        let edited = SHIPPED_COMPANIONS.replacen("slow: 0.3", "slow: 0.5", 1);
+        let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.companions.spec(DragonId::Rime).chill.unwrap().slow, 0.5);
     }
 
     #[test]
@@ -176,5 +182,7 @@ mod tests {
         assert!(error.0.starts_with("boons.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == HEROES_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("heroes.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("dragons.ron: "), "{error}");
     }
 }

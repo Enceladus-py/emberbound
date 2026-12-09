@@ -124,6 +124,10 @@ pub enum SpriteId {
     CompanionHatchling,
     CompanionFledgling,
     CompanionDrake,
+    /// Rime, the frost dragon friend, at the same three ages and sizes.
+    RimeHatchling,
+    RimeFledgling,
+    RimeDrake,
     // --- Lesser monsters (16x16) ---
     Slime,
     Bat,
@@ -163,6 +167,9 @@ pub enum SpriteId {
     Knife,
     /// The Chain Flail's spiked iron ball, circling the Wyrmcaller.
     FlailBall,
+    /// Rime's breath: a comet of ice (the frost drake's own shard is
+    /// [`SpriteId::FrostShard`]).
+    IceShard,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -353,7 +360,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 110] = [
+    pub const ALL: [SpriteId; 114] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -424,6 +431,9 @@ impl SpriteId {
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
+        SpriteId::RimeHatchling,
+        SpriteId::RimeFledgling,
+        SpriteId::RimeDrake,
         SpriteId::Slime,
         SpriteId::Bat,
         SpriteId::Goblin,
@@ -451,6 +461,7 @@ impl SpriteId {
         SpriteId::FireOrb,
         SpriteId::Knife,
         SpriteId::FlailBall,
+        SpriteId::IceShard,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -532,14 +543,14 @@ mod tests {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
-            CompanionHatchling => (12, 12),
-            CompanionDrake => (20, 20),
+            CompanionHatchling | RimeHatchling => (12, 12),
+            CompanionDrake | RimeDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | EmberOrb | Heart | Spark => (8, 8),
+            | Knife | FlailBall | IceShard | EmberOrb | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -605,6 +616,7 @@ mod tests {
             | HeroTumbleRangerGlaive
             | MeteorMark
             | CompanionFledgling
+            | RimeFledgling
             | Slime
             | Bat
             | Goblin

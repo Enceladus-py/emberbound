@@ -1,5 +1,6 @@
-//! Cinder, the hero's bonded dragon: hovers at their side, spits fire bolts
-//! at the horde and grows as the hero levels up. The Wyrmcaller's dragon
+//! The hero's bonded dragon (Cinder, or the dragon friend picked): hovers at
+//! their side, breathes at the horde (Cinder's fire bolts, Rime's chilling
+//! ice shards) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
 //! while, and her Dragon Whistle has it attack 50% more often.
 
@@ -7,7 +8,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
     Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team,
-    Terrain, Tuning, layer,
+    Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{GrowthStage, RALLY_HASTE, RALLY_SECONDS};
@@ -69,14 +70,6 @@ impl CompanionShadow {
     }
 }
 
-fn sprite_for(stage: GrowthStage) -> SpriteId {
-    match stage {
-        GrowthStage::Hatchling => SpriteId::CompanionHatchling,
-        GrowthStage::Fledgling => SpriteId::CompanionFledgling,
-        GrowthStage::Drake => SpriteId::CompanionDrake,
-    }
-}
-
 pub fn spawn(
     terrain: Res<Terrain>,
     hero_state: Res<HeroState>,
@@ -87,7 +80,7 @@ pub fn spawn(
     let ground = Vec2::from(terrain.tiles().spawn_point()) + SPAWN_OFFSET;
     commands.spawn((
         Companion,
-        library.animated(sprite_for(stage), COMPANION_FPS),
+        library.animated(companion_sprite(hero_state.dragon, stage), COMPANION_FPS),
         Transform::from_translation((ground + Vec2::Y * HOVER_HEIGHT).extend(COMPANION_Z)),
         Flight {
             stage,
@@ -126,9 +119,9 @@ pub fn grow(
         return;
     }
     flight.stage = stage;
-    library.switch(sprite, anim, sprite_for(stage));
+    library.switch(sprite, anim, companion_sprite(hero_state.dragon, stage));
     announce.write(Announce {
-        title: fill(language.0, Key::CompanionGrows, &[&text(language.0, Key::CompanionName)]),
+        title: fill(language.0, Key::CompanionGrows, &[&text(language.0, Key::Companion(hero_state.dragon))]),
         subtitle: fill(
             language.0,
             Key::CompanionVolley,
@@ -261,7 +254,7 @@ pub fn aim_and_fire(
         let fan = (bolt as f32 - (bolts - 1) as f32 * 0.5) * breath.spread;
         shots.write(SpawnProjectile {
             team: Team::Hero,
-            sprite: SpriteId::Firebolt,
+            sprite: breath_sprite(hero_state.dragon),
             position: muzzle,
             velocity: Vec2::from_angle(fan).rotate(aim) * breath.bolt_speed,
             attack,
@@ -269,6 +262,7 @@ pub fn aim_and_fire(
             lifetime: breath.bolt_lifetime,
             pierce: stats.companion_pierce,
             flight: ShotFlight::Straight,
+            chill: breath.chill,
         });
     }
 }
@@ -416,6 +410,36 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(shots(&mut app).len(), stage.bolts_per_volley() as usize);
+    }
+
+    #[test]
+    fn rime_breathes_ice_shards_that_chill_and_grows_in_her_own_look() {
+        let (mut app, _, cinder) = app((grow, aim_and_fire).chain());
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        let fire = shots(&mut app);
+        assert_eq!(fire[0].sprite, SpriteId::Firebolt);
+        assert_eq!(fire[0].chill, None, "Cinder's bolts do not chill");
+
+        app.world_mut().entity_mut(cinder).despawn();
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Rime;
+        app.world_mut().run_system_once(spawn).unwrap();
+        let rime = app.world_mut().query_filtered::<Entity, With<Companion>>().single(app.world()).unwrap();
+        let hatchling = app.world().resource::<SpriteLibrary>().image(SpriteId::RimeHatchling);
+        assert_eq!(app.world().get::<Sprite>(rime).unwrap().image, hatchling, "a frost hatchling");
+        flight(&mut app, rime).cooldown = 0.0;
+        app.update();
+        let ice = shots(&mut app);
+        let chill = app.world().resource::<Tuning>().companions.spec(DragonId::Rime).chill;
+        assert!(chill.is_some());
+        assert!(ice.iter().all(|shard| shard.sprite == SpriteId::IceShard && shard.chill == chill));
+
+        level_to(&mut app, 4);
+        app.update();
+        let fledgling = app.world().resource::<SpriteLibrary>().image(SpriteId::RimeFledgling);
+        assert_eq!(app.world().get::<Sprite>(rime).unwrap().image, fledgling, "she grows as Rime");
     }
 
     #[test]

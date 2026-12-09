@@ -1,7 +1,9 @@
-//! Touching the horde hurts.
+//! Touching the horde hurts, a little less with Rime's bond.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, ContactDamage, DamageRequest, Health, HeroState, Invulnerable, Player, Team};
+use emberbound_core::{
+    Body, ContactDamage, DamageRequest, Health, HeroState, Invulnerable, Player, Team, Tuning,
+};
 use emberbound_domain::combat::AttackProfile;
 
 /// Impulse that shoves the hero away from whatever touched them.
@@ -11,15 +13,18 @@ const CONTACT_KNOCKBACK: f32 = 170.0;
 /// invulnerable targets ignore damage requests. Thornhide strikes back only
 /// when the touch can actually hurt, so it shares that rhythm: only the
 /// first toucher of an unshielded hero is struck back, because `resolve`
-/// lets just one hit on the hero land per frame.
+/// lets just one hit on the hero land per frame. The dragon's bond may
+/// ward off a share of every touch (Rime's `contact_ward`).
 pub fn touch(
     hero: Single<(Entity, &Transform, &Body, &Health, Has<Invulnerable>), With<Player>>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     horde: Query<(Entity, &Transform, &Team, &ContactDamage, &Body, &Health), Without<Player>>,
     mut damage: MessageWriter<DamageRequest>,
 ) {
     let (target, hero_transform, hero_body, hero_health, shielded) = *hero;
     let thorns = hero_state.stats.thorns;
+    let ward = 1.0 - tuning.companions.spec(hero_state.dragon).contact_ward;
     if hero_health.is_dead() {
         return;
     }
@@ -33,7 +38,7 @@ pub fn touch(
         if origin.distance(hero_position) < body.radius + hero_body.radius {
             damage.write(DamageRequest {
                 target,
-                attack: AttackProfile::flat(contact.0, CONTACT_KNOCKBACK),
+                attack: AttackProfile::flat(contact.0 * ward, CONTACT_KNOCKBACK),
                 origin,
             });
             if thorns > 0.0 && !shielded && !retaliated {
@@ -54,6 +59,7 @@ mod tests {
         ActorDied, Announce, DamageApplied, FxRequest, GameRng, Language, Monster, ScreenShake,
     };
     use emberbound_domain::bestiary::MonsterKind;
+    use emberbound_domain::profile::DragonId;
 
     use super::*;
     use crate::damage::{Rebirths, bury, resolve};
@@ -70,6 +76,7 @@ mod tests {
             .add_message::<Announce>()
             .add_message::<FxRequest>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Rebirths>()
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
@@ -126,6 +133,18 @@ mod tests {
 
         assert_eq!(health(&app, hero), 100.0 - TOUCH, "the hero takes one hit");
         assert_eq!(thorned(&app, &slimes), 1, "exactly one toucher is struck back");
+    }
+
+    #[test]
+    fn rimes_bond_wards_off_a_tenth_of_every_touch() {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Rime;
+        let hero = spawn_hero(&mut app);
+        let slime = spawn_slime(&mut app, 5.0);
+        app.update();
+
+        assert!((health(&app, hero) - (100.0 - TOUCH * 0.9)).abs() < 1e-4, "{}", health(&app, hero));
+        assert_eq!(health(&app, slime), 20.0 - THORNS, "thorns strike back in full");
     }
 
     #[test]

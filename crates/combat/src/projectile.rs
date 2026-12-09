@@ -7,10 +7,11 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player, ShotFlight,
-    SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
+    Body, Chilled, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player,
+    ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::companion::Chill;
 
 const PROJECTILE_FPS: f32 = 10.0;
 /// Knockback originates this far behind the projectile, so victims are pushed
@@ -33,6 +34,8 @@ pub struct Projectile {
     flight: ShotFlight,
     /// A returning shot is on its way back.
     turned: bool,
+    /// What it hits is chilled (a frost breath's shards).
+    chill: Option<Chill>,
 }
 
 pub fn launch(
@@ -57,6 +60,7 @@ pub fn launch(
                 spent: false,
                 flight: request.flight,
                 turned: false,
+                chill: request.chill,
             },
             DespawnOnExit(GameState::InRun),
         ));
@@ -124,13 +128,23 @@ pub fn reflect(
     }
 }
 
+/// Chills `target` with `chill`, if any: afresh, or keeping a stronger slow
+/// it already has.
+fn chill_target(commands: &mut Commands, target: Entity, chill: Option<Chill>) {
+    let Some(chill) = chill else { return };
+    // The target may be slain and despawned before the commands apply.
+    commands.entity(target).try_insert(Chilled { slow: chill.slow, remaining: chill.seconds });
+}
+
 /// Ages every projectile and lets it hit at most one new target per frame.
+/// A chilling shot chills what it hurts.
 pub fn strike(
     time: Res<Time>,
     mut projectiles: Query<(&Transform, &Velocity, &mut Projectile)>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body, Has<Invulnerable>)>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
+    mut commands: Commands,
 ) {
     for (transform, velocity, mut projectile) in &mut projectiles {
         projectile.lifetime.tick(time.delta());
@@ -152,6 +166,7 @@ pub fn strike(
             attack: projectile.attack,
             origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
         });
+        chill_target(&mut commands, target, projectile.chill);
         fx.write(FxRequest::at(FxKind::HitSpark, position));
         if let ShotFlight::Burst { radius } = projectile.flight {
             // Everything else close to the impact is hit too, pushed away from it.
@@ -167,6 +182,7 @@ pub fn strike(
                         attack: projectile.attack,
                         origin: position,
                     });
+                    chill_target(&mut commands, other, projectile.chill);
                 }
             }
             fx.write(FxRequest::at(FxKind::EmberBurst, position));
@@ -255,6 +271,7 @@ mod tests {
             lifetime,
             pierce,
             flight,
+            chill: None,
         });
     }
 
@@ -302,6 +319,36 @@ mod tests {
         let mut expected = vec![hero, monster];
         expected.sort();
         assert_eq!(landed, expected);
+    }
+
+    #[test]
+    fn a_chilling_shot_chills_what_it_hits_and_nothing_else() {
+        let mut app = app();
+        let struck = spawn_monster(&mut app, Vec2::ZERO);
+        let near = spawn_monster(&mut app, Vec2::new(10.0, 0.0));
+        let plain = spawn_monster(&mut app, Vec2::new(200.0, 0.0));
+        let chill = Chill { slow: 0.3, seconds: 2.0 };
+        app.world_mut().write_message(SpawnProjectile {
+            team: Team::Hero,
+            sprite: SpriteId::IceShard,
+            position: Vec2::new(-2.0, 0.0),
+            velocity: Vec2::X * 100.0,
+            attack: SHOT,
+            radius: 4.0,
+            lifetime: 1.0,
+            pierce: 0,
+            flight: ShotFlight::Straight,
+            chill: Some(chill),
+        });
+        fire(&mut app, Team::Hero, Vec2::new(200.0, 0.0), 0, 1.0);
+        app.update();
+        assert_eq!(hits(&mut app).len(), 2, "each shot hit its monster");
+        assert_eq!(
+            app.world().get::<Chilled>(struck),
+            Some(&Chilled { slow: chill.slow, remaining: chill.seconds })
+        );
+        assert!(app.world().get::<Chilled>(near).is_none(), "not hit, not chilled");
+        assert!(app.world().get::<Chilled>(plain).is_none(), "a plain shot does not chill");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! out of water, trees, rocks and ruins.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, GameSet, Knockback, Owner, Player, Terrain, Velocity};
+use emberbound_core::{Body, Chilled, GameSet, Knockback, Owner, Player, Terrain, Velocity};
 use emberbound_domain::world::{TILE_SIZE, TileSource};
 
 /// Seconds in which knockback loses half of its speed.
@@ -32,16 +32,18 @@ fn walk(map: &dyn TileSource, mut position: Vec2, delta: Vec2, radius: f32) -> V
     position
 }
 
-/// Applies `(velocity + knockback) * dt` to everything that has a velocity.
-/// Only bodies on foot collide with the terrain.
+/// Applies `(velocity + knockback) * dt` to everything that has a velocity,
+/// the velocity slowed while [`Chilled`] (knockback is not). Only bodies
+/// on foot collide with the terrain.
 fn integrate_velocities(
     time: Res<Time>,
     terrain: Res<Terrain>,
-    mut movers: Query<(&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>)>,
+    mut movers: Query<(&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>)>,
 ) {
     let dt = time.delta_secs();
-    for (mut transform, velocity, knockback, body) in &mut movers {
-        let delta = (velocity.0 + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt;
+    for (mut transform, velocity, knockback, body, chilled) in &mut movers {
+        let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
+        let delta = (velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt;
         if delta == Vec2::ZERO {
             continue;
         }
@@ -216,6 +218,28 @@ mod tests {
         assert!(position(&app, walker).x < 3.0 * TILE_SIZE, "the walker stays west of the wall");
         assert!(position(&app, flyer).x > 4.0 * TILE_SIZE, "the flyer passes over it");
         assert!(position(&app, unbodied).x > 4.0 * TILE_SIZE, "no body, no collision");
+    }
+
+    #[test]
+    fn a_chilled_mover_walks_slower_but_is_knocked_back_as_far() {
+        let mut app = app(OPEN);
+        let start = at(1, 1);
+        let mut walker = |chilled: bool, velocity: Vec2, knockback: Vec2| {
+            let transform = Transform::from_translation(start.extend(0.0));
+            let mut walker = app.world_mut().spawn((transform, Velocity(velocity), Knockback(knockback)));
+            if chilled {
+                walker.insert(Chilled { slow: 0.3, remaining: 9.0 });
+            }
+            walker.id()
+        };
+        let plain = walker(false, Vec2::X * 50.0, Vec2::ZERO);
+        let chilled = walker(true, Vec2::X * 50.0, Vec2::ZERO);
+        let shoved = walker(true, Vec2::ZERO, Vec2::Y * 50.0);
+        app.update();
+        let walked = |entity| position(&app, entity) - start;
+        assert!((walked(plain).x - 1.0).abs() < 1e-4, "{}", walked(plain));
+        assert!((walked(chilled).x - 0.7).abs() < 1e-4, "30% slower: {}", walked(chilled));
+        assert!((walked(shoved).y - 1.0).abs() < 1e-4, "knockback is not slowed: {}", walked(shoved));
     }
 
     #[test]

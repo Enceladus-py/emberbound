@@ -1,0 +1,23 @@
+// Rime, the frost dragon friend (#61): her bond wards off a tenth of every
+// touch. Standing idle in a 20-monster horde for 30 s, healed every second,
+// the Warrior bonded to her ends 9.9 health down per touch since the last
+// heal (90.1 or 80.2 left on seeds 1-10), where bonded to Kivo a touch
+// takes the full 11 (89 or 78 left). Her chilling shards are covered by the
+// combat and movement unit tests.
+(
+    seed: 1,
+    ticks: 1800,
+    loadout: (Warrior, Rime, Emberwood),
+    commands: [
+        SpawnHorde(count: 20),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 1799, hero_alive: true, hero_health_at_least: 90.0, hero_health_at_most: 90.5),
+    ],
+)

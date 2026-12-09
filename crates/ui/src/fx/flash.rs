@@ -1,13 +1,17 @@
-//! Hit flash and invulnerability blink. This module is the only writer of
-//! actors' `Sprite.color`.
+//! Hit flash, the frost tint of the chilled and the invulnerability blink.
+//! This module is the only writer of actors' `Sprite.color`.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use emberbound_core::{ActorKind, DamageApplied, GameState, Guarding, Invulnerable, Lunging, Player};
+use emberbound_core::{
+    ActorKind, Chilled, DamageApplied, GameState, Guarding, Health, Invulnerable, Lunging, Player,
+};
 
 const FLASH_SECONDS: f32 = 0.09;
 const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
 const HERO_TINT: Color = Color::srgb(1.0, 0.2, 0.22);
+/// An actor chilled by a frost breath, between hit flashes.
+const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
 /// Blinks per second while the hero is invulnerable.
 const BLINK_RATE: f32 = 12.0;
 const BLINK_ALPHA: f32 = 0.35;
@@ -15,7 +19,7 @@ const BLINK_ALPHA: f32 = 0.35;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Flashes>().add_systems(OnExit(GameState::InRun), forget_flashes).add_systems(
         Update,
-        (start_flashes, end_flashes, blink_hero).chain().run_if(in_state(GameState::InRun)),
+        (start_flashes, end_flashes, show_chill, blink_hero).chain().run_if(in_state(GameState::InRun)),
     );
 }
 
@@ -58,6 +62,23 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
     });
 }
 
+/// Tints the chilled in frost and gives the thawed their own colours back,
+/// except while a hit flash shows.
+fn show_chill(
+    flashes: Res<Flashes>,
+    mut actors: Query<(Entity, &mut Sprite, Has<Chilled>), (With<Health>, Without<Player>)>,
+) {
+    for (entity, mut sprite, chilled) in &mut actors {
+        if flashes.0.contains_key(&entity) {
+            continue;
+        }
+        let tint = if chilled { CHILL_TINT } else { Color::WHITE };
+        if sprite.color != tint {
+            sprite.color = tint;
+        }
+    }
+}
+
 /// Runs after the flash systems so the blink keeps whatever tint is active.
 /// A lunge's cover (the Katana's cut, [`Lunging`]) is a move made, not a hit
 /// taken: no blink for it, nor for the Bastion's Bulwark ([`Guarding`]), a
@@ -94,6 +115,41 @@ mod tests {
                 app.world().get::<Sprite>(hero).unwrap().color.alpha()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_chilled_show_frost_between_hit_flashes_and_thaw_back() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<DamageApplied>()
+            .init_resource::<Flashes>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.05)))
+            .add_systems(Update, (start_flashes, end_flashes, show_chill).chain());
+        let health = Health(emberbound_domain::combat::Health::full(10.0));
+        let monster =
+            app.world_mut().spawn((Sprite::default(), health, Chilled { slow: 0.3, remaining: 1.0 })).id();
+        let color = |app: &App| app.world().get::<Sprite>(monster).unwrap().color;
+        app.update();
+        assert_eq!(color(&app), CHILL_TINT);
+
+        app.world_mut().write_message(DamageApplied {
+            target: monster,
+            victim: ActorKind::Monster(emberbound_domain::bestiary::MonsterKind::Slime),
+            amount: 1.0,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        });
+        app.update();
+        assert_eq!(color(&app), MONSTER_TINT, "a hit flashes over the frost");
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(color(&app), CHILL_TINT, "the frost shows again after the flash");
+
+        app.world_mut().entity_mut(monster).remove::<Chilled>();
+        app.update();
+        assert_eq!(color(&app), Color::WHITE, "thawed");
     }
 
     #[test]

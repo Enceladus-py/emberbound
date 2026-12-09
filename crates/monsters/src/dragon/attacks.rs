@@ -56,6 +56,7 @@ fn volley(
         lifetime: PROJECTILE_LIFETIME,
         pierce: 0,
         flight: ShotFlight::Straight,
+        chill: None,
     }));
 }
 

@@ -12,11 +12,11 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteId,
-    SpriteLibrary, Tuning,
+    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary,
+    Tuning, companion_sprite,
 };
 use emberbound_domain::command::Command;
-use emberbound_domain::companion::Element;
+use emberbound_domain::companion::{Element, GrowthStage};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{DragonId, Loadout, Profile};
 
@@ -260,7 +260,7 @@ fn card(
                 children![
                     tinted_sprite_image(
                         library,
-                        SpriteId::CompanionHatchling,
+                        companion_sprite(dragon, GrowthStage::Hatchling),
                         PORTRAIT_SCALE,
                         PORTRAIT_FPS,
                         tint
@@ -471,6 +471,8 @@ mod tests {
     #[test]
     fn a_dragon_still_to_come_is_shown_but_not_picked_and_next_brings_back_the_selected_one() {
         let mut app = app();
+        // As if Rime, next to Kivo, were not listed in `dragons.ron` yet.
+        app.world_mut().resource_mut::<Tuning>().companions.dragons.remove(&DragonId::Rime);
         press(&mut app, Part::Dragons, 1);
         assert_eq!(on_show(&app), DragonId::Rime);
         assert_eq!(app.world().resource::<Carousel>().on_show, 1);
@@ -483,7 +485,7 @@ mod tests {
     #[test]
     fn a_playable_dragon_is_picked_with_the_hero_and_weapon_already_chosen() {
         let mut app = app();
-        // As if Rime were playable and the player had Kivo's rival picked.
+        // The player has Kivo's rival picked.
         app.world_mut().resource_mut::<PlayerProfile>().selected.dragon = DragonId::Rime;
         let kivo = OnShow(DragonId::Cinder);
         let profile = app.world().resource::<PlayerProfile>().clone();
@@ -508,6 +510,8 @@ mod tests {
     #[test]
     fn a_hero_pick_still_waiting_survives_the_dragon_step_and_carries_into_its_pick() {
         let mut app = app();
+        // As if Rime, next to Kivo, were not listed in `dragons.ron` yet.
+        app.world_mut().resource_mut::<Tuning>().companions.dragons.remove(&DragonId::Rime);
         let hero_pick = Command::SetLoadout {
             hero: HeroId::Bastion,
             weapon: Some(WeaponId::Halberd),
@@ -529,6 +533,18 @@ mod tests {
             OnShow(DragonId::Cinder).pick(base, &profile, app.world().resource::<Tuning>()),
             Some(Command::SetLoadout { hero: HeroId::Bastion, weapon: Some(WeaponId::Halberd), .. })
         ));
+    }
+
+    #[test]
+    fn rime_can_be_picked() {
+        let mut app = app();
+        press(&mut app, Part::Dragons, 1);
+        assert_eq!(on_show(&app), DragonId::Rime);
+        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().copied().collect();
+        assert!(
+            matches!(queue.as_slice(), [Command::SetLoadout { dragon: DragonId::Rime, .. }]),
+            "{queue:?}"
+        );
     }
 
     #[test]
