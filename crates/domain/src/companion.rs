@@ -133,6 +133,26 @@ pub struct CompanionSpec {
     /// [`BondPerk::Swiftness`]), as a share of their speed.
     #[serde(default)]
     pub swiftness: f32,
+    /// What an earth breath's spores leave where they land (Mossback's);
+    /// none for the others.
+    #[serde(default)]
+    pub bloom: Option<Bloom>,
+    /// Health a second the bond restores to the hero (Mossback's
+    /// [`BondPerk::Regrowth`]), on top of any regeneration of their own.
+    #[serde(default)]
+    pub regrowth: f32,
+}
+
+/// A breath that blooms: where a spore lands (on a foe, or at the end of
+/// its flight) a patch of moss grows `radius` world units wide for
+/// `seconds`. While the hero stands in one, they heal `heal` health a
+/// second (patches that overlap don't add up).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bloom {
+    pub radius: f32,
+    pub seconds: f32,
+    pub heal: f32,
 }
 
 /// A breath that leaps: after a hit it strikes the nearest foe not yet
@@ -199,6 +219,7 @@ impl Companions {
                     ("spread", spec.spread, false),
                     ("contact_ward", spec.contact_ward, false),
                     ("swiftness", spec.swiftness, false),
+                    ("regrowth", spec.regrowth, false),
                 ],
             )?;
             if spec.contact_ward >= 1.0 {
@@ -206,6 +227,16 @@ impl Companions {
             }
             if let Some(chain) = spec.chain {
                 check_numbers(&format!("dragons.{dragon:?}.chain"), &[("range", chain.range, true)])?;
+            }
+            if let Some(bloom) = spec.bloom {
+                check_numbers(
+                    &format!("dragons.{dragon:?}.bloom"),
+                    &[
+                        ("radius", bloom.radius, true),
+                        ("seconds", bloom.seconds, true),
+                        ("heal", bloom.heal, true),
+                    ],
+                )?;
             }
             if let Some(chill) = spec.chill {
                 check_numbers(
@@ -339,6 +370,8 @@ mod tests {
                 contact_ward: 0.0,
                 chain: None,
                 swiftness: 0.0,
+                bloom: None,
+                regrowth: 0.0,
             }
         );
         assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
@@ -350,8 +383,8 @@ mod tests {
     fn a_dragon_not_listed_yet_plays_cinder() {
         let companions = Companions::shipped();
         assert!(companions.is_playable(DragonId::Cinder));
-        assert!(!companions.is_playable(DragonId::Mossback));
-        assert_eq!(companions.resolve(DragonId::Mossback), DragonId::Cinder);
+        assert!(!companions.is_playable(DragonId::Umbra));
+        assert_eq!(companions.resolve(DragonId::Umbra), DragonId::Cinder);
         assert_eq!(companions.spec(DragonId::Aurelion), companions.spec(DragonId::Cinder));
     }
 
@@ -389,6 +422,22 @@ mod tests {
     }
 
     #[test]
+    fn mossback_lobs_blooming_spores_and_mends_the_hero() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Mossback));
+        let mossback = companions.spec(DragonId::Mossback);
+        assert_eq!(mossback.bloom, Some(Bloom { radius: 18.0, seconds: 4.0, heal: 3.0 }));
+        assert_eq!(mossback.regrowth, 0.2);
+        assert!(mossback.bolt_speed < companions.spec(DragonId::Cinder).bolt_speed, "a slow lob");
+        assert_eq!(
+            (mossback.chill, mossback.chain, mossback.contact_ward, mossback.swiftness),
+            (None, None, 0.0, 0.0)
+        );
+        assert_eq!(DragonId::Mossback.breath(), Breath::SporeLobs);
+        assert_eq!(DragonId::Mossback.bond_perk(), BondPerk::Regrowth);
+    }
+
+    #[test]
     fn malformed_files_are_refused_with_a_clear_error() {
         let no_cinder = SHIPPED_COMPANIONS.replace("Cinder:", "Rime:");
         assert!(Companions::from_ron(&no_cinder).unwrap_err().0.contains("Cinder must be listed"));
@@ -404,5 +453,9 @@ mod tests {
         assert!(Companions::from_ron(&short).unwrap_err().0.contains("range"));
         let sluggish = SHIPPED_COMPANIONS.replace("swiftness: 0.1", "swiftness: -0.5");
         assert!(Companions::from_ron(&sluggish).unwrap_err().0.contains("swiftness"));
+        let barren = SHIPPED_COMPANIONS.replace("heal: 3.0", "heal: 0.0");
+        assert!(Companions::from_ron(&barren).unwrap_err().0.contains("heal"));
+        let withering = SHIPPED_COMPANIONS.replace("regrowth: 0.2", "regrowth: -1.0");
+        assert!(Companions::from_ron(&withering).unwrap_err().0.contains("regrowth"));
     }
 }

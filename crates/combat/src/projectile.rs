@@ -2,7 +2,8 @@
 //! movement system, and tested here against the opposing team. A bursting
 //! shot also hits what stands around its impact; a returning one turns back
 //! halfway through its flight; a homing one steers toward the nearest
-//! target (see [`ShotFlight`]). While the Bastion's Bulwark holds, the
+//! target (see [`ShotFlight`]); a blooming one leaves healing moss where it
+//! lands (see [`crate::bloom`]). While the Bastion's Bulwark holds, the
 //! horde's shots that reach the hero are turned back on the horde.
 
 use bevy::prelude::*;
@@ -240,10 +241,18 @@ pub fn turn_back(mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Pro
     }
 }
 
-/// Removes projectiles that hit their last target or ran out of time.
-pub fn fizzle(projectiles: Query<(Entity, &Projectile)>, mut commands: Commands) {
-    for (entity, projectile) in &projectiles {
+/// Removes projectiles that hit their last target or ran out of time. A
+/// blooming shot grows its moss where it ends, either way.
+pub fn fizzle(
+    projectiles: Query<(Entity, &Transform, &Projectile)>,
+    library: Res<SpriteLibrary>,
+    mut commands: Commands,
+) {
+    for (entity, transform, projectile) in &projectiles {
         if projectile.spent || projectile.lifetime.is_finished() {
+            if let ShotFlight::Bloom(bloom) = projectile.flight {
+                crate::bloom::sprout(&mut commands, &library, transform.translation.truncate(), bloom);
+            }
             commands.entity(entity).try_despawn();
         }
     }
@@ -257,6 +266,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, Monster, Player, SpriteId};
     use emberbound_domain::bestiary::MonsterKind;
+    use emberbound_domain::companion::Bloom;
 
     use super::*;
 
@@ -581,6 +591,44 @@ mod tests {
         assert_eq!(requests[2].origin, Vec2::new(0.0, 30.0), "pushed away from the foe before");
         assert!(requests.iter().all(|request| request.attack.damage == SHOT.damage));
         assert_eq!(projectiles(&mut app), 0);
+    }
+
+    fn moss(app: &mut App) -> Vec<Vec2> {
+        let world = app.world_mut();
+        world
+            .query_filtered::<&Transform, With<crate::bloom::MossPatch>>()
+            .iter(world)
+            .map(|at| at.translation.truncate())
+            .collect()
+    }
+
+    #[test]
+    fn a_blooming_shot_grows_moss_where_it_hits_or_where_its_flight_ends() {
+        let bloom = ShotFlight::Bloom(Bloom { radius: 18.0, seconds: 4.0, heal: 3.0 });
+        let mut app = app();
+        let struck = spawn_monster(&mut app, Vec2::new(40.0, 0.0));
+        fire_flying(&mut app, Team::Hero, Vec2::new(40.0, 0.0), 0, 1.0, bloom);
+        app.update();
+        assert_eq!(hits(&mut app), vec![struck]);
+        app.update();
+        assert_eq!(moss(&mut app), vec![Vec2::new(40.0, 0.0)], "on the foe it hit");
+        app.world_mut().despawn(struck);
+
+        // One that meets nothing grows its moss where it falls.
+        fire_flying(&mut app, Team::Hero, Vec2::new(-30.0, 10.0), 0, 0.1, bloom);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(projectiles(&mut app), 0);
+        assert_eq!(moss(&mut app).len(), 2);
+        assert!(moss(&mut app).contains(&Vec2::new(-30.0, 10.0)));
+
+        // A plain shot leaves nothing.
+        fire(&mut app, Team::Hero, Vec2::ZERO, 0, 0.1);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(moss(&mut app).len(), 2);
     }
 
     #[test]

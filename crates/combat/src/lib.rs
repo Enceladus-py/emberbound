@@ -7,11 +7,12 @@
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
 //! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> the flail's ball -> invulnerability, damage, loot, collection, folding far loot,
-//! regeneration -> burial`.
+//! healing moss, regeneration -> burial`.
 //! Within resolution, a frost breath's chill wears off after invulnerability
 //! ticks down.
 
 mod aim;
+mod bloom;
 mod chill;
 mod companion;
 mod contact;
@@ -93,6 +94,7 @@ impl Plugin for CombatPlugin {
                         wildfire::burst_corpses,
                         loot::collect,
                         loot::fold_far_orbs,
+                        bloom::mend,
                         regen::regenerate,
                     )
                         .chain()

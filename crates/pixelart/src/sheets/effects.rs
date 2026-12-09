@@ -3,7 +3,8 @@
 use super::hash;
 use crate::canvas::Canvas;
 use crate::palette::{
-    CREAM, FROST, GOLD, ICE, ORANGE, RED, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, WHITE, art,
+    CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, ORANGE, RED, SAND_LIGHT, SKY, STEEL, STONE,
+    STONE_LIGHT, VENOM, WHITE, art,
 };
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
@@ -302,6 +303,46 @@ pub fn meteor_mark() -> Vec<Canvas> {
         frame
     };
     vec![mark(7.0, RED), mark(5.5, ORANGE)]
+}
+
+/// A round patch of healing moss on the ground, dotted with tiny flowers
+/// that twinkle between the two frames: where Mossback's spores land.
+pub fn moss_patch() -> Vec<Canvas> {
+    (0..2)
+        .map(|frame| {
+            let mut patch = Canvas::new(16, 16);
+            for y in 0..16_i32 {
+                for x in 0..16_i32 {
+                    let d = (x as f32 + 0.5 - 8.0).hypot(y as f32 + 0.5 - 8.0) / 7.5;
+                    let speck = hash(x as u32, y as u32, 23) % 9;
+                    let color = match d {
+                        d if d > 1.0 => continue,
+                        d if d > 0.82 => [GREEN_DEEP[0], GREEN_DEEP[1], GREEN_DEEP[2], 150],
+                        // The flowers swap colours from one frame to the next.
+                        _ if speck == 0 && d < 0.7 => {
+                            if frame == 0 {
+                                VENOM
+                            } else {
+                                WHITE
+                            }
+                        }
+                        _ if speck == 1 && d < 0.7 => {
+                            if frame == 0 {
+                                WHITE
+                            } else {
+                                VENOM
+                            }
+                        }
+                        d if d > 0.6 => [GREEN[0], GREEN[1], GREEN[2], 210],
+                        _ if speck.is_multiple_of(3) => LIME,
+                        _ => [GRASS[0], GRASS[1], GRASS[2], 220],
+                    };
+                    patch.set(x, y, color);
+                }
+            }
+            patch
+        })
+        .collect()
 }
 
 pub fn ember_orb() -> Vec<Canvas> {

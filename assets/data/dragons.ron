@@ -49,5 +49,21 @@
             // The share faster the hero walks.
             swiftness: 0.1,
         ),
+        // Ormak, the forest hatchling: slow spores lobbed at the horde
+        // that leave healing moss where they land. Bonded to him, the hero
+        // slowly heals.
+        Mossback: (
+            bolt_speed: 90.0,
+            knockback: 15.0,
+            bolt_radius: 5.0,
+            bolt_lifetime: 1.4,
+            spread: 0.22,
+            // Where a spore lands (on a foe, or at the end of its flight)
+            // moss grows `radius` wide for `seconds`; the hero standing in
+            // it heals `heal` health a second (overlapping moss doesn't add up).
+            bloom: Some((radius: 18.0, seconds: 4.0, heal: 3.0)),
+            // Health a second the bond restores (1 every 5 seconds).
+            regrowth: 0.2,
+        ),
     },
 )

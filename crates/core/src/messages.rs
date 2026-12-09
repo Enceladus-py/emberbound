@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use emberbound_domain::bestiary::{DragonKind, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::companion::Chill;
+use emberbound_domain::companion::{Bloom, Chill};
 use emberbound_domain::roster::Signature;
 use emberbound_pixelart::SpriteId;
 
@@ -84,6 +84,9 @@ pub enum ShotFlight {
     /// not yet struck within `range` world units of the last one, up to
     /// `leaps` times, with the same blow (Volta's lightning).
     Chain { leaps: u32, range: f32 },
+    /// Where it lands (on a target, or at the end of its flight) a patch of
+    /// moss grows that heals the hero standing in it (Mossback's spores).
+    Bloom(Bloom),
 }
 
 /// Written by `world` when the hero starts their signature move (it moves
