@@ -132,6 +132,10 @@ pub enum SpriteId {
     VoltaHatchling,
     VoltaFledgling,
     VoltaDrake,
+    /// Mossback, the forest dragon friend, at the same three ages and sizes.
+    MossbackHatchling,
+    MossbackFledgling,
+    MossbackDrake,
     // --- Lesser monsters (16x16) ---
     Slime,
     Bat,
@@ -176,6 +180,8 @@ pub enum SpriteId {
     IceShard,
     /// Volta's breath: a jagged spark of lightning.
     Lightning,
+    /// Mossback's breath: a tumbling pod of spores.
+    Spore,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -189,6 +195,9 @@ pub enum SpriteId {
     // --- Boon effects ---
     /// 16x16 burning patch left on the ground (looping flicker).
     FirePatch,
+    /// 16x16 patch of healing moss left where Mossback's spores land
+    /// (two-frame twinkle).
+    MossPatch,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
     // --- Aiming ---
@@ -366,7 +375,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 118] = [
+    pub const ALL: [SpriteId; 123] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -443,6 +452,9 @@ impl SpriteId {
         SpriteId::VoltaHatchling,
         SpriteId::VoltaFledgling,
         SpriteId::VoltaDrake,
+        SpriteId::MossbackHatchling,
+        SpriteId::MossbackFledgling,
+        SpriteId::MossbackDrake,
         SpriteId::Slime,
         SpriteId::Bat,
         SpriteId::Goblin,
@@ -472,12 +484,14 @@ impl SpriteId {
         SpriteId::FlailBall,
         SpriteId::IceShard,
         SpriteId::Lightning,
+        SpriteId::Spore,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
         SpriteId::Puff,
         SpriteId::Shadow,
         SpriteId::FirePatch,
+        SpriteId::MossPatch,
         SpriteId::SlashWave,
         SpriteId::AimPointer,
         SpriteId::AimMark,
@@ -553,14 +567,14 @@ mod tests {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
-            CompanionHatchling | RimeHatchling | VoltaHatchling => (12, 12),
-            CompanionDrake | RimeDrake | VoltaDrake => (20, 20),
+            CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling => (12, 12),
+            CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | Lightning | EmberOrb | Heart | Spark => (8, 8),
+            | Knife | FlailBall | IceShard | Lightning | Spore | EmberOrb | Heart | Spark => (8, 8),
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -628,6 +642,7 @@ mod tests {
             | CompanionFledgling
             | RimeFledgling
             | VoltaFledgling
+            | MossbackFledgling
             | Slime
             | Bat
             | Goblin
@@ -641,6 +656,7 @@ mod tests {
             | Rock
             | Puff
             | FirePatch
+            | MossPatch
             | SlashWave => (16, 16),
         }
     }

@@ -1,0 +1,17 @@
+// Mossback, the forest dragon friend (#61): bonded to him, the hero heals
+// 1 health every 5 seconds. Set to 40 health at the start, the Warrior
+// stands idle for 5 s before the horde reaches him: he ends on 40.997 on
+// seeds 1-10, where bonded to Kivo he stays on 40. His spores' healing moss
+// is covered by the combat unit tests (`bloom`, `projectile`, `companion`).
+(
+    seed: 1,
+    ticks: 300,
+    loadout: (Warrior, Mossback, Emberwood),
+    commands: [
+        SetHealth(value: 40.0),
+        Wait(ticks: 300),
+    ],
+    expect: [
+        At(tick: 299, hero_alive: true, hero_health_at_least: 40.9, hero_health_at_most: 41.1),
+    ],
+)

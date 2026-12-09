@@ -313,6 +313,9 @@ fn main() -> std::io::Result<()> {
                 VoltaHatchling,
                 VoltaFledgling,
                 VoltaDrake,
+                MossbackHatchling,
+                MossbackFledgling,
+                MossbackDrake,
                 Slime,
                 Bat,
                 Goblin,
@@ -324,7 +327,7 @@ fn main() -> std::io::Result<()> {
         picture.append(contact_sheet(
             &[
                 Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb, Knife,
-                FlailBall, IceShard, Lightning, EmberOrb, Heart, Spark, Puff, Shadow,
+                FlailBall, IceShard, Lightning, Spore, EmberOrb, Heart, Spark, Puff, Shadow,
             ],
             6,
             1120,
@@ -346,7 +349,7 @@ fn main() -> std::io::Result<()> {
     }
     if wants("glyphs") {
         picture.append(boon_cards(4));
-        picture.append(contact_sheet(&[FirePatch, SlashWave], 6, 1120));
+        picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
         picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs], 5, 1120));
     }
     picture.write_bmp(&path)

@@ -1,6 +1,6 @@
 //! The hero's bonded dragon (Cinder, or the dragon friend picked): hovers at
 //! their side, breathes at the horde (Cinder's fire bolts, Rime's chilling
-//! ice shards, Volta's leaping lightning) and grows as the hero levels up. The Wyrmcaller's dragon
+//! ice shards, Volta's leaping lightning, Mossback's blooming spores) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
 //! while, and her Dragon Whistle has it attack 50% more often.
 
@@ -11,7 +11,7 @@ use emberbound_core::{
     Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::companion::{GrowthStage, RALLY_HASTE, RALLY_SECONDS};
+use emberbound_domain::companion::{CompanionSpec, GrowthStage, RALLY_HASTE, RALLY_SECONDS};
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::roster::Signature;
 
@@ -202,6 +202,18 @@ pub fn place_shadow(time: Res<Time<Fixed>>, mut shadow: Single<(&mut Transform, 
     }
 }
 
+/// How a dragon's bolts fly: leaping on (Volta's lightning), blooming where
+/// they land (Mossback's spores) or straight.
+fn breath_flight(breath: &CompanionSpec) -> ShotFlight {
+    if let Some(chain) = breath.chain {
+        ShotFlight::Chain { leaps: chain.leaps, range: chain.range }
+    } else if let Some(bloom) = breath.bloom {
+        ShotFlight::Bloom(bloom)
+    } else {
+        ShotFlight::Straight
+    }
+}
+
 /// Looks at the nearest enemy in sight (or along its travel) and spits a
 /// volley at it whenever the cooldown allows.
 pub fn aim_and_fire(
@@ -261,10 +273,7 @@ pub fn aim_and_fire(
             radius: breath.bolt_radius,
             lifetime: breath.bolt_lifetime,
             pierce: stats.companion_pierce,
-            flight: breath.chain.map_or(ShotFlight::Straight, |chain| ShotFlight::Chain {
-                leaps: chain.leaps,
-                range: chain.range,
-            }),
+            flight: breath_flight(breath),
             chill: breath.chill,
         });
     }
@@ -460,6 +469,24 @@ mod tests {
             assert_eq!(bolt.sprite, SpriteId::Lightning);
             assert_eq!(bolt.flight, ShotFlight::Chain { leaps: chain.leaps, range: chain.range });
             assert_eq!(bolt.chill, None);
+        }
+    }
+
+    #[test]
+    fn mossback_lobs_spores_that_bloom() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Mossback;
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        let spec = *app.world().resource::<Tuning>().companions.spec(DragonId::Mossback);
+        let bolts = shots(&mut app);
+        assert!(!bolts.is_empty());
+        for bolt in bolts {
+            assert_eq!(bolt.sprite, SpriteId::Spore);
+            assert_eq!(bolt.flight, ShotFlight::Bloom(spec.bloom.unwrap()));
+            assert!((bolt.velocity.length() - spec.bolt_speed).abs() < 1e-3, "a slow lob");
         }
     }
 

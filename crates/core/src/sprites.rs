@@ -100,6 +100,9 @@ pub fn companion_sprite(dragon: DragonId, stage: GrowthStage) -> SpriteId {
         (DragonId::Volta, GrowthStage::Hatchling) => SpriteId::VoltaHatchling,
         (DragonId::Volta, GrowthStage::Fledgling) => SpriteId::VoltaFledgling,
         (DragonId::Volta, GrowthStage::Drake) => SpriteId::VoltaDrake,
+        (DragonId::Mossback, GrowthStage::Hatchling) => SpriteId::MossbackHatchling,
+        (DragonId::Mossback, GrowthStage::Fledgling) => SpriteId::MossbackFledgling,
+        (DragonId::Mossback, GrowthStage::Drake) => SpriteId::MossbackDrake,
         (_, GrowthStage::Hatchling) => SpriteId::CompanionHatchling,
         (_, GrowthStage::Fledgling) => SpriteId::CompanionFledgling,
         (_, GrowthStage::Drake) => SpriteId::CompanionDrake,
@@ -112,6 +115,7 @@ pub fn breath_sprite(dragon: DragonId) -> SpriteId {
     match dragon {
         DragonId::Rime => SpriteId::IceShard,
         DragonId::Volta => SpriteId::Lightning,
+        DragonId::Mossback => SpriteId::Spore,
         _ => SpriteId::Firebolt,
     }
 }

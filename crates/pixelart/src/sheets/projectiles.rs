@@ -40,6 +40,19 @@ pub fn ice_shard() -> Vec<Canvas> {
         .collect()
 }
 
+/// A round seed-pod of spores, shedding motes as it tumbles: Mossback's
+/// breath.
+pub fn spore() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "..v..L..", "..LLLL..", ".LvwLLv.", ".LLLvL..", "..LLLL..", ".L...v..", "........",
+        ]),
+        outlined_art(&[
+            "........", ".L...v..", "..LLLL..", "vLLvwL..", ".LvLLLL.", "..LLLL..", "..v..L..", "........",
+        ]),
+    ]
+}
+
 /// A jagged spark of lightning, flickering: Volta's breath.
 pub fn lightning() -> Vec<Canvas> {
     vec![
