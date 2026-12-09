@@ -307,6 +307,9 @@ fn main() -> std::io::Result<()> {
                 CompanionHatchling,
                 CompanionFledgling,
                 CompanionDrake,
+                RimeHatchling,
+                RimeFledgling,
+                RimeDrake,
                 Slime,
                 Bat,
                 Goblin,
@@ -318,7 +321,7 @@ fn main() -> std::io::Result<()> {
         picture.append(contact_sheet(
             &[
                 Firebolt, VenomSpit, FrostShard, AshFlame, SlingStone, Arrow, Bolt, Glaive, FireOrb, Knife,
-                FlailBall, EmberOrb, Heart, Spark, Puff, Shadow,
+                FlailBall, IceShard, EmberOrb, Heart, Spark, Puff, Shadow,
             ],
             6,
             1120,

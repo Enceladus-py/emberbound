@@ -109,6 +109,16 @@ impl Default for Aim {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct ContactDamage(pub f32);
 
+/// The entity is chilled by a frost breath (Rime's shards): it walks
+/// `slow` slower (a share of its speed, `0.0..1.0`) for `remaining`
+/// seconds. Knockback is not slowed. `combat` adds it on a hit, counts it
+/// down and removes it; `world` slows the walk; `ui` tints the chilled.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Chilled {
+    pub slow: f32,
+    pub remaining: f32,
+}
+
 /// While present, damage requests against the entity are ignored.
 /// `combat` ticks the timer and removes the component when it finishes.
 #[derive(Component, Debug, Clone)]

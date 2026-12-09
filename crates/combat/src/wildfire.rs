@@ -39,6 +39,7 @@ pub fn burst_corpses(
                 lifetime: BOLT_LIFETIME,
                 pierce: 0,
                 flight: ShotFlight::Straight,
+                chill: None,
             });
         }
     }

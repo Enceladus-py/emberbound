@@ -90,6 +90,7 @@ pub(crate) fn shot(
         lifetime: legs * reach / weapon.speed,
         pierce: weapon.pierce,
         flight,
+        chill: None,
     }
 }
 
@@ -267,6 +268,7 @@ pub fn swing(
             lifetime: WAVE_LIFETIME,
             pierce: WAVE_PIERCE,
             flight: ShotFlight::Straight,
+            chill: None,
         });
         // Like any shot, the crescent carries a Shadowstep's sure crit away.
         primed.spend();

@@ -118,6 +118,22 @@ pub struct CompanionSpec {
     pub bolt_lifetime: f32,
     /// Angle between neighbouring bolts of one volley, in radians.
     pub spread: f32,
+    /// How a frost breath slows what it hits (Rime's); none for the others.
+    #[serde(default)]
+    pub chill: Option<Chill>,
+    /// The share of every touch's damage the bond takes off the hero
+    /// (Rime's [`BondPerk::ContactWard`]), `0.0..1.0`.
+    #[serde(default)]
+    pub contact_ward: f32,
+}
+
+/// A breath that slows: what it hits moves `slow` slower (a share of its
+/// speed, `0.0..1.0`) for `seconds`. A new hit starts it afresh.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chill {
+    pub slow: f32,
+    pub seconds: f32,
 }
 
 /// Every playable dragon friend, as read from `assets/data/dragons.ron`.
@@ -163,8 +179,21 @@ impl Companions {
                     ("bolt_radius", spec.bolt_radius, true),
                     ("bolt_lifetime", spec.bolt_lifetime, true),
                     ("spread", spec.spread, false),
+                    ("contact_ward", spec.contact_ward, false),
                 ],
             )?;
+            if spec.contact_ward >= 1.0 {
+                return Err(TuningError(format!("dragons.{dragon:?}.contact_ward must be below 1")));
+            }
+            if let Some(chill) = spec.chill {
+                check_numbers(
+                    &format!("dragons.{dragon:?}.chill"),
+                    &[("slow", chill.slow, true), ("seconds", chill.seconds, true)],
+                )?;
+                if chill.slow >= 1.0 {
+                    return Err(TuningError(format!("dragons.{dragon:?}.chill.slow must be below 1")));
+                }
+            }
         }
         Ok(())
     }
@@ -283,7 +312,9 @@ mod tests {
                 knockback: 40.0,
                 bolt_radius: 4.0,
                 bolt_lifetime: 1.2,
-                spread: 0.16
+                spread: 0.16,
+                chill: None,
+                contact_ward: 0.0,
             }
         );
         assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
@@ -295,8 +326,8 @@ mod tests {
     fn a_dragon_not_listed_yet_plays_cinder() {
         let companions = Companions::shipped();
         assert!(companions.is_playable(DragonId::Cinder));
-        assert!(!companions.is_playable(DragonId::Rime));
-        assert_eq!(companions.resolve(DragonId::Rime), DragonId::Cinder);
+        assert!(!companions.is_playable(DragonId::Volta));
+        assert_eq!(companions.resolve(DragonId::Volta), DragonId::Cinder);
         assert_eq!(companions.spec(DragonId::Aurelion), companions.spec(DragonId::Cinder));
     }
 
@@ -311,6 +342,17 @@ mod tests {
     }
 
     #[test]
+    fn rime_breathes_slowing_shards_and_wards_the_hero() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Rime));
+        let rime = companions.spec(DragonId::Rime);
+        assert_eq!(rime.chill, Some(Chill { slow: 0.3, seconds: 2.0 }));
+        assert_eq!(rime.contact_ward, 0.1);
+        assert_eq!(DragonId::Rime.breath(), Breath::FrostShards);
+        assert_eq!(DragonId::Rime.bond_perk(), BondPerk::ContactWard);
+    }
+
+    #[test]
     fn malformed_files_are_refused_with_a_clear_error() {
         let no_cinder = SHIPPED_COMPANIONS.replace("Cinder:", "Rime:");
         assert!(Companions::from_ron(&no_cinder).unwrap_err().0.contains("Cinder must be listed"));
@@ -318,5 +360,9 @@ mod tests {
         assert!(Companions::from_ron(&slow).unwrap_err().0.contains("bolt_speed"));
         let unknown = SHIPPED_COMPANIONS.replace("spread: 0.16", "spread: 0.16, wings: 2");
         assert!(Companions::from_ron(&unknown).is_err());
+        let frozen = SHIPPED_COMPANIONS.replace("slow: 0.3", "slow: 1.0");
+        assert!(Companions::from_ron(&frozen).unwrap_err().0.contains("slow"));
+        let warded = SHIPPED_COMPANIONS.replace("contact_ward: 0.1", "contact_ward: 1.5");
+        assert!(Companions::from_ron(&warded).unwrap_err().0.contains("contact_ward"));
     }
 }

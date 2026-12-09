@@ -21,5 +21,19 @@
             // Angle between neighbouring bolts of one volley, in radians.
             spread: 0.16,
         ),
+        // Ayazel, the frost hatchling: ice shards that slow what they hit.
+        // Bonded to her, the hero takes less harm from every touch.
+        Rime: (
+            bolt_speed: 150.0,
+            knockback: 30.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 1.2,
+            spread: 0.16,
+            // What a shard hits moves 30% slower for 2 seconds (a new hit
+            // starts it afresh).
+            chill: Some((slow: 0.3, seconds: 2.0)),
+            // The share of every touch's damage taken off the hero.
+            contact_ward: 0.1,
+        ),
     },
 )

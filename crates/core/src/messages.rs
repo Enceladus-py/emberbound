@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use emberbound_domain::bestiary::{DragonKind, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::companion::Chill;
 use emberbound_domain::roster::Signature;
 use emberbound_pixelart::SpriteId;
 
@@ -61,6 +62,8 @@ pub struct SpawnProjectile {
     /// How many extra targets it passes through (0 = dies on first hit).
     pub pierce: u32,
     pub flight: ShotFlight,
+    /// What it hits is [`crate::Chilled`] (a frost breath's shards).
+    pub chill: Option<Chill>,
 }
 
 /// What a shot does beyond flying straight and hitting what it meets.

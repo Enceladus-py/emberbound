@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use emberbound_domain::companion::GrowthStage;
+use emberbound_domain::profile::DragonId;
 use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, SpriteId};
 
@@ -85,6 +87,28 @@ pub fn hero_tumble(weapon: WeaponId) -> Option<SpriteId> {
         SpriteId::HeroIdleRangerCrossbow => Some(SpriteId::HeroTumbleRangerCrossbow),
         SpriteId::HeroIdleRangerGlaive => Some(SpriteId::HeroTumbleRangerGlaive),
         _ => None,
+    }
+}
+
+/// The dragon friend `dragon` at growth `stage`. Dragons without a look of
+/// their own yet show Cinder's.
+pub fn companion_sprite(dragon: DragonId, stage: GrowthStage) -> SpriteId {
+    match (dragon, stage) {
+        (DragonId::Rime, GrowthStage::Hatchling) => SpriteId::RimeHatchling,
+        (DragonId::Rime, GrowthStage::Fledgling) => SpriteId::RimeFledgling,
+        (DragonId::Rime, GrowthStage::Drake) => SpriteId::RimeDrake,
+        (_, GrowthStage::Hatchling) => SpriteId::CompanionHatchling,
+        (_, GrowthStage::Fledgling) => SpriteId::CompanionFledgling,
+        (_, GrowthStage::Drake) => SpriteId::CompanionDrake,
+    }
+}
+
+/// What `dragon` breathes at the horde: Cinder's fire bolts unless it has
+/// a breath of its own.
+pub fn breath_sprite(dragon: DragonId) -> SpriteId {
+    match dragon {
+        DragonId::Rime => SpriteId::IceShard,
+        _ => SpriteId::Firebolt,
     }
 }
 

@@ -1,7 +1,9 @@
 //! Projectiles: 8x8, pointing right, two flicker frames each.
 
 use crate::canvas::Canvas;
-use crate::palette::{CORAL, CREAM, GOLD, MAROON, ORANGE, PLUM, RED, WHITE, art, outlined_art};
+use crate::palette::{
+    BLUE, CORAL, CREAM, FROST, GOLD, ICE, MAROON, ORANGE, PLUM, RED, SKY, WHITE, art, outlined_art,
+};
 
 /// A comet: bright head on the right, embers trailing behind.
 const BOLT: [[&str; 8]; 2] = [
@@ -24,6 +26,16 @@ pub fn ash_flame() -> Vec<Canvas> {
                 .recolored(GOLD, RED)
                 .recolored(CREAM, CORAL)
                 .recolored(WHITE, GOLD)
+        })
+        .collect()
+}
+
+/// The firebolt shape in ice: Rime's breath.
+pub fn ice_shard() -> Vec<Canvas> {
+    BOLT.iter()
+        .map(|rows| {
+            // None of the new colours is one still to be repainted.
+            art(rows).recolored(RED, BLUE).recolored(ORANGE, SKY).recolored(GOLD, ICE).recolored(CREAM, FROST)
         })
         .collect()
 }

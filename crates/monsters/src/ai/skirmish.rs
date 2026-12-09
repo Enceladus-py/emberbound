@@ -97,6 +97,7 @@ pub(super) fn skirmish(
                 lifetime: STONE_LIFETIME,
                 pierce: 0,
                 flight: ShotFlight::Straight,
+                chill: None,
             });
         }
     }
