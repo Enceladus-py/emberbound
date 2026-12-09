@@ -1,0 +1,36 @@
+// Umbra, the shadow dragon friend (#61): her bolts lay a stacking curse,
+// so what she hits takes more harm. The Wyrmcaller with the Dragon Whistle
+// strikes nothing herself, so her dragon alone works a 40-monster horde for
+// 30 s, healed every second: 1-5 kills with Umbra on seeds 1-10. That is a
+// smoke test that a run bonded to her plays; kill counts are too coarse to
+// tell her curse apart from Kivo's plain bolts (0-2 here), so the curse's
+// stacking, its lifting and the harder blows, and her bond's double embers,
+// are covered by the combat unit tests (`curse`, `projectile`, `damage`,
+// `loot`).
+(
+    seed: 1,
+    ticks: 1800,
+    loadout: (Wyrmcaller, Umbra, Emberwood),
+    weapon: DragonWhistle,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+    ],
+    expect: [
+        At(tick: 1799, hero_alive: true, kills_at_least: 1),
+    ],
+)

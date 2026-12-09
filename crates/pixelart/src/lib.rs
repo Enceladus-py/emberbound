@@ -136,6 +136,10 @@ pub enum SpriteId {
     MossbackHatchling,
     MossbackFledgling,
     MossbackDrake,
+    /// Umbra, the shadow dragon friend, at the same three ages and sizes.
+    UmbraHatchling,
+    UmbraFledgling,
+    UmbraDrake,
     // --- Lesser monsters (16x16) ---
     Slime,
     Bat,
@@ -182,6 +186,8 @@ pub enum SpriteId {
     Lightning,
     /// Mossback's breath: a tumbling pod of spores.
     Spore,
+    /// Umbra's breath: a comet of shadow with an ember heart.
+    CurseBolt,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -375,7 +381,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 123] = [
+    pub const ALL: [SpriteId; 127] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -455,6 +461,9 @@ impl SpriteId {
         SpriteId::MossbackHatchling,
         SpriteId::MossbackFledgling,
         SpriteId::MossbackDrake,
+        SpriteId::UmbraHatchling,
+        SpriteId::UmbraFledgling,
+        SpriteId::UmbraDrake,
         SpriteId::Slime,
         SpriteId::Bat,
         SpriteId::Goblin,
@@ -485,6 +494,7 @@ impl SpriteId {
         SpriteId::IceShard,
         SpriteId::Lightning,
         SpriteId::Spore,
+        SpriteId::CurseBolt,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -567,14 +577,18 @@ mod tests {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
-            CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling => (12, 12),
-            CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake => (20, 20),
+            CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling => {
+                (12, 12)
+            }
+            CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake => (20, 20),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | Lightning | Spore | EmberOrb | Heart | Spark => (8, 8),
+            | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark => {
+                (8, 8)
+            }
             Shadow => (12, 4),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
@@ -643,6 +657,7 @@ mod tests {
             | RimeFledgling
             | VoltaFledgling
             | MossbackFledgling
+            | UmbraFledgling
             | Slime
             | Bat
             | Goblin

@@ -65,5 +65,21 @@
             // Health a second the bond restores (1 every 5 seconds).
             regrowth: 0.2,
         ),
+        // Karanu, the shadow hatchling: bolts that lay a stacking curse,
+        // so what she hits takes more harm. Bonded to her, slain monsters
+        // sometimes drop their embers twice.
+        Umbra: (
+            bolt_speed: 160.0,
+            knockback: 25.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 1.1,
+            spread: 0.16,
+            // Each hit lays one more stack, up to `stacks`; each stack has
+            // the cursed take `per_stack` more of every blow. It lifts
+            // `seconds` after the last hit.
+            curse: Some((per_stack: 0.08, stacks: 5, seconds: 4.0)),
+            // The chance a slain monster drops its embers twice.
+            double_embers: 0.05,
+        ),
     },
 )

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, RunStats,
-    SpriteId, SpriteLibrary, XpCollected, layer,
+    SpriteId, SpriteLibrary, Tuning, XpCollected, layer,
 };
 use emberbound_domain::ports::RandomSource;
 
@@ -90,16 +90,21 @@ pub fn drop_loot(
     dragons: Query<&Dragon>,
     library: Res<SpriteLibrary>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut rng: ResMut<GameRng>,
     mut fx_rng: ResMut<FxRng>,
     mut commands: Commands,
 ) {
     let (heart_chance, heart_heal) = (hero_state.stats.heart_chance, hero_state.stats.heart_heal);
+    // Umbra's bond: a slain monster sometimes drops its embers twice. The
+    // die is only cast when it can come up, so other runs draw as before.
+    let double_embers = tuning.companions.spec(hero_state.dragon).double_embers;
     for death in deaths.read() {
         let at = death.position;
         if let Ok(monster) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(MONSTER_ORBS_MAX as usize) as u32;
-            for share in shares(monster.xp_reward, orbs) {
+            let times = if double_embers > 0.0 && rng.chance(double_embers) { 2 } else { 1 };
+            for share in (0..times).flat_map(|_| shares(monster.xp_reward, orbs)) {
                 spawn_pickup(
                     &mut commands,
                     &library,
@@ -277,6 +282,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::{ActorKind, CorePlugin};
     use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::profile::DragonId;
 
     use super::*;
 
@@ -351,6 +357,30 @@ mod tests {
         assert_eq!(velocities(&a), velocities(&b), "same scatter");
         assert_eq!(roll_a, roll_b, "same draws from the run's rng");
         assert_ne!(a, b, "only the bob differs");
+    }
+
+    /// Embers from one slain bat worth 9 bonded to `dragon`, with Umbra
+    /// sure to double them when `sure`, and the next roll of the run's rng.
+    fn bonded_bat_loot(dragon: DragonId, sure: bool) -> (u32, u64) {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().dragon = dragon;
+        if sure {
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.companions.dragons.get_mut(&DragonId::Umbra).unwrap().double_embers = 1.0;
+        }
+        let bat = app.world_mut().spawn(Monster { kind: MonsterKind::Bat, xp_reward: 9 }).id();
+        kill(&mut app, bat, ActorKind::Monster(MonsterKind::Bat));
+        app.update();
+        (total_embers(&mut app), app.world_mut().resource_mut::<GameRng>().next_u64())
+    }
+
+    #[test]
+    fn umbras_bond_may_drop_a_monsters_embers_twice() {
+        assert_eq!(bonded_bat_loot(DragonId::Umbra, true).0, 18);
+        let (cinder, cinder_roll) = bonded_bat_loot(DragonId::Cinder, false);
+        assert_eq!(cinder, 9);
+        // Without the bond no extra die is cast: the run draws as before.
+        assert_eq!(cinder_roll, bat_loot(1).1);
     }
 
     #[test]

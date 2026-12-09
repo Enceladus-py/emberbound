@@ -119,6 +119,26 @@ pub struct Chilled {
     pub remaining: f32,
 }
 
+/// The entity is cursed by a shadow breath (Umbra's bolts): every blow
+/// against it deals `per_stack` more per stack (a share of the blow), for
+/// `remaining` seconds. Each hit adds a stack, up to `max_stacks`, and
+/// starts the time afresh. `combat` lays it on, counts it down, removes it
+/// and raises the damage; `ui` tints the cursed.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Cursed {
+    pub stacks: u32,
+    pub max_stacks: u32,
+    pub per_stack: f32,
+    pub remaining: f32,
+}
+
+impl Cursed {
+    /// What every blow against the cursed is multiplied by.
+    pub fn factor(&self) -> f32 {
+        1.0 + self.stacks as f32 * self.per_stack
+    }
+}
+
 /// While present, damage requests against the entity are ignored.
 /// `combat` ticks the timer and removes the component when it finishes.
 #[derive(Component, Debug, Clone)]

@@ -40,6 +40,7 @@ pub fn burst_corpses(
                 pierce: 0,
                 flight: ShotFlight::Straight,
                 chill: None,
+                curse: None,
             });
         }
     }
