@@ -9,6 +9,7 @@ use emberbound_domain::lexicon::Lang;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::{DragonId, HeroId, Profile};
 use emberbound_domain::progression::{HeroStats, Progress};
+use emberbound_domain::realm::TerrainMix;
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
 use emberbound_domain::world::{self, TileSource, WorldMap};
@@ -242,9 +243,15 @@ impl Terrain {
     /// around the hero plus room to walk back without regenerating.
     const CHUNK_CAPACITY: usize = 25;
 
-    /// A fresh endless world for `seed`, already loaded around the start.
+    /// A fresh endless Emberwood for `seed`, already loaded around the start.
     pub fn endless(seed: u64) -> Self {
-        let mut terrain = Self::Endless(ChunkedWorld::new(seed, Self::CHUNK_CAPACITY));
+        Self::endless_in(seed, TerrainMix::default())
+    }
+
+    /// A fresh endless world for `seed` with the ground laid out by `mix`
+    /// (the run's realm's), already loaded around the start.
+    pub fn endless_in(seed: u64, mix: TerrainMix) -> Self {
+        let mut terrain = Self::Endless(ChunkedWorld::with_terrain(seed, Self::CHUNK_CAPACITY, mix));
         let (x, y) = terrain.tiles().spawn_point();
         terrain.load_around(Vec2::new(x, y));
         terrain

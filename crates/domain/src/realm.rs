@@ -1,0 +1,178 @@
+//! Realm context: the lands a run can be played in, each with its own
+//! ground.
+//!
+//! How a realm's ground is generated is data: [`Realms`] is read from
+//! `assets/data/realms.ron`, which every build embeds. A realm is playable
+//! once the file lists it; [`Realms::resolve`] turns any pick into a
+//! playable one (Emberwood in place of a realm still to come).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::profile::RealmId;
+use crate::tuning::{TuningError, check_numbers};
+
+/// How a realm's ground is laid out by the chunk generator
+/// ([`crate::chunk::generate_chunk`]). Three smooth noise layers,
+/// elevation, forest and meadow, each in `0..1`, and a few random chances
+/// pick each tile, checked in this order:
+/// water below `water`, sand below `sand`, a tree where forest is above
+/// `forest` (with chance `tree_chance`), a rock where elevation is above
+/// `rock_above` (with chance `rock_chance`), a ruin with chance
+/// `ruin_chance`, flowers where meadow is above `flowers`, tall grass where
+/// it is below `tall_grass`, dirt where elevation is above `dirt`, and
+/// grass everywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerrainMix {
+    pub water: f32,
+    pub sand: f32,
+    pub forest: f32,
+    pub tree_chance: f32,
+    pub rock_above: f32,
+    pub rock_chance: f32,
+    pub ruin_chance: f32,
+    pub flowers: f32,
+    pub tall_grass: f32,
+    pub dirt: f32,
+}
+
+impl Default for TerrainMix {
+    /// Emberwood's ground, the forest valley every run used to be played in.
+    fn default() -> Self {
+        Self {
+            water: 0.24,
+            sand: 0.30,
+            forest: 0.66,
+            tree_chance: 0.55,
+            rock_above: 0.74,
+            rock_chance: 0.35,
+            ruin_chance: 0.006,
+            flowers: 0.68,
+            tall_grass: 0.34,
+            dirt: 0.62,
+        }
+    }
+}
+
+/// What a realm is made of, as read from `assets/data/realms.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RealmSpec {
+    pub terrain: TerrainMix,
+}
+
+/// Every playable realm, as read from `assets/data/realms.ron`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Realms {
+    pub realms: BTreeMap<RealmId, RealmSpec>,
+}
+
+/// The shipped realms file, embedded in every build.
+pub const SHIPPED_REALMS: &str = include_str!("../../../assets/data/realms.ron");
+
+impl Default for Realms {
+    fn default() -> Self {
+        Self::shipped()
+    }
+}
+
+impl Realms {
+    /// The realms every build ships with. Its tests make sure they load.
+    pub fn shipped() -> Self {
+        Self::from_ron(SHIPPED_REALMS).unwrap_or_else(|error| panic!("assets/data/realms.ron: {error}"))
+    }
+
+    /// Reads and validates a realms file.
+    pub fn from_ron(text: &str) -> Result<Self, TuningError> {
+        let realms: Realms = ron::from_str(text).map_err(|error| TuningError(error.to_string()))?;
+        realms.validate()?;
+        Ok(realms)
+    }
+
+    /// Checks Emberwood is listed and every share and chance is in `0..=1`.
+    pub fn validate(&self) -> Result<(), TuningError> {
+        if !self.realms.contains_key(&RealmId::Emberwood) {
+            return Err(TuningError("realms: Emberwood must be listed".into()));
+        }
+        for (realm, spec) in &self.realms {
+            let mix = &spec.terrain;
+            let numbers = [
+                ("water", mix.water),
+                ("sand", mix.sand),
+                ("forest", mix.forest),
+                ("tree_chance", mix.tree_chance),
+                ("rock_above", mix.rock_above),
+                ("rock_chance", mix.rock_chance),
+                ("ruin_chance", mix.ruin_chance),
+                ("flowers", mix.flowers),
+                ("tall_grass", mix.tall_grass),
+                ("dirt", mix.dirt),
+            ];
+            let name = format!("realms.{realm:?}.terrain");
+            check_numbers(&name, &numbers.map(|(field, value)| (field, value, false)))?;
+            if let Some((field, _)) = numbers.iter().find(|(_, value)| *value > 1.0) {
+                return Err(TuningError(format!("{name}: {field} must be at most 1")));
+            }
+            if mix.sand < mix.water {
+                return Err(TuningError(format!("{name}: sand must be at least water")));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `realm` can be played: the file lists it.
+    pub fn is_playable(&self, realm: RealmId) -> bool {
+        self.realms.contains_key(&realm)
+    }
+
+    /// The realm a run with this pick plays: Emberwood in place of a realm
+    /// the file does not list.
+    pub fn resolve(&self, realm: RealmId) -> RealmId {
+        if self.is_playable(realm) { realm } else { RealmId::Emberwood }
+    }
+
+    /// The spec of a pick, after [`Realms::resolve`].
+    pub fn spec(&self, realm: RealmId) -> &RealmSpec {
+        &self.realms[&self.resolve(realm)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: Emberwood's ground is the valley's, number for number.
+    #[test]
+    fn emberwood_keeps_todays_ground() {
+        let realms = Realms::shipped();
+        assert_eq!(realms.spec(RealmId::Emberwood).terrain, TerrainMix::default());
+    }
+
+    #[test]
+    fn a_realm_not_listed_yet_plays_emberwood() {
+        let mut realms = Realms::shipped();
+        realms.realms.retain(|&realm, _| realm == RealmId::Emberwood);
+        for &realm in RealmId::ALL {
+            assert_eq!(realms.is_playable(realm), realm == RealmId::Emberwood);
+            assert_eq!(realms.resolve(realm), RealmId::Emberwood);
+            assert_eq!(realms.spec(realm), realms.spec(RealmId::Emberwood));
+        }
+    }
+
+    #[test]
+    fn malformed_files_are_refused_with_a_clear_error() {
+        let no_emberwood = SHIPPED_REALMS.replace("Emberwood:", "Frostfang:");
+        assert!(Realms::from_ron(&no_emberwood).unwrap_err().0.contains("Emberwood must be listed"));
+        let flooded = SHIPPED_REALMS.replace("water: 0.24", "water: 1.5");
+        assert!(Realms::from_ron(&flooded).unwrap_err().0.contains("water"));
+        let negative = SHIPPED_REALMS.replace("ruin_chance: 0.006", "ruin_chance: -0.1");
+        assert!(Realms::from_ron(&negative).unwrap_err().0.contains("ruin_chance"));
+        let shoreless = SHIPPED_REALMS.replace("sand: 0.30", "sand: 0.1");
+        assert!(Realms::from_ron(&shoreless).unwrap_err().0.contains("sand"));
+        let unknown = SHIPPED_REALMS.replace("dirt: 0.62", "dirt: 0.62, lava: 0.1");
+        assert!(Realms::from_ron(&unknown).is_err());
+    }
+}
