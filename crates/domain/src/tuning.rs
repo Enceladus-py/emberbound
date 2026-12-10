@@ -8,6 +8,7 @@ use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
 use crate::companion::Companions;
 use crate::encounter::Pacing;
+use crate::objective::ObjectiveRules;
 use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
 use crate::realm::Realms;
@@ -29,6 +30,8 @@ pub struct Tables {
     pub companions: Companions,
     /// How each playable realm's ground is laid out.
     pub realms: Realms,
+    /// How a run's side objectives are drawn.
+    pub objectives: ObjectiveRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -46,10 +49,20 @@ pub const HEROES_FILE: &str = "heroes.ron";
 pub const DRAGONS_FILE: &str = "dragons.ron";
 /// The realms' file name in a data directory.
 pub const REALMS_FILE: &str = "realms.ron";
+/// The objectives' file name in a data directory.
+pub const OBJECTIVES_FILE: &str = "objectives.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 7] =
-    [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE, DRAGONS_FILE, REALMS_FILE];
+pub const FILES: [&str; 8] = [
+    BESTIARY_FILE,
+    DIRECTOR_FILE,
+    PROGRESSION_FILE,
+    BOONS_FILE,
+    HEROES_FILE,
+    DRAGONS_FILE,
+    REALMS_FILE,
+    OBJECTIVES_FILE,
+];
 
 impl Tables {
     /// The tables every build ships with.
@@ -83,6 +96,10 @@ impl Tables {
         }
         if let Some(text) = read(REALMS_FILE) {
             tables.realms = Realms::from_ron(&text).map_err(|error| named(REALMS_FILE, error))?;
+        }
+        if let Some(text) = read(OBJECTIVES_FILE) {
+            tables.objectives =
+                ObjectiveRules::from_ron(&text).map_err(|error| named(OBJECTIVES_FILE, error))?;
         }
         Ok(tables)
     }
@@ -180,6 +197,10 @@ mod tests {
         let edited = crate::realm::SHIPPED_REALMS.replacen("water: 0.24", "water: 0.1", 1);
         let tables = Tables::with_files(|file| (file == REALMS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.realms.spec(RealmId::Emberwood).terrain.water, 0.1);
+
+        let edited = crate::objective::SHIPPED_OBJECTIVES.replacen("relic_tries: 32", "relic_tries: 8", 1);
+        let tables = Tables::with_files(|file| (file == OBJECTIVES_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.objectives.relic_tries, 8);
     }
 
     #[test]
@@ -196,6 +217,8 @@ mod tests {
         assert!(error.0.starts_with("heroes.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("dragons.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == OBJECTIVES_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("objectives.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == REALMS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("realms.ron: "), "{error}");
     }
