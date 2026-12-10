@@ -1,0 +1,33 @@
+// The realms a run can be played in: how each realm's ground is laid out.
+// Every build embeds this file; `sim --data <dir>` reads `<dir>/realms.ron`
+// instead, so a value can be tried without a rebuild.
+//
+// A realm is playable once it is listed here; until then a run in it plays
+// Emberwood. The ground is picked tile by tile from three smooth noise
+// layers (elevation, forest and meadow, each 0 to 1) and a few random
+// chances, checked in this order:
+//   water where elevation is below `water`, sand where it is below `sand`,
+//   a tree where forest is above `forest` (with chance `tree_chance`),
+//   a rock where elevation is above `rock_above` (with chance `rock_chance`),
+//   a ruin with chance `ruin_chance`, flowers where meadow is above
+//   `flowers`, tall grass where it is below `tall_grass`, dirt where
+//   elevation is above `dirt`, and grass everywhere else.
+(
+    realms: {
+        // Yarpak Woods: green woods and old ruins.
+        Emberwood: (
+            terrain: (
+                water: 0.24,
+                sand: 0.30,
+                forest: 0.66,
+                tree_chance: 0.55,
+                rock_above: 0.74,
+                rock_chance: 0.35,
+                ruin_chance: 0.006,
+                flowers: 0.68,
+                tall_grass: 0.34,
+                dirt: 0.62,
+            ),
+        ),
+    },
+)

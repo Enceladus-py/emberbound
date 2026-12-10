@@ -5,10 +5,12 @@
 //! Every tile is a pure function of `(seed, x, y)`: noise is sampled from a
 //! lattice hashed from global coordinates, so a chunk never needs its
 //! neighbours to agree with them and revisiting an area gives the same
-//! ground. The hero starts in a clearing around tile `(0, 0)`.
+//! ground. A realm's [`TerrainMix`] sets how the ground is laid out
+//! (Emberwood's by default). The hero starts in a clearing around tile `(0, 0)`.
 
 use std::collections::HashMap;
 
+use crate::realm::TerrainMix;
 use crate::world::Tile;
 
 /// Edge length of a chunk in tiles.
@@ -54,12 +56,18 @@ impl Chunk {
     }
 }
 
-/// Generates chunk `(cx, cy)` of the world for `seed`. Deterministic, and
-/// seamless with every neighbouring chunk.
+/// Generates chunk `(cx, cy)` of Emberwood's ground for `seed`.
+/// Deterministic, and seamless with every neighbouring chunk.
 pub fn generate_chunk(seed: u64, cx: i32, cy: i32) -> Chunk {
+    generate_realm_chunk(seed, &TerrainMix::default(), cx, cy)
+}
+
+/// Generates chunk `(cx, cy)` of the ground laid out by `mix` for `seed`.
+/// Deterministic, and seamless with every neighbouring chunk.
+pub fn generate_realm_chunk(seed: u64, mix: &TerrainMix, cx: i32, cy: i32) -> Chunk {
     let (ox, oy) = (cx * CHUNK_SIZE, cy * CHUNK_SIZE);
     let tiles = (0..CHUNK_SIZE)
-        .flat_map(|ly| (0..CHUNK_SIZE).map(move |lx| terrain_at(seed, ox + lx, oy + ly)))
+        .flat_map(|ly| (0..CHUNK_SIZE).map(move |lx| terrain_at(seed, mix, ox + lx, oy + ly)))
         .collect();
     Chunk { coords: (cx, cy), tiles }
 }
@@ -74,9 +82,10 @@ mod layer {
     pub const RUIN: u64 = 6;
 }
 
-/// The terrain at one global tile. Same rules and look as the finite valley
+/// The terrain at one global tile, laid out by `mix` (see [`TerrainMix`]).
+/// With Emberwood's mix, the same rules and look as the finite valley
 /// ([`crate::world::generate`]) minus the forest wall around it.
-fn terrain_at(seed: u64, x: i32, y: i32) -> Tile {
+fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     let from_origin = ((x as f32).powi(2) + (y as f32).powi(2)).sqrt();
     if from_origin < 2.0 {
         return Tile::Dirt;
@@ -89,21 +98,21 @@ fn terrain_at(seed: u64, x: i32, y: i32) -> Tile {
     let m = value_noise(seed, layer::MEADOW, 4, x, y);
     let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
 
-    if e < 0.24 {
+    if e < mix.water {
         Tile::Water
-    } else if e < 0.30 {
+    } else if e < mix.sand {
         Tile::Sand
-    } else if f > 0.66 && chance(layer::TREE, 0.55) {
+    } else if f > mix.forest && chance(layer::TREE, mix.tree_chance) {
         Tile::Tree
-    } else if e > 0.74 && chance(layer::ROCK, 0.35) {
+    } else if e > mix.rock_above && chance(layer::ROCK, mix.rock_chance) {
         Tile::Rock
-    } else if chance(layer::RUIN, 0.006) {
+    } else if chance(layer::RUIN, mix.ruin_chance) {
         Tile::Ruin
-    } else if m > 0.68 {
+    } else if m > mix.flowers {
         Tile::Flowers
-    } else if m < 0.34 {
+    } else if m < mix.tall_grass {
         Tile::TallGrass
-    } else if e > 0.62 {
+    } else if e > mix.dirt {
         Tile::Dirt
     } else {
         Tile::Grass
@@ -148,19 +157,33 @@ fn unit(h: u64) -> f32 {
 pub struct ChunkedWorld {
     seed: u64,
     capacity: usize,
+    /// How the realm's ground is laid out.
+    mix: TerrainMix,
     /// Loaded chunks with the tick they were last used on.
     chunks: HashMap<(i32, i32), (Chunk, u64)>,
     tick: u64,
 }
 
 impl ChunkedWorld {
-    /// A world for `seed` that keeps at most `capacity` chunks (at least one).
+    /// Emberwood's world for `seed` that keeps at most `capacity` chunks
+    /// (at least one).
     pub fn new(seed: u64, capacity: usize) -> Self {
-        Self { seed, capacity: capacity.max(1), chunks: HashMap::new(), tick: 0 }
+        Self::with_terrain(seed, capacity, TerrainMix::default())
+    }
+
+    /// A world for `seed` whose ground is laid out by `mix`, keeping at most
+    /// `capacity` chunks (at least one).
+    pub fn with_terrain(seed: u64, capacity: usize, mix: TerrainMix) -> Self {
+        Self { seed, capacity: capacity.max(1), mix, chunks: HashMap::new(), tick: 0 }
     }
 
     pub fn seed(&self) -> u64 {
         self.seed
+    }
+
+    /// How this world's ground is laid out.
+    pub fn terrain(&self) -> &TerrainMix {
+        &self.mix
     }
 
     /// Maximum number of chunks kept loaded.
@@ -215,8 +238,9 @@ impl ChunkedWorld {
 
     fn touch(&mut self, cx: i32, cy: i32) {
         self.tick += 1;
-        let (seed, tick) = (self.seed, self.tick);
-        self.chunks.entry((cx, cy)).or_insert_with(|| (generate_chunk(seed, cx, cy), tick)).1 = tick;
+        let (seed, mix, tick) = (self.seed, self.mix, self.tick);
+        self.chunks.entry((cx, cy)).or_insert_with(|| (generate_realm_chunk(seed, &mix, cx, cy), tick)).1 =
+            tick;
     }
 
     fn evict(&mut self) {
@@ -266,8 +290,14 @@ mod tests {
         {
             for l in 0..CHUNK_SIZE {
                 for edge in [0, CHUNK_SIZE - 1] {
-                    assert_eq!(chunk.tile(edge, l), terrain_at(seed, x0 + edge, y0 + l));
-                    assert_eq!(chunk.tile(l, edge), terrain_at(seed, x0 + l, y0 + edge));
+                    assert_eq!(
+                        chunk.tile(edge, l),
+                        terrain_at(seed, &TerrainMix::default(), x0 + edge, y0 + l)
+                    );
+                    assert_eq!(
+                        chunk.tile(l, edge),
+                        terrain_at(seed, &TerrainMix::default(), x0 + l, y0 + edge)
+                    );
                 }
             }
         }
@@ -373,5 +403,20 @@ mod tests {
         world.load_around(0, 0, 2);
         assert_eq!(world.capacity(), 25);
         assert_eq!(world.loaded_count(), 25);
+    }
+
+    #[test]
+    fn a_realms_mix_lays_out_its_ground() {
+        // Emberwood's mix is the default ground.
+        assert_eq!(generate_realm_chunk(42, &TerrainMix::default(), 3, -2), generate_chunk(42, 3, -2));
+        // A mix that floods everything below the highest ground leaves only
+        // the starting clearing dry, and no tree or ruin anywhere.
+        let flooded = TerrainMix { water: 1.0, sand: 1.0, ..TerrainMix::default() };
+        let far = generate_realm_chunk(42, &flooded, 3, -2);
+        assert!(far.tiles.iter().all(|&tile| tile == Tile::Water));
+        let mut world = ChunkedWorld::with_terrain(42, 4, flooded);
+        assert_eq!(world.terrain(), &flooded);
+        assert_eq!(world.tile_at(0, 0), Tile::Dirt, "the clearing stays");
+        assert_eq!(world.tile_at(100, 100), Tile::Water);
     }
 }

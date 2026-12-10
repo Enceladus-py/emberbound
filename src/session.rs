@@ -94,13 +94,15 @@ fn reset_run(
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
-    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm: loadout.realm });
+    // Likewise a realm it does not list yet plays as Emberwood.
+    let realm = tuning.realms.resolve(loadout.realm);
+    analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
     let seed = seed.next(time.elapsed().as_nanos() as u64);
     info!("Run seed: {seed}");
     *rng = GameRng::new(seed);
-    *terrain = Terrain::endless(rng.next_u64());
+    *terrain = Terrain::endless_in(rng.next_u64(), tuning.realms.spec(realm).terrain);
     *stats = RunStats::default();
     offer.0.clear();
     pending.0 = 0;
@@ -412,6 +414,43 @@ mod tests {
         assert_eq!(played, DragonId::Cinder);
         assert!(matches!(start, Some(GameEvent::RunStart { dragon: DragonId::Cinder, .. })), "{start:?}");
         assert_eq!(run_with(DragonId::Rime, true).0, DragonId::Rime);
+    }
+
+    /// A run lays out its realm's ground; a realm the tuning does not list
+    /// yet plays Emberwood's, and analytics report the realm actually played.
+    #[test]
+    fn a_run_lays_out_its_realms_ground() {
+        use emberbound_domain::profile::RealmId;
+        use emberbound_domain::realm::{RealmSpec, TerrainMix};
+
+        let flooded = TerrainMix { water: 0.9, sand: 0.95, ..TerrainMix::default() };
+        let run_in = |realm: RealmId, list: bool| {
+            let recorder = Recorder::default();
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<TextureAtlasLayout>>()
+                .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
+                .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.realms.realms.remove(&realm);
+            if list {
+                tuning.realms.realms.insert(realm, RealmSpec { terrain: flooded });
+            }
+            app.world_mut().resource_mut::<PlayerProfile>().selected.realm = realm;
+            app.world_mut().write_message(ChangeScreen(GameState::InRun));
+            app.update();
+            app.update();
+            let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
+            let Terrain::Endless(world) = app.world().resource::<Terrain>() else { panic!("an endless run") };
+            (*world.terrain(), start)
+        };
+        let (ground, start) = run_in(RealmId::Frostfang, false);
+        assert_eq!(ground, TerrainMix::default());
+        assert!(matches!(start, Some(GameEvent::RunStart { realm: RealmId::Emberwood, .. })), "{start:?}");
+        let (ground, start) = run_in(RealmId::Frostfang, true);
+        assert_eq!(ground, flooded);
+        assert!(matches!(start, Some(GameEvent::RunStart { realm: RealmId::Frostfang, .. })), "{start:?}");
     }
 
     fn spawn_hero(app: &mut App) -> Entity {

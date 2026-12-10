@@ -10,6 +10,7 @@ use crate::companion::Companions;
 use crate::encounter::Pacing;
 use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
+use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
 
 /// Every tuning table the game reads.
@@ -26,6 +27,7 @@ pub struct Tables {
     pub roster: Roster,
     /// How each playable dragon friend's breath flies.
     pub companions: Companions,
+    pub realms: Realms,
 }
 
 /// The bestiary's file name in a data directory.
@@ -41,10 +43,11 @@ pub const BOONS_FILE: &str = "boons.ron";
 pub const HEROES_FILE: &str = "heroes.ron";
 /// The dragon friends' file name in a data directory.
 pub const DRAGONS_FILE: &str = "dragons.ron";
+pub const REALMS_FILE: &str = "realms.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 6] =
-    [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE, DRAGONS_FILE];
+pub const FILES: [&str; 7] =
+    [BESTIARY_FILE, DIRECTOR_FILE, PROGRESSION_FILE, BOONS_FILE, HEROES_FILE, DRAGONS_FILE, REALMS_FILE];
 
 impl Tables {
     /// The tables every build ships with.
@@ -75,6 +78,9 @@ impl Tables {
         }
         if let Some(text) = read(DRAGONS_FILE) {
             tables.companions = Companions::from_ron(&text).map_err(|error| named(DRAGONS_FILE, error))?;
+        }
+        if let Some(text) = read(REALMS_FILE) {
+            tables.realms = Realms::from_ron(&text).map_err(|error| named(REALMS_FILE, error))?;
         }
         Ok(tables)
     }
@@ -123,7 +129,7 @@ mod tests {
     use crate::boons::{Boon, SHIPPED_BOONS};
     use crate::companion::SHIPPED_COMPANIONS;
     use crate::encounter::SHIPPED_PACING;
-    use crate::profile::DragonId;
+    use crate::profile::{DragonId, RealmId};
     use crate::progression::SHIPPED_PROGRESSION;
     use crate::roster::SHIPPED_ROSTER;
 
@@ -168,6 +174,10 @@ mod tests {
         let edited = SHIPPED_COMPANIONS.replacen("slow: 0.3", "slow: 0.5", 1);
         let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.companions.spec(DragonId::Rime).chill.unwrap().slow, 0.5);
+
+        let edited = crate::realm::SHIPPED_REALMS.replacen("water: 0.24", "water: 0.1", 1);
+        let tables = Tables::with_files(|file| (file == REALMS_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.realms.spec(RealmId::Emberwood).terrain.water, 0.1);
     }
 
     #[test]
@@ -184,5 +194,7 @@ mod tests {
         assert!(error.0.starts_with("heroes.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("dragons.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == REALMS_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("realms.ron: "), "{error}");
     }
 }

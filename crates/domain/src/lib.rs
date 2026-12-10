@@ -19,6 +19,7 @@ pub mod lexicon;
 pub mod ports;
 pub mod profile;
 pub mod progression;
+pub mod realm;
 pub mod records;
 pub mod replay;
 pub mod roster;
