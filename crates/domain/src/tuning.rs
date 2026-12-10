@@ -27,6 +27,7 @@ pub struct Tables {
     pub roster: Roster,
     /// How each playable dragon friend's breath flies.
     pub companions: Companions,
+    /// How each playable realm's ground is laid out.
     pub realms: Realms,
 }
 
@@ -43,6 +44,7 @@ pub const BOONS_FILE: &str = "boons.ron";
 pub const HEROES_FILE: &str = "heroes.ron";
 /// The dragon friends' file name in a data directory.
 pub const DRAGONS_FILE: &str = "dragons.ron";
+/// The realms' file name in a data directory.
 pub const REALMS_FILE: &str = "realms.ron";
 
 /// The file names in a data directory, one per table.

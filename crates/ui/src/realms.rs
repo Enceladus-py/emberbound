@@ -7,17 +7,21 @@
 //! A realm the game can play becomes the selected loadout at once, sent as
 //! a [`Command::SetLoadout`] with the hero, weapon and dragon already
 //! picked. Begin throws fuel on the fire and the run starts; on a realm
-//! still to come it shows the selected one again instead. Only Yarpak Woods
-//! can be played until the realms of #62 land.
+//! still to come it shows the selected one again instead. A realm can be
+//! played once the tuning's realms file lists it ([`Realms::is_playable`]),
+//! and its little map is drawn from its own ground mix.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use emberbound_core::{ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile};
-use emberbound_domain::chunk::{CHUNK_SIZE, generate_chunk};
+use emberbound_core::{
+    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, Tuning,
+};
+use emberbound_domain::chunk::{CHUNK_SIZE, generate_realm_chunk};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{Loadout, RealmId};
+use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
@@ -88,10 +92,10 @@ impl Part {
     }
 }
 
-/// What a card was last drawn from; it is drawn again only when this
-/// changes.
+/// What a card was last drawn from (picked, playable, language); it is
+/// drawn again only when this changes.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
-struct Drawn(Option<(bool, Lang)>);
+struct Drawn(Option<(bool, bool, Lang)>);
 
 /// Each realm's little map, drawn once when the screen opens.
 #[derive(Resource)]
@@ -103,10 +107,9 @@ struct Title;
 #[derive(Component)]
 struct Caption(Part);
 
-/// Whether `realm` can be played: only Yarpak Woods, until the realms of
-/// #62 are built.
-fn playable(realm: RealmId) -> bool {
-    realm == RealmId::Emberwood
+/// Whether `realm` can be played: the tuning's realms file lists it.
+fn playable(realm: RealmId, tuning: &Tuning) -> bool {
+    tuning.realms.is_playable(realm)
 }
 
 /// `realm`'s card in the carousel.
@@ -153,12 +156,13 @@ fn tile_color(realm: RealmId, tile: Tile) -> [u8; 3] {
 }
 
 /// `realm`'s little map as RGBA rows, top row first: the same stretch of
-/// the generated world for every realm, each in its own colours.
-fn map_pixels(realm: RealmId) -> Vec<u8> {
+/// the world, generated from `mix` (the realm's own ground, or Emberwood's
+/// for a realm still to come), in the realm's own colours.
+fn map_pixels(realm: RealmId, mix: &TerrainMix) -> Vec<u8> {
     let (width, height) = MAP_TILES;
     let chunks: Vec<_> = (0..=(width - 1) / CHUNK_SIZE)
         .flat_map(|cx| (0..=(height - 1) / CHUNK_SIZE).map(move |cy| (cx, cy)))
-        .map(|(cx, cy)| ((cx, cy), generate_chunk(MAP_SEED, cx, cy)))
+        .map(|(cx, cy)| ((cx, cy), generate_realm_chunk(MAP_SEED, mix, cx, cy)))
         .collect();
     let tile = |x: i32, y: i32| {
         let at = (x / CHUNK_SIZE, y / CHUNK_SIZE);
@@ -176,8 +180,9 @@ fn map_pixels(realm: RealmId) -> Vec<u8> {
         .collect()
 }
 
-/// Draws every realm's little map into an image.
-fn draw_maps(images: &mut Assets<Image>) -> Maps {
+/// Draws every realm's little map into an image, each from its ground in
+/// `realms`.
+fn draw_maps(images: &mut Assets<Image>, realms: &Realms) -> Maps {
     let (width, height) = MAP_TILES;
     let size = Extent3d { width: width as u32, height: height as u32, depth_or_array_layers: 1 };
     Maps(
@@ -187,7 +192,7 @@ fn draw_maps(images: &mut Assets<Image>) -> Maps {
                 images.add(Image::new(
                     size,
                     TextureDimension::D2,
-                    map_pixels(realm),
+                    map_pixels(realm, &realms.spec(realm).terrain),
                     TextureFormat::Rgba8UnormSrgb,
                     RenderAssetUsages::RENDER_WORLD,
                 ))
@@ -199,8 +204,8 @@ fn draw_maps(images: &mut Assets<Image>) -> Maps {
 impl OnShow {
     /// The loadout command that picks the realm on show over `base`, if it
     /// can be played and is not picked already.
-    fn pick(self, base: Loadout) -> Option<Command> {
-        (playable(self.0) && base.realm != self.0).then_some(Command::SetLoadout {
+    fn pick(self, base: Loadout, tuning: &Tuning) -> Option<Command> {
+        (playable(self.0, tuning) && base.realm != self.0).then_some(Command::SetLoadout {
             hero: base.hero,
             weapon: Some(base.weapon),
             dragon: base.dragon,
@@ -215,11 +220,12 @@ fn open(
     mut commands: Commands,
     fire: Res<HearthFire>,
     profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let on_show = OnShow(profile.selected.realm);
     commands.insert_resource(on_show);
-    commands.insert_resource(draw_maps(&mut images));
+    commands.insert_resource(draw_maps(&mut images, &tuning.realms));
     let carousel = carousel::spawn(
         &mut commands,
         Carousel::new(RealmId::ALL.len(), realm_index(on_show.0)),
@@ -287,9 +293,8 @@ fn button(part: Part) -> impl Bundle {
 }
 
 /// What a realm's card shows: its little map, name and looks, the elder
-/// dragon that rules it, and whether it can be played.
-fn card(realm: RealmId, map: Handle<Image>, selected: bool, lang: Lang) -> impl Bundle {
-    let can = playable(realm);
+/// dragon that rules it, and whether it can be played (`can`).
+fn card(realm: RealmId, map: Handle<Image>, selected: bool, can: bool, lang: Lang) -> impl Bundle {
     let (status, status_color) = if !can {
         (say(lang, Key::ComingSoon), theme::MUTED)
     } else if selected {
@@ -344,6 +349,7 @@ fn choose(
     parts: Query<&Part>,
     on_show: Option<ResMut<OnShow>>,
     profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
     departure: Option<Res<Departure>>,
     mut fire: ResMut<HearthFire>,
     mut queue: ResMut<CommandQueue>,
@@ -371,7 +377,7 @@ fn choose(
         let Ok(&part) = parts.get(press.item) else { continue };
         stepped = true;
         match part {
-            Part::Begin if playable(on_show.0) => {
+            Part::Begin if playable(on_show.0, &tuning) => {
                 fire.flare();
                 fire.burst(BEGIN_SPARKS);
                 commands.insert_resource(Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)));
@@ -391,7 +397,7 @@ fn choose(
     }
     // The latest pick replaces one still waiting, keeping its hero, weapon
     // and dragon; with nothing to pick, a waiting pick stays.
-    if let Some(command) = on_show.pick(waiting(&queue, &profile)) {
+    if let Some(command) = on_show.pick(waiting(&queue, &profile), &tuning) {
         queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
         queue.push_back(command);
     }
@@ -433,6 +439,7 @@ fn refresh(
     on_show: Option<Res<OnShow>>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
+    tuning: Res<Tuning>,
     maps: Option<Res<Maps>>,
     queue: Res<CommandQueue>,
     mut bodies: Query<(Entity, &CardBody, &mut Drawn)>,
@@ -441,7 +448,12 @@ fn refresh(
     mut texts: Query<(&mut Text, &mut TextColor, Option<&Caption>), Or<(With<Caption>, With<Title>)>>,
 ) {
     let (Some(on_show), Some(maps)) = (on_show, maps) else { return };
-    if !(on_show.is_changed() || profile.is_changed() || language.is_changed() || queue.is_changed()) {
+    if !(on_show.is_changed()
+        || profile.is_changed()
+        || language.is_changed()
+        || queue.is_changed()
+        || tuning.is_changed())
+    {
         return;
     }
     let lang = language.0;
@@ -454,7 +466,7 @@ fn refresh(
     for (mut text, mut color, caption) in &mut texts {
         let (shown, shown_color) = match caption {
             Some(Caption(Part::Begin)) => {
-                let ready = playable(on_show.0);
+                let ready = playable(on_show.0, &tuning);
                 (say(lang, Key::BeginRun), if ready { theme::EMBER } else { theme::MUTED })
             }
             Some(Caption(Part::Back)) => (say(lang, Key::Back), theme::PARCHMENT),
@@ -467,14 +479,15 @@ fn refresh(
     let picked = waiting(&queue, &profile).realm;
     for (body, &CardBody(index), mut drawn) in &mut bodies {
         let realm = RealmId::ALL[index];
-        let key = Drawn(Some((picked == realm, lang)));
+        let can = playable(realm, &tuning);
+        let key = Drawn(Some((picked == realm, can, lang)));
         if *drawn == key {
             continue;
         }
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(realm, maps.0[index].clone(), picked == realm, lang));
+        body.with_child(card(realm, maps.0[index].clone(), picked == realm, can, lang));
     }
 }
 
@@ -537,7 +550,9 @@ mod tests {
 
     #[test]
     fn every_realm_has_its_own_little_map() {
-        let maps: Vec<Vec<u8>> = RealmId::ALL.iter().map(|&realm| map_pixels(realm)).collect();
+        let realms = Realms::shipped();
+        let maps: Vec<Vec<u8>> =
+            RealmId::ALL.iter().map(|&realm| map_pixels(realm, &realms.spec(realm).terrain)).collect();
         let (width, height) = MAP_TILES;
         for (realm, map) in RealmId::ALL.iter().zip(&maps) {
             assert_eq!(map.len(), (width * height * 4) as usize, "{realm:?}");
@@ -550,6 +565,37 @@ mod tests {
         // The woods have trees and grass on them, not one flat colour.
         let woods: std::collections::BTreeSet<_> = maps[0].chunks(4).collect();
         assert!(woods.len() >= 4, "{} colours", woods.len());
+    }
+
+    #[test]
+    fn a_realms_little_map_is_drawn_from_its_own_ground() {
+        let woods = TerrainMix::default();
+        let flooded = TerrainMix { water: 0.9, sand: 0.95, ..woods };
+        let water = tile_color(RealmId::Frostfang, Tile::Water);
+        let count = |mix: &TerrainMix| {
+            map_pixels(RealmId::Frostfang, mix).chunks(4).filter(|pixel| pixel[..3] == water).count()
+        };
+        assert!(count(&flooded) > count(&woods), "more water drawn for a wetter mix");
+    }
+
+    #[test]
+    fn a_realm_the_tuning_lists_can_be_picked_and_begun() {
+        let mut app = app();
+        let woods = *app.world().resource::<Tuning>().realms.spec(RealmId::Emberwood);
+        app.world_mut().resource_mut::<Tuning>().realms.realms.insert(RealmId::Frostfang, woods);
+        press(&mut app, Part::Realms, 1);
+        assert_eq!(on_show(&app), RealmId::Frostfang);
+        assert_eq!(
+            queued(&app),
+            vec![Command::SetLoadout {
+                hero: HeroId::Ranger,
+                weapon: Some(WeaponId::Crossbow),
+                dragon: DragonId::Cinder,
+                realm: RealmId::Frostfang,
+            }]
+        );
+        press(&mut app, Part::Begin, 1);
+        assert!(app.world().contains_resource::<Departure>());
     }
 
     #[test]
