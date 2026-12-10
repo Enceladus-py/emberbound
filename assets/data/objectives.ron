@@ -1,0 +1,18 @@
+// Run objectives: the short side goals drawn at random when a run starts.
+// Every build embeds this file; `sim --data <dir>` reads
+// `<dir>/objectives.ron` instead, so a value can be tried without a rebuild.
+//
+// A run draws `per_run` objectives of different kinds from `kinds`.
+//   Relic:  a relic placed `relic_distance` tiles from where the hero starts
+//           (a random distance in that range, on walkable ground; the
+//           planner tries `relic_tries` spots before settling for the start).
+//   Elite:  one named, larger monster of the realm, with one extra trait.
+//   Hunter: kill a number of one kind of monster, `hunter_count` at least
+//           and at most.
+(
+    kinds: [Relic, Elite, Hunter],
+    per_run: 3,
+    relic_distance: (25.0, 40.0),
+    relic_tries: 32,
+    hunter_count: (20, 40),
+)

@@ -16,6 +16,7 @@ pub mod command;
 pub mod companion;
 pub mod encounter;
 pub mod lexicon;
+pub mod objective;
 pub mod ports;
 pub mod profile;
 pub mod progression;
