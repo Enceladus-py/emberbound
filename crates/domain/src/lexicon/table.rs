@@ -211,7 +211,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             companion::BondPerk::DoubleEmbers => {
                 ["Foes sometimes drop double embers", "Düşmanlar bazen çift köz düşürür"]
             }
-            companion::BondPerk::FreeRevive => ["Your one revive is free", "Tek dirilişin bedava"],
+            companion::BondPerk::FreeRevive => {
+                ["Lifts you back up once a run", "Koşu başına bir kez seni ayağa kaldırır"]
+            }
         },
 
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],

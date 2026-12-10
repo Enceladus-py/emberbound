@@ -18,7 +18,8 @@ const SPRITE_LENGTH: f32 = 32.0;
 /// A beam being swept.
 #[derive(Component, Debug)]
 pub struct Sweep {
-    /// Where it shines from (the dragon's muzzle when it breathed).
+    /// Where it shines from: the dragon's muzzle when it breathed. It stays
+    /// put for the short sweep rather than following the dragon.
     origin: Vec2,
     /// The angle it starts at, and how far it turns (signed, radians).
     from: f32,
