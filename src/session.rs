@@ -395,10 +395,11 @@ mod tests {
                 .init_resource::<Assets<TextureAtlasLayout>>()
                 .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
                 .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+            // Every dragon is listed now: one dropped from the tuning stands
+            // in for a dragon still to come.
             let mut tuning = app.world_mut().resource_mut::<Tuning>();
-            if list {
-                let cinder = tuning.companions.dragons[&DragonId::Cinder];
-                tuning.companions.dragons.insert(dragon, cinder);
+            if !list {
+                tuning.companions.dragons.remove(&dragon);
             }
             app.world_mut().resource_mut::<PlayerProfile>().selected.dragon = dragon;
             app.world_mut().write_message(ChangeScreen(GameState::InRun));

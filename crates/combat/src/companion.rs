@@ -1,6 +1,7 @@
 //! The hero's bonded dragon (Cinder, or the dragon friend picked): hovers at
 //! their side, breathes at the horde (Cinder's fire bolts, Rime's chilling
-//! ice shards, Volta's leaping lightning, Mossback's blooming spores, Umbra's cursing bolts) and grows as the hero levels up. The Wyrmcaller's dragon
+//! ice shards, Volta's leaping lightning, Mossback's blooming spores, Umbra's cursing bolts,
+//! Aurelion's sweeping beam) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
 //! while, and her Dragon Whistle has it attack 50% more often.
 
@@ -14,6 +15,8 @@ use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage, RALLY_HASTE, RALLY_SECONDS};
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::roster::Signature;
+
+use crate::beam::Sweep;
 
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
@@ -223,6 +226,8 @@ pub fn aim_and_fire(
     mut companion: Single<(&Transform, &mut Sprite, &mut Flight), With<Companion>>,
     horde: Query<(&Transform, &Team, &Health), Without<Companion>>,
     mut shots: MessageWriter<SpawnProjectile>,
+    library: Res<SpriteLibrary>,
+    mut commands: Commands,
 ) {
     let (transform, sprite, flight) = &mut *companion;
     let dt = time.delta_secs();
@@ -262,6 +267,11 @@ pub fn aim_and_fire(
     let bolts = flight.stage.bolts_per_volley();
     let attack =
         AttackProfile::flat(stats.companion_damage * flight.stage.damage_multiplier(), breath.knockback);
+    if let Some(beam) = breath.beam {
+        // A radiant breath sweeps a beam in place of bolts, wider as it grows.
+        crate::beam::kindle(&mut commands, &library, Sweep::new(muzzle, aim, beam, bolts, attack));
+        return;
+    }
     for bolt in 0..bolts {
         let fan = (bolt as f32 - (bolts - 1) as f32 * 0.5) * breath.spread;
         shots.write(SpawnProjectile {
@@ -508,6 +518,20 @@ mod tests {
             assert_eq!(bolt.curse, curse);
             assert_eq!((bolt.flight, bolt.chill), (ShotFlight::Straight, None));
         }
+    }
+
+    #[test]
+    fn aurelion_sweeps_a_beam_in_place_of_bolts() {
+        let (mut app, _, cinder) = app(aim_and_fire);
+        app.world_mut().resource_mut::<HeroState>().dragon = DragonId::Aurelion;
+        flight(&mut app, cinder).cooldown = 0.0;
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        assert!(shots(&mut app).is_empty(), "no bolts");
+        let beams = app.world_mut().query::<(&Sweep, &Sprite)>().iter(app.world()).count();
+        assert_eq!(beams, 1);
+        assert!(flight(&mut app, cinder).cooldown > 0.0, "then waits for the cooldown");
     }
 
     #[test]

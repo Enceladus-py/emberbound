@@ -1,0 +1,22 @@
+// Aurelion, the radiant dragon friend (#61): bonded to her, the hero is
+// lifted back up once a run, at 30% health and briefly untouchable, when a
+// blow would slay them. A second lethal `Hurt`, after the revive's 2 s
+// shield, ends the run. Her sweeping beam is covered by
+// `aurelion_beam.ron` and the combat unit tests (`beam`, `companion`).
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Warrior, Aurelion, Emberwood),
+    commands: [
+        Wait(ticks: 30), Hurt(amount: 9999.0),
+        Wait(ticks: 240), Hurt(amount: 9999.0),
+        Wait(ticks: 600),
+    ],
+    expect: [
+        At(tick: 25, hero_alive: true, hero_health_at_least: 100.0),
+        At(tick: 60, hero_alive: true, hero_health_at_most: 31.0, hero_health_at_least: 29.0),
+        At(tick: 265, hero_alive: true),
+        At(tick: 275, hero_alive: false),
+        Event(name: "run_end", outcome: "fallen", by_tick: 420),
+    ],
+)

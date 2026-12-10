@@ -211,7 +211,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             companion::BondPerk::DoubleEmbers => {
                 ["Foes sometimes drop double embers", "Düşmanlar bazen çift köz düşürür"]
             }
-            companion::BondPerk::FreeRevive => ["Your one revive is free", "Tek dirilişin bedava"],
+            companion::BondPerk::FreeRevive => {
+                ["Lifts you back up once a run", "Koşu başına bir kez seni ayağa kaldırır"]
+            }
         },
 
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
@@ -275,6 +277,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         CompanionVolley => ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"],
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
+        CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
 
         SettingsTitle => ["Settings", "Ayarlar"],
         SettingLanguage => ["Language", "Dil"],
