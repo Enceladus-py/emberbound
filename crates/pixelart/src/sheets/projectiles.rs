@@ -57,6 +57,33 @@ pub fn curse_bolt() -> Vec<Canvas> {
         .collect()
 }
 
+/// A beam of light with a white-hot core and motes along its edges,
+/// pointing right: Aurelion's breath, stretched to its reach.
+pub fn sun_beam() -> Vec<Canvas> {
+    vec![
+        art(&[
+            "................................",
+            "..Y.....Y......Y.....Y......Y...",
+            "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+            "YwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwY",
+            "YwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwY",
+            "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+            ".....Y......Y.....Y......Y......",
+            "................................",
+        ]),
+        art(&[
+            "................................",
+            ".....Y......Y.....Y......Y......",
+            "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+            "YwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwY",
+            "YwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwY",
+            "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+            "..Y.....Y......Y.....Y......Y...",
+            "................................",
+        ]),
+    ]
+}
+
 /// A round seed-pod of spores, shedding motes as it tumbles: Mossback's
 /// breath.
 pub fn spore() -> Vec<Canvas> {

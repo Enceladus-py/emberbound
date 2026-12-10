@@ -140,6 +140,10 @@ pub enum SpriteId {
     UmbraHatchling,
     UmbraFledgling,
     UmbraDrake,
+    /// Aurelion, the radiant dragon friend, at the same three ages and sizes.
+    AurelionHatchling,
+    AurelionFledgling,
+    AurelionDrake,
     // --- Lesser monsters (16x16) ---
     Slime,
     Bat,
@@ -188,6 +192,8 @@ pub enum SpriteId {
     Spore,
     /// Umbra's breath: a comet of shadow with an ember heart.
     CurseBolt,
+    /// Aurelion's breath: a beam of light (32x8), stretched to its reach.
+    SunBeam,
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
@@ -381,7 +387,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 127] = [
+    pub const ALL: [SpriteId; 131] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -464,6 +470,9 @@ impl SpriteId {
         SpriteId::UmbraHatchling,
         SpriteId::UmbraFledgling,
         SpriteId::UmbraDrake,
+        SpriteId::AurelionHatchling,
+        SpriteId::AurelionFledgling,
+        SpriteId::AurelionDrake,
         SpriteId::Slime,
         SpriteId::Bat,
         SpriteId::Goblin,
@@ -495,6 +504,7 @@ impl SpriteId {
         SpriteId::Lightning,
         SpriteId::Spore,
         SpriteId::CurseBolt,
+        SpriteId::SunBeam,
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Spark,
@@ -577,10 +587,10 @@ mod tests {
             SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
-            CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling => {
-                (12, 12)
-            }
-            CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake => (20, 20),
+            CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling
+            | AurelionHatchling => (12, 12),
+            CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (20, 20),
+            SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
             Tree => (16, 32),
@@ -658,6 +668,7 @@ mod tests {
             | VoltaFledgling
             | MossbackFledgling
             | UmbraFledgling
+            | AurelionFledgling
             | Slime
             | Bat
             | Goblin

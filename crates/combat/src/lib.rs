@@ -6,12 +6,13 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! projectiles (launch, homing, the Bulwark's reflection, strikes) / contact -> meteors -> the flail's ball -> invulnerability, damage, loot, collection, folding far loot,
+//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact -> meteors -> the flail's ball -> invulnerability, damage, loot, collection, folding far loot,
 //! healing moss, regeneration -> burial`.
 //! Within resolution, a frost breath's chill and a shadow breath's curse wear
 //! off after invulnerability ticks down.
 
 mod aim;
+mod beam;
 mod bloom;
 mod chill;
 mod companion;
@@ -77,6 +78,7 @@ impl Plugin for CombatPlugin {
                         projectile::home,
                         projectile::reflect,
                         projectile::strike,
+                        beam::sweep,
                         projectile::turn_back,
                         contact::touch,
                         damage::rebirth_blast,

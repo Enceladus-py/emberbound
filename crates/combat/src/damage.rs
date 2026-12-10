@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
     FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake,
-    Team,
+    Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
@@ -29,10 +29,12 @@ const REBIRTH_BURST_SPREAD: f32 = 18.0;
 const REBIRTH_BLAST_RADIUS: f32 = 80.0;
 const REBIRTH_BLAST: AttackProfile = AttackProfile::flat(40.0, 260.0);
 
-/// Rebirths spent this run, and a blast still owed from the latest one.
+/// Rebirths spent this run, whether the bond's free revive is spent, and a
+/// blast still owed from the latest rebirth.
 #[derive(Resource, Default)]
 pub struct Rebirths {
     spent: u32,
+    revived: bool,
     blast_at: Option<Vec2>,
 }
 
@@ -77,6 +79,7 @@ pub fn tick_invulnerability(
 pub fn resolve(
     mut requests: MessageReader<DamageRequest>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut rebirths: ResMut<Rebirths>,
     mut rng: ResMut<GameRng>,
     mut shake: ResMut<ScreenShake>,
@@ -94,6 +97,8 @@ pub fn resolve(
     // Sanguine Edge: health owed to the hero for critical hits this frame.
     let mut crit_healing = 0.0;
     let stats = &hero_state.stats;
+    // Aurelion's bond: the share of health her free revive restores.
+    let free_revive = tuning.companions.spec(hero_state.dragon).free_revive;
 
     for request in requests.read() {
         let Ok((
@@ -146,6 +151,26 @@ pub fn resolve(
                     language.0,
                     Key::BoonBurnsAway,
                     &[&text(language.0, Key::BoonTitle(Boon::PhoenixFeather))],
+                ),
+            });
+        } else if is_hero && fatal && free_revive > 0.0 && !rebirths.revived {
+            // Aurelion's bond: once a run, after any Phoenix Feathers, the
+            // dragon lifts the hero back up (no blast).
+            rebirths.revived = true;
+            health.revive(free_revive);
+            fatal = false;
+            hero_hurt = true;
+            shake.add(REBIRTH_SHAKE);
+            commands.entity(request.target).try_insert(Invulnerable::seconds(REBIRTH_INVULNERABILITY));
+            for _ in 0..REBIRTH_BURSTS {
+                fx.write(FxRequest::scattered(FxKind::EmberBurst, position, REBIRTH_BURST_SPREAD));
+            }
+            announce.write(Announce {
+                title: text(language.0, Key::Rekindled).into(),
+                subtitle: fill(
+                    language.0,
+                    Key::CompanionRevives,
+                    &[&text(language.0, Key::Companion(hero_state.dragon))],
                 ),
             });
         }
@@ -240,6 +265,7 @@ mod tests {
             .add_message::<Announce>()
             .add_message::<FxRequest>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Rebirths>()
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
@@ -344,6 +370,55 @@ mod tests {
         let died = drain::<ActorDied>(&mut app);
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].kind, ActorKind::Hero);
+    }
+
+    #[test]
+    fn aurelion_lifts_the_hero_back_up_once_after_any_feathers() {
+        use emberbound_domain::profile::DragonId;
+
+        let mut app = app();
+        let share = app.world().resource::<Tuning>().companions.spec(DragonId::Aurelion).free_revive;
+        assert!(share > 0.0);
+        {
+            let mut hero_state = app.world_mut().resource_mut::<HeroState>();
+            hero_state.dragon = DragonId::Aurelion;
+            hero_state.stats.rebirths = 1;
+        }
+        let hero = spawn_hero(&mut app);
+        let lethal = |app: &mut App| {
+            app.world_mut().entity_mut(hero).remove::<Invulnerable>();
+            hit(app, hero, LETHAL);
+            app.update();
+            drain::<Announce>(app);
+            drain::<ActorDied>(app).len()
+        };
+
+        // The Phoenix Feather burns first, at its own share and with its blast.
+        assert_eq!(lethal(&mut app), 0);
+        assert_eq!(health(&app, hero), 50.0);
+        app.world_mut().resource_mut::<Rebirths>().blast_at = None;
+        // Then Aurelion lifts the hero, at her share, untouchable a while, no blast.
+        assert_eq!(lethal(&mut app), 0);
+        assert_eq!(health(&app, hero), 100.0 * share);
+        assert!(invulnerable(&app, hero));
+        assert!(app.world().resource::<Rebirths>().blast_at.is_none());
+        // Only once a run.
+        assert_eq!(lethal(&mut app), 1);
+        assert_eq!(health(&app, hero), 0.0);
+    }
+
+    #[test]
+    fn no_other_dragon_revives_the_hero() {
+        use emberbound_domain::profile::DragonId;
+
+        for &dragon in DragonId::ALL.iter().filter(|&&dragon| dragon != DragonId::Aurelion) {
+            let mut app = app();
+            app.world_mut().resource_mut::<HeroState>().dragon = dragon;
+            let hero = spawn_hero(&mut app);
+            hit(&mut app, hero, LETHAL);
+            app.update();
+            assert_eq!(drain::<ActorDied>(&mut app).len(), 1, "{dragon:?}");
+        }
     }
 
     #[test]

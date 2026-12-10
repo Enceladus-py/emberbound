@@ -81,5 +81,24 @@
             // The chance a slain monster drops its embers twice.
             double_embers: 0.05,
         ),
+        // Kunay, the sun-and-moon hatchling: in place of bolts, a beam of
+        // light swept across the horde. Bonded to her, the hero is lifted
+        // back up once a run when a blow would slay them.
+        Aurelion: (
+            // A beam does not fly: only `knockback` (away from the dragon)
+            // counts of these.
+            bolt_speed: 150.0,
+            knockback: 20.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 1.0,
+            spread: 0.0,
+            // The beam is `reach` long and `width` wide and turns through
+            // `arc` radians in `seconds`, both per bolt of the volley (so a
+            // grown dragon sweeps wider), centred on its target. It strikes
+            // each foe it touches once per sweep.
+            beam: Some((reach: 80.0, width: 6.0, arc: 0.6, seconds: 0.3)),
+            // The share of health the free revive restores, once a run.
+            free_revive: 0.3,
+        ),
     },
 )

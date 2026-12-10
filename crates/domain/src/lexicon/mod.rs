@@ -214,6 +214,8 @@ pub enum Key {
     Rekindled,
     /// `{0}`: the boon's title.
     BoonBurnsAway,
+    /// `{0}`: the dragon friend's name.
+    CompanionRevives,
 
     // Settings.
     SettingsTitle,
@@ -339,6 +341,7 @@ impl Key {
             CompanionVolley,
             Rekindled,
             BoonBurnsAway,
+            Key::CompanionRevives,
             SettingsTitle,
             SettingLanguage,
             SettingScreenShake,

@@ -149,6 +149,29 @@ pub struct CompanionSpec {
     /// (Umbra's [`BondPerk::DoubleEmbers`]).
     #[serde(default)]
     pub double_embers: f32,
+    /// How a radiant breath sweeps (Aurelion's beam, in place of bolts);
+    /// none for the others.
+    #[serde(default)]
+    pub beam: Option<Beam>,
+    /// The share of health the bond's free revive restores, once a run,
+    /// when a blow would slay the hero (Aurelion's [`BondPerk::FreeRevive`]);
+    /// `0.0` for none.
+    #[serde(default)]
+    pub free_revive: f32,
+}
+
+/// A breath that sweeps: in place of bolts the dragon breathes a beam
+/// `reach` world units long and `width` wide, which turns through `arc`
+/// radians (per bolt of the volley, so it widens as the dragon grows) in
+/// `seconds` (likewise), centred on its target. It strikes each foe it
+/// touches once per sweep.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beam {
+    pub reach: f32,
+    pub width: f32,
+    pub arc: f32,
+    pub seconds: f32,
 }
 
 /// A breath that curses: every hit lays one more stack on what it hits, up
@@ -240,8 +263,23 @@ impl Companions {
                     ("swiftness", spec.swiftness, false),
                     ("regrowth", spec.regrowth, false),
                     ("double_embers", spec.double_embers, false),
+                    ("free_revive", spec.free_revive, false),
                 ],
             )?;
+            if spec.free_revive > 1.0 {
+                return Err(TuningError(format!("dragons.{dragon:?}.free_revive must be at most 1")));
+            }
+            if let Some(beam) = spec.beam {
+                check_numbers(
+                    &format!("dragons.{dragon:?}.beam"),
+                    &[
+                        ("reach", beam.reach, true),
+                        ("width", beam.width, true),
+                        ("arc", beam.arc, false),
+                        ("seconds", beam.seconds, true),
+                    ],
+                )?;
+            }
             if spec.contact_ward >= 1.0 {
                 return Err(TuningError(format!("dragons.{dragon:?}.contact_ward must be below 1")));
             }
@@ -406,6 +444,8 @@ mod tests {
                 regrowth: 0.0,
                 curse: None,
                 double_embers: 0.0,
+                beam: None,
+                free_revive: 0.0,
             }
         );
         assert_eq!(DragonId::Cinder.breath(), Breath::FireBolts);
@@ -415,7 +455,10 @@ mod tests {
 
     #[test]
     fn a_dragon_not_listed_yet_plays_cinder() {
-        let companions = Companions::shipped();
+        // Every dragon is listed now; one dropped from the file stands in
+        // for a dragon still to come.
+        let mut companions = Companions::shipped();
+        companions.dragons.remove(&DragonId::Aurelion);
         assert!(companions.is_playable(DragonId::Cinder));
         assert!(!companions.is_playable(DragonId::Aurelion));
         assert_eq!(companions.resolve(DragonId::Aurelion), DragonId::Cinder);
@@ -508,5 +551,34 @@ mod tests {
         assert!(Companions::from_ron(&hexless).unwrap_err().0.contains("stacks"));
         let greedy = SHIPPED_COMPANIONS.replace("double_embers: 0.05", "double_embers: 1.5");
         assert!(Companions::from_ron(&greedy).unwrap_err().0.contains("double_embers"));
+        let blind = SHIPPED_COMPANIONS.replace("reach: 80.0", "reach: 0.0");
+        assert!(Companions::from_ron(&blind).unwrap_err().0.contains("reach"));
+        let instant = SHIPPED_COMPANIONS.replace("seconds: 0.3", "seconds: 0.0");
+        assert!(Companions::from_ron(&instant).unwrap_err().0.contains("seconds"));
+        let overhealed = SHIPPED_COMPANIONS.replace("free_revive: 0.3", "free_revive: 1.5");
+        assert!(Companions::from_ron(&overhealed).unwrap_err().0.contains("free_revive"));
+    }
+
+    #[test]
+    fn aurelion_sweeps_a_beam_and_revives_the_hero_for_free() {
+        let companions = Companions::shipped();
+        assert!(companions.is_playable(DragonId::Aurelion));
+        let aurelion = companions.spec(DragonId::Aurelion);
+        assert_eq!(aurelion.beam, Some(Beam { reach: 80.0, width: 6.0, arc: 0.6, seconds: 0.3 }));
+        assert_eq!(aurelion.free_revive, 0.3);
+        assert_eq!(
+            (aurelion.chill, aurelion.chain, aurelion.bloom, aurelion.curse),
+            (None, None, None, None)
+        );
+        assert_eq!((aurelion.contact_ward, aurelion.swiftness, aurelion.regrowth), (0.0, 0.0, 0.0));
+        assert_eq!(aurelion.double_embers, 0.0);
+        assert_eq!(DragonId::Aurelion.breath(), Breath::SweepingBeam);
+        assert_eq!(DragonId::Aurelion.bond_perk(), BondPerk::FreeRevive);
+        // No other dragon sweeps or revives.
+        for (dragon, spec) in &companions.dragons {
+            if *dragon != DragonId::Aurelion {
+                assert_eq!((spec.beam, spec.free_revive), (None, 0.0), "{dragon:?}");
+            }
+        }
     }
 }

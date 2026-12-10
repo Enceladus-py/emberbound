@@ -275,6 +275,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         CompanionVolley => ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"],
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
+        CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
 
         SettingsTitle => ["Settings", "Ayarlar"],
         SettingLanguage => ["Language", "Dil"],

@@ -2,7 +2,9 @@
 //! frost sister in pale blue with icicle horns; and Volta, the storm
 //! dragon in violet with a glowing crest between her horns; and Mossback,
 //! the forest dragon in moss green, his wings grown into a shell of bark;
-//! and Umbra, the shadow dragon, black with pale horns and ember eyes.
+//! and Umbra, the shadow dragon, black with pale horns and ember eyes; and
+//! Aurelion, the radiant dragon in gold, with moon-silver wings and her
+//! horns grown into a crown.
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
@@ -86,6 +88,20 @@ fn ember_eyes(rows: &mut [Vec<char>]) {
     }
 }
 
+/// Aurelion: the horns grown taller and joined into one crown.
+fn crown(rows: &mut [Vec<char>]) {
+    icicle_horns(rows);
+    crest(rows);
+}
+
+/// Painted from the horns in, so no colour is repainted twice.
+const AURELION: [(Rgba, Rgba); 5] =
+    [(GOLD, WHITE), (ORANGE, STEEL), (MAROON, BARK), (RED, ORANGE), (CORAL, GOLD)];
+
+fn aurelion<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
+    sibling(frames, crown, &AURELION)
+}
+
 const RIME: [(Rgba, Rgba); 6] =
     [(MAROON, NAVY), (ORANGE, BLUE), (RED, SKY), (CORAL, ICE), (CREAM, FROST), (GOLD, WHITE)];
 
@@ -165,6 +181,10 @@ pub fn umbra_hatchling() -> Vec<Canvas> {
     umbra(&HATCHLING)
 }
 
+pub fn aurelion_hatchling() -> Vec<Canvas> {
+    aurelion(&HATCHLING)
+}
+
 const FLEDGLING: [[&str; 16]; 2] = [
     [
         "................",
@@ -222,6 +242,10 @@ pub fn mossback_fledgling() -> Vec<Canvas> {
 
 pub fn umbra_fledgling() -> Vec<Canvas> {
     umbra(&FLEDGLING)
+}
+
+pub fn aurelion_fledgling() -> Vec<Canvas> {
+    aurelion(&FLEDGLING)
 }
 
 const DRAKE: [[&str; 20]; 2] = [
@@ -289,4 +313,8 @@ pub fn mossback_drake() -> Vec<Canvas> {
 
 pub fn umbra_drake() -> Vec<Canvas> {
     umbra(&DRAKE)
+}
+
+pub fn aurelion_drake() -> Vec<Canvas> {
+    aurelion(&DRAKE)
 }
