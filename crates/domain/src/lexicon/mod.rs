@@ -229,8 +229,11 @@ pub enum Key {
     BoonBurnsAway,
     /// `{0}`: the dragon friend's name.
     CompanionRevives,
+    /// Over the elite's name when it comes.
     EliteArrives,
+    /// Over the line of the objective just done.
     ObjectiveDone,
+    /// When that one finished them all.
     AllObjectivesDone,
 
     // Settings.

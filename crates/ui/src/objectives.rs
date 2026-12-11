@@ -173,12 +173,12 @@ mod tests {
     #[test]
     fn lines_name_the_objective_and_its_progress_in_each_language() {
         assert_eq!(line(Lang::En, &hunt(2)), "Hunt Dusk Bat: 2/3");
-        assert_eq!(line(Lang::Tr, &hunt(2)), "Av Akşam Yarasası: 2/3");
+        assert_eq!(line(Lang::Tr, &hunt(2)), "Akşam Yarasası avla: 2/3");
         assert_eq!(line(Lang::En, &relic(0)), "Recover the relic");
         let elite =
             ObjectiveState::new(Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Shielded });
         assert_eq!(line(Lang::En, &elite), "Slay the elite: Shielded Bog Slime");
-        assert_eq!(line(Lang::Tr, &elite), "Seçkini yen: Kalkanlı Bataklık Balçığı");
+        assert_eq!(line(Lang::Tr, &elite), "Seçkin düşmanı yen: Kalkanlı Bataklık Balçığı");
     }
 
     #[test]

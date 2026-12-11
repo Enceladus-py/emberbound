@@ -232,8 +232,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
         ObjectivesTitle => ["Objectives", "Görevler"],
         ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
-        ObjectiveElite => ["Slay the elite: {0}", "Seçkini yen: {0}"],
-        ObjectiveHunter => ["Hunt {0}: {1}/{2}", "Av {0}: {1}/{2}"],
+        ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
+        ObjectiveHunter => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
         EliteTrait(quirk) => match quirk {
             objective::EliteTrait::Swift => ["Swift", "Hızlı"],
             objective::EliteTrait::Splitting => ["Splitting", "Bölünen"],
