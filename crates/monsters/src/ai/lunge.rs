@@ -1,7 +1,7 @@
 //! `Behavior::Lunge`: close in, wind up visibly, dash in a straight line.
 
 use bevy::prelude::*;
-use emberbound_core::{Monster, Velocity};
+use emberbound_core::{Elite, Monster, Velocity};
 use emberbound_domain::bestiary::Behavior;
 
 use super::Brain;
@@ -42,11 +42,14 @@ pub(super) fn lunge(
     time: Res<Time>,
     hero: HeroPos,
     trail: Res<Trail>,
-    mut lungers: Query<(&mut Transform, &Brain, &mut Detour, &mut LungeState, &mut Velocity), With<Monster>>,
+    mut lungers: Query<
+        (&mut Transform, &Brain, &mut Detour, &mut LungeState, &mut Velocity, Option<&Elite>),
+        With<Monster>,
+    >,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
-    for (mut transform, brain, mut detour, mut state, mut velocity) in &mut lungers {
+    for (mut transform, brain, mut detour, mut state, mut velocity, elite) in &mut lungers {
         let Behavior::Lunge { windup, lunge_speed, lunge_time } = brain.behavior else { continue };
         let position = transform.translation.truncate();
         let offset = hero_pos - position;
@@ -90,6 +93,9 @@ pub(super) fn lunge(
                 LungeState::Recover { left: left - dt }
             }
         };
+        // An elite keeps its size through the squash and stretch.
+        let size = elite.map_or(1.0, |elite| elite.size);
+        let scale = (scale.truncate() * size).extend(1.0);
         if transform.scale != scale {
             transform.scale = scale;
         }

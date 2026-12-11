@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use emberbound_domain::bestiary::{DragonKind, MonsterKind};
 use emberbound_domain::combat;
+use emberbound_domain::objective::EliteTrait;
 
 /// The hero. Exactly one exists during a run. Spawned by `world` with at
 /// least: `Transform`, `Sprite`, [`Health`], [`Armor`], [`Team::Hero`],
@@ -13,6 +14,15 @@ pub struct Player;
 pub struct Monster {
     pub kind: MonsterKind,
     pub xp_reward: u32,
+}
+
+/// Marks the run's elite (a [`Monster`] of the Elite objective) and its
+/// trait. Spawned by `monsters`; the app counts its death for the objective.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Elite {
+    pub quirk: EliteTrait,
+    /// How much larger than its kind it is drawn.
+    pub size: f32,
 }
 
 /// An elder dragon (boss). Spawned by `monsters`.
