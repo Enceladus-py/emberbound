@@ -135,6 +135,14 @@ impl RunObjectives {
         self.0.iter().filter(|state| state.is_done()).count() as u32
     }
 
+    /// The tile of the relic still to be found, if the run has one.
+    pub fn open_relic(&self) -> Option<(i32, i32)> {
+        self.0.iter().find_map(|state| match state.objective {
+            Objective::Relic { at } if !state.is_done() => Some(at),
+            _ => None,
+        })
+    }
+
     /// Whether the run drew any and every one is done.
     pub fn all_done(&self) -> bool {
         !self.0.is_empty() && self.0.iter().all(ObjectiveState::is_done)
@@ -458,7 +466,9 @@ mod tests {
         assert_eq!(objectives.0[2].progress, 2);
         assert!(!objectives.all_done());
         assert_eq!(objectives.record(ObjectiveEvent::Slain { kind: MonsterKind::Goblin, elite: true }), [1]);
+        assert_eq!(objectives.open_relic(), Some((40, 0)));
         assert_eq!(objectives.record(ObjectiveEvent::RelicTaken), [0]);
+        assert_eq!(objectives.open_relic(), None, "a found relic is gone");
         assert_eq!(objectives.completed(), 3);
         assert!(objectives.all_done());
         assert!(!RunObjectives::default().all_done());
