@@ -39,7 +39,10 @@ impl Plugin for ObjectivesPlugin {
         // After the reset, which clears the run's stats. Progress is
         // tracked in the session's chain (`track_objectives`), right after
         // it counts the step's kills.
-        app.add_systems(OnEnter(GameState::InRun), roll_objectives.after(RunSetup::Reset));
+        app.add_systems(
+            OnEnter(GameState::InRun),
+            roll_objectives.after(RunSetup::Reset).before(RunSetup::Spawn),
+        );
     }
 }
 
@@ -200,7 +203,8 @@ mod tests {
         app.update();
         let taken = goals(&app);
         assert_eq!(taken.completed(), 1);
-        assert!(taken.0.iter().all(|state| state.progress <= 1), "taken once: {taken:?}");
+        let relic = taken.0.iter().find(|state| state.objective.kind() == ObjectiveKind::Relic);
+        assert_eq!(relic.map(|state| state.progress), Some(1), "{taken:?}");
         app.update();
         assert_eq!(goals(&app), taken, "taken once");
     }
