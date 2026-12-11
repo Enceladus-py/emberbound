@@ -23,6 +23,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::objective::Objective;
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
@@ -384,7 +385,7 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
 pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
     let (state, phase) = screen(world);
     let hero = *world.resource::<HeroState>();
-    let stats = *world.resource::<RunStats>();
+    let stats = world.resource::<RunStats>().clone();
     let hero_health = world
         .query_filtered::<&Health, With<Player>>()
         .iter(world)
@@ -403,6 +404,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         dragons_slain: stats.dragons_slain,
         monsters,
         dragons,
+        objectives_done: stats.objectives.completed(),
     }
 }
 
@@ -463,7 +465,7 @@ pub fn dump(world: &mut World) -> String {
     let (state, phase) = screen(world);
     let seed = world.resource::<RunSeed>().current;
     let hero = *world.resource::<HeroState>();
-    let stats = *world.resource::<RunStats>();
+    let stats = world.resource::<RunStats>().clone();
     let mut out = String::new();
     let phase = phase.map_or("null".to_owned(), |phase| format!("\"{phase:?}\""));
     let _ = write!(out, "{{\"state\":\"{state:?}\",\"phase\":{phase},\"seed\":{seed},");
@@ -532,6 +534,27 @@ pub fn dump(world: &mut World) -> String {
             )
         })
         .collect();
+    let objectives: Vec<String> = stats
+        .objectives
+        .0
+        .iter()
+        .map(|state| {
+            let what = match state.objective {
+                Objective::Relic { at } => format!("\"at\":[{},{}]", at.0, at.1),
+                Objective::Elite { kind, quirk } => {
+                    format!("\"monster\":\"{kind:?}\",\"quirk\":\"{quirk:?}\"")
+                }
+                Objective::Hunter { kind, .. } => format!("\"monster\":\"{kind:?}\""),
+            };
+            format!(
+                "{{\"kind\":\"{:?}\",{what},\"progress\":{},\"goal\":{}}}",
+                state.objective.kind(),
+                state.progress,
+                state.objective.goal()
+            )
+        })
+        .collect();
+    let _ = write!(out, "\"objectives\":[{}],", objectives.join(","));
     let next = stats.next_dragon.map_or("null".to_owned(), |kind| format!("\"{kind:?}\""));
     let _ = write!(
         out,
@@ -562,7 +585,7 @@ pub fn state_hash(world: &mut World) -> u64 {
         world.resource::<HeroState>().stats,
         world.resource::<GameRng>(),
     );
-    let stats = *world.resource::<RunStats>();
+    let stats = world.resource::<RunStats>().clone();
     let _ = writeln!(
         text,
         "{} {} {} {} {:?}",

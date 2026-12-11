@@ -27,6 +27,7 @@ mod haptics;
 mod hot_reload;
 mod input;
 mod language;
+mod objectives;
 mod profile;
 mod query;
 mod replays;
@@ -56,6 +57,7 @@ impl PluginGroup for GameplayPlugins {
             .add(emberbound_core::CorePlugin)
             .add(session::SessionPlugin)
             .add(commands::CommandsPlugin)
+            .add(objectives::ObjectivesPlugin)
             .add(emberbound_world::WorldPlugin)
             .add(emberbound_combat::CombatPlugin)
             .add(emberbound_monsters::MonstersPlugin)
