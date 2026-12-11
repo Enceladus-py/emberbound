@@ -12,12 +12,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, GameRng, GameState, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning,
+    ActorDied, ActorKind, Elite, GameRng, GameState, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning,
 };
 use emberbound_domain::bestiary::MonsterKind;
-use emberbound_domain::objective::{
-    Objective, ObjectiveEvent, ObjectiveKind, ObjectivePlanner, ObjectiveRules, RunObjectives,
-};
+use emberbound_domain::objective::{Objective, ObjectiveEvent, ObjectivePlanner, RunObjectives};
 use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
@@ -28,9 +26,6 @@ const PLANNING_RADIUS: i32 = 2;
 /// How close (in world units) the hero must come to the relic's tile centre
 /// to take it.
 pub const RELIC_REACH: f32 = 12.0;
-/// The kinds wired into the game so far; the rest are left out of the draw
-/// until they are (the elite comes next, see #63).
-const WIRED: [ObjectiveKind; 2] = [ObjectiveKind::Relic, ObjectiveKind::Hunter];
 
 pub struct ObjectivesPlugin;
 
@@ -60,12 +55,6 @@ fn roster(tuning: &Tuning) -> Vec<MonsterKind> {
     kinds
 }
 
-/// The rules with only the kinds the game can play so far.
-fn wired(rules: &ObjectiveRules) -> ObjectiveRules {
-    let kinds: Vec<ObjectiveKind> = rules.kinds.iter().copied().filter(|kind| WIRED.contains(kind)).collect();
-    ObjectiveRules { per_run: rules.per_run.min(kinds.len() as u32), kinds, ..rules.clone() }
-}
-
 fn roll_objectives(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
@@ -73,17 +62,17 @@ fn roll_objectives(
     mut stats: ResMut<RunStats>,
 ) {
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
-    let rules = wired(&tuning.objectives);
+    let rules = &tuning.objectives;
     let monsters = roster(&tuning);
     stats.objectives = match &*terrain {
-        Terrain::Valley(map) => ObjectivePlanner::roll(&rules, &monsters, map, &mut rng),
+        Terrain::Valley(map) => ObjectivePlanner::roll(rules, &monsters, map, &mut rng),
         Terrain::Endless(world) => {
             // Plan on a copy loaded farther out, so the run's own ground
             // (and so the run) is left exactly as it was.
             let mut ground = world.clone();
             let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
             ground.load_around(sx, sy, PLANNING_RADIUS);
-            ObjectivePlanner::roll(&rules, &monsters, &ground, &mut rng)
+            ObjectivePlanner::roll(rules, &monsters, &ground, &mut rng)
         }
     };
 }
@@ -100,15 +89,20 @@ pub fn relic_position(objectives: &RunObjectives) -> Option<Vec2> {
 }
 
 /// Moves the objectives on by the step's deaths and the hero's position.
+/// A slain elite is still about (it is buried in `GameSet::Cleanup`), so its
+/// mark tells it from the common monsters of its kind.
 pub(crate) fn track_objectives(
     mut deaths: MessageReader<ActorDied>,
+    elites: Query<(), With<Elite>>,
     hero: Query<&Transform, With<Player>>,
     mut stats: ResMut<RunStats>,
 ) {
     let mut events: Vec<ObjectiveEvent> = deaths
         .read()
         .filter_map(|death| match death.kind {
-            ActorKind::Monster(kind) => Some(ObjectiveEvent::Slain { kind, elite: false }),
+            ActorKind::Monster(kind) => {
+                Some(ObjectiveEvent::Slain { kind, elite: elites.contains(death.entity) })
+            }
             _ => None,
         })
         .collect();
@@ -127,25 +121,32 @@ pub(crate) fn track_objectives(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use emberbound_core::{Armor, DamageRequest, Health, Monster};
+    use emberbound_domain::combat::AttackProfile;
     use emberbound_domain::command::Command;
-    use emberbound_domain::objective::ObjectiveState;
+    use emberbound_domain::objective::{EliteTrait, ObjectiveKind, ObjectiveState};
 
     fn goals(app: &App) -> RunObjectives {
         app.world().resource::<RunStats>().objectives.clone()
     }
 
     #[test]
-    fn a_run_draws_a_relic_and_a_hunt_from_its_seed() {
+    fn a_run_draws_a_relic_an_elite_and_a_hunt_from_its_seed() {
         let first = goals(&crate::headless_app(11));
         assert_eq!(first, goals(&crate::headless_app(11)), "the same seed draws the same");
         let mut kinds: Vec<_> = first.0.iter().map(|state| state.objective.kind()).collect();
         kinds.sort();
-        assert_eq!(kinds, [ObjectiveKind::Relic, ObjectiveKind::Hunter]);
-        let hunted = first.0.iter().find_map(|state| match state.objective {
-            Objective::Hunter { kind, .. } => Some(kind),
-            _ => None,
-        });
-        assert!(roster(&Tuning::default()).contains(&hunted.unwrap()));
+        assert_eq!(kinds, [ObjectiveKind::Relic, ObjectiveKind::Elite, ObjectiveKind::Hunter]);
+        let named: Vec<MonsterKind> = first
+            .0
+            .iter()
+            .filter_map(|state| match state.objective {
+                Objective::Hunter { kind, .. } | Objective::Elite { kind, .. } => Some(kind),
+                Objective::Relic { .. } => None,
+            })
+            .collect();
+        assert_eq!(named.len(), 2);
+        assert!(named.iter().all(|kind| roster(&Tuning::default()).contains(kind)));
         let draws: std::collections::BTreeSet<String> =
             (1..20).map(|seed| format!("{:?}", goals(&crate::headless_app(seed)))).collect();
         assert!(draws.len() > 1, "every seed draws the same");
@@ -207,5 +208,97 @@ mod tests {
         assert_eq!(relic.map(|state| state.progress), Some(1), "{taken:?}");
         app.update();
         assert_eq!(goals(&app), taken, "taken once");
+    }
+
+    /// A run whose only objective is an elite of `kind` with `quirk`.
+    fn hunting_an_elite(seed: u64, kind: MonsterKind, quirk: EliteTrait) -> App {
+        let mut app = crate::headless_app(seed);
+        app.world_mut().resource_mut::<RunStats>().objectives.0 =
+            vec![ObjectiveState::new(Objective::Elite { kind, quirk })];
+        app
+    }
+
+    fn elites(app: &mut App) -> Vec<(Entity, MonsterKind, f32, f32, Vec2, Vec3)> {
+        let world = app.world_mut();
+        world
+            .query_filtered::<(Entity, &Monster, &Health, &Armor, &Transform), With<Elite>>()
+            .iter(world)
+            .map(|(entity, monster, health, armor, transform)| {
+                (
+                    entity,
+                    monster.kind,
+                    health.max(),
+                    armor.0,
+                    transform.translation.truncate(),
+                    transform.scale,
+                )
+            })
+            .collect()
+    }
+
+    fn slay(app: &mut App, target: Entity) {
+        app.world_mut().write_message(DamageRequest {
+            target,
+            attack: AttackProfile::flat(100_000.0, 0.0),
+            origin: Vec2::ZERO,
+        });
+    }
+
+    #[test]
+    fn the_elite_comes_when_the_run_has_fought_long_enough_and_slaying_it_completes_the_objective() {
+        let mut app = hunting_an_elite(4, MonsterKind::Goblin, EliteTrait::Shielded);
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(elites(&mut app).is_empty(), "too early for the elite");
+        let rules = {
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.0.objectives.elite.arrives_after = 0.0;
+            tuning.0.objectives.elite.clone()
+        };
+        app.update();
+        app.update();
+        let found = elites(&mut app);
+        assert_eq!(found.len(), 1, "one elite at a time");
+        let (elite, kind, health, armor, _, scale) = found[0];
+        let base = Tuning::default().bestiary.monster(MonsterKind::Goblin, 1.0);
+        assert_eq!(kind, MonsterKind::Goblin);
+        assert!(health >= base.max_health * rules.health, "{health}");
+        assert_eq!(armor, base.armor + rules.shield_armor);
+        assert_eq!(scale, Vec3::new(rules.size, rules.size, 1.0));
+
+        slay(&mut app, elite);
+        app.update();
+        assert_eq!(goals(&app).completed(), 1, "{:?}", goals(&app));
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(elites(&mut app).is_empty(), "a slain elite does not come back");
+    }
+
+    #[test]
+    fn a_splitting_elite_breaks_into_common_monsters_of_its_kind() {
+        let mut app = hunting_an_elite(6, MonsterKind::Slime, EliteTrait::Splitting);
+        app.world_mut().resource_mut::<Tuning>().0.objectives.elite.arrives_after = 0.0;
+        app.update();
+        app.update();
+        let (elite, _, _, _, at, _) = elites(&mut app)[0];
+        let slimes_near = |app: &mut App| {
+            let world = app.world_mut();
+            world
+                .query_filtered::<(&Monster, &Transform), Without<Elite>>()
+                .iter(world)
+                .filter(|(monster, transform)| {
+                    monster.kind == MonsterKind::Slime && transform.translation.truncate().distance(at) < 40.0
+                })
+                .count()
+        };
+        let before = slimes_near(&mut app);
+        slay(&mut app, elite);
+        app.update();
+        let splits = Tuning::default().objectives.elite.splits_into as usize;
+        assert_eq!(slimes_near(&mut app), before + splits);
+        assert!(elites(&mut app).is_empty());
+        assert_eq!(goals(&app).completed(), 1);
     }
 }

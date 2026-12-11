@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn edited_tuning_data_changes_the_run() {
-        let options = |tuning| Options { seed: 7, ticks: Some(1200), dump_every: None, tuning };
+        let options = |tuning| Options { seed: 3, ticks: Some(1200), dump_every: None, tuning };
         let shipped = run(&script(), &options(None), &mut |_| {});
         let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
         let tables = Tables::with_files(|file| {

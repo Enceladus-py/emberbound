@@ -1,0 +1,25 @@
+// Run objectives (#63): the elite comes after 30 s of fighting, only its own
+// death completes the objective, and a Splitting elite breaks into common
+// monsters of its kind. Seed 10 draws a Splitting Bat. Every monster is
+// smitten at tick 1700 (28 s fought: a level-up froze some steps), before the
+// elite comes: the kills don't count. It comes at 30 s, and the smite at tick
+// 1830 slays it, leaving three common Bats where it fell.
+(
+    seed: 10,
+    ticks: 1900,
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 200),
+        SmiteMonsters, Heal, Wait(ticks: 130),
+        SmiteMonsters, Heal, Wait(ticks: 60),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 1702, hero_alive: true, kills_at_least: 10, monsters_at_most: 0, objectives_done_at_most: 0),
+        At(tick: 1829, monsters_at_least: 1, objectives_done_at_most: 0),
+        At(tick: 1832, objectives_done_at_least: 1, objectives_done_at_most: 1, monsters_at_least: 3, only_monsters: ["Bat"]),
+        At(tick: 1899, hero_alive: true, objectives_done_at_most: 1),
+    ],
+)

@@ -5,12 +5,14 @@
 //! * [`spawning`] knows *where* and *how* monsters enter the valley.
 //! * [`ai`] drives lesser monsters, one small system per domain `Behavior`.
 //! * [`dragon`] spawns and drives the elder dragons.
+//! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
 
 mod ai;
 mod director;
 mod dragon;
+mod elite;
 mod hero;
 mod posture;
 mod route;

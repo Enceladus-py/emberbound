@@ -116,7 +116,7 @@ impl Spawner<'_, '_> {
     }
 
     /// Builds one lesser monster at `position`.
-    pub fn spawn_monster(&mut self, spec: &MonsterSpec, position: Vec2) {
+    pub fn spawn_monster(&mut self, spec: &MonsterSpec, position: Vec2) -> Entity {
         let id = sprite_of(spec.kind);
         let size = self.sprites.size(id);
         let (hover, fps) = if spec.flies { (FLYER_HOVER, FLAP_FPS) } else { (0.0, WALK_FPS) };
@@ -139,6 +139,7 @@ impl Spawner<'_, '_> {
             children![shadow(&self.sprites, shadow_drop, 1.0)],
         ));
         attach_brain(&mut entity, spec, &mut self.rng);
+        entity.id()
     }
 
     /// Spawns a monster just off-screen; skipped when no spot fits.
@@ -193,7 +194,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         (spawn_horde, recall_strays)
             .chain()
-            .after(crate::director::direct)
+            .after(crate::elite::summon_elite)
             .run_if(hero_alive)
             .in_set(AiStep::Direct),
     );

@@ -1,13 +1,13 @@
 // Run objectives (#63): walking onto the relic takes it. Seed 1 draws a
-// relic on tile (11, 26), 28 tiles from the start, whose centre is
-// (184, 424) in world units. Nothing is taken while the hero stands at the
+// relic on tile (-26, -16), 31 tiles from the start, whose centre is
+// (-408, -248) in world units. Nothing is taken while the hero stands at the
 // start; a step there completes it, and once only.
 (
     seed: 1,
     ticks: 120,
     commands: [
         Wait(ticks: 60),
-        Teleport(pos: (184.0, 424.0)),
+        Teleport(pos: (-408.0, -248.0)),
         Wait(ticks: 60),
     ],
     expect: [

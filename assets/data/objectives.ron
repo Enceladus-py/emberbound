@@ -10,10 +10,25 @@
 //   Elite:  one named, larger monster of the realm, with one extra trait.
 //   Hunter: kill a number of one kind of monster, `hunter_count` at least
 //           and at most.
+//
+// `elite`: the elite comes onto the spawn ring after `arrives_after` seconds
+// of fighting, as its kind at the run's difficulty with `health`, `size`
+// and `xp` times its kind's. Its trait: Swift moves `swift_speed` times as
+// fast, Shielded adds `shield_armor` armour (taken off every blow),
+// Splitting breaks into `splits_into` common monsters of its kind on death.
 (
     kinds: [Relic, Elite, Hunter],
     per_run: 3,
     relic_distance: (25.0, 40.0),
     relic_tries: 32,
     hunter_count: (20, 40),
+    elite: (
+        arrives_after: 30.0,
+        health: 6.0,
+        size: 1.5,
+        xp: 5.0,
+        swift_speed: 1.6,
+        shield_armor: 4.0,
+        splits_into: 3,
+    ),
 )

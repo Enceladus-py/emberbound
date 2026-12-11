@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bestiary::MonsterKind;
+use crate::bestiary::{MonsterKind, MonsterSpec};
 use crate::ports::RandomSource;
 use crate::tuning::{TuningError, check_numbers};
 use crate::world::{TileSource, WorldMap};
@@ -155,6 +155,64 @@ pub struct ObjectiveRules {
     pub relic_tries: u32,
     /// How many monsters a Hunter objective asks for: least and most.
     pub hunter_count: (u32, u32),
+    /// What sets an elite apart from its kind, and when it comes.
+    pub elite: EliteRules,
+}
+
+/// How an elite differs from the common monster of its kind.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EliteRules {
+    /// Seconds of fighting before the elite comes (onto the spawn ring).
+    pub arrives_after: f32,
+    /// Its health, times its kind's at the difficulty it comes at.
+    pub health: f32,
+    /// Its size (body and sprite), times its kind's.
+    pub size: f32,
+    /// The experience it gives, times its kind's.
+    pub xp: f32,
+    /// A Swift elite's speed, times its kind's.
+    pub swift_speed: f32,
+    /// Armour a Shielded elite adds to its kind's (taken off every blow).
+    pub shield_armor: f32,
+    /// Common monsters of its kind a Splitting elite breaks into on death.
+    pub splits_into: u32,
+}
+
+impl EliteRules {
+    /// The elite's stats, from `base` (its kind's at the run's difficulty)
+    /// and its `quirk`.
+    pub fn spec(&self, base: &MonsterSpec, quirk: EliteTrait) -> MonsterSpec {
+        let mut spec = *base;
+        spec.max_health *= self.health;
+        spec.radius *= self.size;
+        spec.xp_reward = (spec.xp_reward as f32 * self.xp).round() as u32;
+        match quirk {
+            EliteTrait::Swift => spec.speed *= self.swift_speed,
+            EliteTrait::Shielded => spec.armor += self.shield_armor,
+            EliteTrait::Splitting => {}
+        }
+        spec
+    }
+
+    /// How many common monsters an elite with `quirk` leaves when it dies.
+    pub fn splits(&self, quirk: EliteTrait) -> u32 {
+        if quirk == EliteTrait::Splitting { self.splits_into } else { 0 }
+    }
+
+    fn validate(&self) -> Result<(), TuningError> {
+        check_numbers(
+            "objectives.elite",
+            &[
+                ("arrives_after", self.arrives_after, false),
+                ("health", self.health, true),
+                ("size", self.size, true),
+                ("xp", self.xp, false),
+                ("swift_speed", self.swift_speed, true),
+                ("shield_armor", self.shield_armor, false),
+            ],
+        )
+    }
 }
 
 /// The shipped objectives file, embedded in every build.
@@ -210,7 +268,7 @@ impl ObjectiveRules {
                 "objectives: hunter_count must be above 0 and run from least to most".into(),
             ));
         }
-        Ok(())
+        self.elite.validate()
     }
 }
 
@@ -427,5 +485,28 @@ mod tests {
             ObjectiveRules::from_ron(&SHIPPED_OBJECTIVES.replace("per_run: 3", "per_run: 3, boss: 1"))
                 .is_err()
         );
+        assert!(refused("health: 6.0", "health: 0.0").contains("health"));
+        assert!(refused("arrives_after: 30.0", "arrives_after: -1.0").contains("arrives_after"));
+        assert!(refused("swift_speed: 1.6", "swift_speed: inf").contains("swift_speed"));
+    }
+
+    fn goblin() -> MonsterSpec {
+        crate::bestiary::Bestiary::shipped().monster(MonsterKind::Goblin, 1.0)
+    }
+
+    #[test]
+    fn an_elite_is_tougher_and_larger_than_its_kind_and_its_quirk_shows() {
+        let rules = ObjectiveRules::shipped().elite;
+        let base = goblin();
+        for quirk in EliteTrait::ALL {
+            let elite = rules.spec(&base, quirk);
+            assert_eq!(elite.kind, base.kind);
+            assert_eq!(elite.max_health, base.max_health * rules.health);
+            assert_eq!(elite.radius, base.radius * rules.size);
+            assert!(elite.xp_reward > base.xp_reward);
+            assert_eq!(elite.speed > base.speed, quirk == EliteTrait::Swift, "{quirk:?}");
+            assert_eq!(elite.armor > base.armor, quirk == EliteTrait::Shielded, "{quirk:?}");
+            assert_eq!(rules.splits(quirk) > 0, quirk == EliteTrait::Splitting, "{quirk:?}");
+        }
     }
 }

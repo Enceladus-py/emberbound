@@ -162,13 +162,21 @@ pub fn strike(
             continue;
         }
         let position = transform.translation.truncate();
-        let victim = targets.iter().find(|(entity, target, team, health, body, invulnerable)| {
-            **team != projectile.team
-                && !health.is_dead()
-                && !invulnerable
-                && !projectile.already_hit.contains(entity)
-                && target.translation.truncate().distance(position) < projectile.radius + body.radius
-        });
+        // The nearest it touches (ties by entity), so the hit never depends
+        // on the order the query visits targets in.
+        let victim = targets
+            .iter()
+            .filter(|(entity, _, team, health, _, invulnerable)| {
+                **team != projectile.team
+                    && !health.is_dead()
+                    && !invulnerable
+                    && !projectile.already_hit.contains(entity)
+            })
+            .map(|(entity, target, _, _, body, _)| {
+                (entity, target.translation.truncate().distance(position), body.radius)
+            })
+            .filter(|&(_, distance, radius)| distance < projectile.radius + radius)
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let Some((target, ..)) = victim else { continue };
 
         damage.write(DamageRequest {

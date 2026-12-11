@@ -84,8 +84,10 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedUpdate,
             (
-                (observe_deaths, sync_run_stats).chain().in_set(GameSet::Resolve.of(Owner::Monsters)),
-                direct.run_if(hero_alive).in_set(AiStep::Direct),
+                (observe_deaths, crate::elite::split_elites, sync_run_stats)
+                    .chain()
+                    .in_set(GameSet::Resolve.of(Owner::Monsters)),
+                (direct, crate::elite::summon_elite).chain().run_if(hero_alive).in_set(AiStep::Direct),
             ),
         );
 }
