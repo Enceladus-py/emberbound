@@ -38,7 +38,7 @@ impl Plugin for SessionPlugin {
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
             .add_systems(
                 FixedUpdate,
-                (track_run, grant_levels, offer_next_boon, finish_run)
+                (track_run, crate::objectives::track_objectives, grant_levels, offer_next_boon, finish_run)
                     .chain()
                     .in_set(GameSet::Resolve.of(Owner::App)),
             )
@@ -659,7 +659,7 @@ mod tests {
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Dragon(DragonKind::MossWyrm));
         app.update();
-        let stats = *app.world().resource::<RunStats>();
+        let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (2, 1));
         assert_eq!(outcome(&app), None, "an earlier dragon does not end the run");
 
@@ -698,7 +698,7 @@ mod tests {
         assert_eq!(pending(&app), 0);
         assert!(offer(&app).is_empty());
         assert_eq!(outcome(&app), None);
-        let stats = *app.world().resource::<RunStats>();
+        let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (0, 0));
         assert_eq!(app.world().resource::<HeroState>().progress.level(), Progress::default().level());
         assert_eq!(phase(&app), RunPhase::Fighting);

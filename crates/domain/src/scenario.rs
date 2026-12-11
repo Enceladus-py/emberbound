@@ -97,6 +97,9 @@ pub struct Conditions {
     pub only_monsters: Option<Vec<String>>,
     /// How many elder dragons are in the valley.
     pub dragons: Option<usize>,
+    /// How many of the run's objectives are done.
+    pub objectives_done_at_least: Option<u32>,
+    pub objectives_done_at_most: Option<u32>,
 }
 
 /// The game at one tick, as expectations see it.
@@ -114,6 +117,8 @@ pub struct Snapshot {
     pub monsters: Vec<String>,
     /// The kind of every elder dragon in the valley.
     pub dragons: Vec<String>,
+    /// How many of the run's objectives are done.
+    pub objectives_done: u32,
 }
 
 impl Conditions {
@@ -159,6 +164,10 @@ impl Conditions {
         failures.extend(at_least(snapshot.dragons_slain, self.dragons_slain_at_least, "dragons slain"));
         if let Some(most) = self.kills_at_most.filter(|most| snapshot.kills > *most) {
             failures.push(format!("kills is {}, expected <= {most}", snapshot.kills));
+        }
+        failures.extend(at_least(snapshot.objectives_done, self.objectives_done_at_least, "objectives done"));
+        if let Some(most) = self.objectives_done_at_most.filter(|most| snapshot.objectives_done > *most) {
+            failures.push(format!("objectives done is {}, expected <= {most}", snapshot.objectives_done));
         }
         let monsters = snapshot.monsters.len();
         if let Some(least) = self.monsters_at_least.filter(|least| monsters < *least) {
@@ -234,6 +243,7 @@ mod tests {
             dragons_slain: 0,
             monsters: vec!["Slime".into(), "Slime".into(), "Bat".into()],
             dragons: vec![],
+            objectives_done: 1,
         }
     }
 
@@ -253,6 +263,8 @@ mod tests {
             monsters_at_most: Some(3),
             only_monsters: Some(vec!["Slime".into(), "Bat".into()]),
             dragons: Some(0),
+            objectives_done_at_least: Some(1),
+            objectives_done_at_most: Some(1),
             ..Default::default()
         };
         assert_eq!(conditions.failures(&snapshot()), Vec::<String>::new());
@@ -267,10 +279,14 @@ mod tests {
             monsters_at_most: Some(2),
             only_monsters: Some(vec!["Slime".into()]),
             dragons: Some(1),
+            objectives_done_at_least: Some(2),
             ..Default::default()
         };
         let failures = conditions.failures(&snapshot());
-        assert_eq!(failures.len(), 6, "{failures:#?}");
+        assert_eq!(failures.len(), 7, "{failures:#?}");
+        assert!(failures.iter().any(|f| f.contains("objectives done is 1, expected >= 2")), "{failures:#?}");
+        let most = Conditions { objectives_done_at_most: Some(0), ..Default::default() };
+        assert_eq!(most.failures(&snapshot()).len(), 1);
         assert!(failures.iter().any(|f| f.contains("[\"Bat\"]")), "{failures:#?}");
     }
 

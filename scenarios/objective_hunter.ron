@@ -1,0 +1,25 @@
+// Run objectives (#63): a Hunter objective counts kills of its kind only and
+// is done at its goal. Seed 8 draws a hunt for 32 Slimes and a relic 31
+// tiles south. Six hordes of 40 are smitten at the start (a horde is mostly
+// Slimes then, with some Bats and Goblins): the hunt is done by the fourth,
+// and the relic, far off, is not taken.
+(
+    seed: 8,
+    ticks: 75,
+    commands: [
+        Wait(ticks: 1),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 30, kills_at_least: 70, objectives_done_at_most: 0),
+        At(tick: 74, hero_alive: true, kills_at_least: 200, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

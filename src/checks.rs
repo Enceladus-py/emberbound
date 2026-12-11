@@ -78,7 +78,7 @@ mod tests {
         let phase = world.get_resource::<State<RunPhase>>().map(|phase| *phase.get());
         let seed = world.resource::<RunSeed>().current;
         let hero = *world.resource::<HeroState>();
-        let stats = *world.resource::<RunStats>();
+        let stats = world.resource::<RunStats>().clone();
         let player = world
             .query_filtered::<(&Interpolated, &Health), With<Player>>()
             .iter(world)
@@ -263,7 +263,7 @@ mod tests {
         for frame in 0.. {
             let state = *app.world().resource::<State<GameState>>().get();
             let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
-            let stats = *app.world().resource::<RunStats>();
+            let stats = app.world().resource::<RunStats>().clone();
             let in_run = state == GameState::InRun;
             if in_run && played + stats.elapsed >= GOAL {
                 played += stats.elapsed;

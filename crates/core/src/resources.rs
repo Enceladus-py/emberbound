@@ -6,6 +6,7 @@ use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
+use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::{DragonId, HeroId, Profile};
 use emberbound_domain::progression::{HeroStats, Progress};
@@ -173,7 +174,7 @@ impl Primed {
 }
 
 /// Facts about the current run, for the HUD and end screens.
-#[derive(Resource, Debug, Clone, Copy, Default)]
+#[derive(Resource, Debug, Clone, Default)]
 pub struct RunStats {
     /// Seconds spent fighting. Maintained by the app.
     pub elapsed: f32,
@@ -185,6 +186,10 @@ pub struct RunStats {
     pub lure_progress: f32,
     /// Next dragon to appear (or the one being fought). Maintained by `monsters`.
     pub next_dragon: Option<DragonKind>,
+    /// The run's side objectives and how far each has got. Drawn by the app
+    /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
+    /// by it as monsters die and the hero finds things.
+    pub objectives: RunObjectives,
 }
 
 /// Everything kept between runs (and page reloads): wallet, unlocks,

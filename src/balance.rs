@@ -111,7 +111,7 @@ pub fn play(bot: &Bot, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
         }
     }
     let world = app.world();
-    let stats = *world.resource::<RunStats>();
+    let stats = world.resource::<RunStats>().clone();
     run.seconds = stats.elapsed;
     run.level = world.resource::<HeroState>().progress.level();
     run.kills = stats.kills;
