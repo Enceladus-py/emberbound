@@ -1,6 +1,8 @@
 //! The minimap in the top-right corner: the ground baked into a tiny image,
-//! with live markers for the hero, the active dragon, nearby monsters and
-//! the camera's view. `M` toggles it.
+//! with live markers for the hero, the active dragon, nearby monsters, the
+//! run's objectives (the relic still to be found, the elite) and the
+//! camera's view. `M` toggles it. An objective's marker beyond the edge
+//! waits on the edge, pointing the way.
 //!
 //! What area it shows is decided in one place, [`shown_area`]: a whole
 //! valley, or on the endless world a window around the hero that is
@@ -9,7 +11,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use emberbound_core::{Dragon, GameState, MainCamera, MenuInput, Monster, Player, Terrain};
+use emberbound_core::{Dragon, Elite, GameState, MainCamera, MenuInput, Monster, Player, RunStats, Terrain};
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::theme;
@@ -25,6 +27,8 @@ const MONSTER_MARKERS: usize = 48;
 const HERO_MARKER: f32 = 6.0;
 const DRAGON_MARKER: f32 = 10.0;
 const MONSTER_MARKER: f32 = 3.0;
+const RELIC_MARKER: f32 = 7.0;
+const ELITE_MARKER: f32 = 7.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<MinimapShown>().add_systems(
@@ -53,6 +57,10 @@ enum Marker {
     Dragon,
     /// One of the pooled monster dots.
     Monster(usize),
+    /// The relic still to be found.
+    Relic,
+    /// The run's elite.
+    Elite,
     View,
 }
 
@@ -188,6 +196,8 @@ fn spawn_minimap(
     for index in 0..MONSTER_MARKERS {
         marker(Marker::Monster(index), MONSTER_MARKER, theme::HEALTH.with_alpha(0.55), false);
     }
+    marker(Marker::Relic, RELIC_MARKER, theme::XP, true);
+    marker(Marker::Elite, ELITE_MARKER, theme::EMBER, false);
     marker(Marker::Dragon, DRAGON_MARKER, theme::FLAME, true);
     marker(Marker::Hero, HERO_MARKER, theme::PARCHMENT, true);
     commands.spawn((
@@ -244,8 +254,10 @@ fn place_markers(
     shown: Res<MinimapShown>,
     terrain: Res<Terrain>,
     hero: Query<&Transform, With<Player>>,
+    stats: Res<RunStats>,
     dragons: Query<&Transform, With<Dragon>>,
-    monsters: Query<&Transform, With<Monster>>,
+    elites: Query<&Transform, (With<Elite>, With<Monster>)>,
+    monsters: Query<&Transform, (With<Monster>, Without<Elite>)>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
     mut markers: Query<(&Marker, &mut Node, &mut Visibility, Option<&mut BackgroundColor>)>,
 ) {
@@ -255,6 +267,8 @@ fn place_markers(
     let hero = hero.single().ok().map(|transform| transform.translation.truncate());
     let area = shown_area(terrain.tiles(), hero.unwrap_or_default());
     let dragon = dragons.iter().next().map(|transform| transform.translation.truncate());
+    let relic = stats.objectives.open_relic().map(|(x, y)| Vec2::from(WorldMap::tile_center(x, y)));
+    let elite = elites.iter().next().map(|transform| transform.translation.truncate());
     let mut nearby: Vec<Vec2> = monsters.iter().map(|transform| transform.translation.truncate()).collect();
     if let Some(hero) = hero {
         // With more monsters than dots, the closest ones matter most.
@@ -274,6 +288,8 @@ fn place_markers(
             Marker::Hero => hero,
             Marker::Dragon => dragon,
             Marker::Monster(index) => nearby.get(index).copied(),
+            Marker::Relic => relic,
+            Marker::Elite => elite,
             Marker::View => {
                 let shown = view.map(|view| {
                     let (min, max) = (to_minimap(area, view.min), to_minimap(area, view.max));
@@ -292,9 +308,14 @@ fn place_markers(
                 continue;
             }
         };
-        let inside = at
-            .map(|at| to_minimap(area, at))
-            .filter(|p| (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y));
+        let pins_to_edge = matches!(marker, Marker::Relic | Marker::Elite);
+        let inside = at.map(|at| to_minimap(area, at)).and_then(|p| {
+            if pins_to_edge {
+                Some(p.clamp(Vec2::ZERO, Vec2::ONE))
+            } else {
+                ((0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y)).then_some(p)
+            }
+        });
         visibility.set_if_neq(if inside.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         let Some(spot) = inside else { continue };
         set_rect(&mut node, spot.x, spot.y, None);

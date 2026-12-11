@@ -1,0 +1,192 @@
+//! The run's side objectives on screen: a small tracker under the run facts
+//! (one line each, with progress), a banner when one is done (or all of
+//! them), and one when the run's elite comes.
+//!
+//! Presentation only: it reads [`RunStats::objectives`] and the [`Elite`]
+//! marker, and finds completions by comparing with what it showed last
+//! frame, so gameplay needs no message of its own for them.
+
+use bevy::prelude::*;
+use emberbound_core::{Announce, Elite, GameState, Language, Monster, RunStats};
+use emberbound_domain::bestiary::MonsterKind;
+use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveState};
+
+use crate::theme::{self, font};
+use crate::widgets::{label, panel, say, set_text};
+
+/// The HUD node the tracker is drawn into, under the run facts.
+#[derive(Component)]
+pub(crate) struct ObjectivesSlot;
+
+/// The tracker's line for the run's objective at this index.
+#[derive(Component)]
+struct ObjectiveLine(usize);
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(
+        Update,
+        (spawn_tracker, update_tracker, announce_completions, announce_elite)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
+    );
+}
+
+/// An elite's name: its trait, then its kind.
+fn elite_name(lang: Lang, kind: MonsterKind, quirk: EliteTrait) -> String {
+    fill(lang, Key::EliteName, &[&text(lang, Key::EliteTrait(quirk)), &text(lang, Key::Monster(kind))])
+}
+
+/// An objective's line in the tracker, in natural case.
+fn line(lang: Lang, state: &ObjectiveState) -> String {
+    match state.objective {
+        Objective::Relic { .. } => text(lang, Key::ObjectiveRelic).to_owned(),
+        Objective::Elite { kind, quirk } => {
+            fill(lang, Key::ObjectiveElite, &[&elite_name(lang, kind, quirk)])
+        }
+        Objective::Hunter { kind, count } => fill(
+            lang,
+            Key::ObjectiveHunter,
+            &[&text(lang, Key::Monster(kind)), &state.progress.min(count), &count],
+        ),
+    }
+}
+
+/// The indices of the objectives done in `now` that were open in `before`.
+/// Nothing when the two are different draws (a new run began).
+fn newly_done(before: &[ObjectiveState], now: &[ObjectiveState]) -> Vec<usize> {
+    let same_draw = before.len() == now.len()
+        && before.iter().zip(now).all(|(before, now)| before.objective == now.objective);
+    if !same_draw {
+        return Vec::new();
+    }
+    (0..now.len()).filter(|&index| now[index].is_done() && !before[index].is_done()).collect()
+}
+
+/// Fills the HUD's slot with a line per objective, once per run (the HUD,
+/// and so the slot, is spawned anew for every run).
+fn spawn_tracker(
+    mut commands: Commands,
+    stats: Res<RunStats>,
+    language: Res<Language>,
+    slot: Query<Entity, Added<ObjectivesSlot>>,
+) {
+    let Ok(slot) = slot.single() else { return };
+    if stats.objectives.0.is_empty() {
+        return;
+    }
+    let lang = language.0;
+    let tracker = commands
+        .spawn((
+            panel(Node {
+                padding: px(10).all(),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                row_gap: px(4),
+                ..default()
+            }),
+            Pickable::IGNORE,
+            ChildOf(slot),
+        ))
+        .id();
+    commands.spawn((label(say(lang, Key::ObjectivesTitle), font::SMALL, theme::EMBER), ChildOf(tracker)));
+    for index in 0..stats.objectives.0.len() {
+        commands.spawn((label("", font::SMALL, theme::PARCHMENT), ObjectiveLine(index), ChildOf(tracker)));
+    }
+}
+
+fn update_tracker(
+    stats: Res<RunStats>,
+    language: Res<Language>,
+    mut lines: Query<(&ObjectiveLine, &mut Text, &mut TextColor)>,
+) {
+    let lang = language.0;
+    for (ObjectiveLine(index), mut shown, mut color) in &mut lines {
+        let Some(state) = stats.objectives.0.get(*index) else { continue };
+        set_text(&mut shown, upper(lang, &line(lang, state)));
+        let wanted = if state.is_done() { theme::MOSS } else { theme::PARCHMENT };
+        if color.0 != wanted {
+            color.0 = wanted;
+        }
+    }
+}
+
+/// A banner for each objective done since last frame; one for the lot when
+/// that finished them all.
+fn announce_completions(
+    stats: Res<RunStats>,
+    language: Res<Language>,
+    mut shown: Local<Vec<ObjectiveState>>,
+    mut announce: MessageWriter<Announce>,
+) {
+    let now = &stats.objectives;
+    let done = newly_done(&shown, &now.0);
+    let lang = language.0;
+    if !done.is_empty() && now.all_done() {
+        announce.write(Announce {
+            title: text(lang, Key::AllObjectivesDone).into(),
+            subtitle: line(lang, &now.0[done[done.len() - 1]]),
+        });
+    } else {
+        for index in done {
+            announce.write(Announce {
+                title: text(lang, Key::ObjectiveDone).into(),
+                subtitle: line(lang, &now.0[index]),
+            });
+        }
+    }
+    if *shown != now.0 {
+        shown.clone_from(&now.0);
+    }
+}
+
+/// A banner when the run's elite comes onto the field.
+fn announce_elite(
+    language: Res<Language>,
+    arrived: Query<(&Monster, &Elite), Added<Elite>>,
+    mut announce: MessageWriter<Announce>,
+) {
+    let lang = language.0;
+    for (monster, elite) in &arrived {
+        announce.write(Announce {
+            title: text(lang, Key::EliteArrives).into(),
+            subtitle: elite_name(lang, monster.kind, elite.quirk),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hunt(progress: u32) -> ObjectiveState {
+        ObjectiveState {
+            progress,
+            ..ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 3 })
+        }
+    }
+
+    fn relic(progress: u32) -> ObjectiveState {
+        ObjectiveState { progress, ..ObjectiveState::new(Objective::Relic { at: (4, 5) }) }
+    }
+
+    #[test]
+    fn lines_name_the_objective_and_its_progress_in_each_language() {
+        assert_eq!(line(Lang::En, &hunt(2)), "Hunt Dusk Bat: 2/3");
+        assert_eq!(line(Lang::Tr, &hunt(2)), "Akşam Yarasası avla: 2/3");
+        assert_eq!(line(Lang::En, &relic(0)), "Recover the relic");
+        let elite =
+            ObjectiveState::new(Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Shielded });
+        assert_eq!(line(Lang::En, &elite), "Slay the elite: Shielded Bog Slime");
+        assert_eq!(line(Lang::Tr, &elite), "Seçkin düşmanı yen: Kalkanlı Bataklık Balçığı");
+    }
+
+    #[test]
+    fn only_objectives_done_since_last_frame_are_new_and_a_new_draw_announces_nothing() {
+        assert_eq!(newly_done(&[hunt(2), relic(0)], &[hunt(3), relic(0)]), [0]);
+        assert_eq!(newly_done(&[hunt(3), relic(0)], &[hunt(3), relic(1)]), [1]);
+        assert!(newly_done(&[hunt(3), relic(1)], &[hunt(3), relic(1)]).is_empty(), "done once");
+        assert!(newly_done(&[], &[hunt(3), relic(1)]).is_empty(), "a new run");
+        assert!(newly_done(&[relic(0), hunt(0)], &[hunt(3), relic(1)]).is_empty(), "another draw");
+    }
+}

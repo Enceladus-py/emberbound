@@ -19,6 +19,7 @@ use std::fmt::Display;
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
+use crate::objective::EliteTrait;
 use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 
@@ -160,6 +161,18 @@ pub enum Key {
     LureStirs,
     /// `{0}`: the dragon's epithet.
     BossEnraged,
+    /// Over the run's objectives.
+    ObjectivesTitle,
+    /// The relic objective.
+    ObjectiveRelic,
+    /// `{0}`: the elite's name ([`Key::EliteName`]).
+    ObjectiveElite,
+    /// `{0}` the monster, `{1}` slain so far, `{2}` asked for.
+    ObjectiveHunter,
+    /// An elite's trait, as a word before its kind.
+    EliteTrait(EliteTrait),
+    /// `{0}` its trait, `{1}` its kind.
+    EliteName,
 
     // Boon choice.
     LevelUp,
@@ -216,6 +229,12 @@ pub enum Key {
     BoonBurnsAway,
     /// `{0}`: the dragon friend's name.
     CompanionRevives,
+    /// Over the elite's name when it comes.
+    EliteArrives,
+    /// Over the line of the objective just done.
+    ObjectiveDone,
+    /// When that one finished them all.
+    AllObjectivesDone,
 
     // Settings.
     SettingsTitle,
@@ -311,6 +330,11 @@ impl Key {
             HintTouch,
             LureStirs,
             BossEnraged,
+            Key::ObjectivesTitle,
+            Key::ObjectiveRelic,
+            Key::ObjectiveElite,
+            Key::ObjectiveHunter,
+            Key::EliteName,
             LevelUp,
             ChooseBoon,
             OncePerRun,
@@ -342,6 +366,9 @@ impl Key {
             Rekindled,
             BoonBurnsAway,
             Key::CompanionRevives,
+            Key::EliteArrives,
+            Key::ObjectiveDone,
+            Key::AllObjectivesDone,
             SettingsTitle,
             SettingLanguage,
             SettingScreenShake,
@@ -366,6 +393,7 @@ impl Key {
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
+        keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
         keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
         keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {

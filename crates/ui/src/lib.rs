@@ -23,6 +23,7 @@ mod hud;
 mod main_menu;
 mod menu;
 mod minimap;
+mod objectives;
 mod pad;
 mod pause;
 mod realms;
@@ -51,6 +52,7 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             minimap::plugin,
+            objectives::plugin,
             pad::plugin,
             boons::plugin,
             pause::plugin,

@@ -8,7 +8,7 @@ use crate::bestiary::{DragonKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
-use crate::{companion, profile};
+use crate::{companion, objective, profile};
 
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
@@ -230,6 +230,16 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
+        ObjectivesTitle => ["Objectives", "Görevler"],
+        ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
+        ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
+        ObjectiveHunter => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
+        EliteTrait(quirk) => match quirk {
+            objective::EliteTrait::Swift => ["Swift", "Hızlı"],
+            objective::EliteTrait::Splitting => ["Splitting", "Bölünen"],
+            objective::EliteTrait::Shielded => ["Shielded", "Kalkanlı"],
+        },
+        EliteName => ["{0} {1}", "{0} {1}"],
 
         LevelUp => ["Level up", "Seviye atladın"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
@@ -278,6 +288,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
         CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
+        EliteArrives => ["An elite approaches", "Seçkin bir düşman yaklaşıyor"],
+        ObjectiveDone => ["Objective complete", "Görev tamam"],
+        AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
 
         SettingsTitle => ["Settings", "Ayarlar"],
         SettingLanguage => ["Language", "Dil"],

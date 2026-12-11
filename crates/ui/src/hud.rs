@@ -1,5 +1,5 @@
 //! In-run HUD: hero vitals with the boons taken beneath them (top-left),
-//! run facts with the minimap under them (top-right), the dragon lure /
+//! run facts with the objectives and the minimap under them (top-right), the dragon lure /
 //! boss bar (top-centre), a fading controls hint (bottom-centre) and the
 //! low-health vignette.
 
@@ -13,6 +13,7 @@ use emberbound_domain::roster::Signature;
 
 use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
+use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::widgets::{
     Bar, bar, clock, device_label, label, panel, say, say_with, set_text, shadowed_label, text_shadow,
@@ -102,7 +103,7 @@ fn spawn_hud(mut commands: Commands, language: Res<Language>, hero: Res<HeroStat
             dragon_bars(),
             (
                 Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
-                children![run_facts(), (MinimapSlot, Node::default())]
+                children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
             ),
             hint(),
             vignette(18.0, 0.5),
