@@ -61,10 +61,10 @@ pub(crate) fn split_elites(
         let splits = spawner.tuning.objectives.elite.splits(elite.quirk);
         let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
         for _ in 0..splits {
-            let spot = spawner
-                .spot_around(death.position, SPLIT_SPREAD, spec.radius, !spec.flies)
-                .unwrap_or(death.position);
-            spawner.spawn_monster(&spec, spot);
+            // A split that finds no open ground is skipped.
+            if let Some(spot) = spawner.spot_around(death.position, SPLIT_SPREAD, spec.radius, !spec.flies) {
+                spawner.spawn_monster(&spec, spot);
+            }
         }
     }
 }

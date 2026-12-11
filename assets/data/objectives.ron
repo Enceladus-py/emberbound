@@ -15,7 +15,7 @@
 // of fighting, as its kind at the run's difficulty with `health`, `size`
 // and `xp` times its kind's. Its trait: Swift moves `swift_speed` times as
 // fast, Shielded adds `shield_armor` armour (taken off every blow),
-// Splitting breaks into `splits_into` common monsters of its kind on death.
+// Splitting breaks into `splits_into` (at most 32) common monsters of its kind on death.
 (
     kinds: [Relic, Elite, Hunter],
     per_run: 3,
@@ -28,7 +28,7 @@
         size: 1.5,
         xp: 5.0,
         swift_speed: 1.6,
-        shield_armor: 4.0,
+        shield_armor: 2.0,
         splits_into: 3,
     ),
 )

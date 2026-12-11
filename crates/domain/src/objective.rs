@@ -159,6 +159,9 @@ pub struct ObjectiveRules {
     pub elite: EliteRules,
 }
 
+/// The most common monsters a Splitting elite may break into.
+pub const MAX_SPLITS: u32 = 32;
+
 /// How an elite differs from the common monster of its kind.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -201,6 +204,12 @@ impl EliteRules {
     }
 
     fn validate(&self) -> Result<(), TuningError> {
+        if self.splits_into > MAX_SPLITS {
+            return Err(TuningError(format!(
+                "objectives.elite: splits_into must be at most {MAX_SPLITS}, got {}",
+                self.splits_into
+            )));
+        }
         check_numbers(
             "objectives.elite",
             &[
@@ -488,6 +497,7 @@ mod tests {
         assert!(refused("health: 6.0", "health: 0.0").contains("health"));
         assert!(refused("arrives_after: 30.0", "arrives_after: -1.0").contains("arrives_after"));
         assert!(refused("swift_speed: 1.6", "swift_speed: inf").contains("swift_speed"));
+        assert!(refused("splits_into: 3", "splits_into: 33").contains("splits_into"));
     }
 
     fn goblin() -> MonsterSpec {
