@@ -2,15 +2,21 @@
 //! (one line each, with progress), a banner when one is done (or all of
 //! them), and one when the run's elite comes.
 //!
+//! The open relic also lies on the ground where it waits, glinting, until
+//! the hero takes it.
+//!
 //! Presentation only: it reads [`RunStats::objectives`] and the [`Elite`]
 //! marker, and finds completions by comparing with what it showed last
 //! frame, so gameplay needs no message of its own for them.
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, Elite, GameState, Language, Monster, RunStats};
+use emberbound_core::{
+    Announce, Elite, GameState, Language, Monster, RunStats, SpriteId, SpriteLibrary, layer,
+};
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveState};
+use emberbound_domain::world::WorldMap;
 
 use crate::theme::{self, font};
 use crate::widgets::{label, panel, say, set_text};
@@ -19,6 +25,13 @@ use crate::widgets::{label, panel, say, set_text};
 #[derive(Component)]
 pub(crate) struct ObjectivesSlot;
 
+/// The relic lying on the ground, at the tile it waits on.
+#[derive(Component)]
+struct RelicOnGround((i32, i32));
+
+/// How fast the relic glints, in frames per second.
+const RELIC_FPS: f32 = 5.0;
+
 /// The tracker's line for the run's objective at this index.
 #[derive(Component)]
 struct ObjectiveLine(usize);
@@ -26,7 +39,7 @@ struct ObjectiveLine(usize);
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (spawn_tracker, update_tracker, announce_completions, announce_elite)
+        (spawn_tracker, update_tracker, announce_completions, announce_elite, show_relic)
             .chain()
             .run_if(in_state(GameState::InRun)),
     );
@@ -155,6 +168,34 @@ fn announce_elite(
     }
 }
 
+/// Keeps one relic sprite on the open relic's tile, and none once it is
+/// taken (or the run has none).
+fn show_relic(
+    mut commands: Commands,
+    stats: Res<RunStats>,
+    library: Res<SpriteLibrary>,
+    shown: Query<(Entity, &RelicOnGround)>,
+) {
+    let open = stats.objectives.open_relic();
+    let mut kept = false;
+    for (entity, RelicOnGround(at)) in &shown {
+        if Some(*at) == open && !kept {
+            kept = true;
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    if let (Some(at), false) = (open, kept) {
+        let centre = Vec2::from(WorldMap::tile_center(at.0, at.1));
+        commands.spawn((
+            library.animated(SpriteId::Relic, RELIC_FPS),
+            Transform::from_translation(centre.extend(layer::PICKUP)),
+            RelicOnGround(at),
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +220,37 @@ mod tests {
             ObjectiveState::new(Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Shielded });
         assert_eq!(line(Lang::En, &elite), "Slay the elite: Shielded Bog Slime");
         assert_eq!(line(Lang::Tr, &elite), "Seçkin düşmanı yen: Kalkanlı Bataklık Balçığı");
+    }
+
+    fn relics_on_ground(app: &mut App) -> Vec<(i32, i32, Vec2)> {
+        app.world_mut()
+            .query::<(&RelicOnGround, &Transform)>()
+            .iter(app.world())
+            .map(|(RelicOnGround(at), transform)| (at.0, at.1, transform.translation.truncate()))
+            .collect()
+    }
+
+    #[test]
+    fn the_open_relic_lies_on_its_tile_until_taken() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin, emberbound_core::CorePlugin))
+            .add_systems(Update, show_relic);
+        app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![hunt(0), relic(0)];
+        app.update();
+        app.update();
+        let centre = Vec2::from(WorldMap::tile_center(4, 5));
+        assert_eq!(relics_on_ground(&mut app), [(4, 5, centre)], "one relic, on its tile");
+
+        app.world_mut().resource_mut::<RunStats>().objectives.0[1].progress = 1;
+        app.update();
+        assert!(relics_on_ground(&mut app).is_empty(), "taken");
+
+        app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![relic(0)];
+        app.update();
+        assert_eq!(relics_on_ground(&mut app).len(), 1, "the next run's relic");
+        app.world_mut().resource_mut::<RunStats>().objectives.0.clear();
+        app.update();
+        assert!(relics_on_ground(&mut app).is_empty(), "a run with no relic");
     }
 
     #[test]

@@ -2,7 +2,9 @@
 
 use super::hash;
 use crate::canvas::Canvas;
-use crate::palette::{BARK, BARK_DARK, GRASS, GREEN, GREEN_DEEP, LIME, OUTLINE, TAN, outlined_art};
+use crate::palette::{
+    BARK, BARK_DARK, CREAM, GOLD, GRASS, GREEN, GREEN_DEEP, LIME, OUTLINE, TAN, WHITE, outlined_art,
+};
 
 fn trunk(top: i32) -> Canvas {
     let mut trunk = Canvas::new(16, 32);
@@ -126,4 +128,38 @@ pub fn ruin() -> Vec<Canvas> {
         ".GlGG1111111lGG.",
         "................",
     ])]
+}
+
+/// The run's relic: an ember crystal on a stone plinth, glinting as it
+/// waits to be taken. Four frames: rest, a glint top-right, the crystal's
+/// heart flaring, a glint lower-left.
+pub fn relic() -> Vec<Canvas> {
+    let rest = outlined_art(&[
+        "............",
+        "............",
+        ".....YY.....",
+        "....yYwy....",
+        "....OyYy....",
+        "....OyyO....",
+        "....rOOr....",
+        ".....rr.....",
+        "...334432...",
+        "...322221...",
+        "....1111....",
+        "............",
+    ]);
+    let mut glint_high = rest.clone();
+    for (x, y, color) in [(9, 1, WHITE), (8, 1, GOLD), (10, 1, GOLD), (9, 0, GOLD), (9, 2, GOLD)] {
+        glint_high.set(x, y, color);
+    }
+    let mut flare = rest.clone();
+    for (x, y) in [(5, 4), (6, 4), (5, 5), (6, 5)] {
+        flare.set(x, y, CREAM);
+    }
+    flare.set(6, 3, WHITE);
+    let mut glint_low = rest.clone();
+    for (x, y, color) in [(2, 5, WHITE), (1, 5, GOLD), (2, 4, GOLD), (2, 6, GOLD)] {
+        glint_low.set(x, y, color);
+    }
+    vec![rest, glint_high, flare, glint_low]
 }
