@@ -1,10 +1,10 @@
 // The Wyrmcaller (Evrenya) with the Bone Staff (#60): a weak poke, and a
 // dragon a growth stage ahead (a Fledgling at level 1) that she Rallies
-// whenever she can (asked every second, it goes off every 9 s): her dragon
-// attacks twice as fast for 4 s.
+// whenever she can (asked every second, it goes off every 12 s: 9 s of
+// cooldown once the Rally ends): her dragon attacks twice as fast for 3 s.
 // Standing in a 40-monster horde for 10 s (healed every second: this tests
 // the hero, not her survival), she and her dragon beat some of it down:
-// 10-13 kills on seeds 1-10.
+// 10-14 kills on seeds 1-10.
 (
     seed: 1,
     ticks: 600,

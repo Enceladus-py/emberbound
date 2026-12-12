@@ -120,6 +120,19 @@ pub fn venom_spit() -> Vec<Canvas> {
     ]
 }
 
+/// A gout of black marsh water flying right: a dark drop with a cold
+/// glint and a muddy trail (Sazkara's bosses).
+pub fn mire_drop() -> Vec<Canvas> {
+    vec![
+        art(&[
+            "........", "........", "b...nnu.", "..bnnuUu", ".bnnnUwU", "..bnnuUu", "b...nnu.", "........",
+        ]),
+        art(&[
+            "........", ".b......", "...nnnu.", ".bnnnuUu", "..bnnUwU", ".bnnnuUu", "...nnnu.", ".b......",
+        ]),
+    ]
+}
+
 pub fn frost_shard() -> Vec<Canvas> {
     vec![
         art(&[

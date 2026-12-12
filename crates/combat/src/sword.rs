@@ -55,7 +55,7 @@ const HOMING_TURN: f32 = 4.0;
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
 /// extra enemies as it pierces. A bolt with a burst radius bursts where it
-/// strikes; a glaive flies `reach` out and as far back; an ember staff's
+/// strikes, as much wider as `reach` is longer than the weapon's own; a glaive flies `reach` out and as far back; an ember staff's
 /// orb seeks the nearest enemy as it flies.
 pub(crate) fn shot(
     origin: Vec2,
@@ -69,7 +69,8 @@ pub(crate) fn shot(
     } else if weapon_id.homes() {
         (ShotFlight::Homing { seek: HOMING_SEEK, turn: HOMING_TURN }, 1.0)
     } else if weapon.burst > 0.0 {
-        (ShotFlight::Burst { radius: weapon.burst }, 1.0)
+        // Long Reach widens the burst as much as it lengthens the flight.
+        (ShotFlight::Burst { radius: weapon.burst * weapon.area_scale(reach) }, 1.0)
     } else {
         (ShotFlight::Straight, 1.0)
     };
@@ -297,7 +298,9 @@ pub fn swing(
             .and_then(|target| targets.get(target).ok())
             .map(|(_, transform, ..)| transform.translation.truncate());
         let at = landing(origin, facing, reach, locked);
-        meteor::call(&mut commands, &library, at, attack, weapon.spread, meteor::Fall::of(weapon_id));
+        // Long Reach widens the impact as much as it lengthens the reach.
+        let radius = weapon.spread * weapon.area_scale(reach);
+        meteor::call(&mut commands, &library, at, attack, radius, meteor::Fall::of(weapon_id));
         primed.spend();
         return;
     }
@@ -846,6 +849,40 @@ mod tests {
             .collect();
         let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
         assert_eq!(marks, vec![Vec2::X * reach]);
+    }
+
+    /// Long Reach (+20% reach) widens a meteor's impact and a crossbow
+    /// bolt's burst by as much; without it they keep the roster's radius.
+    #[test]
+    fn long_reach_widens_a_meteors_impact_and_a_bolts_burst() {
+        let roster = Roster::shipped();
+        let impact = |longer: f32| {
+            let mut app = app();
+            wield(&mut app, WeaponId::MeteorRod);
+            app.world_mut().resource_mut::<HeroState>().stats.attack_reach *= longer;
+            app.update();
+            let world = app.world_mut();
+            let radii: Vec<f32> =
+                world.query::<&meteor::GroundBlow>().iter(world).map(|blow| blow.radius).collect();
+            radii
+        };
+        let rod = roster.weapons[&WeaponId::MeteorRod];
+        assert_eq!(impact(1.0), vec![rod.spread]);
+        let wide = impact(1.2);
+        assert_eq!(wide.len(), 1);
+        assert!((wide[0] - rod.spread * 1.2).abs() < 1e-4, "{wide:?}");
+
+        let attack = AttackProfile::flat(1.0, 0.0);
+        let crossbow = roster.weapons[&WeaponId::Crossbow];
+        let burst =
+            |reach: f32| match shot(Vec2::ZERO, Vec2::X, attack, (WeaponId::Crossbow, &crossbow), reach)
+                .flight
+            {
+                ShotFlight::Burst { radius } => radius,
+                other => panic!("{other:?}"),
+            };
+        assert_eq!(burst(crossbow.reach), crossbow.burst);
+        assert!((burst(crossbow.reach * 1.2) - crossbow.burst * 1.2).abs() < 1e-4);
     }
 
     #[test]

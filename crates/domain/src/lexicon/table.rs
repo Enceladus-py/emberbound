@@ -25,6 +25,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => "Buzhan",
             BossKind::AshenTyrant => "Kulhan",
             BossKind::YetiChieftain => "Bozbek",
+            BossKind::DrownedCaptain => "Bogbas",
+            BossKind::BogWitch => "Puskara",
+            BossKind::LeechMother => "Emsana",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -40,6 +43,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
             BossKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
             BossKind::YetiChieftain => ["the Yeti Chieftain", "Yeti Beyi"],
+            BossKind::DrownedCaptain => ["the Drowned Captain", "Boğulmuş Kaptan"],
+            BossKind::BogWitch => ["the Bog Witch", "Bataklık Cadısı"],
+            BossKind::LeechMother => ["the Leech Mother", "Sülük Ana"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -219,6 +225,20 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             gear::Rarity::Epic => ["Epic", "Destansı"],
             gear::Rarity::Legendary => entry(Rarity(boons::Rarity::Legendary)),
         },
+        StatName(stat) => stat_name(stat),
+        EffectPercent => ["{0}{1}% {2}", "{0}%{1} {2}"],
+        EffectAmount => ["{0}{1} {2}", "{0}{1} {2}"],
+        EffectSet => ["{0}: {1}", "{0}: {1}"],
+        StatChange => ["{0}: {1} > {2}", "{0}: {1} > {2}"],
+        MenuEquipment => ["Equipment", "Ekipman"],
+        GearFoundOf => ["{0} / {1} found", "{0} / {1} bulundu"],
+        SlotEmpty => ["Empty", "Boş"],
+        GearUnknown => ["???", "???"],
+        GearNotFound => ["Not found yet", "Henüz bulunmadı"],
+        GearWorn => ["Worn", "Kuşanıldı"],
+        GearEquip => ["Equip", "Kuşan"],
+        GearUnequip => ["Take off", "Çıkar"],
+        GearKind => ["{0} {1}", "{0} {1}"],
         AchievementName(id) => achievement_name(id),
         AchievementBlurb(id) => achievement_blurb(id),
         AchievementsUnlocked => ["{0} / {1} unlocked", "{0} / {1} açıldı"],
@@ -367,6 +387,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
         BruteStomps => ["{0} stomps in", "{0} yeri sarsarak geliyor"],
+        SummonerRises => ["{0} rises from the bog", "{0} bataklıktan yükseliyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],
@@ -501,6 +522,35 @@ fn gear_name(item: GearId) -> [&'static str; 2] {
     }
 }
 
+fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
+    use boons::Stat;
+    match stat {
+        Stat::MaxHealth => ["max health", "azami can"],
+        Stat::MoveSpeed => ["movement speed", "hareket hızı"],
+        Stat::Damage => ["attack damage", "saldırı hasarı"],
+        Stat::CritChance => ["critical chance", "kritik vuruş şansı"],
+        Stat::AttackCooldown => ["time between attacks", "saldırı arası süre"],
+        Stat::AttackReach => ["attack reach", "saldırı menzili"],
+        Stat::Armor => ["armor", "zırh"],
+        Stat::DashCooldown => ["special move cooldown", "özel hamle bekleme süresi"],
+        Stat::PickupRadius => ["pickup range", "toplama menzili"],
+        Stat::RegenPerSecond => ["health regained per second", "saniyede yenilenen can"],
+        Stat::CompanionDamage => ["dragon bolt damage", "ejder ateşi hasarı"],
+        Stat::CompanionCooldown => ["time between dragon volleys", "ejder atışları arası süre"],
+        Stat::CompanionPierce => ["foes a dragon bolt pierces", "ejder ateşinin deldiği düşman"],
+        Stat::DashTrailDamage => ["dash trail damage", "atılma izi hasarı"],
+        Stat::Thorns => ["damage to monsters that touch you", "sana dokunan canavarlara hasar"],
+        Stat::CritHeal => ["health per critical hit", "kritik vuruş başına can"],
+        Stat::WaveEvery => ["swings per wave of light", "ışık dalgası başına savuruş"],
+        Stat::LastStand => ["Last Stand", "Son Direniş"],
+        Stat::Rebirths => ["Rebirths", "Yeniden doğuş"],
+        Stat::XpMultiplier => ["experience gained", "kazanılan deneyim"],
+        Stat::CorpseBurstChance => ["chance a slain monster bursts", "ölen canavarın patlama şansı"],
+        Stat::HeartChance => ["heart drop chance", "kalp düşme şansı"],
+        Stat::HeartHeal => ["health per heart", "kalp başına can"],
+    }
+}
+
 fn gear_blurb(item: GearId) -> [&'static str; 2] {
     match item {
         GearId::CopperRing => ["+5% attack damage", "+%5 saldırı hasarı"],
@@ -568,7 +618,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Wingbeat => ["Your special move recharges 25% faster", "Özel hamlen %25 daha hızlı dolar"],
         Boon::Lodestone => ["+50% ember pickup range", "+%50 köz toplama menzili"],
         Boon::Scalemail => ["+2 armor", "+2 zırh"],
-        Boon::SweepingArc => ["+20% attack reach", "+%20 saldırı menzili"],
+        Boon::SweepingArc => ["+20% attack reach and area", "+%20 saldırı menzili ve alanı"],
         Boon::Kindling => ["Regenerate 1 health per second", "Saniyede 1 can yenilenir"],
         Boon::Fervor => ["Attack 15% faster", "%15 daha hızlı saldır"],
         Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],

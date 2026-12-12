@@ -124,6 +124,19 @@ name is the same in every language and its epithet is translated
 |---|---|---|---|---|
 | Yeti chieftain | **Bozbek** | the Yeti Chieftain / Yeti Beyi | *boz* (grey) + *bek* (Old Turkic *beg*, chief): "the grey chief", lord of the Iriboz | yes |
 
+### Bosses of Sazkara (#194)
+
+Sazkara's own chain: the Drowned captain, the Bog witch and the Leech
+mother (Yedra, the Hydra, is still to come). As in Buzkar, each name is the
+same in every language and its epithet is translated ("Puskara, the Bog
+Witch" / "Puskara, Bataklık Cadısı").
+
+| Working name | Name | Epithet (EN / TR) | Built from | In game |
+|---|---|---|---|---|
+| Drowned captain | **Bogbas** | the Drowned Captain / Boğulmuş Kaptan | *boğ-* (to drown) + *baş* (head, chief): "the drowned chief", captain of the Bogalp knights | yes |
+| Bog witch | **Puskara** | the Bog Witch / Bataklık Cadısı | *pus* (fog, mist) + *kara* (dark): "the dark mist" she veils the marsh in | yes |
+| Leech mother | **Emsana** | the Leech Mother / Sülük Ana | *em-* (to suck, as in Emsul) + *ana* (mother): "the sucking mother", mother of the Emsul leeches | yes |
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

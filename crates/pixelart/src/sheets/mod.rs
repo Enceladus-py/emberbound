@@ -3,6 +3,7 @@
 mod companion;
 mod dragons;
 mod effects;
+mod gear;
 mod glyphs;
 mod hero;
 mod monsters;
@@ -123,6 +124,9 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::DragonFrost => dragons::frost(),
         SpriteId::DragonAshen => dragons::ashen(),
         SpriteId::YetiChieftain => monsters::yeti_chieftain(),
+        SpriteId::DrownedCaptain => monsters::drowned_captain(),
+        SpriteId::BogWitch => monsters::bog_witch(),
+        SpriteId::LeechMother => monsters::leech_mother(),
         SpriteId::TileGrass => tiles::grass(),
         SpriteId::TileTallGrass => tiles::tall_grass(),
         SpriteId::TileFlowers => tiles::flowers(),
@@ -163,6 +167,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),
+        SpriteId::MireDrop => projectiles::mire_drop(),
         SpriteId::FrostShard => projectiles::frost_shard(),
         SpriteId::AshFlame => projectiles::ash_flame(),
         SpriteId::SlingStone => projectiles::sling_stone(),
@@ -188,6 +193,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::MossPatch => effects::moss_patch(),
         SpriteId::IcePatch => effects::ice_patch(),
         SpriteId::PoisonPuddle => effects::poison_puddle(),
+        SpriteId::FogVeil => effects::fog_veil(),
         SpriteId::SlashWave => glyphs::slash_wave(),
         SpriteId::AimPointer => effects::aim_pointer(),
         SpriteId::AimMark => effects::aim_mark(),
@@ -195,6 +201,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadRing => pad::ring(),
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
+        SpriteId::GearGlyphs => gear::icons(),
     };
     SpriteSheet::from_frames(frames)
 }

@@ -1,11 +1,11 @@
 // Sazkara (#194), played end to end: its own ground and monsters (leeches
 // and bog toads, will-o'-wisps from 25 s, and drowned knights once the
-// first boss falls) and, until its own bosses arrive (#194), Yarpak Woods'
-// boss chain. The Warrior wades through the marsh for half a minute,
-// swinging and healed every 5 s, and is poisoned on the way (a leech
-// latching on or a toad's spit); then each boss is lured out by a horde
-// struck down and smitten, with a heal every second; the fall of the last
-// wins the run.
+// first boss falls) and its own boss chain: the Drowned captain, the Bog
+// witch and the Leech mother. The Warrior wades through the marsh for half
+// a minute, swinging and healed every 5 s, and is poisoned on the way (a
+// leech latching on or a toad's spit); then each boss is lured out by a
+// horde struck down and smitten, with a heal every second; the fall of the
+// last wins the run.
 (
     seed: 1,
     ticks: 3600,
@@ -38,7 +38,7 @@
         // A leech or a toad's venom poisons the hero on the way.
         At(tick: 1, until: 1799, hero_poisoned: true),
         At(tick: 2400, dragons_slain_at_least: 1),
-        // The chain, ending with the Ashen Tyrant, wins the run.
+        // The chain, ending with the Leech mother, wins the run.
         Event(name: "run_end", outcome: "victory", by_tick: 3600),
     ],
 )

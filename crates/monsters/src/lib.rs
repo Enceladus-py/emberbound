@@ -5,7 +5,10 @@
 //! * [`spawning`] knows *where* and *how* monsters enter the valley.
 //! * [`ai`] drives lesser monsters, one small system per domain `Behavior`.
 //! * [`dragon`] spawns every boss and drives the elder dragons.
-//! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain).
+//! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain,
+//!   the Drowned captain).
+//! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
+//!   the Leech mother).
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
@@ -19,6 +22,7 @@ mod hero;
 mod posture;
 mod route;
 mod spawning;
+mod summoner;
 
 use bevy::prelude::*;
 use emberbound_core::{GameSet, Owner};
@@ -34,6 +38,8 @@ enum AiStep {
     Dragon,
     /// Then the brutes.
     Brute,
+    /// Then the summoners.
+    Summoner,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -44,7 +50,7 @@ impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
             FixedUpdate,
-            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Brute, AiStep::Settle)
+            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Brute, AiStep::Summoner, AiStep::Settle)
                 .chain()
                 .in_set(GameSet::Ai.of(Owner::Monsters)),
         );
@@ -53,6 +59,7 @@ impl Plugin for MonstersPlugin {
         ai::plugin(app);
         dragon::plugin(app);
         brute::plugin(app);
+        summoner::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

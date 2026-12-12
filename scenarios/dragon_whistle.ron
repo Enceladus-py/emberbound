@@ -1,10 +1,12 @@
 // The Wyrmcaller with the Dragon Whistle (#60): she strikes nothing herself,
-// and her dragon attacks 50% more often while she holds it (and twice as
-// often again during a Rally, called whenever ready).
+// and her dragon attacks three times as often while she holds it (and twice
+// as often again during a Rally, called whenever ready).
 // Standing in a 40-monster horde for 30 s, healed every second, her dragon
-// alone beats some of it down: 1-6 kills on seeds 1-10, where an idle hero
-// with the Bone Staff and the same Rallies gets 0-3. With nothing to strike
-// she faces where she walks, not the aim, so her dragon keeps to one side.
+// alone beats some of it down: 7-14 kills on seeds 1-10, where an idle hero
+// with the Bone Staff and the same Rallies gets 0-2, and one poking with it
+// 20-30. Until #177 the dragon hastened only 50% and made 1-7. With nothing
+// to strike she faces where she walks, not the aim, so her dragon keeps to
+// one side.
 (
     seed: 2,
     ticks: 1800,
@@ -45,6 +47,6 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 1799, hero_alive: true, kills_at_least: 1),
+        At(tick: 1799, hero_alive: true, kills_at_least: 7),
     ],
 )

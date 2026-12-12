@@ -1,5 +1,5 @@
 //! Brute bosses: the AI of the `Brute` boss pattern (Buzkar's Yeti
-//! chieftain, #192).
+//! chieftain, #192, and Sazkara's Drowned captain, #194).
 //!
 //! A brute strides straight at the hero, too big for the terrain to stop
 //! it: it wades through pines and over frozen ponds, so a boss never ends
@@ -9,7 +9,10 @@
 //! gap from the last), and one farther off is charged (it stands still while a line on
 //! the ground shows exactly where it will go, then rushes along it, and a
 //! touch on the way throws the hero back). Below its enrage threshold it
-//! walks, winds up and rests faster, and each slam sends more rings.
+//! walks, winds up and rests faster, and each slam sends more rings. A
+//! brute with a shield ([`Shielded`], given at spawn) raises it along its
+//! line while it winds up and charges, so the blows that come at it head
+//! on are turned aside; the rest of the time it is down.
 //!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`BrutePattern`]; this module only adds
@@ -20,10 +23,10 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, ShotFlight,
-    SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
+    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, Shielded,
+    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
 };
-use emberbound_domain::bestiary::{BossSpec, BrutePattern, DragonPhase};
+use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, DragonPhase};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -126,6 +129,21 @@ pub(crate) fn charge_lane(sprites: &SpriteLibrary) -> impl Bundle {
     )
 }
 
+/// What a brute's slam sends flying: ice for the Yeti chieftain, black
+/// marsh water for the Drowned captain.
+fn shard_of(kind: BossKind) -> SpriteId {
+    match kind {
+        BossKind::DrownedCaptain => SpriteId::MireDrop,
+        _ => SpriteId::FrostShard,
+    }
+}
+
+/// The shield a brute that bears one (`shield_arc`) is given at spawn:
+/// down, facing nowhere, until it winds up a charge.
+pub(crate) fn brute_shield(pattern: &BrutePattern) -> Option<Shielded> {
+    pattern.shield_arc.map(|arc| Shielded { facing: Vec2::ZERO, arc: arc.to_radians(), turn: 0.0 })
+}
+
 /// Sends one ring of shards out from `origin`, starting at `angle`.
 fn ring(
     spec: &BossSpec,
@@ -139,7 +157,7 @@ fn ring(
     let attack = AttackProfile::flat(pattern.shard_damage, SHARD_KNOCKBACK);
     projectiles.write_batch((0..count).map(|i| SpawnProjectile {
         team: Team::Horde,
-        sprite: SpriteId::FrostShard,
+        sprite: shard_of(spec.kind),
         // From the rim of the body, so the brute's own bulk does not hide them.
         position: origin + Vec2::from_angle(angle + step * i as f32) * spec.radius * 0.5,
         velocity: Vec2::from_angle(angle + step * i as f32) * pattern.shard_speed,
@@ -161,7 +179,7 @@ fn act(
     hero: HeroPos,
     language: Res<Language>,
     mut brutes: Query<
-        (&Transform, &Health, &mut BruteBrain, &mut Velocity, &mut ContactDamage),
+        (&Transform, &Health, &mut BruteBrain, &mut Velocity, &mut ContactDamage, Option<&mut Shielded>),
         With<Dragon>,
     >,
     mut projectiles: MessageWriter<SpawnProjectile>,
@@ -173,7 +191,7 @@ fn act(
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
     let lang = language.0;
-    for (transform, health, mut brain, mut velocity, mut contact) in &mut brutes {
+    for (transform, health, mut brain, mut velocity, mut contact, shield) in &mut brutes {
         if !brain.enraged && brain.spec.phase(health.fraction()) == DragonPhase::Enraged {
             brain.enraged = true;
             announce.write(Announce {
@@ -255,6 +273,16 @@ fn act(
         let shove = matches!(brain.action, Action::Charge { .. }).then_some(pattern.charge_knockback);
         if contact.shove != shove {
             contact.shove = shove;
+        }
+        // A shield is raised along the line it charges, and down otherwise.
+        if let Some(mut shield) = shield {
+            let facing = match brain.action {
+                Action::ChargeWindup { direction, .. } | Action::Charge { direction, .. } => direction,
+                _ => Vec2::ZERO,
+            };
+            if shield.facing != facing {
+                shield.facing = facing;
+            }
         }
     }
 }
@@ -531,6 +559,56 @@ mod tests {
         assert!(
             (brain(&app, brute).attack_in - pattern.attack_cooldown / pattern.enraged_haste).abs() < 1e-5
         );
+    }
+
+    /// Sazkara's Drowned captain (#194) raises his shield along his line
+    /// as he winds up a charge and keeps it there while he charges; it is
+    /// down while he walks and slams, and his slams send marsh water.
+    #[test]
+    fn the_drowned_captain_charges_behind_his_shield() {
+        let mut app = brute_app();
+        let spec = Bestiary::shipped().dragon(BossKind::DrownedCaptain);
+        let BossPattern::Brute(pattern) = spec.pattern else { panic!("the captain is a brute") };
+        let shield = brute_shield(&pattern).expect("the captain bears a shield");
+        assert!((shield.arc - pattern.shield_arc.unwrap().to_radians()).abs() < 1e-6);
+        assert!(brute_shield(&chieftain().1).is_none(), "the chieftain bears none");
+        let distance = (pattern.slam_reach + pattern.charge_reach) * 0.5;
+        let captain = spawn_brute(&mut app, Vec2::new(distance, 0.0), |brain| {
+            brain.spec = spec;
+            brain.pattern = pattern;
+        });
+        app.world_mut().entity_mut(captain).insert(shield);
+        let facing = |app: &App| app.world().get::<Shielded>(captain).unwrap().facing;
+        app.update();
+        assert_eq!(facing(&app), Vec2::ZERO, "down while he walks");
+
+        app.world_mut().get_mut::<BruteBrain>(captain).unwrap().attack_in = 0.0;
+        app.update();
+        assert!(matches!(brain(&app, captain).action, Action::ChargeWindup { .. }));
+        assert!(facing(&app).distance(Vec2::NEG_X) < 1e-5, "raised at the hero: {}", facing(&app));
+        let at = app.world().get::<Transform>(captain).unwrap().translation.truncate();
+        let shield_now = *app.world().get::<Shielded>(captain).unwrap();
+        assert!(shield_now.blocks(at, at + Vec2::new(-20.0, 3.0)), "a blow head on is turned aside");
+        assert!(!shield_now.blocks(at, at + Vec2::new(0.0, 20.0)), "one from the side lands");
+        step_until(&mut app, captain, 100, |brain| matches!(brain.action, Action::Charge { .. }));
+        assert!(facing(&app).distance(Vec2::NEG_X) < 1e-5, "and held up through the charge");
+        step_until(&mut app, captain, 200, |brain| brain.action == Action::Stalk);
+        assert_eq!(facing(&app), Vec2::ZERO, "down once the charge is spent");
+
+        // Up close he slams, shield down, in rings of marsh water.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        let at = app.world().get::<Transform>(captain).unwrap().translation;
+        hero.single_mut(app.world_mut()).unwrap().translation = at + Vec3::new(10.0, 0.0, 0.0);
+        app.world_mut().get_mut::<BruteBrain>(captain).unwrap().attack_in = 0.0;
+        shots(&mut app);
+        step_until(&mut app, captain, 100, |brain| matches!(brain.action, Action::Slam { .. }));
+        let mut ring = Vec::new();
+        for _ in 0..20 {
+            assert_eq!(facing(&app), Vec2::ZERO);
+            ring.extend(shots(&mut app));
+            app.update();
+        }
+        assert!(!ring.is_empty() && ring.iter().all(|shard| shard.sprite == SpriteId::MireDrop));
     }
 
     #[test]

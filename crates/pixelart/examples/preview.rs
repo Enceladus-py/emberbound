@@ -377,7 +377,11 @@ fn main() -> std::io::Result<()> {
         ));
     }
     if wants("dragons") {
-        picture.append(contact_sheet(&[DragonMoss, DragonFrost, DragonAshen, YetiChieftain], 4, 1120));
+        picture.append(contact_sheet(
+            &[DragonMoss, DragonFrost, DragonAshen, YetiChieftain, DrownedCaptain, BogWitch, LeechMother],
+            4,
+            1120,
+        ));
     }
     if wants("world") {
         picture.append(contact_sheet(
@@ -438,7 +442,7 @@ fn main() -> std::io::Result<()> {
     if wants("glyphs") {
         picture.append(boon_cards(4));
         picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
-        picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs], 5, 1120));
+        picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs], 5, 1120));
     }
     picture.write_bmp(&path)
 }

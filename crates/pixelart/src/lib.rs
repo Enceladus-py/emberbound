@@ -20,6 +20,10 @@ pub use canvas::{Canvas, Rgba};
 pub use fire::{Hearth, MAX_HEAT};
 pub use font::{CAP_HEIGHT, EM_PIXELS, draws, pixel_font_ttf};
 
+/// The radius, in pixels, of the clear hole in the middle of
+/// [`SpriteId::FogVeil`].
+pub const FOG_CLEAR: f32 = 16.0;
+
 /// Identifies every sprite (possibly animated) in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpriteId {
@@ -181,6 +185,13 @@ pub enum SpriteId {
     /// Bozbek, the Yeti chieftain: a yeti twice the lesser one's size,
     /// crowned with ice (32x32, two walking frames).
     YetiChieftain,
+    // --- Sazkara's bosses (#194), 32x32, two frames each ---
+    /// Bogbas, the Drowned captain, behind his round shield.
+    DrownedCaptain,
+    /// Puskara, the Bog witch, with her glowing staff.
+    BogWitch,
+    /// Emsana, the Leech mother, reared up with her brood clinging on.
+    LeechMother,
     // --- Ground tiles (16x16; frames are random variants, water animates) ---
     TileGrass,
     TileTallGrass,
@@ -240,6 +251,8 @@ pub enum SpriteId {
     Firebolt,
     VenomSpit,
     FrostShard,
+    /// A gout of black marsh water (Sazkara's bosses).
+    MireDrop,
     AshFlame,
     SlingStone,
     /// The Ranger's arrow, crossbow bolt and spinning glaive.
@@ -295,6 +308,9 @@ pub enum SpriteId {
     IcePatch,
     /// A puddle of a bog toad's venom (16x16, two frames).
     PoisonPuddle,
+    /// The Bog witch's fog (128x128): mist all round a clear hole of
+    /// [`FOG_CLEAR`] pixels' radius in the middle.
+    FogVeil,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
     // --- Aiming ---
@@ -310,6 +326,29 @@ pub enum SpriteId {
     PadRing,
     PadKnob,
     PadGlyphs,
+    /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
+    /// white and greys so the UI can tint them with an item's rarity.
+    GearGlyphs,
+}
+
+/// Pictures for the four places gear is worn. Frame `glyph as usize` of
+/// [`SpriteId::GearGlyphs`] shows it. The art crate knows nothing about
+/// gear; the UI maps each slot to its glyph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GearGlyph {
+    /// A band with a stone set in it.
+    Ring,
+    /// A pendant on a chain.
+    Amulet,
+    /// A boot.
+    Boots,
+    /// A banded bracer.
+    Bracers,
+}
+
+impl GearGlyph {
+    pub const ALL: [GearGlyph; 4] =
+        [GearGlyph::Ring, GearGlyph::Amulet, GearGlyph::Boots, GearGlyph::Bracers];
 }
 
 /// Pictures for the touch pad's attack and special buttons. Frame
@@ -472,7 +511,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 180] = [
+    pub const ALL: [SpriteId; 186] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -581,6 +620,9 @@ impl SpriteId {
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
         SpriteId::YetiChieftain,
+        SpriteId::DrownedCaptain,
+        SpriteId::BogWitch,
+        SpriteId::LeechMother,
         SpriteId::TileGrass,
         SpriteId::TileTallGrass,
         SpriteId::TileFlowers,
@@ -620,6 +662,7 @@ impl SpriteId {
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
+        SpriteId::MireDrop,
         SpriteId::AshFlame,
         SpriteId::SlingStone,
         SpriteId::Arrow,
@@ -646,6 +689,7 @@ impl SpriteId {
         SpriteId::MossPatch,
         SpriteId::IcePatch,
         SpriteId::PoisonPuddle,
+        SpriteId::FogVeil,
         SpriteId::SlashWave,
         SpriteId::AimPointer,
         SpriteId::AimMark,
@@ -653,6 +697,7 @@ impl SpriteId {
         SpriteId::PadRing,
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
+        SpriteId::GearGlyphs,
     ];
 }
 
@@ -727,20 +772,21 @@ mod tests {
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
-            YetiChieftain => (32, 32),
+            YetiChieftain | DrownedCaptain | BogWitch | LeechMother => (32, 32),
+            FogVeil => (128, 128),
             ChargeLane => (32, 8),
             Yeti | SandWurm | SandMound | DrownedKnight => (20, 20),
             Tree | SnowPine | Cactus | DrownedTree => (16, 32),
             Ruin | SnowRuin | BleachedBones | SunkenRuin => (16, 24),
-            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
-            | WhistleNote => (8, 8),
+            Firebolt | VenomSpit | FrostShard | MireDrop | AshFlame | SlingStone | Arrow | Bolt | Glaive
+            | FireOrb | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart
+            | Spark | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
             Relic | Badge => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
-            PadKnob | PadGlyphs => (16, 16),
+            PadKnob | PadGlyphs | GearGlyphs => (16, 16),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -871,6 +917,16 @@ mod tests {
     }
 
     #[test]
+    fn there_is_one_gear_icon_per_glyph() {
+        let sheet = sheet(SpriteId::GearGlyphs);
+        assert_eq!(sheet.frames.len(), GearGlyph::ALL.len());
+        assert!(GearGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
+        for (frame, glyph) in sheet.frames.iter().zip(GearGlyph::ALL) {
+            assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{glyph:?} is nearly empty");
+        }
+    }
+
+    #[test]
     fn every_sprite_has_its_documented_size() {
         for id in SpriteId::ALL {
             let sheet = sheet(id);
@@ -975,6 +1031,10 @@ mod tests {
             DragonFrost,
             DragonAshen,
             YetiChieftain,
+            DrownedCaptain,
+            BogWitch,
+            LeechMother,
+            MireDrop,
             ChargeLane,
         ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
@@ -1045,6 +1105,29 @@ mod tests {
             );
             assert!((0..lane.frame_width).any(|x| alpha(x, 4) > 0), "chevrons in the middle");
         }
+    }
+
+    /// Sazkara's bosses (#194) tower over the drowned knight, differ from
+    /// one another and from frame to frame; the witch's fog is clear in
+    /// the middle and thick at the edges.
+    #[test]
+    fn sazkara_bosses_tower_over_the_marsh() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let knight = sheet(DrownedKnight);
+        let bosses = [DrownedCaptain, BogWitch, LeechMother].map(sheet);
+        for boss in &bosses {
+            assert!(boss.frame_height > knight.frame_height);
+            assert_ne!(boss.frames[0], boss.frames[1]);
+            assert!(opaque(&boss.frames[0]) > opaque(&knight.frames[0]));
+        }
+        assert!(bosses[0].frames != bosses[1].frames && bosses[1].frames != bosses[2].frames);
+        let fog = sheet(FogVeil);
+        let alpha = |x: u32, y: u32| fog.frames[0][((y * fog.frame_width + x) * 4 + 3) as usize];
+        let centre = fog.frame_width / 2;
+        assert_eq!(alpha(centre, centre), 0, "the hero stands in the clear");
+        assert_eq!(alpha(centre + FOG_CLEAR as u32 - 2, centre), 0);
+        assert!(alpha(0, 0) > 150 && alpha(fog.frame_width - 1, centre) > 150, "thick at the edges");
     }
 
     /// Kumsar's ground is its own (#193): warm sand where the woods are
