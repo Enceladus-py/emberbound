@@ -76,9 +76,31 @@ pub fn payout(run: &RunTally) -> Payout {
     payout
 }
 
+/// What the death-screen revive costs before any elder dragon has fallen
+/// (#64): once a run, the fallen hero can pay gold to get back up.
+pub const REVIVE_BASE_PRICE: u64 = 100;
+/// How much dearer the revive gets for each elder dragon slain this run,
+/// since each one starts a further stretch of the run.
+pub const REVIVE_PRICE_PER_DRAGON: u64 = 100;
+/// The share of their health a revived hero gets back.
+pub const REVIVE_HEALTH: f32 = 0.5;
+
+/// The death-screen revive's price, `dragons_slain` elder dragons into a run.
+pub fn revive_price(dragons_slain: u32) -> u64 {
+    REVIVE_BASE_PRICE.saturating_add(REVIVE_PRICE_PER_DRAGON.saturating_mul(u64::from(dragons_slain)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_revive_gets_dearer_with_each_dragon_slain() {
+        assert_eq!(revive_price(0), 100);
+        assert_eq!(revive_price(1), 200);
+        assert_eq!(revive_price(3), 400);
+        assert_eq!(revive_price(u32::MAX), 100 + 100 * u64::from(u32::MAX), "no overflow");
+    }
 
     #[test]
     fn a_fall_pays_for_what_the_run_did() {

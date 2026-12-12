@@ -2,20 +2,27 @@
 //! collected embers into levels and boons, and decides when a run is lost
 //! or won. It orchestrates the domain; it holds no rules of its own.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
-    GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
-    PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
+    GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest, Owner,
+    Player, PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
+    XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::economy::{REVIVE_HEALTH, revive_price};
+use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
 const AFTERMATH_SECONDS: f32 = 1.4;
+/// Seconds a hero revived on the death screen can't be hurt, to get clear of
+/// the monsters that brought them down.
+const REVIVE_COVER_SECONDS: f32 = 2.0;
 
 pub struct SessionPlugin;
 
@@ -56,6 +63,13 @@ impl Plugin for SessionPlugin {
                     .before(crate::commands::apply_frozen_commands)
                     .run_if(in_state(GameState::InRun)),
             )
+            .add_systems(
+                Update,
+                offer_revive
+                    .after(toggle_pause)
+                    .after(crate::commands::apply_frozen_commands)
+                    .run_if(in_state(RunPhase::Fighting)),
+            )
             .add_systems(Update, change_screen)
             .add_systems(Update, adopt_reloaded_progression.run_if(in_state(GameState::InRun)));
     }
@@ -68,7 +82,63 @@ pub(crate) struct PendingBoons(pub(crate) u32);
 
 /// Set when the run has been decided; the outcome screen follows shortly.
 #[derive(Resource, Default)]
-struct Aftermath(Option<(Timer, GameState)>);
+pub(crate) struct Aftermath(Option<(Timer, GameState)>);
+
+/// The death screen's offer, once a run (#64): when the hero falls, a run
+/// that has not revived yet freezes on [`RunPhase::Fallen`] instead of
+/// ending, if the wallet holds the price. The price rises with each elder
+/// dragon slain. Aurelion's bond is the run's revive already (free, at its
+/// own share of health), so a run with Aurelion is never offered one. Runs
+/// on the step's outcome, outside the gameplay step, so the step's systems
+/// touch no more data than before.
+fn offer_revive(
+    hero: Res<HeroState>,
+    profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
+    mut stats: ResMut<RunStats>,
+    mut aftermath: ResMut<Aftermath>,
+    mut phase: ResMut<NextState<RunPhase>>,
+) {
+    let fallen = matches!(aftermath.0, Some((_, GameState::GameOver)));
+    let bonded = tuning.companions.spec(hero.dragon).free_revive > 0.0;
+    if fallen && !stats.revive_offered && !bonded && profile.gold >= revive_price(stats.dragons_slain) {
+        stats.revive_offered = true;
+        aftermath.0 = None;
+        phase.set(RunPhase::Fallen);
+    }
+}
+
+/// What the death screen's answers change: the run's stats, its end, and
+/// the hero. Carried out with the other commands that act while frozen.
+#[derive(SystemParam)]
+pub(crate) struct DeathScreen<'w, 's> {
+    stats: ResMut<'w, RunStats>,
+    aftermath: ResMut<'w, Aftermath>,
+    player: Query<'w, 's, (Entity, &'static mut Health), With<Player>>,
+    commands: Commands<'w, 's>,
+}
+
+impl DeathScreen<'_, '_> {
+    /// Pays the revive's price from `profile` and brings the hero back at
+    /// half health, out of harm's way a moment. False, and nothing changed,
+    /// if the wallet is short.
+    pub(crate) fn revive(&mut self, profile: &mut Profile) -> bool {
+        if !profile.spend(revive_price(self.stats.dragons_slain)) {
+            return false;
+        }
+        if let Ok((hero, mut health)) = self.player.single_mut() {
+            health.revive(REVIVE_HEALTH);
+            self.commands.entity(hero).try_insert(Invulnerable::seconds(REVIVE_COVER_SECONDS));
+        }
+        true
+    }
+
+    /// The run ends as it would have without the offer: the fallen screen
+    /// follows with the next step.
+    pub(crate) fn give_up(&mut self) {
+        self.aftermath.0 = Some((Timer::from_seconds(0.0, TimerMode::Once), GameState::GameOver));
+    }
+}
 
 /// Menus ask for screens; picking Play enters a fresh run.
 fn change_screen(mut requests: MessageReader<ChangeScreen>, mut next: ResMut<NextState<GameState>>) {

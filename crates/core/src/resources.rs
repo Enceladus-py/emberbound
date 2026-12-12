@@ -195,6 +195,9 @@ pub struct RunStats {
     /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
     /// by it as monsters die and the hero finds things.
     pub objectives: RunObjectives,
+    /// The death screen offered its revive this run, taken or not: it comes
+    /// at most once a run. Maintained by the app.
+    pub revive_offered: bool,
 }
 
 impl RunStats {

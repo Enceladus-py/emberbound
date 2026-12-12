@@ -1,0 +1,16 @@
+// The death screen's revive costs 100 gold before any elder dragon falls
+// (#64): with 99 in the wallet the offer doesn't come, and the fall ends the
+// run on time. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 300,
+    commands: [
+        GrantGold(amount: 99),
+        Wait(ticks: 30), Hurt(amount: 9999.0),
+        Wait(ticks: 300),
+    ],
+    expect: [
+        At(tick: 40, hero_alive: false, phase: "Fighting"),
+        Event(name: "run_end", outcome: "fallen", by_tick: 150),
+    ],
+)

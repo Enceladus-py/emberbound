@@ -194,6 +194,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PayDragons => ["Dragons", "Ejderhalar"],
         PayObjectives => ["Objectives", "Görevler"],
         PayClear => ["Realm cleared", "Diyar temizlendi"],
+        ReviveHeadline => ["You fell", "Düştün"],
+        ReviveOffer => [
+            "Rise again at half health for {0} gold. Once a run.",
+            "{0} altına canının yarısıyla kalk. Turda bir kez.",
+        ],
+        ReviveFor => ["Revive for {0} gold", "{0} altına diril"],
+        GiveUp => ["Give up", "Pes et"],
+        WalletHolds => ["You have {0} gold", "{0} altının var"],
         CompanionEpithet(dragon) => match dragon {
             DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
             DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],

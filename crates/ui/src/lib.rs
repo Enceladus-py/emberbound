@@ -28,6 +28,7 @@ mod objectives;
 mod pad;
 mod pause;
 mod realms;
+mod revive;
 mod settings;
 mod theme;
 mod widgets;
@@ -58,6 +59,7 @@ impl Plugin for UiPlugin {
             pad::plugin,
             boons::plugin,
             pause::plugin,
+            revive::plugin,
             boon_strip::plugin,
             end_screens::plugin,
             announce::plugin,

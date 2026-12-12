@@ -280,6 +280,10 @@ mod tests {
                 queue.push_back(Command::StartRun { seed: Some(7 + runs) });
             }
             was_in_run = in_run;
+            // Earlier runs' gold can buy a revive: take the fall instead.
+            if phase == Some(RunPhase::Fallen) && !queue.has_waiting(&Command::GiveUp) {
+                queue.push_back(Command::GiveUp);
+            }
             // Every offer gets a pick, however many level-ups a walk brings.
             if phase == Some(RunPhase::ChoosingBoon) && !queue.has_waiting(&Command::ChooseBoon { index: 0 })
             {
