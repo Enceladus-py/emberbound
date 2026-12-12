@@ -13,16 +13,13 @@ use emberbound_core::{
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
-use emberbound_domain::economy::{REVIVE_HEALTH, revive_price};
+use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
 const AFTERMATH_SECONDS: f32 = 1.4;
-/// Seconds a hero revived on the death screen can't be hurt, to get clear of
-/// the monsters that brought them down.
-const REVIVE_COVER_SECONDS: f32 = 2.0;
 
 pub struct SessionPlugin;
 

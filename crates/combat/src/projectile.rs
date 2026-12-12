@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Body, Chilled, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player,
-    ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
+    Shielded, ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Chill, Curse};
@@ -137,10 +137,24 @@ pub fn reflect(
     }
 }
 
-/// Lays what `projectile` carries on `target`: chills it with its chill,
-/// if any, afresh, and curses it one stack more with its curse, if any
-/// (see [`curse`]).
-fn afflict(commands: &mut Commands, target: Entity, projectile: &Projectile) {
+/// Shields that may turn a shot aside, and where their bearers stand.
+type Shields<'w, 's> = Query<'w, 's, (&'static Transform, &'static Shielded)>;
+
+/// Lays what `projectile` carries on `target`, struck from `origin`:
+/// chills it with its chill, if any, afresh, and curses it one stack more
+/// with its curse, if any (see [`curse`]). A shield that turns the blow
+/// aside (as `damage` judges it, from the same origin) turns aside what it
+/// carries too.
+fn afflict(
+    commands: &mut Commands,
+    shields: &Shields,
+    target: Entity,
+    origin: Vec2,
+    projectile: &Projectile,
+) {
+    if shields.get(target).is_ok_and(|(at, shield)| shield.blocks(at.translation.truncate(), origin)) {
+        return;
+    }
     if let Some(chill) = projectile.chill {
         // The target may be slain and despawned before the commands apply.
         commands.entity(target).try_insert(Chilled { slow: chill.slow, remaining: chill.seconds });
@@ -156,6 +170,7 @@ pub fn strike(
     time: Res<Time>,
     mut projectiles: Query<(&Transform, &Velocity, &mut Projectile)>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body, Has<Invulnerable>)>,
+    shields: Shields,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
     mut commands: Commands,
@@ -183,12 +198,9 @@ pub fn strike(
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let Some((target, ..)) = victim else { continue };
 
-        damage.write(DamageRequest {
-            target,
-            attack: projectile.attack,
-            origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
-        });
-        afflict(&mut commands, target, &projectile);
+        let origin = position - velocity.normalize_or_zero() * IMPACT_SETBACK;
+        damage.write(DamageRequest { target, attack: projectile.attack, origin });
+        afflict(&mut commands, &shields, target, origin, &projectile);
         fx.write(FxRequest::at(FxKind::HitSpark, position));
         if let ShotFlight::Burst { radius } = projectile.flight {
             // Everything else close to the impact is hit too, pushed away from it.
@@ -204,7 +216,7 @@ pub fn strike(
                         attack: projectile.attack,
                         origin: position,
                     });
-                    afflict(&mut commands, other, &projectile);
+                    afflict(&mut commands, &shields, other, position, &projectile);
                 }
             }
             fx.write(FxRequest::at(FxKind::EmberBurst, position));
@@ -229,7 +241,7 @@ pub fn strike(
                     .min_by(|a, b| a.1.distance_squared(from).total_cmp(&b.1.distance_squared(from)));
                 let Some((other, at, _)) = next else { break };
                 damage.write(DamageRequest { target: other, attack: projectile.attack, origin: from });
-                afflict(&mut commands, other, &projectile);
+                afflict(&mut commands, &shields, other, from, &projectile);
                 // A spark on the way and one where it lands draw the leap.
                 fx.write(FxRequest::at(FxKind::HitSpark, from.lerp(at, 0.5)));
                 fx.write(FxRequest::at(FxKind::HitSpark, at));
@@ -643,6 +655,41 @@ mod tests {
         assert_eq!(stacks(&app, first), Some(2), "both bolts' stacks count");
         assert_eq!(stacks(&app, second), Some(2), "and the leaps' too");
         assert_eq!(app.world().get::<Cursed>(first).unwrap().remaining, 2.0);
+    }
+
+    #[test]
+    fn a_shot_a_shield_turns_aside_neither_chills_nor_curses_its_bearer() {
+        let chill = Chill { slow: 0.3, seconds: 2.0 };
+        let curse = Curse { per_stack: 0.1, stacks: 3, seconds: 2.0 };
+        // A knight facing the shot, then one with its back to it.
+        for (facing, blocked) in [(-Vec2::X, true), (Vec2::X, false)] {
+            let mut app = app();
+            let knight = spawn_monster(&mut app, Vec2::ZERO);
+            let shield = Shielded { facing, arc: 60f32.to_radians(), turn: 0.0 };
+            app.world_mut().entity_mut(knight).insert(shield);
+            app.world_mut().write_message(SpawnProjectile {
+                team: Team::Hero,
+                sprite: SpriteId::IceShard,
+                position: Vec2::new(-2.0, 0.0),
+                velocity: Vec2::X * 100.0,
+                attack: SHOT,
+                radius: 4.0,
+                lifetime: 1.0,
+                pierce: 0,
+                flight: ShotFlight::Straight,
+                chill: Some(chill),
+                curse: Some(curse),
+            });
+            app.update();
+            let requests: Vec<DamageRequest> =
+                app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+            assert_eq!(requests.len(), 1, "the shot strikes either way");
+            let shield_turns_it = shield.blocks(Vec2::ZERO, requests[0].origin);
+            assert_eq!(shield_turns_it, blocked, "as `damage` judges it");
+            let chilled = app.world().get::<Chilled>(knight).is_some();
+            let cursed = app.world().get::<Cursed>(knight).is_some();
+            assert_eq!((chilled, cursed), (!blocked, !blocked), "facing {facing}");
+        }
     }
 
     fn moss(app: &mut App) -> Vec<Vec2> {

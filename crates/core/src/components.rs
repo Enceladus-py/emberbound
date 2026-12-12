@@ -154,6 +154,17 @@ pub struct Poisoned {
     pub remaining: f32,
 }
 
+impl Poisoned {
+    /// The worse of two poisons: the stronger drain, for the longer time.
+    /// Poisons laid together don't add up.
+    pub fn worst(self, other: Self) -> Self {
+        Self {
+            per_second: self.per_second.max(other.per_second),
+            remaining: self.remaining.max(other.remaining),
+        }
+    }
+}
+
 /// A monster whose touch poisons (its `venom` in the bestiary). `monsters`
 /// gives it at spawn; `combat` poisons the hero ([`Poisoned`]) when its
 /// touch lands.

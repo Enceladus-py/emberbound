@@ -96,20 +96,8 @@ pub(super) fn fester(
             seconds: a.seconds.max(b.seconds),
         });
     if let Some(Venom { per_second, seconds }) = venom {
-        match poisoned {
-            Some(poison) => {
-                let fresh = Poisoned {
-                    per_second: poison.per_second.max(per_second),
-                    remaining: poison.remaining.max(seconds),
-                };
-                if **poison != fresh {
-                    **poison = fresh;
-                }
-            }
-            None => {
-                commands.entity(*hero_entity).insert(Poisoned { per_second, remaining: seconds });
-            }
-        }
+        let fresh = Poisoned { per_second, remaining: seconds };
+        super::poison_hero(&mut commands, *hero_entity, poisoned.as_mut(), fresh);
     }
 
     for (entity, _, mut puddle, sprite) in &mut puddles {

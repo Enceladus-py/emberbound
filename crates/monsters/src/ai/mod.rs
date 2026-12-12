@@ -21,7 +21,7 @@ mod steering;
 mod swoop;
 
 use bevy::prelude::*;
-use emberbound_core::{GameRng, Shielded, SpriteId, Venomous};
+use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous};
 use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
 
 pub(crate) use pack::PackHunt;
@@ -103,5 +103,37 @@ pub(crate) fn plugin(app: &mut App) {
             crowd::keep_apart.before(crate::posture::face_hero).in_set(AiStep::Settle),
         )
             .run_if(hero_alive),
+    )
+    // While the hero is down (the fall's aftermath), the leeches let go.
+    .add_systems(
+        FixedUpdate,
+        latch::let_go.before(latch::latch).in_set(AiStep::Horde).run_if(not(hero_alive)),
     );
+}
+
+/// Poisons the hero (`hero`, poisoned already or not) with `fresh`: the
+/// worse of it and the poison they have holds. Another venom may lay a
+/// poison on an unpoisoned hero in the same step, so the insertion merges
+/// too rather than overwrite.
+fn poison_hero(commands: &mut Commands, hero: Entity, poisoned: Option<&mut Mut<Poisoned>>, fresh: Poisoned) {
+    match poisoned {
+        Some(poison) => {
+            let worse = poison.worst(fresh);
+            if **poison != worse {
+                **poison = worse;
+            }
+        }
+        None => {
+            commands
+                .entity(hero)
+                .entry::<Poisoned>()
+                .and_modify(move |mut poison| {
+                    let worse = poison.worst(fresh);
+                    if *poison != worse {
+                        *poison = worse;
+                    }
+                })
+                .or_insert(fresh);
+        }
+    }
 }
