@@ -8,7 +8,8 @@
 //! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain,
 //!   the Drowned captain).
 //! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
-//!   the Leech mother).
+//!   the Leech mother, the Frost shaman), and [`ice_wall`] the walls the
+//!   Frost shaman raises.
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
@@ -19,6 +20,7 @@ mod director;
 mod dragon;
 mod elite;
 mod hero;
+mod ice_wall;
 mod posture;
 mod route;
 mod spawning;
@@ -40,6 +42,8 @@ enum AiStep {
     Brute,
     /// Then the summoners.
     Summoner,
+    /// Ice walls melt, and summoners raise new ones.
+    Walls,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -50,7 +54,15 @@ impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
             FixedUpdate,
-            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Brute, AiStep::Summoner, AiStep::Settle)
+            (
+                AiStep::Direct,
+                AiStep::Horde,
+                AiStep::Dragon,
+                AiStep::Brute,
+                AiStep::Summoner,
+                AiStep::Walls,
+                AiStep::Settle,
+            )
                 .chain()
                 .in_set(GameSet::Ai.of(Owner::Monsters)),
         );
@@ -60,6 +72,7 @@ impl Plugin for MonstersPlugin {
         dragon::plugin(app);
         brute::plugin(app);
         summoner::plugin(app);
+        ice_wall::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

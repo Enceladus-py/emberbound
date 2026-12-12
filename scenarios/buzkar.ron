@@ -1,7 +1,7 @@
 // Buzkar (#190, #191, #192), played end to end: its own monsters (frost
 // slimes, ice bats, snow wolf packs, and yetis once the first boss falls)
-// and its boss chain, led by its Yeti chieftain and, until the rest of its
-// own bosses arrive (#192), ending with Yarpak Woods' last two elders. The
+// and its own boss chain: the Yeti chieftain, the Frost shaman and
+// Buzhan's true form. The
 // Warrior walks the snowfields for half a minute, swinging and healed every
 // 5 s; then each boss is lured out by a horde struck down and smitten, and
 // the fall of the last wins the run (at 56.5 s on seeds 1-10).
@@ -16,7 +16,7 @@
         Hold(intent: (movement: (0.0, 1.0), attack: true), ticks: 300), Heal,
         Hold(intent: (movement: (-1.0, 0.0), attack: true), ticks: 300), Heal,
         Hold(intent: (movement: (-1.0, 0.0), attack: true), ticks: 300), Heal,
-        // Each round's 45 kills lure the next elder, smitten 5 s later.
+        // Each round's 45 kills lure the next boss, smitten 5 s later.
         SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
         SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
         SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
@@ -31,7 +31,7 @@
         // into a pine or a frozen pond).
         At(tick: 1799, screen: "InRun", hero_alive: true, kills_at_least: 2, only_monsters: ["FrostSlime", "IceBat", "SnowWolf"]),
         At(tick: 2400, dragons_slain_at_least: 1),
-        // The chain, ending with the Ashen Tyrant, wins the run.
+        // The chain, ending with Buzhan's true form, wins the run.
         Event(name: "run_end", outcome: "victory", by_tick: 3600),
     ],
 )

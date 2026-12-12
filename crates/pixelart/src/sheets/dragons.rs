@@ -1,4 +1,4 @@
-//! The three elder dragons.
+//! The three elder dragons, and Buzhan's true form.
 //!
 //! They share one anatomy, assembled from parts (tail, body, neck, legs,
 //! head, wings) in a 48x48 design space and scaled to the sprite size. A
@@ -7,8 +7,8 @@
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BLUE, COAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, ORANGE, OUTLINE, RED,
-    SAND, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE,
+    BARK, BLUE, COAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, NAVY, ORANGE, OUTLINE,
+    RED, SAND, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE,
 };
 
 type Point = (f32, f32);
@@ -481,6 +481,28 @@ pub fn frost() -> Vec<Canvas> {
         horn_length: 5.0,
         horn_width: 1.4,
         wing_scale: 1.0,
+    })
+}
+
+/// Buzhan in his true form, at home in Buzkar: the Frost Wyrm grown to the
+/// Ashen Tyrant's size, his hide gone the deep blue of glacier shadow, a
+/// taller crown of ice, longer white horns and eyes as pale as frost.
+pub fn frost_true() -> Vec<Canvas> {
+    flap_cycle(&Look {
+        kind: Kind::Frost,
+        size: 64,
+        hide: [NAVY, BLUE, SKY],
+        belly: [ICE, FROST],
+        membrane: [NAVY, BLUE, ICE],
+        far_membrane: NAVY,
+        bone: FROST,
+        horn: [WHITE, FROST],
+        spike: ICE,
+        eye: FROST,
+        spike_reach: 4.2,
+        horn_length: 7.5,
+        horn_width: 1.8,
+        wing_scale: 1.05,
     })
 }
 

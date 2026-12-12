@@ -376,6 +376,84 @@ pub fn yeti_chieftain() -> Vec<Canvas> {
         .collect()
 }
 
+/// Kamayaz, Buzkar's Frost shaman (32x32): an old shaman in a long blue
+/// robe striped with frost, a white beard, a snow wolf's pelt for a hood
+/// (ears up, its eyes over the shaman's), a frame drum on the left arm and
+/// a staff crowned with an ice crystal. In the second frame the crystal and
+/// the shaman's eyes blaze and the drumhead shines, as the wolves are
+/// called.
+pub fn frost_shaman() -> Vec<Canvas> {
+    const CALLING: [&str; 32] = [
+        "................................",
+        "................................",
+        ".......................i........",
+        "......................iIi.......",
+        "..........2.....2.....iwi.......",
+        "..........32...23....iIIii......",
+        "..........23k3k32.....iii.......",
+        ".........2wwwwwww2.....i........",
+        "........23333333332....B........",
+        "........23fffffff32....b........",
+        "........23fUfffUf32....B........",
+        "........23fffffff32....b........",
+        ".........2ffkkkff2.....B........",
+        ".......2w33wwwww3w32...b........",
+        "......2w33w3www3w33w2..B........",
+        "......233w33ww3w33w32..b........",
+        "........nnuuuInuuun.uufB........",
+        "..BBBB.unuuuuIuuuun...fb........",
+        ".Bttttu.nuuunIuuunn....B........",
+        ".BtrttBnuuunuIuunuun...b........",
+        ".BttrtBnuunuuIunuuun...B........",
+        ".BttttBnunuuuInuuuun...b........",
+        "..BBBBnunuuuuIuuuunun..B........",
+        "......nnuuuunIuuunuun..b........",
+        "......nuuuunuIuunuuun..B........",
+        ".....nuuuunuuIunuuuunn.b........",
+        ".....nuuunuuuInuuuunun.B........",
+        ".....nuunuuuuIuuuunuun.b........",
+        "....IIIIIIIIIIIIIIIIIIIB........",
+        ".....3.3.3.3.3.3.3.3.3.b........",
+        "................................",
+        "................................",
+    ];
+    const GLOWING: [&str; 32] = [
+        ".......................U........",
+        "................................",
+        ".......................i........",
+        ".....................IiIiI......",
+        "..........2.....2...U.iwi.U.....",
+        "..........32...23..U.iIIii.U....",
+        "..........23k3k32....IiiiI......",
+        ".........2wwwwwww2.....i........",
+        "........23333333332....U........",
+        "........23fffffff32....b........",
+        "........23fwfffwf32....B........",
+        "........23fffffff32....b........",
+        ".........2ffkkkff2.....B........",
+        ".......2w33wwwww3w32...b........",
+        "......2w33w3www3w33w2..B........",
+        "......233w33ww3w33w32..b........",
+        "........nnuuuInuuun.uufB........",
+        "..BBBB.unuuuuIuuuun...fb........",
+        ".Bssssu.nuuunIuuunn....B........",
+        ".BsrssBnuuunuIuunuun...b........",
+        ".BssrsBnuunuuIunuuun...B........",
+        ".BssssBnunuuuInuuuun...b........",
+        "..BBBBnunuuuuIuuuunun..B........",
+        "......nnuuuunIuuunuun..b........",
+        "......nuuuunuIuunuuun..B........",
+        ".....nuuuunuuIunuuuunn.b........",
+        ".....nuuunuuuInuuuunun.B........",
+        ".....nuunuuuuIuuuunuun.b........",
+        "....iiiiiiiiiiiiiiiiiiiB........",
+        "......3..3..3..3..3..3.b........",
+        "................................",
+        "................................",
+    ];
+    vec![outlined_art(&CALLING), outlined_art(&GLOWING)]
+}
+
 /// Bogbas, Sazkara's Drowned captain (32x32): a pale, weed-bearded
 /// captain in a sodden navy coat and a tricorne, eyes glowing cold, a
 /// cutlass hanging from one hand and a great round shield of planks before

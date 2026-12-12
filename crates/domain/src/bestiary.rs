@@ -214,9 +214,9 @@ impl MonsterSpec {
     }
 }
 
-/// The bosses of the realms: the three elder dragons and Buzkar's own
-/// (#192), so far its Yeti chieftain. Which a realm fights, and in which
-/// order, is its boss chain (`realms.ron`).
+/// The bosses of the realms: the three elder dragons, Buzkar's own (#192)
+/// and Sazkara's (#194). Which a realm fights, and in which order, is its
+/// boss chain (`realms.ron`).
 ///
 /// A boss that comes back stronger in its home realm (a "true form", such
 /// as Buzhan in Buzkar) is a variant of its own here, with its own spec in
@@ -228,6 +228,10 @@ pub enum BossKind {
     AshenTyrant,
     // Buzkar's (#192).
     YetiChieftain,
+    FrostShaman,
+    /// Buzhan, the Frost Drake, in his true form: the elder met in Yarpak
+    /// Woods, fought in his home.
+    FrostDrakeTrue,
     // Sazkara's (#194).
     DrownedCaptain,
     BogWitch,
@@ -276,7 +280,8 @@ pub struct BossSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum BossPattern {
     /// Stalks the hero at a distance, breathes cones of projectiles and,
-    /// enraged, adds radial novas: the elder dragons.
+    /// enraged, adds radial novas: the elder dragons. Some fight a last
+    /// phase in a blizzard (Buzhan's true form).
     Dragon(DragonPattern),
     /// Walks at the hero, charges along a line it shows first and slams the
     /// ground in rings of ice shards; enraged, it is quicker and each slam
@@ -284,8 +289,9 @@ pub enum BossPattern {
     /// captain, who charges behind a shield.
     Brute(BrutePattern),
     /// Keeps away from the hero, throws bolts and raises lesser monsters
-    /// round itself; it may veil the valley in fog and feed on the leeches
-    /// that cling to the hero: Sazkara's Bog witch and Leech mother.
+    /// round itself; it may veil the valley in fog, feed on the leeches
+    /// that cling to the hero or raise ice walls in the hero's way:
+    /// Sazkara's Bog witch and Leech mother, Buzkar's Frost shaman.
     Summoner(SummonerPattern),
 }
 
@@ -304,6 +310,41 @@ pub struct DragonPattern {
     /// Projectiles in the radial burst used while enraged.
     pub nova_projectiles: u32,
     pub nova_cooldown: f32,
+    /// A last phase some dragons fight in, if any (Buzhan's true form).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blizzard: Option<Blizzard>,
+}
+
+/// A dragon's blizzard: below `below` of its health a blizzard closes in
+/// for the rest of the fight. Only `view` world units round the hero can
+/// be seen, and every `sweep_every` seconds the dragon sweeps its frost
+/// breath across `sweep_degrees` centred on the hero: `sweep_shots` shots,
+/// one after another over `sweep_seconds`, each with the breath's damage
+/// and speed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Blizzard {
+    pub below: f32,
+    pub view: f32,
+    pub sweep_every: f32,
+    pub sweep_degrees: f32,
+    pub sweep_shots: u32,
+    pub sweep_seconds: f32,
+}
+
+/// The short-lived ice walls a summoner raises between itself and the hero
+/// (Buzkar's Frost shaman): every `every` seconds (faster when enraged), a
+/// wall of `pillars` ice pillars, `gap` apart and `radius` wide, rises
+/// across the hero's way halfway to the summoner, and melts after
+/// `seconds`. Nothing on foot passes through a pillar; flyers and shots do.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IceWalls {
+    pub every: f32,
+    pub pillars: u32,
+    pub gap: f32,
+    pub radius: f32,
+    pub seconds: f32,
 }
 
 /// The numbers of the [`BossPattern::Brute`] pattern. Distances are in
@@ -376,6 +417,9 @@ pub struct SummonerPattern {
     /// Health it regains a second for each leech clinging to the hero...
     #[serde(default)]
     pub heal_per_latched: f32,
+    /// Ice walls it raises across the hero's way, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ice_walls: Option<IceWalls>,
     /// ...counting at most this many leeches, however many cling, so a hero
     /// who can't shake them all off can still bring it down. At least 1
     /// when it heals at all. Data written before the cap existed reads as 3.
@@ -390,17 +434,20 @@ fn default_feed_cap() -> u32 {
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 7] = [
+    pub const ALL: [BossKind; 9] = [
         BossKind::MossWyrm,
         BossKind::FrostDrake,
         BossKind::AshenTyrant,
         BossKind::YetiChieftain,
+        BossKind::FrostShaman,
+        BossKind::FrostDrakeTrue,
         BossKind::DrownedCaptain,
         BossKind::BogWitch,
         BossKind::LeechMother,
     ];
 
-    /// The elder dragons, the bosses of the `Dragon` pattern.
+    /// The elder dragons of Yarpak Woods' chain. Buzhan's true form is a
+    /// `Dragon` too, but a boss of its own (Buzkar's last).
     pub const ELDERS: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
 
     /// How many bosses every realm's chain holds: a run is won when the
@@ -609,6 +656,26 @@ impl Bestiary {
                     if pattern.nova_projectiles == 0 {
                         return fail(format!("{name}: nova_projectiles must be at least 1"));
                     }
+                    if let Some(blizzard) = pattern.blizzard {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("blizzard view", blizzard.view, true),
+                                ("blizzard sweep_every", blizzard.sweep_every, true),
+                                ("blizzard sweep_degrees", blizzard.sweep_degrees, false),
+                                ("blizzard sweep_seconds", blizzard.sweep_seconds, true),
+                            ],
+                        )?;
+                        if !(blizzard.below > 0.0 && blizzard.below < 1.0) {
+                            return fail(format!(
+                                "{name}: blizzard below must be above 0.0 and below 1.0, got {}",
+                                blizzard.below
+                            ));
+                        }
+                        if blizzard.sweep_shots == 0 {
+                            return fail(format!("{name}: blizzard sweep_shots must be at least 1"));
+                        }
+                    }
                 }
                 BossPattern::Brute(pattern) => {
                     check_numbers(
@@ -674,6 +741,20 @@ impl Bestiary {
                     }
                     if let Some(view) = pattern.fog_view {
                         check_numbers(&name, &[("fog_view", view, true)])?;
+                    }
+                    if let Some(walls) = pattern.ice_walls {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("ice_walls every", walls.every, true),
+                                ("ice_walls gap", walls.gap, true),
+                                ("ice_walls radius", walls.radius, true),
+                                ("ice_walls seconds", walls.seconds, true),
+                            ],
+                        )?;
+                        if walls.pillars == 0 {
+                            return fail(format!("{name}: ice_walls pillars must be at least 1"));
+                        }
                     }
                 }
             }
@@ -948,6 +1029,63 @@ mod tests {
         let chieftain = bestiary.dragon(BossKind::YetiChieftain);
         assert!(captain.max_health > chieftain.max_health);
         assert!(witch.max_health > captain.max_health && mother.max_health > witch.max_health);
+    }
+
+    /// Buzkar's later bosses (#192): the Frost shaman is a summoner who
+    /// calls in snow wolves and raises ice walls, and is frail once reached;
+    /// Buzhan's true form is a dragon stronger than the woods' Frost Drake,
+    /// with a blizzard for a last phase, below its enrage.
+    #[test]
+    fn buzkar_bosses_fight_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let [chieftain, shaman, drake, buzhan] =
+            [BossKind::YetiChieftain, BossKind::FrostShaman, BossKind::FrostDrake, BossKind::FrostDrakeTrue]
+                .map(|k| bestiary.dragon(k));
+        let BossPattern::Summoner(summoner) = shaman.pattern else { panic!("the shaman is a summoner") };
+        assert_eq!(summoner.raises, [MonsterKind::SnowWolf; 2]);
+        assert!(summoner.ice_walls.is_some_and(|walls| walls.pillars > 1 && walls.seconds > 0.0));
+        assert!(summoner.fog_view.is_none() && summoner.heal_per_latched == 0.0);
+        assert!(shaman.max_health < chieftain.max_health && shaman.armor == 0.0, "frail once reached");
+        for kind in [BossKind::BogWitch, BossKind::LeechMother] {
+            let BossPattern::Summoner(other) = bestiary.dragon(kind).pattern else { panic!() };
+            assert_eq!(other.ice_walls, None, "{kind:?}");
+        }
+        let (BossPattern::Dragon(home), BossPattern::Dragon(woods)) = (buzhan.pattern, drake.pattern) else {
+            panic!("both are dragons")
+        };
+        assert!(buzhan.max_health > drake.max_health && buzhan.contact_damage > drake.contact_damage);
+        assert!(
+            home.breath_damage > woods.breath_damage && home.breath_projectiles > woods.breath_projectiles
+        );
+        let blizzard = home.blizzard.expect("a blizzard phase");
+        assert!(blizzard.below < buzhan.enrage_below, "after the enrage");
+        assert!(BossKind::ELDERS.iter().all(|&kind| match bestiary.dragon(kind).pattern {
+            BossPattern::Dragon(pattern) => pattern.blizzard.is_none(),
+            _ => false,
+        }));
+    }
+
+    #[test]
+    fn malformed_blizzards_and_ice_walls_are_refused() {
+        fn blizzard(b: &mut Bestiary) -> &mut Blizzard {
+            let buzhan = b_boss(BossKind::FrostDrakeTrue);
+            dragon_pattern(&mut b.dragons[buzhan]).blizzard.as_mut().unwrap()
+        }
+        assert!(refused(|b| blizzard(b).below = 1.0).starts_with("FrostDrakeTrue: blizzard below"));
+        assert!(refused(|b| blizzard(b).sweep_shots = 0).starts_with("FrostDrakeTrue: blizzard sweep_shots"));
+        assert_eq!(
+            refused(|b| blizzard(b).view = 0.0),
+            "FrostDrakeTrue: blizzard view must be above 0, got 0"
+        );
+        fn walls(b: &mut Bestiary) -> &mut IceWalls {
+            let shaman = b_boss(BossKind::FrostShaman);
+            summoner_pattern(&mut b.dragons[shaman]).ice_walls.as_mut().unwrap()
+        }
+        assert!(refused(|b| walls(b).pillars = 0).starts_with("FrostShaman: ice_walls pillars"));
+        assert_eq!(
+            refused(|b| walls(b).seconds = -1.0),
+            "FrostShaman: ice_walls seconds must be above 0, got -1"
+        );
     }
 
     #[test]

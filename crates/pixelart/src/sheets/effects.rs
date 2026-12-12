@@ -397,6 +397,57 @@ pub fn ice_patch() -> Vec<Canvas> {
         .collect()
 }
 
+/// One pillar of the Frost shaman's ice walls (12x20, standing on its
+/// bottom edge): three shards of ice on a frozen footing, the tallest in
+/// the middle, with a glint that runs down it between the two frames.
+pub fn ice_pillar() -> Vec<Canvas> {
+    const GLINT_HIGH: [&str; 20] = [
+        "............",
+        "............",
+        ".....I......",
+        ".....I......",
+        "....Uwu.....",
+        "....Uwu.....",
+        "...UiIiu....",
+        "..IUiIiu....",
+        "..IUiIiu....",
+        ".UIUiIiu....",
+        ".UIUiIiu.I..",
+        ".UIUiIiu.I..",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".uuuuuuuuuu.",
+    ];
+    const GLINT_LOW: [&str; 20] = [
+        "............",
+        "............",
+        ".....I......",
+        ".....I......",
+        "....UIu.....",
+        "....UIu.....",
+        "...UiIiu....",
+        "..IUiIiu....",
+        "..IUiIiu....",
+        ".UIUiIiu....",
+        ".UIUiwiu.I..",
+        ".UIUiwiu.I..",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".UIUiIiuUIu.",
+        ".uuuuuuuuuu.",
+    ];
+    vec![outlined_art(&GLINT_HIGH), outlined_art(&GLINT_LOW)]
+}
+
 /// A puddle of a bog toad's venom on the ground: murky green with a
 /// venom-yellow sheen, and a bubble that rises in one frame and pops in
 /// the other.
