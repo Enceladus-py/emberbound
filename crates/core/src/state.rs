@@ -12,6 +12,9 @@ pub enum GameState {
     /// The Forge, reached from the main menu: lasting upgrades bought with
     /// gold between runs.
     Forge,
+    /// Equipment, reached from the main menu: the gear worn into every run,
+    /// changed between runs.
+    Equipment,
     /// Records, reached from the main menu: lifetime totals and the best run.
     Records,
     /// Achievements, the Records screen's other tab: every achievement,

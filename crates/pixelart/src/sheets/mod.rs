@@ -3,6 +3,7 @@
 mod companion;
 mod dragons;
 mod effects;
+mod gear;
 mod glyphs;
 mod hero;
 mod monsters;
@@ -200,6 +201,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadRing => pad::ring(),
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
+        SpriteId::GearGlyphs => gear::icons(),
     };
     SpriteSheet::from_frames(frames)
 }
