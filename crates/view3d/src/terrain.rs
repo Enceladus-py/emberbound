@@ -1,7 +1,6 @@
 //! The ground in 3D: the realm's own tile art on flat ground, lit by the
 //! sun and shaded by what stands on it; trees, rocks and ruins as voxel
-//! models of their own sprites, the trees swaying a little in the wind;
-//! tufts of grass and flowers that bend away from the hero; and water
+//! models of their own sprites, standing still so the eye can rest; tufts of grass and flowers that bend away from the hero; and water
 //! lying a step below its banks, rippling and catching the light.
 //!
 //! Streamed in chunks around the camera like the flat ground, from the
@@ -32,9 +31,6 @@ const KEEP_MARGIN: i32 = 2;
 const BEND_REACH: f32 = 14.0;
 /// How far grass right at the hero's feet leans, in radians.
 const BEND_MOST: f32 = 0.9;
-/// How far trees sway either way in the wind, in radians, and how fast.
-const SWAY_MOST: f32 = 0.025;
-const SWAY_SPEED: f32 = 1.3;
 /// How far below the banks the water lies.
 const WATER_DEPTH: f32 = 1.5;
 /// Half the side of the water plane, in 3D units: wider than any view.
@@ -214,10 +210,6 @@ pub(crate) struct Grass {
     turn: Quat,
 }
 
-/// A tree swaying in the wind, from where it is in its sway.
-#[derive(Component, Debug)]
-pub(crate) struct Sway(f32);
-
 /// Bakes and lays the chunks coming into view, and drops those well out
 /// of it.
 pub(crate) fn stream(
@@ -342,15 +334,12 @@ fn dress_tile(
         // it covers the same pixels and blocks where it is drawn.
         let foot = centre - Vec2::Y * TILE_SIZE * 0.5;
         let Some(mesh) = models.obstacle(id, tile_hash(x, y, 1), sprites, meshes) else { return };
-        let mut stands = commands.spawn((
+        commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d(models.lit.clone()),
             Transform::from_translation(to_3d(foot, 0.0) - origin).with_scale(upright()),
             ChildOf(chunk),
         ));
-        if tile == Tile::Tree {
-            stands.insert(Sway(roll(x, y, 5) * std::f32::consts::TAU));
-        }
         return;
     }
     // Somewhere on the tile, away from its edges.
@@ -407,15 +396,6 @@ pub(crate) fn bend_grass(
         if transform.rotation != lean {
             transform.rotation = lean;
         }
-    }
-}
-
-/// Trees sway a little in the wind, each in its own time.
-pub(crate) fn sway(time: Res<Time>, mut trees: Query<(&Sway, &mut Transform)>) {
-    let t = time.elapsed_secs() * SWAY_SPEED;
-    for (sway, mut transform) in &mut trees {
-        let lean = (t + sway.0).sin() * SWAY_MOST + (t * 2.3 + sway.0).sin() * SWAY_MOST * 0.3;
-        transform.rotation = Quat::from_rotation_z(lean);
     }
 }
 

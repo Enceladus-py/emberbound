@@ -1,6 +1,10 @@
 //! The finish pass: the 3D scene's image laid in the 2D world with a light
 //! colour grade and a soft vignette ([`Finish`]).
 //!
+//! The grade brightens: it lifts the darks and the mids and leaves the
+//! whites where they are, so the scene reads light and friendly without
+//! anything washing out.
+//!
 //! One texture read a texel at the art's own resolution, so it costs next
 //! to nothing. No palette snapping, dithering, bloom or blur: the look is
 //! clean and calm, and the art's colours stay its own.
@@ -20,7 +24,7 @@ const SOURCE: &str = include_str!("finish.wgsl");
 /// The 3D scene's image, graded.
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub(crate) struct Finish {
-    /// Saturation, contrast and vignette strength.
+    /// Saturation, contrast, vignette strength and lift.
     #[uniform(0)]
     grade: Vec4,
     /// A tint added to the darks, and how much.
@@ -34,7 +38,7 @@ pub(crate) struct Finish {
 impl Finish {
     pub(crate) fn new(stage: Handle<Image>, mood: Mood) -> Self {
         Self {
-            grade: Vec4::new(mood.saturation, mood.contrast, mood.vignette, 0.0),
+            grade: Vec4::new(mood.saturation, mood.contrast, mood.vignette, mood.lift),
             shade: mood.shade,
             stage,
         }
@@ -78,7 +82,8 @@ mod tests {
             let finish = Finish::new(Handle::default(), mood);
             assert!((0.95..1.15).contains(&finish.grade.x), "saturation");
             assert!((0.95..1.12).contains(&finish.grade.y), "contrast");
-            assert!((0.0..0.3).contains(&finish.grade.z), "vignette");
+            assert!((0.0..0.15).contains(&finish.grade.z), "a light vignette");
+            assert!((0.05..0.3).contains(&finish.grade.w), "a gentle lift");
         }
     }
 }

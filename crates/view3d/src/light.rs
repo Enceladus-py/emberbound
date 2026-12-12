@@ -24,9 +24,10 @@ pub(crate) struct Mood {
     /// Sunlight, in lux, and its colour.
     pub sun: f32,
     pub sun_color: Color,
-    /// Where the sunlight goes: from behind the camera and the upper left,
-    /// so faces turned to the player are lit and shadows fall to the right
-    /// and away.
+    /// Where the sunlight goes: from high up, behind the camera and the
+    /// upper left, so faces turned to the player are lit and shadows fall
+    /// short, to the right and away. The sky is strong beside the sun, so
+    /// the shade stays light and easy on the eye.
     pub travel: Vec3,
     /// Sky light, and its colour: what lights the shade.
     pub sky: f32,
@@ -34,57 +35,62 @@ pub(crate) struct Mood {
     /// What shows where nothing is drawn yet.
     pub void: Color,
     /// The finish pass's grade (see [`crate::finish`]): saturation,
-    /// contrast, vignette strength, and a tint added to the darks.
+    /// contrast, vignette strength, how much the darks and mids are
+    /// lifted, and a tint added to the darks.
     pub saturation: f32,
     pub contrast: f32,
     pub vignette: f32,
+    pub lift: f32,
     pub shade: Vec4,
 }
 
 impl Mood {
-    /// Yarpak Woods: a late afternoon, golden in the light and teal in the
-    /// shade.
+    /// Yarpak Woods: a bright spring midday, warm in the light, the shade
+    /// only a little cooler, so the greens stay fresh.
     pub(crate) const WOODS: Self = Self {
-        sun: 1_950.0,
-        sun_color: Color::srgb(1.0, 0.93, 0.8),
-        travel: Vec3::new(0.55, -0.85, -0.75),
-        sky: 1_250.0,
-        sky_color: Color::srgb(0.78, 0.88, 1.0),
-        void: Color::srgb(0.118, 0.329, 0.251),
-        saturation: 1.08,
-        contrast: 1.06,
-        vignette: 0.22,
-        shade: Vec4::new(0.0, 0.012, 0.03, 1.0),
+        sun: 1_700.0,
+        sun_color: Color::srgb(1.0, 0.96, 0.88),
+        travel: Vec3::new(0.45, -1.2, -0.6),
+        sky: 2_300.0,
+        sky_color: Color::srgb(0.92, 0.96, 1.0),
+        void: Color::srgb(0.36, 0.62, 0.34),
+        saturation: 1.12,
+        contrast: 1.0,
+        vignette: 0.08,
+        lift: 0.18,
+        shade: Vec4::new(0.0, 0.01, 0.025, 1.0),
     };
 
-    /// Buzkar: a clear winter noon, white in the light and blue in the
-    /// shade.
+    /// Buzkar: a clear winter noon, white in the light and softly blue in
+    /// the shade.
     pub(crate) const SNOW: Self = Self {
-        sun: 1_800.0,
+        sun: 1_500.0,
         sun_color: Color::srgb(1.0, 0.98, 0.95),
-        travel: Vec3::new(0.5, -0.95, -0.7),
-        sky: 1_300.0,
-        sky_color: Color::srgb(0.75, 0.85, 1.0),
-        void: Color::srgb(0.85, 0.9, 0.96),
-        saturation: 1.02,
-        contrast: 1.05,
-        vignette: 0.18,
-        shade: Vec4::new(0.0, 0.01, 0.04, 1.0),
+        travel: Vec3::new(0.45, -1.25, -0.6),
+        sky: 2_200.0,
+        sky_color: Color::srgb(0.88, 0.93, 1.0),
+        void: Color::srgb(0.88, 0.92, 0.97),
+        saturation: 1.06,
+        contrast: 1.0,
+        vignette: 0.06,
+        lift: 0.12,
+        shade: Vec4::new(0.0, 0.01, 0.03, 1.0),
     };
 
-    /// Kumsar: a hot, high sun, bleaching the sand, with warm violet in
+    /// Kumsar: a hot, high sun, bleaching the sand, with a warm violet in
     /// the shade.
     pub(crate) const DUNES: Self = Self {
-        sun: 2_100.0,
-        sun_color: Color::srgb(1.0, 0.95, 0.84),
-        travel: Vec3::new(0.45, -1.0, -0.6),
-        sky: 1_200.0,
-        sky_color: Color::srgb(0.95, 0.86, 0.9),
-        void: Color::srgb(0.86, 0.75, 0.52),
-        saturation: 1.04,
-        contrast: 1.05,
-        vignette: 0.2,
-        shade: Vec4::new(0.025, 0.0, 0.03, 1.0),
+        sun: 1_700.0,
+        sun_color: Color::srgb(1.0, 0.95, 0.85),
+        travel: Vec3::new(0.4, -1.35, -0.55),
+        sky: 2_200.0,
+        sky_color: Color::srgb(0.98, 0.92, 0.94),
+        void: Color::srgb(0.9, 0.8, 0.58),
+        saturation: 1.08,
+        contrast: 1.0,
+        vignette: 0.08,
+        lift: 0.14,
+        shade: Vec4::new(0.02, 0.0, 0.025, 1.0),
     };
 
     /// The light of `realm`.

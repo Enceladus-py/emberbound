@@ -1,7 +1,7 @@
 // The finish pass over the 3D scene: a light colour grade and a soft
 // vignette, one texture read a texel. See `finish.rs`.
 
-// x: saturation, y: contrast, z: vignette strength.
+// x: saturation, y: contrast, z: vignette strength, w: lift.
 @group(2) @binding(0) var<uniform> grade: vec4<f32>;
 // rgb: a tint added to the darks, a: how much.
 @group(2) @binding(1) var<uniform> shade: vec4<f32>;
@@ -20,6 +20,10 @@ fn fragment(in: FragmentInput) -> @location(0) vec4<f32> {
     // A touch more colour, and a touch more contrast around mid grey.
     rgb = mix(vec3<f32>(luma), rgb, grade.x);
     rgb = (rgb - vec3<f32>(0.18)) * grade.y + vec3<f32>(0.18);
+    // Lift: brighten the darks and mids, keep black and white where they
+    // are (1 - (1 - c)^(1 + lift)).
+    rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    rgb = vec3<f32>(1.0) - pow(vec3<f32>(1.0) - rgb, vec3<f32>(1.0 + grade.w));
     // Cool shade: the darks lean towards the sky's colour.
     rgb = rgb + shade.rgb * shade.a * (1.0 - smoothstep(0.0, 0.3, luma));
     // A soft vignette, wider than tall like the screen.

@@ -32,7 +32,7 @@
 //!   untouched, and keeps driving the animation; it is only kept out of
 //!   the 2D camera's view.
 //! - [`terrain`]: the realm's tile art on flat ground, its trees, rocks and
-//!   ruins as voxel models (the trees swaying a little), grass tufts that
+//!   ruins as still voxel models, grass tufts that
 //!   bend away from the hero, and water a step below its banks.
 //! - [`light`]: one warm sun with soft shadows and a cool sky, per realm.
 //! - [`finish`]: a light colour grade and vignette over the image.
@@ -105,7 +105,6 @@ impl Plugin for View3dPlugin {
                         steps::kick_up.run_if(emberbound_core::fighting),
                         steps::drift,
                         terrain::bend_grass,
-                        terrain::sway,
                         ambience::drift,
                     )
                         .chain()
