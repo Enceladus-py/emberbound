@@ -1,8 +1,8 @@
 //! The main menu, over the Hearth: the logotype, Tamrin silhouetted against
 //! the fire with Kivo asleep beside it, the wallet, and Play / Forge /
-//! Settings. Tapping or clicking the fire puffs sparks. Play opens the hero
+//! Records / Settings. Tapping or clicking the fire puffs sparks. Play opens the hero
 //! screen, where the run's loadout is picked and the run begins; Forge opens
-//! the Forge (`crate::forge`).
+//! the Forge (`crate::forge`), Records the lifetime totals (`crate::records`).
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -33,6 +33,7 @@ const TAP_SPARKS: usize = 10;
 enum Choice {
     Play,
     Forge,
+    Records,
     Settings,
 }
 
@@ -95,18 +96,20 @@ fn spawn_menu(
                 Node {
                     position_type: PositionType::Absolute,
                     left: percent(6),
-                    // The three buttons (about 113 + 64 + 64 design pixels,
-                    // with two 16 pixel gaps) end above Tamrin's silhouette,
-                    // which rises about 160 of the 720 from the bottom.
-                    top: percent(37),
+                    // The four buttons (about 113 + 3 x 64 design pixels,
+                    // with three 12 pixel gaps) end above Tamrin's
+                    // silhouette, which rises about 160 of the 720 from the
+                    // bottom, and start below the title.
+                    top: percent(29),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(16),
+                    row_gap: px(12),
                     ..default()
                 },
                 children![
                     (Choice::Play, primary_button(0, say(lang, Key::MenuPlay), 300.0)),
                     (Choice::Forge, button(1, say(lang, Key::MenuForge), font::TITLE, 300.0)),
-                    (Choice::Settings, button(2, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
+                    (Choice::Records, button(2, say(lang, Key::MenuRecords), font::TITLE, 300.0)),
+                    (Choice::Settings, button(3, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
                 ],
             ),
             (
@@ -161,6 +164,9 @@ fn choose(
             }
             Ok(Choice::Forge) => {
                 screens.write(ChangeScreen(GameState::Forge));
+            }
+            Ok(Choice::Records) => {
+                screens.write(ChangeScreen(GameState::Records));
             }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
@@ -236,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn the_forge_sits_between_play_and_settings_and_opens_with_enter() {
+    fn the_menu_reads_play_forge_records_settings_and_opens_with_enter() {
         let mut app = app();
         let mut choices = app.world_mut().query::<(&Choice, &MenuItem)>();
         let mut order: Vec<_> =
@@ -244,10 +250,12 @@ mod tests {
         order.sort_by_key(|(order, _)| *order);
         assert_eq!(
             order.into_iter().map(|(_, choice)| choice).collect::<Vec<_>>(),
-            [Choice::Play, Choice::Forge, Choice::Settings]
+            [Choice::Play, Choice::Forge, Choice::Records, Choice::Settings]
         );
 
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");
         assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Forge)]);
+        assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty());
+        assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Records)]);
     }
 }

@@ -148,7 +148,7 @@ fn end_screen(
 
 /// "NEW BEST!" when the finished run set the record, otherwise the record
 /// to beat.
-fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
+pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
     let (text, size, color) = match best {
         Some(_) if new_best => (say(lang, Key::NewBest), font::TITLE, theme::XP),
         Some(best) => (
