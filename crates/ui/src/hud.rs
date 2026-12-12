@@ -1,19 +1,19 @@
 //! In-run HUD: hero vitals (the portrait and ember health bar of
-//! [`vitals`], experience and the signature move's recharge) with the boons
-//! taken beneath them (top-left),
-//! run facts with the objectives and the minimap under them (top-right), the dragon lure /
-//! boss bar (top-centre), a fading controls hint (bottom-centre; hidden while
-//! the first-run tutorial teaches the controls) and the
-//! low-health vignette.
+//! [`vitals`], the ember trail of experience of [`xp`] and the signature
+//! move's round cooldown icon of [`cooldown`]) with the boons taken beneath
+//! them (top-left), run facts with the objectives and the minimap under
+//! them (top-right), the dragon lure / boss bar of [`boss`] (top-centre), a
+//! fading controls hint (bottom-centre; hidden while the first-run tutorial
+//! teaches the controls) and the low-health vignette.
 
+mod boss;
+mod cooldown;
 mod vitals;
+mod xp;
 
 use bevy::prelude::*;
-use emberbound_core::{
-    DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats, Tuning,
-};
-use emberbound_domain::bestiary::{BossKind, DragonPhase};
-use emberbound_domain::lexicon::{Key, Lang, text};
+use emberbound_core::{GameState, Health, HeroState, Language, Player, RunSetup, RunStats, Tuning};
+use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::roster::Signature;
 
 use crate::boon_strip::BoonStrip;
@@ -21,9 +21,7 @@ use crate::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::tutorial::TutorialRun;
-use crate::widgets::{
-    Bar, bar, clock, device_label, label, panel, say, say_with, set_text, shadowed_label, text_shadow,
-};
+use crate::widgets::{clock, device_label, label, panel, say, say_with, set_text, text_shadow};
 
 /// Seconds of run time after which the controls hint starts to fade.
 const HINT_VISIBLE_SECONDS: f32 = 12.0;
@@ -37,21 +35,16 @@ const HUD_PANEL_WIDTH: f32 = 280.0;
 const VITALS_WIDTH: f32 = 320.0;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_plugins(vitals::plugin)
+    app.add_plugins((vitals::plugin, xp::plugin, cooldown::plugin, boss::plugin))
         .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
         .add_systems(
             Update,
-            (update_vitals, update_run_facts, update_dragon_bars, fade_hint, pulse_vignette)
-                .run_if(in_state(GameState::InRun)),
+            (update_vitals, update_run_facts, fade_hint, pulse_vignette).run_if(in_state(GameState::InRun)),
         );
 }
 
 #[derive(Component)]
-struct XpFill;
-#[derive(Component)]
 struct LevelText;
-#[derive(Component)]
-struct DashFill;
 /// The name of the hero's signature move, beside its recharge bar.
 #[derive(Component)]
 struct SignatureName;
@@ -61,22 +54,6 @@ struct TimeText;
 struct KillsText;
 #[derive(Component)]
 struct DragonsText;
-/// The slim "next dragon" progress box.
-#[derive(Component)]
-struct LureBox;
-#[derive(Component)]
-struct LureFill;
-#[derive(Component)]
-struct LureText;
-/// The big boss health box.
-#[derive(Component)]
-struct BossBox;
-#[derive(Component)]
-struct BossFill;
-#[derive(Component)]
-struct BossName;
-#[derive(Component)]
-struct BossEpithet;
 #[derive(Component)]
 struct HintText;
 /// Border ring of the low-health vignette; `strength` scales its opacity.
@@ -111,7 +88,7 @@ fn spawn_hud(
                 column(8.0),
                 children![vitals(lang, &hero, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
-            dragon_bars(),
+            boss::dragon_bars(),
             (
                 Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
                 children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
@@ -136,8 +113,8 @@ fn boon_strip_node(width: f32) -> Node {
     Node { width: px(width), flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }
 }
 
-/// The portrait beside the ember bar, with experience and the signature
-/// move's recharge under the bar.
+/// The portrait beside the ember bar, with the ember trail of experience
+/// and the signature move's round cooldown icon under the bar.
 fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
     let signature: Signature = hero.hero.signature();
     (
@@ -151,14 +128,14 @@ fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary
                     (
                         row(8.0),
                         children![
-                            bar(XpFill, px(vitals::EMBER_BAR_WIDTH - 72.0), px(10), theme::XP),
+                            xp::xp_trail(px(vitals::EMBER_BAR_WIDTH - 72.0), px(10)),
                             (label("", font::SMALL, theme::XP), LevelText),
                         ],
                     ),
                     (
                         row(8.0),
                         children![
-                            bar(DashFill, px(48), px(8), theme::FROST),
+                            cooldown::dial(library),
                             (
                                 SignatureName,
                                 label(say(lang, Key::Signature(signature)), font::SMALL, theme::MUTED)
@@ -183,36 +160,6 @@ fn run_facts() -> impl Bundle {
             (label("00:00", font::TITLE, theme::PARCHMENT), TimeText),
             (label("", font::SMALL, theme::MUTED), KillsText),
             (label("", font::SMALL, theme::EMBER), DragonsText),
-        ],
-    )
-}
-
-fn dragon_bars() -> impl Bundle {
-    (
-        Node { flex_grow: 1.0, max_width: px(520), align_items: AlignItems::Center, ..column(0.0) },
-        children![
-            (
-                LureBox,
-                Node { width: percent(70), align_items: AlignItems::Center, ..column(4.0) },
-                children![
-                    (shadowed_label("", font::SMALL, theme::PARCHMENT), LureText),
-                    bar(LureFill, percent(100), px(8), theme::EMBER),
-                ],
-            ),
-            (
-                BossBox,
-                Node {
-                    width: percent(100),
-                    align_items: AlignItems::Center,
-                    display: Display::None,
-                    ..column(4.0)
-                },
-                children![
-                    (shadowed_label("", font::TITLE, theme::PARCHMENT), BossName),
-                    bar(BossFill, percent(100), px(20), theme::FLAME),
-                    (shadowed_label("", font::SMALL, theme::MUTED), BossEpithet),
-                ],
-            ),
         ],
     )
 }
@@ -255,25 +202,14 @@ fn vignette(width: f32, strength: f32) -> impl Bundle {
 }
 
 fn update_vitals(
-    dash: Single<&DashCooldown, With<Player>>,
     hero: Res<HeroState>,
     language: Res<Language>,
-    mut xp_fill: Single<&mut Bar, (With<XpFill>, Without<DashFill>)>,
-    mut dash_fill: Single<(&mut Bar, &mut BackgroundColor), (With<DashFill>, Without<XpFill>)>,
     mut level_text: Single<&mut Text, (With<LevelText>, Without<SignatureName>)>,
     mut signature_text: Single<&mut Text, (With<SignatureName>, Without<LevelText>)>,
 ) {
     let lang = language.0;
-    xp_fill.target = hero.progress.fraction();
     set_text(&mut level_text, say_with(lang, Key::HudLevel, &[&hero.progress.level()]));
     set_text(&mut signature_text, say(lang, Key::Signature(hero.hero.signature())));
-
-    let ready = dash.remaining <= 0.0;
-    dash_fill.0.target = if ready || dash.total <= 0.0 { 1.0 } else { 1.0 - dash.remaining / dash.total };
-    let color = if ready { theme::FROST } else { theme::MUTED.with_alpha(0.7) };
-    if dash_fill.1.0 != color {
-        dash_fill.1.0 = color;
-    }
 }
 
 fn update_run_facts(
@@ -291,83 +227,6 @@ fn update_run_facts(
     // Counted against the run's realm's own chain (Sazkara's is four long).
     let chain = tuning.realms.spec(hero.realm).chain_length();
     set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &chain]));
-}
-
-fn dragon_color(kind: BossKind) -> Color {
-    match kind {
-        BossKind::MossWyrm => theme::MOSS,
-        BossKind::FrostDrake => theme::FROST,
-        BossKind::AshenTyrant => theme::FLAME,
-        BossKind::YetiChieftain => theme::PARCHMENT,
-        BossKind::FrostShaman | BossKind::FrostDrakeTrue => theme::FROST,
-        BossKind::DrownedCaptain => theme::MUTED,
-        BossKind::BogWitch => theme::MOSS,
-        BossKind::LeechMother => theme::HEALTH,
-        BossKind::Hydra => theme::MOSS,
-        BossKind::ScorpionQueen => theme::HEALTH,
-        BossKind::TombGuardian => theme::XP,
-        BossKind::SandSerpent => theme::EMBER,
-    }
-}
-
-fn show(node: &mut Mut<Node>, visible: bool) {
-    let display = if visible { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
-    }
-}
-
-fn update_dragon_bars(
-    time: Res<Time>,
-    stats: Res<RunStats>,
-    language: Res<Language>,
-    tuning: Res<Tuning>,
-    dragons: Query<(&Dragon, &Health)>,
-    mut lure_box: Single<&mut Node, (With<LureBox>, Without<BossBox>)>,
-    mut boss_box: Single<&mut Node, (With<BossBox>, Without<LureBox>)>,
-    mut lure_fill: Single<&mut Bar, (With<LureFill>, Without<BossFill>)>,
-    mut boss_fill: Single<(&mut Bar, &mut BackgroundColor), (With<BossFill>, Without<LureFill>)>,
-    mut lure_text: Single<&mut Text, (With<LureText>, Without<BossName>, Without<BossEpithet>)>,
-    mut boss_name: Single<&mut Text, (With<BossName>, Without<LureText>, Without<BossEpithet>)>,
-    mut boss_epithet: Single<
-        (&mut Text, &mut TextColor),
-        (With<BossEpithet>, Without<LureText>, Without<BossName>),
-    >,
-) {
-    let boss = dragons.iter().next();
-    show(&mut boss_box, boss.is_some());
-    show(&mut lure_box, boss.is_none() && stats.next_dragon.is_some());
-
-    let Some((dragon, health)) = boss else {
-        if let Some(next) = stats.next_dragon {
-            lure_fill.target = stats.lure_progress;
-            let epithet = text(language.0, Key::DragonEpithet(next));
-            set_text(&mut lure_text, say_with(language.0, Key::LureStirs, &[&epithet]));
-        }
-        return;
-    };
-
-    let spec = tuning.bestiary.dragon(dragon.kind);
-    let fraction = health.fraction();
-    let enraged = spec.phase(fraction) == DragonPhase::Enraged;
-    boss_fill.0.target = fraction;
-    set_text(&mut boss_name, say(language.0, Key::DragonName(dragon.kind)));
-    let epithet = text(language.0, Key::DragonEpithet(dragon.kind));
-
-    let base = dragon_color(dragon.kind);
-    let (color, epithet, epithet_color) = if enraged {
-        // An enraged dragon's bar burns hotter and throbs.
-        let throb = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
-        let hot = base.mix(&theme::FLAME, 0.45).lighter(0.05 + 0.12 * throb);
-        (hot, say_with(language.0, Key::BossEnraged, &[&epithet]), theme::FLAME)
-    } else {
-        (base, say(language.0, Key::DragonEpithet(dragon.kind)), theme::MUTED)
-    };
-    boss_fill.1.0 = color;
-    set_text(&mut boss_epithet.0, epithet);
-    if boss_epithet.1.0 != epithet_color {
-        boss_epithet.1.0 = epithet_color;
-    }
 }
 
 /// The hint stays away while the first-run tutorial teaches the same.

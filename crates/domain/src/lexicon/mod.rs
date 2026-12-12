@@ -283,6 +283,10 @@ pub enum Key {
     LureStirs,
     /// `{0}`: the dragon's epithet.
     BossEnraged,
+    /// Under a hydra's boss bar: `{0}` heads standing, `{1}` necks.
+    HudHeads,
+    /// Under a hydra's boss bar once no head stands: its body is open.
+    HudBodyOpen,
     /// Over the run's objectives.
     ObjectivesTitle,
     /// The relic objective.
@@ -494,6 +498,8 @@ impl Key {
             HintTouch,
             LureStirs,
             BossEnraged,
+            Key::HudHeads,
+            Key::HudBodyOpen,
             Key::ObjectivesTitle,
             Key::ObjectiveRelic,
             Key::ObjectiveElite,

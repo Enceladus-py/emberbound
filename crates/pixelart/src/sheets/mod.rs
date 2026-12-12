@@ -218,6 +218,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
         SpriteId::HeroPortraits => portrait::portraits(),
+        SpriteId::CooldownSweep => pad::sweep(),
     };
     SpriteSheet::from_frames(frames)
 }
