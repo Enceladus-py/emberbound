@@ -222,8 +222,8 @@ mod tests {
         assert_eq!((shift, beside), (Vec2::new(25.0, 10.0), 50.0), "right and down, room on its right");
         let (shift, beside) = placement(Side::Right, Vec2::new(100.0, 40.0), 1.5);
         assert_eq!((shift, beside), (Vec2::new(-25.0, 10.0), 50.0), "left and down, room on its left");
-        let (shift, beside) = placement(Side::Right, Vec2::new(100.0, 40.0), 0.8);
-        assert_eq!((shift, beside), (Vec2::new(10.0, -4.0), 0.0), "a small one shrinks into its corner");
+        let (shift, beside) = placement(Side::Right, Vec2::new(100.0, 40.0), 0.75);
+        assert_eq!((shift, beside), (Vec2::new(12.5, -5.0), 0.0), "a small one shrinks into its corner");
     }
 
     /// The HUD's root with a column at each side, each measured as `size`.
