@@ -101,12 +101,19 @@ impl Awakened {
 /// The stats the awake synergies' effects change, as the kuts (and the
 /// starting stats) left them, before those effects: kept in [`HeroStats`],
 /// so a kut taken later changes what lies under the synergies.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layer {
     /// Which stats lie under (bit `Stat as usize`).
     under: u32,
     /// Their values before the synergies, indexed by `Stat as usize`.
     values: [f32; Stat::ALL.len()],
+}
+
+// `Default` is derived only for arrays of up to 32 items, and there are more stats.
+impl Default for Layer {
+    fn default() -> Self {
+        Self { under: 0, values: [0.0; Stat::ALL.len()] }
+    }
 }
 
 impl Layer {
