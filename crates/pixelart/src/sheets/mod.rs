@@ -116,6 +116,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::Tree => props::tree(),
         SpriteId::Rock => props::rock(),
         SpriteId::Ruin => props::ruin(),
+        SpriteId::Relic => props::relic(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),
         SpriteId::FrostShard => projectiles::frost_shard(),

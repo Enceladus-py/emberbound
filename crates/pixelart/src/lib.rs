@@ -197,6 +197,8 @@ pub enum SpriteId {
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
+    /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
+    Relic,
     // --- Effects ---
     /// 8x8 hit spark burst.
     Spark,
@@ -387,7 +389,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 131] = [
+    pub const ALL: [SpriteId; 132] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -507,6 +509,7 @@ impl SpriteId {
         SpriteId::SunBeam,
         SpriteId::EmberOrb,
         SpriteId::Heart,
+        SpriteId::Relic,
         SpriteId::Spark,
         SpriteId::Puff,
         SpriteId::Shadow,
@@ -600,6 +603,7 @@ mod tests {
                 (8, 8)
             }
             Shadow => (12, 4),
+            Relic => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs => (16, 16),
