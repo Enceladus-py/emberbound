@@ -53,7 +53,7 @@ impl Mood {
         travel: Vec3::new(0.45, -1.2, -0.6),
         sky: 2_300.0,
         sky_color: Color::srgb(0.92, 0.96, 1.0),
-        void: Color::srgb(0.36, 0.62, 0.34),
+        void: Color::srgb(0.45, 0.72, 0.35),
         saturation: 1.12,
         contrast: 1.0,
         vignette: 0.08,

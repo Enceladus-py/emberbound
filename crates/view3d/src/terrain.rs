@@ -158,7 +158,8 @@ fn grass_colors(pixels: &[u8]) -> [[u8; 4]; 2] {
         let p = opaque[((opaque.len() - 1) as f32 * at) as usize];
         [p[0], p[1], p[2], 255]
     };
-    [pick(0.4), pick(0.85)]
+    // The tile is mostly open field, so reach for its rarer roots and tips.
+    [pick(0.08), pick(0.97)]
 }
 
 /// The most colourful pixel of a flower tile, for the blooms on its tufts.

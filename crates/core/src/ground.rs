@@ -124,7 +124,8 @@ pub enum StepKind {
     Splash,
 }
 
-/// An sRGB colour from the game's palette (`crates/pixelart/src/palette.rs`).
+/// An sRGB colour from the game's palette (`crates/pixelart/src/palette.rs`),
+/// mostly from the world's softer colours the ground is drawn in.
 const fn rgb(hex: u32) -> Color {
     Color::srgb(
         ((hex >> 16) & 0xff) as f32 / 255.0,
@@ -136,17 +137,17 @@ const fn rgb(hex: u32) -> Color {
 /// Woods: lime and grass green, cream petals, sand and pale tan dust, sky
 /// spray. Buzkar: snow, its blue shade, frozen earth, ice. Kumsar: pale
 /// sand and coral blooms.
-const LIME: Color = rgb(0x98d660);
-const GRASS: Color = rgb(0x5aa84e);
+const LIME: Color = rgb(0xaedf7c);
+const GRASS: Color = rgb(0x7cc35c);
 const CREAM: Color = rgb(0xfdf1b0);
-const SAND: Color = rgb(0xdcc084);
-const TAN: Color = rgb(0xb08a5a);
-const SKY: Color = rgb(0x5fafe4);
-const FOAM: Color = rgb(0xe8f4ff);
-const SNOW: Color = rgb(0xf0f4fa);
-const SNOW_SHADE: Color = rgb(0xb8c8de);
-const FROZEN_EARTH: Color = rgb(0x8a8496);
-const ICE: Color = rgb(0xa9d4f0);
+const SAND: Color = rgb(0xe8cf92);
+const TAN: Color = rgb(0xd2a66e);
+const SKY: Color = rgb(0x8fdaf2);
+const FOAM: Color = rgb(0xe4f8fd);
+const SNOW: Color = rgb(0xf4f8fc);
+const SNOW_SHADE: Color = rgb(0xc6daec);
+const FROZEN_EARTH: Color = rgb(0xa9aab6);
+const ICE: Color = rgb(0xaee3f2);
 const SAND_LIGHT: Color = rgb(0xefdba6);
 const CORAL: Color = rgb(0xee6a4c);
 

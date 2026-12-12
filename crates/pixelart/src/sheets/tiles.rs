@@ -5,12 +5,19 @@
 //! Each realm paints the same kinds of ground in colours of its own: Yarpak
 //! Woods' green meadows ([`WOODS`]), Buzkar's snowfields ([`SNOW`]) and
 //! Kumsar's dunes ([`DUNES`]).
+//!
+//! The ground is drawn for the 3D view: light, fresh colours with close
+//! shades and sparse detail, so a field reads as calm and the characters
+//! stand out on it. The sun and sky shade it in 3D.
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY,
-    ORANGE, PLUM, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
+    BLUE, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH, FROST, GOLD, ICE,
+    LAGOON, LAGOON_CREST, LAGOON_DEEP, LAGOON_FOAM, LEAF, LEAF_DEEP, LEAF_LIGHT, MEADOW, MEADOW_DEEP,
+    MEADOW_LIGHT, MEADOW_SHADE, NEEDLE, ORANGE, PATH, PATH_DARK, PATH_LIGHT, PEBBLE, PEBBLE_DARK,
+    PEBBLE_LIGHT, PEBBLE_TOP, SAND_LIGHT, SHORE, SHORE_DARK, SHORE_LIGHT, SKY, TAN, TRUNK, TRUNK_DARK,
+    VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -87,67 +94,67 @@ struct Ground {
 
 /// Yarpak Woods: green meadows, brown earth and sandy shores.
 const WOODS: Ground = Ground {
-    field: GRASS,
-    field_shade: GRASS_SHADE,
-    sprout: GREEN,
-    sprout_tip: LIME,
-    tuft_dark: GREEN_DEEP,
-    tuft: GREEN,
-    tuft_light: LIME,
+    field: MEADOW,
+    field_shade: MEADOW_SHADE,
+    sprout: MEADOW_SHADE,
+    sprout_tip: MEADOW_LIGHT,
+    tuft_dark: MEADOW_DEEP,
+    tuft: MEADOW_SHADE,
+    tuft_light: MEADOW_LIGHT,
     petals: [WHITE, CORAL, VIOLET, GOLD],
-    stem: GREEN,
-    soil: TAN,
-    soil_dark: BARK,
-    soil_light: SAND,
-    shore: SAND,
-    shore_light: SAND_LIGHT,
-    shore_dark: TAN,
-    pebble: STONE_LIGHT,
+    stem: MEADOW_DEEP,
+    soil: PATH,
+    soil_dark: PATH_DARK,
+    soil_light: PATH_LIGHT,
+    shore: SHORE,
+    shore_light: SHORE_LIGHT,
+    shore_dark: SHORE_DARK,
+    pebble: PEBBLE_LIGHT,
     ripples: None,
 };
 
 /// Buzkar: snowfields with icy dimples, frozen reeds, frost blooms, grey
 /// frozen earth and crusted ice around its ponds.
 const SNOW: Ground = Ground {
-    field: FROST,
-    field_shade: ICE,
-    sprout: STEEL,
+    field: DRIFT,
+    field_shade: DRIFT_SHADE,
+    sprout: DRIFT_DEEP,
     sprout_tip: WHITE,
-    tuft_dark: STONE,
-    tuft: STONE_LIGHT,
-    tuft_light: STEEL,
-    petals: [SKY, VIOLET, BLUE, PLUM],
-    stem: GREEN_DEEP,
-    soil: STONE_LIGHT,
-    soil_dark: STONE,
-    soil_light: STEEL,
+    tuft_dark: PEBBLE_DARK,
+    tuft: PEBBLE,
+    tuft_light: PEBBLE_LIGHT,
+    petals: [SKY, VIOLET, BLUE, CORAL],
+    stem: NEEDLE,
+    soil: PEBBLE_LIGHT,
+    soil_dark: PEBBLE,
+    soil_light: PEBBLE_TOP,
     shore: ICE,
     shore_light: FROST,
-    shore_dark: SKY,
-    pebble: STONE,
+    shore_dark: DRIFT_DEEP,
+    pebble: PEBBLE,
     ripples: None,
 };
 
 /// Kumsar: wind-rippled dunes, dry scrub, desert blooms, cracked hardpan
 /// and the green rim of its oases.
 const DUNES: Ground = Ground {
-    field: SAND,
-    field_shade: TAN,
-    sprout: TAN,
-    sprout_tip: SAND_LIGHT,
-    tuft_dark: BARK,
+    field: DUNE,
+    field_shade: DUNE_TROUGH,
+    sprout: DUNE_TROUGH,
+    sprout_tip: DUNE_CREST,
+    tuft_dark: TRUNK,
     tuft: TAN,
-    tuft_light: CREAM,
+    tuft_light: SAND_LIGHT,
     petals: [CORAL, ORANGE, VIOLET, CREAM],
-    stem: GREEN,
-    soil: TAN,
-    soil_dark: BARK_DARK,
-    soil_light: SAND_LIGHT,
-    shore: GRASS,
-    shore_light: LIME,
-    shore_dark: GREEN,
-    pebble: SAND,
-    ripples: Some((SAND_LIGHT, TAN)),
+    stem: LEAF,
+    soil: PATH,
+    soil_dark: PATH_DARK,
+    soil_light: PATH_LIGHT,
+    shore: MEADOW,
+    shore_light: MEADOW_LIGHT,
+    shore_dark: MEADOW_SHADE,
+    pebble: DUNE,
+    ripples: Some((DUNE_CREST, DUNE_TROUGH)),
 };
 
 /// The rise and fall of a wind ripple along one tile, a pixel at a time:
@@ -156,7 +163,7 @@ const RIPPLE: [i32; 16] = [0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, -1, 0, 0];
 
 fn grass_tile(ground: &Ground, seed: u32) -> Tile {
     let mut tile = Tile::filled(ground.field);
-    for (x, y, bits) in spots(seed, 4, 60) {
+    for (x, y, bits) in spots(seed, 4, 30) {
         match bits % 8 {
             0..=2 => {
                 tile.row(x, y, 2, ground.field_shade);
@@ -198,7 +205,7 @@ fn tufts(ground: &Ground) -> Vec<Canvas> {
     let (dark, mid, light) = (ground.tuft_dark, ground.tuft, ground.tuft_light);
     variants(|v| {
         let mut tile = grass_tile(ground, 200 + v);
-        for (x, y, bits) in spots(300 + v, 4, 60) {
+        for (x, y, bits) in spots(300 + v, 8, 70) {
             // A tuft: dark roots, mid blades, light tips leaning either way.
             let lean = if bits % 2 == 0 { 1 } else { -1 };
             for (dx, color) in [(-2, mid), (-1, dark), (0, mid), (1, dark)] {
@@ -218,7 +225,7 @@ fn tufts(ground: &Ground) -> Vec<Canvas> {
 fn blooms(ground: &Ground) -> Vec<Canvas> {
     variants(|v| {
         let mut tile = grass_tile(ground, 400 + v);
-        for (x, y, bits) in spots(500 + v, 8, 65) {
+        for (x, y, bits) in spots(500 + v, 8, 45) {
             let petal = ground.petals[(bits % 4) as usize];
             let heart = if petal == GOLD { CORAL } else { GOLD };
             tile.put(x, y - 1, petal);
@@ -240,7 +247,7 @@ fn blooms(ground: &Ground) -> Vec<Canvas> {
 fn earth(ground: &Ground) -> Vec<Canvas> {
     variants(|v| {
         let mut tile = Tile::filled(ground.soil);
-        for (x, y, bits) in spots(600 + v, 4, 65) {
+        for (x, y, bits) in spots(600 + v, 4, 35) {
             match bits % 4 {
                 0 => tile.row(x, y, 2, ground.soil_dark),
                 1 => {
@@ -258,7 +265,7 @@ fn earth(ground: &Ground) -> Vec<Canvas> {
 fn shore(ground: &Ground) -> Vec<Canvas> {
     variants(|v| {
         let mut tile = Tile::filled(ground.shore);
-        for (x, y, bits) in spots(700 + v, 4, 60) {
+        for (x, y, bits) in spots(700 + v, 4, 30) {
             match bits % 4 {
                 0 => tile.row(x, y, 3, ground.shore_light),
                 1 => tile.row(x, y, 2, ground.shore_dark),
@@ -351,7 +358,7 @@ pub fn hardpan() -> Vec<Canvas> {
                     for i in 0..=steps {
                         let x = x0 + (x1 - x0) * i / steps.max(1);
                         let y = y0 + (y1 - y0) * i / steps.max(1);
-                        tile.put(x + dx, y + dy, BARK_DARK);
+                        tile.put(x + dx, y + dy, TRUNK_DARK);
                     }
                 }
             }
@@ -373,16 +380,16 @@ pub fn ice() -> Vec<Canvas> {
     const CRACKS: [(i32, i32, i32, i32); 3] = [(3, 7, 1, 4), (11, 1, -1, 3), (9, 12, 1, 3)];
     (0..4)
         .map(|frame| {
-            let mut tile = Tile::filled(SKY);
+            let mut tile = Tile::filled(LAGOON_CREST);
             for (x, y, len) in STREAKS {
                 tile.row(x, y, len, ICE);
                 tile.put(x + 1, y + 1, ICE);
             }
             for (x, y, step, len) in CRACKS {
                 for i in 0..len {
-                    tile.put(x + i * step, y + i, BLUE);
+                    tile.put(x + i * step, y + i, SKY);
                 }
-                tile.put(x + len * step, y + len - 1, NAVY);
+                tile.put(x + len * step, y + len - 1, BLUE);
             }
             // The glint: a short bright diagonal sliding to the right.
             let glint = frame * 4;
@@ -432,7 +439,7 @@ fn rippling(pond: &Pond) -> Vec<Tile> {
 
 /// Shimmering water.
 pub fn water() -> Vec<Canvas> {
-    rippling(&Pond { water: BLUE, crest: SKY, shade: NAVY, foam: ICE })
+    rippling(&Pond { water: LAGOON, crest: LAGOON_CREST, shade: LAGOON_DEEP, foam: LAGOON_FOAM })
         .into_iter()
         .map(|tile| tile.0)
         .collect()
@@ -442,14 +449,14 @@ pub fn water() -> Vec<Canvas> {
 /// floating still on it.
 pub fn oasis() -> Vec<Canvas> {
     const PADS: [(i32, i32); 2] = [(6, 6), (13, 11)];
-    rippling(&Pond { water: BLUE, crest: SKY, shade: NAVY, foam: FROST })
+    rippling(&Pond { water: LAGOON, crest: LAGOON_CREST, shade: LAGOON_DEEP, foam: FROST })
         .into_iter()
         .map(|mut tile| {
             for (x, y) in PADS {
-                tile.row(x - 1, y, 3, GREEN);
-                tile.row(x - 1, y + 1, 2, GREEN_DEEP);
-                tile.put(x, y - 1, LIME);
-                tile.put(x + 1, y + 1, LIME);
+                tile.row(x - 1, y, 3, LEAF);
+                tile.row(x - 1, y + 1, 2, LEAF_DEEP);
+                tile.put(x, y - 1, LEAF_LIGHT);
+                tile.put(x + 1, y + 1, LEAF_LIGHT);
             }
             // A pink bloom on the first pad.
             tile.put(PADS[0].0 + 1, PADS[0].1, CORAL);
