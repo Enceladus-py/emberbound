@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
-    FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, Raised,
-    ScreenShake, Shielded, Team, Tuning,
+    FxRequest, GameRng, Health, HeroState, HydraHead, Invulnerable, Knockback, Language, Monster, Player,
+    Raised, ScreenShake, Shielded, Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
@@ -60,6 +60,7 @@ type Victim = (
     Option<&'static Cursed>,
     Option<&'static Shielded>,
     Has<Raised>,
+    Option<&'static HydraHead>,
 );
 
 /// Counts down every invulnerability window, including the ones `world`
@@ -116,6 +117,7 @@ pub fn resolve(
             cursed,
             shielded,
             raised,
+            head,
         )) = victims.get_mut(request.target)
         else {
             continue;
@@ -130,10 +132,12 @@ pub fn resolve(
             fx.write(FxRequest::at(FxKind::HitSpark, position + rim));
             continue;
         }
-        let kind = match (is_hero, monster, dragon) {
+        let kind = match (is_hero, monster, dragon, head) {
             (true, ..) => ActorKind::Hero,
-            (_, Some(monster), _) => ActorKind::Monster(monster.kind),
-            (_, _, Some(dragon)) => ActorKind::Dragon(dragon.kind),
+            (_, Some(monster), ..) => ActorKind::Monster(monster.kind),
+            (_, _, Some(dragon), _) => ActorKind::Dragon(dragon.kind),
+            // A hydra's head: its blows show as the hydra's.
+            (.., Some(head)) => ActorKind::Dragon(head.kind),
             _ => continue,
         };
 
@@ -204,7 +208,12 @@ pub fn resolve(
             shake.add(HURT_SHAKE);
             commands.entity(request.target).try_insert(Invulnerable::seconds(HURT_INVULNERABILITY));
         }
-        if !fatal {
+        // A hydra's head that falls is no death: it stays, and `monsters`
+        // turns it into a stump.
+        if !fatal || head.is_some() {
+            if fatal {
+                fx.write(FxRequest::at(FxKind::DeathPuff, position));
+            }
             continue;
         }
 
@@ -577,5 +586,38 @@ mod tests {
         assert_eq!((rebirth_bursts, dragon_bursts), (REBIRTH_BURSTS, DRAGON_DEATH_BURSTS));
         assert_eq!(died, reborn, "a rebirth's embers must not shift gameplay randomness");
         assert_eq!(died, dragon_slain, "a dragon's death embers must not shift gameplay randomness");
+    }
+
+    /// A hydra's head (#194) is hurt like any of the horde and its blows
+    /// show as the hydra's, but its fall is no death: no `ActorDied`, and
+    /// it stays for `monsters` to turn into a stump.
+    #[test]
+    fn a_hydra_head_falls_without_dying() {
+        let mut app = app();
+        let hydra = app.world_mut().spawn_empty().id();
+        let head = app
+            .world_mut()
+            .spawn((
+                HydraHead { hydra, kind: BossKind::Hydra },
+                Transform::from_xyz(10.0, 0.0, 0.0),
+                Health::full(20.0),
+            ))
+            .id();
+        hit(&mut app, head, GRAZE);
+        app.update();
+        let applied = drain::<DamageApplied>(&mut app);
+        assert_eq!(applied.len(), 1);
+        assert_eq!(applied[0].victim, ActorKind::Dragon(BossKind::Hydra));
+        assert_eq!(health(&app, head), 10.0);
+
+        hit(&mut app, head, LETHAL);
+        app.update();
+        app.update();
+        let applied = drain::<DamageApplied>(&mut app);
+        assert!(applied.len() == 1 && applied[0].fatal, "{applied:?}");
+        assert!(drain::<ActorDied>(&mut app).is_empty(), "a head is no death");
+        assert!(app.world().get_entity(head).is_ok(), "the head stays");
+        assert!(app.world().get::<Dying>(head).is_none());
+        assert!(app.world().get::<Health>(head).unwrap().is_dead());
     }
 }

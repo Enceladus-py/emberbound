@@ -6,6 +6,7 @@ mod effects;
 mod gear;
 mod glyphs;
 mod hero;
+mod hydra;
 mod monsters;
 mod pad;
 mod projectiles;
@@ -202,6 +203,10 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
+        SpriteId::Hydra => hydra::body(),
+        SpriteId::HydraHead => hydra::head(),
+        SpriteId::HydraStump => hydra::stump(),
+        SpriteId::HydraScar => hydra::scar(),
     };
     SpriteSheet::from_frames(frames)
 }

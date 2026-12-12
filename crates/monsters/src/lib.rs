@@ -9,6 +9,8 @@
 //!   the Drowned captain).
 //! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
 //!   the Leech mother).
+//! * [`hydra`] drives the bosses of the `Hydra` pattern (Yedra) and their
+//!   heads.
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
@@ -19,6 +21,7 @@ mod director;
 mod dragon;
 mod elite;
 mod hero;
+mod hydra;
 mod posture;
 mod route;
 mod spawning;
@@ -40,6 +43,8 @@ enum AiStep {
     Brute,
     /// Then the summoners.
     Summoner,
+    /// Then the hydras and their heads.
+    Hydra,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -50,7 +55,15 @@ impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
             FixedUpdate,
-            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Brute, AiStep::Summoner, AiStep::Settle)
+            (
+                AiStep::Direct,
+                AiStep::Horde,
+                AiStep::Dragon,
+                AiStep::Brute,
+                AiStep::Summoner,
+                AiStep::Hydra,
+                AiStep::Settle,
+            )
                 .chain()
                 .in_set(GameSet::Ai.of(Owner::Monsters)),
         );
@@ -60,6 +73,7 @@ impl Plugin for MonstersPlugin {
         dragon::plugin(app);
         brute::plugin(app);
         summoner::plugin(app);
+        hydra::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

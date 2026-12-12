@@ -1,5 +1,5 @@
 //! Building a boss and announcing its arrival: an elder dragon flies in, a
-//! brute stomps in, a summoner rises from the bog.
+//! brute stomps in, a summoner or a hydra rises from the bog.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -11,12 +11,14 @@ use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
 use crate::brute::{BruteBrain, brute_shield, charge_lane};
+use crate::hydra::{HydraBrain, guard, spawn_heads};
 use crate::spawning::{Spawner, actor_transform, shadow};
 use crate::summoner::SummonerBrain;
 
 const WING_FPS: f32 = 4.0;
 const STOMP_FPS: f32 = 4.0;
 const CHANT_FPS: f32 = 3.0;
+const HEAVE_FPS: f32 = 2.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 /// Width of the shadow sprite in pixels.
@@ -32,6 +34,7 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::DrownedCaptain => SpriteId::DrownedCaptain,
         BossKind::BogWitch => SpriteId::BogWitch,
         BossKind::LeechMother => SpriteId::LeechMother,
+        BossKind::Hydra => SpriteId::Hydra,
     }
 }
 
@@ -114,6 +117,28 @@ pub(crate) fn spawn_dragon(
             if let Some(view) = pattern.fog_view {
                 summoner.insert(Fog { view });
             }
+            Key::SummonerRises
+        }
+        BossPattern::Hydra(pattern) => {
+            let position = spawner
+                .ring_spot(hero, spec.radius, true)
+                .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
+            let hydra = spawner
+                .commands
+                .spawn((
+                    // A hydra wades through reeds and water, too heavy for
+                    // any blow to throw back (it has no knockback); its body
+                    // can't be hurt while a head stands.
+                    (body, Body { radius: spec.radius, walks: false }, guard()),
+                    (Velocity::default(), Facing::default(), YSort),
+                    spawner.sprites.animated(id, HEAVE_FPS),
+                    actor_transform(position),
+                    HydraBrain::new(spec, pattern),
+                    DespawnOnExit(GameState::InRun),
+                    children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
+                ))
+                .id();
+            spawn_heads(&mut spawner.commands, &spawner.sprites, hydra, &spec, &pattern, position, hero);
             Key::SummonerRises
         }
     };

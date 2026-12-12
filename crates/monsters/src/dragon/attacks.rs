@@ -39,6 +39,8 @@ fn projectile_of(kind: BossKind) -> SpriteId {
         // `summoner`).
         BossKind::YetiChieftain => SpriteId::FrostShard,
         BossKind::DrownedCaptain | BossKind::BogWitch | BossKind::LeechMother => SpriteId::MireDrop,
+        // Its heads spit their own (`hydra`).
+        BossKind::Hydra => SpriteId::VenomSpit,
     }
 }
 

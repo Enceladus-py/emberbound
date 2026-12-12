@@ -289,3 +289,16 @@ pub struct DashCooldown {
     /// Rally); the cooldown only starts once it is over.
     pub hold: f32,
 }
+
+/// One of a hydra's heads (Sazkara's Yedra, #194): a target of its own,
+/// with its own [`Health`], beside the hydra's body, a [`Dragon`].
+/// `monsters` spawns and drives it. `combat` hurts it like any of the
+/// horde, but a head that falls is no death: it sends no
+/// [`crate::ActorDied`] and stays, for `monsters` to turn into a stump, so
+/// a head is no kill and no boss slain. Its blows show as the hydra's.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HydraHead {
+    /// The body it grows from.
+    pub hydra: Entity,
+    pub kind: BossKind,
+}

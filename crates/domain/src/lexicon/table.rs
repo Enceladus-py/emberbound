@@ -28,6 +28,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::DrownedCaptain => "Bogbas",
             BossKind::BogWitch => "Puskara",
             BossKind::LeechMother => "Emsana",
+            BossKind::Hydra => "Yedra",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -46,6 +47,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::DrownedCaptain => ["the Drowned Captain", "Boğulmuş Kaptan"],
             BossKind::BogWitch => ["the Bog Witch", "Bataklık Cadısı"],
             BossKind::LeechMother => ["the Leech Mother", "Sülük Ana"],
+            BossKind::Hydra => ["the Hydra", "Hidra"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],

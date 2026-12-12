@@ -273,6 +273,8 @@ fn update_vitals(
 
 fn update_run_facts(
     stats: Res<RunStats>,
+    hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     language: Res<Language>,
     mut time: Single<&mut Text, (With<TimeText>, Without<KillsText>, Without<DragonsText>)>,
     mut kills: Single<&mut Text, (With<KillsText>, Without<TimeText>, Without<DragonsText>)>,
@@ -281,7 +283,9 @@ fn update_run_facts(
     set_text(&mut time, clock(stats.elapsed));
     let lang = language.0;
     set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
-    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &BossKind::CHAIN_LENGTH]));
+    // Counted against the run's realm's own chain (Sazkara's is four long).
+    let chain = tuning.realms.spec(hero.realm).chain_length();
+    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &chain]));
 }
 
 fn dragon_color(kind: BossKind) -> Color {
@@ -293,6 +297,7 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::DrownedCaptain => theme::MUTED,
         BossKind::BogWitch => theme::MOSS,
         BossKind::LeechMother => theme::HEALTH,
+        BossKind::Hydra => theme::MOSS,
     }
 }
 

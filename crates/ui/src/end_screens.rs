@@ -6,7 +6,6 @@ use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
     RunGear, RunSeed, RunStats, Tuning,
 };
-use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
 use emberbound_domain::gear::{Found, Rarity};
@@ -64,6 +63,7 @@ fn spawn_game_over(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
@@ -78,6 +78,7 @@ fn spawn_game_over(
             theme::HEALTH,
             &stats,
             &hero,
+            tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(false, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
@@ -91,6 +92,7 @@ fn spawn_victory(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
@@ -105,6 +107,7 @@ fn spawn_victory(
             theme::XP,
             &stats,
             &hero,
+            tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(true, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
@@ -120,6 +123,7 @@ fn end_screen(
     accent: Color,
     stats: &RunStats,
     hero: &HeroState,
+    chain: u32,
     paid: Payout,
     best: Option<BestRun>,
     new_best: bool,
@@ -134,7 +138,7 @@ fn end_screen(
                 TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
-            summary(stats, hero, paid, lang),
+            summary(stats, hero, chain, paid, lang),
             objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
@@ -162,13 +166,7 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
             say_with(
                 lang,
                 Key::BestRun,
-                &[
-                    &best.dragons_slain,
-                    &BossKind::CHAIN_LENGTH,
-                    &best.level,
-                    &best.kills,
-                    &clock(best.elapsed),
-                ],
+                &[&best.dragons_slain, &best.chain, &best.level, &best.kills, &clock(best.elapsed)],
             ),
             font::BODY,
             theme::MUTED,
@@ -373,12 +371,13 @@ fn taken_boons() -> impl Bundle {
 
 /// The run's stats, and beside them the gold it paid into the wallet, part
 /// by part, in small type so the screen still fits.
-fn summary(stats: &RunStats, hero: &HeroState, paid: Payout, lang: Lang) -> impl Bundle {
+/// `chain` is how many bosses the run's realm holds.
+fn summary(stats: &RunStats, hero: &HeroState, chain: u32, paid: Payout, lang: Lang) -> impl Bundle {
     let rows = [
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
         (say(lang, Key::StatMonsters), stats.kills.to_string()),
-        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, BossKind::CHAIN_LENGTH)),
+        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, chain)),
     ];
     (
         panel(Node {

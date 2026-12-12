@@ -979,7 +979,13 @@ mod tests {
                 gold_earned: 50_000,
                 seconds_played: 12_345.5,
             },
-            best_run: Some(BestRun { dragons_slain: 3, level: 17, kills: 1234, elapsed: 905.25 }),
+            best_run: Some(BestRun {
+                dragons_slain: 3,
+                level: 17,
+                kills: 1234,
+                elapsed: 905.25,
+                chain: BestRun::USUAL_CHAIN,
+            }),
             ..Profile::default()
         };
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
@@ -1156,7 +1162,8 @@ mod tests {
             !Profile::from_text("tutorial_done=maybe\n").tutorial_done,
             "a damaged flag keeps the default"
         );
-        let old = BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0 };
+        let old =
+            BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0, chain: BestRun::USUAL_CHAIN };
         assert!(
             Profile::load(None, Some(&old.to_text())).tutorial_done,
             "the oldest builds kept only a record"
@@ -1210,7 +1217,8 @@ mod tests {
 
     #[test]
     fn the_old_best_run_is_migrated_into_a_new_profile() {
-        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let old =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let profile = Profile::load(None, Some(&old.to_text()));
         assert_eq!(profile.best_run, Some(old));
         assert!(profile.tutorial_done, "someone played before");
@@ -1219,7 +1227,8 @@ mod tests {
 
     #[test]
     fn a_saved_profile_wins_over_the_old_record() {
-        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let old =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let saved = rich_profile();
         assert_eq!(Profile::load(Some(&saved.to_text()), Some(&old.to_text())), saved);
     }
@@ -1505,7 +1514,8 @@ mod tests {
 
     #[test]
     fn a_newer_builds_detail_on_the_best_run_stays_with_it() {
-        let best = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let best =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let text = format!(
             "best_run.hero=ranger\n{}",
             Profile { best_run: Some(best), ..Profile::default() }.to_text()
@@ -1532,9 +1542,11 @@ mod tests {
     #[test]
     fn a_finished_run_adds_to_the_totals_and_the_record() {
         let mut profile = Profile::default();
-        let first = BestRun { dragons_slain: 1, level: 5, kills: 40, elapsed: 100.0 };
+        let first =
+            BestRun { dragons_slain: 1, level: 5, kills: 40, elapsed: 100.0, chain: BestRun::USUAL_CHAIN };
         assert!(profile.record_run(first));
-        let worse = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 50.0 };
+        let worse =
+            BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 50.0, chain: BestRun::USUAL_CHAIN };
         assert!(!profile.record_run(worse));
         assert_eq!(profile.best_run, Some(first));
         assert_eq!(
