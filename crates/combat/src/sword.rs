@@ -223,8 +223,10 @@ pub fn swing(
         return;
     }
     let stats = &hero_state.stats;
-    // Run variety: Asena's Fury hurries the swing, never past the floor.
-    cooldown.remaining = fury.cooldown(stats, &tuning.boons.limits);
+    // Asena's Fury hurries the swing (never past the floor), and Last Light
+    // (a synergy) quickens the blows in Last Stand: the quicker one wins.
+    cooldown.remaining =
+        fury.cooldown(stats, &tuning.boons.limits).min(stats.attack_cooldown_at(health.fraction()));
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
     // After a Shadowstep, the next blow that strikes is a sure critical hit.

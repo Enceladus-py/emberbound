@@ -196,7 +196,8 @@ fn adopt_reloaded_progression(
     let mut start = tuning.hero_stats(hero.hero, hero.weapon);
     tuning.gear.equip(&hero.gear, &mut start);
     profile.forge.strengthen(&mut start);
-    hero.stats = hero.stats.rebuilt(start, &tuning.boons);
+    // The synergies the kuts complete stay awake (run variety).
+    hero.stats = tuning.synergies.rebuild(&hero.stats, start, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
     // A fallen hero stays fallen: raising the max would heal them.
     if let Ok((mut health, mut armor)) = player.single_mut()
@@ -306,7 +307,7 @@ fn apply_chosen_boon(
         return;
     }
     analytics.record(GameEvent::BoonPicked { boon, level: hero.progress.level() });
-    hero.stats.apply(boon, &tuning.boons);
+    crate::synergies::take(&tuning, &mut hero, boon, &mut analytics);
     if let Ok((mut health, mut armor)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;

@@ -25,6 +25,7 @@ use crate::gear::{self, GearId, Slot};
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
+use crate::synergy::Synergy;
 use crate::tutorial::TutorialLine;
 
 /// A language the game's text can be shown in.
@@ -474,6 +475,20 @@ pub enum Key {
     SettingHudSize,
     /// A HUD size: Small, Medium or Large.
     HudSize(HudSize),
+    // Run variety: synergies.
+    /// A synergy's name.
+    SynergyName(Synergy),
+    /// What a synergy does, in one line.
+    SynergyBlurb(Synergy),
+    /// The banner's title when a synergy awakens: `{0}` its name.
+    SynergyAwakens,
+    /// On a kut's card: `{0}` the synergy taking it would awaken.
+    SynergyCompletes,
+    /// On a kut's card: `{0}` a synergy it brings closer, `{1}` how many
+    /// kuts it would then still lack.
+    SynergyCloser,
+    /// On the pause screen: `{0}` the synergies awake, listed.
+    SynergiesAwake,
 }
 
 impl Key {
@@ -666,7 +681,13 @@ impl Key {
             Key::LavaFloorFlows,
             Key::HudMoreBosses,
             Key::SettingHudSize,
+            // Run variety: synergies.
+            Key::SynergyAwakens,
+            Key::SynergyCompletes,
+            Key::SynergyCloser,
+            Key::SynergiesAwake,
         ];
+        keys.extend(Synergy::ALL.into_iter().flat_map(|s| [Key::SynergyName(s), Key::SynergyBlurb(s)]));
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(

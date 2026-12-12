@@ -6,8 +6,8 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> Asena's Fury -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! owed kut blows, smoulder -> projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> Tengri's Wrath -> meteors -> the flail's ball -> the ember halo ->
-//! invulnerability, the ember ward, damage, the kut that answer the hero's blows (lifesteal, execution, lightning, chill, smoulder), a dune scorpion's sting, loot, kills for Asena's Fury, collection, folding far loot,
+//! owed kut blows, smoulder -> projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> a comet (Comet Trail) -> Tengri's Wrath -> meteors -> the flail's ball -> the ember halo ->
+//! invulnerability, the ember ward, damage, a crit's arc (Blood Moon), a thorn burst (Bramble Fortress), the kut that answer the hero's blows (lifesteal, execution, lightning, chill, smoulder), a dune scorpion's sting, loot, kills for Asena's Fury, collection, folding far loot,
 //! healing moss, regeneration, Second Wind -> burial`.
 //! Within resolution, a frost breath's chill, a dune scorpion's poison and a
 //! shadow breath's curse wear off after invulnerability ticks down. The
@@ -32,6 +32,8 @@ mod projectile;
 mod regen;
 mod shadowstep;
 mod sword;
+// Run variety: synergy powers
+mod synergy;
 mod volley;
 mod wake;
 mod wildfire;
@@ -86,10 +88,17 @@ impl Plugin for CombatPlugin {
             .init_resource::<smoulder::Smouldering>()
             .init_resource::<skyfall::Stars>()
             .init_resource::<lifesteal::Thirst>()
+            .init_resource::<synergy::Comet>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
-                    (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
+                    (
+                        sword::reset,
+                        damage::reset_rebirths,
+                        wake::reset,
+                        shadowstep::reset,
+                        synergy::reset_comet,
+                    )
                         .in_set(RunSetup::Reset),
                     (
                         blows::reset,
@@ -131,6 +140,7 @@ impl Plugin for CombatPlugin {
                         wake::lay_trail,
                         wake::burn,
                         skyfall::watch,
+                        synergy::comet_trail,
                         meteor::land,
                         flail::whirl,
                         halo::whirl,
@@ -146,6 +156,8 @@ impl Plugin for CombatPlugin {
                         damage::resolve,
                         (lifesteal::drink, execute::judge, stormcall::arc, rimebite::chill, smoulder::kindle)
                             .chain(),
+                        synergy::arc_crits,
+                        synergy::burst_thorns,
                         poison::sting,
                         loot::drop_loot,
                         wildfire::burst_corpses,

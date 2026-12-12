@@ -37,6 +37,7 @@ mod query;
 mod replays;
 mod session;
 pub mod sim;
+mod synergies;
 
 use bevy::app::PluginGroupBuilder;
 use bevy::ecs::schedule::SingleThreadedExecutor;

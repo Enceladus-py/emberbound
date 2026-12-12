@@ -15,6 +15,7 @@ use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
 use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
+use crate::synergy::SynergyTable;
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -38,6 +39,9 @@ pub struct Tables {
     pub achievements: AchievementTable,
     /// What each item of gear does and how rare it is.
     pub gear: GearTable,
+    // Run variety: synergies
+    /// Which sets of kuts awaken a synergy, and what each grants.
+    pub synergies: SynergyTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -61,9 +65,11 @@ pub const OBJECTIVES_FILE: &str = "objectives.ron";
 pub const ACHIEVEMENTS_FILE: &str = "achievements.ron";
 /// The gear's file name in a data directory.
 pub const GEAR_FILE: &str = "gear.ron";
+/// The synergies' file name in a data directory.
+pub const SYNERGIES_FILE: &str = "synergies.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 10] = [
+pub const FILES: [&str; 11] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -74,6 +80,7 @@ pub const FILES: [&str; 10] = [
     OBJECTIVES_FILE,
     ACHIEVEMENTS_FILE,
     GEAR_FILE,
+    SYNERGIES_FILE,
 ];
 
 impl Tables {
@@ -119,6 +126,9 @@ impl Tables {
         }
         if let Some(text) = read(GEAR_FILE) {
             tables.gear = GearTable::from_ron(&text).map_err(|error| named(GEAR_FILE, error))?;
+        }
+        if let Some(text) = read(SYNERGIES_FILE) {
+            tables.synergies = SynergyTable::from_ron(&text).map_err(|error| named(SYNERGIES_FILE, error))?;
         }
         Ok(tables)
     }
@@ -239,6 +249,11 @@ mod tests {
         let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
         tables.gear.equip(&crate::gear::Equipped::of([crate::gear::GearId::BoneCharm]), &mut stats);
         assert_eq!(stats.max_health, 130.0);
+
+        let edited = crate::synergy::SHIPPED_SYNERGIES.replacen("Plus(30.0)", "Plus(55.0)", 1);
+        let tables = Tables::with_files(|file| (file == SYNERGIES_FILE).then(|| edited.clone())).unwrap();
+        let comet = tables.synergies.spec(crate::synergy::Synergy::CometTrail);
+        assert_eq!(comet.effects[0].change, crate::boons::Change::Plus(55.0));
     }
 
     #[test]
@@ -263,5 +278,7 @@ mod tests {
         assert!(error.0.starts_with("achievements.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == GEAR_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("gear.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == SYNERGIES_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("synergies.ron: "), "{error}");
     }
 }
