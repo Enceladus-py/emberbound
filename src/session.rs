@@ -575,6 +575,30 @@ mod tests {
         assert_eq!(played, RealmId::Frostfang);
     }
 
+    /// Picking Buzkar (#190) plays Buzkar with the shipped tuning: its own
+    /// snowy ground, not the woods'.
+    #[test]
+    fn picking_buzkar_plays_on_its_own_ground() {
+        use emberbound_domain::profile::RealmId;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+        let realms = app.world().resource::<Tuning>().realms.clone();
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        let loadout = Loadout { realm: RealmId::Frostfang, ..profile.selected };
+        profile.own_and_select(loadout, realms.objectives_to_unlock);
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<HeroState>().realm, RealmId::Frostfang);
+        let Terrain::Endless(world) = app.world().resource::<Terrain>() else { panic!("an endless run") };
+        assert_eq!(*world.terrain(), realms.spec(RealmId::Frostfang).terrain);
+        assert_ne!(*world.terrain(), realms.spec(RealmId::Emberwood).terrain);
+    }
+
     fn spawn_hero(app: &mut App) -> Entity {
         app.world_mut().spawn((Player, Health::full(100.0), Armor(0.0))).id()
     }

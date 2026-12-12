@@ -1,9 +1,10 @@
 //! Obstacles that stand on top of a ground tile, anchored bottom-centre.
 
 use super::hash;
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, CREAM, GOLD, GRASS, GREEN, GREEN_DEEP, LIME, OUTLINE, TAN, WHITE, outlined_art,
+    BARK, BARK_DARK, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, NAVY, OUTLINE, TAN, WHITE,
+    outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
@@ -128,6 +129,58 @@ pub fn ruin() -> Vec<Canvas> {
         ".GlGG1111111lGG.",
         "................",
     ])]
+}
+
+/// Snow settled on a prop: every pixel just under its top outline turns to
+/// snow, and now and then the one below it too, so each ledge carries a
+/// cap. Moss and grass on it are snowed under as well.
+fn snowed_over(prop: &Canvas, seed: u32) -> Canvas {
+    let mut out = prop.recolored(GRASS, FROST).recolored(LIME, FROST).recolored(GREEN, ICE);
+    let is_body = |color: Rgba| color[3] > 0 && color != OUTLINE;
+    for y in 1..prop.height() as i32 {
+        for x in 0..prop.width() as i32 {
+            if is_body(prop.get(x, y)) && prop.get(x, y - 1) == OUTLINE {
+                out.set(x, y, FROST);
+                if is_body(prop.get(x, y + 1)) && hash(x as u32, y as u32, seed).is_multiple_of(3) {
+                    out.set(x, y + 1, ICE);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One of Buzkar's dark pines: three stacked tiers in deep green, each
+/// with a navy shadow on its right flank and under its skirt, and snow on
+/// every shoulder. `tall` raises the top tier.
+fn dark_pine(tall: bool) -> Canvas {
+    let mut tree = trunk(24);
+    let peak = if tall { 0.0 } else { 2.0 };
+    for (top, bottom, half) in [(13.0, 26.0, 7.0), (7.0, 19.0, 5.6), (peak, 12.0, 4.2_f32)] {
+        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], GREEN_DEEP);
+        tree.polygon(&[(8.5, top + 3.0), (8.0 + half, bottom), (5.5 + half, bottom)], NAVY);
+        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, GREEN);
+        // The skirt's hem, in shadow.
+        for x in (8.0 - half) as i32 + 1..(8.0 + half) as i32 {
+            tree.set(x, bottom as i32 - 1, NAVY);
+        }
+    }
+    snowed_over(&tree.outlined(OUTLINE), 9)
+}
+
+/// Buzkar's trees: dark pines under snow.
+pub fn snow_pine() -> Vec<Canvas> {
+    vec![dark_pine(false), dark_pine(true)]
+}
+
+/// Buzkar's rocks: the woods' rocks under snow.
+pub fn snow_rock() -> Vec<Canvas> {
+    rock().iter().map(|rock| snowed_over(rock, 3)).collect()
+}
+
+/// Buzkar's ruins: the woods' broken pillar under snow.
+pub fn snow_ruin() -> Vec<Canvas> {
+    ruin().iter().map(|ruin| snowed_over(ruin, 4)).collect()
 }
 
 /// The run's relic: an ember crystal on a stone plinth, glinting as it
