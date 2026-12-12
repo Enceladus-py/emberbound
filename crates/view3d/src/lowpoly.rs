@@ -156,7 +156,9 @@ impl LowPoly {
     pub fn mesh(&self) -> Mesh {
         let normals: Vec<[f32; 3]> = self
             .positions
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|t| {
                 let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero().to_array();
                 [n; 3]
@@ -175,7 +177,7 @@ impl LowPoly {
     pub fn hull(&self, thickness: f32) -> Mesh {
         let key = |p: Vec3| ((p * 1000.0).round().as_ivec3()).to_array();
         let mut sum: HashMap<[i32; 3], Vec3> = HashMap::new();
-        for t in self.positions.chunks_exact(3) {
+        for t in self.positions.as_chunks::<3>().0 {
             let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
             for p in t {
                 *sum.entry(key(*p)).or_default() += n;
