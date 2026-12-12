@@ -1,7 +1,8 @@
 //! Realm context: the lands a run can be played in, each with its own
-//! ground.
+//! ground, monster mix and chain of bosses.
 //!
-//! How a realm's ground is generated is data: [`Realms`] is read from
+//! How a realm's ground is generated, which monsters roam it and which
+//! bosses rule it are data: [`Realms`] is read from
 //! `assets/data/realms.ron`, which every build embeds. A realm is playable
 //! once the file lists it; [`Realms::resolve`] turns any pick into a
 //! playable one (Emberwood in place of a realm still to come).
@@ -10,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::encounter::{BossStep, Stage, validate_stages};
 use crate::profile::RealmId;
 use crate::tuning::{TuningError, check_numbers};
 
@@ -57,10 +59,23 @@ impl Default for TerrainMix {
 }
 
 /// What a realm is made of, as read from `assets/data/realms.ron`.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RealmSpec {
     pub terrain: TerrainMix,
+    /// Which monsters a wave may bring, and how often, as the run goes on.
+    /// The last stage reached (by bosses slain, then by seconds) applies.
+    pub stages: Vec<Stage>,
+    /// The realm's bosses in the order they are fought, each with the kills
+    /// that lure it out. The run is won when the last one falls.
+    pub bosses: Vec<BossStep>,
+}
+
+impl RealmSpec {
+    /// The boss whose fall wins a run in this realm.
+    pub fn final_boss(&self) -> Option<crate::bestiary::DragonKind> {
+        self.bosses.last().map(|step| step.boss)
+    }
 }
 
 /// Every playable realm, as read from `assets/data/realms.ron`.
@@ -92,7 +107,8 @@ impl Realms {
         Ok(realms)
     }
 
-    /// Checks Emberwood is listed and every share and chance is in `0..=1`.
+    /// Checks Emberwood is listed, every share and chance is in `0..=1`,
+    /// the monster mix is well formed and every realm has a boss chain.
     pub fn validate(&self) -> Result<(), TuningError> {
         if !self.realms.contains_key(&RealmId::Emberwood) {
             return Err(TuningError("realms: Emberwood must be listed".into()));
@@ -119,6 +135,19 @@ impl Realms {
             if mix.sand < mix.water {
                 return Err(TuningError(format!("{name}: sand must be at least water")));
             }
+            validate_stages(&format!("realms.{realm:?}.stages"), &spec.stages)?;
+            let bosses = format!("realms.{realm:?}.bosses");
+            if spec.bosses.is_empty() {
+                return Err(TuningError(format!("{bosses}: needs at least one boss")));
+            }
+            for (index, step) in spec.bosses.iter().enumerate() {
+                if step.kills_to_lure == 0 {
+                    return Err(TuningError(format!("{bosses}[{index}]: kills_to_lure must be at least 1")));
+                }
+                if spec.bosses[..index].iter().any(|earlier| earlier.boss == step.boss) {
+                    return Err(TuningError(format!("{bosses}[{index}]: {:?} is listed twice", step.boss)));
+                }
+            }
         }
         Ok(())
     }
@@ -144,11 +173,31 @@ impl Realms {
 mod tests {
     use super::*;
 
+    use crate::bestiary::{DragonKind, MonsterKind};
+
     /// Regression: Emberwood's ground is the valley's, number for number.
     #[test]
     fn emberwood_keeps_todays_ground() {
         let realms = Realms::shipped();
         assert_eq!(realms.spec(RealmId::Emberwood).terrain, TerrainMix::default());
+    }
+
+    /// Regression: Emberwood's chain is the three elders with today's lure
+    /// counts, so its runs (and every committed replay) play out as before.
+    #[test]
+    fn emberwood_keeps_todays_bosses_and_stages() {
+        let realms = Realms::shipped();
+        let woods = realms.spec(RealmId::Emberwood);
+        let chain: Vec<_> = woods.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
+        assert_eq!(
+            chain,
+            [(DragonKind::MossWyrm, 18), (DragonKind::FrostDrake, 30), (DragonKind::AshenTyrant, 42)]
+        );
+        assert_eq!(woods.final_boss(), Some(DragonKind::AshenTyrant));
+        assert_eq!(woods.stages.len(), 4);
+        assert_eq!(woods.stages[0].monsters, [(MonsterKind::Slime, 1.0)]);
+        let text = ron::ser::to_string_pretty(&realms, Default::default()).unwrap();
+        assert_eq!(Realms::from_ron(&text), Ok(realms));
     }
 
     #[test]
@@ -174,5 +223,52 @@ mod tests {
         assert!(Realms::from_ron(&shoreless).unwrap_err().0.contains("sand"));
         let unknown = SHIPPED_REALMS.replace("dirt: 0.62", "dirt: 0.62, lava: 0.1");
         assert!(Realms::from_ron(&unknown).is_err());
+    }
+
+    fn refused(edit: impl FnOnce(&mut RealmSpec)) -> String {
+        let mut realms = Realms::shipped();
+        edit(realms.realms.get_mut(&RealmId::Emberwood).unwrap());
+        let text = ron::ser::to_string(&realms).unwrap();
+        Realms::from_ron(&text).expect_err("should be refused").0
+    }
+
+    #[test]
+    fn malformed_chains_and_stages_are_refused() {
+        assert_eq!(refused(|spec| spec.bosses.clear()), "realms.Emberwood.bosses: needs at least one boss");
+        assert_eq!(
+            refused(|spec| spec.bosses[1].kills_to_lure = 0),
+            "realms.Emberwood.bosses[1]: kills_to_lure must be at least 1"
+        );
+        assert_eq!(
+            refused(|spec| spec.bosses[2].boss = DragonKind::MossWyrm),
+            "realms.Emberwood.bosses[2]: MossWyrm is listed twice"
+        );
+        let unknown_boss = SHIPPED_REALMS.replace("boss: AshenTyrant", "boss: YetiChieftain");
+        assert!(Realms::from_ron(&unknown_boss).is_err());
+        let unknown_monster = SHIPPED_REALMS.replacen("(Slime, 1.0)", "(Yeti, 1.0)", 1);
+        assert!(Realms::from_ron(&unknown_monster).is_err());
+
+        assert!(
+            refused(|spec| {
+                spec.stages.remove(0);
+            })
+            .starts_with("realms.Emberwood.stages: the first stage")
+        );
+        assert!(
+            refused(|spec| spec.stages.swap(2, 3))
+                .starts_with("realms.Emberwood.stages[3]: stages must be in order")
+        );
+        assert!(
+            refused(|spec| spec.stages[1].monsters.clear())
+                .starts_with("realms.Emberwood.stages[1]: needs at least one")
+        );
+        assert_eq!(
+            refused(|spec| spec.stages[1].monsters.push((MonsterKind::Bat, 1.0))),
+            "realms.Emberwood.stages[1]: Bat is listed twice"
+        );
+        assert_eq!(
+            refused(|spec| spec.stages[2].monsters[0].1 = -1.0),
+            "realms.Emberwood.stages[2]: Slime weight must be above 0, got -1"
+        );
     }
 }

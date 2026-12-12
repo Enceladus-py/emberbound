@@ -581,7 +581,7 @@ mod tests {
     #[test]
     fn a_realm_the_tuning_lists_can_be_picked_and_begun() {
         let mut app = app();
-        let woods = *app.world().resource::<Tuning>().realms.spec(RealmId::Emberwood);
+        let woods = app.world().resource::<Tuning>().realms.spec(RealmId::Emberwood).clone();
         app.world_mut().resource_mut::<Tuning>().realms.realms.insert(RealmId::Frostfang, woods);
         press(&mut app, Part::Realms, 1);
         assert_eq!(on_show(&app), RealmId::Frostfang);

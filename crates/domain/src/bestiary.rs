@@ -125,16 +125,9 @@ pub struct DragonSpec {
 }
 
 impl DragonKind {
+    /// Every elder. The order they are fought in is each realm's boss chain
+    /// (`realms.ron`).
     pub const ALL: [DragonKind; 3] = [DragonKind::MossWyrm, DragonKind::FrostDrake, DragonKind::AshenTyrant];
-
-    /// The dragon that follows this one, if any.
-    pub fn next(self) -> Option<DragonKind> {
-        match self {
-            DragonKind::MossWyrm => Some(DragonKind::FrostDrake),
-            DragonKind::FrostDrake => Some(DragonKind::AshenTyrant),
-            DragonKind::AshenTyrant => None,
-        }
-    }
 }
 
 impl DragonSpec {
@@ -320,8 +313,6 @@ mod tests {
         let bestiary = Bestiary::shipped();
         let specs: Vec<_> = DragonKind::ALL.iter().map(|&k| bestiary.dragon(k)).collect();
         assert!(specs.windows(2).all(|w| w[1].max_health > w[0].max_health));
-        assert_eq!(DragonKind::MossWyrm.next(), Some(DragonKind::FrostDrake));
-        assert_eq!(DragonKind::AshenTyrant.next(), None);
     }
 
     #[test]

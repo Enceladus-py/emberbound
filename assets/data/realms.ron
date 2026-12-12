@@ -1,4 +1,5 @@
-// The realms a run can be played in: how each realm's ground is laid out.
+// The realms a run can be played in: how each realm's ground is laid out,
+// which monsters roam it and which bosses rule it.
 // Every build embeds this file; `sim --data <dir>` reads `<dir>/realms.ron`
 // instead, so a value can be tried without a rebuild.
 //
@@ -12,6 +13,12 @@
 //   a ruin with chance `ruin_chance`, flowers where meadow is above
 //   `flowers`, tall grass where it is below `tall_grass`, dirt where
 //   elevation is above `dirt`, and grass everywhere else.
+//
+// `stages` is the realm's monster mix as the run goes on: the last stage
+// reached applies (by bosses slain, then by seconds of the run); weights
+// are relative. `bosses` is the realm's boss chain in the order it is
+// fought, each lured out by `kills_to_lure` kills since the previous boss
+// fell. The run is won when the last boss of the chain falls.
 (
     realms: {
         // Yarpak Woods: green woods and old ruins.
@@ -28,6 +35,27 @@
                 tall_grass: 0.34,
                 dirt: 0.62,
             ),
+            // The monster mix grows nastier with every elder slain.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
+                (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+                ),
+            ],
+            // Yosgar, Buzhan, then Kulhan.
+            bosses: [
+                (boss: MossWyrm, kills_to_lure: 18),
+                (boss: FrostDrake, kills_to_lure: 30),
+                (boss: AshenTyrant, kills_to_lure: 42),
+            ],
         ),
     },
 )

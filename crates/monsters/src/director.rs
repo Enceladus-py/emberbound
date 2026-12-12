@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, GameSet, GameState, Monster, Owner, RunSetup, RunStats, ScreenShake,
-    Tuning, TuningReloaded,
+    ActorDied, ActorKind, Announce, GameSet, GameState, HeroState, Monster, Owner, RunSetup, RunStats,
+    ScreenShake, Tuning, TuningReloaded,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
@@ -17,19 +17,22 @@ use crate::spawning::Spawner;
 #[derive(Resource, Debug, Default, Deref, DerefMut)]
 pub(crate) struct RunDirector(Director);
 
-/// Starts the run's pacing from the tuning data in effect when it begins.
-fn reset_director(tuning: Res<Tuning>, mut director: ResMut<RunDirector>) {
-    *director = RunDirector(Director::new(tuning.director.clone()));
+/// Starts the run's pacing from the tuning data in effect when it begins,
+/// with the monster mix and boss chain of the run's realm.
+fn reset_director(tuning: Res<Tuning>, hero: Res<HeroState>, mut director: ResMut<RunDirector>) {
+    *director = RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm)));
 }
 
-/// Hands reloaded pacing to the run's director, keeping its clock and kills.
+/// Hands reloaded pacing (and the realm's reloaded mix and chain) to the
+/// run's director, keeping its clock and kills.
 fn adopt_reloaded_pacing(
     mut reloads: MessageReader<TuningReloaded>,
     tuning: Res<Tuning>,
+    hero: Res<HeroState>,
     mut director: ResMut<RunDirector>,
 ) {
     if reloads.read().count() > 0 {
-        director.set_pacing(tuning.director.clone());
+        director.set_pacing(tuning.director.clone(), tuning.realms.spec(hero.realm));
     }
 }
 
@@ -79,7 +82,8 @@ fn sync_run_stats(director: Res<RunDirector>, mut stats: ResMut<RunStats>) {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunDirector>()
-        .add_systems(OnEnter(GameState::InRun), reset_director.in_set(RunSetup::Reset))
+        // After the reset, which picks the run's realm (`HeroState::realm`).
+        .add_systems(OnEnter(GameState::InRun), reset_director.after(RunSetup::Reset).before(RunSetup::Spawn))
         .add_systems(Update, adopt_reloaded_pacing.run_if(in_state(GameState::InRun)))
         .add_systems(
             FixedUpdate,
