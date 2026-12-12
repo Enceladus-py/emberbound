@@ -1,0 +1,12 @@
+(
+    seed: 4,
+    ticks: 600,
+    commands: [
+        GrantBoon(boon: Thornhide), GrantBoon(boon: Scalemail),
+        SpawnHorde(count: 40),
+        Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120),
+        Heal, Wait(ticks: 120), Heal, Wait(ticks: 120),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [At(tick: 599, hero_alive: false, kills_at_least: 999)],
+)

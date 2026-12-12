@@ -1,0 +1,24 @@
+// Pyre Reborn (run variety: synergies): Phoenix Feather and Kindling
+// together grant one more rebirth. The hero survives two lethal `Hurt`s
+// (spaced past the rebirth's 2 s shield) where `phoenix_feather.ron` falls
+// to the second, and falls to the third.
+(
+    seed: 2,
+    ticks: 780,
+    commands: [
+        GrantBoon(boon: PhoenixFeather), GrantBoon(boon: Kindling),
+        Wait(ticks: 30), Hurt(amount: 9999.0),
+        Wait(ticks: 240), Hurt(amount: 9999.0),
+        Wait(ticks: 240), Hurt(amount: 9999.0),
+        Wait(ticks: 780),
+    ],
+    expect: [
+        At(tick: 25, synergies: ["PyreReborn"], hero_alive: true),
+        At(tick: 60, hero_alive: true, hero_health_at_most: 55.0),
+        At(tick: 300, hero_alive: true),
+        At(tick: 500, hero_alive: true),
+        At(tick: 530, hero_alive: false),
+        Event(name: "synergy_awakened", by_tick: 25),
+        Event(name: "run_end", outcome: "fallen", by_tick: 780),
+    ],
+)

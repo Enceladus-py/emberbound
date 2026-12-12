@@ -1,0 +1,19 @@
+// Hearth and Home (run variety: synergies): Hearthkeeper alone awakens
+// nothing; Alazar's Vigor completes the set, and the synergy's +20 max
+// health comes on top of the kut's +25, each healed as it comes, so the
+// hero stands at 145 of 145.
+(
+    seed: 8,
+    ticks: 60,
+    commands: [
+        GrantBoon(boon: Hearthkeeper),
+        Wait(ticks: 10),
+        GrantBoon(boon: WardensVigor),
+        Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 5, synergies_at_most: 0, hero_health_at_most: 100.0),
+        At(tick: 20, synergies: ["HearthAndHome"], hero_health_at_least: 145.0, hero_health_at_most: 145.0),
+        Event(name: "synergy_awakened", by_tick: 20),
+    ],
+)
