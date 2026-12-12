@@ -1,4 +1,4 @@
-//! The three elder dragons, and Buzhan's true form.
+//! The three elder dragons, and Buzhan's and Kulhan's true forms.
 //!
 //! They share one anatomy, assembled from parts (tail, body, neck, legs,
 //! head, wings) in a 48x48 design space and scaled to the sprite size. A
@@ -523,5 +523,27 @@ pub fn ashen() -> Vec<Canvas> {
         horn_length: 9.5,
         horn_width: 1.6,
         wing_scale: 1.0,
+    })
+}
+
+/// Kulhan's true form, the Ash Lord (#195): the Ashen Tyrant come home to
+/// Kulzar, his charcoal hide split wide by lava, his wings rimmed in fire,
+/// longer horns and a crest of molten spikes.
+pub fn ashen_true() -> Vec<Canvas> {
+    flap_cycle(&Look {
+        kind: Kind::Ashen,
+        size: 64,
+        hide: [COAL, MAROON, STONE_DARK],
+        belly: [ORANGE, RED],
+        membrane: [COAL, RED, ORANGE],
+        far_membrane: MAROON,
+        bone: GOLD,
+        horn: [STONE_DARK, GOLD],
+        spike: ORANGE,
+        eye: CREAM,
+        spike_reach: 4.0,
+        horn_length: 11.0,
+        horn_width: 1.9,
+        wing_scale: 1.08,
     })
 }

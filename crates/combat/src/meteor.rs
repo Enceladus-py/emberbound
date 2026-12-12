@@ -10,11 +10,8 @@ use emberbound_core::{
     Body, DamageRequest, FxKind, FxRequest, GameState, Health, SpriteId, SpriteLibrary, Team, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::roster::WeaponId;
+use emberbound_domain::roster::{GroundPattern, WeaponId};
 
-/// Seconds between the call and the impact: a meteor's fall, a hammer's swing.
-pub(crate) const FALL_SECONDS: f32 = 0.6;
-pub(crate) const SLAM_SECONDS: f32 = 0.3;
 const MARK_FPS: f32 = 6.0;
 const IMPACT_FPS: f32 = 16.0;
 /// The mark lies on the ground, under everything standing on it.
@@ -38,10 +35,12 @@ impl Fall {
         }
     }
 
-    pub(crate) fn seconds(self) -> f32 {
+    /// Seconds between the call and the impact: a meteor's fall, a
+    /// hammer's swing (the roster's `patterns.ground`).
+    pub(crate) fn seconds(self, ground: &GroundPattern) -> f32 {
         match self {
-            Fall::Meteor => FALL_SECONDS,
-            Fall::Slam => SLAM_SECONDS,
+            Fall::Meteor => ground.meteor_seconds,
+            Fall::Slam => ground.hammer_seconds,
         }
     }
 
@@ -63,8 +62,9 @@ pub struct GroundBlow {
     fall: Timer,
 }
 
-/// Calls a ground blow down at `at`, landing in `kind`'s [`Fall::seconds`]
-/// with an impact of `radius` world units. A meteor marks the spot.
+/// Calls a ground blow down at `at`, landing in `seconds` (its
+/// [`Fall::seconds`]) with an impact of `radius` world units. A meteor marks
+/// the spot.
 pub(crate) fn call(
     commands: &mut Commands,
     library: &SpriteLibrary,
@@ -72,9 +72,9 @@ pub(crate) fn call(
     attack: AttackProfile,
     radius: f32,
     kind: Fall,
+    seconds: f32,
 ) {
-    let meteor =
-        GroundBlow { attack, radius, kind, fall: Timer::from_seconds(kind.seconds(), TimerMode::Once) };
+    let meteor = GroundBlow { attack, radius, kind, fall: Timer::from_seconds(seconds, TimerMode::Once) };
     let mut transform = Transform::from_translation(at.extend(MARK_Z));
     if kind == Fall::Meteor {
         let scale = 2.0 * radius / library.size(SpriteId::MeteorMark).x;
@@ -127,11 +127,17 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
+    use emberbound_domain::roster::Roster;
 
     use super::*;
 
     const BODY: Body = Body { radius: 5.0, walks: true };
     const BLOW: AttackProfile = AttackProfile::flat(30.0, 100.0);
+
+    /// The shipped falls: a meteor's, a hammer's.
+    fn ground() -> GroundPattern {
+        Roster::shipped().patterns.ground
+    }
 
     fn app() -> App {
         let mut app = App::new();
@@ -168,7 +174,15 @@ mod tests {
         spawn(&mut app, Team::Hero, impact);
         app.world_mut()
             .run_system_once(move |mut commands: Commands, library: Res<SpriteLibrary>| {
-                call(&mut commands, &library, impact, BLOW, 20.0, Fall::Meteor);
+                call(
+                    &mut commands,
+                    &library,
+                    impact,
+                    BLOW,
+                    20.0,
+                    Fall::Meteor,
+                    Fall::Meteor.seconds(&ground()),
+                );
             })
             .unwrap();
         assert_eq!(meteors(&mut app), 1);
@@ -185,7 +199,7 @@ mod tests {
             }
             assert_eq!(meteors(&mut app), 1, "still falling");
         };
-        assert!(frames >= (FALL_SECONDS * 10.0).round() as u32, "after {frames} frames");
+        assert!(frames >= (ground().meteor_seconds * 10.0).round() as u32, "after {frames} frames");
         let targets: Vec<Entity> = blows.iter().map(|blow| blow.target).collect();
         assert_eq!(targets, vec![centre, edge], "the horde in the impact, never the hero");
         assert!(blows.iter().all(|blow| blow.origin == impact && blow.attack.damage == BLOW.damage));
@@ -197,7 +211,10 @@ mod tests {
 
     #[test]
     fn a_warhammer_slam_lands_sooner_than_a_meteor_and_burns_the_same_ring() {
-        assert!(Fall::of(WeaponId::Warhammer).seconds() < Fall::of(WeaponId::MeteorRod).seconds());
+        let ground = ground();
+        assert!(
+            Fall::of(WeaponId::Warhammer).seconds(&ground) < Fall::of(WeaponId::MeteorRod).seconds(&ground)
+        );
         assert_eq!(Fall::of(WeaponId::MeteorRod), Fall::Meteor);
         let mut app = app();
         let impact = Vec2::new(-20.0, 10.0);
@@ -205,7 +222,7 @@ mod tests {
         spawn(&mut app, Team::Horde, impact + Vec2::new(0.0, 30.0 + BODY.radius + 1.0));
         app.world_mut()
             .run_system_once(move |mut commands: Commands, library: Res<SpriteLibrary>| {
-                call(&mut commands, &library, impact, BLOW, 30.0, Fall::Slam);
+                call(&mut commands, &library, impact, BLOW, 30.0, Fall::Slam, Fall::Slam.seconds(&ground));
             })
             .unwrap();
         let mut frames = 0;
@@ -217,8 +234,8 @@ mod tests {
                 break blows;
             }
         };
-        assert!(frames >= (SLAM_SECONDS * 10.0).round() as u32, "after {frames} frames");
-        assert!(frames < (FALL_SECONDS * 10.0).round() as u32, "after {frames} frames");
+        assert!(frames >= (ground.hammer_seconds * 10.0).round() as u32, "after {frames} frames");
+        assert!(frames < (ground.meteor_seconds * 10.0).round() as u32, "after {frames} frames");
         assert_eq!(blows.iter().map(|blow| blow.target).collect::<Vec<_>>(), vec![inside]);
         assert_eq!(meteors(&mut app), 0);
     }

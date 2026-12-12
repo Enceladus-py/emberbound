@@ -1,5 +1,6 @@
 //! Sentinel bosses: the AI of the `Sentinel` boss pattern (Kumsar's Tomb
-//! guardian, #193).
+//! guardian, #193, and Kulzar's Ash wraith queen, #195, whose beams are
+//! gales of ash rather than light).
 //!
 //! A sentinel plods straight at the hero, too slow to catch one who keeps
 //! moving, wading through cacti and oases rather than round them. When its
@@ -25,7 +26,7 @@ use emberbound_core::{
     Announce, Body, DamageRequest, Dragon, GameCue, Health, Language, Monster, Player, ScreenShake, SpriteId,
     SpriteLibrary, Velocity,
 };
-use emberbound_domain::bestiary::{BossSpec, DragonPhase, MAX_BEAMS, SentinelPattern};
+use emberbound_domain::bestiary::{Beam as Look, BossSpec, DragonPhase, MAX_BEAMS, SentinelPattern};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -118,7 +119,14 @@ impl SentinelBrain {
 
 /// Whether a beam from `origin` along `angle`, `reach` long and `width`
 /// wide, touches a body of `radius` at `target`.
-fn beam_touches(origin: Vec2, angle: f32, reach: f32, width: f32, target: Vec2, radius: f32) -> bool {
+pub(crate) fn beam_touches(
+    origin: Vec2,
+    angle: f32,
+    reach: f32,
+    width: f32,
+    target: Vec2,
+    radius: f32,
+) -> bool {
     let along = Vec2::from_angle(angle);
     let offset = target - origin;
     let ahead = offset.dot(along);
@@ -137,12 +145,16 @@ pub(crate) struct Beam {
 /// The beams to spawn as children of a sentinel: as many as it may ever
 /// sweep, hidden, each drawn from its left edge, which sits on the
 /// sentinel.
-pub(crate) fn beams(sprites: &SpriteLibrary) -> Vec<impl Bundle> {
+pub(crate) fn beams(sprites: &SpriteLibrary, look: Look) -> Vec<impl Bundle> {
+    let id = match look {
+        Look::Light => SpriteId::TombBeam,
+        Look::Ash => SpriteId::AshGale,
+    };
     (0..MAX_BEAMS)
         .map(|index| {
             (
                 Beam { index },
-                sprites.animated(SpriteId::TombBeam, BEAM_FPS),
+                sprites.animated(id, BEAM_FPS),
                 Anchor(Vec2::new(-0.5, 0.0)),
                 Transform::from_xyz(0.0, 0.0, BEAM_Z),
                 Visibility::Hidden,
@@ -315,7 +327,7 @@ mod tests {
         let mut brain = SentinelBrain::new(spec, pattern);
         brain.sweep_in = 100.0;
         setup(&mut brain);
-        let beams = beams(app.world().resource::<SpriteLibrary>());
+        let beams = beams(app.world().resource::<SpriteLibrary>(), pattern.beam);
         let sentinel = app
             .world_mut()
             .spawn((
