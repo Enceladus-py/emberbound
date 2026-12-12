@@ -224,6 +224,11 @@ impl AnalyticsSink {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct NewBest(pub bool);
 
+/// The gold the run that just ended paid, part by part. Set by the app when
+/// a run ends, with the gold already in the wallet; for the end screens.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct LastPayout(pub Option<emberbound_domain::economy::Payout>);
+
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].
 #[derive(Resource, Debug, Clone, Default)]
 pub struct BoonOffer(pub Vec<Boon>);
@@ -420,6 +425,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<PlayerProfile>()
         .init_resource::<AnalyticsSink>()
         .init_resource::<NewBest>()
+        .init_resource::<LastPayout>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()
