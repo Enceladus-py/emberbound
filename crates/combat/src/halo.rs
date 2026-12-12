@@ -140,8 +140,8 @@ mod tests {
     }
 
     fn burned(app: &mut App) -> Vec<Entity> {
-        let burned = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain();
-        burned.map(|request| request.target).collect()
+        let mut burned = app.world_mut().resource_mut::<Messages<DamageRequest>>();
+        burned.drain().map(|request| request.target).collect()
     }
 
     #[test]
