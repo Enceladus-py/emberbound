@@ -148,6 +148,7 @@ mod tests {
                 let other = play_commands(fall_and_answer(42, answer), steps_per_frame);
                 assert_eq!(other, first, "{answer:?} at {steps_per_frame} steps per frame");
             }
+            assert!(first.contains("revive_offered: true"), "the offer came: {first}");
             match answer {
                 Command::Revive => assert!(first.contains("Paused"), "the revived run fights on: {first}"),
                 _ => assert!(first.contains("GameOver"), "giving up ends the run: {first}"),
