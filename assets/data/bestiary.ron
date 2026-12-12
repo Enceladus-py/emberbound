@@ -109,7 +109,11 @@
     // The bosses. Which a realm fights, and in which order, is its boss chain
     // in realms.ron. `enrage_below` is a fraction of max health. `pattern` is
     // how the boss fights: `Dragon` stalks, breathes cones of projectiles and,
-    // enraged, adds radial novas.
+    // enraged, adds radial novas (and calls in `summons`); `Brute` walks at
+    // the hero (wading through pines and over frozen ponds rather than
+    // around them), charges along a line it shows for `charge_windup` seconds and
+    // slams the ground in `rings` rings of ice shards, and enraged moves
+    // `enraged_haste` times as fast with `enraged_rings` rings to a slam.
     dragons: [
         (
             kind: MossWyrm,
@@ -172,6 +176,35 @@
                 projectile_speed: 105.0,
                 nova_projectiles: 18,
                 nova_cooldown: 3.6,
+            )),
+        ),
+        // Buzkar's first boss (#192): Bozbek, the Yeti Chieftain.
+        (
+            kind: YetiChieftain,
+            max_health: 560.0,
+            speed: 30.0,
+            contact_damage: 18.0,
+            armor: 2.0,
+            xp_reward: 45,
+            radius: 10.0,
+            enrage_below: 0.45,
+            summons: None,
+            pattern: Brute((
+                attack_cooldown: 2.2,
+                slam_reach: 64.0,
+                charge_reach: 170.0,
+                charge_windup: 0.85,
+                charge_speed: 200.0,
+                charge_distance: 180.0,
+                charge_knockback: 400.0,
+                slam_windup: 0.6,
+                ring_shards: 12,
+                rings: 2,
+                enraged_rings: 4,
+                ring_every: 0.3,
+                shard_damage: 10.0,
+                shard_speed: 80.0,
+                enraged_haste: 1.3,
             )),
         ),
     ],

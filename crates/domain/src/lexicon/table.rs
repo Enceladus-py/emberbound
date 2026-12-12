@@ -22,6 +22,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::MossWyrm => "Yosgar",
             BossKind::FrostDrake => "Buzhan",
             BossKind::AshenTyrant => "Kulhan",
+            BossKind::YetiChieftain => "Bozbek",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -36,6 +37,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::MossWyrm => ["the Moss Wyrm", "Yosun Ejderi"],
             BossKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
             BossKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
+            BossKind::YetiChieftain => ["the Yeti Chieftain", "Yeti Beyi"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -335,6 +337,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         RunSeed => ["Seed {0}", "Tohum {0}"],
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
+        BruteStomps => ["{0} stomps in", "{0} yeri sarsarak geliyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],

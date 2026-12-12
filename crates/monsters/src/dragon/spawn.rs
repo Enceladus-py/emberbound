@@ -1,4 +1,5 @@
-//! Building an elder dragon and announcing its arrival.
+//! Building a boss and announcing its arrival: an elder dragon flies in, a
+//! brute stomps in.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -9,9 +10,11 @@ use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
+use crate::brute::{BruteBrain, charge_lane};
 use crate::spawning::{Spawner, actor_transform, shadow};
 
 const WING_FPS: f32 = 4.0;
+const STOMP_FPS: f32 = 4.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 /// Width of the shadow sprite in pixels.
@@ -23,10 +26,13 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::MossWyrm => SpriteId::DragonMoss,
         BossKind::FrostDrake => SpriteId::DragonFrost,
         BossKind::AshenTyrant => SpriteId::DragonAshen,
+        BossKind::YetiChieftain => SpriteId::YetiChieftain,
     }
 }
 
-/// Brings a dragon in from just off-screen with a banner and a rumble.
+/// Brings a boss in from just off-screen with a banner and a rumble: a
+/// dragon flies in, a brute stomps in from open ground where it finds some.
+/// Neither is stopped by the terrain (a brute wades through it).
 pub(crate) fn spawn_dragon(
     spawner: &mut Spawner,
     kind: BossKind,
@@ -36,33 +42,55 @@ pub(crate) fn spawn_dragon(
 ) {
     let spec = spawner.tuning.bestiary.dragon(kind);
     let id = sprite_of(kind);
-    let position = spawner.ring_spot_or_nearest(hero, spec.radius);
     let shadow_scale = spec.radius * 2.0 * SHADOW_WIDTH_FACTOR / SHADOW_SPRITE_WIDTH;
     let shadow_drop = spawner.sprites.size(id).y * 0.5;
-    let brain = match spec.pattern {
-        BossPattern::Dragon(pattern) => DragonBrain::new(spec, pattern, &mut spawner.rng),
-    };
-    spawner.commands.spawn((
-        (
-            Dragon { kind, xp_reward: spec.xp_reward },
-            Health::full(spec.max_health),
-            Armor(spec.armor),
-            Team::Horde,
-            ContactDamage::new(spec.contact_damage),
-            // Dragons fly over terrain.
-            Body { radius: spec.radius, walks: false },
-        ),
-        (Velocity::default(), Knockback::default(), Facing::default(), YSort),
-        spawner.sprites.animated(id, WING_FPS),
-        actor_transform(position),
-        brain,
-        DespawnOnExit(GameState::InRun),
-        children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
-    ));
+    let body = (
+        Dragon { kind, xp_reward: spec.xp_reward },
+        Health::full(spec.max_health),
+        Armor(spec.armor),
+        Team::Horde,
+        ContactDamage::new(spec.contact_damage),
+    );
     let lang = spawner.language.0;
+    let arrives = match spec.pattern {
+        BossPattern::Dragon(pattern) => {
+            let position = spawner.ring_spot_or_nearest(hero, spec.radius);
+            let brain = DragonBrain::new(spec, pattern, &mut spawner.rng);
+            spawner.commands.spawn((
+                // Dragons fly over terrain.
+                (body, Body { radius: spec.radius, walks: false }),
+                (Velocity::default(), Knockback::default(), Facing::default(), YSort),
+                spawner.sprites.animated(id, WING_FPS),
+                actor_transform(position),
+                brain,
+                DespawnOnExit(GameState::InRun),
+                children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
+            ));
+            Key::DragonDescends
+        }
+        BossPattern::Brute(pattern) => {
+            let position = spawner
+                .ring_spot(hero, spec.radius, true)
+                .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
+            spawner.commands.spawn((
+                // A brute wades through pines and frozen ponds.
+                (body, Body { radius: spec.radius, walks: false }),
+                (Velocity::default(), Knockback::default(), Facing::default(), YSort),
+                spawner.sprites.animated(id, STOMP_FPS),
+                actor_transform(position),
+                BruteBrain::new(spec, pattern),
+                DespawnOnExit(GameState::InRun),
+                children![
+                    shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale),
+                    charge_lane(&spawner.sprites)
+                ],
+            ));
+            Key::BruteStomps
+        }
+    };
     announce.write(Announce {
         title: text(lang, Key::DragonName(kind)).into(),
-        subtitle: fill(lang, Key::DragonDescends, &[&text(lang, Key::DragonEpithet(kind))]),
+        subtitle: fill(lang, arrives, &[&text(lang, Key::DragonEpithet(kind))]),
     });
     shake.add(ARRIVAL_SHAKE);
 }

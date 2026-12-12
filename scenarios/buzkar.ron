@@ -1,9 +1,10 @@
-// Buzkar (#190, #191), played end to end: its own monsters (frost slimes,
-// ice bats, snow wolf packs, and yetis once the first elder falls) and,
-// until its own bosses arrive (#192), Yarpak Woods' boss chain. The Warrior
-// walks the snowfields for half a minute, swinging and healed every 5 s;
-// then each elder is lured out by a horde struck down and smitten, and the
-// fall of the last wins the run (at 56.5 s on seeds 1-10).
+// Buzkar (#190, #191, #192), played end to end: its own monsters (frost
+// slimes, ice bats, snow wolf packs, and yetis once the first boss falls)
+// and its boss chain, led by its Yeti chieftain and, until the rest of its
+// own bosses arrive (#192), ending with Yarpak Woods' last two elders. The
+// Warrior walks the snowfields for half a minute, swinging and healed every
+// 5 s; then each boss is lured out by a horde struck down and smitten, and
+// the fall of the last wins the run (at 56.5 s on seeds 1-10).
 (
     seed: 1,
     ticks: 3600,
@@ -30,7 +31,7 @@
         // into a pine or a frozen pond).
         At(tick: 1799, screen: "InRun", hero_alive: true, kills_at_least: 2, only_monsters: ["FrostSlime", "IceBat", "SnowWolf"]),
         At(tick: 2400, dragons_slain_at_least: 1),
-        // The woods' chain, ending with the Ashen Tyrant, wins the run.
+        // The chain, ending with the Ashen Tyrant, wins the run.
         Event(name: "run_end", outcome: "victory", by_tick: 3600),
     ],
 )
