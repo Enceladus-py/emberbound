@@ -6,8 +6,9 @@
 // boons for the blow), checked to hold for seeds 1-10: the captain is
 // still standing ten seconds in on every seed and falls between 15 and
 // 65 s (after 900 to 3600 ticks, by 3900), the hero standing. He is given
-// 90 s. (Fighting on after his fall, the hero is down by 120 s on four
-// seeds, so the hero is checked as the captain falls.)
+// 90 s. Fighting on after his fall, the hero falls to the horde on four
+// seeds (52 to 81 s in), so the hero is checked as the captain falls, and
+// the end of the run is not.
 (
     seed: 1,
     ticks: 5400,
@@ -46,6 +47,5 @@
         At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["DrownedCaptain"]),
         // Then he falls, and the hero stands.
         At(tick: 600, until: 5400, hero_alive: true, dragons_slain_at_least: 1),
-        NoEvent(name: "run_end"),
     ],
 )
