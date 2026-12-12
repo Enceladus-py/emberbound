@@ -27,7 +27,7 @@ pub(crate) struct MinimapSlot;
 const MAP_EDGE: f32 = 148.0;
 /// Most monsters drawn at once; the rest are left off.
 const MONSTER_MARKERS: usize = 48;
-const HERO_MARKER: f32 = 6.0;
+const HERO_MARKER: f32 = 8.0;
 const DRAGON_MARKER: f32 = 10.0;
 const MONSTER_MARKER: f32 = 3.0;
 const RELIC_MARKER: f32 = 7.0;
@@ -92,6 +92,22 @@ fn shown_area(tiles: &dyn TileSource, hero: Vec2) -> Rect {
 fn to_minimap(area: Rect, world: Vec2) -> Vec2 {
     let size = area.size().max(Vec2::ONE);
     Vec2::new((world.x - area.min.x) / size.x, (area.max.y - world.y) / size.y)
+}
+
+/// The colour of the box that frames what's on screen: pale over dark
+/// ground, dark over pale ground (Buzkar's snow), so it reads on either.
+fn view_box_color(realm: RealmId) -> Color {
+    if is_pale(tile_color(realm, Tile::Grass)) {
+        theme::NIGHT.with_alpha(0.75)
+    } else {
+        theme::PARCHMENT.with_alpha(0.6)
+    }
+}
+
+/// Whether a ground colour is light enough that a pale mark on it is lost.
+fn is_pale([r, g, b, _]: [u8; 4]) -> bool {
+    let luma = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    luma > 160.0
 }
 
 /// The minimap's colour for a tile in `realm`: the woods in their own
@@ -187,7 +203,8 @@ fn spawn_minimap(
         ))
         .id();
 
-    let mut marker = |marker: Marker, size: f32, color: Color, round: bool| {
+    // The hero dot carries a dark outline so it still reads on pale ground such as Buzkar's snow.
+    let mut marker = |marker: Marker, size: f32, color: Color, round: bool, outlined: bool| {
         commands.spawn((
             marker,
             Node {
@@ -196,25 +213,27 @@ fn spawn_minimap(
                 height: px(size),
                 margin: UiRect::new(px(-size / 2.0), px(0), px(-size / 2.0), px(0)),
                 border_radius: if round { BorderRadius::MAX } else { BorderRadius::ZERO },
+                border: if outlined { px(1).all() } else { UiRect::ZERO },
                 ..default()
             },
             BackgroundColor(color),
+            BorderColor::all(if outlined { theme::NIGHT } else { Color::NONE }),
             Visibility::Hidden,
             Pickable::IGNORE,
             ChildOf(canvas),
         ));
     };
     for index in 0..MONSTER_MARKERS {
-        marker(Marker::Monster(index), MONSTER_MARKER, theme::HEALTH.with_alpha(0.55), false);
+        marker(Marker::Monster(index), MONSTER_MARKER, theme::HEALTH.with_alpha(0.55), false, false);
     }
-    marker(Marker::Relic, RELIC_MARKER, theme::XP, true);
-    marker(Marker::Elite, ELITE_MARKER, theme::EMBER, false);
-    marker(Marker::Dragon, DRAGON_MARKER, theme::FLAME, true);
-    marker(Marker::Hero, HERO_MARKER, theme::PARCHMENT, true);
+    marker(Marker::Relic, RELIC_MARKER, theme::XP, true, false);
+    marker(Marker::Elite, ELITE_MARKER, theme::EMBER, false, false);
+    marker(Marker::Dragon, DRAGON_MARKER, theme::FLAME, true, false);
+    marker(Marker::Hero, HERO_MARKER, theme::PARCHMENT, true, true);
     commands.spawn((
         Marker::View,
         Node { position_type: PositionType::Absolute, border: px(1).all(), ..default() },
-        BorderColor::all(theme::PARCHMENT.with_alpha(0.6)),
+        BorderColor::all(view_box_color(run.realm)),
         Visibility::Hidden,
         Pickable::IGNORE,
         ChildOf(canvas),
@@ -416,6 +435,10 @@ mod tests {
         let snow = bake(RealmId::Frostfang, &map, area);
         assert_ne!(woods.data, snow.data);
         let grass = tile_color(RealmId::Frostfang, Tile::Grass);
+        assert!(is_pale(grass), "Buzkar's snow should count as pale ground");
+        assert!(!is_pale(tile_color(RealmId::Emberwood, Tile::Grass)));
+        assert_eq!(view_box_color(RealmId::Frostfang), theme::NIGHT.with_alpha(0.75));
+        assert_eq!(view_box_color(RealmId::Emberwood), theme::PARCHMENT.with_alpha(0.6));
         assert!(grass[..3].iter().all(|&channel| channel >= 0xc0), "pale snow: {grass:?}");
         assert_eq!(
             tile_color(RealmId::Emberwood, Tile::Grass),
