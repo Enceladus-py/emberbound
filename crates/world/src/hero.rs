@@ -893,7 +893,8 @@ mod tests {
             register_view(&mut app);
             app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
         } else {
-            app.init_resource::<StrikePose>()
+            app.init_resource::<View3d>()
+                .init_resource::<StrikePose>()
                 .init_resource::<Trail>()
                 .add_systems(Update, (fade_afterimages, show_signature).chain());
         }
