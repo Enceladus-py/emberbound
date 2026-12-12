@@ -7,9 +7,16 @@
 //! engine can play them. No audio files, no engine: plain Rust, unit-tested.
 //!
 //! The game's sounds are named by [`SoundId`] and described in [`catalogue`].
+//! Its music is a small tracker ([`music`]): songs written as note strings
+//! for four channels, named by [`TrackId`] and written in [`songs`], and
+//! rendered to seamless loops.
 
 mod catalogue;
+pub mod music;
+mod songs;
 mod synth;
 
 pub use catalogue::{SoundId, sound};
+pub use music::{Rendered, Song};
+pub use songs::{TrackId, song};
 pub use synth::{Envelope, Layer, Sound, SoundSpec, Wave, render, wav};

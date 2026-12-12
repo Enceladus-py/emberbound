@@ -158,7 +158,11 @@ impl Sound {
 /// Synthesises `sound` at `sample_rate` into mono 16-bit samples. The same
 /// sound always gives the same samples, and they never clip.
 pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
-    let rate = sample_rate as f32;
+    to_pcm(render_mix(sound, sample_rate as f32))
+}
+
+/// `sound` mixed at `rate`, as floats, before clamping.
+pub(crate) fn render_mix(sound: &Sound, rate: f32) -> Vec<f32> {
     let mut mix = vec![0.0f32; (sound.length() * rate).ceil() as usize];
     for (index, layer) in sound.layers.iter().enumerate() {
         let start = (layer.delay * rate) as usize;
@@ -167,10 +171,15 @@ pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
             *out += sample;
         }
     }
-    mix.into_iter().map(|sample| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).collect()
+    mix
 }
 
-fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
+/// Float samples as 16-bit ones, clamped so they never wrap.
+pub(crate) fn to_pcm(samples: Vec<f32>) -> Vec<i16> {
+    samples.into_iter().map(|sample| (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).collect()
+}
+
+pub(crate) fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
     let length = (spec.envelope.length() * rate).ceil() as usize;
     let duration = spec.envelope.length().max(1e-6);
     let mut rng = seed | 1;
@@ -186,13 +195,20 @@ fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
     // Crackle: the pop being played, as samples left and its loudness.
     let mut pop = (0usize, 0.0f32);
     let ratio = spec.end_hz / spec.start_hz.max(1e-3);
+    let alpha = spec.lowpass_hz.map(|cutoff| 1.0 - (-TAU * cutoff / rate).exp());
 
     (0..length)
         .map(|i| {
             let t = i as f32 / rate;
             let progress = t / duration;
-            let vibrato = 1.0 + spec.vibrato_depth * (TAU * spec.vibrato_hz * t).sin();
-            let hz = spec.start_hz * ratio.powf(progress) * vibrato;
+            // Skipped when they change nothing: music renders many voices.
+            let vibrato = if spec.vibrato_depth == 0.0 {
+                1.0
+            } else {
+                1.0 + spec.vibrato_depth * (TAU * spec.vibrato_hz * t).sin()
+            };
+            let slide = if ratio == 1.0 { 1.0 } else { ratio.powf(progress) };
+            let hz = spec.start_hz * slide * vibrato;
             let last_phase = phase;
             phase = (phase + hz / rate).fract();
             let sample = match spec.wave {
@@ -226,8 +242,7 @@ fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
                 }
             };
             let mut sample = sample * spec.envelope.level(t) * spec.volume;
-            if let Some(cutoff) = spec.lowpass_hz {
-                let alpha = 1.0 - (-TAU * cutoff / rate).exp();
+            if let Some(alpha) = alpha {
                 filtered += alpha * (sample - filtered);
                 sample = filtered;
             }

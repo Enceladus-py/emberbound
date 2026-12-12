@@ -1,8 +1,10 @@
 //! # Emberbound audio
 //!
-//! Plays the game's sounds. Every sound is synthesised at start-up by
-//! `emberbound_sound` (no audio files) and played when the game says
-//! something happened: core's messages, [`GameCue`]s, the hero's health.
+//! Plays the game's sounds and music. Every sound is synthesised at
+//! start-up by `emberbound_sound` (no audio files) and played when the game
+//! says something happened: core's messages, [`GameCue`]s, the hero's
+//! health. The music (`music`) is rendered at start-up too, and follows the
+//! screen and the fight.
 //!
 //! Each play varies slightly in pitch and loudness so repeats never sound
 //! robotic, and each sound has a cap on voices so big fights don't clip.
@@ -10,6 +12,7 @@
 //! volume, and fall silent while the game is hidden.
 
 mod cues;
+mod music;
 
 use bevy::audio::{AudioSinkPlayback, Volume};
 use bevy::ecs::system::SystemParam;
@@ -41,6 +44,7 @@ impl Plugin for SoundPlugin {
             .add_systems(PreUpdate, follow_occlusion)
             .add_systems(PostUpdate, apply_volumes);
         cues::register(app);
+        music::register(app);
     }
 }
 
@@ -165,7 +169,12 @@ impl Speaker<'_, '_> {
 
 /// The loudness a sound plays at before its own variation.
 fn mix(volumes: &Volumes, hidden: bool, id: SoundId) -> f32 {
-    if hidden { 0.0 } else { volumes.gain(bus(id)) }
+    bus_gain(volumes, hidden, bus(id))
+}
+
+/// The loudness of everything on `bus`.
+fn bus_gain(volumes: &Volumes, hidden: bool, bus: Bus) -> f32 {
+    if hidden { 0.0 } else { volumes.gain(bus) }
 }
 
 fn follow_occlusion(mut occlusion: MessageReader<WindowOccluded>, mut hidden: ResMut<Hidden>) {
