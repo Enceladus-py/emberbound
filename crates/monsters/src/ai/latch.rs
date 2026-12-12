@@ -3,12 +3,15 @@
 //! the health, never below 1, and lets it wear off) for as long as it
 //! holds on. A dash (or a roll, or a step through the shadows) or any blow
 //! that lands on it shakes it off; it then lets go for a moment before it
-//! can latch again.
+//! can latch again. Every leech lets go of a hero who falls, and none
+//! latches on again before a paid revive's cover is over, so the revive
+//! starts clean.
 
 use bevy::prelude::*;
 use emberbound_core::{
     Body, ContactDamage, DamageApplied, GameCue, Monster, Player, Poisoned, Velocity, Venomous,
 };
+use emberbound_domain::economy::REVIVE_COVER_SECONDS;
 
 /// It latches on once it is this close to touching the hero.
 const REACH: f32 = 1.0;
@@ -42,9 +45,16 @@ impl Latcher {
     }
 
     /// Whether it clings to the hero.
-    #[cfg(test)]
     pub fn latched(&self) -> bool {
         matches!(self.hold, Hold::Latched { .. })
+    }
+
+    /// Shakes it off the hero: its bite back on `entity`, and a moment
+    /// before it can latch again.
+    fn shake_off(&mut self, entity: Entity, commands: &mut Commands) {
+        let bite = self.bite.take().unwrap_or(ContactDamage::new(0.0));
+        commands.entity(entity).insert(bite);
+        self.hold = Hold::Shaken { left: SHAKEN };
     }
 }
 
@@ -87,9 +97,8 @@ pub(super) fn latch(
         let position = transform.translation.truncate();
         latcher.hold = match latcher.hold {
             Hold::Latched { .. } if dashed || struck.contains(&entity) => {
-                let bite = latcher.bite.take().unwrap_or(ContactDamage::new(0.0));
-                commands.entity(entity).insert(bite);
-                Hold::Shaken { left: SHAKEN }
+                latcher.shake_off(entity, &mut commands);
+                latcher.hold
             }
             Hold::Latched { offset } => {
                 let at = feet + offset;
@@ -117,19 +126,22 @@ pub(super) fn latch(
     // Clinging leeches keep the hero poisoned; once the last lets go the
     // poison wears off on its own.
     let Some((per_second, seconds)) = drain else { return };
-    match poisoned {
-        Some(poison) => {
-            let fresh = Poisoned {
-                per_second: poison.per_second.max(per_second),
-                remaining: poison.remaining.max(seconds),
-            };
-            if **poison != fresh {
-                **poison = fresh;
-            }
+    let fresh = Poisoned { per_second, remaining: seconds };
+    super::poison_hero(&mut commands, *hero_entity, poisoned.as_mut(), fresh);
+}
+
+/// Runs instead of [`latch`] while the hero is down: every leech that
+/// clings to them lets go, and every leech waits out a paid revive's cover
+/// (and a moment more, as any shaken leech does) before it can latch on,
+/// so none drains the hero through it. As none holds on after a revive,
+/// the dashes and blows that `latch` reads late, in its first step after
+/// it, shake nothing off and meet no fresh hold.
+pub(super) fn let_go(mut leeches: Query<(Entity, &mut Latcher)>, mut commands: Commands) {
+    for (entity, mut latcher) in &mut leeches {
+        if latcher.latched() {
+            latcher.shake_off(entity, &mut commands);
         }
-        None => {
-            commands.entity(*hero_entity).insert(Poisoned { per_second, remaining: seconds });
-        }
+        latcher.hold = Hold::Shaken { left: REVIVE_COVER_SECONDS + SHAKEN };
     }
 }
 
@@ -138,7 +150,7 @@ mod tests {
     use std::time::Duration;
 
     use bevy::time::TimeUpdateStrategy;
-    use emberbound_core::ActorKind;
+    use emberbound_core::{ActorKind, Health};
     use emberbound_domain::bestiary::{Bestiary, MonsterKind};
 
     use super::*;
@@ -155,9 +167,15 @@ mod tests {
             .add_message::<GameCue>()
             .add_message::<DamageApplied>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
-            .add_systems(Update, latch);
-        let hero =
-            app.world_mut().spawn((Player, Body { radius: 5.0, walks: true }, Transform::default())).id();
+            // As in the game: they let go while the hero is down.
+            .add_systems(
+                Update,
+                (let_go.run_if(not(crate::hero::hero_alive)), latch.run_if(crate::hero::hero_alive)).chain(),
+            );
+        let hero = app
+            .world_mut()
+            .spawn((Player, Health::full(10.0), Body { radius: 5.0, walks: true }, Transform::default()))
+            .id();
         let leech = app
             .world_mut()
             .spawn((
@@ -244,6 +262,70 @@ mod tests {
             });
             let waited = again.expect("it latches again") as f32 * DT;
             assert!((waited - SHAKEN).abs() <= 2.5 * DT, "after {waited} s ({shake})");
+        }
+    }
+
+    #[test]
+    fn a_revived_hero_is_not_poisoned_again_by_a_leech_that_held_on_when_they_fell() {
+        let (mut app, hero, leech) = app(Vec2::new(9.0, 0.0));
+        app.update();
+        app.update();
+        assert!(latched(&app, leech));
+        assert!(app.world().get::<Poisoned>(hero).is_some());
+
+        // The hero falls, a dash and a blow on the leech still unread.
+        app.world_mut().get_mut::<Health>(hero).unwrap().damage(100.0);
+        assert!(app.world().get::<Health>(hero).unwrap().is_dead());
+        app.world_mut().write_message(GameCue::Dash);
+        app.update();
+        assert!(!latched(&app, leech), "it lets go of the fallen hero");
+        assert_eq!(app.world().get::<ContactDamage>(leech), Some(&ContactDamage::new(3.0)), "it bites again");
+
+        // A paid revive, as `DeathScreen::revive` does it: back on their feet
+        // and clean of poison, the leech still at their side.
+        app.world_mut().get_mut::<Health>(hero).unwrap().revive(0.5);
+        app.world_mut().entity_mut(hero).remove::<Poisoned>();
+        app.world_mut().write_message(DamageApplied {
+            target: leech,
+            victim: ActorKind::Monster(MonsterKind::Leech),
+            amount: 2.0,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        });
+        for _ in 0..(REVIVE_COVER_SECONDS / DT) as usize {
+            app.update();
+            assert!(!latched(&app, leech), "no latching on through the revive's cover");
+            assert_eq!(app.world().get::<Poisoned>(hero), None, "the revived hero stays clean");
+        }
+
+        // Once the cover is over, and a moment more, it latches on again.
+        let again = (1..100).find(|_| {
+            app.update();
+            latched(&app, leech)
+        });
+        let waited = again.expect("it latches again") as f32 * DT;
+        assert!((waited - SHAKEN).abs() <= 2.5 * DT, "after {waited} s more");
+    }
+
+    #[test]
+    fn a_leech_and_a_puddle_poisoning_together_leave_the_worse_poison() {
+        let mut app = App::new();
+        let hero = app.world_mut().spawn_empty().id();
+        let (weak, strong) =
+            (Poisoned { per_second: 1.0, remaining: 6.0 }, Poisoned { per_second: 4.0, remaining: 2.0 });
+        for (first, second) in [(weak, strong), (strong, weak)] {
+            app.world_mut().entity_mut(hero).remove::<Poisoned>();
+            // Both see an unpoisoned hero, as two systems of one step do.
+            let mut commands = app.world_mut().commands();
+            super::super::poison_hero(&mut commands, hero, None, first);
+            super::super::poison_hero(&mut commands, hero, None, second);
+            app.world_mut().flush();
+            assert_eq!(
+                app.world().get::<Poisoned>(hero),
+                Some(&Poisoned { per_second: 4.0, remaining: 6.0 }),
+                "the stronger drain for the longer time, whichever came first"
+            );
         }
     }
 }
