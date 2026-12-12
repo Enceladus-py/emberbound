@@ -11,6 +11,19 @@ pub enum TrackId {
     /// Emberwood Vale: a folk tune in G, with a combat layer of driving
     /// bass and busier drums.
     Emberwood,
+    /// Buzkar (Frostfang Tundra): slow and sparse in D minor, a bare
+    /// tune over long bass notes, a glinting high arpeggio and ticks of
+    /// ice; the combat layer is a pulsing bass and a loping beat.
+    Frostfang,
+    /// Kumsar (Sunscar Dunes): E Hijaz (Phrygian dominant) over a 3+3+2
+    /// dum-tek; the combat layer brings darbuka rolls and an octave bass.
+    Sunscar,
+    /// Sazkara (Drowned Marsh): slow and murky in F minor, a muffled reed
+    /// over a sinking lament bass and a heartbeat; the combat layer throbs.
+    Marsh,
+    /// Kulzar (Ashen Caldera), the last realm: heavy and urgent in C
+    /// harmonic minor; the combat layer pounds the kick on every eighth.
+    Caldera,
     /// An elder dragon's fight: faster and heavier, in E minor; the combat
     /// layer (a high arpeggio and four-on-the-floor) joins when it enrages.
     ElderDragon,
@@ -21,8 +34,17 @@ pub enum TrackId {
 }
 
 impl TrackId {
-    pub const ALL: [TrackId; 5] =
-        [TrackId::Hearth, TrackId::Emberwood, TrackId::ElderDragon, TrackId::Victory, TrackId::Defeat];
+    pub const ALL: [TrackId; 9] = [
+        TrackId::Hearth,
+        TrackId::Emberwood,
+        TrackId::Frostfang,
+        TrackId::Sunscar,
+        TrackId::Marsh,
+        TrackId::Caldera,
+        TrackId::ElderDragon,
+        TrackId::Victory,
+        TrackId::Defeat,
+    ];
 }
 
 /// The song for `id`.
@@ -30,6 +52,10 @@ pub fn song(id: TrackId) -> &'static Song {
     match id {
         TrackId::Hearth => &HEARTH,
         TrackId::Emberwood => &EMBERWOOD,
+        TrackId::Frostfang => &FROSTFANG,
+        TrackId::Sunscar => &SUNSCAR,
+        TrackId::Marsh => &MARSH,
+        TrackId::Caldera => &CALDERA,
         TrackId::ElderDragon => &ELDER_DRAGON,
         TrackId::Victory => &VICTORY,
         TrackId::Defeat => &DEFEAT,
@@ -149,6 +175,267 @@ static EMBERWOOD: Song = Song {
                 ..Part::REST
             },
         ],
+    }),
+};
+
+// Buzkar (Frostfang Tundra): 4/4 in eighths, eight steps a bar. Sparse:
+// the tune rests often, the bass holds whole bars, the drums only tick.
+
+const FROSTFANG_DRUMS: &str = "h . . . . . . . | . . . . h . . . | h . . . . . . . | . . . . h . h .";
+const FROSTFANG_FIGHT_DRUMS: &str = "k . h k s . h . | k . h k s . h . | k . h k s . h . | k . h k s . s s";
+
+static FROSTFANG: Song = Song {
+    bpm: 88.0,
+    steps_per_beat: 2,
+    arp_ticks: 2,
+    looping: true,
+    calm: Layer {
+        band: Band {
+            lead: Instrument::new(Wave::Triangle, 0.34)
+                .shape(0.01, 0.3, 0.45, 0.6)
+                .gate(0.9)
+                .vibrato(0.004, 4.5),
+            bass: Instrument::new(Wave::Triangle, 0.3).shape(0.05, 0.4, 0.6, 0.4).lowpass(600.0),
+            arp: Instrument::new(Wave::Sine, 0.07).shape(0.002, 0.08, 0.2, 0.15),
+            drums: 0.35,
+        },
+        parts: &[
+            Part {
+                lead: "A4 - - - . . D5 - | F5 - - - - - . . | E5 - - - G4 - . . | A4 - - - - - - .",
+                bass: "D3 - - - - - - - | Bb2 - - - - - - - | C3 - - - - - - - | A2 - - - - - - -",
+                arp: "D4m - - - - - - - | Bb3 - - - - - - - | C4 - - - - - - - | A3m - - - - - - -",
+                drums: FROSTFANG_DRUMS,
+            },
+            Part {
+                lead: ". . D5 - E5 - F5 - | B4 - - - - - . . | D5 - - - C5 - Bb4 - | C#5 - - - - - . .",
+                bass: "D3 - - - - - - - | G2 - - - - - - - | Bb2 - - - - - - - | A2 - - - - - - -",
+                arp: "D4m - - - - - - - | G3 - - - - - - - | Bb3 - - - - - - - | A3 - - - - - - -",
+                drums: FROSTFANG_DRUMS,
+            },
+        ],
+    },
+    combat: Some(Layer {
+        band: Band {
+            lead: Instrument::new(Wave::Triangle, 0.0),
+            bass: Instrument::new(SQUARE, 0.12).shape(0.003, 0.05, 0.6, 0.03).gate(0.5).lowpass(800.0),
+            arp: Instrument::new(Wave::Sine, 0.0),
+            drums: 0.55,
+        },
+        parts: &[
+            Part {
+                bass: "D2 . D2 D3 . D2 D3 . | Bb1 . Bb1 Bb2 . Bb1 Bb2 . \
+                     | C2 . C2 C3 . C2 C3 . | A1 . A1 A2 . A1 A2 .",
+                drums: FROSTFANG_FIGHT_DRUMS,
+                ..Part::REST
+            },
+            Part {
+                bass: "D2 . D2 D3 . D2 D3 . | G1 . G1 G2 . G1 G2 . \
+                     | Bb1 . Bb1 Bb2 . Bb1 Bb2 . | A1 . A1 A2 . A1 A2 .",
+                drums: FROSTFANG_FIGHT_DRUMS,
+                ..Part::REST
+            },
+        ],
+    }),
+};
+
+// Kumsar (Sunscar Dunes): 4/4 in eighths grouped 3+3+2, eight steps a bar;
+// E Hijaz (E F G# A B C D), its F to G# the step that sounds of the desert.
+
+const SUNSCAR_DRUMS: &str = "k . . k . . s . | k . . k . . s . | k . . k . . s . | k . . k . . s s";
+const SUNSCAR_FIGHT_DRUMS: &str = "k h h k h h s h | k h h k h h s h | k h h k h h s h | k h s k h s s s";
+
+static SUNSCAR: Song = Song {
+    bpm: 108.0,
+    steps_per_beat: 2,
+    arp_ticks: 2,
+    looping: true,
+    calm: Layer {
+        band: Band {
+            lead: Instrument::new(PULSE, 0.17)
+                .shape(0.01, 0.08, 0.75, 0.1)
+                .vibrato(0.014, 5.5)
+                .lowpass(3_000.0),
+            bass: Instrument::new(Wave::Triangle, 0.36).shape(0.005, 0.1, 0.8, 0.06).gate(0.8),
+            arp: Instrument::new(THIN, 0.06).shape(0.002, 0.06, 0.25, 0.05).lowpass(2_500.0),
+            drums: 0.5,
+        },
+        parts: &[
+            Part {
+                lead: "E4 F4 G#4 A4 B4 - A4 G#4 | A4 - G#4 F4 G#4 - - . \
+                     | F4 G#4 A4 B4 C5 - B4 A4 | G#4 - F4 - E4 - - .",
+                bass: "E2 - - E2 - - B1 - | F2 - - F2 - - C2 - | A1 - - A1 - - E2 - | E2 - - E2 - - B1 -",
+                arp: "E3 - - - - - - - | F3 - - - - - - - | A2m - - - - - - - | E3 - - - - - - -",
+                drums: SUNSCAR_DRUMS,
+            },
+            Part {
+                lead: "B4 C5 D5 - C5 B4 A4 - | D5 - C5 B4 A4 - F4 - \
+                     | A4 - G#4 F4 E4 - F4 G#4 | E4 - - - - - . .",
+                bass: "A1 - - A1 - - E2 - | D2 - - D2 - - A1 - | F2 - - F2 - - C2 - | E2 - - E2 - - B1 -",
+                arp: "A2m - - - - - - - | D3m - - - - - - - | F3 - - - - - - - | E3 - - - - - - -",
+                drums: SUNSCAR_DRUMS,
+            },
+        ],
+    },
+    combat: Some(Layer {
+        band: Band {
+            lead: Instrument::new(PULSE, 0.0),
+            bass: Instrument::new(SQUARE, 0.12).shape(0.003, 0.05, 0.6, 0.03).gate(0.6).lowpass(900.0),
+            arp: Instrument::new(THIN, 0.0),
+            drums: 0.5,
+        },
+        parts: &[
+            Part {
+                bass: "E2 . E3 E2 . E3 E2 E3 | F2 . F3 F2 . F3 F2 F3 \
+                     | A1 . A2 A1 . A2 A1 A2 | E2 . E3 E2 . E3 E2 E3",
+                drums: SUNSCAR_FIGHT_DRUMS,
+                ..Part::REST
+            },
+            Part {
+                bass: "A1 . A2 A1 . A2 A1 A2 | D2 . D3 D2 . D3 D2 D3 \
+                     | F2 . F3 F2 . F3 F2 F3 | E2 . E3 E2 . E3 E2 E3",
+                drums: SUNSCAR_FIGHT_DRUMS,
+                ..Part::REST
+            },
+        ],
+    }),
+};
+
+// Sazkara (Drowned Marsh): 4/4 in eighths, eight steps a bar, slow. The
+// bass sinks a semitone a bar (F E Eb D Db C), the arpeggio drips one tone
+// a step, and everything is muffled as if heard through water.
+
+const MARSH_DRUMS: &str = "k . k . . . . . | k . k . . . . . | k . k . . . . . | k . k . . . h .";
+const MARSH_FIGHT_DRUMS: &str = "k . k s . k h s | k . k s . k h s | k . k s . k h s | k . k s . s s s";
+
+static MARSH: Song = Song {
+    bpm: 72.0,
+    steps_per_beat: 2,
+    arp_ticks: 1,
+    looping: true,
+    calm: Layer {
+        band: Band {
+            lead: Instrument::new(Wave::Saw, 0.17)
+                .shape(0.08, 0.3, 0.6, 0.5)
+                .vibrato(0.01, 3.5)
+                .lowpass(1_100.0),
+            bass: Instrument::new(Wave::Triangle, 0.4).shape(0.03, 0.4, 0.7, 0.4).lowpass(350.0),
+            arp: Instrument::new(Wave::Triangle, 0.12).shape(0.01, 0.15, 0.3, 0.2).lowpass(900.0),
+            drums: 0.45,
+        },
+        parts: &[
+            Part {
+                lead: "C5 - - - Ab4 - - - | G4 - - - - - E4 - | F4 - - - Ab4 - C5 - | Bb4 - - - - - . .",
+                bass: "F2 - - - - - - - | E2 - - - - - - - | Eb2 - - - - - - - | D2 - - - - - - -",
+                arp: "F3m - - - - - - - | C3 - - - - - - - | F3m - - - - - - - | Bb2 - - - - - - -",
+                drums: MARSH_DRUMS,
+            },
+            Part {
+                lead: "Ab4 - - - F4 - Db5 - | C5 - - - Bb4 - G4 - | Ab4 - - - G4 - F4 - | E4 - - - - - . .",
+                bass: "Db2 - - - - - - - | C2 - - - - - - - | F2 - - - - - - - | C2 - - - - - - -",
+                arp: "Db3 - - - - - - - | C3 - - - - - - - | F3m - - - - - - - | C3 - - - - - - -",
+                drums: MARSH_DRUMS,
+            },
+        ],
+    },
+    combat: Some(Layer {
+        band: Band {
+            lead: Instrument::new(Wave::Saw, 0.0),
+            bass: Instrument::new(SQUARE, 0.13).shape(0.003, 0.05, 0.6, 0.04).gate(0.5).lowpass(500.0),
+            arp: Instrument::new(Wave::Triangle, 0.0),
+            drums: 0.55,
+        },
+        parts: &[
+            Part {
+                bass: "F2 . F2 F2 . F2 F2 . | E2 . E2 E2 . E2 E2 . \
+                     | Eb2 . Eb2 Eb2 . Eb2 Eb2 . | D2 . D2 D2 . D2 D2 .",
+                drums: MARSH_FIGHT_DRUMS,
+                ..Part::REST
+            },
+            Part {
+                bass: "Db2 . Db2 Db2 . Db2 Db2 . | C2 . C2 C2 . C2 C2 . \
+                     | F2 . F2 F2 . F2 F2 . | C2 . C2 C2 . C2 C2 .",
+                drums: MARSH_FIGHT_DRUMS,
+                ..Part::REST
+            },
+        ],
+    }),
+};
+
+// Kulzar (Ashen Caldera), the last realm: 4/4 in eighths, eight steps a
+// bar, four bars a part; C harmonic minor, its B pulling hard back to C.
+
+const CALDERA_DRUMS: &str = "k . s . k k s . | k . s . k k s . | k . s . k k s . | k k s . k s ks s";
+const CALDERA_FIGHT_DRUMS: &str =
+    "kh kh ks kh kh kh ks kh | kh kh ks kh kh kh ks kh | kh kh ks kh kh kh ks kh | ks ks ks ks ks ks ks ks";
+const CALDERA_BASS_A: &str = "C2 C2 C3 C2 . C2 C3 C2 | Ab1 Ab1 Ab2 Ab1 . Ab1 Ab2 Ab1 \
+                            | Bb1 Bb1 Bb2 Bb1 . Bb1 Bb2 Bb1 | G1 G1 G2 G1 . G1 G2 G1";
+const CALDERA_BASS_B: &str = "F1 F1 F2 F1 . F1 F2 F1 | C2 C2 C3 C2 . C2 C3 C2 \
+                            | Ab1 Ab1 Ab2 Ab1 . Ab1 Ab2 Ab1 | G1 G1 G2 G1 . G1 G2 G1";
+const CALDERA_ARP_A: &str = "C3m - - - - - - - | Ab2 - - - - - - - | Bb2 - - - - - - - | G2 - - - - - - -";
+const CALDERA_ARP_B: &str = "F2m - - - - - - - | C3m - - - - - - - | Ab2 - - - - - - - | G2 - - - - - - -";
+const CALDERA_FIGHT_A: Part = Part {
+    bass: "C2 C3 C2 C3 C2 C3 C2 C3 | Ab1 Ab2 Ab1 Ab2 Ab1 Ab2 Ab1 Ab2 \
+         | Bb1 Bb2 Bb1 Bb2 Bb1 Bb2 Bb1 Bb2 | G1 G2 G1 G2 G1 G2 G1 G2",
+    drums: CALDERA_FIGHT_DRUMS,
+    ..Part::REST
+};
+const CALDERA_FIGHT_B: Part = Part {
+    bass: "F1 F2 F1 F2 F1 F2 F1 F2 | C2 C3 C2 C3 C2 C3 C2 C3 \
+         | Ab1 Ab2 Ab1 Ab2 Ab1 Ab2 Ab1 Ab2 | G1 G2 G1 G2 G1 G2 G1 G2",
+    drums: CALDERA_FIGHT_DRUMS,
+    ..Part::REST
+};
+
+static CALDERA: Song = Song {
+    bpm: 152.0,
+    steps_per_beat: 2,
+    arp_ticks: 2,
+    looping: true,
+    calm: Layer {
+        band: Band {
+            lead: Instrument::new(SQUARE, 0.15)
+                .shape(0.003, 0.08, 0.75, 0.05)
+                .vibrato(0.008, 7.0)
+                .lowpass(2_400.0),
+            bass: Instrument::new(Wave::Saw, 0.14).shape(0.003, 0.05, 0.7, 0.03).gate(0.75).lowpass(600.0),
+            arp: Instrument::new(PULSE, 0.05).shape(0.002, 0.04, 0.5, 0.02).lowpass(2_000.0),
+            drums: 0.7,
+        },
+        parts: &[
+            Part {
+                lead: "C5 - - Eb5 D5 - C5 - | Eb5 - - - C5 - Ab4 - | D5 - - F5 Eb5 - D5 - | B4 - - - G4 - B4 D5",
+                bass: CALDERA_BASS_A,
+                arp: CALDERA_ARP_A,
+                drums: CALDERA_DRUMS,
+            },
+            Part {
+                lead: "Eb5 - - G5 F5 - Eb5 - | Ab5 - G5 - F5 - Eb5 - | F5 - D5 - Bb4 - D5 F5 | G5 - - - F5 - D5 B4",
+                bass: CALDERA_BASS_A,
+                arp: CALDERA_ARP_A,
+                drums: CALDERA_DRUMS,
+            },
+            Part {
+                lead: "F5 - Eb5 - C5 - Ab4 - | G4 - C5 - Eb5 - G5 - | Ab5 - - - G5 - Eb5 - | D5 - - - B4 - G4 -",
+                bass: CALDERA_BASS_B,
+                arp: CALDERA_ARP_B,
+                drums: CALDERA_DRUMS,
+            },
+            Part {
+                lead: "Ab5 - G5 - F5 - Eb5 - | G5 - - - Eb5 - C5 - | Eb5 - C5 - Ab4 - C5 - | D5 - - - B4 - - -",
+                bass: CALDERA_BASS_B,
+                arp: CALDERA_ARP_B,
+                drums: CALDERA_DRUMS,
+            },
+        ],
+    },
+    combat: Some(Layer {
+        band: Band {
+            lead: Instrument::new(SQUARE, 0.0),
+            bass: Instrument::new(SQUARE, 0.12).shape(0.003, 0.05, 0.6, 0.03).gate(0.6).lowpass(800.0),
+            arp: Instrument::new(PULSE, 0.0),
+            drums: 0.5,
+        },
+        parts: &[CALDERA_FIGHT_A, CALDERA_FIGHT_A, CALDERA_FIGHT_B, CALDERA_FIGHT_B],
     }),
 };
 
@@ -384,7 +671,10 @@ mod tests {
         let elapsed = start.elapsed();
         let megabytes = samples as f32 * 2.0 / 1_048_576.0;
         println!("rendered {samples} samples ({megabytes:.2} MB of 16-bit audio) in {elapsed:?}");
-        assert!(megabytes < 8.0, "the soundtrack takes {megabytes:.2} MB");
+        // Nine tracks, five of them with a combat layer, held as 16-bit mono
+        // at the game's 22 050 Hz: about 14 MB. More would call for
+        // streaming the loops in chunks instead.
+        assert!(megabytes < 16.0, "the soundtrack takes {megabytes:.2} MB");
         // A loose bound for an unoptimised test build on a busy machine.
         assert!(elapsed.as_secs_f32() < 5.0, "took {elapsed:?}");
     }

@@ -143,13 +143,14 @@ pub(crate) fn wanted(screen: &GameState, realm: RealmId, fight: Option<DragonPha
     }
 }
 
-/// A realm's own track. The realms still to come play Emberwood's until
-/// theirs are written.
+/// A realm's own track.
 fn realm_track(realm: RealmId) -> TrackId {
     match realm {
-        RealmId::Emberwood | RealmId::Frostfang | RealmId::Sunscar | RealmId::Marsh | RealmId::Caldera => {
-            TrackId::Emberwood
-        }
+        RealmId::Emberwood => TrackId::Emberwood,
+        RealmId::Frostfang => TrackId::Frostfang,
+        RealmId::Sunscar => TrackId::Sunscar,
+        RealmId::Marsh => TrackId::Marsh,
+        RealmId::Caldera => TrackId::Caldera,
     }
 }
 
@@ -163,7 +164,9 @@ pub(crate) fn intensity(nearby: usize) -> f32 {
 pub(crate) fn combat_level(track: TrackId, nearby: usize, fight: Option<DragonPhase>) -> f32 {
     match track {
         TrackId::ElderDragon => f32::from(u8::from(fight == Some(DragonPhase::Enraged))),
-        TrackId::Emberwood => intensity(nearby),
+        TrackId::Emberwood | TrackId::Frostfang | TrackId::Sunscar | TrackId::Marsh | TrackId::Caldera => {
+            intensity(nearby)
+        }
         TrackId::Hearth | TrackId::Victory | TrackId::Defeat => 0.0,
     }
 }
@@ -297,8 +300,13 @@ mod tests {
         assert_eq!(wanted(&GameState::InRun, realm, Some(DragonPhase::Enraged)), TrackId::ElderDragon);
         assert_eq!(wanted(&GameState::Victory, realm, None), TrackId::Victory);
         assert_eq!(wanted(&GameState::GameOver, realm, None), TrackId::Defeat);
+        let mut realm_tracks = Vec::new();
         for &realm in RealmId::ALL {
-            assert!(song(wanted(&GameState::InRun, realm, None)).combat.is_some(), "{realm:?}");
+            let track = wanted(&GameState::InRun, realm, None);
+            assert!(song(track).combat.is_some(), "{realm:?}");
+            assert!(!realm_tracks.contains(&track), "{realm:?} shares {track:?}");
+            realm_tracks.push(track);
+            assert_eq!(wanted(&GameState::InRun, realm, Some(DragonPhase::Stalking)), TrackId::ElderDragon);
         }
     }
 
@@ -310,7 +318,11 @@ mod tests {
         assert!(intensity(8) < intensity(10));
         assert_eq!(intensity(FIERCE_AT), 1.0);
         assert_eq!(intensity(500), 1.0);
-        assert_eq!(combat_level(TrackId::Emberwood, FIERCE_AT, None), 1.0);
+        for &realm in RealmId::ALL {
+            let track = realm_track(realm);
+            assert_eq!(combat_level(track, FIERCE_AT, None), 1.0, "{track:?}");
+            assert_eq!(combat_level(track, QUIET_UP_TO, None), 0.0, "{track:?}");
+        }
         assert_eq!(combat_level(TrackId::Hearth, FIERCE_AT, None), 0.0);
         assert_eq!(combat_level(TrackId::ElderDragon, 0, Some(DragonPhase::Stalking)), 0.0);
         assert_eq!(combat_level(TrackId::ElderDragon, 0, Some(DragonPhase::Enraged)), 1.0);
