@@ -4,7 +4,8 @@
 // instead, so a value can be tried without a rebuild.
 //
 // A realm is playable once it is listed here; until then a run in it plays
-// Emberwood. Listed: Emberwood (Yarpak Woods) and Frostfang (Buzkar). The ground is picked tile by tile from three smooth noise
+// Emberwood. Listed: Emberwood (Yarpak Woods), Frostfang (Buzkar) and
+// Sunscar (Kumsar). The ground is picked tile by tile from three smooth noise
 // layers (elevation, forest and meadow, each 0 to 1) and a few random
 // chances, checked in this order:
 //   water where elevation is below `water`, sand where it is below `sand`,
@@ -106,6 +107,53 @@
             // Buzhan's true form arrive, the rest is Yarpak Woods'.
             bosses: [
                 (boss: YetiChieftain, kills_to_lure: 18),
+                (boss: FrostDrake, kills_to_lure: 30),
+                (boss: AshenTyrant, kills_to_lure: 42),
+            ],
+        ),
+        // Kumsar: dunes, oases, cacti and bleached bones. Oases are few and
+        // small, with a thin green rim; cacti grow in scattered stands;
+        // sandstone outcrops and cracked hardpan are common, and the bones
+        // of great beasts lie about. Each kind of tile is drawn in Kumsar's
+        // own sun-baked look.
+        Sunscar: (
+            terrain: (
+                water: 0.20,
+                sand: 0.24,
+                forest: 0.70,
+                tree_chance: 0.35,
+                rock_above: 0.70,
+                rock_chance: 0.40,
+                ruin_chance: 0.008,
+                flowers: 0.82,
+                tall_grass: 0.26,
+                dirt: 0.58,
+            ),
+            // Kumsar's own monsters (#193): dune scorpions and scarab swarms
+            // first, then mummy archers, and sand wurms once a boss has
+            // fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 3.0), (Scarab, 1.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(DuneScorpion, 4.0), (Scarab, 1.5), (MummyArcher, 3.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(DuneScorpion, 3.0), (Scarab, 1.5), (MummyArcher, 3.0), (SandWurm, 1.5)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(DuneScorpion, 2.0), (Scarab, 2.0), (MummyArcher, 3.0), (SandWurm, 3.0)],
+                ),
+            ],
+            // Until Kumsar's own bosses arrive (#193), its chain is Yarpak
+            // Woods'.
+            bosses: [
+                (boss: MossWyrm, kills_to_lure: 18),
                 (boss: FrostDrake, kills_to_lure: 30),
                 (boss: AshenTyrant, kills_to_lure: 42),
             ],

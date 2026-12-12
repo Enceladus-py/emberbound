@@ -3,10 +3,11 @@
 //! reach: while moving, only to ones roughly ahead, so walking past a crowd
 //! does not spin the hero around; standing still, to the nearest one in any
 //! direction (ahead wins near-ties), which is what frees a surrounded hero.
-//! With nobody near, the sword follows facing.
+//! With nobody near, the sword follows facing. Nobody who cannot be hurt
+//! (a Gomul Wurm under the sand) draws the sword.
 
 use bevy::prelude::*;
-use emberbound_core::{Aim, Body, Facing, Health, HeroState, Player, PlayerIntent, Team};
+use emberbound_core::{Aim, Body, Facing, Health, HeroState, Invulnerable, Player, PlayerIntent, Team};
 
 use crate::sword::SwingCooldown;
 
@@ -71,7 +72,7 @@ pub fn aim(
     hero_state: Res<HeroState>,
     cooldown: Res<SwingCooldown>,
     mut hero: Single<(&Transform, &Facing, &mut Aim), With<Player>>,
-    enemies: Query<(Entity, &Transform, &Team, &Body, &Health), Without<Player>>,
+    enemies: Query<(Entity, &Transform, &Team, &Body, &Health), (Without<Player>, Without<Invulnerable>)>,
 ) {
     let (transform, facing, aim) = &mut *hero;
     let origin = transform.translation.truncate();

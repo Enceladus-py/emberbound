@@ -105,6 +105,60 @@
             flies: false,
             behavior: Pack(size: (3, 5), circle_distance: 70.0, circle_time: 2.2, rush_speed: 150.0, rush_time: 0.6),
         ),
+        // Kumsar's monsters (#193). Scarabs come in a `swarm` of (at least,
+        // at most) that arrives together, each chasing on its own.
+        (
+            kind: Scarab,
+            max_health: 6.0,
+            speed: 62.0,
+            contact_damage: 4.0,
+            armor: 0.0,
+            xp_reward: 1,
+            radius: 3.5,
+            flies: false,
+            behavior: Chase,
+            swarm: Some((8, 12)),
+        ),
+        (
+            kind: MummyArcher,
+            max_health: 26.0,
+            speed: 30.0,
+            contact_damage: 6.0,
+            armor: 1.0,
+            xp_reward: 4,
+            radius: 6.0,
+            flies: false,
+            behavior: Skirmish(preferred_distance: 96.0, shot_cooldown: 2.4, shot_damage: 8.0, shot_speed: 130.0),
+        ),
+        // A dune scorpion's touch poisons: the hero loses `per_second` health
+        // a second for `seconds` (never below 1 health).
+        (
+            kind: DuneScorpion,
+            max_health: 30.0,
+            speed: 36.0,
+            contact_damage: 8.0,
+            armor: 2.0,
+            xp_reward: 5,
+            radius: 6.5,
+            flies: false,
+            behavior: Lunge(windup: 0.45, lunge_speed: 180.0, lunge_time: 0.35),
+            venom: Some((per_second: 3.0, seconds: 4.0)),
+        ),
+        // A sand wurm burrows: a mound out of reach of every blow tracks the
+        // hero at `burrow_speed`, stops beneath them for `windup` seconds,
+        // and the wurm bursts up there and fights for `surface_time` seconds
+        // (at its own `speed`) before it dives again.
+        (
+            kind: SandWurm,
+            max_health: 60.0,
+            speed: 28.0,
+            contact_damage: 14.0,
+            armor: 1.0,
+            xp_reward: 9,
+            radius: 8.0,
+            flies: false,
+            behavior: Burrow(burrow_speed: 66.0, windup: 0.7, surface_time: 2.6),
+        ),
     ],
     // The bosses. Which a realm fights, and in which order, is its boss chain
     // in realms.ron. `enrage_below` is a fraction of max health. `pattern` is

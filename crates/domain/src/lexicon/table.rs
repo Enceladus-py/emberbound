@@ -85,6 +85,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             MonsterKind::IceBat => ["Yelbuz Bat", "Yelbuz Yarasası"],
             MonsterKind::Yeti => ["Iriboz Brute", "Iriboz Devi"],
             MonsterKind::SnowWolf => ["Karbori Wolf", "Karbori Kurdu"],
+            // Kumsar's (#193).
+            MonsterKind::Scarab => ["Kumbit Scarab", "Kumbit Böceği"],
+            MonsterKind::MummyArcher => ["Kefnok Archer", "Kefnok Okçusu"],
+            MonsterKind::DuneScorpion => ["Agrep Scorpion", "Agrep Akrebi"],
+            MonsterKind::SandWurm => ["Gomul Wurm", "Gomul Kurdu"],
         },
         GrowthStage(stage) => match stage {
             companion::GrowthStage::Hatchling => ["Hatchling", "Yavru"],

@@ -1,4 +1,5 @@
-//! `Behavior::Skirmish`: keep a distance, strafe and sling stones.
+//! `Behavior::Skirmish`: keep a distance, strafe and sling stones (a
+//! Kefnok archer looses arrows instead).
 
 use bevy::prelude::*;
 use emberbound_core::{Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Velocity};
@@ -28,6 +29,8 @@ const STONE_LIFETIME: f32 = 2.0;
 /// A skirmisher's shot timer and strafing state.
 #[derive(Component, Debug, Clone, Copy)]
 pub(super) struct Sling {
+    /// What it shoots: a stone, or an archer's arrow.
+    shot: SpriteId,
     /// Seconds until the next shot is ready.
     cooldown: f32,
     strafe_side: f32,
@@ -36,8 +39,9 @@ pub(super) struct Sling {
 
 impl Sling {
     /// The first shot is randomised so packs do not fire in volleys.
-    pub fn new(shot_cooldown: f32, rng: &mut GameRng) -> Self {
+    pub fn new(shot_cooldown: f32, shot: SpriteId, rng: &mut GameRng) -> Self {
         Self {
+            shot,
             cooldown: shot_cooldown * rng.range(0.4, 1.2),
             strafe_side: if rng.chance(0.5) { 1.0 } else { -1.0 },
             strafe_switch_in: rng.range(STRAFE_SWITCH.0, STRAFE_SWITCH.1),
@@ -89,7 +93,7 @@ pub(super) fn skirmish(
             sling.cooldown = shot_cooldown;
             projectiles.write(SpawnProjectile {
                 team: Team::Horde,
-                sprite: SpriteId::SlingStone,
+                sprite: sling.shot,
                 position: position + to_hero * body.radius,
                 velocity: to_hero * shot_speed,
                 attack: AttackProfile::flat(shot_damage, STONE_KNOCKBACK),

@@ -375,3 +375,168 @@ pub fn yeti_chieftain() -> Vec<Canvas> {
         })
         .collect()
 }
+
+/// Lays rows of art over one another: the rows of `over` that are given
+/// replace those of `base` from row `from` on.
+fn with_rows<'a>(base: &[&'a str], from: usize, over: &[&'a str]) -> Vec<&'a str> {
+    let mut rows = base.to_vec();
+    rows[from..from + over.len()].copy_from_slice(over);
+    rows
+}
+
+/// Kumsar's scarab: a tiny beetle with a sky-blue sheen on its navy shell
+/// and a gold head, scuttling right.
+pub fn scarab() -> Vec<Canvas> {
+    const BODY: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....nnnnn......",
+        "....nUuuunny....",
+        "...nUuuuunnny...",
+        "...nuuuunnnnyk..",
+        "....nnnnnnnn....",
+        "....k.k..k.k....",
+        "...k..k..k..k...",
+        "................",
+        "................",
+    ];
+    let scuttle = with_rows(&BODY, 12, &["...k.k..k.k.....", "....k..k..k.k..."]);
+    vec![outlined_art(&BODY), outlined_art(&scuttle)]
+}
+
+/// Kumsar's mummy archer: a figure in cream wrappings with glowing gold
+/// eyes and a bow, which it draws in its second frame.
+pub fn mummy_archer() -> Vec<Canvas> {
+    const REST: [&str; 16] = [
+        "................",
+        "......YYY.......",
+        ".....YwwwY......",
+        ".....wyYyw......",
+        ".....YwwwY......",
+        "......sYs....B..",
+        "....YwYYwYYYYwB.",
+        "...Yw.YwsY...wB.",
+        "...s..wYYw...wB.",
+        "......YsYY...B..",
+        "......wYwY......",
+        "......Ys.Yw.....",
+        ".....Yw..sY.....",
+        ".....ss..ss.....",
+        "................",
+        "................",
+    ];
+    let drawn = with_rows(
+        &REST,
+        5,
+        &[
+            "......sYs...BB..",
+            "....YwYYwY.w..B.",
+            "...Yw.YwsYYYYwB.",
+            "...s..wYYw.w..B.",
+            "......YsYY..BB..",
+            "......wYwY......",
+            "......Ys.Yw.....",
+            "......Yw.sY.....",
+            "......ss.ss.....",
+        ],
+    );
+    vec![outlined_art(&REST), outlined_art(&drawn)]
+}
+
+/// Kumsar's dune scorpion: an orange scorpion scuttling right, its tail
+/// arched over its back with a venom-green sting.
+pub fn dune_scorpion() -> Vec<Canvas> {
+    const POISED: [&str; 16] = [
+        "................",
+        "................",
+        "......OOO.......",
+        ".....O...Ov.....",
+        ".....O....vv....",
+        ".....O..........",
+        ".....OO.........",
+        "......OO........",
+        ".......OOOOO.rr.",
+        "......ORRRRROr..",
+        ".....ORrRrRrROk.",
+        "......OOOOOOOrr.",
+        "......m.m.m.m...",
+        ".....m.m.m.m....",
+        "................",
+        "................",
+    ];
+    let striking = with_rows(
+        &POISED,
+        2,
+        &["......OOO.......", ".....O...O......", ".....O....Ov....", ".....O.....v...."],
+    );
+    let striking = with_rows(&striking, 12, &[".....m.m.m.m....", "......m.m.m.m..."]);
+    vec![outlined_art(&POISED), outlined_art(&striking)]
+}
+
+/// Kumsar's sand wurm above ground (20x20): a ringed brown worm reared up
+/// out of a splash of sand, its round maw open and toothed. It sways.
+pub fn sand_wurm() -> Vec<Canvas> {
+    const REARED: [&str; 20] = [
+        "....................",
+        "....................",
+        "......w.w.w.w.......",
+        ".....bmmmmmmmb......",
+        ".....BwmmmmmwB......",
+        ".....tBmmmmmBb......",
+        "......tBBBBBb.......",
+        "......tBBBBBb.......",
+        "......bbbbbbb.......",
+        ".......tBBBBb.......",
+        ".......tBBBBb.......",
+        ".......bbbbbb.......",
+        "......tBBBBBb.......",
+        "......tBBBBBb.......",
+        "......bbbbbbb.......",
+        ".....tBBBBBBBb......",
+        "...ssStBBBBBBbSss...",
+        "..sSSSSsssssssSSSs..",
+        ".sSSsssSSSSSSsssSSs.",
+        "....................",
+    ];
+    // Swaying: the upper body leans one pixel to the right.
+    let swayed: Vec<String> = REARED
+        .iter()
+        .enumerate()
+        .map(|(y, row)| if y < 12 { format!(".{}", &row[..row.len() - 1]) } else { row.to_string() })
+        .collect();
+    let swayed: Vec<&str> = swayed.iter().map(String::as_str).collect();
+    vec![outlined_art(&REARED), outlined_art(&swayed)]
+}
+
+/// The mound a burrowed sand wurm pushes along under the ground (20x20,
+/// at the bottom): a hump of sand whose grains shift as it goes.
+pub fn sand_mound() -> Vec<Canvas> {
+    let empty = "....................";
+    let mound = |hump: [&'static str; 6]| {
+        let rows: Vec<&str> = std::iter::repeat_n(empty, 13).chain(hump).chain([empty]).collect();
+        outlined_art(&rows)
+    };
+    vec![
+        mound([
+            ".........ss.........",
+            ".......sSSSSs.......",
+            "......sSSStSSs......",
+            ".....sSStSSSSts.....",
+            "....ssSSSSSSSSss....",
+            "...stsssssssssstss..",
+        ]),
+        mound([
+            "........s.s.........",
+            ".......sSSSSs.......",
+            "......sStSSSSs......",
+            ".....sSSSStSSSs.....",
+            "....ssSSSSSSSSss....",
+            "..ststssssssssstss..",
+        ]),
+    ]
+}

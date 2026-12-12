@@ -17,7 +17,8 @@ pub enum SpawnOrder {
         kind: MonsterKind,
         difficulty: f32,
     },
-    /// `count` monsters of a pack hunter's kind, to arrive and hunt together.
+    /// `count` monsters of a pack hunter's kind (or a swarm's), to arrive
+    /// together.
     Pack {
         kind: MonsterKind,
         count: u32,
@@ -225,9 +226,10 @@ fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
         .expect("validated: the first stage starts at 0")
 }
 
-/// Every pack hunter of `bestiary` and the size of its packs.
+/// Every kind of `bestiary` that arrives in a group (a pack hunter, a
+/// swarm) and the size of its groups.
 fn pack_sizes(bestiary: &Bestiary) -> Vec<(MonsterKind, (u32, u32))> {
-    bestiary.monsters.iter().filter_map(|spec| Some((spec.kind, spec.behavior.pack_size()?))).collect()
+    bestiary.monsters.iter().filter_map(|spec| Some((spec.kind, spec.group_size()?))).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -237,8 +239,8 @@ pub struct Director {
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
     bosses: Vec<BossStep>,
-    /// The kinds that hunt in packs, and how many come in one (at least,
-    /// at most), from the bestiary.
+    /// The kinds that arrive in groups (packs, swarms), and how many come
+    /// in one (at least, at most), from the bestiary.
     pack_sizes: Vec<(MonsterKind, (u32, u32))>,
     elapsed: f32,
     spawn_timer: f32,
@@ -406,8 +408,9 @@ impl Director {
             let packs = self.pacing.packs;
             let pack = if rng.chance(packs.chance) { packs.size as usize } else { 1 };
             let kind = self.pick_monster(rng);
-            // A pack hunter comes in a pack of its own size instead, drawn
-            // only for its kind, so a realm without one draws as before.
+            // A pack hunter (or a swarm) comes in a group of its own size
+            // instead, drawn only for its kind, so a realm without one draws
+            // as before.
             if let Some(&(_, (least, most))) = self.pack_sizes.iter().find(|(hunter, _)| *hunter == kind) {
                 let size = least + rng.index((most - least + 1) as usize) as u32;
                 let count = size.min(room as u32);
@@ -652,6 +655,30 @@ mod tests {
         for size in 3..=5 {
             assert!(packs.contains(&size), "never a pack of {size}: {packs:?}");
         }
+    }
+
+    /// Kumsar's scarabs (#193) arrive in swarms of 8 to 12, never alone;
+    /// its other kinds come as usual.
+    #[test]
+    fn scarabs_arrive_in_swarms() {
+        let dunes = Realms::shipped().spec(RealmId::Sunscar).clone();
+        let mut swarms = Vec::new();
+        for seed in 1..=10 {
+            for order in orders_over(&dunes, 60.0, 0, seed) {
+                match order {
+                    SpawnOrder::Pack { kind, count, .. } => {
+                        assert_eq!(kind, MonsterKind::Scarab);
+                        swarms.push(count);
+                    }
+                    SpawnOrder::Monster { kind, .. } => {
+                        assert_ne!(kind, MonsterKind::Scarab, "a lone scarab")
+                    }
+                    SpawnOrder::Dragon(_) => {}
+                }
+            }
+        }
+        assert!(swarms.len() > 5, "only {} swarms", swarms.len());
+        assert!(swarms.iter().all(|count| (8..=12).contains(count)), "{swarms:?}");
     }
 
     #[test]
