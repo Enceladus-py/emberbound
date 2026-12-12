@@ -100,7 +100,7 @@ pub fn play(bot: &Bot, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
         for event in recorder.take() {
             match event {
                 GameEvent::BoonPicked { boon, .. } => run.picks.push(boon),
-                GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain } => {
+                GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain, .. } => {
                     run.outcome = Some(outcome);
                     (run.seconds, run.level, run.kills, run.dragons_slain) =
                         (seconds, level, kills, dragons_slain);

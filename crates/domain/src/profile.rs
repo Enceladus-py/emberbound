@@ -371,6 +371,17 @@ impl Profile {
         new_best
     }
 
+    /// Adds a finished run in `realm` to its progress: the objectives done
+    /// count up (saturating), and a victory keeps the quicker of the stored
+    /// best time and this one. A defeat never sets a best time.
+    pub fn record_realm_run(&mut self, realm: RealmId, objectives_done: u32, elapsed: f32, victory: bool) {
+        let progress = self.realm_progress.entry(realm).or_default();
+        progress.objectives_done = progress.objectives_done.saturating_add(objectives_done);
+        if victory && elapsed.is_finite() && elapsed >= 0.0 {
+            progress.best_time = Some(progress.best_time.map_or(elapsed, |best| best.min(elapsed)));
+        }
+    }
+
     /// Plain `key=value` lines, read back by [`Profile::from_text`].
     pub fn to_text(&self) -> String {
         let mut lines = vec![format!("version={}", Profile::VERSION), format!("gold={}", self.gold)];
@@ -758,5 +769,34 @@ mod tests {
                 seconds_played: 150.0,
             }
         );
+    }
+
+    #[test]
+    fn objectives_add_up_per_realm_and_only_a_victory_sets_the_best_time() {
+        let mut profile = Profile::default();
+        profile.record_realm_run(RealmId::Emberwood, 2, 300.0, false);
+        assert_eq!(profile.realm(RealmId::Emberwood), RealmProgress { objectives_done: 2, best_time: None });
+        profile.record_realm_run(RealmId::Emberwood, 3, 900.0, true);
+        profile.record_realm_run(RealmId::Emberwood, 1, 1_200.0, true);
+        assert_eq!(
+            profile.realm(RealmId::Emberwood),
+            RealmProgress { objectives_done: 6, best_time: Some(900.0) },
+            "a slower victory keeps the faster time"
+        );
+        profile.record_realm_run(RealmId::Emberwood, 0, 100.0, false);
+        assert_eq!(profile.realm(RealmId::Emberwood).best_time, Some(900.0), "a defeat never sets it");
+        profile.record_realm_run(RealmId::Emberwood, 0, 800.0, true);
+        assert_eq!(profile.realm(RealmId::Emberwood).best_time, Some(800.0), "a faster victory does");
+
+        profile.record_realm_run(RealmId::Frostfang, 1, 50.0, false);
+        assert_eq!(profile.realm(RealmId::Frostfang), RealmProgress { objectives_done: 1, best_time: None });
+        assert_eq!(profile.realm(RealmId::Sunscar), RealmProgress::default(), "realms are kept apart");
+
+        profile.realm_progress.get_mut(&RealmId::Frostfang).unwrap().objectives_done = u32::MAX;
+        profile.record_realm_run(RealmId::Frostfang, 5, 50.0, false);
+        assert_eq!(profile.realm(RealmId::Frostfang).objectives_done, u32::MAX, "saturating");
+
+        let read = Profile::from_text(&profile.to_text());
+        assert_eq!(read.realm_progress, profile.realm_progress, "round-trips through the text form");
     }
 }
