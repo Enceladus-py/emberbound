@@ -7,11 +7,11 @@
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
-    GOLD, GRASS, GREEN, GREEN_DEEP, LEAF, LEAF_DEEP, LEAF_LIGHT, LEAF_TIP, MAROON, MEADOW_LIGHT, NAVY,
-    NEEDLE, NEEDLE_DEEP, NEEDLE_LIGHT, ORANGE, OUTLINE, PATH_DARK, PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT,
-    PEBBLE_TOP, RED, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, TRUNK, TRUNK_DARK,
-    TRUNK_LIGHT, WHITE, art, outlined_art,
+    BARK, BARK_DARK, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH, GOLD,
+    GRASS, GREEN, GREEN_DEEP, LEAF, LEAF_DEEP, LEAF_LIGHT, LEAF_TIP, MAROON, MEADOW_LIGHT, NEEDLE,
+    NEEDLE_DEEP, NEEDLE_LIGHT, ORANGE, OUTLINE, PATH_DARK, PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP,
+    RED, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, TRUNK, TRUNK_DARK, TRUNK_LIGHT, WHITE,
+    art, outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
@@ -347,6 +347,8 @@ fn mossed_over(prop: &Canvas, seed: u32) -> Canvas {
 
 /// Stone soaked dark in the marsh.
 const DAMP_STONE: Rgba = crate::canvas::rgb(0x3c3d4c);
+/// The line the bog water left on a sunken stone.
+const WATERLINE: Rgba = crate::canvas::rgb(0x4d5a52);
 
 /// One of Sazkara's drowned trees (16x32): a dark, leaning trunk standing
 /// in black water, bare branches, and on the willow long strands of weed
@@ -381,13 +383,13 @@ fn drowned_tree(willow: bool) -> Canvas {
         }
     }
     tree = tree.outlined(OUTLINE);
-    // The foot stands in black water.
-    for x in 3..13 {
-        tree.set(x, 30, NAVY);
-        tree.set(x, 31, NAVY);
+    // The foot spreads into dark, wet roots that grip the bog; the bog
+    // itself is the ground's to draw.
+    for x in 4..12 {
+        tree.set(x, 30, COAL);
     }
-    for x in [4, 5, 10, 11] {
-        tree.set(x, 30, BLUE);
+    for x in [3, 4, 6, 9, 11, 12] {
+        tree.set(x, 31, BARK_DARK);
     }
     tree
 }
@@ -403,8 +405,8 @@ pub fn marsh_rock() -> Vec<Canvas> {
     rock().iter().map(|rock| mossed_over(rock, 5)).collect()
 }
 
-/// Sazkara's ruins: the woods' broken pillar, mossed over and half sunk
-/// in black water.
+/// Sazkara's ruins: the woods' broken pillar, mossed over, its lower
+/// part stained dark where the bog water stood.
 pub fn sunken_ruin() -> Vec<Canvas> {
     ruin()
         .iter()
@@ -413,7 +415,7 @@ pub fn sunken_ruin() -> Vec<Canvas> {
             for y in 19..23 {
                 for x in 0..16 {
                     if sunk.get(x, y)[3] > 0 {
-                        sunk.set(x, y, if y == 19 { BLUE } else { NAVY });
+                        sunk.set(x, y, if y == 19 { WATERLINE } else { DAMP_STONE });
                     }
                 }
             }

@@ -16,7 +16,9 @@
 //! - shots fly as flat models a little above the ground, glowing if they
 //!   are fire or magic;
 //! - sweeps of a blade or a flame lie flat at waist height, and marks on
-//!   the ground (a slam, a burning patch, an aiming mark) lie on it;
+//!   the ground (a slam, a burning patch, an aiming mark) lie on it,
+//!   glowing, while puddles of venom, moss and ice lie on it lit like the
+//!   ground, so a puddle under the hero never blows out to white;
 //! - sparks, puffs and glows float facing the camera and glow;
 //! - the flat game's blob shadows are not drawn: the sun casts real ones.
 //!
@@ -60,8 +62,12 @@ pub(crate) enum Class {
     Glowing,
     /// Lies flat at waist height, glowing: a blade's or a flame's sweep.
     Sweep,
-    /// Lies on the ground, glowing: slams, patches, marks.
+    /// Lies on the ground, glowing: slams, fire, aim marks.
     Mark,
+    /// Lies on the ground, lit like the ground and not glowing: puddles of
+    /// venom, moss and ice. They stay a while and can sit under the hero,
+    /// so they keep the scene's light instead of adding to it.
+    Stain,
     /// Floats facing the camera, glowing: sparks, puffs, notes.
     Mote,
 }
@@ -89,17 +95,23 @@ impl Class {
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
             | Lightning | SunBeam | TombBeam => Self::Sweep,
-            GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | MossPatch
-            | IcePatch | PoisonPuddle | HydraScar | AimMark | AimPointer => Self::Mark,
+            GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | HydraScar
+            | AimMark | AimPointer => Self::Mark,
+            MossPatch | IcePatch | PoisonPuddle => Self::Stain,
             Spark | Puff | WhistleNote | Glow => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
         }
     }
 
-    /// Whether its twin is lit by the sun (and casts a shadow).
-    fn lit(self) -> bool {
+    /// Whether its twin casts a shadow.
+    fn casts_shadow(self) -> bool {
         matches!(self, Self::Body | Self::Shot)
+    }
+
+    /// Whether its twin is lit by the sun, and so takes shadows too.
+    fn lit(self) -> bool {
+        matches!(self, Self::Body | Self::Shot | Self::Stain)
     }
 
     /// How its pixels are puffed into voxels.
@@ -325,6 +337,7 @@ pub(crate) fn mirror(
         // A twin of the right kind already: keep it up to date.
         if let Some(twin) = twins.of.get_mut(&entity)
             && twin.class.lit() == class.lit()
+            && twin.class.casts_shadow() == class.casts_shadow()
             && let Ok((mut mesh_now, mut material_now, mut transform, mut shows)) = shown.get_mut(twin.twin)
         {
             twin.class = class;
@@ -354,8 +367,11 @@ pub(crate) fn mirror(
             Twin,
             DespawnOnExit(GameState::InRun),
         ));
+        if !class.casts_shadow() {
+            twin.insert(NotShadowCaster);
+        }
         if !class.lit() {
-            twin.insert((NotShadowCaster, NotShadowReceiver));
+            twin.insert(NotShadowReceiver);
         }
         twins.of.insert(entity, Shown { twin: twin.id(), class, seen: now });
     }
@@ -428,7 +444,8 @@ mod tests {
         assert_eq!(Class::of(Shadow), Class::Hidden);
         assert_eq!(Class::of(Arrow), Class::Shot);
         assert_eq!(Class::of(Firebolt), Class::Glowing);
-        assert_eq!(Class::of(PoisonPuddle), Class::Mark);
+        assert_eq!(Class::of(PoisonPuddle), Class::Stain);
+        assert_eq!(Class::of(FirePatch), Class::Mark);
         assert_eq!(Class::of(PadKnob), Class::Flat);
         assert_eq!(Class::of(TileGrass), Class::Flat);
         // Kulzar's ground is drawn by the terrain, not twinned.

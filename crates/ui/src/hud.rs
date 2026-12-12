@@ -42,8 +42,9 @@ const HINT_VISIBLE_SECONDS: f32 = 12.0;
 const HINT_FADE_SECONDS: f32 = 1.5;
 /// Health fraction below which the screen edge pulses red.
 const LOW_HEALTH: f32 = 0.3;
-/// Width of the run facts panel.
-const HUD_PANEL_WIDTH: f32 = 280.0;
+/// Width of the right-hand column: the run facts panel and the objectives
+/// under it, whose lines wrap to fit.
+pub(crate) const HUD_PANEL_WIDTH: f32 = 280.0;
 /// Width of the vitals panel and the boons beneath it: room for the
 /// portrait beside the ember bar.
 const VITALS_WIDTH: f32 = 320.0;
@@ -110,13 +111,21 @@ fn spawn_hud(
             ..default()
         },
         children![
+            // The two side columns keep their width and the boss bars
+            // between them give way, so on a narrow screen nothing is
+            // pushed past its edges.
             (
-                column(8.0),
+                Node { flex_shrink: 0.0, ..column(8.0) },
                 children![vitals(lang, &hero, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
             boss::dragon_bars(),
             (
-                Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
+                Node {
+                    width: px(HUD_PANEL_WIDTH),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::FlexEnd,
+                    ..column(8.0)
+                },
                 children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
             ),
             combo::combo(),
