@@ -1,0 +1,18 @@
+// Ember Ward: the ward turns aside the first blow (a 30-point `Hurt` takes
+// nothing), and the hero still gets the mercy window after it. The ward then
+// rekindles over 12 s, so a second `Hurt` once the window is over lands in
+// full.
+(
+    seed: 1,
+    ticks: 240,
+    commands: [
+        GrantBoon(boon: EmberWard),
+        Wait(ticks: 10), Hurt(amount: 30.0),
+        Wait(ticks: 80), Hurt(amount: 30.0),
+        Wait(ticks: 240),
+    ],
+    expect: [
+        At(tick: 15, hero_alive: true, hero_health_at_least: 100.0),
+        At(tick: 95, hero_alive: true, hero_health_at_most: 70.0, hero_health_at_least: 60.0),
+    ],
+)

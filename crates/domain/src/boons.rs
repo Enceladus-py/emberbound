@@ -57,10 +57,33 @@ pub enum Boon {
     EmberTithe,
     Wildfire,
     Hearthkeeper,
+    // Run variety: new kut.
+    ErliksThirst,
+    MercyStroke,
+    Smoulder,
+    Rimebite,
+    EmberHalo,
+    TengrisWrath,
+    AsenasFury,
+    Dragonbane,
+    EmberWard,
+    Stormcall,
+    SecondWind,
+    RamsHorn,
+    FalconsTalon,
+    HeavyHand,
+    BloodPact,
+    WindbornPact,
+    Tailwind,
+    DeepRoots,
+    EmberHoard,
+    KinshipOfWyrms,
+    ScorchingBreath,
+    UmaysGrace,
 }
 
 impl Boon {
-    pub const ALL: [Boon; 23] = [
+    pub const ALL: [Boon; 45] = [
         Boon::WhettedEdge,
         Boon::WardensVigor,
         Boon::Fleetfoot,
@@ -84,12 +107,34 @@ impl Boon {
         Boon::EmberTithe,
         Boon::Wildfire,
         Boon::Hearthkeeper,
+        Boon::ErliksThirst,
+        Boon::MercyStroke,
+        Boon::Smoulder,
+        Boon::Rimebite,
+        Boon::EmberHalo,
+        Boon::TengrisWrath,
+        Boon::AsenasFury,
+        Boon::Dragonbane,
+        Boon::EmberWard,
+        Boon::Stormcall,
+        Boon::SecondWind,
+        Boon::RamsHorn,
+        Boon::FalconsTalon,
+        Boon::HeavyHand,
+        Boon::BloodPact,
+        Boon::WindbornPact,
+        Boon::Tailwind,
+        Boon::DeepRoots,
+        Boon::EmberHoard,
+        Boon::KinshipOfWyrms,
+        Boon::ScorchingBreath,
+        Boon::UmaysGrace,
     ];
 
     /// Whether the boon comes at a price (shown with
     /// [`Key::BoonCurse`](crate::lexicon::Key::BoonCurse)).
     pub fn is_cursed(self) -> bool {
-        matches!(self, Boon::MoltenHeart)
+        matches!(self, Boon::MoltenHeart | Boon::BloodPact | Boon::WindbornPact)
     }
 
     pub fn aspect(self) -> Aspect {
@@ -100,17 +145,42 @@ impl Boon {
             | Boon::Fervor
             | Boon::SanguineEdge
             | Boon::CrescentWave
-            | Boon::MoltenHeart => Aspect::Blade,
+            | Boon::MoltenHeart
+            | Boon::MercyStroke
+            | Boon::Rimebite
+            | Boon::Dragonbane
+            | Boon::Stormcall
+            | Boon::RamsHorn
+            | Boon::FalconsTalon
+            | Boon::HeavyHand
+            | Boon::BloodPact => Aspect::Blade,
             Boon::WardensVigor
             | Boon::Scalemail
             | Boon::Kindling
             | Boon::Thornhide
             | Boon::LastStand
             | Boon::PhoenixFeather
-            | Boon::Hearthkeeper => Aspect::Vigor,
-            Boon::Fleetfoot | Boon::Wingbeat | Boon::EmberWake => Aspect::Flight,
-            Boon::EmberHeart | Boon::Stokedflame | Boon::TwinFlame | Boon::Wildfire => Aspect::Cinder,
-            Boon::Lodestone | Boon::EmberTithe => Aspect::Embers,
+            | Boon::Hearthkeeper
+            | Boon::ErliksThirst
+            | Boon::EmberWard
+            | Boon::SecondWind
+            | Boon::DeepRoots
+            | Boon::UmaysGrace => Aspect::Vigor,
+            Boon::Fleetfoot
+            | Boon::Wingbeat
+            | Boon::EmberWake
+            | Boon::TengrisWrath
+            | Boon::AsenasFury
+            | Boon::WindbornPact
+            | Boon::Tailwind => Aspect::Flight,
+            Boon::EmberHeart
+            | Boon::Stokedflame
+            | Boon::TwinFlame
+            | Boon::Wildfire
+            | Boon::Smoulder
+            | Boon::KinshipOfWyrms
+            | Boon::ScorchingBreath => Aspect::Cinder,
+            Boon::Lodestone | Boon::EmberTithe | Boon::EmberHalo | Boon::EmberHoard => Aspect::Embers,
         }
     }
 }
@@ -141,6 +211,21 @@ pub enum Stat {
     CorpseBurstChance,
     HeartChance,
     HeartHeal,
+    // Run variety: new boon stats.
+    Lifesteal,
+    ExecuteBelow,
+    SmoulderDamage,
+    ChillOnHit,
+    HaloEmbers,
+    HaloDamage,
+    SkyfallDamage,
+    RushHaste,
+    BossDamage,
+    WardSeconds,
+    ArcShare,
+    LevelHeal,
+    Knockback,
+    CritMultiplier,
     // Run variety: synergy powers
     DashBlast,
     CritArc,
@@ -149,7 +234,7 @@ pub enum Stat {
 }
 
 impl Stat {
-    pub const ALL: [Stat; 27] = [
+    pub const ALL: [Stat; 41] = [
         Stat::MaxHealth,
         Stat::MoveSpeed,
         Stat::Damage,
@@ -173,6 +258,21 @@ impl Stat {
         Stat::CorpseBurstChance,
         Stat::HeartChance,
         Stat::HeartHeal,
+        // Run variety: new boon stats.
+        Stat::Lifesteal,
+        Stat::ExecuteBelow,
+        Stat::SmoulderDamage,
+        Stat::ChillOnHit,
+        Stat::HaloEmbers,
+        Stat::HaloDamage,
+        Stat::SkyfallDamage,
+        Stat::RushHaste,
+        Stat::BossDamage,
+        Stat::WardSeconds,
+        Stat::ArcShare,
+        Stat::LevelHeal,
+        Stat::Knockback,
+        Stat::CritMultiplier,
         // Run variety: synergy powers
         Stat::DashBlast,
         Stat::CritArc,
@@ -182,7 +282,10 @@ impl Stat {
 
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
     fn is_whole(self) -> bool {
-        matches!(self, Stat::CompanionPierce | Stat::WaveEvery | Stat::LastStand | Stat::Rebirths)
+        matches!(
+            self,
+            Stat::CompanionPierce | Stat::WaveEvery | Stat::LastStand | Stat::Rebirths | Stat::HaloEmbers
+        )
     }
 
     /// Stats that only drive the hero's own blow: a companion weapon (the
@@ -196,6 +299,16 @@ impl Stat {
                 | Stat::AttackReach
                 | Stat::AttackCooldown
                 | Stat::WaveEvery
+                // Run variety: new boon stats.
+                | Stat::Lifesteal
+                | Stat::ExecuteBelow
+                | Stat::SmoulderDamage
+                | Stat::ChillOnHit
+                | Stat::RushHaste
+                | Stat::BossDamage
+                | Stat::ArcShare
+                | Stat::Knockback
+                | Stat::CritMultiplier
                 // Run variety: synergy powers
                 | Stat::CritArc
                 | Stat::LastLight
@@ -211,6 +324,13 @@ impl Stat {
                 | Stat::XpMultiplier
                 | Stat::CorpseBurstChance
                 | Stat::HeartChance
+                // Run variety: new boon stats.
+                | Stat::Lifesteal
+                | Stat::ExecuteBelow
+                | Stat::ChillOnHit
+                | Stat::RushHaste
+                | Stat::BossDamage
+                | Stat::ArcShare
                 // Run variety: synergy powers
                 | Stat::CritArc
                 | Stat::LastLight
@@ -243,6 +363,21 @@ impl Stat {
             Stat::CorpseBurstChance => stats.corpse_burst_chance,
             Stat::HeartChance => stats.heart_chance,
             Stat::HeartHeal => stats.heart_heal,
+            // Run variety: new boon stats.
+            Stat::Lifesteal => stats.lifesteal,
+            Stat::ExecuteBelow => stats.execute_below,
+            Stat::SmoulderDamage => stats.smoulder_damage,
+            Stat::ChillOnHit => stats.chill_on_hit,
+            Stat::HaloEmbers => stats.halo_embers as f32,
+            Stat::HaloDamage => stats.halo_damage,
+            Stat::SkyfallDamage => stats.skyfall_damage,
+            Stat::RushHaste => stats.rush_haste,
+            Stat::BossDamage => stats.boss_damage,
+            Stat::WardSeconds => stats.ward_seconds,
+            Stat::ArcShare => stats.arc_share,
+            Stat::LevelHeal => stats.level_heal,
+            Stat::Knockback => stats.attack.knockback,
+            Stat::CritMultiplier => stats.attack.crit_multiplier,
             // Run variety: synergy powers
             Stat::DashBlast => stats.dash_blast,
             Stat::CritArc => stats.crit_arc,
@@ -277,6 +412,21 @@ impl Stat {
             Stat::CorpseBurstChance => stats.corpse_burst_chance = value,
             Stat::HeartChance => stats.heart_chance = value,
             Stat::HeartHeal => stats.heart_heal = value,
+            // Run variety: new boon stats.
+            Stat::Lifesteal => stats.lifesteal = value,
+            Stat::ExecuteBelow => stats.execute_below = value,
+            Stat::SmoulderDamage => stats.smoulder_damage = value,
+            Stat::ChillOnHit => stats.chill_on_hit = value,
+            Stat::HaloEmbers => stats.halo_embers = whole,
+            Stat::HaloDamage => stats.halo_damage = value,
+            Stat::SkyfallDamage => stats.skyfall_damage = value,
+            Stat::RushHaste => stats.rush_haste = value,
+            Stat::BossDamage => stats.boss_damage = value,
+            Stat::WardSeconds => stats.ward_seconds = value,
+            Stat::ArcShare => stats.arc_share = value,
+            Stat::LevelHeal => stats.level_heal = value,
+            Stat::Knockback => stats.attack.knockback = value,
+            Stat::CritMultiplier => stats.attack.crit_multiplier = value,
             // Run variety: synergy powers
             Stat::DashBlast => stats.dash_blast = value,
             Stat::CritArc => stats.crit_arc = value,
@@ -408,6 +558,8 @@ impl RarityWeights {
 pub struct BoonTable {
     pub rarity_weights: RarityWeights,
     pub boons: Vec<BoonSpec>,
+    /// Run variety: the most the newer kut's powers may do.
+    pub limits: crate::powers::PowerLimits,
 }
 
 /// The shipped boons file, embedded in every build.
@@ -442,6 +594,7 @@ impl BoonTable {
                 &[("base", weight.base, true), ("per_level", weight.per_level, false)],
             )?;
         }
+        self.limits.validate()?;
         for boon in Boon::ALL {
             let count = self.boons.iter().filter(|spec| spec.boon == boon).count();
             if count != 1 {
@@ -548,6 +701,23 @@ mod tests {
         assert_eq!(offer_boons(99, &stats, 5, &mut rng).len(), Boon::ALL.len());
     }
 
+    /// Run variety: every boon that quickens the swing keeps to the same
+    /// floor Asena's Fury does, and the rush's own stat is capped.
+    #[test]
+    fn the_swing_floor_is_one_floor() {
+        let boons = BoonTable::shipped();
+        let floor = boons.limits.attack_cooldown_floor;
+        let quickening = boons.boons.iter().flat_map(|spec| &spec.effects).filter(|effect| {
+            effect.stat == Stat::AttackCooldown && matches!(effect.change, Change::Times(x) if x < 1.0)
+        });
+        for effect in quickening {
+            assert_eq!(effect.at_least, Some(floor), "{effect:?}");
+        }
+        let rush = &boons.spec(Boon::AsenasFury).effects[0];
+        assert_eq!(rush.stat, Stat::RushHaste);
+        assert!(rush.at_most.is_some());
+    }
+
     #[test]
     fn every_boon_changes_the_hero() {
         for boon in Boon::ALL {
@@ -571,6 +741,18 @@ mod tests {
             Boon::SweepingArc,
             Boon::Fervor,
             Boon::CrescentWave,
+            // Run variety: new kut that only answer the hero's own blow.
+            Boon::ErliksThirst,
+            Boon::MercyStroke,
+            Boon::Smoulder,
+            Boon::Rimebite,
+            Boon::AsenasFury,
+            Boon::Dragonbane,
+            Boon::Stormcall,
+            Boon::RamsHorn,
+            Boon::FalconsTalon,
+            Boon::HeavyHand,
+            Boon::BloodPact,
         ];
         for boon in Boon::ALL {
             assert_eq!(boons.helps(boon, WeaponPattern::Companion), !useless.contains(&boon), "{boon:?}");
@@ -655,6 +837,35 @@ mod tests {
         frail.max_health = 40.0;
         BoonTable::shipped().bless(Boon::MoltenHeart, &mut frail);
         assert_eq!(frail.max_health, 30.0);
+    }
+
+    /// Run variety: the two new pacts give much and take something back.
+    #[test]
+    fn the_pacts_carry_their_price() {
+        let (base, boons) = (HeroStats::default(), BoonTable::shipped());
+        let mut blood = base;
+        blood.apply(Boon::BloodPact, &boons);
+        assert!(blood.attack_cooldown < base.attack_cooldown && blood.lifesteal > 0.0);
+        assert!(blood.attack.damage < base.attack.damage);
+        let mut wind = base;
+        wind.apply(Boon::WindbornPact, &boons);
+        assert!(wind.move_speed > base.move_speed && wind.dash_cooldown < base.dash_cooldown);
+        assert!((wind.max_health - base.max_health * 0.8).abs() < 1e-3);
+        assert!(Boon::BloodPact.is_cursed() && Boon::WindbornPact.is_cursed());
+    }
+
+    /// Run variety: Ram's Horn and Falcon's Talon change the hero's own blow,
+    /// which every strike is built from, and that blow is marked as theirs.
+    #[test]
+    fn the_blow_itself_carries_the_new_kut() {
+        let (base, boons) = (HeroStats::default(), BoonTable::shipped());
+        assert!(base.sword_attack(1.0).hero_blow);
+        let mut stats = base;
+        stats.apply(Boon::RamsHorn, &boons);
+        stats.apply(Boon::FalconsTalon, &boons);
+        let blow = stats.sword_attack(1.0);
+        assert!((blow.knockback - base.attack.knockback * 1.5).abs() < 1e-3);
+        assert!((blow.crit_multiplier - base.attack.crit_multiplier * 1.25).abs() < 1e-3);
     }
 
     #[test]

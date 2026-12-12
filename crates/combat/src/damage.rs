@@ -9,6 +9,9 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::powers;
+
+use crate::blows::{BlowLanded, Kut};
 
 /// Mercy window after the hero is hurt.
 const HURT_INVULNERABILITY: f32 = 0.85;
@@ -28,6 +31,8 @@ const REBIRTH_BURSTS: usize = 8;
 const REBIRTH_BURST_SPREAD: f32 = 18.0;
 const REBIRTH_BLAST_RADIUS: f32 = 80.0;
 const REBIRTH_BLAST: AttackProfile = AttackProfile::flat(40.0, 260.0);
+/// Run variety: Ember Ward's embers scatter this far when it holds.
+const WARD_BURST_SPREAD: f32 = 10.0;
 
 /// Rebirths spent this run, whether the bond's free revive is spent, and a
 /// blast still owed from the latest rebirth.
@@ -93,6 +98,8 @@ pub fn resolve(
     mut applied: MessageWriter<DamageApplied>,
     mut died: MessageWriter<ActorDied>,
     mut fx: MessageWriter<FxRequest>,
+    // Run variety: the ember ward, and word of the hero's blows for the kut.
+    mut kut: Kut,
 ) {
     // The hero's mercy window is inserted through `Commands`, so it is not
     // visible to later requests of this same frame; remember it here.
@@ -125,8 +132,15 @@ pub fn resolve(
         if health.is_dead() || invulnerable || (is_hero && hero_hurt) {
             continue;
         }
-        // A drowned knight's shield turns aside every blow from the front.
         let position = transform.translation.truncate();
+        // Run variety: the Ember Ward turns one blow on the hero aside.
+        if is_hero && kut.ward_blocks(stats) {
+            hero_hurt = true;
+            commands.entity(request.target).try_insert(Invulnerable::seconds(HURT_INVULNERABILITY));
+            fx.write(FxRequest::scattered(FxKind::EmberBurst, position, WARD_BURST_SPREAD));
+            continue;
+        }
+        // A drowned knight's shield turns aside every blow from the front.
         if shielded.is_some_and(|shield| shield.blocks(position, request.origin)) {
             let rim = shielded.map_or(Vec2::ZERO, |shield| shield.facing) * body.map_or(0.0, |b| b.radius);
             fx.write(FxRequest::at(FxKind::HitSpark, position + rim));
@@ -146,6 +160,13 @@ pub fn resolve(
         if let Some(cursed) = cursed {
             outcome.amount = (outcome.amount * cursed.factor()).round();
         }
+        // Run variety: Dragonbane makes the hero's own blows bite deeper
+        // into elder dragons (a hydra's heads included).
+        if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
+            outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
+        }
+        // Run variety: what the blow could take, for the kut that answer it.
+        let had = health.current().max(0.0);
         let mut fatal = health.damage(outcome.amount);
         if is_hero && fatal && rebirths.spent < stats.rebirths {
             // Phoenix Feather: the blow lands, then the hero rekindles.
@@ -202,6 +223,19 @@ pub fn resolve(
             position,
             fatal,
         });
+        // Run variety: the kut that answer the hero's own blows.
+        if request.attack.hero_blow && !is_hero {
+            // Only what the blow took counts: no lifesteal or lightning off
+            // the overkill of a blow that fells a monster with little left.
+            kut.landed(BlowLanded {
+                target: request.target,
+                victim: kind,
+                amount: outcome.amount.min(had),
+                critical: outcome.critical,
+                position,
+                fatal,
+            });
+        }
 
         if is_hero && !fatal && !hero_hurt {
             hero_hurt = true;
@@ -272,8 +306,13 @@ mod tests {
 
     const LETHAL: AttackProfile = AttackProfile::flat(1_000.0, 0.0);
     const GRAZE: AttackProfile = AttackProfile::flat(10.0, 0.0);
-    const CRIT: AttackProfile =
-        AttackProfile { damage: 5.0, crit_chance: 1.0, crit_multiplier: 2.0, knockback: 0.0 };
+    const CRIT: AttackProfile = AttackProfile {
+        damage: 5.0,
+        crit_chance: 1.0,
+        crit_multiplier: 2.0,
+        knockback: 0.0,
+        hero_blow: false,
+    };
 
     fn app() -> App {
         let mut app = App::new();
@@ -289,6 +328,8 @@ mod tests {
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
+            .add_message::<BlowLanded>()
+            .init_resource::<crate::ward::Ward>()
             // `bury` runs before `resolve` here so a slain actor keeps its
             // `Dying` marker until the next update, where it is despawned.
             .add_systems(Update, (bury.before(resolve), resolve));
@@ -345,6 +386,20 @@ mod tests {
         hit(&mut app, knight, GRAZE);
         app.update();
         assert!(health(&app, knight) <= 0.0, "a shield facing nowhere blocks nothing");
+    }
+
+    /// Run variety: a blow struck from where the bearer stands (Mercy
+    /// Stroke's) comes from no side, so the shield never turns it.
+    #[test]
+    fn a_point_blank_blow_passes_a_raised_shield() {
+        let mut app = app();
+        let knight = spawn_monster(&mut app);
+        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0 };
+        app.world_mut().entity_mut(knight).insert(shield);
+        let origin = Vec2::new(10.0, 0.0);
+        app.world_mut().write_message(DamageRequest { target: knight, attack: GRAZE, origin });
+        app.update();
+        assert_eq!(health(&app, knight), 10.0);
     }
 
     #[test]
@@ -557,6 +612,43 @@ mod tests {
         hit(&mut app, monster, CRIT);
         app.update();
         assert_eq!(health(&app, hero), 0.0, "a dead hero is not healed");
+    }
+
+    /// Run variety: Dragonbane deepens only the hero's own blows, and only
+    /// on dragons; every blow of the hero's that lands is told of.
+    #[test]
+    fn dragonbane_and_word_of_the_heros_blows() {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().stats.boss_damage = 0.5;
+        let dragon = Dragon { kind: BossKind::MossWyrm, xp_reward: 1 };
+        let dragon = app.world_mut().spawn((dragon, Transform::default(), Health::full(100.0))).id();
+        let monster = spawn_monster(&mut app);
+        let own = AttackProfile { hero_blow: true, ..GRAZE };
+        hit(&mut app, dragon, own);
+        hit(&mut app, dragon, GRAZE);
+        hit(&mut app, monster, own);
+        app.update();
+        assert_eq!(health(&app, dragon), 100.0 - 15.0 - 10.0);
+        assert_eq!(health(&app, monster), 10.0, "no deeper blows on the horde");
+        let landed = drain::<BlowLanded>(&mut app);
+        let told: Vec<(Entity, f32)> = landed.iter().map(|blow| (blow.target, blow.amount)).collect();
+        assert_eq!(told, vec![(dragon, 15.0), (monster, 10.0)], "only the hero's own blows");
+    }
+
+    /// Run variety: a blow that fells a monster tells the kut only of the
+    /// health it took, not its overkill; the damage shown stays whole.
+    #[test]
+    fn word_of_a_felling_blow_counts_no_overkill() {
+        let mut app = app();
+        let monster = spawn_monster(&mut app);
+        let own = AttackProfile { hero_blow: true, ..LETHAL };
+        hit(&mut app, monster, own);
+        app.update();
+        let landed = drain::<BlowLanded>(&mut app);
+        assert_eq!(landed.len(), 1);
+        assert_eq!((landed[0].amount, landed[0].fatal), (20.0, true), "the slime had 20");
+        let applied = drain::<DamageApplied>(&mut app);
+        assert_eq!(applied[0].amount, 1_000.0);
     }
 
     /// The next draw from the gameplay rng after one lethal blow on the

@@ -6,7 +6,20 @@
 // Each effect changes one stat, once per stack, in the order listed:
 // `Times(x)` multiplies it, `Plus(x)` adds to it, `Set(x)` replaces it. Then
 // `at_least`/`at_most` clamp the result. Whole-number stats (CompanionPierce,
-// WaveEvery, Rebirths) take whole numbers; LastStand is on when set to 1.
+// WaveEvery, Rebirths, HaloEmbers) take whole numbers; LastStand is on when
+// set to 1.
+//
+// Run variety: the newer kut's powers read their stat as their number:
+// Lifesteal (share of the hero's own blow damage healed), ExecuteBelow
+// (health share under which a common monster falls), SmoulderDamage (burn
+// damage a second), ChillOnHit (share of speed a blow takes), HaloEmbers and
+// HaloDamage (embers circling the hero and the damage of one touch),
+// SkyfallDamage (the falling star where a special move ends), RushHaste
+// (faster attack recharge per recent kill), BossDamage (extra share against
+// elder dragons), WardSeconds (the ember ward's recharge), ArcShare (share
+// of a critical hit that arcs on) and LevelHeal (health per level gained).
+// How long a burn, chill or rush lasts and how far an arc leaps stay in
+// code (`crates/domain/src/powers.rs`).
 (
     // The chance of drawing each rarity, relative to the others:
     // base + per_level * hero level.
@@ -108,5 +121,149 @@
             max_stacks: Some(2),
             effects: [(stat: HeartChance, change: Plus(0.04)), (stat: HeartHeal, change: Plus(10.0))],
         ),
+        // Run variety: new kut.
+        (
+            boon: ErliksThirst,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: Lifesteal, change: Plus(0.03), at_most: Some(0.5))],
+        ),
+        (
+            boon: MercyStroke,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [(stat: ExecuteBelow, change: Plus(0.08), at_most: Some(0.3))],
+        ),
+        (boon: Smoulder, rarity: Common, max_stacks: Some(3), effects: [(stat: SmoulderDamage, change: Plus(4.0))]),
+        (
+            boon: Rimebite,
+            rarity: Common,
+            max_stacks: Some(2),
+            effects: [(stat: ChillOnHit, change: Plus(0.2), at_most: Some(0.6))],
+        ),
+        (
+            boon: EmberHalo,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: HaloEmbers, change: Plus(2.0)), (stat: HaloDamage, change: Plus(5.0))],
+        ),
+        (
+            boon: TengrisWrath,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [(stat: SkyfallDamage, change: Plus(25.0))],
+        ),
+        (
+            boon: AsenasFury,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: RushHaste, change: Plus(0.08), at_most: Some(0.24))],
+        ),
+        (boon: Dragonbane, rarity: Common, max_stacks: Some(3), effects: [(stat: BossDamage, change: Plus(0.25))]),
+        (boon: EmberWard, rarity: Rare, max_stacks: Some(1), effects: [(stat: WardSeconds, change: Set(12.0))]),
+        (
+            boon: Stormcall,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [
+                (stat: ArcShare, change: Plus(0.6)),
+                (stat: CritChance, change: Plus(0.05), at_most: Some(1.0)),
+            ],
+        ),
+        (boon: SecondWind, rarity: Common, max_stacks: Some(3), effects: [(stat: LevelHeal, change: Plus(20.0))]),
+        (boon: RamsHorn, rarity: Common, max_stacks: Some(3), effects: [(stat: Knockback, change: Times(1.5))]),
+        (
+            boon: FalconsTalon,
+            rarity: Common,
+            max_stacks: Some(4),
+            effects: [(stat: CritMultiplier, change: Times(1.25))],
+        ),
+        (
+            boon: HeavyHand,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [(stat: Damage, change: Times(1.4)), (stat: AttackCooldown, change: Times(1.15))],
+        ),
+        (
+            boon: BloodPact,
+            rarity: Rare,
+            max_stacks: Some(1),
+            effects: [
+                (stat: AttackCooldown, change: Times(0.75), at_least: Some(0.12)),
+                (stat: Lifesteal, change: Plus(0.05), at_most: Some(0.5)),
+                (stat: Damage, change: Times(0.85)),
+            ],
+        ),
+        (
+            boon: WindbornPact,
+            rarity: Rare,
+            max_stacks: Some(1),
+            effects: [
+                (stat: MoveSpeed, change: Times(1.2)),
+                (stat: DashCooldown, change: Times(0.7), at_least: Some(0.3)),
+                (stat: MaxHealth, change: Times(0.8), at_least: Some(30.0)),
+            ],
+        ),
+        (
+            boon: Tailwind,
+            rarity: Common,
+            max_stacks: Some(3),
+            effects: [
+                (stat: MoveSpeed, change: Times(1.06)),
+                (stat: DashCooldown, change: Times(0.9), at_least: Some(0.3)),
+            ],
+        ),
+        (
+            boon: DeepRoots,
+            rarity: Common,
+            max_stacks: Some(3),
+            effects: [(stat: MaxHealth, change: Plus(15.0)), (stat: RegenPerSecond, change: Plus(0.4))],
+        ),
+        (
+            boon: EmberHoard,
+            rarity: Common,
+            max_stacks: Some(3),
+            effects: [(stat: XpMultiplier, change: Plus(0.15)), (stat: PickupRadius, change: Times(1.25))],
+        ),
+        (
+            boon: KinshipOfWyrms,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [
+                (stat: CompanionDamage, change: Times(1.5)),
+                (stat: CompanionCooldown, change: Times(0.85), at_least: Some(0.25)),
+                (stat: CompanionPierce, change: Plus(1.0)),
+            ],
+        ),
+        (
+            boon: ScorchingBreath,
+            rarity: Rare,
+            max_stacks: Some(2),
+            effects: [
+                (stat: CompanionDamage, change: Times(1.2)),
+                (stat: CorpseBurstChance, change: Plus(0.1), at_most: Some(1.0)),
+            ],
+        ),
+        (
+            boon: UmaysGrace,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            effects: [
+                (stat: MaxHealth, change: Plus(40.0)),
+                (stat: RegenPerSecond, change: Plus(1.5)),
+                (stat: HeartHeal, change: Plus(10.0)),
+            ],
+        ),
     ],
+    // Run variety: the most the newer kut's powers may do, however many
+    // stack. A swing never recharges quicker than `attack_cooldown_floor`
+    // seconds (Asena's Fury included; keep it the AttackCooldown boons'
+    // `at_least`), the rush hurries attacks by at most `rush_haste` (0.5 =
+    // half again as fast), and lifesteal heals at most
+    // `lifesteal_per_second` of the hero's max health a second.
+    limits: (
+        attack_cooldown_floor: 0.12,
+        rush_haste: 0.5,
+        lifesteal_per_second: 0.15,
+    ),
 )

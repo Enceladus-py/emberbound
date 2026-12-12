@@ -1,11 +1,13 @@
 // Run objectives (#63): a Hunter objective counts kills of its kind only and
-// is done at its goal. Seed 8 draws a hunt for 32 Slimes and a relic 31
-// tiles south. Six hordes of 40 are smitten at the start (a horde is mostly
+// is done at its goal. The run hunts 32 Slimes and has a relic 31 tiles
+// south (seed 1's relic tile, on seed 8's ground: it is never reached, so it
+// keeps the chest shut). Six hordes of 40 are smitten at the start (a horde is mostly
 // Slimes then, with some Bats and Goblins): the hunt is done by the fourth,
 // and the relic, far off, is not taken.
 (
     seed: 8,
     ticks: 75,
+    objectives: [Hunter(kind: Slime, count: 32), Relic(at: (-26, -16))],
     commands: [
         Wait(ticks: 1),
         SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10),

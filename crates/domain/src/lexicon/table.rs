@@ -154,6 +154,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         BoonDescription(boon) => boon_description(boon),
         BoonCurse(boon) => match boon {
             Boon::MoltenHeart => ["-30 max health", "-30 azami can"],
+            // Run variety: new kut.
+            Boon::BloodPact => ["-15% attack damage", "-%15 saldırı hasarı"],
+            Boon::WindbornPact => ["-20% max health", "-%20 azami can"],
             _ => ["", ""],
         },
 
@@ -366,9 +369,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudHeads => ["Heads {0}/{1} - body guarded", "Kafa {0}/{1} - gövde kapalı"],
         HudBodyOpen => ["Body open - strike!", "Gövde açık - vur!"],
         ObjectivesTitle => ["Objectives", "Görevler"],
-        ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
-        ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
-        ObjectiveHunter => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
+        // Run objectives: each kind's titles, drawn at random per run (the
+        // blanks every title of a kind fills are listed at `Key::ObjectiveTitle`).
+        ObjectiveTitle(kind, title) => objective_title(kind, title),
+        HomecomingFind => ["find it", "onu bul"],
+        HomecomingCarry => ["carry it back", "geri taşı"],
         EliteTrait(quirk) => match quirk {
             objective::EliteTrait::Swift => ["Swift", "Hızlı"],
             objective::EliteTrait::Splitting => ["Splitting", "Bölünen"],
@@ -434,6 +439,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
         EliteArrives => ["An elite approaches", "Seçkin bir düşman yaklaşıyor"],
         ObjectiveDone => ["Objective complete", "Görev tamam"],
+        ObjectiveFailed => ["Objective missed", "Görev kaçtı"],
         AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
         ChestFound => ["Chest found: choose a kut", "Sandık bulundu: bir kut seç"],
         ObjectivesTally => ["Objectives {0}/{1}", "Görevler {0}/{1}"],
@@ -676,6 +682,21 @@ fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
         Stat::CorpseBurstChance => ["chance a slain monster bursts", "ölen canavarın patlama şansı"],
         Stat::HeartChance => ["heart drop chance", "kalp düşme şansı"],
         Stat::HeartHeal => ["health per heart", "kalp başına can"],
+        // Run variety: new boon stats.
+        Stat::Lifesteal => ["of your blows' damage healed", "vuruş hasarından iyileşme"],
+        Stat::ExecuteBelow => ["health under which monsters fall", "canavarın düştüğü can eşiği"],
+        Stat::SmoulderDamage => ["smoulder damage per second", "saniyede kor yanığı hasarı"],
+        Stat::ChillOnHit => ["slow of your blows", "vuruşlarının yavaşlatması"],
+        Stat::HaloEmbers => ["embers circling you", "çevrende dönen köz"],
+        Stat::HaloDamage => ["ember halo damage", "köz halesi hasarı"],
+        Stat::SkyfallDamage => ["falling star damage", "kayan yıldız hasarı"],
+        Stat::RushHaste => ["attack speed per recent kill", "son öldürme başına saldırı hızı"],
+        Stat::BossDamage => ["damage to elder dragons", "kadim ejderhalara hasar"],
+        Stat::WardSeconds => ["seconds for the ember ward to rekindle", "köz kalkanının yenilenme süresi"],
+        Stat::ArcShare => ["of critical damage arcing on", "kritik hasarın sıçrayan payı"],
+        Stat::LevelHeal => ["health healed per level", "seviye başına iyileşen can"],
+        Stat::Knockback => ["knockback", "geri itme"],
+        Stat::CritMultiplier => ["critical hit damage", "kritik vuruş hasarı"],
         // Run variety: synergy powers
         Stat::DashBlast => ["blast where your special move ends", "özel hamlenin bittiği yerde patlama"],
         Stat::CritArc => ["of a critical hit arcing on", "kritik vuruşun sıçrayan payı"],
@@ -738,6 +759,31 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::EmberTithe => ["Ember Tithe", "Köz Vergisi"],
         Boon::Wildfire => ["Wildfire", "Yangın Fırtınası"],
         Boon::Hearthkeeper => ["Hearthkeeper", "Ocak Bekçisi"],
+        // Run variety: new kut. Erlik rules the underworld, Tengri the sky,
+        // Asena is the she-wolf of the old tales and Umay the mother who
+        // shelters.
+        Boon::ErliksThirst => ["Erlik's Thirst", "Erlik'in Susuzluğu"],
+        Boon::MercyStroke => ["Mercy Stroke", "Son Darbe"],
+        Boon::Smoulder => ["Smoulder", "Kor Yanığı"],
+        Boon::Rimebite => ["Rimebite", "Ayaz Isırığı"],
+        Boon::EmberHalo => ["Ember Halo", "Köz Halesi"],
+        Boon::TengrisWrath => ["Tengri's Wrath", "Tengri'nin Gazabı"],
+        Boon::AsenasFury => ["Asena's Fury", "Asena'nın Hiddeti"],
+        Boon::Dragonbane => ["Dragonbane", "Ejderkıran"],
+        Boon::EmberWard => ["Ember Ward", "Köz Kalkanı"],
+        Boon::Stormcall => ["Stormcall", "Fırtına Çağrısı"],
+        Boon::SecondWind => ["Second Wind", "İkinci Nefes"],
+        Boon::RamsHorn => ["Ram's Horn", "Koç Boynuzu"],
+        Boon::FalconsTalon => ["Falcon's Talon", "Şahin Pençesi"],
+        Boon::HeavyHand => ["Heavy Hand", "Ağır El"],
+        Boon::BloodPact => ["Blood Pact", "Kan Ahdi"],
+        Boon::WindbornPact => ["Windborn Pact", "Yel Ahdi"],
+        Boon::Tailwind => ["Tailwind", "Arka Rüzgar"],
+        Boon::DeepRoots => ["Deep Roots", "Derin Kökler"],
+        Boon::EmberHoard => ["Ember Hoard", "Köz Hazinesi"],
+        Boon::KinshipOfWyrms => ["Kinship of Wyrms", "Ejder Kardeşliği"],
+        Boon::ScorchingBreath => ["Scorching Breath", "Kavurucu Nefes"],
+        Boon::UmaysGrace => ["Umay's Grace", "Umay'ın Lütfu"],
     }
 }
 
@@ -788,6 +834,87 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Hearthkeeper => {
             ["Hearts drop more often and heal 10 more", "Kalpler daha sık düşer ve 10 can fazla iyileştirir"]
         }
+        // Run variety: new kut.
+        Boon::ErliksThirst => [
+            "Your blows heal you for 3% of the damage they deal",
+            "Vuruşların verdikleri hasarın %3'ü kadar seni iyileştirir",
+        ],
+        Boon::MercyStroke => [
+            "Lesser monsters your blows leave under 8% health fall at once",
+            "Vuruşlarının %8 canın altında bıraktığı sıradan canavarlar anında düşer",
+        ],
+        Boon::Smoulder => [
+            "Your blows set monsters smouldering: 4 damage a second for 3 seconds",
+            "Vuruşların canavarları tutuşturur: 3 saniye boyunca saniyede 4 hasar",
+        ],
+        Boon::Rimebite => [
+            "Your blows chill monsters, slowing them 20% for a moment",
+            "Vuruşların canavarları üşütür, bir anlığına %20 yavaşlatır",
+        ],
+        Boon::EmberHalo => [
+            "Two embers circle you, burning what they touch for 5",
+            "Çevrende iki köz döner, dokunduğunu 5 hasarla yakar",
+        ],
+        Boon::TengrisWrath => [
+            "A falling star strikes where your special move ends, for 25 damage",
+            "Özel hamlenin bittiği yere bir yıldız düşer, 25 hasar verir",
+        ],
+        Boon::AsenasFury => [
+            "Each kill hastens your attacks by 8% for 3 seconds, up to 5 kills",
+            "Her öldürme 3 saniyeliğine saldırılarını %8 hızlandırır, en çok 5 öldürme",
+        ],
+        Boon::Dragonbane => ["+25% damage to elder dragons", "Kadim ejderhalara +%25 hasar"],
+        Boon::EmberWard => [
+            "A ward of embers turns aside one blow, rekindling after 12 seconds",
+            "Bir köz kalkanı bir darbeyi savuşturur, 12 saniye sonra yeniden yanar",
+        ],
+        Boon::Stormcall => [
+            "+5% critical chance, and critical hits arc to a nearby monster for 60% of their damage",
+            "+%5 kritik vuruş şansı ve kritik vuruşlar hasarlarının %60'ıyla yakındaki bir canavara sıçrar",
+        ],
+        Boon::SecondWind => {
+            ["Each level you gain heals you for 20", "Kazandığın her seviye seni 20 iyileştirir"]
+        }
+        Boon::RamsHorn => {
+            ["Your blows throw monsters 50% harder", "Vuruşların canavarları %50 daha sert savurur"]
+        }
+        Boon::FalconsTalon => ["Critical hits strike 25% harder", "Kritik vuruşlar %25 daha sert iner"],
+        Boon::HeavyHand => [
+            "+40% attack damage, but you attack 15% slower",
+            "+%40 saldırı hasarı, ama %15 daha yavaş saldırırsın",
+        ],
+        Boon::BloodPact => [
+            "Attack 25% faster, and your blows heal you for 5% of their damage",
+            "%25 daha hızlı saldır, vuruşların hasarlarının %5'i kadar seni iyileştirir",
+        ],
+        Boon::WindbornPact => [
+            "+20% movement speed, and your special move recharges 30% faster",
+            "+%20 hareket hızı ve özel hamlen %30 daha hızlı dolar",
+        ],
+        Boon::Tailwind => [
+            "+6% movement speed, and your special move recharges 10% faster",
+            "+%6 hareket hızı ve özel hamlen %10 daha hızlı dolar",
+        ],
+        Boon::DeepRoots => [
+            "+15 max health, and regenerate 0.4 health per second",
+            "+15 azami can ve saniyede 0,4 can yenilenir",
+        ],
+        Boon::EmberHoard => [
+            "Embers grant 15% more experience, +25% ember pickup range",
+            "Közler %15 daha fazla deneyim verir, +%25 köz toplama menzili",
+        ],
+        Boon::KinshipOfWyrms => [
+            "+50% dragon bolt damage, your dragon attacks 15% faster and its bolts pierce one more foe",
+            "+%50 ejder ateşi hasarı, ejderin %15 daha hızlı saldırır ve ateşi bir düşmanı daha deler",
+        ],
+        Boon::ScorchingBreath => [
+            "+20% dragon bolt damage, and slain monsters have a 10% chance to burst into fire bolts",
+            "+%20 ejder ateşi hasarı ve ölen canavarlar %10 ihtimalle ateş toplarına dönüşüp patlar",
+        ],
+        Boon::UmaysGrace => [
+            "+40 max health, regenerate 1.5 health per second, and hearts heal 10 more",
+            "+40 azami can, saniyede 1,5 can yenilenir ve kalpler 10 can fazla iyileştirir",
+        ],
     }
 }
 
@@ -846,5 +973,59 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         Feat::Fellowship => ["Own {0} heroes", "{0} kahramana sahip ol"],
         Feat::ForgeMaster => ["Buy {0} Forge ranks", "{0} Ocak kademesi al"],
         Feat::RealmWalker => ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"],
+    }
+}
+
+/// A run objective's titles: `[English, Turkish]` for title `title` of
+/// `kind` (past its last title, the last). Turkic touches follow
+/// `docs/naming.md`: the kurgan (burial mound), the tamga (clan seal), the
+/// ocak (hearth), the kam (shaman), balbal stones, the yurt, Bozkurt (the
+/// grey wolf) and kut (heaven's blessing).
+fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 2] {
+    use objective::ObjectiveKind::*;
+    match (kind, title) {
+        (Relic, 0) => ["Recover the relic", "Kadim emaneti bul"],
+        (Relic, 1) => ["Unearth the kurgan's ember", "Kurgandaki közü çıkar"],
+        (Relic, 2) => ["Find the lost tamga", "Kayıp tamgayı bul"],
+        (Relic, _) => ["Claim the ancestors' gift", "Ataların armağanını al"],
+        (Elite, 0) => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
+        (Elite, 1) => ["Champion of the horde: {0}", "Sürünün başı: {0}"],
+        (Elite, _) => ["A worthy foe: {0}", "Denk bir hasım: {0}"],
+        (Hunter, 0) => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
+        (Hunter, 1) => ["Great hunt: {0} {1}/{2}", "Sürek avı: {0} {1}/{2}"],
+        (Hunter, _) => ["Bounty of the steppe: {0} {1}/{2}", "Bozkır avı: {0} {1}/{2}"],
+        (Shrine, 0) => ["Kindle the ember shrine: {0}/{1} s", "Köz sunağını yak: {0}/{1} sn"],
+        (Shrine, 1) => ["Keep the ocak burning: {0}/{1} s", "Ocağı tüttür: {0}/{1} sn"],
+        (Shrine, _) => ["Hold the kam's circle: {0}/{1} s", "Kam çemberinde dur: {0}/{1} sn"],
+        (Beacons, 0) => ["Light the beacons: {0}/{1}", "İşaret ateşlerini yak: {0}/{1}"],
+        (Beacons, 1) => ["Wake the watchfires: {0}/{1}", "Gözcü ateşlerini uyandır: {0}/{1}"],
+        (Beacons, _) => ["Kindle the balbal fires: {0}/{1}", "Balbal ateşlerini yak: {0}/{1}"],
+        (Homecoming, 0) => ["Bring the ember home: {0}", "Közü yurda getir: {0}"],
+        (Homecoming, 1) => ["The hearth's ember: {0}", "Ocağın közü: {0}"],
+        (Homecoming, _) => ["Back to the yurt: {0}", "Yurda dönüş: {0}"],
+        (Untouched, 0) => ["Stay unhurt: {0}/{1} s", "Yara almadan dayan: {0}/{1} sn"],
+        (Untouched, 1) => ["Dance with the wind: {0}/{1} s", "Rüzgarla dans: {0}/{1} sn"],
+        (Untouched, _) => ["Not a scratch: {0}/{1} s", "Tek çizik yok: {0}/{1} sn"],
+        (Frenzy, 0) => ["Frenzy: {0}/{1} slain, {2} s apart", "Öfke nöbeti: {0}/{1} leş, {2} sn arayla"],
+        (Frenzy, 1) => ["Blood rush: {0}/{1} slain, {2} s apart", "Kan coşkusu: {0}/{1} leş, {2} sn arayla"],
+        (Frenzy, _) => {
+            ["Bozkurt's fury: {0}/{1} slain, {2} s apart", "Bozkurt öfkesi: {0}/{1} leş, {2} sn arayla"]
+        }
+        (Keen, 0) => ["Land critical hits: {0}/{1}", "Kritik vuruş indir: {0}/{1}"],
+        (Keen, 1) => ["Keen strikes: {0}/{1}", "Keskin darbeler: {0}/{1}"],
+        (Keen, _) => ["Eagle's eye: {0}/{1} crits", "Kartal gözü: {0}/{1} kritik"],
+        (Reckoning, 0) => ["Slay an elder dragon within {0} min", "{0} dakika içinde bir ejderha yen"],
+        (Reckoning, 1) => ["The elder's reckoning: {0} min", "Kadimin hesabı: {0} dakika"],
+        (Reckoning, _) => {
+            ["Kam's omen: a dragon falls within {0} min", "Kamın kehaneti: {0} dakikada ejderha"]
+        }
+        (Embers, 0) => ["Gather embers: {0}/{1}", "Köz topla: {0}/{1}"],
+        (Embers, 1) => ["Feed the hearth: {0}/{1} embers", "Ocağı besle: {0}/{1} köz"],
+        (Embers, _) => ["Kut of the flame: {0}/{1} embers", "Alevin kutu: {0}/{1} köz"],
+        (Ascent, 0) => ["Reach level {0} within {1} min", "{1} dakika içinde {0}. seviyeye ulaş"],
+        (Ascent, 1) => {
+            ["Rise of the Alazar: level {0} in {1} min", "Alazar yükselişi: {1} dakikada {0}. seviye"]
+        }
+        (Ascent, _) => ["Swift ascent: level {0} in {1} min", "Hızlı yükseliş: {1} dakikada {0}. seviye"],
     }
 }
