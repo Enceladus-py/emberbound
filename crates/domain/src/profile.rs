@@ -269,6 +269,10 @@ pub struct Profile {
     /// doesn't take the file for an old one.
     pub version: u32,
     pub gold: u64,
+    /// Dragon Scales, the premium balance: only ever for cosmetics and
+    /// convenience, never gameplay power. Nothing earns or spends them yet
+    /// (#64, #76).
+    pub scales: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
     /// Weapons bought on top of each hero's starting weapon, which comes
     /// with the hero.
@@ -328,6 +332,7 @@ impl Default for Profile {
         Profile {
             version: Profile::VERSION,
             gold: 0,
+            scales: 0,
             unlocked_heroes: BTreeSet::from([HeroId::Warrior]),
             unlocked_weapons: BTreeSet::new(),
             unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
@@ -527,6 +532,9 @@ impl Profile {
     pub fn to_text(&self) -> String {
         let version = self.version.max(Profile::VERSION);
         let mut lines = vec![format!("version={version}"), format!("gold={}", self.gold)];
+        if self.scales > 0 {
+            lines.push(format!("scales={}", self.scales));
+        }
         let list = |known: Vec<&str>, unknown: &[String]| {
             known.into_iter().chain(unknown.iter().map(String::as_str)).collect::<Vec<_>>().join(",")
         };
@@ -657,6 +665,7 @@ impl Profile {
         match key {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
+            "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {
                     match HeroId::from_slug(slug) {
@@ -755,6 +764,7 @@ mod tests {
     fn rich_profile() -> Profile {
         let mut profile = Profile {
             gold: 12_345,
+            scales: 40,
             selected: Loadout {
                 hero: HeroId::Ranger,
                 weapon: WeaponId::Crossbow,
@@ -1030,12 +1040,17 @@ mod tests {
     }
 
     #[test]
+    fn a_save_without_scales_writes_no_scales_line() {
+        assert!(!Profile::default().to_text().contains("scales"));
+    }
+
+    #[test]
     fn a_newer_format_still_loads() {
         let text =
-            format!("version=99\nwallet.scales=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
+            format!("version=99\nwallet.shards=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
         let profile = Profile::from_text(&text);
         assert_eq!(profile.version, 99);
-        let kept = Unknown { lines: vec![("wallet.scales".into(), "5".into())], ..Unknown::default() };
+        let kept = Unknown { lines: vec![("wallet.shards".into(), "5".into())], ..Unknown::default() };
         assert_eq!(
             Profile { version: Profile::VERSION, unknown: Unknown::default(), ..profile.clone() },
             rich_profile()
@@ -1043,7 +1058,7 @@ mod tests {
         assert_eq!(profile.unknown, kept);
         let saved = profile.to_text();
         assert!(saved.starts_with("version=99\n"), "a newer build's number is kept: {saved}");
-        assert!(saved.contains("\nwallet.scales=5\n"));
+        assert!(saved.contains("\nwallet.shards=5\n"));
         assert_eq!(Profile::from_text(&saved), profile);
     }
 

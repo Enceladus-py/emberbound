@@ -24,6 +24,53 @@ pub trait RandomSource {
     }
 }
 
+/// What a [`Store`] made of an ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreReply {
+    /// This platform has no store or ads (the web build), or not now.
+    Unavailable,
+    /// The platform took the ask; it answers later, once the player has
+    /// paid or watched (or given up).
+    Pending,
+}
+
+/// The platform's shop and rewarded ads, so mobile purchase and ad SDKs can
+/// plug in later without touching gameplay (#64, #76). Nothing real-money
+/// buys gameplay power.
+pub trait Store {
+    /// Asks to buy the product with this store id.
+    fn purchase(&mut self, product: &str) -> StoreReply;
+
+    /// Asks to show a rewarded ad (one revive's worth, say).
+    fn show_rewarded_ad(&mut self) -> StoreReply;
+}
+
+/// The store of a platform without one: every ask is unavailable.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoStore;
+
+impl Store for NoStore {
+    fn purchase(&mut self, _product: &str) -> StoreReply {
+        StoreReply::Unavailable
+    }
+
+    fn show_rewarded_ad(&mut self) -> StoreReply {
+        StoreReply::Unavailable
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_a_store_nothing_is_on_sale() {
+        let mut store: Box<dyn Store> = Box::new(NoStore);
+        assert_eq!(store.purchase("scales_small"), StoreReply::Unavailable);
+        assert_eq!(store.show_rewarded_ad(), StoreReply::Unavailable);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use super::RandomSource;

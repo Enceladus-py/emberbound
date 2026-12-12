@@ -157,8 +157,14 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
 
 /// Everything earned is gone, but the player's preferences stay, and so
 /// does the save's version, so a newer build doesn't take it for an old one.
+/// Dragon Scales stay too: a store fills them, so they may have been paid for.
 fn erased(profile: &Profile) -> Profile {
-    Profile { version: profile.version, settings: profile.settings, ..Profile::default() }
+    Profile {
+        version: profile.version,
+        settings: profile.settings,
+        scales: profile.scales,
+        ..Profile::default()
+    }
 }
 
 #[derive(Component)]
@@ -467,11 +473,15 @@ mod tests {
 
     #[test]
     fn erasing_progress_keeps_the_preferences() {
-        let mut profile = Profile { gold: 500, ..Profile::default() };
+        let mut profile = Profile { gold: 500, scales: 30, ..Profile::default() };
         profile.settings.language = Lang::Tr;
         profile.best_run = Some(BestRun { dragons_slain: 1, level: 3, kills: 9, elapsed: 30.0 });
         let fresh = erased(&profile);
         assert_eq!(fresh.settings, profile.settings);
-        assert_eq!(fresh, Profile { settings: profile.settings, ..Profile::default() });
+        assert_eq!(
+            fresh,
+            Profile { settings: profile.settings, scales: 30, ..Profile::default() },
+            "scales may be paid for"
+        );
     }
 }
