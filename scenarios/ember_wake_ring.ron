@@ -1,0 +1,24 @@
+// Ember Wake for a hero whose special move keeps them in place: the Bastion's
+// Bulwark rings him with fire instead of leaving a one-patch "trail" under his
+// feet. With two Ember Wakes, standing in a 40-monster horde and blocking every
+// 2 s for 10 s (healed each time), the rings burn 18-24 monsters on seeds 1-10.
+// The old trail made 12-14 and no boon makes 0-1, so the check needs the ring.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        GrantBoon(boon: EmberWake), GrantBoon(boon: EmberWake),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 16),
+    ],
+)
