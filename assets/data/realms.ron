@@ -151,12 +151,13 @@
                     monsters: [(DuneScorpion, 2.0), (Scarab, 2.0), (MummyArcher, 3.0), (SandWurm, 3.0)],
                 ),
             ],
-            // Until Kumsar's own bosses arrive (#193), its chain is Yarpak
-            // Woods'.
+            // Kumsar's own chain (#193): Akratun, the Scorpion Queen, then
+            // Sinbek, the Tomb Guardian, and last Sahrak, the Sand Serpent,
+            // whose fall wins the run.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: ScorpionQueen, kills_to_lure: 18),
+                (boss: TombGuardian, kills_to_lure: 30),
+                (boss: SandSerpent, kills_to_lure: 42),
             ],
         ),
         // Sazkara: dark water, lily pads, reeds and fog. Wide black pools

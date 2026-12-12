@@ -14,6 +14,13 @@
 //! line while it winds up and charges, so the blows that come at it head
 //! on are turned aside; the rest of the time it is down.
 //!
+//! A brute may also leave pools of venom where it walks and charges (the
+//! Scorpion queen's `venom_pools`: the hero standing in one is poisoned,
+//! as in a bog toad's puddle), and call lesser monsters up round itself
+//! every so often (her `calls`), so long as fewer than its cap of the ones
+//! it called are alive. What it calls is [`Raised`], like a summoner's: it
+//! gives no rewards.
+//!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`BrutePattern`]; this module only adds
 //! presentation.
@@ -23,15 +30,18 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, Shielded,
-    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
+    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, Raised, ScreenShake,
+    Shielded, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
 };
 use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, DragonPhase};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
+use crate::ai::spill;
+use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
+use crate::spawning::Spawner;
 
 const SHARD_KNOCKBACK: f32 = 90.0;
 const SHARD_RADIUS: f32 = 4.0;
@@ -52,6 +62,12 @@ const LANE_WIDTH: f32 = 1.0;
 const LANE_FPS: f32 = 8.0;
 /// The size of the [`SpriteId::ChargeLane`] sprite, in pixels.
 const LANE_SPRITE: Vec2 = Vec2::new(32.0, 8.0);
+/// The called come up this far from the brute, or, where no ground fits
+/// there, in the wider ring beyond.
+const CALL_RING: (f32, f32) = (24.0, 60.0);
+const CALL_RING_WIDE: (f32, f32) = (60.0, 140.0);
+/// How far round a calling spot its dust is scattered.
+const CALL_DUST: f32 = 4.0;
 
 /// What a brute is doing right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,6 +98,10 @@ pub(crate) struct BruteBrain {
     attack_in: f32,
     /// Start angle of the next ring of shards, turned after each one.
     ring_angle: f32,
+    /// Seconds of moving left before it leaves its next pool of venom.
+    pool_in: f32,
+    /// Seconds left before it next calls monsters in.
+    call_in: f32,
 }
 
 impl BruteBrain {
@@ -93,6 +113,9 @@ impl BruteBrain {
             enraged: false,
             attack_in: pattern.attack_cooldown,
             ring_angle: 0.0,
+            pool_in: pattern.venom_pools.map_or(0.0, |pools| pools.every),
+            // The first call comes soon after it arrives.
+            call_in: pattern.calls.map_or(0.0, |calls| calls.every * 0.5),
         }
     }
 
@@ -134,6 +157,7 @@ pub(crate) fn charge_lane(sprites: &SpriteLibrary) -> impl Bundle {
 fn shard_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::DrownedCaptain => SpriteId::MireDrop,
+        BossKind::ScorpionQueen => SpriteId::VenomSpit,
         _ => SpriteId::FrostShard,
     }
 }
@@ -287,6 +311,53 @@ fn act(
     }
 }
 
+/// Leaves pools of venom where a brute with them goes, one every so many
+/// seconds of moving (walking or charging; never while it stands), and
+/// calls monsters up round one that calls them, so long as fewer than its
+/// cap of the ones it called are alive; one with no room near it is
+/// skipped. Enraged, it calls faster.
+fn trail_and_call(
+    time: Res<Time>,
+    director: Res<RunDirector>,
+    raised: Query<&Raised>,
+    mut brutes: Query<(Entity, &Transform, &Velocity, &mut BruteBrain), With<Dragon>>,
+    mut fx: MessageWriter<FxRequest>,
+    mut spawner: Spawner,
+) {
+    let dt = time.delta_secs();
+    for (brute, transform, velocity, mut brain) in &mut brutes {
+        let at = transform.translation.truncate();
+        if let Some(pools) = brain.pattern.venom_pools
+            && velocity.0 != Vec2::ZERO
+        {
+            brain.pool_in -= dt;
+            if brain.pool_in <= 0.0 {
+                brain.pool_in += pools.every;
+                let Spawner { commands, sprites, .. } = &mut spawner;
+                spill(commands, sprites, at, pools.venom, pools.radius, pools.seconds);
+            }
+        }
+        let Some(calls) = brain.pattern.calls else { continue };
+        brain.call_in -= dt * brain.haste();
+        if brain.call_in > 0.0 {
+            continue;
+        }
+        brain.call_in = calls.every;
+        let alive = raised.iter().filter(|raised| raised.by == brute).count() as u32;
+        let spec = spawner.tuning.bestiary.monster(calls.kind, director.difficulty());
+        let walks = !spec.flies;
+        for _ in 0..calls.count.min(calls.cap.saturating_sub(alive)) {
+            let spot = spawner
+                .spot_around(at, CALL_RING, spec.radius, walks)
+                .or_else(|| spawner.spot_around(at, CALL_RING_WIDE, spec.radius, walks));
+            let Some(spot) = spot else { continue };
+            let called = spawner.spawn_monster(&spec, spot);
+            spawner.commands.entity(called).insert(Raised { by: brute });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: CALL_DUST });
+        }
+    }
+}
+
 /// Shows what is coming: the body rears up before a slam and stretches
 /// while charging (through its scale, never its tint, which belongs to the
 /// hit flash), and the lane on the ground shows a charge's line while the
@@ -328,7 +399,10 @@ fn telegraph(
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(FixedUpdate, (act, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute));
+    app.add_systems(
+        FixedUpdate,
+        (act, trail_and_call, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute),
+    );
 }
 
 #[cfg(test)]
@@ -609,6 +683,62 @@ mod tests {
             app.update();
         }
         assert!(!ring.is_empty() && ring.iter().all(|shard| shard.sprite == SpriteId::MireDrop));
+    }
+
+    /// Kumsar's Scorpion queen (#193) leaves pools of venom as she walks
+    /// (none while she stands), and calls dune scorpions up round herself,
+    /// marked as hers, never more than her cap of them at once; the
+    /// chieftain does neither.
+    #[test]
+    fn the_scorpion_queen_leaves_venom_and_calls_scorpions() {
+        use emberbound_core::{Monster, Raised};
+        use emberbound_domain::bestiary::MonsterKind;
+
+        use crate::ai::Puddle;
+
+        let mut app = app((walk, act, trail_and_call, telegraph).chain());
+        let spec = Bestiary::shipped().dragon(BossKind::ScorpionQueen);
+        let BossPattern::Brute(pattern) = spec.pattern else { panic!("the queen is a brute") };
+        let (pools, calls) = (pattern.venom_pools.unwrap(), pattern.calls.unwrap());
+        let queen =
+            spawn_brute(&mut app, Vec2::new(120.0, 0.0), |brain| *brain = BruteBrain::new(spec, pattern));
+        app.world_mut().get_mut::<BruteBrain>(queen).unwrap().attack_in = 100.0;
+        let count = |app: &mut App| {
+            let world = app.world_mut();
+            let pools = world.query::<&Puddle>().iter(world).count();
+            let called = world
+                .query_filtered::<(&Monster, &Raised), With<Monster>>()
+                .iter(world)
+                .filter(|(monster, raised)| monster.kind == MonsterKind::DuneScorpion && raised.by == queen)
+                .count();
+            (pools, called)
+        };
+        let seconds = calls.every * 0.5 + DT * 2.0;
+        for _ in 0..(seconds / DT) as usize {
+            app.update();
+        }
+        let (left, called) = count(&mut app);
+        let expected = (seconds / pools.every) as usize;
+        assert!(left.abs_diff(expected) <= 1, "{left} pools in {seconds} s of walking");
+        // One may find no room near her (the test valley's terrain is random).
+        let first = called;
+        assert!((1..=calls.count as usize).contains(&first), "her first call comes soon: {first}");
+
+        // Standing, she leaves no pools; and she never calls past her cap.
+        app.world_mut().get_mut::<BruteBrain>(queen).unwrap().attack_in = 0.0;
+        let at = app.world().get::<Transform>(queen).unwrap().translation;
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = at + Vec3::new(10.0, 0.0, 0.0);
+        app.update();
+        assert!(matches!(brain(&app, queen).action, Action::SlamWindup { .. }));
+        let before = count(&mut app).0;
+        app.update();
+        assert_eq!(count(&mut app).0, before, "no pool while she stands");
+        for _ in 0..((calls.every * 4.0) / DT) as usize {
+            app.update();
+        }
+        let called = count(&mut app).1;
+        assert!(called > first && called <= calls.cap as usize, "{called} called, at most {}", calls.cap);
     }
 
     #[test]

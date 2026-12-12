@@ -309,7 +309,6 @@ mod tests {
         assert!(realms.is_playable(RealmId::Sunscar));
         assert_eq!(realms.resolve(RealmId::Sunscar), RealmId::Sunscar);
         let (dunes, woods) = (realms.spec(RealmId::Sunscar), realms.spec(RealmId::Emberwood));
-        assert_eq!(dunes.bosses, woods.bosses, "the woods' chain until Kumsar's own bosses arrive");
 
         let (dunes, woods) = (ground_shares(&dunes.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -432,6 +431,24 @@ mod tests {
         assert_eq!(lures(marsh)[..3], lures(woods));
         assert_eq!(marsh.bosses[3].kills_to_lure, 54);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
+            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+        }
+    }
+
+    /// Kumsar's chain (#193) is its own: the Scorpion queen, the Tomb
+    /// guardian, then Sahrak, the Sand serpent, lured by the woods' counts;
+    /// none of them is fought anywhere else, and Sahrak's fall wins the run.
+    #[test]
+    fn kumsar_fights_its_own_chain_ending_with_sahrak() {
+        use BossKind::*;
+        let realms = Realms::shipped();
+        let (dunes, woods) = (realms.spec(RealmId::Sunscar), realms.spec(RealmId::Emberwood));
+        let chain: Vec<_> = dunes.bosses.iter().map(|step| step.boss).collect();
+        assert_eq!(chain, [ScorpionQueen, TombGuardian, SandSerpent]);
+        assert_eq!(dunes.final_boss(), Some(SandSerpent));
+        let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
+        assert_eq!(lures(dunes), lures(woods));
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Sunscar) {
             assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
         }
     }

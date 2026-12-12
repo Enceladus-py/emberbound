@@ -1,0 +1,58 @@
+// Kumsar's first boss (#193): Akratun, the Scorpion Queen. A high-level
+// Warrior (2000 embers up front) on Kumsar's dunes strikes down a horde to
+// lure the queen out, then fights her in place, swinging and healed every
+// 3 s, through her charges, her rings of venom, the pools of venom she
+// leaves and the dune scorpions she calls up round herself. What she calls
+// is raised, like a summoner's: it gives no kill, no embers and lures no
+// boss, so she can't be farmed. Checked to hold for seeds 1-10: she is
+// still standing 15 s in on every seed and falls within 70 s.
+(
+    seed: 1,
+    ticks: 4200,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The horde's fall lures the queen, not an elder dragon.
+        At(tick: 60, dragons: 1, only_dragons: ["ScorpionQueen"]),
+        // Her sting or her pools poison the hero who stands and fights.
+        At(tick: 60, until: 900, hero_poisoned: true),
+        // The scorpions she calls come up round her, and the hero.
+        At(tick: 180, until: 600, monsters_near: (within: 120, kind: "DuneScorpion", at_least: 3)),
+        // Fifteen seconds in she still stands, and the scorpions she called
+        // and that the Warrior cut down counted as no kills (32-38 kills
+        // by now on seeds 1-10 if they did; 26-30 as they are).
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["ScorpionQueen"], kills_at_most: 31),
+        // Then she falls, and the hero stands.
+        At(tick: 4200, hero_alive: true, dragons_slain_at_least: 1),
+        NoEvent(name: "run_end"),
+    ],
+)

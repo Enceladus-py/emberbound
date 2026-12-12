@@ -299,6 +299,9 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::BogWitch => theme::MOSS,
         BossKind::LeechMother => theme::HEALTH,
         BossKind::Hydra => theme::MOSS,
+        BossKind::ScorpionQueen => theme::HEALTH,
+        BossKind::TombGuardian => theme::XP,
+        BossKind::SandSerpent => theme::EMBER,
     }
 }
 
