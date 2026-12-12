@@ -141,10 +141,15 @@ pub enum Stat {
     CorpseBurstChance,
     HeartChance,
     HeartHeal,
+    // Run variety: synergy powers
+    DashBlast,
+    CritArc,
+    ThornBurst,
+    LastLight,
 }
 
 impl Stat {
-    pub const ALL: [Stat; 23] = [
+    pub const ALL: [Stat; 27] = [
         Stat::MaxHealth,
         Stat::MoveSpeed,
         Stat::Damage,
@@ -168,6 +173,11 @@ impl Stat {
         Stat::CorpseBurstChance,
         Stat::HeartChance,
         Stat::HeartHeal,
+        // Run variety: synergy powers
+        Stat::DashBlast,
+        Stat::CritArc,
+        Stat::ThornBurst,
+        Stat::LastLight,
     ];
 
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
@@ -186,13 +196,25 @@ impl Stat {
                 | Stat::AttackReach
                 | Stat::AttackCooldown
                 | Stat::WaveEvery
+                // Run variety: synergy powers
+                | Stat::CritArc
+                | Stat::LastLight
         )
     }
 
     /// Stats that are a share of a whole (a chance, a multiplier), shown to
     /// the player as percentages: `0.05` reads 5%.
     pub fn is_share(self) -> bool {
-        matches!(self, Stat::CritChance | Stat::XpMultiplier | Stat::CorpseBurstChance | Stat::HeartChance)
+        matches!(
+            self,
+            Stat::CritChance
+                | Stat::XpMultiplier
+                | Stat::CorpseBurstChance
+                | Stat::HeartChance
+                // Run variety: synergy powers
+                | Stat::CritArc
+                | Stat::LastLight
+        )
     }
 
     /// This stat's value in `stats`.
@@ -221,6 +243,11 @@ impl Stat {
             Stat::CorpseBurstChance => stats.corpse_burst_chance,
             Stat::HeartChance => stats.heart_chance,
             Stat::HeartHeal => stats.heart_heal,
+            // Run variety: synergy powers
+            Stat::DashBlast => stats.dash_blast,
+            Stat::CritArc => stats.crit_arc,
+            Stat::ThornBurst => stats.thorn_burst,
+            Stat::LastLight => stats.last_light,
         }
     }
 
@@ -250,6 +277,11 @@ impl Stat {
             Stat::CorpseBurstChance => stats.corpse_burst_chance = value,
             Stat::HeartChance => stats.heart_chance = value,
             Stat::HeartHeal => stats.heart_heal = value,
+            // Run variety: synergy powers
+            Stat::DashBlast => stats.dash_blast = value,
+            Stat::CritArc => stats.crit_arc = value,
+            Stat::ThornBurst => stats.thorn_burst = value,
+            Stat::LastLight => stats.last_light = value,
         }
     }
 }

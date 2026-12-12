@@ -242,7 +242,8 @@ pub fn swing(
         return;
     }
     let stats = &hero_state.stats;
-    cooldown.remaining = stats.attack_cooldown;
+    // Last Light (a synergy) quickens the blows in Last Stand.
+    cooldown.remaining = stats.attack_cooldown_at(health.fraction());
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
     // After a Shadowstep, the next blow that strikes is a sure critical hit.

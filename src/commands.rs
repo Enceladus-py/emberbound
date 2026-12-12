@@ -26,9 +26,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet, GameState, Health,
-    HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed,
-    RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
+    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet,
+    GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile,
+    RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
@@ -166,6 +166,7 @@ pub(crate) fn apply_commands(
     mut horde: MessageWriter<SpawnHorde>,
     mut recording: ResMut<RunRecording>,
     tuning: Res<Tuning>,
+    mut analytics: ResMut<AnalyticsSink>,
 ) {
     let step = loop {
         // A zero-tick `Hold` or `Wait` takes no step.
@@ -263,7 +264,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::GrantBoon { boon } => {
-                grant(boon, &tuning, &mut hero, &mut player);
+                grant(boon, &tuning, &mut hero, &mut player, &mut analytics);
                 Turn::Next
             }
             Command::SpawnHorde { count } => {
@@ -323,8 +324,15 @@ fn equip(profile: &mut PlayerProfile, slot: Slot, item: Option<GearId>) {
 }
 
 /// Applies `boon` to the hero's stats and their health and armour.
-fn grant(boon: Boon, tuning: &Tuning, hero: &mut HeroState, player: &mut HeroQuery) {
+fn grant(
+    boon: Boon,
+    tuning: &Tuning,
+    hero: &mut HeroState,
+    player: &mut HeroQuery,
+    analytics: &mut AnalyticsSink,
+) {
     hero.stats.apply(boon, &tuning.boons);
+    crate::synergies::awaken(tuning, hero, analytics);
     if let Ok((mut health, mut armor, _)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
@@ -435,6 +443,7 @@ mod tests {
             .init_resource::<NextState<RunPhase>>()
             .init_resource::<RunRecording>()
             .init_resource::<Tuning>()
+            .init_resource::<AnalyticsSink>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()
@@ -552,6 +561,21 @@ mod tests {
         let max =
             app.world_mut().query_filtered::<&Health, With<Player>>().single(app.world()).unwrap().max();
         assert_eq!(max, after);
+    }
+
+    /// Run variety: the kut that completes a set awakens its synergy.
+    #[test]
+    fn granting_the_last_kut_of_a_set_awakens_its_synergy() {
+        use emberbound_domain::synergy::Synergy;
+        let mut app = app();
+        run(&mut app, &[Command::GrantBoon { boon: Boon::Hearthkeeper }]);
+        assert!(app.world().resource::<HeroState>().stats.awakened().is_empty());
+        run(&mut app, &[Command::GrantBoon { boon: Boon::WardensVigor }]);
+        let stats = app.world().resource::<HeroState>().stats;
+        assert!(stats.awakened().contains(Synergy::HearthAndHome));
+        let max =
+            app.world_mut().query_filtered::<&Health, With<Player>>().single(app.world()).unwrap().max();
+        assert_eq!(max, stats.max_health, "the synergy's health counts too");
     }
 
     #[test]

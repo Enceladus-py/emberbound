@@ -17,6 +17,7 @@ use crate::forge::ForgeUpgrade;
 use crate::gear::{GearId, Rarity};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
+use crate::synergy::Synergy;
 use crate::tutorial::{Lesson, TutorialOutcome};
 
 mod batch;
@@ -173,6 +174,9 @@ pub enum GameEvent {
     /// An item of gear was found (#139); `duplicate` when it was already
     /// owned, and so became gold.
     GearFound { item: GearId, rarity: Rarity, duplicate: bool },
+    // Run variety: synergies
+    /// A synergy awakened, the hero at `level`.
+    SynergyAwakened { synergy: Synergy, level: u32 },
 }
 
 /// A property value of an event.
@@ -198,6 +202,7 @@ impl GameEvent {
             GameEvent::Death { .. } => "death",
             GameEvent::Purchased { .. } => "purchase",
             GameEvent::ReviveUsed { .. } => "revive_used",
+            GameEvent::SynergyAwakened { .. } => "synergy_awakened",
         }
     }
 
@@ -269,6 +274,9 @@ impl GameEvent {
                 ("rarity", text(rarity.slug())),
                 ("duplicate", Value::Int(duplicate.into())),
             ],
+            GameEvent::SynergyAwakened { synergy, level } => {
+                vec![("synergy", Value::Text(synergy.slug())), ("level", Value::Int(level.into()))]
+            }
         }
     }
 
@@ -370,6 +378,8 @@ mod tests {
         );
         let boon = GameEvent::BoonPicked { boon: Boon::WhettedEdge, level: 3 };
         assert_eq!(boon.to_json(), r#"{"event":"boon_picked","boon":"whetted_edge","level":3}"#);
+        let woke = GameEvent::SynergyAwakened { synergy: Synergy::CometTrail, level: 7 };
+        assert_eq!(woke.to_json(), r#"{"event":"synergy_awakened","synergy":"comet_trail","level":7}"#);
         assert_eq!(GameEvent::SessionStart.to_json(), r#"{"event":"session_start"}"#);
         let unlocked = GameEvent::AchievementUnlocked { id: AchievementId::MonsterBane };
         assert_eq!(unlocked.to_json(), r#"{"event":"achievement_unlocked","id":"monster_bane"}"#);

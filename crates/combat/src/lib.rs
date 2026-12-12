@@ -6,7 +6,7 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> meteors -> the flail's ball -> invulnerability, damage, a dune scorpion's sting, loot, collection, folding far loot,
+//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> a comet (Comet Trail) -> meteors -> the flail's ball -> invulnerability, damage, a crit's arc (Blood Moon), a thorn burst (Bramble Fortress), a dune scorpion's sting, loot, collection, folding far loot,
 //! healing moss, regeneration -> burial`.
 //! Within resolution, a frost breath's chill, a dune scorpion's poison and a
 //! shadow breath's curse wear off after invulnerability ticks down.
@@ -29,6 +29,8 @@ mod projectile;
 mod regen;
 mod shadowstep;
 mod sword;
+// Run variety: synergy powers
+mod synergy;
 mod volley;
 mod wake;
 mod wildfire;
@@ -57,10 +59,17 @@ impl Plugin for CombatPlugin {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<wake::Trail>()
+            .init_resource::<synergy::Comet>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
-                    (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
+                    (
+                        sword::reset,
+                        damage::reset_rebirths,
+                        wake::reset,
+                        shadowstep::reset,
+                        synergy::reset_comet,
+                    )
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
@@ -87,6 +96,7 @@ impl Plugin for CombatPlugin {
                         damage::rebirth_blast,
                         wake::lay_trail,
                         wake::burn,
+                        synergy::comet_trail,
                         meteor::land,
                         flail::whirl,
                     )
@@ -98,6 +108,8 @@ impl Plugin for CombatPlugin {
                         poison::wear,
                         curse::lift,
                         damage::resolve,
+                        synergy::arc_crits,
+                        synergy::burst_thorns,
                         poison::sting,
                         loot::drop_loot,
                         wildfire::burst_corpses,

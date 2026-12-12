@@ -33,6 +33,8 @@ mod realms;
 mod records;
 mod revive;
 mod settings;
+// Run variety: synergies
+mod synergies;
 mod theme;
 mod tutorial;
 mod widgets;
@@ -72,6 +74,7 @@ impl Plugin for UiPlugin {
             announce::plugin,
             fx::plugin,
             tutorial::plugin,
+            synergies::plugin,
         ));
     }
 }
