@@ -40,6 +40,12 @@ pub enum Behavior {
     /// and fights above ground for `surface_time` seconds before it dives
     /// again.
     Burrow { burrow_speed: f32, windup: f32, surface_time: f32 },
+    /// Drifts at the hero for `rest` seconds, then fades out over `fade`
+    /// seconds (out of reach of every blow, and harmless), reappears
+    /// `distance` from the hero, fades back in over `fade` seconds and
+    /// strikes: it darts at where the hero is then at `strike_speed` for
+    /// `strike_time` seconds.
+    Blink { rest: f32, fade: f32, distance: f32, strike_speed: f32, strike_time: f32 },
 }
 
 impl Behavior {
@@ -76,6 +82,17 @@ pub struct Venom {
     pub seconds: f32,
 }
 
+/// A shield borne in front: blows that come from within `arc` degrees of
+/// where its bearer faces (either side) are blocked. The bearer turns to
+/// face the hero at only `turn` degrees a second, so a quick hero can get
+/// round it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shield {
+    pub arc: f32,
+    pub turn: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MonsterKind {
     Slime,
@@ -92,6 +109,11 @@ pub enum MonsterKind {
     MummyArcher,
     DuneScorpion,
     SandWurm,
+    // Sazkara's (#194).
+    BogToad,
+    Leech,
+    DrownedKnight,
+    Wisp,
 }
 
 /// The largest pack a pack hunter (or swarm) may come in.
@@ -122,10 +144,22 @@ pub struct MonsterSpec {
     /// `.1` of them, each hunting on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swarm: Option<(u32, u32)>,
+    /// Whether its touch latches on: it clings to the hero, its bite put
+    /// away, and drains them by its `venom` until a dash or a blow shakes
+    /// it off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub latches: bool,
+    /// The shield it bears in front, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield: Option<Shield>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl MonsterKind {
-    pub const ALL: [MonsterKind; 12] = [
+    pub const ALL: [MonsterKind; 16] = [
         MonsterKind::Slime,
         MonsterKind::Bat,
         MonsterKind::Goblin,
@@ -138,6 +172,10 @@ impl MonsterKind {
         MonsterKind::MummyArcher,
         MonsterKind::DuneScorpion,
         MonsterKind::SandWurm,
+        MonsterKind::BogToad,
+        MonsterKind::Leech,
+        MonsterKind::DrownedKnight,
+        MonsterKind::Wisp,
     ];
 }
 
@@ -390,6 +428,18 @@ impl Bestiary {
                     ("venom seconds", venom.seconds, true),
                 ]);
             }
+            if spec.latches && spec.venom.is_none() {
+                return fail(format!("{:?}: a latcher drains by its venom, and has none", spec.kind));
+            }
+            if let Some(shield) = spec.shield {
+                numbers.push(("shield turn", shield.turn, true));
+                if !(shield.arc > 0.0 && shield.arc < 180.0) {
+                    return fail(format!(
+                        "{:?}: a shield's arc must be above 0 and below 180 degrees, got {}",
+                        spec.kind, shield.arc
+                    ));
+                }
+            }
             if let Some((least, most)) = spec.swarm {
                 if spec.behavior.pack_size().is_some() {
                     return fail(format!("{:?}: a pack hunter cannot also come in a swarm", spec.kind));
@@ -407,6 +457,13 @@ impl Bestiary {
                     ("burrow_speed", burrow_speed, true),
                     ("windup", windup, false),
                     ("surface_time", surface_time, false),
+                ]),
+                Behavior::Blink { rest, fade, distance, strike_speed, strike_time } => numbers.extend([
+                    ("rest", rest, false),
+                    ("fade", fade, true),
+                    ("distance", distance, true),
+                    ("strike_speed", strike_speed, true),
+                    ("strike_time", strike_time, true),
                 ]),
                 Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } => {
                     numbers.extend([
@@ -619,11 +676,58 @@ mod tests {
         assert!(matches!(spec(MonsterKind::SandWurm).behavior, Behavior::Burrow { .. }));
         for kind in MonsterKind::ALL {
             assert_eq!(spec(kind).swarm.is_some(), kind == MonsterKind::Scarab, "{kind:?}");
-            assert_eq!(spec(kind).venom.is_some(), kind == MonsterKind::DuneScorpion, "{kind:?}");
+            // Sazkara's bog toads and leeches (#194) are venomous too.
+            let venomous =
+                matches!(kind, MonsterKind::DuneScorpion | MonsterKind::BogToad | MonsterKind::Leech);
+            assert_eq!(spec(kind).venom.is_some(), venomous, "{kind:?}");
         }
         // A pack hunter's group is its pack.
         assert_eq!(spec(MonsterKind::SnowWolf).group_size(), Some((3, 5)));
         assert_eq!(spec(MonsterKind::Slime).group_size(), None);
+    }
+
+    /// Sazkara's monsters (#194): bog toads skirmish and spit venom,
+    /// leeches chase and latch on, drowned knights chase slowly behind a
+    /// shield, and wisps blink. Only leeches latch, and only knights bear
+    /// shields.
+    #[test]
+    fn sazkara_monsters_hunt_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let spec = |kind| bestiary.monster(kind, 1.0);
+        let toad = spec(MonsterKind::BogToad);
+        assert!(matches!(toad.behavior, Behavior::Skirmish { .. }) && toad.venom.is_some());
+        let leech = spec(MonsterKind::Leech);
+        assert_eq!(leech.behavior, Behavior::Chase);
+        assert!(leech.latches && leech.venom.is_some_and(|venom| venom.per_second > 0.0));
+        let knight = spec(MonsterKind::DrownedKnight);
+        assert_eq!(knight.behavior, Behavior::Chase);
+        assert!(knight.shield.is_some_and(|shield| shield.arc > 0.0 && shield.turn > 0.0));
+        for other in MonsterKind::ALL.into_iter().filter(|kind| *kind != MonsterKind::DrownedKnight) {
+            let other = spec(other);
+            assert!(knight.speed < other.speed, "the knight is slower than the {:?}", other.kind);
+            assert!(knight.armor >= other.armor, "and armoured like none: {:?}", other.kind);
+        }
+        let wisp = spec(MonsterKind::Wisp);
+        assert!(wisp.flies && matches!(wisp.behavior, Behavior::Blink { .. }));
+        for kind in MonsterKind::ALL {
+            assert_eq!(spec(kind).latches, kind == MonsterKind::Leech, "{kind:?}");
+            assert_eq!(spec(kind).shield.is_some(), kind == MonsterKind::DrownedKnight, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_latches_shields_and_blinks_are_refused() {
+        let leech = b_index(MonsterKind::Leech);
+        assert!(refused(|b| b.monsters[leech].venom = None).contains("drains by its venom"));
+        let knight = b_index(MonsterKind::DrownedKnight);
+        let wide = Shield { arc: 180.0, turn: 60.0 };
+        assert!(refused(|b| b.monsters[knight].shield = Some(wide)).contains("shield's arc"));
+        let stuck = Shield { arc: 70.0, turn: 0.0 };
+        assert!(refused(|b| b.monsters[knight].shield = Some(stuck)).contains("shield turn"));
+        let wisp = b_index(MonsterKind::Wisp);
+        let nowhere =
+            Behavior::Blink { rest: 1.0, fade: 0.3, distance: 0.0, strike_speed: 100.0, strike_time: 0.4 };
+        assert!(refused(|b| b.monsters[wisp].behavior = nowhere).contains("distance"));
     }
 
     #[test]
