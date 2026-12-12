@@ -175,9 +175,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             RealmId::Caldera => "Kulhan",
         }),
         MenuForge => ["Forge", "Ocak"],
-        MenuRecords => ["Records", "Kayıtlar"],
+        MenuRecords => ["Records", "Rekorlar"],
         StatRuns => ["Runs played", "Oynanan tur"],
-        StatVictories => ["Victories", "Zafer"],
+        StatVictories => ["Victories", "Kazanılan zafer"],
         StatGoldEarned => ["Gold earned", "Kazanılan altın"],
         StatTimePlayed => ["Time played", "Oynama süresi"],
         NoRunsYet => {

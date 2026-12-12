@@ -150,10 +150,6 @@ pub enum Key {
     /// `{2}` that opens it.
     RealmLocked,
 
-    // The Forge.
-    /// The Forge, on the main menu and over its screen.
-    MenuForge,
-
     // Records.
     /// Records, on the main menu and over its screen.
     MenuRecords,
@@ -163,6 +159,10 @@ pub enum Key {
     StatTimePlayed,
     /// Where the best run goes, before the first run ends.
     NoRunsYet,
+
+    // The Forge.
+    /// The Forge, on the main menu and over its screen.
+    MenuForge,
     /// A Forge upgrade's name.
     ForgeUpgrade(ForgeUpgrade),
     /// What each rank of a Forge upgrade gives: `{0}` the amount.

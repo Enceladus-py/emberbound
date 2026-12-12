@@ -30,7 +30,7 @@ struct Back;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct Total(Key);
 
-/// `m:ss`, or `h:mm:ss` from an hour on, for a lifetime of play.
+/// `mm:ss`, or `h:mm:ss` from an hour on, for a lifetime of play.
 fn long_clock(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
     let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
