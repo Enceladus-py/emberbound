@@ -2,7 +2,8 @@
 //! ground of `world` and the 3D view of `view3d`.
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
-//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand. The ground
+//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand, Sazkara
+//! in dark water and reeds, Kulzar in basalt and lava. The ground
 //! is baked into small chunk images ([`bake_chunk`]) of [`CHUNK_TILES`] tiles a side,
 //! streamed in and out around the camera ([`chunks_over`], [`view_area`],
 //! [`chunks_to_bake`]).
@@ -89,14 +90,28 @@ impl GroundLook {
         ruin: SpriteId::SunkenRuin,
     };
 
-    /// How the run's realm looks. A realm without a look of its own yet
-    /// looks like the woods.
+    /// Kulzar: black basalt under falling ash, cinder scrub, lava rivers
+    /// with molten banks, charred trees and basalt boulders.
+    pub const CALDERA: Self = Self {
+        grass: SpriteId::TileBasalt,
+        tall_grass: SpriteId::TileCinderScrub,
+        flowers: SpriteId::TileAshfall,
+        dirt: SpriteId::TileScorched,
+        sand: SpriteId::TileMoltenBank,
+        water: SpriteId::TileLava,
+        tree: SpriteId::CharredTree,
+        rock: SpriteId::BasaltRock,
+        ruin: SpriteId::AshenRuin,
+    };
+
+    /// How the run's realm looks.
     pub fn of(realm: RealmId) -> Self {
         match realm {
+            RealmId::Emberwood => Self::WOODS,
             RealmId::Frostfang => Self::SNOW,
             RealmId::Sunscar => Self::DUNES,
             RealmId::Marsh => Self::MARSH,
-            _ => Self::WOODS,
+            RealmId::Caldera => Self::CALDERA,
         }
     }
 
@@ -170,13 +185,23 @@ const MUD: Color = rgb(0x4b3b30);
 const MUD_LIGHT: Color = rgb(0x6a5442);
 const BLACK_WATER: Color = rgb(0x2b4248);
 const MIST: Color = rgb(0xc3cfc8);
+const ASH: Color = rgb(0xa3a8b8);
+const BASALT: Color = rgb(0x45414f);
+const EMBER: Color = rgb(0xf5932e);
+const LAVA_GLOW: Color = rgb(0xfacd4e);
 
 impl GroundLook {
     /// What a step on a tile kicks up, and in which two colours: grass bits
     /// on grass, dust on paths, sand on the shore, spray in water, snow in
     /// Buzkar, sand on Kumsar's dunes and green bits on its oasis rims,
-    /// and mud and dark water in Sazkara.
+    /// and mud and dark water in Sazkara, and ash and sparks in Kulzar.
     pub fn step_puff(&self, tile: Tile) -> (StepKind, [Color; 2]) {
+        if *self == Self::CALDERA {
+            return match tile {
+                Tile::Water | Tile::Sand => (StepKind::Bits, [EMBER, LAVA_GLOW]),
+                _ => (StepKind::Dust, [ASH, BASALT]),
+            };
+        }
         if *self == Self::MARSH {
             return match tile {
                 Tile::Water => (StepKind::Splash, [BLACK_WATER, MIST]),
@@ -362,8 +387,6 @@ mod tests {
                 assert_ne!(Some(pine), woods.obstacle(tile), "{tile:?}");
             }
         }
-        // Realms with no look of their own yet look like the woods.
-        assert_eq!(GroundLook::of(RealmId::Caldera), GroundLook::WOODS);
     }
 
     /// Sazkara (#194) is drawn in dark water and reeds: every kind of tile
@@ -411,6 +434,29 @@ mod tests {
         // Sand kicks up as dust, the oasis splashes.
         assert_eq!(dunes.step_puff(Tile::Grass).0, StepKind::Dust);
         assert_eq!(dunes.step_puff(Tile::Water).0, StepKind::Splash);
+    }
+
+    /// Kulzar (#195) is drawn in basalt and lava: every kind of tile has a
+    /// sprite of its own there, none of the other realms'.
+    #[test]
+    fn kulzar_is_drawn_in_basalt_and_lava() {
+        let caldera = GroundLook::of(RealmId::Caldera);
+        assert_eq!(caldera, GroundLook::CALDERA);
+        assert_eq!(caldera.ground(Tile::Water), SpriteId::TileLava);
+        assert_eq!(caldera.ground(Tile::Sand), SpriteId::TileMoltenBank);
+        assert_eq!(caldera.obstacle(Tile::Rock), Some(SpriteId::BasaltRock));
+        for other in [GroundLook::WOODS, GroundLook::SNOW, GroundLook::DUNES, GroundLook::MARSH] {
+            for tile in TILES {
+                assert_ne!(caldera.ground(tile), other.ground(tile), "{tile:?}");
+                assert_eq!(caldera.obstacle(tile).is_some(), other.obstacle(tile).is_some(), "{tile:?}");
+                if let Some(obstacle) = caldera.obstacle(tile) {
+                    assert_ne!(Some(obstacle), other.obstacle(tile), "{tile:?}");
+                }
+            }
+        }
+        // Basalt kicks up ash; the lava and its banks throw sparks.
+        assert_eq!(caldera.step_puff(Tile::Grass), (StepKind::Dust, [ASH, BASALT]));
+        assert_eq!(caldera.step_puff(Tile::Water), (StepKind::Bits, [EMBER, LAVA_GLOW]));
     }
 
     /// Every realm kicks up its own ground: grass in the woods, snow in

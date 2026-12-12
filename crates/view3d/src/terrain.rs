@@ -2,7 +2,9 @@
 //! sun and shaded by what stands on it; trees, rocks and ruins as voxel
 //! models of their own sprites, standing still so the eye can rest; tufts
 //! of grass and flowers that bend away from the hero; and water
-//! lying a step below its banks, rippling and catching the light.
+//! lying a step below its banks, rippling and catching the light. In a
+//! realm of molten ground (Kulzar) the water is lava, which glows of
+//! itself, and so do the hot reds and oranges of its banks and cracks.
 //!
 //! Streamed in chunks around the camera like the flat ground, from the
 //! same baked chunk images ([`emberbound_core::ground`]), with the edges
@@ -26,6 +28,7 @@ use emberbound_core::{
 };
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
+use crate::light::Mood;
 use crate::voxel::{self, Builder, Puff};
 use crate::{COS_PITCH, FEET_Y, SIN_PITCH, main_view, to_3d};
 
@@ -234,6 +237,7 @@ pub(crate) fn stream(
 ) {
     let tiles = terrain.tiles();
     let look = GroundLook::of(hero.realm);
+    let lava = Mood::of(hero.realm).lava;
     let low = profile.settings.graphics.is_low();
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
     let (keep_min, keep_max) = chunks_over(view, KEEP_MARGIN);
@@ -254,11 +258,15 @@ pub(crate) fn stream(
         let water = blend_borders(&mut image, |x, y| ground_at(tiles, &sprites, look, x, y), left, bottom);
         // Water shows through holes in the ground, from below.
         let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
+        // Molten ground glows where it is hot, even in the shade.
+        let glow = (lava > 0.0).then(|| images.add(glow_mask(&image)));
         let material = materials.add(StandardMaterial {
             base_color_texture: Some(images.add(image)),
             perceptual_roughness: 1.0,
             reflectance: 0.0,
             alpha_mode: if wet { AlphaMode::Mask(0.5) } else { AlphaMode::Opaque },
+            emissive: if glow.is_some() { LinearRgba::rgb(lava, lava, lava) } else { LinearRgba::BLACK },
+            emissive_texture: glow,
             ..default()
         });
         let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE;
@@ -309,6 +317,27 @@ fn cut_water(image: &mut Image, water: impl Fn(u32, u32) -> bool) -> bool {
         }
     }
     any
+}
+
+/// Whether a pixel is hot: a bright, fiery red, orange or gold, like
+/// lava and the glowing cracks of molten ground.
+fn is_hot(pixel: [u8; 4]) -> bool {
+    let [r, g, b, a] = pixel.map(i32::from);
+    a > 127 && r >= 150 && r - g >= 45 && r - b >= 100
+}
+
+/// The glow of a baked chunk: its hot pixels as they are, everything else
+/// black.
+fn glow_mask(image: &Image) -> Image {
+    let mut mask = image.clone();
+    if let Some(data) = mask.data.as_mut() {
+        for pixel in data.as_chunks_mut::<4>().0 {
+            if !is_hot(*pixel) {
+                *pixel = [0, 0, 0, 255];
+            }
+        }
+    }
+    mask
 }
 
 /// A chunk's side, in pixels.
@@ -531,6 +560,8 @@ pub(crate) struct Water {
     material: Handle<StandardMaterial>,
     frames: Vec<Handle<Image>>,
     showing: usize,
+    /// Whether it is lava, glowing in the frame it shows.
+    glows: bool,
 }
 
 /// The plane the water is drawn on.
@@ -564,16 +595,31 @@ pub(crate) fn set_up_water(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let id = GroundLook::of(hero.realm).water();
+    let lava = Mood::of(hero.realm).lava;
+    let glows = lava > 0.0;
     let size = sprites.size(id).as_uvec2();
     let frames: Vec<_> = (0..sprites.frames(id))
         .map(|frame| images.add(water_frame(sprites.pixels(id, frame), size)))
         .collect();
-    let material = materials.add(StandardMaterial {
-        base_color_texture: frames.first().cloned(),
-        // Smoother than the ground: it catches the sun.
-        perceptual_roughness: 0.35,
-        reflectance: 0.35,
-        ..default()
+    let material = materials.add(if glows {
+        // Lava: a crusted, rough flow that lights itself, its own frame
+        // glowing.
+        StandardMaterial {
+            base_color_texture: frames.first().cloned(),
+            emissive_texture: frames.first().cloned(),
+            emissive: LinearRgba::rgb(lava, lava, lava),
+            perceptual_roughness: 0.8,
+            reflectance: 0.1,
+            ..default()
+        }
+    } else {
+        StandardMaterial {
+            base_color_texture: frames.first().cloned(),
+            // Smoother than the ground: it catches the sun.
+            perceptual_roughness: 0.35,
+            reflectance: 0.35,
+            ..default()
+        }
     });
     // The texture repeats every tile, a tile being `TILE_SIZE / sin PITCH`
     // deep in 3D.
@@ -587,7 +633,7 @@ pub(crate) fn set_up_water(
         WaterPlane,
         DespawnOnExit(GameState::InRun),
     ));
-    commands.insert_resource(Water { material, frames, showing: 0 });
+    commands.insert_resource(Water { material, frames, showing: 0, glows });
 }
 
 /// Keeps the water under the view, moved in whole tiles so its ripples
@@ -616,7 +662,11 @@ pub(crate) fn water(
         if showing != water.showing {
             water.showing = showing;
             let texture = water.frames[showing].clone();
+            let glows = water.glows;
             if let Some(mut material) = materials.get_mut(&water.material) {
+                if glows {
+                    material.emissive_texture = Some(texture.clone());
+                }
                 material.base_color_texture = Some(texture);
             }
         }
@@ -738,5 +788,32 @@ mod tests {
         let [dark, light] = grass_colors(&pixels);
         assert!(luma(&dark) < luma(&light));
         assert_eq!(bloom_color(&[[100, 100, 100, 255], [230, 40, 120, 255]].concat()), [230, 40, 120, 255]);
+    }
+
+    /// Only the fiery colours of molten ground glow: lava, embers and hot
+    /// cracks, not the black basalt, the grey ash or another realm's
+    /// sand and flowers.
+    #[test]
+    fn only_hot_ground_glows() {
+        let hot = [[0xf5, 0x93, 0x2e, 255], [0xfa, 0xcd, 0x4e, 255], [0xc2, 0x3a, 0x3e, 255]];
+        let cold = [
+            [0x1d, 0x1a, 0x24, 255],
+            [0xa3, 0xa8, 0xb8, 255],
+            [0x7c, 0x22, 0x38, 255],
+            [0xcf, 0xa7, 0x66, 255],
+            [0x4a, 0x70, 0x44, 255],
+            [0xf5, 0x93, 0x2e, 0],
+        ];
+        assert!(hot.into_iter().all(is_hot));
+        assert!(!cold.into_iter().any(is_hot));
+        let image = Image::new(
+            Extent3d { width: 2, height: 1, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            [hot[0], cold[0]].concat(),
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let mask = glow_mask(&image);
+        assert_eq!(mask.data.as_deref(), Some(&[hot[0], [0, 0, 0, 255]].concat()[..]));
     }
 }

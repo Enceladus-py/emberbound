@@ -15,7 +15,8 @@
 //! * [`sentinel`] drives the bosses of the `Sentinel` pattern (the Tomb
 //!   guardian) and their beams, and [`burrower`] those of the `Burrower`
 //!   pattern (Sahrak, the Sand serpent).
-//! * [`elite`] brings in the run's elite and splits it when it falls.
+//! * [`elite`] brings in the run's elite and splits it when it falls, and
+//!   [`split`] breaks the monsters that split (Kulzar's slimes) when they fall.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
 
@@ -32,6 +33,7 @@ mod posture;
 mod route;
 mod sentinel;
 mod spawning;
+mod split;
 mod summoner;
 
 use bevy::prelude::*;

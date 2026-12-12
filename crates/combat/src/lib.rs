@@ -6,7 +6,7 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact -> meteors -> the flail's ball -> invulnerability, damage, a dune scorpion's sting, loot, collection, folding far loot,
+//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> meteors -> the flail's ball -> invulnerability, damage, a dune scorpion's sting, loot, collection, folding far loot,
 //! healing moss, regeneration -> burial`.
 //! Within resolution, a frost breath's chill, a dune scorpion's poison and a
 //! shadow breath's curse wear off after invulnerability ticks down.
@@ -20,6 +20,7 @@ mod contact;
 mod curse;
 mod damage;
 mod flail;
+mod lava;
 mod loot;
 mod meteor;
 mod nova;
@@ -82,6 +83,7 @@ impl Plugin for CombatPlugin {
                         beam::sweep,
                         projectile::turn_back,
                         contact::touch,
+                        lava::scorch,
                         damage::rebirth_blast,
                         wake::lay_trail,
                         wake::burn,

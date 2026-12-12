@@ -93,6 +93,34 @@ pub struct Shield {
     pub turn: f32,
 }
 
+/// What a monster that splits when it dies breaks into: `into` smaller
+/// ones of its kind where it fell, each `size` its size (body and sprite)
+/// and with `health` its health (both shares). The splits drop nothing,
+/// count as no kill (the one that split was the kill) and never split
+/// again.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Split {
+    pub into: u32,
+    pub size: f32,
+    pub health: f32,
+}
+
+/// The most a monster may split into when it dies.
+pub const MAX_SPLIT: u32 = 4;
+
+/// A monster that blinks away when struck: a blow that lands sets it
+/// fading out over `fade` seconds (out of reach of every blow, and
+/// harmless), it reappears `distance` further from the hero, fades back
+/// in over `fade` seconds, and cannot blink again for `rest` seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Evade {
+    pub distance: f32,
+    pub fade: f32,
+    pub rest: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MonsterKind {
     Slime,
@@ -114,6 +142,11 @@ pub enum MonsterKind {
     Leech,
     DrownedKnight,
     Wisp,
+    // Kulzar's (#195).
+    MagmaSlime,
+    Imp,
+    ObsidianGolem,
+    AshWraith,
 }
 
 /// The largest pack a pack hunter (or swarm) may come in.
@@ -158,6 +191,12 @@ pub struct MonsterSpec {
     /// The shield it bears in front, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield: Option<Shield>,
+    /// What it splits into when it dies, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splits: Option<Split>,
+    /// How it blinks away when struck, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evades: Option<Evade>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -165,7 +204,7 @@ fn is_false(value: &bool) -> bool {
 }
 
 impl MonsterKind {
-    pub const ALL: [MonsterKind; 16] = [
+    pub const ALL: [MonsterKind; 20] = [
         MonsterKind::Slime,
         MonsterKind::Bat,
         MonsterKind::Goblin,
@@ -182,10 +221,28 @@ impl MonsterKind {
         MonsterKind::Leech,
         MonsterKind::DrownedKnight,
         MonsterKind::Wisp,
+        MonsterKind::MagmaSlime,
+        MonsterKind::Imp,
+        MonsterKind::ObsidianGolem,
+        MonsterKind::AshWraith,
     ];
 }
 
 impl MonsterSpec {
+    /// What one of the monsters it splits into is, if it splits: its kind,
+    /// smaller and weaker by the split's shares, with no reward of its own
+    /// and no split of its own.
+    pub fn split_child(&self) -> Option<MonsterSpec> {
+        let split = self.splits?;
+        Some(MonsterSpec {
+            max_health: (self.max_health * split.health).round().max(1.0),
+            radius: self.radius * split.size,
+            xp_reward: 0,
+            splits: None,
+            ..*self
+        })
+    }
+
     /// How many of this kind arrive together, at least and at most: a pack
     /// hunter's pack or a swarm. Every other kind comes alone (or in the
     /// director's ordinary packs).
@@ -707,6 +764,29 @@ impl Bestiary {
                     ));
                 }
             }
+            if let Some(split) = spec.splits {
+                if split.into == 0 || split.into > MAX_SPLIT {
+                    return fail(format!(
+                        "{:?}: a split must break into 1 to {MAX_SPLIT}, got {}",
+                        spec.kind, split.into
+                    ));
+                }
+                for (field, share) in [("size", split.size), ("health", split.health)] {
+                    if !(share > 0.0 && share <= 1.0) {
+                        return fail(format!(
+                            "{:?}: a split's {field} must be above 0 and at most 1, got {share}",
+                            spec.kind
+                        ));
+                    }
+                }
+            }
+            if let Some(evade) = spec.evades {
+                numbers.extend([
+                    ("evades distance", evade.distance, true),
+                    ("evades fade", evade.fade, true),
+                    ("evades rest", evade.rest, false),
+                ]);
+            }
             if let Some((least, most)) = spec.swarm {
                 if spec.behavior.pack_size().is_some() {
                     return fail(format!("{:?}: a pack hunter cannot also come in a swarm", spec.kind));
@@ -1136,7 +1216,11 @@ mod tests {
         let knight = spec(MonsterKind::DrownedKnight);
         assert_eq!(knight.behavior, Behavior::Chase);
         assert!(knight.shield.is_some_and(|shield| shield.arc > 0.0 && shield.turn > 0.0));
-        for other in MonsterKind::ALL.into_iter().filter(|kind| *kind != MonsterKind::DrownedKnight) {
+        // Only Kulzar's obsidian golem (#195) is slower and better armoured.
+        let others = MonsterKind::ALL
+            .into_iter()
+            .filter(|kind| !matches!(kind, MonsterKind::DrownedKnight | MonsterKind::ObsidianGolem));
+        for other in others {
             let other = spec(other);
             assert!(knight.speed < other.speed, "the knight is slower than the {:?}", other.kind);
             assert!(knight.armor >= other.armor, "and armoured like none: {:?}", other.kind);
@@ -1147,6 +1231,56 @@ mod tests {
             assert_eq!(spec(kind).latches, kind == MonsterKind::Leech, "{kind:?}");
             assert_eq!(spec(kind).shield.is_some(), kind == MonsterKind::DrownedKnight, "{kind:?}");
         }
+    }
+
+    /// Kulzar's monsters (#195): magma slimes chase and split in two when
+    /// they die, imps skirmish on the wing and blink away when struck,
+    /// obsidian golems lunge, slower and better armoured than any other,
+    /// and ash wraiths swoop through anything (they fly). Only the slime
+    /// splits and only the imp blinks away.
+    #[test]
+    fn kulzar_monsters_hunt_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let spec = |kind| bestiary.monster(kind, 1.0);
+        let slime = spec(MonsterKind::MagmaSlime);
+        assert_eq!(slime.behavior, Behavior::Chase);
+        let child = slime.split_child().expect("a magma slime splits");
+        assert_eq!(slime.splits.map(|split| split.into), Some(2));
+        assert!(child.max_health < slime.max_health && child.radius < slime.radius);
+        assert_eq!((child.kind, child.xp_reward, child.splits), (MonsterKind::MagmaSlime, 0, None));
+        assert_eq!(child.split_child(), None, "a split never splits again");
+        let imp = spec(MonsterKind::Imp);
+        assert!(imp.flies && matches!(imp.behavior, Behavior::Skirmish { .. }));
+        assert!(imp.evades.is_some_and(|evade| evade.distance > 0.0 && evade.fade > 0.0));
+        let golem = spec(MonsterKind::ObsidianGolem);
+        assert!(matches!(golem.behavior, Behavior::Lunge { .. }));
+        for other in MonsterKind::ALL.into_iter().filter(|kind| *kind != MonsterKind::ObsidianGolem) {
+            let other = spec(other);
+            assert!(golem.speed < other.speed, "the golem is slower than the {:?}", other.kind);
+            assert!(golem.armor > other.armor, "and armoured like none: {:?}", other.kind);
+        }
+        let wraith = spec(MonsterKind::AshWraith);
+        assert!(wraith.flies && wraith.behavior == Behavior::Swoop);
+        for kind in MonsterKind::ALL {
+            assert_eq!(spec(kind).splits.is_some(), kind == MonsterKind::MagmaSlime, "{kind:?}");
+            assert_eq!(spec(kind).evades.is_some(), kind == MonsterKind::Imp, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_splits_and_evasions_are_refused() {
+        let slime = b_index(MonsterKind::MagmaSlime);
+        let none = Split { into: 0, size: 0.5, health: 0.5 };
+        assert!(refused(|b| b.monsters[slime].splits = Some(none)).contains("break into"));
+        let many = Split { into: MAX_SPLIT + 1, size: 0.5, health: 0.5 };
+        assert!(refused(|b| b.monsters[slime].splits = Some(many)).contains("break into"));
+        let huge = Split { into: 2, size: 1.5, health: 0.5 };
+        assert!(refused(|b| b.monsters[slime].splits = Some(huge)).contains("split's size"));
+        let dead = Split { into: 2, size: 0.5, health: 0.0 };
+        assert!(refused(|b| b.monsters[slime].splits = Some(dead)).contains("split's health"));
+        let imp = b_index(MonsterKind::Imp);
+        let nowhere = Evade { distance: 0.0, fade: 0.3, rest: 1.0 };
+        assert!(refused(|b| b.monsters[imp].evades = Some(nowhere)).contains("evades distance"));
     }
 
     #[test]
