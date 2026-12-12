@@ -223,6 +223,12 @@ impl RunStats {
 #[derive(Resource, Debug, Clone, Default, Deref, DerefMut)]
 pub struct PlayerProfile(pub Profile);
 
+/// The achievements unlocked in the run under way or the one just ended,
+/// in the order unlocked, for the end screens. Kept by the app's
+/// achievements plugin (and initialised by `ui`), never by gameplay.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunAchievements(pub Vec<emberbound_domain::achievements::AchievementId>);
+
 /// Where gameplay events go: the [`Analytics`] backend the app plugs in,
 /// [`NoAnalytics`] unless one is. Anyone may record an event.
 #[derive(Resource)]

@@ -1,0 +1,553 @@
+//! Achievements (#141, #142): the Records screen's second tab, and the
+//! toast an unlock shows.
+//!
+//! The screen lists every achievement the table offers, in its order: the
+//! badge (grey while locked), name, what unlocks it, a counter's progress
+//! and the reward, under a "12 / 22 unlocked" summary. A hidden one reads
+//! "???" until it unlocks. Up/down walks the rows (the list scrolls to
+//! keep the one in focus in view), the wheel and a finger's drag scroll it,
+//! and the tabs on top switch to the lifetime totals.
+//!
+//! The toast is small, at the top of the screen and never takes input: one
+//! at a time, the rest queued. Unlocks that come as a run ends are listed on
+//! the end screen instead.
+
+use std::collections::VecDeque;
+
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::{PointerDrag, PointerScroll};
+use bevy::prelude::*;
+use emberbound_core::{
+    AchievementUnlocked, ChangeScreen, GameState, Language, MenuInput, PlayerProfile, RunAchievements,
+    SpriteId, SpriteLibrary, Tuning,
+};
+use emberbound_domain::achievements::{Achievement, AchievementId, Figure, Reward};
+use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::profile::Profile;
+
+use crate::hearth::{HearthFire, backdrop};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, RowEntry};
+use crate::records::{Tab, tabs};
+use crate::theme::{self, font};
+use crate::widgets::{DeviceText, label, say, say_with, text_shadow, tinted_sprite_image};
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_message::<AchievementUnlocked>()
+        .init_resource::<RunAchievements>()
+        .init_resource::<Toasts>()
+        .add_systems(OnEnter(GameState::Achievements), spawn_screen)
+        .add_systems(Update, (choose, go_back, scroll_to_focus).run_if(in_state(GameState::Achievements)))
+        .add_systems(Update, (collect_toasts, show_next_toast, animate_toasts).chain());
+}
+
+const LIST_WIDTH: f32 = 680.0;
+/// Tall enough for four rows, short enough for the 720 design pixels.
+const LIST_HEIGHT: f32 = 330.0;
+const BACK_WIDTH: f32 = 220.0;
+/// Pixels a wheel's line scrolls.
+const LINE_PIXELS: f32 = 40.0;
+const BADGE_SCALE: f32 = 4.0;
+/// Seconds a toast fades in, stays and fades out.
+const TOAST_IN: f32 = 0.25;
+const TOAST_HOLD: f32 = 2.6;
+const TOAST_OUT: f32 = 0.45;
+
+/// The badge's tint while locked.
+const LOCKED: Color = Color::srgb(0.32, 0.3, 0.38);
+
+/// The screen's Back button.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+struct Back;
+
+/// The scrolling list.
+#[derive(Component)]
+struct List;
+
+/// One achievement's row, for tests and for scrolling to it.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub id: AchievementId,
+    pub unlocked: bool,
+}
+
+/// The "12 / 22 unlocked" line.
+#[derive(Component)]
+struct Summary;
+
+/// The filled share (`0..=1`) of a counter's progress bar.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ProgressFill(pub f32);
+
+/// A counter's bar, filled to `fraction`.
+fn progress_bar(fraction: f32) -> impl Bundle {
+    let fraction = fraction.clamp(0.0, 1.0);
+    (
+        Node { width: px(220), height: px(12), border: px(2).all(), ..default() },
+        BackgroundColor(theme::NIGHT.with_alpha(0.85)),
+        BorderColor::all(theme::PANEL_BORDER),
+        Pickable::IGNORE,
+        children![(
+            ProgressFill(fraction),
+            Node { width: percent(fraction * 100.0), height: percent(100), ..default() },
+            BackgroundColor(theme::XP),
+            Pickable::IGNORE,
+        )],
+    )
+}
+
+/// An achievement's name as the player may see it: "???" for a locked
+/// secret.
+pub(crate) fn name(lang: Lang, achievement: &Achievement, unlocked: bool) -> String {
+    if achievement.hidden && !unlocked {
+        return say(lang, Key::AchievementSecret);
+    }
+    say(lang, Key::AchievementName(achievement.id))
+}
+
+/// What unlocks it, with the number, minutes or realm its condition names
+/// filled in; a secret until unlocked.
+fn blurb(lang: Lang, achievement: &Achievement, unlocked: bool) -> String {
+    if achievement.hidden && !unlocked {
+        return say(lang, Key::AchievementSecretBlurb);
+    }
+    let figure = match achievement.condition.figure() {
+        Some(Figure::Number(n) | Figure::Minutes(n)) => n.to_string(),
+        Some(Figure::Realm(realm)) => text(lang, Key::Realm(realm)).to_owned(),
+        None => String::new(),
+    };
+    upper(lang, &fill(lang, Key::AchievementBlurb(achievement.id), &[&figure]))
+}
+
+fn spawn_screen(
+    mut commands: Commands,
+    fire: Res<HearthFire>,
+    library: Res<SpriteLibrary>,
+    profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    mut focus: ResMut<MenuFocus>,
+) {
+    let lang = language.0;
+    let table = &tuning.achievements;
+    let summary = say_with(lang, Key::AchievementsUnlocked, &[&table.unlocked(&profile), &table.all().len()]);
+    let root = commands
+        .spawn((
+            DespawnOnExit(GameState::Achievements),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px(14),
+                ..default()
+            },
+            BackgroundColor(theme::NIGHT),
+        ))
+        .id();
+    let mut active_tab = None;
+    commands.entity(root).with_children(|root| {
+        root.spawn(backdrop(&fire, 0.8));
+        root.spawn((
+            label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
+            TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+        ));
+        root.spawn(tabs()).with_children(|row| {
+            for (order, tab) in Tab::ALL.into_iter().enumerate() {
+                let mut button =
+                    row.spawn(crate::records::tab_button(tab, Tab::Achievements, order as u32, lang));
+                if tab == Tab::Achievements {
+                    button.insert(RowEntry);
+                    active_tab = Some(button.id());
+                }
+            }
+        });
+        root.spawn((Summary, label(summary, font::BODY, theme::XP)));
+        root.spawn((
+            List,
+            Node {
+                width: px(LIST_WIDTH),
+                height: px(LIST_HEIGHT),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScrollPosition::default(),
+        ))
+        .observe(scroll_by_wheel)
+        .observe(scroll_by_drag)
+        .with_children(|list| {
+            for (index, achievement) in table.all().iter().enumerate() {
+                list.spawn(row(achievement, &profile, &library, Tab::ALL.len() as u32 + index as u32, lang));
+            }
+        });
+        root.spawn((Back, crate::menu::button(1000, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+        root.spawn((
+            label("", font::SMALL, theme::MUTED),
+            DeviceText { keyboard: Key::MenuKeys, touch: None },
+        ));
+    });
+    // The tab this screen is, rather than the first item.
+    focus.0 = active_tab;
+}
+
+/// One achievement: badge, name, what unlocks it, a counter's progress,
+/// and its reward.
+fn row(
+    achievement: &Achievement,
+    profile: &Profile,
+    library: &SpriteLibrary,
+    order: u32,
+    lang: Lang,
+) -> impl Bundle {
+    let unlocked = profile.has_achievement(achievement.id);
+    let (badge, title) = if unlocked { (Color::WHITE, theme::PARCHMENT) } else { (LOCKED, theme::MUTED) };
+    let progress = (!unlocked).then(|| achievement.condition.progress(profile)).flatten();
+    let reward = match achievement.reward {
+        Some(Reward::Gold(gold)) if !(achievement.hidden && !unlocked) => {
+            say_with(lang, Key::AchievementReward, &[&gold])
+        }
+        _ => String::new(),
+    };
+    let (shown, fraction, counter) = match progress {
+        Some((now, target)) => (
+            Display::Flex,
+            now as f32 / target.max(1) as f32,
+            say_with(lang, Key::AchievementProgress, &[&now, &target]),
+        ),
+        None => (Display::None, 0.0, String::new()),
+    };
+    (
+        Row { id: achievement.id, unlocked },
+        MenuItem { order, adjustable: false },
+        Node {
+            width: percent(100),
+            flex_shrink: 0.0,
+            padding: UiRect::axes(px(12), px(8)),
+            border: px(3).all(),
+            column_gap: px(14),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            tinted_sprite_image(library, SpriteId::Badge, BADGE_SCALE, 1.0, badge),
+            (
+                Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, row_gap: px(4), ..default() },
+                Pickable::IGNORE,
+                children![
+                    label(name(lang, achievement, unlocked), font::BODY, title),
+                    label(blurb(lang, achievement, unlocked), font::SMALL, theme::MUTED),
+                    (
+                        Node {
+                            display: shown,
+                            column_gap: px(10),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                        children![progress_bar(fraction), label(counter, font::SMALL, theme::PARCHMENT),],
+                    ),
+                ],
+            ),
+            label(reward, font::SMALL, theme::XP),
+        ],
+    )
+}
+
+fn choose(
+    mut pressed: MessageReader<MenuPressed>,
+    tabs: Query<&Tab>,
+    back: Query<(), With<Back>>,
+    mut screens: MessageWriter<ChangeScreen>,
+) {
+    for press in pressed.read() {
+        if back.contains(press.item) || tabs.get(press.item) == Ok(&Tab::Stats) {
+            let screen = if back.contains(press.item) { GameState::MainMenu } else { GameState::Records };
+            screens.write(ChangeScreen(screen));
+        }
+    }
+}
+
+fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+    if intent.back {
+        screens.write(ChangeScreen(GameState::MainMenu));
+    }
+}
+
+/// Keys and pads walk the rows: the list follows the row in focus. (A
+/// mouse focuses by hovering, so it is left where the wheel put it.)
+fn scroll_to_focus(
+    intent: Res<MenuInput>,
+    focus: Res<MenuFocus>,
+    rows: Query<(&ComputedNode, &UiGlobalTransform), With<Row>>,
+    mut list: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>,
+) {
+    if intent.navigate.y == 0 {
+        return;
+    }
+    let Some((row, row_at)) = focus.0.and_then(|entity| rows.get(entity).ok()) else { return };
+    let Ok((view, view_at, mut scroll)) = list.single_mut() else { return };
+    // Layout is in physical pixels; the scroll offset in logical ones.
+    let scale = view.inverse_scale_factor();
+    let top = (row_at.translation.y - row.size().y / 2.0) - (view_at.translation.y - view.size().y / 2.0);
+    let bottom = top + row.size().y;
+    if top < 0.0 {
+        scroll.0.y += top * scale;
+    } else if bottom > view.size().y {
+        scroll.0.y += (bottom - view.size().y) * scale;
+    }
+    scroll.0.y = scroll.0.y.max(0.0);
+}
+
+fn scroll_by_wheel(wheel: On<PointerScroll>, mut list: Query<&mut ScrollPosition, With<List>>) {
+    let Ok(mut scroll) = list.single_mut() else { return };
+    let lines = match wheel.unit {
+        MouseScrollUnit::Line => wheel.y * LINE_PIXELS,
+        MouseScrollUnit::Pixel => wheel.y,
+    };
+    scroll.0.y = (scroll.0.y - lines).max(0.0);
+}
+
+fn scroll_by_drag(drag: On<PointerDrag>, mut list: Query<&mut ScrollPosition, With<List>>) {
+    if let Ok(mut scroll) = list.single_mut() {
+        scroll.0.y = (scroll.0.y - drag.delta.y).max(0.0);
+    }
+}
+
+/// Unlocks waiting for the toast on screen to go.
+#[derive(Resource, Default)]
+struct Toasts(VecDeque<AchievementId>);
+
+/// The toast on screen and how long it has been there.
+#[derive(Component)]
+pub(crate) struct Toast {
+    age: f32,
+}
+
+fn collect_toasts(mut unlocked: MessageReader<AchievementUnlocked>, mut toasts: ResMut<Toasts>) {
+    toasts.0.extend(unlocked.read().filter(|unlock| !unlock.at_run_end).map(|unlock| unlock.id));
+}
+
+fn show_next_toast(
+    mut commands: Commands,
+    mut toasts: ResMut<Toasts>,
+    shown: Query<(), With<Toast>>,
+    tuning: Res<Tuning>,
+    library: Option<Res<SpriteLibrary>>,
+    language: Res<Language>,
+) {
+    if !shown.is_empty() {
+        return;
+    }
+    let Some(id) = toasts.0.pop_front() else { return };
+    let Some(achievement) = tuning.achievements.get(id) else { return };
+    let lang = language.0;
+    let mut toast = commands.spawn((
+        Toast { age: 0.0 },
+        GlobalZIndex(theme::z::TOAST),
+        Pickable::IGNORE,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(10),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        UiTransform::IDENTITY,
+    ));
+    toast.with_children(|top| {
+        top.spawn((
+            Node {
+                padding: UiRect::axes(px(16), px(8)),
+                border: px(3).all(),
+                column_gap: px(12),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(theme::PANEL.with_alpha(0.92)),
+            BorderColor::all(theme::EMBER),
+            Pickable::IGNORE,
+        ))
+        .with_children(|panel| {
+            if let Some(library) = &library {
+                panel.spawn(tinted_sprite_image(library, SpriteId::Badge, 3.0, 1.0, Color::WHITE));
+            }
+            panel.spawn((
+                Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() },
+                Pickable::IGNORE,
+                children![
+                    label(say(lang, Key::AchievementUnlocked), font::SMALL, theme::EMBER),
+                    label(name(lang, achievement, true), font::BODY, theme::PARCHMENT),
+                ],
+            ));
+        });
+    });
+}
+
+/// Slides the toast in from the top, holds it and slides it away.
+fn animate_toasts(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut toasts: Query<(Entity, &mut Toast, &mut UiTransform)>,
+) {
+    for (entity, mut toast, mut transform) in &mut toasts {
+        toast.age += time.delta_secs();
+        let total = TOAST_IN + TOAST_HOLD + TOAST_OUT;
+        if toast.age >= total {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let shown =
+            (toast.age / TOAST_IN).clamp(0.0, 1.0).min(((total - toast.age) / TOAST_OUT).clamp(0.0, 1.0));
+        transform.translation.y = px(-80.0 * (1.0 - shown));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
+
+    use super::*;
+
+    fn app(edit: impl FnOnce(&mut Profile)) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .add_plugins((crate::menu::plugin, crate::hearth::plugin, crate::records::plugin, plugin));
+        app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
+        edit(&mut app.world_mut().resource_mut::<PlayerProfile>());
+        app.update();
+        app
+    }
+
+    fn open(app: &mut App) {
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Achievements);
+        app.update();
+    }
+
+    fn rows(app: &mut App) -> Vec<Row> {
+        let mut query = app.world_mut().query::<(&Row, &MenuItem)>();
+        let mut rows: Vec<_> = query.iter(app.world()).map(|(row, item)| (item.order, *row)).collect();
+        rows.sort_by_key(|(order, _)| *order);
+        rows.into_iter().map(|(_, row)| row).collect()
+    }
+
+    fn texts(app: &mut App) -> Vec<String> {
+        let mut query = app.world_mut().query::<&Text>();
+        query.iter(app.world()).map(|text| text.0.clone()).collect()
+    }
+
+    fn screens(app: &mut App) -> Vec<ChangeScreen> {
+        app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    #[test]
+    fn a_fresh_profile_sees_every_achievement_locked_with_no_progress() {
+        let mut app = app(|_| {});
+        open(&mut app);
+        let table = app.world().resource::<Tuning>().achievements.clone();
+        let rows = rows(&mut app);
+        assert_eq!(
+            rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+            table.all().iter().map(|a| a.id).collect::<Vec<_>>()
+        );
+        assert!(rows.iter().all(|row| !row.unlocked));
+        let texts = texts(&mut app);
+        assert!(texts.contains(&format!("0 / {} UNLOCKED", table.all().len())), "{texts:?}");
+        assert!(texts.contains(&"0 / 1000".to_owned()), "Monster Bane's counter: {texts:?}");
+        assert!(texts.contains(&"SLAY 1000 MONSTERS".to_owned()), "{texts:?}");
+        assert!(texts.contains(&"???".to_owned()), "a secret stays secret: {texts:?}");
+        assert!(!texts.contains(&"UNTOUCHABLE".to_owned()), "{texts:?}");
+        assert!(texts.contains(&"WIN A RUN IN BUZKAR".to_owned()), "the realm's name: {texts:?}");
+    }
+
+    #[test]
+    fn the_screen_shows_unlocks_and_progress() {
+        let mut app = app(|profile| {
+            profile.stats.kills = 734;
+            profile.unlock_achievement(AchievementId::FirstSteps, 1);
+            profile.unlock_achievement(AchievementId::Untouchable, 4);
+        });
+        open(&mut app);
+        let rows = rows(&mut app);
+        let unlocked: Vec<_> = rows.iter().filter(|row| row.unlocked).map(|row| row.id).collect();
+        assert_eq!(unlocked, [AchievementId::FirstSteps, AchievementId::Untouchable]);
+        let texts = texts(&mut app);
+        assert!(
+            texts.iter().any(|text| text.starts_with("2 / ") && text.ends_with(" UNLOCKED")),
+            "{texts:?}"
+        );
+        assert!(texts.contains(&"734 / 1000".to_owned()), "{texts:?}");
+        let fills: Vec<f32> =
+            app.world_mut().query::<&ProgressFill>().iter(app.world()).map(|fill| fill.0).collect();
+        assert!(fills.contains(&0.734), "{fills:?}");
+        assert!(texts.contains(&"UNTOUCHABLE".to_owned()), "an unlocked secret shows: {texts:?}");
+        assert!(texts.contains(&"+500 GOLD".to_owned()), "its reward: {texts:?}");
+    }
+
+    #[test]
+    fn the_stats_tab_and_back_leave_the_screen() {
+        let mut app = app(|_| {});
+        open(&mut app);
+        let focus = app.world().resource::<MenuFocus>().0;
+        let tab = app
+            .world_mut()
+            .query::<(Entity, &Tab)>()
+            .iter(app.world())
+            .find(|(_, tab)| **tab == Tab::Achievements)
+            .map(|(entity, _)| entity);
+        assert_eq!(focus, tab, "the screen's own tab is in focus");
+        let stats = app
+            .world_mut()
+            .query::<(Entity, &Tab)>()
+            .iter(app.world())
+            .find(|(_, tab)| **tab == Tab::Stats)
+            .unwrap()
+            .0;
+        app.world_mut().write_message(MenuPressed { item: stats, step: 1 });
+        app.update();
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Records)]);
+        let back = app.world_mut().query_filtered::<Entity, With<Back>>().single(app.world()).unwrap();
+        app.world_mut().write_message(MenuPressed { item: back, step: 1 });
+        app.update();
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
+    }
+
+    #[test]
+    fn an_unlock_shows_a_toast_but_a_run_end_unlock_does_not() {
+        let mut app = app(|_| {});
+        app.world_mut().write_message(AchievementUnlocked { id: AchievementId::Cleaver, at_run_end: true });
+        app.update();
+        app.update();
+        assert!(
+            app.world_mut().query::<&Toast>().iter(app.world()).next().is_none(),
+            "listed at the end instead"
+        );
+        app.world_mut().write_message(AchievementUnlocked { id: AchievementId::Blazing, at_run_end: false });
+        app.world_mut().write_message(AchievementUnlocked { id: AchievementId::Cleaver, at_run_end: false });
+        app.update();
+        app.update();
+        assert_eq!(app.world_mut().query::<&Toast>().iter(app.world()).count(), 1, "one at a time");
+        let shown = texts(&mut app);
+        assert!(shown.contains(&"ACHIEVEMENT UNLOCKED".to_owned()), "{shown:?}");
+        assert!(shown.contains(&"BLAZING".to_owned()), "{shown:?}");
+        assert!(!shown.contains(&"CLEAVER".to_owned()), "queued: {shown:?}");
+        // The first goes, and the queued one follows.
+        let frame = std::time::Duration::from_millis(200);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame));
+        let lasts = TOAST_IN + TOAST_HOLD + TOAST_OUT;
+        for _ in 0..((lasts + 1.0) / frame.as_secs_f32()) as usize {
+            app.update();
+        }
+        let shown = texts(&mut app);
+        assert!(shown.contains(&"CLEAVER".to_owned()), "{shown:?}");
+        assert!(!shown.contains(&"BLAZING".to_owned()), "{shown:?}");
+    }
+}

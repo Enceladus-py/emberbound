@@ -1,14 +1,15 @@
 //! # Emberbound UI
 //!
 //! Everything the player reads rather than fights: the main menu over the
-//! Hearth, Settings, the Forge, hero, dragon and realm selection, the boon, pause and end screens, the HUD, announcement
-//! banners and cosmetic world-space feedback (damage numbers, hit flashes,
+//! Hearth, Settings, the Forge, Records and achievements, hero, dragon and realm selection, the boon, pause and end screens, the HUD, announcement
+//! banners, achievement toasts and cosmetic world-space feedback (damage numbers, hit flashes,
 //! particles). One module per concern; they
 //! share only [`theme`] and [`widgets`].
 //!
 //! The UI never touches devices: it reads [`emberbound_core::MenuInput`]
 //! and observes the game through core's components, resources and messages.
 
+mod achievements;
 mod announce;
 mod boon_strip;
 mod boons;
@@ -49,6 +50,7 @@ impl Plugin for UiPlugin {
             settings::plugin,
             forge::plugin,
             records::plugin,
+            achievements::plugin,
             heroes::plugin,
             dragons::plugin,
             realms::plugin,

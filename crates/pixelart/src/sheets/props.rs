@@ -186,6 +186,25 @@ pub fn snow_ruin() -> Vec<Canvas> {
 /// The run's relic: an ember crystal on a stone plinth, glinting as it
 /// waits to be taken. Four frames: rest, a glint top-right, the crystal's
 /// heart flaring, a glint lower-left.
+/// An achievement's badge: a gold medal, lit from the top-left, hanging
+/// from a red ribbon. One frame; the UI tints it while locked.
+pub fn badge() -> Vec<Canvas> {
+    vec![outlined_art(&[
+        "............",
+        "...rR..Rr...",
+        "....rRRr....",
+        "....yyyy....",
+        "...yYYYYy...",
+        "..yYYwYYYy..",
+        "..yYwYYYOy..",
+        "..yYYYYOOy..",
+        "..yYYYOOOy..",
+        "...yOOOOy...",
+        "....yyyy....",
+        "............",
+    ])]
+}
+
 pub fn relic() -> Vec<Canvas> {
     let rest = outlined_art(&[
         "............",

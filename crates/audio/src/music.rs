@@ -131,6 +131,7 @@ pub(crate) fn wanted(screen: &GameState, realm: RealmId, fight: Option<DragonPha
         | GameState::Settings
         | GameState::Forge
         | GameState::Records
+        | GameState::Achievements
         | GameState::Heroes
         | GameState::Dragons
         | GameState::Realms => TrackId::Hearth,
@@ -282,6 +283,7 @@ mod tests {
             GameState::Settings,
             GameState::Forge,
             GameState::Records,
+            GameState::Achievements,
             GameState::Heroes,
             GameState::Dragons,
             GameState::Realms,

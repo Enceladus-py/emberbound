@@ -227,6 +227,17 @@ pub struct ChangeScreen(pub crate::GameState);
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TuningReloaded;
 
+/// Written by the app when an achievement unlocks; `ui` shows a toast for
+/// it, unless `at_run_end` (the end screen lists those). Registered by the
+/// app's achievements plugin and by `ui`, not with the gameplay messages:
+/// achievements are presentation and profile only.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AchievementUnlocked {
+    pub id: emberbound_domain::achievements::AchievementId,
+    /// Unlocked as the run ended, so listed on the end screen.
+    pub at_run_end: bool,
+}
+
 pub(crate) fn register(app: &mut App) {
     app.add_message::<DamageRequest>()
         .add_message::<DamageApplied>()

@@ -87,6 +87,7 @@ Each keeps its old title as an epithet, translated per language
 | The Forge | **Ocak** | hearth/forge; also the menu's fire (#59) | yes (TR; EN "Forge") |
 | Wyrmwarden's Pact (#76) | **Tamga Pact** | clan seal; echoes Tamrin | |
 | In-run embers (XP) | EN "embers", TR "köz" | common noun, translated | yes |
+| Achievements (#141) | EN "Achievements", TR "Başarımlar" | common noun, translated; each achievement's name is translated too | yes |
 
 ## Name check
 

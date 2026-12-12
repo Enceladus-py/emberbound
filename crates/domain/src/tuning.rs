@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use crate::achievements::AchievementTable;
 use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
 use crate::companion::Companions;
@@ -32,6 +33,8 @@ pub struct Tables {
     pub realms: Realms,
     /// How a run's side objectives are drawn.
     pub objectives: ObjectiveRules,
+    /// The achievements offered and what unlocks each.
+    pub achievements: AchievementTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -51,9 +54,11 @@ pub const DRAGONS_FILE: &str = "dragons.ron";
 pub const REALMS_FILE: &str = "realms.ron";
 /// The objectives' file name in a data directory.
 pub const OBJECTIVES_FILE: &str = "objectives.ron";
+/// The achievements' file name in a data directory.
+pub const ACHIEVEMENTS_FILE: &str = "achievements.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 8] = [
+pub const FILES: [&str; 9] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -62,6 +67,7 @@ pub const FILES: [&str; 8] = [
     DRAGONS_FILE,
     REALMS_FILE,
     OBJECTIVES_FILE,
+    ACHIEVEMENTS_FILE,
 ];
 
 impl Tables {
@@ -100,6 +106,10 @@ impl Tables {
         if let Some(text) = read(OBJECTIVES_FILE) {
             tables.objectives =
                 ObjectiveRules::from_ron(&text).map_err(|error| named(OBJECTIVES_FILE, error))?;
+        }
+        if let Some(text) = read(ACHIEVEMENTS_FILE) {
+            tables.achievements =
+                AchievementTable::from_ron(&text).map_err(|error| named(ACHIEVEMENTS_FILE, error))?;
         }
         Ok(tables)
     }
@@ -201,6 +211,19 @@ mod tests {
         let edited = crate::objective::SHIPPED_OBJECTIVES.replacen("relic_tries: 32", "relic_tries: 8", 1);
         let tables = Tables::with_files(|file| (file == OBJECTIVES_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.objectives.relic_tries, 8);
+
+        let edited =
+            crate::achievements::SHIPPED_ACHIEVEMENTS.replacen("at_least: 1000)", "at_least: 50)", 1);
+        let tables = Tables::with_files(|file| (file == ACHIEVEMENTS_FILE).then(|| edited.clone())).unwrap();
+        let bane = tables.achievements.get(crate::achievements::AchievementId::MonsterBane).unwrap();
+        assert_eq!(
+            bane.condition,
+            crate::achievements::Condition::Lifetime {
+                stat: crate::achievements::LifetimeStat::Kills,
+                at_least: 50
+            }
+        );
+        assert_eq!(tables.bestiary, Bestiary::shipped());
     }
 
     #[test]
@@ -221,5 +244,7 @@ mod tests {
         assert!(error.0.starts_with("objectives.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == REALMS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("realms.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == ACHIEVEMENTS_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("achievements.ron: "), "{error}");
     }
 }

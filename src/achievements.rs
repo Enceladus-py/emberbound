@@ -1,0 +1,310 @@
+//! Achievements (#141), as the app tracks them: a frame system follows the
+//! run (its stats, the hero, the hits and the dragons that fell) and the
+//! profile, asks the table (`Tuning::achievements`) what is newly met, and
+//! records each unlock in the profile, tells the platform
+//! ([`PlatformAchievements`]) and analytics, and asks `ui` for a toast.
+//! A run's end is seen on its end screen, whose list
+//! ([`RunAchievements`]) it fills.
+//!
+//! Achievements are presentation and profile only: nothing here runs in
+//! the gameplay step, draws from `GameRng` or registers anything with the
+//! gameplay plugins, so runs, replays and `sim` hashes are unchanged. It
+//! needs no window, renderer or audio either (the tests run it on the
+//! headless gameplay). A reward is paid into the wallet when it can't touch
+//! a run: at once from the menus, and when the run ends for what the run
+//! unlocked (so a mid-run reward can't buy that run a revive).
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use emberbound_core::{
+    AchievementUnlocked, ActorDied, ActorKind, AnalyticsSink, DamageApplied, GameState, HeroState,
+    PlayerProfile, RunAchievements, RunStats, Tuning,
+};
+use emberbound_domain::achievements::{AchievementId, RunFeats, Tracker};
+use emberbound_domain::analytics::{GameEvent, RunOutcome};
+use emberbound_domain::boons::Boon;
+use emberbound_domain::ports::{Achievements, NoAchievements};
+
+pub struct AchievementsPlugin;
+
+impl Plugin for AchievementsPlugin {
+    fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<PlatformAchievements>() {
+            app.insert_resource(PlatformAchievements::default());
+        }
+        app.init_resource::<Tracking>()
+            .init_resource::<RunAchievements>()
+            .add_message::<AchievementUnlocked>()
+            .add_systems(Update, track);
+    }
+}
+
+/// The platform's achievements (Google Play Games, Game Center: #143):
+/// [`NoAchievements`] until a platform plugs one in.
+#[derive(Resource)]
+pub struct PlatformAchievements(pub Box<dyn Achievements + Send + Sync>);
+
+impl Default for PlatformAchievements {
+    fn default() -> Self {
+        PlatformAchievements(Box::new(NoAchievements))
+    }
+}
+
+/// The session's tracker, and the counters' progress last told the platform.
+#[derive(Resource, Default)]
+struct Tracking {
+    tracker: Tracker,
+    reported: BTreeMap<AchievementId, u64>,
+}
+
+/// What a frame's unlocks are told to.
+struct Outlets<'a, 'w> {
+    port: &'a mut PlatformAchievements,
+    analytics: &'a mut AnalyticsSink,
+    toasts: &'a mut MessageWriter<'w, AchievementUnlocked>,
+}
+
+impl Outlets<'_, '_> {
+    fn unlocked(&mut self, ids: &[AchievementId], at_run_end: bool) {
+        for &id in ids {
+            info!("Achievement unlocked: {}", id.slug());
+            self.port.0.unlock(id);
+            self.analytics.record(GameEvent::AchievementUnlocked { id });
+            self.toasts.write(AchievementUnlocked { id, at_run_end });
+        }
+    }
+}
+
+/// The run's feats as the run's state shows them now.
+fn fill(feats: &mut RunFeats, stats: &RunStats, hero: &HeroState) {
+    feats.seconds = stats.elapsed;
+    feats.level = hero.progress.level();
+    feats.kills = stats.kills;
+    feats.dragons_slain = stats.dragons_slain;
+    let held = || Boon::ALL.into_iter().filter(|&boon| hero.stats.stacks(boon) > 0);
+    feats.boons_held = held().count() as u32;
+    feats.cursed_boons = held().filter(|boon| boon.is_cursed()).count() as u32;
+    feats.objectives_done = stats.objectives.completed();
+    feats.objectives_total = stats.objectives.0.len() as u32;
+}
+
+fn track(
+    state: Res<State<GameState>>,
+    tuning: Res<Tuning>,
+    stats: Res<RunStats>,
+    hero: Res<HeroState>,
+    mut hits: MessageReader<DamageApplied>,
+    mut deaths: MessageReader<ActorDied>,
+    mut profile: ResMut<PlayerProfile>,
+    mut tracking: ResMut<Tracking>,
+    mut this_run: ResMut<RunAchievements>,
+    mut port: ResMut<PlatformAchievements>,
+    mut analytics: ResMut<AnalyticsSink>,
+    mut toasts: MessageWriter<AchievementUnlocked>,
+) {
+    let table = &tuning.achievements;
+    let Tracking { tracker, reported } = &mut *tracking;
+    let mut outlets = Outlets { port: &mut port, analytics: &mut analytics, toasts: &mut toasts };
+    let in_run = *state.get() == GameState::InRun;
+    if in_run && tracker.run().is_none() {
+        tracker.start_run(hero.hero, hero.realm, &profile);
+    }
+    // Read every message, so none is left over for a later run.
+    let hero_hit = hits.read().any(|hit| hit.victim == ActorKind::Hero);
+    let dragon_fell = deaths.read().any(|death| matches!(death.kind, ActorKind::Dragon(_)));
+    if let Some(feats) = tracker.run_mut() {
+        fill(feats, &stats, &hero);
+    }
+    // Read a frame after the step that wrote them: close enough for a feat.
+    if hero_hit {
+        tracker.hero_hit(stats.elapsed);
+    }
+    if dragon_fell {
+        tracker.dragon_slain(stats.elapsed);
+    }
+
+    let outcome = match state.get() {
+        GameState::Victory => Some(RunOutcome::Victory),
+        GameState::GameOver => Some(RunOutcome::Fallen),
+        _ => None,
+    };
+    if tracker.run().is_some() && !in_run {
+        // The run is over: on its end screen, or left for the menus.
+        let ended = match outcome {
+            Some(outcome) => tracker.end_run(outcome, table, &mut profile),
+            None => {
+                tracker.abandon_run();
+                Vec::new()
+            }
+        };
+        outlets.unlocked(&ended, true);
+        table.pay(tracker.this_run(), &mut profile);
+        this_run.0 = tracker.this_run().to_vec();
+    } else if !tracker.newly_met(table, &profile).is_empty() {
+        // Only touched when something unlocks, so the profile isn't saved
+        // every frame.
+        let unlocked = tracker.observe(table, &mut profile);
+        outlets.unlocked(&unlocked, false);
+        if tracker.run().is_some() {
+            this_run.0 = tracker.this_run().to_vec();
+        } else {
+            table.pay(&unlocked, &mut profile);
+        }
+    }
+    if tracker.run().is_some() && this_run.0 != tracker.this_run() {
+        // A new run: nothing unlocked in it yet.
+        this_run.0 = tracker.this_run().to_vec();
+    }
+
+    if profile.is_changed() || tuning.is_changed() {
+        for achievement in table.all() {
+            if let Some((now, _)) = achievement.condition.progress(&profile)
+                && reported.get(&achievement.id).copied().unwrap_or(0) != now
+            {
+                reported.insert(achievement.id, now);
+                outlets.port.0.set_progress(achievement.id, now);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use emberbound_core::CommandQueue;
+    use emberbound_domain::command::Command;
+
+    use super::*;
+
+    /// A port that writes down every call.
+    #[derive(Clone, Default)]
+    struct Recorder(Arc<Mutex<Vec<Call>>>);
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Call {
+        Unlock(AchievementId),
+        Progress(AchievementId, u64),
+    }
+
+    impl Achievements for Recorder {
+        fn unlock(&mut self, id: AchievementId) {
+            self.0.lock().unwrap().push(Call::Unlock(id));
+        }
+
+        fn set_progress(&mut self, id: AchievementId, progress: u64) {
+            self.0.lock().unwrap().push(Call::Progress(id, progress));
+        }
+    }
+
+    impl Recorder {
+        fn calls(&self) -> Vec<Call> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    /// The headless gameplay (no window, renderer or audio) with
+    /// achievements tracked and the platform calls recorded.
+    fn app(recorder: &Recorder) -> App {
+        let mut app = crate::headless_gameplay();
+        app.insert_resource(PlatformAchievements(Box::new(recorder.clone()))).add_plugins(AchievementsPlugin);
+        app.update();
+        app
+    }
+
+    fn toasts(app: &mut App) -> Vec<AchievementUnlocked> {
+        app.world_mut().resource_mut::<Messages<AchievementUnlocked>>().drain().collect()
+    }
+
+    fn start_run(app: &mut App) {
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(3) });
+        for _ in 0..10 {
+            app.update();
+            if *app.world().resource::<State<GameState>>().get() == GameState::InRun {
+                app.update();
+                return;
+            }
+        }
+        panic!("the run never started");
+    }
+
+    #[test]
+    fn a_menu_unlock_is_saved_passed_to_the_port_toasted_and_paid() {
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        assert!(toasts(&mut app).is_empty(), "a fresh profile has unlocked nothing");
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.stats.kills = 1500;
+            profile.stats.runs = 2;
+        }
+        app.update();
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!(profile.achievements[&AchievementId::MonsterBane].at_run, 2);
+        assert!(profile.has_achievement(AchievementId::FirstSteps));
+        assert_eq!(profile.gold, 100, "Monster Bane pays 100 gold at once");
+        let calls = recorder.calls();
+        assert!(calls.contains(&Call::Unlock(AchievementId::MonsterBane)), "{calls:?}");
+        assert!(calls.contains(&Call::Progress(AchievementId::MonsterBane, 1000)), "{calls:?}");
+        assert!(calls.contains(&Call::Progress(AchievementId::LegionBreaker, 1500)), "{calls:?}");
+        assert_eq!(
+            toasts(&mut app),
+            [
+                AchievementUnlocked { id: AchievementId::FirstSteps, at_run_end: false },
+                AchievementUnlocked { id: AchievementId::MonsterBane, at_run_end: false },
+            ]
+        );
+
+        app.update();
+        app.update();
+        assert!(toasts(&mut app).is_empty(), "nothing unlocks twice");
+        let unlocks = recorder.calls().iter().filter(|call| matches!(call, Call::Unlock(_))).count();
+        assert_eq!(unlocks, 2);
+    }
+
+    #[test]
+    fn an_in_run_feat_toasts_and_pays_when_the_run_ends() {
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        start_run(&mut app);
+        app.world_mut().resource_mut::<HeroState>().progress.add_xp(1_000_000);
+        app.update();
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::RisingFlame));
+        assert_eq!(profile.achievements[&AchievementId::Blazing].at_run, 1, "the first run");
+        assert_eq!(profile.gold, 0, "a run's rewards wait for its end");
+        assert!(
+            toasts(&mut app).contains(&AchievementUnlocked { id: AchievementId::Blazing, at_run_end: false })
+        );
+        assert_eq!(
+            app.world().resource::<RunAchievements>().0,
+            [AchievementId::RisingFlame, AchievementId::Blazing]
+        );
+        assert!(recorder.calls().contains(&Call::Unlock(AchievementId::Blazing)));
+
+        // The hero falls; with no gold for a revive, the run ends.
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Hurt { amount: 100_000.0 });
+        for _ in 0..200 {
+            app.update();
+            if *app.world().resource::<State<GameState>>().get() == GameState::GameOver {
+                break;
+            }
+        }
+        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::GameOver);
+        app.update();
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!(profile.stats.runs, 1);
+        assert!(profile.has_achievement(AchievementId::FirstSteps));
+        let ended: Vec<_> = toasts(&mut app).into_iter().filter(|toast| toast.at_run_end).collect();
+        assert_eq!(ended, [AchievementUnlocked { id: AchievementId::FirstSteps, at_run_end: true }]);
+        assert_eq!(
+            app.world().resource::<RunAchievements>().0,
+            [AchievementId::RisingFlame, AchievementId::Blazing, AchievementId::FirstSteps],
+            "listed on the end screen"
+        );
+        let profile = app.world().resource::<PlayerProfile>();
+        let run_gold = profile.stats.gold_earned;
+        assert_eq!(profile.gold, run_gold + 150, "Blazing's reward, paid with the run's gold");
+    }
+}
