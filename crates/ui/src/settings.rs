@@ -155,9 +155,10 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
     }
 }
 
-/// Everything earned is gone, but the player's preferences stay.
+/// Everything earned is gone, but the player's preferences stay, and so
+/// does the save's version, so a newer build doesn't take it for an old one.
 fn erased(profile: &Profile) -> Profile {
-    Profile { settings: profile.settings, ..Profile::default() }
+    Profile { version: profile.version, settings: profile.settings, ..Profile::default() }
 }
 
 #[derive(Component)]

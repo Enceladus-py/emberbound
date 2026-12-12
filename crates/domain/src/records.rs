@@ -51,6 +51,9 @@ impl BestRun {
         )
     }
 
+    /// The keys [`BestRun::to_text`] writes.
+    pub const FIELDS: [&'static str; 4] = ["dragons_slain", "level", "kills", "elapsed"];
+
     /// Reads what [`BestRun::to_text`] wrote. Anything missing, unknown or
     /// malformed means there is no usable record.
     pub fn from_text(text: &str) -> Option<BestRun> {
