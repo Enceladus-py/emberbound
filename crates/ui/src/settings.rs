@@ -506,7 +506,13 @@ mod tests {
     fn erasing_progress_keeps_the_preferences() {
         let mut profile = Profile { gold: 500, scales: 30, ..Profile::default() };
         profile.settings.language = Lang::Tr;
-        profile.best_run = Some(BestRun { dragons_slain: 1, level: 3, kills: 9, elapsed: 30.0 });
+        profile.best_run = Some(BestRun {
+            dragons_slain: 1,
+            level: 3,
+            kills: 9,
+            elapsed: 30.0,
+            chain: BestRun::USUAL_CHAIN,
+        });
         let fresh = erased(&profile);
         assert_eq!(fresh.settings, profile.settings);
         assert_eq!(

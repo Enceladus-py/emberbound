@@ -347,7 +347,8 @@ mod tests {
     #[test]
     fn the_old_best_run_is_taken_over_and_saved_as_a_profile() {
         let memory = Memory::default();
-        let old = BestRun { dragons_slain: 1, level: 7, kills: 50, elapsed: 90.0 };
+        let old =
+            BestRun { dragons_slain: 1, level: 7, kills: 50, elapsed: 90.0, chain: BestRun::USUAL_CHAIN };
         memory.write(LEGACY_BEST_RUN_KEY, &old.to_text());
         let mut app = app(&memory);
         app.update();

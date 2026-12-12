@@ -119,6 +119,9 @@ pub enum MonsterKind {
 /// The largest pack a pack hunter (or swarm) may come in.
 pub const MAX_PACK: u32 = 12;
 
+/// The most heads a hydra may rise with.
+pub const MAX_HEADS: u32 = 7;
+
 /// Concrete numbers for one monster at a given difficulty.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -236,6 +239,8 @@ pub enum BossKind {
     DrownedCaptain,
     BogWitch,
     LeechMother,
+    // Sazkara's last (#194).
+    Hydra,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,9 +274,10 @@ pub struct BossSpec {
 
 /// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`,
 /// `monsters/src/brute.rs` for `Brute`, `monsters/src/summoner.rs` for
-/// `Summoner`) dispatches on it when the boss is spawned.
+/// `Summoner`, `monsters/src/hydra.rs` for `Hydra`) dispatches on it when
+/// the boss is spawned.
 ///
-/// To add a pattern (`Burrower`, `Hydra`, ...):
+/// To add a pattern (`Burrower`, ...):
 /// 1. add a variant here carrying its own numbers, and check them in
 ///    [`Bestiary::validate`];
 /// 2. add its AI module next to `monsters/src/dragon/`, and a match arm in
@@ -293,6 +299,11 @@ pub enum BossPattern {
     /// that cling to the hero or raise ice walls in the hero's way:
     /// Sazkara's Bog witch and Leech mother, Buzkar's Frost shaman.
     Summoner(SummonerPattern),
+    /// Wades at the hero behind a fan of heads on long necks, each a
+    /// target of its own that bites and spits; the body can't be hurt
+    /// while a head stands. A cut head leaves a stump that grows a new
+    /// head unless it is burned shut in time: Sazkara's Hydra.
+    Hydra(HydraPattern),
 }
 
 /// The numbers of the [`BossPattern::Dragon`] pattern.
@@ -431,10 +442,40 @@ fn default_feed_cap() -> u32 {
     3
 }
 
+/// The numbers of the [`BossPattern::Hydra`] pattern. Distances are in
+/// world units, speeds in world units per second, times in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HydraPattern {
+    /// The heads it rises with, each fought as a target of its own.
+    pub heads: u32,
+    /// A head's health, its size and how hard its bite (touch) hurts.
+    pub head_health: f32,
+    pub head_radius: f32,
+    pub bite_damage: f32,
+    /// How far from the body its heads sway, fanned towards the hero
+    /// across `neck_spread_degrees`.
+    pub neck: f32,
+    pub neck_spread_degrees: f32,
+    /// Each standing head spits a bolt at the hero every `spit_cooldown`
+    /// seconds, in turn with the others.
+    pub spit_cooldown: f32,
+    pub spit_damage: f32,
+    pub spit_speed: f32,
+    /// A cut head leaves a stump that grows a new head (at full health)
+    /// after this long...
+    pub regrow_seconds: f32,
+    /// ...unless blows dealing this much land on the stump first, which
+    /// burns it shut for good.
+    pub stump_health: f32,
+    /// Enraged, its heads spit and regrow this many times as fast.
+    pub enraged_haste: f32,
+}
+
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 9] = [
+    pub const ALL: [BossKind; 10] = [
         BossKind::MossWyrm,
         BossKind::FrostDrake,
         BossKind::AshenTyrant,
@@ -444,14 +485,17 @@ impl BossKind {
         BossKind::DrownedCaptain,
         BossKind::BogWitch,
         BossKind::LeechMother,
+        BossKind::Hydra,
     ];
 
     /// The elder dragons of Yarpak Woods' chain. Buzhan's true form is a
     /// `Dragon` too, but a boss of its own (Buzkar's last).
     pub const ELDERS: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
 
-    /// How many bosses every realm's chain holds: a run is won when the
-    /// last of them falls. The HUD and the records count against it.
+    /// How many bosses a realm's chain usually holds. A realm's own chain
+    /// (`realms.ron`) may be longer, as Sazkara's four are; the HUD and the
+    /// end screens count against the run's realm's chain, and a record
+    /// saved before chains could differ counts against this.
     pub const CHAIN_LENGTH: usize = 3;
 }
 
@@ -755,6 +799,33 @@ impl Bestiary {
                         if walls.pillars == 0 {
                             return fail(format!("{name}: ice_walls pillars must be at least 1"));
                         }
+                    }
+                }
+                BossPattern::Hydra(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("head_health", pattern.head_health, true),
+                            ("head_radius", pattern.head_radius, true),
+                            ("bite_damage", pattern.bite_damage, false),
+                            ("neck", pattern.neck, false),
+                            ("neck_spread_degrees", pattern.neck_spread_degrees, false),
+                            ("spit_cooldown", pattern.spit_cooldown, true),
+                            ("spit_damage", pattern.spit_damage, false),
+                            ("spit_speed", pattern.spit_speed, true),
+                            ("regrow_seconds", pattern.regrow_seconds, true),
+                            ("stump_health", pattern.stump_health, true),
+                            ("enraged_haste", pattern.enraged_haste, true),
+                        ],
+                    )?;
+                    if pattern.heads == 0 || pattern.heads > MAX_HEADS {
+                        return fail(format!(
+                            "{name}: heads must be 1 to {MAX_HEADS}, got {}",
+                            pattern.heads
+                        ));
+                    }
+                    if pattern.neck_spread_degrees >= 360.0 {
+                        return fail(format!("{name}: neck_spread_degrees must be below 360"));
                     }
                 }
             }
@@ -1120,6 +1191,51 @@ mod tests {
         assert_eq!(
             refused(|b| summoner_pattern(&mut b.dragons[mother]).feed_cap = 0),
             "LeechMother: feed_cap must be at least 1 when it heals"
+        );
+    }
+
+    /// The hydra pattern of a boss, to edit in a test.
+    fn hydra_pattern(spec: &mut BossSpec) -> &mut HydraPattern {
+        let BossPattern::Hydra(pattern) = &mut spec.pattern else { panic!("{:?} is no hydra", spec.kind) };
+        pattern
+    }
+
+    /// Sazkara's last boss (#194): Yedra, the Hydra, rises with several
+    /// heads, each easier to fell than the whole Leech mother but sturdier
+    /// than a drowned knight; a cut head grows back after a few seconds
+    /// unless its stump is burned shut, which takes less than a head. Its
+    /// heads, stumps and body together are the toughest of Sazkara's
+    /// bosses.
+    #[test]
+    fn the_hydra_rises_with_heads_that_regrow() {
+        let bestiary = Bestiary::shipped();
+        let hydra = bestiary.dragon(BossKind::Hydra);
+        let BossPattern::Hydra(pattern) = hydra.pattern else { panic!("Yedra is a hydra") };
+        assert!(pattern.heads >= 3, "{} heads", pattern.heads);
+        let knight = bestiary.monster(MonsterKind::DrownedKnight, 1.0);
+        assert!(pattern.head_health > knight.max_health);
+        assert!(pattern.stump_health < pattern.head_health);
+        assert!((2.0..=8.0).contains(&pattern.regrow_seconds), "a few seconds: {}", pattern.regrow_seconds);
+        assert!(pattern.enraged_haste > 1.0);
+        let mother = bestiary.dragon(BossKind::LeechMother);
+        let heads = pattern.heads as f32 * (pattern.head_health + pattern.stump_health);
+        assert!(hydra.max_health + heads > mother.max_health);
+    }
+
+    #[test]
+    fn malformed_hydras_are_refused() {
+        let hydra = b_boss(BossKind::Hydra);
+        assert_eq!(
+            refused(|b| hydra_pattern(&mut b.dragons[hydra]).heads = 0),
+            format!("Hydra: heads must be 1 to {MAX_HEADS}, got 0")
+        );
+        assert_eq!(
+            refused(|b| hydra_pattern(&mut b.dragons[hydra]).regrow_seconds = 0.0),
+            "Hydra: regrow_seconds must be above 0, got 0"
+        );
+        assert_eq!(
+            refused(|b| hydra_pattern(&mut b.dragons[hydra]).neck_spread_degrees = 360.0),
+            "Hydra: neck_spread_degrees must be below 360"
         );
     }
 

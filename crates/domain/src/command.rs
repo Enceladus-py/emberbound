@@ -95,7 +95,7 @@ pub enum Command {
     },
     /// Strike down every lesser monster.
     SmiteMonsters,
-    /// Strike down every elder dragon.
+    /// Strike down every elder dragon (and every Hydra head or stump).
     SmiteDragon,
     /// Fill the hero's health.
     Heal,

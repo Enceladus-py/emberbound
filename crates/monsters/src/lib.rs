@@ -10,6 +10,8 @@
 //! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
 //!   the Leech mother, the Frost shaman), and [`ice_wall`] the walls the
 //!   Frost shaman raises.
+//! * [`hydra`] drives the bosses of the `Hydra` pattern (Yedra) and their
+//!   heads.
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
@@ -20,6 +22,7 @@ mod director;
 mod dragon;
 mod elite;
 mod hero;
+mod hydra;
 mod ice_wall;
 mod posture;
 mod route;
@@ -44,6 +47,8 @@ enum AiStep {
     Summoner,
     /// Ice walls melt, and summoners raise new ones.
     Walls,
+    /// Then the hydras and their heads.
+    Hydra,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -61,6 +66,7 @@ impl Plugin for MonstersPlugin {
                 AiStep::Brute,
                 AiStep::Summoner,
                 AiStep::Walls,
+                AiStep::Hydra,
                 AiStep::Settle,
             )
                 .chain()
@@ -73,6 +79,7 @@ impl Plugin for MonstersPlugin {
         brute::plugin(app);
         summoner::plugin(app);
         ice_wall::plugin(app);
+        hydra::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

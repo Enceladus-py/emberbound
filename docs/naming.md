@@ -129,8 +129,8 @@ Woods, and takes an epithet of his home.
 
 ### Bosses of Sazkara (#194)
 
-Sazkara's own chain: the Drowned captain, the Bog witch and the Leech
-mother (Yedra, the Hydra, is still to come). As in Buzkar, each name is the
+Sazkara's own chain, four bosses long: the Drowned captain, the Bog witch,
+the Leech mother and last Yedra, the Hydra. As in Buzkar, each name is the
 same in every language and its epithet is translated ("Puskara, the Bog
 Witch" / "Puskara, Bataklık Cadısı").
 
@@ -139,6 +139,7 @@ Witch" / "Puskara, Bataklık Cadısı").
 | Drowned captain | **Bogbas** | the Drowned Captain / Boğulmuş Kaptan | *boğ-* (to drown) + *baş* (head, chief): "the drowned chief", captain of the Bogalp knights | yes |
 | Bog witch | **Puskara** | the Bog Witch / Bataklık Cadısı | *pus* (fog, mist) + *kara* (dark): "the dark mist" she veils the marsh in | yes |
 | Leech mother | **Emsana** | the Leech Mother / Sülük Ana | *em-* (to suck, as in Emsul) + *ana* (mother): "the sucking mother", mother of the Emsul leeches | yes |
+| Hydra | **Yedra** | the Hydra / Hidra | *yedi* (seven) + *ejderha* (dragon): "the seven-dragon", the many-headed serpent of the deep marsh, whose heads grow back | yes |
 
 ### Systems and currencies
 
