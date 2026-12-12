@@ -199,8 +199,47 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
     };
+    let frames = match accent(id) {
+        Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
+        None => frames,
+    };
     let frames = if is_character(id) { frames.iter().map(soften).collect() } else { frames };
     SpriteSheet::from_frames(frames)
+}
+
+/// The ground's own greens, darkest first: what a monster must never be
+/// drawn in, or it melts into the grass.
+const GROUND_GREENS: [Rgba; 5] =
+    [palette::GREEN_DEEP, palette::GREEN, palette::GRASS_SHADE, palette::GRASS, palette::LIME];
+
+/// Accent families, darkest first, one for each ground green: violet,
+/// teal and magenta, the colours of the monsters of a world going cold.
+const VIOLET_SKIN: [Rgba; 5] = [rgb(0x4e2f66), rgb(0x7a4a94), rgb(0x6a3f80), rgb(0x9a62b0), rgb(0xc08ad0)];
+const TEAL_SCALES: [Rgba; 5] = [rgb(0x1f5560), rgb(0x2f8090), rgb(0x2a6f7c), rgb(0x3f9aa8), rgb(0x7fd0d0)];
+const MAGENTA_HIDE: [Rgba; 5] = [rgb(0x5a2448), rgb(0x8a3a6a), rgb(0x74305a), rgb(0xaa4f82), rgb(0xd07fa8)];
+/// The hero's side wears a bright jade instead: the Mossback dragons.
+const JADE_SCALES: [Rgba; 5] = [rgb(0x22685a), rgb(0x3f9e86), rgb(0x2f8270), rgb(0x55b89a), rgb(0x9ee0c4)];
+
+/// The accent a green character is drawn in instead: goblins violet, the
+/// wyrmling and its elder, the moss dragon, teal, the bog toad magenta,
+/// and the Mossback companions jade.
+fn accent(id: SpriteId) -> Option<[Rgba; 5]> {
+    use SpriteId::*;
+    match id {
+        Goblin => Some(VIOLET_SKIN),
+        Wyrmling | DragonMoss => Some(TEAL_SCALES),
+        BogToad => Some(MAGENTA_HIDE),
+        MossbackHatchling | MossbackFledgling | MossbackDrake => Some(JADE_SCALES),
+        _ => None,
+    }
+}
+
+/// `frame` with the ground's greens swapped for `family`.
+fn in_accent(frame: &Canvas, family: [Rgba; 5]) -> Canvas {
+    GROUND_GREENS
+        .iter()
+        .zip(family)
+        .fold(frame.clone(), |frame, (green, accent)| frame.recolored(*green, accent))
 }
 
 /// Whether a sprite is a character: a hero, a companion, a monster, a boss
@@ -329,6 +368,36 @@ mod tests {
 
     /// Characters wear no dark outline round their shape, and nothing in
     /// them is the old near-black.
+    /// No monster, boss or companion wears the ground's greens, so none melts
+    /// into the grass.
+    #[test]
+    fn monsters_stand_out_from_the_grass() {
+        use SpriteId::*;
+        for id in [
+            Slime,
+            Bat,
+            Goblin,
+            Wyrmling,
+            FrostSlime,
+            IceBat,
+            Yeti,
+            SnowWolf,
+            Scarab,
+            BogToad,
+            Leech,
+            DragonMoss,
+            MossbackHatchling,
+            MossbackDrake,
+        ] {
+            for frame in sheet(id).frames {
+                for px in frame.chunks(4).filter(|px| px[3] > 0) {
+                    let color = [px[0], px[1], px[2], 255];
+                    assert!(!GROUND_GREENS.contains(&color), "{id:?} wears {color:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn characters_have_no_dark_outline() {
         for id in SpriteId::ALL.into_iter().filter(|&id| is_character(id)) {
