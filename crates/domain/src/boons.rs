@@ -227,7 +227,44 @@ pub struct Effect {
 }
 
 impl Effect {
-    fn apply(&self, stats: &mut HeroStats) {
+    /// Checks the numbers make sense for the stat; `name` (the boon or item
+    /// it belongs to) starts the error.
+    pub(crate) fn validate(&self, name: &str) -> Result<(), TuningError> {
+        let fail = |message: String| Err(TuningError(message));
+        let stat = format!("{:?}", self.stat);
+        let (kind, value) = match self.change {
+            Change::Times(value) => ("Times", value),
+            Change::Plus(value) => ("Plus", value),
+            Change::Set(value) => ("Set", value),
+        };
+        let numbers = [Some(value), self.at_least, self.at_most];
+        if numbers.iter().flatten().any(|number| !number.is_finite()) {
+            return fail(format!("{name}: {stat} numbers must be finite"));
+        }
+        if kind == "Times" && value <= 0.0 {
+            return fail(format!("{name}: {stat} Times must be above 0, got {value}"));
+        }
+        if let (Some(low), Some(high)) = (self.at_least, self.at_most)
+            && low > high
+        {
+            return fail(format!("{name}: {stat} at_least must not be above at_most"));
+        }
+        if kind == "Set" && value < 0.0 {
+            return fail(format!("{name}: {stat} Set must not be negative, got {value}"));
+        }
+        let shrinks = matches!(self.change, Change::Plus(v) if v < 0.0)
+            || matches!(self.change, Change::Times(v) if v < 1.0);
+        if self.stat == Stat::MaxHealth && shrinks && self.at_least.is_none_or(|floor| floor < 1.0) {
+            return fail(format!("{name}: lowering MaxHealth needs at_least of 1 or more"));
+        }
+        if self.stat.is_whole() && numbers.iter().flatten().any(|number| number.fract() != 0.0) {
+            return fail(format!("{name}: {stat} only takes whole numbers, got {kind}({value})"));
+        }
+        Ok(())
+    }
+
+    /// Changes `stats` by this effect, then clamps.
+    pub(crate) fn apply(&self, stats: &mut HeroStats) {
         let current = self.stat.get(stats);
         let mut value = match self.change {
             Change::Times(factor) => current * factor,
@@ -340,38 +377,7 @@ impl BoonTable {
                 return fail(format!("{name}: needs at least one effect"));
             }
             for effect in &spec.effects {
-                let stat = format!("{:?}", effect.stat);
-                let (kind, value) = match effect.change {
-                    Change::Times(value) => ("Times", value),
-                    Change::Plus(value) => ("Plus", value),
-                    Change::Set(value) => ("Set", value),
-                };
-                let numbers = [Some(value), effect.at_least, effect.at_most];
-                if numbers.iter().flatten().any(|number| !number.is_finite()) {
-                    return fail(format!("{name}: {stat} numbers must be finite"));
-                }
-                if kind == "Times" && value <= 0.0 {
-                    return fail(format!("{name}: {stat} Times must be above 0, got {value}"));
-                }
-                if let (Some(low), Some(high)) = (effect.at_least, effect.at_most)
-                    && low > high
-                {
-                    return fail(format!("{name}: {stat} at_least must not be above at_most"));
-                }
-                if kind == "Set" && value < 0.0 {
-                    return fail(format!("{name}: {stat} Set must not be negative, got {value}"));
-                }
-                let shrinks = matches!(effect.change, Change::Plus(v) if v < 0.0)
-                    || matches!(effect.change, Change::Times(v) if v < 1.0);
-                if effect.stat == Stat::MaxHealth
-                    && shrinks
-                    && effect.at_least.is_none_or(|floor| floor < 1.0)
-                {
-                    return fail(format!("{name}: lowering MaxHealth needs at_least of 1 or more"));
-                }
-                if effect.stat.is_whole() && numbers.iter().flatten().any(|number| number.fract() != 0.0) {
-                    return fail(format!("{name}: {stat} only takes whole numbers, got {kind}({value})"));
-                }
+                effect.validate(&name)?;
             }
         }
         Ok(())

@@ -23,6 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
+use crate::gear::GearId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
 
@@ -37,6 +38,10 @@ pub struct Scenario {
     /// The hero's weapon; their starting weapon if absent.
     #[serde(default)]
     pub weapon: Option<WeaponId>,
+    /// The gear the hero wears into the run, one item a slot (given to the
+    /// profile as a fixture); none if absent.
+    #[serde(default)]
+    pub gear: Vec<GearId>,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).

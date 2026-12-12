@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::boons::Boon;
+use crate::gear::{GearId, Slot};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
 
@@ -68,6 +69,12 @@ pub enum Command {
         dragon: DragonId,
         realm: RealmId,
     },
+    /// Wear an owned `item` in `slot` from the next run on, or empty the
+    /// slot with `None`. Ignored for an item not owned or worn elsewhere.
+    Equip {
+        slot: Slot,
+        item: Option<GearId>,
+    },
     /// Start a run; `None` seeds it from the clock.
     StartRun {
         seed: Option<u64>,
@@ -92,6 +99,10 @@ pub enum Command {
     SmiteDragon,
     /// Fill the hero's health.
     Heal,
+    /// Put `item` in the profile's gear, to wear with [`Command::Equip`].
+    GrantGear {
+        item: GearId,
+    },
     /// Give the hero `boon` without an offer.
     GrantBoon {
         boon: Boon,
@@ -127,6 +138,7 @@ impl Command {
                 | Command::SmiteDragon
                 | Command::Heal
                 | Command::GrantBoon { .. }
+                | Command::GrantGear { .. }
                 | Command::SpawnHorde { .. }
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
@@ -172,6 +184,8 @@ mod tests {
                 dragon: DragonId::Cinder,
                 realm: RealmId::Emberwood,
             },
+            Command::Equip { slot: Slot::Boots, item: Some(GearId::SwiftBoots) },
+            Command::Equip { slot: Slot::Ring, item: None },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },
             Command::Revive,
@@ -182,6 +196,7 @@ mod tests {
             Command::SmiteDragon,
             Command::Heal,
             Command::GrantBoon { boon: Boon::PhoenixFeather },
+            Command::GrantGear { item: GearId::FuryBracers },
             Command::SpawnHorde { count: 300 },
             Command::Teleport { pos: (-12.5, 300.25) },
             Command::SetHealth { value: 7.5 },
@@ -201,6 +216,8 @@ mod tests {
         let commands: Vec<Command> = Boon::ALL
             .iter()
             .map(|&boon| Command::GrantBoon { boon })
+            .chain(GearId::ALL.iter().map(|&item| Command::GrantGear { item }))
+            .chain(GearId::ALL.iter().map(|&item| Command::Equip { slot: item.slot(), item: Some(item) }))
             .chain(HeroId::ALL.iter().flat_map(|&hero| {
                 DragonId::ALL.iter().flat_map(move |&dragon| {
                     RealmId::ALL.iter().map(move |&realm| Command::SetLoadout {
