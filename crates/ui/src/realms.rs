@@ -172,7 +172,7 @@ fn realm_index(realm: RealmId) -> usize {
 
 /// The colour a tile is drawn in on `realm`'s map: Yarpak Woods' own, and
 /// the others' as their looks are planned in #62 (snow, dunes, marsh, ash).
-fn tile_color(realm: RealmId, tile: Tile) -> [u8; 3] {
+pub(crate) fn tile_color(realm: RealmId, tile: Tile) -> [u8; 3] {
     use Tile::*;
     match (realm, tile) {
         (RealmId::Emberwood, Grass) => [0x4f, 0x8f, 0x4a],
