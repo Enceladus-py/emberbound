@@ -540,6 +540,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LavaFloorRises => ["The ground melts", "Toprak eriyor"],
         LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],
+        // HUD size (#66).
+        SettingHudSize => ["HUD size", "Arayüz boyutu"],
+        HudSize(size) => match size {
+            profile::HudSize::Small => ["Small", "Küçük"],
+            profile::HudSize::Medium => ["Medium", "Orta"],
+            profile::HudSize::Large => ["Large", "Büyük"],
+        },
         // Run variety: synergies.
         SynergyName(synergy) => synergy_name(synergy),
         SynergyBlurb(synergy) => synergy_blurb(synergy),

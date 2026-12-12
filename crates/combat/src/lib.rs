@@ -57,14 +57,16 @@ use emberbound_core::{GameSet, GameState, Owner, RunSetup};
 pub struct CombatPlugin;
 
 /// How combat is shown beyond its sprites: the companion's shadow, blended
-/// between steps, its glow while rallied, and the ember halo's embers.
+/// between steps, its glow while rallied, the ember halo's embers, and how
+/// far its next breath has charged, for the HUD ([`emberbound_core::DragonCharge`]).
 pub struct CombatViewPlugin;
 
 impl Plugin for CombatViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
+        app.init_resource::<emberbound_core::DragonCharge>().add_systems(
             Update,
-            (companion::place_shadow, companion::show_rally, halo::show).run_if(in_state(GameState::InRun)),
+            (companion::place_shadow, companion::show_rally, companion::show_charge, halo::show)
+                .run_if(in_state(GameState::InRun)),
         );
     }
 }

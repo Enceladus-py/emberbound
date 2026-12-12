@@ -32,6 +32,7 @@
 //! on fast screens.
 
 mod components;
+mod dragon_charge;
 pub mod ground;
 mod interpolate;
 mod messages;
@@ -41,6 +42,7 @@ mod state;
 mod touch;
 
 pub use components::*;
+pub use dragon_charge::DragonCharge;
 pub use interpolate::{FIXED_HZ, Interpolated};
 pub use messages::*;
 pub use resources::*;

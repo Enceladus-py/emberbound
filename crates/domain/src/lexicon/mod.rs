@@ -23,7 +23,7 @@ use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
 use crate::objective::{EliteTrait, ObjectiveKind};
-use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, RealmId, StickSize};
+use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 use crate::synergy::Synergy;
 use crate::tutorial::TutorialLine;
@@ -470,6 +470,11 @@ pub enum Key {
     /// shows, `{1}` how many more stand.
     HudMoreBosses,
 
+    // HUD size (#66).
+    /// The HUD size row on the Settings screen.
+    SettingHudSize,
+    /// A HUD size: Small, Medium or Large.
+    HudSize(HudSize),
     // Run variety: synergies.
     /// A synergy's name.
     SynergyName(Synergy),
@@ -675,6 +680,7 @@ impl Key {
             Key::LavaFloorRises,
             Key::LavaFloorFlows,
             Key::HudMoreBosses,
+            Key::SettingHudSize,
             // Run variety: synergies.
             Key::SynergyAwakens,
             Key::SynergyCompletes,
@@ -689,6 +695,7 @@ impl Key {
         );
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(GraphicsQuality::ALL.map(Key::GraphicsQuality));
+        keys.extend(HudSize::ALL.map(Key::HudSize));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
