@@ -21,6 +21,7 @@ use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
+use crate::gear::{self, GearId, Slot};
 use crate::objective::EliteTrait;
 use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
@@ -88,6 +89,14 @@ pub enum Key {
     BoonDescription(Boon),
     /// The price of a cursed boon; only valid when [`Boon::is_cursed`].
     BoonCurse(Boon),
+    /// An item of gear's name.
+    GearName(GearId),
+    /// What an item of gear does.
+    GearBlurb(GearId),
+    /// Where an item of gear is worn.
+    GearSlot(Slot),
+    /// How rare an item of gear is.
+    GearRarity(gear::Rarity),
 
     // Main menu.
     /// `{0}` the hero, `{1}` her order, `{2}` the companion.
@@ -566,6 +575,9 @@ impl Key {
         );
         keys.extend(Boon::ALL.into_iter().flat_map(|b| [BoonTitle(b), BoonDescription(b)]));
         keys.extend(Boon::ALL.into_iter().filter(|b| b.is_cursed()).map(BoonCurse));
+        keys.extend(GearId::ALL.iter().flat_map(|&item| [Key::GearName(item), Key::GearBlurb(item)]));
+        keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
+        keys.extend(gear::Rarity::ALL.map(Key::GearRarity));
         keys.extend((0..3).map(Key::CardHotkey));
         keys.extend(
             ForgeUpgrade::ALL

@@ -7,6 +7,7 @@ use super::{Key, Lang};
 use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
+use crate::gear::{self, GearId, Slot};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::tutorial::TutorialLine as Line;
@@ -194,6 +195,20 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         }
         TabStats => ["Stats", "İstatistik"],
         MenuAchievements => ["Achievements", "Başarımlar"],
+        GearName(item) => gear_name(item),
+        GearBlurb(item) => gear_blurb(item),
+        GearSlot(slot) => match slot {
+            Slot::Ring => ["Ring", "Yüzük"],
+            Slot::Amulet => ["Amulet", "Tılsım"],
+            Slot::Boots => ["Boots", "Çizme"],
+            Slot::Bracers => ["Bracers", "Bileklik"],
+        },
+        GearRarity(rarity) => match rarity {
+            gear::Rarity::Common => entry(Rarity(boons::Rarity::Common)),
+            gear::Rarity::Rare => entry(Rarity(boons::Rarity::Rare)),
+            gear::Rarity::Epic => ["Epic", "Destansı"],
+            gear::Rarity::Legendary => entry(Rarity(boons::Rarity::Legendary)),
+        },
         AchievementName(id) => achievement_name(id),
         AchievementBlurb(id) => achievement_blurb(id),
         AchievementsUnlocked => ["{0} / {1} unlocked", "{0} / {1} açıldı"],
@@ -453,6 +468,52 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
         WeaponId::BoneStaff => ["Bone Staff", "Kemik Asa"],
         WeaponId::DragonWhistle => ["Dragon Whistle", "Ejder Düdüğü"],
         WeaponId::ChainFlail => ["Chain Flail", "Zincirli Topuz"],
+    }
+}
+
+fn gear_name(item: GearId) -> [&'static str; 2] {
+    match item {
+        GearId::CopperRing => ["Copper Ring", "Bakır Yüzük"],
+        GearId::EmberRing => ["Ember Ring", "Köz Yüzük"],
+        GearId::AlazarSignet => ["Alazar Signet", "Alazar Mührü"],
+        GearId::BoneCharm => ["Bone Charm", "Kemik Muska"],
+        GearId::HearthAmulet => ["Hearth Amulet", "Ocak Tılsımı"],
+        GearId::WyrmheartAmulet => ["Wyrmheart Amulet", "Ejder Yüreği Tılsımı"],
+        GearId::LeatherBoots => ["Leather Boots", "Deri Çizme"],
+        GearId::SwiftBoots => ["Swift Boots", "Çevik Çizme"],
+        GearId::WindstriderBoots => ["Windstrider Boots", "Yel Adımı Çizme"],
+        GearId::IronBracers => ["Iron Bracers", "Demir Bileklik"],
+        GearId::ThornguardBracers => ["Thornguard Bracers", "Dikenli Bileklik"],
+        GearId::FuryBracers => ["Fury Bracers", "Öfke Bilekliği"],
+    }
+}
+
+fn gear_blurb(item: GearId) -> [&'static str; 2] {
+    match item {
+        GearId::CopperRing => ["+5% attack damage", "+%5 saldırı hasarı"],
+        GearId::EmberRing => ["+5% critical chance", "+%5 kritik vuruş şansı"],
+        GearId::AlazarSignet => {
+            ["+12% attack damage, but 5% slower", "+%12 saldırı hasarı, ama %5 daha yavaş"]
+        }
+        GearId::BoneCharm => ["+8 max health", "+8 azami can"],
+        GearId::HearthAmulet => ["Regenerate 0.5 health per second", "Saniyede 0,5 can yenilenir"],
+        GearId::WyrmheartAmulet => {
+            ["+12 max health, +15% dragon bolt damage", "+12 azami can, +%15 ejder ateşi hasarı"]
+        }
+        GearId::LeatherBoots => ["+4% movement speed", "+%4 hareket hızı"],
+        GearId::SwiftBoots => ["+7% movement speed", "+%7 hareket hızı"],
+        GearId::WindstriderBoots => [
+            "+8% movement speed, and your special move recharges 12% faster",
+            "+%8 hareket hızı ve özel hamlen %12 daha hızlı dolar",
+        ],
+        GearId::IronBracers => ["+0.5 armor", "+0,5 zırh"],
+        GearId::ThornguardBracers => [
+            "+0.5 armor, and monsters that touch you take 5 damage",
+            "+0,5 zırh ve sana dokunan canavarlar 5 hasar alır",
+        ],
+        GearId::FuryBracers => {
+            ["Attack 8% faster, but -8 max health", "%8 daha hızlı saldır, ama -8 azami can"]
+        }
     }
 }
 

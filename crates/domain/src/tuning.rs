@@ -9,6 +9,7 @@ use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
 use crate::companion::Companions;
 use crate::encounter::Pacing;
+use crate::gear::GearTable;
 use crate::objective::ObjectiveRules;
 use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
@@ -35,6 +36,8 @@ pub struct Tables {
     pub objectives: ObjectiveRules,
     /// The achievements offered and what unlocks each.
     pub achievements: AchievementTable,
+    /// What each item of gear does and how rare it is.
+    pub gear: GearTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -56,9 +59,11 @@ pub const REALMS_FILE: &str = "realms.ron";
 pub const OBJECTIVES_FILE: &str = "objectives.ron";
 /// The achievements' file name in a data directory.
 pub const ACHIEVEMENTS_FILE: &str = "achievements.ron";
+/// The gear's file name in a data directory.
+pub const GEAR_FILE: &str = "gear.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 9] = [
+pub const FILES: [&str; 10] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -68,6 +73,7 @@ pub const FILES: [&str; 9] = [
     REALMS_FILE,
     OBJECTIVES_FILE,
     ACHIEVEMENTS_FILE,
+    GEAR_FILE,
 ];
 
 impl Tables {
@@ -110,6 +116,9 @@ impl Tables {
         if let Some(text) = read(ACHIEVEMENTS_FILE) {
             tables.achievements =
                 AchievementTable::from_ron(&text).map_err(|error| named(ACHIEVEMENTS_FILE, error))?;
+        }
+        if let Some(text) = read(GEAR_FILE) {
+            tables.gear = GearTable::from_ron(&text).map_err(|error| named(GEAR_FILE, error))?;
         }
         Ok(tables)
     }
@@ -224,6 +233,12 @@ mod tests {
             }
         );
         assert_eq!(tables.bestiary, Bestiary::shipped());
+
+        let edited = crate::gear::SHIPPED_GEAR.replacen("Plus(8.0)", "Plus(30.0)", 1);
+        let tables = Tables::with_files(|file| (file == GEAR_FILE).then(|| edited.clone())).unwrap();
+        let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
+        tables.gear.equip(&crate::gear::Equipped::of([crate::gear::GearId::BoneCharm]), &mut stats);
+        assert_eq!(stats.max_health, 130.0);
     }
 
     #[test]
@@ -246,5 +261,7 @@ mod tests {
         assert!(error.0.starts_with("realms.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == ACHIEVEMENTS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("achievements.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == GEAR_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("gear.ron: "), "{error}");
     }
 }

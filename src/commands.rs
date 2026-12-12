@@ -4,7 +4,7 @@
 //! Commands are carried out oldest first, in two places:
 //!
 //! * **Each gameplay step** (in `FixedUpdate`, before [`GameSet::Input`],
-//!   while [`fighting`]): debug commands and `SetLoadout` are carried out
+//!   while [`fighting`]): debug commands, `SetLoadout` and `Equip` are carried out
 //!   until the first command that takes a step. `Intent` takes one step,
 //!   `Hold` and `Wait` one step each per tick. A step that no queued command
 //!   speaks for uses the devices' live intent. `Pause` freezes the step.
@@ -12,7 +12,8 @@
 //!   queue pauses a fight between steps. Otherwise the first waiting command
 //!   that can act on the current screen is carried out, one per frame (states
 //!   change once per frame): `Resume` while paused, `ChooseBoon` while
-//!   choosing, `StartRun` and `SetLoadout` outside a run. Commands ahead of
+//!   choosing, `StartRun`, `SetLoadout`, `Equip` and `GrantGear` outside a
+//!   run. Commands ahead of
 //!   it that need the fight (the rest of a `Hold`, debug commands) wait for
 //!   it to resume, so a script can say `Hold(..), ChooseBoon(index: 0)` and
 //!   the pick lands whenever the level-up comes.
@@ -32,6 +33,7 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::gear::{Equipped, GearId, Slot};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
 
@@ -58,6 +60,8 @@ impl Plugin for CommandsPlugin {
 pub struct RunRecording {
     seed: u64,
     loadout: Loadout,
+    /// The gear worn into the run.
+    gear: Equipped,
     recorder: Recorder,
 }
 
@@ -70,6 +74,7 @@ impl RunRecording {
             seed: self.seed,
             loadout: (hero, dragon, realm),
             weapon: Some(weapon),
+            gear: self.gear.items().collect(),
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
             commands: self.recorder.commands().to_vec(),
@@ -90,8 +95,13 @@ impl RunRecording {
 }
 
 fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recording: ResMut<RunRecording>) {
-    *recording =
-        RunRecording { seed: seed.current, loadout: profile.selected, recorder: Recorder::default() };
+    // What the run was set up with: run setup wears exactly the profile's gear.
+    *recording = RunRecording {
+        seed: seed.current,
+        loadout: profile.selected,
+        gear: profile.equipped,
+        recorder: Recorder::default(),
+    };
 }
 
 /// A blow nothing survives.
@@ -187,6 +197,15 @@ pub(crate) fn apply_commands(
             }
             Command::SetLoadout { hero, weapon, dragon, realm } => {
                 set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning);
+                Turn::Next
+            }
+            // Gear changes the profile, so the next run, never this one.
+            Command::Equip { slot, item } => {
+                equip(&mut profile, slot, item);
+                Turn::Next
+            }
+            Command::GrantGear { item } => {
+                profile.grant_gear(item);
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
@@ -294,6 +313,14 @@ fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout, tuning: &Tuning) {
     }
 }
 
+/// Wears `item` in `slot` from the next run on (or empties the slot), if
+/// the profile owns it and it goes there.
+fn equip(profile: &mut PlayerProfile, slot: Slot, item: Option<GearId>) {
+    if !profile.equip(slot, item) {
+        warn!("ignored equipping {item:?} as {slot:?}: not owned, or worn elsewhere");
+    }
+}
+
 /// Applies `boon` to the hero's stats and their health and armour.
 fn grant(boon: Boon, tuning: &Tuning, hero: &mut HeroState, player: &mut HeroQuery) {
     hero.stats.apply(boon, &tuning.boons);
@@ -310,7 +337,10 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         Command::Resume => phase == Some(RunPhase::Paused),
         Command::ChooseBoon { .. } => phase == Some(RunPhase::ChoosingBoon),
         Command::Revive | Command::GiveUp => phase == Some(RunPhase::Fallen),
-        Command::StartRun { .. } | Command::SetLoadout { .. } => state != GameState::InRun,
+        Command::StartRun { .. }
+        | Command::SetLoadout { .. }
+        | Command::Equip { .. }
+        | Command::GrantGear { .. } => state != GameState::InRun,
         _ => false,
     }
 }
@@ -362,6 +392,8 @@ pub(crate) fn apply_frozen_commands(
         Command::SetLoadout { hero, weapon, dragon, realm } => {
             set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning)
         }
+        Command::Equip { slot, item } => equip(&mut profile, slot, item),
+        Command::GrantGear { item } => _ = profile.grant_gear(item),
         Command::Revive => {
             if death_screen.revive(&mut profile) {
                 recording.recorder.command(command);
@@ -681,6 +713,38 @@ mod tests {
         );
         run(&mut app, &[set]);
         assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, realm);
+    }
+
+    #[test]
+    fn gear_is_granted_and_worn_from_the_next_run_on() {
+        let mut app = app();
+        let boots = Command::Equip { slot: Slot::Boots, item: Some(GearId::SwiftBoots) };
+        run(&mut app, &[boots]);
+        assert!(app.world().resource::<PlayerProfile>().equipped.is_empty(), "not owned yet");
+        run(&mut app, &[Command::GrantGear { item: GearId::SwiftBoots }, boots]);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.owns_gear(GearId::SwiftBoots));
+        assert_eq!(profile.equipped, Equipped::of([GearId::SwiftBoots]));
+        let stats = app.world().resource::<HeroState>().stats;
+        assert_eq!(stats, HeroState::default().stats, "this run is played as it began");
+        run(&mut app, &[Command::Equip { slot: Slot::Boots, item: None }]);
+        assert!(app.world().resource::<PlayerProfile>().equipped.is_empty());
+    }
+
+    #[test]
+    fn gear_set_up_before_a_run_is_recorded_with_it() {
+        let mut app = game();
+        app.world_mut().resource_mut::<CommandQueue>().extend([
+            Command::GrantGear { item: GearId::BoneCharm },
+            Command::Equip { slot: Slot::Amulet, item: Some(GearId::BoneCharm) },
+            Command::StartRun { seed: Some(5) },
+        ]);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(screen(&app).0, GameState::InRun);
+        let replay = app.world().resource::<RunRecording>().replay(None);
+        assert_eq!(replay.gear, [GearId::BoneCharm]);
     }
 
     /// The real game loop around the handler: states, fixed steps (one per
