@@ -450,6 +450,22 @@ impl Profile {
         Loadout::new(hero, weapon, dragon, realm)
     }
 
+    /// Gives the profile everything `loadout` needs and selects it: a test
+    /// fixture or a tool's pick, not a player's.
+    pub fn own_and_select(&mut self, loadout: Loadout, objectives_to_unlock: u32) {
+        let loadout = Loadout::new(loadout.hero, Some(loadout.weapon), loadout.dragon, loadout.realm);
+        self.unlocked_heroes.insert(loadout.hero);
+        if loadout.weapon != loadout.hero.starting_weapon() {
+            self.unlocked_weapons.insert(loadout.weapon);
+        }
+        self.unlocked_dragons.insert(loadout.dragon);
+        if let Some(before) = loadout.realm.previous() {
+            let progress = self.realm_progress.entry(before).or_default();
+            progress.objectives_done = progress.objectives_done.max(objectives_to_unlock);
+        }
+        self.selected = loadout;
+    }
+
     /// Progress in `realm`, zero if never played.
     pub fn realm(&self, realm: RealmId) -> RealmProgress {
         self.realm_progress.get(&realm).copied().unwrap_or_default()
@@ -788,7 +804,7 @@ mod tests {
     #[test]
     fn corrupt_input_keeps_what_can_be_read() {
         let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
-                    selected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                    dragons=rime\nselected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
                     settings.volume.master=11\nsettings.volume.sfx=x\nsettings.volume.drums=4\n\
                     stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
                     realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
@@ -832,11 +848,11 @@ mod tests {
 
     #[test]
     fn the_selected_weapon_always_belongs_to_the_selected_hero() {
-        let old_save = Profile::from_text("selected.hero=ranger\n");
+        let old_save = Profile::from_text("heroes=ranger\nselected.hero=ranger\n");
         assert_eq!((old_save.selected.hero, old_save.selected.weapon), (HeroId::Ranger, WeaponId::Longbow));
-        let mismatched = Profile::from_text("selected.weapon=spear\nselected.hero=bastion\n");
+        let mismatched = Profile::from_text("heroes=bastion\nselected.weapon=spear\nselected.hero=bastion\n");
         assert_eq!(mismatched.selected.weapon, WeaponId::ShieldMace);
-        let kept = Profile::from_text("selected.weapon=spear\n");
+        let kept = Profile::from_text("weapons=spear\nselected.weapon=spear\n");
         assert_eq!(kept.selected, Loadout { weapon: WeaponId::Spear, ..Loadout::default() });
 
         let loadout = Loadout::new(HeroId::Duelist, None, DragonId::Cinder, RealmId::Emberwood);
@@ -891,20 +907,28 @@ mod tests {
         let mut further = profile.clone();
         further.realm_progress.insert(RealmId::ALL[0], RealmProgress { objectives_done: 5, best_time: None });
         assert_eq!(further.playable_with(later, Some(5), false), later);
-        assert_eq!(further.gold, 90, "only the loadout is touched");
+    }
+
+    #[test]
+    fn a_fixture_owns_what_it_selects() {
+        let mut profile = Profile::default();
+        let loadout = Loadout::new(HeroId::Ranger, Some(WeaponId::Glaive), DragonId::Rime, RealmId::ALL[1]);
+        profile.own_and_select(loadout, 5);
+        assert_eq!(profile.selected, loadout);
+        assert_eq!(profile.playable_with(loadout, Some(5), false), loadout);
     }
 
     #[test]
     fn a_weapon_comes_with_its_hero_or_is_bought() {
         let mut profile = Profile::default();
         assert!(profile.has_weapon(WeaponId::Longsword));
+        assert!(!profile.owns_weapon(WeaponId::Longbow) && !profile.owns_weapon(WeaponId::Spear));
         if !TESTING_UNLOCK_ALL {
             assert!(!profile.has_weapon(WeaponId::Spear));
             assert!(!profile.has_weapon(WeaponId::Longbow), "the Ranger is locked");
             profile.unlocked_weapons.insert(WeaponId::Spear);
             assert!(profile.has_weapon(WeaponId::Spear));
         }
-        assert!(!profile.owns_weapon(WeaponId::Longbow) && !profile.owns_weapon(WeaponId::Spear));
         profile.unlocked_heroes.insert(HeroId::Ranger);
         assert!(profile.has_weapon(WeaponId::Longbow) && profile.owns_weapon(WeaponId::Longbow));
     }

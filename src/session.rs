@@ -294,6 +294,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
     use emberbound_domain::bestiary::{BossKind, MonsterKind};
+    use emberbound_domain::profile::Loadout;
     use emberbound_domain::progression::Progress;
 
     use super::*;
@@ -355,7 +356,8 @@ mod tests {
         let longsword = tuning.roster.weapons[&WeaponId::Longsword];
         tuning.roster.weapons.insert(WeaponId::Spear, WeaponSpec { reach: 44.0, ..longsword });
         let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
-        profile.selected.weapon = WeaponId::Spear;
+        let loadout = Loadout { weapon: WeaponId::Spear, ..profile.selected };
+        profile.own_and_select(loadout, 0);
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update();
         app.update();
@@ -415,7 +417,9 @@ mod tests {
             if !list {
                 tuning.companions.dragons.remove(&dragon);
             }
-            app.world_mut().resource_mut::<PlayerProfile>().selected.dragon = dragon;
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            let loadout = Loadout { dragon, ..profile.selected };
+            profile.own_and_select(loadout, 0);
             app.world_mut().write_message(ChangeScreen(GameState::InRun));
             app.update();
             app.update();

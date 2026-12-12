@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::window::{AppLifecycle, ExitSystems, WindowFocused, WindowOccluded};
-use emberbound_core::PlayerProfile;
+use emberbound_core::{PlayerProfile, Tuning};
 use emberbound_domain::profile::Profile;
 
 /// Where the profile is kept.
@@ -41,11 +41,32 @@ impl Plugin for ProfilePlugin {
             .add_message::<AppLifecycle>()
             .add_systems(
                 Update,
-                (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled).chain(),
+                (
+                    keep_selection_playable,
+                    schedule_save.run_if(resource_changed::<PlayerProfile>),
+                    save_when_settled,
+                )
+                    .chain(),
             )
             // After the window plugin turns a closed window into `AppExit`
             // (in `Last`): the runner stops right after this update.
             .add_systems(Last, save_before_leaving.after(ExitSystems));
+    }
+}
+
+/// Resets a selected realm the player hasn't opened (a damaged or edited
+/// save, or a tuning that asks for more objectives), and anything else in the
+/// loadout they can't pick, so every screen shows a loadout that can be
+/// played. Loading checks the rest; the realm needs the tuning.
+fn keep_selection_playable(tuning: Option<Res<Tuning>>, mut profile: ResMut<PlayerProfile>) {
+    let Some(tuning) = tuning else { return };
+    if !(tuning.is_changed() || profile.is_changed()) {
+        return;
+    }
+    let playable = profile.playable(profile.selected, tuning.realms.objectives_to_unlock);
+    if playable != profile.selected {
+        warn!("selected loadout {:?} is not unlocked: using {playable:?}", profile.selected);
+        profile.selected = playable;
     }
 }
 
