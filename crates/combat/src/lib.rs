@@ -63,12 +63,7 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
-                    (
-                        sword::reset,
-                        damage::reset_rebirths,
-                        wake::reset,
-                        shadowstep::reset,
-                    )
+                    (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
