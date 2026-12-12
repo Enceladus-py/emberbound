@@ -60,7 +60,11 @@
             max_health: 85.0,
             move_speed: 78.0,
             armor: 0.0,
+            // Counted from the Rally's end, so cooldown boons (Wingbeat)
+            // can never keep it up for good.
             signature_cooldown: 9.0,
+            // For `seconds` her dragon attacks `haste` times as often.
+            rally: Some((seconds: 3.0, haste: 2.0)),
         ),
     },
     weapons: {
@@ -136,8 +140,10 @@
             cooldown: 1.0,
             reach: 1.0,
             spread: 1.0,
-            // How many times as often the dragon attacks: 50% more.
-            dragon_haste: 1.5,
+            // How many times as often the dragon attacks. Alone, her dragon is
+            // weak before it grows, so it fights three times as often (it
+            // was 1.5 until #177).
+            dragon_haste: 3.0,
         ),
         // A chain flail: while she swings it, a spiked ball circles her at
         // the reach, striking whatever it meets. Each enemy is struck at
