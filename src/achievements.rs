@@ -41,9 +41,14 @@ impl Plugin for AchievementsPlugin {
             .init_resource::<RunGear>()
             .add_message::<AchievementUnlocked>()
             // After the drops, which start each run's list of gear empty.
-            .add_systems(Update, track.after(crate::gear_drops::drop_gear));
+            .add_systems(Update, track.after(crate::gear_drops::drop_gear).in_set(AchievementsTracked));
     }
 }
+
+/// Where achievements are checked and paid out each frame, for systems
+/// that must see the gold after any reward.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AchievementsTracked;
 
 /// The platform's achievements (Google Play Games, Game Center: #143):
 /// [`NoAchievements`] until a platform plugs one in.

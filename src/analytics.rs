@@ -1,0 +1,432 @@
+//! Analytics (#71), as the app collects them: anonymous play stats for
+//! tuning difficulty and the economy, only for a player who has turned
+//! "Share play stats" on in Settings (off by default).
+//!
+//! Every [`GameEvent`] the game records goes through the opt-in gate, a
+//! [`Collector`] shared with the [`AnalyticsSink`]: while sharing is off
+//! nothing is kept, and turning it off drops whatever was waiting. Next to
+//! the events the gameplay and the menus record, frame systems here add
+//! what they can only see from the outside: the likely cause of each fall
+//! (`death`), what the wallet bought (`purchase`, Forge ranks included) and
+//! the death screen's revive (`revive_used`), by comparing the profile from
+//! one frame to the next.
+//!
+//! Events are batched on the device with their totals ([`Batch`]) and
+//! handed to an [`AnalyticsUpload`] when a fight is paused, an end screen
+//! is left, the window loses focus or the app closes, or a batch is full.
+//! No batch carries an install, device or player ID. Where a batch goes is
+//! configuration, not code: `?analytics=` on the web, `EMBERBOUND_ANALYTICS`
+//! natively, `log` (the default: the app's log, nothing leaves the device),
+//! `off`, or natively `file:<path>` (one JSON line a batch). A network
+//! backend is a [`BatchUploader`] the owner plugs in here.
+//!
+//! Like achievements, this is presentation only: nothing here runs in the
+//! gameplay step, draws from `GameRng` or registers anything with the
+//! gameplay plugins, so runs, replays and `sim` (which plugs in its own
+//! sink) are unchanged.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use bevy::prelude::*;
+use bevy::window::{AppLifecycle, WindowFocused, WindowOccluded};
+use emberbound_core::{
+    ActorKind, AnalyticsSink, DamageApplied, Dragon, GameState, HeroState, Monster, Player, PlayerProfile,
+    Poisoned, RunPhase, RunStats,
+};
+use emberbound_domain::analytics::{
+    Analytics, Batch, BatchUploader, Collector, Foe, GameEvent, Holdings, NoUpload, likely_cause,
+};
+
+pub struct AnalyticsPlugin;
+
+impl Plugin for AnalyticsPlugin {
+    fn build(&self, app: &mut App) {
+        let gate = SharedCollector::default();
+        if !app.world().contains_resource::<AnalyticsUpload>() {
+            app.insert_resource(AnalyticsUpload(uploader_from_config()));
+        }
+        // Every event the game records now passes the gate.
+        app.insert_resource(AnalyticsSink(Box::new(gate.clone())))
+            .insert_resource(gate)
+            .add_message::<WindowFocused>()
+            .add_message::<WindowOccluded>()
+            .add_message::<AppLifecycle>()
+            // After achievements pay out, so a reward landing in the same frame
+            // as a purchase never hides the purchase or reads as one.
+            .add_systems(
+                Update,
+                (follow_consent, note_falls, note_spending, send_full_batch)
+                    .chain()
+                    .after(crate::achievements::AchievementsTracked),
+            )
+            .add_systems(OnEnter(RunPhase::Paused), send_batch)
+            .add_systems(OnExit(GameState::GameOver), send_batch)
+            .add_systems(OnExit(GameState::Victory), send_batch)
+            .add_systems(Last, send_before_leaving);
+    }
+}
+
+/// The opt-in gate and the batch being filled, shared with the
+/// [`AnalyticsSink`] that every part of the game records into.
+#[derive(Resource, Clone, Default)]
+pub struct SharedCollector(Arc<Mutex<Collector>>);
+
+impl SharedCollector {
+    pub fn lock(&self) -> MutexGuard<'_, Collector> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn sharing(&self) -> bool {
+        self.lock().consent() == Some(true)
+    }
+}
+
+impl Analytics for SharedCollector {
+    fn record(&mut self, event: &GameEvent) {
+        self.lock().record(event);
+    }
+}
+
+/// Where finished batches go (see the module docs for the choices).
+#[derive(Resource)]
+pub struct AnalyticsUpload(pub Box<dyn BatchUploader + Send + Sync>);
+
+/// Writes each batch to the app's log. Nothing leaves the device.
+struct LogUpload;
+
+impl BatchUploader for LogUpload {
+    fn upload(&mut self, json: &str) {
+        info!("analytics batch: {json}");
+    }
+}
+
+/// Appends each batch to a local file, one JSON line each (native only).
+#[cfg(not(target_arch = "wasm32"))]
+struct FileUpload(std::path::PathBuf);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl BatchUploader for FileUpload {
+    fn upload(&mut self, json: &str) {
+        use std::io::Write as _;
+        let written = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.0)
+            .and_then(|mut file| writeln!(file, "{json}"));
+        if let Err(error) = written {
+            warn!("analytics: could not write {}: {error}", self.0.display());
+        }
+    }
+}
+
+fn uploader_from_config() -> Box<dyn BatchUploader + Send + Sync> {
+    let setting = crate::query::setting("analytics", "EMBERBOUND_ANALYTICS");
+    match setting.as_deref().map(str::trim) {
+        None | Some("" | "log") => Box::new(LogUpload),
+        Some("off") => Box::new(NoUpload),
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(file) if file.starts_with("file:") => Box::new(FileUpload(file["file:".len()..].into())),
+        Some(other) => {
+            warn!("analytics: unknown destination {other:?}, using the log");
+            Box::new(LogUpload)
+        }
+    }
+}
+
+/// The gate follows the player's choice in Settings.
+fn follow_consent(profile: Res<PlayerProfile>, gate: Res<SharedCollector>) {
+    let mut collector = gate.lock();
+    let given = profile.settings.analytics;
+    if collector.consent() != Some(given) {
+        if given {
+            info!("analytics: sharing play stats");
+        }
+        collector.set_consent(given);
+    }
+}
+
+/// Records each fall of the hero with its likely cause: the foe nearest
+/// the blow (a boss from further off), else the poison.
+fn note_falls(
+    mut hits: MessageReader<DamageApplied>,
+    gate: Res<SharedCollector>,
+    hero: Res<HeroState>,
+    stats: Res<RunStats>,
+    poisoned: Query<(), (With<Player>, With<Poisoned>)>,
+    monsters: Query<(&Transform, &Monster)>,
+    dragons: Query<(&Transform, &Dragon)>,
+    mut analytics: ResMut<AnalyticsSink>,
+) {
+    // Read every hit, so none is left over once sharing is turned on.
+    let falls: Vec<Vec2> = hits
+        .read()
+        .filter(|hit| hit.victim == ActorKind::Hero && hit.fatal)
+        .map(|hit| hit.position)
+        .collect();
+    if falls.is_empty() || !gate.sharing() {
+        return;
+    }
+    for at in falls {
+        let foes = monsters
+            .iter()
+            .map(|(place, monster)| (Foe::Monster(monster.kind), place.translation.truncate().distance(at)))
+            .chain(
+                dragons.iter().map(|(place, dragon)| {
+                    (Foe::Boss(dragon.kind), place.translation.truncate().distance(at))
+                }),
+            );
+        analytics.record(GameEvent::Death {
+            cause: likely_cause(foes, !poisoned.is_empty()),
+            realm: hero.realm,
+            seconds: stats.elapsed,
+            level: hero.progress.level(),
+        });
+    }
+}
+
+/// Records what the wallet paid for since the last look at the profile; in
+/// a run, gold that left for nothing bought is the death screen's revive.
+fn note_spending(
+    profile: Res<PlayerProfile>,
+    state: Res<State<GameState>>,
+    mut seen: Local<Option<Holdings>>,
+    mut analytics: ResMut<AnalyticsSink>,
+) {
+    if !profile.is_changed() && seen.is_some() {
+        return;
+    }
+    let now = Holdings::of(&profile);
+    if let Some(before) = seen.as_ref() {
+        let spending = before.spending(&now);
+        for item in spending.purchases {
+            analytics.record(GameEvent::Purchased { item });
+        }
+        if spending.unexplained > 0 && *state.get() == GameState::InRun {
+            analytics.record(GameEvent::ReviveUsed { price: spending.unexplained });
+        }
+    }
+    *seen = Some(now);
+}
+
+impl AnalyticsUpload {
+    fn send(&mut self, batch: Batch) {
+        self.0.upload(&batch.to_json(crate::GAME_VERSION));
+    }
+}
+
+/// A full batch goes at once.
+fn send_full_batch(gate: Res<SharedCollector>, mut upload: ResMut<AnalyticsUpload>) {
+    let batch = {
+        let mut collector = gate.lock();
+        if !collector.is_full() {
+            return;
+        }
+        collector.take_batch()
+    };
+    if let Some(batch) = batch {
+        upload.send(batch);
+    }
+}
+
+/// Sends whatever is waiting (a pause, an end screen left).
+fn send_batch(gate: Res<SharedCollector>, mut upload: ResMut<AnalyticsUpload>) {
+    let batch = gate.lock().take_batch();
+    if let Some(batch) = batch {
+        upload.send(batch);
+    }
+}
+
+/// The app may not get another frame: send what is waiting when it closes,
+/// loses focus, is hidden or suspended.
+fn send_before_leaving(
+    mut exit: MessageReader<AppExit>,
+    mut focus: MessageReader<WindowFocused>,
+    mut occlusion: MessageReader<WindowOccluded>,
+    mut lifecycle: MessageReader<AppLifecycle>,
+    gate: Res<SharedCollector>,
+    upload: ResMut<AnalyticsUpload>,
+) {
+    // Read them all, so old messages never send a later batch.
+    let exiting = exit.read().count() > 0;
+    let lost_focus = focus.read().filter(|event| !event.focused).count() > 0;
+    let hidden = occlusion.read().filter(|event| event.occluded).count() > 0;
+    let suspending = lifecycle.read().filter(|event| matches!(event, AppLifecycle::WillSuspend)).count() > 0;
+    if exiting || lost_focus || hidden || suspending {
+        send_batch(gate, upload);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use emberbound_core::CommandQueue;
+    use emberbound_domain::command::Command;
+    use emberbound_domain::forge::ForgeUpgrade;
+    use emberbound_domain::profile::HeroId;
+
+    use super::*;
+
+    /// Keeps every batch uploaded, as JSON.
+    #[derive(Clone, Default)]
+    struct Kept(Arc<Mutex<Vec<String>>>);
+
+    impl BatchUploader for Kept {
+        fn upload(&mut self, json: &str) {
+            self.0.lock().unwrap().push(json.to_owned());
+        }
+    }
+
+    /// The headless gameplay with analytics collected, sharing as asked,
+    /// and every batch kept.
+    fn app(sharing: bool, kept: &Kept) -> App {
+        let mut app = crate::headless_gameplay();
+        app.insert_resource(AnalyticsUpload(Box::new(kept.clone()))).add_plugins(AnalyticsPlugin);
+        app.world_mut().resource_mut::<PlayerProfile>().settings.analytics = sharing;
+        app.update();
+        app
+    }
+
+    fn state(app: &App) -> GameState {
+        *app.world().resource::<State<GameState>>().get()
+    }
+
+    fn push(app: &mut App, command: Command) {
+        app.world_mut().resource_mut::<CommandQueue>().push_back(command);
+    }
+
+    fn update_until(app: &mut App, done: impl Fn(&App) -> bool, what: &str) {
+        for _ in 0..600 {
+            app.update();
+            if done(app) {
+                return;
+            }
+        }
+        panic!("{what} never happened");
+    }
+
+    fn start_a_run(app: &mut App) {
+        push(app, Command::StartRun { seed: Some(5) });
+        update_until(app, |app| state(app) == GameState::InRun, "the run's start");
+        for _ in 0..30 {
+            app.update();
+        }
+    }
+
+    /// A short run with an empty wallet (so no revive is offered): started,
+    /// the hero struck down, the end screen left for the menu.
+    fn play_a_run(app: &mut App) {
+        start_a_run(app);
+        push(app, Command::Hurt { amount: 10_000.0 });
+        update_until(app, |app| state(app) == GameState::GameOver, "the run's end");
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
+        app.update();
+        app.update();
+    }
+
+    fn uploaded(kept: &Kept) -> Vec<String> {
+        kept.0.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_run_with_sharing_off_records_nothing() {
+        let kept = Kept::default();
+        let mut app = app(false, &kept);
+        play_a_run(&mut app);
+        assert!(app.world().resource::<SharedCollector>().lock().pending().is_empty());
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        assert!(uploaded(&kept).is_empty(), "{:?}", uploaded(&kept));
+    }
+
+    #[test]
+    fn a_run_with_sharing_on_sends_its_start_death_and_end_in_one_batch() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        play_a_run(&mut app);
+        let batches = uploaded(&kept);
+        assert_eq!(batches.len(), 1, "{batches:?}");
+        let batch = &batches[0];
+        assert!(batch.starts_with(r#"{"schema":1,"game_version":""#), "{batch}");
+        for event in [r#""event":"session_start""#, r#""event":"run_start""#, r#""event":"death""#] {
+            assert!(batch.contains(event), "{event} missing: {batch}");
+        }
+        assert!(batch.contains(r#""event":"run_end","outcome":"fallen","realm":"emberwood""#), "{batch}");
+        assert!(batch.contains(r#""runs_started":1,"runs_ended":1"#), "{batch}");
+        assert!(batch.contains(r#""deaths":{"emberwood/"#), "{batch}");
+        assert!(app.world().resource::<SharedCollector>().lock().pending().is_empty(), "all sent");
+    }
+
+    #[test]
+    fn turning_sharing_off_drops_what_waited_and_stops_collecting() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        assert!(!app.world().resource::<SharedCollector>().lock().pending().is_empty(), "the session start");
+        app.world_mut().resource_mut::<PlayerProfile>().settings.analytics = false;
+        app.update();
+        play_a_run(&mut app);
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        assert!(uploaded(&kept).is_empty(), "{:?}", uploaded(&kept));
+    }
+
+    #[test]
+    fn a_bought_revive_is_recorded_with_its_price() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 1_000;
+        start_a_run(&mut app);
+        push(&mut app, Command::Hurt { amount: 10_000.0 });
+        // The answer waits for the offer, behind the fall's aftermath.
+        push(&mut app, Command::Wait { ticks: 100 });
+        push(&mut app, Command::Revive);
+        update_until(&mut app, |app| app.world().resource::<PlayerProfile>().gold < 1_000, "the revive");
+        app.update();
+        let pending: Vec<String> = app
+            .world()
+            .resource::<SharedCollector>()
+            .lock()
+            .pending()
+            .iter()
+            .map(GameEvent::to_json)
+            .collect();
+        let revive = format!(
+            r#"{{"event":"revive_used","price":{}}}"#,
+            1_000 - app.world().resource::<PlayerProfile>().gold
+        );
+        assert!(pending.contains(&revive), "{pending:?}");
+        assert_eq!(
+            pending.iter().filter(|event| event.contains(r#""event":"death""#)).count(),
+            1,
+            "{pending:?}"
+        );
+        assert!(!pending.iter().any(|event| event.contains("purchase")), "{pending:?}");
+    }
+
+    #[test]
+    fn purchases_and_forge_ranks_are_recorded_and_sent_on_exit() {
+        let kept = Kept::default();
+        let mut app = app(true, &kept);
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.gold = 10_000;
+        }
+        app.update();
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            assert!(profile.unlock_hero(HeroId::Duelist));
+            assert!(profile.upgrade_forge(ForgeUpgrade::Greed).is_ok());
+        }
+        app.update();
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        let batches = uploaded(&kept);
+        assert_eq!(batches.len(), 1, "{batches:?}");
+        let batch = &batches[0];
+        assert!(
+            batch.contains(r#"{"event":"purchase","kind":"hero","item":"duelist","price":1500}"#),
+            "{batch}"
+        );
+        assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"greed","rank":1,"price":120}"#));
+        assert!(batch.contains(r#""gold_spent":1620"#), "{batch}");
+        assert!(!batch.contains("revive_used"), "nothing was spent in a run");
+    }
+}

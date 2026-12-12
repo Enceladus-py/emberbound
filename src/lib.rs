@@ -17,6 +17,7 @@
 //! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
 
 pub mod achievements;
+pub mod analytics;
 pub mod balance;
 #[cfg(feature = "cheats")]
 mod cheats;
@@ -79,6 +80,7 @@ impl PluginGroup for PresentationPlugins {
             .add(profile::ProfilePlugin)
             // Presentation and profile only: never part of a run.
             .add(achievements::AchievementsPlugin)
+            .add(analytics::AnalyticsPlugin)
             .add(gear_drops::GearDropsPlugin)
             .add(language::LanguagePlugin)
             .add(diagnostics::DiagnosticsPlugin)

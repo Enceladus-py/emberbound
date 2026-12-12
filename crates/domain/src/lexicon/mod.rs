@@ -395,6 +395,10 @@ pub enum Key {
     StickSize(StickSize),
     SettingLeftHanded,
     SettingShowFps,
+    /// Sharing anonymous play stats (#71), off until turned on.
+    SettingAnalytics,
+    /// What sharing play stats sends, under the settings rows.
+    AnalyticsNote,
     SettingMasterVolume,
     SettingVolume(Bus),
     SettingMute,
@@ -556,6 +560,8 @@ impl Key {
             SettingStickSize,
             SettingLeftHanded,
             SettingShowFps,
+            Key::SettingAnalytics,
+            Key::AnalyticsNote,
             SettingMasterVolume,
             SettingMute,
             Percent,
