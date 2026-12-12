@@ -346,11 +346,6 @@ pub enum GrowthStage {
     Drake,
 }
 
-/// Seconds the Wyrmcaller's Rally lasts.
-pub const RALLY_SECONDS: f32 = 4.0;
-/// How much faster the dragon attacks while rallied.
-pub const RALLY_HASTE: f32 = 2.0;
-
 impl GrowthStage {
     pub fn for_level(level: u32) -> Self {
         match level {

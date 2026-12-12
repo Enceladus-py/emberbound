@@ -285,4 +285,7 @@ pub struct DashCooldown {
     pub remaining: f32,
     /// Full cooldown length in seconds.
     pub total: f32,
+    /// Seconds the last signature move still holds (the Wyrmcaller's
+    /// Rally); the cooldown only starts once it is over.
+    pub hold: f32,
 }

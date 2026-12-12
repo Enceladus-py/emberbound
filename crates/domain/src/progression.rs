@@ -126,7 +126,7 @@ impl Progression {
 
     /// The stats a hero with this body and weapon starts a run with.
     pub fn hero_stats(&self, hero: &HeroSpec, weapon: &WeaponSpec) -> HeroStats {
-        let HeroSpec { max_health, move_speed, armor, signature_cooldown } = *hero;
+        let HeroSpec { max_health, move_speed, armor, signature_cooldown, .. } = *hero;
         let WeaponSpec { attack, cooldown: attack_cooldown, reach: attack_reach, .. } = *weapon;
         let HeroBase {
             pickup_radius,

@@ -16,6 +16,7 @@ use emberbound_domain::command::Command;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
+use emberbound_domain::roster::WeaponPattern;
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
@@ -252,6 +253,11 @@ fn grant_levels(
     }
 }
 
+/// How the run's weapon strikes: boon offers leave out what it can't use.
+fn pattern(hero: &HeroState, tuning: &Tuning) -> WeaponPattern {
+    tuning.roster.resolve(hero.hero, hero.weapon).1.pattern()
+}
+
 fn offer_next_boon(
     pending: Res<PendingBoons>,
     hero: Res<HeroState>,
@@ -262,7 +268,13 @@ fn offer_next_boon(
     mut phase: ResMut<NextState<RunPhase>>,
 ) {
     if pending.0 > 0 && aftermath.0.is_none() {
-        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(
+            BOONS_PER_OFFER,
+            &hero.stats,
+            pattern(&hero, &tuning),
+            hero.progress.level(),
+            &mut *rng,
+        );
         phase.set(RunPhase::ChoosingBoon);
     }
 }
@@ -297,7 +309,13 @@ fn apply_chosen_boon(
     }
     pending.0 -= 1;
     if pending.0 > 0 {
-        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(
+            BOONS_PER_OFFER,
+            &hero.stats,
+            pattern(&hero, &tuning),
+            hero.progress.level(),
+            &mut *rng,
+        );
     } else {
         offer.0.clear();
         phase.set(RunPhase::Fighting);

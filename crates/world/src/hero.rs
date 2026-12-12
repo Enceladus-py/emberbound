@@ -125,7 +125,7 @@ fn spawn_hero(
         (Health::full(stats.max_health), Armor(stats.armor), Team::Hero),
         (Velocity::default(), Knockback::default(), Body { radius: BODY_RADIUS, walks: true }),
         (Facing::default(), Aim::default(), YSort),
-        (DashCooldown { remaining: 0.0, total: stats.dash_cooldown }, Dash::default()),
+        (DashCooldown { remaining: 0.0, total: stats.dash_cooldown, hold: 0.0 }, Dash::default()),
         DespawnOnExit(GameState::InRun),
         children![(
             library.sprite(SpriteId::Shadow),
@@ -142,7 +142,7 @@ fn spawn_hero(
 /// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here; its
 /// cooldown only starts once it lowers; the Wyrmcaller calls the Rally where
 /// she stands (`combat` hastens her dragon), a call, not a dodge, so with no
-/// mercy frames.
+/// mercy frames, and its cooldown only starts once it ends.
 fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
@@ -171,11 +171,14 @@ fn update_dash(
 
     // Boons can shorten the cooldown mid-run, so re-read it every frame.
     cooldown.total = hero.stats.dash_cooldown;
-    // The Bulwark's cooldown starts once it lowers, so cooldown boons can
-    // never keep it up for good: it stays full while the block holds.
+    // The Bulwark's cooldown starts once it lowers, and the Rally's once
+    // it ends, so cooldown boons can never keep either up for good: it
+    // stays full while the move holds.
     let blocking = guarding.as_ref().is_some_and(|guarding| guarding.remaining > 0.0);
+    let holding = blocking || cooldown.hold > 0.0;
+    cooldown.hold = (cooldown.hold - dt).max(0.0);
     cooldown.remaining =
-        if blocking { cooldown.total } else { (cooldown.remaining - dt).clamp(0.0, cooldown.total) };
+        if holding { cooldown.total } else { (cooldown.remaining - dt).clamp(0.0, cooldown.total) };
     dash.remaining = (dash.remaining - dt).max(0.0);
     // The Bulwark lowers once its time is up.
     if let Some(guarding) = guarding.as_mut() {
@@ -204,7 +207,8 @@ fn update_dash(
             facing.0 = looking;
             dash.remaining = DASH_SECONDS;
         }
-        Signature::FlameNova | Signature::Rally => {}
+        Signature::FlameNova => {}
+        Signature::Rally => cooldown.hold = tuning.roster.rally().map_or(0.0, |rally| rally.seconds),
         Signature::Bulwark => {
             commands.entity(*entity).insert(Guarding { remaining: BULWARK_SECONDS });
         }
@@ -665,7 +669,7 @@ mod tests {
         app.add_systems(Update, update_dash.before(steer_hero));
         app.world_mut()
             .entity_mut(hero)
-            .insert((Transform::default(), DashCooldown { remaining: 0.0, total: 1.0 }));
+            .insert((Transform::default(), DashCooldown { remaining: 0.0, total: 1.0, hold: 0.0 }));
         app.world_mut().resource_mut::<HeroState>().hero = who;
         app.update();
         app.world_mut().resource_mut::<Messages<SignatureUsed>>().drain().collect()
@@ -722,7 +726,40 @@ mod tests {
         );
         assert!(app.world().get::<Invulnerable>(hero).is_none(), "a call, not a dodge");
         let cooldown = *app.world().get::<DashCooldown>(hero).unwrap();
-        assert_eq!(cooldown.remaining, cooldown.total, "the cooldown starts");
+        assert_eq!(cooldown.remaining, cooldown.total, "the cooldown is full");
+    }
+
+    /// However short cooldown boons (Wingbeat) make her cooldown, the Rally
+    /// can't be kept up for good: the cooldown only starts once it ends.
+    #[test]
+    fn the_rallys_cooldown_waits_for_it_to_end() {
+        use std::time::Duration;
+
+        use bevy::time::TimeUpdateStrategy;
+
+        let intent = PlayerIntent { dash: true, ..default() };
+        let (mut app, hero) = app(intent, Aim { direction: Vec2::X, ..default() });
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)));
+        let used = dash_with(&mut app, hero, HeroId::Wyrmcaller);
+        assert_eq!(used.len(), 1);
+        let seconds = app.world().resource::<Tuning>().roster.rally().unwrap().seconds;
+        // Four Wingbeats and more: a cooldown far shorter than the Rally.
+        app.world_mut().resource_mut::<HeroState>().stats.dash_cooldown = 0.3;
+
+        let mut calls = 0;
+        for _ in 0..(seconds * 10.0).round() as usize - 1 {
+            app.update();
+            calls += app.world_mut().resource_mut::<Messages<SignatureUsed>>().drain().count();
+            let cooldown = *app.world().get::<DashCooldown>(hero).unwrap();
+            assert_eq!(cooldown.remaining, cooldown.total, "the cooldown waits for the Rally to end");
+        }
+        assert_eq!(calls, 0, "no new Rally while one holds");
+        // Once it ends, the cooldown runs out and she calls it again.
+        for _ in 0..6 {
+            app.update();
+            calls += app.world_mut().resource_mut::<Messages<SignatureUsed>>().drain().count();
+        }
+        assert_eq!(calls, 1);
     }
 
     #[test]

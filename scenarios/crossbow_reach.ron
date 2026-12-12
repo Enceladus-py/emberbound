@@ -1,0 +1,30 @@
+// Regression (#147, #177): Long Reach widens the Crossbow's burst as much
+// as it lengthens the reach. With four of them (a burst of 20 grows to
+// about 41 in radius) and shooting into an 80-monster horde for 10 s, the
+// Ranger makes 35-44 kills on seeds 1-10, where the old fixed burst made
+// 30-38, with them or without.
+(
+    seed: 10,
+    ticks: 600,
+    loadout: (Ranger, Cinder, Emberwood),
+    weapon: Crossbow,
+    commands: [
+        GrantBoon(boon: SweepingArc), GrantBoon(boon: SweepingArc),
+        GrantBoon(boon: SweepingArc), GrantBoon(boon: SweepingArc),
+        SpawnHorde(count: 80),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 35),
+    ],
+)
