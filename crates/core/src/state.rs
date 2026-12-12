@@ -9,6 +9,9 @@ pub enum GameState {
     MainMenu,
     /// Preferences, reached from the main menu.
     Settings,
+    /// The Forge, reached from the main menu: lasting upgrades bought with
+    /// gold between runs.
+    Forge,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

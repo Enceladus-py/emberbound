@@ -8,7 +8,7 @@ use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
-use crate::{companion, objective, profile};
+use crate::{companion, forge, objective, profile};
 
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
@@ -174,6 +174,20 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             RealmId::Marsh => "Yedra",
             RealmId::Caldera => "Kulhan",
         }),
+        MenuForge => ["Forge", "Ocak"],
+        ForgeUpgrade(upgrade) => match upgrade {
+            forge::ForgeUpgrade::Vitality => ["Vitality", "Dayanıklılık"],
+            forge::ForgeUpgrade::Might => ["Might", "Kudret"],
+            forge::ForgeUpgrade::Greed => ["Greed", "Açgözlülük"],
+        },
+        ForgeEffect(upgrade) => match upgrade {
+            forge::ForgeUpgrade::Vitality => ["+{0} max health a rank", "Kademe başına +{0} azami can"],
+            forge::ForgeUpgrade::Might => ["+{0}% attack damage a rank", "Kademe başına +%{0} hasar"],
+            forge::ForgeUpgrade::Greed => ["+{0}% gold from runs a rank", "Kademe başına +%{0} tur altını"],
+        },
+        ForgeRank => ["Rank {0}/{1}", "Kademe {0}/{1}"],
+        ForgeBuyFor => ["Buy for {0} gold", "{0} altına al"],
+        ForgeMaxed => ["Maxed", "En üst kademe"],
         CompanionEpithet(dragon) => match dragon {
             DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
             DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],

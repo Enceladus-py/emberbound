@@ -84,7 +84,7 @@ Each keeps its old title as an epithet, translated per language
 | Boons | **Kut** | heaven-given blessing | yes |
 | Gold (#64) | **Altun** | gold (Old Turkic) | |
 | Dragon Scales (premium) | **Pul** | both "scale" and "coin" | |
-| The Forge | **Ocak** | hearth/forge; also the menu's fire (#59) | |
+| The Forge | **Ocak** | hearth/forge; also the menu's fire (#59) | yes (TR; EN "Forge") |
 | Wyrmwarden's Pact (#76) | **Tamga Pact** | clan seal; echoes Tamrin | |
 | In-run embers (XP) | EN "embers", TR "köz" | common noun, translated | yes |
 
