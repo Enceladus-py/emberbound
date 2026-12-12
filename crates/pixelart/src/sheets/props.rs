@@ -1,20 +1,27 @@
 //! Obstacles that stand on top of a ground tile, anchored bottom-centre.
+//!
+//! The ground's obstacles (trees, rocks, ruins and their kin in each realm)
+//! are drawn for the 3D view in the world's colours, lit from above
+//! and with no dark outline: each shape ends in its own darkest shade.
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME,
-    NAVY, OUTLINE, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE, outlined_art,
+    BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
+    GOLD, GRASS, GREEN, GREEN_DEEP, LEAF, LEAF_DEEP, LEAF_LIGHT, LEAF_TIP, MEADOW_LIGHT, NAVY, NEEDLE,
+    NEEDLE_DEEP, NEEDLE_LIGHT, OUTLINE, PATH_DARK, PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP, SAND,
+    SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, TRUNK, TRUNK_DARK, TRUNK_LIGHT, WHITE, art,
+    outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
     let mut trunk = Canvas::new(16, 32);
-    trunk.fill_rect(6, top, 4, 31 - top, BARK);
-    trunk.fill_rect(5, 29, 6, 2, BARK);
-    trunk.fill_rect(8, top, 2, 31 - top, BARK_DARK);
-    trunk.fill_rect(10, 30, 1, 1, BARK_DARK);
+    trunk.fill_rect(6, top, 4, 31 - top, TRUNK);
+    trunk.fill_rect(5, 29, 6, 2, TRUNK);
+    trunk.fill_rect(9, top, 1, 31 - top, TRUNK_DARK);
+    trunk.fill_rect(10, 29, 1, 2, TRUNK_DARK);
     for y in (top..29).step_by(3) {
-        trunk.set(6, y, TAN);
+        trunk.set(6, y, TRUNK_LIGHT);
     }
     trunk
 }
@@ -32,29 +39,29 @@ fn oak() -> Canvas {
     ];
     let mut tree = trunk(20);
     for (x, y, r) in CLUMPS {
-        tree.disc(x, y, r, GREEN_DEEP);
-        tree.disc(x - 0.4, y - 0.6, r - 0.9, GREEN);
-        tree.disc(x - 1.1, y - 1.5, r - 2.3, GRASS);
+        tree.disc(x, y, r, LEAF_DEEP);
+        tree.disc(x - 0.3, y - 0.6, r - 0.8, LEAF);
+        tree.disc(x - 0.9, y - 1.4, r - 2.1, LEAF_LIGHT);
     }
     for y in 0..24 {
         for x in 0..16 {
-            if tree.get(x, y) == GRASS && hash(x as u32, y as u32, 5).is_multiple_of(4) {
-                tree.set(x, y, LIME);
+            if tree.get(x, y) == LEAF_LIGHT && hash(x as u32, y as u32, 5).is_multiple_of(5) {
+                tree.set(x, y, LEAF_TIP);
             }
         }
     }
-    tree.outlined(OUTLINE)
+    tree
 }
 
 /// A pine: three stacked tiers, each lit on its left flank.
 fn pine() -> Canvas {
     let mut tree = trunk(24);
     for (top, bottom, half) in [(13.0, 26.0, 7.0), (7.0, 19.0, 5.6), (1.0, 12.0, 4.2_f32)] {
-        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], GREEN_DEEP);
-        tree.polygon(&[(8.0, top + 1.5), (8.5, bottom - 1.0), (9.5 - half, bottom - 1.0)], GREEN);
-        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, GRASS);
+        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], NEEDLE_DEEP);
+        tree.polygon(&[(8.0, top + 1.0), (8.5, bottom - 1.0), (9.0 - half, bottom - 1.0)], NEEDLE);
+        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, NEEDLE_LIGHT);
     }
-    tree.outlined(OUTLINE)
+    tree
 }
 
 pub fn tree() -> Vec<Canvas> {
@@ -62,8 +69,8 @@ pub fn tree() -> Vec<Canvas> {
 }
 
 pub fn rock() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
+    [
+        art(&[
             "................",
             "................",
             "................",
@@ -81,7 +88,7 @@ pub fn rock() -> Vec<Canvas> {
             "................",
             "................",
         ]),
-        outlined_art(&[
+        art(&[
             "................",
             "................",
             "................",
@@ -100,10 +107,25 @@ pub fn rock() -> Vec<Canvas> {
             "................",
         ]),
     ]
+    .iter()
+    .map(stone)
+    .collect()
+}
+
+/// Rock art in the world's light greys, its moss fresh, its cracks soft.
+fn stone(canvas: &Canvas) -> Canvas {
+    canvas
+        .recolored(STONE_DARK, PEBBLE_DARK)
+        .recolored(STONE, PEBBLE)
+        .recolored(STONE_LIGHT, PEBBLE_LIGHT)
+        .recolored(STEEL, PEBBLE_TOP)
+        .recolored(OUTLINE, PEBBLE_DARK)
+        .recolored(GRASS, MEADOW_LIGHT)
+        .recolored(GREEN, LEAF)
 }
 
 pub fn ruin() -> Vec<Canvas> {
-    vec![outlined_art(&[
+    vec![stone(&art(&[
         "................",
         "................",
         ".....3..........",
@@ -128,21 +150,22 @@ pub fn ruin() -> Vec<Canvas> {
         ".lG3322222211Gl.",
         ".GlGG1111111lGG.",
         "................",
-    ])]
+    ]))]
 }
 
-/// Snow settled on a prop: every pixel just under its top outline turns to
-/// snow, and now and then the one below it too, so each ledge carries a
-/// cap. Moss and grass on it are snowed under as well.
+/// Snow settled on a prop: every pixel open to the sky turns to snow, and
+/// now and then the one below it too, so each ledge carries a cap. Moss
+/// and grass on it are snowed under as well.
 fn snowed_over(prop: &Canvas, seed: u32) -> Canvas {
-    let mut out = prop.recolored(GRASS, FROST).recolored(LIME, FROST).recolored(GREEN, ICE);
-    let is_body = |color: Rgba| color[3] > 0 && color != OUTLINE;
-    for y in 1..prop.height() as i32 {
+    let mut out =
+        prop.recolored(MEADOW_LIGHT, DRIFT).recolored(LEAF_LIGHT, DRIFT).recolored(LEAF, DRIFT_SHADE);
+    let is_body = |color: Rgba| color[3] > 0;
+    for y in 0..prop.height() as i32 {
         for x in 0..prop.width() as i32 {
-            if is_body(prop.get(x, y)) && prop.get(x, y - 1) == OUTLINE {
-                out.set(x, y, FROST);
+            if is_body(prop.get(x, y)) && !is_body(prop.get(x, y - 1)) {
+                out.set(x, y, DRIFT);
                 if is_body(prop.get(x, y + 1)) && hash(x as u32, y as u32, seed).is_multiple_of(3) {
-                    out.set(x, y + 1, ICE);
+                    out.set(x, y + 1, DRIFT_SHADE);
                 }
             }
         }
@@ -150,22 +173,22 @@ fn snowed_over(prop: &Canvas, seed: u32) -> Canvas {
     out
 }
 
-/// One of Buzkar's dark pines: three stacked tiers in deep green, each
-/// with a navy shadow on its right flank and under its skirt, and snow on
-/// every shoulder. `tall` raises the top tier.
+/// One of Buzkar's pines: three stacked tiers in deep green, each with a
+/// cool shadow on its right flank and under its skirt, and snow on every
+/// shoulder. `tall` raises the top tier.
 fn dark_pine(tall: bool) -> Canvas {
     let mut tree = trunk(24);
     let peak = if tall { 0.0 } else { 2.0 };
     for (top, bottom, half) in [(13.0, 26.0, 7.0), (7.0, 19.0, 5.6), (peak, 12.0, 4.2_f32)] {
-        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], GREEN_DEEP);
-        tree.polygon(&[(8.5, top + 3.0), (8.0 + half, bottom), (5.5 + half, bottom)], NAVY);
-        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, GREEN);
-        // The skirt's hem, in shadow.
+        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], NEEDLE);
+        tree.polygon(&[(8.5, top + 3.0), (8.0 + half, bottom), (5.5 + half, bottom)], NEEDLE_DEEP);
+        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, NEEDLE_LIGHT);
+        // The skirt's hem: snow caught on the needles.
         for x in (8.0 - half) as i32 + 1..(8.0 + half) as i32 {
-            tree.set(x, bottom as i32 - 1, NAVY);
+            tree.set(x, bottom as i32 - 1, DRIFT_DEEP);
         }
     }
-    snowed_over(&tree.outlined(OUTLINE), 9)
+    snowed_over(&tree, 9)
 }
 
 /// Buzkar's trees: dark pines under snow.
@@ -187,12 +210,12 @@ pub fn snow_ruin() -> Vec<Canvas> {
 /// on its left and shaded on its right, with a rounded crown.
 fn cactus_column(canvas: &mut Canvas, left: i32, top: i32, bottom: i32, width: i32) {
     let centre = left as f32 + (width as f32 - 1.0) / 2.0;
-    canvas.disc(centre, top as f32 + width as f32 / 2.0 - 0.5, width as f32 / 2.0, GREEN);
-    canvas.fill_rect(left, top + width / 2, width, bottom - top - width / 2 + 1, GREEN);
+    canvas.disc(centre, top as f32 + width as f32 / 2.0 - 0.5, width as f32 / 2.0, LEAF);
+    canvas.fill_rect(left, top + width / 2, width, bottom - top - width / 2 + 1, LEAF);
     for y in top + 1..=bottom {
-        canvas.set(left + width - 1, y, GREEN_DEEP);
+        canvas.set(left + width - 1, y, LEAF_DEEP);
         if width > 2 {
-            canvas.set(left, y, LIME);
+            canvas.set(left, y, LEAF_LIGHT);
         }
     }
 }
@@ -207,14 +230,14 @@ fn cactus(tall: bool) -> Canvas {
     let arms: &[(i32, i32, i32)] = if tall { &[(3, 16, 11), (11, 13, 7)] } else { &[(11, 20, 15)] };
     for &(left, elbow, arm_top) in arms {
         let (from, to) = if left < 6 { (left, 6) } else { (10, left + 3) };
-        canvas_row(&mut plant, from, to, elbow, GREEN);
-        canvas_row(&mut plant, from, to, elbow + 1, GREEN_DEEP);
+        canvas_row(&mut plant, from, to, elbow, LEAF);
+        canvas_row(&mut plant, from, to, elbow + 1, LEAF_DEEP);
         cactus_column(&mut plant, left, arm_top, elbow + 1, 3);
     }
     // Spines catch the sun along the ribs.
     for y in top + 2..30 {
         for x in 5..12 {
-            if plant.get(x, y) == GREEN && hash(x as u32, y as u32, 23).is_multiple_of(7) {
+            if plant.get(x, y) == LEAF && hash(x as u32, y as u32, 23).is_multiple_of(7) {
                 plant.set(x, y, CREAM);
             }
         }
@@ -226,9 +249,9 @@ fn cactus(tall: bool) -> Canvas {
     }
     // A little drift of sand round its foot.
     for (x, y) in [(5, 30), (10, 30), (4, 31), (5, 31), (10, 31), (11, 31)] {
-        plant.set(x, y, SAND);
+        plant.set(x, y, DUNE);
     }
-    plant.outlined(OUTLINE)
+    plant
 }
 
 fn canvas_row(canvas: &mut Canvas, from: i32, to: i32, y: i32, color: Rgba) {
@@ -248,12 +271,12 @@ pub fn sand_rock() -> Vec<Canvas> {
     rock()
         .iter()
         .map(|rock| {
-            rock.recolored(STONE_DARK, BARK)
-                .recolored(STONE, TAN)
-                .recolored(STONE_LIGHT, SAND)
-                .recolored(STEEL, SAND_LIGHT)
-                .recolored(GRASS, SAND_LIGHT)
-                .recolored(GREEN, TAN)
+            rock.recolored(PEBBLE_DARK, PATH_DARK)
+                .recolored(PEBBLE, DUNE_TROUGH)
+                .recolored(PEBBLE_LIGHT, DUNE)
+                .recolored(PEBBLE_TOP, DUNE_CREST)
+                .recolored(MEADOW_LIGHT, DUNE_CREST)
+                .recolored(LEAF, DUNE_TROUGH)
         })
         .collect()
 }
@@ -261,7 +284,7 @@ pub fn sand_rock() -> Vec<Canvas> {
 /// Kumsar's ruins: the bleached, horned skull of a great beast, half
 /// buried in a drift of sand.
 pub fn bleached_bones() -> Vec<Canvas> {
-    vec![outlined_art(&[
+    vec![bone(&art(&[
         "................",
         "................",
         "................",
@@ -286,33 +309,44 @@ pub fn bleached_bones() -> Vec<Canvas> {
         "..sSSs4YY4sSSs..",
         ".sSSSSssssSSSSs.",
         "................",
-    ])]
+    ]))]
 }
 
-/// Moss grown over a prop: every pixel just under its top outline turns
-/// to moss, now and then the one below it too, and its stone darkens with
-/// the damp.
+/// Bone art in soft creams, its hollows a warm grey, half sunk in dune sand.
+fn bone(canvas: &Canvas) -> Canvas {
+    canvas
+        .recolored(STEEL, PEBBLE_LIGHT)
+        .recolored(crate::palette::COAL, PEBBLE_DARK)
+        .recolored(SAND, DUNE_TROUGH)
+        .recolored(SAND_LIGHT, DUNE)
+}
+
+/// Moss grown over a prop: every pixel open to the sky turns to moss, now
+/// and then the one below it too, and its stone darkens with the damp.
 fn mossed_over(prop: &Canvas, seed: u32) -> Canvas {
     let mut out = prop
-        .recolored(STONE_DARK, COAL)
-        .recolored(STONE, STONE_DARK)
-        .recolored(STONE_LIGHT, STONE)
-        .recolored(STEEL, STONE_LIGHT)
-        .recolored(GRASS, GREEN)
-        .recolored(LIME, GRASS_SHADE);
-    let is_body = |color: Rgba| color[3] > 0 && color != OUTLINE;
-    for y in 1..prop.height() as i32 {
+        .recolored(PEBBLE_DARK, DAMP_STONE)
+        .recolored(PEBBLE, PEBBLE_DARK)
+        .recolored(PEBBLE_LIGHT, PEBBLE)
+        .recolored(PEBBLE_TOP, PEBBLE_LIGHT)
+        .recolored(MEADOW_LIGHT, LEAF)
+        .recolored(LEAF, LEAF_DEEP);
+    let is_body = |x: i32, y: i32| prop.get(x, y)[3] > 0;
+    for y in 0..prop.height() as i32 {
         for x in 0..prop.width() as i32 {
-            if is_body(prop.get(x, y)) && prop.get(x, y - 1) == OUTLINE {
-                out.set(x, y, GREEN);
-                if is_body(prop.get(x, y + 1)) && hash(x as u32, y as u32, seed).is_multiple_of(2) {
-                    out.set(x, y + 1, GREEN_DEEP);
+            if is_body(x, y) && !is_body(x, y - 1) {
+                out.set(x, y, LEAF);
+                if is_body(x, y + 1) && hash(x as u32, y as u32, seed).is_multiple_of(2) {
+                    out.set(x, y + 1, LEAF_DEEP);
                 }
             }
         }
     }
     out
 }
+
+/// Stone soaked dark in the marsh.
+const DAMP_STONE: Rgba = crate::canvas::rgb(0x3c3d4c);
 
 /// One of Sazkara's drowned trees (16x32): a dark, leaning trunk standing
 /// in black water, bare branches, and on the willow long strands of weed

@@ -7,11 +7,13 @@
 //! - [`tilemap`]: turns the [`emberbound_core::Terrain`] into sprites.
 //! - [`hero`]: spawns the hero and turns player intent into motion and dashes.
 //! - [`movement`]: integrates velocities and resolves terrain collision.
+//! - [`steps`]: the puffs of ground the hero kicks up as they walk.
 //! - [`ysort`]: draws lower things in front of higher ones.
 
 mod camera;
 mod hero;
 mod movement;
+mod steps;
 mod tilemap;
 mod ysort;
 
@@ -29,8 +31,8 @@ impl Plugin for WorldPlugin {
     }
 }
 
-/// How the world is shown: the camera, the drawn ground, the hero's pose
-/// and y-sorting.
+/// How the world is shown: the camera, the drawn ground, the hero's pose,
+/// their step puffs and y-sorting.
 pub struct WorldViewPlugin;
 
 impl Plugin for WorldViewPlugin {
@@ -38,6 +40,7 @@ impl Plugin for WorldViewPlugin {
         camera::register(app);
         tilemap::register_view(app);
         hero::register_view(app);
+        steps::register_view(app);
         ysort::register(app);
     }
 }

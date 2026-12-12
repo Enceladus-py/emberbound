@@ -428,6 +428,15 @@ impl Default for FxRng {
     }
 }
 
+/// Whether this run is drawn in 3D (`view3d`): set when a run starts (every
+/// run is, when the 3D view is in the app). While it is on, `world` leaves
+/// the flat ground, its water and obstacles, and its step puffs to the 3D
+/// view. Presentation only: gameplay never reads it, and only the
+/// presentation plugins register it, so the headless gameplay app keeps its
+/// resources (and its replays) exactly as they were.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct View3d(pub bool);
+
 /// The seed of the current (or last) run, so a bug report can name it and
 /// the run can be played again.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]

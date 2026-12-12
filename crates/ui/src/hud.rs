@@ -1,17 +1,25 @@
-//! In-run HUD: hero vitals (the portrait and ember health bar of
-//! [`vitals`], the ember trail of experience of [`xp`] and the signature
+//! In-run HUD, on soft rounded scrims instead of framed panels, kept clear
+//! of a phone's corners and notch: hero vitals (the portrait and ember
+//! health bar of [`vitals`] with the dragon companion's [`badge`] under the
+//! portrait, the ember trail of experience of [`xp`] and the signature
 //! move's round cooldown icon of [`cooldown`]) with the boons taken beneath
 //! them (top-left), run facts with the objectives and the minimap under
-//! them (top-right), the dragon lure / boss bar of [`boss`] (top-centre), a
-//! fading controls hint (bottom-centre; hidden while the first-run tutorial
-//! teaches the controls) and the low-health vignette.
+//! them (top-right), the dragon lure / boss bar of [`boss`] (top-centre)
+//! with the kill [`combo`] under it, [`pointers`] at the screen's edge
+//! towards the elder dragon and an open relic, a fading controls hint
+//! (bottom-centre; hidden while the first-run tutorial teaches the
+//! controls) and the low-health vignette.
 //!
 //! On Low graphics quality (#70) the HUD keeps still: the vignette is one
 //! steady ring, the signature dial neither pops nor glows, the portrait does
-//! not flinch sideways and no embers drift along the experience trail.
+//! not flinch sideways, no embers drift along the experience trail and the
+//! edge pointers and the dragon badge's rim do not pulse.
 
+mod badge;
 mod boss;
+mod combo;
 mod cooldown;
+mod pointers;
 mod vitals;
 mod xp;
 
@@ -27,7 +35,7 @@ use crate::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::tutorial::TutorialRun;
-use crate::widgets::{clock, device_label, label, panel, say, say_with, set_text, text_shadow};
+use crate::widgets::{clock, device_label, label, say, say_with, scrim, set_text, text_shadow};
 
 /// Seconds of run time after which the controls hint starts to fade.
 const HINT_VISIBLE_SECONDS: f32 = 12.0;
@@ -41,12 +49,20 @@ const HUD_PANEL_WIDTH: f32 = 280.0;
 const VITALS_WIDTH: f32 = 320.0;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_plugins((vitals::plugin, xp::plugin, cooldown::plugin, boss::plugin))
-        .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
-        .add_systems(
-            Update,
-            (update_vitals, update_run_facts, fade_hint, pulse_vignette).run_if(in_state(GameState::InRun)),
-        );
+    app.add_plugins((
+        vitals::plugin,
+        xp::plugin,
+        cooldown::plugin,
+        boss::plugin,
+        badge::plugin,
+        combo::plugin,
+        pointers::plugin,
+    ))
+    .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
+    .add_systems(
+        Update,
+        (update_vitals, update_run_facts, fade_hint, pulse_vignette).run_if(in_state(GameState::InRun)),
+    );
 }
 
 #[derive(Component)]
@@ -85,7 +101,9 @@ fn spawn_hud(
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
-            padding: px(14).all(),
+            // Clear of a phone's rounded corners and its notch or camera
+            // cut-out, whichever side it is held.
+            padding: UiRect::axes(px(32), px(16)),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::FlexStart,
             column_gap: px(12),
@@ -101,6 +119,8 @@ fn spawn_hud(
                 Node { align_items: AlignItems::FlexEnd, ..column(8.0) },
                 children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
             ),
+            combo::combo(),
+            pointers::pointers(),
             hint(),
             vignette(18.0, 0.5, false),
             vignette(42.0, 0.22, true)
@@ -126,9 +146,17 @@ fn boon_strip_node(width: f32) -> Node {
 fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
     let signature: Signature = hero.hero.signature();
     (
-        panel(Node { padding: px(10).all(), width: px(VITALS_WIDTH), ..row(10.0) }),
+        scrim(Node {
+            padding: px(10).all(),
+            width: px(VITALS_WIDTH),
+            align_items: AlignItems::FlexStart,
+            ..row(10.0)
+        }),
         children![
-            vitals::portrait(library, hero.hero),
+            (
+                Node { align_items: AlignItems::Center, ..column(6.0) },
+                children![vitals::portrait(library, hero.hero), badge::badge(library, hero)],
+            ),
             (
                 column(7.0),
                 children![
@@ -158,7 +186,7 @@ fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary
 
 fn run_facts() -> impl Bundle {
     (
-        panel(Node {
+        scrim(Node {
             padding: px(10).all(),
             width: px(HUD_PANEL_WIDTH),
             align_items: AlignItems::FlexEnd,
