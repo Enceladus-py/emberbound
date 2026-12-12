@@ -166,6 +166,13 @@ pub enum SpriteId {
     SandWurm,
     /// The mound a burrowed sand wurm pushes along (two frames).
     SandMound,
+    // --- Sazkara's lesser monsters (16x16; the drowned knight 20x20) ---
+    BogToad,
+    Leech,
+    DrownedKnight,
+    /// The wisp, and the wisp while it fades out and in (barely there).
+    Wisp,
+    WispFaded,
     // --- Elder dragons (48x48, 48x48, 64x64) ---
     DragonMoss,
     DragonFrost,
@@ -215,6 +222,20 @@ pub enum SpriteId {
     Cactus,
     SandRock,
     BleachedBones,
+    // --- Sazkara's ground and obstacles, in place of the six tiles and
+    // three obstacles above, in the same sizes: dark bog moss, reed beds,
+    // marsh flowers in the fog, black mud, muddy banks, dark water with
+    // lily pads (its ripples animate), drowned trees, mossy stones and a
+    // sunken ruin ---
+    TileBog,
+    TileMarshReeds,
+    TileMarshMist,
+    TileMud,
+    TileMarshShore,
+    TileDarkWater,
+    DrownedTree,
+    MarshRock,
+    SunkenRuin,
     // --- Projectiles (8x8) ---
     Firebolt,
     VenomSpit,
@@ -272,6 +293,8 @@ pub enum SpriteId {
     MossPatch,
     /// 16x16 patch of ice a frost slime leaves behind (two-frame glint).
     IcePatch,
+    /// A puddle of a bog toad's venom (16x16, two frames).
+    PoisonPuddle,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
     // --- Aiming ---
@@ -449,7 +472,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 165] = [
+    pub const ALL: [SpriteId; 180] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -549,6 +572,11 @@ impl SpriteId {
         SpriteId::DuneScorpion,
         SpriteId::SandWurm,
         SpriteId::SandMound,
+        SpriteId::BogToad,
+        SpriteId::Leech,
+        SpriteId::DrownedKnight,
+        SpriteId::Wisp,
+        SpriteId::WispFaded,
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
@@ -580,6 +608,15 @@ impl SpriteId {
         SpriteId::Cactus,
         SpriteId::SandRock,
         SpriteId::BleachedBones,
+        SpriteId::TileBog,
+        SpriteId::TileMarshReeds,
+        SpriteId::TileMarshMist,
+        SpriteId::TileMud,
+        SpriteId::TileMarshShore,
+        SpriteId::TileDarkWater,
+        SpriteId::DrownedTree,
+        SpriteId::MarshRock,
+        SpriteId::SunkenRuin,
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
@@ -608,6 +645,7 @@ impl SpriteId {
         SpriteId::FirePatch,
         SpriteId::MossPatch,
         SpriteId::IcePatch,
+        SpriteId::PoisonPuddle,
         SpriteId::SlashWave,
         SpriteId::AimPointer,
         SpriteId::AimMark,
@@ -691,9 +729,9 @@ mod tests {
             DragonAshen => (64, 64),
             YetiChieftain => (32, 32),
             ChargeLane => (32, 8),
-            Yeti | SandWurm | SandMound => (20, 20),
-            Tree | SnowPine | Cactus => (16, 32),
-            Ruin | SnowRuin | BleachedBones => (16, 24),
+            Yeti | SandWurm | SandMound | DrownedKnight => (20, 20),
+            Tree | SnowPine | Cactus | DrownedTree => (16, 32),
+            Ruin | SnowRuin | BleachedBones | SunkenRuin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
             | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
             | WhistleNote => (8, 8),
@@ -779,6 +817,10 @@ mod tests {
             | Scarab
             | MummyArcher
             | DuneScorpion
+            | BogToad
+            | Leech
+            | Wisp
+            | WispFaded
             | TileGrass
             | TileTallGrass
             | TileFlowers
@@ -800,6 +842,14 @@ mod tests {
             | TileOasisShore
             | TileOasis
             | SandRock
+            | TileBog
+            | TileMarshReeds
+            | TileMarshMist
+            | TileMud
+            | TileMarshShore
+            | TileDarkWater
+            | MarshRock
+            | PoisonPuddle
             | Puff
             | FirePatch
             | MossPatch
@@ -850,6 +900,12 @@ mod tests {
             TileHardpan,
             TileOasisShore,
             TileOasis,
+            TileBog,
+            TileMarshReeds,
+            TileMarshMist,
+            TileMud,
+            TileMarshShore,
+            TileDarkWater,
         ] {
             for (i, frame) in sheet(id).frames.iter().enumerate() {
                 assert!(frame.chunks(4).all(|px| px[3] == 255), "{id:?} frame {i} has a see-through pixel");
@@ -909,6 +965,12 @@ mod tests {
             DuneScorpion,
             SandWurm,
             SandMound,
+            BogToad,
+            Leech,
+            DrownedKnight,
+            Wisp,
+            WispFaded,
+            PoisonPuddle,
             DragonMoss,
             DragonFrost,
             DragonAshen,
@@ -1023,6 +1085,84 @@ mod tests {
         let oasis = sheet(TileOasis);
         assert_eq!(oasis.frames.len(), 4);
         assert!(oasis.frames.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// Sazkara's ground is its own (#194): dark and murky where the woods
+    /// are bright, and every one of its sprites differs from the woods',
+    /// Buzkar's and Kumsar's one it stands in for, in the same size.
+    #[test]
+    fn sazkara_paints_its_own_murky_ground() {
+        use SpriteId::*;
+        let sets = [
+            [TileGrass, TileSnow, TileDune, TileBog],
+            [TileTallGrass, TileSnowReeds, TileDuneScrub, TileMarshReeds],
+            [TileFlowers, TileSnowBlooms, TileDuneBlooms, TileMarshMist],
+            [TileDirt, TileFrozenEarth, TileHardpan, TileMud],
+            [TileSand, TileSnowShore, TileOasisShore, TileMarshShore],
+            [TileWater, TileIce, TileOasis, TileDarkWater],
+            [Tree, SnowPine, Cactus, DrownedTree],
+            [Rock, SnowRock, SandRock, MarshRock],
+            [Ruin, SnowRuin, BleachedBones, SunkenRuin],
+        ];
+        for [woods, snow, dunes, marsh] in sets {
+            let marsh_sheet = sheet(marsh);
+            for other in [woods, snow, dunes] {
+                let other = sheet(other);
+                assert_eq!(
+                    (other.frame_width, other.frame_height),
+                    (marsh_sheet.frame_width, marsh_sheet.frame_height)
+                );
+                assert_ne!(other.frames[0], marsh_sheet.frames[0], "{marsh:?}");
+            }
+        }
+        let brightness = |id: SpriteId| {
+            let sheet = sheet(id);
+            let pixels: Vec<&[u8]> = sheet.frames.iter().flat_map(|f| f.chunks(4)).collect();
+            pixels.iter().map(|px| px[0] as f32 + px[1] as f32 + px[2] as f32).sum::<f32>()
+                / pixels.len() as f32
+        };
+        assert!(brightness(TileBog) < brightness(TileGrass) - 150.0, "the bog is dark");
+        assert!(brightness(TileDarkWater) < brightness(TileWater) - 80.0, "and its water darker");
+        let water = sheet(TileDarkWater);
+        assert_eq!(water.frames.len(), 4);
+        assert!(water.frames.windows(2).all(|pair| pair[0] != pair[1]), "the dark water ripples");
+    }
+
+    /// Sazkara's monsters (#194) are drawn apart from the others: the
+    /// leech is low and small, the drowned knight as tall as the yeti, and
+    /// the faded wisp is the wisp's own shape, barely there.
+    #[test]
+    fn sazkara_monsters_are_their_own() {
+        use SpriteId::*;
+        let sazkara = [BogToad, Leech, DrownedKnight, Wisp, WispFaded];
+        let others = [
+            Slime,
+            Bat,
+            Goblin,
+            Wyrmling,
+            FrostSlime,
+            IceBat,
+            Yeti,
+            SnowWolf,
+            Scarab,
+            MummyArcher,
+            DuneScorpion,
+        ];
+        for id in sazkara {
+            for other in others.iter().chain(sazkara.iter().filter(|other| **other != id)) {
+                assert_ne!(sheet(id).frames[0], sheet(*other).frames[0], "{id:?} looks like {other:?}");
+            }
+        }
+        assert_eq!(sheet(DrownedKnight).frame_height, sheet(Yeti).frame_height);
+        let opaque = |id: SpriteId| sheet(id).frames[0].chunks(4).filter(|px| px[3] > 0).count();
+        assert!(opaque(Leech) < opaque(BogToad) && opaque(BogToad) < opaque(DrownedKnight));
+        let (wisp, faded) = (sheet(Wisp), sheet(WispFaded));
+        assert_eq!(wisp.frames.len(), faded.frames.len());
+        for (wisp, faded) in wisp.frames.iter().zip(&faded.frames) {
+            let shape = |frame: &[u8]| frame.chunks(4).map(|px| px[3] > 0).collect::<Vec<_>>();
+            assert_eq!(shape(wisp), shape(faded), "fading keeps the shape");
+            assert!(faded.chunks(4).all(|px| px[3] < 128), "and it is barely there");
+        }
     }
 
     /// Kumsar's monsters (#193) are drawn apart from the others: the scarab

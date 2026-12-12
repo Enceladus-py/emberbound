@@ -3,14 +3,14 @@
 //! side and every tile repeats seamlessly next to itself and its variants.
 //!
 //! Each realm paints the same kinds of ground in colours of its own: Yarpak
-//! Woods' green meadows ([`WOODS`]), Buzkar's snowfields ([`SNOW`]) and
-//! Kumsar's dunes ([`DUNES`]).
+//! Woods' green meadows ([`WOODS`]), Buzkar's snowfields ([`SNOW`]),
+//! Kumsar's dunes ([`DUNES`]) and Sazkara's marsh ([`MARSH`]).
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY,
-    ORANGE, PLUM, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
+    BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME,
+    NAVY, ORANGE, PLUM, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -148,6 +148,28 @@ const DUNES: Ground = Ground {
     shore_dark: GREEN,
     pebble: SAND,
     ripples: Some((SAND_LIGHT, TAN)),
+};
+
+/// Sazkara: dark bog moss pocked with black water, reed beds, pale marsh
+/// flowers in the fog, black mud and muddy banks round its pools.
+const MARSH: Ground = Ground {
+    field: GREEN_DEEP,
+    field_shade: NAVY,
+    sprout: GREEN,
+    sprout_tip: GRASS_SHADE,
+    tuft_dark: BARK,
+    tuft: GREEN,
+    tuft_light: TAN,
+    petals: [WHITE, VIOLET, GOLD, STEEL],
+    stem: GREEN,
+    soil: BARK_DARK,
+    soil_dark: COAL,
+    soil_light: BARK,
+    shore: BARK,
+    shore_light: TAN,
+    shore_dark: BARK_DARK,
+    pebble: STONE,
+    ripples: None,
 };
 
 /// The rise and fall of a wind ripple along one tile, a pixel at a time:
@@ -363,6 +385,98 @@ pub fn hardpan() -> Vec<Canvas> {
 /// The green rim of an oasis, in place of sand.
 pub fn oasis_shore() -> Vec<Canvas> {
     shore(&DUNES)
+}
+
+/// Sazkara's bog: dark moss pocked with black water, in place of grass.
+pub fn bog() -> Vec<Canvas> {
+    field(&MARSH)
+}
+
+/// A reed bed, in place of tall grass: the tufts carry brown cattail
+/// heads on tall stalks here and there.
+pub fn marsh_reeds() -> Vec<Canvas> {
+    tufts(&MARSH)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            for (x, y, bits) in spots(800 + variant as u32, 8, 70) {
+                tile.put(x, y, GREEN);
+                tile.put(x, y - 1, GREEN);
+                tile.put(x, y - 2, BARK_DARK);
+                tile.put(x, y - 3, BARK);
+                if bits % 2 == 0 {
+                    tile.put(x + 1, y - 4, TAN);
+                }
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// Pale marsh flowers under drifting fog, in place of flowers: dashed
+/// wisps of mist cross the tile and carry on into the next.
+pub fn marsh_mist() -> Vec<Canvas> {
+    blooms(&MARSH)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            let h = hash(variant as u32, 13, 59);
+            for (band, y) in [2, 7, 12].into_iter().enumerate() {
+                let start = (h >> (band * 5)) as i32 % SIZE;
+                for i in 0..10 {
+                    let color = if i % 4 == 3 { STONE } else { STONE_LIGHT };
+                    tile.put(start + i, y + (i / 5), color);
+                }
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// Black mud with a few dark puddles, in place of dirt.
+pub fn mud() -> Vec<Canvas> {
+    earth(&MARSH)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            for (x, y, _) in spots(900 + variant as u32, 8, 50) {
+                tile.row(x, y, 3, NAVY);
+                tile.put(x + 1, y, BLUE);
+                tile.row(x + 1, y + 1, 2, NAVY);
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// A muddy bank round a pool, in place of sand.
+pub fn marsh_shore() -> Vec<Canvas> {
+    shore(&MARSH)
+}
+
+/// Dark marsh water: black pools rippling slowly, with lily pads (one in
+/// white bloom) floating still on them.
+pub fn dark_water() -> Vec<Canvas> {
+    const PADS: [(i32, i32); 3] = [(3, 4), (11, 8), (6, 13)];
+    rippling(&Pond { water: NAVY, crest: BLUE, shade: COAL, foam: STONE_LIGHT })
+        .into_iter()
+        .map(|mut tile| {
+            for (x, y) in PADS {
+                tile.row(x - 1, y, 4, GREEN);
+                tile.row(x - 1, y + 1, 3, GREEN_DEEP);
+                tile.put(x + 1, y, GREEN_DEEP);
+                tile.put(x, y - 1, GRASS_SHADE);
+            }
+            // A white lily on the middle pad.
+            tile.put(PADS[1].0, PADS[1].1 - 1, WHITE);
+            tile.put(PADS[1].0 + 1, PADS[1].1 - 1, WHITE);
+            tile.put(PADS[1].0, PADS[1].1, GOLD);
+            tile.0
+        })
+        .collect()
 }
 
 /// A frozen pond: still ice with pale streaks and dark cracks, and a glint

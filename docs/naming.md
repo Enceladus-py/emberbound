@@ -101,6 +101,18 @@ Like Buzkar's, each keeps a plain description after its coined name
 | Dune scorpion | **Agrep** Scorpion | *ağu* (venom, Old Turkic) + *akrep* (scorpion): "the venom-scorpion" | yes |
 | Sand wurm | **Gomul** Wurm | *gömül-* (to be buried): "the buried one" | yes |
 
+### Monsters of Sazkara (#194)
+
+Like Kumsar's, each keeps a plain description after its coined name
+("Emsul Leech" / "Emsul Sülüğü").
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Bog toad | **Batbak** Toad | *bat-* (to sink) + *baka* (frog, Old Turkic): "the sunken frog" | yes |
+| Leech | **Emsul** Leech | *em-* (to suck) + *sülük* (leech): "the sucking leech" | yes |
+| Drowned knight | **Bogalp** Knight | *boğ-* (to drown) + *alp* (warrior): "the drowned warrior" | yes |
+| Will-o'-wisp | **Sonyan** Wisp | *sön-* (to go out) + *yan-* (to flare up): "goes out and flares up" | yes |
+
 ### Bosses of Buzkar (#192)
 
 Buzkar's own boss chain arrives boss by boss (the Frost shaman and

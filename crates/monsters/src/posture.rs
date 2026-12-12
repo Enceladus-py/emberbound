@@ -1,7 +1,7 @@
 //! Things every creature of the horde does regardless of its brain.
 
 use bevy::prelude::*;
-use emberbound_core::{Dragon, Facing, Monster, Velocity};
+use emberbound_core::{Dragon, Facing, Monster, Shielded, Velocity};
 
 use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
@@ -11,16 +11,22 @@ const FLIP_DEAD_ZONE: f32 = 1.0;
 
 type Horde = Or<(With<Monster>, With<Dragon>)>;
 
-/// Looks at the hero. Sprites are drawn facing right.
-pub(crate) fn face_hero(hero: HeroPos, mut horde: Query<(&Transform, &mut Facing, &mut Sprite), Horde>) {
+/// Looks at the hero. Sprites are drawn facing right. A shield bearer is
+/// drawn facing where its shield does, which turns to the hero slowly.
+pub(crate) fn face_hero(
+    hero: HeroPos,
+    mut horde: Query<(&Transform, &mut Facing, &mut Sprite, Option<&Shielded>), Horde>,
+) {
     let hero_pos = hero.translation.truncate();
-    for (transform, mut facing, mut sprite) in &mut horde {
+    for (transform, mut facing, mut sprite, shield) in &mut horde {
         let to_hero = hero_pos - transform.translation.truncate();
         if let Some(direction) = to_hero.try_normalize() {
             facing.0 = direction;
         }
-        let flip = to_hero.x < 0.0;
-        if to_hero.x.abs() > FLIP_DEAD_ZONE && sprite.flip_x != flip {
+        let looks = shield.map(|shield| shield.facing).filter(|facing| *facing != Vec2::ZERO);
+        let toward = looks.map_or(to_hero, |facing| facing * FLIP_DEAD_ZONE * 2.0);
+        let flip = toward.x < 0.0;
+        if toward.x.abs() > FLIP_DEAD_ZONE && sprite.flip_x != flip {
             sprite.flip_x = flip;
         }
     }

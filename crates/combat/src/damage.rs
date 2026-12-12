@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
     FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake,
-    Team, Tuning,
+    Shielded, Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
@@ -58,6 +58,7 @@ type Victim = (
     Option<&'static Monster>,
     Option<&'static Dragon>,
     Option<&'static Cursed>,
+    Option<&'static Shielded>,
 );
 
 /// Counts down every invulnerability window, including the ones `world`
@@ -112,11 +113,19 @@ pub fn resolve(
             monster,
             dragon,
             cursed,
+            shielded,
         )) = victims.get_mut(request.target)
         else {
             continue;
         };
         if health.is_dead() || invulnerable || (is_hero && hero_hurt) {
+            continue;
+        }
+        // A drowned knight's shield turns aside every blow from the front.
+        let position = transform.translation.truncate();
+        if shielded.is_some_and(|shield| shield.blocks(position, request.origin)) {
+            let rim = shielded.map_or(Vec2::ZERO, |shield| shield.facing) * body.map_or(0.0, |b| b.radius);
+            fx.write(FxRequest::at(FxKind::HitSpark, position + rim));
             continue;
         }
         let kind = match (is_hero, monster, dragon) {
@@ -126,7 +135,6 @@ pub fn resolve(
             _ => continue,
         };
 
-        let position = transform.translation.truncate();
         let mut outcome = resolve_hit(&request.attack, armor.map_or(0.0, |armor| armor.0), &mut *rng);
         // A shadow breath's curse makes every blow land harder.
         if let Some(cursed) = cursed {
@@ -299,6 +307,33 @@ mod tests {
 
     fn invulnerable(app: &App, entity: Entity) -> bool {
         app.world().get::<Invulnerable>(entity).is_some()
+    }
+
+    /// A drowned knight's shield (#194) turns aside blows from the front
+    /// only; one from behind or the side lands, and a shield not yet
+    /// raised (facing nowhere) blocks nothing.
+    #[test]
+    fn a_shield_blocks_blows_from_the_front_only() {
+        let mut app = app();
+        let knight = spawn_monster(&mut app);
+        // The knight stands at (10, 0) facing the origin, where blows come from.
+        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0 };
+        app.world_mut().entity_mut(knight).insert(shield);
+        hit(&mut app, knight, GRAZE);
+        app.update();
+        assert_eq!(health(&app, knight), 20.0, "blocked from the front");
+        assert!(drain::<DamageApplied>(&mut app).is_empty());
+        assert_eq!(drain::<FxRequest>(&mut app).len(), 1, "a spark off the shield");
+
+        app.world_mut().get_mut::<Shielded>(knight).unwrap().facing = Vec2::Y;
+        hit(&mut app, knight, GRAZE);
+        app.update();
+        assert_eq!(health(&app, knight), 10.0, "from the side it lands");
+
+        app.world_mut().get_mut::<Shielded>(knight).unwrap().facing = Vec2::ZERO;
+        hit(&mut app, knight, GRAZE);
+        app.update();
+        assert!(health(&app, knight) <= 0.0, "a shield facing nowhere blocks nothing");
     }
 
     #[test]
