@@ -208,6 +208,54 @@ mod tests {
         assert_eq!(Realms::from_ron(&text), Ok(realms));
     }
 
+    /// Share of each kind of tile in a wide stretch of a realm's ground,
+    /// away from the starting clearing, over a few seeds.
+    fn ground_shares(mix: &TerrainMix) -> BTreeMap<String, f32> {
+        use crate::chunk::{CHUNK_SIZE, generate_realm_chunk};
+        let mut counts = BTreeMap::new();
+        let mut total = 0.0;
+        for seed in 1..=4 {
+            for cy in -4..4 {
+                for cx in -4..4 {
+                    let chunk = generate_realm_chunk(seed, mix, cx, cy);
+                    for (lx, ly) in (0..CHUNK_SIZE).flat_map(|y| (0..CHUNK_SIZE).map(move |x| (x, y))) {
+                        let tile = chunk.tile(lx, ly);
+                        *counts.entry(format!("{tile:?}")).or_insert(0.0) += 1.0;
+                        total += 1.0;
+                    }
+                }
+            }
+        }
+        counts.values_mut().for_each(|count| *count /= total);
+        counts
+    }
+
+    /// Buzkar (#190): snowfields, frozen ponds and dark pines, with fewer
+    /// flowers and ruins than the woods. Its open ground (drawn as snow)
+    /// covers most of the land; its waves and chain are the woods' until
+    /// its own arrive.
+    #[test]
+    fn buzkar_lays_out_snowfields_frozen_ponds_and_pines() {
+        let realms = Realms::shipped();
+        assert!(realms.is_playable(RealmId::Frostfang));
+        assert_eq!(realms.resolve(RealmId::Frostfang), RealmId::Frostfang);
+        let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
+        assert_eq!((&snow.stages, &snow.bosses), (&woods.stages, &woods.bosses));
+
+        let (snow, woods) = (ground_shares(&snow.terrain), ground_shares(&woods.terrain));
+        let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
+            tiles.iter().map(|tile| shares.get(*tile).copied().unwrap_or(0.0)).sum()
+        };
+        let open = ["Grass", "TallGrass", "Flowers", "Dirt"];
+        assert!(share(&snow, &open) > 0.5, "mostly snowfields: {snow:?}");
+        assert!(share(&snow, &["Grass"]) > share(&woods, &["Grass"]), "more plain snow: {snow:?}");
+        for (more, tile) in [(true, "Water"), (true, "Tree"), (false, "Flowers"), (false, "Ruin")] {
+            let (in_snow, in_woods) = (share(&snow, &[tile]), share(&woods, &[tile]));
+            let verdict = if more { in_snow > in_woods * 1.1 } else { in_snow < in_woods * 0.75 };
+            assert!(verdict, "{tile}: {in_snow} in Buzkar against {in_woods} in the woods");
+        }
+    }
+
     #[test]
     fn a_realm_not_listed_yet_plays_emberwood() {
         let mut realms = Realms::shipped();

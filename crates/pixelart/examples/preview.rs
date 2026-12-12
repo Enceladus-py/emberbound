@@ -370,6 +370,21 @@ fn main() -> std::io::Result<()> {
             4,
             1120,
         ));
+        picture.append(contact_sheet(
+            &[
+                TileSnow,
+                TileSnowReeds,
+                TileSnowBlooms,
+                TileFrozenEarth,
+                TileSnowShore,
+                TileIce,
+                SnowPine,
+                SnowRock,
+                SnowRuin,
+            ],
+            4,
+            1120,
+        ));
         picture.append(tile_fields(3));
     }
     if wants("scene") {

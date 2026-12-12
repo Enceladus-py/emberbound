@@ -4,7 +4,7 @@
 // instead, so a value can be tried without a rebuild.
 //
 // A realm is playable once it is listed here; until then a run in it plays
-// Emberwood. The ground is picked tile by tile from three smooth noise
+// Emberwood. Listed: Emberwood (Yarpak Woods) and Frostfang (Buzkar). The ground is picked tile by tile from three smooth noise
 // layers (elevation, forest and meadow, each 0 to 1) and a few random
 // chances, checked in this order:
 //   water where elevation is below `water`, sand where it is below `sand`,
@@ -56,6 +56,45 @@
                 ),
             ],
             // Yosgar, Buzhan, then Kulhan.
+            bosses: [
+                (boss: MossWyrm, kills_to_lure: 18),
+                (boss: FrostDrake, kills_to_lure: 30),
+                (boss: AshenTyrant, kills_to_lure: 42),
+            ],
+        ),
+        // Buzkar: snowfields, frozen ponds and dark pines. More of the low
+        // ground lies frozen over and the pines grow thicker; flowers and
+        // ruins are rarer, and less earth shows through the snow. Each kind
+        // of tile is drawn in Buzkar's own snow-and-ice look.
+        Frostfang: (
+            terrain: (
+                water: 0.27,
+                sand: 0.31,
+                forest: 0.60,
+                tree_chance: 0.60,
+                rock_above: 0.74,
+                rock_chance: 0.35,
+                ruin_chance: 0.002,
+                flowers: 0.80,
+                tall_grass: 0.30,
+                dirt: 0.68,
+            ),
+            // Until Buzkar's own monsters and bosses arrive (#187), its
+            // waves and chain are Yarpak Woods'.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
+                (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+                ),
+            ],
             bosses: [
                 (boss: MossWyrm, kills_to_lure: 18),
                 (boss: FrostDrake, kills_to_lure: 30),

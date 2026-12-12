@@ -753,13 +753,26 @@ mod tests {
     #[test]
     fn a_realm_still_to_come_is_shown_but_not_picked_and_begin_brings_back_the_selected_one() {
         let mut app = app();
-        press(&mut app, Part::Realms, 1);
-        assert_eq!(on_show(&app), RealmId::Frostfang);
-        assert_eq!(app.world().resource::<Carousel>().on_show, 1);
-        assert!(queued(&app).is_empty(), "Buzkar cannot be played yet");
+        // One step back from the woods wraps round to the last realm.
+        press(&mut app, Part::Realms, -1);
+        assert_eq!(on_show(&app), RealmId::Caldera);
+        assert_eq!(app.world().resource::<Carousel>().on_show, RealmId::ALL.len() - 1);
+        assert!(queued(&app).is_empty(), "Caldera cannot be played yet");
         press(&mut app, Part::Begin, 1);
         assert!(!app.world().contains_resource::<Departure>());
         assert_eq!(on_show(&app), RealmId::Emberwood);
+    }
+
+    /// Buzkar is listed (#190): showing it picks it, and Begin sets off.
+    #[test]
+    fn buzkar_can_be_picked_and_begun() {
+        let mut app = app();
+        press(&mut app, Part::Realms, 1);
+        assert_eq!(on_show(&app), RealmId::Frostfang);
+        let picked = queued(&app);
+        assert!(matches!(picked[..], [Command::SetLoadout { realm: RealmId::Frostfang, .. }]), "{picked:?}");
+        press(&mut app, Part::Begin, 1);
+        assert!(app.world().contains_resource::<Departure>());
     }
 
     #[test]
@@ -772,9 +785,9 @@ mod tests {
             realm: RealmId::Marsh,
         };
         app.world_mut().resource_mut::<CommandQueue>().push_back(waiting_pick);
-        press(&mut app, Part::Realms, 1);
-        assert_eq!(queued(&app), vec![waiting_pick], "nothing to pick: the waiting pick stays");
         press(&mut app, Part::Realms, -1);
+        assert_eq!(queued(&app), vec![waiting_pick], "nothing to pick: the waiting pick stays");
+        press(&mut app, Part::Realms, 1);
         assert_eq!(
             queued(&app),
             vec![Command::SetLoadout {

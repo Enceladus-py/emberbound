@@ -13,6 +13,9 @@
 //! pipeline samples each sprite at a single texel, so every chunk came out
 //! as one flat colour. The mesh pipeline passes texture coordinates per
 //! vertex instead of per instance.
+//!
+//! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
+//! Yarpak Woods in green, Buzkar in snow and ice.
 
 use std::collections::HashMap;
 
@@ -21,8 +24,10 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    GameSet, GameState, MainCamera, Player, RunSetup, SpriteId, SpriteLibrary, Terrain, VIEW_HEIGHT, layer,
+    GameSet, GameState, HeroState, MainCamera, Player, RunSetup, SpriteId, SpriteLibrary, Terrain,
+    VIEW_HEIGHT, layer,
 };
+use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::camera;
@@ -44,25 +49,77 @@ const KEEP_MARGIN: i32 = 2;
 /// worked out its real area (an ultra-wide 2.4:1 window).
 const FALLBACK_HALF_VIEW: Vec2 = Vec2::new(VIEW_HEIGHT * 1.2, VIEW_HEIGHT * 0.5);
 
-/// The ground sprite under a tile. Obstacles stand on grass.
-fn ground_sprite(tile: Tile) -> SpriteId {
-    match tile {
-        Tile::Grass | Tile::Tree | Tile::Rock | Tile::Ruin => SpriteId::TileGrass,
-        Tile::TallGrass => SpriteId::TileTallGrass,
-        Tile::Flowers => SpriteId::TileFlowers,
-        Tile::Dirt => SpriteId::TileDirt,
-        Tile::Sand => SpriteId::TileSand,
-        Tile::Water => SpriteId::TileWater,
-    }
+/// The sprites a realm draws its ground with, one for each kind of tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GroundLook {
+    grass: SpriteId,
+    tall_grass: SpriteId,
+    flowers: SpriteId,
+    dirt: SpriteId,
+    sand: SpriteId,
+    /// Animated: every tile of it steps through the frames together.
+    water: SpriteId,
+    tree: SpriteId,
+    rock: SpriteId,
+    ruin: SpriteId,
 }
 
-/// The sprite standing on a tile, if it is an obstacle.
-fn obstacle_sprite(tile: Tile) -> Option<SpriteId> {
-    match tile {
-        Tile::Tree => Some(SpriteId::Tree),
-        Tile::Rock => Some(SpriteId::Rock),
-        Tile::Ruin => Some(SpriteId::Ruin),
-        _ => None,
+impl GroundLook {
+    /// Yarpak Woods: green meadows, oaks and pines, and rippling water.
+    const WOODS: Self = Self {
+        grass: SpriteId::TileGrass,
+        tall_grass: SpriteId::TileTallGrass,
+        flowers: SpriteId::TileFlowers,
+        dirt: SpriteId::TileDirt,
+        sand: SpriteId::TileSand,
+        water: SpriteId::TileWater,
+        tree: SpriteId::Tree,
+        rock: SpriteId::Rock,
+        ruin: SpriteId::Ruin,
+    };
+
+    /// Buzkar: snowfields, frozen ponds and dark pines.
+    const SNOW: Self = Self {
+        grass: SpriteId::TileSnow,
+        tall_grass: SpriteId::TileSnowReeds,
+        flowers: SpriteId::TileSnowBlooms,
+        dirt: SpriteId::TileFrozenEarth,
+        sand: SpriteId::TileSnowShore,
+        water: SpriteId::TileIce,
+        tree: SpriteId::SnowPine,
+        rock: SpriteId::SnowRock,
+        ruin: SpriteId::SnowRuin,
+    };
+
+    /// How the run's realm looks. A realm without a look of its own yet
+    /// looks like the woods.
+    fn of(realm: RealmId) -> Self {
+        match realm {
+            RealmId::Frostfang => Self::SNOW,
+            _ => Self::WOODS,
+        }
+    }
+
+    /// The ground sprite under a tile. Obstacles stand on the open ground.
+    fn ground(&self, tile: Tile) -> SpriteId {
+        match tile {
+            Tile::Grass | Tile::Tree | Tile::Rock | Tile::Ruin => self.grass,
+            Tile::TallGrass => self.tall_grass,
+            Tile::Flowers => self.flowers,
+            Tile::Dirt => self.dirt,
+            Tile::Sand => self.sand,
+            Tile::Water => self.water,
+        }
+    }
+
+    /// The sprite standing on a tile, if it is an obstacle.
+    fn obstacle(&self, tile: Tile) -> Option<SpriteId> {
+        match tile {
+            Tile::Tree => Some(self.tree),
+            Tile::Rock => Some(self.rock),
+            Tile::Ruin => Some(self.ruin),
+            _ => None,
+        }
     }
 }
 
@@ -141,9 +198,11 @@ fn stream_ground(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut shown: ResMut<ShownGround>,
+    hero: Res<HeroState>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
 ) {
     let tiles = terrain.tiles();
+    let look = GroundLook::of(hero.realm);
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
 
     let (keep_min, keep_max) = chunks_over(view, KEEP_MARGIN);
@@ -158,7 +217,7 @@ fn stream_ground(
     });
 
     for (chunk_x, chunk_y) in chunks_to_bake(&terrain, view, &shown) {
-        let ground = GroundAssets { quad: &quad.0, images: &mut images, materials: &mut materials };
+        let ground = GroundAssets { look, quad: &quad.0, images: &mut images, materials: &mut materials };
         let entities = spawn_chunk(&mut commands, tiles, &library, &depth, ground, chunk_x, chunk_y);
         shown.0.insert((chunk_x, chunk_y), entities);
     }
@@ -186,6 +245,7 @@ fn chunks_to_bake(terrain: &Terrain, view: Rect, shown: &ShownGround) -> Vec<(i3
 
 /// What a chunk's ground is drawn with.
 struct GroundAssets<'a> {
+    look: GroundLook,
     quad: &'a Handle<Mesh>,
     images: &'a mut Assets<Image>,
     materials: &'a mut Assets<ColorMaterial>,
@@ -203,7 +263,8 @@ fn spawn_chunk(
 ) -> Vec<Entity> {
     let scope = DespawnOnExit(GameState::InRun);
     let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
-    let image = ground.images.add(bake_chunk(tiles, library, left, bottom));
+    let look = ground.look;
+    let image = ground.images.add(bake_chunk(tiles, library, look, left, bottom));
     // Keeps the default blended mode, so the chunk is drawn in the same
     // pass and z-order as the sprites around it, just like the old sprite.
     let material = ground.materials.add(ColorMaterial { texture: Some(image), ..default() });
@@ -227,14 +288,14 @@ fn spawn_chunk(
                 entities.push(
                     commands
                         .spawn((
-                            library.animated(SpriteId::TileWater, WATER_FPS),
+                            library.animated(look.water, WATER_FPS),
                             Transform::from_xyz(cx, cy, WATER_Z),
                             scope.clone(),
                         ))
                         .id(),
                 );
             }
-            if let Some(id) = obstacle_sprite(tile) {
+            if let Some(id) = look.obstacle(tile) {
                 // Anchored by its foot to the bottom edge of the tile. It
                 // never moves, so it is depth-sorted only when spawned or
                 // when the depth origin moves.
@@ -257,15 +318,21 @@ fn spawn_chunk(
 }
 
 /// Draws the ground of the chunk whose bottom-left tile is `(left,
-/// bottom)`.
-fn bake_chunk(tiles: &dyn TileSource, library: &SpriteLibrary, left: i32, bottom: i32) -> Image {
+/// bottom)`, in the realm's look.
+fn bake_chunk(
+    tiles: &dyn TileSource,
+    library: &SpriteLibrary,
+    look: GroundLook,
+    left: i32,
+    bottom: i32,
+) -> Image {
     let tile_px = TILE_SIZE as usize;
     let side = CHUNK_TILES as usize * tile_px;
     let mut pixels = vec![0u8; side * side * 4];
     for ty in 0..CHUNK_TILES {
         for tx in 0..CHUNK_TILES {
             let (x, y) = (left + tx, bottom + ty);
-            let frame = library.pixels(ground_sprite(tiles.tile(x, y)), tile_hash(x, y, 0));
+            let frame = library.pixels(look.ground(tiles.tile(x, y)), tile_hash(x, y, 0));
             // Images are stored top row first while world y grows upwards.
             let top = (CHUNK_TILES - 1 - ty) as usize * tile_px;
             let left = tx as usize * tile_px;
@@ -316,6 +383,63 @@ pub(crate) fn register_view(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TILES: [Tile; 9] = [
+        Tile::Grass,
+        Tile::TallGrass,
+        Tile::Flowers,
+        Tile::Dirt,
+        Tile::Sand,
+        Tile::Water,
+        Tile::Tree,
+        Tile::Rock,
+        Tile::Ruin,
+    ];
+
+    /// Regression: Yarpak Woods is drawn with the sprites it always was.
+    #[test]
+    fn the_woods_keep_their_look() {
+        let woods = GroundLook::of(RealmId::Emberwood);
+        let ground = TILES.map(|tile| woods.ground(tile));
+        use SpriteId::*;
+        assert_eq!(
+            ground,
+            [
+                TileGrass,
+                TileTallGrass,
+                TileFlowers,
+                TileDirt,
+                TileSand,
+                TileWater,
+                TileGrass,
+                TileGrass,
+                TileGrass
+            ]
+        );
+        let obstacles = TILES.map(|tile| woods.obstacle(tile));
+        assert_eq!(obstacles[..6], [None; 6]);
+        assert_eq!(obstacles[6..], [Some(Tree), Some(Rock), Some(Ruin)]);
+    }
+
+    /// Buzkar (#190) is drawn in snow and ice: every kind of tile has a
+    /// sprite of its own there, and none of them is the woods'.
+    #[test]
+    fn buzkar_is_drawn_in_snow_and_ice() {
+        let (snow, woods) = (GroundLook::of(RealmId::Frostfang), GroundLook::WOODS);
+        assert_eq!(snow, GroundLook::SNOW);
+        assert_eq!(snow.ground(Tile::Grass), SpriteId::TileSnow);
+        assert_eq!(snow.ground(Tile::Water), SpriteId::TileIce);
+        assert_eq!(snow.obstacle(Tile::Tree), Some(SpriteId::SnowPine));
+        for tile in TILES {
+            assert_ne!(snow.ground(tile), woods.ground(tile), "{tile:?}");
+            assert_eq!(snow.obstacle(tile).is_some(), woods.obstacle(tile).is_some(), "{tile:?}");
+            if let Some(pine) = snow.obstacle(tile) {
+                assert_ne!(Some(pine), woods.obstacle(tile), "{tile:?}");
+            }
+        }
+        // Realms with no look of their own yet look like the woods.
+        assert_eq!(GroundLook::of(RealmId::Sunscar), GroundLook::WOODS);
+    }
 
     #[test]
     fn chunks_over_covers_the_area_and_its_margin() {
