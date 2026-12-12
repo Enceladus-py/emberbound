@@ -310,6 +310,29 @@ pub enum SpriteId {
     PadRing,
     PadKnob,
     PadGlyphs,
+    /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
+    /// white and greys so the UI can tint them with an item's rarity.
+    GearGlyphs,
+}
+
+/// Pictures for the four places gear is worn. Frame `glyph as usize` of
+/// [`SpriteId::GearGlyphs`] shows it. The art crate knows nothing about
+/// gear; the UI maps each slot to its glyph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GearGlyph {
+    /// A band with a stone set in it.
+    Ring,
+    /// A pendant on a chain.
+    Amulet,
+    /// A boot.
+    Boots,
+    /// A banded bracer.
+    Bracers,
+}
+
+impl GearGlyph {
+    pub const ALL: [GearGlyph; 4] =
+        [GearGlyph::Ring, GearGlyph::Amulet, GearGlyph::Boots, GearGlyph::Bracers];
 }
 
 /// Pictures for the touch pad's attack and special buttons. Frame
@@ -472,7 +495,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 180] = [
+    pub const ALL: [SpriteId; 181] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -653,6 +676,7 @@ impl SpriteId {
         SpriteId::PadRing,
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
+        SpriteId::GearGlyphs,
     ];
 }
 
@@ -740,7 +764,7 @@ mod tests {
             Relic | Badge => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
-            PadKnob | PadGlyphs => (16, 16),
+            PadKnob | PadGlyphs | GearGlyphs => (16, 16),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -868,6 +892,16 @@ mod tests {
     fn there_is_one_pad_icon_per_glyph() {
         assert_eq!(sheet(SpriteId::PadGlyphs).frames.len(), PadGlyph::ALL.len());
         assert!(PadGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
+    }
+
+    #[test]
+    fn there_is_one_gear_icon_per_glyph() {
+        let sheet = sheet(SpriteId::GearGlyphs);
+        assert_eq!(sheet.frames.len(), GearGlyph::ALL.len());
+        assert!(GearGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
+        for (frame, glyph) in sheet.frames.iter().zip(GearGlyph::ALL) {
+            assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{glyph:?} is nearly empty");
+        }
     }
 
     #[test]

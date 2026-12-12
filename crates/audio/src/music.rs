@@ -130,6 +130,7 @@ pub(crate) fn wanted(screen: &GameState, realm: RealmId, fight: Option<DragonPha
         GameState::MainMenu
         | GameState::Settings
         | GameState::Forge
+        | GameState::Equipment
         | GameState::Records
         | GameState::Achievements
         | GameState::Heroes
@@ -282,6 +283,7 @@ mod tests {
             GameState::MainMenu,
             GameState::Settings,
             GameState::Forge,
+            GameState::Equipment,
             GameState::Records,
             GameState::Achievements,
             GameState::Heroes,
