@@ -1,0 +1,21 @@
+// Kulzar's molten banks burn (#195). Every monster is smitten twice a
+// second, so nothing else can hurt the hero: standing in the starting
+// clearing for five seconds costs nothing. Then, on seed 1, the hero is
+// set down on open ground east of a long bank between two lava rivers
+// (nine tiles south of the start) and walks west along it, burning once
+// every mercy window (about every 52 ticks once on the bank).
+(
+    seed: 1,
+    ticks: 900,
+    loadout: (Warrior, Cinder, Caldera),
+    commands: [
+        Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters,
+        Teleport(pos: (72.0, -136.0)),
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters,
+    ],
+    expect: [
+        At(tick: 299, hero_health_at_least: 100.0),
+        // Twelve burns of 6 on seed 1: 28 health left.
+        At(tick: 899, hero_alive: true, hero_health_at_most: 40.0),
+    ],
+)

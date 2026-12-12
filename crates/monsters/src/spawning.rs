@@ -55,7 +55,7 @@ pub(crate) fn actor_transform(position: Vec2) -> Transform {
     Transform::from_translation(position.extend(layer::ACTORS))
 }
 
-fn sprite_of(kind: MonsterKind) -> SpriteId {
+pub(crate) fn sprite_of(kind: MonsterKind) -> SpriteId {
     match kind {
         MonsterKind::Slime => SpriteId::Slime,
         MonsterKind::Bat => SpriteId::Bat,
@@ -74,6 +74,10 @@ fn sprite_of(kind: MonsterKind) -> SpriteId {
         MonsterKind::Leech => SpriteId::Leech,
         MonsterKind::DrownedKnight => SpriteId::DrownedKnight,
         MonsterKind::Wisp => SpriteId::Wisp,
+        MonsterKind::MagmaSlime => SpriteId::MagmaSlime,
+        MonsterKind::Imp => SpriteId::Imp,
+        MonsterKind::ObsidianGolem => SpriteId::ObsidianGolem,
+        MonsterKind::AshWraith => SpriteId::AshWraith,
     }
 }
 

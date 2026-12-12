@@ -4,7 +4,8 @@
 //! integrates it and resolves terrain collisions. A burrower also shields
 //! itself and puts its bite away while it is under the sand, and so does a
 //! blinker while it fades; a latcher clings to the hero, a shield bearer
-//! turns its shield, and a venomous skirmisher's spit leaves puddles.
+//! turns its shield, a venomous skirmisher's spit leaves puddles, and an
+//! evader blinks away when struck.
 
 mod blink;
 mod bog;
@@ -52,6 +53,7 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
             let shot = match spec.kind {
                 MonsterKind::MummyArcher => SpriteId::Arrow,
                 MonsterKind::BogToad => SpriteId::VenomSpit,
+                MonsterKind::Imp => SpriteId::AshFlame,
                 _ => SpriteId::SlingStone,
             };
             // A venomous skirmisher's spit leaves puddles of its venom.
@@ -78,10 +80,24 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
     if spec.latches {
         entity.insert(latch::Latcher::new());
     }
+    if let Some(evade) = spec.evades {
+        entity.insert(blink::Evading::new(evade, fading_looks(spec.kind)));
+    }
     if let Some(shield) = spec.shield {
         // Raised at the hero on its first step.
         let (arc, turn) = (shield.arc.to_radians(), shield.turn.to_radians());
         entity.insert(Shielded { facing: Vec2::ZERO, arc, turn });
+    }
+}
+
+/// A monster's look, and its look while it fades out and in (a blinker's
+/// or an evader's): barely there where it has a faded look of its own.
+fn fading_looks(kind: MonsterKind) -> (SpriteId, SpriteId) {
+    match kind {
+        MonsterKind::Wisp => (SpriteId::Wisp, SpriteId::WispFaded),
+        MonsterKind::Imp => (SpriteId::Imp, SpriteId::ImpFaded),
+        // An evader without a faded look keeps its own while it fades.
+        other => (crate::spawning::sprite_of(other), crate::spawning::sprite_of(other)),
     }
 }
 
@@ -97,6 +113,7 @@ pub(crate) fn plugin(app: &mut App) {
                 pack::hunt,
                 burrow::burrow,
                 blink::blink,
+                blink::evade,
                 latch::latch,
                 shield::turn_shields,
                 frost::freeze,

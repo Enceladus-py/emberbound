@@ -1,6 +1,8 @@
 //! `Behavior::Skirmish`: keep a distance, strafe and sling stones (a
-//! Kefnok archer looses arrows instead, and a Batbak toad spits venom that
-//! splashes into a puddle where it lands; see `bog`).
+//! Kefnok archer looses arrows instead, a Batbak toad spits venom that
+//! splashes into a puddle where it lands (see `bog`), and an Odcin imp
+//! slings fireballs). An imp blinking away (see `blink`) neither moves
+//! nor shoots while it fades.
 
 use bevy::prelude::*;
 use emberbound_core::{Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Velocity};
@@ -9,6 +11,7 @@ use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
 
 use super::Brain;
+use super::blink::Evading;
 use super::bog::Spitter;
 use super::steering::Detour;
 use crate::hero::HeroPos;
@@ -57,19 +60,32 @@ pub(super) fn skirmish(
     trail: Res<Trail>,
     mut rng: ResMut<GameRng>,
     mut skirmishers: Query<
-        (&Transform, &Body, &Brain, &mut Detour, &mut Sling, &mut Velocity, Option<&mut Spitter>),
+        (
+            &Transform,
+            &Body,
+            &Brain,
+            &mut Detour,
+            &mut Sling,
+            &mut Velocity,
+            Option<&mut Spitter>,
+            Option<&Evading>,
+        ),
         With<Monster>,
     >,
     mut projectiles: MessageWriter<SpawnProjectile>,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
-    for (transform, body, brain, mut detour, mut sling, mut velocity, spitter) in &mut skirmishers {
+    for (transform, body, brain, mut detour, mut sling, mut velocity, spitter, evading) in &mut skirmishers {
         let Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } =
             brain.behavior
         else {
             continue;
         };
+        if evading.is_some_and(Evading::fading) {
+            velocity.0 = Vec2::ZERO;
+            continue;
+        }
         let position = transform.translation.truncate();
         let offset = hero_pos - position;
         let distance = offset.length();

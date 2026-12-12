@@ -4,13 +4,15 @@
 //!
 //! Each realm paints the same kinds of ground in colours of its own: Yarpak
 //! Woods' green meadows ([`WOODS`]), Buzkar's snowfields ([`SNOW`]),
-//! Kumsar's dunes ([`DUNES`]) and Sazkara's marsh ([`MARSH`]).
+//! Kumsar's dunes ([`DUNES`]), Sazkara's marsh ([`MARSH`]) and Kulzar's
+//! basalt and lava ([`CALDERA`]).
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
     BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME,
-    NAVY, ORANGE, PLUM, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
+    MAROON, NAVY, ORANGE, PLUM, RED, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN,
+    VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -169,6 +171,29 @@ const MARSH: Ground = Ground {
     shore_light: TAN,
     shore_dark: BARK_DARK,
     pebble: STONE,
+    ripples: None,
+};
+
+/// Kulzar: black basalt with ember glints, grey cinder scrub, fire
+/// blooms under falling ash, scorched earth and the molten banks of its
+/// lava rivers.
+const CALDERA: Ground = Ground {
+    field: COAL,
+    field_shade: STONE_DARK,
+    sprout: MAROON,
+    sprout_tip: ORANGE,
+    tuft_dark: COAL,
+    tuft: STONE,
+    tuft_light: STONE_LIGHT,
+    petals: [ORANGE, GOLD, CORAL, RED],
+    stem: COAL,
+    soil: BARK_DARK,
+    soil_dark: COAL,
+    soil_light: MAROON,
+    shore: RED,
+    shore_light: ORANGE,
+    shore_dark: MAROON,
+    pebble: COAL,
     ripples: None,
 };
 
@@ -474,6 +499,95 @@ pub fn dark_water() -> Vec<Canvas> {
             tile.put(PADS[1].0, PADS[1].1 - 1, WHITE);
             tile.put(PADS[1].0 + 1, PADS[1].1 - 1, WHITE);
             tile.put(PADS[1].0, PADS[1].1, GOLD);
+            tile.0
+        })
+        .collect()
+}
+
+/// Kulzar's basalt: black rock with ember glints, in place of grass.
+pub fn basalt() -> Vec<Canvas> {
+    field(&CALDERA)
+}
+
+/// Grey cinder scrub, in place of tall grass.
+pub fn cinder_scrub() -> Vec<Canvas> {
+    tufts(&CALDERA)
+}
+
+/// Fire blooms on the basalt under falling ash, in place of flowers: pale
+/// flakes drift down across the tile, two or three to a column.
+pub fn ashfall() -> Vec<Canvas> {
+    blooms(&CALDERA)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            for (x, y, bits) in spots(1000 + variant as u32, 4, 75) {
+                tile.put(x, y, if bits % 3 == 0 { STEEL } else { STONE_LIGHT });
+                if bits % 2 == 0 {
+                    tile.put(x + 1, y + 1, STONE);
+                }
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// Scorched earth split by glowing cracks, in place of dirt.
+pub fn scorched() -> Vec<Canvas> {
+    const CRACKS: [[(i32, i32); 4]; 2] =
+        [[(0, 9), (3, 7), (6, 8), (9, 5)], [(9, 5), (12, 3), (14, 4), (16, 1)]];
+    earth(&CALDERA)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            let (dx, dy) = (variant as i32 * 4, variant as i32 * 5);
+            for crack in CRACKS {
+                for pair in crack.windows(2) {
+                    let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+                    let steps = (x1 - x0).abs().max((y1 - y0).abs());
+                    for i in 0..=steps {
+                        let x = x0 + (x1 - x0) * i / steps.max(1);
+                        let y = y0 + (y1 - y0) * i / steps.max(1);
+                        tile.put(x + dx, y + dy, if i % 3 == 0 { ORANGE } else { RED });
+                    }
+                }
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// A molten bank along a lava river, in place of sand: glowing red rock
+/// barely crusted over, with black floes of cooled crust. It burns.
+pub fn molten_bank() -> Vec<Canvas> {
+    shore(&CALDERA)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            for (x, y, bits) in spots(1100 + variant as u32, 8, 70) {
+                tile.row(x, y, 3, COAL);
+                tile.row(x + 1, y + 1, 2 + (bits % 2) as i32, COAL);
+                tile.put(x + 1, y - 1, GOLD);
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// Kulzar's lava: a bright river rolling slowly, with dark floes of crust
+/// riding on it.
+pub fn lava() -> Vec<Canvas> {
+    const FLOES: [(i32, i32); 2] = [(5, 6), (12, 12)];
+    rippling(&Pond { water: ORANGE, crest: GOLD, shade: RED, foam: CREAM })
+        .into_iter()
+        .map(|mut tile| {
+            for (x, y) in FLOES {
+                tile.row(x - 1, y, 3, MAROON);
+                tile.row(x, y + 1, 2, COAL);
+            }
             tile.0
         })
         .collect()

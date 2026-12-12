@@ -200,7 +200,8 @@ pub(crate) fn tile_color(realm: RealmId, tile: Tile) -> [u8; 3] {
         (RealmId::Marsh, Water) => [0x22, 0x33, 0x3a],
         (RealmId::Marsh, Tree) => [0x1c, 0x2c, 0x22],
         (RealmId::Marsh, Rock | Ruin) => [0x5a, 0x5e, 0x5a],
-        (RealmId::Caldera, Grass | TallGrass | Flowers | Sand) => [0x3a, 0x34, 0x38],
+        (RealmId::Caldera, Grass | TallGrass | Flowers) => [0x3a, 0x34, 0x38],
+        (RealmId::Caldera, Sand) => [0xa8, 0x3a, 0x2a],
         (RealmId::Caldera, Dirt) => [0x52, 0x46, 0x44],
         (RealmId::Caldera, Water) => [0xe4, 0x57, 0x2e],
         (RealmId::Caldera, Tree) => [0x22, 0x1e, 0x22],
@@ -586,6 +587,17 @@ mod tests {
     /// The screen on its own, with the clock stepping a tenth of a second
     /// each update, and the Ranger with the Crossbow picked.
     fn app() -> App {
+        app_with(|_| {})
+    }
+
+    /// Kulzar, the last realm, is listed since #195: these tests take it
+    /// out to show a realm still to come.
+    fn without_kulzar(realms: &mut Realms) {
+        realms.realms.remove(&RealmId::Caldera);
+    }
+
+    /// The realms screen, with the tuning edited before it opens.
+    fn app_with(edit: impl FnOnce(&mut Tuning)) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()
@@ -597,6 +609,7 @@ mod tests {
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_millis(100),
             ));
+        edit(&mut app.world_mut().resource_mut::<Tuning>());
         let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
         profile.selected.hero = HeroId::Ranger;
         profile.selected.weapon = WeaponId::Crossbow;
@@ -684,6 +697,7 @@ mod tests {
     #[test]
     fn a_realm_is_open_locked_until_the_one_before_gives_its_objectives_or_still_to_come() {
         let mut realms = Realms::shipped();
+        without_kulzar(&mut realms);
         let woods = realms.spec(RealmId::Emberwood).clone();
         realms.realms.insert(RealmId::Frostfang, woods);
         let needed = realms.objectives_to_unlock;
@@ -735,10 +749,9 @@ mod tests {
         assert!(lines.contains(&named), "the last boss is named: {lines:?}");
         assert!(lines.contains(&chain_line(lang, &chain)), "and the chain to it: {lines:?}");
         assert_eq!(chain_line(Lang::En, &chain), "YOSGAR > BUZHAN > KULHAN");
-        assert!(
-            boss_chain(RealmId::Caldera, &Realms::shipped()).is_empty(),
-            "a realm still to come has none"
-        );
+        let mut realms = Realms::shipped();
+        without_kulzar(&mut realms);
+        assert!(boss_chain(RealmId::Caldera, &realms).is_empty(), "a realm still to come has none");
     }
 
     #[test]
@@ -752,7 +765,7 @@ mod tests {
 
     #[test]
     fn a_realm_still_to_come_is_shown_but_not_picked_and_begin_brings_back_the_selected_one() {
-        let mut app = app();
+        let mut app = app_with(|tuning| without_kulzar(&mut tuning.realms));
         // One step back from the woods wraps round to the last realm.
         press(&mut app, Part::Realms, -1);
         assert_eq!(on_show(&app), RealmId::Caldera);
@@ -777,7 +790,7 @@ mod tests {
 
     #[test]
     fn picking_the_woods_keeps_the_hero_weapon_and_dragon_waiting() {
-        let mut app = app();
+        let mut app = app_with(|tuning| without_kulzar(&mut tuning.realms));
         let waiting_pick = Command::SetLoadout {
             hero: HeroId::Bastion,
             weapon: Some(WeaponId::Halberd),

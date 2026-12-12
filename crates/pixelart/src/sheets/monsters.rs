@@ -1,7 +1,7 @@
 //! The lesser monsters of the valley.
 
 use crate::canvas::Canvas;
-use crate::palette::outlined_art;
+use crate::palette::{BLUE, COAL, GOLD, ICE, MAROON, NAVY, ORANGE, RED, SKY, WHITE, outlined_art};
 
 pub fn slime() -> Vec<Canvas> {
     vec![
@@ -934,4 +934,134 @@ pub fn wisp() -> Vec<Canvas> {
 /// A wisp fading out or in: the same flame, barely there.
 pub fn wisp_faded() -> Vec<Canvas> {
     wisp().iter().map(|frame| frame.with_alpha(70)).collect()
+}
+
+// --- Kulzar's monsters (#195) ---
+
+/// Kulzar's magma slime: the woods' slime turned molten, a red body
+/// glowing orange and gold at its heart, black plates of cooled crust
+/// riding on it.
+pub fn magma_slime() -> Vec<Canvas> {
+    slime()
+        .iter()
+        .map(|frame| {
+            let mut molten = frame
+                .recolored(SKY, RED)
+                .recolored(BLUE, MAROON)
+                .recolored(NAVY, COAL)
+                .recolored(ICE, ORANGE)
+                .recolored(WHITE, GOLD);
+            for y in 0..molten.height() as i32 {
+                for x in 0..molten.width() as i32 {
+                    if molten.get(x, y) == RED && (x * 3 + y * 5) % 7 == 0 {
+                        molten.set(x, y, COAL);
+                    }
+                }
+            }
+            molten
+        })
+        .collect()
+}
+
+/// Kulzar's imp: a little red fire spirit with black horns, gold eyes,
+/// bat wings and a barbed tail, beating its wings.
+pub fn imp() -> Vec<Canvas> {
+    const WINGS_UP: [&str; 16] = [
+        "................",
+        "....k......k....",
+        "....mk....km....",
+        ".....rrrrrr.....",
+        "mm..rRyrryRr..mm",
+        "mmm.rrrrrrrr.mmm",
+        ".mmmrRkkkkRrmmm.",
+        "..mmrrrrrrrrmm..",
+        "....rrRRRRrr....",
+        ".....rrrrrr.....",
+        ".....rr..rr..m..",
+        "....rr....rr.m..",
+        "............mm..",
+        "................",
+        "................",
+        "................",
+    ];
+    let wings_down = with_rows(
+        &WINGS_UP,
+        4,
+        &[
+            "....rRyrryRr....",
+            "....rrrrrrrr....",
+            "..mmrRkkkkRrmm..",
+            ".mmmrrrrrrrrmmm.",
+            "mmm.rrRRRRrr.mmm",
+            "mm...rrrrrr...mm",
+        ],
+    );
+    vec![outlined_art(&WINGS_UP), outlined_art(&wings_down)]
+}
+
+/// An imp blinking away or back: the same imp, barely there.
+pub fn imp_faded() -> Vec<Canvas> {
+    imp().iter().map(|frame| frame.with_alpha(70)).collect()
+}
+
+/// Kulzar's obsidian golem (20x20): a hulk of black volcanic glass with a
+/// violet sheen on its planes, a molten core and burning eyes. It stomps.
+pub fn obsidian_golem() -> Vec<Canvas> {
+    const STANDING: [&str; 20] = [
+        "....................",
+        "....................",
+        "......111111........",
+        ".....1pkkkkpk.......",
+        ".....1kOkkOkk.......",
+        "....11kkkkkkkk......",
+        "..111pkkOOkkpkkk....",
+        ".11pkkkkOykkkpkkk...",
+        ".1pkk.1kOOkk.kkpk...",
+        ".1kk..1kkkkk..kkk...",
+        ".1Ok..1pkkpk..kOk...",
+        "..k...1kkkkk...k....",
+        "......1kk.kkk.......",
+        ".....1kk...1kk......",
+        ".....1Pk...1Pk......",
+        "....11kk...11kk.....",
+        "....................",
+        "....................",
+        "....................",
+        "....................",
+    ];
+    let stomping = with_rows(
+        &STANDING,
+        12,
+        &["......1kk..kkk......", "......1kk...1kk.....", ".....1Pk.....1Pk....", "....11kk.....11kk..."],
+    );
+    vec![outlined_art(&STANDING), outlined_art(&stomping)]
+}
+
+/// Kulzar's ash wraith: a grey shroud of ash with burning eyes, its
+/// ragged tail trailing off into the wind; the tail flutters.
+pub fn ash_wraith() -> Vec<Canvas> {
+    const DRIFTING: [&str; 16] = [
+        "................",
+        "................",
+        "......2222......",
+        ".....233332.....",
+        "....23333332....",
+        "....2O3333O2....",
+        "....23333332....",
+        "...2233113322...",
+        "..2.23333332.2..",
+        ".2..23333332..2.",
+        "....22333322....",
+        ".....223322.....",
+        "......2332......",
+        ".......22.......",
+        "........2.......",
+        "................",
+    ];
+    let fluttering = with_rows(
+        &DRIFTING,
+        11,
+        &[".....223322.....", ".....2332.......", "....22..........", "...2............"],
+    );
+    vec![outlined_art(&DRIFTING), outlined_art(&fluttering)]
 }

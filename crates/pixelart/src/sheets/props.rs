@@ -4,7 +4,8 @@ use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
     BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME,
-    NAVY, OUTLINE, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE, outlined_art,
+    MAROON, NAVY, ORANGE, OUTLINE, RED, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE,
+    outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
@@ -384,6 +385,91 @@ pub fn sunken_ruin() -> Vec<Canvas> {
                 }
             }
             sunk
+        })
+        .collect()
+}
+
+/// Burnt over: a prop's stone goes black (basalt and soot), its green
+/// burns away to ash, and here and there an ember still glows in it.
+fn burnt(prop: &Canvas, seed: u32) -> Canvas {
+    let mut out = prop
+        .recolored(STONE_DARK, COAL)
+        .recolored(STONE, STONE_DARK)
+        .recolored(STONE_LIGHT, STONE)
+        .recolored(STEEL, STONE_LIGHT)
+        .recolored(GRASS, STONE)
+        .recolored(GREEN, STONE_DARK)
+        .recolored(LIME, ORANGE);
+    for y in 0..prop.height() as i32 {
+        for x in 0..prop.width() as i32 {
+            let color = out.get(x, y);
+            if color == COAL && hash(x as u32, y as u32, seed).is_multiple_of(9) {
+                out.set(x, y, if hash(y as u32, x as u32, seed).is_multiple_of(2) { RED } else { ORANGE });
+            }
+        }
+    }
+    out
+}
+
+/// One of Kulzar's charred trees (16x32): a black trunk, its bark split
+/// by glowing cracks, and bare, burnt branches; the snag still smoulders
+/// at its tips.
+fn charred_tree(snag: bool) -> Canvas {
+    let mut tree = trunk(if snag { 14 } else { 10 })
+        .recolored(BARK_DARK, COAL)
+        .recolored(BARK, STONE_DARK)
+        .recolored(TAN, MAROON);
+    let branches: &[((f32, f32), (f32, f32))] = if snag {
+        &[((8.0, 16.0), (3.0, 10.0)), ((8.0, 15.0), (13.0, 9.0)), ((8.0, 14.0), (9.0, 6.0))]
+    } else {
+        &[
+            ((8.0, 14.0), (2.0, 7.0)),
+            ((8.0, 12.0), (14.0, 6.0)),
+            ((8.0, 11.0), (7.0, 2.0)),
+            ((4.0, 10.0), (2.0, 4.0)),
+            ((12.0, 9.0), (13.0, 3.0)),
+        ]
+    };
+    for &(from, to) in branches {
+        tree.line(from, to, 1.0, COAL);
+    }
+    tree = tree.outlined(OUTLINE);
+    let tips: &[(i32, i32)] = if snag { &[(3, 10), (13, 9), (9, 6)] } else { &[(7, 2), (13, 3)] };
+    for &(x, y) in tips {
+        tree.set(x, y, ORANGE);
+    }
+    // Embers glow in the cracks of the trunk.
+    for y in [18, 23, 27] {
+        tree.set(7, y, RED);
+    }
+    tree
+}
+
+/// Kulzar's trees: a burnt tree with its crown of bare branches, and a
+/// smouldering snag.
+pub fn charred_tree_sheet() -> Vec<Canvas> {
+    vec![charred_tree(false), charred_tree(true)]
+}
+
+/// Kulzar's rocks: the woods' rocks in black basalt, embers glowing in
+/// their cracks.
+pub fn basalt_rock() -> Vec<Canvas> {
+    rock().iter().map(|rock| burnt(rock, 11)).collect()
+}
+
+/// Kulzar's ruins: the woods' broken pillar, burnt black, standing in a
+/// pool of glowing cinders.
+pub fn ashen_ruin() -> Vec<Canvas> {
+    ruin()
+        .iter()
+        .map(|ruin| {
+            let mut ashen = burnt(ruin, 13);
+            for x in 0..16 {
+                if ashen.get(x, 22)[3] > 0 {
+                    ashen.set(x, 22, if x % 3 == 0 { GOLD } else { ORANGE });
+                }
+            }
+            ashen
         })
         .collect()
 }

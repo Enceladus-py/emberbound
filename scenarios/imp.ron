@@ -1,0 +1,49 @@
+// Odcin imps throw fireballs (#195). In Kulzar only the imps shoot, so
+// when the Bastion stands in a 40-monster Kulzar horde for 30 s, never
+// strikes and raises the Bulwark whenever it is ready (healed every
+// second), its kills are their fireballs turned back on the horde (the
+// Bulwark kills nothing by itself, see `bulwark_reflection`): 2-3 kills on
+// seeds 1-10, where the same stand without the Bulwark gets none. (A turned-back fireball that only wounds an imp sends it
+// blinking away; see `ai::blink` for that.)
+(
+    seed: 1,
+    ticks: 1800,
+    loadout: (Bastion, Cinder, Caldera),
+    weapon: ShieldMace,
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+    ],
+    expect: [
+        At(tick: 1799, hero_alive: true, kills_at_least: 2),
+    ],
+)

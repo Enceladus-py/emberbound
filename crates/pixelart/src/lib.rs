@@ -180,6 +180,13 @@ pub enum SpriteId {
     /// The wisp, and the wisp while it fades out and in (barely there).
     Wisp,
     WispFaded,
+    // --- Kulzar's lesser monsters (16x16; the obsidian golem 20x20) ---
+    MagmaSlime,
+    /// The imp, and the imp while it blinks away and back (barely there).
+    Imp,
+    ImpFaded,
+    ObsidianGolem,
+    AshWraith,
     // --- Elder dragons (48x48, 48x48, 64x64) ---
     DragonMoss,
     DragonFrost,
@@ -256,6 +263,20 @@ pub enum SpriteId {
     DrownedTree,
     MarshRock,
     SunkenRuin,
+    // --- Kulzar's ground and obstacles, in place of the six tiles and
+    // three obstacles above, in the same sizes: black basalt, cinder scrub,
+    // fire blooms under falling ash, scorched earth, the molten banks of its
+    // lava rivers (they burn), the lava itself (it rolls: animated), charred
+    // trees, basalt boulders and a burnt shrine ---
+    TileBasalt,
+    TileCinderScrub,
+    TileAshfall,
+    TileScorched,
+    TileMoltenBank,
+    TileLava,
+    CharredTree,
+    BasaltRock,
+    AshenRuin,
     // --- Projectiles (8x8) ---
     Firebolt,
     VenomSpit,
@@ -629,7 +650,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 200] = [
+    pub const ALL: [SpriteId; 214] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -735,6 +756,11 @@ impl SpriteId {
         SpriteId::DrownedKnight,
         SpriteId::Wisp,
         SpriteId::WispFaded,
+        SpriteId::MagmaSlime,
+        SpriteId::Imp,
+        SpriteId::ImpFaded,
+        SpriteId::ObsidianGolem,
+        SpriteId::AshWraith,
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
@@ -780,6 +806,15 @@ impl SpriteId {
         SpriteId::DrownedTree,
         SpriteId::MarshRock,
         SpriteId::SunkenRuin,
+        SpriteId::TileBasalt,
+        SpriteId::TileCinderScrub,
+        SpriteId::TileAshfall,
+        SpriteId::TileScorched,
+        SpriteId::TileMoltenBank,
+        SpriteId::TileLava,
+        SpriteId::CharredTree,
+        SpriteId::BasaltRock,
+        SpriteId::AshenRuin,
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
@@ -908,9 +943,9 @@ mod tests {
             FogVeil => (128, 128),
             ChargeLane => (32, 8),
             IcePillar => (12, 20),
-            Yeti | SandWurm | SandMound | DrownedKnight => (20, 20),
-            Tree | SnowPine | Cactus | DrownedTree => (16, 32),
-            Ruin | SnowRuin | BleachedBones | SunkenRuin => (16, 24),
+            Yeti | SandWurm | SandMound | DrownedKnight | ObsidianGolem => (20, 20),
+            Tree | SnowPine | Cactus | DrownedTree | CharredTree => (16, 32),
+            Ruin | SnowRuin | BleachedBones | SunkenRuin | AshenRuin => (16, 24),
             Firebolt | VenomSpit | FrostShard | MireDrop | AshFlame | SlingStone | Arrow | Bolt | Glaive
             | FireOrb | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart
             | Spark | WhistleNote => (8, 8),
@@ -1006,6 +1041,10 @@ mod tests {
             | Leech
             | Wisp
             | WispFaded
+            | MagmaSlime
+            | Imp
+            | ImpFaded
+            | AshWraith
             | TileGrass
             | TileTallGrass
             | TileFlowers
@@ -1034,6 +1073,13 @@ mod tests {
             | TileMarshShore
             | TileDarkWater
             | MarshRock
+            | TileBasalt
+            | TileCinderScrub
+            | TileAshfall
+            | TileScorched
+            | TileMoltenBank
+            | TileLava
+            | BasaltRock
             | PoisonPuddle
             | Puff
             | FirePatch
@@ -1101,6 +1147,12 @@ mod tests {
             TileMud,
             TileMarshShore,
             TileDarkWater,
+            TileBasalt,
+            TileCinderScrub,
+            TileAshfall,
+            TileScorched,
+            TileMoltenBank,
+            TileLava,
         ] {
             for (i, frame) in sheet(id).frames.iter().enumerate() {
                 assert!(frame.chunks(4).all(|px| px[3] == 255), "{id:?} frame {i} has a see-through pixel");
@@ -1166,6 +1218,11 @@ mod tests {
             Wisp,
             WispFaded,
             PoisonPuddle,
+            MagmaSlime,
+            Imp,
+            ImpFaded,
+            ObsidianGolem,
+            AshWraith,
             DragonMoss,
             DragonFrost,
             DragonAshen,
@@ -1376,6 +1433,89 @@ mod tests {
         let water = sheet(TileDarkWater);
         assert_eq!(water.frames.len(), 4);
         assert!(water.frames.windows(2).all(|pair| pair[0] != pair[1]), "the dark water ripples");
+    }
+
+    /// Kulzar's ground is its own (#195): dark basalt where the woods are
+    /// bright, lava brighter and warmer than any water, molten banks warm
+    /// too, and every one of its sprites differs from each other realm's
+    /// one it stands in for, in the same size.
+    #[test]
+    fn kulzar_paints_its_own_basalt_and_lava() {
+        use SpriteId::*;
+        let sets = [
+            [TileGrass, TileSnow, TileDune, TileBog, TileBasalt],
+            [TileTallGrass, TileSnowReeds, TileDuneScrub, TileMarshReeds, TileCinderScrub],
+            [TileFlowers, TileSnowBlooms, TileDuneBlooms, TileMarshMist, TileAshfall],
+            [TileDirt, TileFrozenEarth, TileHardpan, TileMud, TileScorched],
+            [TileSand, TileSnowShore, TileOasisShore, TileMarshShore, TileMoltenBank],
+            [TileWater, TileIce, TileOasis, TileDarkWater, TileLava],
+            [Tree, SnowPine, Cactus, DrownedTree, CharredTree],
+            [Rock, SnowRock, SandRock, MarshRock, BasaltRock],
+            [Ruin, SnowRuin, BleachedBones, SunkenRuin, AshenRuin],
+        ];
+        for [woods, snow, dunes, marsh, caldera] in sets {
+            let caldera_sheet = sheet(caldera);
+            for other in [woods, snow, dunes, marsh] {
+                let other = sheet(other);
+                assert_eq!(
+                    (other.frame_width, other.frame_height),
+                    (caldera_sheet.frame_width, caldera_sheet.frame_height)
+                );
+                assert_ne!(other.frames[0], caldera_sheet.frames[0], "{caldera:?}");
+            }
+        }
+        let mean = |id: SpriteId| {
+            let sheet = sheet(id);
+            let pixels: Vec<&[u8]> = sheet.frames.iter().flat_map(|f| f.chunks(4)).collect();
+            let n = pixels.len() as f32;
+            [0, 1, 2].map(|c| pixels.iter().map(|px| px[c] as f32).sum::<f32>() / n)
+        };
+        let sum = |rgb: [f32; 3]| rgb.iter().sum::<f32>();
+        assert!(sum(mean(TileBasalt)) < sum(mean(TileGrass)) - 150.0, "the basalt is dark");
+        let (lava, water, bank) = (mean(TileLava), mean(TileWater), mean(TileMoltenBank));
+        assert!(sum(lava) > sum(water) + 50.0 && lava[0] > water[0] + 150.0, "the lava glows: {lava:?}");
+        assert!(lava[0] > lava[2] + 150.0 && bank[0] > bank[2] + 100.0, "both burn hot: {lava:?} {bank:?}");
+        let lava = sheet(TileLava);
+        assert_eq!(lava.frames.len(), 4);
+        assert!(lava.frames.windows(2).all(|pair| pair[0] != pair[1]), "the lava rolls");
+    }
+
+    /// Kulzar's monsters (#195) are drawn apart from the others: the
+    /// obsidian golem as tall as the yeti, and the faded imp is the imp's
+    /// own shape, barely there.
+    #[test]
+    fn kulzar_monsters_are_their_own() {
+        use SpriteId::*;
+        let kulzar = [MagmaSlime, Imp, ImpFaded, ObsidianGolem, AshWraith];
+        let others = [
+            Slime,
+            Bat,
+            Goblin,
+            Wyrmling,
+            FrostSlime,
+            IceBat,
+            Yeti,
+            SnowWolf,
+            Scarab,
+            MummyArcher,
+            DuneScorpion,
+            BogToad,
+            Leech,
+            Wisp,
+        ];
+        for id in kulzar {
+            for other in others.iter().chain(kulzar.iter().filter(|other| **other != id)) {
+                assert_ne!(sheet(id).frames[0], sheet(*other).frames[0], "{id:?} looks like {other:?}");
+            }
+        }
+        assert_eq!(sheet(ObsidianGolem).frame_height, sheet(Yeti).frame_height);
+        let (imp, faded) = (sheet(Imp), sheet(ImpFaded));
+        assert_eq!(imp.frames.len(), faded.frames.len());
+        for (imp, faded) in imp.frames.iter().zip(&faded.frames) {
+            let shape = |frame: &[u8]| frame.chunks(4).map(|px| px[3] > 0).collect::<Vec<_>>();
+            assert_eq!(shape(imp), shape(faded), "blinking keeps the shape");
+            assert!(faded.chunks(4).all(|px| px[3] < 128), "and it is barely there");
+        }
     }
 
     /// Sazkara's monsters (#194) are drawn apart from the others: the

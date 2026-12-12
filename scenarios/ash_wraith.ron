@@ -1,0 +1,28 @@
+// Ash wraiths pass over Kulzar's lava and walls (#195). On seed 1 the hero
+// is held in the middle of a lava river west of the start (set back there
+// four times a second, as the blows knock them about), out of reach of
+// anything that walks, and a horde of Kulzar's monsters is called in. The
+// wraiths fly straight over the lava to the hero, while the slimes and
+// golems get no nearer than the banks, three tiles off (on seed 1, 3-4
+// wraiths within 16 units from tick 150, while a slime and a golem wait
+// on the bank within 60 but never within 32). Healed every
+// second, the hero lives.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Warrior, Cinder, Caldera),
+    commands: [
+        Teleport(pos: (-264.0, 8.0)), SpawnHorde(count: 16),
+        Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal,
+        Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal, Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Wait(ticks: 15), Teleport(pos: (-264.0, 8.0)), Heal,
+    ],
+    expect: [
+        At(tick: 60, until: 400, monsters_near: (kind: "AshWraith", within: 16.0, at_least: 3)),
+        At(tick: 300, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
+        At(tick: 450, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
+        At(tick: 599, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
+        At(tick: 450, monsters_near: (kind: "ObsidianGolem", within: 32.0, at_most: 0)),
+        At(tick: 599, monsters_near: (kind: "ObsidianGolem", within: 32.0, at_most: 0)),
+        At(tick: 599, hero_alive: true),
+    ],
+)
