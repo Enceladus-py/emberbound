@@ -514,6 +514,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
         SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
+        // HUD size (#66).
+        SettingHudSize => ["HUD size", "Arayüz boyutu"],
+        HudSize(size) => match size {
+            profile::HudSize::Small => ["Small", "Küçük"],
+            profile::HudSize::Medium => ["Medium", "Orta"],
+            profile::HudSize::Large => ["Large", "Büyük"],
+        },
     }
 }
 

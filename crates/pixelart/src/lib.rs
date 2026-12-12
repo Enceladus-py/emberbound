@@ -392,6 +392,11 @@ pub enum SpriteId {
     /// circle, clockwise from the top, with a bright hand at its edge;
     /// [`cooldown_sweep_frame`] finds one.
     CooldownSweep,
+    /// 48x48 ring drawn around the HUD's dragon badge as the dragon friend's
+    /// next breath charges (#66), in white for the UI to tint: frame `i` lights
+    /// the first `(i + 1) / CHARGE_RING_FRAMES` of the ring, clockwise from
+    /// the top; [`charge_ring_frame`] finds one.
+    ChargeRing,
 }
 
 /// Whose bust a portrait shows. The art crate knows nothing about heroes;
@@ -468,6 +473,20 @@ pub fn cooldown_sweep_frame(left: f32) -> Option<usize> {
     }
     let steps = (left.min(1.0) * COOLDOWN_SWEEP_FRAMES as f32).ceil() as usize;
     Some(steps.clamp(1, COOLDOWN_SWEEP_FRAMES) - 1)
+}
+
+/// Frames in [`SpriteId::ChargeRing`].
+pub const CHARGE_RING_FRAMES: usize = 24;
+
+/// The frame of [`SpriteId::ChargeRing`] that shows `charged` (`0..=1`) of
+/// the ring lit, or `None` while nothing is. It rounds down, so the ring
+/// closes only once the breath is ready.
+pub fn charge_ring_frame(charged: f32) -> Option<usize> {
+    if charged.is_nan() {
+        return None;
+    }
+    let steps = (charged.clamp(0.0, 1.0) * CHARGE_RING_FRAMES as f32).floor() as usize;
+    steps.checked_sub(1)
 }
 
 /// Pictures for the four places gear is worn. Frame `glyph as usize` of
@@ -650,7 +669,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 214] = [
+    pub const ALL: [SpriteId; 215] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -865,6 +884,7 @@ impl SpriteId {
         SpriteId::SandSpit,
         SpriteId::HeroPortraits,
         SpriteId::CooldownSweep,
+        SpriteId::ChargeRing,
     ];
 }
 
@@ -961,6 +981,7 @@ mod tests {
             TombBeam => (32, 8),
             SandSpit => (8, 8),
             HeroPortraits | CooldownSweep => (32, 32),
+            ChargeRing => (48, 48),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -1681,6 +1702,31 @@ mod tests {
         assert_eq!(cooldown_sweep_frame(0.5), Some(7));
         assert_eq!(cooldown_sweep_frame(1.0), Some(15));
         assert_eq!(cooldown_sweep_frame(3.0), Some(15));
+    }
+
+    /// The charge ring lights more of itself frame by frame, clockwise from
+    /// the top, and only the last frame closes it.
+    #[test]
+    fn the_charge_ring_fills_clockwise_from_the_top() {
+        let ring = sheet(SpriteId::ChargeRing);
+        assert_eq!(ring.frames.len(), CHARGE_RING_FRAMES);
+        let lit = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        for pair in ring.frames.windows(2) {
+            assert!(lit(&pair[0]) < lit(&pair[1]), "each step lights more");
+        }
+        let first = &ring.frames[0];
+        let at = |x: usize, y: usize| first[(y * 48 + x) * 4 + 3];
+        assert!(at(26, 1) > 0 && at(21, 1) == 0, "lit just after twelve, dark just before");
+        assert_eq!(at(24, 24), 0, "the middle is left for the badge");
+
+        assert_eq!(charge_ring_frame(0.0), None);
+        assert_eq!(charge_ring_frame(f32::NAN), None);
+        assert_eq!(charge_ring_frame(0.04), None);
+        assert_eq!(charge_ring_frame(1.0 / 24.0), Some(0));
+        assert_eq!(charge_ring_frame(0.5), Some(11));
+        assert_eq!(charge_ring_frame(0.99), Some(22), "never closed before it is ready");
+        assert_eq!(charge_ring_frame(1.0), Some(23));
+        assert_eq!(charge_ring_frame(3.0), Some(23));
     }
 
     #[test]

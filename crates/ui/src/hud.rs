@@ -10,16 +10,21 @@
 //! (bottom-centre; hidden while the first-run tutorial teaches the
 //! controls) and the low-health vignette.
 //!
+//! Settings' HUD size (#66) scales the two side columns from their corners
+//! ([`size`]).
+//!
 //! On Low graphics quality (#70) the HUD keeps still: the vignette is one
 //! steady ring, the signature dial neither pops nor glows, the portrait does
 //! not flinch sideways, no embers drift along the experience trail and the
-//! edge pointers and the dragon badge's rim do not pulse.
+//! edge pointers and the dragon badge's rim do not pulse, nor does its
+//! charge ring flash as the dragon breathes.
 
 mod badge;
 mod boss;
 mod combo;
 mod cooldown;
 mod pointers;
+mod size;
 mod vitals;
 mod xp;
 
@@ -57,6 +62,7 @@ pub(crate) fn plugin(app: &mut App) {
         badge::plugin,
         combo::plugin,
         pointers::plugin,
+        size::plugin,
     ))
     .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
     .add_systems(
@@ -97,6 +103,7 @@ fn spawn_hud(
         DespawnOnExit(GameState::InRun),
         GlobalZIndex(theme::z::HUD),
         Pickable::IGNORE,
+        size::HudRoot,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
