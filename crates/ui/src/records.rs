@@ -1,7 +1,9 @@
 //! Records, reached from the main menu (#105): the profile's lifetime
 //! totals (runs played, victories, monsters and dragons slain, gold earned,
 //! time played) and the best run, as the end screens show it. Back, or the
-//! back input, returns to the main menu.
+//! back input, returns to the main menu. Its tabs (Stats, Achievements)
+//! switch to the achievements (`crate::achievements`), so the main menu
+//! stays short.
 
 use bevy::prelude::*;
 use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile};
@@ -10,7 +12,7 @@ use emberbound_domain::profile::Profile;
 
 use crate::end_screens::best_run;
 use crate::hearth::{HearthFire, backdrop};
-use crate::menu::{MenuPressed, button};
+use crate::menu::{MenuItem, MenuPressed, MenuRow, RowEntry, button};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, centered_label, label, panel, say, text_shadow};
 
@@ -22,9 +24,58 @@ pub(crate) fn plugin(app: &mut App) {
 const PANEL_WIDTH: f32 = 560.0;
 const BACK_WIDTH: f32 = 220.0;
 
-/// The screen's one button.
+/// The screen's Back button.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct Back;
+
+/// A tab of the Records screens.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tab {
+    /// The lifetime totals and the best run.
+    Stats,
+    Achievements,
+}
+
+impl Tab {
+    pub(crate) const ALL: [Tab; 2] = [Tab::Stats, Tab::Achievements];
+
+    fn key(self) -> Key {
+        match self {
+            Tab::Stats => Key::TabStats,
+            Tab::Achievements => Key::MenuAchievements,
+        }
+    }
+}
+
+const TAB_WIDTH: f32 = 300.0;
+/// The tabs' [`MenuRow`]: left/right walks along them.
+const TAB_ROW: MenuRow = MenuRow(0);
+
+/// The row the tabs sit in; spawn [`tab_button`]s in it.
+pub(crate) fn tabs() -> impl Bundle {
+    Node { column_gap: px(12), ..default() }
+}
+
+/// One tab's button, in menu `order`: the screen's own (`active`) has an
+/// ember caption.
+pub(crate) fn tab_button(tab: Tab, active: Tab, order: u32, lang: Lang) -> impl Bundle {
+    let caption = if tab == active { theme::EMBER } else { theme::PARCHMENT };
+    (
+        tab,
+        TAB_ROW,
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(TAB_WIDTH),
+            padding: UiRect::axes(px(16), px(10)),
+            border: px(3).all(),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![label(say(lang, tab.key()), font::BODY, caption)],
+    )
+}
 
 /// A lifetime total's value, for tests.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +133,14 @@ fn spawn_records(
                 label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
             ));
+            root.spawn(tabs()).with_children(|row| {
+                for (order, tab) in Tab::ALL.into_iter().enumerate() {
+                    let mut button = row.spawn(tab_button(tab, Tab::Stats, order as u32, lang));
+                    if tab == Tab::Stats {
+                        button.insert(RowEntry);
+                    }
+                }
+            });
             root.spawn(panel(Node {
                 width: px(PANEL_WIDTH),
                 padding: UiRect::axes(px(20), px(12)),
@@ -98,7 +157,7 @@ fn spawn_records(
                 Some(best) => root.spawn(best_run(Some(best), false, lang)),
                 None => root.spawn(centered_label(say(lang, Key::NoRunsYet), font::BODY, theme::MUTED)),
             };
-            root.spawn((Back, button(0, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+            root.spawn((Back, button(Tab::ALL.len() as u32, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
                 DeviceText { keyboard: Key::MenuKeys, touch: None },
@@ -120,10 +179,15 @@ fn total_row(key: Key, value: String, lang: Lang) -> impl Bundle {
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
     back: Query<(), With<Back>>,
+    tabs: Query<&Tab>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
-    if pressed.read().any(|press| back.contains(press.item)) {
-        screens.write(ChangeScreen(GameState::MainMenu));
+    for press in pressed.read() {
+        if back.contains(press.item) {
+            screens.write(ChangeScreen(GameState::MainMenu));
+        } else if tabs.get(press.item) == Ok(&Tab::Achievements) {
+            screens.write(ChangeScreen(GameState::Achievements));
+        }
     }
 }
 
@@ -211,6 +275,25 @@ mod tests {
         assert_eq!(total(&mut app, Key::StatRuns), "0");
         assert_eq!(total(&mut app, Key::StatTimePlayed), "00:00");
         assert!(texts(&mut app).iter().any(|text| text == "NO RUNS YET: YOUR BEST RUN WILL SHOW HERE"));
+    }
+
+    #[test]
+    fn the_achievements_tab_opens_the_achievements() {
+        let mut app = app(|_| {});
+        let mut query = app.world_mut().query::<(Entity, &Tab, &MenuItem)>();
+        let mut tabs: Vec<_> =
+            query.iter(app.world()).map(|(entity, tab, item)| (item.order, *tab, entity)).collect();
+        tabs.sort_by_key(|(order, ..)| *order);
+        assert_eq!(tabs.iter().map(|(_, tab, _)| *tab).collect::<Vec<_>>(), Tab::ALL);
+        assert!(texts(&mut app).contains(&"ACHIEVEMENTS".to_owned()));
+        let (_, _, achievements) = tabs[1];
+        app.world_mut().write_message(MenuPressed { item: achievements, step: 1 });
+        app.update();
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Achievements)]);
+        let (_, _, stats) = tabs[0];
+        app.world_mut().write_message(MenuPressed { item: stats, step: 1 });
+        app.update();
+        assert!(screens(&mut app).is_empty(), "already on the stats");
     }
 
     #[test]

@@ -1,0 +1,58 @@
+// Achievements (#141): feats unlocked once, kept in the profile. Every build
+// embeds this file; `sim --data <dir>` and the native hot reload read
+// `<dir>/achievements.ron` instead.
+//
+// `id` is the achievement's stable snake case slug: its save key
+// (`achievement.<id>=` in the profile) and, later, its platform id (#143).
+// Ids are declared in code (`AchievementId`), with their names and
+// descriptions in the lexicon; an id this file leaves out is not offered.
+// The list order is the order the Achievements screen shows them in.
+//
+// Conditions:
+//   Lifetime(stat: S, at_least: N)  a lifetime total reaches N. S is Runs,
+//                                   Victories, Kills, DragonsSlain,
+//                                   MinutesPlayed or GoldEarned
+//   ReachLevel(level: N)            reach level N in one run
+//   KillsInRun(kills: N)            slay N lesser monsters in one run
+//   BoonsHeld(distinct: N)          hold N different boons at once
+//   CursedBoon                      take a cursed boon
+//   DragonBefore(seconds: S)        slay an elder dragon within S seconds
+//   WinWithin(seconds: S)           win a run within S seconds
+//   WinUntouchedAfter(seconds: S)   win a run of S seconds or more without
+//                                   being hit from S seconds on
+//   AllObjectives                   complete every objective of a run
+//   WinIn(realm: R)                 win a run in realm R
+//   FullArmory                      own every weapon of one hero
+//   HeroesOwned(count: N)           own N heroes
+//   ForgeRanks(count: N)            buy N Forge ranks in all
+//   ClearRealms(realms: [R, ...])   win a run in each of these realms
+//
+// `hidden: true` keeps the name and description secret until unlocked.
+// `reward: Some(Gold(N))` pays N gold when it unlocks (a run's unlocks are
+// paid when the run ends).
+(
+    achievements: [
+        (id: "first_steps", condition: Lifetime(stat: Runs, at_least: 1)),
+        (id: "seasoned", condition: Lifetime(stat: Runs, at_least: 25), reward: Some(Gold(250))),
+        (id: "first_victory", condition: Lifetime(stat: Victories, at_least: 1), reward: Some(Gold(200))),
+        (id: "champion", condition: Lifetime(stat: Victories, at_least: 10), reward: Some(Gold(1000))),
+        (id: "monster_bane", condition: Lifetime(stat: Kills, at_least: 1000), reward: Some(Gold(100))),
+        (id: "legion_breaker", condition: Lifetime(stat: Kills, at_least: 10000), reward: Some(Gold(500))),
+        (id: "dragonslayer", condition: Lifetime(stat: DragonsSlain, at_least: 10), reward: Some(Gold(300))),
+        (id: "hearthbound", condition: Lifetime(stat: MinutesPlayed, at_least: 60)),
+        (id: "rising_flame", condition: ReachLevel(level: 10)),
+        (id: "blazing", condition: ReachLevel(level: 20), reward: Some(Gold(150))),
+        (id: "cleaver", condition: KillsInRun(kills: 500), reward: Some(Gold(150))),
+        (id: "kut_collector", condition: BoonsHeld(distinct: 5)),
+        (id: "cursed_bargain", condition: CursedBoon, hidden: true),
+        (id: "swift_hunter", condition: DragonBefore(seconds: 480.0), reward: Some(Gold(200))),
+        (id: "untouchable", condition: WinUntouchedAfter(seconds: 300.0), hidden: true, reward: Some(Gold(500))),
+        (id: "swift_victory", condition: WinWithin(seconds: 900.0), reward: Some(Gold(300))),
+        (id: "taskmaster", condition: AllObjectives, reward: Some(Gold(100))),
+        (id: "frost_walker", condition: WinIn(realm: Frostfang), reward: Some(Gold(300))),
+        (id: "full_armory", condition: FullArmory),
+        (id: "fellowship", condition: HeroesOwned(count: 3)),
+        (id: "forge_master", condition: ForgeRanks(count: 10)),
+        (id: "realm_walker", condition: ClearRealms(realms: [Emberwood, Frostfang]), reward: Some(Gold(500))),
+    ],
+)

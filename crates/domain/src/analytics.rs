@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use crate::achievements::AchievementId;
 use crate::boons::Boon;
 use crate::profile::{DragonId, HeroId, RealmId};
 
@@ -60,6 +61,8 @@ pub enum GameEvent {
         dragons_slain: u32,
         objectives_done: u32,
     },
+    /// An achievement was unlocked.
+    AchievementUnlocked { id: AchievementId },
 }
 
 /// A property value of an event.
@@ -78,6 +81,7 @@ impl GameEvent {
             GameEvent::RunStart { .. } => "run_start",
             GameEvent::BoonPicked { .. } => "boon_picked",
             GameEvent::RunEnd { .. } => "run_end",
+            GameEvent::AchievementUnlocked { .. } => "achievement_unlocked",
         }
     }
 
@@ -105,6 +109,7 @@ impl GameEvent {
                 ("dragons_slain", Value::Int(dragons_slain.into())),
                 ("objectives_done", Value::Int(objectives_done.into())),
             ],
+            GameEvent::AchievementUnlocked { id } => vec![("id", text(id.slug()))],
         }
     }
 
@@ -194,6 +199,8 @@ mod tests {
         let boon = GameEvent::BoonPicked { boon: Boon::WhettedEdge, level: 3 };
         assert_eq!(boon.to_json(), r#"{"event":"boon_picked","boon":"whetted_edge","level":3}"#);
         assert_eq!(GameEvent::SessionStart.to_json(), r#"{"event":"session_start"}"#);
+        let unlocked = GameEvent::AchievementUnlocked { id: AchievementId::MonsterBane };
+        assert_eq!(unlocked.to_json(), r#"{"event":"achievement_unlocked","id":"monster_bane"}"#);
     }
 
     #[test]

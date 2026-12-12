@@ -4,6 +4,7 @@
 //! `docs/naming.md`); renaming anything is a change to this file alone.
 
 use super::{Key, Lang};
+use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -188,6 +189,17 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         NoRunsYet => {
             ["No runs yet: your best run will show here", "Henüz tur yok: en iyi turun burada görünecek"]
         }
+        TabStats => ["Stats", "İstatistik"],
+        MenuAchievements => ["Achievements", "Başarımlar"],
+        AchievementName(id) => achievement_name(id),
+        AchievementBlurb(id) => achievement_blurb(id),
+        AchievementsUnlocked => ["{0} / {1} unlocked", "{0} / {1} açıldı"],
+        AchievementUnlocked => ["Achievement unlocked", "Başarım açıldı"],
+        AchievementSecret => ["???", "???"],
+        AchievementSecretBlurb => ["A secret, yet to be found", "Henüz bulunmamış bir sır"],
+        AchievementReward => ["+{0} gold", "+{0} altın"],
+        AchievementProgress => ["{0} / {1}", "{0} / {1}"],
+        AchievementsThisRun => ["Achievements unlocked", "Açılan başarımlar"],
         ForgeUpgrade(upgrade) => match upgrade {
             forge::ForgeUpgrade::Vitality => ["Vitality", "Dayanıklılık"],
             forge::ForgeUpgrade::Might => ["Might", "Kudret"],
@@ -477,5 +489,63 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Hearthkeeper => {
             ["Hearts drop more often and heal 10 more", "Kalpler daha sık düşer ve 10 can fazla iyileştirir"]
         }
+    }
+}
+
+fn achievement_name(id: Feat) -> [&'static str; 2] {
+    match id {
+        Feat::FirstSteps => ["First Steps", "İlk Adımlar"],
+        Feat::Seasoned => ["Seasoned", "Pişkin"],
+        Feat::FirstVictory => ["First Victory", "İlk Zafer"],
+        Feat::Champion => ["Champion of the Flame", "Alevin Şampiyonu"],
+        Feat::MonsterBane => ["Monster Bane", "Canavar Belası"],
+        Feat::LegionBreaker => ["Legion Breaker", "Ordu Kıran"],
+        Feat::Dragonslayer => ["Dragonslayer", "Ejder Avcısı"],
+        Feat::Hearthbound => ["Hearthbound", "Ocak Başında"],
+        Feat::RisingFlame => ["Rising Flame", "Yükselen Alev"],
+        Feat::Blazing => ["Blazing", "Harlı"],
+        Feat::Cleaver => ["Cleaver", "Biçici"],
+        Feat::KutCollector => ["Blessed", "Kutlu"],
+        Feat::CursedBargain => ["Cursed Bargain", "Lanetli Pazarlık"],
+        Feat::SwiftHunter => ["Swift Hunter", "Çevik Avcı"],
+        Feat::Untouchable => ["Untouchable", "Dokunulmaz"],
+        Feat::SwiftVictory => ["Swift Victory", "Hızlı Zafer"],
+        Feat::Taskmaster => ["Taskmaster", "Görev Ustası"],
+        Feat::FrostWalker => ["Frost Walker", "Ayaz Yolcusu"],
+        Feat::FullArmory => ["Full Armory", "Tam Cephanelik"],
+        Feat::Fellowship => ["Fellowship", "Yoldaşlık"],
+        Feat::ForgeMaster => ["Forge Master", "Ocak Ustası"],
+        Feat::RealmWalker => ["Realm Walker", "Diyar Gezgini"],
+    }
+}
+
+/// `{0}` is the number, minutes or realm the achievement's condition names.
+fn achievement_blurb(id: Feat) -> [&'static str; 2] {
+    match id {
+        Feat::FirstSteps => ["Finish a run", "Bir turu bitir"],
+        Feat::Seasoned => ["Play {0} runs", "{0} tur oyna"],
+        Feat::FirstVictory => ["Win a run", "Bir turu kazan"],
+        Feat::Champion => ["Win {0} runs", "{0} tur kazan"],
+        Feat::MonsterBane | Feat::LegionBreaker => ["Slay {0} monsters", "{0} canavar öldür"],
+        Feat::Dragonslayer => ["Slay {0} elder dragons", "{0} kadim ejderha öldür"],
+        Feat::Hearthbound => ["Fight for {0} minutes in all", "Toplam {0} dakika savaş"],
+        Feat::RisingFlame | Feat::Blazing => ["Reach level {0} in a run", "Bir turda {0}. seviyeye ulaş"],
+        Feat::Cleaver => ["Slay {0} monsters in one run", "Tek turda {0} canavar öldür"],
+        Feat::KutCollector => ["Hold {0} different kuts in one run", "Tek turda {0} farklı kut taşı"],
+        Feat::CursedBargain => ["Take a cursed kut", "Lanetli bir kut al"],
+        Feat::SwiftHunter => {
+            ["Slay an elder dragon in the first {0} minutes", "İlk {0} dakikada bir kadim ejderha öldür"]
+        }
+        Feat::Untouchable => [
+            "Win a run without a scratch after minute {0}",
+            "{0}. dakikadan sonra hiç yara almadan bir tur kazan",
+        ],
+        Feat::SwiftVictory => ["Win a run within {0} minutes", "Bir turu {0} dakikada kazan"],
+        Feat::Taskmaster => ["Complete every objective of a run", "Bir turun bütün görevlerini tamamla"],
+        Feat::FrostWalker => ["Win a run in {0}", "{0} diyarında bir tur kazan"],
+        Feat::FullArmory => ["Own every weapon of one hero", "Bir kahramanın bütün silahlarına sahip ol"],
+        Feat::Fellowship => ["Own {0} heroes", "{0} kahramana sahip ol"],
+        Feat::ForgeMaster => ["Buy {0} Forge ranks", "{0} Ocak kademesi al"],
+        Feat::RealmWalker => ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"],
     }
 }

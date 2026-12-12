@@ -14,6 +14,9 @@ pub enum GameState {
     Forge,
     /// Records, reached from the main menu: lifetime totals and the best run.
     Records,
+    /// Achievements, the Records screen's other tab: every achievement,
+    /// unlocked or not, with its progress.
+    Achievements,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

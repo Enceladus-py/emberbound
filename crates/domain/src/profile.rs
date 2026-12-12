@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::achievements::AchievementId;
 use crate::forge::{ForgeError, ForgeRanks, ForgeUpgrade};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
@@ -261,6 +262,14 @@ pub struct LifetimeStats {
     pub seconds_played: f64,
 }
 
+/// When an achievement was unlocked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unlocked {
+    /// The run it came with, counting from 1 (0: before the first run
+    /// ended, from the menus).
+    pub at_run: u32,
+}
+
 /// Everything kept between runs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Profile {
@@ -285,6 +294,14 @@ pub struct Profile {
     pub settings: Settings,
     pub stats: LifetimeStats,
     pub best_run: Option<BestRun>,
+    /// The achievements unlocked (`crate::achievements`), saved as
+    /// `achievement.<slug>=<run>`.
+    pub achievements: BTreeMap<AchievementId, Unlocked>,
+    /// Gold from achievements unlocked during a run, held until the run
+    /// ends (so it can't pay for that run's revive) and saved as
+    /// `achievement_gold=`, so a run cut short by closing the game still
+    /// pays it on the next launch. See [`Profile::release_achievement_gold`].
+    pub achievement_gold: u64,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -342,6 +359,8 @@ impl Default for Profile {
             settings: Settings::default(),
             stats: LifetimeStats::default(),
             best_run: None,
+            achievements: BTreeMap::new(),
+            achievement_gold: 0,
             unknown: Unknown::default(),
         }
     }
@@ -504,6 +523,29 @@ impl Profile {
         self.selected = loadout;
     }
 
+    /// Moves the held [`Profile::achievement_gold`] into the wallet, and
+    /// gives how much that was.
+    pub fn release_achievement_gold(&mut self) -> u64 {
+        let gold = std::mem::take(&mut self.achievement_gold);
+        self.gold = self.gold.saturating_add(gold);
+        gold
+    }
+
+    /// Whether the achievement is unlocked.
+    pub fn has_achievement(&self, id: AchievementId) -> bool {
+        self.achievements.contains_key(&id)
+    }
+
+    /// Unlocks the achievement as of run `at_run`. False, and nothing
+    /// changed, if it was already unlocked: the first unlock stays.
+    pub fn unlock_achievement(&mut self, id: AchievementId, at_run: u32) -> bool {
+        if self.has_achievement(id) {
+            return false;
+        }
+        self.achievements.insert(id, Unlocked { at_run });
+        true
+    }
+
     /// Progress in `realm`, zero if never played.
     pub fn realm(&self, realm: RealmId) -> RealmProgress {
         self.realm_progress.get(&realm).copied().unwrap_or_default()
@@ -599,6 +641,12 @@ impl Profile {
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
         }
+        for (id, unlocked) in &self.achievements {
+            lines.push(format!("achievement.{}={}", id.slug(), unlocked.at_run));
+        }
+        if self.achievement_gold > 0 {
+            lines.push(format!("achievement_gold={}", self.achievement_gold));
+        }
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -675,6 +723,7 @@ impl Profile {
         match key {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
+            "achievement_gold" => set(&mut self.achievement_gold, value),
             "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {
@@ -723,6 +772,16 @@ impl Profile {
                     && seconds >= 0.0
                 {
                     self.stats.seconds_played = seconds;
+                }
+            }
+            _ if key.starts_with("achievement.") => {
+                match AchievementId::from_slug(&key["achievement.".len()..]) {
+                    Some(id) => {
+                        if let Ok(at_run) = value.parse() {
+                            self.achievements.insert(id, Unlocked { at_run });
+                        }
+                    }
+                    None => self.unknown.remember(key, value),
                 }
             }
             _ if key.starts_with("forge.") => match ForgeUpgrade::from_slug(&key["forge.".len()..]) {
@@ -812,7 +871,54 @@ mod tests {
         profile
             .realm_progress
             .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None });
+        profile.unlock_achievement(AchievementId::FirstSteps, 1);
+        profile.unlock_achievement(AchievementId::Untouchable, 40);
         profile
+    }
+
+    #[test]
+    fn achievements_are_saved_by_slug_and_the_first_unlock_stays() {
+        let mut profile = Profile::default();
+        assert!(profile.unlock_achievement(AchievementId::MonsterBane, 3));
+        assert!(!profile.unlock_achievement(AchievementId::MonsterBane, 9), "nothing unlocks twice");
+        assert_eq!(profile.achievements[&AchievementId::MonsterBane], Unlocked { at_run: 3 });
+        let text = profile.to_text();
+        assert!(text.contains("achievement.monster_bane=3\n"), "{text}");
+        assert_eq!(Profile::from_text(&text), profile);
+    }
+
+    #[test]
+    fn held_achievement_gold_is_saved_and_released_once() {
+        let mut profile = Profile { gold: 10, achievement_gold: 150, ..Profile::default() };
+        let text = profile.to_text();
+        assert!(text.contains("achievement_gold=150\n"), "{text}");
+        let mut loaded = Profile::from_text(&text);
+        assert_eq!(loaded.achievement_gold, 150);
+        assert_eq!(loaded.release_achievement_gold(), 150);
+        assert_eq!((loaded.gold, loaded.achievement_gold), (160, 0));
+        assert_eq!(loaded.release_achievement_gold(), 0, "paid once");
+        assert!(!loaded.to_text().contains("achievement_gold"), "nothing held, nothing saved");
+        profile.achievement_gold = 0;
+        assert!(!profile.to_text().contains("achievement_gold"));
+    }
+
+    #[test]
+    fn an_old_save_loads_with_no_achievements() {
+        let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\n";
+        let profile = Profile::from_text(old);
+        assert_eq!(profile.gold, 120);
+        assert!(profile.achievements.is_empty());
+        assert!(!profile.to_text().contains("achievement."), "nothing to save yet");
+    }
+
+    #[test]
+    fn a_newer_builds_achievement_is_kept_and_a_damaged_one_skipped() {
+        let text = "achievement.first_steps=2\nachievement.dragon_tamer=7\nachievement.cleaver=lots\n";
+        let profile = Profile::from_text(text);
+        assert_eq!(profile.achievements.len(), 1);
+        assert_eq!(profile.achievements[&AchievementId::FirstSteps].at_run, 2);
+        assert!(profile.to_text().contains("achievement.dragon_tamer=7"), "kept for the newer build");
+        assert!(!profile.has_achievement(AchievementId::Cleaver));
     }
 
     #[test]

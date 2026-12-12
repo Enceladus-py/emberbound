@@ -56,6 +56,8 @@ pub mod z {
     pub const PAD: i32 = 5;
     pub const BOONS: i32 = 10;
     pub const BANNER: i32 = 20;
+    /// An achievement's toast: over the banners, under the frame counter.
+    pub const TOAST: i32 = 25;
     pub const FPS: i32 = 30;
 }
 

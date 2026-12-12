@@ -217,6 +217,10 @@ pub enum SpriteId {
     Heart,
     /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
     Relic,
+    // --- Interface ---
+    /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
+    /// while the achievement is locked).
+    Badge,
     // --- Effects ---
     /// 8x8 hit spark burst.
     Spark,
@@ -415,7 +419,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 148] = [
+    pub const ALL: [SpriteId; 149] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -549,6 +553,7 @@ impl SpriteId {
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Relic,
+        SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,
         SpriteId::Shadow,
@@ -646,7 +651,7 @@ mod tests {
             | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
-            Relic => (12, 12),
+            Relic | Badge => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs => (16, 16),

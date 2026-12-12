@@ -3,7 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunSeed, RunStats,
+    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
+    RunSeed, RunStats, Tuning,
 };
 use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::economy::Payout;
@@ -16,14 +17,16 @@ use crate::boon_strip::{BoonStrip, ICON_SIZE};
 use crate::menu::{MenuPressed, button};
 use crate::objectives::line;
 use crate::theme::{self, font};
-use crate::widgets::{centered_label, clock, label, panel, say, say_with, screen_root, text_shadow};
+use crate::widgets::{
+    centered_label, clock, label, panel, say, say_with, screen_root, set_text, text_shadow,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::GameOver), spawn_game_over)
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
         .add_systems(
             Update,
-            choose.run_if(|state: Res<State<GameState>>| {
+            (choose, list_run_achievements).run_if(|state: Res<State<GameState>>| {
                 matches!(state.get(), GameState::GameOver | GameState::Victory)
             }),
         );
@@ -133,6 +136,7 @@ fn end_screen(
             objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
+            run_achievements(),
             (
                 Node { column_gap: px(20), ..default() },
                 children![
@@ -163,6 +167,49 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
         None => (String::new(), font::BODY, theme::MUTED),
     };
     centered_label(text, size, color)
+}
+
+/// The line of the achievements the run unlocked, filled in once the app
+/// has weighed the finished run (the frame after the screen appears).
+#[derive(Component)]
+struct RunUnlocks;
+
+fn run_achievements() -> impl Bundle {
+    (
+        RunUnlocks,
+        Node { display: Display::None, max_width: px(900), ..default() },
+        centered_label("", font::SMALL, theme::XP),
+    )
+}
+
+/// "Achievements unlocked: Blazing, First Steps", or nothing for a run
+/// that unlocked none.
+fn list_run_achievements(
+    unlocked: Option<Res<RunAchievements>>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    mut lines: Query<(Ref<RunUnlocks>, &mut Text, &mut Node)>,
+) {
+    let Some(unlocked) = unlocked else { return };
+    let lang = language.0;
+    for (line, mut text, mut node) in &mut lines {
+        if !(unlocked.is_changed() || line.is_added()) {
+            continue;
+        }
+        let names: Vec<String> = unlocked
+            .0
+            .iter()
+            .map(|&id| match tuning.achievements.get(id) {
+                Some(achievement) => crate::achievements::name(lang, achievement, true),
+                None => say(lang, Key::AchievementName(id)),
+            })
+            .collect();
+        let shown = if names.is_empty() { Display::None } else { Display::Flex };
+        if node.display != shown {
+            node.display = shown;
+        }
+        set_text(&mut text, format!("{}: {}", say(lang, Key::AchievementsThisRun), names.join(", ")));
+    }
 }
 
 /// The end screens' block of the run's objectives.
@@ -381,6 +428,29 @@ mod tests {
                 ("SLAY THE ELITE: SHIELDED BOG SLIME".to_owned(), "MISSED".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn the_end_screen_lists_what_the_run_unlocked() {
+        use emberbound_domain::achievements::AchievementId;
+
+        let mut app = app(Vec::new());
+        app.add_systems(Update, list_run_achievements);
+        app.init_resource::<RunAchievements>();
+        app.update();
+        let line = |app: &mut App| {
+            let (text, node) = app
+                .world_mut()
+                .query_filtered::<(&Text, &Node), With<RunUnlocks>>()
+                .single(app.world())
+                .unwrap();
+            (text.0.clone(), node.display)
+        };
+        assert_eq!(line(&mut app).1, Display::None, "nothing unlocked yet");
+        app.world_mut().resource_mut::<RunAchievements>().0 =
+            vec![AchievementId::Blazing, AchievementId::FirstSteps];
+        app.update();
+        assert_eq!(line(&mut app), ("ACHIEVEMENTS UNLOCKED: BLAZING, FIRST STEPS".to_owned(), Display::Flex));
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! Ports: abstractions the domain depends on and outer layers implement.
 
+use crate::achievements::AchievementId;
+
 /// Source of randomness. The domain never picks a concrete generator.
 pub trait RandomSource {
     /// Uniform value in `[0, 1)`.
@@ -59,9 +61,35 @@ impl Store for NoStore {
     }
 }
 
+/// The platform's achievements (Google Play Games, Game Center: #143), so
+/// a platform SDK can plug in later without touching gameplay. The game
+/// keeps its own record in the profile and tells the port what changed;
+/// both calls do nothing by default.
+pub trait Achievements {
+    /// The achievement was unlocked.
+    fn unlock(&mut self, _id: AchievementId) {}
+
+    /// A counter achievement has got to `progress` (of the target its
+    /// condition names).
+    fn set_progress(&mut self, _id: AchievementId, _progress: u64) {}
+}
+
+/// The achievements of a platform without any: every call does nothing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoAchievements;
+
+impl Achievements for NoAchievements {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_platform_achievements_every_call_does_nothing() {
+        let mut port: Box<dyn Achievements> = Box::new(NoAchievements);
+        port.unlock(AchievementId::FirstSteps);
+        port.set_progress(AchievementId::MonsterBane, 10);
+    }
 
     #[test]
     fn without_a_store_nothing_is_on_sale() {

@@ -16,6 +16,7 @@ mod table;
 
 use std::fmt::Display;
 
+use crate::achievements::AchievementId;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
@@ -159,6 +160,31 @@ pub enum Key {
     StatTimePlayed,
     /// Where the best run goes, before the first run ends.
     NoRunsYet,
+    /// The Records screen's tab of lifetime totals.
+    TabStats,
+
+    // Achievements.
+    /// Achievements, as the Records screen's tab and over its list.
+    MenuAchievements,
+    /// An achievement's name.
+    AchievementName(AchievementId),
+    /// What unlocks an achievement: `{0}` the number, minutes or realm its
+    /// condition names, where it says one.
+    AchievementBlurb(AchievementId),
+    /// `{0}` unlocked of `{1}`.
+    AchievementsUnlocked,
+    /// Over a toast's name, when one unlocks.
+    AchievementUnlocked,
+    /// A hidden achievement's name until it unlocks.
+    AchievementSecret,
+    /// A hidden achievement's description until it unlocks.
+    AchievementSecretBlurb,
+    /// `{0}`: the gold it pays.
+    AchievementReward,
+    /// A counter's progress: `{0}` of `{1}`.
+    AchievementProgress,
+    /// On the end screens, over the achievements unlocked in the run.
+    AchievementsThisRun,
 
     // The Forge.
     /// The Forge, on the main menu and over its screen.
@@ -455,6 +481,15 @@ impl Key {
             Key::StatGoldEarned,
             Key::StatTimePlayed,
             Key::NoRunsYet,
+            Key::TabStats,
+            Key::MenuAchievements,
+            Key::AchievementsUnlocked,
+            Key::AchievementUnlocked,
+            Key::AchievementSecret,
+            Key::AchievementSecretBlurb,
+            Key::AchievementReward,
+            Key::AchievementProgress,
+            Key::AchievementsThisRun,
             Key::ForgeRank,
             Key::ForgeBuyFor,
             Key::ForgeMaxed,
@@ -471,6 +506,9 @@ impl Key {
             Key::WalletHolds,
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
+        keys.extend(
+            AchievementId::ALL.iter().flat_map(|&id| [Key::AchievementName(id), Key::AchievementBlurb(id)]),
+        );
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));

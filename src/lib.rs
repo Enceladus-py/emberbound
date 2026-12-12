@@ -9,12 +9,13 @@
 //!   command handler and the simulation of the world, combat and monsters.
 //!   They need no window, renderer, audio or input device.
 //! * [`PresentationPlugins`]: everything a player sees, hears and touches:
-//!   devices, the stored profile, language, camera, ground drawing,
-//!   y-sorting, UI, effects, sound, haptics and diagnostics.
+//!   devices, the stored profile, achievements, language, camera, ground
+//!   drawing, y-sorting, UI, effects, sound, haptics and diagnostics.
 //!
 //! The game adds both on top of Bevy's `DefaultPlugins` (see `main.rs`);
 //! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
 
+pub mod achievements;
 pub mod balance;
 #[cfg(feature = "cheats")]
 mod cheats;
@@ -74,6 +75,8 @@ impl PluginGroup for PresentationPlugins {
             .add(input::InputPlugin)
             // Before the language, which starts in the profile's.
             .add(profile::ProfilePlugin)
+            // Presentation and profile only: never part of a run.
+            .add(achievements::AchievementsPlugin)
             .add(language::LanguagePlugin)
             .add(diagnostics::DiagnosticsPlugin)
             .add(replays::ReplaysPlugin)
