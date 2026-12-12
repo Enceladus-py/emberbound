@@ -1,14 +1,16 @@
 // Kumsar (#193), played end to end: its own ground and monsters (dune
 // scorpions and scarab swarms, mummy archers from 25 s, and sand wurms once
-// the first boss falls) and, until its own bosses arrive (#193), Yarpak
-// Woods' boss chain. The Warrior walks the dunes for half a minute,
-// swinging and healed every 5 s; then each boss is lured out by a horde
-// struck down and smitten, with a heal every second, since a smite leaves
-// the wurms under the sand alive; the fall of the last wins the run (at
-// 55 s on seeds 1-10).
+// the first boss falls) and its own boss chain: Akratun, the Scorpion
+// Queen, Sinbek, the Tomb Guardian, and Sahrak, the Sand Serpent. The
+// Warrior walks the dunes for half a minute, swinging and healed every 5 s;
+// then each boss is lured out by a horde struck down, with a heal every
+// second, since a smite leaves the wurms under the sand alive. The queen and
+// the guardian are smitten once; Sahrak hunts under the sand, where a smite
+// passes it by, so it is smitten every second until it is caught above the
+// sand. Its fall wins the run (by 60 s on seeds 1-10).
 (
     seed: 1,
-    ticks: 3600,
+    ticks: 4200,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
         Hold(intent: (movement: (1.0, 0.0), attack: true), ticks: 300), Heal,
@@ -24,8 +26,11 @@
         Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
         Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 58), Heal,
-        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
-        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
@@ -36,7 +41,7 @@
         // no wurm yet (16-28 kills on seeds 1-10).
         At(tick: 1799, screen: "InRun", hero_alive: true, kills_at_least: 10, only_monsters: ["DuneScorpion", "Scarab", "MummyArcher"]),
         At(tick: 2400, dragons_slain_at_least: 1),
-        // The chain, ending with the Ashen Tyrant, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 3600),
+        // The chain, ending with Sahrak, wins the run.
+        Event(name: "run_end", outcome: "victory", by_tick: 4200),
     ],
 )

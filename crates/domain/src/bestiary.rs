@@ -122,6 +122,9 @@ pub const MAX_PACK: u32 = 12;
 /// The most heads a hydra may rise with.
 pub const MAX_HEADS: u32 = 7;
 
+/// The most beams a sentinel may sweep at once.
+pub const MAX_BEAMS: u32 = 6;
+
 /// Concrete numbers for one monster at a given difficulty.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -217,8 +220,8 @@ impl MonsterSpec {
     }
 }
 
-/// The bosses of the realms: the three elder dragons, Buzkar's own (#192)
-/// and Sazkara's (#194). Which a realm fights, and in which order, is its
+/// The bosses of the realms: the three elder dragons, Buzkar's own (#192),
+/// Sazkara's (#194) and Kumsar's (#193). Which a realm fights, and in which order, is its
 /// boss chain (`realms.ron`).
 ///
 /// A boss that comes back stronger in its home realm (a "true form", such
@@ -241,6 +244,11 @@ pub enum BossKind {
     LeechMother,
     // Sazkara's last (#194).
     Hydra,
+    // Kumsar's (#193).
+    ScorpionQueen,
+    TombGuardian,
+    /// Sahrak, the Sand Serpent: Kumsar's last.
+    SandSerpent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,10 +282,11 @@ pub struct BossSpec {
 
 /// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`,
 /// `monsters/src/brute.rs` for `Brute`, `monsters/src/summoner.rs` for
-/// `Summoner`, `monsters/src/hydra.rs` for `Hydra`) dispatches on it when
-/// the boss is spawned.
+/// `Summoner`, `monsters/src/hydra.rs` for `Hydra`,
+/// `monsters/src/sentinel.rs` for `Sentinel`, `monsters/src/burrower.rs`
+/// for `Burrower`) dispatches on it when the boss is spawned.
 ///
-/// To add a pattern (`Burrower`, ...):
+/// To add a pattern:
 /// 1. add a variant here carrying its own numbers, and check them in
 ///    [`Bestiary::validate`];
 /// 2. add its AI module next to `monsters/src/dragon/`, and a match arm in
@@ -291,8 +300,9 @@ pub enum BossPattern {
     Dragon(DragonPattern),
     /// Walks at the hero, charges along a line it shows first and slams the
     /// ground in rings of ice shards; enraged, it is quicker and each slam
-    /// sends more rings: Buzkar's Yeti chieftain, and Sazkara's Drowned
-    /// captain, who charges behind a shield.
+    /// sends more rings: Buzkar's Yeti chieftain, Sazkara's Drowned
+    /// captain, who charges behind a shield, and Kumsar's Scorpion queen,
+    /// who leaves pools of venom and calls in scorpions.
     Brute(BrutePattern),
     /// Keeps away from the hero, throws bolts and raises lesser monsters
     /// round itself; it may veil the valley in fog, feed on the leeches
@@ -304,6 +314,14 @@ pub enum BossPattern {
     /// while a head stands. A cut head leaves a stump that grows a new
     /// head unless it is burned shut in time: Sazkara's Hydra.
     Hydra(HydraPattern),
+    /// Plods at the hero, too slow to catch one who keeps moving, and now
+    /// and then stands still, its eyes kindling, then sweeps beams of light
+    /// across the ground round it: Kumsar's Tomb guardian.
+    Sentinel(SentinelPattern),
+    /// Hunts under the sand as a moving mound no blow can reach, trembles
+    /// beneath the hero, bursts up in an arc and lies above the sand a
+    /// while spitting sand before it dives again: Kumsar's Sand serpent.
+    Burrower(BurrowerPattern),
 }
 
 /// The numbers of the [`BossPattern::Dragon`] pattern.
@@ -392,6 +410,38 @@ pub struct BrutePattern {
     /// line are turned aside. Down the rest of the time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield_arc: Option<f32>,
+    /// Pools of venom it leaves on the ground as it goes, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venom_pools: Option<VenomPools>,
+    /// Lesser monsters it calls in round itself, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calls: Option<Calls>,
+}
+
+/// The pools of venom a brute leaves where it goes (Kumsar's Scorpion
+/// queen): while it walks or charges, a pool `radius` wide every `every`
+/// seconds, lasting `seconds`; the hero standing in one is poisoned by its
+/// `venom`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VenomPools {
+    pub every: f32,
+    pub radius: f32,
+    pub seconds: f32,
+    pub venom: Venom,
+}
+
+/// The lesser monsters a brute calls in (Kumsar's Scorpion queen): every
+/// `every` seconds (faster when enraged), `count` of `kind` come up round
+/// it, so long as fewer than `cap` of the ones it called are alive. Like a
+/// summoner's, they give no rewards.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Calls {
+    pub kind: MonsterKind,
+    pub every: f32,
+    pub count: u32,
+    pub cap: u32,
 }
 
 /// The numbers of the [`BossPattern::Summoner`] pattern. Distances are in
@@ -472,10 +522,67 @@ pub struct HydraPattern {
     pub enraged_haste: f32,
 }
 
+/// The numbers of the [`BossPattern::Sentinel`] pattern. Distances are in
+/// world units, angles in degrees, times in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SentinelPattern {
+    /// Rest between the end of one sweep and the start of the next.
+    pub sweep_cooldown: f32,
+    /// How long it stands still, its beams shown faintly where they will
+    /// start, before a sweep.
+    pub sweep_windup: f32,
+    /// Beams it sweeps at once, calm and enraged, spread evenly round it;
+    /// the first starts `sweep_degrees / 2` to one side of the hero.
+    pub beams: u32,
+    pub enraged_beams: u32,
+    /// How far each beam reaches, how wide it is, and what it does to the
+    /// hero it crosses.
+    pub beam_reach: f32,
+    pub beam_width: f32,
+    pub beam_damage: f32,
+    /// How far the beams turn in one sweep, and how long it takes.
+    pub sweep_degrees: f32,
+    pub sweep_seconds: f32,
+    /// Enraged, it walks, winds up, sweeps and rests this many times as
+    /// fast.
+    pub enraged_haste: f32,
+}
+
+/// The numbers of the [`BossPattern::Burrower`] pattern. Distances are in
+/// world units, speeds in world units per second, angles in degrees, times
+/// in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BurrowerPattern {
+    /// Under the sand: how fast its mound goes after the hero, and the
+    /// longest it stays under before it comes up wherever it is.
+    pub burrow_speed: f32,
+    pub max_under: f32,
+    /// How long the mound trembles beneath the hero before it bursts up.
+    pub windup: f32,
+    /// It bursts up in an arc this long, over this many seconds, and spits
+    /// a fan of sand at the hero at the top of it.
+    pub arc_distance: f32,
+    pub arc_seconds: f32,
+    /// Then it lies above the sand for `surface_seconds`, open to blows,
+    /// spitting a fan every `spit_every` seconds, before it dives again.
+    pub surface_seconds: f32,
+    pub spit_every: f32,
+    /// Each fan: `spit_shots` clots of sand across `spit_spread_degrees`.
+    pub spit_shots: u32,
+    pub spit_spread_degrees: f32,
+    pub spit_damage: f32,
+    pub spit_speed: f32,
+    /// Enraged, it tunnels, trembles and spits this many times as fast, and
+    /// stays up for that much less.
+    pub enraged_haste: f32,
+}
+
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 10] = [
+    pub const ALL: [BossKind; 13] = [
         BossKind::MossWyrm,
         BossKind::FrostDrake,
         BossKind::AshenTyrant,
@@ -486,6 +593,9 @@ impl BossKind {
         BossKind::BogWitch,
         BossKind::LeechMother,
         BossKind::Hydra,
+        BossKind::ScorpionQueen,
+        BossKind::TombGuardian,
+        BossKind::SandSerpent,
     ];
 
     /// The elder dragons of Yarpak Woods' chain. Buzhan's true form is a
@@ -755,6 +865,26 @@ impl Bestiary {
                             "{name}: shield_arc must be above 0 and below 180 degrees, got {arc}"
                         ));
                     }
+                    if let Some(pools) = pattern.venom_pools {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("venom_pools every", pools.every, true),
+                                ("venom_pools radius", pools.radius, true),
+                                ("venom_pools seconds", pools.seconds, true),
+                                ("venom_pools per_second", pools.venom.per_second, true),
+                                ("venom_pools venom seconds", pools.venom.seconds, true),
+                            ],
+                        )?;
+                    }
+                    if let Some(calls) = pattern.calls {
+                        check_numbers(&name, &[("calls every", calls.every, true)])?;
+                        if calls.count == 0 || calls.cap < calls.count {
+                            return fail(format!(
+                                "{name}: calls count must be at least 1 and cap at least count"
+                            ));
+                        }
+                    }
                 }
                 BossPattern::Summoner(pattern) => {
                     check_numbers(
@@ -826,6 +956,54 @@ impl Bestiary {
                     }
                     if pattern.neck_spread_degrees >= 360.0 {
                         return fail(format!("{name}: neck_spread_degrees must be below 360"));
+                    }
+                }
+                BossPattern::Sentinel(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("sweep_cooldown", pattern.sweep_cooldown, true),
+                            ("sweep_windup", pattern.sweep_windup, false),
+                            ("beam_reach", pattern.beam_reach, true),
+                            ("beam_width", pattern.beam_width, true),
+                            ("beam_damage", pattern.beam_damage, false),
+                            ("sweep_degrees", pattern.sweep_degrees, false),
+                            ("sweep_seconds", pattern.sweep_seconds, true),
+                            ("enraged_haste", pattern.enraged_haste, true),
+                        ],
+                    )?;
+                    if pattern.beams == 0 || pattern.beams > MAX_BEAMS {
+                        return fail(format!(
+                            "{name}: beams must be 1 to {MAX_BEAMS}, got {}",
+                            pattern.beams
+                        ));
+                    }
+                    if pattern.enraged_beams < pattern.beams || pattern.enraged_beams > MAX_BEAMS {
+                        return fail(format!("{name}: enraged_beams must be beams to {MAX_BEAMS}"));
+                    }
+                    if pattern.sweep_degrees > 360.0 {
+                        return fail(format!("{name}: sweep_degrees must be at most 360"));
+                    }
+                }
+                BossPattern::Burrower(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("burrow_speed", pattern.burrow_speed, true),
+                            ("max_under", pattern.max_under, true),
+                            ("windup", pattern.windup, false),
+                            ("arc_distance", pattern.arc_distance, false),
+                            ("arc_seconds", pattern.arc_seconds, true),
+                            ("surface_seconds", pattern.surface_seconds, false),
+                            ("spit_every", pattern.spit_every, true),
+                            ("spit_spread_degrees", pattern.spit_spread_degrees, false),
+                            ("spit_damage", pattern.spit_damage, false),
+                            ("spit_speed", pattern.spit_speed, true),
+                            ("enraged_haste", pattern.enraged_haste, true),
+                        ],
+                    )?;
+                    if pattern.spit_shots == 0 {
+                        return fail(format!("{name}: spit_shots must be at least 1"));
                     }
                 }
             }
@@ -1236,6 +1414,94 @@ mod tests {
         assert_eq!(
             refused(|b| hydra_pattern(&mut b.dragons[hydra]).neck_spread_degrees = 360.0),
             "Hydra: neck_spread_degrees must be below 360"
+        );
+    }
+
+    /// Kumsar's chain (#193): Akratun, the Scorpion queen, is a brute that
+    /// leaves pools of venom and calls in dune scorpions; Sinbek, the Tomb
+    /// guardian, a slow sentinel that sweeps beams, tougher than she is;
+    /// and Sahrak, the Sand serpent, a burrower, the toughest of the three.
+    /// No other boss leaves pools or calls anything in.
+    #[test]
+    fn kumsars_bosses_fight_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let [queen, guardian, serpent] =
+            [BossKind::ScorpionQueen, BossKind::TombGuardian, BossKind::SandSerpent]
+                .map(|k| bestiary.dragon(k));
+        let BossPattern::Brute(brute) = queen.pattern else { panic!("the queen is a brute") };
+        let pools = brute.venom_pools.expect("the queen leaves venom");
+        assert!(pools.venom.per_second > 0.0 && pools.seconds > pools.every);
+        let calls = brute.calls.expect("the queen calls scorpions");
+        assert_eq!(calls.kind, MonsterKind::DuneScorpion);
+        let BossPattern::Sentinel(sentinel) = guardian.pattern else { panic!("the guardian is a sentinel") };
+        assert!(guardian.speed < queen.speed, "the guardian plods");
+        assert!(sentinel.enraged_beams > sentinel.beams && sentinel.beam_reach > 100.0);
+        let BossPattern::Burrower(burrower) = serpent.pattern else { panic!("Sahrak is a burrower") };
+        assert!(burrower.surface_seconds > 0.0 && burrower.enraged_haste > 1.0);
+        assert!(queen.max_health < guardian.max_health && guardian.max_health < serpent.max_health);
+        for kind in BossKind::ALL.into_iter().filter(|&kind| kind != BossKind::ScorpionQueen) {
+            if let BossPattern::Brute(other) = bestiary.dragon(kind).pattern {
+                assert!(other.venom_pools.is_none() && other.calls.is_none(), "{kind:?}");
+            }
+        }
+    }
+
+    /// A brute written before pools and calls existed reads as one without.
+    #[test]
+    fn a_brute_without_pools_or_calls_still_reads() {
+        let bestiary = Bestiary::shipped();
+        let BossPattern::Brute(yeti) = bestiary.dragon(BossKind::YetiChieftain).pattern else { panic!() };
+        let text = ron::ser::to_string(&yeti).unwrap();
+        assert!(!text.contains("venom_pools") && !text.contains("calls"), "{text}");
+        assert_eq!(ron::from_str::<BrutePattern>(&text), Ok(yeti));
+    }
+
+    fn sentinel_pattern(spec: &mut BossSpec) -> &mut SentinelPattern {
+        let BossPattern::Sentinel(pattern) = &mut spec.pattern else {
+            panic!("{:?} is no sentinel", spec.kind)
+        };
+        pattern
+    }
+
+    fn burrower_pattern(spec: &mut BossSpec) -> &mut BurrowerPattern {
+        let BossPattern::Burrower(pattern) = &mut spec.pattern else {
+            panic!("{:?} is no burrower", spec.kind)
+        };
+        pattern
+    }
+
+    #[test]
+    fn malformed_kumsar_bosses_are_refused() {
+        let queen = b_boss(BossKind::ScorpionQueen);
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[queen]).calls.as_mut().unwrap().count = 0)
+                .starts_with("ScorpionQueen: calls count")
+        );
+        assert_eq!(
+            refused(|b| brute_pattern(&mut b.dragons[queen]).venom_pools.as_mut().unwrap().radius = 0.0),
+            "ScorpionQueen: venom_pools radius must be above 0, got 0"
+        );
+        let guardian = b_boss(BossKind::TombGuardian);
+        assert_eq!(
+            refused(|b| sentinel_pattern(&mut b.dragons[guardian]).beams = 0),
+            format!("TombGuardian: beams must be 1 to {MAX_BEAMS}, got 0")
+        );
+        assert!(
+            refused(|b| sentinel_pattern(&mut b.dragons[guardian]).enraged_beams = 1)
+                .starts_with("TombGuardian: enraged_beams")
+        );
+        assert_eq!(
+            refused(|b| sentinel_pattern(&mut b.dragons[guardian]).sweep_seconds = 0.0),
+            "TombGuardian: sweep_seconds must be above 0, got 0"
+        );
+        let serpent = b_boss(BossKind::SandSerpent);
+        assert_eq!(
+            refused(|b| burrower_pattern(&mut b.dragons[serpent]).spit_shots = 0),
+            "SandSerpent: spit_shots must be at least 1"
+        );
+        assert_eq!(
+            refused(|b| burrower_pattern(&mut b.dragons[serpent]).max_under = 0.0),
+            "SandSerpent: max_under must be above 0, got 0"
         );
     }
 

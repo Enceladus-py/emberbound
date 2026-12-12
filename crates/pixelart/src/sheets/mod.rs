@@ -7,6 +7,7 @@ mod gear;
 mod glyphs;
 mod hero;
 mod hydra;
+mod kumsar_bosses;
 mod monsters;
 mod pad;
 mod portrait;
@@ -211,6 +212,11 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),
         SpriteId::HydraScar => hydra::scar(),
+        SpriteId::ScorpionQueen => kumsar_bosses::scorpion_queen(),
+        SpriteId::TombGuardian => kumsar_bosses::tomb_guardian(),
+        SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
+        SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
+        SpriteId::SandSpit => kumsar_bosses::sand_spit(),
         SpriteId::HeroPortraits => portrait::portraits(),
     };
     SpriteSheet::from_frames(frames)

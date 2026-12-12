@@ -1,0 +1,61 @@
+// Kumsar's second boss (#193): Sinbek, the Tomb Guardian. A high-level
+// Warrior (2000 embers up front) on Kumsar's dunes lures the Scorpion
+// queen with a horde struck down and smites her, then lures the guardian
+// the same way. The sand wurms of the horde lie under the sand out of
+// reach of a smite, so the Warrior swings and smites what comes up for
+// ten seconds; then fights the guardian where it stands, healed every
+// 3 s: it plods in, stands still while its beams kindle and sweeps them
+// across the sand, and the Warrior cuts at it whenever it comes near. On
+// eight of seeds 1-10 it falls to the sword within 70 s; on the other two
+// its beams keep throwing the Warrior back out of reach, so it is only
+// worn down (to under nine tenths) and is smitten at 70 s. Its fall leaves
+// Sahrak to come.
+(
+    seed: 1,
+    ticks: 4300,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        SmiteDragon, Wait(ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The second horde's fall lures the guardian.
+        At(tick: 60, dragons: 1, only_dragons: ["TombGuardian"], dragons_slain_at_least: 1),
+        // It is slow and hard to hurt: fifteen seconds in it still stands.
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["TombGuardian"]),
+        // The sword wears it down (to under nine tenths on every seed).
+        At(tick: 900, until: 4200, dragon_health_at_most: 0.9),
+        // It falls, and the hero stands.
+        At(tick: 4300, hero_alive: true, dragons_slain_at_least: 2),
+    ],
+)

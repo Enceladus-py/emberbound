@@ -1,0 +1,66 @@
+// Kumsar's third and last boss (#193): Sahrak, the Sand Serpent. A
+// high-level Warrior (2000 embers up front) on Kumsar's dunes lures and
+// smites the Scorpion queen and the Tomb guardian, then lures the serpent
+// with a third horde. It arrives under the sand, a mound no blow can reach:
+// a smite as it closes in passes it by. The sand wurms of the horde lie
+// under the sand too, so the Warrior swings and smites what comes up for
+// ten seconds; then fights the serpent where it stands, healed every 3 s:
+// it tunnels in, trembles, bursts up and spits sand, and the Warrior cuts
+// at it while it lies above the sand, until it dives again. No smiting the
+// serpent once it is up: the fight is fought. Its fall, the last of
+// Kumsar's chain, wins the run, between 25 and 80 s in on seeds 1-10.
+(
+    seed: 1,
+    ticks: 4800,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 30), SmiteDragon,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The third horde's fall lures the serpent, under the sand; the
+        // smite that follows passes it by.
+        At(tick: 100, dragons: 1, only_dragons: ["SandSerpent"], dragons_slain_at_least: 2),
+        // Above the sand it is open to the sword: worn down within 25 s.
+        At(tick: 100, until: 1500, dragon_health_at_most: 0.9),
+        // Fifteen seconds in it still stands.
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["SandSerpent"]),
+        // Its fall wins the run.
+        Event(name: "run_end", outcome: "victory", by_tick: 4800),
+    ],
+)

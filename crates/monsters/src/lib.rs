@@ -6,18 +6,22 @@
 //! * [`ai`] drives lesser monsters, one small system per domain `Behavior`.
 //! * [`dragon`] spawns every boss and drives the elder dragons.
 //! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain,
-//!   the Drowned captain).
+//!   the Drowned captain, the Scorpion queen).
 //! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
 //!   the Leech mother, the Frost shaman), and [`ice_wall`] the walls the
 //!   Frost shaman raises.
 //! * [`hydra`] drives the bosses of the `Hydra` pattern (Yedra) and their
 //!   heads.
+//! * [`sentinel`] drives the bosses of the `Sentinel` pattern (the Tomb
+//!   guardian) and their beams, and [`burrower`] those of the `Burrower`
+//!   pattern (Sahrak, the Sand serpent).
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
 
 mod ai;
 mod brute;
+mod burrower;
 mod director;
 mod dragon;
 mod elite;
@@ -26,6 +30,7 @@ mod hydra;
 mod ice_wall;
 mod posture;
 mod route;
+mod sentinel;
 mod spawning;
 mod summoner;
 
@@ -49,6 +54,10 @@ enum AiStep {
     Walls,
     /// Then the hydras and their heads.
     Hydra,
+    /// Then the sentinels and their beams.
+    Sentinel,
+    /// Then the burrowers.
+    Burrower,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -67,6 +76,8 @@ impl Plugin for MonstersPlugin {
                 AiStep::Summoner,
                 AiStep::Walls,
                 AiStep::Hydra,
+                AiStep::Sentinel,
+                AiStep::Burrower,
                 AiStep::Settle,
             )
                 .chain()
@@ -80,6 +91,8 @@ impl Plugin for MonstersPlugin {
         summoner::plugin(app);
         ice_wall::plugin(app);
         hydra::plugin(app);
+        sentinel::plugin(app);
+        burrower::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

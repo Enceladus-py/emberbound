@@ -41,8 +41,31 @@ impl Spitter {
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Puddle {
     venom: Venom,
+    /// How wide it is, and how long it lasts in all.
+    radius: f32,
+    seconds: f32,
     /// Seconds left of its life.
     left: f32,
+}
+
+/// Spills a puddle of `venom`, `radius` wide and lasting `seconds`, at
+/// `at`: a toad's spit where it lands, or a pool a boss leaves behind (the
+/// Scorpion queen's).
+pub(crate) fn spill(
+    commands: &mut Commands,
+    sprites: &SpriteLibrary,
+    at: Vec2,
+    venom: Venom,
+    radius: f32,
+    seconds: f32,
+) {
+    let scale = 2.0 * radius / sprites.size(SpriteId::PoisonPuddle).x;
+    commands.spawn((
+        sprites.animated(SpriteId::PoisonPuddle, PUDDLE_FPS),
+        Transform::from_translation(at.extend(PUDDLE_Z)).with_scale(Vec3::new(scale, scale, 1.0)),
+        Puddle { venom, radius, seconds, left: seconds },
+        DespawnOnExit(GameState::InRun),
+    ));
 }
 
 type Hero<'w, 's> =
@@ -74,13 +97,7 @@ pub(super) fn fester(
             if *left > 0.0 {
                 return true;
             }
-            let scale = 2.0 * PUDDLE_RADIUS / sprites.size(SpriteId::PoisonPuddle).x;
-            commands.spawn((
-                sprites.animated(SpriteId::PoisonPuddle, PUDDLE_FPS),
-                Transform::from_translation(at.extend(PUDDLE_Z)).with_scale(Vec3::new(scale, scale, 1.0)),
-                Puddle { venom, left: PUDDLE_SECONDS },
-                DespawnOnExit(GameState::InRun),
-            ));
+            spill(&mut commands, &sprites, *at, venom, PUDDLE_RADIUS, PUDDLE_SECONDS);
             false
         });
     }
@@ -89,7 +106,7 @@ pub(super) fn fester(
     let feet = hero_at.translation.truncate();
     let venom = puddles
         .iter()
-        .filter(|(_, at, _, _)| at.translation.truncate().distance(feet) <= PUDDLE_RADIUS + body.radius)
+        .filter(|(_, at, puddle, _)| at.translation.truncate().distance(feet) <= puddle.radius + body.radius)
         .map(|(_, _, puddle, _)| puddle.venom)
         .reduce(|a, b| Venom {
             per_second: a.per_second.max(b.per_second),
@@ -106,7 +123,7 @@ pub(super) fn fester(
             commands.entity(entity).try_despawn();
             continue;
         }
-        let share = puddle.left / PUDDLE_SECONDS;
+        let share = puddle.left / puddle.seconds;
         let alpha = ((share * 3.0).min(1.0) * FADE_STEPS).ceil() / FADE_STEPS;
         if let Some(mut sprite) = sprite
             && sprite.color.alpha() != alpha
@@ -184,7 +201,10 @@ mod tests {
     fn the_hero_in_a_puddle_is_poisoned() {
         let (mut app, hero, _) = app();
         let venom = venom();
-        app.world_mut().spawn((Transform::default(), Puddle { venom, left: 3.0 }));
+        app.world_mut().spawn((
+            Transform::default(),
+            Puddle { venom, radius: PUDDLE_RADIUS, seconds: PUDDLE_SECONDS, left: 3.0 },
+        ));
         app.update();
         assert_eq!(app.world().get::<Poisoned>(hero), None, "far from the puddle");
         app.world_mut().get_mut::<Transform>(hero).unwrap().translation =
