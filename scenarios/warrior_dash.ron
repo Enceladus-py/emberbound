@@ -1,0 +1,22 @@
+// Regression (#160): the Warrior's Dash has mercy frames. A dash on the
+// first tick starts at once; a 40-point blow three ticks later, during the
+// dash's cover, lands on nothing. The same blow a second later, the cover
+// long over, lands: the check needs the cover. Checked on seeds 1-10.
+(
+    seed: 1,
+    ticks: 120,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    commands: [
+        Hold(intent: (movement: (1.0, 0.0), dash: true), ticks: 1),
+        Wait(ticks: 3),
+        Hurt(amount: 40.0),
+        Wait(ticks: 60),
+        Hurt(amount: 40.0),
+        Wait(ticks: 50),
+    ],
+    expect: [
+        At(tick: 30, hero_health_at_least: 75.0),
+        At(tick: 110, hero_health_at_most: 70.0, hero_alive: true),
+    ],
+)

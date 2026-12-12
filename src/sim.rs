@@ -750,6 +750,81 @@ mod tests {
         assert!(report.is_empty(), "scenarios failed:\n{report}");
     }
 
+    /// The weapons and signatures that no scenario covers. A scenario
+    /// covers its weapon (the `weapon:` it names, or its hero's starting
+    /// weapon) and, if any of its intents dashes, its hero's signature.
+    fn coverage_gaps<'a>(scenarios: impl IntoIterator<Item = &'a Scenario>) -> Vec<String> {
+        use emberbound_domain::profile::{HeroId, Profile};
+        use emberbound_domain::roster::WeaponId;
+
+        let mut weapons = std::collections::HashSet::new();
+        let mut signatures = std::collections::HashSet::new();
+        for scenario in scenarios {
+            let hero = scenario.loadout.map_or(Profile::default().selected.hero, |(hero, ..)| hero);
+            weapons.insert(scenario.weapon.unwrap_or(hero.starting_weapon()));
+            let dashes = scenario.commands.iter().any(|command| match command {
+                Command::Intent(intent) | Command::Hold { intent, .. } => intent.dash,
+                _ => false,
+            });
+            if dashes {
+                signatures.insert(hero.signature());
+            }
+        }
+        let mut gaps: Vec<String> = WeaponId::ALL
+            .iter()
+            .filter(|weapon| !weapons.contains(*weapon))
+            .map(|weapon| format!("no scenario plays the {weapon:?}"))
+            .collect();
+        let mut missing = Vec::new();
+        for signature in HeroId::ALL.iter().map(|hero| hero.signature()) {
+            if !signatures.contains(&signature) && !missing.contains(&signature) {
+                missing.push(signature);
+            }
+        }
+        gaps.extend(missing.iter().map(|signature| format!("no scenario dashes with the {signature:?}")));
+        gaps
+    }
+
+    fn committed_scenarios() -> Vec<Scenario> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios");
+        let mut scenarios = Vec::new();
+        for entry in std::fs::read_dir(&dir).expect("scenarios/") {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "ron") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                scenarios.push(
+                    Scenario::from_ron(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display())),
+                );
+            }
+        }
+        scenarios
+    }
+
+    /// Every weapon and every hero's signature has a scenario (#160): a new
+    /// one needs its own, or a regression in it would pass CI.
+    #[test]
+    fn every_weapon_and_signature_has_a_scenario() {
+        let gaps = coverage_gaps(&committed_scenarios());
+        assert!(gaps.is_empty(), "add a scenario for each:\n{}", gaps.join("\n"));
+    }
+
+    /// The coverage check names what a removed scenario left uncovered.
+    #[test]
+    fn a_weapon_or_signature_without_a_scenario_is_named() {
+        use emberbound_domain::profile::HeroId;
+        use emberbound_domain::roster::WeaponId;
+
+        let without_warriors: Vec<_> = committed_scenarios()
+            .into_iter()
+            .filter(|scenario| {
+                let hero = scenario.loadout.map(|(hero, ..)| hero);
+                hero != Some(HeroId::Warrior) && scenario.weapon != Some(WeaponId::Longsword)
+            })
+            .collect();
+        let gaps = coverage_gaps(&without_warriors);
+        assert!(gaps.iter().any(|gap| gap.contains("Dash")), "{gaps:?}");
+    }
+
     #[test]
     fn a_failure_names_the_tick_the_expectation_and_the_state() {
         let scenario = Scenario::from_ron(
