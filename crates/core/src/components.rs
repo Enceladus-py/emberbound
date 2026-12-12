@@ -25,6 +25,16 @@ pub struct Elite {
     pub size: f32,
 }
 
+/// A lesser monster a summoner boss raised, and the boss that raised it
+/// (each summoner counts only its own against its cap). Spawned by
+/// `monsters`. Its death rewards nothing and counts as no kill: `combat`
+/// marks it [`crate::ActorDied::raised`], so a summoner fight can't be
+/// stalled to farm embers, gold, kills or hunts.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Raised {
+    pub by: Entity,
+}
+
 /// An elder dragon (boss). Spawned by `monsters`.
 #[derive(Component, Debug)]
 pub struct Dragon {

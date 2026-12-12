@@ -373,9 +373,18 @@ pub struct SummonerPattern {
     /// can be seen. None for a summoner that brings no fog.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fog_view: Option<f32>,
-    /// Health it regains a second for each leech clinging to the hero.
+    /// Health it regains a second for each leech clinging to the hero...
     #[serde(default)]
     pub heal_per_latched: f32,
+    /// ...counting at most this many leeches, however many cling, so a hero
+    /// who can't shake them all off can still bring it down. At least 1
+    /// when it heals at all. Data written before the cap existed reads as 3.
+    #[serde(default = "default_feed_cap")]
+    pub feed_cap: u32,
+}
+
+fn default_feed_cap() -> u32 {
+    3
 }
 
 impl BossKind {
@@ -660,6 +669,9 @@ impl Bestiary {
                     if pattern.minion_cap < pattern.enraged_raise_count {
                         return fail(format!("{name}: minion_cap must be at least enraged_raise_count"));
                     }
+                    if pattern.heal_per_latched > 0.0 && pattern.feed_cap == 0 {
+                        return fail(format!("{name}: feed_cap must be at least 1 when it heals"));
+                    }
                     if let Some(view) = pattern.fog_view {
                         check_numbers(&name, &[("fog_view", view, true)])?;
                     }
@@ -928,6 +940,8 @@ mod tests {
         assert!(hag.fog_view.is_some() && hag.heal_per_latched == 0.0);
         assert_eq!(brood.raises, [MonsterKind::Leech; 2]);
         assert!(brood.fog_view.is_none() && brood.heal_per_latched > 0.0);
+        // She feeds on a few leeches at most, fewer than she may raise.
+        assert!(brood.feed_cap >= 1 && brood.feed_cap < brood.raise_count);
         for summoner in [hag, brood] {
             assert!(summoner.enraged_raise_count > summoner.raise_count && summoner.enraged_haste > 1.0);
         }
@@ -963,6 +977,11 @@ mod tests {
         assert_eq!(
             refused(|b| summoner_pattern(&mut b.dragons[witch]).heal_per_latched = -1.0),
             "BogWitch: heal_per_latched must be 0 or more, got -1"
+        );
+        let mother = b_boss(BossKind::LeechMother);
+        assert_eq!(
+            refused(|b| summoner_pattern(&mut b.dragons[mother]).feed_cap = 0),
+            "LeechMother: feed_cap must be at least 1 when it heals"
         );
     }
 
