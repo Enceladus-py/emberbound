@@ -11,7 +11,10 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use emberbound_core::{Dragon, Elite, GameState, MainCamera, MenuInput, Monster, Player, RunStats, Terrain};
+use emberbound_core::{
+    Dragon, Elite, GameState, HeroState, MainCamera, MenuInput, Monster, Player, RunStats, Terrain,
+};
+use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::theme;
@@ -24,7 +27,7 @@ pub(crate) struct MinimapSlot;
 const MAP_EDGE: f32 = 148.0;
 /// Most monsters drawn at once; the rest are left off.
 const MONSTER_MARKERS: usize = 48;
-const HERO_MARKER: f32 = 6.0;
+const HERO_MARKER: f32 = 8.0;
 const DRAGON_MARKER: f32 = 10.0;
 const MONSTER_MARKER: f32 = 3.0;
 const RELIC_MARKER: f32 = 7.0;
@@ -91,8 +94,30 @@ fn to_minimap(area: Rect, world: Vec2) -> Vec2 {
     Vec2::new((world.x - area.min.x) / size.x, (area.max.y - world.y) / size.y)
 }
 
-/// The minimap's colour for a tile.
-fn tile_color(tile: Tile) -> [u8; 4] {
+/// The colour of the box that frames what's on screen: pale over dark
+/// ground, dark over pale ground (Buzkar's snow), so it reads on either.
+fn view_box_color(realm: RealmId) -> Color {
+    if is_pale(tile_color(realm, Tile::Grass)) {
+        theme::NIGHT.with_alpha(0.75)
+    } else {
+        theme::PARCHMENT.with_alpha(0.6)
+    }
+}
+
+/// Whether a ground colour is light enough that a pale mark on it is lost.
+fn is_pale([r, g, b, _]: [u8; 4]) -> bool {
+    let luma = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    luma > 160.0
+}
+
+/// The minimap's colour for a tile in `realm`: the woods in their own
+/// greens, every other realm in the colours its card on the realm screen
+/// uses, so Buzkar's snow isn't shown as grass.
+fn tile_color(realm: RealmId, tile: Tile) -> [u8; 4] {
+    if realm != RealmId::Emberwood {
+        let [r, g, b] = crate::realms::tile_color(realm, tile);
+        return [r, g, b, 0xff];
+    }
     match tile {
         Tile::Grass | Tile::Flowers => [0x5a, 0xa8, 0x4e, 0xff],
         Tile::TallGrass => [0x4f, 0x9c, 0x4a, 0xff],
@@ -104,8 +129,9 @@ fn tile_color(tile: Tile) -> [u8; 4] {
     }
 }
 
-/// The tiles of `area` at one pixel per tile, top row first.
-fn bake(tiles: &dyn TileSource, area: Rect) -> Image {
+/// The tiles of `area` at one pixel per tile, top row first, in `realm`'s
+/// colours.
+fn bake(realm: RealmId, tiles: &dyn TileSource, area: Rect) -> Image {
     let (left, bottom) = WorldMap::tile_coords(area.min.x + 0.5, area.min.y + 0.5);
     let size = (area.size() / TILE_SIZE).round().as_uvec2().max(UVec2::ONE);
     let (width, height) = (size.x, size.y);
@@ -113,7 +139,7 @@ fn bake(tiles: &dyn TileSource, area: Rect) -> Image {
     for row in 0..height as i32 {
         let y = bottom + height as i32 - 1 - row;
         for x in left..left + width as i32 {
-            pixels.extend(tile_color(tiles.tile(x, y)));
+            pixels.extend(tile_color(realm, tiles.tile(x, y)));
         }
     }
     Image::new(
@@ -138,6 +164,7 @@ fn spawn_minimap(
     mut commands: Commands,
     terrain: Res<Terrain>,
     shown: Res<MinimapShown>,
+    run: Res<HeroState>,
     mut images: ResMut<Assets<Image>>,
     slot: Query<Entity, Added<MinimapSlot>>,
     hero: Query<&Transform, With<Player>>,
@@ -153,7 +180,7 @@ fn spawn_minimap(
     } else {
         Vec2::new(MAP_EDGE * aspect, MAP_EDGE)
     };
-    let image = images.add(bake(tiles, area));
+    let image = images.add(bake(run.realm, tiles, area));
 
     let root = commands
         .spawn((
@@ -176,7 +203,8 @@ fn spawn_minimap(
         ))
         .id();
 
-    let mut marker = |marker: Marker, size: f32, color: Color, round: bool| {
+    // The hero dot carries a dark outline so it still reads on pale ground such as Buzkar's snow.
+    let mut marker = |marker: Marker, size: f32, color: Color, round: bool, outlined: bool| {
         commands.spawn((
             marker,
             Node {
@@ -185,25 +213,27 @@ fn spawn_minimap(
                 height: px(size),
                 margin: UiRect::new(px(-size / 2.0), px(0), px(-size / 2.0), px(0)),
                 border_radius: if round { BorderRadius::MAX } else { BorderRadius::ZERO },
+                border: if outlined { px(1).all() } else { UiRect::ZERO },
                 ..default()
             },
             BackgroundColor(color),
+            BorderColor::all(if outlined { theme::NIGHT } else { Color::NONE }),
             Visibility::Hidden,
             Pickable::IGNORE,
             ChildOf(canvas),
         ));
     };
     for index in 0..MONSTER_MARKERS {
-        marker(Marker::Monster(index), MONSTER_MARKER, theme::HEALTH.with_alpha(0.55), false);
+        marker(Marker::Monster(index), MONSTER_MARKER, theme::HEALTH.with_alpha(0.55), false, false);
     }
-    marker(Marker::Relic, RELIC_MARKER, theme::XP, true);
-    marker(Marker::Elite, ELITE_MARKER, theme::EMBER, false);
-    marker(Marker::Dragon, DRAGON_MARKER, theme::FLAME, true);
-    marker(Marker::Hero, HERO_MARKER, theme::PARCHMENT, true);
+    marker(Marker::Relic, RELIC_MARKER, theme::XP, true, false);
+    marker(Marker::Elite, ELITE_MARKER, theme::EMBER, false, false);
+    marker(Marker::Dragon, DRAGON_MARKER, theme::FLAME, true, false);
+    marker(Marker::Hero, HERO_MARKER, theme::PARCHMENT, true, true);
     commands.spawn((
         Marker::View,
         Node { position_type: PositionType::Absolute, border: px(1).all(), ..default() },
-        BorderColor::all(theme::PARCHMENT.with_alpha(0.6)),
+        BorderColor::all(view_box_color(run.realm)),
         Visibility::Hidden,
         Pickable::IGNORE,
         ChildOf(canvas),
@@ -214,6 +244,7 @@ fn spawn_minimap(
 fn follow_hero(
     shown: Res<MinimapShown>,
     terrain: Res<Terrain>,
+    run: Res<HeroState>,
     hero: Query<&Transform, With<Player>>,
     mut canvas: Query<&mut Canvas>,
     mut images: ResMut<Assets<Image>>,
@@ -227,7 +258,7 @@ fn follow_hero(
         return;
     }
     if let Some(mut image) = images.get_mut(&canvas.image) {
-        *image = bake(terrain.tiles(), area);
+        *image = bake(run.realm, terrain.tiles(), area);
     }
     canvas.area = area;
 }
@@ -379,7 +410,7 @@ mod tests {
     #[test]
     fn the_baked_image_matches_the_terrain() {
         let map = map();
-        let image = bake(&map, shown_area(&map, Vec2::ZERO));
+        let image = bake(RealmId::Emberwood, &map, shown_area(&map, Vec2::ZERO));
         let data = image.data.as_ref().unwrap();
         let (width, height) = (map.width() as i32, map.height() as i32);
         assert_eq!(data.len(), (width * height * 4) as usize);
@@ -387,9 +418,33 @@ mod tests {
             for x in 0..width {
                 // Image rows run top to bottom, world rows bottom to top.
                 let index = (((height - 1 - y) * width + x) * 4) as usize;
-                assert_eq!(&data[index..index + 4], &tile_color(map.tile(x, y)), "({x}, {y})");
+                assert_eq!(
+                    &data[index..index + 4],
+                    &tile_color(RealmId::Emberwood, map.tile(x, y)),
+                    "({x}, {y})"
+                );
             }
         }
+    }
+
+    #[test]
+    fn buzkar_is_mapped_in_snow_not_grass() {
+        let map = map();
+        let area = shown_area(&map, Vec2::ZERO);
+        let woods = bake(RealmId::Emberwood, &map, area);
+        let snow = bake(RealmId::Frostfang, &map, area);
+        assert_ne!(woods.data, snow.data);
+        let grass = tile_color(RealmId::Frostfang, Tile::Grass);
+        assert!(is_pale(grass), "Buzkar's snow should count as pale ground");
+        assert!(!is_pale(tile_color(RealmId::Emberwood, Tile::Grass)));
+        assert_eq!(view_box_color(RealmId::Frostfang), theme::NIGHT.with_alpha(0.75));
+        assert_eq!(view_box_color(RealmId::Emberwood), theme::PARCHMENT.with_alpha(0.6));
+        assert!(grass[..3].iter().all(|&channel| channel >= 0xc0), "pale snow: {grass:?}");
+        assert_eq!(
+            tile_color(RealmId::Emberwood, Tile::Grass),
+            [0x5a, 0xa8, 0x4e, 0xff],
+            "the woods unchanged"
+        );
     }
 
     #[test]
@@ -418,7 +473,7 @@ mod tests {
             }
         }
 
-        let image = bake(&world, area);
+        let image = bake(RealmId::Emberwood, &world, area);
         let data = image.data.as_ref().unwrap();
         assert_eq!(data.len(), (WINDOW_TILES * WINDOW_TILES * 4) as usize);
         let (left, bottom) = WorldMap::tile_coords(area.min.x, area.min.y);
@@ -428,7 +483,7 @@ mod tests {
                 // The whole window lies in loaded ground.
                 assert!(world.loaded_tile(x, y).is_some(), "({x}, {y}) is not loaded");
                 let index = ((row * WINDOW_TILES + column) * 4) as usize;
-                assert_eq!(&data[index..index + 4], &tile_color(world.tile_at(x, y)));
+                assert_eq!(&data[index..index + 4], &tile_color(RealmId::Emberwood, world.tile_at(x, y)));
             }
         }
     }

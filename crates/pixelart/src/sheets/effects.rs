@@ -3,8 +3,8 @@
 use super::hash;
 use crate::canvas::Canvas;
 use crate::palette::{
-    CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, ORANGE, RED, SAND_LIGHT, SKY, STEEL, STONE,
-    STONE_LIGHT, VENOM, WHITE, art, outlined_art,
+    CORAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, ORANGE, RED, SAND_LIGHT, SKY, STEEL,
+    STONE, STONE_LIGHT, VENOM, WHITE, art, outlined_art,
 };
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
@@ -303,6 +303,32 @@ pub fn meteor_mark() -> Vec<Canvas> {
         frame
     };
     vec![mark(7.0, RED), mark(5.5, ORANGE)]
+}
+
+/// Where a brute boss is about to charge (32x8, pointing right from the
+/// left edge): two dashed red edges and coral chevrons between them, which
+/// march forward from one frame to the next. Stretched along the charge.
+pub fn charge_lane() -> Vec<Canvas> {
+    (0..2_i32)
+        .map(|frame| {
+            let mut lane = Canvas::new(32, 8);
+            for x in 0..32_i32 {
+                if (x / 2 + frame) % 2 == 0 {
+                    for y in [0, 7] {
+                        lane.set(x, y, [RED[0], RED[1], RED[2], 200]);
+                    }
+                }
+                // A chevron every 8 pixels: `>` spanning rows 1-6.
+                for y in 1..7_i32 {
+                    let bend = if y < 4 { y - 1 } else { 6 - y };
+                    if (x - bend - frame * 4).rem_euclid(8) < 2 {
+                        lane.set(x, y, [CORAL[0], CORAL[1], CORAL[2], 150]);
+                    }
+                }
+            }
+            lane
+        })
+        .collect()
 }
 
 /// A round patch of healing moss on the ground, dotted with tiny flowers

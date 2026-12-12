@@ -6,7 +6,7 @@
 //!
 //! ```ron
 //! (
-//!     version: "0.1.0",
+//!     version: "0.1.1",
 //!     seed: 42,
 //!     loadout: (Warrior, Cinder, Emberwood),
 //!     weapon: Some(Longsword),

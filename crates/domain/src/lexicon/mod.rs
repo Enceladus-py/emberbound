@@ -299,6 +299,8 @@ pub enum Key {
     // Announcements.
     /// `{0}`: the dragon's epithet.
     DragonDescends,
+    /// `{0}`: a brute boss's epithet, as it arrives on foot.
+    BruteStomps,
     /// `{0}`: the dragon's name.
     DragonEnrages,
     /// `{0}`: the dragon's epithet.
@@ -450,6 +452,7 @@ impl Key {
             StatDragons,
             RunSeed,
             DragonDescends,
+            Key::BruteStomps,
             DragonEnrages,
             DragonDefiant,
             CompanionGrows,

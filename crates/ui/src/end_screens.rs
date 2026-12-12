@@ -159,7 +159,13 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
             say_with(
                 lang,
                 Key::BestRun,
-                &[&best.dragons_slain, &BossKind::ALL.len(), &best.level, &best.kills, &clock(best.elapsed)],
+                &[
+                    &best.dragons_slain,
+                    &BossKind::CHAIN_LENGTH,
+                    &best.level,
+                    &best.kills,
+                    &clock(best.elapsed),
+                ],
             ),
             font::BODY,
             theme::MUTED,
@@ -289,7 +295,7 @@ fn summary(stats: &RunStats, hero: &HeroState, paid: Payout, lang: Lang) -> impl
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
         (say(lang, Key::StatMonsters), stats.kills.to_string()),
-        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, BossKind::ALL.len())),
+        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, BossKind::CHAIN_LENGTH)),
     ];
     (
         panel(Node {

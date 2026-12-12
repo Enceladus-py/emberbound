@@ -1,0 +1,35 @@
+// Buzkar's first boss (#192): Bozbek, the Yeti Chieftain. A high-level
+// Warrior (2000 embers up front) on Buzkar's snowfields strikes down a horde
+// to lure the chieftain out, then fights it in place, swinging and healed
+// every 5 s, through its charges, its rings of ice shards and its enrage.
+// Checked to hold for seeds 1-10: the chieftain is still standing ten
+// seconds in on every seed and falls between 15 and 35 s (by 2100 ticks).
+(
+    seed: 1,
+    ticks: 2400,
+    loadout: (Warrior, Cinder, Frostfang),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The horde's fall lures the chieftain, not an elder dragon.
+        At(tick: 60, dragons: 1, only_dragons: ["YetiChieftain"]),
+        // Ten seconds of fighting do not fell it.
+        At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["YetiChieftain"]),
+        // Then it falls, and the hero stands.
+        At(tick: 2400, hero_alive: true, dragons_slain_at_least: 1),
+        NoEvent(name: "run_end"),
+    ],
+)

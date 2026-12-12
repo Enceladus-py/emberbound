@@ -120,6 +120,10 @@ pub enum SpriteId {
     HalberdSpin,
     /// Where a meteor is about to land: a pulsing ring on the ground (16x16).
     MeteorMark,
+    /// The line a brute boss is about to charge along, pointing RIGHT from
+    /// its left edge: chevrons marching between two dashed edges (32x8,
+    /// two frames), stretched to the charge's length.
+    ChargeLane,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -158,6 +162,10 @@ pub enum SpriteId {
     DragonMoss,
     DragonFrost,
     DragonAshen,
+    // --- Buzkar's bosses (#192) ---
+    /// Bozbek, the Yeti chieftain: a yeti twice the lesser one's size,
+    /// crowned with ice (32x32, two walking frames).
+    YetiChieftain,
     // --- Ground tiles (16x16; frames are random variants, water animates) ---
     TileGrass,
     TileTallGrass,
@@ -419,7 +427,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 149] = [
+    pub const ALL: [SpriteId; 151] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -487,6 +495,7 @@ impl SpriteId {
         SpriteId::HammerQuake,
         SpriteId::HalberdSpin,
         SpriteId::MeteorMark,
+        SpriteId::ChargeLane,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -516,6 +525,7 @@ impl SpriteId {
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
+        SpriteId::YetiChieftain,
         SpriteId::TileGrass,
         SpriteId::TileTallGrass,
         SpriteId::TileFlowers,
@@ -643,6 +653,8 @@ mod tests {
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
+            YetiChieftain => (32, 32),
+            ChargeLane => (32, 8),
             Yeti => (20, 20),
             Tree | SnowPine => (16, 32),
             Ruin | SnowRuin => (16, 24),
@@ -843,6 +855,8 @@ mod tests {
             DragonMoss,
             DragonFrost,
             DragonAshen,
+            YetiChieftain,
+            ChargeLane,
         ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
@@ -889,6 +903,29 @@ mod tests {
             assert!(yeti.frame_height > sheet(other).frame_height, "{other:?}");
         }
         assert_ne!(sheet(IcePatch).frames[0], sheet(MossPatch).frames[0]);
+    }
+
+    /// Buzkar's Yeti chieftain (#192) towers over the yeti it leads, its
+    /// frames differ as it walks, and its charge lane points right: the
+    /// chevrons sit in from the edges, which are drawn from end to end.
+    #[test]
+    fn the_yeti_chieftain_towers_over_its_yetis() {
+        use SpriteId::*;
+        let (chieftain, yeti) = (sheet(YetiChieftain), sheet(Yeti));
+        assert!(chieftain.frame_height > yeti.frame_height && chieftain.frame_width > yeti.frame_width);
+        assert_ne!(chieftain.frames[0], chieftain.frames[1]);
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        assert!(opaque(&chieftain.frames[0]) > opaque(&yeti.frames[0]) * 2);
+        let lane = sheet(ChargeLane);
+        assert_ne!(lane.frames[0], lane.frames[1], "the chevrons march");
+        for frame in &lane.frames {
+            let alpha = |x: u32, y: u32| frame[((y * lane.frame_width + x) * 4 + 3) as usize];
+            assert!(
+                (0..lane.frame_width).any(|x| alpha(x, 0) > 0)
+                    && (0..lane.frame_width).any(|x| alpha(x, 7) > 0)
+            );
+            assert!((0..lane.frame_width).any(|x| alpha(x, 4) > 0), "chevrons in the middle");
+        }
     }
 
     /// Buzkar's ground is its own: pale snow where the woods are green, and

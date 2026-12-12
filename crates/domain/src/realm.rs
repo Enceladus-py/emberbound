@@ -232,15 +232,13 @@ mod tests {
 
     /// Buzkar (#190): snowfields, frozen ponds and dark pines, with fewer
     /// flowers and ruins than the woods. Its open ground (drawn as snow)
-    /// covers most of the land; its chain is the woods' until its own
-    /// bosses arrive (#192).
+    /// covers most of the land.
     #[test]
     fn buzkar_lays_out_snowfields_frozen_ponds_and_pines() {
         let realms = Realms::shipped();
         assert!(realms.is_playable(RealmId::Frostfang));
         assert_eq!(realms.resolve(RealmId::Frostfang), RealmId::Frostfang);
         let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
-        assert_eq!(snow.bosses, woods.bosses);
 
         let (snow, woods) = (ground_shares(&snow.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -258,7 +256,7 @@ mod tests {
 
     /// Buzkar's waves (#191) are its own monsters only, brought in over the
     /// run: frost slimes from the start, ice bats and snow wolves after a
-    /// while, yetis once an elder has fallen.
+    /// while, yetis once a boss has fallen.
     #[test]
     fn buzkar_sends_its_own_monsters_in_over_the_run() {
         use MonsterKind::*;
@@ -276,7 +274,27 @@ mod tests {
         assert_eq!(all, [FrostSlime, IceBat, SnowWolf, Yeti]);
         assert!(all.iter().all(|kind| !kinds(woods, woods.stages.len() - 1).contains(kind)));
         let first_elder = snow.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
-        assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before an elder falls");
+        assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before a boss falls");
+    }
+
+    /// Buzkar's chain (#192) opens with its own Yeti chieftain, lured by
+    /// the woods' first count; the rest is the woods' until the Frost
+    /// shaman and Buzhan's true form arrive.
+    #[test]
+    fn buzkar_is_led_by_its_yeti_chieftain() {
+        let realms = Realms::shipped();
+        let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
+        assert_eq!(snow.bosses[0], BossStep { boss: BossKind::YetiChieftain, kills_to_lure: 18 });
+        assert_eq!(snow.bosses[1..], woods.bosses[1..]);
+        assert!(!woods.bosses.iter().any(|step| step.boss == BossKind::YetiChieftain));
+    }
+
+    /// Every realm's chain is as long as the HUD and the records count.
+    #[test]
+    fn every_chain_holds_the_counted_bosses() {
+        for (realm, spec) in &Realms::shipped().realms {
+            assert_eq!(spec.bosses.len(), BossKind::CHAIN_LENGTH, "{realm:?}");
+        }
     }
 
     #[test]
@@ -322,7 +340,7 @@ mod tests {
             refused(|spec| spec.bosses[2].boss = BossKind::MossWyrm),
             "realms.Emberwood.bosses[2]: MossWyrm is listed twice"
         );
-        let unknown_boss = SHIPPED_REALMS.replace("boss: AshenTyrant", "boss: YetiChieftain");
+        let unknown_boss = SHIPPED_REALMS.replace("boss: AshenTyrant", "boss: Mammoth");
         assert!(Realms::from_ron(&unknown_boss).is_err());
         let unknown_monster = SHIPPED_REALMS.replacen("(Slime, 1.0)", "(Mammoth, 1.0)", 1);
         assert!(Realms::from_ron(&unknown_monster).is_err());

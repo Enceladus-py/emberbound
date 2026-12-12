@@ -35,6 +35,8 @@ fn projectile_of(kind: BossKind) -> SpriteId {
         BossKind::MossWyrm => SpriteId::VenomSpit,
         BossKind::FrostDrake => SpriteId::FrostShard,
         BossKind::AshenTyrant => SpriteId::AshFlame,
+        // Not a dragon; its shards are its own (`brute`).
+        BossKind::YetiChieftain => SpriteId::FrostShard,
     }
 }
 

@@ -104,8 +104,11 @@ pub struct Conditions {
     pub monsters_at_most: Option<usize>,
     /// Every lesser monster alive is one of these kinds (`"Slime"`, ...).
     pub only_monsters: Option<Vec<String>>,
-    /// How many elder dragons are in the valley.
+    /// How many bosses (elder dragons and the like) are in the valley.
     pub dragons: Option<usize>,
+    /// Every boss in the valley is one of these kinds (`"YetiChieftain"`,
+    /// ...).
+    pub only_dragons: Option<Vec<String>>,
     /// How many of the run's objectives are done.
     pub objectives_done_at_least: Option<u32>,
     pub objectives_done_at_most: Option<u32>,
@@ -219,6 +222,11 @@ impl Conditions {
         }
         if let Some(dragons) = self.dragons.filter(|dragons| snapshot.dragons.len() != *dragons) {
             failures.push(format!("dragons are {:?}, expected {dragons}", snapshot.dragons));
+        }
+        if let Some(kinds) = &self.only_dragons
+            && snapshot.dragons.iter().any(|kind| !kinds.contains(kind))
+        {
+            failures.push(format!("dragons are {:?}, expected only {kinds:?}", snapshot.dragons));
         }
         let pace = snapshot.hero_pace;
         if let Some(least) = self.hero_pace_at_least.filter(|least| pace < *least) {
@@ -376,6 +384,19 @@ mod tests {
         let most = Conditions { objectives_done_at_most: Some(0), ..Default::default() };
         assert_eq!(most.failures(&snapshot()).len(), 1);
         assert!(failures.iter().any(|f| f.contains("[\"Bat\"]")), "{failures:#?}");
+    }
+
+    #[test]
+    fn bosses_can_be_checked_by_kind() {
+        let only = |kinds: &[&str]| Conditions {
+            only_dragons: Some(kinds.iter().map(|kind| kind.to_string()).collect()),
+            ..Default::default()
+        };
+        let fighting = Snapshot { dragons: vec!["YetiChieftain".into()], ..snapshot() };
+        assert_eq!(only(&["YetiChieftain"]).failures(&fighting), Vec::<String>::new());
+        assert_eq!(only(&["YetiChieftain"]).failures(&snapshot()), Vec::<String>::new(), "none is fine");
+        let failures = only(&["MossWyrm"]).failures(&fighting);
+        assert_eq!(failures, ["dragons are [\"YetiChieftain\"], expected only [\"MossWyrm\"]"]);
     }
 
     #[test]

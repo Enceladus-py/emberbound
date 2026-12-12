@@ -81,7 +81,8 @@
                 dirt: 0.68,
             ),
             // Buzkar's own monsters (#191): frost slimes first, then ice bats
-            // and packs of snow wolves, and yetis once an elder has fallen.
+            // and packs of snow wolves, and yetis once their chieftain has
+            // fallen.
             stages: [
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(FrostSlime, 1.0)]),
                 (
@@ -100,10 +101,11 @@
                     monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
                 ),
             ],
-            // Until Buzkar's own bosses arrive (#192), its chain is Yarpak
-            // Woods'.
+            // Buzkar's own chain is coming boss by boss (#192): its Yeti
+            // chieftain, Bozbek, leads it. Until the Frost shaman and
+            // Buzhan's true form arrive, the rest is Yarpak Woods'.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
+                (boss: YetiChieftain, kills_to_lure: 18),
                 (boss: FrostDrake, kills_to_lure: 30),
                 (boss: AshenTyrant, kills_to_lure: 42),
             ],
