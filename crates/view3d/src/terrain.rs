@@ -1,11 +1,14 @@
 //! The ground in 3D: the realm's own tile art on flat ground, lit by the
 //! sun and shaded by what stands on it; trees, rocks and ruins as voxel
-//! models of their own sprites, standing still so the eye can rest; tufts of grass and flowers that bend away from the hero; and water
+//! models of their own sprites, standing still so the eye can rest; tufts
+//! of grass and flowers that bend away from the hero; and water
 //! lying a step below its banks, rippling and catching the light.
 //!
 //! Streamed in chunks around the camera like the flat ground, from the
-//! same baked chunk images ([`emberbound_core::ground`]). There are no
-//! ledges or raised blocks: the hero never jumps, so the ground is flat.
+//! same baked chunk images ([`emberbound_core::ground`]), with the edges
+//! between kinds of ground rounded off and wandering instead of following
+//! the tile grid. There are no ledges or raised blocks: the hero never
+//! jumps, so the ground is flat.
 
 use std::collections::HashMap;
 
@@ -19,7 +22,7 @@ use emberbound_core::ground::{
     CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, tile_hash, view_area,
 };
 use emberbound_core::{GameState, HeroState, MainCamera, Player, SpriteId, SpriteLibrary, Terrain};
-use emberbound_domain::world::{TILE_SIZE, Tile, WorldMap};
+use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::voxel::{self, Builder, Puff};
 use crate::{COS_PITCH, FEET_Y, SIN_PITCH, main_view, to_3d};
@@ -242,8 +245,11 @@ pub(crate) fn stream(
     {
         let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
         let mut image = bake_chunk(tiles, &sprites, look, left, bottom);
+        // Where two kinds of ground meet, the edge wanders and rounds off
+        // instead of following the tile grid.
+        let water = blend_borders(&mut image, |x, y| ground_at(tiles, &sprites, look, x, y), left, bottom);
         // Water shows through holes in the ground, from below.
-        let wet = cut_water(&mut image, |x, y| tiles.tile(left + x, bottom + y) == Tile::Water);
+        let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
         let material = materials.add(StandardMaterial {
             base_color_texture: Some(images.add(image)),
             perceptual_roughness: 1.0,
@@ -283,31 +289,137 @@ pub(crate) fn stream(
     }
 }
 
-/// Makes the water tiles of a baked chunk see-through; `water(x, y)` says
-/// whether tile `(x, y)` of the chunk (from its bottom left) is water.
+/// Makes the water of a baked chunk see-through; `water(x, y)` says
+/// whether pixel `(x, y)` of the image (from its top left) is water.
 /// Whether there was any.
-fn cut_water(image: &mut Image, water: impl Fn(i32, i32) -> bool) -> bool {
-    let tile_px = TILE_SIZE as usize;
-    let side = CHUNK_TILES as usize * tile_px;
+fn cut_water(image: &mut Image, water: impl Fn(u32, u32) -> bool) -> bool {
     let Some(data) = image.data.as_mut() else { return false };
     let mut any = false;
-    for ty in 0..CHUNK_TILES {
-        for tx in 0..CHUNK_TILES {
-            if !water(tx, ty) {
-                continue;
-            }
-            any = true;
-            // Images are stored top row first while world y grows upwards.
-            let top = (CHUNK_TILES - 1 - ty) as usize * tile_px;
-            let left = tx as usize * tile_px;
-            for row in top..top + tile_px {
-                for column in left..left + tile_px {
-                    data[(row * side + column) * 4 + 3] = 0;
-                }
+    for row in 0..SIDE {
+        for column in 0..SIDE {
+            if water(column as u32, row as u32) {
+                data[(row * SIDE + column) * 4 + 3] = 0;
+                any = true;
             }
         }
     }
     any
+}
+
+/// A chunk's side, in pixels.
+const SIDE: usize = CHUNK_TILES as usize * TILE_SIZE as usize;
+/// How far, in pixels, one kind of ground reaches over its neighbour's
+/// edge at most.
+const BLEND_REACH: f32 = 5.0;
+
+/// What ground tile `(x, y)` shows: its kind, how strongly it spreads over
+/// its neighbours, and its pixels.
+#[derive(Clone, Copy)]
+struct Ground<'a> {
+    kind: SpriteId,
+    rank: u8,
+    pixels: &'a [u8],
+}
+
+/// The ground of tile `(x, y)`. Grass spreads over paths and sand, sand
+/// over water, and the grass's own tall tufts and blooms over grass, so
+/// paths, shores and meadows round off into each other.
+fn ground_at<'a>(
+    tiles: &dyn TileSource,
+    sprites: &'a SpriteLibrary,
+    look: GroundLook,
+    x: i32,
+    y: i32,
+) -> Ground<'a> {
+    let tile = tiles.tile(x, y);
+    let rank = match tile {
+        Tile::Water => 0,
+        Tile::Dirt => 1,
+        Tile::Sand => 2,
+        Tile::Grass | Tile::Tree | Tile::Rock | Tile::Ruin => 3,
+        Tile::TallGrass => 4,
+        Tile::Flowers => 5,
+    };
+    let kind = look.ground(tile);
+    Ground { kind, rank, pixels: sprites.pixels(kind, tile_hash(x, y, 0)) }
+}
+
+/// Smooth noise in `[0, 1)` over the ground, changing over a few pixels,
+/// so edges wander instead of fraying.
+fn wander(x: i32, y: i32) -> f32 {
+    const CELL: i32 = 4;
+    let (cx, cy) = (x.div_euclid(CELL), y.div_euclid(CELL));
+    let (fx, fy) = (x.rem_euclid(CELL) as f32 / CELL as f32, y.rem_euclid(CELL) as f32 / CELL as f32);
+    let at = |dx: i32, dy: i32| (tile_hash(cx + dx, cy + dy, 0xB1E2) % 1024) as f32 / 1024.0;
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (fx, fy) = (ease(fx), ease(fy));
+    let top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
+    let bottom = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
+    top + (bottom - top) * fy
+}
+
+/// Lets each kind of ground reach a few wandering pixels over the edge of
+/// a neighbour it outranks, with round corners, in the baked chunk whose
+/// bottom-left tile is `(left, bottom)`. Returns, pixel by pixel from the
+/// image's top left, whether it still shows water.
+fn blend_borders<'a>(
+    image: &mut Image,
+    ground: impl Fn(i32, i32) -> Ground<'a>,
+    left: i32,
+    bottom: i32,
+) -> Vec<bool> {
+    let tile_px = TILE_SIZE as i32;
+    let mut water = vec![false; SIDE * SIDE];
+    let Some(data) = image.data.as_mut() else { return water };
+    for ty in 0..CHUNK_TILES {
+        for tx in 0..CHUNK_TILES {
+            let (x, y) = (left + tx, bottom + ty);
+            let here = ground(x, y);
+            let around: Vec<((i32, i32), Ground)> =
+                [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+                    .into_iter()
+                    .map(|(dx, dy)| ((dx, dy), ground(x + dx, y + dy)))
+                    .filter(|(_, other)| other.rank > here.rank && other.kind != here.kind)
+                    .collect();
+            // Images are stored top row first while world y grows upwards.
+            let top = (CHUNK_TILES - 1 - ty) as usize * tile_px as usize;
+            let column0 = tx as usize * tile_px as usize;
+            for row in 0..tile_px {
+                for column in 0..tile_px {
+                    let index = (top + row as usize) * SIDE + column0 + column as usize;
+                    // This pixel's place in the world, in pixels, y up.
+                    let (wx, wy) = (x * tile_px + column, y * tile_px + (tile_px - 1 - row));
+                    let reach = BLEND_REACH * (0.35 + 0.65 * wander(wx, wy));
+                    // The neighbour that reaches over this pixel, if any:
+                    // the highest ranked, then the nearest.
+                    let mut over: Option<(u8, f32, Ground)> = None;
+                    for ((dx, dy), other) in &around {
+                        // Distance from the pixel's centre to the
+                        // neighbour tile's square: round at the corners.
+                        let (px, py) = (column as f32 + 0.5, (tile_px - 1 - row) as f32 + 0.5);
+                        let gap = |p: f32, d: i32| match d {
+                            -1 => p,
+                            1 => tile_px as f32 - p,
+                            _ => 0.0,
+                        };
+                        let distance = gap(px, *dx).hypot(gap(py, *dy));
+                        if distance < reach
+                            && over.is_none_or(|(rank, near, _)| (other.rank, -distance) > (rank, -near))
+                        {
+                            over = Some((other.rank, distance, *other));
+                        }
+                    }
+                    let shown = over.map_or(here, |(_, _, other)| other);
+                    if over.is_some() {
+                        let source = (row * tile_px + column) as usize * 4;
+                        data[index * 4..index * 4 + 4].copy_from_slice(&shown.pixels[source..source + 4]);
+                    }
+                    water[index] = shown.rank == 0;
+                }
+            }
+        }
+    }
+    water
 }
 
 /// A number in `[0, 1)` for a tile, steady from run to run.
@@ -552,7 +664,7 @@ mod tests {
             RenderAssetUsages::RENDER_WORLD,
         );
         // Only the bottom-left tile is water.
-        assert!(cut_water(&mut image, |x, y| (x, y) == (0, 0)));
+        assert!(cut_water(&mut image, |x, y| x < tile && y >= side - tile));
         let data = image.data.as_ref().expect("pixels");
         let alpha = |column: u32, row: u32| data[((row * side + column) * 4 + 3) as usize];
         assert_eq!(alpha(0, side - 1), 0, "bottom left is water");
@@ -560,6 +672,41 @@ mod tests {
         assert_eq!(alpha(tile, side - 1), 255, "its neighbour is not");
         assert_eq!(alpha(0, 0), 255);
         assert!(!cut_water(&mut image, |_, _| false));
+    }
+
+    /// Grass reaches a few wandering pixels over a lone path tile, rounding
+    /// its corners, while the path's middle and the water mask stay put.
+    #[test]
+    fn grass_rounds_off_a_lone_path() {
+        let side = SIDE as u32;
+        let tile = TILE_SIZE as usize;
+        let mut image = Image::new(
+            Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            vec![0; SIDE * SIDE * 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let grass = vec![200u8; tile * tile * 4];
+        let path = vec![50u8; tile * tile * 4];
+        let look = GroundLook::WOODS;
+        let ground = |x: i32, y: i32| {
+            if (x, y) == (3, 3) {
+                Ground { kind: look.ground(Tile::Dirt), rank: 1, pixels: &path }
+            } else {
+                Ground { kind: look.ground(Tile::Grass), rank: 3, pixels: &grass }
+            }
+        };
+        let water = blend_borders(&mut image, ground, 0, 0);
+        assert!(water.iter().all(|&w| !w));
+        let data = image.data.as_ref().expect("pixels");
+        // Tile (3, 3) sits at columns 48.., rows from the top (8 - 1 - 3) * 16.
+        let at = |column: usize, row: usize| data[(row * SIDE + column) * 4];
+        let (left, top) = (3 * tile, (CHUNK_TILES as usize - 1 - 3) * tile);
+        assert_eq!(at(left, top), 200, "the corner is grass");
+        assert_eq!(at(left + tile / 2, top + tile / 2), 50, "the middle is path");
+        let edge = (0..tile).filter(|&row| at(left, top + row) == 200).count();
+        assert!(edge == tile, "grass covers the path's very edge");
     }
 
     #[test]
