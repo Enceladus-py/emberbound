@@ -157,6 +157,14 @@ pub const MAX_HEADS: u32 = 7;
 
 /// The most beams a sentinel may sweep at once.
 pub const MAX_BEAMS: u32 = 6;
+/// Most cracks of lava a brute's slam splits.
+pub const MAX_CRACKS: u32 = 8;
+/// Most portals a summoner steps between.
+pub const MAX_PORTALS: u32 = 6;
+/// Most meteors a dragon calls down at once, and most rings of cool stone
+/// in its lava floor.
+pub const MAX_METEORS: u32 = 8;
+pub const MAX_ISLANDS: u32 = 6;
 
 /// Concrete numbers for one monster at a given difficulty.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -278,8 +286,9 @@ impl MonsterSpec {
 }
 
 /// The bosses of the realms: the three elder dragons, Buzkar's own (#192),
-/// Sazkara's (#194) and Kumsar's (#193). Which a realm fights, and in which order, is its
-/// boss chain (`realms.ron`).
+/// Sazkara's (#194), Kumsar's (#193) and Kulzar's (#195). Which a realm
+/// fights, and in which order, is its boss chain (`realms.ron`); a step of a
+/// chain may bring several at once (Kulzar's rematch of the elders).
 ///
 /// A boss that comes back stronger in its home realm (a "true form", such
 /// as Buzhan in Buzkar) is a variant of its own here, with its own spec in
@@ -306,6 +315,14 @@ pub enum BossKind {
     TombGuardian,
     /// Sahrak, the Sand Serpent: Kumsar's last.
     SandSerpent,
+    // Kulzar's (#195).
+    ObsidianColossus,
+    ImpLord,
+    WraithQueen,
+    /// Kulhan, the Ashen Tyrant, in his true form, the Ash Lord: the elder
+    /// met in Yarpak Woods, fought in his home, Kulzar's last and the end of
+    /// the game.
+    AshenTyrantTrue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,18 +370,21 @@ pub struct BossSpec {
 pub enum BossPattern {
     /// Stalks the hero at a distance, breathes cones of projectiles and,
     /// enraged, adds radial novas: the elder dragons. Some fight a last
-    /// phase in a blizzard (Buzhan's true form).
+    /// phase in a blizzard (Buzhan's true form); Kulhan's true form calls
+    /// down ash meteors and fights his last phase on a floor of lava.
     Dragon(DragonPattern),
     /// Walks at the hero, charges along a line it shows first and slams the
     /// ground in rings of ice shards; enraged, it is quicker and each slam
     /// sends more rings: Buzkar's Yeti chieftain, Sazkara's Drowned
-    /// captain, who charges behind a shield, and Kumsar's Scorpion queen,
-    /// who leaves pools of venom and calls in scorpions.
+    /// captain, who charges behind a shield, Kumsar's Scorpion queen,
+    /// who leaves pools of venom and calls in scorpions, and Kulzar's
+    /// Obsidian colossus, whose slams split cracks of lava in the ground.
     Brute(BrutePattern),
     /// Keeps away from the hero, throws bolts and raises lesser monsters
     /// round itself; it may veil the valley in fog, feed on the leeches
-    /// that cling to the hero or raise ice walls in the hero's way:
-    /// Sazkara's Bog witch and Leech mother, Buzkar's Frost shaman.
+    /// that cling to the hero or raise ice walls in the hero's way, or step
+    /// between portals instead of walking: Sazkara's Bog witch and Leech
+    /// mother, Buzkar's Frost shaman, Kulzar's Imp lord.
     Summoner(SummonerPattern),
     /// Wades at the hero behind a fan of heads on long necks, each a
     /// target of its own that bites and spits; the body can't be hurt
@@ -373,7 +393,8 @@ pub enum BossPattern {
     Hydra(HydraPattern),
     /// Plods at the hero, too slow to catch one who keeps moving, and now
     /// and then stands still, its eyes kindling, then sweeps beams of light
-    /// across the ground round it: Kumsar's Tomb guardian.
+    /// (or gales of burning ash) across the ground round it: Kumsar's Tomb
+    /// guardian, Kulzar's Ash wraith queen.
     Sentinel(SentinelPattern),
     /// Hunts under the sand as a moving mound no blow can reach, trembles
     /// beneath the hero, bursts up in an arc and lies above the sand a
@@ -399,6 +420,60 @@ pub struct DragonPattern {
     /// A last phase some dragons fight in, if any (Buzhan's true form).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blizzard: Option<Blizzard>,
+    /// Ash meteors it calls down on the hero all through the fight, if any
+    /// (Kulhan's true form).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meteors: Option<Meteors>,
+    /// A last phase in which the ground turns to lava, if any (Kulhan's
+    /// true form).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lava_floor: Option<LavaFloor>,
+}
+
+/// The ash meteors a dragon calls down (Kulhan's true form): every `every`
+/// seconds (that much faster when enraged, by `enraged_haste`), `count`
+/// meteors fall round the hero, the first where the hero stands, the rest
+/// up to `spread` away. Each spot is marked on the ground for `warn`
+/// seconds before its meteor lands, and the hero within `radius` of it then
+/// takes a blow of `damage`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Meteors {
+    pub every: f32,
+    pub count: u32,
+    pub spread: f32,
+    pub warn: f32,
+    pub radius: f32,
+    pub damage: f32,
+    pub enraged_haste: f32,
+}
+
+/// A dragon's lava floor (Kulhan's true form): below `below` of its health,
+/// for the rest of the fight, every `every` seconds the ground round the
+/// hero turns to lava. First `islands` rings of cool stone, `island_radius`
+/// wide, show round the hero (within `reach`) for `warn` seconds while the
+/// ground glows; then for `seconds` the floor burns, and the hero standing
+/// outside every ring takes a blow of `damage` each time their mercy window
+/// is over, as on Kulzar's banks.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LavaFloor {
+    pub below: f32,
+    pub every: f32,
+    pub warn: f32,
+    pub seconds: f32,
+    pub islands: u32,
+    pub island_radius: f32,
+    pub reach: f32,
+    pub damage: f32,
+}
+
+impl DragonPattern {
+    /// Where its last phase begins, as a share of its health: its blizzard
+    /// or its lava floor, if it has one.
+    pub fn last_phase_below(&self) -> Option<f32> {
+        self.blizzard.map(|blizzard| blizzard.below).or(self.lava_floor.map(|floor| floor.below))
+    }
 }
 
 /// A dragon's blizzard: below `below` of its health a blizzard closes in
@@ -473,6 +548,26 @@ pub struct BrutePattern {
     /// Lesser monsters it calls in round itself, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<Calls>,
+    /// Cracks of lava its slams split in the ground, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lava_cracks: Option<LavaCracks>,
+}
+
+/// The cracks of lava a brute's slam splits in the ground (Kulzar's
+/// Obsidian colossus): with each slam's first ring, `count` cracks
+/// (`enraged_count` when enraged) run out from its feet, `length` long and
+/// `width` wide, the first towards the hero and the rest spread evenly round
+/// it. Each glows for `seconds`; the hero standing on one takes a blow of
+/// `damage` each time their mercy window is over, as on Kulzar's banks.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LavaCracks {
+    pub count: u32,
+    pub enraged_count: u32,
+    pub length: f32,
+    pub width: f32,
+    pub seconds: f32,
+    pub damage: f32,
 }
 
 /// The pools of venom a brute leaves where it goes (Kumsar's Scorpion
@@ -543,6 +638,24 @@ pub struct SummonerPattern {
     /// when it heals at all. Data written before the cap existed reads as 3.
     #[serde(default = "default_feed_cap")]
     pub feed_cap: u32,
+    /// Portals it steps between instead of walking, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portals: Option<Portals>,
+}
+
+/// The portals a summoner steps between (Kulzar's Imp lord): as it arrives
+/// it tears open `count` portals round the hero, `ring` away; it stands in
+/// one, and every `every` seconds (faster when enraged) it sinks into it and
+/// comes out of another: the one nearest `keep_away` from the hero. What it
+/// raises comes out of the portal it stands in. A hero who leaves the
+/// portals more than `ring * 2` behind finds them torn open again round
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Portals {
+    pub count: u32,
+    pub ring: f32,
+    pub every: f32,
 }
 
 fn default_feed_cap() -> u32 {
@@ -604,6 +717,21 @@ pub struct SentinelPattern {
     /// Enraged, it walks, winds up, sweeps and rests this many times as
     /// fast.
     pub enraged_haste: f32,
+    /// What its beams are: the Tomb guardian's light, or the Ash wraith
+    /// queen's gales of burning ash. Data written before there was a choice
+    /// reads as light.
+    #[serde(default)]
+    pub beam: Beam,
+}
+
+/// What a sentinel sweeps: the look of its beams (they hurt the same).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Beam {
+    /// Beams of light from its eyes (Kumsar's Tomb guardian).
+    #[default]
+    Light,
+    /// Gales of burning ash (Kulzar's Ash wraith queen).
+    Ash,
 }
 
 /// The numbers of the [`BossPattern::Burrower`] pattern. Distances are in
@@ -639,7 +767,7 @@ pub struct BurrowerPattern {
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 13] = [
+    pub const ALL: [BossKind; 17] = [
         BossKind::MossWyrm,
         BossKind::FrostDrake,
         BossKind::AshenTyrant,
@@ -653,6 +781,10 @@ impl BossKind {
         BossKind::ScorpionQueen,
         BossKind::TombGuardian,
         BossKind::SandSerpent,
+        BossKind::ObsidianColossus,
+        BossKind::ImpLord,
+        BossKind::WraithQueen,
+        BossKind::AshenTyrantTrue,
     ];
 
     /// The elder dragons of Yarpak Woods' chain. Buzhan's true form is a
@@ -910,6 +1042,52 @@ impl Bestiary {
                             return fail(format!("{name}: blizzard sweep_shots must be at least 1"));
                         }
                     }
+                    if let Some(meteors) = pattern.meteors {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("meteors every", meteors.every, true),
+                                ("meteors spread", meteors.spread, false),
+                                ("meteors warn", meteors.warn, true),
+                                ("meteors radius", meteors.radius, true),
+                                ("meteors damage", meteors.damage, false),
+                                ("meteors enraged_haste", meteors.enraged_haste, true),
+                            ],
+                        )?;
+                        if meteors.count == 0 || meteors.count > MAX_METEORS {
+                            return fail(format!("{name}: meteors count must be 1 to {MAX_METEORS}"));
+                        }
+                    }
+                    if let Some(floor) = pattern.lava_floor {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("lava_floor every", floor.every, true),
+                                ("lava_floor warn", floor.warn, true),
+                                ("lava_floor seconds", floor.seconds, true),
+                                ("lava_floor island_radius", floor.island_radius, true),
+                                ("lava_floor reach", floor.reach, true),
+                                ("lava_floor damage", floor.damage, false),
+                            ],
+                        )?;
+                        if !(floor.below > 0.0 && floor.below < 1.0) {
+                            return fail(format!(
+                                "{name}: lava_floor below must be above 0.0 and below 1.0, got {}",
+                                floor.below
+                            ));
+                        }
+                        if floor.islands == 0 || floor.islands > MAX_ISLANDS {
+                            return fail(format!("{name}: lava_floor islands must be 1 to {MAX_ISLANDS}"));
+                        }
+                        if floor.seconds > floor.every {
+                            return fail(format!("{name}: lava_floor seconds must be at most every"));
+                        }
+                        if pattern.blizzard.is_some() {
+                            return fail(format!(
+                                "{name}: a dragon has one last phase, a blizzard or a lava floor"
+                            ));
+                        }
+                    }
                 }
                 BossPattern::Brute(pattern) => {
                     check_numbers(
@@ -965,6 +1143,25 @@ impl Bestiary {
                             ));
                         }
                     }
+                    if let Some(cracks) = pattern.lava_cracks {
+                        check_numbers(
+                            &name,
+                            &[
+                                ("lava_cracks length", cracks.length, true),
+                                ("lava_cracks width", cracks.width, true),
+                                ("lava_cracks seconds", cracks.seconds, true),
+                                ("lava_cracks damage", cracks.damage, false),
+                            ],
+                        )?;
+                        if cracks.count == 0
+                            || cracks.enraged_count < cracks.count
+                            || cracks.enraged_count > MAX_CRACKS
+                        {
+                            return fail(format!(
+                                "{name}: lava_cracks count must be at least 1, enraged_count count to {MAX_CRACKS}"
+                            ));
+                        }
+                    }
                 }
                 BossPattern::Summoner(pattern) => {
                     check_numbers(
@@ -995,6 +1192,15 @@ impl Bestiary {
                     }
                     if let Some(view) = pattern.fog_view {
                         check_numbers(&name, &[("fog_view", view, true)])?;
+                    }
+                    if let Some(portals) = pattern.portals {
+                        check_numbers(
+                            &name,
+                            &[("portals ring", portals.ring, true), ("portals every", portals.every, true)],
+                        )?;
+                        if portals.count < 2 || portals.count > MAX_PORTALS {
+                            return fail(format!("{name}: portals count must be 2 to {MAX_PORTALS}"));
+                        }
                     }
                     if let Some(walls) = pattern.ice_walls {
                         check_numbers(
@@ -1637,6 +1843,90 @@ mod tests {
             refused(|b| burrower_pattern(&mut b.dragons[serpent]).max_under = 0.0),
             "SandSerpent: max_under must be above 0, got 0"
         );
+    }
+
+    /// Kulzar's bosses (#195): the colossus' slams crack the ground, the
+    /// Imp lord steps between portals and raises imps, the wraith queen
+    /// sweeps gales of ash, and Kulhan's true form calls down meteors and
+    /// fights his last phase on a floor of lava. No other boss does any of
+    /// it.
+    #[test]
+    fn kulzars_bosses_fight_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let [colossus, lord, queen, ash] =
+            [BossKind::ObsidianColossus, BossKind::ImpLord, BossKind::WraithQueen, BossKind::AshenTyrantTrue]
+                .map(|k| bestiary.dragon(k));
+        let BossPattern::Brute(brute) = colossus.pattern else { panic!("the colossus is a brute") };
+        let cracks = brute.lava_cracks.expect("its slams crack the ground");
+        assert!(cracks.enraged_count > cracks.count && cracks.length > brute.slam_reach);
+        let BossPattern::Summoner(summoner) = lord.pattern else { panic!("the Imp lord is a summoner") };
+        assert_eq!(summoner.raises, [MonsterKind::Imp, MonsterKind::Imp]);
+        let portals = summoner.portals.expect("he steps between portals");
+        assert!(portals.count >= 3 && portals.ring > 0.0);
+        let BossPattern::Sentinel(sentinel) = queen.pattern else { panic!("the queen is a sentinel") };
+        assert_eq!(sentinel.beam, Beam::Ash);
+        let BossPattern::Dragon(dragon) = ash.pattern else { panic!("the Ash Lord is a dragon") };
+        let meteors = dragon.meteors.expect("he calls down meteors");
+        assert!(meteors.warn > 0.5, "a meteor is marked well before it lands");
+        let floor = dragon.lava_floor.expect("his last phase is a floor of lava");
+        assert!(floor.below < ash.enrage_below && floor.warn > 1.0 && floor.island_radius > 10.0);
+        assert_eq!(dragon.last_phase_below(), Some(floor.below));
+        let elder = bestiary.dragon(BossKind::AshenTyrant);
+        assert!(ash.max_health > elder.max_health, "stronger at home");
+        for kind in BossKind::ALL {
+            let others = match bestiary.dragon(kind).pattern {
+                BossPattern::Brute(other) => {
+                    other.lava_cracks.is_some() && kind != BossKind::ObsidianColossus
+                }
+                BossPattern::Summoner(other) => other.portals.is_some() && kind != BossKind::ImpLord,
+                BossPattern::Sentinel(other) => (other.beam == Beam::Ash) != (kind == BossKind::WraithQueen),
+                BossPattern::Dragon(other) => {
+                    (other.meteors.is_some() || other.lava_floor.is_some())
+                        && kind != BossKind::AshenTyrantTrue
+                }
+                _ => false,
+            };
+            assert!(!others, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_kulzar_bosses_are_refused() {
+        let colossus = b_boss(BossKind::ObsidianColossus);
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[colossus])
+                .lava_cracks
+                .as_mut()
+                .unwrap()
+                .enraged_count = 1)
+            .starts_with("ObsidianColossus: lava_cracks count")
+        );
+        let lord = b_boss(BossKind::ImpLord);
+        assert_eq!(
+            refused(|b| summoner_pattern(&mut b.dragons[lord]).portals.as_mut().unwrap().count = 1),
+            format!("ImpLord: portals count must be 2 to {MAX_PORTALS}")
+        );
+        let ash = b_boss(BossKind::AshenTyrantTrue);
+        assert_eq!(
+            refused(|b| dragon_pattern(&mut b.dragons[ash]).meteors.as_mut().unwrap().warn = 0.0),
+            "AshenTyrantTrue: meteors warn must be above 0, got 0"
+        );
+        assert!(
+            refused(|b| dragon_pattern(&mut b.dragons[ash]).lava_floor.as_mut().unwrap().below = 1.0)
+                .starts_with("AshenTyrantTrue: lava_floor below")
+        );
+        assert_eq!(
+            refused(|b| dragon_pattern(&mut b.dragons[ash]).lava_floor.as_mut().unwrap().seconds = 99.0),
+            "AshenTyrantTrue: lava_floor seconds must be at most every"
+        );
+        // A sentinel written before beams had a look reads as light.
+        let BossPattern::Sentinel(guardian) = Bestiary::shipped().dragon(BossKind::TombGuardian).pattern
+        else {
+            panic!()
+        };
+        let text = ron::ser::to_string(&guardian).unwrap().replace(",beam:Light", "");
+        assert!(!text.contains("beam:"), "{text}");
+        assert_eq!(ron::from_str::<SentinelPattern>(&text), Ok(guardian));
     }
 
     fn refused(edit: impl FnOnce(&mut Bestiary)) -> String {

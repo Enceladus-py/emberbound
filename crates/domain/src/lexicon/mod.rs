@@ -439,6 +439,23 @@ pub enum Key {
     GuardianWakes,
     /// `{0}`: the Sand serpent's epithet, as it arrives.
     SerpentSurfaces,
+
+    // Kulzar's bosses (#195).
+    /// `{0}`: the Imp lord's epithet, as it arrives.
+    PortalsTear,
+    /// `{0}`: the Ash wraith queen's epithet, as it arrives.
+    WraithDrifts,
+    /// `{0}`: Kulhan's epithet in his true form, as he arrives in Kulzar.
+    AshLordReturns,
+    /// The elders' rematch begins: several of them at once.
+    EldersReturn,
+    /// A dragon's lava floor begins.
+    LavaFloorRises,
+    /// `{0}`: the dragon's name, as its lava floor begins.
+    LavaFloorFlows,
+    /// The boss bar while several bosses stand: `{0}` the name of the one it
+    /// shows, `{1}` how many more stand.
+    HudMoreBosses,
 }
 
 impl Key {
@@ -623,6 +640,13 @@ impl Key {
             Key::TutorialSkipKeys,
             Key::GuardianWakes,
             Key::SerpentSurfaces,
+            Key::PortalsTear,
+            Key::WraithDrifts,
+            Key::AshLordReturns,
+            Key::EldersReturn,
+            Key::LavaFloorRises,
+            Key::LavaFloorFlows,
+            Key::HudMoreBosses,
         ];
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));
