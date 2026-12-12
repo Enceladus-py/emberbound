@@ -8,11 +8,14 @@
 //! throws fans of bolts at the hero, and when its rest is over it stands
 //! still and chants (it swells and shrinks as it does), then raises lesser
 //! monsters round itself, its two kinds in turn, so long as fewer than its
-//! cap of the ones it raised are alive; pack hunters it raises together
-//! (the shaman's snow wolves) hunt as one pack. Below its enrage threshold it does
-//! all of it faster and raises more at a time. A summoner with fog
-//! ([`Fog`], given at spawn) veils the valley while it lives; one that
-//! feeds on leeches heals for every leech clinging to the hero.
+//! cap of the ones it raised itself are alive (another summoner's count
+//! against that one's cap); pack hunters it raises together (the shaman's
+//! snow wolves) hunt as one pack. What it raises is marked [`Raised`]: it
+//! gives no embers and counts as no kill or hunt, so the fight can't be
+//! farmed. Below its enrage threshold it does all of it faster and raises
+//! more at a time. A summoner with fog ([`Fog`], given at spawn) veils the
+//! valley while it lives; one that feeds on leeches heals for each leech
+//! clinging to the hero, up to its `feed_cap` of them.
 //!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`SummonerPattern`]; this module only adds
@@ -20,8 +23,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, ShotFlight, SpawnProjectile,
-    SpriteId, Team, Velocity,
+    Announce, Dragon, FxKind, FxRequest, GameCue, Health, Language, Raised, ScreenShake, ShotFlight,
+    SpawnProjectile, SpriteId, Team, Velocity,
 };
 use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern};
 use emberbound_domain::combat::AttackProfile;
@@ -111,10 +114,6 @@ impl SummonerBrain {
     }
 }
 
-/// A lesser monster a summoner raised: counted against its cap.
-#[derive(Component, Debug, Clone, Copy)]
-pub(crate) struct Raised;
-
 /// What a summoner throws: the Bog witch venom, the Frost shaman ice
 /// shards, the Leech mother black marsh water.
 fn bolt_of(kind: BossKind) -> SpriteId {
@@ -163,8 +162,8 @@ fn act(
     time: Res<Time>,
     hero: HeroPos,
     language: Res<Language>,
-    raised: Query<(), With<Raised>>,
-    mut summoners: Query<(&Transform, &Health, &mut SummonerBrain, &mut Velocity), With<Dragon>>,
+    raised: Query<&Raised>,
+    mut summoners: Query<(Entity, &Transform, &Health, &mut SummonerBrain, &mut Velocity), With<Dragon>>,
     mut projectiles: MessageWriter<SpawnProjectile>,
     mut announce: MessageWriter<Announce>,
     mut cues: MessageWriter<GameCue>,
@@ -173,8 +172,9 @@ fn act(
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
     let lang = language.0;
-    let alive = raised.iter().len() as u32;
-    for (transform, health, mut brain, mut velocity) in &mut summoners {
+    for (summoner, transform, health, mut brain, mut velocity) in &mut summoners {
+        // Only the ones it raised itself count against its cap.
+        let alive = raised.iter().filter(|raised| raised.by == summoner).count() as u32;
         if !brain.enraged && brain.spec.phase(health.fraction()) == DragonPhase::Enraged {
             brain.enraged = true;
             announce.write(Announce {
@@ -239,11 +239,11 @@ fn act(
 fn raise(
     director: Res<RunDirector>,
     hero: HeroPos,
-    mut summoners: Query<(&Transform, &mut SummonerBrain), With<Dragon>>,
+    mut summoners: Query<(Entity, &Transform, &mut SummonerBrain), With<Dragon>>,
     mut fx: MessageWriter<FxRequest>,
     mut spawner: Spawner,
 ) {
-    for (transform, mut brain) in &mut summoners {
+    for (summoner, transform, mut brain) in &mut summoners {
         if brain.to_raise == 0 {
             continue;
         }
@@ -259,7 +259,7 @@ fn raise(
                 .or_else(|| spawner.spot_around(lair, RAISE_RING_WIDE, spec.radius, walks));
             let Some(spot) = spot else { continue };
             let raised = spawner.spawn_monster(&spec, spot);
-            spawner.commands.entity(raised).insert(Raised);
+            spawner.commands.entity(raised).insert(Raised { by: summoner });
             fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: RAISE_DUST });
             if spec.behavior.pack_size().is_some() {
                 match packs.iter_mut().find(|(pack, _)| pack.kind == kind) {
@@ -275,8 +275,9 @@ fn raise(
     }
 }
 
-/// A summoner that feeds on leeches heals for every one clinging to the
-/// hero.
+/// A summoner that feeds on leeches heals for each one clinging to the
+/// hero, counting at most its `feed_cap`, so leeches of the waves can't
+/// keep it alive for ever.
 fn feed(
     time: Res<Time>,
     leeches: Query<&Latcher>,
@@ -287,7 +288,8 @@ fn feed(
         return;
     }
     for (brain, mut health) in &mut summoners {
-        let amount = brain.pattern.heal_per_latched * latched as f32 * time.delta_secs();
+        let fed = latched.min(brain.pattern.feed_cap as usize);
+        let amount = brain.pattern.heal_per_latched * fed as f32 * time.delta_secs();
         if amount > 0.0 && !health.is_dead() && health.current() < health.max() {
             health.heal(amount);
         }
@@ -379,6 +381,12 @@ mod tests {
         (kinds, raised)
     }
 
+    /// How many alive were raised by `boss`.
+    fn raised_by(app: &mut App, boss: Entity) -> usize {
+        let world = app.world_mut();
+        world.query::<&Raised>().iter(world).filter(|raised| raised.by == boss).count()
+    }
+
     #[test]
     fn a_summoner_keeps_its_distance() {
         let (_, pattern) = summoner(BossKind::BogWitch);
@@ -436,17 +444,39 @@ mod tests {
         let (kinds, raised) = minions(&mut app);
         assert_eq!(raised, kinds.len());
         assert_eq!(raised, pattern.raise_count as usize, "{kinds:?}");
+        assert_eq!(raised_by(&mut app, boss), raised, "each tagged with the one that raised it");
         assert!(kinds.contains(&MonsterKind::BogToad) && kinds.contains(&MonsterKind::Leech), "{kinds:?}");
 
         // At its cap, it chants no more.
-        while minions(&mut app).1 < pattern.minion_cap as usize {
-            app.world_mut().spawn((Raised, Transform::default()));
+        while raised_by(&mut app, boss) < pattern.minion_cap as usize {
+            app.world_mut().spawn((Raised { by: boss }, Transform::default()));
         }
         app.world_mut().get_mut::<SummonerBrain>(boss).unwrap().raise_in = 0.0;
         for _ in 0..40 {
             app.update();
             assert_eq!(brain(&app, boss).action, Action::Drift, "no chant at the cap");
         }
+    }
+
+    #[test]
+    fn each_summoner_counts_only_its_own_raised_against_its_cap() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::LeechMother);
+        // The witch has fallen, leaving a full brood of her own about.
+        let witch = app.world_mut().spawn_empty().id();
+        for _ in 0..pattern.minion_cap {
+            app.world_mut().spawn((Raised { by: witch }, Transform::default()));
+        }
+        let mother = spawn(&mut app, BossKind::LeechMother, Vec2::new(pattern.keep_away, 0.0), |brain| {
+            brain.raise_in = 0.0
+        });
+        app.update();
+        assert!(matches!(brain(&app, mother).action, Action::Chant { .. }), "the witch's brood is not hers");
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(raised_by(&mut app, mother), pattern.raise_count as usize);
+        assert_eq!(raised_by(&mut app, witch), pattern.minion_cap as usize);
     }
 
     #[test]
@@ -515,5 +545,15 @@ mod tests {
         let healed = health(&app, mother) - mother_before;
         assert!((healed - pattern.heal_per_latched * 2.0 * DT).abs() < 1e-3, "healed {healed}");
         assert_eq!(health(&app, witch), witch_before, "the witch does not feed on leeches");
+
+        // However many cling, she feeds on her `feed_cap` at most.
+        for _ in 0..pattern.minion_cap {
+            app.world_mut().spawn(crate::ai::Latcher::clinging());
+        }
+        let mother_before = health(&app, mother);
+        app.update();
+        let healed = health(&app, mother) - mother_before;
+        let most = pattern.heal_per_latched * pattern.feed_cap as f32 * DT;
+        assert!((healed - most).abs() < 1e-3, "healed {healed}, not {most}");
     }
 }

@@ -479,6 +479,17 @@ impl Profile {
         Ok(rank)
     }
 
+    /// Buys `dragon` with gold. False, and nothing spent, if it is already
+    /// owned (Cinder comes free) or the wallet is short.
+    pub fn unlock_dragon(&mut self, dragon: DragonId) -> bool {
+        if self.owns_dragon(dragon) || self.gold < dragon.price() {
+            return false;
+        }
+        self.gold -= dragon.price();
+        self.unlocked_dragons.insert(dragon);
+        true
+    }
+
     /// Whether the dragon can be picked.
     pub fn has_dragon(&self, dragon: DragonId) -> bool {
         TESTING_UNLOCK_ALL || self.owns_dragon(dragon)
@@ -1415,6 +1426,20 @@ mod tests {
         assert!(profile.unlock_weapon(WeaponId::Katana));
         assert_eq!(profile.gold, 200);
         assert!(!profile.unlock_weapon(WeaponId::Katana), "bought once");
+        assert_eq!(Profile::from_text(&profile.to_text()), profile);
+    }
+
+    #[test]
+    fn dragons_are_bought_with_gold() {
+        let mut profile = Profile { gold: 2_000, ..Profile::default() };
+        assert!(!profile.unlock_dragon(DragonId::Cinder), "comes free");
+        assert!(!profile.unlock_dragon(DragonId::Volta), "2,500 is more than 2,000");
+        assert_eq!(profile.gold, 2_000);
+        assert!(profile.unlock_dragon(DragonId::Rime));
+        assert_eq!(profile.gold, 500);
+        assert!(profile.owns_dragon(DragonId::Rime));
+        assert!(!profile.unlock_dragon(DragonId::Rime), "bought once");
+        assert_eq!(profile.gold, 500);
         assert_eq!(Profile::from_text(&profile.to_text()), profile);
     }
 

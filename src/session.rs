@@ -218,6 +218,8 @@ fn track_run(
     stats.elapsed += time.delta_secs();
     for death in deaths.read() {
         let outcome = match death.kind {
+            // One a summoner raised is no kill: no gold, no achievement.
+            ActorKind::Monster(_) if death.raised => None,
             ActorKind::Monster(_) => {
                 stats.kills += 1;
                 None
@@ -689,7 +691,12 @@ mod tests {
     }
 
     fn die(app: &mut App, kind: ActorKind) {
-        app.world_mut().write_message(ActorDied { entity: Entity::PLACEHOLDER, kind, position: Vec2::ZERO });
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind,
+            position: Vec2::ZERO,
+            raised: false,
+        });
     }
 
     /// Embers that take a fresh hero up exactly `levels` levels.
@@ -859,6 +866,16 @@ mod tests {
         let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (2, 1));
         assert_eq!(outcome(&app), None, "an earlier dragon does not end the run");
+
+        // A monster a summoner raised is no kill.
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind: ActorKind::Monster(MonsterKind::Leech),
+            position: Vec2::ZERO,
+            raised: true,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<RunStats>().kills, 2);
 
         die(&mut app, ActorKind::Dragon(BossKind::AshenTyrant));
         die(&mut app, ActorKind::Hero);

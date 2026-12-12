@@ -21,7 +21,12 @@ pub fn burst_corpses(
 ) {
     let stats = &hero_state.stats;
     for death in deaths.read() {
-        if !matches!(death.kind, ActorKind::Monster(_)) || !rng.chance(stats.corpse_burst_chance) {
+        // A monster a summoner raised gives nothing, a burst included, and
+        // makes no draw.
+        if !matches!(death.kind, ActorKind::Monster(_))
+            || death.raised
+            || !rng.chance(stats.corpse_burst_chance)
+        {
             continue;
         }
         // A random twist so bursts do not all fire along the same lines.
@@ -68,7 +73,7 @@ mod tests {
 
     fn die(app: &mut App, kind: ActorKind) -> Vec<SpawnProjectile> {
         let entity = app.world_mut().spawn_empty().id();
-        app.world_mut().write_message(ActorDied { entity, kind, position: AT });
+        app.world_mut().write_message(ActorDied { entity, kind, position: AT, raised: false });
         app.update();
         app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect()
     }

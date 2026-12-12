@@ -37,11 +37,14 @@ fn adopt_reloaded_pacing(
     }
 }
 
-/// Tells the director about kills. Runs in every run phase so that a death
+/// Tells the director about kills (not of the monsters a summoner
+/// raised). Runs in every run phase so that a death
 /// reported on the frame a boon screen opens is not lost.
 fn observe_deaths(mut deaths: MessageReader<ActorDied>, mut director: ResMut<RunDirector>) {
     for death in deaths.read() {
         match death.kind {
+            // One a summoner raised lures no boss.
+            ActorKind::Monster(_) if death.raised => {}
             ActorKind::Monster(_) => director.monster_killed(),
             ActorKind::Dragon(_) => {
                 director.dragon_slain();
