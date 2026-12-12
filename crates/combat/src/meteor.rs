@@ -57,7 +57,8 @@ impl Fall {
 #[derive(Component)]
 pub struct GroundBlow {
     attack: AttackProfile,
-    radius: f32,
+    /// The impact's radius, in world units.
+    pub(crate) radius: f32,
     kind: Fall,
     fall: Timer,
 }

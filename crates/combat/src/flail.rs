@@ -55,7 +55,8 @@ fn ball_at(origin: Vec2, angle: f32, reach: f32) -> Vec2 {
 }
 
 /// While the hero swings, flies the ball round her (`speed` world units a
-/// second along its circle, so a longer reach turns more slowly) and strikes
+/// second along its circle, so a longer reach turns more slowly, and faster
+/// as cooldown boons shorten her attack cooldown) and strikes
 /// every enemy it touches that it has not struck within the attack
 /// cooldown, throwing it away from her. Let go, the ball hangs still and
 /// hidden and strikes nothing.
@@ -86,7 +87,10 @@ pub fn whirl(
             *visibility = Visibility::Hidden;
             continue;
         }
-        flail.angle = (flail.angle + weapon.speed / reach * dt).rem_euclid(std::f32::consts::TAU);
+        // Cooldown boons speed the ball up as much as they shorten the
+        // cooldown, so it meets each enemy that much more often.
+        let speed = weapon.orbit_speed(stats.attack_cooldown);
+        flail.angle = (flail.angle + speed / reach * dt).rem_euclid(std::f32::consts::TAU);
         let ball = ball_at(origin, flail.angle, reach);
         transform.translation = ball.extend(transform.translation.z);
         if *visibility == Visibility::Hidden {
@@ -217,6 +221,30 @@ mod tests {
             hits += struck(&mut app).iter().filter(|hit| **hit == dragon).count();
         }
         assert!((3..=4).contains(&hits), "{hits} hits in three cooldowns");
+    }
+
+    /// Cooldown boons (Fervor) speed the ball up: with the attack cooldown
+    /// halved it turns twice as fast and meets each enemy twice as often.
+    #[test]
+    fn a_shorter_cooldown_whirls_the_ball_faster_and_strikes_more_often() {
+        let hits_over = |share: f32| {
+            let mut app = app(WeaponId::ChainFlail);
+            let reach = {
+                let mut hero = app.world_mut().resource_mut::<HeroState>();
+                hero.stats.attack_cooldown *= share;
+                hero.stats.attack_reach
+            };
+            let target = spawn_target(&mut app, Team::Horde, Vec2::new(0.0, -reach));
+            let mut hits = 0;
+            for _ in 0..(4.0 / DT).round() as usize {
+                app.update();
+                hits += struck(&mut app).iter().filter(|hit| **hit == target).count();
+            }
+            hits
+        };
+        let (plain, hasted) = (hits_over(1.0), hits_over(0.5));
+        assert!(plain >= 6, "{plain}");
+        assert!(hasted.abs_diff(2 * plain) <= 1, "{hasted} hasted, {plain} without");
     }
 
     #[test]

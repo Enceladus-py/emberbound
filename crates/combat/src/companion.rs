@@ -3,7 +3,7 @@
 //! ice shards, Volta's leaping lightning, Mossback's blooming spores, Umbra's cursing bolts,
 //! Aurelion's sweeping beam) and grows as the hero levels up. The Wyrmcaller's dragon
 //! starts a growth stage ahead, her Rally has it attack twice as fast for a
-//! while, and her Dragon Whistle has it attack 50% more often.
+//! while, and her Dragon Whistle has it attack more often (`dragon_haste`).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -12,7 +12,7 @@ use emberbound_core::{
     SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::companion::{CompanionSpec, GrowthStage, RALLY_HASTE, RALLY_SECONDS};
+use emberbound_domain::companion::{CompanionSpec, GrowthStage};
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::roster::Signature;
 
@@ -134,10 +134,11 @@ pub fn grow(
     fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
 }
 
-/// The Wyrmcaller's Rally: for [`RALLY_SECONDS`] the dragon attacks
-/// [`RALLY_HASTE`] times as fast (counted down in [`aim_and_fire`]). A new
-/// Rally while one holds starts it afresh.
+/// The Wyrmcaller's Rally: for its `seconds` (`heroes.ron`) the dragon
+/// attacks its `haste` times as fast (counted down in [`aim_and_fire`]). A
+/// new Rally while one holds starts it afresh.
 pub fn rally(
+    tuning: Res<Tuning>,
     mut used: MessageReader<SignatureUsed>,
     mut companion: Single<(&Transform, &mut Flight), With<Companion>>,
     mut fx: MessageWriter<FxRequest>,
@@ -147,7 +148,8 @@ pub fn rally(
         if used.signature != Signature::Rally {
             continue;
         }
-        flight.rally = RALLY_SECONDS;
+        let Some(rally) = tuning.roster.rally() else { continue };
+        flight.rally = rally.seconds;
         fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
     }
 }
@@ -234,7 +236,10 @@ pub fn aim_and_fire(
     let dt = time.delta_secs();
     // A Rally makes the cooldown run out faster while it lasts, and a
     // companion weapon (the Dragon Whistle) while it is held.
-    let rally = if flight.rally > 0.0 { RALLY_HASTE } else { 1.0 };
+    let rally = match tuning.roster.rally() {
+        Some(rally) if flight.rally > 0.0 => rally.haste,
+        _ => 1.0,
+    };
     let (hero, weapon) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
     let haste = rally * tuning.roster.specs(hero, weapon).1.dragon_haste_factor();
     flight.rally = (flight.rally - dt).max(0.0);
@@ -302,6 +307,7 @@ mod tests {
 
     use super::*;
     use emberbound_domain::profile::{DragonId, HeroId};
+    use emberbound_domain::roster::Roster;
 
     /// Seconds per frame.
     const DT: f32 = 0.05;
@@ -608,7 +614,7 @@ mod tests {
     #[test]
     fn a_rally_has_the_dragon_attack_twice_as_fast_then_wears_off() {
         // Just short of the Rally's end.
-        let seconds = RALLY_SECONDS - 0.2;
+        let seconds = Roster::shipped().rally().unwrap().seconds - 0.2;
         let (plain, bursts, app, cinder) = volleys_over(seconds, false);
         assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE);
         assert_eq!(bursts, 0);
@@ -627,7 +633,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dragon_whistle_has_the_dragon_attack_half_again_as_often() {
+    fn a_dragon_whistle_has_the_dragon_attack_more_often() {
         let seconds = 6.0;
         let (plain, ..) = volleys_over(seconds, false);
         let (mut app, _, cinder) = app((rally, aim_and_fire, show_rally).chain());
@@ -645,7 +651,9 @@ mod tests {
             whistled += shots(&mut app).len();
         }
         assert!(plain >= 4, "{plain}");
-        let expected = plain as f32 * 1.5;
+        let haste =
+            Roster::shipped().weapons[&emberbound_domain::roster::WeaponId::DragonWhistle].dragon_haste;
+        let expected = plain as f32 * haste;
         assert!((whistled as f32 - expected).abs() <= 1.0, "{whistled} whistled, {plain} without");
         assert_eq!(app.world().get::<Sprite>(cinder).unwrap().color, Color::WHITE, "no Rally glow");
     }

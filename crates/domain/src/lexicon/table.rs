@@ -611,7 +611,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Wingbeat => ["Your special move recharges 25% faster", "Özel hamlen %25 daha hızlı dolar"],
         Boon::Lodestone => ["+50% ember pickup range", "+%50 köz toplama menzili"],
         Boon::Scalemail => ["+2 armor", "+2 zırh"],
-        Boon::SweepingArc => ["+20% attack reach", "+%20 saldırı menzili"],
+        Boon::SweepingArc => ["+20% attack reach and area", "+%20 saldırı menzili ve alanı"],
         Boon::Kindling => ["Regenerate 1 health per second", "Saniyede 1 can yenilenir"],
         Boon::Fervor => ["Attack 15% faster", "%15 daha hızlı saldır"],
         Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],

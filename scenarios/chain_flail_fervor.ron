@@ -1,0 +1,31 @@
+// Regression (#177): cooldown boons speed the Chain Flail's ball up. One
+// turn of the ball took longer than the attack cooldown, so a shorter
+// cooldown struck nothing more often; now the ball flies faster by as much
+// as the cooldown shrinks. With four Fervors (0.5 s down to about 0.26 s,
+// the ball nearly twice as fast) and the chain_flail.ron fight, she makes
+// 15-20 kills on seeds 1-10, where the old ball made 13-19 with them and
+// 12-19 without.
+(
+    seed: 3,
+    ticks: 600,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: ChainFlail,
+    commands: [
+        GrantBoon(boon: Fervor), GrantBoon(boon: Fervor), GrantBoon(boon: Fervor), GrantBoon(boon: Fervor),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 15),
+    ],
+)
