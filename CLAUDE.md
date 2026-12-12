@@ -20,7 +20,7 @@ The app (`src/`, a library plus the `emberbound` binary) wires the crates togeth
 | `monsters` | Run director, spawning, monster and dragon AI | `core`, `domain`, Bevy |
 | `ui` | HUD, menus, end screens, effects | `core`, `domain`, `pixelart`, Bevy |
 | `audio` | Plays the synthesised sounds, and the music for each screen and fight (crossfades, the combat layer) | `core`, `domain`, `sound`, Bevy |
-| `view3d` | The 3D view of the woods behind the "3D Yarpak Woods" setting (`View3d`, off by default): the ground in 3D with trees, rocks and grass, the hero as a low-poly figure, monsters as sprite stand-ins, its own step puffs. Presentation only: it hides the 2D hero and monsters by `Visibility` and never adds components to gameplay entities | `core`, `domain`, Bevy |
+| `view3d` | The 3D view, on in every run (`View3d`): the ground, water, trees and rocks in 3D, and every world sprite drawn as a voxel twin (heroes, monsters, bosses, dragons, shots, effects), outlines peeled, lit by one sun per realm, with a light finish pass. Presentation only: it never touches gameplay entities; twinned sprites are only taken out of the 2D camera's visible list | `core`, `domain`, Bevy |
 
 Rules:
 - `domain`, `pixelart` and `sound` stay **engine-free**. They must build and test without Bevy, and they hold the logic worth unit-testing.

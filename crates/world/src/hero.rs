@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, BULWARK_SECONDS, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health,
     HeroState, Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup,
-    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, View3d, YSort,
-    hero_cycle, hero_strike, hero_tumble,
+    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
+    hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::{Signature, WeaponPattern};
 
@@ -461,7 +461,6 @@ fn show_signature(
     mut trail: ResMut<Trail>,
     mut strike: ResMut<StrikePose>,
     player: Single<(&Dash, &Transform, &Sprite), With<Player>>,
-    view3d: Res<View3d>,
     mut commands: Commands,
 ) {
     let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
@@ -473,8 +472,7 @@ fn show_signature(
     let (dash, transform, sprite) = *player;
     // A blow's lunge leaves a steel streak; a signature move its own tint.
     let tint = if dash.lunge { Some(LUNGE_TINT) } else { afterimage_tint(signature) };
-    // A flat copy of the hero would not match the 3D figure, which leaves none.
-    let Some(tint) = tint.filter(|_| dash.remaining > 0.0 && !view3d.0) else {
+    let Some(tint) = tint.filter(|_| dash.remaining > 0.0) else {
         trail.0 = 0.0;
         return;
     };
@@ -516,8 +514,7 @@ fn fade_afterimages(
 
 /// How the hero is drawn: their pose and the signature moves' visuals.
 pub(crate) fn register_view(app: &mut App) {
-    app.init_resource::<View3d>()
-        .init_resource::<StrikePose>()
+    app.init_resource::<StrikePose>()
         .init_resource::<Trail>()
         .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>, mut trail: ResMut<Trail>| {
             strike.0 = 0.0;
@@ -893,8 +890,7 @@ mod tests {
             register_view(&mut app);
             app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
         } else {
-            app.init_resource::<View3d>()
-                .init_resource::<StrikePose>()
+            app.init_resource::<StrikePose>()
                 .init_resource::<Trail>()
                 .add_systems(Update, (fade_afterimages, show_signature).chain());
         }

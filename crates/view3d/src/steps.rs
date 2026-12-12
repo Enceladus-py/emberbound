@@ -12,7 +12,7 @@ use emberbound_core::{FxRng, GameState, HeroState, Player, Terrain, Velocity};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::world::WorldMap;
 
-use crate::hero::FEET_Y;
+use crate::FEET_Y;
 use crate::{ground_direction, to_3d};
 
 /// World units walked between two puffs.

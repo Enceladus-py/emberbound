@@ -1,6 +1,8 @@
 //! The ground in 3D: the realm's own tile art on flat ground, lit by the
-//! sun and shaded by what stands on it; trees, rocks and ruins on their
-//! tiles; tufts of grass and flowers that bend away from the hero.
+//! sun and shaded by what stands on it; trees, rocks and ruins as voxel
+//! models of their own sprites, the trees swaying a little in the wind;
+//! tufts of grass and flowers that bend away from the hero; and water
+//! lying a step below its banks, rippling and catching the light.
 //!
 //! Streamed in chunks around the camera like the flat ground, from the
 //! same baked chunk images ([`emberbound_core::ground`]). There are no
@@ -9,17 +11,19 @@
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
+use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::{
     CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, tile_hash, view_area,
 };
-use emberbound_core::{GameState, HeroState, MainCamera, Player, SpriteLibrary, Terrain};
+use emberbound_core::{GameState, HeroState, MainCamera, Player, SpriteId, SpriteLibrary, Terrain};
 use emberbound_domain::world::{TILE_SIZE, Tile, WorldMap};
 
-use crate::props::{Props, SCALE};
-use crate::{SIN_PITCH, to_3d};
+use crate::voxel::{self, Builder, Puff};
+use crate::{COS_PITCH, FEET_Y, SIN_PITCH, main_view, to_3d};
 
 /// Chunks drawn beyond the edge of the view, and kept until this far.
 const DRAW_MARGIN: i32 = 1;
@@ -28,6 +32,21 @@ const KEEP_MARGIN: i32 = 2;
 const BEND_REACH: f32 = 14.0;
 /// How far grass right at the hero's feet leans, in radians.
 const BEND_MOST: f32 = 0.9;
+/// How far trees sway either way in the wind, in radians, and how fast.
+const SWAY_MOST: f32 = 0.025;
+const SWAY_SPEED: f32 = 1.3;
+/// How far below the banks the water lies.
+const WATER_DEPTH: f32 = 1.5;
+/// Half the side of the water plane, in 3D units: wider than any view.
+const WATER_HALF: f32 = 512.0;
+/// Seconds each frame of the water's ripple shows.
+const WATER_FRAME: f32 = 0.3;
+
+/// Stands a model up: heights are stretched so they show at the art's own
+/// size (see the crate docs).
+fn upright() -> Vec3 {
+    Vec3::new(1.0, 1.0 / COS_PITCH, 1.0)
+}
 
 /// The flat quad every chunk's ground is drawn on, one chunk wide, its
 /// bottom-left corner at the origin.
@@ -40,19 +59,145 @@ impl FromWorld for ChunkQuad {
     }
 }
 
-/// One chunk of ground lying flat, stretched into the screen so that, seen
-/// at [`crate::PITCH`], it covers its chunk of the 2D world.
-fn chunk_quad() -> Mesh {
-    let side = CHUNK_TILES as f32 * TILE_SIZE;
-    let depth = side / SIN_PITCH;
-    let positions = vec![[0.0, 0.0, 0.0], [side, 0.0, 0.0], [side, 0.0, -depth], [0.0, 0.0, -depth]];
-    // The image's top row is the chunk's far edge.
-    let uvs = vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+/// A flat quad on the ground from `(0, 0)` to `(side_x, -side_z)`, its
+/// texture laid `repeat` times each way.
+fn ground_quad(side_x: f32, side_z: f32, repeat: Vec2) -> Mesh {
+    let positions = vec![[0.0, 0.0, 0.0], [side_x, 0.0, 0.0], [side_x, 0.0, -side_z], [0.0, 0.0, -side_z]];
+    // The image's top row is the far edge.
+    let uvs = vec![[0.0, repeat.y], [repeat.x, repeat.y], [repeat.x, 0.0], [0.0, 0.0]];
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; 4])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
+}
+
+/// One chunk of ground lying flat, stretched into the screen so that, seen
+/// at [`crate::PITCH`], it covers its chunk of the 2D world.
+fn chunk_quad() -> Mesh {
+    let side = CHUNK_TILES as f32 * TILE_SIZE;
+    ground_quad(side, side / SIN_PITCH, Vec2::ONE)
+}
+
+/// The voxel models of the realm's obstacles and grass, and the material
+/// they share, kept for the whole session.
+#[derive(Resource)]
+pub(crate) struct Models {
+    /// `None` for a frame with nothing in it.
+    obstacles: HashMap<(SpriteId, usize), Option<Handle<Mesh>>>,
+    /// A tuft of grass, and one in flower, for each kind of tall grass.
+    tufts: HashMap<(SpriteId, bool), Handle<Mesh>>,
+    /// White and rough: the models carry their colours in their vertices.
+    lit: Handle<StandardMaterial>,
+}
+
+impl FromWorld for Models {
+    fn from_world(world: &mut World) -> Self {
+        let lit = world.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial {
+            perceptual_roughness: 0.95,
+            reflectance: 0.1,
+            ..default()
+        });
+        Self { obstacles: HashMap::new(), tufts: HashMap::new(), lit }
+    }
+}
+
+impl Models {
+    fn obstacle(
+        &mut self,
+        id: SpriteId,
+        frame: usize,
+        sprites: &SpriteLibrary,
+        meshes: &mut Assets<Mesh>,
+    ) -> Option<Handle<Mesh>> {
+        let frame = frame % sprites.frames(id).max(1);
+        self.obstacles
+            .entry((id, frame))
+            .or_insert_with(|| {
+                let size = sprites.size(id).as_uvec2();
+                let pixels = voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y);
+                let model = voxel::model(&pixels, size.x, size.y, false, Puff::for_size(size.x, size.y));
+                (!model.is_empty()).then(|| meshes.add(model.mesh()))
+            })
+            .clone()
+    }
+
+    fn tuft(
+        &mut self,
+        look: GroundLook,
+        flowering: bool,
+        sprites: &SpriteLibrary,
+        meshes: &mut Assets<Mesh>,
+    ) -> Handle<Mesh> {
+        let grass = look.ground(Tile::TallGrass);
+        self.tufts
+            .entry((grass, flowering))
+            .or_insert_with(|| {
+                let [dark, light] = grass_colors(sprites.pixels(grass, 0));
+                let bloom = flowering.then(|| bloom_color(sprites.pixels(look.ground(Tile::Flowers), 0)));
+                meshes.add(tuft(dark, light, bloom).mesh())
+            })
+            .clone()
+    }
+}
+
+/// How bright a pixel is.
+fn luma(pixel: &[u8; 4]) -> f32 {
+    0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32
+}
+
+/// The opaque pixels of an RGBA8 image.
+fn opaque(pixels: &[u8]) -> Vec<[u8; 4]> {
+    pixels.as_chunks::<4>().0.iter().copied().filter(|p| p[3] > 127).collect()
+}
+
+/// A darker and a lighter colour of a grass tile, for its tufts.
+fn grass_colors(pixels: &[u8]) -> [[u8; 4]; 2] {
+    let mut opaque = opaque(pixels);
+    if opaque.is_empty() {
+        return [[40, 90, 50, 255], [90, 160, 80, 255]];
+    }
+    opaque.sort_by(|a, b| luma(a).total_cmp(&luma(b)));
+    let pick = |at: f32| {
+        let p = opaque[((opaque.len() - 1) as f32 * at) as usize];
+        [p[0], p[1], p[2], 255]
+    };
+    [pick(0.4), pick(0.85)]
+}
+
+/// The most colourful pixel of a flower tile, for the blooms on its tufts.
+fn bloom_color(pixels: &[u8]) -> [u8; 4] {
+    let saturation = |p: &[u8; 4]| {
+        let (most, least) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+        most as i32 - least as i32
+    };
+    opaque(pixels)
+        .into_iter()
+        .max_by_key(saturation)
+        .map_or([230, 120, 160, 255], |p| [p[0], p[1], p[2], 255])
+}
+
+/// A tuft of grass, two crossed cards of a few blades each, with blooms on
+/// top when `bloom` is given. Stands on `y = 0`, centred.
+fn tuft(dark: [u8; 4], light: [u8; 4], bloom: Option<[u8; 4]>) -> Builder {
+    const BLADES: [&str; 5] = [".L.B.", ".L.L.", "DL.LD", "DDLD.", ".DDD."];
+    let (w, h) = (5, BLADES.len() as u32);
+    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    for row in BLADES {
+        for c in row.chars() {
+            pixels.extend(match c {
+                'D' => dark,
+                'L' => light,
+                'B' => bloom.unwrap_or(light),
+                _ => [0, 0, 0, 0],
+            });
+        }
+    }
+    let card = voxel::model(&pixels, w, h, false, Puff::FLAT);
+    let mut out = Builder::default();
+    out.add(&card, Transform::IDENTITY);
+    out.add(&card, Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)));
+    out
 }
 
 /// The chunks drawn right now, each one entity with everything on it as
@@ -69,16 +214,21 @@ pub(crate) struct Grass {
     turn: Quat,
 }
 
+/// A tree swaying in the wind, from where it is in its sway.
+#[derive(Component, Debug)]
+pub(crate) struct Sway(f32);
+
 /// Bakes and lays the chunks coming into view, and drops those well out
 /// of it.
 pub(crate) fn stream(
     mut commands: Commands,
     terrain: Res<Terrain>,
-    library: Res<SpriteLibrary>,
+    sprites: Res<SpriteLibrary>,
     hero: Res<HeroState>,
     quad: Res<ChunkQuad>,
-    props: Res<Props>,
+    mut models: ResMut<Models>,
     mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut shown: ResMut<Shown>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
@@ -98,11 +248,14 @@ pub(crate) fn stream(
         chunks_to_bake(&terrain, view, DRAW_MARGIN, |chunk| shown.0.contains_key(&chunk))
     {
         let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
-        let image = images.add(bake_chunk(tiles, &library, look, left, bottom));
+        let mut image = bake_chunk(tiles, &sprites, look, left, bottom);
+        // Water shows through holes in the ground, from below.
+        let wet = cut_water(&mut image, |x, y| tiles.tile(left + x, bottom + y) == Tile::Water);
         let material = materials.add(StandardMaterial {
-            base_color_texture: Some(image),
+            base_color_texture: Some(images.add(image)),
             perceptual_roughness: 1.0,
             reflectance: 0.0,
+            alpha_mode: if wet { AlphaMode::Mask(0.5) } else { AlphaMode::Opaque },
             ..default()
         });
         let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE;
@@ -118,11 +271,50 @@ pub(crate) fn stream(
             .id();
         for y in bottom..bottom + CHUNK_TILES {
             for x in left..left + CHUNK_TILES {
-                dress_tile(&mut commands, &props, chunk, origin, tiles.tile(x, y), x, y);
+                let tile = tiles.tile(x, y);
+                dress_tile(
+                    &mut commands,
+                    &mut models,
+                    &sprites,
+                    &mut meshes,
+                    look,
+                    chunk,
+                    origin,
+                    tile,
+                    x,
+                    y,
+                );
             }
         }
         shown.0.insert((chunk_x, chunk_y), chunk);
     }
+}
+
+/// Makes the water tiles of a baked chunk see-through; `water(x, y)` says
+/// whether tile `(x, y)` of the chunk (from its bottom left) is water.
+/// Whether there was any.
+fn cut_water(image: &mut Image, water: impl Fn(i32, i32) -> bool) -> bool {
+    let tile_px = TILE_SIZE as usize;
+    let side = CHUNK_TILES as usize * tile_px;
+    let Some(data) = image.data.as_mut() else { return false };
+    let mut any = false;
+    for ty in 0..CHUNK_TILES {
+        for tx in 0..CHUNK_TILES {
+            if !water(tx, ty) {
+                continue;
+            }
+            any = true;
+            // Images are stored top row first while world y grows upwards.
+            let top = (CHUNK_TILES - 1 - ty) as usize * tile_px;
+            let left = tx as usize * tile_px;
+            for row in top..top + tile_px {
+                for column in left..left + tile_px {
+                    data[(row * side + column) * 4 + 3] = 0;
+                }
+            }
+        }
+    }
+    any
 }
 
 /// A number in `[0, 1)` for a tile, steady from run to run.
@@ -134,7 +326,10 @@ fn roll(x: i32, y: i32, salt: u32) -> f32 {
 /// chunk (whose origin is `origin` in 3D).
 fn dress_tile(
     commands: &mut Commands,
-    props: &Props,
+    models: &mut Models,
+    sprites: &SpriteLibrary,
+    meshes: &mut Assets<Mesh>,
+    look: GroundLook,
     chunk: Entity,
     origin: Vec3,
     tile: Tile,
@@ -142,50 +337,51 @@ fn dress_tile(
     y: i32,
 ) {
     let centre = Vec2::from(WorldMap::tile_center(x, y));
-    let turn = Quat::from_rotation_y(roll(x, y, 2) * std::f32::consts::TAU);
+    if let Some(id) = look.obstacle(tile) {
+        // Its foot on the bottom edge of its tile, like the flat one, so
+        // it covers the same pixels and blocks where it is drawn.
+        let foot = centre - Vec2::Y * TILE_SIZE * 0.5;
+        let Some(mesh) = models.obstacle(id, tile_hash(x, y, 1), sprites, meshes) else { return };
+        let mut stands = commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(models.lit.clone()),
+            Transform::from_translation(to_3d(foot, 0.0) - origin).with_scale(upright()),
+            ChildOf(chunk),
+        ));
+        if tile == Tile::Tree {
+            stands.insert(Sway(roll(x, y, 5) * std::f32::consts::TAU));
+        }
+        return;
+    }
     // Somewhere on the tile, away from its edges.
     let spot = |salt: u32| {
         let jitter = Vec2::new(roll(x, y, salt) - 0.5, roll(x, y, salt + 1) - 0.5) * TILE_SIZE * 0.7;
         to_3d(centre + jitter, 0.0)
     };
-    let obstacle = match tile {
-        Tile::Tree if roll(x, y, 3) < 0.6 => Some(&props.pine),
-        Tile::Tree => Some(&props.oak),
-        Tile::Rock => Some(&props.rock),
-        Tile::Ruin => Some(&props.ruin),
-        _ => None,
-    };
-    if let Some(shape) = obstacle {
-        // On the tile's centre, where it blocks.
-        let size = SCALE * (0.9 + roll(x, y, 4) * 0.25);
-        let transform = Transform::from_translation(to_3d(centre, 0.0) - origin)
-            .with_rotation(turn)
-            .with_scale(Vec3::splat(size));
-        commands.entity(chunk).with_child(props.outlined(shape, transform));
-        return;
-    }
-    let mut grow = |mesh: &Handle<Mesh>, at: Vec3, salt: u32| {
+    let mut grow = |flowering: bool, at: Vec3, salt: u32| {
+        let mesh = models.tuft(look, flowering, sprites, meshes);
         let turn = Quat::from_rotation_y(roll(x, y, salt) * std::f32::consts::TAU);
-        let size = SCALE * (0.85 + roll(x, y, salt + 1) * 0.3);
-        commands.entity(chunk).with_child((
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(props.lit.clone()),
-            Transform::from_translation(at - origin).with_rotation(turn).with_scale(Vec3::splat(size)),
+        let size = 0.85 + roll(x, y, salt + 1) * 0.3;
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(models.lit.clone()),
+            Transform::from_translation(at - origin).with_rotation(turn).with_scale(upright() * size),
             Grass { at, turn },
             NotShadowCaster,
+            NotShadowReceiver,
+            ChildOf(chunk),
         ));
     };
     match tile {
         Tile::TallGrass => {
-            grow(&props.tuft, spot(10), 12);
-            grow(&props.tuft, spot(14), 16);
+            grow(false, spot(10), 12);
+            grow(false, spot(14), 16);
         }
         Tile::Flowers => {
-            let flower = &props.flowers[tile_hash(x, y, 18) % props.flowers.len()];
-            grow(flower, spot(20), 22);
-            grow(&props.tuft, spot(24), 26);
+            grow(true, spot(20), 22);
+            grow(false, spot(24), 26);
         }
-        Tile::Grass if roll(x, y, 28) < 0.3 => grow(&props.tuft, spot(30), 32),
+        Tile::Grass if roll(x, y, 28) < 0.3 => grow(false, spot(30), 32),
         _ => {}
     }
 }
@@ -198,7 +394,7 @@ pub(crate) fn bend_grass(
 ) {
     let Ok(hero) = hero.single() else { return };
     // The hero's feet, on the 3D ground.
-    let feet = to_3d(hero.translation.truncate() + Vec2::Y * crate::hero::FEET_Y, 0.0);
+    let feet = to_3d(hero.translation.truncate() + Vec2::Y * FEET_Y, 0.0);
     for (blade, mut transform) in &mut grass {
         let away = (blade.at - feet).with_y(0.0);
         let distance = away.length();
@@ -214,16 +410,125 @@ pub(crate) fn bend_grass(
     }
 }
 
-fn forget(mut shown: ResMut<Shown>) {
-    // The entities went with the previous run's state.
+/// Trees sway a little in the wind, each in its own time.
+pub(crate) fn sway(time: Res<Time>, mut trees: Query<(&Sway, &mut Transform)>) {
+    let t = time.elapsed_secs() * SWAY_SPEED;
+    for (sway, mut transform) in &mut trees {
+        let lean = (t + sway.0).sin() * SWAY_MOST + (t * 2.3 + sway.0).sin() * SWAY_MOST * 0.3;
+        transform.rotation = Quat::from_rotation_z(lean);
+    }
+}
+
+/// The water under the ground: one plane following the view, its ripple
+/// animated.
+#[derive(Resource, Debug)]
+pub(crate) struct Water {
+    material: Handle<StandardMaterial>,
+    frames: Vec<Handle<Image>>,
+    showing: usize,
+}
+
+/// The plane the water is drawn on.
+#[derive(Component, Debug)]
+pub(crate) struct WaterPlane;
+
+/// The texture of one frame of the water's ripple, laid tile after tile.
+fn water_frame(pixels: &[u8], size: UVec2) -> Image {
+    let mut image = Image::new(
+        Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        pixels.to_vec(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..ImageSamplerDescriptor::nearest()
+    });
+    image
+}
+
+/// Lays the run's water under the ground.
+pub(crate) fn set_up_water(
+    mut commands: Commands,
+    hero: Res<HeroState>,
+    sprites: Res<SpriteLibrary>,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let id = GroundLook::of(hero.realm).water();
+    let size = sprites.size(id).as_uvec2();
+    let frames: Vec<_> = (0..sprites.frames(id))
+        .map(|frame| images.add(water_frame(sprites.pixels(id, frame), size)))
+        .collect();
+    let material = materials.add(StandardMaterial {
+        base_color_texture: frames.first().cloned(),
+        // Smoother than the ground: it catches the sun.
+        perceptual_roughness: 0.35,
+        reflectance: 0.35,
+        ..default()
+    });
+    // The texture repeats every tile, a tile being `TILE_SIZE / sin PITCH`
+    // deep in 3D.
+    let side = WATER_HALF * 2.0;
+    let repeat = Vec2::new(side / TILE_SIZE, side * SIN_PITCH / TILE_SIZE);
+    commands.spawn((
+        Mesh3d(meshes.add(ground_quad(side, side, repeat))),
+        MeshMaterial3d(material.clone()),
+        Transform::default(),
+        NotShadowCaster,
+        WaterPlane,
+        DespawnOnExit(GameState::InRun),
+    ));
+    commands.insert_resource(Water { material, frames, showing: 0 });
+}
+
+/// Keeps the water under the view, moved in whole tiles so its ripples
+/// stay put on the ground, and steps its ripple on.
+pub(crate) fn water(
+    time: Res<Time>,
+    water: Option<ResMut<Water>>,
+    main: Query<(&Transform, &Projection), (With<MainCamera>, Without<WaterPlane>)>,
+    mut plane: Query<&mut Transform, With<WaterPlane>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(mut water) = water else { return };
+    let Ok(main) = main.single() else { return };
+    let (centre, _) = main_view(main);
+    if let Ok(mut plane) = plane.single_mut() {
+        let snapped = (centre / TILE_SIZE).round() * TILE_SIZE;
+        let corner = to_3d(snapped, -WATER_DEPTH) + Vec3::new(-WATER_HALF, 0.0, WATER_HALF);
+        let tile_depth = TILE_SIZE / SIN_PITCH;
+        let corner = corner.with_z((corner.z / tile_depth).round() * tile_depth);
+        if plane.translation != corner {
+            plane.translation = corner;
+        }
+    }
+    if water.frames.len() > 1 {
+        let showing = (time.elapsed_secs() / WATER_FRAME) as usize % water.frames.len();
+        if showing != water.showing {
+            water.showing = showing;
+            let texture = water.frames[showing].clone();
+            if let Some(mut material) = materials.get_mut(&water.material) {
+                material.base_color_texture = Some(texture);
+            }
+        }
+    }
+}
+
+fn forget(mut shown: ResMut<Shown>, mut commands: Commands) {
+    // The entities went with the run's state.
     shown.0.clear();
+    commands.remove_resource::<Water>();
 }
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<Shown>()
         .init_resource::<ChunkQuad>()
-        .init_resource::<Props>()
-        .add_systems(OnEnter(GameState::InRun), forget);
+        .init_resource::<Models>()
+        .add_systems(OnExit(GameState::InRun), forget);
 }
 
 #[cfg(test)]
@@ -252,5 +557,43 @@ mod tests {
             assert!((0.0..1.0).contains(&r));
             assert_eq!(r, roll(x, y, 7));
         }
+    }
+
+    #[test]
+    fn water_tiles_are_cut_out_of_the_ground() {
+        let side = CHUNK_TILES as u32 * TILE_SIZE as u32;
+        let tile = TILE_SIZE as u32;
+        let mut image = Image::new(
+            Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            vec![255; (side * side * 4) as usize],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        // Only the bottom-left tile is water.
+        assert!(cut_water(&mut image, |x, y| (x, y) == (0, 0)));
+        let data = image.data.as_ref().expect("pixels");
+        let alpha = |column: u32, row: u32| data[((row * side + column) * 4 + 3) as usize];
+        assert_eq!(alpha(0, side - 1), 0, "bottom left is water");
+        assert_eq!(alpha(tile - 1, side - tile), 0);
+        assert_eq!(alpha(tile, side - 1), 255, "its neighbour is not");
+        assert_eq!(alpha(0, 0), 255);
+        assert!(!cut_water(&mut image, |_, _| false));
+    }
+
+    #[test]
+    fn tufts_are_two_crossed_cards_with_blooms() {
+        let plain = tuft([10, 60, 20, 255], [60, 160, 70, 255], None);
+        let flowering = tuft([10, 60, 20, 255], [60, 160, 70, 255], Some([230, 90, 140, 255]));
+        assert!(!plain.is_empty());
+        assert!(flowering.quads() >= plain.quads());
+    }
+
+    #[test]
+    fn grass_colours_come_from_the_tile() {
+        let pixels = [[20, 50, 20, 255], [40, 100, 40, 255], [90, 180, 90, 255], [0, 0, 0, 0]].concat();
+        let [dark, light] = grass_colors(&pixels);
+        assert!(luma(&dark) < luma(&light));
+        assert_eq!(bloom_color(&[[100, 100, 100, 255], [230, 40, 120, 255]].concat()), [230, 40, 120, 255]);
     }
 }

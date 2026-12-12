@@ -2561,11 +2561,12 @@ dependencies = [
 
 [[package]]
 name = "emberbound_view3d"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
  "emberbound_domain",
+ "naga",
 ]
 
 [[package]]

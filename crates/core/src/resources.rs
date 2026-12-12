@@ -419,10 +419,10 @@ impl Default for FxRng {
     }
 }
 
-/// Whether this run is drawn in 3D (`view3d`): set when a run starts, from
-/// the player's setting and the realm. While it is on, `world` leaves the
-/// flat ground, its obstacles, the dash's after-images and its step puffs
-/// to the 3D view. Presentation only: gameplay never reads it, and only the
+/// Whether this run is drawn in 3D (`view3d`): set when a run starts (every
+/// run is, when the 3D view is in the app). While it is on, `world` leaves
+/// the flat ground, its water and obstacles, and its step puffs to the 3D
+/// view. Presentation only: gameplay never reads it, and only the
 /// presentation plugins register it, so the headless gameplay app keeps its
 /// resources (and its replays) exactly as they were.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]

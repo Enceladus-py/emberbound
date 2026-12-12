@@ -12,3 +12,7 @@ emberbound_core.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Validates the finish shader in the tests.
+naga = { version = "30", features = ["wgsl-in"] }

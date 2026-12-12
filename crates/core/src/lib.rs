@@ -12,7 +12,7 @@
 //! | Camera, tile map, hero entity, hero movement and dash, integrating [`Velocity`]/[`Knockback`] with terrain collision, y-sorting, screen shake | `world` |
 //! | Sword attack, projectiles, contact damage, resolving [`DamageRequest`], death, ember/heart pickups, the dragon companion, regeneration | `combat` |
 //! | The run director, spawning and AI of monsters and elder dragons | `monsters` |
-//! | The 3D view of the woods (behind the [`View3d`] setting): the ground, trees and rocks in 3D, the hero as a 3D figure, monsters standing in it, and its own step puffs | `view3d` |
+//! | The 3D view, on in every run ([`View3d`]): the ground, water, trees and rocks in 3D, every hero, monster, boss, shot and effect as a voxel twin of its sprite, the light, the finish pass, and its own step puffs | `view3d` |
 //! | HUD, on-screen touch controls, main menu / Settings / boon / game-over / victory screens, announcements, damage numbers and other effects | `ui` |
 //! | Reading devices into the live intent on the [`CommandQueue`], [`MenuInput`], [`InputMode`] and [`TouchPad`], carrying out the [`CommandQueue`] (the only writer of [`PlayerIntent`]), storing the profile, run reset, XP and levels, applying boons, state transitions (menus ask with [`ChangeScreen`]) | the `emberbound` app (`src/`) |
 //!
