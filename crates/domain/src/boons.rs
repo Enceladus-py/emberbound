@@ -532,6 +532,8 @@ impl RarityWeights {
 pub struct BoonTable {
     pub rarity_weights: RarityWeights,
     pub boons: Vec<BoonSpec>,
+    /// Run variety: the most the newer kut's powers may do.
+    pub limits: crate::powers::PowerLimits,
 }
 
 /// The shipped boons file, embedded in every build.
@@ -566,6 +568,7 @@ impl BoonTable {
                 &[("base", weight.base, true), ("per_level", weight.per_level, false)],
             )?;
         }
+        self.limits.validate()?;
         for boon in Boon::ALL {
             let count = self.boons.iter().filter(|spec| spec.boon == boon).count();
             if count != 1 {
@@ -670,6 +673,23 @@ mod tests {
             assert!(offer[0] != offer[1] && offer[1] != offer[2] && offer[0] != offer[2]);
         }
         assert_eq!(offer_boons(99, &stats, 5, &mut rng).len(), Boon::ALL.len());
+    }
+
+    /// Run variety: every boon that quickens the swing keeps to the same
+    /// floor Asena's Fury does, and the rush's own stat is capped.
+    #[test]
+    fn the_swing_floor_is_one_floor() {
+        let boons = BoonTable::shipped();
+        let floor = boons.limits.attack_cooldown_floor;
+        let quickening = boons.boons.iter().flat_map(|spec| &spec.effects).filter(|effect| {
+            effect.stat == Stat::AttackCooldown && matches!(effect.change, Change::Times(x) if x < 1.0)
+        });
+        for effect in quickening {
+            assert_eq!(effect.at_least, Some(floor), "{effect:?}");
+        }
+        let rush = &boons.spec(Boon::AsenasFury).effects[0];
+        assert_eq!(rush.stat, Stat::RushHaste);
+        assert!(rush.at_most.is_some());
     }
 
     #[test]

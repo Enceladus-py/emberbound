@@ -23,9 +23,10 @@ pub fn judge(
         let Ok((health, armor)) = victims.get(blow.target) else { continue };
         if !health.is_dead() && powers::executes(stats, health.fraction()) {
             // Enough to fell it through its armour; struck from where it
-            // stands, so no shield turns it and nothing is thrown.
+            // stands when it falls (however far the blow threw it), so no
+            // shield turns it and nothing is thrown.
             let lethal = health.current() + armor.map_or(0.0, |armor| armor.0) + 1.0;
-            follow_ups.owe(blow.target, AttackProfile::flat(lethal, 0.0), blow.position);
+            follow_ups.owe_point_blank(blow.target, AttackProfile::flat(lethal, 0.0));
         }
     }
 }
@@ -78,6 +79,30 @@ mod tests {
         let hale = wounded(&mut app, 40.0);
         land(&mut app, hale, slime);
         assert_eq!(owed(&mut app), 0, "not low enough");
+    }
+
+    /// A shield-bearer thrown back by the blow (a Ram's Horn) is still
+    /// felled: the owed blow comes from where it stands, from no side.
+    #[test]
+    fn the_killing_blow_falls_where_the_monster_was_thrown() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<BlowLanded>()
+            .add_message::<emberbound_core::DamageRequest>()
+            .init_resource::<HeroState>()
+            .init_resource::<FollowUps>()
+            .add_systems(Update, (crate::blows::release, judge).chain());
+        app.world_mut().resource_mut::<HeroState>().stats.execute_below = 0.08;
+        let low = wounded(&mut app, 5.0);
+        app.world_mut().entity_mut(low).insert(Transform::from_xyz(1.0, 1.0, 0.0));
+        land(&mut app, low, ActorKind::Monster(MonsterKind::Slime));
+        app.world_mut().entity_mut(low).insert(Transform::from_xyz(30.0, 1.0, 0.0));
+        app.update();
+        let struck: Vec<_> =
+            app.world_mut().resource_mut::<Messages<emberbound_core::DamageRequest>>().drain().collect();
+        assert_eq!(struck.len(), 1);
+        assert_eq!((struck[0].target, struck[0].origin), (low, Vec2::new(30.0, 1.0)));
+        assert!(struck[0].attack.damage > 5.0 + 2.0, "through its armour");
     }
 
     #[test]

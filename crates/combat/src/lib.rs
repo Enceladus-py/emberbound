@@ -83,6 +83,7 @@ impl Plugin for CombatPlugin {
             .init_resource::<rimebite::Frost>()
             .init_resource::<smoulder::Smouldering>()
             .init_resource::<skyfall::Stars>()
+            .init_resource::<lifesteal::Thirst>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
@@ -97,6 +98,7 @@ impl Plugin for CombatPlugin {
                         halo::reset,
                         rimebite::reset,
                         smoulder::reset,
+                        lifesteal::reset,
                     )
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
@@ -105,7 +107,7 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (aim::aim, shadowstep::prime, rush::hasten, sword::swing, volley::loose, nova::blast)
+                    (aim::aim, shadowstep::prime, rush::wear, sword::swing, volley::loose, nova::blast)
                         .chain()
                         .in_set(GameSet::Input.of(Owner::Combat)),
                     (companion::grow, companion::rally, companion::follow, companion::aim_and_fire)

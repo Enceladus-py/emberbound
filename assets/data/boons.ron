@@ -153,7 +153,12 @@
             max_stacks: Some(2),
             effects: [(stat: SkyfallDamage, change: Plus(25.0))],
         ),
-        (boon: AsenasFury, rarity: Rare, max_stacks: Some(3), effects: [(stat: RushHaste, change: Plus(0.08))]),
+        (
+            boon: AsenasFury,
+            rarity: Rare,
+            max_stacks: Some(3),
+            effects: [(stat: RushHaste, change: Plus(0.08), at_most: Some(0.24))],
+        ),
         (boon: Dragonbane, rarity: Common, max_stacks: Some(3), effects: [(stat: BossDamage, change: Plus(0.25))]),
         (boon: EmberWard, rarity: Rare, max_stacks: Some(1), effects: [(stat: WardSeconds, change: Set(12.0))]),
         (
@@ -250,4 +255,15 @@
             ],
         ),
     ],
+    // Run variety: the most the newer kut's powers may do, however many
+    // stack. A swing never recharges quicker than `attack_cooldown_floor`
+    // seconds (Asena's Fury included; keep it the AttackCooldown boons'
+    // `at_least`), the rush hurries attacks by at most `rush_haste` (0.5 =
+    // half again as fast), and lifesteal heals at most
+    // `lifesteal_per_second` of the hero's max health a second.
+    limits: (
+        attack_cooldown_floor: 0.12,
+        rush_haste: 0.5,
+        lifesteal_per_second: 0.15,
+    ),
 )

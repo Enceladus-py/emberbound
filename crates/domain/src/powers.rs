@@ -6,7 +6,10 @@
 //! long a burn, a chill or a rush lasts, how far an arc leaps and the like:
 //! the shape of a power, not its strength.
 
+use serde::{Deserialize, Serialize};
+
 use crate::progression::HeroStats;
+use crate::tuning::{TuningError, check_numbers};
 
 /// Smoulder: a burn lasts this long, and bites every [`SMOULDER_TICK`].
 pub const SMOULDER_SECONDS: f32 = 3.0;
@@ -17,8 +20,11 @@ pub const CHILL_SECONDS: f32 = 1.5;
 /// at most this many kills.
 pub const RUSH_SECONDS: f32 = 3.0;
 pub const RUSH_KILLS: u32 = 5;
-/// Stormcall: how far a critical hit's arc leaps, in world units.
+/// Stormcall: how far a critical hit's arc leaps, in world units, and how
+/// many arcs leap in one step at most (a sweep of critical hits through a
+/// crowd sends this many; the rest strike no lightning).
 pub const ARC_RANGE: f32 = 70.0;
+pub const ARC_LEAPS_PER_STEP: usize = 6;
 /// Tengri's Wrath: how long after the special move starts the star is
 /// called (about as long as a dash carries the hero), and how wide it lands.
 pub const SKYFALL_DELAY: f32 = 0.2;
@@ -34,10 +40,65 @@ pub const HALO_TOUCH: f32 = 7.0;
 pub const HALO_REHIT: f32 = 0.6;
 pub const HALO_KNOCKBACK: f32 = 30.0;
 
+/// The most the newer kut's powers may do, however many of them stack
+/// (`limits` in `assets/data/boons.ron`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PowerLimits {
+    /// The quickest a swing ever recharges, in seconds, however hurried:
+    /// the floor the boons' `AttackCooldown` keeps to as well.
+    pub attack_cooldown_floor: f32,
+    /// Asena's Fury hurries attacks by at most this share (0.5 = half again
+    /// as fast).
+    pub rush_haste: f32,
+    /// Erlik's Thirst heals at most this share of the hero's max health a
+    /// second (and at most a second's worth at once).
+    pub lifesteal_per_second: f32,
+}
+
+impl PowerLimits {
+    pub fn validate(&self) -> Result<(), TuningError> {
+        check_numbers(
+            "limits",
+            &[
+                ("attack_cooldown_floor", self.attack_cooldown_floor, true),
+                ("rush_haste", self.rush_haste, true),
+                ("lifesteal_per_second", self.lifesteal_per_second, true),
+            ],
+        )
+    }
+}
+
 /// Erlik's Thirst: the health owed to the hero for `dealt` damage of their
-/// own blows.
+/// own blows (before the [`Thirst`] limit).
 pub fn lifesteal(stats: &HeroStats, dealt: f32) -> f32 {
     dealt.max(0.0) * stats.lifesteal
+}
+
+/// Erlik's Thirst, sated: how much of the hero's max health lifesteal has
+/// healed lately. It drains at [`PowerLimits::lifesteal_per_second`] of max
+/// health a second and holds at most a second's worth, so a sweep through a
+/// crowd heals no more than that at once, and a long fight no more than
+/// that a second.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Thirst {
+    /// Share of max health drunk and not yet drained.
+    drunk: f32,
+}
+
+impl Thirst {
+    /// Lets `dt` seconds pass, then drinks what is `owed` (health) as far
+    /// as the limit allows; returns the health to heal.
+    pub fn drink(&mut self, owed: f32, max_health: f32, dt: f32, limits: &PowerLimits) -> f32 {
+        let cap = limits.lifesteal_per_second.max(0.0);
+        self.drunk = (self.drunk - cap * dt.max(0.0)).max(0.0);
+        if owed <= 0.0 || max_health <= 0.0 {
+            return 0.0;
+        }
+        let share = (owed / max_health).min(cap - self.drunk).max(0.0);
+        self.drunk += share;
+        share * max_health
+    }
 }
 
 /// Dragonbane: what the hero's own blow on an elder dragon is multiplied by.
@@ -137,9 +198,19 @@ impl Rush {
         self.kills
     }
 
-    /// How much faster than usual attacks recharge: `0.24` = 24% faster.
-    pub fn haste(&self, stats: &HeroStats) -> f32 {
-        stats.rush_haste.max(0.0) * self.kills as f32
+    /// How much faster than usual attacks recharge: `0.24` = 24% faster,
+    /// never more than [`PowerLimits::rush_haste`].
+    pub fn haste(&self, stats: &HeroStats, limits: &PowerLimits) -> f32 {
+        (stats.rush_haste.max(0.0) * self.kills as f32).min(limits.rush_haste.max(0.0))
+    }
+
+    /// The cooldown a swing leaves now: the hero's attack cooldown,
+    /// hurried by the rush but never below
+    /// [`PowerLimits::attack_cooldown_floor`] (nor raised to it, should the
+    /// hero's own cooldown already be quicker).
+    pub fn cooldown(&self, stats: &HeroStats, limits: &PowerLimits) -> f32 {
+        let hurried = stats.attack_cooldown / (1.0 + self.haste(stats, limits));
+        hurried.max(limits.attack_cooldown_floor.min(stats.attack_cooldown))
     }
 }
 
@@ -176,6 +247,10 @@ mod tests {
     use super::*;
     use crate::boons::{Boon, BoonTable};
 
+    fn limits() -> PowerLimits {
+        BoonTable::shipped().limits
+    }
+
     fn with(boons: &[Boon]) -> HeroStats {
         let table = BoonTable::shipped();
         let mut stats = HeroStats::default();
@@ -197,7 +272,7 @@ mod tests {
         assert_eq!(Burn::lit(&stats), None);
         let mut rush = Rush::default();
         rush.rouse(&stats, 3);
-        assert_eq!((rush.kills(), rush.haste(&stats)), (0, 0.0));
+        assert_eq!((rush.kills(), rush.haste(&stats, &limits())), (0, 0.0));
         let mut ward = Ward::default();
         assert!(!ward.block(&stats));
     }
@@ -268,7 +343,7 @@ mod tests {
         let stats = with(&[Boon::AsenasFury]);
         let mut rush = Rush::default();
         rush.rouse(&stats, 2);
-        assert!((rush.haste(&stats) - 0.16).abs() < 1e-5);
+        assert!((rush.haste(&stats, &limits()) - 0.16).abs() < 1e-5);
         rush.rouse(&stats, 10);
         assert_eq!(rush.kills(), RUSH_KILLS);
         rush.wear(RUSH_SECONDS - 0.1);
@@ -277,7 +352,49 @@ mod tests {
         rush.wear(RUSH_SECONDS - 0.1);
         assert_eq!(rush.kills(), RUSH_KILLS);
         rush.wear(0.2);
-        assert_eq!((rush.kills(), rush.haste(&stats)), (0, 0.0));
+        assert_eq!((rush.kills(), rush.haste(&stats, &limits())), (0, 0.0));
+    }
+
+    /// However many Asena's Furies stack, the rush hurries attacks by at
+    /// most the limit, and a swing never recharges quicker than the floor.
+    #[test]
+    fn a_rush_is_capped_and_never_beats_the_cooldown_floor() {
+        let limits = limits();
+        let mut stats = with(&[Boon::AsenasFury, Boon::AsenasFury, Boon::AsenasFury]);
+        let mut rush = Rush::default();
+        assert_eq!(rush.cooldown(&stats, &limits), stats.attack_cooldown, "no kills, no hurry");
+        rush.rouse(&stats, RUSH_KILLS);
+        // Three stacks at 0.08 a kill, five kills: 1.2, held to the limit.
+        assert_eq!(rush.haste(&stats, &limits), limits.rush_haste);
+        let base = stats.attack_cooldown;
+        assert!((rush.cooldown(&stats, &limits) - base / (1.0 + limits.rush_haste)).abs() < 1e-6);
+        // A hero already at the floor (Swift Strikes taken often) is hurried no further.
+        stats.attack_cooldown = limits.attack_cooldown_floor;
+        assert_eq!(rush.cooldown(&stats, &limits), limits.attack_cooldown_floor);
+        stats.attack_cooldown = limits.attack_cooldown_floor * 1.2;
+        assert_eq!(rush.cooldown(&stats, &limits), limits.attack_cooldown_floor);
+        // Nor is a quicker cooldown slowed to it.
+        stats.attack_cooldown = limits.attack_cooldown_floor * 0.5;
+        assert_eq!(rush.cooldown(&stats, &limits), stats.attack_cooldown);
+    }
+
+    /// Lifesteal heals at most a second's worth of the limit at once, and
+    /// the cup drains back at the limit's pace.
+    #[test]
+    fn thirst_heals_at_most_the_limit_a_second() {
+        let limits = PowerLimits { lifesteal_per_second: 0.2, ..limits() };
+        let mut thirst = Thirst::default();
+        let step = 1.0 / 60.0;
+        // 100 max health: at most 20 at once, out of 50 owed.
+        assert!((thirst.drink(50.0, 100.0, step, &limits) - 20.0).abs() < 1e-4);
+        assert_eq!(thirst.drink(5.0, 100.0, 0.0, &limits), 0.0, "sated");
+        // Half a second later, half the cup has drained.
+        assert!((thirst.drink(50.0, 100.0, 0.5, &limits) - 10.0).abs() < 1e-4);
+        // A small heal well within the limit is healed whole.
+        let mut fresh = Thirst::default();
+        assert!((fresh.drink(3.0, 100.0, step, &limits) - 3.0).abs() < 1e-5);
+        assert_eq!(fresh.drink(-3.0, 100.0, step, &limits), 0.0);
+        assert_eq!(Thirst::default().drink(3.0, 0.0, step, &limits), 0.0, "no health, no heal");
     }
 
     #[test]

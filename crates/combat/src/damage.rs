@@ -165,6 +165,8 @@ pub fn resolve(
         if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
             outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
         }
+        // Run variety: what the blow could take, for the kut that answer it.
+        let had = health.current().max(0.0);
         let mut fatal = health.damage(outcome.amount);
         if is_hero && fatal && rebirths.spent < stats.rebirths {
             // Phoenix Feather: the blow lands, then the hero rekindles.
@@ -223,10 +225,12 @@ pub fn resolve(
         });
         // Run variety: the kut that answer the hero's own blows.
         if request.attack.hero_blow && !is_hero {
+            // Only what the blow took counts: no lifesteal or lightning off
+            // the overkill of a blow that fells a monster with little left.
             kut.landed(BlowLanded {
                 target: request.target,
                 victim: kind,
-                amount: outcome.amount,
+                amount: outcome.amount.min(had),
                 critical: outcome.critical,
                 position,
                 fatal,
@@ -382,6 +386,20 @@ mod tests {
         hit(&mut app, knight, GRAZE);
         app.update();
         assert!(health(&app, knight) <= 0.0, "a shield facing nowhere blocks nothing");
+    }
+
+    /// Run variety: a blow struck from where the bearer stands (Mercy
+    /// Stroke's) comes from no side, so the shield never turns it.
+    #[test]
+    fn a_point_blank_blow_passes_a_raised_shield() {
+        let mut app = app();
+        let knight = spawn_monster(&mut app);
+        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0 };
+        app.world_mut().entity_mut(knight).insert(shield);
+        let origin = Vec2::new(10.0, 0.0);
+        app.world_mut().write_message(DamageRequest { target: knight, attack: GRAZE, origin });
+        app.update();
+        assert_eq!(health(&app, knight), 10.0);
     }
 
     #[test]
@@ -615,6 +633,22 @@ mod tests {
         let landed = drain::<BlowLanded>(&mut app);
         let told: Vec<(Entity, f32)> = landed.iter().map(|blow| (blow.target, blow.amount)).collect();
         assert_eq!(told, vec![(dragon, 15.0), (monster, 10.0)], "only the hero's own blows");
+    }
+
+    /// Run variety: a blow that fells a monster tells the kut only of the
+    /// health it took, not its overkill; the damage shown stays whole.
+    #[test]
+    fn word_of_a_felling_blow_counts_no_overkill() {
+        let mut app = app();
+        let monster = spawn_monster(&mut app);
+        let own = AttackProfile { hero_blow: true, ..LETHAL };
+        hit(&mut app, monster, own);
+        app.update();
+        let landed = drain::<BlowLanded>(&mut app);
+        assert_eq!(landed.len(), 1);
+        assert_eq!((landed[0].amount, landed[0].fatal), (20.0, true), "the slime had 20");
+        let applied = drain::<DamageApplied>(&mut app);
+        assert_eq!(applied[0].amount, 1_000.0);
     }
 
     /// The next draw from the gameplay rng after one lethal blow on the

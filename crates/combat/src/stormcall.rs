@@ -20,26 +20,35 @@ pub fn arc(
     mut fx: MessageWriter<FxRequest>,
 ) {
     let stats = &hero_state.stats;
-    for blow in landed.read() {
-        if !blow.critical {
-            continue;
-        }
-        let Some(leap) = powers::arc(stats, blow.amount) else { continue };
-        let nearest = horde
+    // At most a few arcs a step: a sweep of critical hits through a crowd
+    // would otherwise search the whole horde once a hit.
+    // (Every blow is read, so none is left over for the next step.)
+    let mut leaps: Vec<(Entity, Vec2, f32)> = landed
+        .read()
+        .filter(|blow| blow.critical)
+        .filter_map(|blow| powers::arc(stats, blow.amount).map(|leap| (blow.target, blow.position, leap)))
+        .collect();
+    leaps.truncate(powers::ARC_LEAPS_PER_STEP);
+    if leaps.is_empty() {
+        return;
+    }
+    // Who could be struck, gathered once for the step.
+    let standing: Vec<(Entity, Vec2, f32)> = horde
+        .iter()
+        .filter(|(_, _, team, health, _)| **team == Team::Horde && !health.is_dead())
+        .map(|(target, transform, _, _, body)| (target, transform.translation.truncate(), body.radius))
+        .collect();
+    for (struck, from, leap) in leaps {
+        let nearest = standing
             .iter()
-            .filter(|(target, _, team, health, _)| {
-                *target != blow.target && **team == Team::Horde && !health.is_dead()
-            })
-            .map(|(target, transform, _, _, body)| {
-                let at = transform.translation.truncate();
-                (target, at, at.distance(blow.position) - body.radius)
-            })
+            .filter(|(target, ..)| *target != struck)
+            .map(|&(target, at, radius)| (target, at, at.distance(from) - radius))
             .filter(|(.., gap)| *gap <= powers::ARC_RANGE)
             // Ties go to the lower entity, so the leap never depends on
             // the order the query walks in.
             .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
         if let Some((target, at, _)) = nearest {
-            follow_ups.owe(target, AttackProfile::flat(leap, ARC_KNOCKBACK), blow.position);
+            follow_ups.owe(target, AttackProfile::flat(leap, ARC_KNOCKBACK), from);
             fx.write(FxRequest::at(FxKind::HitSpark, at));
         }
     }
@@ -96,6 +105,27 @@ mod tests {
         assert_eq!((leaps[0].target, leaps[0].attack.damage), (near, 12.0));
         assert!(!leaps[0].attack.hero_blow, "a leap never leaps again");
         assert!(crit(&mut app, struck, false).is_empty(), "only critical hits leap");
+    }
+
+    /// A sweep of critical hits through a crowd sends a few arcs a step,
+    /// no more.
+    #[test]
+    fn only_a_few_arcs_leap_in_one_step() {
+        let mut app = app(0.6);
+        let crowd: Vec<Entity> = (0..20).map(|i| spawn(&mut app, Team::Horde, i as f32 * 100.0)).collect();
+        // Each struck monster has a neighbour 20 away, its own.
+        for &target in &crowd {
+            let x = app.world().get::<Transform>(target).unwrap().translation.x;
+            spawn(&mut app, Team::Horde, x + 20.0);
+            let victim = ActorKind::Monster(MonsterKind::Slime);
+            let position = Vec2::new(x, 0.0);
+            let blow = BlowLanded { target, victim, amount: 20.0, critical: true, position, fatal: false };
+            app.world_mut().write_message(blow);
+        }
+        app.update();
+        app.update();
+        let leaps = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().count();
+        assert_eq!(leaps, powers::ARC_LEAPS_PER_STEP);
     }
 
     #[test]

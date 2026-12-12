@@ -27,14 +27,26 @@ pub struct BlowLanded {
     pub fatal: bool,
 }
 
-/// Blows the kut owe, struck at the start of the next step.
+/// Blows the kut owe, struck at the start of the next step: each from a
+/// point, or (`None`) from where its target stands when it is struck.
 #[derive(Resource, Default, Debug)]
-pub struct FollowUps(Vec<(Entity, AttackProfile, Vec2)>);
+pub struct FollowUps(Vec<(Entity, AttackProfile, Option<Vec2>)>);
 
 impl FollowUps {
     /// Owes `target` a blow of `attack` from `origin`, once: a second blow
     /// owed to the same target in the same step is dropped.
     pub fn owe(&mut self, target: Entity, attack: AttackProfile, origin: Vec2) {
+        self.push(target, attack, Some(origin));
+    }
+
+    /// Owes `target` a blow of `attack` struck from where it stands when
+    /// the blow falls: from no side, so no shield turns it, however far it
+    /// was thrown meanwhile. Once, as [`FollowUps::owe`].
+    pub fn owe_point_blank(&mut self, target: Entity, attack: AttackProfile) {
+        self.push(target, attack, None);
+    }
+
+    fn push(&mut self, target: Entity, attack: AttackProfile, origin: Option<Vec2>) {
         if !self.0.iter().any(|(owed, ..)| *owed == target) {
             self.0.push((target, attack, origin));
         }
@@ -50,10 +62,20 @@ pub fn reset(mut follow_ups: ResMut<FollowUps>) {
     *follow_ups = FollowUps::default();
 }
 
-/// Strikes every blow owed since the last step.
-pub fn release(mut follow_ups: ResMut<FollowUps>, mut damage: MessageWriter<DamageRequest>) {
+/// Strikes every blow owed since the last step. Bodies move in `Movement`,
+/// before this (`Combat`) and `damage::resolve`, so a point-blank blow
+/// lands from where its target stands. One whose target is gone is
+/// dropped.
+pub fn release(
+    mut follow_ups: ResMut<FollowUps>,
+    targets: Query<&Transform>,
+    mut damage: MessageWriter<DamageRequest>,
+) {
     for (target, attack, origin) in follow_ups.0.drain(..) {
-        damage.write(DamageRequest { target, attack, origin });
+        let origin = origin.or_else(|| targets.get(target).ok().map(|at| at.translation.truncate()));
+        if let Some(origin) = origin {
+            damage.write(DamageRequest { target, attack, origin });
+        }
     }
 }
 
@@ -106,5 +128,28 @@ mod tests {
         assert!(app.world().resource::<FollowUps>().is_empty());
         app.update();
         assert!(app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().next().is_none());
+    }
+
+    /// A point-blank blow is struck from where its target stands when it
+    /// falls, not where it stood when it was owed.
+    #[test]
+    fn a_point_blank_blow_comes_from_where_its_target_stands() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<DamageRequest>()
+            .init_resource::<FollowUps>()
+            .add_systems(Update, release);
+        let thrown = app.world_mut().spawn(Transform::from_xyz(40.0, -12.0, 0.0)).id();
+        let gone = app.world_mut().spawn_empty().id();
+        {
+            let mut owed = app.world_mut().resource_mut::<FollowUps>();
+            owed.owe_point_blank(thrown, AttackProfile::flat(99.0, 0.0));
+            owed.owe_point_blank(gone, AttackProfile::flat(99.0, 0.0));
+        }
+        app.update();
+        let struck: Vec<DamageRequest> =
+            app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+        assert_eq!(struck.len(), 1, "a target with nowhere to stand is not struck");
+        assert_eq!((struck[0].target, struck[0].origin), (thrown, Vec2::new(40.0, -12.0)));
     }
 }
