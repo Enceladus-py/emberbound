@@ -150,6 +150,16 @@ pub enum Key {
     /// `{2}` that opens it.
     RealmLocked,
 
+    // Records.
+    /// Records, on the main menu and over its screen.
+    MenuRecords,
+    StatRuns,
+    StatVictories,
+    StatGoldEarned,
+    StatTimePlayed,
+    /// Where the best run goes, before the first run ends.
+    NoRunsYet,
+
     // The Forge.
     /// The Forge, on the main menu and over its screen.
     MenuForge,
@@ -439,6 +449,12 @@ impl Key {
             FpsCounter,
             Key::RealmLocked,
             Key::MenuForge,
+            Key::MenuRecords,
+            Key::StatRuns,
+            Key::StatVictories,
+            Key::StatGoldEarned,
+            Key::StatTimePlayed,
+            Key::NoRunsYet,
             Key::ForgeRank,
             Key::ForgeBuyFor,
             Key::ForgeMaxed,
