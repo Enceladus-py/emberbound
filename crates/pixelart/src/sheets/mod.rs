@@ -294,6 +294,16 @@ fn is_character(id: SpriteId) -> bool {
                 | Wisp
                 | WispFaded
                 | YetiChieftain
+                | FrostShaman
+                | DrownedCaptain
+                | BogWitch
+                | LeechMother
+                | Hydra
+                | HydraHead
+                | HydraStump
+                | ScorpionQueen
+                | TombGuardian
+                | SandSerpent
         )
 }
 

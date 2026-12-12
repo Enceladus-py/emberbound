@@ -80,13 +80,16 @@ impl Class {
             | AurelionHatchling | AurelionFledgling | AurelionDrake | Slime | Bat | Goblin | Wyrmling
             | FrostSlime | IceBat | Yeti | SnowWolf | Scarab | MummyArcher | DuneScorpion | SandWurm
             | SandMound | BogToad | Leech | DrownedKnight | Wisp | WispFaded | DragonMoss | DragonFrost
-            | DragonAshen | YetiChieftain | EmberOrb | Heart | Relic => Self::Body,
-            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard => Self::Shot,
+            | DragonAshen | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch
+            | LeechMother | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent
+            | IcePillar | EmberOrb | Heart | Relic => Self::Body,
+            SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
+            | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
-            | Lightning | SunBeam => Self::Sweep,
+            | Lightning | SunBeam | TombBeam => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | MossPatch
-            | IcePatch | PoisonPuddle | AimMark | AimPointer => Self::Mark,
+            | IcePatch | PoisonPuddle | HydraScar | AimMark | AimPointer => Self::Mark,
             Spark | Puff | WhistleNote | Glow => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
