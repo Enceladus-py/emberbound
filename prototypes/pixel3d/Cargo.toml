@@ -1,0 +1,39 @@
+[package]
+name = "emberbound_pixel3d"
+description = "Prototype: a low-poly 3D Yarpak Woods scene rendered as crisp pixel art"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Only what a lit, shadowed 3D scene and a sprite need: no audio, gamepads,
+# glTF or UI. That keeps the build lean and needs no extra system libraries.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "default_app",
+    "std",
+    "multi_threaded",
+    "bevy_winit",
+    "x11",
+    "bevy_window",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_light",
+    "bevy_camera",
+    "bevy_mesh",
+    "bevy_image",
+    "bevy_color",
+    "bevy_shader",
+    "bevy_material",
+    "bevy_sprite",
+    "bevy_sprite_render",
+    "png",
+] }
+
+[features]
+# Linux desktops on Wayland (needs libwayland-dev).
+wayland = ["bevy/wayland"]
+
+[lints]
+workspace = true
