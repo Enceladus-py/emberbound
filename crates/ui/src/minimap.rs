@@ -297,7 +297,12 @@ fn place_markers(
     }
     let hero = hero.single().ok().map(|transform| transform.translation.truncate());
     let area = shown_area(terrain.tiles(), hero.unwrap_or_default());
-    let dragon = dragons.iter().next().map(|transform| transform.translation.truncate());
+    // While several bosses stand (Kulzar's elders), the nearest one.
+    let near = hero.unwrap_or_default();
+    let dragon = dragons
+        .iter()
+        .map(|transform| transform.translation.truncate())
+        .min_by(|a, b| a.distance_squared(near).total_cmp(&b.distance_squared(near)));
     let relic = stats.objectives.open_relic().map(|(x, y)| Vec2::from(WorldMap::tile_center(x, y)));
     let elite = elites.iter().next().map(|transform| transform.translation.truncate());
     let mut nearby: Vec<Vec2> = monsters.iter().map(|transform| transform.translation.truncate()).collect();

@@ -7,6 +7,7 @@ mod gear;
 mod glyphs;
 mod hero;
 mod hydra;
+mod kulzar_bosses;
 mod kumsar_bosses;
 mod monsters;
 mod pad;
@@ -232,6 +233,15 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
         SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
+        SpriteId::ObsidianColossus => kulzar_bosses::obsidian_colossus(),
+        SpriteId::LavaCrack => kulzar_bosses::lava_crack(),
+        SpriteId::ImpLord => kulzar_bosses::imp_lord(),
+        SpriteId::ImpPortal => kulzar_bosses::imp_portal(),
+        SpriteId::WraithQueen => kulzar_bosses::wraith_queen(),
+        SpriteId::AshGale => kulzar_bosses::ash_gale(),
+        SpriteId::DragonAshenTrue => dragons::ashen_true(),
+        SpriteId::LavaFlood => kulzar_bosses::lava_flood(),
+        SpriteId::SafeRing => kulzar_bosses::safe_ring(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
@@ -319,6 +329,9 @@ fn is_character(id: SpriteId) -> bool {
                 | ScorpionQueen
                 | TombGuardian
                 | SandSerpent
+                | ObsidianColossus
+                | ImpLord
+                | WraithQueen
         )
 }
 

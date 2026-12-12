@@ -21,6 +21,12 @@
 //! it called are alive. What it calls is [`Raised`], like a summoner's: it
 //! gives no rewards.
 //!
+//! A brute with `lava_cracks` (Kulzar's Obsidian colossus, #195) splits
+//! the ground as it slams: cracks of lava run out from it, the first
+//! towards the hero and the others spread evenly round, glow for a moment
+//! and then burn the hero standing on one as Kulzar's molten banks do (a
+//! flat blow through `combat`, once per mercy window) until they cool.
+//!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`BrutePattern`]; this module only adds
 //! presentation.
@@ -30,10 +36,11 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, Raised, ScreenShake,
-    Shielded, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
+    Announce, Body, ContactDamage, DamageRequest, Dragon, FxKind, FxRequest, GameCue, GameState, Health,
+    Language, Monster, Player, Raised, ScreenShake, Shielded, ShotFlight, SpawnProjectile, SpriteId,
+    SpriteLibrary, Team, Velocity, layer,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, DragonPhase};
+use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, DragonPhase, LavaCracks};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -41,6 +48,7 @@ use crate::AiStep;
 use crate::ai::spill;
 use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
+use crate::sentinel::beam_touches;
 use crate::spawning::Spawner;
 
 const SHARD_KNOCKBACK: f32 = 90.0;
@@ -68,6 +76,17 @@ const CALL_RING: (f32, f32) = (24.0, 60.0);
 const CALL_RING_WIDE: (f32, f32) = (60.0, 140.0);
 /// How far round a calling spot its dust is scattered.
 const CALL_DUST: f32 = 4.0;
+/// A lava crack lies on the ground, under everything standing on it.
+const CRACK_Z: f32 = layer::SHADOW + 0.3;
+const CRACK_FPS: f32 = 6.0;
+/// The size of the [`SpriteId::LavaCrack`] sprite, in pixels.
+const CRACK_SPRITE: Vec2 = Vec2::new(32.0, 8.0);
+/// A crack glows faintly this long before it burns, so a hero caught
+/// beside the slam can step off it.
+const CRACK_OPENING: f32 = 0.4;
+const CRACK_OPENING_ALPHA: f32 = 0.45;
+/// Alpha steps of a crack's cooling over the last third of its life.
+const CRACK_FADE_STEPS: f32 = 6.0;
 
 /// What a brute is doing right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,6 +121,9 @@ pub(crate) struct BruteBrain {
     pool_in: f32,
     /// Seconds left before it next calls monsters in.
     call_in: f32,
+    /// Where the slam that just landed splits the ground, and towards
+    /// which angle its first crack runs (set when a slam lands).
+    cracks_at: Option<(Vec2, f32)>,
 }
 
 impl BruteBrain {
@@ -116,6 +138,7 @@ impl BruteBrain {
             pool_in: pattern.venom_pools.map_or(0.0, |pools| pools.every),
             // The first call comes soon after it arrives.
             call_in: pattern.calls.map_or(0.0, |calls| calls.every * 0.5),
+            cracks_at: None,
         }
     }
 
@@ -153,11 +176,13 @@ pub(crate) fn charge_lane(sprites: &SpriteLibrary) -> impl Bundle {
 }
 
 /// What a brute's slam sends flying: ice for the Yeti chieftain, black
-/// marsh water for the Drowned captain.
+/// marsh water for the Drowned captain, venom for the Scorpion queen,
+/// burning ash for the Obsidian colossus.
 fn shard_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::DrownedCaptain => SpriteId::MireDrop,
         BossKind::ScorpionQueen => SpriteId::VenomSpit,
+        BossKind::ObsidianColossus => SpriteId::AshFlame,
         _ => SpriteId::FrostShard,
     }
 }
@@ -268,6 +293,10 @@ fn act(
             }
             Action::SlamWindup { left } if left <= dt => {
                 velocity.0 = Vec2::ZERO;
+                if pattern.lava_cracks.is_some() {
+                    let aim = if to_hero == Vec2::ZERO { 0.0 } else { to_hero.to_angle() };
+                    brain.cracks_at = Some((position, aim));
+                }
                 Action::Slam { rings_left: brain.rings(), next_in: 0.0 }
             }
             Action::SlamWindup { left } => {
@@ -358,6 +387,106 @@ fn trail_and_call(
     }
 }
 
+/// One crack of lava a slam split open, running from `origin` along
+/// `angle`.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LavaCrack {
+    origin: Vec2,
+    angle: f32,
+    cracks: LavaCracks,
+    /// Seconds since it opened.
+    age: f32,
+}
+
+impl LavaCrack {
+    /// Whether it burns yet (past its opening glow).
+    fn burns(&self) -> bool {
+        self.age >= CRACK_OPENING
+    }
+}
+
+/// Splits the ground where a slam with cracks just landed: the first crack
+/// towards the hero, the others spread evenly round, more when enraged.
+fn split_ground(commands: &mut Commands, sprites: &SpriteLibrary, brain: &mut BruteBrain) {
+    let Some((origin, aim)) = brain.cracks_at.take() else { return };
+    let Some(cracks) = brain.pattern.lava_cracks else { return };
+    let count = if brain.enraged { cracks.enraged_count } else { cracks.count }.max(1);
+    let scale = Vec3::new(cracks.length / CRACK_SPRITE.x, cracks.width / CRACK_SPRITE.y, 1.0);
+    for index in 0..count {
+        let angle = aim + TAU * index as f32 / count as f32;
+        let mut sprite = sprites.animated(SpriteId::LavaCrack, CRACK_FPS);
+        sprite.0.color.set_alpha(CRACK_OPENING_ALPHA);
+        commands.spawn((
+            sprite,
+            // Drawn from its left edge, which sits where the slam landed.
+            Anchor(Vec2::new(-0.5, 0.0)),
+            Transform::from_translation(origin.extend(CRACK_Z))
+                .with_rotation(Quat::from_rotation_z(angle))
+                .with_scale(scale),
+            LavaCrack { origin, angle, cracks, age: 0.0 },
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+}
+
+type CrackHero<'w, 's> = Single<
+    'w,
+    's,
+    (Entity, &'static Transform, &'static Body),
+    (With<Player>, Without<Monster>, Without<Dragon>, Without<LavaCrack>),
+>;
+
+/// Opens the cracks slams have split, burns the hero standing on one that
+/// burns (once per step at most, however many cross; the mercy window
+/// does the rest), and ages them: each glows faintly while it opens, then
+/// cools over the last third of its life and closes.
+fn crack(
+    time: Res<Time>,
+    sprites: Res<SpriteLibrary>,
+    hero: CrackHero,
+    mut brutes: Query<&mut BruteBrain, With<Dragon>>,
+    mut cracks: Query<(Entity, &mut LavaCrack, &mut Sprite)>,
+    mut damage: MessageWriter<DamageRequest>,
+    mut commands: Commands,
+) {
+    let dt = time.delta_secs();
+    for mut brain in &mut brutes {
+        if brain.cracks_at.is_some() {
+            split_ground(&mut commands, &sprites, &mut brain);
+        }
+    }
+    let (hero, hero_at, hero_body) = *hero;
+    let feet = hero_at.translation.truncate();
+    let mut burned: Option<(Vec2, f32)> = None;
+    for (entity, mut crack, mut sprite) in &mut cracks {
+        crack.age += dt;
+        let LavaCracks { length, width, seconds, damage, .. } = crack.cracks;
+        if crack.age >= seconds {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        if crack.burns()
+            && burned.is_none()
+            && beam_touches(crack.origin, crack.angle, length, width, feet, hero_body.radius)
+        {
+            burned = Some((crack.origin, damage));
+        }
+        let alpha = if crack.burns() {
+            let share = (seconds - crack.age) / seconds;
+            ((share * 3.0).min(1.0) * CRACK_FADE_STEPS).ceil() / CRACK_FADE_STEPS
+        } else {
+            CRACK_OPENING_ALPHA
+        };
+        if sprite.color.alpha() != alpha {
+            sprite.color.set_alpha(alpha);
+        }
+    }
+    if let Some((_, amount)) = burned {
+        // Like a molten bank: a flat burn, no shove.
+        damage.write(DamageRequest { target: hero, attack: AttackProfile::flat(amount, 0.0), origin: feet });
+    }
+}
+
 /// Shows what is coming: the body rears up before a slam and stretches
 /// while charging (through its scale, never its tint, which belongs to the
 /// hit flash), and the lane on the ground shows a charge's line while the
@@ -401,7 +530,7 @@ fn telegraph(
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (act, trail_and_call, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute),
+        (act, trail_and_call, crack, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute),
     );
 }
 
@@ -489,6 +618,71 @@ mod tests {
             }
         }
         panic!("not done in {limit} frames: {:?}", brain(app, brute).action);
+    }
+
+    /// Kulzar's Obsidian colossus (#195): its slam splits lava cracks out
+    /// over the ground, the first towards the hero, that glow a moment,
+    /// then burn the hero standing on one until they cool and close.
+    #[test]
+    fn a_colossus_slam_splits_lava_cracks_that_burn_until_they_cool() {
+        let mut app = app((act, crack).chain());
+        let spec = Bestiary::shipped().dragon(BossKind::ObsidianColossus);
+        let BossPattern::Brute(pattern) = spec.pattern else { panic!("the colossus is a brute") };
+        let cracks = pattern.lava_cracks.expect("the colossus splits the ground");
+        let world = app.world_mut();
+        let hero = world.query_filtered::<Entity, With<Player>>().single(world).unwrap();
+        world.entity_mut(hero).insert(Body { radius: 5.0, walks: true });
+        // Within slam reach, straight above the hero.
+        let at = Vec2::new(0.0, pattern.slam_reach * 0.5);
+        let mut brain = BruteBrain::new(spec, pattern);
+        brain.attack_in = 0.0;
+        let colossus = app
+            .world_mut()
+            .spawn((
+                Dragon { kind: spec.kind, xp_reward: 0 },
+                Transform::from_translation(at.extend(0.0)),
+                Health::full(spec.max_health),
+                Velocity::default(),
+                ContactDamage::new(spec.contact_damage),
+                brain,
+            ))
+            .id();
+        let open = |app: &mut App| {
+            let world = app.world_mut();
+            world.query::<&LavaCrack>().iter(world).copied().collect::<Vec<_>>()
+        };
+        let burns = |app: &mut App| app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().count();
+        let mut frames = 0;
+        while open(&mut app).is_empty() {
+            app.update();
+            frames += 1;
+            assert!(frames < 200, "the slam never landed");
+        }
+        let split = open(&mut app);
+        assert_eq!(split.len(), cracks.count as usize);
+        assert!((split[0].angle + PI * 0.5).abs() < 1e-4, "the first runs at the hero: {}", split[0].angle);
+        burns(&mut app);
+        app.update();
+        assert_eq!(burns(&mut app), 0, "a crack glows before it burns");
+        let mut burned = 0;
+        for _ in 0..((CRACK_OPENING + 0.5) / DT) as usize {
+            app.update();
+            burned += burns(&mut app);
+        }
+        assert!(burned > 0, "the hero standing on a crack is burned");
+        // Stepping off every crack (between the first and its neighbour).
+        let off = Vec2::from_angle(-PI * 0.5 + PI / cracks.count as f32) * cracks.length * 0.6;
+        let world = app.world_mut();
+        world.get_mut::<Transform>(hero).unwrap().translation = (at + off).extend(0.0);
+        burns(&mut app);
+        app.update();
+        assert_eq!(burns(&mut app), 0, "off the cracks, no burn");
+        // No more slams: the cracks it split outlast it.
+        app.world_mut().despawn(colossus);
+        for _ in 0..(cracks.seconds / DT) as usize + 2 {
+            app.update();
+        }
+        assert!(open(&mut app).is_empty(), "the cracks cool and close");
     }
 
     #[test]

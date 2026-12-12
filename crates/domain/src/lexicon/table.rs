@@ -35,6 +35,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::ScorpionQueen => "Akratun",
             BossKind::TombGuardian => "Sinbek",
             BossKind::SandSerpent => "Sahrak",
+            BossKind::ObsidianColossus => "Kordag",
+            BossKind::ImpLord => "Cinkagan",
+            BossKind::WraithQueen => "Yeltun",
+            // The same elder as the woods' Ashen Tyrant, in his home.
+            BossKind::AshenTyrantTrue => "Kulhan",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -59,6 +64,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::ScorpionQueen => ["the Scorpion Queen", "Akrep Kraliçesi"],
             BossKind::TombGuardian => ["the Tomb Guardian", "Mezar Bekçisi"],
             BossKind::SandSerpent => ["the Sand Serpent", "Kum Yılanı"],
+            BossKind::ObsidianColossus => ["the Obsidian Colossus", "Obsidyen Dev"],
+            BossKind::ImpLord => ["the Imp Lord", "Cin Beyi"],
+            BossKind::WraithQueen => ["the Ash Wraith Queen", "Hortlak Kraliçesi"],
+            BossKind::AshenTyrantTrue => ["the Ash Lord", "Kül Hanı"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -514,6 +523,16 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
         SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
+        PortalsTear => ["{0} tears open the portals", "{0} geçitleri yırtıp açıyor"],
+        WraithDrifts => ["{0} drifts out of the ash", "{0} külün içinden süzülüyor"],
+        AshLordReturns => [
+            "{0}: the elder you met in Yarpak, at home in the ash",
+            "{0}: Yarpak'ta karşılaştığın kadim ejder, küllü yurdunda",
+        ],
+        EldersReturn => ["The elders return, together", "Kadim ejderler birlikte geri döndü"],
+        LavaFloorRises => ["The ground melts", "Toprak eriyor"],
+        LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
+        HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],
         // HUD size (#66).
         SettingHudSize => ["HUD size", "Arayüz boyutu"],
         HudSize(size) => match size {
