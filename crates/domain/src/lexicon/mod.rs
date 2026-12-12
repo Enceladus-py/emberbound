@@ -19,6 +19,7 @@ use std::fmt::Display;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
+use crate::forge::ForgeUpgrade;
 use crate::objective::EliteTrait;
 use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
@@ -148,6 +149,20 @@ pub enum Key {
     /// A locked realm's card: `{0}` of `{1}` objectives done in the realm
     /// `{2}` that opens it.
     RealmLocked,
+
+    // The Forge.
+    /// The Forge, on the main menu and over its screen.
+    MenuForge,
+    /// A Forge upgrade's name.
+    ForgeUpgrade(ForgeUpgrade),
+    /// What each rank of a Forge upgrade gives: `{0}` the amount.
+    ForgeEffect(ForgeUpgrade),
+    /// `{0}` ranks bought, `{1}` the most.
+    ForgeRank,
+    /// The Buy button: `{0}` the next rank's price in gold.
+    ForgeBuyFor,
+    /// In place of the Buy button's price once every rank is bought.
+    ForgeMaxed,
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -403,6 +418,10 @@ impl Key {
             Back,
             FpsCounter,
             Key::RealmLocked,
+            Key::MenuForge,
+            Key::ForgeRank,
+            Key::ForgeBuyFor,
+            Key::ForgeMaxed,
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));
@@ -438,6 +457,11 @@ impl Key {
         keys.extend(Boon::ALL.into_iter().flat_map(|b| [BoonTitle(b), BoonDescription(b)]));
         keys.extend(Boon::ALL.into_iter().filter(|b| b.is_cursed()).map(BoonCurse));
         keys.extend((0..3).map(Key::CardHotkey));
+        keys.extend(
+            ForgeUpgrade::ALL
+                .into_iter()
+                .flat_map(|upgrade| [Key::ForgeUpgrade(upgrade), Key::ForgeEffect(upgrade)]),
+        );
         keys
     }
 

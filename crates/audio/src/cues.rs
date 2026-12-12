@@ -135,6 +135,7 @@ fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackl
         state.get(),
         GameState::MainMenu
             | GameState::Settings
+            | GameState::Forge
             | GameState::Heroes
             | GameState::Dragons
             | GameState::Realms

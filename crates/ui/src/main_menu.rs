@@ -1,7 +1,8 @@
 //! The main menu, over the Hearth: the logotype, Tamrin silhouetted against
-//! the fire with Kivo asleep beside it, the wallet, and Play / Settings.
-//! Tapping or clicking the fire puffs sparks. Play opens the hero screen,
-//! where the run's loadout is picked and the run begins.
+//! the fire with Kivo asleep beside it, the wallet, and Play / Forge /
+//! Settings. Tapping or clicking the fire puffs sparks. Play opens the hero
+//! screen, where the run's loadout is picked and the run begins; Forge opens
+//! the Forge (`crate::forge`).
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -31,6 +32,7 @@ const TAP_SPARKS: usize = 10;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Choice {
     Play,
+    Forge,
     Settings,
 }
 
@@ -93,14 +95,18 @@ fn spawn_menu(
                 Node {
                     position_type: PositionType::Absolute,
                     left: percent(6),
-                    top: percent(40),
+                    // The three buttons (about 113 + 64 + 64 design pixels,
+                    // with two 16 pixel gaps) end above Tamrin's silhouette,
+                    // which rises about 160 of the 720 from the bottom.
+                    top: percent(37),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(16),
                     ..default()
                 },
                 children![
                     (Choice::Play, primary_button(0, say(lang, Key::MenuPlay), 300.0)),
-                    (Choice::Settings, button(1, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
+                    (Choice::Forge, button(1, say(lang, Key::MenuForge), font::TITLE, 300.0)),
+                    (Choice::Settings, button(2, say(lang, Key::MenuSettings), font::TITLE, 300.0)),
                 ],
             ),
             (
@@ -153,6 +159,9 @@ fn choose(
             Ok(Choice::Play) => {
                 screens.write(ChangeScreen(GameState::Heroes));
             }
+            Ok(Choice::Forge) => {
+                screens.write(ChangeScreen(GameState::Forge));
+            }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
             }
@@ -194,5 +203,51 @@ fn breathe(time: Res<Time>, mut kivo: Query<&mut UiTransform, With<Kivo>>) {
     let t = time.elapsed_secs();
     for mut transform in &mut kivo {
         transform.scale = Vec2::new(1.0, 1.0 + 0.04 * (t * 1.6).sin());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
+
+    use super::*;
+
+    /// The main menu with its menu controls, on a window.
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .add_plugins((crate::menu::plugin, crate::hearth::plugin, plugin));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app
+    }
+
+    /// One frame of `edit`ed input, then a quiet one, and the screens asked for.
+    fn input(app: &mut App, edit: impl FnOnce(&mut MenuInput)) -> Vec<ChangeScreen> {
+        edit(&mut app.world_mut().resource_mut::<MenuInput>());
+        app.update();
+        *app.world_mut().resource_mut::<MenuInput>() = MenuInput::default();
+        app.update();
+        app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    #[test]
+    fn the_forge_sits_between_play_and_settings_and_opens_with_enter() {
+        let mut app = app();
+        let mut choices = app.world_mut().query::<(&Choice, &MenuItem)>();
+        let mut order: Vec<_> =
+            choices.iter(app.world()).map(|(choice, item)| (item.order, *choice)).collect();
+        order.sort_by_key(|(order, _)| *order);
+        assert_eq!(
+            order.into_iter().map(|(_, choice)| choice).collect::<Vec<_>>(),
+            [Choice::Play, Choice::Forge, Choice::Settings]
+        );
+
+        assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");
+        assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Forge)]);
     }
 }
