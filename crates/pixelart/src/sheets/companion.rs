@@ -3,8 +3,9 @@
 //! dragon in violet with a glowing crest between her horns; and Mossback,
 //! the forest dragon in moss green, his wings grown into a shell of bark;
 //! and Umbra, the shadow dragon, black with pale horns and ember eyes; and
-//! Aurelion, the radiant dragon in gold, with moon-silver wings and her
-//! horns grown into a crown.
+//! Aurelion, the sun dragon of Kumsar, a shape of her own: a long neck, a
+//! crown of sun rays behind her head, white feathered wings and a long
+//! tail ending in a flame.
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
@@ -88,18 +89,12 @@ fn ember_eyes(rows: &mut [Vec<char>]) {
     }
 }
 
-/// Aurelion: the horns grown taller and joined into one crown.
-fn crown(rows: &mut [Vec<char>]) {
-    icicle_horns(rows);
-    crest(rows);
-}
-
-/// Painted from the horns in, so no colour is repainted twice.
-const AURELION: [(Rgba, Rgba); 5] =
-    [(GOLD, WHITE), (ORANGE, STEEL), (MAROON, BARK), (RED, ORANGE), (CORAL, GOLD)];
-
+/// Aurelion, the sun dragon of Kumsar, is drawn in her own shape rather
+/// than as Cinder recoloured: a crown of sun rays behind her head, a long
+/// neck, white feathered wings (raised, then swept down) and a long tail
+/// with a flame at its tip.
 fn aurelion<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
-    sibling(frames, crown, &AURELION)
+    cinder(frames)
 }
 
 const RIME: [(Rgba, Rgba); 6] =
@@ -182,7 +177,7 @@ pub fn umbra_hatchling() -> Vec<Canvas> {
 }
 
 pub fn aurelion_hatchling() -> Vec<Canvas> {
-    aurelion(&HATCHLING)
+    aurelion(&AURELION_HATCHLING)
 }
 
 const FLEDGLING: [[&str; 16]; 2] = [
@@ -245,7 +240,7 @@ pub fn umbra_fledgling() -> Vec<Canvas> {
 }
 
 pub fn aurelion_fledgling() -> Vec<Canvas> {
-    aurelion(&FLEDGLING)
+    aurelion(&AURELION_FLEDGLING)
 }
 
 const DRAKE: [[&str; 20]; 2] = [
@@ -316,5 +311,155 @@ pub fn umbra_drake() -> Vec<Canvas> {
 }
 
 pub fn aurelion_drake() -> Vec<Canvas> {
-    aurelion(&DRAKE)
+    aurelion(&AURELION_DRAKE)
+}
+
+const AURELION_HATCHLING: [[&str; 12]; 2] = [
+    [
+        "............",
+        "......y.y...",
+        ".4.4...OyO..",
+        ".4w4w.yOyyy.",
+        "..4wwY.Oykyy",
+        "...4wYyOyyyO",
+        "....4YyyYYO.",
+        ".Y...OyyYY..",
+        "yyO.OOyyYY..",
+        "..OOOOOOOO..",
+        ".....Oy.Oy..",
+        "............",
+    ],
+    [
+        "............",
+        "......y.y...",
+        ".......OyO..",
+        "......yOyyy.",
+        ".......Oykyy",
+        "......yOyyyO",
+        "..444YyyYYO.",
+        ".4wwwYOyYY..",
+        "yyO4w4OyYY..",
+        "..OOOOOOOO..",
+        ".....Oy.Oy..",
+        "............",
+    ],
+];
+
+const AURELION_FLEDGLING: [[&str; 16]; 2] = [
+    [
+        "..........y.....",
+        "..4.4...y.O.y...",
+        ".4w4w4...OOOy...",
+        ".4ww4ww.yOyyyy..",
+        "..4www4w..Oyykyy",
+        "..4wwwYw..OyyyyO",
+        "...4wwwYY.yYyOO.",
+        "....4wwYYyyYy...",
+        ".....4wYyyyYY...",
+        "......4yyyyYY...",
+        ".Y....OOyyyYY...",
+        "yyO..OOOOyyY....",
+        "..OOOOOOOOOO....",
+        ".......Oy.Oy....",
+        ".......OO.OO....",
+        "................",
+    ],
+    [
+        "..........y.....",
+        "........y.O.y...",
+        ".........OOOy...",
+        "........yOyyyy..",
+        "..........Oyykyy",
+        "..........OyyyyO",
+        "..........yYyOO.",
+        ".........yyYy...",
+        "....4444yyYY....",
+        "..44wwwwYyyYY...",
+        ".4wwwwYYOyyYY...",
+        "yyO4w4wOOOyY....",
+        "..OOOOOOOOOO....",
+        ".......Oy.Oy....",
+        ".......OO.OO....",
+        "................",
+    ],
+];
+
+const AURELION_DRAKE: [[&str; 20]; 2] = [
+    [
+        "..............y.....",
+        "..4.4....y....O..y..",
+        ".4w4w.4...yO..O.O...",
+        ".4ww4w4w...OOyyyO...",
+        "..4ww4ww.yOOyyyyyy..",
+        "..4www4ww...Oyywkyy.",
+        "...4wwwYw..yOyyyyyyO",
+        "...4wwwwYY..OyyOOO..",
+        "....4wwwYY..yYyy....",
+        ".....4wwYYy.yYy.....",
+        "......4wYyyyyYY.....",
+        ".......4yyyyyYY.....",
+        "........OyyyyYY.....",
+        ".Y.....OOyyyyYY.....",
+        "yyO...OOOOyyYY......",
+        "..O..OOOOOOOOO......",
+        "...OOO...Oy..Oy.....",
+        ".........OO..OO.....",
+        "....................",
+        "....................",
+    ],
+    [
+        "..............y.....",
+        ".........y....O..y..",
+        "..........yO..O.O...",
+        "...........OOyyyO...",
+        ".........yOOyyyyyy..",
+        "............Oyywkyy.",
+        "...........yOyyyyyyO",
+        "............OyyOOO..",
+        "............yYyy....",
+        "...........yyYy.....",
+        ".....4444yyyyYY.....",
+        "...44wwwwYyyYY......",
+        "..4wwwwwYYyyYY......",
+        ".4wwwYYYYOyyYY......",
+        "yyO4wY4wOOyyYY......",
+        "..O.4w.4OOOOOO......",
+        "...OOO...Oy..Oy.....",
+        ".........OO..OO.....",
+        "....................",
+        "....................",
+    ],
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Aurelion is drawn in a shape of her own, not Cinder's in gold: at
+    /// every age and in every frame, a fifth or more of the pixels either of
+    /// them covers is covered by only one.
+    #[test]
+    fn aurelion_has_a_shape_of_her_own() {
+        let shape = |canvas: &Canvas| {
+            let (w, h) = (canvas.width() as i32, canvas.height() as i32);
+            (0..h)
+                .flat_map(|y| (0..w).map(move |x| (x, y)))
+                .map(|(x, y)| canvas.get(x, y)[3] > 0)
+                .collect::<Vec<_>>()
+        };
+        for (hers, cinders) in [
+            (aurelion_hatchling(), hatchling()),
+            (aurelion_fledgling(), fledgling()),
+            (aurelion_drake(), drake()),
+        ] {
+            assert_eq!(hers.len(), cinders.len(), "the same wingbeat");
+            for (her, cinder) in hers.iter().zip(&cinders) {
+                assert_eq!((her.width(), her.height()), (cinder.width(), cinder.height()));
+                let (hers, cinders) = (shape(her), shape(cinder));
+                let either = hers.iter().zip(&cinders).filter(|(a, b)| **a || **b).count();
+                let one = hers.iter().zip(&cinders).filter(|(a, b)| a != b).count();
+                assert!(one * 5 >= either, "only {one} of {either} pixels differ");
+            }
+        }
+    }
 }
