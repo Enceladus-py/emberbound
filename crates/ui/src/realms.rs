@@ -694,7 +694,7 @@ mod tests {
             Standing::Locked { before: RealmId::Emberwood, done: 0, needed },
             "listed but locked"
         );
-        assert_eq!(standing(RealmId::Sunscar, &profile, &realms, false), Standing::ComingSoon);
+        assert_eq!(standing(RealmId::Marsh, &profile, &realms, false), Standing::ComingSoon);
         profile.record_realm_run(RealmId::Emberwood, needed - 1, 60.0, false);
         assert_eq!(
             standing(RealmId::Frostfang, &profile, &realms, false),
@@ -703,7 +703,7 @@ mod tests {
         profile.record_realm_run(RealmId::Emberwood, 9, 60.0, false);
         assert_eq!(standing(RealmId::Frostfang, &profile, &realms, false), Standing::Open, "unlocked");
         assert_eq!(
-            standing(RealmId::Sunscar, &profile, &realms, true),
+            standing(RealmId::Marsh, &profile, &realms, true),
             Standing::ComingSoon,
             "unlock-all lists nothing"
         );
@@ -735,10 +735,7 @@ mod tests {
         assert!(lines.contains(&named), "the last boss is named: {lines:?}");
         assert!(lines.contains(&chain_line(lang, &chain)), "and the chain to it: {lines:?}");
         assert_eq!(chain_line(Lang::En, &chain), "YOSGAR > BUZHAN > KULHAN");
-        assert!(
-            boss_chain(RealmId::Sunscar, &Realms::shipped()).is_empty(),
-            "a realm still to come has none"
-        );
+        assert!(boss_chain(RealmId::Marsh, &Realms::shipped()).is_empty(), "a realm still to come has none");
     }
 
     #[test]

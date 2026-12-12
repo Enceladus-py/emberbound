@@ -15,7 +15,7 @@
 //! vertex instead of per instance.
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
-//! Yarpak Woods in green, Buzkar in snow and ice.
+//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand.
 
 use std::collections::HashMap;
 
@@ -91,11 +91,25 @@ impl GroundLook {
         ruin: SpriteId::SnowRuin,
     };
 
+    /// Kumsar: dunes, oases, cacti and bleached bones.
+    const DUNES: Self = Self {
+        grass: SpriteId::TileDune,
+        tall_grass: SpriteId::TileDuneScrub,
+        flowers: SpriteId::TileDuneBlooms,
+        dirt: SpriteId::TileHardpan,
+        sand: SpriteId::TileOasisShore,
+        water: SpriteId::TileOasis,
+        tree: SpriteId::Cactus,
+        rock: SpriteId::SandRock,
+        ruin: SpriteId::BleachedBones,
+    };
+
     /// How the run's realm looks. A realm without a look of its own yet
     /// looks like the woods.
     fn of(realm: RealmId) -> Self {
         match realm {
             RealmId::Frostfang => Self::SNOW,
+            RealmId::Sunscar => Self::DUNES,
             _ => Self::WOODS,
         }
     }
@@ -438,7 +452,28 @@ mod tests {
             }
         }
         // Realms with no look of their own yet look like the woods.
-        assert_eq!(GroundLook::of(RealmId::Sunscar), GroundLook::WOODS);
+        assert_eq!(GroundLook::of(RealmId::Marsh), GroundLook::WOODS);
+    }
+
+    /// Kumsar (#193) is drawn in sand: every kind of tile has a sprite of
+    /// its own there, neither the woods' nor Buzkar's.
+    #[test]
+    fn kumsar_is_drawn_in_sand() {
+        let dunes = GroundLook::of(RealmId::Sunscar);
+        assert_eq!(dunes, GroundLook::DUNES);
+        assert_eq!(dunes.ground(Tile::Grass), SpriteId::TileDune);
+        assert_eq!(dunes.ground(Tile::Water), SpriteId::TileOasis);
+        assert_eq!(dunes.obstacle(Tile::Tree), Some(SpriteId::Cactus));
+        assert_eq!(dunes.obstacle(Tile::Ruin), Some(SpriteId::BleachedBones));
+        for other in [GroundLook::WOODS, GroundLook::SNOW] {
+            for tile in TILES {
+                assert_ne!(dunes.ground(tile), other.ground(tile), "{tile:?}");
+                assert_eq!(dunes.obstacle(tile).is_some(), other.obstacle(tile).is_some(), "{tile:?}");
+                if let Some(obstacle) = dunes.obstacle(tile) {
+                    assert_ne!(Some(obstacle), other.obstacle(tile), "{tile:?}");
+                }
+            }
+        }
     }
 
     #[test]
