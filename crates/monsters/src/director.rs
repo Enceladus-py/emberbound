@@ -15,12 +15,13 @@ use crate::spawning::Spawner;
 
 /// The pacing of the current run.
 #[derive(Resource, Debug, Default, Deref, DerefMut)]
-pub(crate) struct RunDirector(Director);
+pub(crate) struct RunDirector(pub(crate) Director);
 
 /// Starts the run's pacing from the tuning data in effect when it begins,
 /// with the monster mix and boss chain of the run's realm.
 fn reset_director(tuning: Res<Tuning>, hero: Res<HeroState>, mut director: ResMut<RunDirector>) {
-    *director = RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm)));
+    *director =
+        RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary));
 }
 
 /// Hands reloaded pacing (and the realm's reloaded mix and chain) to the
@@ -32,7 +33,7 @@ fn adopt_reloaded_pacing(
     mut director: ResMut<RunDirector>,
 ) {
     if reloads.read().count() > 0 {
-        director.set_pacing(tuning.director.clone(), tuning.realms.spec(hero.realm));
+        director.set_pacing(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary);
     }
 }
 
@@ -67,6 +68,10 @@ pub(crate) fn direct(
             SpawnOrder::Monster { kind, difficulty } => {
                 let spec = spawner.tuning.bestiary.monster(kind, difficulty);
                 spawner.spawn_monster_on_ring(&spec, hero_pos);
+            }
+            SpawnOrder::Pack { kind, count, difficulty } => {
+                let spec = spawner.tuning.bestiary.monster(kind, difficulty);
+                spawner.spawn_pack_on_ring(&spec, count, hero_pos);
             }
             SpawnOrder::Dragon(kind) => {
                 spawn_dragon(&mut spawner, kind, hero_pos, &mut announce, &mut shake);

@@ -5,7 +5,9 @@
 
 mod chase;
 mod crowd;
+mod frost;
 mod lunge;
+mod pack;
 mod skirmish;
 mod steering;
 mod swoop;
@@ -13,6 +15,8 @@ mod swoop;
 use bevy::prelude::*;
 use emberbound_core::GameRng;
 use emberbound_domain::bestiary::{Behavior, MonsterSpec};
+
+pub(crate) use pack::PackHunt;
 
 use crate::AiStep;
 use crate::hero::hero_alive;
@@ -36,14 +40,24 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
             entity.insert((steering::Detour::new(rng), skirmish::Sling::new(shot_cooldown, rng)))
         }
         Behavior::Lunge { .. } => entity.insert((steering::Detour::new(rng), lunge::LungeState::Approach)),
+        // Alone until the spawner makes it one of a pack (`PackHunt::pack`).
+        Behavior::Pack { circle_time, .. } => {
+            let wolf = entity.id();
+            entity.insert((steering::Detour::new(rng), PackHunt::alone(wolf, circle_time)))
+        }
     };
+    if let Some(trail) = spec.ice_trail {
+        entity.insert(frost::Frosty::new(trail));
+    }
 }
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
         (
-            (chase::chase, swoop::swoop, skirmish::skirmish, lunge::lunge).chain().in_set(AiStep::Horde),
+            (chase::chase, swoop::swoop, skirmish::skirmish, lunge::lunge, pack::hunt, frost::freeze)
+                .chain()
+                .in_set(AiStep::Horde),
             crowd::keep_apart.before(crate::posture::face_hero).in_set(AiStep::Settle),
         )
             .run_if(hero_alive),

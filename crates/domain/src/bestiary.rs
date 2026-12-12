@@ -19,8 +19,44 @@ pub enum Behavior {
     Swoop,
     /// Keeps its distance and throws projectiles.
     Skirmish { preferred_distance: f32, shot_cooldown: f32, shot_damage: f32, shot_speed: f32 },
-    /// Pauses to wind up, then lunges in a straight line.
-    Lunge { windup: f32, lunge_speed: f32, lunge_time: f32 },
+    /// Pauses to wind up, then lunges in a straight line. A touch while
+    /// lunging shoves the hero `knockback` far (world units per second of
+    /// impulse) instead of the usual contact shove, if given.
+    Lunge {
+        windup: f32,
+        lunge_speed: f32,
+        lunge_time: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        knockback: Option<f32>,
+    },
+    /// Hunts in a pack of `size.0` to `size.1` that arrives together,
+    /// circles the hero `circle_distance` away for `circle_time` seconds,
+    /// then rushes in all at once at `rush_speed` for `rush_time` seconds,
+    /// and falls back to circle again.
+    Pack { size: (u32, u32), circle_distance: f32, circle_time: f32, rush_speed: f32, rush_time: f32 },
+}
+
+impl Behavior {
+    /// How many of this kind arrive together, at least and at most: only a
+    /// pack hunter comes in a group of its own.
+    pub fn pack_size(&self) -> Option<(u32, u32)> {
+        match *self {
+            Behavior::Pack { size, .. } => Some(size),
+            _ => None,
+        }
+    }
+}
+
+/// A trail of ice a monster leaves where it goes: a patch `radius` wide
+/// every `every` seconds, lasting `seconds`, that chills the hero standing
+/// on it (they walk `slow` slower, a share of their speed).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IceTrail {
+    pub every: f32,
+    pub radius: f32,
+    pub seconds: f32,
+    pub slow: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -29,7 +65,15 @@ pub enum MonsterKind {
     Bat,
     Goblin,
     Wyrmling,
+    // Buzkar's (#191).
+    FrostSlime,
+    IceBat,
+    Yeti,
+    SnowWolf,
 }
+
+/// The largest pack a pack hunter may come in.
+pub const MAX_PACK: u32 = 12;
 
 /// Concrete numbers for one monster at a given difficulty.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -46,11 +90,22 @@ pub struct MonsterSpec {
     pub radius: f32,
     pub flies: bool,
     pub behavior: Behavior,
+    /// The ice this monster leaves behind, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ice_trail: Option<IceTrail>,
 }
 
 impl MonsterKind {
-    pub const ALL: [MonsterKind; 4] =
-        [MonsterKind::Slime, MonsterKind::Bat, MonsterKind::Goblin, MonsterKind::Wyrmling];
+    pub const ALL: [MonsterKind; 8] = [
+        MonsterKind::Slime,
+        MonsterKind::Bat,
+        MonsterKind::Goblin,
+        MonsterKind::Wyrmling,
+        MonsterKind::FrostSlime,
+        MonsterKind::IceBat,
+        MonsterKind::Yeti,
+        MonsterKind::SnowWolf,
+    ];
 }
 
 impl MonsterSpec {
@@ -227,6 +282,19 @@ impl Bestiary {
                 ("armor", spec.armor, false),
                 ("radius", spec.radius, true),
             ];
+            if let Some(trail) = spec.ice_trail {
+                numbers.extend([
+                    ("ice_trail every", trail.every, true),
+                    ("ice_trail radius", trail.radius, true),
+                    ("ice_trail seconds", trail.seconds, true),
+                ]);
+                if !(0.0..1.0).contains(&trail.slow) {
+                    return fail(format!(
+                        "{:?}: ice_trail slow must be at least 0.0 and below 1.0, got {}",
+                        spec.kind, trail.slow
+                    ));
+                }
+            }
             match spec.behavior {
                 Behavior::Chase | Behavior::Swoop => {}
                 Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } => {
@@ -237,11 +305,36 @@ impl Bestiary {
                         ("shot_speed", shot_speed, true),
                     ]);
                 }
-                Behavior::Lunge { windup, lunge_speed, lunge_time } => numbers.extend([
-                    ("windup", windup, false),
-                    ("lunge_speed", lunge_speed, true),
-                    ("lunge_time", lunge_time, true),
-                ]),
+                Behavior::Lunge { windup, lunge_speed, lunge_time, knockback } => {
+                    numbers.extend([
+                        ("windup", windup, false),
+                        ("lunge_speed", lunge_speed, true),
+                        ("lunge_time", lunge_time, true),
+                    ]);
+                    if let Some(knockback) = knockback {
+                        numbers.push(("knockback", knockback, false));
+                    }
+                }
+                Behavior::Pack {
+                    size: (least, most),
+                    circle_distance,
+                    circle_time,
+                    rush_speed,
+                    rush_time,
+                } => {
+                    numbers.extend([
+                        ("circle_distance", circle_distance, true),
+                        ("circle_time", circle_time, false),
+                        ("rush_speed", rush_speed, true),
+                        ("rush_time", rush_time, true),
+                    ]);
+                    if least == 0 || least > most || most > MAX_PACK {
+                        return fail(format!(
+                            "{:?}: a pack's size must be 1 to {MAX_PACK}, the least first, got ({least}, {most})",
+                            spec.kind
+                        ));
+                    }
+                }
             }
             check_numbers(&format!("{:?}", spec.kind), &numbers)?;
         }

@@ -345,6 +345,32 @@ pub fn moss_patch() -> Vec<Canvas> {
         .collect()
 }
 
+/// A patch of ice a frost slime leaves behind: a pale, half-clear disc with
+/// a few glints that trade places from one frame to the next.
+pub fn ice_patch() -> Vec<Canvas> {
+    (0..2)
+        .map(|frame| {
+            let mut patch = Canvas::new(16, 16);
+            for y in 0..16_i32 {
+                for x in 0..16_i32 {
+                    let d = (x as f32 + 0.5 - 8.0).hypot(y as f32 + 0.5 - 8.0) / 7.5;
+                    let speck = hash(x as u32, y as u32, 31) % 11;
+                    let color = match d {
+                        d if d > 1.0 => continue,
+                        d if d > 0.82 => [SKY[0], SKY[1], SKY[2], 140],
+                        _ if speck == frame && d < 0.75 => WHITE,
+                        d if d > 0.55 => [ICE[0], ICE[1], ICE[2], 170],
+                        _ if speck.is_multiple_of(4) => [FROST[0], FROST[1], FROST[2], 200],
+                        _ => [ICE[0], ICE[1], ICE[2], 130],
+                    };
+                    patch.set(x, y, color);
+                }
+            }
+            patch
+        })
+        .collect()
+}
+
 pub fn ember_orb() -> Vec<Canvas> {
     vec![
         art(&[
