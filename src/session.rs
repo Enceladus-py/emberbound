@@ -84,8 +84,8 @@ pub(crate) struct Aftermath(Option<(Timer, GameState)>);
 /// (reviving it would leave nothing to win).
 fn may_offer_revive(stats: &RunStats, hero: &HeroState, tuning: &Tuning, gold: u64) -> bool {
     let bonded = tuning.companions.spec(hero.dragon).free_revive > 0.0;
-    let chain = tuning.realms.spec(hero.realm).bosses.len();
-    let chain_done = chain > 0 && stats.dragons_slain as usize >= chain;
+    let chain = tuning.realms.spec(hero.realm).chain_length();
+    let chain_done = chain > 0 && stats.dragons_slain >= chain;
     !stats.revive_offered && !bonded && !chain_done && gold >= revive_price(stats.dragons_slain)
 }
 
@@ -226,9 +226,13 @@ fn track_run(
             }
             ActorKind::Dragon(kind) => {
                 stats.dragons_slain += 1;
-                // The last boss of the realm's chain wins the run.
-                let last = tuning.realms.spec(hero.realm).final_boss();
-                (last == Some(kind)).then_some(GameState::Victory)
+                // The fall that ends the realm's chain wins the run: its
+                // last boss's, or the last of its last step's several.
+                tuning
+                    .realms
+                    .spec(hero.realm)
+                    .wins_on(kind, stats.dragons_slain)
+                    .then_some(GameState::Victory)
             }
             ActorKind::Hero => Some(GameState::GameOver),
         };
@@ -1099,7 +1103,7 @@ mod tests {
         let mut app = app();
         app.world_mut().resource_mut::<PlayerProfile>().gold = 10_000;
         let hero = *app.world().resource::<HeroState>();
-        let chain = app.world().resource::<Tuning>().realms.spec(hero.realm).bosses.len() as u32;
+        let chain = app.world().resource::<Tuning>().realms.spec(hero.realm).chain_length();
         assert!(chain > 0, "the realm has dragons to slay");
         app.world_mut().resource_mut::<RunStats>().dragons_slain = chain;
         die(&mut app, ActorKind::Hero);

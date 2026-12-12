@@ -44,7 +44,14 @@ pub fn loose(
         let volley = tuning.roster.volley_roll();
         let attack = AttackProfile { damage: attack.damage * volley.damage, ..attack };
         for direction in fan(used.aim, volley) {
-            projectiles.write(shot(used.origin, direction, attack, weapon, stats.attack_reach));
+            projectiles.write(shot(
+                used.origin,
+                direction,
+                attack,
+                weapon,
+                stats.attack_reach,
+                &tuning.roster.patterns,
+            ));
         }
     }
 }

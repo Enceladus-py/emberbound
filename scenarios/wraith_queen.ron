@@ -1,0 +1,44 @@
+// Kulzar's third boss (#195): Yeltun, the Ash Wraith Queen. A high-level
+// Warrior (2000 embers up front) lures and smites the Obsidian colossus and
+// the Imp lord, then lures the queen with a third horde. She drifts at the
+// hero (a sentinel, too slow to catch one who keeps moving) and, when her
+// rest is over, sweeps gales of ash round herself that burn whoever they
+// cross. The Warrior fights her in place, healed every 2 s, and wears her
+// down. Checked to hold for seeds 1-10: she still stands fifteen seconds in
+// on every seed and falls within 70 s.
+(
+    seed: 1,
+    ticks: 4200,
+    loadout: (Warrior, Cinder, Caldera),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 30), SmiteDragon,
+        Wait(ticks: 10),
+        Wait(ticks: 20),
+        SpawnHorde(count: 50), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal, Hold(intent: (attack: true), ticks: 120), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The third horde's fall lures the queen.
+        At(tick: 60, until: 400, dragons: 1, only_dragons: ["WraithQueen"], dragons_slain_at_least: 2),
+        // Fifteen seconds in she still stands.
+        At(tick: 1000, hero_alive: true, dragons: 1, only_dragons: ["WraithQueen"]),
+        // The sword wears her down, and she falls.
+        At(tick: 400, until: 3600, dragon_health_at_most: 0.5),
+        At(tick: 4200, dragons_slain_at_least: 3),
+    ],
+)

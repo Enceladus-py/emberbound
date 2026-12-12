@@ -369,6 +369,237 @@ impl Default for Movement {
     }
 }
 
+/// How each weapon pattern strikes, shared by every weapon of that pattern,
+/// and the Crescent Wave's crescent, shared by every weapon.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Patterns {
+    /// An arc's sweep (the Longsword, the Greatsword, the Halberd).
+    #[serde(default)]
+    pub arc: ArcPattern,
+    /// The slam around the hero every few swings (the Greatsword).
+    #[serde(default)]
+    pub slam: Slam,
+    /// A projectile weapon's shots.
+    #[serde(default)]
+    pub shot: ShotPattern,
+    /// A ground blow's fall (the Meteor Rod, the Warhammer).
+    #[serde(default)]
+    pub ground: GroundPattern,
+    /// A dash-cut's landing (the Katana).
+    #[serde(default)]
+    pub dash_cut: DashCut,
+    /// The crescent the Crescent Wave boon sends out every few blows.
+    #[serde(default)]
+    pub crescent_wave: CrescentWave,
+}
+
+/// An arc's sweep: anything within `point_blank` world units (plus its own
+/// radius) is struck whatever the angle. The slash is drawn `span` reaches
+/// wide and `offset` reaches out (looks only).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArcPattern {
+    #[serde(default = "ArcPattern::default_point_blank")]
+    pub point_blank: f32,
+    #[serde(default = "ArcPattern::default_span")]
+    pub span: f32,
+    #[serde(default = "ArcPattern::default_offset")]
+    pub offset: f32,
+}
+
+impl ArcPattern {
+    fn default_point_blank() -> f32 {
+        10.0
+    }
+    fn default_span() -> f32 {
+        1.6
+    }
+    fn default_offset() -> f32 {
+        0.6
+    }
+}
+
+impl Default for ArcPattern {
+    fn default() -> Self {
+        Self {
+            point_blank: Self::default_point_blank(),
+            span: Self::default_span(),
+            offset: Self::default_offset(),
+        }
+    }
+}
+
+/// A slam: its radius is `reach` times the weapon's reach, and it deals
+/// `damage` times the swing's damage with `knockback` times its knockback.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slam {
+    #[serde(default = "Slam::default_reach")]
+    pub reach: f32,
+    #[serde(default = "Slam::default_damage")]
+    pub damage: f32,
+    #[serde(default = "Slam::default_knockback")]
+    pub knockback: f32,
+}
+
+impl Slam {
+    fn default_reach() -> f32 {
+        1.3
+    }
+    fn default_damage() -> f32 {
+        1.25
+    }
+    fn default_knockback() -> f32 {
+        1.5
+    }
+}
+
+impl Default for Slam {
+    fn default() -> Self {
+        Self {
+            reach: Self::default_reach(),
+            damage: Self::default_damage(),
+            knockback: Self::default_knockback(),
+        }
+    }
+}
+
+/// A projectile weapon's shot leaves the hero `offset` world units along its
+/// heading; a seeking one (the Ember Staff's orb) turns toward the nearest
+/// enemy within `homing_seek` world units, by at most `homing_turn` radians
+/// a second.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShotPattern {
+    #[serde(default = "ShotPattern::default_offset")]
+    pub offset: f32,
+    #[serde(default = "ShotPattern::default_homing_seek")]
+    pub homing_seek: f32,
+    #[serde(default = "ShotPattern::default_homing_turn")]
+    pub homing_turn: f32,
+}
+
+impl ShotPattern {
+    fn default_offset() -> f32 {
+        6.0
+    }
+    fn default_homing_seek() -> f32 {
+        80.0
+    }
+    fn default_homing_turn() -> f32 {
+        4.0
+    }
+}
+
+impl Default for ShotPattern {
+    fn default() -> Self {
+        Self {
+            offset: Self::default_offset(),
+            homing_seek: Self::default_homing_seek(),
+            homing_turn: Self::default_homing_turn(),
+        }
+    }
+}
+
+/// Seconds between a ground blow's call and its impact: a meteor's fall
+/// (the Meteor Rod), a hammer's swing (the Warhammer).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroundPattern {
+    #[serde(default = "GroundPattern::default_meteor_seconds")]
+    pub meteor_seconds: f32,
+    #[serde(default = "GroundPattern::default_hammer_seconds")]
+    pub hammer_seconds: f32,
+}
+
+impl GroundPattern {
+    fn default_meteor_seconds() -> f32 {
+        0.6
+    }
+    fn default_hammer_seconds() -> f32 {
+        0.3
+    }
+}
+
+impl Default for GroundPattern {
+    fn default() -> Self {
+        Self {
+            meteor_seconds: Self::default_meteor_seconds(),
+            hammer_seconds: Self::default_hammer_seconds(),
+        }
+    }
+}
+
+/// A dash-cut lands the hero `landing_margin` world units clear of every
+/// body, so that they do not finish the cut standing in the horde.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DashCut {
+    #[serde(default = "DashCut::default_landing_margin")]
+    pub landing_margin: f32,
+}
+
+impl DashCut {
+    fn default_landing_margin() -> f32 {
+        5.0
+    }
+}
+
+impl Default for DashCut {
+    fn default() -> Self {
+        Self { landing_margin: Self::default_landing_margin() }
+    }
+}
+
+/// The Crescent Wave's crescent: it deals `damage` times the blow's damage,
+/// flies at `speed` world units a second for `lifetime` seconds, `radius`
+/// wide, through `pierce` extra enemies.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrescentWave {
+    #[serde(default = "CrescentWave::default_damage")]
+    pub damage: f32,
+    #[serde(default = "CrescentWave::default_speed")]
+    pub speed: f32,
+    #[serde(default = "CrescentWave::default_radius")]
+    pub radius: f32,
+    #[serde(default = "CrescentWave::default_lifetime")]
+    pub lifetime: f32,
+    #[serde(default = "CrescentWave::default_pierce")]
+    pub pierce: u32,
+}
+
+impl CrescentWave {
+    fn default_damage() -> f32 {
+        0.7
+    }
+    fn default_speed() -> f32 {
+        175.0
+    }
+    fn default_radius() -> f32 {
+        7.0
+    }
+    fn default_lifetime() -> f32 {
+        0.75
+    }
+    fn default_pierce() -> u32 {
+        4
+    }
+}
+
+impl Default for CrescentWave {
+    fn default() -> Self {
+        Self {
+            damage: Self::default_damage(),
+            speed: Self::default_speed(),
+            radius: Self::default_radius(),
+            lifetime: Self::default_lifetime(),
+            pierce: Self::default_pierce(),
+        }
+    }
+}
+
 /// A weapon's blow, as read from `assets/data/heroes.ron`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -475,6 +706,9 @@ pub struct Roster {
     /// Dashes, lunges and knockback (left out, the shipped numbers).
     #[serde(default)]
     pub movement: Movement,
+    /// How each weapon pattern strikes (left out, the shipped numbers).
+    #[serde(default)]
+    pub patterns: Patterns,
 }
 
 /// The shipped roster file, embedded in every build.
@@ -596,6 +830,48 @@ impl Roster {
                 ("lunge_max_seconds", movement.lunge_max_seconds, true),
                 ("lunge_cover_seconds", movement.lunge_cover_seconds, false),
                 ("knockback_half_life", movement.knockback_half_life, true),
+            ],
+        )?;
+        let Patterns { arc, slam, shot, ground, dash_cut, crescent_wave } = &self.patterns;
+        check_numbers(
+            "patterns.arc",
+            &[
+                ("point_blank", arc.point_blank, false),
+                ("span", arc.span, true),
+                ("offset", arc.offset, false),
+            ],
+        )?;
+        check_numbers(
+            "patterns.slam",
+            &[
+                ("reach", slam.reach, true),
+                ("damage", slam.damage, true),
+                ("knockback", slam.knockback, false),
+            ],
+        )?;
+        check_numbers(
+            "patterns.shot",
+            &[
+                ("offset", shot.offset, false),
+                ("homing_seek", shot.homing_seek, false),
+                ("homing_turn", shot.homing_turn, false),
+            ],
+        )?;
+        check_numbers(
+            "patterns.ground",
+            &[
+                ("meteor_seconds", ground.meteor_seconds, true),
+                ("hammer_seconds", ground.hammer_seconds, true),
+            ],
+        )?;
+        check_numbers("patterns.dash_cut", &[("landing_margin", dash_cut.landing_margin, false)])?;
+        check_numbers(
+            "patterns.crescent_wave",
+            &[
+                ("damage", crescent_wave.damage, true),
+                ("speed", crescent_wave.speed, true),
+                ("radius", crescent_wave.radius, true),
+                ("lifetime", crescent_wave.lifetime, true),
             ],
         )?;
         for (weapon, spec) in &self.weapons {
@@ -1291,5 +1567,86 @@ mod tests {
             "movement: knockback_half_life must be above 0, got 0"
         );
         assert!(refused(|r| r.movement.dash_seconds = f32::NAN).starts_with("movement: dash_seconds"));
+    }
+
+    /// The weapon patterns' numbers are data; a file from before they were
+    /// (no `patterns` block) plays exactly as the shipped one.
+    #[test]
+    fn weapon_patterns_are_data_with_the_old_numbers_as_defaults() {
+        let roster = Roster::shipped();
+        // The shipped file and the defaults agree, bit for bit, so dropping
+        // the block changes nothing.
+        assert_eq!(roster.patterns, Patterns::default());
+        assert_eq!(
+            Patterns::default(),
+            Patterns {
+                arc: ArcPattern { point_blank: 10.0, span: 1.6, offset: 0.6 },
+                slam: Slam { reach: 1.3, damage: 1.25, knockback: 1.5 },
+                shot: ShotPattern { offset: 6.0, homing_seek: 80.0, homing_turn: 4.0 },
+                ground: GroundPattern { meteor_seconds: 0.6, hammer_seconds: 0.3 },
+                dash_cut: DashCut { landing_margin: 5.0 },
+                crescent_wave: CrescentWave {
+                    damage: 0.7,
+                    speed: 175.0,
+                    radius: 7.0,
+                    lifetime: 0.75,
+                    pierce: 4
+                },
+            }
+        );
+
+        // The shipped file as it was: no patterns block.
+        let start = SHIPPED_ROSTER.find("    patterns: (").expect("a patterns block");
+        let end = start + SHIPPED_ROSTER[start..].find("\n    ),\n").expect("its end") + "\n    ),\n".len();
+        let text = [&SHIPPED_ROSTER[..start], &SHIPPED_ROSTER[end..]].concat();
+        assert!(
+            !["point_blank", "homing_seek", "landing_margin", "crescent_wave"]
+                .iter()
+                .any(|key| text.contains(key))
+        );
+        let old = Roster::from_ron(&text).expect("an older file still loads");
+        assert_eq!(old.patterns, roster.patterns);
+        assert_eq!(old, roster);
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial = SHIPPED_ROSTER.replacen("point_blank: 10.0, ", "", 1).replacen("pierce: 4", "", 1);
+        assert_ne!(partial, SHIPPED_ROSTER);
+        assert_eq!(Roster::from_ron(&partial).unwrap().patterns, roster.patterns);
+        // A block of its own may be left out too.
+        let partial = SHIPPED_ROSTER.replacen("dash_cut: (landing_margin: 5.0),", "", 1);
+        assert_ne!(partial, SHIPPED_ROSTER);
+        assert_eq!(Roster::from_ron(&partial).unwrap().patterns, roster.patterns);
+    }
+
+    #[test]
+    fn weapon_pattern_numbers_are_checked() {
+        let refused = |change: fn(&mut Roster)| {
+            let mut roster = Roster::shipped();
+            change(&mut roster);
+            roster.validate().unwrap_err().0
+        };
+        assert_eq!(refused(|r| r.patterns.slam.reach = 0.0), "patterns.slam: reach must be above 0, got 0");
+        assert_eq!(
+            refused(|r| r.patterns.arc.point_blank = -1.0),
+            "patterns.arc: point_blank must be 0 or more, got -1"
+        );
+        assert!(
+            refused(|r| r.patterns.shot.homing_turn = f32::NAN).starts_with("patterns.shot: homing_turn")
+        );
+        assert_eq!(
+            refused(|r| r.patterns.ground.hammer_seconds = 0.0),
+            "patterns.ground: hammer_seconds must be above 0, got 0"
+        );
+        assert!(
+            refused(|r| r.patterns.dash_cut.landing_margin = f32::INFINITY)
+                .starts_with("patterns.dash_cut: landing_margin")
+        );
+        assert_eq!(
+            refused(|r| r.patterns.crescent_wave.lifetime = 0.0),
+            "patterns.crescent_wave: lifetime must be above 0, got 0"
+        );
+        // Unknown fields are refused, as everywhere else.
+        let typo = SHIPPED_ROSTER.replacen("landing_margin:", "landing_margn:", 1);
+        assert!(Roster::from_ron(&typo).is_err());
     }
 }

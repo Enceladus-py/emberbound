@@ -9,8 +9,8 @@
 //! down just ahead; see [`crate::meteor`]). The Halberd is an arc that
 //! sweeps the whole way round. The Chain Flail's ball circles the hero on
 //! its own ([`crate::flail`]): here its blows are only counted.
-//! Each weapon's reach and width come from the roster
-//! (`assets/data/heroes.ron`).
+//! Each weapon's reach and width, and the numbers of each pattern (the
+//! roster's `patterns`), come from the roster (`assets/data/heroes.ron`).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -18,56 +18,31 @@ use emberbound_core::{
     Primed, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::roster::{WeaponId, WeaponPattern, WeaponSpec};
+use emberbound_domain::roster::{Patterns, WeaponId, WeaponPattern, WeaponSpec};
 
 use crate::meteor;
 
-/// Anything this close to the hero is hit by an arc regardless of angle.
-const POINT_BLANK: f32 = 10.0;
 const SLASH_FPS: f32 = 20.0;
-/// Size of the slash sprite and how far out it is drawn, in reaches.
-const ARC_SPAN: f32 = 1.6;
-const ARC_OFFSET: f32 = 0.6;
-
-/// A slam (the Greatsword's every few swings): its radius in reaches, and
-/// how much harder and further than the swing it hits.
-const SLAM_REACH: f32 = 1.3;
-const SLAM_DAMAGE: f32 = 1.25;
-const SLAM_KNOCKBACK: f32 = 1.5;
 const SLAM_FPS: f32 = 16.0;
-
-/// Crescent Wave: share of the sword's damage the flying crescent deals,
-/// and how it flies.
-const WAVE_DAMAGE: f32 = 0.7;
-const WAVE_SPEED: f32 = 175.0;
-const WAVE_RADIUS: f32 = 7.0;
-const WAVE_LIFETIME: f32 = 0.75;
-const WAVE_PIERCE: u32 = 4;
-
-/// A shot leaves the hero this far (world units) along its heading.
-const SHOT_OFFSET: f32 = 6.0;
-
-/// A seeking orb (the Ember Staff) turns toward the nearest enemy within
-/// this many world units, by at most this many radians a second.
-const HOMING_SEEK: f32 = 80.0;
-const HOMING_TURN: f32 = 4.0;
 
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
 /// extra enemies as it pierces. A bolt with a burst radius bursts where it
 /// strikes, as much wider as `reach` is longer than the weapon's own; a glaive flies `reach` out and as far back; an ember staff's
-/// orb seeks the nearest enemy as it flies.
+/// orb seeks the nearest enemy as it flies. How far from the hero it leaves
+/// and how it seeks are the roster's `patterns.shot`.
 pub(crate) fn shot(
     origin: Vec2,
     direction: Vec2,
     attack: AttackProfile,
     (weapon_id, weapon): (WeaponId, &WeaponSpec),
     reach: f32,
+    patterns: &Patterns,
 ) -> SpawnProjectile {
     let (flight, legs) = if weapon_id.returns() {
         (ShotFlight::Return, 2.0)
     } else if weapon_id.homes() {
-        (ShotFlight::Homing { seek: HOMING_SEEK, turn: HOMING_TURN }, 1.0)
+        (ShotFlight::Homing { seek: patterns.shot.homing_seek, turn: patterns.shot.homing_turn }, 1.0)
     } else if weapon.burst > 0.0 {
         // Long Reach widens the burst as much as it lengthens the flight.
         (ShotFlight::Burst { radius: weapon.burst * weapon.area_scale(reach) }, 1.0)
@@ -84,7 +59,7 @@ pub(crate) fn shot(
     SpawnProjectile {
         team: Team::Hero,
         sprite,
-        position: origin + direction * SHOT_OFFSET,
+        position: origin + direction * patterns.shot.offset,
         velocity: direction * weapon.speed,
         attack,
         radius: weapon.spread,
@@ -135,13 +110,14 @@ pub fn reset(mut cooldown: ResMut<SwingCooldown>) {
 /// overlaps the arc of `half_angle` degrees either side of the unit vector
 /// `facing`. The arc is widened by the angle the body subtends, so a big
 /// monster whose centre lies just outside the arc is still hit when its
-/// flank is inside it.
-fn in_arc(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32) -> bool {
+/// flank is inside it. Anything within `point_blank` of the hero (plus its
+/// radius) is hit regardless of angle.
+fn in_arc(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32, point_blank: f32) -> bool {
     let distance = offset.length();
     if distance > reach + radius {
         return false;
     }
-    if distance < POINT_BLANK + radius {
+    if distance < point_blank + radius {
         return true;
     }
     let angle = (offset.dot(facing) / distance).clamp(-1.0, 1.0).acos();
@@ -197,26 +173,30 @@ fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2
     locked.filter(|at| at.distance(origin) <= reach).unwrap_or(origin + facing * reach)
 }
 
-/// A dash-cut lands the hero this far clear of every body (world units), so
-/// that they do not finish the cut standing in the horde and take its
-/// touch the moment the lunge's cover ends.
-const LANDING_MARGIN: f32 = 5.0;
 /// The hero's own radius, should they have no body.
 const HERO_RADIUS: f32 = 5.0;
 
 /// How far a dash-cut along the unit vector `direction` carries a hero of
 /// `hero_radius`, with horde bodies at `bodies` (offset from the hero,
-/// radius): the reach when the hero lands clear there, else the furthest
+/// radius): the reach when the hero lands clear there (`landing_margin`
+/// clear of every body, so that they do not finish the cut standing in the
+/// horde and take its touch the moment the lunge's cover ends), else the furthest
 /// clear landing short of it, in front of what stands in the way (an elder
 /// dragon: she stops before it, out of its touch, and the cut's line still
 /// reaches it). Never past the reach, so the lunge's cover lasts it all.
 /// With nowhere clear on the line, the hero holds their ground. The bodies
 /// are where they stand as the blow falls: one this cut kills still counts,
 /// and a dragon's charge can still run into her.
-fn clear_landing(direction: Vec2, reach: f32, hero_radius: f32, bodies: &[(Vec2, f32)]) -> f32 {
+fn clear_landing(
+    direction: Vec2,
+    reach: f32,
+    hero_radius: f32,
+    bodies: &[(Vec2, f32)],
+    landing_margin: f32,
+) -> f32 {
     let clear = |t: f32| {
         let at = direction * t;
-        bodies.iter().all(|(centre, radius)| at.distance(*centre) >= radius + hero_radius + LANDING_MARGIN)
+        bodies.iter().all(|(centre, radius)| at.distance(*centre) >= radius + hero_radius + landing_margin)
     };
     // Whole world units back from the reach.
     (0..=reach.floor() as i32).map(|d| reach - d as f32).find(|t| clear(*t)).unwrap_or(0.0)
@@ -267,6 +247,7 @@ pub fn swing(
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     let reach = stats.attack_reach;
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
+    let patterns = &tuning.roster.patterns;
     let shoots = pattern == WeaponPattern::Projectile;
     let lands_away = pattern == WeaponPattern::Ground;
     let orbits = pattern == WeaponPattern::Orbit;
@@ -274,16 +255,17 @@ pub fn swing(
         // A sword's crescent leaves from halfway along its reach, a bow's,
         // a rod's or a flail's from the hero (their reach is how far their
         // blows go, or how far the ball circles).
-        let start = if shoots || lands_away || orbits { SHOT_OFFSET } else { reach * 0.5 };
+        let start = if shoots || lands_away || orbits { patterns.shot.offset } else { reach * 0.5 };
+        let wave = &patterns.crescent_wave;
         projectiles.write(SpawnProjectile {
             team: Team::Hero,
             sprite: SpriteId::SlashWave,
             position: origin + facing * start,
-            velocity: facing * WAVE_SPEED,
-            attack: AttackProfile { damage: attack.damage * WAVE_DAMAGE, ..attack },
-            radius: WAVE_RADIUS,
-            lifetime: WAVE_LIFETIME,
-            pierce: WAVE_PIERCE,
+            velocity: facing * wave.speed,
+            attack: AttackProfile { damage: attack.damage * wave.damage, ..attack },
+            radius: wave.radius,
+            lifetime: wave.lifetime,
+            pierce: wave.pierce,
             flight: ShotFlight::Straight,
             chill: None,
             curse: None,
@@ -302,7 +284,7 @@ pub fn swing(
         // sure crit rides every shot of the blow, as it does every target
         // of a swing.
         for (x, y) in weapon.headings((facing.x, facing.y)) {
-            projectiles.write(shot(origin, Vec2::new(x, y), attack, (weapon_id, weapon), reach));
+            projectiles.write(shot(origin, Vec2::new(x, y), attack, (weapon_id, weapon), reach, patterns));
         }
         primed.spend();
         return;
@@ -315,7 +297,8 @@ pub fn swing(
         let at = landing(origin, facing, reach, locked);
         // Long Reach widens the impact as much as it lengthens the reach.
         let radius = weapon.spread * weapon.area_scale(reach);
-        meteor::call(&mut commands, &library, at, attack, radius, meteor::Fall::of(weapon_id));
+        let fall = meteor::Fall::of(weapon_id);
+        meteor::call(&mut commands, &library, at, attack, radius, fall, fall.seconds(&patterns.ground));
         primed.spend();
         return;
     }
@@ -330,7 +313,7 @@ pub fn swing(
             .map(|(_, transform, _, body)| (transform.translation.truncate() - origin, body.radius))
             .collect();
         let hero_radius = hero_body.map_or(HERO_RADIUS, |body| body.radius);
-        let distance = clear_landing(facing, reach, hero_radius, &bodies);
+        let distance = clear_landing(facing, reach, hero_radius, &bodies, patterns.dash_cut.landing_margin);
         if distance > 0.0 {
             lunges.write(Lunge { direction: facing, distance });
         }
@@ -374,13 +357,13 @@ pub fn swing(
             DespawnOnExit(GameState::InRun),
         ));
     } else {
-        // The crescent sits near the middle of its frame: drawn ARC_SPAN
-        // reaches wide and ARC_OFFSET reaches out, its outer edge lands at
-        // the reach.
-        let scale = reach * ARC_SPAN / library.size(SpriteId::SlashArc).x;
+        // The crescent sits near the middle of its frame: drawn the arc's
+        // `span` reaches wide and its `offset` reaches out, its outer edge
+        // lands at the reach.
+        let scale = reach * patterns.arc.span / library.size(SpriteId::SlashArc).x;
         commands.spawn((
             library.one_shot(SpriteId::SlashArc, SLASH_FPS),
-            Transform::from_translation((origin + facing * reach * ARC_OFFSET).extend(layer::FX))
+            Transform::from_translation((origin + facing * reach * patterns.arc.offset).extend(layer::FX))
                 .with_rotation(rotation)
                 .with_scale(Vec3::new(scale, scale, 1.0)),
             DespawnOnExit(GameState::InRun),
@@ -389,7 +372,7 @@ pub fn swing(
 
     // Every few swings a slam also strikes all around the hero, harder.
     let slams = weapon.slam_every > 0 && cooldown.swings.is_multiple_of(weapon.slam_every);
-    let slam_radius = reach * SLAM_REACH;
+    let slam_radius = reach * patterns.slam.reach;
     if slams {
         let scale = 2.0 * slam_radius / library.size(SpriteId::GroundSlam).x;
         commands.spawn((
@@ -399,8 +382,8 @@ pub fn swing(
         ));
     }
     let slam_attack = AttackProfile {
-        damage: attack.damage * SLAM_DAMAGE,
-        knockback: attack.knockback * SLAM_KNOCKBACK,
+        damage: attack.damage * patterns.slam.damage,
+        knockback: attack.knockback * patterns.slam.knockback,
         ..attack
     };
 
@@ -420,7 +403,7 @@ pub fn swing(
         } else if cone {
             in_cone(offset, facing, reach, spread, body.radius)
         } else {
-            in_arc(offset, facing, reach, spread, body.radius)
+            in_arc(offset, facing, reach, spread, body.radius, patterns.arc.point_blank)
         };
         if struck {
             damage.write(DamageRequest { target, attack, origin });
@@ -446,6 +429,23 @@ mod tests {
     const SMALL: f32 = 5.0;
     /// The Ashen Tyrant's size.
     const DRAGON: f32 = 22.0;
+    /// The shipped patterns' numbers (`patterns` in `assets/data/heroes.ron`;
+    /// `the_shipped_patterns_are_the_old_numbers` holds them to these).
+    const POINT_BLANK: f32 = 10.0;
+    const LANDING_MARGIN: f32 = 5.0;
+    const SHOT_OFFSET: f32 = 6.0;
+    const HOMING_SEEK: f32 = 80.0;
+    const HOMING_TURN: f32 = 4.0;
+
+    #[test]
+    fn the_shipped_patterns_are_the_old_numbers() {
+        let patterns = Roster::shipped().patterns;
+        assert_eq!(patterns, Patterns::default());
+        assert_eq!(patterns.arc.point_blank, POINT_BLANK);
+        assert_eq!(patterns.dash_cut.landing_margin, LANDING_MARGIN);
+        assert_eq!(patterns.shot.offset, SHOT_OFFSET);
+        assert_eq!((patterns.shot.homing_seek, patterns.shot.homing_turn), (HOMING_SEEK, HOMING_TURN));
+    }
 
     fn at(degrees: f32, distance: f32) -> Vec2 {
         Vec2::from_angle(degrees.to_radians()) * distance
@@ -453,41 +453,41 @@ mod tests {
 
     #[test]
     fn a_centre_inside_the_arc_is_hit() {
-        assert!(in_arc(at(0.0, 20.0), Vec2::X, REACH, ARC, SMALL));
-        assert!(in_arc(at(70.0, 20.0), Vec2::X, REACH, ARC, SMALL));
-        assert!(in_arc(at(-70.0, 20.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(in_arc(at(0.0, 20.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
+        assert!(in_arc(at(70.0, 20.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
+        assert!(in_arc(at(-70.0, 20.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
     }
 
     #[test]
     fn a_big_body_overlapping_the_arc_edge_is_hit() {
         // Centre 100 degrees off the facing, but the flank reaches into the arc.
-        assert!(in_arc(at(100.0, 35.0), Vec2::X, REACH, ARC, DRAGON));
-        assert!(in_arc(at(-100.0, 35.0), Vec2::X, REACH, ARC, DRAGON));
+        assert!(in_arc(at(100.0, 35.0), Vec2::X, REACH, ARC, DRAGON, POINT_BLANK));
+        assert!(in_arc(at(-100.0, 35.0), Vec2::X, REACH, ARC, DRAGON, POINT_BLANK));
     }
 
     #[test]
     fn a_small_body_just_outside_the_arc_edge_is_missed() {
-        assert!(!in_arc(at(110.0, 20.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(!in_arc(at(110.0, 20.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
     }
 
     #[test]
     fn a_target_behind_the_hero_is_missed() {
-        assert!(!in_arc(at(180.0, 20.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(!in_arc(at(180.0, 20.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
         // A dragon behind the hero whose body stays clear of the arc.
-        assert!(!in_arc(at(180.0, 40.0), Vec2::X, REACH, ARC, DRAGON));
+        assert!(!in_arc(at(180.0, 40.0), Vec2::X, REACH, ARC, DRAGON, POINT_BLANK));
     }
 
     #[test]
     fn anything_at_point_blank_is_hit() {
-        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
         // A big body pressed against the hero's back.
-        assert!(in_arc(at(180.0, POINT_BLANK + DRAGON - 1.0), Vec2::X, REACH, ARC, DRAGON));
+        assert!(in_arc(at(180.0, POINT_BLANK + DRAGON - 1.0), Vec2::X, REACH, ARC, DRAGON, POINT_BLANK));
     }
 
     #[test]
     fn a_target_out_of_reach_is_missed() {
-        assert!(!in_arc(at(0.0, REACH + SMALL + 1.0), Vec2::X, REACH, ARC, SMALL));
-        assert!(in_arc(at(0.0, REACH + SMALL - 1.0), Vec2::X, REACH, ARC, SMALL));
+        assert!(!in_arc(at(0.0, REACH + SMALL + 1.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
+        assert!(in_arc(at(0.0, REACH + SMALL - 1.0), Vec2::X, REACH, ARC, SMALL, POINT_BLANK));
     }
 
     #[test]
@@ -515,7 +515,7 @@ mod tests {
         assert!(!in_cone(at(0.0, reach + SMALL + 1.0), Vec2::X, reach, half, SMALL));
         // Close behind the hero: an arc would hit it, a cone does not.
         assert!(!in_cone(at(180.0, POINT_BLANK - 1.0), Vec2::X, reach, half, SMALL));
-        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, reach, half, SMALL));
+        assert!(in_arc(at(180.0, POINT_BLANK - 1.0), Vec2::X, reach, half, SMALL, POINT_BLANK));
         // Pressed against the hero, it is caught.
         assert!(in_cone(at(180.0, SMALL - 1.0), Vec2::X, reach, half, SMALL));
     }
@@ -663,18 +663,18 @@ mod tests {
     fn a_cut_lands_clear_of_the_horde() {
         let reach = 36.0;
         // Nothing in the way: the full reach.
-        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[]), reach);
+        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[], LANDING_MARGIN), reach);
         // A small monster right where the cut ends: she stops in front of
         // it, never past the reach.
-        let short = clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(reach, 0.0), 5.0)]);
+        let short = clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(reach, 0.0), 5.0)], LANDING_MARGIN);
         assert!(short <= reach - 15.0 + 1e-3, "{short}");
         // An elder dragon ahead: she stops in front of it, out of its touch.
         let dragon = (Vec2::new(40.0, 0.0), 22.0);
-        let short = clear_landing(Vec2::X, reach, 5.0, &[dragon]);
+        let short = clear_landing(Vec2::X, reach, 5.0, &[dragon], LANDING_MARGIN);
         assert!(short <= 40.0 - 22.0 - 5.0 - LANDING_MARGIN + 1e-3, "{short}");
         assert!((Vec2::X * short).distance(dragon.0) >= 22.0 + 5.0, "clear of its touch");
         // Right up against it already: she holds her ground.
-        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(28.0, 0.0), 22.0)]), 0.0);
+        assert_eq!(clear_landing(Vec2::X, reach, 5.0, &[(Vec2::new(28.0, 0.0), 22.0)], LANDING_MARGIN), 0.0);
     }
 
     #[test]
@@ -771,7 +771,7 @@ mod tests {
         let attack = AttackProfile::flat(1.0, 0.0);
         let fly = |weapon: WeaponId| {
             let spec = roster.weapons[&weapon];
-            let shot = shot(Vec2::ZERO, Vec2::X, attack, (weapon, &spec), spec.reach);
+            let shot = shot(Vec2::ZERO, Vec2::X, attack, (weapon, &spec), spec.reach, &Patterns::default());
             (shot.sprite, shot.flight, shot.lifetime * spec.speed / spec.reach, shot.pierce)
         };
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
@@ -889,13 +889,19 @@ mod tests {
 
         let attack = AttackProfile::flat(1.0, 0.0);
         let crossbow = roster.weapons[&WeaponId::Crossbow];
-        let burst =
-            |reach: f32| match shot(Vec2::ZERO, Vec2::X, attack, (WeaponId::Crossbow, &crossbow), reach)
-                .flight
-            {
-                ShotFlight::Burst { radius } => radius,
-                other => panic!("{other:?}"),
-            };
+        let burst = |reach: f32| match shot(
+            Vec2::ZERO,
+            Vec2::X,
+            attack,
+            (WeaponId::Crossbow, &crossbow),
+            reach,
+            &Patterns::default(),
+        )
+        .flight
+        {
+            ShotFlight::Burst { radius } => radius,
+            other => panic!("{other:?}"),
+        };
         assert_eq!(burst(crossbow.reach), crossbow.burst);
         assert!((burst(crossbow.reach * 1.2) - crossbow.burst * 1.2).abs() < 1e-4);
     }

@@ -1,17 +1,19 @@
-//! Elder dragons: the bosses of the `Dragon` pattern, and Buzhan's true
-//! form, whose last phase is a blizzard (`blizzard`).
+//! Elder dragons: the bosses of the `Dragon` pattern, Buzhan's true form,
+//! whose last phase is a blizzard (`blizzard`), and Kulhan's, the Ash Lord,
+//! who calls down ash meteors and floods the ground with lava (`ash`).
 //!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`DragonPattern`]; this module only adds pacing and
 //! presentation. It is the AI of the `Dragon` boss pattern: a new pattern
 //! gets a module of its own (see `BossPattern`).
 
+mod ash;
 mod attacks;
 mod blizzard;
 mod flight;
 mod spawn;
 
-pub(crate) use spawn::spawn_dragon;
+pub(crate) use spawn::bring_in;
 
 use bevy::prelude::*;
 use emberbound_core::GameRng;
@@ -82,7 +84,16 @@ impl DragonBrain {
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (attacks::enrage, flight::fly, attacks::nova, blizzard::rage, attacks::summon, flight::telegraph)
+        (
+            attacks::enrage,
+            flight::fly,
+            attacks::nova,
+            blizzard::rage,
+            ash::rain,
+            ash::flood,
+            attacks::summon,
+            flight::telegraph,
+        )
             .chain()
             .run_if(hero_alive)
             .in_set(AiStep::Dragon),
