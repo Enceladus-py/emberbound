@@ -1,6 +1,7 @@
 //! In-run HUD: hero vitals with the boons taken beneath them (top-left),
 //! run facts with the objectives and the minimap under them (top-right), the dragon lure /
-//! boss bar (top-centre), a fading controls hint (bottom-centre) and the
+//! boss bar (top-centre), a fading controls hint (bottom-centre; hidden while
+//! the first-run tutorial teaches the controls) and the
 //! low-health vignette.
 
 use bevy::prelude::*;
@@ -15,6 +16,7 @@ use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
+use crate::tutorial::TutorialRun;
 use crate::widgets::{
     Bar, bar, clock, device_label, label, panel, say, say_with, set_text, shadowed_label, text_shadow,
 };
@@ -351,8 +353,17 @@ fn update_dragon_bars(
     }
 }
 
-fn fade_hint(stats: Res<RunStats>, mut hint: Single<(&mut TextColor, &mut TextShadow), With<HintText>>) {
-    let alpha = (1.0 - (stats.elapsed - HINT_VISIBLE_SECONDS) / HINT_FADE_SECONDS).clamp(0.0, 1.0);
+/// The hint stays away while the first-run tutorial teaches the same.
+fn fade_hint(
+    stats: Res<RunStats>,
+    tutorial: Option<Res<TutorialRun>>,
+    mut hint: Single<(&mut TextColor, &mut TextShadow), With<HintText>>,
+) {
+    let alpha = if tutorial.is_some() {
+        0.0
+    } else {
+        (1.0 - (stats.elapsed - HINT_VISIBLE_SECONDS) / HINT_FADE_SECONDS).clamp(0.0, 1.0)
+    };
     if hint.0.0.alpha() != alpha {
         hint.0.0.set_alpha(alpha);
         hint.1.color.set_alpha(alpha * 0.8);

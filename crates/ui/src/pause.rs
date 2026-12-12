@@ -6,13 +6,18 @@ use emberbound_core::{GameState, Language, RunPhase};
 use emberbound_domain::lexicon::Key;
 
 use crate::theme::{self, font};
+use crate::tutorial::IntroCard;
 use crate::widgets::{Pulse, device_label, label, say, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::Paused), spawn_overlay);
 }
 
-fn spawn_overlay(mut commands: Commands, language: Res<Language>) {
+fn spawn_overlay(mut commands: Commands, language: Res<Language>, intro: Query<(), With<IntroCard>>) {
+    // The tutorial's opening card freezes the fight and speaks for itself.
+    if !intro.is_empty() {
+        return;
+    }
     commands.spawn((
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Paused),
