@@ -10,6 +10,7 @@ mod hydra;
 mod kumsar_bosses;
 mod monsters;
 mod pad;
+mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
@@ -216,6 +217,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
         SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
+        SpriteId::HeroPortraits => portrait::portraits(),
     };
     SpriteSheet::from_frames(frames)
 }
