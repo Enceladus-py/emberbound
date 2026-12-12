@@ -4,7 +4,8 @@
 //!
 //! A run is played by a [`Bot`]: a movement [`Policy`] and a [`BoonPolicy`],
 //! with the default loadout or a [`Pick`] of hero, weapon and dragon friend,
-//! and the [`Plan`]'s gear worn (none by default).
+//! in the first realm or one of the [`Plan`]'s realms, and the plan's gear
+//! worn (none by default).
 //! Everything is deterministic: the same bots, picks, seeds and tuning data
 //! give the same report, whatever the number of threads.
 
@@ -19,6 +20,7 @@ use emberbound_core::{
     PlayerProfile, RunPhase, RunStats, Tuning,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
+use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::bot::{BoonPolicy, Pilot, Policy, Sight};
 use emberbound_domain::command::Command;
@@ -43,8 +45,7 @@ impl Bot {
     }
 }
 
-/// A hero, weapon and dragon friend to play a balance run with, in the
-/// first realm.
+/// A hero, weapon and dragon friend to play a balance run with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Pick {
     pub hero: HeroId,
@@ -123,6 +124,9 @@ pub struct BotRun {
     pub bot: Bot,
     /// `None` for the default loadout.
     pub pick: Option<Pick>,
+    /// `None` for the first realm, played without naming it (no realm in
+    /// the report).
+    pub realm: Option<RealmId>,
     pub seed: u64,
     /// `None` if the run was still going at the time limit.
     pub outcome: Option<RunOutcome>,
@@ -131,16 +135,19 @@ pub struct BotRun {
     pub level: u32,
     pub kills: u32,
     pub dragons_slain: u32,
+    /// Bosses of the realm's chain that came to fight (slain or not).
+    pub bosses_reached: u32,
     /// The boons picked, in order.
     pub picks: Vec<Boon>,
 }
 
-/// Plays one run of `bot` with `pick` (the default loadout if `None`),
-/// wearing `gear`, from `seed` with `tables`, for at most `max_ticks`
-/// gameplay steps.
+/// Plays one run of `bot` with `pick` (the default loadout if `None`) in
+/// `realm` (the first realm if `None`), wearing `gear`, from `seed` with
+/// `tables`, for at most `max_ticks` gameplay steps.
 pub fn play(
     bot: &Bot,
     pick: Option<Pick>,
+    realm: Option<RealmId>,
     gear: &[GearId],
     seed: u64,
     tables: &Tables,
@@ -154,6 +161,13 @@ pub fn play(
         let loadout = Loadout::new(hero, Some(weapon), dragon, RealmId::default());
         app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, 0);
     }
+    if let Some(realm) = realm {
+        // The realm is opened as if the realm before it had its objectives
+        // done, so a later realm plays without the ones before it.
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        let loadout = Loadout { realm, ..profile.selected };
+        profile.own_and_select(loadout, tables.realms.objectives_to_unlock);
+    }
     let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
     for &item in gear {
         profile.grant_gear(item);
@@ -164,16 +178,19 @@ pub fn play(
     let mut run = BotRun {
         bot: bot.clone(),
         pick,
+        realm,
         seed,
         outcome: None,
         seconds: 0.0,
         level: 1,
         kills: 0,
         dragons_slain: 0,
+        bosses_reached: 0,
         picks: Vec::new(),
     };
     let mut pilot = Pilot::new(bot.policy);
-    let mut loadout_checked = pick.is_none() && gear.is_empty();
+    let mut bosses_seen: Vec<BossKind> = Vec::new();
+    let mut loadout_checked = pick.is_none() && realm.is_none() && gear.is_empty();
     for _ in 0..max_ticks {
         let world = app.world_mut();
         if *world.resource::<State<GameState>>().get() == GameState::InRun {
@@ -184,6 +201,9 @@ pub fn play(
                     // A pick the tuning doesn't list plays a stand-in: the
                     // report would be the stand-in's under another name.
                     assert_eq!(played, picked, "balance loadout {} was not played", picked.label());
+                }
+                if let Some(realm) = realm {
+                    assert_eq!(hero.realm, realm, "balance realm {} was not played", realm.slug());
                 }
                 assert_eq!(hero.gear, Equipped::of(gear.iter().copied()), "balance gear was not worn");
                 loadout_checked = true;
@@ -218,6 +238,8 @@ pub fn play(
             }
         }
         app.update();
+        see_bosses(app.world_mut(), &mut bosses_seen);
+        run.bosses_reached = bosses_seen.len() as u32;
         for event in recorder.take() {
             match event {
                 GameEvent::BoonPicked { boon, .. } => run.picks.push(boon),
@@ -238,6 +260,17 @@ pub fn play(
     run.kills = stats.kills;
     run.dragons_slain = stats.dragons_slain;
     run
+}
+
+/// Adds each kind of boss now in the world that `seen` doesn't hold yet. A
+/// realm's chain names each boss once, so the kinds seen are the bosses
+/// reached.
+fn see_bosses(world: &mut World, seen: &mut Vec<BossKind>) {
+    for dragon in world.query::<&Dragon>().iter(world) {
+        if !seen.contains(&dragon.kind) {
+            seen.push(dragon.kind);
+        }
+    }
 }
 
 /// What the hero can see: where it is and where every monster and dragon is.
@@ -261,13 +294,16 @@ fn sight(world: &mut World) -> Sight {
     Sight { hero, threats }
 }
 
-/// What to play: every bot with every pick on `runs` seeds from
-/// `first_seed`.
+/// What to play: every bot with every pick in every realm on `runs` seeds
+/// from `first_seed`.
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub bots: Vec<Bot>,
     /// Loadouts to play; none plays the default one.
     pub picks: Vec<Pick>,
+    /// Realms to play each loadout in; none plays the first realm, and the
+    /// report and CSV say nothing of realms, as before.
+    pub realms: Vec<RealmId>,
     /// The gear every run wears, one item a slot; none by default.
     pub gear: Vec<GearId>,
     pub runs: u64,
@@ -277,14 +313,19 @@ pub struct Plan {
 }
 
 /// Plays the whole plan with `tables`, in parallel, and returns the runs in
-/// plan order (bot by bot, pick by pick, seed by seed).
+/// plan order (bot by bot, pick by pick, realm by realm, seed by seed).
 pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
     let picks: Vec<Option<Pick>> =
         if plan.picks.is_empty() { vec![None] } else { plan.picks.iter().copied().map(Some).collect() };
-    let jobs: Vec<(usize, Option<Pick>, u64)> = (0..plan.bots.len())
+    let realms: Vec<Option<RealmId>> =
+        if plan.realms.is_empty() { vec![None] } else { plan.realms.iter().copied().map(Some).collect() };
+    let realms = &realms;
+    let jobs: Vec<(usize, Option<Pick>, Option<RealmId>, u64)> = (0..plan.bots.len())
         .flat_map(|bot| {
             picks.iter().flat_map(move |&pick| {
-                (0..plan.runs).map(move |n| (bot, pick, plan.first_seed.saturating_add(n)))
+                realms.iter().flat_map(move |&realm| {
+                    (0..plan.runs).map(move |n| (bot, pick, realm, plan.first_seed.saturating_add(n)))
+                })
             })
         })
         .collect();
@@ -295,8 +336,8 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
             scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(bot, pick, seed)) = jobs.get(index) else { break };
-                    let run = play(&plan.bots[bot], pick, &plan.gear, seed, tables, plan.max_ticks);
+                    let Some(&(bot, pick, realm, seed)) = jobs.get(index) else { break };
+                    let run = play(&plan.bots[bot], pick, realm, &plan.gear, seed, tables, plan.max_ticks);
                     done.lock().expect("results lock")[index] = Some(run);
                 }
             });
@@ -305,10 +346,11 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
     done.into_inner().expect("results lock").into_iter().map(|run| run.expect("every job ran")).collect()
 }
 
-/// One bot's numbers, with one loadout.
+/// One bot's numbers, with one loadout, in one realm.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
-    /// The bot, then the loadout if one was picked: `kite/first warrior:spear`.
+    /// The bot, then the loadout if one was picked, then the realm if one
+    /// was named: `kite/first warrior:spear @frostfang`.
     pub bot: String,
     pub runs: usize,
     /// Share of runs won, `0..=1`.
@@ -335,13 +377,17 @@ fn percentile<T: Copy>(sorted: &[T], p: usize) -> T {
     sorted[rank - 1]
 }
 
-/// What a run is summed up under: its bot, and its loadout if one was
-/// picked.
+/// What a run is summed up under: its bot, its loadout if one was picked,
+/// and its realm if one was named.
 fn row(run: &BotRun) -> String {
-    match run.pick {
-        Some(pick) => format!("{} {}", run.bot.label(), pick.label()),
-        None => run.bot.label(),
+    let mut label = run.bot.label();
+    if let Some(pick) = run.pick {
+        let _ = write!(label, " {}", pick.label());
     }
+    if let Some(realm) = run.realm {
+        let _ = write!(label, " @{}", realm.slug());
+    }
+    label
 }
 
 /// Sums up the runs of each bot and loadout, in the order they first appear.
@@ -463,15 +509,131 @@ pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
     out
 }
 
+/// How every bot and loadout did in one realm, all their runs together.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RealmSummary {
+    pub realm: RealmId,
+    pub runs: usize,
+    /// Share of runs won, `0..=1`.
+    pub clear_rate: f32,
+    /// Runs still going at the time limit.
+    pub timeouts: usize,
+    /// Runs lost.
+    pub lost: usize,
+    /// Median run length in seconds.
+    pub seconds_median: f32,
+    pub level_median: u32,
+    pub kills_median: u32,
+    /// Bosses of the chain that came to fight, and that were slain, per run.
+    pub bosses_reached_mean: f32,
+    pub dragons_mean: f32,
+    /// Bosses in the realm's chain (as the tuning has it).
+    pub chain: u32,
+    /// Each bot's (label) clear rate and bosses slain per run here, in the
+    /// order the bots first appear.
+    pub by_bot: Vec<(String, f32, f32)>,
+}
+
+/// Sums up the runs of each named realm, in the order the realms first
+/// appear; runs in no named realm are left out.
+pub fn summarize_realms(runs: &[BotRun], tables: &Tables) -> Vec<RealmSummary> {
+    let mut order: Vec<RealmId> = Vec::new();
+    for realm in runs.iter().filter_map(|run| run.realm) {
+        if !order.contains(&realm) {
+            order.push(realm);
+        }
+    }
+    let won = |run: &&&BotRun| run.outcome == Some(RunOutcome::Victory);
+    let mean = |runs: &[&BotRun], of: fn(&BotRun) -> u32| {
+        runs.iter().map(|run| of(run) as f32).sum::<f32>() / runs.len().max(1) as f32
+    };
+    order
+        .into_iter()
+        .map(|realm| {
+            let mine: Vec<&BotRun> = runs.iter().filter(|run| run.realm == Some(realm)).collect();
+            let median = |of: fn(&BotRun) -> f32| {
+                let mut values: Vec<f32> = mine.iter().map(|run| of(run)).collect();
+                values.sort_by(f32::total_cmp);
+                percentile(&values, 50)
+            };
+            let mut bots: Vec<String> = Vec::new();
+            for run in &mine {
+                let label = run.bot.label();
+                if !bots.contains(&label) {
+                    bots.push(label);
+                }
+            }
+            let by_bot = bots
+                .into_iter()
+                .map(|label| {
+                    let theirs: Vec<&BotRun> =
+                        mine.iter().copied().filter(|run| run.bot.label() == label).collect();
+                    let clear = theirs.iter().filter(won).count() as f32 / theirs.len() as f32;
+                    (label, clear, mean(&theirs, |run| run.dragons_slain))
+                })
+                .collect();
+            RealmSummary {
+                realm,
+                runs: mine.len(),
+                clear_rate: mine.iter().filter(won).count() as f32 / mine.len() as f32,
+                timeouts: mine.iter().filter(|run| run.outcome.is_none()).count(),
+                lost: mine.iter().filter(|run| run.outcome == Some(RunOutcome::Fallen)).count(),
+                seconds_median: median(|run| run.seconds),
+                level_median: median(|run| run.level as f32) as u32,
+                kills_median: median(|run| run.kills as f32) as u32,
+                bosses_reached_mean: mean(&mine, |run| run.bosses_reached),
+                dragons_mean: mean(&mine, |run| run.dragons_slain),
+                chain: tables.realms.spec(realm).chain_length(),
+                by_bot,
+            }
+        })
+        .collect()
+}
+
+/// The realm-by-realm table, as a Markdown section. With `baseline` (the
+/// same plan on other data), headline numbers show their change from it.
+pub fn realm_markdown(realms: &[RealmSummary], baseline: Option<&[RealmSummary]>) -> String {
+    let mut out = String::from("\n## By realm\n\n");
+    out.push_str("Every bot and loadout together, realm by realm. Bosses: reached and slain per run, of the realm's chain.\n\n");
+    out.push_str("| realm | runs | clear rate % | lost | timeouts | length p50 (s) | level p50 | kills p50 | bosses reached | bosses slain | chain | clear % / slain by bot |\n");
+    out.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    for summary in realms {
+        let base = baseline.and_then(|base| base.iter().find(|other| other.realm == summary.realm));
+        let by_bot: Vec<String> = summary
+            .by_bot
+            .iter()
+            .map(|(bot, clear, slain)| format!("{bot} {:.1} / {slain:.2}", clear * 100.0))
+            .collect();
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            summary.realm.slug(),
+            summary.runs,
+            versus(summary.clear_rate * 100.0, base.map(|b| b.clear_rate * 100.0), 1),
+            summary.lost,
+            summary.timeouts,
+            versus(summary.seconds_median, base.map(|b| b.seconds_median), 0),
+            summary.level_median,
+            versus(summary.kills_median as f32, base.map(|b| b.kills_median as f32), 0),
+            versus(summary.bosses_reached_mean, base.map(|b| b.bosses_reached_mean), 2),
+            versus(summary.dragons_mean, base.map(|b| b.dragons_mean), 2),
+            summary.chain,
+            by_bot.join(", "),
+        );
+    }
+    out
+}
+
 /// One line per run, for spreadsheets. When loadouts were picked, each line
-/// also says its hero, weapon and dragon.
+/// also says its hero, weapon and dragon; when realms were named, its realm
+/// and the bosses it reached.
 pub fn csv(runs: &[BotRun]) -> String {
     let picked = runs.iter().any(|run| run.pick.is_some());
-    let mut out = String::from(if picked {
-        "bot,hero,weapon,dragon,seed,outcome,seconds,level,kills,dragons_slain,picks\n"
-    } else {
-        "bot,seed,outcome,seconds,level,kills,dragons_slain,picks\n"
-    });
+    let realmed = runs.iter().any(|run| run.realm.is_some());
+    let mut out = String::from(if picked { "bot,hero,weapon,dragon," } else { "bot," });
+    out.push_str(if realmed { "realm," } else { "" });
+    out.push_str("seed,outcome,seconds,level,kills,dragons_slain,");
+    out.push_str(if realmed { "bosses_reached,picks\n" } else { "picks\n" });
     for run in runs {
         let outcome = run.outcome.map_or("timeout", RunOutcome::slug);
         let picks: Vec<String> = run.picks.iter().map(|boon| boon_slug(*boon)).collect();
@@ -482,9 +644,15 @@ pub fn csv(runs: &[BotRun]) -> String {
             }
             (true, None) => ",,,".to_owned(),
         };
+        let (realm, reached) = match (realmed, run.realm) {
+            (false, _) => (String::new(), String::new()),
+            (true, realm) => {
+                (format!(",{}", realm.map_or("", RealmId::slug)), format!("{},", run.bosses_reached))
+            }
+        };
         let _ = writeln!(
             out,
-            "{}{loadout},{},{outcome},{:.1},{},{},{},{}",
+            "{}{loadout}{realm},{},{outcome},{:.1},{},{},{},{reached}{}",
             run.bot.label(),
             run.seed,
             run.seconds,
@@ -509,12 +677,14 @@ mod tests {
         BotRun {
             bot: bot(policy),
             pick: None,
+            realm: None,
             seed,
             outcome,
             seconds,
             level: seed as u32,
             kills: seed as u32 * 10,
             dragons_slain: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
+            bosses_reached: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
             picks: picks.to_vec(),
         }
     }
@@ -524,6 +694,7 @@ mod tests {
         let plan = Plan {
             bots: vec![bot(Policy::Aggressive), bot(Policy::Idle)],
             picks: Vec::new(),
+            realms: Vec::new(),
             gear: Vec::new(),
             runs: 2,
             first_seed: 5,
@@ -552,6 +723,7 @@ mod tests {
         let plan = Plan {
             bots: vec![bot(Policy::Aggressive)],
             picks: vec![spear, rime],
+            realms: Vec::new(),
             gear: Vec::new(),
             runs: 2,
             first_seed: 3,
@@ -573,6 +745,111 @@ mod tests {
         assert_eq!(table, csv(&runs));
         assert!(table.starts_with("bot,hero,weapon,dragon,seed,"), "{table}");
         assert!(table.contains("\naggressive/first,warrior,spear,rime,3,"), "{table}");
+    }
+
+    #[test]
+    fn each_realm_is_played_and_summed_up_on_its_own() {
+        let spear = Pick { hero: HeroId::Warrior, weapon: WeaponId::Spear, dragon: DragonId::default() };
+        let tables = Tables::shipped();
+        let plan = Plan {
+            bots: vec![bot(Policy::Aggressive)],
+            picks: vec![spear],
+            realms: vec![RealmId::Caldera, RealmId::Frostfang],
+            gear: Vec::new(),
+            runs: 2,
+            first_seed: 3,
+            max_ticks: 600,
+            threads: 3,
+        };
+        // `play` checks that each run played its realm.
+        let runs = play_all(&plan, &tables);
+        assert_eq!(
+            runs.iter().map(|run| (run.realm, run.seed)).collect::<Vec<_>>(),
+            [
+                (Some(RealmId::Caldera), 3),
+                (Some(RealmId::Caldera), 4),
+                (Some(RealmId::Frostfang), 3),
+                (Some(RealmId::Frostfang), 4)
+            ]
+        );
+        let summaries = summarize(&runs);
+        let rows: Vec<&str> = summaries.iter().map(|summary| summary.bot.as_str()).collect();
+        assert_eq!(
+            rows,
+            ["aggressive/first warrior:spear @caldera", "aggressive/first warrior:spear @frostfang"]
+        );
+        let realms = summarize_realms(&runs, &tables);
+        assert_eq!(
+            realms.iter().map(|realm| realm.realm).collect::<Vec<_>>(),
+            [RealmId::Caldera, RealmId::Frostfang]
+        );
+        assert_eq!((realms[0].runs, realms[0].chain, realms[1].chain), (2, 7, 3));
+        assert_eq!(realms[0].by_bot.len(), 1);
+        let again = play_all(&Plan { threads: 1, ..plan }, &tables);
+        assert_eq!(realm_markdown(&summarize_realms(&again, &tables), None), realm_markdown(&realms, None));
+        let table = csv(&again);
+        assert_eq!(table, csv(&runs));
+        assert!(table.starts_with("bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,picks\n"), "{table}");
+        assert!(table.contains("\naggressive/first,warrior,spear,cinder,caldera,3,"), "{table}");
+    }
+
+    #[test]
+    fn a_boss_that_comes_to_fight_is_reached() {
+        // Each kind is counted once, however many times it is seen.
+        let mut app = crate::headless_gameplay();
+        let mut seen = Vec::new();
+        see_bosses(app.world_mut(), &mut seen);
+        assert!(seen.is_empty());
+        app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 0 });
+        app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 0 });
+        app.world_mut().spawn(Dragon { kind: BossKind::FrostDrake, xp_reward: 0 });
+        see_bosses(app.world_mut(), &mut seen);
+        see_bosses(app.world_mut(), &mut seen);
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        assert!(seen.contains(&BossKind::MossWyrm) && seen.contains(&BossKind::FrostDrake));
+    }
+
+    #[test]
+    fn realm_summaries_and_the_csv_say_the_realm() {
+        let mut runs = vec![
+            fake(Policy::Kite, 1, Some(RunOutcome::Victory), 600.0, &[]),
+            fake(Policy::Kite, 2, Some(RunOutcome::Fallen), 70.0, &[]),
+            fake(Policy::Aggressive, 3, Some(RunOutcome::Fallen), 100.0, &[]),
+            fake(Policy::Kite, 4, None, 1200.0, &[]),
+        ];
+        for (run, realm) in
+            runs.iter_mut().zip([RealmId::Sunscar, RealmId::Sunscar, RealmId::Sunscar, RealmId::Marsh])
+        {
+            run.realm = Some(realm);
+        }
+        let tables = Tables::shipped();
+        let [sunscar, marsh] = summarize_realms(&runs, &tables).try_into().unwrap();
+        assert_eq!(
+            (sunscar.realm, sunscar.runs, sunscar.lost, sunscar.timeouts),
+            (RealmId::Sunscar, 3, 2, 0)
+        );
+        assert_eq!((sunscar.seconds_median, sunscar.kills_median, sunscar.level_median), (100.0, 20, 2));
+        assert_eq!((sunscar.bosses_reached_mean, sunscar.dragons_mean, sunscar.chain), (1.0, 1.0, 3));
+        assert_eq!(
+            sunscar.by_bot,
+            [("kite/first".to_owned(), 0.5, 1.5), ("aggressive/first".to_owned(), 0.0, 0.0)]
+        );
+        assert_eq!((marsh.runs, marsh.timeouts, marsh.chain), (1, 1, 4));
+        let report = realm_markdown(&[sunscar.clone(), marsh], None);
+        assert!(report.contains("| sunscar | 3 | 33.3 | 2 | 0 | 100 | 2 | 20 | 1.00 | 1.00 | 3 | kite/first 50.0 / 1.50, aggressive/first 0.0 / 0.00 |"), "{report}");
+        let mut baseline = sunscar.clone();
+        baseline.clear_rate = 0.0;
+        assert!(realm_markdown(&[sunscar], Some(&[baseline])).contains("33.3 (+33.3)"));
+        let table = csv(&runs);
+        assert!(
+            table.starts_with(
+                "bot,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,picks\n"
+            ),
+            "{table}"
+        );
+        assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,3,\n"), "{table}");
+        assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,\n"), "{table}");
+        assert!(summarize(&runs).iter().any(|summary| summary.bot == "kite/first @marsh"));
     }
 
     #[test]
@@ -601,7 +878,7 @@ mod tests {
     #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), None, &[], 3, &tables, 3600);
+        let run = play(&bot(Policy::Aggressive), None, None, &[], 3, &tables, 3600);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
     }
@@ -611,7 +888,7 @@ mod tests {
         // `play` checks that the run wore it.
         let tables = Tables::shipped();
         let gear = [GearId::SwiftBoots, GearId::BoneCharm];
-        let run = play(&bot(Policy::Kite), None, &gear, 3, &tables, 120);
+        let run = play(&bot(Policy::Kite), None, None, &gear, 3, &tables, 120);
         assert_eq!(run.seed, 3);
     }
 

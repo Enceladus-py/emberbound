@@ -1,5 +1,6 @@
 //! Building a boss and announcing its arrival: an elder dragon flies in
-//! (Buzhan's true form as the elder met in Yarpak), a brute stomps in, a
+//! (Buzhan's and Kulhan's true forms as the elders met in Yarpak; Kulzar's
+//! three elders together under one banner), a brute stomps in, a
 //! summoner rises from the bog or steps out of the snow, a hydra rises
 //! from the bog, a sentinel wakes in the sand and a burrower arrives under
 //! it.
@@ -13,6 +14,7 @@ use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
+use super::ash::AshBrain;
 use super::blizzard::BlizzardBrain;
 use crate::brute::{BruteBrain, brute_shield, charge_lane};
 use crate::burrower::{BurrowerBrain, arrives_under};
@@ -49,19 +51,47 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::TombGuardian => SpriteId::TombGuardian,
         // It arrives under the sand, as a mound.
         BossKind::SandSerpent => SpriteId::SandMound,
+        BossKind::ObsidianColossus => SpriteId::ObsidianColossus,
+        BossKind::ImpLord => SpriteId::ImpLord,
+        BossKind::WraithQueen => SpriteId::WraithQueen,
+        BossKind::AshenTyrantTrue => SpriteId::DragonAshenTrue,
     }
 }
 
-/// Brings a boss in from just off-screen with a banner and a rumble: a
-/// dragon flies in, a brute stomps in from open ground where it finds some.
-/// Neither is stopped by the terrain (a brute wades through it).
-pub(crate) fn spawn_dragon(
+/// Brings in the bosses of a step of the chain with a banner and a rumble:
+/// the boss's own banner when it comes alone, one banner naming them all
+/// when several come together (Kulzar's elders, #195).
+pub(crate) fn bring_in(
     spawner: &mut Spawner,
-    kind: BossKind,
+    kinds: &[BossKind],
     hero: Vec2,
     announce: &mut MessageWriter<Announce>,
     shake: &mut ScreenShake,
 ) {
+    let lang = spawner.language.0;
+    let arrivals: Vec<Key> = kinds.iter().map(|&kind| spawn_dragon(spawner, kind, hero)).collect();
+    match (kinds, arrivals.as_slice()) {
+        ([], _) => return,
+        ([kind], [arrives]) => announce.write(Announce {
+            title: text(lang, Key::DragonName(*kind)).into(),
+            subtitle: fill(lang, *arrives, &[&text(lang, Key::DragonEpithet(*kind))]),
+        }),
+        _ => announce.write(Announce {
+            title: text(lang, Key::EldersReturn).into(),
+            subtitle: kinds
+                .iter()
+                .map(|&kind| text(lang, Key::DragonName(kind)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        }),
+    };
+    shake.add(ARRIVAL_SHAKE);
+}
+
+/// Brings a boss in from just off-screen and says how it arrives: a dragon
+/// flies in, a brute stomps in from open ground where it finds some.
+/// Neither is stopped by the terrain (a brute wades through it).
+fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, hero: Vec2) -> Key {
     let spec = spawner.tuning.bestiary.dragon(kind);
     let id = sprite_of(kind);
     let shadow_scale = spec.radius * 2.0 * SHADOW_WIDTH_FACTOR / SHADOW_SPRITE_WIDTH;
@@ -73,8 +103,7 @@ pub(crate) fn spawn_dragon(
         Team::Horde,
         ContactDamage::new(spec.contact_damage),
     );
-    let lang = spawner.language.0;
-    let arrives = match spec.pattern {
+    match spec.pattern {
         BossPattern::Dragon(pattern) => {
             let position = spawner.ring_spot_or_nearest(hero, spec.radius);
             let brain = DragonBrain::new(spec, pattern, &mut spawner.rng);
@@ -92,8 +121,16 @@ pub(crate) fn spawn_dragon(
             if let Some(blizzard) = BlizzardBrain::of(spec, pattern) {
                 dragon.insert(blizzard);
             }
+            // Kulhan's true form calls down ash meteors and floods the ground.
+            if let Some(ash) = AshBrain::of(spec, pattern) {
+                dragon.insert(ash);
+            }
             // An elder met in Yarpak, come home in its true form.
-            if kind == BossKind::FrostDrakeTrue { Key::TrueFormReturns } else { Key::DragonDescends }
+            match kind {
+                BossKind::FrostDrakeTrue => Key::TrueFormReturns,
+                BossKind::AshenTyrantTrue => Key::AshLordReturns,
+                _ => Key::DragonDescends,
+            }
         }
         BossPattern::Brute(pattern) => {
             let position = spawner
@@ -144,7 +181,11 @@ pub(crate) fn spawn_dragon(
             if let Some(raiser) = WallRaiser::of(spec, &pattern) {
                 summoner.insert(raiser);
             }
-            if kind == BossKind::FrostShaman { Key::ShamanAppears } else { Key::SummonerRises }
+            match kind {
+                BossKind::FrostShaman => Key::ShamanAppears,
+                BossKind::ImpLord => Key::PortalsTear,
+                _ => Key::SummonerRises,
+            }
         }
         BossPattern::Hydra(pattern) => {
             let position = spawner
@@ -187,10 +228,10 @@ pub(crate) fn spawn_dragon(
                     children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
                 ))
                 .id();
-            for beam in beams(&spawner.sprites) {
+            for beam in beams(&spawner.sprites, pattern.beam) {
                 spawner.commands.spawn((beam, ChildOf(sentinel)));
             }
-            Key::GuardianWakes
+            if kind == BossKind::WraithQueen { Key::WraithDrifts } else { Key::GuardianWakes }
         }
         BossPattern::Burrower(pattern) => {
             let position = spawner
@@ -210,10 +251,5 @@ pub(crate) fn spawn_dragon(
             ));
             Key::SerpentSurfaces
         }
-    };
-    announce.write(Announce {
-        title: text(lang, Key::DragonName(kind)).into(),
-        subtitle: fill(lang, arrives, &[&text(lang, Key::DragonEpithet(kind))]),
-    });
-    shake.add(ARRIVAL_SHAKE);
+    }
 }

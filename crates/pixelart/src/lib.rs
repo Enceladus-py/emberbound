@@ -394,6 +394,33 @@ pub enum SpriteId {
     SandSerpent,
     /// A clot of sand it spits (8x8).
     SandSpit,
+    // --- Kulzar's bosses (#195) ---
+    /// Kordag, the Obsidian colossus: a giant of black glass veined with
+    /// lava (32x32, two frames: fists down, raised to slam).
+    ObsidianColossus,
+    /// A crack of lava its slam splits, lying along +x from its start
+    /// (32x8, two frames).
+    LavaCrack,
+    /// Cinkagan, the Imp lord: a great horned imp on bat wings, a ball of
+    /// fire in one claw (32x32, two frames: wings up, beaten down).
+    ImpLord,
+    /// One of his portals, a ring of violet fire on the ground (16x16, two
+    /// frames).
+    ImpPortal,
+    /// Yeltun, the Ash wraith queen: a hooded shade of ash crowned with
+    /// embers (32x32, two frames).
+    WraithQueen,
+    /// One of her gales of burning ash, lying along +x from her (32x8, two
+    /// frames).
+    AshGale,
+    /// Kulhan's true form, the Ash Lord: the Ashen Tyrant split by lava
+    /// (64x64, four frames like every elder).
+    DragonAshenTrue,
+    /// The floor of lava he calls up: a disc of molten rock laid on the
+    /// ground (32x32, two frames).
+    LavaFlood,
+    /// A ring of cool stone that stays safe in it (16x16).
+    SafeRing,
     /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
     /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
     HeroPortraits,
@@ -660,7 +687,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 218] = [
+    pub const ALL: [SpriteId; 227] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -877,6 +904,15 @@ impl SpriteId {
         SpriteId::TombBeam,
         SpriteId::SandSerpent,
         SpriteId::SandSpit,
+        SpriteId::ObsidianColossus,
+        SpriteId::LavaCrack,
+        SpriteId::ImpLord,
+        SpriteId::ImpPortal,
+        SpriteId::WraithQueen,
+        SpriteId::AshGale,
+        SpriteId::DragonAshenTrue,
+        SpriteId::LavaFlood,
+        SpriteId::SafeRing,
         SpriteId::HeroPortraits,
         SpriteId::CooldownSweep,
     ];
@@ -952,7 +988,7 @@ mod tests {
             CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (20, 20),
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
-            DragonAshen | DragonFrostTrue => (64, 64),
+            DragonAshen | DragonFrostTrue | DragonAshenTrue => (64, 64),
             YetiChieftain | FrostShaman | DrownedCaptain | BogWitch | LeechMother => (32, 32),
             FogVeil => (128, 128),
             ChargeLane => (32, 8),
@@ -976,6 +1012,9 @@ mod tests {
             ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
             TombBeam => (32, 8),
             SandSpit => (8, 8),
+            ObsidianColossus | ImpLord | WraithQueen | LavaFlood => (32, 32),
+            LavaCrack | AshGale => (32, 8),
+            ImpPortal | SafeRing => (16, 16),
             HeroPortraits | CooldownSweep => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
@@ -1251,6 +1290,12 @@ mod tests {
             MireDrop,
             ChargeLane,
             IcePillar,
+            ObsidianColossus,
+            ImpLord,
+            WraithQueen,
+            DragonAshenTrue,
+            ImpPortal,
+            LavaCrack,
         ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
@@ -1697,6 +1742,40 @@ mod tests {
         assert_eq!(cooldown_sweep_frame(0.5), Some(7));
         assert_eq!(cooldown_sweep_frame(1.0), Some(15));
         assert_eq!(cooldown_sweep_frame(3.0), Some(15));
+    }
+
+    /// Kulzar's bosses (#195) tower over its golems and move between their
+    /// frames; the Ash Lord is drawn at the Ashen Tyrant's size but apart
+    /// from him; the crack and the gale glow hotter at their heart than at
+    /// their edge, the flood is round and the safe ring is hollow.
+    #[test]
+    fn kulzars_bosses_tower_over_its_golems() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let golem = opaque(&sheet(ObsidianGolem).frames[0]);
+        for boss in [ObsidianColossus, ImpLord, WraithQueen] {
+            let boss = sheet(boss);
+            assert_eq!(boss.frames.len(), 2);
+            assert_ne!(boss.frames[0], boss.frames[1]);
+            assert!(opaque(&boss.frames[0]) > golem, "{boss:?}");
+        }
+        let (home, tyrant) = (sheet(DragonAshenTrue), sheet(DragonAshen));
+        assert_eq!((home.frame_width, home.frame_height), (tyrant.frame_width, tyrant.frame_height));
+        assert_eq!(home.frames.len(), tyrant.frames.len());
+        assert_ne!(home.frames[0], tyrant.frames[0]);
+        for strip in [LavaCrack, AshGale, ImpPortal, LavaFlood] {
+            let strip = sheet(strip);
+            assert_ne!(strip.frames[0], strip.frames[1], "{strip:?}");
+        }
+        let gale = sheet(AshGale);
+        let at = |y: usize| gale.frames[0][(y * 32 + 5) * 4 + 3];
+        assert!(at(3) > at(1), "the gale burns hottest at its heart");
+        let flood = sheet(LavaFlood);
+        assert_eq!(flood.frames[0][3], 0, "the flood is round: its corner is clear");
+        let ring = sheet(SafeRing);
+        let centre = (8 * 16 + 8) * 4 + 3;
+        assert_eq!(ring.frames[0][centre], 0, "the safe ring is hollow");
+        assert!(opaque(&ring.frames[0]) > 20);
     }
 
     #[test]

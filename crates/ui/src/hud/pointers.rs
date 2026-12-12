@@ -98,12 +98,14 @@ fn point(
         }
         _ => None,
     });
+    // While several bosses stand (Kulzar's elders), the nearest one.
+    let centre = view.map_or(Vec2::ZERO, |view| view.center());
     let dragon = dragons
         .iter()
-        .find(|(_, health)| !health.is_dead())
-        .map(|(transform, _)| transform.translation.truncate());
+        .filter(|(_, health)| !health.is_dead())
+        .map(|(transform, _)| transform.translation.truncate())
+        .min_by(|a, b| a.distance_squared(centre).total_cmp(&b.distance_squared(centre)));
     // The nearest place an objective still sends the hero to.
-    let centre = view.map(|view| view.center()).unwrap_or_default();
     let relic = stats.objectives.nearest_place(centre.into()).map(Vec2::from);
     let pulse = 0.55 + 0.45 * (time.elapsed_secs() * 5.0).sin();
     for (pointer, mut node, mut visibility, mut fill) in &mut pointers {

@@ -298,9 +298,14 @@ fn place_markers(
     }
     let hero = hero.single().ok().map(|transform| transform.translation.truncate());
     let area = shown_area(terrain.tiles(), hero.unwrap_or_default());
-    let dragon = dragons.iter().next().map(|transform| transform.translation.truncate());
+    // While several bosses stand (Kulzar's elders), the nearest one.
+    let near = hero.unwrap_or_default();
+    let dragon = dragons
+        .iter()
+        .map(|transform| transform.translation.truncate())
+        .min_by(|a, b| a.distance_squared(near).total_cmp(&b.distance_squared(near)));
     // The nearest place an objective still sends the hero to.
-    let relic = stats.objectives.nearest_place(hero.unwrap_or_default().into()).map(Vec2::from);
+    let relic = stats.objectives.nearest_place(near.into()).map(Vec2::from);
     let elite = elites.iter().next().map(|transform| transform.translation.truncate());
     let mut nearby: Vec<Vec2> = monsters.iter().map(|transform| transform.translation.truncate()).collect();
     if let Some(hero) = hero {
