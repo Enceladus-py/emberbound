@@ -96,6 +96,8 @@ fn reset_run(
     // say) falls back to the default.
     let loadout = profile.playable(profile.selected, tuning.realms.objectives_to_unlock);
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
+    // The Forge ranks bought so far start every run.
+    profile.forge.strengthen(&mut hero.stats);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
     // Likewise a realm it does not list yet plays as Emberwood, and so does
@@ -124,6 +126,7 @@ fn reset_run(
 fn adopt_reloaded_progression(
     mut reloads: MessageReader<TuningReloaded>,
     tuning: Res<Tuning>,
+    profile: Res<PlayerProfile>,
     mut hero: ResMut<HeroState>,
     mut player: Query<(&mut Health, &mut Armor), With<Player>>,
 ) {
@@ -133,7 +136,9 @@ fn adopt_reloaded_progression(
     // A hero the reloaded roster no longer lists plays as `resolve` says.
     (hero.hero, hero.weapon) = tuning.roster.resolve(hero.hero, hero.weapon);
     hero.dragon = tuning.companions.resolve(hero.dragon);
-    hero.stats = hero.stats.rebuilt(tuning.hero_stats(hero.hero, hero.weapon), &tuning.boons);
+    let mut start = tuning.hero_stats(hero.hero, hero.weapon);
+    profile.forge.strengthen(&mut start);
+    hero.stats = hero.stats.rebuilt(start, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
     // A fallen hero stays fallen: raising the max would heal them.
     if let Ok((mut health, mut armor)) = player.single_mut()
@@ -288,6 +293,7 @@ fn finish_run(
             dragons_slain: run.dragons_slain,
             objectives_done,
             cleared: victory,
+            greed_percent: profile.forge.greed_percent(),
         });
         profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
@@ -382,6 +388,30 @@ mod tests {
         let expected = app.world().resource::<Tuning>().hero_stats(HeroId::Warrior, WeaponId::Spear);
         assert_eq!(hero.stats, expected);
         assert_eq!(hero.stats.attack_reach, 44.0);
+    }
+
+    /// The Forge ranks bought so far strengthen the hero from the start.
+    #[test]
+    fn forge_ranks_start_the_run() {
+        use emberbound_domain::forge::ForgeUpgrade;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.forge.set(ForgeUpgrade::Vitality, 3);
+        profile.forge.set(ForgeUpgrade::Might, 1);
+        let selected = profile.selected;
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+
+        let hero = app.world().resource::<HeroState>();
+        let plain = app.world().resource::<Tuning>().hero_stats(selected.hero, selected.weapon);
+        assert_eq!(hero.stats.max_health, plain.max_health + 15.0);
+        assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "Might counts once");
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,
@@ -1018,7 +1048,7 @@ mod tests {
             seconds: app.world().resource::<RunStats>().elapsed,
             dragons_slain: 0,
             objectives_done: 1,
-            cleared: false,
+            ..Default::default()
         });
         assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
         let profile = app.world().resource::<PlayerProfile>();
