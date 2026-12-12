@@ -1,14 +1,17 @@
 //! The dragon step of picking a loadout, after the hero: a carousel of the
 //! dragon friends ([`crate::carousel`]), each card showing the hatchling
-//! (its own colours while it cannot be played yet, as a silhouette), its
-//! name, what its breath does and the bond it gives the hero. Under it,
-//! Back (to the heroes) and Next, focused from the start.
+//! (in the shade while it is locked, as a silhouette in its element's
+//! colour while the roster cannot play it yet), its name, what its breath
+//! does, the bond it gives the hero and, while locked, its price. Under it,
+//! Back (to the heroes), an Unlock button while the dragon on show can be
+//! bought, and Next, focused from the start. The wallet sits top right.
 //!
 //! A dragon the player owns and the roster can play becomes the selected
 //! loadout at once, sent as a [`Command::SetLoadout`] with the hero and
-//! weapon already picked. Next goes on to the realms (`crate::realms`); on
-//! a dragon that cannot be played yet it shows the selected one again
-//! instead.
+//! weapon already picked. Unlock spends gold ([`Profile::unlock_dragon`]);
+//! short of gold it does nothing. Next goes on to the realms
+//! (`crate::realms`); on a dragon that cannot be played yet it shows the
+//! selected one again instead.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -22,12 +25,14 @@ use emberbound_domain::profile::{DragonId, Loadout, Profile};
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
 use crate::hearth::{HearthFire, backdrop};
+use crate::heroes::UnlockAll;
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, set_text, text_shadow, tinted_sprite_image};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::Dragons), open)
+    app.init_resource::<UnlockAll>()
+        .add_systems(OnEnter(GameState::Dragons), open)
         .add_systems(OnExit(GameState::Dragons), |mut commands: Commands| {
             commands.remove_resource::<OnShow>();
             commands.remove_resource::<Carousel>();
@@ -63,15 +68,20 @@ enum Part {
     /// The carousel of dragons.
     Dragons,
     Back,
+    /// Buys the dragon on show; there only while it is locked.
+    Unlock,
     Next,
 }
 
 impl Part {
+    /// Where the part sits in the menu's order; Unlock comes and goes
+    /// between Back and Next.
     fn order(self) -> u32 {
         match self {
             Part::Dragons => 0,
             Part::Back => 1,
-            Part::Next => 2,
+            Part::Unlock => 2,
+            Part::Next => 3,
         }
     }
 }
@@ -79,17 +89,44 @@ impl Part {
 /// What a card was last drawn from; it is drawn again only when this
 /// changes (or the tuning does).
 #[derive(Component, Debug, Clone, PartialEq, Default)]
-struct Drawn(Option<(bool, bool, Lang)>);
+struct Drawn(Option<(Standing, bool, Lang)>);
 
 #[derive(Component)]
 struct Title;
+#[derive(Component)]
+struct Wallet;
+/// The row of buttons, which Unlock joins and leaves.
+#[derive(Component)]
+struct ButtonList;
 /// A button's caption.
 #[derive(Component)]
 struct Caption(Part);
 
+/// Whether a dragon can be picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    Owned,
+    /// Playable, but costs this much gold.
+    Locked(u64),
+    /// The roster cannot play it yet.
+    ComingSoon,
+}
+
+/// Where `dragon` stands: the roster must play it, and the player own it
+/// (or everything counts as owned).
+fn standing(dragon: DragonId, profile: &Profile, tuning: &Tuning, unlock_all: UnlockAll) -> Standing {
+    if !tuning.companions.is_playable(dragon) {
+        Standing::ComingSoon
+    } else if unlock_all.0 || profile.owns_dragon(dragon) {
+        Standing::Owned
+    } else {
+        Standing::Locked(dragon.price())
+    }
+}
+
 /// Whether `dragon` can be picked: the roster plays it and the player has it.
-fn playable(dragon: DragonId, profile: &Profile, tuning: &Tuning) -> bool {
-    tuning.companions.is_playable(dragon) && profile.has_dragon(dragon)
+fn playable(dragon: DragonId, profile: &Profile, tuning: &Tuning, unlock_all: UnlockAll) -> bool {
+    standing(dragon, profile, tuning, unlock_all) == Standing::Owned
 }
 
 /// `dragon`'s card in the carousel.
@@ -113,13 +150,21 @@ fn element_color(element: Element) -> Color {
 impl OnShow {
     /// The loadout command that picks the dragon on show over `base`, if it
     /// can be picked and is not picked already.
-    fn pick(self, base: Loadout, profile: &Profile, tuning: &Tuning) -> Option<Command> {
-        (playable(self.0, profile, tuning) && base.dragon != self.0).then_some(Command::SetLoadout {
-            hero: base.hero,
-            weapon: Some(base.weapon),
-            dragon: self.0,
-            realm: base.realm,
-        })
+    fn pick(
+        self,
+        base: Loadout,
+        profile: &Profile,
+        tuning: &Tuning,
+        unlock_all: UnlockAll,
+    ) -> Option<Command> {
+        (playable(self.0, profile, tuning, unlock_all) && base.dragon != self.0).then_some(
+            Command::SetLoadout {
+                hero: base.hero,
+                weapon: Some(base.weapon),
+                dragon: self.0,
+                realm: base.realm,
+            },
+        )
     }
 }
 
@@ -171,6 +216,10 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
     commands.entity(root).with_children(|screen| {
         screen.spawn(backdrop(&fire, 0.8));
         screen.spawn((
+            Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
+            children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
+        ));
+        screen.spawn((
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
@@ -179,8 +228,12 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
     commands.entity(root).add_child(carousel);
     commands.entity(root).with_children(|screen| {
         screen.spawn((
+            ButtonList,
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
-            children![button(Part::Back), (button(Part::Next), RowEntry)],
+            children![
+                button(Part::Back, (String::new(), theme::PARCHMENT)),
+                (button(Part::Next, (String::new(), theme::EMBER)), RowEntry)
+            ],
         ));
         screen.spawn((
             label("", font::SMALL, theme::MUTED),
@@ -190,8 +243,8 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
     });
 }
 
-/// A button; [`refresh`] writes its caption.
-fn button(part: Part) -> impl Bundle {
+/// A button with its caption; [`refresh`] keeps the caption up to date.
+fn button(part: Part, (caption, color): (String, Color)) -> impl Bundle {
     let (size, padding) = if part == Part::Next { (font::TITLE, 12) } else { (font::BODY, 10) };
     (
         part,
@@ -206,26 +259,28 @@ fn button(part: Part) -> impl Bundle {
         },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![(Caption(part), label("", size, theme::PARCHMENT))],
+        children![(Caption(part), label(caption, size, color))],
     )
 }
 
 /// What a dragon's card shows: the hatchling, its name, breath and bond,
-/// and whether it can be picked.
+/// and whether it can be picked (or what it costs).
 fn card(
     dragon: DragonId,
-    playable: bool,
+    standing: Standing,
     selected: bool,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle {
-    let tint = if playable { Color::WHITE } else { element_color(dragon.element()).darker(0.6) };
-    let (status, status_color) = if !playable {
-        (say(lang, Key::ComingSoon), theme::MUTED)
-    } else if selected {
-        (say(lang, Key::Selected), theme::MOSS)
-    } else {
-        (String::new(), theme::MUTED)
+    let (tint, status, status_color) = match standing {
+        Standing::ComingSoon => {
+            (element_color(dragon.element()).darker(0.6), say(lang, Key::ComingSoon), theme::MUTED)
+        }
+        Standing::Locked(price) => {
+            (Color::srgb(0.55, 0.55, 0.62), say_with(lang, Key::UnlockFor, &[&price]), theme::XP)
+        }
+        Standing::Owned if selected => (Color::WHITE, say(lang, Key::Selected), theme::MOSS),
+        Standing::Owned => (Color::WHITE, String::new(), theme::MUTED),
     };
     let heading = |key: Key| label(say(lang, key), font::SMALL, theme::EMBER);
     let blurb = |key: Key| {
@@ -290,8 +345,9 @@ fn choose(
     input: Res<MenuInput>,
     parts: Query<&Part>,
     on_show: Option<ResMut<OnShow>>,
-    profile: Res<PlayerProfile>,
+    mut profile: ResMut<PlayerProfile>,
     tuning: Res<Tuning>,
+    unlock_all: Res<UnlockAll>,
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
@@ -312,12 +368,20 @@ fn choose(
         stepped = true;
         match part {
             // On to the realms, with the pick made below.
-            Part::Next if playable(on_show.0, &profile, &tuning) => {
+            Part::Next if playable(on_show.0, &profile, &tuning, *unlock_all) => {
                 screens.write(ChangeScreen(GameState::Realms));
             }
             // Nothing to go on with: show the dragon that would come along.
             Part::Next => on_show.0 = profile.selected.dragon,
             Part::Dragons => on_show.0 = step(on_show.0, press.step),
+            // Short of gold: nothing happens, and the profile is untouched.
+            Part::Unlock => {
+                if let Standing::Locked(price) = standing(on_show.0, &profile, &tuning, *unlock_all)
+                    && profile.gold >= price
+                {
+                    profile.unlock_dragon(on_show.0);
+                }
+            }
             Part::Back => {
                 screens.write(ChangeScreen(GameState::Heroes));
                 return;
@@ -329,7 +393,7 @@ fn choose(
     }
     // The latest pick replaces one still waiting, keeping its hero and
     // weapon; with nothing to pick, a waiting hero pick stays.
-    if let Some(command) = on_show.pick(waiting(&queue, &profile), &profile, &tuning) {
+    if let Some(command) = on_show.pick(waiting(&queue, &profile), &profile, &tuning, *unlock_all) {
         queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
         queue.push_back(command);
     }
@@ -351,8 +415,42 @@ fn show_dragon(on_show: Option<Res<OnShow>>, carousel: Option<ResMut<Carousel>>)
     }
 }
 
-/// Shows what is on show: the cards that changed drawn again, and the
-/// captions in place.
+/// A button's caption and its colour.
+fn caption(
+    part: Part,
+    on_show: DragonId,
+    profile: &Profile,
+    tuning: &Tuning,
+    unlock_all: UnlockAll,
+    lang: Lang,
+) -> (String, Color) {
+    match part {
+        Part::Next => {
+            let ready = playable(on_show, profile, tuning, unlock_all);
+            (say(lang, Key::NextStep), if ready { theme::EMBER } else { theme::MUTED })
+        }
+        Part::Unlock => {
+            let price = match standing(on_show, profile, tuning, unlock_all) {
+                Standing::Locked(price) => price,
+                _ => 0,
+            };
+            let color = if profile.gold >= price { theme::XP } else { theme::MUTED };
+            (say_with(lang, Key::UnlockFor, &[&price]), color)
+        }
+        Part::Back => (say(lang, Key::Back), theme::PARCHMENT),
+        Part::Dragons => (String::new(), theme::PARCHMENT),
+    }
+}
+
+type ScreenTexts<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Text, &'static mut TextColor, Option<&'static Caption>, Has<Wallet>),
+    Or<(With<Caption>, With<Wallet>, With<Title>)>,
+>;
+
+/// Shows what is on show: the cards that changed drawn again, the captions
+/// in place, and the Unlock button while the dragon on show can be bought.
 #[allow(clippy::too_many_arguments)]
 fn refresh(
     mut commands: Commands,
@@ -360,31 +458,51 @@ fn refresh(
     profile: Res<PlayerProfile>,
     language: Res<Language>,
     tuning: Res<Tuning>,
+    unlock_all: Res<UnlockAll>,
     library: Res<SpriteLibrary>,
     mut bodies: Query<(Entity, &CardBody, &mut Drawn)>,
     parts: Query<(Entity, &Part)>,
+    list: Query<Entity, With<ButtonList>>,
     mut focus: ResMut<MenuFocus>,
-    mut texts: Query<(&mut Text, &mut TextColor, Option<&Caption>), Or<(With<Caption>, With<Title>)>>,
+    mut texts: ScreenTexts,
 ) {
     let Some(on_show) = on_show else { return };
-    if !(on_show.is_changed() || profile.is_changed() || language.is_changed() || tuning.is_changed()) {
+    let changed = on_show.is_changed()
+        || profile.is_changed()
+        || language.is_changed()
+        || tuning.is_changed()
+        || unlock_all.is_changed();
+    if !changed {
         return;
     }
-    let lang = language.0;
+    let (lang, unlock_all) = (language.0, *unlock_all);
+    let find = |wanted: Part| parts.iter().find(|(_, part)| **part == wanted).map(|(entity, _)| entity);
     // The screen opens on Next, so a returning player only presses Enter.
     if on_show.is_added()
-        && let Some((begin, _)) = parts.iter().find(|(_, part)| **part == Part::Next)
+        && let Some(begin) = find(Part::Next)
     {
         focus.0 = Some(begin);
     }
-    for (mut text, mut color, caption) in &mut texts {
-        let (shown, shown_color) = match caption {
-            Some(Caption(Part::Next)) => {
-                let ready = playable(on_show.0, &profile, &tuning);
-                (say(lang, Key::NextStep), if ready { theme::EMBER } else { theme::MUTED })
+    // The Unlock button, between Back and Next, while there is something to buy.
+    let locked = matches!(standing(on_show.0, &profile, &tuning, unlock_all), Standing::Locked(_));
+    match (locked, find(Part::Unlock), list.single()) {
+        (true, None, Ok(list)) => {
+            let shown = caption(Part::Unlock, on_show.0, &profile, &tuning, unlock_all, lang);
+            let unlock = commands.spawn(button(Part::Unlock, shown)).id();
+            commands.entity(list).insert_children(1, &[unlock]);
+        }
+        (false, Some(unlock), _) => {
+            if focus.0 == Some(unlock) {
+                focus.0 = find(Part::Next);
             }
-            Some(Caption(Part::Back)) => (say(lang, Key::Back), theme::PARCHMENT),
-            Some(Caption(Part::Dragons)) => continue,
+            commands.entity(unlock).despawn();
+        }
+        _ => {}
+    }
+    for (mut text, mut color, caption_of, wallet) in &mut texts {
+        let (shown, shown_color) = match caption_of {
+            Some(&Caption(part)) => caption(part, on_show.0, &profile, &tuning, unlock_all, lang),
+            None if wallet => (say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP),
             None => (say(lang, Key::MenuDragons), theme::EMBER),
         };
         set_text(&mut text, shown);
@@ -392,16 +510,16 @@ fn refresh(
     }
     for (body, &CardBody(index), mut drawn) in &mut bodies {
         let dragon = DragonId::ALL[index];
-        let can = playable(dragon, &profile, &tuning);
+        let shown = standing(dragon, &profile, &tuning, unlock_all);
         let selected = profile.selected.dragon == dragon;
-        let key = Drawn(Some((can, selected, lang)));
+        let key = Drawn(Some((shown, selected, lang)));
         if *drawn == key && !tuning.is_changed() {
             continue;
         }
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(dragon, can, selected, &library, lang));
+        body.with_child(card(dragon, shown, selected, &library, lang));
     }
 }
 
@@ -490,7 +608,7 @@ mod tests {
         let kivo = OnShow(DragonId::Cinder);
         let profile = app.world().resource::<PlayerProfile>().clone();
         assert_eq!(
-            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>()),
+            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>(), UnlockAll(true)),
             Some(Command::SetLoadout {
                 hero: HeroId::Ranger,
                 weapon: Some(WeaponId::Crossbow),
@@ -501,7 +619,7 @@ mod tests {
         let mut profile = profile;
         profile.selected.dragon = DragonId::Cinder;
         assert_eq!(
-            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>()),
+            kivo.pick(profile.selected, &profile, app.world().resource::<Tuning>(), UnlockAll(true)),
             None,
             "already picked"
         );
@@ -530,7 +648,7 @@ mod tests {
         assert_eq!((base.hero, base.weapon), (HeroId::Bastion, WeaponId::Halberd));
         let base = Loadout { dragon: DragonId::Rime, ..base };
         assert!(matches!(
-            OnShow(DragonId::Cinder).pick(base, &profile, app.world().resource::<Tuning>()),
+            OnShow(DragonId::Cinder).pick(base, &profile, app.world().resource::<Tuning>(), UnlockAll(true)),
             Some(Command::SetLoadout { hero: HeroId::Bastion, weapon: Some(WeaponId::Halberd), .. })
         ));
     }
@@ -558,6 +676,58 @@ mod tests {
     #[test]
     fn next_on_kivo_goes_on_to_the_realms() {
         let mut app = app();
+        press(&mut app, Part::Next, 1);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Realms)]);
+    }
+
+    fn find(app: &mut App, wanted: Part) -> Option<Entity> {
+        let mut parts = app.world_mut().query::<(Entity, &Part)>();
+        parts.iter(app.world()).find(|(_, part)| **part == wanted).map(|(entity, _)| entity)
+    }
+
+    fn caption_of(app: &mut App, wanted: Part) -> Option<String> {
+        let mut captions = app.world_mut().query::<(&Caption, &Text)>();
+        captions.iter(app.world()).find(|(Caption(part), _)| *part == wanted).map(|(_, text)| text.0.clone())
+    }
+
+    #[test]
+    fn a_locked_dragon_is_bought_from_its_unlock_button() {
+        let mut app = app();
+        app.world_mut().insert_resource(UnlockAll(false));
+        app.update();
+        assert_eq!(find(&mut app, Part::Unlock), None, "Kivo comes free");
+        press(&mut app, Part::Dragons, 1);
+        assert_eq!(on_show(&app), DragonId::Rime);
+        app.update();
+        assert!(app.world().resource::<CommandQueue>().is_empty(), "Rime is locked");
+        assert_eq!(caption_of(&mut app, Part::Unlock).as_deref(), Some("UNLOCK FOR 1500 GOLD"));
+
+        // Next on a locked dragon brings back the selected one.
+        press(&mut app, Part::Next, 1);
+        assert!(screens(&mut app).is_empty());
+        assert_eq!(on_show(&app), DragonId::Cinder);
+        press(&mut app, Part::Dragons, 1);
+        app.update();
+
+        press(&mut app, Part::Unlock, 1);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(
+            !profile.owns_dragon(DragonId::Rime) && profile.gold == 0,
+            "too little gold: nothing happens"
+        );
+
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 1_600;
+        app.update();
+        press(&mut app, Part::Unlock, 1);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.owns_dragon(DragonId::Rime) && profile.gold == 100);
+        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().copied().collect();
+        assert!(
+            matches!(queue.as_slice(), [Command::SetLoadout { dragon: DragonId::Rime, .. }]),
+            "bought, Rime is picked at once: {queue:?}"
+        );
+        app.update();
+        assert_eq!(find(&mut app, Part::Unlock), None, "nothing left to buy on show");
         press(&mut app, Part::Next, 1);
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::Realms)]);
     }
