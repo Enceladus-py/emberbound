@@ -126,7 +126,13 @@ pub(super) fn dragon_bars() -> impl Bundle {
         )
     };
     (
-        Node { flex_grow: 1.0, max_width: px(520), align_items: AlignItems::Center, ..column(0.0) },
+        Node {
+            flex_grow: 1.0,
+            min_width: px(0),
+            max_width: px(520),
+            align_items: AlignItems::Center,
+            ..column(0.0)
+        },
         children![
             (
                 LureBox,
