@@ -247,7 +247,7 @@ pub fn bury(dying: Query<Entity, With<Dying>>, mut commands: Commands) {
 
 #[cfg(test)]
 mod tests {
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
 
     use super::*;
 
@@ -505,7 +505,7 @@ mod tests {
         app.insert_resource(GameRng::new(9));
         app.world_mut().resource_mut::<HeroState>().stats.rebirths = u32::from(rebirth);
         let target = if dragon {
-            let dragon = Dragon { kind: DragonKind::MossWyrm, xp_reward: 1 };
+            let dragon = Dragon { kind: BossKind::MossWyrm, xp_reward: 1 };
             app.world_mut().spawn((dragon, Transform::default(), Health::full(20.0))).id()
         } else {
             spawn_hero(&mut app)

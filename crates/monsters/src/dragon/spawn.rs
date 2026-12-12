@@ -5,7 +5,7 @@ use emberbound_core::{
     Announce, Armor, Body, ContactDamage, Dragon, Facing, GameState, Health, Knockback, ScreenShake,
     SpriteId, Team, Velocity, YSort,
 };
-use emberbound_domain::bestiary::DragonKind;
+use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
@@ -18,18 +18,18 @@ const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 const SHADOW_SPRITE_WIDTH: f32 = 12.0;
 const ARRIVAL_SHAKE: f32 = 0.6;
 
-fn sprite_of(kind: DragonKind) -> SpriteId {
+fn sprite_of(kind: BossKind) -> SpriteId {
     match kind {
-        DragonKind::MossWyrm => SpriteId::DragonMoss,
-        DragonKind::FrostDrake => SpriteId::DragonFrost,
-        DragonKind::AshenTyrant => SpriteId::DragonAshen,
+        BossKind::MossWyrm => SpriteId::DragonMoss,
+        BossKind::FrostDrake => SpriteId::DragonFrost,
+        BossKind::AshenTyrant => SpriteId::DragonAshen,
     }
 }
 
 /// Brings a dragon in from just off-screen with a banner and a rumble.
 pub(crate) fn spawn_dragon(
     spawner: &mut Spawner,
-    kind: DragonKind,
+    kind: BossKind,
     hero: Vec2,
     announce: &mut MessageWriter<Announce>,
     shake: &mut ScreenShake,
@@ -39,7 +39,9 @@ pub(crate) fn spawn_dragon(
     let position = spawner.ring_spot_or_nearest(hero, spec.radius);
     let shadow_scale = spec.radius * 2.0 * SHADOW_WIDTH_FACTOR / SHADOW_SPRITE_WIDTH;
     let shadow_drop = spawner.sprites.size(id).y * 0.5;
-    let brain = DragonBrain::new(spec, &mut spawner.rng);
+    let brain = match spec.pattern {
+        BossPattern::Dragon(pattern) => DragonBrain::new(spec, pattern, &mut spawner.rng),
+    };
     spawner.commands.spawn((
         (
             Dragon { kind, xp_reward: spec.xp_reward },

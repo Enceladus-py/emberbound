@@ -281,7 +281,7 @@ pub fn collect(
 mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::{ActorKind, CorePlugin};
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
     use emberbound_domain::profile::DragonId;
 
     use super::*;
@@ -522,8 +522,8 @@ mod tests {
     fn a_slain_dragon_always_drops_its_hearts() {
         let mut app = app();
         spawn_hero(&mut app);
-        let dragon = app.world_mut().spawn(Dragon { kind: DragonKind::MossWyrm, xp_reward: 120 }).id();
-        kill(&mut app, dragon, ActorKind::Dragon(DragonKind::MossWyrm));
+        let dragon = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 120 }).id();
+        kill(&mut app, dragon, ActorKind::Dragon(BossKind::MossWyrm));
         app.update();
 
         let dropped = rewards(&mut app);

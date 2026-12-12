@@ -7,7 +7,7 @@ use emberbound_core::{
     Announce, Dragon, GameCue, Health, Language, Monster, ScreenShake, ShotFlight, SpawnProjectile, SpriteId,
     Team,
 };
-use emberbound_domain::bestiary::{DragonKind, DragonPhase, DragonSpec};
+use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPattern, DragonPhase};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::ports::RandomSource;
@@ -30,17 +30,18 @@ const SUMMON_CAP: usize = 10;
 /// Minions appear this far from the dragon.
 const SUMMON_RING: (f32, f32) = (28.0, 56.0);
 
-fn projectile_of(kind: DragonKind) -> SpriteId {
+fn projectile_of(kind: BossKind) -> SpriteId {
     match kind {
-        DragonKind::MossWyrm => SpriteId::VenomSpit,
-        DragonKind::FrostDrake => SpriteId::FrostShard,
-        DragonKind::AshenTyrant => SpriteId::AshFlame,
+        BossKind::MossWyrm => SpriteId::VenomSpit,
+        BossKind::FrostDrake => SpriteId::FrostShard,
+        BossKind::AshenTyrant => SpriteId::AshFlame,
     }
 }
 
 /// Launches one projectile per angle (radians) from `origin`.
 fn volley(
-    spec: &DragonSpec,
+    spec: &BossSpec,
+    pattern: &DragonPattern,
     origin: Vec2,
     speed: f32,
     angles: impl Iterator<Item = f32>,
@@ -51,7 +52,7 @@ fn volley(
         sprite: projectile_of(spec.kind),
         position: origin,
         velocity: Vec2::from_angle(angle) * speed,
-        attack: AttackProfile::flat(spec.breath_damage, PROJECTILE_KNOCKBACK),
+        attack: AttackProfile::flat(pattern.breath_damage, PROJECTILE_KNOCKBACK),
         radius: PROJECTILE_RADIUS,
         lifetime: PROJECTILE_LIFETIME,
         pierce: 0,
@@ -63,19 +64,20 @@ fn volley(
 
 /// A fan of projectiles centred on the hero, from the mouth side of the body.
 pub(super) fn breathe(
-    spec: &DragonSpec,
+    spec: &BossSpec,
+    pattern: &DragonPattern,
     position: Vec2,
     to_hero: Vec2,
     projectiles: &mut MessageWriter<SpawnProjectile>,
 ) {
     let mouth = position + Vec2::new(to_hero.x.signum() * spec.radius * 0.8, spec.radius * 0.2);
     let centre = to_hero.to_angle();
-    let count = spec.breath_projectiles.max(1);
-    let spread = spec.breath_spread_degrees.to_radians();
+    let count = pattern.breath_projectiles.max(1);
+    let spread = pattern.breath_spread_degrees.to_radians();
     let step = if count > 1 { spread / (count - 1) as f32 } else { 0.0 };
     let first = centre - step * (count - 1) as f32 * 0.5;
     let angles = (0..count).map(|i| first + step * i as f32);
-    volley(spec, mouth, spec.projectile_speed, angles, projectiles);
+    volley(spec, pattern, mouth, pattern.projectile_speed, angles, projectiles);
 }
 
 /// Flags the dragon as enraged the first time its health crosses the
@@ -118,14 +120,21 @@ pub(super) fn nova(
         if brain.nova_in > 0.0 {
             continue;
         }
-        brain.nova_in = brain.spec.nova_cooldown;
-        let count = brain.spec.nova_projectiles.max(1);
+        brain.nova_in = brain.pattern.nova_cooldown;
+        let count = brain.pattern.nova_projectiles.max(1);
         let step = TAU / count as f32;
         let start = brain.nova_angle;
         brain.nova_angle = (start + step * 0.5) % TAU;
-        let speed = brain.spec.projectile_speed * NOVA_SPEED_FACTOR;
+        let speed = brain.pattern.projectile_speed * NOVA_SPEED_FACTOR;
         let angles = (0..count).map(|i| start + step * i as f32);
-        volley(&brain.spec, transform.translation.truncate(), speed, angles, &mut projectiles);
+        volley(
+            &brain.spec,
+            &brain.pattern,
+            transform.translation.truncate(),
+            speed,
+            angles,
+            &mut projectiles,
+        );
         shake.add(NOVA_SHAKE);
     }
 }
@@ -229,14 +238,14 @@ mod tests {
         });
         app.update();
         let first = shots(&mut app);
-        let spec = brain(&app, dragon).spec;
-        let count = spec.nova_projectiles as usize;
+        let pattern = brain(&app, dragon).pattern;
+        let count = pattern.nova_projectiles as usize;
         assert_eq!(first.len(), count);
         let step = TAU / count as f32;
         assert!(first[0].velocity.to_angle().abs() < 1e-4, "the first nova starts at angle 0");
         assert!(first.iter().all(|shot| shot.team == Team::Horde));
         assert!((brain(&app, dragon).nova_angle - step * 0.5).abs() < 1e-5);
-        assert_eq!(brain(&app, dragon).nova_in, spec.nova_cooldown);
+        assert_eq!(brain(&app, dragon).nova_in, pattern.nova_cooldown);
 
         // Nothing more until the cooldown runs out.
         app.update();

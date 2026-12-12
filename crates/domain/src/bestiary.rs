@@ -81,9 +81,14 @@ impl MonsterSpec {
     }
 }
 
-/// The three elder dragons, in the order they must be slain.
+/// The bosses of the realms: today the three elder dragons. Which a realm
+/// fights, and in which order, is its boss chain (`realms.ron`).
+///
+/// A boss that comes back stronger in its home realm (a "true form", such
+/// as Buzhan in Buzkar) is a variant of its own here, with its own spec in
+/// `bestiary.ron` and its own place in that realm's chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum DragonKind {
+pub enum BossKind {
     MossWyrm,
     FrostDrake,
     AshenTyrant,
@@ -97,16 +102,45 @@ pub enum DragonPhase {
     Enraged,
 }
 
+/// A boss's body, as read from `bestiary.ron`, and how it fights
+/// (`pattern`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DragonSpec {
-    pub kind: DragonKind,
+pub struct BossSpec {
+    pub kind: BossKind,
     pub max_health: f32,
     pub speed: f32,
     pub contact_damage: f32,
     pub armor: f32,
     pub xp_reward: u32,
     pub radius: f32,
+    /// Health fraction below which the boss enrages.
+    pub enrage_below: f32,
+    /// Minions called in while enraged, if any.
+    pub summons: Option<MonsterKind>,
+    pub pattern: BossPattern,
+}
+
+/// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`)
+/// dispatches on it when the boss is spawned.
+///
+/// To add a pattern (`Brute`, `Summoner`, `Burrower`, `Hydra`, ...):
+/// 1. add a variant here carrying its own numbers, and check them in
+///    [`Bestiary::validate`];
+/// 2. add its AI module next to `monsters/src/dragon/`, and a match arm in
+///    `dragon::spawn::spawn_dragon` that builds its brain;
+/// 3. give a boss `pattern: Brute((...))` in `bestiary.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum BossPattern {
+    /// Stalks the hero at a distance, breathes cones of projectiles and,
+    /// enraged, adds radial novas: the elder dragons.
+    Dragon(DragonPattern),
+}
+
+/// The numbers of the [`BossPattern::Dragon`] pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DragonPattern {
     /// Distance the dragon tries to keep from the hero while stalking.
     pub orbit_distance: f32,
     pub breath_damage: f32,
@@ -118,19 +152,15 @@ pub struct DragonSpec {
     /// Projectiles in the radial burst used while enraged.
     pub nova_projectiles: u32,
     pub nova_cooldown: f32,
-    /// Health fraction below which the dragon enrages.
-    pub enrage_below: f32,
-    /// Minions called in while enraged, if any.
-    pub summons: Option<MonsterKind>,
 }
 
-impl DragonKind {
+impl BossKind {
     /// Every elder. The order they are fought in is each realm's boss chain
     /// (`realms.ron`).
-    pub const ALL: [DragonKind; 3] = [DragonKind::MossWyrm, DragonKind::FrostDrake, DragonKind::AshenTyrant];
+    pub const ALL: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
 }
 
-impl DragonSpec {
+impl BossSpec {
     pub fn phase(&self, health_fraction: f32) -> DragonPhase {
         if health_fraction < self.enrage_below { DragonPhase::Enraged } else { DragonPhase::Stalking }
     }
@@ -153,7 +183,7 @@ pub struct DifficultyScaling {
 pub struct Bestiary {
     pub difficulty: DifficultyScaling,
     pub monsters: Vec<MonsterSpec>,
-    pub dragons: Vec<DragonSpec>,
+    pub dragons: Vec<BossSpec>,
 }
 
 /// The shipped bestiary file, embedded in every build.
@@ -215,7 +245,7 @@ impl Bestiary {
             }
             check_numbers(&format!("{:?}", spec.kind), &numbers)?;
         }
-        for kind in DragonKind::ALL {
+        for kind in BossKind::ALL {
             let count = self.dragons.iter().filter(|spec| spec.kind == kind).count();
             if count != 1 {
                 return fail(format!("dragons: {kind:?} must appear once, found {count}"));
@@ -231,19 +261,28 @@ impl Bestiary {
                     ("contact_damage", spec.contact_damage, false),
                     ("armor", spec.armor, false),
                     ("radius", spec.radius, true),
-                    ("orbit_distance", spec.orbit_distance, false),
-                    ("breath_damage", spec.breath_damage, false),
-                    ("breath_spread_degrees", spec.breath_spread_degrees, false),
-                    ("breath_cooldown", spec.breath_cooldown, true),
-                    ("projectile_speed", spec.projectile_speed, true),
-                    ("nova_cooldown", spec.nova_cooldown, true),
                 ],
             )?;
-            if spec.breath_projectiles == 0 {
-                return fail(format!("{name}: breath_projectiles must be at least 1"));
-            }
-            if spec.nova_projectiles == 0 {
-                return fail(format!("{name}: nova_projectiles must be at least 1"));
+            match spec.pattern {
+                BossPattern::Dragon(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("orbit_distance", pattern.orbit_distance, false),
+                            ("breath_damage", pattern.breath_damage, false),
+                            ("breath_spread_degrees", pattern.breath_spread_degrees, false),
+                            ("breath_cooldown", pattern.breath_cooldown, true),
+                            ("projectile_speed", pattern.projectile_speed, true),
+                            ("nova_cooldown", pattern.nova_cooldown, true),
+                        ],
+                    )?;
+                    if pattern.breath_projectiles == 0 {
+                        return fail(format!("{name}: breath_projectiles must be at least 1"));
+                    }
+                    if pattern.nova_projectiles == 0 {
+                        return fail(format!("{name}: nova_projectiles must be at least 1"));
+                    }
+                }
             }
             if !(0.0..=1.0).contains(&spec.enrage_below) {
                 return fail(format!(
@@ -262,7 +301,7 @@ impl Bestiary {
         base.at(difficulty, &self.difficulty)
     }
 
-    pub fn dragon(&self, kind: DragonKind) -> DragonSpec {
+    pub fn dragon(&self, kind: BossKind) -> BossSpec {
         *self.dragons.iter().find(|spec| spec.kind == kind).expect("validated: every dragon kind")
     }
 }
@@ -275,7 +314,7 @@ mod tests {
     fn the_shipped_bestiary_loads() {
         let bestiary = Bestiary::shipped();
         assert_eq!(bestiary.monsters.len(), MonsterKind::ALL.len());
-        assert_eq!(bestiary.dragons.len(), DragonKind::ALL.len());
+        assert_eq!(bestiary.dragons.len(), BossKind::ALL.len());
     }
 
     #[test]
@@ -311,13 +350,13 @@ mod tests {
     #[test]
     fn dragons_escalate_and_end_with_the_tyrant() {
         let bestiary = Bestiary::shipped();
-        let specs: Vec<_> = DragonKind::ALL.iter().map(|&k| bestiary.dragon(k)).collect();
+        let specs: Vec<_> = BossKind::ALL.iter().map(|&k| bestiary.dragon(k)).collect();
         assert!(specs.windows(2).all(|w| w[1].max_health > w[0].max_health));
     }
 
     #[test]
     fn dragons_enrage_when_wounded() {
-        let spec = Bestiary::shipped().dragon(DragonKind::MossWyrm);
+        let spec = Bestiary::shipped().dragon(BossKind::MossWyrm);
         assert_eq!(spec.phase(1.0), DragonPhase::Stalking);
         assert_eq!(spec.phase(0.1), DragonPhase::Enraged);
     }
@@ -327,6 +366,12 @@ mod tests {
         let bestiary = Bestiary::shipped();
         let text = ron::ser::to_string_pretty(&bestiary, Default::default()).unwrap();
         assert_eq!(Bestiary::from_ron(&text), Ok(bestiary));
+    }
+
+    /// The dragon pattern of a boss, to edit in a test.
+    fn dragon_pattern(spec: &mut BossSpec) -> &mut DragonPattern {
+        let BossPattern::Dragon(pattern) = &mut spec.pattern;
+        pattern
     }
 
     fn refused(edit: impl FnOnce(&mut Bestiary)) -> String {
@@ -356,9 +401,13 @@ mod tests {
         );
         assert!(refused(|b| b.dragons[1].enrage_below = 1.5).starts_with("FrostDrake: enrage_below"));
         assert!(
-            refused(|b| b.dragons[2].breath_projectiles = 0).starts_with("AshenTyrant: breath_projectiles")
+            refused(|b| dragon_pattern(&mut b.dragons[2]).breath_projectiles = 0)
+                .starts_with("AshenTyrant: breath_projectiles")
         );
-        assert!(refused(|b| b.dragons[0].nova_projectiles = 0).starts_with("MossWyrm: nova_projectiles"));
+        assert!(
+            refused(|b| dragon_pattern(&mut b.dragons[0]).nova_projectiles = 0)
+                .starts_with("MossWyrm: nova_projectiles")
+        );
         assert!(refused(|b| b.difficulty.speed = -0.1).starts_with("difficulty: speed"));
         assert_eq!(
             refused(|b| b.difficulty.contact_damage = f32::INFINITY),

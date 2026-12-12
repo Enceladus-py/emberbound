@@ -360,7 +360,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, RunPhase};
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
     use emberbound_domain::profile::{DragonId, HeroId, RealmId};
 
     use super::*;
@@ -387,7 +387,7 @@ mod tests {
         app.world_mut().spawn((bat(), Transform::from_xyz(5.0, 0.0, 0.0)));
         app.world_mut().spawn((bat(), Transform::from_xyz(-5.0, 0.0, 0.0)));
         app.world_mut()
-            .spawn((Dragon { kind: DragonKind::ALL[0], xp_reward: 1 }, Transform::from_xyz(0.0, 50.0, 0.0)));
+            .spawn((Dragon { kind: BossKind::ALL[0], xp_reward: 1 }, Transform::from_xyz(0.0, 50.0, 0.0)));
         app
     }
 

@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+use emberbound_domain::bestiary::{BossKind, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Bloom, Chill, Curse};
@@ -13,7 +13,7 @@ use crate::Team;
 pub enum ActorKind {
     Hero,
     Monster(MonsterKind),
-    Dragon(DragonKind),
+    Dragon(BossKind),
 }
 
 /// Ask `combat` to hit `target`. Anyone may write this.

@@ -1,7 +1,7 @@
 //! Records context: the best run, kept between runs so there is a score to
 //! chase.
 
-use crate::bestiary::DragonKind;
+use crate::bestiary::BossKind;
 
 /// How a finished run went, as far as records are concerned.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,7 +17,7 @@ pub struct BestRun {
 impl BestRun {
     /// Whether the run slew every elder dragon.
     pub fn is_victory(&self) -> bool {
-        self.dragons_slain as usize >= DragonKind::ALL.len()
+        self.dragons_slain as usize >= BossKind::ALL.len()
     }
 
     /// Whether this run ranks above `other`: more dragons slain, then a
@@ -76,7 +76,7 @@ impl BestRun {
 mod tests {
     use super::*;
 
-    const ALL: u32 = DragonKind::ALL.len() as u32;
+    const ALL: u32 = BossKind::ALL.len() as u32;
 
     fn run(dragons_slain: u32, level: u32, kills: u32, elapsed: f32) -> BestRun {
         BestRun { dragons_slain, level, kills, elapsed }

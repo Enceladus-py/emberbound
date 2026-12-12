@@ -73,7 +73,7 @@ pub struct RealmSpec {
 
 impl RealmSpec {
     /// The boss whose fall wins a run in this realm.
-    pub fn final_boss(&self) -> Option<crate::bestiary::DragonKind> {
+    pub fn final_boss(&self) -> Option<crate::bestiary::BossKind> {
         self.bosses.last().map(|step| step.boss)
     }
 }
@@ -173,7 +173,7 @@ impl Realms {
 mod tests {
     use super::*;
 
-    use crate::bestiary::{DragonKind, MonsterKind};
+    use crate::bestiary::{BossKind, MonsterKind};
 
     /// Regression: Emberwood's ground is the valley's, number for number.
     #[test]
@@ -191,9 +191,9 @@ mod tests {
         let chain: Vec<_> = woods.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
         assert_eq!(
             chain,
-            [(DragonKind::MossWyrm, 18), (DragonKind::FrostDrake, 30), (DragonKind::AshenTyrant, 42)]
+            [(BossKind::MossWyrm, 18), (BossKind::FrostDrake, 30), (BossKind::AshenTyrant, 42)]
         );
-        assert_eq!(woods.final_boss(), Some(DragonKind::AshenTyrant));
+        assert_eq!(woods.final_boss(), Some(BossKind::AshenTyrant));
         assert_eq!(woods.stages.len(), 4);
         assert_eq!(woods.stages[0].monsters, [(MonsterKind::Slime, 1.0)]);
         let text = ron::ser::to_string_pretty(&realms, Default::default()).unwrap();
@@ -240,7 +240,7 @@ mod tests {
             "realms.Emberwood.bosses[1]: kills_to_lure must be at least 1"
         );
         assert_eq!(
-            refused(|spec| spec.bosses[2].boss = DragonKind::MossWyrm),
+            refused(|spec| spec.bosses[2].boss = BossKind::MossWyrm),
             "realms.Emberwood.bosses[2]: MossWyrm is listed twice"
         );
         let unknown_boss = SHIPPED_REALMS.replace("boss: AshenTyrant", "boss: YetiChieftain");

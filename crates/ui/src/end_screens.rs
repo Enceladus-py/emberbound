@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunSeed, RunStats,
 };
-use emberbound_domain::bestiary::DragonKind;
+use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::records::BestRun;
@@ -150,13 +150,7 @@ fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
             say_with(
                 lang,
                 Key::BestRun,
-                &[
-                    &best.dragons_slain,
-                    &DragonKind::ALL.len(),
-                    &best.level,
-                    &best.kills,
-                    &clock(best.elapsed),
-                ],
+                &[&best.dragons_slain, &BossKind::ALL.len(), &best.level, &best.kills, &clock(best.elapsed)],
             ),
             font::BODY,
             theme::MUTED,
@@ -241,7 +235,7 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
         (say(lang, Key::StatMonsters), stats.kills.to_string()),
-        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, DragonKind::ALL.len())),
+        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, BossKind::ALL.len())),
     ];
     (
         panel(Node {

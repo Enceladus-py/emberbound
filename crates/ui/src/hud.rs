@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     DashCooldown, Dragon, GameState, Health, HeroState, Language, Player, RunSetup, RunStats, Tuning,
 };
-use emberbound_domain::bestiary::{DragonKind, DragonPhase};
+use emberbound_domain::bestiary::{BossKind, DragonPhase};
 use emberbound_domain::lexicon::{Key, Lang, text};
 use emberbound_domain::roster::Signature;
 
@@ -279,14 +279,14 @@ fn update_run_facts(
     set_text(&mut time, clock(stats.elapsed));
     let lang = language.0;
     set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
-    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &DragonKind::ALL.len()]));
+    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &BossKind::ALL.len()]));
 }
 
-fn dragon_color(kind: DragonKind) -> Color {
+fn dragon_color(kind: BossKind) -> Color {
     match kind {
-        DragonKind::MossWyrm => theme::MOSS,
-        DragonKind::FrostDrake => theme::FROST,
-        DragonKind::AshenTyrant => theme::FLAME,
+        BossKind::MossWyrm => theme::MOSS,
+        BossKind::FrostDrake => theme::FROST,
+        BossKind::AshenTyrant => theme::FLAME,
     }
 }
 
