@@ -349,6 +349,64 @@ mod tests {
         assert!(!kinds(dunes, first_boss - 1).contains(&SandWurm), "no wurms before a boss falls");
     }
 
+    /// Sazkara (#194): dark water, reed beds, drowned trees and sunken
+    /// ruins. More of its land is water and reeds than the woods', and
+    /// less of it is plain open ground or rock.
+    #[test]
+    fn sazkara_lays_out_dark_water_reeds_and_drowned_trees() {
+        let realms = Realms::shipped();
+        assert!(realms.is_playable(RealmId::Marsh));
+        assert_eq!(realms.resolve(RealmId::Marsh), RealmId::Marsh);
+        let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
+        assert_eq!(marsh.bosses, woods.bosses, "the woods' chain until Sazkara's own bosses arrive");
+
+        let (marsh, woods) = (ground_shares(&marsh.terrain), ground_shares(&woods.terrain));
+        let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
+            tiles.iter().map(|tile| shares.get(*tile).copied().unwrap_or(0.0)).sum()
+        };
+        let open = ["Grass", "TallGrass", "Flowers", "Dirt", "Sand"];
+        assert!(share(&marsh, &open) > 0.5, "still mostly walkable: {marsh:?}");
+        let verdicts = [
+            (true, "Water"),
+            (true, "Sand"),
+            (true, "TallGrass"),
+            (true, "Ruin"),
+            (false, "Grass"),
+            (false, "Rock"),
+        ];
+        for (more, tile) in verdicts {
+            let (in_marsh, in_woods) = (share(&marsh, &[tile]), share(&woods, &[tile]));
+            let verdict = if more { in_marsh > in_woods * 1.1 } else { in_marsh < in_woods * 0.75 };
+            assert!(verdict, "{tile}: {in_marsh} in Sazkara against {in_woods} in the woods");
+        }
+    }
+
+    /// Sazkara's waves (#194) are its own monsters only: leeches and bog
+    /// toads from the start, wisps after a while, drowned knights once a
+    /// boss has fallen.
+    #[test]
+    fn sazkara_sends_its_own_monsters_in_over_the_run() {
+        use MonsterKind::*;
+        let realms = Realms::shipped();
+        let kinds = |spec: &RealmSpec, upto: usize| -> Vec<MonsterKind> {
+            let mut kinds: Vec<_> =
+                spec.stages[..=upto].iter().flat_map(|s| s.monsters.iter().map(|(k, _)| *k)).collect();
+            kinds.sort_by_key(|kind| format!("{kind:?}"));
+            kinds.dedup();
+            kinds
+        };
+        let marsh = realms.spec(RealmId::Marsh);
+        assert_eq!(kinds(marsh, 0), [BogToad, Leech]);
+        let all = kinds(marsh, marsh.stages.len() - 1);
+        assert_eq!(all, [BogToad, DrownedKnight, Leech, Wisp]);
+        for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar] {
+            let spec = realms.spec(other);
+            assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");
+        }
+        let first_boss = marsh.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
+        assert!(!kinds(marsh, first_boss - 1).contains(&DrownedKnight), "no knights before a boss falls");
+    }
+
     /// Every realm's chain is as long as the HUD and the records count.
     #[test]
     fn every_chain_holds_the_counted_bosses() {

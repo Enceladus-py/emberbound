@@ -15,7 +15,8 @@
 //! vertex instead of per instance.
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
-//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand.
+//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand, Sazkara
+//! in dark water and reeds.
 
 use std::collections::HashMap;
 
@@ -104,12 +105,26 @@ impl GroundLook {
         ruin: SpriteId::BleachedBones,
     };
 
+    /// Sazkara: dark bog, reed beds, fog, black water and drowned trees.
+    const MARSH: Self = Self {
+        grass: SpriteId::TileBog,
+        tall_grass: SpriteId::TileMarshReeds,
+        flowers: SpriteId::TileMarshMist,
+        dirt: SpriteId::TileMud,
+        sand: SpriteId::TileMarshShore,
+        water: SpriteId::TileDarkWater,
+        tree: SpriteId::DrownedTree,
+        rock: SpriteId::MarshRock,
+        ruin: SpriteId::SunkenRuin,
+    };
+
     /// How the run's realm looks. A realm without a look of its own yet
     /// looks like the woods.
     fn of(realm: RealmId) -> Self {
         match realm {
             RealmId::Frostfang => Self::SNOW,
             RealmId::Sunscar => Self::DUNES,
+            RealmId::Marsh => Self::MARSH,
             _ => Self::WOODS,
         }
     }
@@ -452,7 +467,27 @@ mod tests {
             }
         }
         // Realms with no look of their own yet look like the woods.
-        assert_eq!(GroundLook::of(RealmId::Marsh), GroundLook::WOODS);
+        assert_eq!(GroundLook::of(RealmId::Caldera), GroundLook::WOODS);
+    }
+
+    /// Sazkara (#194) is drawn in dark water and reeds: every kind of tile
+    /// has a sprite of its own there, none of the other realms'.
+    #[test]
+    fn sazkara_is_drawn_in_dark_water_and_reeds() {
+        let marsh = GroundLook::of(RealmId::Marsh);
+        assert_eq!(marsh, GroundLook::MARSH);
+        assert_eq!(marsh.ground(Tile::Water), SpriteId::TileDarkWater);
+        assert_eq!(marsh.ground(Tile::TallGrass), SpriteId::TileMarshReeds);
+        assert_eq!(marsh.obstacle(Tile::Tree), Some(SpriteId::DrownedTree));
+        for other in [GroundLook::WOODS, GroundLook::SNOW, GroundLook::DUNES] {
+            for tile in TILES {
+                assert_ne!(marsh.ground(tile), other.ground(tile), "{tile:?}");
+                assert_eq!(marsh.obstacle(tile).is_some(), other.obstacle(tile).is_some(), "{tile:?}");
+                if let Some(obstacle) = marsh.obstacle(tile) {
+                    assert_ne!(Some(obstacle), other.obstacle(tile), "{tile:?}");
+                }
+            }
+        }
     }
 
     /// Kumsar (#193) is drawn in sand: every kind of tile has a sprite of

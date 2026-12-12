@@ -1,5 +1,6 @@
 //! `Behavior::Skirmish`: keep a distance, strafe and sling stones (a
-//! Kefnok archer looses arrows instead).
+//! Kefnok archer looses arrows instead, and a Batbak toad spits venom that
+//! splashes into a puddle where it lands; see `bog`).
 
 use bevy::prelude::*;
 use emberbound_core::{Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Velocity};
@@ -8,6 +9,7 @@ use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
 
 use super::Brain;
+use super::bog::Spitter;
 use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
@@ -55,14 +57,14 @@ pub(super) fn skirmish(
     trail: Res<Trail>,
     mut rng: ResMut<GameRng>,
     mut skirmishers: Query<
-        (&Transform, &Body, &Brain, &mut Detour, &mut Sling, &mut Velocity),
+        (&Transform, &Body, &Brain, &mut Detour, &mut Sling, &mut Velocity, Option<&mut Spitter>),
         With<Monster>,
     >,
     mut projectiles: MessageWriter<SpawnProjectile>,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
-    for (transform, body, brain, mut detour, mut sling, mut velocity) in &mut skirmishers {
+    for (transform, body, brain, mut detour, mut sling, mut velocity, spitter) in &mut skirmishers {
         let Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } =
             brain.behavior
         else {
@@ -91,6 +93,9 @@ pub(super) fn skirmish(
         sling.cooldown -= dt;
         if sling.cooldown <= 0.0 && distance <= preferred_distance * SHOT_RANGE_FACTOR {
             sling.cooldown = shot_cooldown;
+            if let Some(mut spitter) = spitter {
+                spitter.spat(hero_pos, distance / shot_speed);
+            }
             projectiles.write(SpawnProjectile {
                 team: Team::Horde,
                 sprite: sling.shot,

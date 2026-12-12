@@ -1,0 +1,20 @@
+// Will-o'-wisps blink (#194): a Sazkara horde is smitten while its wisps
+// have faded out and cannot be struck, so only the wisps are left. They reappear beside the hero (at least three within 42
+// units soon after) and dart at them (the standing hero is struck), and,
+// healed every second, the hero lives. Checked on seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        SpawnHorde(count: 16), Wait(ticks: 148), SmiteMonsters,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+    ],
+    expect: [
+        // Faded out, the wisps outlived the smite.
+        At(tick: 152, only_monsters: ["Wisp"], monsters_at_least: 3),
+        At(tick: 152, until: 240, monsters_near: (kind: "Wisp", within: 42.0, at_least: 3)),
+        At(tick: 152, until: 400, hero_health_at_most: 95.0),
+        At(tick: 599, hero_alive: true),
+    ],
+)
