@@ -1,10 +1,12 @@
 // The hero roster: each playable hero's body, signature cooldown and
-// signature numbers, how dashes and lunges carry the hero, and each weapon's
-// blow. Every build embeds this file; `sim --data <dir>` reads
-// `<dir>/heroes.ron` instead, so a value can be tried without a rebuild.
+// signature numbers, how dashes and lunges carry the hero, how each kind of
+// weapon strikes, and each weapon's blow. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/heroes.ron` instead, so a value can be
+// tried without a rebuild.
 //
 // Which weapons belong to which hero (the armory), each hero's signature move
-// and each weapon's attack pattern (arc, thrust, projectile...) stay in code.
+// and each weapon's attack pattern (arc, thrust, projectile...) stay in code;
+// the patterns' numbers are in `patterns` below.
 // A hero is playable once it is listed here with its starting weapon; until
 // then a run with it plays the Warrior. Speeds and distances are in world units (per second), times in
 // seconds.
@@ -96,6 +98,33 @@
         // Seconds in which any knockback, the hero's or a monster's, loses
         // half of its speed.
         knockback_half_life: 0.08,
+    ),
+    // How each kind of weapon strikes, shared by every weapon of that kind
+    // (left out, these same numbers).
+    patterns: (
+        // An arc (the Longsword, the Greatsword, the Halberd) strikes
+        // anything within `point_blank` of the hero (plus its own radius)
+        // whatever the angle. Its slash is drawn `span` reaches wide and
+        // `offset` reaches out (looks only).
+        arc: (point_blank: 10.0, span: 1.6, offset: 0.6),
+        // The slam every few swings (a weapon's `slam_every`): its radius in
+        // reaches, and how many times the swing's damage and knockback it
+        // deals.
+        slam: (reach: 1.3, damage: 1.25, knockback: 1.5),
+        // A shot leaves the hero `offset` along its heading. A seeking orb
+        // (the Ember Staff) turns toward the nearest enemy within
+        // `homing_seek`, by at most `homing_turn` radians a second.
+        shot: (offset: 6.0, homing_seek: 80.0, homing_turn: 4.0),
+        // Seconds between a ground blow's call and its impact: the Meteor
+        // Rod's meteor falls, the Warhammer comes down.
+        ground: (meteor_seconds: 0.6, hammer_seconds: 0.3),
+        // A dash-cut (the Katana) lands this far clear of every body.
+        dash_cut: (landing_margin: 5.0),
+        // The Crescent Wave boon's crescent: its share of the blow's damage,
+        // its speed, radius and lifetime, and how many extra enemies it
+        // passes through. It leaves from halfway along a blade's reach, or
+        // a shot's `offset` from the hero.
+        crescent_wave: (damage: 0.7, speed: 175.0, radius: 7.0, lifetime: 0.75, pierce: 4),
     ),
     weapons: {
         // Quick stabs with two daggers: a short, narrow thrust, often and
