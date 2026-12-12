@@ -22,7 +22,7 @@ use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
-use crate::objective::EliteTrait;
+use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 use crate::tutorial::TutorialLine;
@@ -289,12 +289,22 @@ pub enum Key {
     HudBodyOpen,
     /// Over the run's objectives.
     ObjectivesTitle,
-    /// The relic objective.
-    ObjectiveRelic,
-    /// `{0}`: the elite's name ([`Key::EliteName`]).
-    ObjectiveElite,
-    /// `{0}` the monster, `{1}` slain so far, `{2}` asked for.
-    ObjectiveHunter,
+    // --- Run objectives (side quests): a dozen kinds, each drawn under one
+    // of a few titles. ---
+    /// One of a kind's titles (`0..kind.titles()`), with its numbers. Every
+    /// title of a kind fills the same blanks: Relic none; Elite `{0}` the
+    /// elite's name ([`Key::EliteName`]); Hunter `{0}` the monster, `{1}`
+    /// slain so far, `{2}` asked for; Shrine, Untouched `{0}` seconds so
+    /// far, `{1}` asked for; Beacons, Keen, Embers `{0}` so far, `{1}` asked
+    /// for; Homecoming `{0}` the stage ([`Key::HomecomingFind`] or
+    /// [`Key::HomecomingCarry`]); Frenzy `{0}` the chain so far, `{1}` asked
+    /// for, `{2}` the longest gap in seconds; Reckoning `{0}` minutes;
+    /// Ascent `{0}` the level, `{1}` minutes.
+    ObjectiveTitle(ObjectiveKind, u8),
+    /// A Homecoming's stage while the ember still lies where it was placed.
+    HomecomingFind,
+    /// A Homecoming's stage once the ember is carried.
+    HomecomingCarry,
     /// An elite's trait, as a word before its kind.
     EliteTrait(EliteTrait),
     /// `{0}` its trait, `{1}` its kind.
@@ -373,6 +383,8 @@ pub enum Key {
     EliteArrives,
     /// Over the line of the objective just done.
     ObjectiveDone,
+    /// Over the line of an objective whose time ran out.
+    ObjectiveFailed,
     /// When that one finished them all.
     AllObjectivesDone,
     /// Banner subtitle: finishing every objective grants a boon pick.
@@ -528,9 +540,8 @@ impl Key {
             Key::HudHeads,
             Key::HudBodyOpen,
             Key::ObjectivesTitle,
-            Key::ObjectiveRelic,
-            Key::ObjectiveElite,
-            Key::ObjectiveHunter,
+            Key::HomecomingFind,
+            Key::HomecomingCarry,
             Key::EliteName,
             LevelUp,
             ChooseBoon,
@@ -571,6 +582,7 @@ impl Key {
             Key::CompanionRevives,
             Key::EliteArrives,
             Key::ObjectiveDone,
+            Key::ObjectiveFailed,
             Key::AllObjectivesDone,
             Key::ChestFound,
             Key::ObjectivesTally,
@@ -659,6 +671,11 @@ impl Key {
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
+        keys.extend(
+            ObjectiveKind::ALL
+                .iter()
+                .flat_map(|&kind| (0..kind.titles()).map(move |title| Key::ObjectiveTitle(kind, title))),
+        );
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
         keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
         keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {

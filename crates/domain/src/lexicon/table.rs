@@ -365,9 +365,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudHeads => ["Heads {0}/{1} - body guarded", "Kafa {0}/{1} - gövde kapalı"],
         HudBodyOpen => ["Body open - strike!", "Gövde açık - vur!"],
         ObjectivesTitle => ["Objectives", "Görevler"],
-        ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
-        ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
-        ObjectiveHunter => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
+        // Run objectives: each kind's titles, drawn at random per run (the
+        // blanks every title of a kind fills are listed at `Key::ObjectiveTitle`).
+        ObjectiveTitle(kind, title) => objective_title(kind, title),
+        HomecomingFind => ["find it", "onu bul"],
+        HomecomingCarry => ["carry it back", "geri taşı"],
         EliteTrait(quirk) => match quirk {
             objective::EliteTrait::Swift => ["Swift", "Hızlı"],
             objective::EliteTrait::Splitting => ["Splitting", "Bölünen"],
@@ -433,6 +435,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
         EliteArrives => ["An elite approaches", "Seçkin bir düşman yaklaşıyor"],
         ObjectiveDone => ["Objective complete", "Görev tamam"],
+        ObjectiveFailed => ["Objective missed", "Görev kaçtı"],
         AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
         ChestFound => ["Chest found: choose a kut", "Sandık bulundu: bir kut seç"],
         ObjectivesTally => ["Objectives {0}/{1}", "Görevler {0}/{1}"],
@@ -772,5 +775,59 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         Feat::Fellowship => ["Own {0} heroes", "{0} kahramana sahip ol"],
         Feat::ForgeMaster => ["Buy {0} Forge ranks", "{0} Ocak kademesi al"],
         Feat::RealmWalker => ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"],
+    }
+}
+
+/// A run objective's titles: `[English, Turkish]` for title `title` of
+/// `kind` (past its last title, the last). Turkic touches follow
+/// `docs/naming.md`: the kurgan (burial mound), the tamga (clan seal), the
+/// ocak (hearth), the kam (shaman), balbal stones, the yurt, Bozkurt (the
+/// grey wolf) and kut (heaven's blessing).
+fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 2] {
+    use objective::ObjectiveKind::*;
+    match (kind, title) {
+        (Relic, 0) => ["Recover the relic", "Kadim emaneti bul"],
+        (Relic, 1) => ["Unearth the kurgan's ember", "Kurgandaki közü çıkar"],
+        (Relic, 2) => ["Find the lost tamga", "Kayıp tamgayı bul"],
+        (Relic, _) => ["Claim the ancestors' gift", "Ataların armağanını al"],
+        (Elite, 0) => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
+        (Elite, 1) => ["Champion of the horde: {0}", "Sürünün başı: {0}"],
+        (Elite, _) => ["A worthy foe: {0}", "Denk bir hasım: {0}"],
+        (Hunter, 0) => ["Hunt {0}: {1}/{2}", "{0} avla: {1}/{2}"],
+        (Hunter, 1) => ["Great hunt: {0} {1}/{2}", "Sürek avı: {0} {1}/{2}"],
+        (Hunter, _) => ["Bounty of the steppe: {0} {1}/{2}", "Bozkır avı: {0} {1}/{2}"],
+        (Shrine, 0) => ["Kindle the ember shrine: {0}/{1} s", "Köz sunağını yak: {0}/{1} sn"],
+        (Shrine, 1) => ["Keep the ocak burning: {0}/{1} s", "Ocağı tüttür: {0}/{1} sn"],
+        (Shrine, _) => ["Hold the kam's circle: {0}/{1} s", "Kam çemberinde dur: {0}/{1} sn"],
+        (Beacons, 0) => ["Light the beacons: {0}/{1}", "İşaret ateşlerini yak: {0}/{1}"],
+        (Beacons, 1) => ["Wake the watchfires: {0}/{1}", "Gözcü ateşlerini uyandır: {0}/{1}"],
+        (Beacons, _) => ["Kindle the balbal fires: {0}/{1}", "Balbal ateşlerini yak: {0}/{1}"],
+        (Homecoming, 0) => ["Bring the ember home: {0}", "Közü yurda getir: {0}"],
+        (Homecoming, 1) => ["The hearth's ember: {0}", "Ocağın közü: {0}"],
+        (Homecoming, _) => ["Back to the yurt: {0}", "Yurda dönüş: {0}"],
+        (Untouched, 0) => ["Stay unhurt: {0}/{1} s", "Yara almadan dayan: {0}/{1} sn"],
+        (Untouched, 1) => ["Dance with the wind: {0}/{1} s", "Rüzgarla dans: {0}/{1} sn"],
+        (Untouched, _) => ["Not a scratch: {0}/{1} s", "Tek çizik yok: {0}/{1} sn"],
+        (Frenzy, 0) => ["Frenzy: {0}/{1} slain, {2} s apart", "Öfke nöbeti: {0}/{1} leş, {2} sn arayla"],
+        (Frenzy, 1) => ["Blood rush: {0}/{1} slain, {2} s apart", "Kan coşkusu: {0}/{1} leş, {2} sn arayla"],
+        (Frenzy, _) => {
+            ["Bozkurt's fury: {0}/{1} slain, {2} s apart", "Bozkurt öfkesi: {0}/{1} leş, {2} sn arayla"]
+        }
+        (Keen, 0) => ["Land critical hits: {0}/{1}", "Kritik vuruş indir: {0}/{1}"],
+        (Keen, 1) => ["Keen strikes: {0}/{1}", "Keskin darbeler: {0}/{1}"],
+        (Keen, _) => ["Eagle's eye: {0}/{1} crits", "Kartal gözü: {0}/{1} kritik"],
+        (Reckoning, 0) => ["Slay an elder dragon within {0} min", "{0} dakika içinde bir ejderha yen"],
+        (Reckoning, 1) => ["The elder's reckoning: {0} min", "Kadimin hesabı: {0} dakika"],
+        (Reckoning, _) => {
+            ["Kam's omen: a dragon falls within {0} min", "Kamın kehaneti: {0} dakikada ejderha"]
+        }
+        (Embers, 0) => ["Gather embers: {0}/{1}", "Köz topla: {0}/{1}"],
+        (Embers, 1) => ["Feed the hearth: {0}/{1} embers", "Ocağı besle: {0}/{1} köz"],
+        (Embers, _) => ["Kut of the flame: {0}/{1} embers", "Alevin kutu: {0}/{1} köz"],
+        (Ascent, 0) => ["Reach level {0} within {1} min", "{1} dakika içinde {0}. seviyeye ulaş"],
+        (Ascent, 1) => {
+            ["Rise of the Alazar: level {0} in {1} min", "Alazar yükselişi: {1} dakikada {0}. seviye"]
+        }
+        (Ascent, _) => ["Swift ascent: level {0} in {1} min", "Hızlı yükseliş: {1} dakikada {0}. seviye"],
     }
 }
