@@ -444,8 +444,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         SettingShowFps => ["Show FPS", "FPS göster"],
         SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
         AnalyticsNote => [
-            "Play stats are anonymous: runs, deaths and gold only, with no ID. Off unless you turn it on.",
-            "Oyun istatistikleri anonimdir: yalnızca turlar, ölümler ve altın, kimlik yok. Sen açmadıkça kapalı.",
+            "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, gold spent and tutorial steps. Off unless you turn it on.",
+            "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, teçhizat, başarımlar, harcanan altın ve eğitim adımları. Sen açmadıkça kapalı.",
         ],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {

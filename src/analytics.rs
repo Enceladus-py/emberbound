@@ -51,7 +51,14 @@ impl Plugin for AnalyticsPlugin {
             .add_message::<WindowFocused>()
             .add_message::<WindowOccluded>()
             .add_message::<AppLifecycle>()
-            .add_systems(Update, (follow_consent, note_falls, note_spending, send_full_batch).chain())
+            // After achievements pay out, so a reward landing in the same frame
+            // as a purchase never hides the purchase or reads as one.
+            .add_systems(
+                Update,
+                (follow_consent, note_falls, note_spending, send_full_batch)
+                    .chain()
+                    .after(crate::achievements::AchievementsTracked),
+            )
             .add_systems(OnEnter(RunPhase::Paused), send_batch)
             .add_systems(OnExit(GameState::GameOver), send_batch)
             .add_systems(OnExit(GameState::Victory), send_batch)
