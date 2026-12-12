@@ -8,8 +8,9 @@
 //! widget needs to know about it; a margin on the column's inner side keeps
 //! room for what it grew by, so the boss bars between them give way instead
 //! of being drawn over. A Large HUD grows only as far as it fits: never
-//! past the screen's edges, nor down onto the touch controls. It is never
-//! drawn smaller than Medium for that.
+//! past the screen's edges, nor down onto the touch controls, and always
+//! leaving the boss bars [`BOSS_MIN`] across. It is never drawn smaller
+//! than Medium for that.
 //!
 //! Presentation only (`Update`).
 
@@ -27,6 +28,12 @@ const PAD_Y: f32 = 16.0;
 const COLUMN_GAP: f32 = 12.0;
 /// Room kept between a column and the touch controls under it.
 const ABOVE_PAD: f32 = 8.0;
+/// The least width a Large HUD leaves the boss bars between its columns,
+/// in design pixels: room for the longest boss name in the title font
+/// (eight glyphs of 24 pixels) on one line, with the bar under it. A
+/// Medium HUD on a portrait phone (960 design pixels across) leaves them
+/// 272, so this never pushes Large below Medium there.
+const BOSS_MIN: f32 = 260.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, fit_hud.run_if(in_state(GameState::InRun)));
@@ -58,12 +65,13 @@ pub(crate) struct Room {
 /// The scale the left and right columns are drawn at for the player's
 /// `chosen` one, given their sizes as designed (`left`, `right`) and the
 /// `room` they have. Small and Medium are drawn as chosen; Large grows
-/// only as far as it fits, and never below Medium.
+/// only as far as it fits, leaving the boss bars between the columns at
+/// least [`BOSS_MIN`], and never below Medium.
 pub(crate) fn fitted_scales(chosen: f32, left: Vec2, right: Vec2, room: Room) -> [f32; 2] {
     if chosen <= 1.0 {
         return [chosen; 2];
     }
-    let across = (room.width - 2.0 * PAD_X - 2.0 * COLUMN_GAP) / (left.x + right.x);
+    let across = (room.width - 2.0 * PAD_X - 2.0 * COLUMN_GAP - BOSS_MIN) / (left.x + right.x);
     let fit = |size: Vec2| {
         let down = (room.bottom - PAD_Y) / size.y;
         // (`min`/`max` pass over a NaN from an unmeasured column.)
@@ -187,29 +195,42 @@ mod tests {
         assert_eq!(fitted_scales(HudSize::Medium.scale(), LEFT, RIGHT, room), [1.0; 2]);
     }
 
+    /// The width left between the side columns for the boss bars, drawn at
+    /// `scales`, on a screen `width` design pixels across.
+    fn boss_room(width: f32, [left, right]: [f32; 2]) -> f32 {
+        width - 2.0 * PAD_X - 2.0 * COLUMN_GAP - LEFT.x * left - RIGHT.x * right
+    }
+
     #[test]
     fn a_large_hud_fits_a_phone_held_either_way() {
         let large = HudSize::Large.scale();
         // A portrait phone (390 x 844): the UI is shrunk to 960 design
-        // pixels across, and the HUD has the height to spare.
+        // pixels across. The height is there, but the width is not: Large
+        // shrinks to keep the boss bars readable, never below Medium.
         let portrait = PadLayout::for_window(Vec2::new(390.0, 844.0));
         let ui_scale = 390.0 / 960.0;
         let room = Room { width: 960.0, bottom: bottom(844.0 / ui_scale, Some((ui_scale, portrait))) };
+        let medium = boss_room(960.0, [1.0; 2]);
+        assert_eq!(medium, 272.0, "a Medium HUD leaves the boss bars 272");
         let scales = fitted_scales(large, LEFT, RIGHT, room);
-        assert_eq!(scales, [large; 2], "a portrait phone has room for all of it");
-        let across = 2.0 * PAD_X + 2.0 * COLUMN_GAP + LEFT.x * scales[0] + RIGHT.x * scales[1];
-        assert!(across <= room.width, "{across} across");
+        let [left, right] = scales;
+        assert!((1.0..large).contains(&left) && left == right, "Large gives way: {scales:?}");
+        assert!((boss_room(960.0, scales) - BOSS_MIN).abs() < 1e-3, "{} left", boss_room(960.0, scales));
+        assert!(boss_room(960.0, [large; 2]) < BOSS_MIN, "a full Large would crowd them out");
 
         // A landscape phone (844 x 390): 720 design pixels tall, with the
-        // touch buttons under the right column.
+        // touch buttons under the right column, and the width to spare.
         let landscape = PadLayout::for_window(Vec2::new(844.0, 390.0));
         let ui_scale = 390.0 / 720.0;
-        let room = Room { width: 844.0 / ui_scale, bottom: bottom(720.0, Some((ui_scale, landscape))) };
+        let width = 844.0 / ui_scale;
+        let room = Room { width, bottom: bottom(720.0, Some((ui_scale, landscape))) };
         assert!(room.bottom < 704.0, "the buttons are kept clear");
-        let [left, right] = fitted_scales(large, LEFT, RIGHT, room);
+        let scales = fitted_scales(large, LEFT, RIGHT, room);
+        let [left, right] = scales;
         assert_eq!(left, large, "the vitals have the room");
         assert!((1.0..large).contains(&right), "the map stays above the buttons: {right}");
         assert!(PAD_Y + RIGHT.y * right <= room.bottom + 1e-3);
+        assert!(boss_room(width, scales) > 600.0, "the boss bars keep plenty: {}", boss_room(width, scales));
 
         // Where even Medium would not fit, Large stays at Medium.
         let cramped = Room { width: 600.0, bottom: 300.0 };
