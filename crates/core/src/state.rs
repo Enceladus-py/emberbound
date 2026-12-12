@@ -12,6 +12,8 @@ pub enum GameState {
     /// The Forge, reached from the main menu: lasting upgrades bought with
     /// gold between runs.
     Forge,
+    /// Records, reached from the main menu: lifetime totals and the best run.
+    Records,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

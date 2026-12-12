@@ -175,6 +175,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             RealmId::Caldera => "Kulhan",
         }),
         MenuForge => ["Forge", "Ocak"],
+        MenuRecords => ["Records", "Rekorlar"],
+        StatRuns => ["Runs played", "Oynanan tur"],
+        StatVictories => ["Victories", "Kazanılan zafer"],
+        StatGoldEarned => ["Gold earned", "Kazanılan altın"],
+        StatTimePlayed => ["Time played", "Oynama süresi"],
+        NoRunsYet => {
+            ["No runs yet: your best run will show here", "Henüz tur yok: en iyi turun burada görünecek"]
+        }
         ForgeUpgrade(upgrade) => match upgrade {
             forge::ForgeUpgrade::Vitality => ["Vitality", "Dayanıklılık"],
             forge::ForgeUpgrade::Might => ["Might", "Kudret"],

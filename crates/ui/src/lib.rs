@@ -28,6 +28,7 @@ mod objectives;
 mod pad;
 mod pause;
 mod realms;
+mod records;
 mod revive;
 mod settings;
 mod theme;
@@ -47,6 +48,7 @@ impl Plugin for UiPlugin {
             main_menu::plugin,
             settings::plugin,
             forge::plugin,
+            records::plugin,
             heroes::plugin,
             dragons::plugin,
             realms::plugin,
