@@ -4,6 +4,7 @@
 use super::draw::{
     FIRE, arc, ember, flame, flipped_v, heart, layer, paint, rotated_cw, sparkle, stack, sword,
 };
+use super::kut_icons;
 use crate::BoonGlyph;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{art, *};
@@ -35,6 +36,29 @@ pub fn icon(glyph: BoonGlyph) -> Canvas {
         EmberPile => ember_pile(),
         BurningSkull => burning_skull(),
         Hearth => hearth(),
+        // Run variety: the newer kut's icons.
+        Chalice => kut_icons::chalice(),
+        Axe => kut_icons::axe(),
+        BurningBlade => kut_icons::burning_blade(),
+        FrostFang => kut_icons::frost_fang(),
+        Halo => kut_icons::halo(),
+        FallingStar => kut_icons::falling_star(),
+        ClawMarks => kut_icons::claw_marks(),
+        PiercedScale => kut_icons::pierced_scale(),
+        EmberShield => kut_icons::ember_shield(),
+        Lightning => kut_icons::lightning(),
+        HeartArrow => kut_icons::heart_arrow(),
+        RamHorn => kut_icons::ram_horn(),
+        Talon => kut_icons::talon(),
+        Anvil => kut_icons::anvil(),
+        OathDagger => kut_icons::oath_dagger(),
+        Whirlwind => kut_icons::whirlwind(),
+        Gust => kut_icons::gust(),
+        Roots => kut_icons::roots(),
+        EmberChest => kut_icons::ember_chest(),
+        DragonEgg => kut_icons::dragon_egg(),
+        FireBreath => kut_icons::fire_breath(),
+        WingedHeart => kut_icons::winged_heart(),
     };
     centred(&finish(&icon))
 }

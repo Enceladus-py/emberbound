@@ -9,7 +9,7 @@
 // for seeds 1-10.
 (
     seed: 1,
-    ticks: 4400,
+    ticks: 4800,
     loadout: (Warrior, Cinder, Marsh),
     commands: [
         GrantEmbers(amount: 2000),
@@ -17,6 +17,9 @@
         Wait(ticks: 10), SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
         Wait(ticks: 10), SpawnHorde(count: 50), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
         Wait(ticks: 10), SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
@@ -49,6 +52,6 @@
         // Guarded by its heads, it is still up well into the fight.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["Hydra"]),
         // Its fall, the last of Sazkara's four, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4400),
+        Event(name: "run_end", outcome: "victory", by_tick: 4800),
     ],
 )

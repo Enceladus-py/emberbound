@@ -24,11 +24,12 @@
 //! the devices' live intent but keeps the queue: a script queues its run's
 //! commands before `StartRun`.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
-    Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet, GameState, Health,
-    HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed,
-    RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
+    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet,
+    GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile,
+    RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
@@ -147,6 +148,15 @@ fn take_tick(queue: &mut CommandQueue) -> Option<Intent> {
     Some(intent)
 }
 
+/// The messages debug commands send, as one parameter, so
+/// [`apply_commands`] keeps room under Bevy's limit of 16.
+#[derive(SystemParam)]
+pub(crate) struct CommandMessages<'w> {
+    xp: MessageWriter<'w, XpCollected>,
+    damage: MessageWriter<'w, DamageRequest>,
+    horde: MessageWriter<'w, SpawnHorde>,
+}
+
 /// Carries out commands until one takes this step, and writes the step's
 /// [`PlayerIntent`].
 pub(crate) fn apply_commands(
@@ -161,11 +171,10 @@ pub(crate) fn apply_commands(
     mut profile: ResMut<PlayerProfile>,
     mut phase: ResMut<NextState<RunPhase>>,
     mut intent: ResMut<PlayerIntent>,
-    mut xp: MessageWriter<XpCollected>,
-    mut damage: MessageWriter<DamageRequest>,
-    mut horde: MessageWriter<SpawnHorde>,
+    mut sent: CommandMessages,
     mut recording: ResMut<RunRecording>,
     tuning: Res<Tuning>,
+    mut analytics: ResMut<AnalyticsSink>,
 ) {
     let step = loop {
         // A zero-tick `Hold` or `Wait` takes no step.
@@ -210,7 +219,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
-                xp.write(XpCollected { amount });
+                sent.xp.write(XpCollected { amount });
                 Turn::Next
             }
             Command::GrantGold { amount } => {
@@ -220,7 +229,7 @@ pub(crate) fn apply_commands(
             }
             Command::SmiteMonsters => {
                 for (target, transform) in &monsters {
-                    damage.write(DamageRequest {
+                    sent.damage.write(DamageRequest {
                         target,
                         attack: smite(),
                         origin: transform.translation.truncate(),
@@ -230,7 +239,7 @@ pub(crate) fn apply_commands(
             }
             Command::SmiteDragon => {
                 for (target, transform) in &dragons {
-                    damage.write(DamageRequest {
+                    sent.damage.write(DamageRequest {
                         target,
                         attack: smite(),
                         origin: transform.translation.truncate(),
@@ -258,16 +267,20 @@ pub(crate) fn apply_commands(
                 if let (Ok(target), Ok((_, _, transform))) = (heroes.single(), player.single()) {
                     // From where the hero stands: no knockback direction.
                     let origin = transform.translation.truncate();
-                    damage.write(DamageRequest { target, attack: AttackProfile::flat(amount, 0.0), origin });
+                    sent.damage.write(DamageRequest {
+                        target,
+                        attack: AttackProfile::flat(amount, 0.0),
+                        origin,
+                    });
                 }
                 Turn::Next
             }
             Command::GrantBoon { boon } => {
-                grant(boon, &tuning, &mut hero, &mut player);
+                grant(boon, &tuning, &mut hero, &mut player, &mut analytics);
                 Turn::Next
             }
             Command::SpawnHorde { count } => {
-                horde.write(SpawnHorde { count });
+                sent.horde.write(SpawnHorde { count });
                 Turn::Next
             }
             Command::Teleport { pos: (x, y) } if !(x.is_finite() && y.is_finite()) => {
@@ -323,8 +336,14 @@ fn equip(profile: &mut PlayerProfile, slot: Slot, item: Option<GearId>) {
 }
 
 /// Applies `boon` to the hero's stats and their health and armour.
-fn grant(boon: Boon, tuning: &Tuning, hero: &mut HeroState, player: &mut HeroQuery) {
-    hero.stats.apply(boon, &tuning.boons);
+fn grant(
+    boon: Boon,
+    tuning: &Tuning,
+    hero: &mut HeroState,
+    player: &mut HeroQuery,
+    analytics: &mut AnalyticsSink,
+) {
+    crate::synergies::take(tuning, hero, boon, analytics);
     if let Ok((mut health, mut armor, _)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
@@ -435,6 +454,7 @@ mod tests {
             .init_resource::<NextState<RunPhase>>()
             .init_resource::<RunRecording>()
             .init_resource::<Tuning>()
+            .init_resource::<AnalyticsSink>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()
@@ -552,6 +572,21 @@ mod tests {
         let max =
             app.world_mut().query_filtered::<&Health, With<Player>>().single(app.world()).unwrap().max();
         assert_eq!(max, after);
+    }
+
+    /// Run variety: the kut that completes a set awakens its synergy.
+    #[test]
+    fn granting_the_last_kut_of_a_set_awakens_its_synergy() {
+        use emberbound_domain::synergy::Synergy;
+        let mut app = app();
+        run(&mut app, &[Command::GrantBoon { boon: Boon::Hearthkeeper }]);
+        assert!(app.world().resource::<HeroState>().stats.awakened().is_empty());
+        run(&mut app, &[Command::GrantBoon { boon: Boon::WardensVigor }]);
+        let stats = app.world().resource::<HeroState>().stats;
+        assert!(stats.awakened().contains(Synergy::HearthAndHome));
+        let max =
+            app.world_mut().query_filtered::<&Health, With<Player>>().single(app.world()).unwrap().max();
+        assert_eq!(max, stats.max_health, "the synergy's health counts too");
     }
 
     #[test]

@@ -1,0 +1,29 @@
+// Comet Trail (run variety: synergies): Fleetfoot, Wingbeat and Ember Wake
+// together drop a 30-damage comet where each special move ends. The Warrior
+// stands still (never swinging) while a 40-monster horde closes in for
+// 1.5 s, then dashes once into it: by 0.7 s after the dash the comet has
+// cut some down, 4 here (0-4 on seeds 1-10), where Wingbeat and Ember Wake
+// alone, the same trail burning but no comet, make 0 on every seed by then.
+(
+    seed: 1,
+    ticks: 180,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    commands: [
+        GrantBoon(boon: Fleetfoot),
+        GrantBoon(boon: Wingbeat),
+        GrantBoon(boon: EmberWake),
+        SpawnHorde(count: 40),
+        Heal, Wait(ticks: 89),
+        Heal, Hold(intent: (movement: (1.0, 0.0), dash: true), ticks: 1),
+        Wait(ticks: 89),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 5, synergies: ["CometTrail"]),
+        Event(name: "synergy_awakened", by_tick: 5),
+        // Nothing falls before the dash: the comet makes the kills.
+        At(tick: 89, kills_at_most: 0),
+        At(tick: 130, hero_alive: true, kills_at_least: 2),
+    ],
+)

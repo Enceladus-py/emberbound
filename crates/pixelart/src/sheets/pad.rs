@@ -68,6 +68,38 @@ pub fn sweep() -> Vec<Canvas> {
         .collect()
 }
 
+/// The ring around the HUD's dragon badge, one frame per step of
+/// [`crate::CHARGE_RING_FRAMES`]: frame `i` lights the first
+/// `(i + 1) / CHARGE_RING_FRAMES` of a thin ring, clockwise from the top,
+/// in white with a darker outline so the UI can tint it, and a brighter
+/// head at its leading edge.
+pub fn charge_ring() -> Vec<Canvas> {
+    use std::f32::consts::TAU;
+    let steps = crate::CHARGE_RING_FRAMES;
+    (0..steps)
+        .map(|i| {
+            let lit = (i + 1) as f32 / steps as f32;
+            round(48, |d, x, y| {
+                if !(20.5..=24.0).contains(&d) {
+                    return None;
+                }
+                // Clockwise from twelve o'clock, as a share of a turn.
+                let turn = (x as f32 + 0.5 - 24.0).atan2(24.0 - (y as f32 + 0.5)) / TAU;
+                let turn = turn.rem_euclid(1.0);
+                if turn >= lit {
+                    return None;
+                }
+                Some(match d {
+                    d if !(21.5..=23.0).contains(&d) => alpha(OUTLINE, 200),
+                    // The head: the last sliver lit, brighter.
+                    _ if lit - turn < 0.03 => WHITE,
+                    _ => STONE_LIGHT,
+                })
+            })
+        })
+        .collect()
+}
+
 /// A 16x16 knob: a bevelled, outlined disc.
 pub fn knob() -> Vec<Canvas> {
     vec![round(16, |d, x, y| match d {

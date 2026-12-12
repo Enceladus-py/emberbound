@@ -78,6 +78,8 @@ pub fn whirl(
     let (_, weapon) = tuning.roster.specs(hero_state.hero, hero_state.weapon);
     let origin = hero_transform.translation.truncate();
     let reach = stats.attack_reach;
+    // Last Light (run variety) shortens the cooldown in Last Stand.
+    let cooldown = stats.attack_cooldown_at(health.fraction());
     for (mut flail, mut transform, mut visibility, mut interpolated) in &mut flails {
         flail.struck.retain_mut(|(_, wait)| {
             *wait -= dt;
@@ -89,7 +91,7 @@ pub fn whirl(
         }
         // Cooldown boons speed the ball up as much as they shorten the
         // cooldown, so it meets each enemy that much more often.
-        let speed = weapon.orbit_speed(stats.attack_cooldown);
+        let speed = weapon.orbit_speed(cooldown);
         flail.angle = (flail.angle + speed / reach * dt).rem_euclid(std::f32::consts::TAU);
         let ball = ball_at(origin, flail.angle, reach);
         transform.translation = ball.extend(transform.translation.z);
@@ -110,7 +112,7 @@ pub fn whirl(
                 continue;
             }
             damage.write(DamageRequest { target, attack, origin });
-            flail.struck.push((target, stats.attack_cooldown));
+            flail.struck.push((target, cooldown));
         }
     }
 }
@@ -245,6 +247,34 @@ mod tests {
         let (plain, hasted) = (hits_over(1.0), hits_over(0.5));
         assert!(plain >= 6, "{plain}");
         assert!(hasted.abs_diff(2 * plain) <= 1, "{hasted} hasted, {plain} without");
+    }
+
+    /// Last Light (run variety): in Last Stand the shorter cooldown whirls
+    /// the ball faster too; above it, nothing changes.
+    #[test]
+    fn last_light_whirls_the_ball_faster_in_last_stand() {
+        let hits_over = |health: f32, last_light: f32| {
+            let mut app = app(WeaponId::ChainFlail);
+            let reach = {
+                let mut hero = app.world_mut().resource_mut::<HeroState>();
+                hero.stats.last_stand = true;
+                hero.stats.last_light = last_light;
+                hero.stats.attack_reach
+            };
+            let mut query = app.world_mut().query_filtered::<&mut Health, With<Player>>();
+            query.single_mut(app.world_mut()).unwrap().set_current(health);
+            let target = spawn_target(&mut app, Team::Horde, Vec2::new(0.0, -reach));
+            let mut hits = 0;
+            for _ in 0..(4.0 / DT).round() as usize {
+                app.update();
+                hits += struck(&mut app).iter().filter(|hit| **hit == target).count();
+            }
+            hits
+        };
+        let plain = hits_over(10.0, 0.0);
+        assert!(plain >= 6, "{plain}");
+        assert!(hits_over(10.0, 0.5).abs_diff(2 * plain) <= 1, "half the cooldown, twice the hits");
+        assert_eq!(hits_over(100.0, 0.5), hits_over(100.0, 0.0), "only in Last Stand");
     }
 
     #[test]

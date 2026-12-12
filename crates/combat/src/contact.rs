@@ -83,6 +83,8 @@ mod tests {
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
+            .add_message::<crate::blows::BlowLanded>()
+            .init_resource::<crate::ward::Ward>()
             .add_systems(Update, (touch, bury, resolve).chain());
         app.world_mut().resource_mut::<HeroState>().stats.thorns = THORNS;
         app

@@ -16,6 +16,7 @@ use emberbound_core::{
 use emberbound_domain::boons::{Boon, BoonTable, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::synergy::SynergyTable;
 
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, centered_label, label, say, say_with, text_shadow};
@@ -92,6 +93,29 @@ pub(crate) fn glyph(boon: Boon) -> BoonGlyph {
         Boon::EmberTithe => BoonGlyph::EmberPile,
         Boon::Wildfire => BoonGlyph::BurningSkull,
         Boon::Hearthkeeper => BoonGlyph::Hearth,
+        // Run variety: new kut.
+        Boon::ErliksThirst => BoonGlyph::Chalice,
+        Boon::MercyStroke => BoonGlyph::Axe,
+        Boon::Smoulder => BoonGlyph::BurningBlade,
+        Boon::Rimebite => BoonGlyph::FrostFang,
+        Boon::EmberHalo => BoonGlyph::Halo,
+        Boon::TengrisWrath => BoonGlyph::FallingStar,
+        Boon::AsenasFury => BoonGlyph::ClawMarks,
+        Boon::Dragonbane => BoonGlyph::PiercedScale,
+        Boon::EmberWard => BoonGlyph::EmberShield,
+        Boon::Stormcall => BoonGlyph::Lightning,
+        Boon::SecondWind => BoonGlyph::HeartArrow,
+        Boon::RamsHorn => BoonGlyph::RamHorn,
+        Boon::FalconsTalon => BoonGlyph::Talon,
+        Boon::HeavyHand => BoonGlyph::Anvil,
+        Boon::BloodPact => BoonGlyph::OathDagger,
+        Boon::WindbornPact => BoonGlyph::Whirlwind,
+        Boon::Tailwind => BoonGlyph::Gust,
+        Boon::DeepRoots => BoonGlyph::Roots,
+        Boon::EmberHoard => BoonGlyph::EmberChest,
+        Boon::KinshipOfWyrms => BoonGlyph::DragonEgg,
+        Boon::ScorchingBreath => BoonGlyph::FireBreath,
+        Boon::UmaysGrace => BoonGlyph::WingedHeart,
     }
 }
 
@@ -135,7 +159,7 @@ fn spawn_overlay(
                     margin: px(12).top(),
                     ..default()
                 },
-                cards(&offer, &hero, &tuning.boons, &library, language.0),
+                cards(&offer, &hero, &tuning.boons, &tuning.synergies, &library, language.0),
             ),
         ],
     ));
@@ -145,6 +169,7 @@ fn cards(
     offer: &BoonOffer,
     hero: &HeroState,
     boons: &BoonTable,
+    synergies: &SynergyTable,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
@@ -152,7 +177,7 @@ fn cards(
         .0
         .iter()
         .enumerate()
-        .map(|(index, boon)| card(index, *boon, hero, boons, library, lang))
+        .map(|(index, boon)| card(index, *boon, hero, boons, synergies, library, lang))
         .collect();
     Children::spawn(SpawnIter(built.into_iter()))
 }
@@ -162,6 +187,7 @@ fn card(
     boon: Boon,
     hero: &HeroState,
     boons: &BoonTable,
+    synergies: &SynergyTable,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
@@ -205,6 +231,7 @@ fn card(
                 theme::PARCHMENT.with_alpha(0.8),
             )),
             Spawn(curse(boon, lang)),
+            Spawn(synergy_line(boon, hero, synergies, lang)),
             Spawn(footer(index, stacks)),
         )),
     )
@@ -279,6 +306,14 @@ fn curse(boon: Boon, lang: Lang) -> impl Bundle {
     centered_label(text, font::SMALL, theme::FLAME)
 }
 
+/// Run variety: the synergy taking it would awaken (in gold), or those it
+/// brings closer, or nothing.
+fn synergy_line(boon: Boon, hero: &HeroState, synergies: &SynergyTable, lang: Lang) -> impl Bundle + use<> {
+    let (line, completes) = crate::synergies::card_line(boon, &hero.stats, synergies, lang);
+    let color = if completes { theme::XP } else { theme::EMBER.with_alpha(0.85) };
+    centered_label(line, font::SMALL, color)
+}
+
 /// How often it has been taken, and the key that picks it (touch players
 /// tap the card instead).
 fn footer(index: usize, stacks: String) -> impl Bundle {
@@ -314,6 +349,7 @@ fn rebuild_cards(
             &offer,
             &hero,
             &tuning.boons,
+            &tuning.synergies,
             &library,
             language.0,
         ));
@@ -426,5 +462,22 @@ fn hover_card(over: On<PointerOver>, mut cards: Query<&mut BoonCard>) {
 fn leave_card(out: On<PointerOut>, mut cards: Query<&mut BoonCard>) {
     if let Ok(mut card) = cards.get_mut(out.event_target()) {
         card.hovered = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every kut wears a picture of its own, and every picture is worn.
+    #[test]
+    fn every_boon_has_its_own_glyph() {
+        let mut seen: Vec<BoonGlyph> = Vec::new();
+        for boon in Boon::ALL {
+            let picture = glyph(boon);
+            assert!(!seen.contains(&picture), "{boon:?} shares {picture:?}");
+            seen.push(picture);
+        }
+        assert_eq!(seen.len(), BoonGlyph::ALL.len());
     }
 }

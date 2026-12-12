@@ -10,6 +10,7 @@ use crate::boons::{Boon, BoonTable};
 use crate::combat::AttackProfile;
 use crate::profile::HeroId;
 use crate::roster::{HeroSpec, Roster, WeaponId, WeaponSpec};
+use crate::synergy::{Awakened, Layer};
 use crate::tuning::{TuningError, check_numbers};
 
 /// How the hero starts a run and grows, as read from
@@ -414,7 +415,9 @@ impl Progression {
         HeroStats {
             max_health,
             move_speed,
-            attack,
+            // Every blow built from it is the hero's own (see
+            // `AttackProfile::hero_blow`).
+            attack: AttackProfile { hero_blow: true, ..attack },
             attack_cooldown,
             attack_reach,
             armor,
@@ -435,7 +438,27 @@ impl Progression {
             corpse_burst_chance: 0.0,
             heart_chance,
             heart_heal,
+            // Run variety: new boon stats, all off until a kut turns them on.
+            lifesteal: 0.0,
+            execute_below: 0.0,
+            smoulder_damage: 0.0,
+            chill_on_hit: 0.0,
+            halo_embers: 0,
+            halo_damage: 0.0,
+            skyfall_damage: 0.0,
+            rush_haste: 0.0,
+            boss_damage: 0.0,
+            ward_seconds: 0.0,
+            arc_share: 0.0,
+            level_heal: 0.0,
             stacks: [0; Boon::ALL.len()],
+            // Run variety: synergy powers
+            awakened: Awakened::NONE,
+            layer: Layer::default(),
+            dash_blast: 0.0,
+            crit_arc: 0.0,
+            thorn_burst: 0.0,
+            last_light: 0.0,
         }
     }
 
@@ -550,8 +573,54 @@ pub struct HeroStats {
     pub heart_chance: f32,
     /// Health restored by a heart.
     pub heart_heal: f32,
+    // Run variety: new boon stats. What each does lives in
+    // `crate::powers`; `combat` carries it out.
+    /// Share of the damage the hero's own blows deal that heals them.
+    pub lifesteal: f32,
+    /// A common monster the hero's own blow leaves below this share of its
+    /// health falls at once (0 = never).
+    pub execute_below: f32,
+    /// Damage a second of the burn the hero's own blows leave (0 = none).
+    pub smoulder_damage: f32,
+    /// How much the hero's own blows slow the monsters they hurt, as a
+    /// share of their speed (0 = not at all).
+    pub chill_on_hit: f32,
+    /// Embers circling the hero.
+    pub halo_embers: u32,
+    /// Damage of one touch of a circling ember.
+    pub halo_damage: f32,
+    /// Damage of the falling star that lands where the special move ends
+    /// (0 = none).
+    pub skyfall_damage: f32,
+    /// How much faster attacks recharge for each kill of the last moments.
+    pub rush_haste: f32,
+    /// Extra share of damage the hero's own blows deal to elder dragons.
+    pub boss_damage: f32,
+    /// Seconds for the ember ward to rekindle after it turns a blow aside
+    /// (0 = no ward).
+    pub ward_seconds: f32,
+    /// Share of a critical hit's damage that arcs to a nearby monster.
+    pub arc_share: f32,
+    /// Health restored on each level gained.
+    pub level_heal: f32,
     /// How many times each boon was taken, indexed by `Boon as usize`.
     stacks: [u8; Boon::ALL.len()],
+    // Run variety: synergy powers
+    /// The synergies awake this run (see [`crate::synergy`]).
+    pub(crate) awakened: Awakened,
+    /// The stats the awake synergies changed, as the kuts left them (see
+    /// [`crate::synergy::Layer`]).
+    pub(crate) layer: Layer,
+    /// Damage of the blast where each special move ends (0 = none).
+    pub dash_blast: f32,
+    /// Share of a critical hit's damage that arcs on to the nearest other
+    /// foe (0 = none).
+    pub crit_arc: f32,
+    /// Damage dealt to every foe close by when the hero is hurt (0 = none).
+    pub thorn_burst: f32,
+    /// Share by which the wait between attacks is shorter in Last Stand
+    /// (0 = none).
+    pub last_light: f32,
 }
 
 impl Default for HeroStats {
@@ -575,7 +644,9 @@ impl HeroStats {
         boons.max_stacks(boon).is_none_or(|max| self.stacks(boon) < max)
     }
 
-    /// Applies a boon permanently.
+    /// Applies a boon permanently. In a run, kuts are taken with
+    /// [`SynergyTable::take`](crate::synergy::SynergyTable::take), which
+    /// applies them under the awake synergies' effects.
     pub fn apply(&mut self, boon: Boon, boons: &BoonTable) {
         self.stacks[boon as usize] = self.stacks[boon as usize].saturating_add(1);
         boons.bless(boon, self);
@@ -616,6 +687,16 @@ impl HeroStats {
             self.move_speed * self.last_stand_boost.speed
         } else {
             self.move_speed
+        }
+    }
+
+    /// Seconds between attacks at the given health: shorter in Last Stand
+    /// with the Last Light synergy's power (by at most 80%).
+    pub fn attack_cooldown_at(&self, health_fraction: f32) -> f32 {
+        if self.last_light > 0.0 && self.in_last_stand(health_fraction) {
+            self.attack_cooldown * (1.0 - self.last_light.min(0.8))
+        } else {
+            self.attack_cooldown
         }
     }
 

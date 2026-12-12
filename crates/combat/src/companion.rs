@@ -7,9 +7,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Invulnerable,
-    Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId,
-    SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
+    Announce, Companion, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated,
+    Invulnerable, Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim,
+    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
@@ -54,6 +54,8 @@ pub struct Flight {
     cooldown: f32,
     /// Seconds the Wyrmcaller's Rally still lasts (0: not rallied).
     rally: f32,
+    /// Breaths taken this run, for the HUD's charge ring ([`show_charge`]).
+    breaths: u32,
 }
 
 /// The companion's shadow, kept on the ground while the body bobs. Its
@@ -91,6 +93,7 @@ pub fn spawn(
             velocity: Vec2::ZERO,
             cooldown: hero_state.stats.companion_cooldown,
             rally: 0.0,
+            breaths: 0,
         },
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
@@ -160,6 +163,22 @@ pub fn show_rally(mut companion: Single<(&mut Sprite, &Flight), With<Companion>>
     let tint = if flight.rally > 0.0 { RALLY_TINT } else { Color::WHITE };
     if sprite.color != tint {
         sprite.color = tint;
+    }
+}
+
+/// Tells the HUD how far the next breath has charged and how many have
+/// been taken ([`DragonCharge`]). Presentation only: it reads the flight
+/// and writes nothing the gameplay step reads.
+pub fn show_charge(
+    hero: Res<HeroState>,
+    companion: Single<&Flight, With<Companion>>,
+    mut charge: ResMut<DragonCharge>,
+) {
+    let full = hero.stats.companion_cooldown;
+    let charged = if full > 0.0 { (1.0 - companion.cooldown / full).clamp(0.0, 1.0) } else { 1.0 };
+    let wanted = DragonCharge { charged, breaths: companion.breaths, rallied: companion.rally > 0.0 };
+    if *charge != wanted {
+        *charge = wanted;
     }
 }
 
@@ -269,6 +288,7 @@ pub fn aim_and_fire(
     // How the bolts fly comes from the dragon in play (`dragons.ron`).
     let breath = tuning.companions.spec(hero_state.dragon);
     flight.cooldown = stats.companion_cooldown;
+    flight.breaths = flight.breaths.wrapping_add(1);
     let aim = offset.normalize_or(Vec2::X);
     let bolts = flight.stage.bolts_per_volley();
     let attack =
@@ -320,6 +340,8 @@ mod tests {
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
+            // Filled for the HUD by the view plugin's `show_charge`.
+            .init_resource::<DragonCharge>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
             .add_systems(Update, systems);
         let start = Vec2::from(app.world().resource::<Terrain>().tiles().spawn_point());
@@ -440,6 +462,31 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(shots(&mut app).len(), stage.bolts_per_volley() as usize);
+    }
+
+    #[test]
+    fn the_hud_sees_the_breath_charge_and_each_breath_taken() {
+        let (mut app, _, cinder) = app((aim_and_fire, show_charge).chain());
+        let full = app.world().resource::<HeroState>().stats.companion_cooldown;
+        flight(&mut app, cinder).cooldown = full * 0.25;
+        app.update();
+        let charge = *app.world().resource::<DragonCharge>();
+        assert!(charge.charged > 0.75 && charge.charged < 0.8, "charged {}", charge.charged);
+        assert_eq!((charge.breaths, charge.rallied), (0, false));
+
+        // Nothing in sight: it charges up and waits, full.
+        for _ in 0..40 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<DragonCharge>().charged, 1.0);
+        assert_eq!(app.world().resource::<DragonCharge>().breaths, 0);
+
+        let at = muzzle(&app, cinder);
+        spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
+        app.update();
+        let charge = *app.world().resource::<DragonCharge>();
+        assert_eq!(charge.breaths, 1, "one breath taken");
+        assert!(charge.charged < 0.1, "and the next one starts charging");
     }
 
     #[test]

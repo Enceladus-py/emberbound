@@ -1,15 +1,38 @@
-// Run objectives: the short side goals drawn at random when a run starts.
-// Every build embeds this file; `sim --data <dir>` reads
+// Run objectives (side quests): the short side goals drawn at random when a
+// run starts. Every build embeds this file; `sim --data <dir>` reads
 // `<dir>/objectives.ron` instead, so a value can be tried without a rebuild.
 //
-// A run draws `per_run` objectives of different kinds from `kinds`.
-//   Relic:  a relic placed `relic_distance` tiles from where the hero starts
-//           (a random distance in that range, on walkable ground; the
-//           planner tries `relic_tries` spots, and leaves the relic out if
-//           none is walkable).
-//   Elite:  one named, larger monster of the realm, with one extra trait.
-//   Hunter: kill a number of one kind of monster, `hunter_count` at least
-//           and at most.
+// A run draws `per_run` objectives of different kinds from `kinds`: each
+// draw picks a kind with its `weight` over the sum of the weights still in
+// the pool (weight 0 leaves a kind out), then draws its numbers from the
+// ranges below (least and most, both included) and one of its titles (the
+// lexicon's `ObjectiveTitle`). A kind the run can't have (nothing to hunt,
+// no walkable ground for what it places) is left out and the draw goes on.
+// Distances are in tiles from where the hero starts; anything placed lands
+// on walkable ground (the planner tries `relic_tries` spots for each thing).
+//   Relic:      walk over a relic `relic_distance` tiles away.
+//   Elite:      slay one named, larger monster of the realm, with one extra
+//               trait (see `elite`).
+//   Hunter:     kill `hunter_count` monsters of one kind of the realm.
+//   Shrine:     stand within `shrine.radius` world units of an ember shrine
+//               `shrine.distance` tiles away for `shrine.seconds` in all.
+//   Beacons:    walk over each of `beacons.count` (at most 4) beacons, each
+//               `beacons.distance` tiles away, spread round the start.
+//   Homecoming: pick up an ember `homecoming.distance` tiles away and bring
+//               it within `homecoming.radius` world units of the start.
+//   Untouched:  go `untouched_seconds` in a row without taking a hit.
+//   Frenzy:     slay `frenzy.count` monsters in a chain, each at most
+//               `frenzy.gap` seconds after the last.
+//   Keen:       land `keen_count` critical hits.
+//   Reckoning:  slay an elder dragon within `reckoning_minutes` minutes of
+//               the run (missed for good once the time is up).
+//   Embers:     gather `embers` embers.
+//   Ascent:     reach level `ascent.level` within `ascent.minutes` minutes
+//               of the run (missed for good once the time is up).
+//
+// `reward`: each objective done gives at once this share of the embers the
+// hero's next level needs (0 for none). Finishing every one also opens the
+// chest: one free kut (boon) pick.
 //
 // `elite`: the elite comes onto the spawn ring after `arrives_after` seconds
 // of fighting, as its kind at the run's difficulty with `health`, `size`
@@ -17,11 +40,34 @@
 // fast, Shielded adds `shield_armor` armour (taken off every blow),
 // Splitting breaks into `splits_into` (at most 32) common monsters of its kind on death.
 (
-    kinds: [Relic, Elite, Hunter],
+    kinds: [
+        (kind: Relic, weight: 3),
+        (kind: Elite, weight: 3),
+        (kind: Hunter, weight: 3),
+        (kind: Shrine, weight: 2),
+        (kind: Beacons, weight: 2),
+        (kind: Homecoming, weight: 2),
+        (kind: Untouched, weight: 2),
+        (kind: Frenzy, weight: 2),
+        (kind: Keen, weight: 2),
+        (kind: Reckoning, weight: 1),
+        (kind: Embers, weight: 2),
+        (kind: Ascent, weight: 1),
+    ],
     per_run: 3,
     relic_distance: (25.0, 40.0),
     relic_tries: 32,
     hunter_count: (20, 40),
+    shrine: (distance: (12.0, 24.0), seconds: (10, 20), radius: 40.0),
+    beacons: (count: (2, 4), distance: (12.0, 30.0)),
+    homecoming: (distance: (25.0, 40.0), radius: 32.0),
+    untouched_seconds: (25, 45),
+    frenzy: (count: (15, 30), gap: (2, 3)),
+    keen_count: (10, 20),
+    reckoning_minutes: (5, 8),
+    embers: (200, 400),
+    ascent: (level: (7, 10), minutes: (5, 7)),
+    reward: 0.25,
     elite: (
         arrives_after: 30.0,
         health: 6.0,

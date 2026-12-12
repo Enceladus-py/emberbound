@@ -1,0 +1,24 @@
+// Tengri's Wrath: two stacks call down a 50-damage star where each dash
+// ends. Standing in a 40-monster horde without swinging and dashing every
+// 2 s (healed each time), the stars fell monsters that the hero alone never
+// touches.
+(
+    seed: 1,
+    ticks: 720,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    commands: [
+        GrantBoon(boon: TengrisWrath), GrantBoon(boon: TengrisWrath),
+        SpawnHorde(count: 40),
+        Hold(intent: (), ticks: 90),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 700, hero_alive: true, kills_at_least: 4),
+    ],
+)

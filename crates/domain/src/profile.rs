@@ -156,6 +156,43 @@ impl StickSize {
     }
 }
 
+/// How large the in-run HUD is drawn (#66): its vitals, the dragon badge,
+/// the run facts, the objectives, the minimap and the boons beneath the
+/// vitals. Menus keep their size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum HudSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl HudSize {
+    pub const ALL: [HudSize; 3] = [HudSize::Small, HudSize::Medium, HudSize::Large];
+
+    /// How much bigger than its designed size the HUD is drawn. The UI may
+    /// draw a Large HUD smaller where it would not fit the screen.
+    pub fn scale(self) -> f32 {
+        match self {
+            HudSize::Small => 0.8,
+            HudSize::Medium => 1.0,
+            HudSize::Large => 1.25,
+        }
+    }
+
+    fn slug(self) -> &'static str {
+        match self {
+            HudSize::Small => "s",
+            HudSize::Medium => "m",
+            HudSize::Large => "l",
+        }
+    }
+
+    fn from_slug(slug: &str) -> Option<HudSize> {
+        HudSize::ALL.into_iter().find(|size| size.slug() == slug)
+    }
+}
+
 /// How much the game draws around the fight (#70). Low is for slow phones:
 /// fewer particles and damage numbers, a gentler screen shake and calmer HUD
 /// touches. It only changes what is drawn, never how a run plays.
@@ -299,6 +336,9 @@ pub struct Settings {
     /// lowered it (#70). A save from before it loads as High, unset.
     pub graphics: GraphicsQuality,
     pub graphics_set_by: QualitySetBy,
+    /// How large the in-run HUD is (#66). A save from before it loads as
+    /// Medium.
+    pub hud_size: HudSize,
 }
 
 impl Settings {
@@ -337,6 +377,7 @@ impl Default for Settings {
             volumes: Volumes::default(),
             graphics: GraphicsQuality::High,
             graphics_set_by: QualitySetBy::Default,
+            hud_size: HudSize::Medium,
         }
     }
 }
@@ -795,6 +836,7 @@ impl Profile {
         lines.push(format!("settings.muted={}", flag(s.volumes.muted)));
         lines.push(format!("settings.graphics={}", s.graphics.slug()));
         lines.push(format!("settings.graphics_by={}", s.graphics_set_by.slug()));
+        lines.push(format!("settings.hud_size={}", s.hud_size.slug()));
 
         for upgrade in ForgeUpgrade::ALL {
             let rank = self.forge.saved_rank(upgrade);
@@ -972,6 +1014,7 @@ impl Profile {
             "settings.graphics_by" => {
                 set_some(&mut self.settings.graphics_set_by, QualitySetBy::from_slug(value))
             }
+            "settings.hud_size" => set_some(&mut self.settings.hud_size, HudSize::from_slug(value)),
             "stats.runs" => set(&mut self.stats.runs, value),
             "stats.victories" => set(&mut self.stats.victories, value),
             "stats.kills" => set(&mut self.stats.kills, value),
@@ -1072,6 +1115,7 @@ mod tests {
                 volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
                 graphics: GraphicsQuality::Low,
                 graphics_set_by: QualitySetBy::Player,
+                hud_size: HudSize::Large,
             },
             stats: LifetimeStats {
                 runs: 42,
@@ -1284,6 +1328,23 @@ mod tests {
             "the oldest builds kept only a record"
         );
         assert!(!Profile::load(None, None).tutorial_done);
+    }
+
+    #[test]
+    fn the_hud_size_survives_a_save_and_an_old_save_loads_as_medium() {
+        for size in HudSize::ALL {
+            let mut profile = Profile::default();
+            profile.settings.hud_size = size;
+            let text = profile.to_text();
+            assert!(text.contains(&format!("settings.hud_size={}\n", size.slug())));
+            assert_eq!(Profile::from_text(&text).settings.hud_size, size);
+        }
+        let old = Profile::from_text("version=1\ngold=120\nsettings.stick_size=l\n");
+        assert_eq!(old.settings.hud_size, HudSize::Medium);
+        let damaged = Profile::from_text("settings.hud_size=huge\n");
+        assert_eq!(damaged.settings.hud_size, HudSize::Medium, "a damaged value keeps the default");
+        let scales = HudSize::ALL.map(HudSize::scale);
+        assert!(scales[0] < 1.0 && scales[1] == 1.0 && scales[2] > 1.0, "small, as designed, large");
     }
 
     #[test]

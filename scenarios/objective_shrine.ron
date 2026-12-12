@@ -1,0 +1,29 @@
+// Run objectives: an ember shrine is kindled only while the hero stands in
+// its ring, and the kindling keeps when the hero steps out. The shrine stands
+// on tile (-26, -16) of seed 1's ground, whose centre is (-408, -248), and
+// wants 3 s (180 ticks); a hunt the run cannot finish keeps the chest shut.
+// The hero stands in it from tick 60 to 160 (about 1.7 s), waits at the
+// start, and comes back at tick 400: it is kindled about 80 ticks later.
+(
+    seed: 1,
+    ticks: 560,
+    objectives: [Shrine(at: (-26, -16), seconds: 3, radius: 40.0), Hunter(kind: Slime, count: 40)],
+    commands: [
+        Wait(ticks: 60),
+        Teleport(pos: (-408.0, -248.0)), Heal,
+        Wait(ticks: 100),
+        Teleport(pos: (8.0, 8.0)), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120),
+        Teleport(pos: (-408.0, -248.0)), Heal,
+        Wait(ticks: 80), Heal, Wait(ticks: 80),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 158, objectives_done_at_most: 0),
+        At(tick: 399, hero_alive: true, objectives_done_at_most: 0),
+        At(tick: 460, objectives_done_at_most: 0),
+        At(tick: 520, objectives_done_at_least: 1, objectives_done_at_most: 1),
+        At(tick: 559, hero_alive: true, objectives_done_at_most: 1),
+    ],
+)

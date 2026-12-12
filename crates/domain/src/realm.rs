@@ -120,6 +120,21 @@ pub struct RealmSpec {
 }
 
 impl RealmSpec {
+    /// Every kind of monster the director's waves bring here, in the order
+    /// the data lists them; with `before_first_boss`, only the kinds of the
+    /// stages before a boss has fallen. Run objectives name kinds from it.
+    pub fn monsters(&self, before_first_boss: bool) -> Vec<crate::bestiary::MonsterKind> {
+        let mut kinds = Vec::new();
+        for stage in self.stages.iter().filter(|stage| !before_first_boss || stage.dragons_slain == 0) {
+            for (kind, _) in &stage.monsters {
+                if !kinds.contains(kind) {
+                    kinds.push(*kind);
+                }
+            }
+        }
+        kinds
+    }
+
     /// The boss that leads the last step of the chain: in a realm whose
     /// last step is one boss, the one whose fall wins a run.
     pub fn final_boss(&self) -> Option<crate::bestiary::BossKind> {
@@ -268,6 +283,15 @@ mod tests {
     use super::*;
 
     use crate::bestiary::{BossKind, MonsterKind};
+
+    #[test]
+    fn a_realms_monsters_are_listed_once_each_in_order() {
+        let woods = Realms::shipped();
+        let woods = woods.spec(RealmId::Emberwood);
+        use MonsterKind::{Bat, Goblin, Slime, Wyrmling};
+        assert_eq!(woods.monsters(true), [Slime, Bat, Goblin]);
+        assert_eq!(woods.monsters(false), [Slime, Bat, Goblin, Wyrmling]);
+    }
 
     /// Regression: Emberwood's ground is the valley's, number for number.
     #[test]

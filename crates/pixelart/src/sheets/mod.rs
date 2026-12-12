@@ -15,6 +15,7 @@ mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
+mod waymarks;
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::{SpriteId, SpriteSheet, palette};
@@ -186,6 +187,11 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::BasaltRock => props::basalt_rock(),
         SpriteId::AshenRuin => props::ashen_ruin(),
         SpriteId::Relic => props::relic(),
+        SpriteId::Hearth => waymarks::hearth(),
+        SpriteId::EmberCoal => waymarks::ember_coal(),
+        SpriteId::BeaconCold => waymarks::beacon_cold(),
+        SpriteId::BeaconLit => waymarks::beacon_lit(),
+        SpriteId::ShrineStone => waymarks::shrine_stone(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),
@@ -244,6 +250,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::SafeRing => kulzar_bosses::safe_ring(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
+        SpriteId::ChargeRing => pad::charge_ring(),
     };
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
