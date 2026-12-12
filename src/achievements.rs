@@ -12,14 +12,17 @@
 //! needs no window, renderer or audio either (the tests run it on the
 //! headless gameplay). A reward is paid into the wallet when it can't touch
 //! a run: at once from the menus, and when the run ends for what the run
-//! unlocked (so a mid-run reward can't buy that run a revive).
+//! unlocked (so a mid-run reward can't buy that run a revive). An item of
+//! gear is given at once, even mid-run (it is worn from the next run on),
+//! so it is saved with the profile straight away; a duplicate's gold waits
+//! with the rest.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use emberbound_core::{
     AchievementUnlocked, ActorDied, ActorKind, AnalyticsSink, DamageApplied, GameState, HeroState,
-    PlayerProfile, RunAchievements, RunStats, Tuning,
+    PlayerProfile, RunAchievements, RunGear, RunStats, Tuning,
 };
 use emberbound_domain::achievements::{AchievementId, RunFeats, Tracker};
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
@@ -35,8 +38,10 @@ impl Plugin for AchievementsPlugin {
         }
         app.init_resource::<Tracking>()
             .init_resource::<RunAchievements>()
+            .init_resource::<RunGear>()
             .add_message::<AchievementUnlocked>()
-            .add_systems(Update, track);
+            // After the drops, which start each run's list of gear empty.
+            .add_systems(Update, track.after(crate::gear_drops::drop_gear));
     }
 }
 
@@ -76,6 +81,11 @@ impl Outlets<'_, '_> {
     }
 }
 
+/// The gold the items of `found` already owned are worth.
+fn duplicate_gold(found: &[emberbound_domain::gear::Found]) -> u64 {
+    found.iter().filter_map(|found| found.duplicate_gold).fold(0, u64::saturating_add)
+}
+
 /// The run's feats as the run's state shows them now.
 fn fill(feats: &mut RunFeats, stats: &RunStats, hero: &HeroState) {
     feats.seconds = stats.elapsed;
@@ -99,6 +109,7 @@ fn track(
     mut profile: ResMut<PlayerProfile>,
     mut tracking: ResMut<Tracking>,
     mut this_run: ResMut<RunAchievements>,
+    mut run_gear: ResMut<RunGear>,
     mut port: ResMut<PlatformAchievements>,
     mut analytics: ResMut<AnalyticsSink>,
     mut toasts: MessageWriter<AchievementUnlocked>,
@@ -141,6 +152,10 @@ fn track(
         outlets.unlocked(&ended, true);
         // What unlocked during the run was held back until now.
         table.pay(&ended, &mut profile);
+        let found = table.give_gear(&ended, &mut profile, &tuning.gear);
+        profile.achievement_gold = profile.achievement_gold.saturating_add(duplicate_gold(&found));
+        crate::gear_drops::report(&found, outlets.analytics);
+        run_gear.0.extend(found);
         profile.release_achievement_gold();
         this_run.0 = tracker.this_run().to_vec();
     } else if !tracker.newly_met(table, &profile).is_empty() {
@@ -148,14 +163,20 @@ fn track(
         // every frame.
         let unlocked = tracker.observe(table, &mut profile);
         outlets.unlocked(&unlocked, false);
+        // Items are kept (and saved) at once: they only count from the next
+        // run on.
+        let found = table.give_gear(&unlocked, &mut profile, &tuning.gear);
+        crate::gear_drops::report(&found, outlets.analytics);
         if tracker.run().is_some() {
             this_run.0 = tracker.this_run().to_vec();
             // Held, and saved, until the run ends: never spent on this
             // run's revive, and not lost if the game closes mid-run.
-            let held = table.gold(&unlocked);
+            let held = table.gold(&unlocked).saturating_add(duplicate_gold(&found));
             profile.achievement_gold = profile.achievement_gold.saturating_add(held);
+            run_gear.0.extend(found);
         } else {
             table.pay(&unlocked, &mut profile);
+            profile.gold = profile.gold.saturating_add(duplicate_gold(&found));
         }
     } else if tracker.run().is_none() && !in_run && profile.achievement_gold > 0 {
         // Held from a run that never reached its end (the game closed).
@@ -338,5 +359,34 @@ mod tests {
         assert_eq!((profile.gold, profile.achievement_gold), (150, 0), "Blazing pays once, on launch");
         app.update();
         assert_eq!(app.world().resource::<PlayerProfile>().gold, 150);
+    }
+
+    #[test]
+    fn an_item_earned_mid_run_is_kept_at_once_and_survives_the_game_closing() {
+        use emberbound_domain::gear::GearId;
+
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        start_run(&mut app);
+        let boons = app.world().resource::<Tuning>().boons.clone();
+        {
+            let mut hero = app.world_mut().resource_mut::<HeroState>();
+            for boon in Boon::ALL.into_iter().filter(|boon| !boon.is_cursed()).take(5) {
+                hero.stats.apply(boon, &boons);
+            }
+        }
+        app.update();
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::KutCollector));
+        assert!(profile.owns_gear(GearId::EmberRing), "given mid-run");
+        let listed: Vec<_> = app.world().resource::<RunGear>().0.iter().map(|found| found.item).collect();
+        assert_eq!(listed, [GearId::EmberRing], "for the end screen");
+        // The game closes mid-run: what the store saved is read back.
+        let saved = app.world().resource::<PlayerProfile>().to_text();
+        let mut app = self::app(&recorder);
+        *app.world_mut().resource_mut::<PlayerProfile>() =
+            PlayerProfile(emberbound_domain::profile::Profile::from_text(&saved));
+        app.update();
+        assert!(app.world().resource::<PlayerProfile>().owns_gear(GearId::EmberRing));
     }
 }

@@ -209,6 +209,9 @@ fn row(
         Some(Reward::Gold(gold)) if !(achievement.hidden && !unlocked) => {
             say_with(lang, Key::AchievementReward, &[&gold])
         }
+        Some(Reward::Gear(item)) if !(achievement.hidden && !unlocked) => {
+            say_with(lang, Key::AchievementGearReward, &[&text(lang, Key::GearName(item))])
+        }
         _ => String::new(),
     };
     let (shown, fraction, counter) = match progress {

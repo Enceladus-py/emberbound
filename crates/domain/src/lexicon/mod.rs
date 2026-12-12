@@ -195,6 +195,12 @@ pub enum Key {
     AchievementProgress,
     /// On the end screens, over the achievements unlocked in the run.
     AchievementsThisRun,
+    /// An achievement's item of gear: `{0}` the item.
+    AchievementGearReward,
+    /// On the end screens, over the items of gear the run found.
+    GearFound,
+    /// An item found again: `{0}` the item, `{1}` the gold it became.
+    GearDuplicate,
 
     // The Forge.
     /// The Forge, on the main menu and over its screen.
@@ -517,6 +523,9 @@ impl Key {
             Key::AchievementReward,
             Key::AchievementProgress,
             Key::AchievementsThisRun,
+            Key::AchievementGearReward,
+            Key::GearFound,
+            Key::GearDuplicate,
             Key::ForgeRank,
             Key::ForgeBuyFor,
             Key::ForgeMaxed,
