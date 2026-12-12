@@ -13,11 +13,10 @@
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
-    FROST, GOLD, GREEN, ICE, LAGOON, LAGOON_CREST, LAGOON_DEEP, LAGOON_FOAM, LEAF, LEAF_DEEP, LEAF_LIGHT,
-    MEADOW, MEADOW_DEEP, MEADOW_LIGHT, MEADOW_SHADE, NAVY, NEEDLE, ORANGE, PATH, PATH_DARK, PATH_LIGHT,
-    PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP, SAND_LIGHT, SHORE, SHORE_DARK, SHORE_LIGHT, SKY, STONE,
-    STONE_LIGHT, TAN, TRUNK, TRUNK_DARK, VIOLET, WHITE,
+    BARK_DARK, BLUE, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH, FROST,
+    GOLD, ICE, LAGOON, LAGOON_CREST, LAGOON_DEEP, LAGOON_FOAM, LEAF, MEADOW, MEADOW_DEEP, MEADOW_LIGHT,
+    MEADOW_SHADE, NEEDLE, ORANGE, PATH, PATH_DARK, PATH_LIGHT, PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP,
+    SAND_LIGHT, SHORE, SHORE_DARK, SHORE_LIGHT, SKY, TAN, TRUNK, TRUNK_DARK, VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -157,23 +156,24 @@ const DUNES: Ground = Ground {
     ripples: Some((DUNE_CREST, DUNE_TROUGH)),
 };
 
-/// Sazkara: dark bog moss pocked with black water, reed beds, pale marsh
-/// flowers in the fog, black mud and muddy banks round its pools.
+/// Sazkara: dark bog moss, reed beds, moss cushions in the fog, black mud
+/// and muddy banks round its pools. Quiet and low in contrast, so what
+/// moves on it reads.
 const MARSH: Ground = Ground {
     field: BOG,
     field_shade: BOG_SHADE,
     sprout: BOG_LIGHT,
-    sprout_tip: REED_TIP,
-    tuft_dark: TRUNK_DARK,
+    sprout_tip: BOG_LIGHT,
+    tuft_dark: BOG_SHADE,
     tuft: BOG_LIGHT,
-    tuft_light: REED_TIP,
+    tuft_light: REED_PALE,
     petals: [MIST, VIOLET, REED_TIP, PEBBLE_LIGHT],
     stem: BOG_LIGHT,
     soil: MUD,
     soil_dark: MUD_DARK,
     soil_light: MUD_LIGHT,
     shore: MUD_LIGHT,
-    shore_light: SHORE_DARK,
+    shore_light: MUD_PALE,
     shore_dark: MUD,
     pebble: PEBBLE_DARK,
     ripples: None,
@@ -185,10 +185,21 @@ const BOG: Rgba = crate::canvas::rgb(0x2c3d33);
 const BOG_SHADE: Rgba = crate::canvas::rgb(0x26352f);
 const BOG_LIGHT: Rgba = crate::canvas::rgb(0x3e5a46);
 const REED_TIP: Rgba = crate::canvas::rgb(0x7a8450);
+/// The tips of the reeds: only a little lighter than the bog.
+const REED_PALE: Rgba = crate::canvas::rgb(0x4f6449);
+/// A cushion of moss catching what light there is.
+const MOSS_TOP: Rgba = crate::canvas::rgb(0x4a6347);
+/// A small marsh fungus, pale and dim.
+const FUNGUS: Rgba = crate::canvas::rgb(0x8fa89a);
+/// Wisps of fog, barely lighter than the ground under them.
+const FOG: Rgba = crate::canvas::rgb(0x4c5d55);
+const FOG_THIN: Rgba = crate::canvas::rgb(0x3d4e46);
 const MIST: Rgba = crate::canvas::rgb(0xc3cfc8);
 const MUD: Rgba = crate::canvas::rgb(0x4b3b30);
 const MUD_DARK: Rgba = crate::canvas::rgb(0x33291f);
 const MUD_LIGHT: Rgba = crate::canvas::rgb(0x6a5442);
+/// Drier mud on the banks: a step above the bank, not a speck of sand.
+const MUD_PALE: Rgba = crate::canvas::rgb(0x76604c);
 const BLACK_WATER: Rgba = crate::canvas::rgb(0x1d2e33);
 const BLACK_WATER_CREST: Rgba = crate::canvas::rgb(0x2b4248);
 const BLACK_WATER_DEEP: Rgba = crate::canvas::rgb(0x152226);
@@ -413,41 +424,47 @@ pub fn bog() -> Vec<Canvas> {
     field(&MARSH)
 }
 
-/// A reed bed, in place of tall grass: the tufts carry brown cattail
-/// heads on tall stalks here and there.
+/// A reed bed, in place of tall grass: the tufts carry a dark cattail
+/// head on a tall stalk now and then.
 pub fn marsh_reeds() -> Vec<Canvas> {
     tufts(&MARSH)
         .into_iter()
         .enumerate()
         .map(|(variant, canvas)| {
             let mut tile = Tile(canvas);
-            for (x, y, bits) in spots(800 + variant as u32, 8, 70) {
-                tile.put(x, y, GREEN);
-                tile.put(x, y - 1, GREEN);
+            for (x, y, _) in spots(800 + variant as u32, 8, 20) {
+                tile.put(x, y, BOG_LIGHT);
+                tile.put(x, y - 1, BOG_LIGHT);
                 tile.put(x, y - 2, BARK_DARK);
-                tile.put(x, y - 3, BARK);
-                if bits % 2 == 0 {
-                    tile.put(x + 1, y - 4, TAN);
-                }
+                tile.put(x, y - 3, BARK_DARK);
             }
             tile.0
         })
         .collect()
 }
 
-/// Pale marsh flowers under drifting fog, in place of flowers: dashed
-/// wisps of mist cross the tile and carry on into the next.
+/// Moss in the fog, in place of flowers: low cushions of moss, now and
+/// then a small pale fungus beside one, and a couple of short, faint wisps
+/// of mist. No flowers: a bog has none.
 pub fn marsh_mist() -> Vec<Canvas> {
-    blooms(&MARSH)
+    field(&MARSH)
         .into_iter()
         .enumerate()
         .map(|(variant, canvas)| {
             let mut tile = Tile(canvas);
+            for (x, y, bits) in spots(1000 + variant as u32, 8, 60) {
+                tile.row(x - 1, y, 3, BOG_LIGHT);
+                tile.row(x, y - 1, 2, MOSS_TOP);
+                if bits % 5 == 0 {
+                    tile.put(x + 2, y - 1, FUNGUS);
+                    tile.put(x + 2, y, BOG_SHADE);
+                }
+            }
             let h = hash(variant as u32, 13, 59);
-            for (band, y) in [2, 7, 12].into_iter().enumerate() {
+            for (band, y) in [4, 11].into_iter().enumerate() {
                 let start = (h >> (band * 5)) as i32 % SIZE;
-                for i in 0..10 {
-                    let color = if i % 4 == 3 { STONE } else { STONE_LIGHT };
+                for i in 0..6 {
+                    let color = if i % 4 == 3 { FOG_THIN } else { FOG };
                     tile.put(start + i, y + (i / 5), color);
                 }
             }
@@ -463,10 +480,10 @@ pub fn mud() -> Vec<Canvas> {
         .enumerate()
         .map(|(variant, canvas)| {
             let mut tile = Tile(canvas);
-            for (x, y, _) in spots(900 + variant as u32, 8, 50) {
-                tile.row(x, y, 3, NAVY);
-                tile.put(x + 1, y, BLUE);
-                tile.row(x + 1, y + 1, 2, NAVY);
+            for (x, y, _) in spots(900 + variant as u32, 8, 30) {
+                tile.row(x, y, 3, BLACK_WATER);
+                tile.put(x + 1, y, BLACK_WATER_CREST);
+                tile.row(x + 1, y + 1, 2, BLACK_WATER);
             }
             tile.0
         })
@@ -478,25 +495,13 @@ pub fn marsh_shore() -> Vec<Canvas> {
     shore(&MARSH)
 }
 
-/// Dark marsh water: black pools rippling slowly, with lily pads (one in
-/// white bloom) floating still on them.
+/// Dark marsh water: black pools rippling slowly, and nothing else on
+/// them. The water is laid as one plane repeating this tile, so anything
+/// floating on it would march across every pool in rows.
 pub fn dark_water() -> Vec<Canvas> {
-    const PADS: [(i32, i32); 3] = [(3, 4), (11, 8), (6, 13)];
-    rippling(&Pond { water: BLACK_WATER, crest: BLACK_WATER_CREST, shade: BLACK_WATER_DEEP, foam: MIST })
+    rippling(&Pond { water: BLACK_WATER, crest: BLACK_WATER_CREST, shade: BLACK_WATER_DEEP, foam: FOG })
         .into_iter()
-        .map(|mut tile| {
-            for (x, y) in PADS {
-                tile.row(x - 1, y, 4, BOG_LIGHT);
-                tile.row(x - 1, y + 1, 3, BOG);
-                tile.put(x + 1, y, BOG);
-                tile.put(x, y - 1, REED_TIP);
-            }
-            // A pale lily on the middle pad.
-            tile.put(PADS[1].0, PADS[1].1 - 1, MIST);
-            tile.put(PADS[1].0 + 1, PADS[1].1 - 1, MIST);
-            tile.put(PADS[1].0, PADS[1].1, GOLD);
-            tile.0
-        })
+        .map(|tile| tile.0)
         .collect()
 }
 
@@ -576,19 +581,10 @@ pub fn water() -> Vec<Canvas> {
 /// An oasis: clear water rippling like the woods' ponds, with lily pads
 /// floating still on it.
 pub fn oasis() -> Vec<Canvas> {
-    const PADS: [(i32, i32); 2] = [(6, 6), (13, 11)];
+    // Nothing floats on it: the water is laid as one plane repeating this
+    // tile, so pads would march across the pool in rows.
     rippling(&Pond { water: LAGOON, crest: LAGOON_CREST, shade: LAGOON_DEEP, foam: FROST })
         .into_iter()
-        .map(|mut tile| {
-            for (x, y) in PADS {
-                tile.row(x - 1, y, 3, LEAF);
-                tile.row(x - 1, y + 1, 2, LEAF_DEEP);
-                tile.put(x, y - 1, LEAF_LIGHT);
-                tile.put(x + 1, y + 1, LEAF_LIGHT);
-            }
-            // A pink bloom on the first pad.
-            tile.put(PADS[0].0 + 1, PADS[0].1, CORAL);
-            tile.0
-        })
+        .map(|tile| tile.0)
         .collect()
 }

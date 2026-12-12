@@ -93,6 +93,9 @@ fn spawn_tracker(
     let tracker = commands
         .spawn((
             scrim(Node {
+                // As wide as the run facts above it: a long objective wraps
+                // instead of pushing the column off the screen.
+                width: px(crate::hud::HUD_PANEL_WIDTH),
                 padding: px(10).all(),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexEnd,
@@ -103,9 +106,19 @@ fn spawn_tracker(
             ChildOf(slot),
         ))
         .id();
-    commands.spawn((label(say(lang, Key::ObjectivesTitle), font::SMALL, theme::EMBER), ChildOf(tracker)));
+    let wrapped = || TextLayout::justify(Justify::Right);
+    commands.spawn((
+        label(say(lang, Key::ObjectivesTitle), font::SMALL, theme::EMBER),
+        wrapped(),
+        ChildOf(tracker),
+    ));
     for index in 0..stats.objectives.0.len() {
-        commands.spawn((label("", font::SMALL, theme::PARCHMENT), ObjectiveLine(index), ChildOf(tracker)));
+        commands.spawn((
+            label("", font::SMALL, theme::PARCHMENT),
+            wrapped(),
+            ObjectiveLine(index),
+            ChildOf(tracker),
+        ));
     }
 }
 
