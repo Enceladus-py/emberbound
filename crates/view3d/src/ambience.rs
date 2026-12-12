@@ -1,5 +1,6 @@
 //! A little life in the air: embers rising through the woods, a light
-//! snowfall over Buzkar, fine sand on the wind in Kumsar, over Sazkara's
+//! snowfall over Buzkar, streaks of sand blown low over Kumsar's dunes
+//! along the wind that shaped them, over Sazkara's
 //! bog the same few embers, all the brighter in the dark, and over Kulzar
 //! ash falling slowly while embers rise from its lava. A few dozen specks,
 //! one shared mesh and material for each kind, wrapped around the view as
@@ -8,9 +9,10 @@
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use emberbound_core::ground::GroundLook;
-use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile};
+use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile, Terrain};
+use emberbound_domain::realm::Layout;
 
-use crate::{main_view, to_3d};
+use crate::{ground_direction, main_view, to_3d};
 
 /// How many specks are in the air at once.
 const COUNT: usize = 30;
@@ -18,6 +20,13 @@ const COUNT: usize = 30;
 const EMBERS: usize = 6;
 /// The highest a speck flies.
 const TOP: f32 = 40.0;
+/// How many streaks of sand are blowing at once, how high they fly at
+/// most and how long each is.
+const SAND: usize = 44;
+const SAND_TOP: f32 = 7.0;
+const SAND_STREAK: f32 = 4.5;
+/// Where the wind blows over a realm without one of its own, in degrees.
+const STILL_WIND: f32 = 35.0;
 
 /// One speck in the air.
 #[derive(Component, Debug)]
@@ -25,6 +34,8 @@ pub(crate) struct Mote {
     /// Where it is over the 2D world, and how high.
     at: Vec2,
     height: f32,
+    /// The highest it flies.
+    top: f32,
     /// How it drifts each second, and how fast it sinks (below zero: it
     /// rises).
     drift: Vec2,
@@ -49,7 +60,7 @@ fn roll(seed: u32) -> f32 {
 enum Air {
     /// Flakes of snow, falling.
     Snow,
-    /// Fine sand on the wind, level with the ground.
+    /// Streaks of sand blown low along the wind.
     Sand,
     /// The game's own sparks, rising and glowing in the shade.
     Embers,
@@ -76,7 +87,7 @@ impl Air {
     fn look(self) -> (Color, f32) {
         match self {
             Self::Snow => (Color::srgba(1.0, 1.0, 1.0, 0.9), 1.0),
-            Self::Sand => (Color::srgba(0.94, 0.86, 0.65, 0.6), 0.6),
+            Self::Sand => (Color::srgba(0.96, 0.88, 0.68, 0.45), 0.35),
             Self::Embers => (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6),
             Self::Ash => (Color::srgba(0.64, 0.64, 0.68, 0.75), 0.8),
         }
@@ -87,19 +98,38 @@ impl Air {
     fn count(self) -> usize {
         match self {
             Self::Embers => EMBERS,
+            Self::Sand => SAND,
             _ => COUNT,
+        }
+    }
+
+    /// The highest it flies: sand keeps low to the dunes.
+    fn top(self) -> f32 {
+        match self {
+            Self::Sand => SAND_TOP,
+            _ => TOP,
+        }
+    }
+
+    /// Its shape: a speck, or for sand a streak lying along the wind.
+    fn mesh(self, size: f32) -> Cuboid {
+        match self {
+            Self::Sand => Cuboid::new(SAND_STREAK, size, size),
+            _ => Cuboid::from_length(size),
         }
     }
 
     /// How a speck drifts each second, and how fast it sinks (below zero:
     /// it rises).
-    fn motion(self, seed: u32) -> (Vec2, f32) {
+    fn motion(self, seed: u32, wind: Vec2) -> (Vec2, f32) {
         match self {
             Self::Snow => (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0),
             Self::Embers => {
                 (Vec2::new(roll(seed) * 4.0 - 1.0, roll(seed + 1) * 2.0 - 1.0), -(2.0 + roll(seed + 6) * 3.0))
             }
-            Self::Sand => (Vec2::new(roll(seed) * 8.0 - 4.0, roll(seed + 1) * 4.0 - 1.0), 0.0),
+            Self::Sand => {
+                (wind * (45.0 + roll(seed) * 35.0) + Vec2::new(0.0, roll(seed + 1) * 4.0 - 2.0), 0.0)
+            }
             Self::Ash => (Vec2::new(roll(seed) * 3.0 - 1.5, -1.0), 2.0 + roll(seed + 1) * 2.0),
         }
     }
@@ -109,13 +139,18 @@ impl Air {
 pub(crate) fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
+    terrain: Res<Terrain>,
     profile: Res<PlayerProfile>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let wind = wind_of(&terrain).to_radians();
+    let wind_dir = Vec2::new(wind.cos(), wind.sin());
+    // A sand streak lies along the way it blows, as the ground is drawn.
+    let wind_turn = Quat::from_rotation_arc(Vec3::X, ground_direction(wind_dir).normalize());
     for (kind, &air) in Air::of(GroundLook::of(hero.realm)).iter().enumerate() {
         let (color, size) = air.look();
-        let mesh = meshes.add(Cuboid::from_length(size));
+        let mesh = meshes.add(air.mesh(size));
         let material = materials.add(StandardMaterial {
             base_color: color,
             unlit: true,
@@ -126,12 +161,17 @@ pub(crate) fn set_up(
         let count = if profile.settings.graphics.is_low() { air.count() / 2 } else { air.count() };
         for i in 0..count {
             let seed = (kind * COUNT + i) as u32 * 7 + 1;
-            let (drift, sink) = air.motion(seed);
+            let (drift, sink) = air.motion(seed, wind_dir);
             commands.spawn((
                 Mote {
                     // Spread over the view on the first frame.
                     at: Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5),
-                    height: 4.0 + roll(seed + 4) * (TOP - 4.0),
+                    // Sand skims the ground; the rest starts high and falls.
+                    height: {
+                        let low = if air == Air::Sand { 0.5 } else { 4.0 };
+                        low + roll(seed + 4) * (air.top() - low)
+                    },
+                    top: air.top(),
                     drift,
                     sink,
                     phase: roll(seed + 5) * std::f32::consts::TAU,
@@ -139,12 +179,24 @@ pub(crate) fn set_up(
                 },
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
-                Transform::default(),
+                Transform::from_rotation(if air == Air::Sand { wind_turn } else { Quat::IDENTITY }),
                 NotShadowCaster,
                 NotShadowReceiver,
                 DespawnOnExit(GameState::InRun),
             ));
         }
+    }
+}
+
+/// Where the wind blows over the run's land, in degrees (0 is east, 90
+/// north): along Kumsar's dunes' own wind.
+fn wind_of(terrain: &Terrain) -> f32 {
+    match terrain {
+        Terrain::Endless(world) => match world.terrain().layout {
+            Layout::Dunes { wind, .. } => wind,
+            Layout::Patches => STILL_WIND,
+        },
+        Terrain::Valley(_) => STILL_WIND,
     }
 }
 
@@ -169,8 +221,8 @@ pub(crate) fn drift(
         mote.at += (step + sway) * dt;
         mote.height -= mote.sink * dt;
         if mote.height < 0.5 {
-            mote.height = TOP;
-        } else if mote.height > TOP {
+            mote.height = mote.top;
+        } else if mote.height > mote.top {
             mote.height = 0.5;
         }
         // Out of view on one side: back in on the other.
@@ -199,10 +251,17 @@ mod tests {
         assert_eq!(Air::of(GroundLook::WOODS), [Air::Embers]);
         assert_eq!(Air::of(GroundLook::MARSH), [Air::Embers]);
         assert_eq!(Air::of(GroundLook::CALDERA), [Air::Ash, Air::Embers]);
+        let wind = Vec2::new(0.8, 0.6);
         for seed in [1, 8, 15] {
-            assert!(Air::Ash.motion(seed).1 > 0.0, "ash falls");
-            assert!(Air::Embers.motion(seed).1 < 0.0, "embers rise");
-            assert!(Air::Ash.motion(seed).1 < Air::Snow.motion(seed).1, "ash falls slower than snow");
+            assert!(Air::Ash.motion(seed, wind).1 > 0.0, "ash falls");
+            assert!(Air::Embers.motion(seed, wind).1 < 0.0, "embers rise");
+            assert!(
+                Air::Ash.motion(seed, wind).1 < Air::Snow.motion(seed, wind).1,
+                "ash falls slower than snow"
+            );
+            let (drift, sink) = Air::Sand.motion(seed, wind);
+            assert!(sink == 0.0 && drift.dot(wind) > 40.0, "sand streams along the wind");
         }
+        assert!(Air::Sand.top() < Air::Snow.top() / 4.0, "sand keeps low");
     }
 }

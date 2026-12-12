@@ -1,23 +1,17 @@
 //! Ember Wake: the hero's special move sets the ground alight. A move that
 //! carries the hero (a dash, a step, a roll) leaves a trail of burning
-//! patches behind it; one cast where they stand rings them with fire.
+//! patches behind it; one cast where they stand rings them with fire. How
+//! the patches lie and burn is the progression's `ember_wake`.
 
 use bevy::prelude::*;
 use emberbound_core::SpriteId;
 use emberbound_core::{
-    Body, DamageRequest, DashCooldown, GameState, Health, HeroState, Player, SpriteLibrary, Team, layer,
+    Body, DamageRequest, DashCooldown, GameState, Health, HeroState, Player, SpriteLibrary, Team, Tuning,
+    layer,
 };
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::progression::EmberWake;
 
-/// How long after a dash starts the trail keeps being laid (the dash
-/// itself lasts a little less).
-const TRAIL_SECONDS: f32 = 0.22;
-/// Distance between two patches of one trail.
-const PATCH_SPACING: f32 = 9.0;
-const PATCH_LIFETIME: f32 = 2.5;
-const BURN_INTERVAL: f32 = 0.4;
-const BURN_RADIUS: f32 = 9.0;
-const BURN_KNOCKBACK: f32 = 20.0;
 const PATCH_FPS: f32 = 9.0;
 /// Alpha steps of the fade-out. Fading in steps, and touching the sprite
 /// only when the step changes, keeps a patch's `Sprite` unchanged on most
@@ -27,12 +21,6 @@ const PATCH_FPS: f32 = 9.0;
 const FADE_STEPS: f32 = 6.0;
 /// Burning patches lie on the ground, under everything standing on it.
 const PATCH_Z: f32 = layer::SHADOW + 0.5;
-/// Patches in the ring laid around a hero whose special move keeps them
-/// in place, plus one under their feet.
-const RING_PATCHES: usize = 8;
-/// Distance from the hero to the ring's patches: close enough that the
-/// patches' burns overlap into one circle of fire.
-const RING_RADIUS: f32 = 16.0;
 
 /// The trail being laid by the current dash.
 #[derive(Resource, Default)]
@@ -52,6 +40,8 @@ pub fn reset(mut trail: ResMut<Trail>) {
 #[derive(Component)]
 pub struct FirePatch {
     damage: f32,
+    /// Seconds it lasts in all (`life`'s duration), for its fade.
+    lifetime: f32,
     life: Timer,
     burn: Timer,
 }
@@ -62,6 +52,7 @@ pub struct FirePatch {
 pub fn lay_trail(
     time: Res<Time>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     hero: Single<(&Transform, &DashCooldown), With<Player>>,
     mut trail: ResMut<Trail>,
@@ -74,17 +65,18 @@ pub fn lay_trail(
     if damage <= 0.0 {
         return;
     }
+    let wake = &tuning.progression.ember_wake;
     // Patches sit at the hero's feet.
     let feet = transform.translation.truncate() - Vec2::Y * 4.0;
     if dashed && !hero_state.hero.signature().carries_the_hero() {
         trail.remaining = 0.0;
-        for at in ring(feet) {
-            spawn_patch(&mut commands, &library, at, damage);
+        for at in ring(feet, wake.ring_patches, wake.ring_radius) {
+            spawn_patch(&mut commands, &library, at, damage, wake);
         }
         return;
     }
     if dashed {
-        trail.remaining = TRAIL_SECONDS;
+        trail.remaining = wake.trail_seconds;
         trail.last_patch = None;
     }
     if trail.remaining <= 0.0 {
@@ -92,31 +84,33 @@ pub fn lay_trail(
     }
     trail.remaining -= time.delta_secs();
 
-    if trail.last_patch.is_some_and(|last| last.distance(feet) < PATCH_SPACING) {
+    if trail.last_patch.is_some_and(|last| last.distance(feet) < wake.patch_spacing) {
         return;
     }
     trail.last_patch = Some(feet);
-    spawn_patch(&mut commands, &library, feet, damage);
+    spawn_patch(&mut commands, &library, feet, damage, wake);
 }
 
 /// Where the patches of a ring around `center` go: the center, then
-/// [`RING_PATCHES`] evenly around it.
-fn ring(center: Vec2) -> impl Iterator<Item = Vec2> {
-    let around = (0..RING_PATCHES).map(move |i| {
-        let angle = i as f32 / RING_PATCHES as f32 * std::f32::consts::TAU;
-        center + Vec2::from_angle(angle) * RING_RADIUS
+/// `patches` evenly around it, `radius` away (close enough that the
+/// patches' burns overlap into one circle of fire).
+fn ring(center: Vec2, patches: u32, radius: f32) -> impl Iterator<Item = Vec2> {
+    let around = (0..patches).map(move |i| {
+        let angle = i as f32 / patches as f32 * std::f32::consts::TAU;
+        center + Vec2::from_angle(angle) * radius
     });
     std::iter::once(center).chain(around)
 }
 
-fn spawn_patch(commands: &mut Commands, library: &SpriteLibrary, at: Vec2, damage: f32) {
+fn spawn_patch(commands: &mut Commands, library: &SpriteLibrary, at: Vec2, damage: f32, wake: &EmberWake) {
     commands.spawn((
         library.animated(SpriteId::FirePatch, PATCH_FPS),
         Transform::from_translation(at.extend(PATCH_Z)),
         FirePatch {
             damage,
-            life: Timer::from_seconds(PATCH_LIFETIME, TimerMode::Once),
-            burn: Timer::from_seconds(BURN_INTERVAL, TimerMode::Repeating),
+            lifetime: wake.patch_seconds,
+            life: Timer::from_seconds(wake.patch_seconds, TimerMode::Once),
+            burn: Timer::from_seconds(wake.burn_interval, TimerMode::Repeating),
         },
         DespawnOnExit(GameState::InRun),
     ));
@@ -131,18 +125,20 @@ fn fade_alpha(left: f32) -> f32 {
 /// Patches burn whatever of the horde stands in them, then gutter out.
 pub fn burn(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     mut patches: Query<(Entity, &Transform, &mut FirePatch, &mut Sprite)>,
     horde: Query<(Entity, &Transform, &Team, &Body, &Health)>,
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
 ) {
+    let wake = &tuning.progression.ember_wake;
     for (entity, transform, mut patch, mut sprite) in &mut patches {
         if patch.life.tick(time.delta()).is_finished() {
             commands.entity(entity).try_despawn();
             continue;
         }
         // Fade over the last third of its life.
-        let left = patch.life.remaining_secs() / PATCH_LIFETIME;
+        let left = patch.life.remaining_secs() / patch.lifetime;
         let alpha = fade_alpha(left);
         if sprite.color.alpha() != alpha {
             sprite.color.set_alpha(alpha);
@@ -154,11 +150,11 @@ pub fn burn(
         for (target, victim, team, body, health) in &horde {
             if *team == Team::Horde
                 && !health.is_dead()
-                && victim.translation.truncate().distance(origin) <= BURN_RADIUS + body.radius
+                && victim.translation.truncate().distance(origin) <= wake.burn_radius + body.radius
             {
                 damage.write(DamageRequest {
                     target,
-                    attack: AttackProfile::flat(patch.damage, BURN_KNOCKBACK),
+                    attack: AttackProfile::flat(patch.damage, wake.burn_knockback),
                     origin,
                 });
             }
@@ -179,6 +175,11 @@ mod tests {
 
     const FRAME: Duration = Duration::from_millis(20);
     const BODY: Body = Body { radius: 6.0, walks: true };
+
+    /// The shipped Ember Wake, as the test app's tuning has it.
+    fn wake() -> EmberWake {
+        Tuning::default().progression.ember_wake
+    }
 
     fn app(trail_damage: f32) -> App {
         let mut app = App::new();
@@ -248,24 +249,25 @@ mod tests {
 
     #[test]
     fn a_dash_lays_spaced_patches_for_a_short_while() {
+        let wake = wake();
         let mut app = app(4.0);
         let hero = spawn_hero(&mut app);
         dash(&mut app, hero);
         // 4 units a frame for the whole trail, and well beyond it.
-        let frames = (TRAIL_SECONDS / FRAME.as_secs_f32()).ceil() as usize + 1;
+        let frames = (wake.trail_seconds / FRAME.as_secs_f32()).ceil() as usize + 1;
         run(&mut app, hero, Vec2::X * 4.0, frames);
         let mut laid = patches(&mut app);
         assert!(laid.len() >= 3, "{} patches", laid.len());
         laid.sort_by(|a, b| a.x.total_cmp(&b.x));
         for pair in laid.windows(2) {
-            assert!(pair[0].distance(pair[1]) >= PATCH_SPACING, "{} and {} too close", pair[0], pair[1]);
+            assert!(pair[0].distance(pair[1]) >= wake.patch_spacing, "{} and {} too close", pair[0], pair[1]);
         }
         let reach = frames as f32 * 4.0;
         assert!(laid.iter().all(|patch| patch.x <= reach), "patches only along the dash");
 
         let count = laid.len();
         run(&mut app, hero, Vec2::X * 4.0, 30);
-        assert_eq!(patches(&mut app).len(), count, "the trail ends after {TRAIL_SECONDS}s");
+        assert_eq!(patches(&mut app).len(), count, "the trail ends after {}s", wake.trail_seconds);
     }
 
     #[test]
@@ -285,6 +287,7 @@ mod tests {
     #[test]
     fn a_move_cast_in_place_rings_the_hero_with_fire_once() {
         use emberbound_domain::profile::HeroId;
+        let ring = wake().ring_patches as usize;
         for hero_id in [HeroId::Emberseer, HeroId::Bastion, HeroId::Wyrmcaller] {
             let mut app = app(4.0);
             app.world_mut().resource_mut::<HeroState>().hero = hero_id;
@@ -293,20 +296,40 @@ mod tests {
             dash(&mut app, hero);
             run(&mut app, hero, Vec2::ZERO, 1);
             let laid = patches(&mut app);
-            assert_eq!(laid.len(), RING_PATCHES + 1, "{hero_id:?}: {laid:?}");
+            assert_eq!(laid.len(), ring + 1, "{hero_id:?}: {laid:?}");
             let feet = Vec2::new(50.0, 16.0);
             assert_eq!(
                 laid.iter().filter(|at| at.distance(feet) < 0.01).count(),
                 1,
                 "{hero_id:?}: one in the middle"
             );
-            let around = laid.iter().filter(|at| (at.distance(feet) - RING_RADIUS).abs() < 0.01).count();
-            assert_eq!(around, RING_PATCHES, "{hero_id:?}: the rest in a circle");
+            let around =
+                laid.iter().filter(|at| (at.distance(feet) - wake().ring_radius).abs() < 0.01).count();
+            assert_eq!(around, ring, "{hero_id:?}: the rest in a circle");
 
             // Walking on after it lays nothing more: the ring is not a trail.
             run(&mut app, hero, Vec2::X * 5.0, 20);
-            assert_eq!(patches(&mut app).len(), RING_PATCHES + 1, "{hero_id:?}");
+            assert_eq!(patches(&mut app).len(), ring + 1, "{hero_id:?}");
         }
+    }
+
+    #[test]
+    fn the_ring_follows_the_tuning() {
+        use emberbound_domain::profile::HeroId;
+        let mut app = app(4.0);
+        {
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.progression.ember_wake.ring_patches = 3;
+            tuning.progression.ember_wake.ring_radius = 30.0;
+        }
+        app.world_mut().resource_mut::<HeroState>().hero = HeroId::Bastion;
+        let hero = spawn_hero(&mut app);
+        dash(&mut app, hero);
+        run(&mut app, hero, Vec2::ZERO, 1);
+        let laid = patches(&mut app);
+        assert_eq!(laid.len(), 4, "{laid:?}");
+        let feet = Vec2::new(0.0, -4.0);
+        assert_eq!(laid.iter().filter(|at| (at.distance(feet) - 30.0).abs() < 0.01).count(), 3);
     }
 
     #[test]
@@ -326,10 +349,12 @@ mod tests {
     }
 
     fn spawn_patch(app: &mut App, at: Vec2) -> Entity {
+        let wake = wake();
         let patch = FirePatch {
             damage: 3.0,
-            life: Timer::from_seconds(PATCH_LIFETIME, TimerMode::Once),
-            burn: Timer::from_seconds(BURN_INTERVAL, TimerMode::Repeating),
+            lifetime: wake.patch_seconds,
+            life: Timer::from_seconds(wake.patch_seconds, TimerMode::Once),
+            burn: Timer::from_seconds(wake.burn_interval, TimerMode::Repeating),
         };
         app.world_mut()
             .spawn((patch, Sprite::default(), Transform::from_translation(at.extend(PATCH_Z))))
@@ -349,17 +374,18 @@ mod tests {
 
     #[test]
     fn patches_burn_the_living_horde_in_reach_on_each_interval_then_gutter_out() {
+        let wake = wake();
         let mut app = app(0.0);
         spawn_hero(&mut app);
         let patch = spawn_patch(&mut app, Vec2::new(100.0, 0.0));
-        let victim =
-            spawn_actor(&mut app, Team::Horde, Vec2::new(100.0 + BURN_RADIUS + BODY.radius - 0.5, 0.0));
-        spawn_actor(&mut app, Team::Horde, Vec2::new(100.0 + BURN_RADIUS + BODY.radius + 0.5, 0.0));
+        let reach = 100.0 + wake.burn_radius + BODY.radius;
+        let victim = spawn_actor(&mut app, Team::Horde, Vec2::new(reach - 0.5, 0.0));
+        spawn_actor(&mut app, Team::Horde, Vec2::new(reach + 0.5, 0.0));
         spawn_actor(&mut app, Team::Hero, Vec2::new(100.0, 0.0));
         let corpse = spawn_actor(&mut app, Team::Horde, Vec2::new(100.0, 1.0));
         app.world_mut().get_mut::<Health>(corpse).unwrap().damage(1_000.0);
 
-        let per_burn = (BURN_INTERVAL / FRAME.as_secs_f32()).round() as usize;
+        let per_burn = (wake.burn_interval / FRAME.as_secs_f32()).round() as usize;
         let mut burns = Vec::new();
         // One spare frame: the clock may need a frame to get going.
         let frames = per_burn * 2 + 1;
@@ -372,10 +398,10 @@ mod tests {
             }
         }
         assert_eq!(burns.len(), 2, "burns on frames {burns:?}");
-        assert!(burns[0] >= per_burn, "burned before {BURN_INTERVAL}s: {burns:?}");
-        assert_eq!(burns[1] - burns[0], per_burn, "burns every {BURN_INTERVAL}s");
+        assert!(burns[0] >= per_burn, "burned before {}s: {burns:?}", wake.burn_interval);
+        assert_eq!(burns[1] - burns[0], per_burn, "burns every {}s", wake.burn_interval);
 
-        let lifetime = (PATCH_LIFETIME / FRAME.as_secs_f32()).round() as usize;
+        let lifetime = (wake.patch_seconds / FRAME.as_secs_f32()).round() as usize;
         for _ in frames..lifetime - 1 {
             app.update();
         }
@@ -383,6 +409,6 @@ mod tests {
         for _ in 0..3 {
             app.update();
         }
-        assert!(app.world().get_entity(patch).is_err(), "gone after {PATCH_LIFETIME}s");
+        assert!(app.world().get_entity(patch).is_err(), "gone after {}s", wake.patch_seconds);
     }
 }

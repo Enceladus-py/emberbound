@@ -23,6 +23,21 @@ pub struct Progression {
     /// body and weapon come from the [`Roster`].
     pub hero: HeroBase,
     pub last_stand: LastStand,
+    /// What a blow or a touch does to the hero (left out, the shipped
+    /// numbers).
+    #[serde(default)]
+    pub hurt: Hurt,
+    /// What a rebirth does: the Phoenix Feather's, and the mercy of
+    /// Aurelion's free revive (left out, the shipped numbers).
+    #[serde(default)]
+    pub rebirth: Rebirth,
+    /// What the Wildfire boon's burst looses (left out, the shipped numbers).
+    #[serde(default)]
+    pub wildfire: Wildfire,
+    /// How the Ember Wake boon's burning patches lie and burn (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub ember_wake: EmberWake,
 }
 
 /// Experience from level `L` to `L + 1`:
@@ -65,6 +80,214 @@ pub struct LastStand {
     pub below: f32,
     pub damage: f32,
     pub speed: f32,
+}
+
+/// What a blow or a touch does to the hero: after a hit lands they are
+/// untouchable for `mercy_seconds`; a touch of the horde shoves them with
+/// `touch_knockback` (unless the monster shoves its own way), and Thornhide
+/// strikes back with `thorns_knockback` times that.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hurt {
+    #[serde(default = "Hurt::default_mercy_seconds")]
+    pub mercy_seconds: f32,
+    #[serde(default = "Hurt::default_touch_knockback")]
+    pub touch_knockback: f32,
+    #[serde(default = "Hurt::default_thorns_knockback")]
+    pub thorns_knockback: f32,
+}
+
+impl Hurt {
+    fn default_mercy_seconds() -> f32 {
+        0.85
+    }
+    fn default_touch_knockback() -> f32 {
+        170.0
+    }
+    fn default_thorns_knockback() -> f32 {
+        0.5
+    }
+}
+
+impl Default for Hurt {
+    fn default() -> Self {
+        Self {
+            mercy_seconds: Self::default_mercy_seconds(),
+            touch_knockback: Self::default_touch_knockback(),
+            thorns_knockback: Self::default_thorns_knockback(),
+        }
+    }
+}
+
+/// A Phoenix Feather's rebirth: the hero comes back with `health` of their
+/// max health, untouchable for `mercy_seconds` (Aurelion's free revive
+/// too), and a frame later a blast of `blast_damage` and `blast_knockback`
+/// strikes the horde within `blast_radius` world units.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rebirth {
+    #[serde(default = "Rebirth::default_health")]
+    pub health: f32,
+    #[serde(default = "Rebirth::default_mercy_seconds")]
+    pub mercy_seconds: f32,
+    #[serde(default = "Rebirth::default_blast_radius")]
+    pub blast_radius: f32,
+    #[serde(default = "Rebirth::default_blast_damage")]
+    pub blast_damage: f32,
+    #[serde(default = "Rebirth::default_blast_knockback")]
+    pub blast_knockback: f32,
+}
+
+impl Rebirth {
+    fn default_health() -> f32 {
+        0.5
+    }
+    fn default_mercy_seconds() -> f32 {
+        2.0
+    }
+    fn default_blast_radius() -> f32 {
+        80.0
+    }
+    fn default_blast_damage() -> f32 {
+        40.0
+    }
+    fn default_blast_knockback() -> f32 {
+        260.0
+    }
+
+    /// The blast that clears space around the reborn hero.
+    pub fn blast(&self) -> AttackProfile {
+        AttackProfile::flat(self.blast_damage, self.blast_knockback)
+    }
+}
+
+impl Default for Rebirth {
+    fn default() -> Self {
+        Self {
+            health: Self::default_health(),
+            mercy_seconds: Self::default_mercy_seconds(),
+            blast_radius: Self::default_blast_radius(),
+            blast_damage: Self::default_blast_damage(),
+            blast_knockback: Self::default_blast_knockback(),
+        }
+    }
+}
+
+/// The Wildfire boon's burst: `bolts` fire bolts, evenly round, each of the
+/// companion's damage with `knockback`, flying at `speed` world units a
+/// second for `lifetime` seconds, `radius` wide.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wildfire {
+    #[serde(default = "Wildfire::default_bolts")]
+    pub bolts: u32,
+    #[serde(default = "Wildfire::default_speed")]
+    pub speed: f32,
+    #[serde(default = "Wildfire::default_radius")]
+    pub radius: f32,
+    #[serde(default = "Wildfire::default_lifetime")]
+    pub lifetime: f32,
+    #[serde(default = "Wildfire::default_knockback")]
+    pub knockback: f32,
+}
+
+impl Wildfire {
+    fn default_bolts() -> u32 {
+        6
+    }
+    fn default_speed() -> f32 {
+        120.0
+    }
+    fn default_radius() -> f32 {
+        4.0
+    }
+    fn default_lifetime() -> f32 {
+        0.7
+    }
+    fn default_knockback() -> f32 {
+        50.0
+    }
+}
+
+impl Default for Wildfire {
+    fn default() -> Self {
+        Self {
+            bolts: Self::default_bolts(),
+            speed: Self::default_speed(),
+            radius: Self::default_radius(),
+            lifetime: Self::default_lifetime(),
+            knockback: Self::default_knockback(),
+        }
+    }
+}
+
+/// The Ember Wake boon's burning patches. A move that carries the hero
+/// lays a trail for `trail_seconds` after it starts, a patch every
+/// `patch_spacing` world units; one cast where they stand lays a patch
+/// under them and `ring_patches` round them, `ring_radius` away. A patch
+/// lasts `patch_seconds` and every `burn_interval` seconds burns the horde
+/// within `burn_radius` (plus their own radius), with `burn_knockback`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmberWake {
+    #[serde(default = "EmberWake::default_trail_seconds")]
+    pub trail_seconds: f32,
+    #[serde(default = "EmberWake::default_patch_spacing")]
+    pub patch_spacing: f32,
+    #[serde(default = "EmberWake::default_ring_patches")]
+    pub ring_patches: u32,
+    #[serde(default = "EmberWake::default_ring_radius")]
+    pub ring_radius: f32,
+    #[serde(default = "EmberWake::default_patch_seconds")]
+    pub patch_seconds: f32,
+    #[serde(default = "EmberWake::default_burn_interval")]
+    pub burn_interval: f32,
+    #[serde(default = "EmberWake::default_burn_radius")]
+    pub burn_radius: f32,
+    #[serde(default = "EmberWake::default_burn_knockback")]
+    pub burn_knockback: f32,
+}
+
+impl EmberWake {
+    fn default_trail_seconds() -> f32 {
+        0.22
+    }
+    fn default_patch_spacing() -> f32 {
+        9.0
+    }
+    fn default_ring_patches() -> u32 {
+        8
+    }
+    fn default_ring_radius() -> f32 {
+        16.0
+    }
+    fn default_patch_seconds() -> f32 {
+        2.5
+    }
+    fn default_burn_interval() -> f32 {
+        0.4
+    }
+    fn default_burn_radius() -> f32 {
+        9.0
+    }
+    fn default_burn_knockback() -> f32 {
+        20.0
+    }
+}
+
+impl Default for EmberWake {
+    fn default() -> Self {
+        Self {
+            trail_seconds: Self::default_trail_seconds(),
+            patch_spacing: Self::default_patch_spacing(),
+            ring_patches: Self::default_ring_patches(),
+            ring_radius: Self::default_ring_radius(),
+            patch_seconds: Self::default_patch_seconds(),
+            burn_interval: Self::default_burn_interval(),
+            burn_radius: Self::default_burn_radius(),
+            burn_knockback: Self::default_burn_knockback(),
+        }
+    }
 }
 
 /// The shipped progression file, embedded in every build.
@@ -122,6 +345,58 @@ impl Progression {
         if below > 1.0 {
             return fail(format!("last_stand: below must be between 0.0 and 1.0, got {below}"));
         }
+        let Hurt { mercy_seconds, touch_knockback, thorns_knockback } = self.hurt;
+        check_numbers(
+            "hurt",
+            &[
+                ("mercy_seconds", mercy_seconds, false),
+                ("touch_knockback", touch_knockback, false),
+                ("thorns_knockback", thorns_knockback, false),
+            ],
+        )?;
+        let rebirth = &self.rebirth;
+        check_numbers(
+            "rebirth",
+            &[
+                ("health", rebirth.health, true),
+                ("mercy_seconds", rebirth.mercy_seconds, false),
+                ("blast_radius", rebirth.blast_radius, false),
+                ("blast_damage", rebirth.blast_damage, false),
+                ("blast_knockback", rebirth.blast_knockback, false),
+            ],
+        )?;
+        if rebirth.health > 1.0 {
+            return fail(format!("rebirth: health must be between 0.0 and 1.0, got {}", rebirth.health));
+        }
+        let wildfire = &self.wildfire;
+        if !(1..=64).contains(&wildfire.bolts) {
+            return fail(format!("wildfire: bolts must be between 1 and 64, got {}", wildfire.bolts));
+        }
+        check_numbers(
+            "wildfire",
+            &[
+                ("speed", wildfire.speed, true),
+                ("radius", wildfire.radius, true),
+                ("lifetime", wildfire.lifetime, true),
+                ("knockback", wildfire.knockback, false),
+            ],
+        )?;
+        let wake = &self.ember_wake;
+        if wake.ring_patches > 64 {
+            return fail(format!("ember_wake: ring_patches must be 64 or fewer, got {}", wake.ring_patches));
+        }
+        check_numbers(
+            "ember_wake",
+            &[
+                ("trail_seconds", wake.trail_seconds, false),
+                ("patch_spacing", wake.patch_spacing, false),
+                ("ring_radius", wake.ring_radius, false),
+                ("patch_seconds", wake.patch_seconds, true),
+                ("burn_interval", wake.burn_interval, true),
+                ("burn_radius", wake.burn_radius, false),
+                ("burn_knockback", wake.burn_knockback, false),
+            ],
+        )?;
         Ok(())
     }
 
@@ -520,6 +795,87 @@ mod tests {
         assert!(refused(|p| p.hero.heart_chance = f32::NAN).starts_with("hero: heart_chance"));
         assert!(refused(|p| p.last_stand.below = 1.2).starts_with("last_stand: below"));
         assert!(refused(|p| p.last_stand.speed = 0.0).starts_with("last_stand: speed"));
+    }
+
+    /// Mercy, rebirth and the Wildfire and Ember Wake numbers are data; a
+    /// file from before they were (none of the blocks) plays exactly as the
+    /// shipped one.
+    #[test]
+    fn mercy_rebirth_and_boon_fire_are_data_with_the_old_numbers_as_defaults() {
+        let progression = Progression::shipped();
+        // The shipped file and the defaults agree, bit for bit, so dropping
+        // a block changes nothing.
+        assert_eq!(progression.hurt, Hurt::default());
+        assert_eq!(progression.rebirth, Rebirth::default());
+        assert_eq!(progression.wildfire, Wildfire::default());
+        assert_eq!(progression.ember_wake, EmberWake::default());
+        assert_eq!(
+            Hurt::default(),
+            Hurt { mercy_seconds: 0.85, touch_knockback: 170.0, thorns_knockback: 0.5 }
+        );
+        assert_eq!(
+            Rebirth::default(),
+            Rebirth {
+                health: 0.5,
+                mercy_seconds: 2.0,
+                blast_radius: 80.0,
+                blast_damage: 40.0,
+                blast_knockback: 260.0
+            }
+        );
+        assert_eq!(Rebirth::default().blast(), AttackProfile::flat(40.0, 260.0));
+        assert_eq!(
+            Wildfire::default(),
+            Wildfire { bolts: 6, speed: 120.0, radius: 4.0, lifetime: 0.7, knockback: 50.0 }
+        );
+        assert_eq!(
+            EmberWake::default(),
+            EmberWake {
+                trail_seconds: 0.22,
+                patch_spacing: 9.0,
+                ring_patches: 8,
+                ring_radius: 16.0,
+                patch_seconds: 2.5,
+                burn_interval: 0.4,
+                burn_radius: 9.0,
+                burn_knockback: 20.0,
+            }
+        );
+
+        // The shipped file as it was: it ended with `last_stand`.
+        let start = SHIPPED_PROGRESSION.find("    // What a blow or a touch").expect("a hurt block");
+        let text = format!("{})\n", &SHIPPED_PROGRESSION[..start]);
+        assert!(!["hurt", "rebirth", "wildfire", "ember_wake"].iter().any(|key| text.contains(key)));
+        let old = Progression::from_ron(&text).expect("an older file still loads");
+        assert_eq!(old, progression);
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial =
+            SHIPPED_PROGRESSION.replacen("blast_radius: 80.0,", "", 1).replacen("bolts: 6, ", "", 1);
+        assert_ne!(partial, SHIPPED_PROGRESSION);
+        assert_eq!(Progression::from_ron(&partial), Ok(progression));
+    }
+
+    #[test]
+    fn mercy_rebirth_and_boon_fire_numbers_are_checked() {
+        assert_eq!(
+            refused(|p| p.hurt.mercy_seconds = -0.1),
+            "hurt: mercy_seconds must be 0 or more, got -0.1"
+        );
+        assert!(refused(|p| p.hurt.touch_knockback = f32::NAN).starts_with("hurt: touch_knockback"));
+        assert_eq!(refused(|p| p.rebirth.health = 0.0), "rebirth: health must be above 0, got 0");
+        assert!(refused(|p| p.rebirth.health = 1.5).starts_with("rebirth: health must be between"));
+        assert!(refused(|p| p.rebirth.blast_radius = f32::INFINITY).starts_with("rebirth: blast_radius"));
+        assert_eq!(refused(|p| p.wildfire.bolts = 0), "wildfire: bolts must be between 1 and 64, got 0");
+        assert_eq!(refused(|p| p.wildfire.lifetime = 0.0), "wildfire: lifetime must be above 0, got 0");
+        assert!(refused(|p| p.ember_wake.ring_patches = 65).starts_with("ember_wake: ring_patches"));
+        assert_eq!(
+            refused(|p| p.ember_wake.burn_interval = 0.0),
+            "ember_wake: burn_interval must be above 0, got 0"
+        );
+        // Unknown fields are refused, as everywhere else.
+        let typo = SHIPPED_PROGRESSION.replacen("blast_radius:", "blast_raduis:", 1);
+        assert!(Progression::from_ron(&typo).unwrap_err().0.contains("blast_raduis"));
     }
 
     #[test]
