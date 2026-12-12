@@ -6,11 +6,13 @@ use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunSeed, RunStats,
 };
 use emberbound_domain::bestiary::DragonKind;
-use emberbound_domain::lexicon::{Key, Lang, text};
+use emberbound_domain::lexicon::{Key, Lang, text, upper};
+use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::records::BestRun;
 
 use crate::boon_strip::{BoonStrip, ICON_SIZE};
 use crate::menu::{MenuPressed, button};
+use crate::objectives::line;
 use crate::theme::{self, font};
 use crate::widgets::{centered_label, clock, label, panel, say, say_with, screen_root, text_shadow};
 
@@ -123,6 +125,7 @@ fn end_screen(
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
             summary(stats, hero, lang),
+            objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
             (
@@ -163,6 +166,61 @@ fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
     centered_label(text, size, color)
 }
 
+/// The end screens' block of the run's objectives.
+#[derive(Component)]
+struct ObjectivesBlock;
+
+/// One objective's row in [`ObjectivesBlock`]: its tracker line and its mark.
+#[derive(Component)]
+struct ObjectiveRow;
+
+/// A row per objective of the run (its tracker line, and done or missed)
+/// under a total, "Objectives 2/3", all in small type so the screen still
+/// fits. A run with no objectives shows nothing. There is room under the
+/// rows for what the objectives earned.
+fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
+    let rows: Vec<_> = run
+        .0
+        .iter()
+        .map(|state| {
+            let (mark, color) = if state.is_done() {
+                (say(lang, Key::ObjectiveMet), theme::MOSS)
+            } else {
+                (say(lang, Key::ObjectiveMissed), theme::MUTED)
+            };
+            (upper(lang, &line(lang, state)), mark, color)
+        })
+        .collect();
+    let done = run.0.iter().filter(|state| state.is_done()).count();
+    let tally = say_with(lang, Key::ObjectivesTally, &[&done, &run.0.len()]);
+    let shown = if rows.is_empty() { Display::None } else { Display::Flex };
+    (
+        ObjectivesBlock,
+        Node {
+            display: shown,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            ..default()
+        },
+        Children::spawn((
+            Spawn(label(tally, font::SMALL, theme::EMBER)),
+            SpawnIter(rows.into_iter().map(|(name, mark, color)| {
+                (
+                    ObjectiveRow,
+                    Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: px(48),
+                        min_width: px(420),
+                        ..default()
+                    },
+                    children![label(name, font::SMALL, theme::PARCHMENT), label(mark, font::SMALL, color)],
+                )
+            })),
+        )),
+    )
+}
+
 /// The boons of the finished run, filled in by the strip.
 fn taken_boons() -> impl Bundle {
     (
@@ -188,9 +246,8 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
     (
         panel(Node {
             flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            padding: UiRect::axes(px(36), px(22)),
-            margin: px(10).vertical(),
+            row_gap: px(6),
+            padding: UiRect::axes(px(36), px(16)),
             min_width: px(420),
             ..default()
         }),
@@ -201,4 +258,82 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
             )
         }))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::state::app::StatesPlugin;
+    use emberbound_domain::bestiary::MonsterKind;
+    use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveState};
+
+    use super::*;
+
+    fn app(objectives: Vec<ObjectiveState>) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        app.world_mut().resource_mut::<RunStats>().objectives = RunObjectives(objectives);
+        app.world_mut().run_system_once(spawn_game_over).unwrap();
+        app.update();
+        app
+    }
+
+    /// Each row's two texts, the line and the mark, in the block's order.
+    fn rows(app: &mut App) -> Vec<(String, String)> {
+        let block =
+            app.world_mut().query_filtered::<Entity, With<ObjectivesBlock>>().single(app.world()).unwrap();
+        let world = app.world();
+        let rows: Vec<Entity> = world.get::<Children>(block).unwrap().to_vec();
+        rows.into_iter()
+            .filter(|&row| world.get::<ObjectiveRow>(row).is_some())
+            .map(|row| {
+                let texts: Vec<String> = world
+                    .get::<Children>(row)
+                    .unwrap()
+                    .to_vec()
+                    .into_iter()
+                    .map(|child| world.get::<Text>(child).unwrap().0.clone())
+                    .collect();
+                (texts[0].clone(), texts[1].clone())
+            })
+            .collect()
+    }
+
+    fn tally_and_display(app: &mut App) -> (String, Display) {
+        let (block, node) = app
+            .world_mut()
+            .query_filtered::<(Entity, &Node), With<ObjectivesBlock>>()
+            .single(app.world())
+            .unwrap();
+        let display = node.display;
+        let world = app.world();
+        let first = world.get::<Children>(block).unwrap()[0];
+        (world.get::<Text>(first).unwrap().0.clone(), display)
+    }
+
+    #[test]
+    fn the_fallen_screen_lists_each_objective_and_the_total() {
+        let hunt = Objective::Hunter { kind: MonsterKind::Bat, count: 3 };
+        let mut app = app(vec![
+            ObjectiveState { progress: 3, ..ObjectiveState::new(hunt) },
+            ObjectiveState::new(Objective::Relic { at: (4, 5) }),
+            ObjectiveState::new(Objective::Elite { kind: MonsterKind::Slime, quirk: EliteTrait::Shielded }),
+        ]);
+        assert_eq!(tally_and_display(&mut app), ("OBJECTIVES 1/3".to_owned(), Display::Flex));
+        assert_eq!(
+            rows(&mut app),
+            [
+                ("HUNT DUSK BAT: 3/3".to_owned(), "DONE".to_owned()),
+                ("RECOVER THE RELIC".to_owned(), "MISSED".to_owned()),
+                ("SLAY THE ELITE: SHIELDED BOG SLIME".to_owned(), "MISSED".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_run_with_no_objectives_shows_no_objectives_block() {
+        let mut app = app(Vec::new());
+        assert!(rows(&mut app).is_empty());
+        assert_eq!(tally_and_display(&mut app).1, Display::None);
+    }
 }

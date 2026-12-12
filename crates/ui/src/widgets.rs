@@ -73,8 +73,10 @@ pub fn screen_root() -> impl Bundle {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            row_gap: px(22),
-            padding: px(24).all(),
+            // Tight enough for the end screens' objectives to fit in the
+            // 720 design pixels of height with two rows of boons.
+            row_gap: px(10),
+            padding: UiRect::axes(px(24), px(16)),
             ..default()
         },
         BackgroundColor(theme::NIGHT),

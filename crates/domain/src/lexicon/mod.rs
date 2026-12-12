@@ -235,6 +235,12 @@ pub enum Key {
     ObjectiveDone,
     /// When that one finished them all.
     AllObjectivesDone,
+    /// On the end screens: `{0}` objectives done of `{1}`.
+    ObjectivesTally,
+    /// On the end screens, beside an objective done in the run.
+    ObjectiveMet,
+    /// On the end screens, beside an objective left open.
+    ObjectiveMissed,
 
     // Settings.
     SettingsTitle,
@@ -369,6 +375,9 @@ impl Key {
             Key::EliteArrives,
             Key::ObjectiveDone,
             Key::AllObjectivesDone,
+            Key::ObjectivesTally,
+            Key::ObjectiveMet,
+            Key::ObjectiveMissed,
             SettingsTitle,
             SettingLanguage,
             SettingScreenShake,
