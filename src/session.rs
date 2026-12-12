@@ -61,9 +61,10 @@ impl Plugin for SessionPlugin {
     }
 }
 
-/// Level-ups that still owe the player a boon choice.
+/// Level-ups, and the chest for finishing every objective, that still owe
+/// the player a boon choice.
 #[derive(Resource, Default)]
-struct PendingBoons(u32);
+pub(crate) struct PendingBoons(pub(crate) u32);
 
 /// Set when the run has been decided; the outcome screen follows shortly.
 #[derive(Resource, Default)]

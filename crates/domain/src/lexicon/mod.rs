@@ -238,6 +238,8 @@ pub enum Key {
     ObjectiveDone,
     /// When that one finished them all.
     AllObjectivesDone,
+    /// Banner subtitle: finishing every objective grants a boon pick.
+    ChestFound,
     /// On the end screens: `{0}` objectives done of `{1}`.
     ObjectivesTally,
     /// On the end screens, beside an objective done in the run.
@@ -378,6 +380,7 @@ impl Key {
             Key::EliteArrives,
             Key::ObjectiveDone,
             Key::AllObjectivesDone,
+            Key::ChestFound,
             Key::ObjectivesTally,
             Key::ObjectiveMet,
             Key::ObjectiveMissed,
