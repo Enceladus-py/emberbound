@@ -1,0 +1,36 @@
+// Sazkara's second boss (#194): Puskara, the Bog Witch. A high-level Warrior
+// (2000 embers up front) in the marsh lures the Drowned captain with a horde
+// struck down and smites him, then lures the witch the same way. She keeps
+// her distance and, a few seconds in, raises bog toads and leeches round
+// herself; the Warrior swinging in place (healed every 5 s) never reaches
+// her, so she still stands after 14 s, until she is smitten. Her fog only
+// changes the view. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 960,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        SmiteDragon, Wait(ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The second horde's fall lures the witch.
+        At(tick: 60, dragons: 1, only_dragons: ["BogWitch"]),
+        // A few seconds in, toads and leeches she raised are about.
+        At(tick: 240, until: 480, monsters_near: (within: 300, kind: "BogToad", at_least: 2)),
+        At(tick: 240, until: 480, monsters_near: (within: 300, kind: "Leech", at_least: 1)),
+        // She keeps away from the Warrior's sword.
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["BogWitch"]),
+        // Smitten, she falls; the Leech mother is still to come.
+        At(tick: 960, dragons_slain_at_least: 2),
+        NoEvent(name: "run_end"),
+    ],
+)

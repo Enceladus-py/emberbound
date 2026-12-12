@@ -25,6 +25,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => "Buzhan",
             BossKind::AshenTyrant => "Kulhan",
             BossKind::YetiChieftain => "Bozbek",
+            BossKind::DrownedCaptain => "Bogbas",
+            BossKind::BogWitch => "Puskara",
+            BossKind::LeechMother => "Emsana",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -40,6 +43,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
             BossKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
             BossKind::YetiChieftain => ["the Yeti Chieftain", "Yeti Beyi"],
+            BossKind::DrownedCaptain => ["the Drowned Captain", "Boğulmuş Kaptan"],
+            BossKind::BogWitch => ["the Bog Witch", "Bataklık Cadısı"],
+            BossKind::LeechMother => ["the Leech Mother", "Sülük Ana"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -367,6 +373,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
         BruteStomps => ["{0} stomps in", "{0} yeri sarsarak geliyor"],
+        SummonerRises => ["{0} rises from the bog", "{0} bataklıktan yükseliyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],

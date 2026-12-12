@@ -430,6 +430,36 @@ pub fn poison_puddle() -> Vec<Canvas> {
         .collect()
 }
 
+/// The fog a Bog witch veils the valley in (128x128): thick grey-green
+/// mist everywhere but a clear round hole in the middle, radius
+/// [`FOG_CLEAR`] pixels, whose edge thins out over a few pixels. Drawn
+/// centred on the hero and scaled so the hole is as wide as the view the
+/// fog leaves.
+pub fn fog_veil() -> Vec<Canvas> {
+    let mut fog = Canvas::new(128, 128);
+    let (clear, thick) = (crate::FOG_CLEAR, crate::FOG_CLEAR * 1.6);
+    for y in 0..128_i32 {
+        for x in 0..128_i32 {
+            let d = (x as f32 + 0.5 - 64.0).hypot(y as f32 + 0.5 - 64.0);
+            if d <= clear {
+                continue;
+            }
+            let depth = ((d - clear) / (thick - clear)).clamp(0.0, 1.0);
+            let wisp = hash(x as u32 / 3, y as u32 / 2, 91) % 5;
+            let base = if wisp == 0 {
+                STONE_LIGHT
+            } else if wisp < 3 {
+                STONE
+            } else {
+                GREEN_DEEP
+            };
+            let alpha = 40.0 + 175.0 * depth - if wisp == 0 { 20.0 } else { 0.0 };
+            fog.set(x, y, [base[0], base[1], base[2], alpha.max(0.0) as u8]);
+        }
+    }
+    vec![fog]
+}
+
 pub fn ember_orb() -> Vec<Canvas> {
     vec![
         art(&[

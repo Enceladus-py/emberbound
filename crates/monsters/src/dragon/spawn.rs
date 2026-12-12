@@ -1,20 +1,22 @@
 //! Building a boss and announcing its arrival: an elder dragon flies in, a
-//! brute stomps in.
+//! brute stomps in, a summoner rises from the bog.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Armor, Body, ContactDamage, Dragon, Facing, GameState, Health, Knockback, ScreenShake,
+    Announce, Armor, Body, ContactDamage, Dragon, Facing, Fog, GameState, Health, Knockback, ScreenShake,
     SpriteId, Team, Velocity, YSort,
 };
 use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
-use crate::brute::{BruteBrain, charge_lane};
+use crate::brute::{BruteBrain, brute_shield, charge_lane};
 use crate::spawning::{Spawner, actor_transform, shadow};
+use crate::summoner::SummonerBrain;
 
 const WING_FPS: f32 = 4.0;
 const STOMP_FPS: f32 = 4.0;
+const CHANT_FPS: f32 = 3.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 /// Width of the shadow sprite in pixels.
@@ -27,6 +29,9 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::FrostDrake => SpriteId::DragonFrost,
         BossKind::AshenTyrant => SpriteId::DragonAshen,
         BossKind::YetiChieftain => SpriteId::YetiChieftain,
+        BossKind::DrownedCaptain => SpriteId::DrownedCaptain,
+        BossKind::BogWitch => SpriteId::BogWitch,
+        BossKind::LeechMother => SpriteId::LeechMother,
     }
 }
 
@@ -72,7 +77,7 @@ pub(crate) fn spawn_dragon(
             let position = spawner
                 .ring_spot(hero, spec.radius, true)
                 .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
-            spawner.commands.spawn((
+            let mut brute = spawner.commands.spawn((
                 // A brute wades through pines and frozen ponds.
                 (body, Body { radius: spec.radius, walks: false }),
                 (Velocity::default(), Knockback::default(), Facing::default(), YSort),
@@ -85,7 +90,31 @@ pub(crate) fn spawn_dragon(
                     charge_lane(&spawner.sprites)
                 ],
             ));
+            // The Drowned captain charges behind a shield.
+            if let Some(shield) = brute_shield(&pattern) {
+                brute.insert(shield);
+            }
             Key::BruteStomps
+        }
+        BossPattern::Summoner(pattern) => {
+            let position = spawner
+                .ring_spot(hero, spec.radius, true)
+                .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
+            let mut summoner = spawner.commands.spawn((
+                // A summoner wades through reeds and water.
+                (body, Body { radius: spec.radius, walks: false }),
+                (Velocity::default(), Knockback::default(), Facing::default(), YSort),
+                spawner.sprites.animated(id, CHANT_FPS),
+                actor_transform(position),
+                SummonerBrain::new(spec, pattern),
+                DespawnOnExit(GameState::InRun),
+                children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
+            ));
+            // The Bog witch veils the valley in fog while she lives.
+            if let Some(view) = pattern.fog_view {
+                summoner.insert(Fog { view });
+            }
+            Key::SummonerRises
         }
     };
     announce.write(Announce {
