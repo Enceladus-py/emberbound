@@ -761,7 +761,10 @@ mod tests {
         let mut signatures = std::collections::HashSet::new();
         for scenario in scenarios {
             let hero = scenario.loadout.map_or(Profile::default().selected.hero, |(hero, ..)| hero);
-            weapons.insert(scenario.weapon.unwrap_or(hero.starting_weapon()));
+            // As the run plays it: a weapon outside the hero's armory is
+            // swapped for their starting one.
+            let wielded = scenario.weapon.filter(|weapon| hero.armory().contains(weapon));
+            weapons.insert(wielded.unwrap_or(hero.starting_weapon()));
             let dashes = scenario.commands.iter().any(|command| match command {
                 Command::Intent(intent) | Command::Hold { intent, .. } => intent.dash,
                 _ => false,
@@ -808,7 +811,8 @@ mod tests {
         assert!(gaps.is_empty(), "add a scenario for each:\n{}", gaps.join("\n"));
     }
 
-    /// The coverage check names what a removed scenario left uncovered.
+    /// The coverage check names what removed scenarios left uncovered: the
+    /// Warrior's Dash, and the Spear.
     #[test]
     fn a_weapon_or_signature_without_a_scenario_is_named() {
         use emberbound_domain::profile::HeroId;
@@ -823,6 +827,13 @@ mod tests {
             .collect();
         let gaps = coverage_gaps(&without_warriors);
         assert!(gaps.iter().any(|gap| gap.contains("Dash")), "{gaps:?}");
+
+        let without_spears: Vec<_> = committed_scenarios()
+            .into_iter()
+            .filter(|scenario| scenario.weapon != Some(WeaponId::Spear))
+            .collect();
+        let gaps = coverage_gaps(&without_spears);
+        assert_eq!(gaps, vec!["no scenario plays the Spear".to_owned()]);
     }
 
     #[test]

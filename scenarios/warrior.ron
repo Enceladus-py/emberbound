@@ -1,7 +1,7 @@
 // The Warrior with the Longsword (#160): the starting hero's broad arcs.
 // Standing in a 40-monster horde and swinging for 10 s (healed every second:
-// this tests the weapon, not the hero), he cuts some of it down. Checked to
-// hold for seeds 1-10.
+// this tests the weapon, not the hero), he cuts some of it down: 6-8 kills
+// on seeds 1-10, none without the attack.
 (
     seed: 1,
     ticks: 600,
