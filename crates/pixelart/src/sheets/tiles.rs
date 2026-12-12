@@ -578,8 +578,7 @@ pub fn water() -> Vec<Canvas> {
         .collect()
 }
 
-/// An oasis: clear water rippling like the woods' ponds, with lily pads
-/// floating still on it.
+/// An oasis: clear water rippling like the woods' ponds.
 pub fn oasis() -> Vec<Canvas> {
     // Nothing floats on it: the water is laid as one plane repeating this
     // tile, so pads would march across the pool in rows.
