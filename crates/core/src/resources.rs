@@ -8,7 +8,7 @@ use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
-use emberbound_domain::profile::{DragonId, HeroId, Profile};
+use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_domain::progression::{HeroStats, Progress};
 use emberbound_domain::realm::TerrainMix;
 use emberbound_domain::roster::WeaponId;
@@ -126,6 +126,9 @@ pub struct HeroState {
     /// The dragon friend at their side (a playable one, see
     /// `Companions::resolve`). Set by the app when the run starts.
     pub dragon: DragonId,
+    /// The realm the run is played in (a playable one, see
+    /// `Realms::resolve`). Set by the app when the run starts.
+    pub realm: RealmId,
     pub stats: HeroStats,
     pub progress: Progress,
 }
@@ -139,6 +142,7 @@ impl HeroState {
             hero,
             weapon,
             dragon: DragonId::default(),
+            realm: RealmId::default(),
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
         }

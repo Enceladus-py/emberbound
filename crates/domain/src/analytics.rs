@@ -52,7 +52,14 @@ pub enum GameEvent {
     /// A boon was picked on reaching `level`.
     BoonPicked { boon: Boon, level: u32 },
     /// A run ended.
-    RunEnd { outcome: RunOutcome, seconds: f32, level: u32, kills: u32, dragons_slain: u32 },
+    RunEnd {
+        outcome: RunOutcome,
+        seconds: f32,
+        level: u32,
+        kills: u32,
+        dragons_slain: u32,
+        objectives_done: u32,
+    },
 }
 
 /// A property value of an event.
@@ -89,13 +96,14 @@ impl GameEvent {
             GameEvent::BoonPicked { boon, level } => {
                 vec![("boon", Value::Text(boon_slug(boon))), ("level", Value::Int(level.into()))]
             }
-            GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain } => vec![
+            GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain, objectives_done } => vec![
                 ("outcome", text(outcome.slug())),
                 // Whole seconds are plenty, and keep payloads tidy.
                 ("seconds", Value::Int(seconds.max(0.0).round() as i64)),
                 ("level", Value::Int(level.into())),
                 ("kills", Value::Int(kills.into())),
                 ("dragons_slain", Value::Int(dragons_slain.into())),
+                ("objectives_done", Value::Int(objectives_done.into())),
             ],
         }
     }
@@ -177,10 +185,11 @@ mod tests {
             level: 12,
             kills: 340,
             dragons_slain: 2,
+            objectives_done: 1,
         };
         assert_eq!(
             end.to_json(),
-            r#"{"event":"run_end","outcome":"fallen","seconds":402,"level":12,"kills":340,"dragons_slain":2}"#
+            r#"{"event":"run_end","outcome":"fallen","seconds":402,"level":12,"kills":340,"dragons_slain":2,"objectives_done":1}"#
         );
         let boon = GameEvent::BoonPicked { boon: Boon::WhettedEdge, level: 3 };
         assert_eq!(boon.to_json(), r#"{"event":"boon_picked","boon":"whetted_edge","level":3}"#);
@@ -215,6 +224,7 @@ mod tests {
             level: 1,
             kills: 0,
             dragons_slain: 3,
+            objectives_done: 0,
         };
         assert!(end.to_json().contains(r#""seconds":0"#));
         let end = GameEvent::RunEnd {
@@ -223,6 +233,7 @@ mod tests {
             level: 1,
             kills: 0,
             dragons_slain: 3,
+            objectives_done: 0,
         };
         assert!(end.to_json().contains(r#""seconds":0"#));
     }

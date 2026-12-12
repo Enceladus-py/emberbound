@@ -96,6 +96,7 @@ fn reset_run(
     hero.dragon = tuning.companions.resolve(loadout.dragon);
     // Likewise a realm it does not list yet plays as Emberwood.
     let realm = tuning.realms.resolve(loadout.realm);
+    hero.realm = realm;
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
@@ -264,12 +265,16 @@ fn finish_run(
             elapsed: stats.elapsed,
         };
         new_best.0 = profile.record_run(run);
+        let victory = *outcome == GameState::Victory;
+        let objectives_done = stats.objectives.completed();
+        profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
         analytics.record(GameEvent::RunEnd {
-            outcome: if *outcome == GameState::Victory { RunOutcome::Victory } else { RunOutcome::Fallen },
+            outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
             seconds: run.elapsed,
             level: run.level,
             kills: run.kills,
             dragons_slain: run.dragons_slain,
+            objectives_done,
         });
         next.set(*outcome);
         aftermath.0 = None;
@@ -924,10 +929,39 @@ mod tests {
             GameEvent::RunStart { hero: loadout.hero, dragon: loadout.dragon, realm: loadout.realm }
         );
         assert_eq!(events[2], GameEvent::BoonPicked { boon: Boon::Scalemail, level: 2 });
-        let GameEvent::RunEnd { outcome, level, kills, dragons_slain, seconds } = events[3] else {
+        let GameEvent::RunEnd { outcome, level, kills, dragons_slain, seconds, objectives_done } = events[3]
+        else {
             panic!("the run ends last")
         };
-        assert_eq!((outcome, level, kills, dragons_slain), (RunOutcome::Fallen, 2, 1, 0));
+        assert_eq!((outcome, level, kills, dragons_slain, objectives_done), (RunOutcome::Fallen, 2, 1, 0, 0));
         assert!(seconds > 0.0);
+    }
+
+    #[test]
+    fn a_finished_run_counts_its_objectives_in_its_realm() {
+        use emberbound_domain::objective::{Objective, ObjectiveState};
+        use emberbound_domain::profile::{RealmId, RealmProgress};
+
+        let recorder = Recorder::default();
+        let mut app = app_recording(recorder.clone());
+        assert_eq!(app.world().resource::<HeroState>().realm, RealmId::Emberwood, "the run's realm");
+        let hunt = ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Slime, count: 3 });
+        app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![
+            ObjectiveState { progress: 3, ..hunt },
+            ObjectiveState::new(Objective::Relic { at: (9, 9) }),
+            hunt,
+        ];
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        end_aftermath(&mut app);
+
+        let progress = app.world().resource::<PlayerProfile>().realm(RealmId::Emberwood);
+        assert_eq!(
+            progress,
+            RealmProgress { objectives_done: 1, best_time: None },
+            "a fall sets no best time"
+        );
+        let end = recorder.events().into_iter().find(|event| event.name() == "run_end");
+        assert!(matches!(end, Some(GameEvent::RunEnd { objectives_done: 1, .. })), "{end:?}");
     }
 }
