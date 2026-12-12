@@ -425,7 +425,6 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<PlayerProfile>()
         .init_resource::<AnalyticsSink>()
         .init_resource::<NewBest>()
-        .init_resource::<LastPayout>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()
@@ -435,7 +434,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<RunSeed>()
         .init_resource::<Tuning>()
         .init_resource::<CommandQueue>()
-        .init_resource::<Primed>();
+        .init_resource::<Primed>()
+        .init_resource::<LastPayout>();
 }
 
 #[cfg(test)]
