@@ -571,8 +571,8 @@ fn synergy_blurb(synergy: Synergy) -> [&'static str; 2] {
             "Kritik vuruşlar en yakın düşmana %60 hasarla sıçrar ve 1 can fazla iyileştirir",
         ],
         Synergy::Dragonstorm => [
-            "Your dragon attacks 15% faster, hits 20% harder and pierces one more foe",
-            "Ejderin %15 daha hızlı saldırır, %20 daha sert vurur ve bir düşmanı daha deler",
+            "Your dragon waits 15% less between attacks, hits 20% harder and pierces one more foe",
+            "Ejderin saldırıları arasında %15 daha az bekler, %20 daha sert vurur ve bir düşmanı daha deler",
         ],
         Synergy::BrambleFortress => [
             "Thorns deal double, and each blow you take bursts thorns around you for 25 damage",
@@ -587,8 +587,8 @@ fn synergy_blurb(synergy: Synergy) -> [&'static str; 2] {
             "Közler sana iki kat uzaktan uçar ve %25 daha fazla deneyim verir",
         ],
         Synergy::WildfireCrown => [
-            "Slain monsters burst 25% more often, and fire bolts burn 25% hotter",
-            "Ölen canavarlar %25 daha sık patlar, ateş topları %25 daha sert yakar",
+            "+25% chance that slain monsters burst into fire bolts, and +25% dragon bolt damage",
+            "Ölen canavarların ateş toplarına dönüşüp patlama ihtimali +%25, ejder ateşi hasarı +%25",
         ],
         Synergy::Tidebreaker => [
             "Every second attack hurls a crescent of light, and your reach grows 15%",
@@ -598,9 +598,10 @@ fn synergy_blurb(synergy: Synergy) -> [&'static str; 2] {
             "+20 max health, and hearts drop more often and heal 15 more",
             "+20 azami can, kalpler daha sık düşer ve 15 can fazla iyileştirir",
         ],
-        Synergy::LastLight => {
-            ["In Last Stand you attack 45% faster", "Son Direniş'teyken %45 daha hızlı saldırırsın"]
-        }
+        Synergy::LastLight => [
+            "In Last Stand the wait between your attacks is 45% shorter",
+            "Son Direniş'teyken saldırıların arasındaki bekleme %45 kısalır",
+        ],
     }
 }
 
