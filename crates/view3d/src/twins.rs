@@ -78,8 +78,9 @@ impl Class {
             | RimeDrake | VoltaHatchling | VoltaFledgling | VoltaDrake | MossbackHatchling
             | MossbackFledgling | MossbackDrake | UmbraHatchling | UmbraFledgling | UmbraDrake
             | AurelionHatchling | AurelionFledgling | AurelionDrake | Slime | Bat | Goblin | Wyrmling
-            | FrostSlime | IceBat | Yeti | SnowWolf | DragonMoss | DragonFrost | DragonAshen
-            | YetiChieftain | EmberOrb | Heart | Relic => Self::Body,
+            | FrostSlime | IceBat | Yeti | SnowWolf | Scarab | MummyArcher | DuneScorpion | SandWurm
+            | SandMound | DragonMoss | DragonFrost | DragonAshen | YetiChieftain | EmberOrb | Heart
+            | Relic => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
@@ -405,6 +406,8 @@ mod tests {
             DragonAshen,
             YetiChieftain,
             AurelionDrake,
+            DuneScorpion,
+            SandWurm,
             Heart,
         ] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");

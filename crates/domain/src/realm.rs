@@ -289,6 +289,66 @@ mod tests {
         assert!(!woods.bosses.iter().any(|step| step.boss == BossKind::YetiChieftain));
     }
 
+    /// Kumsar (#193): dunes, scarce oases, scattered cacti, sandstone and
+    /// bleached bones. Its open ground (drawn as dunes) covers most of the
+    /// land; it has less water and fewer trees than the woods, and more
+    /// rock, bare hardpan and bones.
+    #[test]
+    fn kumsar_lays_out_dunes_oases_cacti_and_bones() {
+        let realms = Realms::shipped();
+        assert!(realms.is_playable(RealmId::Sunscar));
+        assert_eq!(realms.resolve(RealmId::Sunscar), RealmId::Sunscar);
+        let (dunes, woods) = (realms.spec(RealmId::Sunscar), realms.spec(RealmId::Emberwood));
+        assert_eq!(dunes.bosses, woods.bosses, "the woods' chain until Kumsar's own bosses arrive");
+
+        let (dunes, woods) = (ground_shares(&dunes.terrain), ground_shares(&woods.terrain));
+        let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
+            tiles.iter().map(|tile| shares.get(*tile).copied().unwrap_or(0.0)).sum()
+        };
+        let open = ["Grass", "TallGrass", "Flowers", "Dirt"];
+        assert!(share(&dunes, &open) > 0.6, "mostly dunes: {dunes:?}");
+        assert!(share(&dunes, &["Water"]) > 0.0, "an oasis here and there: {dunes:?}");
+        let verdicts = [
+            (false, "Water"),
+            (false, "Tree"),
+            (false, "Flowers"),
+            (true, "Rock"),
+            (true, "Dirt"),
+            (true, "Ruin"),
+        ];
+        for (more, tile) in verdicts {
+            let (in_dunes, in_woods) = (share(&dunes, &[tile]), share(&woods, &[tile]));
+            let verdict = if more { in_dunes > in_woods * 1.1 } else { in_dunes < in_woods * 0.75 };
+            assert!(verdict, "{tile}: {in_dunes} in Kumsar against {in_woods} in the woods");
+        }
+    }
+
+    /// Kumsar's waves (#193) are its own monsters only: dune scorpions and
+    /// scarab swarms from the start, mummy archers after a while, sand
+    /// wurms once a boss has fallen.
+    #[test]
+    fn kumsar_sends_its_own_monsters_in_over_the_run() {
+        use MonsterKind::*;
+        let realms = Realms::shipped();
+        let kinds = |spec: &RealmSpec, upto: usize| -> Vec<MonsterKind> {
+            let mut kinds: Vec<_> =
+                spec.stages[..=upto].iter().flat_map(|s| s.monsters.iter().map(|(k, _)| *k)).collect();
+            kinds.sort_by_key(|kind| format!("{kind:?}"));
+            kinds.dedup();
+            kinds
+        };
+        let dunes = realms.spec(RealmId::Sunscar);
+        assert_eq!(kinds(dunes, 0), [DuneScorpion, Scarab]);
+        let all = kinds(dunes, dunes.stages.len() - 1);
+        assert_eq!(all, [DuneScorpion, MummyArcher, SandWurm, Scarab]);
+        for other in [RealmId::Emberwood, RealmId::Frostfang] {
+            let spec = realms.spec(other);
+            assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");
+        }
+        let first_boss = dunes.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
+        assert!(!kinds(dunes, first_boss - 1).contains(&SandWurm), "no wurms before a boss falls");
+    }
+
     /// Every realm's chain is as long as the HUD and the records count.
     #[test]
     fn every_chain_holds_the_counted_bosses() {

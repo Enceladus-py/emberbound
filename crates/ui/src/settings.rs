@@ -1,5 +1,6 @@
 //! Settings: the player's preferences, kept in the profile. General rows on
-//! the left; sound rows and a "How to play" panel on the right. Each row
+//! the left; sound rows, the row that plays the first-run tutorial again in
+//! the next run, and a "How to play" panel on the right. Each row
 //! steps through its values with Enter, a click, a tap or left/right (volumes
 //! wrap from full back to silent, so a finger can reach every step, but left
 //! stops at silent). Rows
@@ -54,6 +55,8 @@ enum Row {
     Volume,
     BusVolume(Bus),
     Mute,
+    /// Plays the first-run tutorial in the next run (on until it has played).
+    Tutorial,
     Reset,
     Back,
 }
@@ -68,7 +71,7 @@ impl Row {
         }
         rows.push(Row::ShowFps);
         rows.extend(Row::SOUND);
-        rows.extend([Row::Reset, Row::Back]);
+        rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
         rows
     }
 
@@ -85,6 +88,12 @@ impl Row {
         Row::SOUND.contains(&self)
     }
 
+    /// Shown in the right column: the sound rows, then the tutorial's row
+    /// over the "How to play" panel.
+    fn on_the_right(self) -> bool {
+        self.is_sound() || self == Row::Tutorial
+    }
+
     fn name(self) -> Key {
         match self {
             Row::Language => Key::SettingLanguage,
@@ -96,13 +105,15 @@ impl Row {
             Row::Volume => Key::SettingMasterVolume,
             Row::BusVolume(bus) => Key::SettingVolume(bus),
             Row::Mute => Key::SettingMute,
+            Row::Tutorial => Key::SettingTutorial,
             Row::Reset => Key::ResetProgress,
             Row::Back => Key::Back,
         }
     }
 
     /// The value shown at the end of the row, if it has one.
-    fn value(self, settings: &Settings, lang: Lang) -> Option<String> {
+    fn value(self, profile: &Profile, lang: Lang) -> Option<String> {
+        let settings = &profile.settings;
         let flag = |on: bool| Some(say(lang, if on { Key::On } else { Key::Off }));
         let percent = |step: u8| {
             let share = u32::from(step) * 100 / u32::from(Volumes::MAX);
@@ -119,6 +130,7 @@ impl Row {
             Row::Volume => percent(volumes.master),
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
+            Row::Tutorial => flag(!profile.tutorial_done),
             Row::Reset | Row::Back => None,
         }
     }
@@ -151,7 +163,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
-        Row::Reset | Row::Back => {}
+        Row::Tutorial | Row::Reset | Row::Back => {}
     }
 }
 
@@ -193,7 +205,7 @@ fn spawn_settings(
     let (sound, general): (Vec<_>, Vec<_>) = Row::shown(*mode)
         .into_iter()
         .enumerate()
-        .map(|(order, row)| (row.is_sound(), row_bundle(order as u32, row, &profile.settings, lang)))
+        .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
         .partition(|(is_sound, _)| *is_sound);
     commands
         .spawn((
@@ -247,8 +259,8 @@ fn column() -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() }
 }
 
-fn row_bundle(order: u32, row: Row, settings: &Settings, lang: Lang) -> impl Bundle + use<> {
-    let value = row.value(settings, lang).unwrap_or_default();
+fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundle + use<> {
+    let value = row.value(profile, lang).unwrap_or_default();
     let name_color = if row == Row::Reset { theme::HEALTH } else { theme::PARCHMENT };
     (
         row,
@@ -331,6 +343,7 @@ fn adjust(
                 commands.insert_resource(ResetArmed(Timer::from_seconds(RESET_ARM_SECONDS, TimerMode::Once)));
                 say_notice(&mut notice, Key::ResetConfirm);
             }
+            Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
         }
     }
@@ -368,7 +381,7 @@ fn refresh_values(
         return;
     }
     for (value, mut text) in &mut values {
-        let shown = value.0.value(&profile.settings, language.0).unwrap_or_default();
+        let shown = value.0.value(&profile, language.0).unwrap_or_default();
         set_text(&mut text, shown);
     }
 }
@@ -432,7 +445,8 @@ mod tests {
             let first = rows.iter().position(|row| row.is_sound()).unwrap();
             assert_eq!(rows[first..first + Row::SOUND.len()], Row::SOUND);
             assert_eq!(rows[first - 1], Row::ShowFps);
-            assert_eq!(rows[first + Row::SOUND.len()], Row::Reset);
+            assert_eq!(rows[first + Row::SOUND.len()], Row::Tutorial);
+            assert_eq!(rows[first + Row::SOUND.len() + 1], Row::Reset);
         }
     }
 
@@ -460,15 +474,32 @@ mod tests {
 
     #[test]
     fn volumes_read_as_percentages() {
-        let mut settings = Settings::default();
-        settings.volumes.master = Volumes::MAX;
-        settings.volumes.music = 0;
-        assert_eq!(Row::Volume.value(&settings, Lang::En).as_deref(), Some("100%"));
-        assert_eq!(Row::BusVolume(Bus::Music).value(&settings, Lang::En).as_deref(), Some("0%"));
-        assert_eq!(Row::Volume.value(&settings, Lang::Tr).as_deref(), Some("%100"));
-        assert_eq!(Row::Mute.value(&settings, Lang::En), Some(say(Lang::En, Key::Off)));
-        assert_eq!(Row::Back.value(&settings, Lang::En), None);
+        let mut profile = Profile::default();
+        profile.settings.volumes.master = Volumes::MAX;
+        profile.settings.volumes.music = 0;
+        assert_eq!(Row::Volume.value(&profile, Lang::En).as_deref(), Some("100%"));
+        assert_eq!(Row::BusVolume(Bus::Music).value(&profile, Lang::En).as_deref(), Some("0%"));
+        assert_eq!(Row::Volume.value(&profile, Lang::Tr).as_deref(), Some("%100"));
+        assert_eq!(Row::Mute.value(&profile, Lang::En), Some(say(Lang::En, Key::Off)));
+        assert_eq!(Row::Back.value(&profile, Lang::En), None);
         assert!(Row::Volume.adjustable() && !Row::Reset.adjustable());
+    }
+
+    #[test]
+    fn the_tutorial_row_reads_on_until_the_tutorial_has_played() {
+        let mut profile = Profile::default();
+        assert_eq!(
+            Row::Tutorial.value(&profile, Lang::En),
+            Some(say(Lang::En, Key::On)),
+            "a new player gets it"
+        );
+        profile.tutorial_done = true;
+        assert_eq!(Row::Tutorial.value(&profile, Lang::En), Some(say(Lang::En, Key::Off)));
+        assert!(Row::Tutorial.adjustable() && Row::Tutorial.on_the_right() && !Row::Tutorial.is_sound());
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            assert!(Row::shown(mode).contains(&Row::Tutorial));
+        }
+        assert!(!erased(&profile).tutorial_done, "a fresh start plays it again");
     }
 
     #[test]

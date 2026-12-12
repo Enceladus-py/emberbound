@@ -2,8 +2,8 @@
 //! ground of `world` and the 3D view of `view3d`.
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
-//! Yarpak Woods in green, Buzkar in snow and ice. The ground is baked into
-//! small chunk images ([`bake_chunk`]) of [`CHUNK_TILES`] tiles a side,
+//! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand. The ground
+//! is baked into small chunk images ([`bake_chunk`]) of [`CHUNK_TILES`] tiles a side,
 //! streamed in and out around the camera ([`chunks_over`], [`view_area`],
 //! [`chunks_to_bake`]).
 
@@ -63,11 +63,25 @@ impl GroundLook {
         ruin: SpriteId::SnowRuin,
     };
 
+    /// Kumsar: dunes, oases, cacti and bleached bones.
+    pub const DUNES: Self = Self {
+        grass: SpriteId::TileDune,
+        tall_grass: SpriteId::TileDuneScrub,
+        flowers: SpriteId::TileDuneBlooms,
+        dirt: SpriteId::TileHardpan,
+        sand: SpriteId::TileOasisShore,
+        water: SpriteId::TileOasis,
+        tree: SpriteId::Cactus,
+        rock: SpriteId::SandRock,
+        ruin: SpriteId::BleachedBones,
+    };
+
     /// How the run's realm looks. A realm without a look of its own yet
     /// looks like the woods.
     pub fn of(realm: RealmId) -> Self {
         match realm {
             RealmId::Frostfang => Self::SNOW,
+            RealmId::Sunscar => Self::DUNES,
             _ => Self::WOODS,
         }
     }
@@ -120,7 +134,8 @@ const fn rgb(hex: u32) -> Color {
 }
 
 /// Woods: lime and grass green, cream petals, sand and pale tan dust, sky
-/// spray. Buzkar: snow, its blue shade, frozen earth, ice.
+/// spray. Buzkar: snow, its blue shade, frozen earth, ice. Kumsar: pale
+/// sand and coral blooms.
 const LIME: Color = rgb(0x98d660);
 const GRASS: Color = rgb(0x5aa84e);
 const CREAM: Color = rgb(0xfdf1b0);
@@ -132,12 +147,23 @@ const SNOW: Color = rgb(0xf0f4fa);
 const SNOW_SHADE: Color = rgb(0xb8c8de);
 const FROZEN_EARTH: Color = rgb(0x8a8496);
 const ICE: Color = rgb(0xa9d4f0);
+const SAND_LIGHT: Color = rgb(0xefdba6);
+const CORAL: Color = rgb(0xee6a4c);
 
 impl GroundLook {
     /// What a step on a tile kicks up, and in which two colours: grass bits
     /// on grass, dust on paths, sand on the shore, spray in water, snow in
-    /// Buzkar.
+    /// Buzkar, sand on Kumsar's dunes and green bits on its oasis rims.
     pub fn step_puff(&self, tile: Tile) -> (StepKind, [Color; 2]) {
+        if *self == Self::DUNES {
+            return match tile {
+                Tile::Water => (StepKind::Splash, [SKY, FOAM]),
+                Tile::Sand => (StepKind::Bits, [LIME, GRASS]),
+                Tile::Flowers => (StepKind::Bits, [CORAL, SAND]),
+                Tile::Dirt => (StepKind::Dust, [SAND, TAN]),
+                _ => (StepKind::Dust, [SAND_LIGHT, SAND]),
+            };
+        }
         let snow = *self == Self::SNOW;
         match (tile, snow) {
             (Tile::Water, false) => (StepKind::Splash, [SKY, FOAM]),
@@ -307,7 +333,31 @@ mod tests {
             }
         }
         // Realms with no look of their own yet look like the woods.
-        assert_eq!(GroundLook::of(RealmId::Sunscar), GroundLook::WOODS);
+        assert_eq!(GroundLook::of(RealmId::Marsh), GroundLook::WOODS);
+    }
+
+    /// Kumsar (#193) is drawn in sand: every kind of tile has a sprite of
+    /// its own there, neither the woods' nor Buzkar's.
+    #[test]
+    fn kumsar_is_drawn_in_sand() {
+        let dunes = GroundLook::of(RealmId::Sunscar);
+        assert_eq!(dunes, GroundLook::DUNES);
+        assert_eq!(dunes.ground(Tile::Grass), SpriteId::TileDune);
+        assert_eq!(dunes.ground(Tile::Water), SpriteId::TileOasis);
+        assert_eq!(dunes.obstacle(Tile::Tree), Some(SpriteId::Cactus));
+        assert_eq!(dunes.obstacle(Tile::Ruin), Some(SpriteId::BleachedBones));
+        for other in [GroundLook::WOODS, GroundLook::SNOW] {
+            for tile in TILES {
+                assert_ne!(dunes.ground(tile), other.ground(tile), "{tile:?}");
+                assert_eq!(dunes.obstacle(tile).is_some(), other.obstacle(tile).is_some(), "{tile:?}");
+                if let Some(obstacle) = dunes.obstacle(tile) {
+                    assert_ne!(Some(obstacle), other.obstacle(tile), "{tile:?}");
+                }
+            }
+        }
+        // Sand kicks up as dust, the oasis splashes.
+        assert_eq!(dunes.step_puff(Tile::Grass).0, StepKind::Dust);
+        assert_eq!(dunes.step_puff(Tile::Water).0, StepKind::Splash);
     }
 
     /// Every realm kicks up its own ground: grass in the woods, snow in

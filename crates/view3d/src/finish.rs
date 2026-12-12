@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn the_grade_is_gentle() {
-        for mood in [Mood::WOODS, Mood::SNOW] {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
             let finish = Finish::new(Handle::default(), mood);
             assert!((0.95..1.15).contains(&finish.grade.x), "saturation");
             assert!((0.95..1.12).contains(&finish.grade.y), "contrast");

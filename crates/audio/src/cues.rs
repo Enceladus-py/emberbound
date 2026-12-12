@@ -50,10 +50,19 @@ fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
     for death in deaths.read() {
         let id = match death.kind {
             // Buzkar's monsters (#191) borrow the sound of their woods kin.
-            ActorKind::Monster(MonsterKind::Slime | MonsterKind::FrostSlime) => SoundId::SlimeDeath,
+            ActorKind::Monster(MonsterKind::Slime | MonsterKind::FrostSlime | MonsterKind::Scarab) => {
+                SoundId::SlimeDeath
+            }
             ActorKind::Monster(MonsterKind::Bat | MonsterKind::IceBat) => SoundId::BatDeath,
-            ActorKind::Monster(MonsterKind::Goblin | MonsterKind::SnowWolf) => SoundId::GoblinDeath,
-            ActorKind::Monster(MonsterKind::Wyrmling | MonsterKind::Yeti) => SoundId::WyrmlingDeath,
+            ActorKind::Monster(
+                MonsterKind::Goblin
+                | MonsterKind::SnowWolf
+                | MonsterKind::MummyArcher
+                | MonsterKind::DuneScorpion,
+            ) => SoundId::GoblinDeath,
+            ActorKind::Monster(MonsterKind::Wyrmling | MonsterKind::Yeti | MonsterKind::SandWurm) => {
+                SoundId::WyrmlingDeath
+            }
             ActorKind::Dragon(_) => SoundId::DragonRoar,
             ActorKind::Hero => continue,
         };

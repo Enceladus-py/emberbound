@@ -89,6 +89,18 @@ is the same in every language ("Kirak Slime" / "Kirak Balçığı").
 | Yeti brute | **Iriboz** Brute | *iri* (huge) + *boz* (grey): "the great grey one" | yes |
 | Snow wolf | **Karbori** Wolf | *kar* (snow) + *böri* (wolf, Old Turkic): "snow-wolf" | yes |
 
+### Monsters of Kumsar (#193)
+
+Like Buzkar's, each keeps a plain description after its coined name
+("Agrep Scorpion" / "Agrep Akrebi").
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Scarab | **Kumbit** Scarab | *kum* (sand) + *bit* (mite): "the sand-mite", tiny and many | yes |
+| Mummy archer | **Kefnok** Archer | *kefen* (shroud) + *ok* (arrow): "the shrouded arrow" | yes |
+| Dune scorpion | **Agrep** Scorpion | *ağu* (venom, Old Turkic) + *akrep* (scorpion): "the venom-scorpion" | yes |
+| Sand wurm | **Gomul** Wurm | *gömül-* (to be buried): "the buried one" | yes |
+
 ### Bosses of Buzkar (#192)
 
 Buzkar's own boss chain arrives boss by boss (the Frost shaman and

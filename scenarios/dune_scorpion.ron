@@ -1,0 +1,22 @@
+// Kumsar's Agrep Scorpion (#193) stings: when its touch lands, the hero is
+// poisoned and loses health for a few seconds after it (never below 1;
+// `combat`'s unit tests cover the drain). A horde of Kumsar's monsters is
+// set round the idle Warrior, healed every second: at the start the hero is
+// not poisoned, and within fifteen seconds a scorpion has stung them (first
+// by 8 s on seeds 1-10).
+(
+    seed: 1,
+    ticks: 900,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        SpawnHorde(count: 16),
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+    ],
+    expect: [
+        At(tick: 1, hero_poisoned: false),
+        At(tick: 1, until: 900, hero_poisoned: true),
+        At(tick: 899, hero_alive: true),
+    ],
+)

@@ -116,6 +116,8 @@ pub struct Conditions {
     /// chilled (a frost slime's ice, a frost breath).
     pub hero_pace_at_least: Option<f32>,
     pub hero_pace_at_most: Option<f32>,
+    /// Whether the hero is poisoned (a dune scorpion's venom).
+    pub hero_poisoned: Option<bool>,
     /// How many lesser monsters (of `kind`, if given) stand within
     /// `within` world units of the hero.
     pub monsters_near: Option<Near>,
@@ -150,6 +152,8 @@ pub struct Snapshot {
     pub monster_distances: Vec<f32>,
     /// The share of their speed the hero walks at (1.0 unless chilled).
     pub hero_pace: f32,
+    /// Whether the hero is poisoned.
+    pub hero_poisoned: bool,
     /// The kind of every elder dragon in the valley.
     pub dragons: Vec<String>,
     /// How many of the run's objectives are done.
@@ -235,6 +239,9 @@ impl Conditions {
         if let Some(most) = self.hero_pace_at_most.filter(|most| pace > *most) {
             failures.push(format!("hero pace is {pace}, expected <= {most}"));
         }
+        if let Some(poisoned) = self.hero_poisoned.filter(|poisoned| *poisoned != snapshot.hero_poisoned) {
+            failures.push(format!("hero poisoned is {}, expected {poisoned}", snapshot.hero_poisoned));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -308,6 +315,7 @@ mod tests {
             monsters: vec!["Slime".into(), "Slime".into(), "Bat".into()],
             monster_distances: vec![10.0, 30.0, 12.0],
             hero_pace: 1.0,
+            hero_poisoned: false,
             dragons: vec![],
             objectives_done: 1,
         }
@@ -330,6 +338,9 @@ mod tests {
         let slowed = Conditions { hero_pace_at_most: Some(0.7), ..Default::default() };
         assert!(slowed.failures(&chilled).is_empty());
         assert_eq!(slowed.failures(&snapshot()), ["hero pace is 1, expected <= 0.7"]);
+        let poisoned = Conditions { hero_poisoned: Some(true), ..Default::default() };
+        assert_eq!(poisoned.failures(&snapshot()), ["hero poisoned is false, expected true"]);
+        assert!(poisoned.failures(&Snapshot { hero_poisoned: true, ..snapshot() }).is_empty());
         let brisk = Conditions { hero_pace_at_least: Some(1.0), ..Default::default() };
         assert_eq!(brisk.failures(&chilled).len(), 1);
         let scenario = Scenario::from_ron(

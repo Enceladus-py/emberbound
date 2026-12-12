@@ -30,4 +30,5 @@ pub mod replay;
 pub mod roster;
 pub mod scenario;
 pub mod tuning;
+pub mod tutorial;
 pub mod world;

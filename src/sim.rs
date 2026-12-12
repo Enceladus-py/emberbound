@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use emberbound_core::{
     AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState,
-    Interpolated, Monster, Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning, fighting,
+    Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -419,12 +419,13 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         .iter(world)
         .next()
         .map(|health| (health.current(), health.max()));
-    let (hero_at, hero_pace) = world
-        .query_filtered::<(&Transform, Option<&Chilled>), With<Player>>()
+    let (hero_at, hero_pace, hero_poisoned) = world
+        .query_filtered::<(&Transform, Option<&Chilled>, Has<Poisoned>), With<Player>>()
         .iter(world)
         .next()
-        .map_or((None, 1.0), |(transform, chilled)| {
-            (Some(transform.translation.truncate()), chilled.map_or(1.0, |chill| 1.0 - chill.slow))
+        .map_or((None, 1.0, false), |(transform, chilled, poisoned)| {
+            let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
+            (Some(transform.translation.truncate()), pace, poisoned)
         });
     let (monsters, monster_distances) = world
         .query::<(&Monster, &Transform)>()
@@ -447,6 +448,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         monsters,
         monster_distances,
         hero_pace,
+        hero_poisoned,
         dragons,
         objectives_done: stats.objectives.completed(),
     }

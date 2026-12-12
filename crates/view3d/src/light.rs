@@ -72,9 +72,28 @@ impl Mood {
         shade: Vec4::new(0.0, 0.01, 0.04, 1.0),
     };
 
+    /// Kumsar: a hot, high sun, bleaching the sand, with warm violet in
+    /// the shade.
+    pub(crate) const DUNES: Self = Self {
+        sun: 2_100.0,
+        sun_color: Color::srgb(1.0, 0.95, 0.84),
+        travel: Vec3::new(0.45, -1.0, -0.6),
+        sky: 1_200.0,
+        sky_color: Color::srgb(0.95, 0.86, 0.9),
+        void: Color::srgb(0.86, 0.75, 0.52),
+        saturation: 1.04,
+        contrast: 1.05,
+        vignette: 0.2,
+        shade: Vec4::new(0.025, 0.0, 0.03, 1.0),
+    };
+
     /// The light of `realm`.
     pub(crate) fn of(realm: RealmId) -> Self {
-        if GroundLook::of(realm) == GroundLook::SNOW { Self::SNOW } else { Self::WOODS }
+        match GroundLook::of(realm) {
+            look if look == GroundLook::SNOW => Self::SNOW,
+            look if look == GroundLook::DUNES => Self::DUNES,
+            _ => Self::WOODS,
+        }
     }
 }
 
@@ -110,7 +129,7 @@ mod tests {
     /// The sun lights the ground and the faces turned to the camera.
     #[test]
     fn the_sun_lights_what_the_player_sees() {
-        for mood in [Mood::WOODS, Mood::SNOW] {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
             let towards_sun = -mood.travel.normalize();
             assert!(towards_sun.dot(Vec3::Y) > 0.5, "the ground is lit");
             assert!(towards_sun.dot(Vec3::Z) > 0.3, "fronts are lit");

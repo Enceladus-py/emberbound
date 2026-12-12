@@ -65,6 +65,11 @@ fn sprite_of(kind: MonsterKind) -> SpriteId {
         MonsterKind::IceBat => SpriteId::IceBat,
         MonsterKind::Yeti => SpriteId::Yeti,
         MonsterKind::SnowWolf => SpriteId::SnowWolf,
+        MonsterKind::Scarab => SpriteId::Scarab,
+        MonsterKind::MummyArcher => SpriteId::MummyArcher,
+        MonsterKind::DuneScorpion => SpriteId::DuneScorpion,
+        // It dives on its first step and shows as a mound until it bursts.
+        MonsterKind::SandWurm => SpriteId::SandWurm,
     }
 }
 
@@ -156,9 +161,10 @@ impl Spawner<'_, '_> {
         }
     }
 
-    /// Spawns `count` monsters of a pack hunter's kind together just
-    /// off-screen, as one pack whose places on the circle round the hero
-    /// start from where it came in; skipped when no spot fits the first,
+    /// Spawns `count` monsters of a kind that comes in groups together just
+    /// off-screen: a pack hunter's as one pack whose places on the circle
+    /// round the hero start from where it came in, a swarm's (Kumsar's
+    /// scarabs) just side by side; skipped when no spot fits the first,
     /// and the others that find no room near it are left out.
     pub fn spawn_pack_on_ring(&mut self, spec: &MonsterSpec, count: u32, hero: Vec2) {
         let Some(den) = self.ring_spot(hero, spec.radius, !spec.flies) else { return };

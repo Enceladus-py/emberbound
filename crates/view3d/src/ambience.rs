@@ -46,9 +46,13 @@ pub(crate) fn set_up(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let snow = GroundLook::of(hero.realm) == GroundLook::SNOW;
+    let look = GroundLook::of(hero.realm);
+    let snow = look == GroundLook::SNOW;
     let (color, size) = if snow {
         (Color::srgba(1.0, 1.0, 1.0, 0.9), 1.0)
+    } else if look == GroundLook::DUNES {
+        // Fine sand on the wind.
+        (Color::srgba(0.94, 0.86, 0.65, 0.6), 0.6)
     } else {
         (Color::srgba(1.0, 0.92, 0.55, 0.7), 0.8)
     };
