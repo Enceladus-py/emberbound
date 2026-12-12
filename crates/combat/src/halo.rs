@@ -1,12 +1,12 @@
 //! Run variety: the Ember Halo. Embers circle the hero and burn every
 //! monster of the horde they touch, each at most once in a while. Where the
-//! embers stand is reckoned from the halo's angle, so their sprites only
-//! show it; they are hung (or taken down) as the kut's count changes.
+//! embers stand is reckoned from the halo's angle in the gameplay step
+//! ([`whirl`]); their sprites only show it, hung and moved outside the step
+//! ([`show`]), so the step spawns nothing for them.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, GameState, Health, HeroState, Interpolated, Player, SpriteId, SpriteLibrary, Team,
-    layer,
+    Body, DamageRequest, GameState, Health, HeroState, Player, SpriteId, SpriteLibrary, Team, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers::{HALO_KNOCKBACK, HALO_RADIUS, HALO_REHIT, HALO_TOUCH, HALO_TURN};
@@ -26,7 +26,7 @@ pub fn reset(mut halo: ResMut<Halo>) {
     *halo = Halo::default();
 }
 
-/// One ember of the halo, by its place in the ring.
+/// The sprite of one ember of the halo, by its place in the ring.
 #[derive(Component, Debug)]
 pub struct HaloEmber(u32);
 
@@ -36,15 +36,13 @@ fn ember_at(origin: Vec2, angle: f32, index: u32, count: u32) -> Vec2 {
     origin + Vec2::from_angle(angle + index as f32 * spacing) * HALO_RADIUS
 }
 
+/// Turns the halo and burns what its embers touch.
 pub fn whirl(
     time: Res<Time>,
     hero_state: Res<HeroState>,
-    library: Res<SpriteLibrary>,
     mut halo: ResMut<Halo>,
-    hero: Single<(&Transform, &Health), (With<Player>, Without<HaloEmber>)>,
-    mut embers: Query<(Entity, &HaloEmber, &mut Transform), Without<Player>>,
-    targets: Query<(Entity, &Transform, &Team, &Health, &Body), (Without<HaloEmber>, Without<Player>)>,
-    mut commands: Commands,
+    hero: Single<(&Transform, &Health), With<Player>>,
+    targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
     mut damage: MessageWriter<DamageRequest>,
 ) {
     let dt = time.delta_secs();
@@ -57,30 +55,6 @@ pub fn whirl(
         *wait -= dt;
         *wait > 0.0
     });
-
-    // Hang the embers the kut asks for, take down any beyond, and move the
-    // rest to where they stand.
-    let mut hung = vec![false; count as usize];
-    for (entity, ember, mut transform) in &mut embers {
-        let Some(slot) = hung.get_mut(ember.0 as usize).filter(|slot| !**slot) else {
-            commands.entity(entity).try_despawn();
-            continue;
-        };
-        *slot = true;
-        let at = ember_at(origin, halo.angle, ember.0, count);
-        transform.translation = at.extend(transform.translation.z);
-    }
-    for index in (0..count).filter(|index| !hung[*index as usize]) {
-        let at = ember_at(origin, halo.angle, index, count);
-        commands.spawn((
-            HaloEmber(index),
-            library.animated(SpriteId::FireOrb, EMBER_FPS),
-            Transform::from_translation(at.extend(layer::PROJECTILE)),
-            Interpolated::default(),
-            DespawnOnExit(GameState::InRun),
-        ));
-    }
-
     if count == 0 || stats.halo_damage <= 0.0 || health.is_dead() {
         return;
     }
@@ -101,6 +75,42 @@ pub fn whirl(
             damage.write(DamageRequest { target, attack, origin });
             halo.struck.push((target, HALO_REHIT));
         }
+    }
+}
+
+/// Hangs as many ember sprites as the kut asks for round the hero as drawn,
+/// takes down any beyond, and turns them on part of the way into the
+/// latest step, so they circle smoothly.
+pub fn show(
+    fixed: Res<Time<Fixed>>,
+    hero_state: Res<HeroState>,
+    halo: Res<Halo>,
+    library: Res<SpriteLibrary>,
+    hero: Single<&Transform, (With<Player>, Without<HaloEmber>)>,
+    mut embers: Query<(Entity, &HaloEmber, &mut Transform), Without<Player>>,
+    mut commands: Commands,
+) {
+    let count = hero_state.stats.halo_embers;
+    let origin = hero.translation.truncate();
+    let angle = halo.angle + HALO_TURN * fixed.overstep().as_secs_f32();
+    let mut hung = vec![false; count as usize];
+    for (entity, ember, mut transform) in &mut embers {
+        let Some(slot) = hung.get_mut(ember.0 as usize).filter(|slot| !**slot) else {
+            commands.entity(entity).try_despawn();
+            continue;
+        };
+        *slot = true;
+        let at = ember_at(origin, angle, ember.0, count);
+        transform.translation = at.extend(transform.translation.z);
+    }
+    for index in (0..count).filter(|index| !hung[*index as usize]) {
+        let at = ember_at(origin, angle, index, count);
+        commands.spawn((
+            HaloEmber(index),
+            library.animated(SpriteId::FireOrb, EMBER_FPS),
+            Transform::from_translation(at.extend(layer::PROJECTILE)),
+            DespawnOnExit(GameState::InRun),
+        ));
     }
 }
 
@@ -125,7 +135,7 @@ mod tests {
             .add_plugins(CorePlugin)
             .init_resource::<Halo>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(20)))
-            .add_systems(Update, whirl);
+            .add_systems(Update, (whirl, show).chain());
         let mut hero_state = app.world_mut().resource_mut::<HeroState>();
         hero_state.stats.halo_embers = embers;
         hero_state.stats.halo_damage = damage;

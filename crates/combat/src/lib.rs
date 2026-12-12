@@ -55,14 +55,14 @@ use emberbound_core::{GameSet, GameState, Owner, RunSetup};
 pub struct CombatPlugin;
 
 /// How combat is shown beyond its sprites: the companion's shadow, blended
-/// between steps, and its glow while rallied.
+/// between steps, its glow while rallied, and the ember halo's embers.
 pub struct CombatViewPlugin;
 
 impl Plugin for CombatViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (companion::place_shadow, companion::show_rally).run_if(in_state(GameState::InRun)),
+            (companion::place_shadow, companion::show_rally, halo::show).run_if(in_state(GameState::InRun)),
         );
     }
 }
@@ -80,12 +80,24 @@ impl Plugin for CombatPlugin {
             .init_resource::<second_wind::Breath>()
             .init_resource::<skyfall::Skyfall>()
             .init_resource::<halo::Halo>()
+            .init_resource::<rimebite::Frost>()
+            .init_resource::<smoulder::Smouldering>()
+            .init_resource::<skyfall::Stars>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
                     (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
                         .in_set(RunSetup::Reset),
-                    (blows::reset, ward::reset, rush::reset, second_wind::reset, skyfall::reset, halo::reset)
+                    (
+                        blows::reset,
+                        ward::reset,
+                        rush::reset,
+                        second_wind::reset,
+                        skyfall::reset,
+                        halo::reset,
+                        rimebite::reset,
+                        smoulder::reset,
+                    )
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
