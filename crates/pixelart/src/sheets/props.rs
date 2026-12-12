@@ -3,8 +3,8 @@
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, NAVY, OUTLINE, TAN, WHITE,
-    outlined_art,
+    BARK, BARK_DARK, CORAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, NAVY, OUTLINE, SAND,
+    SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE, outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
@@ -181,6 +181,112 @@ pub fn snow_rock() -> Vec<Canvas> {
 /// Buzkar's ruins: the woods' broken pillar under snow.
 pub fn snow_ruin() -> Vec<Canvas> {
     ruin().iter().map(|ruin| snowed_over(ruin, 4)).collect()
+}
+
+/// A ribbed column of cactus `width` wide from `top` down to `bottom`, lit
+/// on its left and shaded on its right, with a rounded crown.
+fn cactus_column(canvas: &mut Canvas, left: i32, top: i32, bottom: i32, width: i32) {
+    let centre = left as f32 + (width as f32 - 1.0) / 2.0;
+    canvas.disc(centre, top as f32 + width as f32 / 2.0 - 0.5, width as f32 / 2.0, GREEN);
+    canvas.fill_rect(left, top + width / 2, width, bottom - top - width / 2 + 1, GREEN);
+    for y in top + 1..=bottom {
+        canvas.set(left + width - 1, y, GREEN_DEEP);
+        if width > 2 {
+            canvas.set(left, y, LIME);
+        }
+    }
+}
+
+/// One of Kumsar's cacti (16x32): a ribbed trunk with arms, spines and,
+/// on the short one, a coral flower.
+fn cactus(tall: bool) -> Canvas {
+    let mut plant = Canvas::new(16, 32);
+    let top = if tall { 3 } else { 10 };
+    cactus_column(&mut plant, 6, top, 30, 4);
+    // Arms: an elbow out of the trunk, then up.
+    let arms: &[(i32, i32, i32)] = if tall { &[(3, 16, 11), (11, 13, 7)] } else { &[(11, 20, 15)] };
+    for &(left, elbow, arm_top) in arms {
+        let (from, to) = if left < 6 { (left, 6) } else { (10, left + 3) };
+        canvas_row(&mut plant, from, to, elbow, GREEN);
+        canvas_row(&mut plant, from, to, elbow + 1, GREEN_DEEP);
+        cactus_column(&mut plant, left, arm_top, elbow + 1, 3);
+    }
+    // Spines catch the sun along the ribs.
+    for y in top + 2..30 {
+        for x in 5..12 {
+            if plant.get(x, y) == GREEN && hash(x as u32, y as u32, 23).is_multiple_of(7) {
+                plant.set(x, y, CREAM);
+            }
+        }
+    }
+    if !tall {
+        plant.set(7, top - 1, CORAL);
+        plant.set(8, top - 1, CORAL);
+        plant.set(7, top, GOLD);
+    }
+    // A little drift of sand round its foot.
+    for (x, y) in [(5, 30), (10, 30), (4, 31), (5, 31), (10, 31), (11, 31)] {
+        plant.set(x, y, SAND);
+    }
+    plant.outlined(OUTLINE)
+}
+
+fn canvas_row(canvas: &mut Canvas, from: i32, to: i32, y: i32, color: Rgba) {
+    for x in from..to {
+        canvas.set(x, y, color);
+    }
+}
+
+/// Kumsar's trees: a tall saguaro and a short one in flower.
+pub fn cactus_sheet() -> Vec<Canvas> {
+    vec![cactus(true), cactus(false)]
+}
+
+/// Kumsar's rocks: the woods' rocks in sun-baked sandstone, their moss
+/// dried to dust.
+pub fn sand_rock() -> Vec<Canvas> {
+    rock()
+        .iter()
+        .map(|rock| {
+            rock.recolored(STONE_DARK, BARK)
+                .recolored(STONE, TAN)
+                .recolored(STONE_LIGHT, SAND)
+                .recolored(STEEL, SAND_LIGHT)
+                .recolored(GRASS, SAND_LIGHT)
+                .recolored(GREEN, TAN)
+        })
+        .collect()
+}
+
+/// Kumsar's ruins: the bleached, horned skull of a great beast, half
+/// buried in a drift of sand.
+pub fn bleached_bones() -> Vec<Canvas> {
+    vec![outlined_art(&[
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".w............w.",
+        ".Yw..........wY.",
+        "..Yw........wY..",
+        "..4Yw......wY4..",
+        "...4YwwwwwwY4...",
+        "...YwwwwwwwwY...",
+        "..4wwwwwwwwww4..",
+        "..4wkkwwwwkkw4..",
+        "..4wkkkwwkkkw4..",
+        "..44wkwwwwkw44..",
+        "...4wwwwwwww4...",
+        "....4wwkkww4....",
+        "....4wwwwww4....",
+        ".....4wYYw4.....",
+        "...ss4wwww4ss...",
+        "..sSSs4YY4sSSs..",
+        ".sSSSSssssSSSSs.",
+        "................",
+    ])]
 }
 
 /// An achievement's badge: a gold medal, lit from the top-left, hanging

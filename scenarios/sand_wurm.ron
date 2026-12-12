@@ -1,0 +1,30 @@
+// Kumsar's Gomul Wurm (#193) burrows: it dives under the sand, comes after
+// the hero as a mound that nothing can hurt, trembles beneath them and
+// bursts up to bite, then fights above ground before it dives again. A
+// horde of Kumsar's monsters is set round the Warrior, who stands and
+// swings, healed every second, and a smite falls on the horde at once.
+// The smite slays all but the wurms, already under the sand; a mound is
+// under the hero within two and a half seconds, quicker than a wurm walks
+// (by 2.2 s on seeds 1-10); and once up, a wurm can be cut down (the first
+// by 18 s on seeds 1-10).
+(
+    seed: 1,
+    ticks: 1500,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        SpawnHorde(count: 16), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 10, only_monsters: ["SandWurm"], monsters_at_least: 4),
+        At(tick: 1, until: 150, monsters_near: (kind: "SandWurm", within: 12.0, at_least: 1)),
+        At(tick: 1, until: 1499, monsters_near: (kind: "SandWurm", within: 1000.0, at_most: 3)),
+        At(tick: 1499, hero_alive: true),
+    ],
+)

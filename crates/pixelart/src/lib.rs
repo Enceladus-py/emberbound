@@ -158,6 +158,14 @@ pub enum SpriteId {
     IceBat,
     Yeti,
     SnowWolf,
+    // --- Kumsar's lesser monsters (16x16; the sand wurm and its mound 20x20) ---
+    Scarab,
+    MummyArcher,
+    DuneScorpion,
+    /// The sand wurm above ground (two swaying frames).
+    SandWurm,
+    /// The mound a burrowed sand wurm pushes along (two frames).
+    SandMound,
     // --- Elder dragons (48x48, 48x48, 64x64) ---
     DragonMoss,
     DragonFrost,
@@ -193,6 +201,20 @@ pub enum SpriteId {
     SnowPine,
     SnowRock,
     SnowRuin,
+    // --- Kumsar's ground and obstacles, in place of the six tiles and three
+    // obstacles above, in the same sizes: rippled dunes, dry scrub, desert
+    // blooms, cracked hardpan, an oasis's green rim, the oasis (its ripples
+    // animate), cacti, sandstone rocks and the bleached skull of a great
+    // beast ---
+    TileDune,
+    TileDuneScrub,
+    TileDuneBlooms,
+    TileHardpan,
+    TileOasisShore,
+    TileOasis,
+    Cactus,
+    SandRock,
+    BleachedBones,
     // --- Projectiles (8x8) ---
     Firebolt,
     VenomSpit,
@@ -427,7 +449,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 151] = [
+    pub const ALL: [SpriteId; 165] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -522,6 +544,11 @@ impl SpriteId {
         SpriteId::IceBat,
         SpriteId::Yeti,
         SpriteId::SnowWolf,
+        SpriteId::Scarab,
+        SpriteId::MummyArcher,
+        SpriteId::DuneScorpion,
+        SpriteId::SandWurm,
+        SpriteId::SandMound,
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
@@ -544,6 +571,15 @@ impl SpriteId {
         SpriteId::SnowPine,
         SpriteId::SnowRock,
         SpriteId::SnowRuin,
+        SpriteId::TileDune,
+        SpriteId::TileDuneScrub,
+        SpriteId::TileDuneBlooms,
+        SpriteId::TileHardpan,
+        SpriteId::TileOasisShore,
+        SpriteId::TileOasis,
+        SpriteId::Cactus,
+        SpriteId::SandRock,
+        SpriteId::BleachedBones,
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
@@ -655,9 +691,9 @@ mod tests {
             DragonAshen => (64, 64),
             YetiChieftain => (32, 32),
             ChargeLane => (32, 8),
-            Yeti => (20, 20),
-            Tree | SnowPine => (16, 32),
-            Ruin | SnowRuin => (16, 24),
+            Yeti | SandWurm | SandMound => (20, 20),
+            Tree | SnowPine | Cactus => (16, 32),
+            Ruin | SnowRuin | BleachedBones => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
             | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
             | WhistleNote => (8, 8),
@@ -740,6 +776,9 @@ mod tests {
             | FrostSlime
             | IceBat
             | SnowWolf
+            | Scarab
+            | MummyArcher
+            | DuneScorpion
             | TileGrass
             | TileTallGrass
             | TileFlowers
@@ -754,6 +793,13 @@ mod tests {
             | TileSnowShore
             | TileIce
             | SnowRock
+            | TileDune
+            | TileDuneScrub
+            | TileDuneBlooms
+            | TileHardpan
+            | TileOasisShore
+            | TileOasis
+            | SandRock
             | Puff
             | FirePatch
             | MossPatch
@@ -798,6 +844,12 @@ mod tests {
             TileFrozenEarth,
             TileSnowShore,
             TileIce,
+            TileDune,
+            TileDuneScrub,
+            TileDuneBlooms,
+            TileHardpan,
+            TileOasisShore,
+            TileOasis,
         ] {
             for (i, frame) in sheet(id).frames.iter().enumerate() {
                 assert!(frame.chunks(4).all(|px| px[3] == 255), "{id:?} frame {i} has a see-through pixel");
@@ -852,6 +904,11 @@ mod tests {
             IceBat,
             Yeti,
             SnowWolf,
+            Scarab,
+            MummyArcher,
+            DuneScorpion,
+            SandWurm,
+            SandMound,
             DragonMoss,
             DragonFrost,
             DragonAshen,
@@ -926,6 +983,67 @@ mod tests {
             );
             assert!((0..lane.frame_width).any(|x| alpha(x, 4) > 0), "chevrons in the middle");
         }
+    }
+
+    /// Kumsar's ground is its own (#193): warm sand where the woods are
+    /// green, and every one of its sprites differs from the woods' one it
+    /// stands in for, in the same size.
+    #[test]
+    fn kumsar_paints_its_own_sandy_ground() {
+        use SpriteId::*;
+        let pairs = [
+            (TileGrass, TileDune),
+            (TileTallGrass, TileDuneScrub),
+            (TileFlowers, TileDuneBlooms),
+            (TileDirt, TileHardpan),
+            (TileSand, TileOasisShore),
+            (TileWater, TileOasis),
+            (Tree, Cactus),
+            (Rock, SandRock),
+            (Ruin, BleachedBones),
+        ];
+        for (woods, dunes) in pairs {
+            let (woods, dunes) = (sheet(woods), sheet(dunes));
+            assert_eq!((woods.frame_width, woods.frame_height), (dunes.frame_width, dunes.frame_height));
+            assert_ne!(woods.frames[0], dunes.frames[0]);
+        }
+        // Warm: on average redder than blue, and brighter than the woods' grass.
+        let mean = |id: SpriteId| {
+            let sheet = sheet(id);
+            let pixels: Vec<&[u8]> = sheet.frames.iter().flat_map(|f| f.chunks(4)).collect();
+            let channel = |c: usize| pixels.iter().map(|px| px[c] as f32).sum::<f32>() / pixels.len() as f32;
+            [channel(0), channel(1), channel(2)]
+        };
+        let (dune, grass) = (mean(TileDune), mean(TileGrass));
+        assert!(dune[0] > dune[2] + 50.0, "dunes should be warm: {dune:?}");
+        assert!(dune.iter().sum::<f32>() > grass.iter().sum::<f32>() + 150.0);
+        // Dune variants differ (their ripples shift), and the oasis ripples.
+        let dunes = sheet(TileDune);
+        assert!(dunes.frames.windows(2).all(|pair| pair[0] != pair[1]));
+        let oasis = sheet(TileOasis);
+        assert_eq!(oasis.frames.len(), 4);
+        assert!(oasis.frames.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// Kumsar's monsters (#193) are drawn apart from the others: the scarab
+    /// is the smallest of all, the sand wurm stands as tall as the yeti, and
+    /// its mound is a sprite of its own.
+    #[test]
+    fn kumsar_monsters_are_their_own() {
+        use SpriteId::*;
+        let kumsar = [Scarab, MummyArcher, DuneScorpion, SandWurm, SandMound];
+        let others = [Slime, Bat, Goblin, Wyrmling, FrostSlime, IceBat, Yeti, SnowWolf];
+        for id in kumsar {
+            for other in others.iter().chain(kumsar.iter().filter(|other| **other != id)) {
+                assert_ne!(sheet(id).frames[0], sheet(*other).frames[0], "{id:?} looks like {other:?}");
+            }
+        }
+        let opaque = |id: SpriteId| sheet(id).frames[0].chunks(4).filter(|px| px[3] > 0).count();
+        for other in others {
+            assert!(opaque(Scarab) < opaque(other), "{other:?} is smaller than the scarab");
+        }
+        assert_eq!(sheet(SandWurm).frame_height, sheet(Yeti).frame_height);
+        assert!(opaque(SandMound) < opaque(SandWurm), "the mound is lower than the wurm reared up");
     }
 
     /// Buzkar's ground is its own: pale snow where the woods are green, and

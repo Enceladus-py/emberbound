@@ -1,11 +1,12 @@
-//! Hit flash, the frost tint of the chilled, the shadow tint of the cursed
-//! and the invulnerability blink.
+//! Hit flash, the frost tint of the chilled, the shadow tint of the cursed,
+//! the venom tint of the poisoned hero and the invulnerability blink.
 //! This module is the only writer of actors' `Sprite.color`.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorKind, Chilled, Cursed, DamageApplied, GameState, Guarding, Health, Invulnerable, Lunging, Player,
+    Poisoned,
 };
 
 const FLASH_SECONDS: f32 = 0.09;
@@ -16,6 +17,8 @@ const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
 /// An actor cursed by a shadow breath, between hit flashes (a chill shows
 /// over it).
 const CURSE_TINT: Color = Color::srgb(0.72, 0.5, 0.85);
+/// The hero poisoned by a dune scorpion, between hit flashes.
+const POISON_TINT: Color = Color::srgb(0.62, 1.0, 0.5);
 /// Blinks per second while the hero is invulnerable.
 const BLINK_RATE: f32 = 12.0;
 const BLINK_ALPHA: f32 = 0.35;
@@ -23,7 +26,9 @@ const BLINK_ALPHA: f32 = 0.35;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Flashes>().add_systems(OnExit(GameState::InRun), forget_flashes).add_systems(
         Update,
-        (start_flashes, end_flashes, show_chill, blink_hero).chain().run_if(in_state(GameState::InRun)),
+        (start_flashes, end_flashes, show_chill, show_poison, blink_hero)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
     );
 }
 
@@ -88,6 +93,20 @@ fn show_chill(
     }
 }
 
+/// Tints the poisoned hero in venom green and gives them their colour back
+/// once it wears off, except while a hit flash shows. Keeps the blink's
+/// alpha, which `blink_hero` sets.
+fn show_poison(flashes: Res<Flashes>, mut hero: Single<(Entity, &mut Sprite, Has<Poisoned>), With<Player>>) {
+    let (entity, sprite, poisoned) = &mut *hero;
+    if flashes.0.contains_key(entity) {
+        return;
+    }
+    let tint = if *poisoned { POISON_TINT } else { Color::WHITE }.with_alpha(sprite.color.alpha());
+    if sprite.color != tint {
+        sprite.color = tint;
+    }
+}
+
 /// Runs after the flash systems so the blink keeps whatever tint is active.
 /// A lunge's cover (the Katana's cut, [`Lunging`]) is a move made, not a hit
 /// taken: no blink for it, nor for the Bastion's Bulwark ([`Guarding`]), a
@@ -124,6 +143,21 @@ mod tests {
                 app.world().get::<Sprite>(hero).unwrap().color.alpha()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_poisoned_hero_shows_venom_and_keeps_the_blink() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).init_resource::<Flashes>().add_systems(Update, show_poison);
+        let mut faded = Sprite::default();
+        faded.color.set_alpha(BLINK_ALPHA);
+        let hero = app.world_mut().spawn((Player, faded, Poisoned { per_second: 3.0, remaining: 1.0 })).id();
+        app.update();
+        let color = |app: &App| app.world().get::<Sprite>(hero).unwrap().color;
+        assert_eq!(color(&app), POISON_TINT.with_alpha(BLINK_ALPHA));
+        app.world_mut().entity_mut(hero).remove::<Poisoned>();
+        app.update();
+        assert_eq!(color(&app), Color::WHITE.with_alpha(BLINK_ALPHA), "worn off");
     }
 
     #[test]

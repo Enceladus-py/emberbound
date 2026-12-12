@@ -3,13 +3,14 @@
 //! side and every tile repeats seamlessly next to itself and its variants.
 //!
 //! Each realm paints the same kinds of ground in colours of its own: Yarpak
-//! Woods' green meadows ([`WOODS`]) and Buzkar's snowfields ([`SNOW`]).
+//! Woods' green meadows ([`WOODS`]), Buzkar's snowfields ([`SNOW`]) and
+//! Kumsar's dunes ([`DUNES`]).
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BLUE, CORAL, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY, PLUM, SAND,
-    SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
+    BARK, BARK_DARK, BLUE, CORAL, CREAM, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY,
+    ORANGE, PLUM, SAND, SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -79,6 +80,9 @@ struct Ground {
     shore_light: Rgba,
     shore_dark: Rgba,
     pebble: Rgba,
+    /// Wind ripples across the open ground, if any: their lit crests and
+    /// shaded troughs.
+    ripples: Option<(Rgba, Rgba)>,
 }
 
 /// Yarpak Woods: green meadows, brown earth and sandy shores.
@@ -99,6 +103,7 @@ const WOODS: Ground = Ground {
     shore_light: SAND_LIGHT,
     shore_dark: TAN,
     pebble: STONE_LIGHT,
+    ripples: None,
 };
 
 /// Buzkar: snowfields with icy dimples, frozen reeds, frost blooms, grey
@@ -120,7 +125,34 @@ const SNOW: Ground = Ground {
     shore_light: FROST,
     shore_dark: SKY,
     pebble: STONE,
+    ripples: None,
 };
+
+/// Kumsar: wind-rippled dunes, dry scrub, desert blooms, cracked hardpan
+/// and the green rim of its oases.
+const DUNES: Ground = Ground {
+    field: SAND,
+    field_shade: TAN,
+    sprout: TAN,
+    sprout_tip: SAND_LIGHT,
+    tuft_dark: BARK,
+    tuft: TAN,
+    tuft_light: CREAM,
+    petals: [CORAL, ORANGE, VIOLET, CREAM],
+    stem: GREEN,
+    soil: TAN,
+    soil_dark: BARK_DARK,
+    soil_light: SAND_LIGHT,
+    shore: GRASS,
+    shore_light: LIME,
+    shore_dark: GREEN,
+    pebble: SAND,
+    ripples: Some((SAND_LIGHT, TAN)),
+};
+
+/// The rise and fall of a wind ripple along one tile, a pixel at a time:
+/// one whole wave, so it carries on seamlessly into the next tile.
+const RIPPLE: [i32; 16] = [0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, -1, 0, 0];
 
 fn grass_tile(ground: &Ground, seed: u32) -> Tile {
     let mut tile = Tile::filled(ground.field);
@@ -140,6 +172,19 @@ fn grass_tile(ground: &Ground, seed: u32) -> Tile {
                 tile.put(x, y - 1, ground.sprout_tip);
             }
             _ => tile.put(x, y, ground.sprout_tip),
+        }
+    }
+    if let Some((crest, trough)) = ground.ripples {
+        // Two ripples across the tile, each wave shifted its own way.
+        let h = hash(seed, 7, 31);
+        for (band, y) in [3, 11].into_iter().enumerate() {
+            let phase = (h >> (band * 4)) as i32;
+            let y = y + ((h >> (16 + band * 2)) % 2) as i32;
+            for x in 0..SIZE {
+                let rise = RIPPLE[(x + phase).rem_euclid(SIZE) as usize];
+                tile.put(x, y + rise, crest);
+                tile.put(x, y + rise + 1, trough);
+            }
         }
     }
     tile
@@ -274,6 +319,52 @@ pub fn snow_shore() -> Vec<Canvas> {
     shore(&SNOW)
 }
 
+/// Kumsar's rippled dunes, in place of grass.
+pub fn dune() -> Vec<Canvas> {
+    field(&DUNES)
+}
+
+/// Dry scrub on the dunes, in place of tall grass.
+pub fn dune_scrub() -> Vec<Canvas> {
+    tufts(&DUNES)
+}
+
+/// Desert blooms on the dunes, in place of flowers.
+pub fn dune_blooms() -> Vec<Canvas> {
+    blooms(&DUNES)
+}
+
+/// Sun-baked hardpan, split by dark cracks, in place of dirt.
+pub fn hardpan() -> Vec<Canvas> {
+    const CRACKS: [[(i32, i32); 4]; 2] =
+        [[(1, 3), (4, 5), (6, 4), (9, 7)], [(9, 7), (11, 10), (14, 11), (17, 13)]];
+    earth(&DUNES)
+        .into_iter()
+        .enumerate()
+        .map(|(variant, canvas)| {
+            let mut tile = Tile(canvas);
+            let (dx, dy) = (variant as i32 * 5, variant as i32 * 3);
+            for crack in CRACKS {
+                for pair in crack.windows(2) {
+                    let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+                    let steps = (x1 - x0).abs().max((y1 - y0).abs());
+                    for i in 0..=steps {
+                        let x = x0 + (x1 - x0) * i / steps.max(1);
+                        let y = y0 + (y1 - y0) * i / steps.max(1);
+                        tile.put(x + dx, y + dy, BARK_DARK);
+                    }
+                }
+            }
+            tile.0
+        })
+        .collect()
+}
+
+/// The green rim of an oasis, in place of sand.
+pub fn oasis_shore() -> Vec<Canvas> {
+    shore(&DUNES)
+}
+
 /// A frozen pond: still ice with pale streaks and dark cracks, and a glint
 /// that slides one quarter tile per frame, so the four frames loop and
 /// still tile.
@@ -305,26 +396,63 @@ pub fn ice() -> Vec<Canvas> {
         .collect()
 }
 
-/// Shimmering water: wave crests drift one quarter tile per frame, so the
-/// four frames loop and still tile.
-pub fn water() -> Vec<Canvas> {
+/// The colours of a rippling pond: the water, its crests and their
+/// shade, and the foam on a swelling crest.
+struct Pond {
+    water: Rgba,
+    crest: Rgba,
+    shade: Rgba,
+    foam: Rgba,
+}
+
+/// Wave crests drift one quarter tile per frame, so the four frames loop
+/// and still tile.
+fn rippling(pond: &Pond) -> Vec<Tile> {
     const CRESTS: [(i32, i32, i32); 4] = [(0, 2, 5), (9, 5, 3), (4, 10, 4), (12, 13, 3)];
     (0..4)
         .map(|frame| {
-            let mut tile = Tile::filled(BLUE);
+            let mut tile = Tile::filled(pond.water);
             for (i, (x, y, len)) in CRESTS.into_iter().enumerate() {
                 // Neighbouring crests drift in opposite directions.
                 let drift = if i % 2 == 0 { frame * 4 } else { -frame * 4 };
                 // Crests swell and shrink as they travel.
                 let swell = (frame + i as i32) % 2;
-                tile.row(x + drift - swell, y, len + swell * 2, SKY);
-                tile.row(x + drift + 2, y + 1, len - 2, NAVY);
+                tile.row(x + drift - swell, y, len + swell * 2, pond.crest);
+                tile.row(x + drift + 2, y + 1, len - 2, pond.shade);
                 if swell == 1 {
-                    tile.row(x + drift + 1, y, 2, ICE);
+                    tile.row(x + drift + 1, y, 2, pond.foam);
                 }
                 // A lone glint trails each crest.
-                tile.put(x + drift + 7 + swell, y + 2, SKY);
+                tile.put(x + drift + 7 + swell, y + 2, pond.crest);
             }
+            tile
+        })
+        .collect()
+}
+
+/// Shimmering water.
+pub fn water() -> Vec<Canvas> {
+    rippling(&Pond { water: BLUE, crest: SKY, shade: NAVY, foam: ICE })
+        .into_iter()
+        .map(|tile| tile.0)
+        .collect()
+}
+
+/// An oasis: clear water rippling like the woods' ponds, with lily pads
+/// floating still on it.
+pub fn oasis() -> Vec<Canvas> {
+    const PADS: [(i32, i32); 2] = [(6, 6), (13, 11)];
+    rippling(&Pond { water: BLUE, crest: SKY, shade: NAVY, foam: FROST })
+        .into_iter()
+        .map(|mut tile| {
+            for (x, y) in PADS {
+                tile.row(x - 1, y, 3, GREEN);
+                tile.row(x - 1, y + 1, 2, GREEN_DEEP);
+                tile.put(x, y - 1, LIME);
+                tile.put(x + 1, y + 1, LIME);
+            }
+            // A pink bloom on the first pad.
+            tile.put(PADS[0].0 + 1, PADS[0].1, CORAL);
             tile.0
         })
         .collect()

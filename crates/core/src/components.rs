@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use emberbound_domain::bestiary::{BossKind, MonsterKind};
+use emberbound_domain::bestiary::{BossKind, MonsterKind, Venom};
 use emberbound_domain::combat;
 use emberbound_domain::objective::EliteTrait;
 
@@ -40,7 +40,8 @@ pub struct Companion;
 #[derive(Component, Debug, Default)]
 pub struct MainCamera;
 
-/// Hit points. Only `combat` may reduce them (via [`crate::DamageRequest`]).
+/// Hit points. Only `combat` may reduce them (via [`crate::DamageRequest`],
+/// or the slow, never fatal drain of [`Poisoned`]).
 #[derive(Component, Debug, Clone, Copy, Deref, DerefMut)]
 pub struct Health(pub combat::Health);
 
@@ -140,6 +141,24 @@ pub struct Chilled {
     pub slow: f32,
     pub remaining: f32,
 }
+
+/// The hero is poisoned by a venomous touch (a dune scorpion's sting): they
+/// lose `per_second` health a second for `remaining` seconds, but never
+/// below 1, since the drain gives no mercy window. `combat` lays it on when
+/// a [`Venomous`] monster's touch lands (a new sting starts the time
+/// afresh), drains the health, counts it down and removes it; `ui` tints
+/// the poisoned hero.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Poisoned {
+    pub per_second: f32,
+    pub remaining: f32,
+}
+
+/// A monster whose touch poisons (its `venom` in the bestiary). `monsters`
+/// gives it at spawn; `combat` poisons the hero ([`Poisoned`]) when its
+/// touch lands.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Venomous(pub Venom);
 
 /// The entity is cursed by a shadow breath (Umbra's bolts): every blow
 /// against it deals `per_stack` more per stack (a share of the blow), for

@@ -34,6 +34,12 @@ pub enum Behavior {
     /// then rushes in all at once at `rush_speed` for `rush_time` seconds,
     /// and falls back to circle again.
     Pack { size: (u32, u32), circle_distance: f32, circle_time: f32, rush_speed: f32, rush_time: f32 },
+    /// Dives under the ground and tracks the hero as a moving mound at
+    /// `burrow_speed`, out of reach of every blow; once beneath them it
+    /// stops for `windup` seconds (the mound trembles), bursts up there,
+    /// and fights above ground for `surface_time` seconds before it dives
+    /// again.
+    Burrow { burrow_speed: f32, windup: f32, surface_time: f32 },
 }
 
 impl Behavior {
@@ -59,6 +65,17 @@ pub struct IceTrail {
     pub slow: f32,
 }
 
+/// A venomous touch: a monster with one poisons the hero it touches, who
+/// then loses `per_second` health a second for `seconds` (a new sting
+/// starts the time afresh). Venom wears the hero down but never kills: it
+/// stops at 1 health, since its slow drain gives no mercy window.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Venom {
+    pub per_second: f32,
+    pub seconds: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MonsterKind {
     Slime,
@@ -70,9 +87,14 @@ pub enum MonsterKind {
     IceBat,
     Yeti,
     SnowWolf,
+    // Kumsar's (#193).
+    Scarab,
+    MummyArcher,
+    DuneScorpion,
+    SandWurm,
 }
 
-/// The largest pack a pack hunter may come in.
+/// The largest pack a pack hunter (or swarm) may come in.
 pub const MAX_PACK: u32 = 12;
 
 /// Concrete numbers for one monster at a given difficulty.
@@ -93,10 +115,17 @@ pub struct MonsterSpec {
     /// The ice this monster leaves behind, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ice_trail: Option<IceTrail>,
+    /// The venom of its touch, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venom: Option<Venom>,
+    /// A swarm of this kind arrives together, at least `.0` and at most
+    /// `.1` of them, each hunting on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swarm: Option<(u32, u32)>,
 }
 
 impl MonsterKind {
-    pub const ALL: [MonsterKind; 8] = [
+    pub const ALL: [MonsterKind; 12] = [
         MonsterKind::Slime,
         MonsterKind::Bat,
         MonsterKind::Goblin,
@@ -105,10 +134,21 @@ impl MonsterKind {
         MonsterKind::IceBat,
         MonsterKind::Yeti,
         MonsterKind::SnowWolf,
+        MonsterKind::Scarab,
+        MonsterKind::MummyArcher,
+        MonsterKind::DuneScorpion,
+        MonsterKind::SandWurm,
     ];
 }
 
 impl MonsterSpec {
+    /// How many of this kind arrive together, at least and at most: a pack
+    /// hunter's pack or a swarm. Every other kind comes alone (or in the
+    /// director's ordinary packs).
+    pub fn group_size(&self) -> Option<(u32, u32)> {
+        self.behavior.pack_size().or(self.swarm)
+    }
+
     /// These stats (the ones at difficulty 1.0, the start of a run) at
     /// `difficulty`. Health and damage scale with difficulty; speed only
     /// creeps up so fights stay readable.
@@ -344,8 +384,30 @@ impl Bestiary {
                     ));
                 }
             }
+            if let Some(venom) = spec.venom {
+                numbers.extend([
+                    ("venom per_second", venom.per_second, true),
+                    ("venom seconds", venom.seconds, true),
+                ]);
+            }
+            if let Some((least, most)) = spec.swarm {
+                if spec.behavior.pack_size().is_some() {
+                    return fail(format!("{:?}: a pack hunter cannot also come in a swarm", spec.kind));
+                }
+                if least == 0 || least > most || most > MAX_PACK {
+                    return fail(format!(
+                        "{:?}: a swarm's size must be 1 to {MAX_PACK}, the least first, got ({least}, {most})",
+                        spec.kind
+                    ));
+                }
+            }
             match spec.behavior {
                 Behavior::Chase | Behavior::Swoop => {}
+                Behavior::Burrow { burrow_speed, windup, surface_time } => numbers.extend([
+                    ("burrow_speed", burrow_speed, true),
+                    ("windup", windup, false),
+                    ("surface_time", surface_time, false),
+                ]),
                 Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } => {
                     numbers.extend([
                         ("preferred_distance", preferred_distance, false),
@@ -536,6 +598,48 @@ mod tests {
         let bestiary = Bestiary::shipped();
         let text = ron::ser::to_string_pretty(&bestiary, Default::default()).unwrap();
         assert_eq!(Bestiary::from_ron(&text), Ok(bestiary));
+    }
+
+    /// Kumsar's monsters (#193): scarabs chase in swarms, mummy archers
+    /// skirmish, dune scorpions lunge with a venomous touch, and sand wurms
+    /// burrow. Only scarabs swarm, and only scorpions are venomous.
+    #[test]
+    fn kumsar_monsters_hunt_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let spec = |kind| bestiary.monster(kind, 1.0);
+        let scarab = spec(MonsterKind::Scarab);
+        assert_eq!((scarab.behavior, scarab.group_size()), (Behavior::Chase, Some((8, 12))));
+        assert!(
+            scarab.radius < spec(MonsterKind::Slime).radius && scarab.speed > spec(MonsterKind::Slime).speed
+        );
+        assert!(matches!(spec(MonsterKind::MummyArcher).behavior, Behavior::Skirmish { .. }));
+        let scorpion = spec(MonsterKind::DuneScorpion);
+        assert!(matches!(scorpion.behavior, Behavior::Lunge { knockback: None, .. }));
+        assert!(scorpion.venom.is_some_and(|venom| venom.per_second > 0.0 && venom.seconds > 0.0));
+        assert!(matches!(spec(MonsterKind::SandWurm).behavior, Behavior::Burrow { .. }));
+        for kind in MonsterKind::ALL {
+            assert_eq!(spec(kind).swarm.is_some(), kind == MonsterKind::Scarab, "{kind:?}");
+            assert_eq!(spec(kind).venom.is_some(), kind == MonsterKind::DuneScorpion, "{kind:?}");
+        }
+        // A pack hunter's group is its pack.
+        assert_eq!(spec(MonsterKind::SnowWolf).group_size(), Some((3, 5)));
+        assert_eq!(spec(MonsterKind::Slime).group_size(), None);
+    }
+
+    #[test]
+    fn malformed_swarms_venom_and_burrows_are_refused() {
+        let scarab = b_index(MonsterKind::Scarab);
+        assert!(refused(|b| b.monsters[scarab].swarm = Some((0, 3))).contains("swarm's size"));
+        assert!(refused(|b| b.monsters[scarab].swarm = Some((5, 3))).contains("swarm's size"));
+        assert!(refused(|b| b.monsters[scarab].swarm = Some((3, MAX_PACK + 1))).contains("swarm's size"));
+        let wolf = b_index(MonsterKind::SnowWolf);
+        assert!(refused(|b| b.monsters[wolf].swarm = Some((3, 4))).contains("cannot also come in a swarm"));
+        let scorpion = b_index(MonsterKind::DuneScorpion);
+        let no_venom = Venom { per_second: 0.0, seconds: 4.0 };
+        assert!(refused(|b| b.monsters[scorpion].venom = Some(no_venom)).contains("venom per_second"));
+        let wurm = b_index(MonsterKind::SandWurm);
+        let stalled = Behavior::Burrow { burrow_speed: 0.0, windup: 0.5, surface_time: 2.0 };
+        assert!(refused(|b| b.monsters[wurm].behavior = stalled).contains("burrow_speed"));
     }
 
     /// The dragon pattern of a boss, to edit in a test.
