@@ -1,0 +1,219 @@
+//! The light of each realm: one low, warm sun with long shadows and a
+//! weak, cool sky.
+//!
+//! The light is the look, and Emberbound's is late and golden: the sun
+//! sits low, so every tree, rock and hero throws a long shadow, and the
+//! sky is weak and cool, so the shade is deep and blue and the lit faces
+//! glow warm against it. That split of warm light and cool shade is what
+//! gives the world depth and its own mood. There is one sun, one shadow
+//! cascade with a small map filtered just enough to soften its steps, and
+//! an even sky light, and nothing else to pay for on a phone.
+
+use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
+use bevy::prelude::*;
+use emberbound_core::ground::GroundLook;
+use emberbound_core::{GameState, HeroState, PlayerProfile};
+use emberbound_domain::profile::RealmId;
+
+use crate::CAMERA_FAR;
+
+/// Shadow map size: small enough for phones, sharp enough at a texel per
+/// world unit.
+const SHADOW_MAP: usize = 1024;
+/// The shadow map on Low graphics quality: softer, blockier shadows for a
+/// quarter of the work.
+const SHADOW_MAP_LOW: usize = 512;
+
+/// The light of a realm.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mood {
+    /// Sunlight, in lux, and its colour.
+    pub sun: f32,
+    pub sun_color: Color,
+    /// Where the sunlight goes: from low on the upper left, behind the
+    /// camera, so faces turned to the player are lit and shadows fall long,
+    /// to the right and away.
+    pub travel: Vec3,
+    /// Sky light, and its colour: what lights the shade.
+    pub sky: f32,
+    pub sky_color: Color,
+    /// What shows where nothing is drawn yet.
+    pub void: Color,
+    /// The finish pass's grade (see [`crate::finish`]): saturation,
+    /// contrast, vignette strength, how much the darks and mids are
+    /// lifted, a tint added to the darks and one added to the lights.
+    pub saturation: f32,
+    pub contrast: f32,
+    pub vignette: f32,
+    pub lift: f32,
+    pub shade: Vec4,
+    pub glow: Vec4,
+    /// The realm's own colours, from its shade to its light: the finish
+    /// pass leans every muted colour towards them, keeping its brightness,
+    /// so the whole realm shares one palette.
+    pub ramp: [Color; 4],
+}
+
+impl Mood {
+    /// Yarpak Woods: late afternoon in an old forest. Gold where the sun
+    /// gets through, deep blue-green in the shade.
+    pub(crate) const WOODS: Self = Self {
+        sun: 2_800.0,
+        sun_color: Color::srgb(1.0, 0.84, 0.62),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_300.0,
+        sky_color: Color::srgb(0.55, 0.7, 0.95),
+        void: Color::srgb(0.16, 0.29, 0.18),
+        saturation: 1.1,
+        contrast: 1.12,
+        vignette: 0.28,
+        lift: 0.0,
+        shade: Vec4::new(-0.01, 0.015, 0.035, 1.0),
+        glow: Vec4::new(0.03, 0.015, -0.015, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1e, 0x2a, 0x2b),
+            Color::srgb_u8(0x2f, 0x4a, 0x3a),
+            Color::srgb_u8(0x4f, 0x6b, 0x45),
+            Color::srgb_u8(0x9d, 0xa8, 0x6a),
+        ],
+    };
+
+    /// Buzkar: a pale winter sun low over the snow, the shade a deep cold
+    /// blue.
+    pub(crate) const SNOW: Self = Self {
+        sun: 2_500.0,
+        sun_color: Color::srgb(1.0, 0.9, 0.78),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_300.0,
+        sky_color: Color::srgb(0.58, 0.7, 1.0),
+        void: Color::srgb(0.58, 0.64, 0.75),
+        saturation: 1.04,
+        contrast: 1.1,
+        vignette: 0.26,
+        lift: 0.0,
+        shade: Vec4::new(-0.01, 0.01, 0.04, 1.0),
+        glow: Vec4::new(0.025, 0.012, -0.01, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1d, 0x24, 0x33),
+            Color::srgb_u8(0x3e, 0x4c, 0x66),
+            Color::srgb_u8(0x8a, 0x9b, 0xb0),
+            Color::srgb_u8(0xdc, 0xe3, 0xe8),
+        ],
+    };
+
+    /// Kumsar: the desert at dusk, the sand burning orange in the last sun
+    /// and violet in the shade.
+    pub(crate) const DUNES: Self = Self {
+        sun: 2_800.0,
+        sun_color: Color::srgb(1.0, 0.78, 0.55),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_200.0,
+        sky_color: Color::srgb(0.72, 0.6, 0.9),
+        void: Color::srgb(0.6, 0.45, 0.3),
+        saturation: 1.08,
+        contrast: 1.12,
+        vignette: 0.28,
+        lift: 0.0,
+        shade: Vec4::new(0.02, -0.005, 0.035, 1.0),
+        glow: Vec4::new(0.035, 0.012, -0.02, 1.0),
+        ramp: [
+            Color::srgb_u8(0x2a, 0x1f, 0x24),
+            Color::srgb_u8(0x6b, 0x4a, 0x3a),
+            Color::srgb_u8(0xb0, 0x85, 0x5a),
+            Color::srgb_u8(0xe3, 0xc2, 0x8f),
+        ],
+    };
+
+    /// Sazkara: blue hour over the bog. The sun is nearly gone, a low
+    /// orange line, and the shade is a deep violet fog.
+    pub(crate) const MARSH: Self = Self {
+        sun: 2_000.0,
+        sun_color: Color::srgb(1.0, 0.7, 0.5),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_400.0,
+        sky_color: Color::srgb(0.55, 0.55, 0.85),
+        void: Color::srgb(0.12, 0.16, 0.16),
+        saturation: 0.95,
+        contrast: 1.1,
+        vignette: 0.32,
+        lift: 0.0,
+        shade: Vec4::new(0.01, 0.0, 0.04, 1.0),
+        glow: Vec4::new(0.03, 0.01, -0.01, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1a, 0x1c, 0x26),
+            Color::srgb_u8(0x2c, 0x3d, 0x33),
+            Color::srgb_u8(0x55, 0x66, 0x5a),
+            Color::srgb_u8(0xb8, 0xc2, 0xb6),
+        ],
+    };
+
+    /// The light of `realm`.
+    pub(crate) fn of(realm: RealmId) -> Self {
+        match GroundLook::of(realm) {
+            look if look == GroundLook::SNOW => Self::SNOW,
+            look if look == GroundLook::DUNES => Self::DUNES,
+            look if look == GroundLook::MARSH => Self::MARSH,
+            _ => Self::WOODS,
+        }
+    }
+}
+
+/// Lights the run's realm.
+pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>, profile: Res<PlayerProfile>) {
+    let mood = Mood::of(hero.realm);
+    commands.spawn((
+        DirectionalLight {
+            illuminance: mood.sun,
+            color: mood.sun_color,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::default().looking_to(mood.travel, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            num_cascades: 1,
+            minimum_distance: 1.0,
+            maximum_distance: CAMERA_FAR,
+            first_cascade_far_bound: CAMERA_FAR,
+            ..default()
+        }
+        .build(),
+        DespawnOnExit(GameState::InRun),
+    ));
+    commands.insert_resource(GlobalAmbientLight { color: mood.sky_color, brightness: mood.sky, ..default() });
+    commands.insert_resource(DirectionalLightShadowMap { size: shadow_map(&profile) });
+}
+
+/// The shadow map's side for the player's graphics quality.
+fn shadow_map(profile: &PlayerProfile) -> usize {
+    if profile.settings.graphics.is_low() { SHADOW_MAP_LOW } else { SHADOW_MAP }
+}
+
+/// Follows a change of graphics quality made mid-run (from the pause
+/// screen's settings).
+pub(crate) fn follow_quality(profile: Res<PlayerProfile>, map: Option<ResMut<DirectionalLightShadowMap>>) {
+    let Some(mut map) = map else { return };
+    let size = shadow_map(&profile);
+    if map.size != size {
+        map.size = size;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sun lights the ground and the faces turned to the camera, and
+    /// is warm against a cooler sky, which is what makes the shade read.
+    #[test]
+    fn the_sun_lights_what_the_player_sees() {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH] {
+            let towards_sun = -mood.travel.normalize();
+            assert!(towards_sun.dot(Vec3::Y) > 0.5, "the ground is lit");
+            assert!(towards_sun.dot(Vec3::Z) > 0.3, "fronts are lit");
+            assert!(towards_sun.dot(Vec3::NEG_X) > 0.2, "from the left");
+            let (sun, sky) = (mood.sun_color.to_srgba(), mood.sky_color.to_srgba());
+            assert!(sun.red > sun.blue && sky.blue > sky.red, "warm light, cool shade");
+            assert!(mood.sun > mood.sky, "the sun leads");
+        }
+    }
+}

@@ -93,6 +93,16 @@ pub fn panel(node: Node) -> impl Bundle {
     )
 }
 
+/// A soft, borderless backing for in-run HUD text: dark enough to read
+/// over any ground, faint enough to let the world through, and rounded so
+/// it sits quietly at the screen's edge instead of framing it.
+pub fn scrim(node: Node) -> impl Bundle {
+    (
+        Node { border_radius: BorderRadius::all(px(10)), ..node },
+        BackgroundColor(theme::NIGHT.with_alpha(0.55)),
+    )
+}
+
 /// A text that reads differently for keyboard and touch players, e.g.
 /// "PRESS ENTER" versus "TAP TO START". Spawn it with a [`Text`]; the
 /// wording follows [`InputMode`] and the [`Language`].
@@ -194,7 +204,7 @@ pub struct SpriteImageAnim {
 
 /// A game sprite as a UI image, magnified `scale` times and animated at
 /// `fps` (the app's nearest-neighbour sampling keeps the pixels crisp).
-pub fn sprite_image(library: &SpriteLibrary, id: SpriteId, scale: f32, fps: f32) -> impl Bundle {
+pub fn sprite_image(library: &SpriteLibrary, id: SpriteId, scale: f32, fps: f32) -> impl Bundle + use<> {
     tinted_sprite_image(library, id, scale, fps, Color::WHITE)
 }
 
@@ -206,7 +216,7 @@ pub fn tinted_sprite_image(
     scale: f32,
     fps: f32,
     tint: Color,
-) -> impl Bundle {
+) -> impl Bundle + use<> {
     let size = library.size(id) * scale;
     (
         ImageNode::from_atlas_image(library.image(id), TextureAtlas { layout: library.layout(id), index: 0 })
