@@ -448,14 +448,16 @@ mod tests {
             app.update();
             let start = recorder.events().into_iter().find(|event| event.name() == "run_start");
             let Terrain::Endless(world) = app.world().resource::<Terrain>() else { panic!("an endless run") };
-            (*world.terrain(), start)
+            (*world.terrain(), start, app.world().resource::<HeroState>().realm)
         };
-        let (ground, start) = run_in(RealmId::Frostfang, false);
+        let (ground, start, played) = run_in(RealmId::Frostfang, false);
         assert_eq!(ground, TerrainMix::default());
         assert!(matches!(start, Some(GameEvent::RunStart { realm: RealmId::Emberwood, .. })), "{start:?}");
-        let (ground, start) = run_in(RealmId::Frostfang, true);
+        assert_eq!(played, RealmId::Emberwood, "the run counts as the realm played");
+        let (ground, start, played) = run_in(RealmId::Frostfang, true);
         assert_eq!(ground, flooded);
         assert!(matches!(start, Some(GameEvent::RunStart { realm: RealmId::Frostfang, .. })), "{start:?}");
+        assert_eq!(played, RealmId::Frostfang);
     }
 
     fn spawn_hero(app: &mut App) -> Entity {
@@ -944,7 +946,6 @@ mod tests {
 
         let recorder = Recorder::default();
         let mut app = app_recording(recorder.clone());
-        assert_eq!(app.world().resource::<HeroState>().realm, RealmId::Emberwood, "the run's realm");
         let hunt = ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Slime, count: 3 });
         app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![
             ObjectiveState { progress: 3, ..hunt },
