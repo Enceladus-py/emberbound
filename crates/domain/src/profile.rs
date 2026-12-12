@@ -269,6 +269,10 @@ pub struct Profile {
     /// doesn't take the file for an old one.
     pub version: u32,
     pub gold: u64,
+    /// Dragon Scales, the premium balance: only ever for cosmetics and
+    /// convenience, never gameplay power. Nothing earns or spends them yet
+    /// (#64, #76).
+    pub scales: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
     /// Weapons bought on top of each hero's starting weapon, which comes
     /// with the hero.
@@ -328,6 +332,7 @@ impl Default for Profile {
         Profile {
             version: Profile::VERSION,
             gold: 0,
+            scales: 0,
             unlocked_heroes: BTreeSet::from([HeroId::Warrior]),
             unlocked_weapons: BTreeSet::new(),
             unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
@@ -527,6 +532,9 @@ impl Profile {
     pub fn to_text(&self) -> String {
         let version = self.version.max(Profile::VERSION);
         let mut lines = vec![format!("version={version}"), format!("gold={}", self.gold)];
+        if self.scales > 0 {
+            lines.push(format!("scales={}", self.scales));
+        }
         let list = |known: Vec<&str>, unknown: &[String]| {
             known.into_iter().chain(unknown.iter().map(String::as_str)).collect::<Vec<_>>().join(",")
         };
@@ -657,6 +665,7 @@ impl Profile {
         match key {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
+            "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {
                     match HeroId::from_slug(slug) {
@@ -755,6 +764,7 @@ mod tests {
     fn rich_profile() -> Profile {
         let mut profile = Profile {
             gold: 12_345,
+            scales: 40,
             selected: Loadout {
                 hero: HeroId::Ranger,
                 weapon: WeaponId::Crossbow,
