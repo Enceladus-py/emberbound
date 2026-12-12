@@ -209,7 +209,8 @@ pub(crate) fn register(app: &mut App) {
 
 /// Presentation: the ground is drawn around the camera.
 pub(crate) fn register_view(app: &mut App) {
-    app.init_resource::<ShownGround>()
+    app.init_resource::<View3d>()
+        .init_resource::<ShownGround>()
         .init_resource::<ChunkQuad>()
         .add_systems(OnEnter(GameState::InRun), forget_ground.in_set(RunSetup::Reset))
         .add_systems(

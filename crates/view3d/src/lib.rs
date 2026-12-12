@@ -84,6 +84,7 @@ pub struct View3dPlugin;
 
 impl Plugin for View3dPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<View3d>();
         terrain::register(app);
         hero::register(app);
         monsters::register(app);
