@@ -290,6 +290,9 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::FrostDrake => theme::FROST,
         BossKind::AshenTyrant => theme::FLAME,
         BossKind::YetiChieftain => theme::PARCHMENT,
+        BossKind::DrownedCaptain => theme::MUTED,
+        BossKind::BogWitch => theme::MOSS,
+        BossKind::LeechMother => theme::HEALTH,
     }
 }
 

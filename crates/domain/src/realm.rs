@@ -358,7 +358,6 @@ mod tests {
         assert!(realms.is_playable(RealmId::Marsh));
         assert_eq!(realms.resolve(RealmId::Marsh), RealmId::Marsh);
         let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
-        assert_eq!(marsh.bosses, woods.bosses, "the woods' chain until Sazkara's own bosses arrive");
 
         let (marsh, woods) = (ground_shares(&marsh.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -405,6 +404,23 @@ mod tests {
         }
         let first_boss = marsh.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
         assert!(!kinds(marsh, first_boss - 1).contains(&DrownedKnight), "no knights before a boss falls");
+    }
+
+    /// Sazkara's chain (#194) is its own: the Drowned captain, the Bog
+    /// witch, then the Leech mother, lured by the woods' counts, and none
+    /// of them is fought anywhere else.
+    #[test]
+    fn sazkara_fights_its_own_bosses() {
+        use BossKind::*;
+        let realms = Realms::shipped();
+        let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
+        let chain: Vec<_> = marsh.bosses.iter().map(|step| step.boss).collect();
+        assert_eq!(chain, [DrownedCaptain, BogWitch, LeechMother]);
+        let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
+        assert_eq!(lures(marsh), lures(woods));
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
+            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+        }
     }
 
     /// Every realm's chain is as long as the HUD and the records count.

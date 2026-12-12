@@ -1,0 +1,39 @@
+// Sazkara's first boss (#194): Bogbas, the Drowned Captain. A high-level
+// Warrior (2000 embers up front) in the marsh strikes down a horde to lure
+// the captain out, then fights him in place, swinging and healed every 5 s,
+// through his shielded charges, his rings of marsh water and his enrage.
+// Checked to hold for seeds 1-10: the captain is still standing ten seconds
+// in on every seed and falls within a minute (by 3600 ticks).
+(
+    seed: 1,
+    ticks: 3600,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The horde's fall lures the captain, not an elder dragon.
+        At(tick: 60, dragons: 1, only_dragons: ["DrownedCaptain"]),
+        // Ten seconds of fighting do not fell him.
+        At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["DrownedCaptain"]),
+        // Then he falls, and the hero stands.
+        At(tick: 3600, hero_alive: true, dragons_slain_at_least: 1),
+        NoEvent(name: "run_end"),
+    ],
+)

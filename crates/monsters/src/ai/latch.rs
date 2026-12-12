@@ -23,7 +23,7 @@ const SHAKEN: f32 = 1.2;
 /// A leech that latches on, whether it holds on, and its bite while it
 /// does.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub(super) struct Latcher {
+pub(crate) struct Latcher {
     hold: Hold,
     /// Its touch, put away while it clings.
     bite: Option<ContactDamage>,
@@ -42,6 +42,12 @@ enum Hold {
 impl Latcher {
     pub fn new() -> Self {
         Self { hold: Hold::Free, bite: None }
+    }
+
+    /// One already clinging to the hero, for tests elsewhere in the crate.
+    #[cfg(test)]
+    pub(crate) fn clinging() -> Self {
+        Self { hold: Hold::Latched { offset: Vec2::ZERO }, bite: None }
     }
 
     /// Whether it clings to the hero.

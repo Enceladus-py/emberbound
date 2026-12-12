@@ -198,6 +198,15 @@ impl Shielded {
     }
 }
 
+/// A boss that veils the valley in fog while it lives (Sazkara's Bog
+/// witch): only `view` world units round the hero can be seen. `monsters`
+/// gives it at spawn; `ui` draws the fog. Gameplay never reads it, so the
+/// fog only changes what the player sees.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Fog {
+    pub view: f32,
+}
+
 /// The entity is cursed by a shadow breath (Umbra's bolts): every blow
 /// against it deals `per_stack` more per stack (a share of the blow), for
 /// `remaining` seconds. Each hit adds a stack, up to `max_stacks`, and

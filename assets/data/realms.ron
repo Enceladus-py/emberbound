@@ -195,12 +195,13 @@
                     monsters: [(Leech, 2.0), (BogToad, 3.0), (Wisp, 3.0), (DrownedKnight, 3.0)],
                 ),
             ],
-            // Until Sazkara's own bosses arrive (#194), its chain is Yarpak
-            // Woods'.
+            // Sazkara's own chain (#194): Bogbas, the Drowned Captain, then
+            // Puskara, the Bog Witch, then Emsana, the Leech Mother. Yedra,
+            // the Hydra, is still to come.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: DrownedCaptain, kills_to_lure: 18),
+                (boss: BogWitch, kills_to_lure: 30),
+                (boss: LeechMother, kills_to_lure: 42),
             ],
         ),
     },
