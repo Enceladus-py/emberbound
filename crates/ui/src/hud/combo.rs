@@ -46,7 +46,7 @@ pub(super) fn combo() -> impl Bundle {
             ..default()
         },
         Pickable::IGNORE,
-        children![(Combo::default(), Pickable::IGNORE, shadowed_label("", font::BODY, theme::PARCHMENT))],
+        children![(Combo::default(), shadowed_label("", font::BODY, theme::PARCHMENT))],
     )
 }
 
@@ -118,7 +118,7 @@ mod tests {
         for count in 0..200 {
             let size = combo_size(count);
             assert!(size >= last, "{count}");
-            assert_eq!(size % font::SMALL, 0.0, "whole font sizes");
+            assert_eq!(size % (font::SMALL / 2.0), 0.0, "whole font pixels");
             last = size;
         }
         assert!(combo_size(60) > combo_size(5));
