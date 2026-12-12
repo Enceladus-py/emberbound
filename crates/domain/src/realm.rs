@@ -82,6 +82,10 @@ impl RealmSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Realms {
+    /// Objectives to finish in a realm before the next one opens (see
+    /// [`crate::profile::Profile::has_realm`]).
+    #[serde(default = "Realms::default_objectives_to_unlock")]
+    pub objectives_to_unlock: u32,
     pub realms: BTreeMap<RealmId, RealmSpec>,
 }
 
@@ -95,6 +99,10 @@ impl Default for Realms {
 }
 
 impl Realms {
+    fn default_objectives_to_unlock() -> u32 {
+        5
+    }
+
     /// The realms every build ships with. Its tests make sure they load.
     pub fn shipped() -> Self {
         Self::from_ron(SHIPPED_REALMS).unwrap_or_else(|error| panic!("assets/data/realms.ron: {error}"))

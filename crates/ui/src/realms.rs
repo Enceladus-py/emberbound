@@ -1,15 +1,17 @@
 //! The last step of picking a loadout, after the dragon: a carousel of
 //! the realms ([`crate::carousel`]), each card showing a little map of the
 //! realm drawn from the world generator in its own colours, its name, what
-//! it looks like and the elder dragon that rules it. Under it, Back (to the
-//! dragons) and Begin, focused from the start.
+//! it looks like and the bosses that rule it, the last one named. Under it,
+//! Back (to the dragons) and Begin, focused from the start.
 //!
 //! A realm the game can play becomes the selected loadout at once, sent as
 //! a [`Command::SetLoadout`] with the hero, weapon and dragon already
 //! picked. Begin throws fuel on the fire and the run starts; on a realm
-//! still to come it shows the selected one again instead. A realm can be
-//! played once the tuning's realms file lists it ([`Realms::is_playable`]),
-//! and its little map is drawn from its own ground mix.
+//! still to come or locked it shows the selected one again instead. A realm
+//! can be played once the tuning's realms file lists it
+//! ([`Realms::is_playable`]) and the player has opened it
+//! ([`Profile::has_realm`]): a locked card shows how far they are. Its
+//! little map is drawn from its own ground mix.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -17,10 +19,11 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::{
     ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, Tuning,
 };
+use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::chunk::{CHUNK_SIZE, generate_realm_chunk};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{Loadout, RealmId};
+use emberbound_domain::profile::{Loadout, Profile, RealmId, TESTING_UNLOCK_ALL};
 use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
@@ -29,7 +32,7 @@ use crate::dragons::waiting;
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, set_text, text_shadow};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Realms), open)
@@ -92,10 +95,19 @@ impl Part {
     }
 }
 
-/// What a card was last drawn from (picked, playable, language); it is
+/// What a card was last drawn from (picked, standing, boss chain,
+/// language); it is
 /// drawn again only when this changes.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
-struct Drawn(Option<(bool, bool, Lang)>);
+struct Drawn(Option<(bool, Standing, Vec<BossKind>, Lang)>);
+
+/// The lines of a card naming the bosses that rule its realm.
+#[derive(Component)]
+struct BossChain;
+
+/// The line at the foot of a card: selected, locked or still to come.
+#[derive(Component)]
+struct CardStatus;
 
 /// Each realm's little map, drawn once when the screen opens.
 #[derive(Resource)]
@@ -107,9 +119,50 @@ struct Title;
 #[derive(Component)]
 struct Caption(Part);
 
-/// Whether `realm` can be played: the tuning's realms file lists it.
-fn playable(realm: RealmId, tuning: &Tuning) -> bool {
-    tuning.realms.is_playable(realm)
+/// Where a realm stands for the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// A run can be begun in it.
+    Open,
+    /// The tuning lists it, but the player has done only `done` of the
+    /// `needed` objectives in `before` that open it.
+    Locked { before: RealmId, done: u32, needed: u32 },
+    /// The tuning does not list it yet.
+    ComingSoon,
+}
+
+/// Where `realm` stands: listed in `realms`, and opened by `profile` (or
+/// everything is, with `unlock_all`).
+fn standing(realm: RealmId, profile: &Profile, realms: &Realms, unlock_all: bool) -> Standing {
+    if !realms.is_playable(realm) {
+        return Standing::ComingSoon;
+    }
+    let needed = realms.objectives_to_unlock;
+    match realm.previous() {
+        Some(before) if !unlock_all && !profile.owns_realm(realm, needed) => {
+            Standing::Locked { before, done: profile.realm(before).objectives_done.min(needed), needed }
+        }
+        _ => Standing::Open,
+    }
+}
+
+/// Whether a run can be begun in `realm`.
+fn playable(realm: RealmId, tuning: &Tuning, profile: &Profile) -> bool {
+    standing(realm, profile, &tuning.realms, TESTING_UNLOCK_ALL) == Standing::Open
+}
+
+/// The bosses fought in `realm`, in order; none for a realm still to come.
+fn boss_chain(realm: RealmId, realms: &Realms) -> Vec<BossKind> {
+    realms
+        .realms
+        .get(&realm)
+        .map(|spec| spec.bosses.iter().map(|step| step.boss).collect())
+        .unwrap_or_default()
+}
+
+/// The chain as one line, `A > B > C`.
+fn chain_line(lang: Lang, chain: &[BossKind]) -> String {
+    chain.iter().map(|&boss| say(lang, Key::DragonName(boss))).collect::<Vec<_>>().join(" > ")
 }
 
 /// `realm`'s card in the carousel.
@@ -204,8 +257,8 @@ fn draw_maps(images: &mut Assets<Image>, realms: &Realms) -> Maps {
 impl OnShow {
     /// The loadout command that picks the realm on show over `base`, if it
     /// can be played and is not picked already.
-    fn pick(self, base: Loadout, tuning: &Tuning) -> Option<Command> {
-        (playable(self.0, tuning) && base.realm != self.0).then_some(Command::SetLoadout {
+    fn pick(self, base: Loadout, tuning: &Tuning, profile: &Profile) -> Option<Command> {
+        (playable(self.0, tuning, profile) && base.realm != self.0).then_some(Command::SetLoadout {
             hero: base.hero,
             weapon: Some(base.weapon),
             dragon: base.dragon,
@@ -292,18 +345,41 @@ fn button(part: Part) -> impl Bundle {
     )
 }
 
-/// What a realm's card shows: its little map, name and looks, the elder
-/// dragon that rules it, and whether it can be played (`can`).
-fn card(realm: RealmId, map: Handle<Image>, selected: bool, can: bool, lang: Lang) -> impl Bundle {
-    let (status, status_color) = if !can {
-        (say(lang, Key::ComingSoon), theme::MUTED)
-    } else if selected {
-        (say(lang, Key::Selected), theme::MOSS)
-    } else {
-        (String::new(), theme::MUTED)
+/// What a realm's card shows: its little map, name and looks, the bosses
+/// that rule it (`chain`, the last one named), and where it stands.
+fn card(
+    realm: RealmId,
+    map: Handle<Image>,
+    selected: bool,
+    standing: Standing,
+    chain: &[BossKind],
+    lang: Lang,
+) -> impl Bundle {
+    let (status, status_size, status_color) = match standing {
+        Standing::ComingSoon => (say(lang, Key::ComingSoon), font::BODY, theme::MUTED),
+        Standing::Locked { before, done, needed } => (
+            say_with(
+                lang,
+                Key::RealmLocked,
+                &[&done, &needed, &emberbound_domain::lexicon::text(lang, Key::Realm(before))],
+            ),
+            font::SMALL,
+            theme::MUTED,
+        ),
+        Standing::Open if selected => (say(lang, Key::Selected), font::BODY, theme::MOSS),
+        Standing::Open => (String::new(), font::BODY, theme::MUTED),
+    };
+    // The last boss is named; the line under it shows the chain to it.
+    let (ruler, chain) = match chain.last() {
+        Some(&last) => (
+            say(lang, Key::DragonName(last)),
+            if chain.len() > 1 { chain_line(lang, chain) } else { String::new() },
+        ),
+        None => (say(lang, Key::RealmElder(realm)), String::new()),
     };
     let (width, height) = MAP_TILES;
-    // Realms still to come are seen through a haze.
+    // Realms still to come or locked are seen through a haze.
+    let can = standing == Standing::Open;
     let haze = if can { Color::WHITE } else { Color::srgb(0.6, 0.6, 0.66) };
     (
         Node {
@@ -336,8 +412,14 @@ fn card(realm: RealmId, map: Handle<Image>, selected: bool, can: bool, lang: Lan
                 Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
             ),
             label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER),
-            label(say(lang, Key::RealmElder(realm)), font::BODY, theme::PARCHMENT),
-            (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
+            (BossChain, label(ruler, font::BODY, theme::PARCHMENT)),
+            (BossChain, label(chain, font::SMALL, theme::MUTED)),
+            (
+                CardStatus,
+                label(status, status_size, status_color),
+                TextLayout::justify(Justify::Center),
+                Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(STATUS_HEIGHT), ..default() },
+            ),
         ],
     )
 }
@@ -377,7 +459,7 @@ fn choose(
         let Ok(&part) = parts.get(press.item) else { continue };
         stepped = true;
         match part {
-            Part::Begin if playable(on_show.0, &tuning) => {
+            Part::Begin if playable(on_show.0, &tuning, &profile) => {
                 fire.flare();
                 fire.burst(BEGIN_SPARKS);
                 commands.insert_resource(Departure(Timer::from_seconds(DEPARTURE_SECONDS, TimerMode::Once)));
@@ -397,7 +479,7 @@ fn choose(
     }
     // The latest pick replaces one still waiting, keeping its hero, weapon
     // and dragon; with nothing to pick, a waiting pick stays.
-    if let Some(command) = on_show.pick(waiting(&queue, &profile), &tuning) {
+    if let Some(command) = on_show.pick(waiting(&queue, &profile), &tuning, &profile) {
         queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
         queue.push_back(command);
     }
@@ -466,7 +548,7 @@ fn refresh(
     for (mut text, mut color, caption) in &mut texts {
         let (shown, shown_color) = match caption {
             Some(Caption(Part::Begin)) => {
-                let ready = playable(on_show.0, &tuning);
+                let ready = playable(on_show.0, &tuning, &profile);
                 (say(lang, Key::BeginRun), if ready { theme::EMBER } else { theme::MUTED })
             }
             Some(Caption(Part::Back)) => (say(lang, Key::Back), theme::PARCHMENT),
@@ -479,15 +561,16 @@ fn refresh(
     let picked = waiting(&queue, &profile).realm;
     for (body, &CardBody(index), mut drawn) in &mut bodies {
         let realm = RealmId::ALL[index];
-        let can = playable(realm, &tuning);
-        let key = Drawn(Some((picked == realm, can, lang)));
+        let shown = standing(realm, &profile, &tuning.realms, TESTING_UNLOCK_ALL);
+        let chain = boss_chain(realm, &tuning.realms);
+        let key = Drawn(Some((picked == realm, shown, chain.clone(), lang)));
         if *drawn == key {
             continue;
         }
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(realm, maps.0[index].clone(), picked == realm, can, lang));
+        body.with_child(card(realm, maps.0[index].clone(), picked == realm, shown, &chain, lang));
     }
 }
 
@@ -596,6 +679,66 @@ mod tests {
         );
         press(&mut app, Part::Begin, 1);
         assert!(app.world().contains_resource::<Departure>());
+    }
+
+    #[test]
+    fn a_realm_is_open_locked_until_the_one_before_gives_its_objectives_or_still_to_come() {
+        let mut realms = Realms::shipped();
+        let woods = realms.spec(RealmId::Emberwood).clone();
+        realms.realms.insert(RealmId::Frostfang, woods);
+        let needed = realms.objectives_to_unlock;
+        let mut profile = Profile::default();
+        assert_eq!(standing(RealmId::Emberwood, &profile, &realms, false), Standing::Open, "always open");
+        assert_eq!(
+            standing(RealmId::Frostfang, &profile, &realms, false),
+            Standing::Locked { before: RealmId::Emberwood, done: 0, needed },
+            "listed but locked"
+        );
+        assert_eq!(standing(RealmId::Sunscar, &profile, &realms, false), Standing::ComingSoon);
+        profile.record_realm_run(RealmId::Emberwood, needed - 1, 60.0, false);
+        assert_eq!(
+            standing(RealmId::Frostfang, &profile, &realms, false),
+            Standing::Locked { before: RealmId::Emberwood, done: needed - 1, needed }
+        );
+        profile.record_realm_run(RealmId::Emberwood, 9, 60.0, false);
+        assert_eq!(standing(RealmId::Frostfang, &profile, &realms, false), Standing::Open, "unlocked");
+        assert_eq!(
+            standing(RealmId::Sunscar, &profile, &realms, true),
+            Standing::ComingSoon,
+            "unlock-all lists nothing"
+        );
+        assert_eq!(standing(RealmId::Frostfang, &Profile::default(), &realms, true), Standing::Open);
+    }
+
+    #[test]
+    fn a_locked_card_says_what_opens_it() {
+        let line = |lang| {
+            say_with(
+                lang,
+                Key::RealmLocked,
+                &[&3, &5, &emberbound_domain::lexicon::text(lang, Key::Realm(RealmId::Emberwood))],
+            )
+        };
+        assert_eq!(line(Lang::En), "LOCKED: 3/5 OBJECTIVES IN YARPAK WOODS");
+        assert_eq!(line(Lang::Tr), "KİLİTLİ: YARPAK ORMANI BÖLGESİNDE 3/5 GÖREV");
+    }
+
+    #[test]
+    fn a_listed_realms_card_names_its_last_boss_over_the_chain() {
+        let mut app = app();
+        let lang = app.world().resource::<Language>().0;
+        let chain = boss_chain(RealmId::Emberwood, &app.world().resource::<Tuning>().realms);
+        assert_eq!(chain, [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant]);
+        let mut lines = app.world_mut().query_filtered::<&Text, With<BossChain>>();
+        let lines: Vec<String> = lines.iter(app.world()).map(|text| text.0.clone()).collect();
+        let named = say(lang, Key::DragonName(BossKind::AshenTyrant));
+        assert!(lines.contains(&named), "the last boss is named: {lines:?}");
+        assert!(lines.contains(&chain_line(lang, &chain)), "and the chain to it: {lines:?}");
+        assert_eq!(chain_line(Lang::En, &chain), "YOSGAR > BUZHAN > KULHAN");
+        assert!(
+            boss_chain(RealmId::Sunscar, &Realms::shipped()).is_empty(),
+            "a realm still to come has none"
+        );
     }
 
     #[test]

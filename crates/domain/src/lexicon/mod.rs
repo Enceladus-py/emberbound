@@ -145,6 +145,9 @@ pub enum Key {
     RealmBlurb(RealmId),
     /// The elder dragon that rules a realm.
     RealmElder(RealmId),
+    /// A locked realm's card: `{0}` of `{1}` objectives done in the realm
+    /// `{2}` that opens it.
+    RealmLocked,
 
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
@@ -399,6 +402,7 @@ impl Key {
             HowToPlay,
             Back,
             FpsCounter,
+            Key::RealmLocked,
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));

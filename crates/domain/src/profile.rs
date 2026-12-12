@@ -92,6 +92,14 @@ slug_id! {
     }
 }
 
+impl RealmId {
+    /// The realm whose objectives open this one; none for the first.
+    pub fn previous(self) -> Option<RealmId> {
+        let at = RealmId::ALL.iter().position(|&each| each == self)?;
+        at.checked_sub(1).map(|before| RealmId::ALL[before])
+    }
+}
+
 /// How far the player has got in one realm.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct RealmProgress {
@@ -393,6 +401,19 @@ impl Profile {
     /// Whether the dragon can be picked.
     pub fn has_dragon(&self, dragon: DragonId) -> bool {
         TESTING_UNLOCK_ALL || self.unlocked_dragons.contains(&dragon)
+    }
+
+    /// Whether a run can be begun in `realm` (as far as the profile goes;
+    /// the tuning must list it too): see [`Profile::owns_realm`].
+    pub fn has_realm(&self, realm: RealmId, objectives_to_unlock: u32) -> bool {
+        TESTING_UNLOCK_ALL || self.owns_realm(realm, objectives_to_unlock)
+    }
+
+    /// Whether the player has opened `realm`, whatever [`TESTING_UNLOCK_ALL`]
+    /// says: the first realm always, each later one once
+    /// `objectives_to_unlock` objectives are done in the realm before it.
+    pub fn owns_realm(&self, realm: RealmId, objectives_to_unlock: u32) -> bool {
+        realm.previous().is_none_or(|before| self.realm(before).objectives_done >= objectives_to_unlock)
     }
 
     /// Progress in `realm`, zero if never played.
@@ -927,6 +948,24 @@ mod tests {
                 seconds_played: 150.0,
             }
         );
+    }
+
+    #[test]
+    fn each_realm_opens_after_objectives_in_the_one_before() {
+        assert_eq!(RealmId::ALL[0], RealmId::Emberwood);
+        assert_eq!(RealmId::Emberwood.previous(), None);
+        assert_eq!(RealmId::ALL[1].previous(), Some(RealmId::Emberwood));
+        let mut profile = Profile::default();
+        assert!(profile.owns_realm(RealmId::Emberwood, 5), "Yarpak Woods is always open");
+        assert!(!profile.owns_realm(RealmId::ALL[1], 5));
+        profile.record_realm_run(RealmId::Emberwood, 4, 100.0, false);
+        assert!(!profile.owns_realm(RealmId::ALL[1], 5), "4 of 5");
+        profile.record_realm_run(RealmId::Emberwood, 1, 100.0, false);
+        assert!(profile.owns_realm(RealmId::ALL[1], 5));
+        assert!(!profile.owns_realm(RealmId::ALL[2], 5), "only the realm before counts");
+        assert!(profile.owns_realm(RealmId::ALL[2], 0), "nothing to do when none are asked");
+        assert!(profile.has_realm(RealmId::Emberwood, 5));
+        assert_eq!(profile.has_realm(RealmId::ALL[2], 5), TESTING_UNLOCK_ALL);
     }
 
     #[test]

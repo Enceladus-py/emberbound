@@ -19,7 +19,12 @@
 // are relative. `bosses` is the realm's boss chain in the order it is
 // fought, each lured out by `kills_to_lure` kills since the previous boss
 // fell. The run is won when the last boss of the chain falls.
+//
+// A realm can be begun once it is listed here and the player has unlocked
+// it: the first realm (Yarpak Woods) always is, and each later one opens
+// after `objectives_to_unlock` objectives done in the realm before it.
 (
+    objectives_to_unlock: 5,
     realms: {
         // Yarpak Woods: green woods and old ruins.
         Emberwood: (

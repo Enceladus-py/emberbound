@@ -133,6 +133,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         StatArmor => ["Armor", "Zırh"],
         SignatureMove => ["Signature", "Özel hamle"],
         ComingSoon => ["Coming soon", "Yakında"],
+        RealmLocked => ["Locked: {0}/{1} objectives in {2}", "Kilitli: {2} bölgesinde {0}/{1} görev"],
         Selected => ["Selected", "Seçili"],
         UnlockFor => ["Unlock for {0} gold", "{0} altına aç"],
         SwipeHint => ["Swipe to see the others", "Diğerlerini görmek için kaydır"],
