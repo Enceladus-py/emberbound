@@ -1,5 +1,6 @@
-//! Building a boss and announcing its arrival: an elder dragon flies in, a
-//! brute stomps in, a summoner rises from the bog.
+//! Building a boss and announcing its arrival: an elder dragon flies in
+//! (Buzhan's true form as the elder met in Yarpak), a brute stomps in, a
+//! summoner rises from the bog or steps out of the snow.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -10,7 +11,9 @@ use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use super::DragonBrain;
+use super::blizzard::BlizzardBrain;
 use crate::brute::{BruteBrain, brute_shield, charge_lane};
+use crate::ice_wall::WallRaiser;
 use crate::spawning::{Spawner, actor_transform, shadow};
 use crate::summoner::SummonerBrain;
 
@@ -29,6 +32,8 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::FrostDrake => SpriteId::DragonFrost,
         BossKind::AshenTyrant => SpriteId::DragonAshen,
         BossKind::YetiChieftain => SpriteId::YetiChieftain,
+        BossKind::FrostShaman => SpriteId::FrostShaman,
+        BossKind::FrostDrakeTrue => SpriteId::DragonFrostTrue,
         BossKind::DrownedCaptain => SpriteId::DrownedCaptain,
         BossKind::BogWitch => SpriteId::BogWitch,
         BossKind::LeechMother => SpriteId::LeechMother,
@@ -61,7 +66,7 @@ pub(crate) fn spawn_dragon(
         BossPattern::Dragon(pattern) => {
             let position = spawner.ring_spot_or_nearest(hero, spec.radius);
             let brain = DragonBrain::new(spec, pattern, &mut spawner.rng);
-            spawner.commands.spawn((
+            let mut dragon = spawner.commands.spawn((
                 // Dragons fly over terrain.
                 (body, Body { radius: spec.radius, walks: false }),
                 (Velocity::default(), Knockback::default(), Facing::default(), YSort),
@@ -71,7 +76,12 @@ pub(crate) fn spawn_dragon(
                 DespawnOnExit(GameState::InRun),
                 children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
             ));
-            Key::DragonDescends
+            // Buzhan's true form fights a last phase in a blizzard.
+            if let Some(blizzard) = BlizzardBrain::of(spec, pattern) {
+                dragon.insert(blizzard);
+            }
+            // An elder met in Yarpak, come home in its true form.
+            if kind == BossKind::FrostDrakeTrue { Key::TrueFormReturns } else { Key::DragonDescends }
         }
         BossPattern::Brute(pattern) => {
             let position = spawner
@@ -114,7 +124,11 @@ pub(crate) fn spawn_dragon(
             if let Some(view) = pattern.fog_view {
                 summoner.insert(Fog { view });
             }
-            Key::SummonerRises
+            // The Frost shaman raises ice walls in the hero's way.
+            if let Some(raiser) = WallRaiser::of(spec, &pattern) {
+                summoner.insert(raiser);
+            }
+            if kind == BossKind::FrostShaman { Key::ShamanAppears } else { Key::SummonerRises }
         }
     };
     announce.write(Announce {

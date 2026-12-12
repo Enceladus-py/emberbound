@@ -1,5 +1,6 @@
 //! Summoner bosses: the AI of the `Summoner` boss pattern (Sazkara's Bog
-//! witch and Leech mother, #194).
+//! witch and Leech mother, #194; Buzkar's Frost shaman, #192, whose ice
+//! walls are `ice_wall`'s).
 //!
 //! A summoner keeps its distance: it backs away from a hero who comes too
 //! close, drifts in towards one who strays far, and between the two circles
@@ -7,7 +8,8 @@
 //! throws fans of bolts at the hero, and when its rest is over it stands
 //! still and chants (it swells and shrinks as it does), then raises lesser
 //! monsters round itself, its two kinds in turn, so long as fewer than its
-//! cap of the ones it raised are alive. Below its enrage threshold it does
+//! cap of the ones it raised are alive; pack hunters it raises together
+//! (the shaman's snow wolves) hunt as one pack. Below its enrage threshold it does
 //! all of it faster and raises more at a time. A summoner with fog
 //! ([`Fog`], given at spawn) veils the valley while it lives; one that
 //! feeds on leeches heals for every leech clinging to the hero.
@@ -21,7 +23,7 @@ use emberbound_core::{
     Announce, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, ShotFlight, SpawnProjectile,
     SpriteId, Team, Velocity,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, SummonerPattern};
+use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -113,11 +115,12 @@ impl SummonerBrain {
 #[derive(Component, Debug, Clone, Copy)]
 pub(crate) struct Raised;
 
-/// What a summoner throws: the Bog witch venom, the Leech mother black
-/// marsh water.
+/// What a summoner throws: the Bog witch venom, the Frost shaman ice
+/// shards, the Leech mother black marsh water.
 fn bolt_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::BogWitch => SpriteId::VenomSpit,
+        BossKind::FrostShaman => SpriteId::IceShard,
         _ => SpriteId::MireDrop,
     }
 }
@@ -230,9 +233,12 @@ fn act(
 }
 
 /// Raises the monsters a chant has called for, round the summoner, its
-/// two kinds in turn. One with no room near it is skipped.
+/// two kinds in turn. One with no room near it is skipped. The pack
+/// hunters raised at once hunt as one pack, starting from the summoner's
+/// side of the hero.
 fn raise(
     director: Res<RunDirector>,
+    hero: HeroPos,
     mut summoners: Query<(&Transform, &mut SummonerBrain), With<Dragon>>,
     mut fx: MessageWriter<FxRequest>,
     mut spawner: Spawner,
@@ -242,6 +248,7 @@ fn raise(
             continue;
         }
         let lair = transform.translation.truncate();
+        let mut packs: Vec<(MonsterSpec, Vec<Entity>)> = Vec::new();
         for _ in 0..std::mem::take(&mut brain.to_raise) {
             let kind = brain.pattern.raises[brain.next_kind];
             brain.next_kind = (brain.next_kind + 1) % brain.pattern.raises.len();
@@ -254,6 +261,16 @@ fn raise(
             let raised = spawner.spawn_monster(&spec, spot);
             spawner.commands.entity(raised).insert(Raised);
             fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: RAISE_DUST });
+            if spec.behavior.pack_size().is_some() {
+                match packs.iter_mut().find(|(pack, _)| pack.kind == kind) {
+                    Some((_, members)) => members.push(raised),
+                    None => packs.push((spec, vec![raised])),
+                }
+            }
+        }
+        let facing = (lair - hero.translation.truncate()).to_angle();
+        for (spec, members) in packs {
+            spawner.form_pack(&spec, &members, facing);
         }
     }
 }
@@ -450,6 +467,31 @@ mod tests {
         let (kinds, raised) = minions(&mut app);
         assert!(raised > pattern.raise_count as usize, "raised {raised}");
         assert!(kinds.iter().all(|kind| *kind == MonsterKind::Leech), "{kinds:?}");
+    }
+
+    /// Buzkar's Frost shaman (#192) throws ice and calls in its snow
+    /// wolves as one pack.
+    #[test]
+    fn the_frost_shaman_calls_in_snow_wolves_as_one_pack() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::FrostShaman);
+        spawn(&mut app, BossKind::FrostShaman, Vec2::new(pattern.keep_away, 0.0), |brain| {
+            brain.raise_in = 0.0;
+            brain.bolt_in = 0.0;
+        });
+        app.update();
+        assert!(shots(&mut app).iter().all(|bolt| bolt.sprite == SpriteId::IceShard));
+        for _ in 0..40 {
+            app.update();
+        }
+        let (kinds, raised) = minions(&mut app);
+        assert_eq!(raised, pattern.raise_count as usize, "{kinds:?}");
+        assert!(kinds.iter().all(|kind| *kind == MonsterKind::SnowWolf), "{kinds:?}");
+        let world = app.world_mut();
+        let hunts: Vec<crate::ai::PackHunt> =
+            world.query::<&crate::ai::PackHunt>().iter(world).copied().collect();
+        assert_eq!(hunts.len(), raised);
+        assert!(hunts.iter().all(|hunt| hunt.pack == hunts[0].pack), "one pack: {hunts:?}");
     }
 
     #[test]

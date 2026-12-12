@@ -277,16 +277,20 @@ mod tests {
         assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before a boss falls");
     }
 
-    /// Buzkar's chain (#192) opens with its own Yeti chieftain, lured by
-    /// the woods' first count; the rest is the woods' until the Frost
-    /// shaman and Buzhan's true form arrive.
+    /// Buzkar's chain (#192) is its own: the Yeti chieftain, the Frost
+    /// shaman, then Buzhan's true form, lured by the woods' counts. The
+    /// woods keep their elders, and fight none of Buzkar's.
     #[test]
-    fn buzkar_is_led_by_its_yeti_chieftain() {
+    fn buzkar_fights_its_own_chain_ending_with_buzhans_true_form() {
         let realms = Realms::shipped();
         let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
-        assert_eq!(snow.bosses[0], BossStep { boss: BossKind::YetiChieftain, kills_to_lure: 18 });
-        assert_eq!(snow.bosses[1..], woods.bosses[1..]);
-        assert!(!woods.bosses.iter().any(|step| step.boss == BossKind::YetiChieftain));
+        let chain: Vec<_> = snow.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
+        assert_eq!(
+            chain,
+            [(BossKind::YetiChieftain, 18), (BossKind::FrostShaman, 30), (BossKind::FrostDrakeTrue, 42)]
+        );
+        assert_eq!(snow.final_boss(), Some(BossKind::FrostDrakeTrue));
+        assert!(!woods.bosses.iter().any(|step| chain.iter().any(|(boss, _)| *boss == step.boss)));
     }
 
     /// Kumsar (#193): dunes, scarce oases, scattered cacti, sandstone and
