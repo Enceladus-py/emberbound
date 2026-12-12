@@ -21,7 +21,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::{
-    CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, tile_hash, view_area,
+    CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, shade_relief, tile_hash, view_area,
 };
 use emberbound_core::{
     GameState, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain,
@@ -256,6 +256,8 @@ pub(crate) fn stream(
         // Where two kinds of ground meet, the edge wanders and rounds off
         // instead of following the tile grid.
         let water = blend_borders(&mut image, |x, y| ground_at(tiles, &sprites, look, x, y), left, bottom);
+        // Dunes catch the sun on one side and fall into shade on the other.
+        shade_relief(&mut image, tiles, left, bottom);
         // Water shows through holes in the ground, from below.
         let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
         // Molten ground glows where it is hot, even in the shade.

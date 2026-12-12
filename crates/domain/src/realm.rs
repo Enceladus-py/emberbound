@@ -25,6 +25,9 @@ use crate::tuning::{TuningError, check_numbers};
 /// `ruin_chance`, flowers where meadow is above `flowers`, tall grass where
 /// it is below `tall_grass`, dirt where elevation is above `dirt`, and
 /// grass everywhere else.
+///
+/// `layout` sets the shape the land takes beyond those patches (see
+/// [`Layout`]); left out, the patches alone, as Yarpak Woods is laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TerrainMix {
@@ -38,6 +41,33 @@ pub struct TerrainMix {
     pub flowers: f32,
     pub tall_grass: f32,
     pub dirt: f32,
+    #[serde(default, skip_serializing_if = "Layout::is_patches")]
+    pub layout: Layout,
+}
+
+/// The shape a realm's land takes, so that each realm reads as its own
+/// place and not as the woods in other colours.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub enum Layout {
+    /// Round patches of water, groves, meadows and paths (Yarpak Woods).
+    #[default]
+    Patches,
+    /// Kumsar's dunes: long rows of sand lying across the wind, with flat
+    /// hardpan lanes between them. The wind blows towards `wind` degrees
+    /// (0 is east, 90 north); one row and its lane span `spacing` tiles,
+    /// the lane taking `lane` of that (more or less, as the rows wander).
+    /// Rock stands in clusters in the lanes (`rock_above` and
+    /// `rock_chance`), bones lie there (`ruin_chance`), scrub lines the
+    /// foot of each dune (`tall_grass` of it), cacti stand on the lower
+    /// slopes (`forest`, `tree_chance`), and the rare oasis (`water`,
+    /// `sand`) is ringed by blooms (`flowers`).
+    Dunes { wind: f32, spacing: f32, lane: f32 },
+}
+
+impl Layout {
+    fn is_patches(&self) -> bool {
+        *self == Self::Patches
+    }
 }
 
 impl Default for TerrainMix {
@@ -54,6 +84,7 @@ impl Default for TerrainMix {
             flowers: 0.68,
             tall_grass: 0.34,
             dirt: 0.62,
+            layout: Layout::Patches,
         }
     }
 }
@@ -162,6 +193,16 @@ impl Realms {
             }
             if mix.sand < mix.water {
                 return Err(TuningError(format!("{name}: sand must be at least water")));
+            }
+            if let Layout::Dunes { wind, spacing, lane } = mix.layout {
+                let dunes = format!("{name}.layout");
+                check_numbers(
+                    &dunes,
+                    &[("wind", wind, false), ("spacing", spacing, true), ("lane", lane, false)],
+                )?;
+                if spacing < 4.0 || lane >= 1.0 {
+                    return Err(TuningError(format!("{dunes}: spacing must be at least 4 and lane below 1")));
+                }
             }
             if let Some(lava) = spec.lava {
                 check_numbers(&format!("realms.{realm:?}.lava"), &[("damage", lava.damage, true)])?;
@@ -347,6 +388,49 @@ mod tests {
             let verdict = if more { in_dunes > in_woods * 1.1 } else { in_dunes < in_woods * 0.75 };
             assert!(verdict, "{tile}: {in_dunes} in Kumsar against {in_woods} in the woods");
         }
+    }
+
+    /// Kumsar's land is shaped, not only coloured: its hardpan lies in
+    /// long lanes between rows of dunes, across the wind, so a step along
+    /// a lane stays on hardpan far more often than a step across it. The
+    /// woods' paths are patches, the same every way.
+    #[test]
+    fn kumsar_lies_in_rows_of_dunes_across_the_wind() {
+        use crate::chunk::generate_realm_chunk;
+        use crate::world::Tile;
+        let realms = Realms::shipped();
+        let keeps_to_lanes = |mix: &TerrainMix| -> (f32, f32) {
+            let Layout::Dunes { wind, .. } = mix.layout else { return (0.0, 0.0) };
+            let (along, across) = {
+                let a = wind.to_radians();
+                // One tile along a row (across the wind) and one with it.
+                ((-a.sin(), a.cos()), (a.cos(), a.sin()))
+            };
+            let (mut on_along, mut on_across, mut lanes) = (0.0, 0.0, 0.0);
+            for seed in 1..=3 {
+                let tile = |x: i32, y: i32| {
+                    let ((cx, cy), (lx, ly)) = crate::chunk::chunk_coords(x, y);
+                    generate_realm_chunk(seed, mix, cx, cy).tile(lx, ly)
+                };
+                for y in (-60..60).step_by(3) {
+                    for x in (-60..60).step_by(3) {
+                        if tile(x, y) != Tile::Dirt {
+                            continue;
+                        }
+                        lanes += 1.0;
+                        let step = |(dx, dy): (f32, f32)| {
+                            tile(x + (dx * 2.0).round() as i32, y + (dy * 2.0).round() as i32) == Tile::Dirt
+                        };
+                        on_along += f32::from(u8::from(step(along)));
+                        on_across += f32::from(u8::from(step(across)));
+                    }
+                }
+            }
+            (on_along / lanes, on_across / lanes)
+        };
+        let (along, across) = keeps_to_lanes(&realms.spec(RealmId::Sunscar).terrain);
+        assert!(along > 0.5 && across < along * 0.6, "along a lane {along}, across it {across}");
+        assert_eq!(realms.spec(RealmId::Emberwood).terrain.layout, Layout::Patches);
     }
 
     /// Kumsar's waves (#193) are its own monsters only: dune scorpions and

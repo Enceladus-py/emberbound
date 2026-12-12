@@ -23,7 +23,9 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use emberbound_core::ground::{self, CHUNK_TILES, GroundLook, bake_chunk, chunks_over, tile_hash, view_area};
+use emberbound_core::ground::{
+    self, CHUNK_TILES, GroundLook, bake_chunk, chunks_over, shade_relief, tile_hash, view_area,
+};
 use emberbound_core::{
     GameSet, GameState, HeroState, MainCamera, Player, RunSetup, SpriteLibrary, Terrain, View3d, layer,
 };
@@ -139,7 +141,9 @@ fn spawn_chunk(
     let scope = DespawnOnExit(GameState::InRun);
     let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
     let look = ground.look;
-    let image = ground.images.add(bake_chunk(tiles, library, look, left, bottom));
+    let mut image = bake_chunk(tiles, library, look, left, bottom);
+    shade_relief(&mut image, tiles, left, bottom);
+    let image = ground.images.add(image);
     // Keeps the default blended mode, so the chunk is drawn in the same
     // pass and z-order as the sprites around it, just like the old sprite.
     let material = ground.materials.add(ColorMaterial { texture: Some(image), ..default() });

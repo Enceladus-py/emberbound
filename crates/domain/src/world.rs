@@ -127,6 +127,13 @@ pub trait TileSource {
     /// Size of the map in world units, or `None` when it has no edge.
     fn bounds(&self) -> Option<(f32, f32)>;
 
+    /// How high the land stands at a point in tile units, in tiles, where
+    /// it has relief (Kumsar's dunes); `None` where it is flat. Only the
+    /// ground's shading reads it: everything walks the same flat grid.
+    fn relief(&self, _fx: f32, _fy: f32) -> Option<f32> {
+        None
+    }
+
     /// Whether a walker of the given radius fits at a world position.
     fn is_walkable_at(&self, wx: f32, wy: f32, radius: f32) -> bool {
         [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].iter().all(|(sx, sy)| {
@@ -163,6 +170,10 @@ impl TileSource for ChunkedWorld {
 
     fn bounds(&self) -> Option<(f32, f32)> {
         None
+    }
+
+    fn relief(&self, fx: f32, fy: f32) -> Option<f32> {
+        crate::chunk::relief(self.seed(), self.terrain(), fx, fy)
     }
 }
 
