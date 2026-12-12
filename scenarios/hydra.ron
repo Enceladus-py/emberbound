@@ -1,0 +1,54 @@
+// Sazkara's fourth and last boss (#194): Yedra, the Hydra. A high-level
+// Warrior (2000 embers up front) lures and smites the Drowned captain, the
+// Bog witch and the Leech mother, then lures the Hydra with a fourth horde.
+// Its body cannot be hurt while a head stands, so the Warrior holds the
+// ground and swings, healed every 3 s: each cut head leaves a stump that
+// grows back unless it is burned shut in time, and once every neck is
+// scarred the body closes in and falls. No smiting: the fight is fought.
+// Its fall ends Sazkara's four-boss chain and wins the run. Checked to hold
+// for seeds 1-10.
+(
+    seed: 1,
+    ticks: 4400,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 50), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The fourth horde's fall lures the Hydra, the only boss left.
+        At(tick: 150, dragons: 1, only_dragons: ["Hydra"], dragons_slain_at_least: 3),
+        // Guarded by its heads, it is still up well into the fight.
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["Hydra"]),
+        // Its fall, the last of Sazkara's four, wins the run.
+        Event(name: "run_end", outcome: "victory", by_tick: 4400),
+    ],
+)

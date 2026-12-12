@@ -233,6 +233,8 @@ pub struct Settings {
     /// Swap the touch stick and buttons to the other sides.
     pub left_handed: bool,
     pub show_fps: bool,
+    /// Share anonymous play stats (#71). Off until the player turns it on.
+    pub analytics: bool,
     pub volumes: Volumes,
 }
 
@@ -245,6 +247,7 @@ impl Default for Settings {
             stick_size: StickSize::Medium,
             left_handed: false,
             show_fps: false,
+            analytics: false,
             volumes: Volumes::default(),
         }
     }
@@ -479,6 +482,17 @@ impl Profile {
         Ok(rank)
     }
 
+    /// Buys `dragon` with gold. False, and nothing spent, if it is already
+    /// owned (Cinder comes free) or the wallet is short.
+    pub fn unlock_dragon(&mut self, dragon: DragonId) -> bool {
+        if self.owns_dragon(dragon) || self.gold < dragon.price() {
+            return false;
+        }
+        self.gold -= dragon.price();
+        self.unlocked_dragons.insert(dragon);
+        true
+    }
+
     /// Whether the dragon can be picked.
     pub fn has_dragon(&self, dragon: DragonId) -> bool {
         TESTING_UNLOCK_ALL || self.owns_dragon(dragon)
@@ -685,6 +699,7 @@ impl Profile {
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
         lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
         lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+        lines.push(format!("settings.analytics={}", flag(s.analytics)));
         lines.push(format!("settings.volume.master={}", s.volumes.master));
         for bus in Bus::ALL {
             lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
@@ -860,6 +875,7 @@ impl Profile {
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
             "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "settings.analytics" => set_flag(&mut self.settings.analytics, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
             "stats.runs" => set(&mut self.stats.runs, value),
@@ -958,6 +974,7 @@ mod tests {
                 stick_size: StickSize::Large,
                 left_handed: true,
                 show_fps: true,
+                analytics: true,
                 volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             },
             stats: LifetimeStats {
@@ -968,7 +985,13 @@ mod tests {
                 gold_earned: 50_000,
                 seconds_played: 12_345.5,
             },
-            best_run: Some(BestRun { dragons_slain: 3, level: 17, kills: 1234, elapsed: 905.25 }),
+            best_run: Some(BestRun {
+                dragons_slain: 3,
+                level: 17,
+                kills: 1234,
+                elapsed: 905.25,
+                chain: BestRun::USUAL_CHAIN,
+            }),
             ..Profile::default()
         };
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
@@ -1116,6 +1139,19 @@ mod tests {
     }
 
     #[test]
+    fn sharing_play_stats_is_off_until_turned_on_and_saved() {
+        let fresh = Profile::default();
+        assert!(!fresh.settings.analytics, "nobody shares stats without saying so");
+        assert!(fresh.to_text().contains("settings.analytics=0\n"));
+        // A save from before the setting shares nothing either.
+        assert!(!Profile::from_text("version=1\ngold=5\n").settings.analytics);
+        let sharing =
+            Profile { settings: Settings { analytics: true, ..Settings::default() }, ..Profile::default() };
+        assert!(sharing.to_text().contains("settings.analytics=1\n"));
+        assert!(Profile::from_text(&sharing.to_text()).settings.analytics);
+    }
+
+    #[test]
     fn the_tutorial_is_for_new_players_and_its_flag_is_saved() {
         let fresh = Profile::default();
         assert!(!fresh.tutorial_done, "a new player gets the tutorial");
@@ -1145,7 +1181,8 @@ mod tests {
             !Profile::from_text("tutorial_done=maybe\n").tutorial_done,
             "a damaged flag keeps the default"
         );
-        let old = BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0 };
+        let old =
+            BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0, chain: BestRun::USUAL_CHAIN };
         assert!(
             Profile::load(None, Some(&old.to_text())).tutorial_done,
             "the oldest builds kept only a record"
@@ -1199,7 +1236,8 @@ mod tests {
 
     #[test]
     fn the_old_best_run_is_migrated_into_a_new_profile() {
-        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let old =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let profile = Profile::load(None, Some(&old.to_text()));
         assert_eq!(profile.best_run, Some(old));
         assert!(profile.tutorial_done, "someone played before");
@@ -1208,7 +1246,8 @@ mod tests {
 
     #[test]
     fn a_saved_profile_wins_over_the_old_record() {
-        let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let old =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let saved = rich_profile();
         assert_eq!(Profile::load(Some(&saved.to_text()), Some(&old.to_text())), saved);
     }
@@ -1419,6 +1458,20 @@ mod tests {
     }
 
     #[test]
+    fn dragons_are_bought_with_gold() {
+        let mut profile = Profile { gold: 2_000, ..Profile::default() };
+        assert!(!profile.unlock_dragon(DragonId::Cinder), "comes free");
+        assert!(!profile.unlock_dragon(DragonId::Volta), "2,500 is more than 2,000");
+        assert_eq!(profile.gold, 2_000);
+        assert!(profile.unlock_dragon(DragonId::Rime));
+        assert_eq!(profile.gold, 500);
+        assert!(profile.owns_dragon(DragonId::Rime));
+        assert!(!profile.unlock_dragon(DragonId::Rime), "bought once");
+        assert_eq!(profile.gold, 500);
+        assert_eq!(Profile::from_text(&profile.to_text()), profile);
+    }
+
+    #[test]
     fn a_save_without_scales_writes_no_scales_line() {
         assert!(!Profile::default().to_text().contains("scales"));
     }
@@ -1480,7 +1533,8 @@ mod tests {
 
     #[test]
     fn a_newer_builds_detail_on_the_best_run_stays_with_it() {
-        let best = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let best =
+            BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
         let text = format!(
             "best_run.hero=ranger\n{}",
             Profile { best_run: Some(best), ..Profile::default() }.to_text()
@@ -1507,9 +1561,11 @@ mod tests {
     #[test]
     fn a_finished_run_adds_to_the_totals_and_the_record() {
         let mut profile = Profile::default();
-        let first = BestRun { dragons_slain: 1, level: 5, kills: 40, elapsed: 100.0 };
+        let first =
+            BestRun { dragons_slain: 1, level: 5, kills: 40, elapsed: 100.0, chain: BestRun::USUAL_CHAIN };
         assert!(profile.record_run(first));
-        let worse = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 50.0 };
+        let worse =
+            BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 50.0, chain: BestRun::USUAL_CHAIN };
         assert!(!profile.record_run(worse));
         assert_eq!(profile.best_run, Some(first));
         assert_eq!(

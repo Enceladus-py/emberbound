@@ -227,7 +227,15 @@
     // the hero (wading through pines and over frozen ponds rather than
     // around them), charges along a line it shows for `charge_windup` seconds and
     // slams the ground in `rings` rings of ice shards, and enraged moves
-    // `enraged_haste` times as fast with `enraged_rings` rings to a slam.
+    // `enraged_haste` times as fast with `enraged_rings` rings to a slam; with
+    // a `shield_arc` it charges behind a shield that turns aside blows from
+    // within that many degrees of its line. `Summoner` keeps `keep_away` from
+    // the hero, throws fans of bolts and, after chanting for `raise_windup`
+    // seconds, raises its `raises` in turn round itself (no more while
+    // `minion_cap` of the ones it raised are alive); a `fog_view` veils the
+    // valley while it lives, and `heal_per_latched` heals it for every leech
+    // clinging to the hero, `feed_cap` of them at most. What it raises gives
+    // no embers and counts as no kill.
     dragons: [
         (
             kind: MossWyrm,
@@ -319,6 +327,274 @@
                 shard_damage: 10.0,
                 shard_speed: 80.0,
                 enraged_haste: 1.3,
+            )),
+        ),
+        // Kamayaz, the Frost Shaman: keeps away, throws ice shards, calls in
+        // snow wolf packs and raises short-lived walls of ice pillars across
+        // the hero's way. Fragile once reached.
+        (
+            kind: FrostShaman,
+            max_health: 460.0,
+            speed: 40.0,
+            contact_damage: 14.0,
+            armor: 0.0,
+            xp_reward: 55,
+            radius: 9.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Summoner((
+                keep_away: 120.0,
+                raise_cooldown: 7.0,
+                raise_windup: 1.0,
+                raises: (SnowWolf, SnowWolf),
+                raise_count: 4,
+                enraged_raise_count: 5,
+                minion_cap: 10,
+                bolts: 3,
+                bolt_spread_degrees: 24.0,
+                bolt_cooldown: 2.2,
+                bolt_damage: 11.0,
+                bolt_speed: 95.0,
+                enraged_haste: 1.3,
+                ice_walls: Some((every: 5.0, pillars: 5, gap: 14.0, radius: 7.0, seconds: 3.5)),
+            )),
+        ),
+        // Buzhan, the Frost Drake, in his true form: the elder met in Yarpak
+        // Woods, stronger in his home, and in a last phase a blizzard closes
+        // in and he sweeps his frost breath across the snow.
+        (
+            kind: FrostDrakeTrue,
+            max_health: 1600.0,
+            speed: 50.0,
+            contact_damage: 24.0,
+            armor: 3.0,
+            xp_reward: 0,
+            radius: 18.0,
+            enrage_below: 0.6,
+            summons: Some(IceBat),
+            pattern: Dragon((
+                orbit_distance: 92.0,
+                breath_damage: 14.0,
+                breath_projectiles: 9,
+                breath_spread_degrees: 80.0,
+                breath_cooldown: 2.0,
+                projectile_speed: 100.0,
+                nova_projectiles: 16,
+                nova_cooldown: 3.8,
+                blizzard: Some((
+                    below: 0.3,
+                    view: 84.0,
+                    sweep_every: 5.0,
+                    sweep_degrees: 140.0,
+                    sweep_shots: 14,
+                    sweep_seconds: 1.4,
+                )),
+            )),
+        ),
+        // Sazkara's bosses (#194). Bogbas, the Drowned Captain, charges behind
+        // his shield: strike him from the side, or once the charge is spent.
+        (
+            kind: DrownedCaptain,
+            max_health: 700.0,
+            speed: 28.0,
+            contact_damage: 20.0,
+            armor: 4.0,
+            xp_reward: 60,
+            radius: 10.0,
+            enrage_below: 0.45,
+            summons: None,
+            pattern: Brute((
+                attack_cooldown: 2.0,
+                slam_reach: 60.0,
+                charge_reach: 170.0,
+                charge_windup: 0.8,
+                charge_speed: 210.0,
+                charge_distance: 170.0,
+                charge_knockback: 420.0,
+                slam_windup: 0.6,
+                ring_shards: 10,
+                rings: 2,
+                enraged_rings: 3,
+                ring_every: 0.35,
+                shard_damage: 12.0,
+                shard_speed: 85.0,
+                enraged_haste: 1.35,
+                shield_arc: Some(70.0),
+            )),
+        ),
+        // Puskara, the Bog Witch: fog shrinks the view while she lives, and
+        // she raises bog toads and leeches.
+        (
+            kind: BogWitch,
+            max_health: 980.0,
+            speed: 34.0,
+            contact_damage: 16.0,
+            armor: 2.0,
+            xp_reward: 80,
+            radius: 9.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Summoner((
+                keep_away: 110.0,
+                raise_cooldown: 6.0,
+                raise_windup: 1.0,
+                raises: (BogToad, Leech),
+                raise_count: 3,
+                enraged_raise_count: 5,
+                minion_cap: 10,
+                bolts: 3,
+                bolt_spread_degrees: 30.0,
+                bolt_cooldown: 2.4,
+                bolt_damage: 12.0,
+                bolt_speed: 90.0,
+                enraged_haste: 1.35,
+                fog_view: Some(72.0),
+            )),
+        ),
+        // Emsana, the Leech Mother: she breeds leeches and feeds on the ones
+        // that cling to the hero (three at most), so shake them off.
+        (
+            kind: LeechMother,
+            max_health: 1500.0,
+            speed: 26.0,
+            contact_damage: 22.0,
+            armor: 3.0,
+            xp_reward: 90,
+            radius: 12.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Summoner((
+                keep_away: 70.0,
+                raise_cooldown: 4.5,
+                raise_windup: 0.8,
+                raises: (Leech, Leech),
+                raise_count: 4,
+                enraged_raise_count: 6,
+                minion_cap: 12,
+                bolts: 5,
+                bolt_spread_degrees: 60.0,
+                bolt_cooldown: 2.8,
+                bolt_damage: 13.0,
+                bolt_speed: 85.0,
+                enraged_haste: 1.3,
+                heal_per_latched: 6.0,
+                feed_cap: 3,
+            )),
+        ),
+        // Yedra, the Hydra: Sazkara's last boss. Three heads on long necks
+        // bite and spit; its body can't be hurt while a head stands. A cut
+        // head grows back after five seconds unless its stump is struck
+        // shut first; enraged, its heads spit and regrow faster.
+        (
+            kind: Hydra,
+            max_health: 1000.0,
+            speed: 18.0,
+            contact_damage: 18.0,
+            armor: 2.0,
+            xp_reward: 120,
+            radius: 15.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Hydra((
+                heads: 3,
+                head_health: 260.0,
+                head_radius: 7.0,
+                bite_damage: 16.0,
+                neck: 26.0,
+                neck_spread_degrees: 90.0,
+                spit_cooldown: 3.0,
+                spit_damage: 11.0,
+                spit_speed: 90.0,
+                regrow_seconds: 5.0,
+                stump_health: 40.0,
+                enraged_haste: 1.4,
+            )),
+        ),
+        // Kumsar's own chain (#193). Akratun, the Scorpion Queen: a brute
+        // that leaves pools of venom where she walks and charges, and calls
+        // dune scorpions up out of the sand round her.
+        (
+            kind: ScorpionQueen,
+            max_health: 760.0,
+            speed: 32.0,
+            contact_damage: 18.0,
+            armor: 3.0,
+            xp_reward: 65,
+            radius: 11.0,
+            enrage_below: 0.45,
+            summons: None,
+            pattern: Brute((
+                attack_cooldown: 2.2,
+                slam_reach: 60.0,
+                charge_reach: 170.0,
+                charge_windup: 0.8,
+                charge_speed: 210.0,
+                charge_distance: 170.0,
+                charge_knockback: 380.0,
+                slam_windup: 0.6,
+                ring_shards: 10,
+                rings: 2,
+                enraged_rings: 3,
+                ring_every: 0.35,
+                shard_damage: 11.0,
+                shard_speed: 85.0,
+                enraged_haste: 1.3,
+                venom_pools: Some((every: 0.6, radius: 12.0, seconds: 5.0, venom: (per_second: 4.0, seconds: 3.0))),
+                calls: Some((kind: DuneScorpion, every: 6.0, count: 3, cap: 6)),
+            )),
+        ),
+        // Sinbek, the Tomb Guardian: a slow stone sentinel that stands
+        // still, its eyes kindling, then sweeps beams of light across the
+        // sand round it. Hard to hurt.
+        (
+            kind: TombGuardian,
+            max_health: 1100.0,
+            speed: 16.0,
+            contact_damage: 22.0,
+            armor: 5.0,
+            xp_reward: 80,
+            radius: 13.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Sentinel((
+                sweep_cooldown: 2.8,
+                sweep_windup: 0.9,
+                beams: 2,
+                enraged_beams: 3,
+                beam_reach: 150.0,
+                beam_width: 10.0,
+                beam_damage: 16.0,
+                sweep_degrees: 150.0,
+                sweep_seconds: 2.2,
+                enraged_haste: 1.3,
+            )),
+        ),
+        // Sahrak, the Sand Serpent, Kumsar's last: hunts under the sand as
+        // a mound no blow can reach, bursts up beneath the hero in an arc,
+        // then lies above the sand spitting sand before it dives again.
+        (
+            kind: SandSerpent,
+            max_health: 1500.0,
+            speed: 20.0,
+            contact_damage: 24.0,
+            armor: 3.0,
+            xp_reward: 140,
+            radius: 13.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Burrower((
+                burrow_speed: 70.0,
+                max_under: 5.0,
+                windup: 0.8,
+                arc_distance: 90.0,
+                arc_seconds: 0.9,
+                surface_seconds: 3.5,
+                spit_every: 1.2,
+                spit_shots: 5,
+                spit_spread_degrees: 50.0,
+                spit_damage: 12.0,
+                spit_speed: 95.0,
+                enraged_haste: 1.35,
             )),
         ),
     ],

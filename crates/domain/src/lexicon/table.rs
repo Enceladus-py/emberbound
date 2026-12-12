@@ -25,6 +25,16 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => "Buzhan",
             BossKind::AshenTyrant => "Kulhan",
             BossKind::YetiChieftain => "Bozbek",
+            BossKind::FrostShaman => "Kamayaz",
+            // The same elder as the woods' Frost Drake, in his home.
+            BossKind::FrostDrakeTrue => "Buzhan",
+            BossKind::DrownedCaptain => "Bogbas",
+            BossKind::BogWitch => "Puskara",
+            BossKind::LeechMother => "Emsana",
+            BossKind::Hydra => "Yedra",
+            BossKind::ScorpionQueen => "Akratun",
+            BossKind::TombGuardian => "Sinbek",
+            BossKind::SandSerpent => "Sahrak",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -40,6 +50,15 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
             BossKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
             BossKind::YetiChieftain => ["the Yeti Chieftain", "Yeti Beyi"],
+            BossKind::FrostShaman => ["the Frost Shaman", "Ayaz Kamı"],
+            BossKind::FrostDrakeTrue => ["the Lord of Buzkar", "Buzkar'ın Hanı"],
+            BossKind::DrownedCaptain => ["the Drowned Captain", "Boğulmuş Kaptan"],
+            BossKind::BogWitch => ["the Bog Witch", "Bataklık Cadısı"],
+            BossKind::LeechMother => ["the Leech Mother", "Sülük Ana"],
+            BossKind::Hydra => ["the Hydra", "Hidra"],
+            BossKind::ScorpionQueen => ["the Scorpion Queen", "Akrep Kraliçesi"],
+            BossKind::TombGuardian => ["the Tomb Guardian", "Mezar Bekçisi"],
+            BossKind::SandSerpent => ["the Sand Serpent", "Kum Yılanı"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -329,6 +348,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
+        HudHeads => ["Heads {0}/{1} - body guarded", "Kafa {0}/{1} - gövde kapalı"],
+        HudBodyOpen => ["Body open - strike!", "Gövde açık - vur!"],
         ObjectivesTitle => ["Objectives", "Görevler"],
         ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
         ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],
@@ -381,6 +402,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
         BruteStomps => ["{0} stomps in", "{0} yeri sarsarak geliyor"],
+        SummonerRises => ["{0} rises from the bog", "{0} bataklıktan yükseliyor"],
+        ShamanAppears => ["{0} steps out of the snow", "{0} karların içinden çıkıyor"],
+        TrueFormReturns => [
+            "{0}: the elder you met in Yarpak, at home in the snow",
+            "{0}: Yarpak'ta karşılaştığın kadim ejder, karlı yurdunda",
+        ],
+        BlizzardCloses => ["A blizzard closes in", "Tipi bastırıyor"],
+        BlizzardSweeps => ["{0} sweeps frost across the snow", "{0} karı ayazla süpürüyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],
@@ -413,6 +442,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         SettingLeftHanded => ["Left-handed controls", "Solak kontroller"],
         SettingShowFps => ["Show FPS", "FPS göster"],
+        SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
+        AnalyticsNote => [
+            "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, gold spent and tutorial steps. Off unless you turn it on.",
+            "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, teçhizat, başarımlar, harcanan altın ve eğitim adımları. Sen açmadıkça kapalı.",
+        ],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {
             profile::Bus::Music => ["Music and ambience", "Müzik ve ortam"],
@@ -467,6 +501,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
                 ["You are ready. Now find the elder dragons!", "Artık hazırsın. Şimdi kadim ejderhaları bul!"]
             }
         },
+        GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
+        SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
     }
 }
 
@@ -611,7 +647,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Wingbeat => ["Your special move recharges 25% faster", "Özel hamlen %25 daha hızlı dolar"],
         Boon::Lodestone => ["+50% ember pickup range", "+%50 köz toplama menzili"],
         Boon::Scalemail => ["+2 armor", "+2 zırh"],
-        Boon::SweepingArc => ["+20% attack reach", "+%20 saldırı menzili"],
+        Boon::SweepingArc => ["+20% attack reach and area", "+%20 saldırı menzili ve alanı"],
         Boon::Kindling => ["Regenerate 1 health per second", "Saniyede 1 can yenilenir"],
         Boon::Fervor => ["Attack 15% faster", "%15 daha hızlı saldır"],
         Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],

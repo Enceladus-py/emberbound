@@ -40,7 +40,7 @@ use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.insert_resource(UnlockAll(TESTING_UNLOCK_ALL))
+    app.init_resource::<UnlockAll>()
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
@@ -117,10 +117,16 @@ struct Browse {
     weapon: WeaponId,
 }
 
-/// Whether every hero and weapon counts as owned: [`TESTING_UNLOCK_ALL`],
-/// which tests can turn off to see the shop.
+/// Whether every hero, weapon and dragon counts as owned:
+/// [`TESTING_UNLOCK_ALL`], which tests can turn off to see the shop.
 #[derive(Resource, Debug, Clone, Copy)]
-struct UnlockAll(bool);
+pub(crate) struct UnlockAll(pub(crate) bool);
+
+impl Default for UnlockAll {
+    fn default() -> Self {
+        UnlockAll(TESTING_UNLOCK_ALL)
+    }
+}
 
 /// One of the three weapon tiles, by its place in the armory.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]

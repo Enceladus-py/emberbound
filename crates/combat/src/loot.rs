@@ -99,7 +99,9 @@ pub fn drop_loot(
     // Umbra's bond: a slain monster sometimes drops its embers twice. The
     // die is only cast when it can come up, so other runs draw as before.
     let double_embers = tuning.companions.spec(hero_state.dragon).double_embers;
-    for death in deaths.read() {
+    // A monster a summoner raised drops nothing (no embers, no heart), so
+    // its fight can't be stalled to farm.
+    for death in deaths.read().filter(|death| !death.raised) {
         let at = death.position;
         if let Ok(monster) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(MONSTER_ORBS_MAX as usize) as u32;
@@ -310,7 +312,12 @@ mod tests {
     }
 
     fn kill(app: &mut App, entity: Entity, kind: ActorKind) {
-        app.world_mut().write_message(ActorDied { entity, kind, position: Vec2::new(500.0, 500.0) });
+        app.world_mut().write_message(ActorDied {
+            entity,
+            kind,
+            position: Vec2::new(500.0, 500.0),
+            raised: false,
+        });
     }
 
     fn rewards(app: &mut App) -> Vec<Reward> {
@@ -372,6 +379,19 @@ mod tests {
         kill(&mut app, bat, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         (total_embers(&mut app), app.world_mut().resource_mut::<GameRng>().next_u64())
+    }
+
+    #[test]
+    fn a_raised_monster_drops_nothing_and_draws_nothing() {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().stats.heart_chance = 1.0;
+        let bat = app.world_mut().spawn(Monster { kind: MonsterKind::Bat, xp_reward: 9 }).id();
+        let kind = ActorKind::Monster(MonsterKind::Bat);
+        app.world_mut().write_message(ActorDied { entity: bat, kind, position: Vec2::ZERO, raised: true });
+        app.update();
+        assert!(rewards(&mut app).is_empty(), "no embers and no heart");
+        let mut untouched = GameRng::new(7);
+        assert_eq!(app.world_mut().resource_mut::<GameRng>().next_u64(), untouched.next_u64());
     }
 
     #[test]

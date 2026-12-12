@@ -20,6 +20,10 @@ pub use canvas::{Canvas, Rgba};
 pub use fire::{Hearth, MAX_HEAT};
 pub use font::{CAP_HEIGHT, EM_PIXELS, draws, pixel_font_ttf};
 
+/// The radius, in pixels, of the clear hole in the middle of
+/// [`SpriteId::FogVeil`].
+pub const FOG_CLEAR: f32 = 16.0;
+
 /// Identifies every sprite (possibly animated) in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpriteId {
@@ -124,6 +128,9 @@ pub enum SpriteId {
     /// its left edge: chevrons marching between two dashed edges (32x8,
     /// two frames), stretched to the charge's length.
     ChargeLane,
+    /// One pillar of the Frost shaman's ice walls, standing on its bottom
+    /// edge (12x20, two frames: a glint runs down it).
+    IcePillar,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -181,6 +188,19 @@ pub enum SpriteId {
     /// Bozbek, the Yeti chieftain: a yeti twice the lesser one's size,
     /// crowned with ice (32x32, two walking frames).
     YetiChieftain,
+    /// Kamayaz, the Frost shaman: wolf-pelt hood, drum and ice-crowned
+    /// staff (32x32, two frames: the crystal blazes as it calls).
+    FrostShaman,
+    /// Buzhan in his true form: the Frost Drake grown to the Ashen
+    /// Tyrant's size, in deeper blues (64x64).
+    DragonFrostTrue,
+    // --- Sazkara's bosses (#194), 32x32, two frames each ---
+    /// Bogbas, the Drowned captain, behind his round shield.
+    DrownedCaptain,
+    /// Puskara, the Bog witch, with her glowing staff.
+    BogWitch,
+    /// Emsana, the Leech mother, reared up with her brood clinging on.
+    LeechMother,
     // --- Ground tiles (16x16; frames are random variants, water animates) ---
     TileGrass,
     TileTallGrass,
@@ -240,6 +260,8 @@ pub enum SpriteId {
     Firebolt,
     VenomSpit,
     FrostShard,
+    /// A gout of black marsh water (Sazkara's bosses).
+    MireDrop,
     AshFlame,
     SlingStone,
     /// The Ranger's arrow, crossbow bolt and spinning glaive.
@@ -295,6 +317,9 @@ pub enum SpriteId {
     IcePatch,
     /// A puddle of a bog toad's venom (16x16, two frames).
     PoisonPuddle,
+    /// The Bog witch's fog (128x128): mist all round a clear hole of
+    /// [`FOG_CLEAR`] pixels' radius in the middle.
+    FogVeil,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
     // --- Aiming ---
@@ -313,6 +338,115 @@ pub enum SpriteId {
     /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
     /// white and greys so the UI can tint them with an item's rarity.
     GearGlyphs,
+    // --- Sazkara's last boss (#194) ---
+    /// Yedra, the Hydra: its scaled body heaving in black water, neck roots
+    /// on its back (32x32, two frames).
+    Hydra,
+    /// One of its heads on its neck, facing right, jaws shut then gaping
+    /// (16x16, two frames).
+    HydraHead,
+    /// A cut head's raw stump, bleeding (16x16, two frames).
+    HydraStump,
+    /// A stump burned shut, charred, an ember in the scar (16x16).
+    HydraScar,
+    // --- Kumsar's bosses (#193) ---
+    /// Akratun, the Scorpion queen: a crowned scorpion, claws raised, tail
+    /// curled over her back (32x32, two frames: poised, striking).
+    ScorpionQueen,
+    /// Sinbek, the Tomb guardian: a sandstone sphinx in a striped
+    /// headdress, eyes aglow (32x32, two frames: glowing, blazing).
+    TombGuardian,
+    /// One of its beams, lying along +x from its start (32x8, two frames).
+    TombBeam,
+    /// Sahrak, the Sand serpent: a hooded serpent reared out of the sand
+    /// (32x32, two frames: jaws shut, gaping).
+    SandSerpent,
+    /// A clot of sand it spits (8x8).
+    SandSpit,
+    /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
+    /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
+    HeroPortraits,
+    /// 32x32 shade laid over a round cooldown icon (the [`SpriteId::PadRing`]):
+    /// frame `i` darkens the last `(i + 1) / COOLDOWN_SWEEP_FRAMES` of the
+    /// circle, clockwise from the top, with a bright hand at its edge;
+    /// [`cooldown_sweep_frame`] finds one.
+    CooldownSweep,
+}
+
+/// Whose bust a portrait shows. The art crate knows nothing about heroes;
+/// the UI maps each hero to its bust.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PortraitBust {
+    /// The knight: a steel helm, a red plume and a red cloak.
+    Warrior,
+    /// A pointed green hood and a quiver strap.
+    Ranger,
+    /// A violet hood trimmed with gold.
+    Emberseer,
+    /// A charcoal hood and a sky-blue scarf.
+    Duelist,
+    /// A great helm with its visor up, and a gold tabard.
+    Bastion,
+    /// A horned green hood and a sand robe.
+    Wyrmcaller,
+}
+
+impl PortraitBust {
+    pub const ALL: [PortraitBust; 6] = [
+        PortraitBust::Warrior,
+        PortraitBust::Ranger,
+        PortraitBust::Emberseer,
+        PortraitBust::Duelist,
+        PortraitBust::Bastion,
+        PortraitBust::Wyrmcaller,
+    ];
+}
+
+/// The expressions a portrait wears, from fresh to nearly beaten, and the
+/// wide-eyed flinch of a blow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PortraitFace {
+    /// A smile and easy brows.
+    Confident,
+    /// A level mouth and lowered brows.
+    Focused,
+    /// Gritted teeth, narrowed eyes and a scratch.
+    Gritting,
+    /// Gritted teeth, blood, a bruise and sweat, in a cracked frame.
+    Bloodied,
+    /// Wide eyes and an open mouth, for the moment a blow lands. It never
+    /// blinks.
+    Ouch,
+}
+
+impl PortraitFace {
+    pub const ALL: [PortraitFace; 5] = [
+        PortraitFace::Confident,
+        PortraitFace::Focused,
+        PortraitFace::Gritting,
+        PortraitFace::Bloodied,
+        PortraitFace::Ouch,
+    ];
+}
+
+/// The frame of [`SpriteId::HeroPortraits`] that shows `bust` wearing
+/// `face`, with the eyes shut if `blink`.
+pub fn portrait_frame(bust: PortraitBust, face: PortraitFace, blink: bool) -> usize {
+    (bust as usize * PortraitFace::ALL.len() + face as usize) * 2 + usize::from(blink)
+}
+
+/// Frames in [`SpriteId::CooldownSweep`].
+pub const COOLDOWN_SWEEP_FRAMES: usize = 16;
+
+/// The frame of [`SpriteId::CooldownSweep`] that shades a round cooldown
+/// with `left` (`0..=1`) of it still to run, or `None` once it is ready. It
+/// rounds up, so a move never looks ready before it is.
+pub fn cooldown_sweep_frame(left: f32) -> Option<usize> {
+    if left.is_nan() || left <= 0.0 {
+        return None;
+    }
+    let steps = (left.min(1.0) * COOLDOWN_SWEEP_FRAMES as f32).ceil() as usize;
+    Some(steps.clamp(1, COOLDOWN_SWEEP_FRAMES) - 1)
 }
 
 /// Pictures for the four places gear is worn. Frame `glyph as usize` of
@@ -495,7 +629,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 181] = [
+    pub const ALL: [SpriteId; 200] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -564,6 +698,7 @@ impl SpriteId {
         SpriteId::HalberdSpin,
         SpriteId::MeteorMark,
         SpriteId::ChargeLane,
+        SpriteId::IcePillar,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -604,6 +739,11 @@ impl SpriteId {
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
         SpriteId::YetiChieftain,
+        SpriteId::FrostShaman,
+        SpriteId::DragonFrostTrue,
+        SpriteId::DrownedCaptain,
+        SpriteId::BogWitch,
+        SpriteId::LeechMother,
         SpriteId::TileGrass,
         SpriteId::TileTallGrass,
         SpriteId::TileFlowers,
@@ -643,6 +783,7 @@ impl SpriteId {
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
+        SpriteId::MireDrop,
         SpriteId::AshFlame,
         SpriteId::SlingStone,
         SpriteId::Arrow,
@@ -669,6 +810,7 @@ impl SpriteId {
         SpriteId::MossPatch,
         SpriteId::IcePatch,
         SpriteId::PoisonPuddle,
+        SpriteId::FogVeil,
         SpriteId::SlashWave,
         SpriteId::AimPointer,
         SpriteId::AimMark,
@@ -677,6 +819,17 @@ impl SpriteId {
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
         SpriteId::GearGlyphs,
+        SpriteId::Hydra,
+        SpriteId::HydraHead,
+        SpriteId::HydraStump,
+        SpriteId::HydraScar,
+        SpriteId::ScorpionQueen,
+        SpriteId::TombGuardian,
+        SpriteId::TombBeam,
+        SpriteId::SandSerpent,
+        SpriteId::SandSpit,
+        SpriteId::HeroPortraits,
+        SpriteId::CooldownSweep,
     ];
 }
 
@@ -750,21 +903,29 @@ mod tests {
             CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (20, 20),
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
-            DragonAshen => (64, 64),
-            YetiChieftain => (32, 32),
+            DragonAshen | DragonFrostTrue => (64, 64),
+            YetiChieftain | FrostShaman | DrownedCaptain | BogWitch | LeechMother => (32, 32),
+            FogVeil => (128, 128),
             ChargeLane => (32, 8),
+            IcePillar => (12, 20),
             Yeti | SandWurm | SandMound | DrownedKnight => (20, 20),
             Tree | SnowPine | Cactus | DrownedTree => (16, 32),
             Ruin | SnowRuin | BleachedBones | SunkenRuin => (16, 24),
-            Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
-            | WhistleNote => (8, 8),
+            Firebolt | VenomSpit | FrostShard | MireDrop | AshFlame | SlingStone | Arrow | Bolt | Glaive
+            | FireOrb | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart
+            | Spark | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
             Relic | Badge => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),
+            Hydra => (32, 32),
+            HydraHead | HydraStump | HydraScar => (16, 16),
+            ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
+            TombBeam => (32, 8),
+            SandSpit => (8, 8),
+            HeroPortraits | CooldownSweep => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -1009,7 +1170,14 @@ mod tests {
             DragonFrost,
             DragonAshen,
             YetiChieftain,
+            FrostShaman,
+            DragonFrostTrue,
+            DrownedCaptain,
+            BogWitch,
+            LeechMother,
+            MireDrop,
             ChargeLane,
+            IcePillar,
         ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
@@ -1080,6 +1248,54 @@ mod tests {
             );
             assert!((0..lane.frame_width).any(|x| alpha(x, 4) > 0), "chevrons in the middle");
         }
+    }
+
+    /// Buzkar's later bosses (#192): the Frost shaman towers over the snow
+    /// wolves it calls, its crystal blazes in its second frame, and Buzhan's
+    /// true form is the Frost Drake grown to the Ashen Tyrant's size, in
+    /// colours of its own. An ice pillar stands on its bottom edge.
+    #[test]
+    fn buzkar_bosses_are_drawn_apart() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let (shaman, wolf) = (sheet(FrostShaman), sheet(SnowWolf));
+        assert!(shaman.frame_height > wolf.frame_height);
+        assert!(opaque(&shaman.frames[0]) > opaque(&wolf.frames[0]) * 2);
+        assert_ne!(shaman.frames[0], shaman.frames[1]);
+        assert_ne!(shaman.frames, sheet(BogWitch).frames);
+        let (home, woods, tyrant) = (sheet(DragonFrostTrue), sheet(DragonFrost), sheet(DragonAshen));
+        assert_eq!((home.frame_width, home.frame_height), (tyrant.frame_width, tyrant.frame_height));
+        assert!(home.frame_width > woods.frame_width);
+        assert_eq!(home.frames.len(), woods.frames.len());
+        let pillar = sheet(IcePillar);
+        let alpha = |x: u32, y: u32| pillar.frames[0][((y * pillar.frame_width + x) * 4 + 3) as usize];
+        let bottom = pillar.frame_height - 1;
+        assert!((0..pillar.frame_width).any(|x| alpha(x, bottom) > 0), "it stands on its bottom edge");
+        assert!((0..pillar.frame_width).all(|x| alpha(x, 0) == 0), "with room above its tip");
+        assert_ne!(pillar.frames[0], pillar.frames[1], "the glint moves");
+    }
+
+    /// Sazkara's bosses (#194) tower over the drowned knight, differ from
+    /// one another and from frame to frame; the witch's fog is clear in
+    /// the middle and thick at the edges.
+    #[test]
+    fn sazkara_bosses_tower_over_the_marsh() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let knight = sheet(DrownedKnight);
+        let bosses = [DrownedCaptain, BogWitch, LeechMother].map(sheet);
+        for boss in &bosses {
+            assert!(boss.frame_height > knight.frame_height);
+            assert_ne!(boss.frames[0], boss.frames[1]);
+            assert!(opaque(&boss.frames[0]) > opaque(&knight.frames[0]));
+        }
+        assert!(bosses[0].frames != bosses[1].frames && bosses[1].frames != bosses[2].frames);
+        let fog = sheet(FogVeil);
+        let alpha = |x: u32, y: u32| fog.frames[0][((y * fog.frame_width + x) * 4 + 3) as usize];
+        let centre = fog.frame_width / 2;
+        assert_eq!(alpha(centre, centre), 0, "the hero stands in the clear");
+        assert_eq!(alpha(centre + FOG_CLEAR as u32 - 2, centre), 0);
+        assert!(alpha(0, 0) > 150 && alpha(fog.frame_width - 1, centre) > 150, "thick at the edges");
     }
 
     /// Kumsar's ground is its own (#193): warm sand where the woods are
@@ -1257,6 +1473,74 @@ mod tests {
         let ice = sheet(TileIce);
         assert_eq!(ice.frames.len(), 4);
         assert!(ice.frames.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// Yedra, the Hydra (#194): its body towers over the drowned knight and
+    /// heaves from frame to frame; a head gapes in its second frame and is
+    /// smaller than the body; a stump bleeds, and a burned one is charred
+    /// apart from the raw stump.
+    #[test]
+    fn the_hydra_has_a_body_heads_and_stumps() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let (body, head, stump, scar) = (sheet(Hydra), sheet(HydraHead), sheet(HydraStump), sheet(HydraScar));
+        let knight = sheet(DrownedKnight);
+        assert!(body.frame_height > knight.frame_height);
+        assert!(opaque(&body.frames[0]) > opaque(&knight.frames[0]) * 2);
+        for animated in [&body, &head, &stump] {
+            assert_eq!(animated.frames.len(), 2);
+            assert_ne!(animated.frames[0], animated.frames[1]);
+        }
+        assert!(opaque(&head.frames[0]) < opaque(&body.frames[0]));
+        assert_ne!(scar.frames[0], stump.frames[0]);
+        assert_ne!(head.frames[0], stump.frames[0]);
+    }
+
+    /// Kumsar's bosses (#193): each towers over the monsters of its realm
+    /// and moves between its two frames; the beam is see-through at its
+    /// edge and solid at its core, and the spit is a small clot.
+    #[test]
+    fn kumsars_bosses_tower_over_its_monsters() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let scorpion = opaque(&sheet(DuneScorpion).frames[0]);
+        for boss in [ScorpionQueen, TombGuardian, SandSerpent] {
+            let boss = sheet(boss);
+            assert_eq!(boss.frames.len(), 2);
+            assert_ne!(boss.frames[0], boss.frames[1]);
+            assert!(opaque(&boss.frames[0]) > scorpion * 3);
+        }
+        let beam = sheet(TombBeam);
+        assert_ne!(beam.frames[0], beam.frames[1]);
+        let alpha = |y: usize| beam.frames[0][(y * 32 + 5) * 4 + 3];
+        assert!(alpha(3) > alpha(1), "the core outshines the edge");
+        assert!(opaque(&sheet(SandSpit).frames[0]) < opaque(&sheet(Scarab).frames[0]) * 2);
+    }
+
+    /// The cooldown shade shrinks frame by frame as the move recharges,
+    /// and the frame for what is left always rounds up.
+    #[test]
+    fn the_cooldown_sweep_shrinks_as_the_move_recharges() {
+        let sweep = sheet(SpriteId::CooldownSweep);
+        assert_eq!(sweep.frames.len(), COOLDOWN_SWEEP_FRAMES);
+        let shaded = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        for pair in sweep.frames.windows(2) {
+            assert!(shaded(&pair[0]) < shaded(&pair[1]), "each step shades more");
+        }
+        // The first frame shades the last sixteenth: left of twelve o'clock.
+        let first = &sweep.frames[0];
+        let at = |x: usize, y: usize| first[(y * 32 + x) * 4 + 3];
+        assert!(at(13, 4) > 0 && at(19, 4) == 0, "shade just before twelve, none just after");
+
+        assert_eq!(cooldown_sweep_frame(0.0), None);
+        assert_eq!(cooldown_sweep_frame(-1.0), None);
+        assert_eq!(cooldown_sweep_frame(f32::NAN), None);
+        assert_eq!(cooldown_sweep_frame(0.001), Some(0));
+        assert_eq!(cooldown_sweep_frame(1.0 / 16.0), Some(0));
+        assert_eq!(cooldown_sweep_frame(0.07), Some(1));
+        assert_eq!(cooldown_sweep_frame(0.5), Some(7));
+        assert_eq!(cooldown_sweep_frame(1.0), Some(15));
+        assert_eq!(cooldown_sweep_frame(3.0), Some(15));
     }
 
     #[test]

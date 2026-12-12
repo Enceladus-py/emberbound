@@ -67,7 +67,8 @@ pub struct RealmSpec {
     /// The last stage reached (by bosses slain, then by seconds) applies.
     pub stages: Vec<Stage>,
     /// The realm's bosses in the order they are fought, each with the kills
-    /// that lure it out. The run is won when the last one falls.
+    /// that lure it out. The run is won when the last one falls. A chain is
+    /// as long as the realm needs.
     pub bosses: Vec<BossStep>,
 }
 
@@ -75,6 +76,11 @@ impl RealmSpec {
     /// The boss whose fall wins a run in this realm.
     pub fn final_boss(&self) -> Option<crate::bestiary::BossKind> {
         self.bosses.last().map(|step| step.boss)
+    }
+
+    /// How many bosses the realm's chain holds: slay them all to win.
+    pub fn chain_length(&self) -> u32 {
+        self.bosses.len() as u32
     }
 }
 
@@ -277,16 +283,20 @@ mod tests {
         assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before a boss falls");
     }
 
-    /// Buzkar's chain (#192) opens with its own Yeti chieftain, lured by
-    /// the woods' first count; the rest is the woods' until the Frost
-    /// shaman and Buzhan's true form arrive.
+    /// Buzkar's chain (#192) is its own: the Yeti chieftain, the Frost
+    /// shaman, then Buzhan's true form, lured by the woods' counts. The
+    /// woods keep their elders, and fight none of Buzkar's.
     #[test]
-    fn buzkar_is_led_by_its_yeti_chieftain() {
+    fn buzkar_fights_its_own_chain_ending_with_buzhans_true_form() {
         let realms = Realms::shipped();
         let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
-        assert_eq!(snow.bosses[0], BossStep { boss: BossKind::YetiChieftain, kills_to_lure: 18 });
-        assert_eq!(snow.bosses[1..], woods.bosses[1..]);
-        assert!(!woods.bosses.iter().any(|step| step.boss == BossKind::YetiChieftain));
+        let chain: Vec<_> = snow.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
+        assert_eq!(
+            chain,
+            [(BossKind::YetiChieftain, 18), (BossKind::FrostShaman, 30), (BossKind::FrostDrakeTrue, 42)]
+        );
+        assert_eq!(snow.final_boss(), Some(BossKind::FrostDrakeTrue));
+        assert!(!woods.bosses.iter().any(|step| chain.iter().any(|(boss, _)| *boss == step.boss)));
     }
 
     /// Kumsar (#193): dunes, scarce oases, scattered cacti, sandstone and
@@ -299,7 +309,6 @@ mod tests {
         assert!(realms.is_playable(RealmId::Sunscar));
         assert_eq!(realms.resolve(RealmId::Sunscar), RealmId::Sunscar);
         let (dunes, woods) = (realms.spec(RealmId::Sunscar), realms.spec(RealmId::Emberwood));
-        assert_eq!(dunes.bosses, woods.bosses, "the woods' chain until Kumsar's own bosses arrive");
 
         let (dunes, woods) = (ground_shares(&dunes.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -358,7 +367,6 @@ mod tests {
         assert!(realms.is_playable(RealmId::Marsh));
         assert_eq!(realms.resolve(RealmId::Marsh), RealmId::Marsh);
         let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
-        assert_eq!(marsh.bosses, woods.bosses, "the woods' chain until Sazkara's own bosses arrive");
 
         let (marsh, woods) = (ground_shares(&marsh.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -407,11 +415,51 @@ mod tests {
         assert!(!kinds(marsh, first_boss - 1).contains(&DrownedKnight), "no knights before a boss falls");
     }
 
-    /// Every realm's chain is as long as the HUD and the records count.
+    /// Sazkara's chain (#194) is its own and four bosses long: the Drowned
+    /// captain, the Bog witch and the Leech mother, lured by the woods'
+    /// counts, then Yedra, the Hydra, lured by twelve more; none of them is
+    /// fought anywhere else, and the Hydra's fall wins the run.
     #[test]
-    fn every_chain_holds_the_counted_bosses() {
+    fn sazkara_fights_its_own_bosses() {
+        use BossKind::*;
+        let realms = Realms::shipped();
+        let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
+        let chain: Vec<_> = marsh.bosses.iter().map(|step| step.boss).collect();
+        assert_eq!(chain, [DrownedCaptain, BogWitch, LeechMother, Hydra]);
+        assert_eq!(marsh.final_boss(), Some(Hydra));
+        let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
+        assert_eq!(lures(marsh)[..3], lures(woods));
+        assert_eq!(marsh.bosses[3].kills_to_lure, 54);
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
+            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+        }
+    }
+
+    /// Kumsar's chain (#193) is its own: the Scorpion queen, the Tomb
+    /// guardian, then Sahrak, the Sand serpent, lured by the woods' counts;
+    /// none of them is fought anywhere else, and Sahrak's fall wins the run.
+    #[test]
+    fn kumsar_fights_its_own_chain_ending_with_sahrak() {
+        use BossKind::*;
+        let realms = Realms::shipped();
+        let (dunes, woods) = (realms.spec(RealmId::Sunscar), realms.spec(RealmId::Emberwood));
+        let chain: Vec<_> = dunes.bosses.iter().map(|step| step.boss).collect();
+        assert_eq!(chain, [ScorpionQueen, TombGuardian, SandSerpent]);
+        assert_eq!(dunes.final_boss(), Some(SandSerpent));
+        let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
+        assert_eq!(lures(dunes), lures(woods));
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Sunscar) {
+            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+        }
+    }
+
+    /// A chain is as long as its realm needs: Sazkara's holds four bosses,
+    /// every other realm's the usual three, as before.
+    #[test]
+    fn chains_differ_in_length_by_realm() {
         for (realm, spec) in &Realms::shipped().realms {
-            assert_eq!(spec.bosses.len(), BossKind::CHAIN_LENGTH, "{realm:?}");
+            let length = if *realm == RealmId::Marsh { 4 } else { BossKind::CHAIN_LENGTH };
+            assert_eq!(spec.bosses.len(), length, "{realm:?}");
         }
     }
 

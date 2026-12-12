@@ -195,7 +195,7 @@ mod tests {
     }
 
     fn spawn_hero(app: &mut App) -> Entity {
-        let cooldown = DashCooldown { remaining: 0.0, total: 1.0 };
+        let cooldown = DashCooldown { remaining: 0.0, total: 1.0, hold: 0.0 };
         let hero = app.world_mut().spawn((Player, Transform::default(), cooldown, Team::Hero, BODY)).id();
         // The first update only starts the clock.
         app.update();

@@ -1,0 +1,34 @@
+// Sazkara's third boss (#194): Emsana, the Leech Mother. A high-level
+// Warrior (2000 embers up front) lures and smites the Drowned captain and
+// the Bog witch, then lures the mother. She breeds leeches a few seconds in,
+// and with the Warrior standing still they latch on and poison him (she
+// heals on up to three that cling); smitten at last, she falls, and the run
+// goes on, for the Hydra is still to come. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 1100,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 50), Wait(ticks: 2), SmiteMonsters,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 280), Heal,
+        SmiteDragon, Wait(ticks: 200),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The third horde's fall lures the mother.
+        At(tick: 90, dragons: 1, only_dragons: ["LeechMother"]),
+        // A few seconds in, her brood is about.
+        At(tick: 240, until: 420, monsters_near: (within: 250, kind: "Leech", at_least: 3)),
+        // They latch on and poison the hero.
+        At(tick: 300, until: 880, hero_poisoned: true),
+        At(tick: 880, hero_alive: true, dragons: 1, only_dragons: ["LeechMother"]),
+        // She falls, the third of Sazkara's four, and the run goes on.
+        At(tick: 1080, hero_alive: true, dragons_slain_at_least: 3),
+        NoEvent(name: "run_end"),
+    ],
+)

@@ -73,7 +73,7 @@ Each keeps its old title as an epithet, translated per language
 |---|---|---|---|
 | the Moss Wyrm | **Yosgar** | *yosun* (moss) | yes |
 | the Frost Drake | **Buzhan** | *buz* (ice) + *han*: "the ice lord" | yes |
-| the Sand Serpent (new) | **Sahrak** | *sahra* (desert) | |
+| the Sand Serpent (new) | **Sahrak** | *sahra* (desert) | yes (Kumsar's last boss) |
 | the Hydra (new) | **Yedra** | *yedi* (seven), after the seven-headed dragons of folk tales | |
 | the Ashen Tyrant | **Kulhan** | *kül* (ash) + *han*: "the ash lord" | yes |
 
@@ -115,14 +115,44 @@ Like Kumsar's, each keeps a plain description after its coined name
 
 ### Bosses of Buzkar (#192)
 
-Buzkar's own boss chain arrives boss by boss (the Frost shaman and
-Buzhan's true form are still to come). Like the elders, each boss's
-name is the same in every language and its epithet is translated
-("Bozbek, the Yeti Chieftain" / "Bozbek, Yeti Beyi").
+Buzkar's own boss chain: the Yeti chieftain, the Frost shaman and Buzhan's
+true form. Like the elders, each boss's name is the same in every language
+and its epithet is translated ("Bozbek, the Yeti Chieftain" / "Bozbek, Yeti
+Beyi"). Buzhan keeps his name in his true form, the elder met in Yarpak
+Woods, and takes an epithet of his home.
 
 | Working name | Name | Epithet (EN / TR) | Built from | In game |
 |---|---|---|---|---|
 | Yeti chieftain | **Bozbek** | the Yeti Chieftain / Yeti Beyi | *boz* (grey) + *bek* (Old Turkic *beg*, chief): "the grey chief", lord of the Iriboz | yes |
+| Frost shaman | **Kamayaz** | the Frost Shaman / Ayaz Kamı | *kam* (shaman, Old Turkic) + *ayaz* (frost): "the frost shaman", who calls the Karbori wolves | yes |
+| Buzhan's true form | **Buzhan** | the Lord of Buzkar / Buzkar'ın Hanı | the elder's own name (*buz* + *han*, "the ice lord"), at home in Buzkar | yes |
+
+### Bosses of Sazkara (#194)
+
+Sazkara's own chain, four bosses long: the Drowned captain, the Bog witch,
+the Leech mother and last Yedra, the Hydra. As in Buzkar, each name is the
+same in every language and its epithet is translated ("Puskara, the Bog
+Witch" / "Puskara, Bataklık Cadısı").
+
+| Working name | Name | Epithet (EN / TR) | Built from | In game |
+|---|---|---|---|---|
+| Drowned captain | **Bogbas** | the Drowned Captain / Boğulmuş Kaptan | *boğ-* (to drown) + *baş* (head, chief): "the drowned chief", captain of the Bogalp knights | yes |
+| Bog witch | **Puskara** | the Bog Witch / Bataklık Cadısı | *pus* (fog, mist) + *kara* (dark): "the dark mist" she veils the marsh in | yes |
+| Leech mother | **Emsana** | the Leech Mother / Sülük Ana | *em-* (to suck, as in Emsul) + *ana* (mother): "the sucking mother", mother of the Emsul leeches | yes |
+| Hydra | **Yedra** | the Hydra / Hidra | *yedi* (seven) + *ejderha* (dragon): "the seven-dragon", the many-headed serpent of the deep marsh, whose heads grow back | yes |
+
+### Bosses of Kumsar (#193)
+
+Kumsar's own chain: the Scorpion queen, the Tomb guardian and last Sahrak,
+the Sand Serpent, whose name was coined with the elders'. As in Buzkar,
+each name is the same in every language and its epithet is translated
+("Sinbek, the Tomb Guardian" / "Sinbek, Mezar Bekçisi").
+
+| Working name | Name | Epithet (EN / TR) | Built from | In game |
+|---|---|---|---|---|
+| Scorpion queen | **Akratun** | the Scorpion Queen / Akrep Kraliçesi | *akrep* (scorpion) + *hatun* (lady, queen): "the scorpion lady", mother of the Agrep scorpions | yes |
+| Tomb guardian | **Sinbek** | the Tomb Guardian / Mezar Bekçisi | *sın* (tomb, grave figure, Old Turkic) + *bek-* (to guard, as in *bekçi*): "the tomb-guard", a stone sentinel of the old graves | yes |
+| Sand serpent | **Sahrak** | the Sand Serpent / Kum Yılanı | *sahra* (desert): coined with the elders (above) | yes |
 
 ### Systems and currencies
 

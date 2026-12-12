@@ -250,7 +250,13 @@ mod tests {
             profile.stats.dragons_slain = 9;
             profile.stats.gold_earned = 7890;
             profile.stats.seconds_played = 4000.0;
-            profile.best_run = Some(BestRun { dragons_slain: 3, level: 17, kills: 512, elapsed: 754.0 });
+            profile.best_run = Some(BestRun {
+                dragons_slain: 3,
+                level: 17,
+                kills: 512,
+                elapsed: 754.0,
+                chain: BestRun::USUAL_CHAIN,
+            });
         });
         for (key, expected) in [
             (Key::StatRuns, "12"),

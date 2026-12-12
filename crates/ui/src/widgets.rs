@@ -141,7 +141,7 @@ pub struct Bar {
 }
 
 /// How quickly bars catch up with their target (higher = snappier).
-const BAR_EASE_RATE: f32 = 10.0;
+pub(crate) const BAR_EASE_RATE: f32 = 10.0;
 
 /// A bordered bar whose fill is found through `marker` (query
 /// `(&mut Bar, &mut BackgroundColor)` with it).

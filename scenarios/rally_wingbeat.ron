@@ -1,0 +1,44 @@
+// Regression (#177): the Rally's cooldown starts once it ends, so cooldown
+// boons can't keep it up for good. Four Wingbeats bring her 9 s cooldown
+// down to about 2.8 s, shorter than the Rally; counted from the call, the
+// old cooldown kept her dragon rallied all the time. Asking for the Rally
+// every second with the Bone Staff held still, and three Ember Hearts so
+// her dragon's bolts tell, it is up about half the time: 3-10 kills in a
+// 40-monster horde over 20 s on seeds 1-10, where the old Rally made 7-21
+// (21 on this seed).
+(
+    seed: 4,
+    ticks: 1200,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: BoneStaff,
+    commands: [
+        GrantBoon(boon: Wingbeat), GrantBoon(boon: Wingbeat),
+        GrantBoon(boon: Wingbeat), GrantBoon(boon: Wingbeat),
+        GrantBoon(boon: EmberHeart), GrantBoon(boon: EmberHeart), GrantBoon(boon: EmberHeart),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        Heal, Hold(intent: (dash: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 1199, hero_alive: true, kills_at_most: 10),
+    ],
+)

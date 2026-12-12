@@ -20,7 +20,8 @@
 // are relative, and a pack hunter (a `Pack` in the bestiary) picked
 // arrives as a whole pack. `bosses` is the realm's boss chain in the order
 // it is fought, each lured out by `kills_to_lure` kills since the previous
-// boss fell. The run is won when the last boss of the chain falls.
+// boss fell. A chain may be as long as the realm needs (most hold three,
+// Sazkara's four). The run is won when the last boss of the chain falls.
 //
 // A realm can be begun once it is listed here and the player has unlocked
 // it: the first realm (Yarpak Woods) always is, and each later one opens
@@ -102,13 +103,13 @@
                     monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
                 ),
             ],
-            // Buzkar's own chain is coming boss by boss (#192): its Yeti
-            // chieftain, Bozbek, leads it. Until the Frost shaman and
-            // Buzhan's true form arrive, the rest is Yarpak Woods'.
+            // Buzkar's own chain (#192): Bozbek, the Yeti chieftain;
+            // Kamayaz, the Frost shaman; then Buzhan, the elder met in
+            // Yarpak Woods, in his true form at home.
             bosses: [
                 (boss: YetiChieftain, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: FrostShaman, kills_to_lure: 30),
+                (boss: FrostDrakeTrue, kills_to_lure: 42),
             ],
         ),
         // Kumsar: dunes, oases, cacti and bleached bones. Oases are few and
@@ -150,12 +151,13 @@
                     monsters: [(DuneScorpion, 2.0), (Scarab, 2.0), (MummyArcher, 3.0), (SandWurm, 3.0)],
                 ),
             ],
-            // Until Kumsar's own bosses arrive (#193), its chain is Yarpak
-            // Woods'.
+            // Kumsar's own chain (#193): Akratun, the Scorpion Queen, then
+            // Sinbek, the Tomb Guardian, and last Sahrak, the Sand Serpent,
+            // whose fall wins the run.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: ScorpionQueen, kills_to_lure: 18),
+                (boss: TombGuardian, kills_to_lure: 30),
+                (boss: SandSerpent, kills_to_lure: 42),
             ],
         ),
         // Sazkara: dark water, lily pads, reeds and fog. Wide black pools
@@ -195,12 +197,15 @@
                     monsters: [(Leech, 2.0), (BogToad, 3.0), (Wisp, 3.0), (DrownedKnight, 3.0)],
                 ),
             ],
-            // Until Sazkara's own bosses arrive (#194), its chain is Yarpak
-            // Woods'.
+            // Sazkara's own chain (#194), four bosses long: Bogbas, the
+            // Drowned Captain, then Puskara, the Bog Witch, then Emsana, the
+            // Leech Mother, and last Yedra, the Hydra, whose fall wins the
+            // run.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: DrownedCaptain, kills_to_lure: 18),
+                (boss: BogWitch, kills_to_lure: 30),
+                (boss: LeechMother, kills_to_lure: 42),
+                (boss: Hydra, kills_to_lure: 54),
             ],
         ),
     },

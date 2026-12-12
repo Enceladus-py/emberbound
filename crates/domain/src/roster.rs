@@ -184,8 +184,22 @@ pub struct HeroSpec {
     /// World units per second.
     pub move_speed: f32,
     pub armor: f32,
-    /// Seconds between uses of the signature move.
+    /// Seconds between uses of the signature move. For a move that holds
+    /// for a while (the Bulwark, the Rally) it starts once the move ends.
     pub signature_cooldown: f32,
+    /// What the Wyrmcaller's Rally does (hers alone; none for the others).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rally: Option<Rally>,
+}
+
+/// The Wyrmcaller's Rally: for `seconds` her dragon attacks `haste` times as
+/// often. Her signature cooldown starts once it ends, so cooldown boons can
+/// never keep it up for good.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rally {
+    pub seconds: f32,
+    pub haste: f32,
 }
 
 /// A weapon's blow, as read from `assets/data/heroes.ron`.
@@ -237,6 +251,27 @@ impl WeaponSpec {
         self.dragon_haste.max(1.0)
     }
 
+    /// How fast an orbit weapon's ball flies round its circle, in world
+    /// units a second, with the hero's attack cooldown at `attack_cooldown`:
+    /// cooldown boons speed it up as much as they shorten the cooldown, so
+    /// it meets each enemy more often (it strikes each at most once per
+    /// cooldown). Never so fast that it skips past what it meets in one
+    /// gameplay step.
+    pub fn orbit_speed(&self, attack_cooldown: f32) -> f32 {
+        let haste = self.cooldown / attack_cooldown;
+        if !(haste.is_finite() && haste > 0.0) {
+            return self.speed;
+        }
+        (self.speed * haste).min(MAX_ORBIT_STEP * self.spread / STEP_SECONDS)
+    }
+
+    /// How much a blow's area grows with the hero's reach at `attack_reach`:
+    /// Long Reach widens a ground blow's impact and a bolt's burst as much
+    /// as it lengthens the reach (1 at the weapon's own reach).
+    pub fn area_scale(&self, attack_reach: f32) -> f32 {
+        attack_reach / self.reach
+    }
+
     /// The unit headings of one blow's shots around `aim`, `fan` degrees
     /// apart and centred on it: just `aim` for a single shot.
     pub fn headings(&self, aim: (f32, f32)) -> Vec<(f32, f32)> {
@@ -253,6 +288,10 @@ impl WeaponSpec {
 
 /// The most a companion weapon may hasten the dragon.
 pub const MAX_DRAGON_HASTE: f32 = 5.0;
+
+/// The furthest an orbit weapon's ball may fly in one gameplay step, in
+/// its own radii: any further and it could skip past what it meets.
+const MAX_ORBIT_STEP: f32 = 2.0;
 
 /// One gameplay step, in seconds.
 const STEP_SECONDS: f32 = 1.0 / 60.0;
@@ -307,6 +346,26 @@ impl Roster {
                     ("signature_cooldown", spec.signature_cooldown, true),
                 ],
             )?;
+            let rallies = hero.signature() == Signature::Rally;
+            match spec.rally {
+                None if rallies => return fail(format!("heroes.{hero:?}: the Rally needs a rally")),
+                Some(_) if !rallies => {
+                    return fail(format!("heroes.{hero:?}: rally is for the Rally's hero only"));
+                }
+                Some(rally) => {
+                    check_numbers(
+                        &format!("heroes.{hero:?}.rally"),
+                        &[("seconds", rally.seconds, true), ("haste", rally.haste, true)],
+                    )?;
+                    if !(1.0..=MAX_DRAGON_HASTE).contains(&rally.haste) {
+                        return fail(format!(
+                            "heroes.{hero:?}.rally: haste must be between 1 and {MAX_DRAGON_HASTE}, got {}",
+                            rally.haste
+                        ));
+                    }
+                }
+                None => {}
+            }
             if !self.weapons.contains_key(&hero.starting_weapon()) {
                 return fail(format!(
                     "heroes.{hero:?}: its starting weapon {:?} is not listed",
@@ -372,12 +431,12 @@ impl Roster {
                 }
                 // In one gameplay step the ball must not fly further than
                 // its own width, or it could skip past what it meets.
-                if spec.speed * STEP_SECONDS > 2.0 * spec.spread {
+                if spec.speed * STEP_SECONDS > MAX_ORBIT_STEP * spec.spread {
                     return fail(format!(
                         "{name}: an orbit weapon's ball would skip past what it meets: a speed of {} \
                          needs a spread of at least {}",
                         spec.speed,
-                        spec.speed * STEP_SECONDS / 2.0
+                        spec.speed * STEP_SECONDS / MAX_ORBIT_STEP
                     ));
                 }
             }
@@ -413,6 +472,12 @@ impl Roster {
             hero.starting_weapon()
         };
         (hero, weapon)
+    }
+
+    /// What the Rally does: the numbers of the hero whose signature it is
+    /// (none when the roster does not list her).
+    pub fn rally(&self) -> Option<Rally> {
+        self.heroes.values().find_map(|hero| hero.rally)
     }
 
     /// The specs of a pick, after [`Roster::resolve`].
@@ -464,7 +529,13 @@ mod tests {
         let (hero, weapon) = roster.specs(HeroId::Warrior, WeaponId::Longsword);
         assert_eq!(
             *hero,
-            HeroSpec { max_health: 100.0, move_speed: 78.0, armor: 0.0, signature_cooldown: 1.6 }
+            HeroSpec {
+                max_health: 100.0,
+                move_speed: 78.0,
+                armor: 0.0,
+                signature_cooldown: 1.6,
+                rally: None
+            }
         );
         assert_eq!(
             *weapon,
@@ -620,7 +691,7 @@ mod tests {
         let whistle = WeaponId::DragonWhistle;
         assert_eq!(roster.resolve(HeroId::Wyrmcaller, whistle), (HeroId::Wyrmcaller, whistle));
         assert_eq!(whistle.pattern(), WeaponPattern::Companion);
-        assert_eq!(roster.weapons[&whistle].dragon_haste_factor(), 1.5, "fires 50% more");
+        assert_eq!(roster.weapons[&whistle].dragon_haste_factor(), 3.0, "fires three times as often");
         for (weapon, spec) in &roster.weapons {
             if *weapon != whistle {
                 assert_eq!(spec.dragon_haste_factor(), 1.0, "{weapon:?}");
@@ -826,6 +897,59 @@ mod tests {
         assert!(
             refused(|r| r.weapons.get_mut(&WeaponId::Longsword).unwrap().attack.crit_multiplier = 0.5)
                 .starts_with("weapons.Longsword: attack.crit_multiplier")
+        );
+    }
+
+    /// Cooldown boons speed an orbit's ball up as much as they shorten the
+    /// cooldown, but never so far that it skips past what it meets.
+    #[test]
+    fn cooldown_boons_speed_the_flails_ball_up() {
+        let flail = Roster::shipped().weapons[&WeaponId::ChainFlail];
+        assert_eq!(flail.orbit_speed(flail.cooldown), flail.speed, "no boon, no change");
+        assert!((flail.orbit_speed(flail.cooldown * 0.5) - flail.speed * 2.0).abs() < 1e-3);
+        let limit = MAX_ORBIT_STEP * flail.spread / STEP_SECONDS;
+        assert_eq!(flail.orbit_speed(0.001), limit);
+        assert_eq!(flail.orbit_speed(0.0), flail.speed);
+    }
+
+    /// Long Reach widens an area blow as much as it lengthens the reach.
+    #[test]
+    fn the_area_grows_with_the_reach() {
+        let rod = Roster::shipped().weapons[&WeaponId::MeteorRod];
+        assert_eq!(rod.area_scale(rod.reach), 1.0);
+        assert!((rod.area_scale(rod.reach * 1.2) - 1.2).abs() < 1e-6);
+    }
+
+    /// The Rally's numbers are the Wyrmcaller's, and hers alone.
+    #[test]
+    fn the_rally_is_data_and_only_the_wyrmcallers() {
+        let roster = Roster::shipped();
+        let rally = roster.rally().expect("the Wyrmcaller rallies");
+        assert_eq!(roster.heroes[&HeroId::Wyrmcaller].rally, Some(rally));
+        assert!(rally.seconds > 0.0 && rally.haste > 1.0);
+        let refused = |change: fn(&mut Roster)| {
+            let mut roster = Roster::shipped();
+            change(&mut roster);
+            roster.validate().unwrap_err().0
+        };
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Wyrmcaller).unwrap().rally = None),
+            "heroes.Wyrmcaller: the Rally needs a rally"
+        );
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Warrior).unwrap().rally =
+                Some(Rally { seconds: 4.0, haste: 2.0 })),
+            "heroes.Warrior: rally is for the Rally's hero only"
+        );
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Wyrmcaller).unwrap().rally =
+                Some(Rally { seconds: 4.0, haste: 0.5 })),
+            "heroes.Wyrmcaller.rally: haste must be between 1 and 5, got 0.5"
+        );
+        assert!(
+            refused(|r| r.heroes.get_mut(&HeroId::Wyrmcaller).unwrap().rally =
+                Some(Rally { seconds: 0.0, haste: 2.0 }))
+            .contains("seconds must be above 0")
         );
     }
 }

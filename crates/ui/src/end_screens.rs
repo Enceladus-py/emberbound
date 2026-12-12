@@ -6,7 +6,6 @@ use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
     RunGear, RunSeed, RunStats, Tuning,
 };
-use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
 use emberbound_domain::gear::{Found, Rarity};
@@ -28,9 +27,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
         .add_systems(
             Update,
-            (choose, list_run_achievements, list_run_gear).run_if(|state: Res<State<GameState>>| {
-                matches!(state.get(), GameState::GameOver | GameState::Victory)
-            }),
+            (choose, list_run_achievements, list_run_gear, count_up).run_if(
+                |state: Res<State<GameState>>| {
+                    matches!(state.get(), GameState::GameOver | GameState::Victory)
+                },
+            ),
         );
 }
 
@@ -64,6 +65,7 @@ fn spawn_game_over(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
@@ -78,6 +80,7 @@ fn spawn_game_over(
             theme::HEALTH,
             &stats,
             &hero,
+            tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(false, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
@@ -91,6 +94,7 @@ fn spawn_victory(
     mut commands: Commands,
     stats: Res<RunStats>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
@@ -105,6 +109,7 @@ fn spawn_victory(
             theme::XP,
             &stats,
             &hero,
+            tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(true, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
@@ -120,6 +125,7 @@ fn end_screen(
     accent: Color,
     stats: &RunStats,
     hero: &HeroState,
+    chain: u32,
     paid: Payout,
     best: Option<BestRun>,
     new_best: bool,
@@ -134,7 +140,7 @@ fn end_screen(
                 TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
-            summary(stats, hero, paid, lang),
+            summary(stats, hero, chain, paid, lang),
             objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
@@ -162,13 +168,7 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
             say_with(
                 lang,
                 Key::BestRun,
-                &[
-                    &best.dragons_slain,
-                    &BossKind::CHAIN_LENGTH,
-                    &best.level,
-                    &best.kills,
-                    &clock(best.elapsed),
-                ],
+                &[&best.dragons_slain, &best.chain, &best.level, &best.kills, &clock(best.elapsed)],
             ),
             font::BODY,
             theme::MUTED,
@@ -373,12 +373,13 @@ fn taken_boons() -> impl Bundle {
 
 /// The run's stats, and beside them the gold it paid into the wallet, part
 /// by part, in small type so the screen still fits.
-fn summary(stats: &RunStats, hero: &HeroState, paid: Payout, lang: Lang) -> impl Bundle {
+/// `chain` is how many bosses the run's realm holds.
+fn summary(stats: &RunStats, hero: &HeroState, chain: u32, paid: Payout, lang: Lang) -> impl Bundle {
     let rows = [
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
         (say(lang, Key::StatMonsters), stats.kills.to_string()),
-        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, BossKind::CHAIN_LENGTH)),
+        (say(lang, Key::StatDragons), format!("{}/{}", stats.dragons_slain, chain)),
     ];
     (
         panel(Node {
@@ -413,6 +414,49 @@ fn summary(stats: &RunStats, hero: &HeroState, paid: Payout, lang: Lang) -> impl
 #[derive(Component)]
 struct GoldBlock;
 
+/// How long the run's gold takes to count up when an end screen opens.
+const COUNT_UP_SECONDS: f32 = 1.2;
+
+/// A gold figure that counts up from nothing to `to` as the screen opens:
+/// the total ("Gold earned +N") or a part's "+N". It is spawned showing
+/// `to`, which [`count_up`] replaces from the first frame on.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+struct CountUp {
+    to: u64,
+    /// The total, in the language's own wording; otherwise a part's "+N".
+    total: Option<Lang>,
+    seconds: f32,
+}
+
+impl CountUp {
+    /// The figure shown `seconds` in: easing out, so it slows as it lands,
+    /// and exactly `to` once the count is over.
+    fn shown(self) -> u64 {
+        let t = (self.seconds / COUNT_UP_SECONDS).clamp(0.0, 1.0);
+        let eased = 1.0 - (1.0 - t) * (1.0 - t);
+        ((self.to as f64) * f64::from(eased)).round() as u64
+    }
+
+    fn text(self) -> String {
+        let gold = self.shown();
+        match self.total {
+            Some(lang) => say_with(lang, Key::GoldEarned, &[&gold]),
+            None => format!("+{gold}"),
+        }
+    }
+}
+
+/// Counts the gold up; a figure that has landed stops counting.
+fn count_up(mut commands: Commands, time: Res<Time>, mut figures: Query<(Entity, &mut CountUp, &mut Text)>) {
+    for (entity, mut figure, mut text) in &mut figures {
+        figure.seconds += time.delta_secs();
+        set_text(&mut text, figure.text());
+        if figure.seconds >= COUNT_UP_SECONDS {
+            commands.entity(entity).remove::<CountUp>();
+        }
+    }
+}
+
 /// The parts of a run's gold that paid anything, as (name, gold).
 fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
     [
@@ -435,13 +479,19 @@ fn gold(paid: Payout, lang: Lang) -> impl Bundle {
         GoldBlock,
         Node { flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(240), ..default() },
         Children::spawn((
-            Spawn(label(say_with(lang, Key::GoldEarned, &[&paid.total()]), font::SMALL, theme::XP)),
+            Spawn((
+                label(say_with(lang, Key::GoldEarned, &[&paid.total()]), font::SMALL, theme::XP),
+                CountUp { to: paid.total(), total: Some(lang), seconds: 0.0 },
+            )),
             SpawnIter(gold_parts(paid, lang).into_iter().map(|(name, gold)| {
                 (
                     Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(24), ..default() },
                     children![
                         label(name, font::SMALL, theme::MUTED),
-                        label(format!("+{gold}"), font::SMALL, theme::PARCHMENT)
+                        (
+                            label(format!("+{gold}"), font::SMALL, theme::PARCHMENT),
+                            CountUp { to: gold, total: None, seconds: 0.0 },
+                        )
                     ],
                 )
             })),
@@ -643,5 +693,36 @@ mod tests {
             gold_texts(&mut app),
             ["GOLD EARNED +107", "MONSTERS", "+12", "MINUTES", "+20", "OBJECTIVES", "+75"]
         );
+    }
+
+    #[test]
+    fn the_gold_counts_up_and_lands_on_what_was_paid() {
+        let figure = CountUp { to: 107, total: None, seconds: 0.0 };
+        assert_eq!(figure.shown(), 0);
+        let halfway = CountUp { seconds: COUNT_UP_SECONDS / 2.0, ..figure }.shown();
+        assert!(halfway > 107 / 2 && halfway < 107, "it eases out: {halfway}");
+        assert_eq!(CountUp { seconds: COUNT_UP_SECONDS, ..figure }.shown(), 107);
+        assert_eq!(CountUp { seconds: 99.0, ..figure }.shown(), 107);
+        assert_eq!(CountUp { to: u64::MAX, seconds: 99.0, ..figure }.shown(), u64::MAX);
+
+        // On the screen: the total and every part count, then stop.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .add_systems(Update, count_up)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ));
+        app.world_mut().resource_mut::<RunStats>().kills = 12;
+        app.world_mut().run_system_once(spawn_game_over).unwrap();
+        app.update();
+        app.update();
+        let counting = gold_texts(&mut app);
+        assert_eq!(counting[1], "MONSTERS");
+        assert!(counting[0] != "GOLD EARNED +12" && counting[2] != "+12", "{counting:?}");
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(gold_texts(&mut app), ["GOLD EARNED +12", "MONSTERS", "+12"]);
+        assert!(app.world_mut().query::<&CountUp>().iter(app.world()).next().is_none(), "the count is over");
     }
 }

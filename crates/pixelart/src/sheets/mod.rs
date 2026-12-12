@@ -6,8 +6,11 @@ mod effects;
 mod gear;
 mod glyphs;
 mod hero;
+mod hydra;
+mod kumsar_bosses;
 mod monsters;
 mod pad;
+mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
@@ -85,6 +88,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::HalberdSpin => effects::halberd_spin(),
         SpriteId::MeteorMark => effects::meteor_mark(),
         SpriteId::ChargeLane => effects::charge_lane(),
+        SpriteId::IcePillar => effects::ice_pillar(),
         SpriteId::CompanionHatchling => companion::hatchling(),
         SpriteId::CompanionFledgling => companion::fledgling(),
         SpriteId::CompanionDrake => companion::drake(),
@@ -124,7 +128,12 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::DragonMoss => dragons::moss(),
         SpriteId::DragonFrost => dragons::frost(),
         SpriteId::DragonAshen => dragons::ashen(),
+        SpriteId::DragonFrostTrue => dragons::frost_true(),
         SpriteId::YetiChieftain => monsters::yeti_chieftain(),
+        SpriteId::FrostShaman => monsters::frost_shaman(),
+        SpriteId::DrownedCaptain => monsters::drowned_captain(),
+        SpriteId::BogWitch => monsters::bog_witch(),
+        SpriteId::LeechMother => monsters::leech_mother(),
         SpriteId::TileGrass => tiles::grass(),
         SpriteId::TileTallGrass => tiles::tall_grass(),
         SpriteId::TileFlowers => tiles::flowers(),
@@ -165,6 +174,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),
+        SpriteId::MireDrop => projectiles::mire_drop(),
         SpriteId::FrostShard => projectiles::frost_shard(),
         SpriteId::AshFlame => projectiles::ash_flame(),
         SpriteId::SlingStone => projectiles::sling_stone(),
@@ -190,6 +200,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::MossPatch => effects::moss_patch(),
         SpriteId::IcePatch => effects::ice_patch(),
         SpriteId::PoisonPuddle => effects::poison_puddle(),
+        SpriteId::FogVeil => effects::fog_veil(),
         SpriteId::SlashWave => glyphs::slash_wave(),
         SpriteId::AimPointer => effects::aim_pointer(),
         SpriteId::AimMark => effects::aim_mark(),
@@ -198,6 +209,17 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
+        SpriteId::Hydra => hydra::body(),
+        SpriteId::HydraHead => hydra::head(),
+        SpriteId::HydraStump => hydra::stump(),
+        SpriteId::HydraScar => hydra::scar(),
+        SpriteId::ScorpionQueen => kumsar_bosses::scorpion_queen(),
+        SpriteId::TombGuardian => kumsar_bosses::tomb_guardian(),
+        SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
+        SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
+        SpriteId::SandSpit => kumsar_bosses::sand_spit(),
+        SpriteId::HeroPortraits => portrait::portraits(),
+        SpriteId::CooldownSweep => pad::sweep(),
     };
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),

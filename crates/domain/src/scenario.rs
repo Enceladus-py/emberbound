@@ -109,6 +109,11 @@ pub struct Conditions {
     /// Every boss in the valley is one of these kinds (`"YetiChieftain"`,
     /// ...).
     pub only_dragons: Option<Vec<String>>,
+    /// Some boss in the valley is down to this share of its health or
+    /// less (`0.3`: at most 30%), e.g. into a last phase.
+    pub dragon_health_at_most: Option<f32>,
+    /// How many pillars of ice walls stand (Buzkar's Frost shaman).
+    pub ice_walls_at_least: Option<usize>,
     /// How many of the run's objectives are done.
     pub objectives_done_at_least: Option<u32>,
     pub objectives_done_at_most: Option<u32>,
@@ -156,6 +161,11 @@ pub struct Snapshot {
     pub hero_poisoned: bool,
     /// The kind of every elder dragon in the valley.
     pub dragons: Vec<String>,
+    /// The share of its health each of `dragons` has left, in the same
+    /// order.
+    pub dragon_health: Vec<f32>,
+    /// How many pillars of ice walls stand.
+    pub ice_walls: usize,
     /// How many of the run's objectives are done.
     pub objectives_done: u32,
 }
@@ -231,6 +241,14 @@ impl Conditions {
             && snapshot.dragons.iter().any(|kind| !kinds.contains(kind))
         {
             failures.push(format!("dragons are {:?}, expected only {kinds:?}", snapshot.dragons));
+        }
+        if let Some(most) = self.dragon_health_at_most
+            && !snapshot.dragon_health.iter().any(|share| *share <= most)
+        {
+            failures.push(format!("boss health is {:?}, expected one <= {most}", snapshot.dragon_health));
+        }
+        if let Some(least) = self.ice_walls_at_least.filter(|least| snapshot.ice_walls < *least) {
+            failures.push(format!("ice walls are {}, expected >= {least}", snapshot.ice_walls));
         }
         let pace = snapshot.hero_pace;
         if let Some(least) = self.hero_pace_at_least.filter(|least| pace < *least) {
@@ -317,8 +335,33 @@ mod tests {
             hero_pace: 1.0,
             hero_poisoned: false,
             dragons: vec![],
+            dragon_health: vec![],
+            ice_walls: 0,
             objectives_done: 1,
         }
+    }
+
+    /// Buzkar's later bosses (#192): a boss's health share and the ice
+    /// walls standing are checked.
+    #[test]
+    fn boss_health_and_ice_walls_are_checked() {
+        let fight = Snapshot {
+            dragons: vec!["FrostDrakeTrue".into()],
+            dragon_health: vec![0.25],
+            ice_walls: 5,
+            ..snapshot()
+        };
+        let conditions = |most, least| Conditions {
+            dragon_health_at_most: most,
+            ice_walls_at_least: least,
+            ..Default::default()
+        };
+        assert!(conditions(Some(0.3), Some(5)).failures(&fight).is_empty());
+        assert_eq!(
+            conditions(Some(0.2), Some(6)).failures(&fight),
+            ["boss health is [0.25], expected one <= 0.2", "ice walls are 5, expected >= 6"]
+        );
+        assert_eq!(conditions(Some(1.0), None).failures(&snapshot()).len(), 1, "no boss, no share");
     }
 
     #[test]

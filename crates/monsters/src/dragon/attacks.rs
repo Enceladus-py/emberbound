@@ -33,15 +33,23 @@ const SUMMON_RING: (f32, f32) = (28.0, 56.0);
 fn projectile_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::MossWyrm => SpriteId::VenomSpit,
-        BossKind::FrostDrake => SpriteId::FrostShard,
+        BossKind::FrostDrake | BossKind::FrostDrakeTrue => SpriteId::FrostShard,
         BossKind::AshenTyrant => SpriteId::AshFlame,
-        // Not a dragon; its shards are its own (`brute`).
-        BossKind::YetiChieftain => SpriteId::FrostShard,
+        // Not dragons; their shards and bolts are their own (`brute`,
+        // `summoner`).
+        BossKind::YetiChieftain | BossKind::FrostShaman => SpriteId::FrostShard,
+        BossKind::DrownedCaptain | BossKind::BogWitch | BossKind::LeechMother => SpriteId::MireDrop,
+        // Its heads spit their own (`hydra`).
+        BossKind::Hydra => SpriteId::VenomSpit,
+        // Kumsar's: their venom, beams and sand are their own (`brute`,
+        // `sentinel`, `burrower`).
+        BossKind::ScorpionQueen => SpriteId::VenomSpit,
+        BossKind::TombGuardian | BossKind::SandSerpent => SpriteId::SandSpit,
     }
 }
 
 /// Launches one projectile per angle (radians) from `origin`.
-fn volley(
+pub(super) fn volley(
     spec: &BossSpec,
     pattern: &DragonPattern,
     origin: Vec2,

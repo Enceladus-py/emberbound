@@ -51,6 +51,8 @@ enum Row {
     Haptics,
     StickSize,
     LeftHanded,
+    /// Share anonymous play stats (#71); off until the player turns it on.
+    Analytics,
     ShowFps,
     Volume,
     BusVolume(Bus),
@@ -69,7 +71,7 @@ impl Row {
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
-        rows.push(Row::ShowFps);
+        rows.extend([Row::Analytics, Row::ShowFps]);
         rows.extend(Row::SOUND);
         rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
         rows
@@ -101,6 +103,7 @@ impl Row {
             Row::Haptics => Key::SettingHaptics,
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
+            Row::Analytics => Key::SettingAnalytics,
             Row::ShowFps => Key::SettingShowFps,
             Row::Volume => Key::SettingMasterVolume,
             Row::BusVolume(bus) => Key::SettingVolume(bus),
@@ -126,6 +129,7 @@ impl Row {
             Row::Haptics => flag(settings.haptics),
             Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
+            Row::Analytics => flag(settings.analytics),
             Row::ShowFps => flag(settings.show_fps),
             Row::Volume => percent(volumes.master),
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
@@ -159,6 +163,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Haptics => settings.haptics = !settings.haptics,
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
+        Row::Analytics => settings.analytics = !settings.analytics,
         Row::ShowFps => settings.show_fps = !settings.show_fps,
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
@@ -235,6 +240,11 @@ fn spawn_settings(
                         for (_, row) in general {
                             list.spawn(row);
                         }
+                        // What sharing play stats sends, in plain words.
+                        list.spawn((
+                            label(say(lang, Key::AnalyticsNote), font::SMALL, theme::MUTED),
+                            Node { max_width: px(ROW_WIDTH), ..default() },
+                        ));
                         list.spawn((
                             Notice,
                             label("", font::SMALL, theme::HEALTH),
@@ -439,6 +449,20 @@ mod tests {
     }
 
     #[test]
+    fn sharing_play_stats_is_shown_to_everyone_off_and_toggles() {
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            assert!(Row::shown(mode).contains(&Row::Analytics));
+        }
+        let mut profile = Profile::default();
+        assert_eq!(Row::Analytics.value(&profile, Lang::En), Some(say(Lang::En, Key::Off)));
+        adjusted(Row::Analytics, &mut profile.settings, 1);
+        assert!(profile.settings.analytics);
+        assert_eq!(Row::Analytics.value(&profile, Lang::En), Some(say(Lang::En, Key::On)));
+        adjusted(Row::Analytics, &mut profile.settings, -1);
+        assert!(!profile.settings.analytics, "left turns it off again");
+    }
+
+    #[test]
     fn sound_rows_show_for_everyone_between_the_general_rows_and_reset() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             let rows = Row::shown(mode);
@@ -506,7 +530,13 @@ mod tests {
     fn erasing_progress_keeps_the_preferences() {
         let mut profile = Profile { gold: 500, scales: 30, ..Profile::default() };
         profile.settings.language = Lang::Tr;
-        profile.best_run = Some(BestRun { dragons_slain: 1, level: 3, kills: 9, elapsed: 30.0 });
+        profile.best_run = Some(BestRun {
+            dragons_slain: 1,
+            level: 3,
+            kills: 9,
+            elapsed: 30.0,
+            chain: BestRun::USUAL_CHAIN,
+        });
         let fresh = erased(&profile);
         assert_eq!(fresh.settings, profile.settings);
         assert_eq!(

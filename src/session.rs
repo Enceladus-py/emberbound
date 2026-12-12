@@ -16,6 +16,7 @@ use emberbound_domain::command::Command;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
+use emberbound_domain::roster::WeaponPattern;
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
@@ -217,6 +218,8 @@ fn track_run(
     stats.elapsed += time.delta_secs();
     for death in deaths.read() {
         let outcome = match death.kind {
+            // One a summoner raised is no kill: no gold, no achievement.
+            ActorKind::Monster(_) if death.raised => None,
             ActorKind::Monster(_) => {
                 stats.kills += 1;
                 None
@@ -250,6 +253,11 @@ fn grant_levels(
     }
 }
 
+/// How the run's weapon strikes: boon offers leave out what it can't use.
+fn pattern(hero: &HeroState, tuning: &Tuning) -> WeaponPattern {
+    tuning.roster.resolve(hero.hero, hero.weapon).1.pattern()
+}
+
 fn offer_next_boon(
     pending: Res<PendingBoons>,
     hero: Res<HeroState>,
@@ -260,7 +268,13 @@ fn offer_next_boon(
     mut phase: ResMut<NextState<RunPhase>>,
 ) {
     if pending.0 > 0 && aftermath.0.is_none() {
-        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(
+            BOONS_PER_OFFER,
+            &hero.stats,
+            pattern(&hero, &tuning),
+            hero.progress.level(),
+            &mut *rng,
+        );
         phase.set(RunPhase::ChoosingBoon);
     }
 }
@@ -295,7 +309,13 @@ fn apply_chosen_boon(
     }
     pending.0 -= 1;
     if pending.0 > 0 {
-        offer.0 = tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, hero.progress.level(), &mut *rng);
+        offer.0 = tuning.boons.offer(
+            BOONS_PER_OFFER,
+            &hero.stats,
+            pattern(&hero, &tuning),
+            hero.progress.level(),
+            &mut *rng,
+        );
     } else {
         offer.0.clear();
         phase.set(RunPhase::Fighting);
@@ -349,6 +369,8 @@ fn finish_run(
             level: hero.progress.level(),
             kills: stats.kills,
             elapsed: stats.elapsed,
+            // Weighed against its own realm's chain (Sazkara's is four long).
+            chain: tuning.realms.spec(hero.realm).chain_length(),
         };
         new_best.0 = profile.record_run(run);
         let victory = *outcome == GameState::Victory;
@@ -358,11 +380,13 @@ fn finish_run(
         profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
+            realm: hero.realm,
             seconds: run.elapsed,
             level: run.level,
             kills: run.kills,
             dragons_slain: run.dragons_slain,
             objectives_done,
+            gold: paid.total(),
         });
         next.set(*outcome);
         aftermath.0 = None;
@@ -671,7 +695,12 @@ mod tests {
     }
 
     fn die(app: &mut App, kind: ActorKind) {
-        app.world_mut().write_message(ActorDied { entity: Entity::PLACEHOLDER, kind, position: Vec2::ZERO });
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind,
+            position: Vec2::ZERO,
+            raised: false,
+        });
     }
 
     /// Embers that take a fresh hero up exactly `levels` levels.
@@ -841,6 +870,16 @@ mod tests {
         let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (2, 1));
         assert_eq!(outcome(&app), None, "an earlier dragon does not end the run");
+
+        // A monster a summoner raised is no kill.
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind: ActorKind::Monster(MonsterKind::Leech),
+            position: Vec2::ZERO,
+            raised: true,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<RunStats>().kills, 2);
 
         die(&mut app, ActorKind::Dragon(BossKind::AshenTyrant));
         die(&mut app, ActorKind::Hero);
@@ -1098,7 +1137,8 @@ mod tests {
     #[test]
     fn a_worse_run_keeps_the_old_record() {
         let mut app = app();
-        let old = BestRun { dragons_slain: 2, level: 12, kills: 300, elapsed: 600.0 };
+        let old =
+            BestRun { dragons_slain: 2, level: 12, kills: 300, elapsed: 600.0, chain: BestRun::USUAL_CHAIN };
         app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Hero);
         app.update();
@@ -1110,7 +1150,8 @@ mod tests {
     #[test]
     fn a_better_run_breaks_the_record() {
         let mut app = app();
-        let old = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0 };
+        let old =
+            BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0, chain: BestRun::USUAL_CHAIN };
         app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Dragon(BossKind::MossWyrm));
         die(&mut app, ActorKind::Hero);
@@ -1144,11 +1185,14 @@ mod tests {
             GameEvent::RunStart { hero: loadout.hero, dragon: loadout.dragon, realm: loadout.realm }
         );
         assert_eq!(events[2], GameEvent::BoonPicked { boon: Boon::Scalemail, level: 2 });
-        let GameEvent::RunEnd { outcome, level, kills, dragons_slain, seconds, objectives_done } = events[3]
+        let GameEvent::RunEnd { outcome, realm, level, kills, dragons_slain, seconds, objectives_done, gold } =
+            events[3]
         else {
             panic!("the run ends last")
         };
         assert_eq!((outcome, level, kills, dragons_slain, objectives_done), (RunOutcome::Fallen, 2, 1, 0, 0));
+        assert_eq!(realm, loadout.realm);
+        assert_eq!(gold, app.world().resource::<PlayerProfile>().stats.gold_earned, "the run's pay");
         assert!(seconds > 0.0);
     }
 

@@ -1,0 +1,559 @@
+//! Summoner bosses: the AI of the `Summoner` boss pattern (Sazkara's Bog
+//! witch and Leech mother, #194; Buzkar's Frost shaman, #192, whose ice
+//! walls are `ice_wall`'s).
+//!
+//! A summoner keeps its distance: it backs away from a hero who comes too
+//! close, drifts in towards one who strays far, and between the two circles
+//! the hero, wading through reeds and water rather than around them. It
+//! throws fans of bolts at the hero, and when its rest is over it stands
+//! still and chants (it swells and shrinks as it does), then raises lesser
+//! monsters round itself, its two kinds in turn, so long as fewer than its
+//! cap of the ones it raised itself are alive (another summoner's count
+//! against that one's cap); pack hunters it raises together (the shaman's
+//! snow wolves) hunt as one pack. What it raises is marked [`Raised`]: it
+//! gives no embers and counts as no kill or hunt, so the fight can't be
+//! farmed. Below its enrage threshold it does all of it faster and raises
+//! more at a time. A summoner with fog ([`Fog`], given at spawn) veils the
+//! valley while it lives; one that feeds on leeches heals for each leech
+//! clinging to the hero, up to its `feed_cap` of them.
+//!
+//! Every number that matters for balance comes from the domain's
+//! [`BossSpec`] and its [`SummonerPattern`]; this module only adds
+//! presentation.
+
+use bevy::prelude::*;
+use emberbound_core::{
+    Announce, Dragon, FxKind, FxRequest, GameCue, Health, Language, Raised, ScreenShake, ShotFlight,
+    SpawnProjectile, SpriteId, Team, Velocity,
+};
+use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern};
+use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::lexicon::{Key, fill, text};
+
+use crate::AiStep;
+use crate::ai::Latcher;
+use crate::director::RunDirector;
+use crate::hero::{HeroPos, hero_alive};
+use crate::spawning::Spawner;
+
+const BOLT_KNOCKBACK: f32 = 80.0;
+const BOLT_RADIUS: f32 = 4.0;
+const BOLT_LIFETIME: f32 = 3.0;
+const ENRAGE_SHAKE: f32 = 0.5;
+/// How far either side of `keep_away` the hero may be before the
+/// summoner backs off or drifts in; in between it circles.
+const KEEP_SLACK: f32 = 16.0;
+/// Circling is slower than backing off or closing in.
+const CIRCLE_PACE: f32 = 0.6;
+/// The raised appear this far from the summoner, or, where no ground
+/// fits there (it may stand in deep water), in the wider ring beyond.
+const RAISE_RING: (f32, f32) = (22.0, 60.0);
+const RAISE_RING_WIDE: (f32, f32) = (60.0, 140.0);
+/// How far round a raising spot its dust is scattered.
+const RAISE_DUST: f32 = 4.0;
+/// While chanting, the body swells and shrinks by this share, this many
+/// times a second.
+const CHANT_SWELL: f32 = 0.08;
+const CHANT_PULSE: f32 = 6.0;
+
+/// What a summoner is doing right now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Action {
+    /// Keeping its distance and throwing bolts, resting until it may
+    /// raise again.
+    Drift,
+    /// Standing still and chanting; raises when `left` runs out.
+    Chant { left: f32 },
+}
+
+/// A summoner's state machine and timers (all in seconds).
+#[derive(Component, Debug, Clone)]
+pub(crate) struct SummonerBrain {
+    spec: BossSpec,
+    /// How it raises and throws: the spec's `Summoner` pattern.
+    pattern: SummonerPattern,
+    action: Action,
+    /// Set once health drops below the spec's enrage threshold.
+    enraged: bool,
+    /// Rest left before the next chant may start, and before the next fan
+    /// of bolts.
+    raise_in: f32,
+    bolt_in: f32,
+    /// Monsters to raise this step (set when a chant ends).
+    to_raise: u32,
+    /// Which of its two kinds it raises next.
+    next_kind: usize,
+    /// How long it has chanted, for the swell.
+    chanted: f32,
+}
+
+impl SummonerBrain {
+    pub(crate) fn new(spec: BossSpec, pattern: SummonerPattern) -> Self {
+        Self {
+            spec,
+            pattern,
+            action: Action::Drift,
+            enraged: false,
+            // The first raising comes soon after it arrives.
+            raise_in: pattern.raise_cooldown * 0.5,
+            bolt_in: pattern.bolt_cooldown,
+            to_raise: 0,
+            next_kind: 0,
+            chanted: 0.0,
+        }
+    }
+
+    /// How much quicker it is than when calm: 1.0, or its enraged haste.
+    fn haste(&self) -> f32 {
+        if self.enraged { self.pattern.enraged_haste } else { 1.0 }
+    }
+
+    /// Monsters raised at a time.
+    fn raise_count(&self) -> u32 {
+        if self.enraged { self.pattern.enraged_raise_count } else { self.pattern.raise_count }
+    }
+}
+
+/// What a summoner throws: the Bog witch venom, the Frost shaman ice
+/// shards, the Leech mother black marsh water.
+fn bolt_of(kind: BossKind) -> SpriteId {
+    match kind {
+        BossKind::BogWitch => SpriteId::VenomSpit,
+        BossKind::FrostShaman => SpriteId::IceShard,
+        _ => SpriteId::MireDrop,
+    }
+}
+
+/// A fan of bolts from `origin`, centred on `to_hero`.
+fn throw(
+    spec: &BossSpec,
+    pattern: &SummonerPattern,
+    origin: Vec2,
+    to_hero: Vec2,
+    projectiles: &mut MessageWriter<SpawnProjectile>,
+) {
+    let count = pattern.bolts.max(1);
+    let spread = pattern.bolt_spread_degrees.to_radians();
+    let step = if count > 1 { spread / (count - 1) as f32 } else { 0.0 };
+    let first = to_hero.to_angle() - step * (count - 1) as f32 * 0.5;
+    let attack = AttackProfile::flat(pattern.bolt_damage, BOLT_KNOCKBACK);
+    projectiles.write_batch((0..count).map(|i| {
+        let heading = Vec2::from_angle(first + step * i as f32);
+        SpawnProjectile {
+            team: Team::Horde,
+            sprite: bolt_of(spec.kind),
+            position: origin + heading * spec.radius * 0.5,
+            velocity: heading * pattern.bolt_speed,
+            attack,
+            radius: BOLT_RADIUS,
+            lifetime: BOLT_LIFETIME,
+            pierce: 0,
+            flight: ShotFlight::Straight,
+            chill: None,
+            curse: None,
+        }
+    }));
+}
+
+/// Enrages, keeps its distance, throws bolts and chants. Sets velocity
+/// only; `world` moves the summoner.
+#[allow(clippy::too_many_arguments)]
+fn act(
+    time: Res<Time>,
+    hero: HeroPos,
+    language: Res<Language>,
+    raised: Query<&Raised>,
+    mut summoners: Query<(Entity, &Transform, &Health, &mut SummonerBrain, &mut Velocity), With<Dragon>>,
+    mut projectiles: MessageWriter<SpawnProjectile>,
+    mut announce: MessageWriter<Announce>,
+    mut cues: MessageWriter<GameCue>,
+    mut shake: ResMut<ScreenShake>,
+) {
+    let dt = time.delta_secs();
+    let hero_pos = hero.translation.truncate();
+    let lang = language.0;
+    for (summoner, transform, health, mut brain, mut velocity) in &mut summoners {
+        // Only the ones it raised itself count against its cap.
+        let alive = raised.iter().filter(|raised| raised.by == summoner).count() as u32;
+        if !brain.enraged && brain.spec.phase(health.fraction()) == DragonPhase::Enraged {
+            brain.enraged = true;
+            announce.write(Announce {
+                title: fill(lang, Key::DragonEnrages, &[&text(lang, Key::DragonName(brain.spec.kind))]),
+                subtitle: fill(lang, Key::DragonDefiant, &[&text(lang, Key::DragonEpithet(brain.spec.kind))]),
+            });
+            shake.add(ENRAGE_SHAKE);
+            cues.write(GameCue::DragonRoar);
+        }
+
+        let position = transform.translation.truncate();
+        let offset = hero_pos - position;
+        let distance = offset.length();
+        let to_hero = offset.normalize_or_zero();
+        let pattern = brain.pattern;
+        let haste = brain.haste();
+
+        brain.action = match brain.action {
+            Action::Drift => {
+                brain.raise_in -= dt * haste;
+                brain.bolt_in -= dt * haste;
+                if brain.bolt_in <= 0.0 && to_hero != Vec2::ZERO {
+                    throw(&brain.spec, &pattern, position, to_hero, &mut projectiles);
+                    brain.bolt_in = pattern.bolt_cooldown;
+                }
+                if brain.raise_in <= 0.0 && alive < pattern.minion_cap {
+                    velocity.0 = Vec2::ZERO;
+                    brain.chanted = 0.0;
+                    Action::Chant { left: pattern.raise_windup / haste }
+                } else {
+                    let speed = brain.spec.speed * haste;
+                    velocity.0 = if distance < pattern.keep_away - KEEP_SLACK {
+                        -to_hero * speed
+                    } else if distance > pattern.keep_away + KEEP_SLACK {
+                        to_hero * speed
+                    } else {
+                        to_hero.perp() * speed * CIRCLE_PACE
+                    };
+                    Action::Drift
+                }
+            }
+            Action::Chant { left } if left <= dt => {
+                velocity.0 = Vec2::ZERO;
+                // Never past its cap, counting the ones alive now.
+                brain.to_raise = brain.raise_count().min(pattern.minion_cap.saturating_sub(alive));
+                brain.raise_in = pattern.raise_cooldown;
+                Action::Drift
+            }
+            Action::Chant { left } => {
+                velocity.0 = Vec2::ZERO;
+                brain.chanted += dt;
+                Action::Chant { left: left - dt }
+            }
+        };
+    }
+}
+
+/// Raises the monsters a chant has called for, round the summoner, its
+/// two kinds in turn. One with no room near it is skipped. The pack
+/// hunters raised at once hunt as one pack, starting from the summoner's
+/// side of the hero.
+fn raise(
+    director: Res<RunDirector>,
+    hero: HeroPos,
+    mut summoners: Query<(Entity, &Transform, &mut SummonerBrain), With<Dragon>>,
+    mut fx: MessageWriter<FxRequest>,
+    mut spawner: Spawner,
+) {
+    for (summoner, transform, mut brain) in &mut summoners {
+        if brain.to_raise == 0 {
+            continue;
+        }
+        let lair = transform.translation.truncate();
+        let mut packs: Vec<(MonsterSpec, Vec<Entity>)> = Vec::new();
+        for _ in 0..std::mem::take(&mut brain.to_raise) {
+            let kind = brain.pattern.raises[brain.next_kind];
+            brain.next_kind = (brain.next_kind + 1) % brain.pattern.raises.len();
+            let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
+            let walks = !spec.flies;
+            let spot = spawner
+                .spot_around(lair, RAISE_RING, spec.radius, walks)
+                .or_else(|| spawner.spot_around(lair, RAISE_RING_WIDE, spec.radius, walks));
+            let Some(spot) = spot else { continue };
+            let raised = spawner.spawn_monster(&spec, spot);
+            spawner.commands.entity(raised).insert(Raised { by: summoner });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: RAISE_DUST });
+            if spec.behavior.pack_size().is_some() {
+                match packs.iter_mut().find(|(pack, _)| pack.kind == kind) {
+                    Some((_, members)) => members.push(raised),
+                    None => packs.push((spec, vec![raised])),
+                }
+            }
+        }
+        let facing = (lair - hero.translation.truncate()).to_angle();
+        for (spec, members) in packs {
+            spawner.form_pack(&spec, &members, facing);
+        }
+    }
+}
+
+/// A summoner that feeds on leeches heals for each one clinging to the
+/// hero, counting at most its `feed_cap`, so leeches of the waves can't
+/// keep it alive for ever.
+fn feed(
+    time: Res<Time>,
+    leeches: Query<&Latcher>,
+    mut summoners: Query<(&SummonerBrain, &mut Health), With<Dragon>>,
+) {
+    let latched = leeches.iter().filter(|latcher| latcher.latched()).count();
+    if latched == 0 {
+        return;
+    }
+    for (brain, mut health) in &mut summoners {
+        let fed = latched.min(brain.pattern.feed_cap as usize);
+        let amount = brain.pattern.heal_per_latched * fed as f32 * time.delta_secs();
+        if amount > 0.0 && !health.is_dead() && health.current() < health.max() {
+            health.heal(amount);
+        }
+    }
+}
+
+/// Shows a chant: the body swells and shrinks (through its scale, never
+/// its tint, which belongs to the hit flash).
+fn telegraph(mut summoners: Query<(&SummonerBrain, &mut Transform), With<Dragon>>) {
+    for (brain, mut transform) in &mut summoners {
+        let scale = match brain.action {
+            Action::Chant { .. } => {
+                let swell = 1.0 + CHANT_SWELL * (brain.chanted * CHANT_PULSE * std::f32::consts::TAU).sin();
+                Vec3::new(swell, swell, 1.0)
+            }
+            Action::Drift => Vec3::ONE,
+        };
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(
+        FixedUpdate,
+        (act, raise, feed, telegraph).chain().run_if(hero_alive).in_set(AiStep::Summoner),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use emberbound_core::Monster;
+    use emberbound_domain::bestiary::{Bestiary, BossPattern, MonsterKind};
+
+    use super::*;
+    use crate::dragon::test_support::{DT, app, shots};
+
+    /// The shipped boss's body and summoner pattern.
+    fn summoner(kind: BossKind) -> (BossSpec, SummonerPattern) {
+        let spec = Bestiary::shipped().dragon(kind);
+        let BossPattern::Summoner(pattern) = spec.pattern else { panic!("{kind:?} is a summoner") };
+        (spec, pattern)
+    }
+
+    /// An app running the summoner's systems, with a hero at the origin.
+    fn summoner_app() -> App {
+        app((act, raise, feed, telegraph).chain())
+    }
+
+    /// Spawns a `kind` at `position`, whose brain `setup` adjusts. It
+    /// neither raises nor throws unless a test says otherwise.
+    fn spawn(
+        app: &mut App,
+        kind: BossKind,
+        position: Vec2,
+        setup: impl FnOnce(&mut SummonerBrain),
+    ) -> Entity {
+        let (spec, pattern) = summoner(kind);
+        let mut brain = SummonerBrain::new(spec, pattern);
+        brain.raise_in = 100.0;
+        brain.bolt_in = 100.0;
+        setup(&mut brain);
+        app.world_mut()
+            .spawn((
+                Dragon { kind, xp_reward: spec.xp_reward },
+                Transform::from_translation(position.extend(0.0)),
+                Health::full(spec.max_health),
+                Velocity::default(),
+                brain,
+            ))
+            .id()
+    }
+
+    fn brain(app: &App, boss: Entity) -> SummonerBrain {
+        app.world().get::<SummonerBrain>(boss).unwrap().clone()
+    }
+
+    fn velocity(app: &App, boss: Entity) -> Vec2 {
+        app.world().get::<Velocity>(boss).unwrap().0
+    }
+
+    /// The lesser monsters alive, and how many of them were raised.
+    fn minions(app: &mut App) -> (Vec<MonsterKind>, usize) {
+        let world = app.world_mut();
+        let mut kinds: Vec<_> = world.query::<&Monster>().iter(world).map(|monster| monster.kind).collect();
+        kinds.sort_by_key(|kind| format!("{kind:?}"));
+        let raised = world.query_filtered::<(), With<Raised>>().iter(world).count();
+        (kinds, raised)
+    }
+
+    /// How many alive were raised by `boss`.
+    fn raised_by(app: &mut App, boss: Entity) -> usize {
+        let world = app.world_mut();
+        world.query::<&Raised>().iter(world).filter(|raised| raised.by == boss).count()
+    }
+
+    #[test]
+    fn a_summoner_keeps_its_distance() {
+        let (_, pattern) = summoner(BossKind::BogWitch);
+        for (distance, expected) in [
+            (pattern.keep_away * 0.4, Vec2::X),
+            (pattern.keep_away * 2.0, Vec2::NEG_X),
+            (pattern.keep_away, Vec2::NEG_Y),
+        ] {
+            let mut app = summoner_app();
+            let boss = spawn(&mut app, BossKind::BogWitch, Vec2::new(distance, 0.0), |_| {});
+            app.update();
+            let heading = velocity(&app, boss).normalize();
+            assert!(heading.distance(expected) < 1e-4, "at {distance}: {heading}, not {expected}");
+        }
+    }
+
+    #[test]
+    fn a_summoner_throws_fans_of_bolts_at_the_hero() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::BogWitch);
+        spawn(&mut app, BossKind::BogWitch, Vec2::new(0.0, pattern.keep_away), |brain| brain.bolt_in = 0.0);
+        app.update();
+        let fan = shots(&mut app);
+        assert_eq!(fan.len(), pattern.bolts as usize);
+        assert!(fan.iter().all(|bolt| bolt.team == Team::Horde && bolt.attack.damage == pattern.bolt_damage));
+        assert!(fan.iter().all(|bolt| bolt.sprite == SpriteId::VenomSpit), "the witch throws venom");
+        let aim: Vec2 = fan.iter().map(|bolt| bolt.velocity.normalize()).sum::<Vec2>().normalize();
+        assert!(aim.distance(Vec2::NEG_Y) < 1e-3, "centred on the hero: {aim}");
+        let frames = (pattern.bolt_cooldown / DT).ceil() as usize;
+        for _ in 0..frames - 2 {
+            app.update();
+            assert!(shots(&mut app).is_empty(), "one fan every bolt_cooldown");
+        }
+    }
+
+    #[test]
+    fn a_chant_raises_its_kinds_in_turn_up_to_its_cap() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::BogWitch);
+        let boss = spawn(&mut app, BossKind::BogWitch, Vec2::new(pattern.keep_away, 0.0), |brain| {
+            brain.raise_in = 0.0
+        });
+        app.update();
+        assert!(matches!(brain(&app, boss).action, Action::Chant { .. }), "it chants first");
+        assert_eq!(velocity(&app, boss), Vec2::ZERO, "standing still");
+        assert_eq!(minions(&mut app).1, 0, "nothing raised before the chant ends");
+        let mut frames = 0;
+        while matches!(brain(&app, boss).action, Action::Chant { .. }) {
+            app.update();
+            frames += 1;
+            assert!(frames < 100, "the chant never ends");
+        }
+        assert!((frames as f32 * DT - pattern.raise_windup).abs() <= DT * 1.5, "chanted {frames} frames");
+        app.update();
+        let (kinds, raised) = minions(&mut app);
+        assert_eq!(raised, kinds.len());
+        assert_eq!(raised, pattern.raise_count as usize, "{kinds:?}");
+        assert_eq!(raised_by(&mut app, boss), raised, "each tagged with the one that raised it");
+        assert!(kinds.contains(&MonsterKind::BogToad) && kinds.contains(&MonsterKind::Leech), "{kinds:?}");
+
+        // At its cap, it chants no more.
+        while raised_by(&mut app, boss) < pattern.minion_cap as usize {
+            app.world_mut().spawn((Raised { by: boss }, Transform::default()));
+        }
+        app.world_mut().get_mut::<SummonerBrain>(boss).unwrap().raise_in = 0.0;
+        for _ in 0..40 {
+            app.update();
+            assert_eq!(brain(&app, boss).action, Action::Drift, "no chant at the cap");
+        }
+    }
+
+    #[test]
+    fn each_summoner_counts_only_its_own_raised_against_its_cap() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::LeechMother);
+        // The witch has fallen, leaving a full brood of her own about.
+        let witch = app.world_mut().spawn_empty().id();
+        for _ in 0..pattern.minion_cap {
+            app.world_mut().spawn((Raised { by: witch }, Transform::default()));
+        }
+        let mother = spawn(&mut app, BossKind::LeechMother, Vec2::new(pattern.keep_away, 0.0), |brain| {
+            brain.raise_in = 0.0
+        });
+        app.update();
+        assert!(matches!(brain(&app, mother).action, Action::Chant { .. }), "the witch's brood is not hers");
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(raised_by(&mut app, mother), pattern.raise_count as usize);
+        assert_eq!(raised_by(&mut app, witch), pattern.minion_cap as usize);
+    }
+
+    #[test]
+    fn an_enraged_summoner_raises_more_and_says_so_once() {
+        let mut app = summoner_app();
+        let (spec, pattern) = summoner(BossKind::LeechMother);
+        let boss = spawn(&mut app, BossKind::LeechMother, Vec2::new(pattern.keep_away, 0.0), |_| {});
+        let wound = spec.max_health * (1.0 - spec.enrage_below) + 1.0;
+        app.world_mut().get_mut::<Health>(boss).unwrap().damage(wound);
+        app.update();
+        assert!(brain(&app, boss).enraged);
+        assert_eq!(app.world_mut().resource_mut::<Messages<Announce>>().drain().count(), 1);
+        app.world_mut().get_mut::<SummonerBrain>(boss).unwrap().raise_in = 0.0;
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(app.world_mut().resource_mut::<Messages<Announce>>().drain().count(), 0);
+        let (kinds, raised) = minions(&mut app);
+        assert!(raised > pattern.raise_count as usize, "raised {raised}");
+        assert!(kinds.iter().all(|kind| *kind == MonsterKind::Leech), "{kinds:?}");
+    }
+
+    /// Buzkar's Frost shaman (#192) throws ice and calls in its snow
+    /// wolves as one pack.
+    #[test]
+    fn the_frost_shaman_calls_in_snow_wolves_as_one_pack() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::FrostShaman);
+        spawn(&mut app, BossKind::FrostShaman, Vec2::new(pattern.keep_away, 0.0), |brain| {
+            brain.raise_in = 0.0;
+            brain.bolt_in = 0.0;
+        });
+        app.update();
+        assert!(shots(&mut app).iter().all(|bolt| bolt.sprite == SpriteId::IceShard));
+        for _ in 0..40 {
+            app.update();
+        }
+        let (kinds, raised) = minions(&mut app);
+        assert_eq!(raised, pattern.raise_count as usize, "{kinds:?}");
+        assert!(kinds.iter().all(|kind| *kind == MonsterKind::SnowWolf), "{kinds:?}");
+        let world = app.world_mut();
+        let hunts: Vec<crate::ai::PackHunt> =
+            world.query::<&crate::ai::PackHunt>().iter(world).copied().collect();
+        assert_eq!(hunts.len(), raised);
+        assert!(hunts.iter().all(|hunt| hunt.pack == hunts[0].pack), "one pack: {hunts:?}");
+    }
+
+    #[test]
+    fn the_leech_mother_feeds_on_the_leeches_clinging_to_the_hero() {
+        let mut app = summoner_app();
+        let (_, pattern) = summoner(BossKind::LeechMother);
+        let mother = spawn(&mut app, BossKind::LeechMother, Vec2::new(pattern.keep_away, 0.0), |_| {});
+        let witch = spawn(&mut app, BossKind::BogWitch, Vec2::new(-pattern.keep_away, 0.0), |_| {});
+        for boss in [mother, witch] {
+            app.world_mut().get_mut::<Health>(boss).unwrap().damage(100.0);
+        }
+        let health = |app: &App, boss: Entity| app.world().get::<Health>(boss).unwrap().current();
+        let before = health(&app, mother);
+        app.update();
+        assert_eq!(health(&app, mother), before, "no leech clings yet");
+        app.world_mut().spawn(crate::ai::Latcher::new());
+        app.world_mut().spawn(crate::ai::Latcher::clinging());
+        app.world_mut().spawn(crate::ai::Latcher::clinging());
+        let (mother_before, witch_before) = (health(&app, mother), health(&app, witch));
+        app.update();
+        let healed = health(&app, mother) - mother_before;
+        assert!((healed - pattern.heal_per_latched * 2.0 * DT).abs() < 1e-3, "healed {healed}");
+        assert_eq!(health(&app, witch), witch_before, "the witch does not feed on leeches");
+
+        // However many cling, she feeds on her `feed_cap` at most.
+        for _ in 0..pattern.minion_cap {
+            app.world_mut().spawn(crate::ai::Latcher::clinging());
+        }
+        let mother_before = health(&app, mother);
+        app.update();
+        let healed = health(&app, mother) - mother_before;
+        let most = pattern.heal_per_latched * pattern.feed_cap as f32 * DT;
+        assert!((healed - most).abs() < 1e-3, "healed {healed}, not {most}");
+    }
+}

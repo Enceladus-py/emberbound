@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ports::RandomSource;
 use crate::progression::HeroStats;
+use crate::roster::WeaponPattern;
 use crate::tuning::{TuningError, check_numbers};
 
 /// How rare a boon is. Rarer boons change how a run plays, not just its
@@ -172,6 +173,20 @@ impl Stat {
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
     fn is_whole(self) -> bool {
         matches!(self, Stat::CompanionPierce | Stat::WaveEvery | Stat::LastStand | Stat::Rebirths)
+    }
+
+    /// Stats that only drive the hero's own blow: a companion weapon (the
+    /// Dragon Whistle) strikes nothing, so they do nothing for it.
+    pub fn drives_own_blow(self) -> bool {
+        matches!(
+            self,
+            Stat::Damage
+                | Stat::CritChance
+                | Stat::CritHeal
+                | Stat::AttackReach
+                | Stat::AttackCooldown
+                | Stat::WaveEvery
+        )
     }
 
     /// Stats that are a share of a whole (a chance, a multiplier), shown to
@@ -438,17 +453,30 @@ impl BoonTable {
         }
     }
 
-    /// Draws up to `count` distinct boons the hero can still take, weighted
-    /// by rarity at the hero's `level`.
+    /// Whether `boon` does anything for a hero whose weapon strikes in
+    /// `pattern`: with a companion weapon (the Dragon Whistle), a boon all
+    /// of whose effects only drive the hero's own blow does nothing.
+    pub fn helps(&self, boon: Boon, pattern: WeaponPattern) -> bool {
+        pattern != WeaponPattern::Companion
+            || self.spec(boon).effects.iter().any(|effect| !effect.stat.drives_own_blow())
+    }
+
+    /// Draws up to `count` distinct boons the hero can still take and that
+    /// help her weapon, which strikes in `pattern`, weighted by rarity at the
+    /// hero's `level`.
     pub fn offer(
         &self,
         count: usize,
         stats: &HeroStats,
+        pattern: WeaponPattern,
         level: u32,
         rng: &mut dyn RandomSource,
     ) -> Vec<Boon> {
         let weight = |boon: &Boon| self.rarity_weights.weight(self.rarity(*boon), level);
-        let mut pool: Vec<Boon> = Boon::ALL.into_iter().filter(|boon| stats.can_take(*boon, self)).collect();
+        let mut pool: Vec<Boon> = Boon::ALL
+            .into_iter()
+            .filter(|boon| stats.can_take(*boon, self) && self.helps(*boon, pattern))
+            .collect();
         let mut offer = Vec::with_capacity(count);
         while offer.len() < count && !pool.is_empty() {
             let total: f32 = pool.iter().map(weight).sum();
@@ -474,7 +502,7 @@ mod tests {
     use crate::ports::testing::TestRng;
 
     fn offer_boons(count: usize, stats: &HeroStats, level: u32, rng: &mut TestRng) -> Vec<Boon> {
-        BoonTable::shipped().offer(count, stats, level, rng)
+        BoonTable::shipped().offer(count, stats, WeaponPattern::Arc, level, rng)
     }
 
     #[test]
@@ -495,6 +523,60 @@ mod tests {
             let mut blessed = HeroStats::default();
             BoonTable::shipped().bless(boon, &mut blessed);
             assert_ne!(blessed, HeroStats::default(), "{boon:?} had no effect");
+        }
+    }
+
+    /// The Dragon Whistle strikes nothing, so it is never offered the boons
+    /// that only help the hero's own blow; every other weapon's offers draw
+    /// from the whole pool, the same draws as ever.
+    #[test]
+    fn a_dragon_whistle_is_never_offered_boons_for_a_blow_it_never_strikes() {
+        let boons = BoonTable::shipped();
+        let useless = [
+            Boon::WhettedEdge,
+            Boon::KeenEye,
+            Boon::SanguineEdge,
+            Boon::SweepingArc,
+            Boon::Fervor,
+            Boon::CrescentWave,
+        ];
+        for boon in Boon::ALL {
+            assert_eq!(boons.helps(boon, WeaponPattern::Companion), !useless.contains(&boon), "{boon:?}");
+        }
+        // Molten Heart also strengthens the dragon, so it stays.
+        assert!(boons.helps(Boon::MoltenHeart, WeaponPattern::Companion));
+        let stats = HeroStats::default();
+        let mut rng = TestRng(5);
+        let mut seen = Vec::new();
+        for level in 1..=20 {
+            for _ in 0..100 {
+                let offer = boons.offer(3, &stats, WeaponPattern::Companion, level, &mut rng);
+                assert_eq!(offer.len(), 3);
+                assert!(offer.iter().all(|boon| !useless.contains(boon)), "{offer:?}");
+                seen.extend(offer);
+            }
+        }
+        assert!(seen.contains(&Boon::EmberHeart) && seen.contains(&Boon::Stokedflame));
+
+        // Every other pattern keeps the pool, draw for draw.
+        let patterns = [
+            WeaponPattern::Arc,
+            WeaponPattern::Thrust,
+            WeaponPattern::Cone,
+            WeaponPattern::Projectile,
+            WeaponPattern::Orbit,
+            WeaponPattern::Ground,
+            WeaponPattern::DashCut,
+        ];
+        for pattern in patterns {
+            assert!(Boon::ALL.into_iter().all(|boon| boons.helps(boon, pattern)), "{pattern:?}");
+            let (mut a, mut b) = (TestRng(31), TestRng(31));
+            for level in 1..=20 {
+                assert_eq!(
+                    boons.offer(3, &stats, pattern, level, &mut a),
+                    boons.offer(3, &stats, WeaponPattern::Arc, level, &mut b)
+                );
+            }
         }
     }
 
@@ -520,7 +602,7 @@ mod tests {
         let (stats, boons) = (HeroStats::default(), BoonTable::shipped());
         let count = |level, rng: &mut TestRng| {
             (0..2000)
-                .flat_map(|_| boons.offer(3, &stats, level, rng))
+                .flat_map(|_| boons.offer(3, &stats, WeaponPattern::Arc, level, rng))
                 .filter(|boon| boons.rarity(*boon) == Rarity::Legendary)
                 .count()
         };

@@ -283,6 +283,10 @@ pub enum Key {
     LureStirs,
     /// `{0}`: the dragon's epithet.
     BossEnraged,
+    /// Under a hydra's boss bar: `{0}` heads standing, `{1}` necks.
+    HudHeads,
+    /// Under a hydra's boss bar once no head stands: its body is open.
+    HudBodyOpen,
     /// Over the run's objectives.
     ObjectivesTitle,
     /// The relic objective.
@@ -340,6 +344,18 @@ pub enum Key {
     DragonDescends,
     /// `{0}`: a brute boss's epithet, as it arrives on foot.
     BruteStomps,
+    /// `{0}`: a summoner boss's (or the Hydra's) epithet, as it rises
+    /// from the bog.
+    SummonerRises,
+    /// `{0}`: Buzkar's Frost shaman's epithet, as it arrives.
+    ShamanAppears,
+    /// `{0}`: the epithet of an elder met in Yarpak Woods, as it arrives in
+    /// its true form in its home realm (Buzhan in Buzkar).
+    TrueFormReturns,
+    /// A dragon's blizzard begins.
+    BlizzardCloses,
+    /// `{0}`: the dragon's name, as its blizzard begins.
+    BlizzardSweeps,
     /// `{0}`: the dragon's name.
     DragonEnrages,
     /// `{0}`: the dragon's epithet.
@@ -379,6 +395,10 @@ pub enum Key {
     StickSize(StickSize),
     SettingLeftHanded,
     SettingShowFps,
+    /// Sharing anonymous play stats (#71), off until turned on.
+    SettingAnalytics,
+    /// What sharing play stats sends, under the settings rows.
+    AnalyticsNote,
     SettingMasterVolume,
     SettingVolume(Bus),
     SettingMute,
@@ -407,6 +427,12 @@ pub enum Key {
     TutorialSkipKeys,
     /// What the dragon friend says in the fight (see [`TutorialLine`]).
     Tutorial(TutorialLine),
+
+    // Kumsar's bosses (#193).
+    /// `{0}`: the Tomb guardian's epithet, as it arrives.
+    GuardianWakes,
+    /// `{0}`: the Sand serpent's epithet, as it arrives.
+    SerpentSurfaces,
 }
 
 impl Key {
@@ -476,6 +502,8 @@ impl Key {
             HintTouch,
             LureStirs,
             BossEnraged,
+            Key::HudHeads,
+            Key::HudBodyOpen,
             Key::ObjectivesTitle,
             Key::ObjectiveRelic,
             Key::ObjectiveElite,
@@ -506,6 +534,11 @@ impl Key {
             RunSeed,
             DragonDescends,
             Key::BruteStomps,
+            Key::SummonerRises,
+            Key::ShamanAppears,
+            Key::TrueFormReturns,
+            Key::BlizzardCloses,
+            Key::BlizzardSweeps,
             DragonEnrages,
             DragonDefiant,
             CompanionGrows,
@@ -527,6 +560,8 @@ impl Key {
             SettingStickSize,
             SettingLeftHanded,
             SettingShowFps,
+            Key::SettingAnalytics,
+            Key::AnalyticsNote,
             SettingMasterVolume,
             SettingMute,
             Percent,
@@ -578,6 +613,8 @@ impl Key {
             Key::TutorialShowMe,
             Key::TutorialSkip,
             Key::TutorialSkipKeys,
+            Key::GuardianWakes,
+            Key::SerpentSurfaces,
         ];
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));

@@ -38,6 +38,36 @@ pub fn ring() -> Vec<Canvas> {
     })]
 }
 
+/// The shade over a round cooldown icon, one frame per step of
+/// [`crate::COOLDOWN_SWEEP_FRAMES`]: frame `i` darkens the last
+/// `(i + 1) / COOLDOWN_SWEEP_FRAMES` of the disc, clockwise from the top,
+/// so the lit part grows clockwise as the move recharges, with a bright
+/// hand along the shade's leading edge.
+pub fn sweep() -> Vec<Canvas> {
+    use std::f32::consts::TAU;
+    let steps = crate::COOLDOWN_SWEEP_FRAMES;
+    (0..steps)
+        .map(|i| {
+            let left = (i + 1) as f32 / steps as f32;
+            let edge = 1.0 - left;
+            let mut canvas = round(32, |d, x, y| {
+                if d > 15.0 {
+                    return None;
+                }
+                // Clockwise from twelve o'clock, as a share of a turn.
+                let turn = (x as f32 + 0.5 - 16.0).atan2(16.0 - (y as f32 + 0.5)) / TAU;
+                let turn = turn.rem_euclid(1.0);
+                (turn >= edge).then_some(alpha(COAL, 175))
+            });
+            // The hand: from the hub to the rim, where the shade begins.
+            let angle = edge * TAU;
+            let tip = (16.0 + 14.0 * angle.sin(), 16.0 - 14.0 * angle.cos());
+            canvas.line((16.0, 16.0), tip, 1.0, alpha(WHITE, 210));
+            canvas
+        })
+        .collect()
+}
+
 /// A 16x16 knob: a bevelled, outlined disc.
 pub fn knob() -> Vec<Canvas> {
     vec![round(16, |d, x, y| match d {

@@ -25,6 +25,16 @@ pub struct Elite {
     pub size: f32,
 }
 
+/// A lesser monster a summoner boss raised, and the boss that raised it
+/// (each summoner counts only its own against its cap). Spawned by
+/// `monsters`. Its death rewards nothing and counts as no kill: `combat`
+/// marks it [`crate::ActorDied::raised`], so a summoner fight can't be
+/// stalled to farm embers, gold, kills or hunts.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Raised {
+    pub by: Entity,
+}
+
 /// An elder dragon (boss). Spawned by `monsters`.
 #[derive(Component, Debug)]
 pub struct Dragon {
@@ -198,6 +208,25 @@ impl Shielded {
     }
 }
 
+/// A boss that veils the valley in fog while it lives (Sazkara's Bog
+/// witch): only `view` world units round the hero can be seen. `monsters`
+/// gives it at spawn; `ui` draws the fog. Gameplay never reads it, so the
+/// fog only changes what the player sees.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Fog {
+    pub view: f32,
+}
+
+/// One pillar of an ice wall (Buzkar's Frost shaman): nothing on foot
+/// walks into the disc of `radius` round it, though flyers and shots pass
+/// over. `monsters` raises the pillars and melts them; `world` stops
+/// walkers at them, as at a tree or a rock. A walker caught inside one as
+/// it rises walks out freely.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct IceWall {
+    pub radius: f32,
+}
+
 /// The entity is cursed by a shadow breath (Umbra's bolts): every blow
 /// against it deals `per_stack` more per stack (a share of the blow), for
 /// `remaining` seconds. Each hit adds a stack, up to `max_stacks`, and
@@ -266,4 +295,20 @@ pub struct DashCooldown {
     pub remaining: f32,
     /// Full cooldown length in seconds.
     pub total: f32,
+    /// Seconds the last signature move still holds (the Wyrmcaller's
+    /// Rally); the cooldown only starts once it is over.
+    pub hold: f32,
+}
+
+/// One of a hydra's heads (Sazkara's Yedra, #194): a target of its own,
+/// with its own [`Health`], beside the hydra's body, a [`Dragon`].
+/// `monsters` spawns and drives it. `combat` hurts it like any of the
+/// horde, but a head that falls is no death: it sends no
+/// [`crate::ActorDied`] and stays, for `monsters` to turn into a stump, so
+/// a head is no kill and no boss slain. Its blows show as the hydra's.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HydraHead {
+    /// The body it grows from.
+    pub hydra: Entity,
+    pub kind: BossKind,
 }

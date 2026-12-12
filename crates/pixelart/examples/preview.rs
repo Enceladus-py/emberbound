@@ -305,6 +305,7 @@ fn main() -> std::io::Result<()> {
                 HalberdSpin,
                 MeteorMark,
                 ChargeLane,
+                IcePillar,
                 CompanionHatchling,
                 CompanionFledgling,
                 CompanionDrake,
@@ -377,7 +378,26 @@ fn main() -> std::io::Result<()> {
         ));
     }
     if wants("dragons") {
-        picture.append(contact_sheet(&[DragonMoss, DragonFrost, DragonAshen, YetiChieftain], 4, 1120));
+        picture.append(contact_sheet(
+            &[
+                DragonMoss,
+                DragonFrost,
+                DragonAshen,
+                DragonFrostTrue,
+                YetiChieftain,
+                FrostShaman,
+                DrownedCaptain,
+                BogWitch,
+                LeechMother,
+                ScorpionQueen,
+                TombGuardian,
+                TombBeam,
+                SandSerpent,
+                SandSpit,
+            ],
+            4,
+            1120,
+        ));
     }
     if wants("world") {
         picture.append(contact_sheet(

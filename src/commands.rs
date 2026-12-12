@@ -27,8 +27,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet, GameState, Health,
-    HeroState, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed, RunSetup,
-    SpawnHorde, Tuning, XpCollected, fighting,
+    HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile, RunPhase, RunSeed,
+    RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
@@ -152,7 +152,8 @@ fn take_tick(queue: &mut CommandQueue) -> Option<Intent> {
 pub(crate) fn apply_commands(
     mut queue: ResMut<CommandQueue>,
     monsters: Query<(Entity, &Transform), (With<Monster>, Without<Player>)>,
-    dragons: Query<(Entity, &Transform), (With<Dragon>, Without<Player>)>,
+    // A Hydra's heads (and stumps) are part of the boss.
+    dragons: Query<(Entity, &Transform), (Or<(With<Dragon>, With<HydraHead>)>, Without<Player>)>,
     mut player: HeroQuery,
     heroes: Query<Entity, With<Player>>,
     mut moved: Query<&mut Interpolated, With<Player>>,
@@ -499,6 +500,16 @@ mod tests {
         let hits = written::<DamageRequest>(&app);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].origin, Vec2::new(0.0, 50.0));
+    }
+
+    #[test]
+    fn smiting_the_dragon_strikes_a_hydras_heads_too() {
+        let mut app = app();
+        let body = app.world_mut().query_filtered::<Entity, With<Dragon>>().single(app.world()).unwrap();
+        let head = HydraHead { hydra: body, kind: BossKind::Hydra };
+        app.world_mut().spawn((head, Transform::from_xyz(20.0, 50.0, 0.0)));
+        run(&mut app, &[Command::SmiteDragon]);
+        assert_eq!(written::<DamageRequest>(&app).len(), 2, "the body and its head");
     }
 
     #[test]
