@@ -2,9 +2,10 @@
 //! and the results are summed up as a Markdown report and per-run CSV, so a
 //! tuning change can be measured before and after (`sim balance`).
 //!
-//! A run is played by a [`Bot`]: a movement [`Policy`] and a [`BoonPolicy`].
-//! Everything is deterministic: the same bots, seeds and tuning data give
-//! the same report, whatever the number of threads.
+//! A run is played by a [`Bot`]: a movement [`Policy`] and a [`BoonPolicy`],
+//! with the default loadout or a [`Pick`] of hero, weapon and dragon friend.
+//! Everything is deterministic: the same bots, picks, seeds and tuning data
+//! give the same report, whatever the number of threads.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -20,6 +21,8 @@ use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::bot::{BoonPolicy, Pilot, Policy, Sight};
 use emberbound_domain::command::Command;
+use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
 
 use crate::sim::Recorder;
@@ -38,10 +41,71 @@ impl Bot {
     }
 }
 
+/// A hero, weapon and dragon friend to play a balance run with, in the
+/// first realm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Pick {
+    pub hero: HeroId,
+    /// A weapon from the hero's armory.
+    pub weapon: WeaponId,
+    pub dragon: DragonId,
+}
+
+impl Pick {
+    /// `warrior:spear`, or `warrior:spear:rime` with another dragon than the
+    /// default.
+    pub fn label(&self) -> String {
+        if self.dragon == DragonId::default() {
+            format!("{}:{}", self.hero.slug(), self.weapon.slug())
+        } else {
+            format!("{}:{}:{}", self.hero.slug(), self.weapon.slug(), self.dragon.slug())
+        }
+    }
+
+    /// Reads `hero:weapon` or `hero:weapon:dragon`; the weapon must be in
+    /// the hero's armory.
+    pub fn parse(text: &str) -> Result<Pick, String> {
+        let mut parts = text.trim().split(':').map(str::trim);
+        let (hero, weapon, dragon) = (parts.next(), parts.next(), parts.next());
+        let (Some(hero), Some(weapon), None) = (hero, weapon, parts.next()) else {
+            return Err(format!("loadout {text:?} should be hero:weapon or hero:weapon:dragon"));
+        };
+        let hero = HeroId::from_slug(hero).ok_or(format!("unknown hero {hero:?} in loadout {text:?}"))?;
+        let weapon = WeaponId::from_slug(weapon)
+            .filter(|weapon| hero.armory().contains(weapon))
+            .ok_or(format!("{weapon:?} is not a {} weapon (loadout {text:?})", hero.slug()))?;
+        let dragon = match dragon {
+            Some(dragon) => {
+                DragonId::from_slug(dragon).ok_or(format!("unknown dragon {dragon:?} in loadout {text:?}"))?
+            }
+            None => DragonId::default(),
+        };
+        Ok(Pick { hero, weapon, dragon })
+    }
+
+    /// Every hero the tuning lists with every weapon of their armory it
+    /// lists, with the default dragon.
+    pub fn all(tables: &Tables) -> Vec<Pick> {
+        let roster = &tables.roster;
+        roster
+            .heroes
+            .keys()
+            .flat_map(|&hero| {
+                hero.armory()
+                    .into_iter()
+                    .filter(|weapon| roster.weapons.contains_key(weapon))
+                    .map(move |weapon| Pick { hero, weapon, dragon: DragonId::default() })
+            })
+            .collect()
+    }
+}
+
 /// How one bot run went.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BotRun {
     pub bot: Bot,
+    /// `None` for the default loadout.
+    pub pick: Option<Pick>,
     pub seed: u64,
     /// `None` if the run was still going at the time limit.
     pub outcome: Option<RunOutcome>,
@@ -54,16 +118,26 @@ pub struct BotRun {
     pub picks: Vec<Boon>,
 }
 
-/// Plays one run of `bot` from `seed` with `tables`, for at most
-/// `max_ticks` gameplay steps.
-pub fn play(bot: &Bot, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
+/// Plays one run of `bot` with `pick` (the default loadout if `None`) from
+/// `seed` with `tables`, for at most `max_ticks` gameplay steps.
+pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone()))).insert_resource(Tuning(tables.clone()));
-    app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
+    let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+    if let Some(Pick { hero, weapon, dragon }) = pick {
+        queue.push_back(Command::SetLoadout {
+            hero,
+            weapon: Some(weapon),
+            dragon,
+            realm: RealmId::default(),
+        });
+    }
+    queue.push_back(Command::StartRun { seed: Some(seed) });
 
     let mut run = BotRun {
         bot: bot.clone(),
+        pick,
         seed,
         outcome: None,
         seconds: 0.0,
@@ -73,9 +147,18 @@ pub fn play(bot: &Bot, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
         picks: Vec::new(),
     };
     let mut pilot = Pilot::new(bot.policy);
+    let mut loadout_checked = pick.is_none();
     for _ in 0..max_ticks {
         let world = app.world_mut();
         if *world.resource::<State<GameState>>().get() == GameState::InRun {
+            if !loadout_checked {
+                let (hero, picked) = (world.resource::<HeroState>(), pick.expect("checked above"));
+                let played = Pick { hero: hero.hero, weapon: hero.weapon, dragon: hero.dragon };
+                // A loadout the profile can't pick is ignored: the report
+                // would be the default loadout's under another name.
+                assert_eq!(played, picked, "balance loadout {} was not played", picked.label());
+                loadout_checked = true;
+            }
             match world.get_resource::<State<RunPhase>>().map(|phase| *phase.get()) {
                 // An intent queued on the tick the level-up came is left
                 // waiting behind the frozen step: drop it, and pick.
@@ -140,10 +223,13 @@ fn sight(world: &mut World) -> Sight {
     Sight { hero, threats }
 }
 
-/// What to play: every bot on `runs` seeds from `first_seed`.
+/// What to play: every bot with every pick on `runs` seeds from
+/// `first_seed`.
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub bots: Vec<Bot>,
+    /// Loadouts to play; none plays the default one.
+    pub picks: Vec<Pick>,
     pub runs: u64,
     pub first_seed: u64,
     pub max_ticks: u64,
@@ -151,10 +237,16 @@ pub struct Plan {
 }
 
 /// Plays the whole plan with `tables`, in parallel, and returns the runs in
-/// plan order (bot by bot, seed by seed).
+/// plan order (bot by bot, pick by pick, seed by seed).
 pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
-    let jobs: Vec<(usize, u64)> = (0..plan.bots.len())
-        .flat_map(|bot| (0..plan.runs).map(move |n| (bot, plan.first_seed.saturating_add(n))))
+    let picks: Vec<Option<Pick>> =
+        if plan.picks.is_empty() { vec![None] } else { plan.picks.iter().copied().map(Some).collect() };
+    let jobs: Vec<(usize, Option<Pick>, u64)> = (0..plan.bots.len())
+        .flat_map(|bot| {
+            picks.iter().flat_map(move |&pick| {
+                (0..plan.runs).map(move |n| (bot, pick, plan.first_seed.saturating_add(n)))
+            })
+        })
         .collect();
     let next = AtomicUsize::new(0);
     let done = Mutex::new(vec![None; jobs.len()]);
@@ -163,8 +255,8 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
             scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(bot, seed)) = jobs.get(index) else { break };
-                    let run = play(&plan.bots[bot], seed, tables, plan.max_ticks);
+                    let Some(&(bot, pick, seed)) = jobs.get(index) else { break };
+                    let run = play(&plan.bots[bot], pick, seed, tables, plan.max_ticks);
                     done.lock().expect("results lock")[index] = Some(run);
                 }
             });
@@ -173,9 +265,10 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
     done.into_inner().expect("results lock").into_iter().map(|run| run.expect("every job ran")).collect()
 }
 
-/// One bot's numbers.
+/// One bot's numbers, with one loadout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
+    /// The bot, then the loadout if one was picked: `kite/first warrior:spear`.
     pub bot: String,
     pub runs: usize,
     /// Share of runs won, `0..=1`.
@@ -202,11 +295,20 @@ fn percentile<T: Copy>(sorted: &[T], p: usize) -> T {
     sorted[rank - 1]
 }
 
-/// Sums up the runs of each bot, in the order the bots first appear.
+/// What a run is summed up under: its bot, and its loadout if one was
+/// picked.
+fn row(run: &BotRun) -> String {
+    match run.pick {
+        Some(pick) => format!("{} {}", run.bot.label(), pick.label()),
+        None => run.bot.label(),
+    }
+}
+
+/// Sums up the runs of each bot and loadout, in the order they first appear.
 pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
     let mut order: Vec<String> = Vec::new();
     for run in runs {
-        let label = run.bot.label();
+        let label = row(run);
         if !order.contains(&label) {
             order.push(label);
         }
@@ -214,7 +316,7 @@ pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
     order
         .into_iter()
         .map(|label| {
-            let mine: Vec<&BotRun> = runs.iter().filter(|run| run.bot.label() == label).collect();
+            let mine: Vec<&BotRun> = runs.iter().filter(|run| row(run) == label).collect();
             let won = |run: &BotRun| run.outcome == Some(RunOutcome::Victory);
             let mut seconds: Vec<f32> = mine.iter().map(|run| run.seconds).collect();
             seconds.sort_by(f32::total_cmp);
@@ -321,15 +423,28 @@ pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
     out
 }
 
-/// One line per run, for spreadsheets.
+/// One line per run, for spreadsheets. When loadouts were picked, each line
+/// also says its hero, weapon and dragon.
 pub fn csv(runs: &[BotRun]) -> String {
-    let mut out = String::from("bot,seed,outcome,seconds,level,kills,dragons_slain,picks\n");
+    let picked = runs.iter().any(|run| run.pick.is_some());
+    let mut out = String::from(if picked {
+        "bot,hero,weapon,dragon,seed,outcome,seconds,level,kills,dragons_slain,picks\n"
+    } else {
+        "bot,seed,outcome,seconds,level,kills,dragons_slain,picks\n"
+    });
     for run in runs {
         let outcome = run.outcome.map_or("timeout", RunOutcome::slug);
         let picks: Vec<String> = run.picks.iter().map(|boon| boon_slug(*boon)).collect();
+        let loadout = match (picked, run.pick) {
+            (false, _) => String::new(),
+            (true, Some(Pick { hero, weapon, dragon })) => {
+                format!(",{},{},{}", hero.slug(), weapon.slug(), dragon.slug())
+            }
+            (true, None) => ",,,".to_owned(),
+        };
         let _ = writeln!(
             out,
-            "{},{},{outcome},{:.1},{},{},{},{}",
+            "{}{loadout},{},{outcome},{:.1},{},{},{},{}",
             run.bot.label(),
             run.seed,
             run.seconds,
@@ -353,6 +468,7 @@ mod tests {
     fn fake(policy: Policy, seed: u64, outcome: Option<RunOutcome>, seconds: f32, picks: &[Boon]) -> BotRun {
         BotRun {
             bot: bot(policy),
+            pick: None,
             seed,
             outcome,
             seconds,
@@ -367,6 +483,7 @@ mod tests {
     fn bots_play_and_the_same_plan_gives_the_same_report() {
         let plan = Plan {
             bots: vec![bot(Policy::Aggressive), bot(Policy::Idle)],
+            picks: Vec::new(),
             runs: 2,
             first_seed: 5,
             max_ticks: 900,
@@ -387,9 +504,58 @@ mod tests {
     }
 
     #[test]
+    fn each_pick_plays_its_own_loadout_and_gets_its_own_row() {
+        let spear = Pick { hero: HeroId::Warrior, weapon: WeaponId::Spear, dragon: DragonId::default() };
+        let tables = Tables::shipped();
+        let rime = Pick { dragon: DragonId::Rime, ..spear };
+        let plan = Plan {
+            bots: vec![bot(Policy::Aggressive)],
+            picks: vec![spear, rime],
+            runs: 2,
+            first_seed: 3,
+            max_ticks: 600,
+            threads: 2,
+        };
+        // `play` checks that each run played its pick.
+        let runs = play_all(&plan, &tables);
+        assert_eq!(
+            runs.iter().map(|run| (run.pick, run.seed)).collect::<Vec<_>>(),
+            [(Some(spear), 3), (Some(spear), 4), (Some(rime), 3), (Some(rime), 4)]
+        );
+        let summaries = summarize(&runs);
+        let rows: Vec<&str> = summaries.iter().map(|summary| summary.bot.as_str()).collect();
+        assert_eq!(rows, ["aggressive/first warrior:spear", "aggressive/first warrior:spear:rime"]);
+        let again = play_all(&Plan { threads: 1, ..plan }, &tables);
+        assert_eq!(markdown(&summarize(&again), None), markdown(&summaries, None));
+        let table = csv(&again);
+        assert_eq!(table, csv(&runs));
+        assert!(table.starts_with("bot,hero,weapon,dragon,seed,"), "{table}");
+        assert!(table.contains("\naggressive/first,warrior,spear,rime,3,"), "{table}");
+    }
+
+    #[test]
+    fn picks_parse_and_all_lists_every_listed_weapon() {
+        let spear = Pick { hero: HeroId::Warrior, weapon: WeaponId::Spear, dragon: DragonId::default() };
+        assert_eq!(Pick::parse(" warrior:spear "), Ok(spear));
+        assert_eq!(Pick::parse("warrior:spear:rime"), Ok(Pick { dragon: DragonId::Rime, ..spear }));
+        assert_eq!(Pick::parse("warrior:spear").map(|pick| pick.label()), Ok("warrior:spear".to_owned()));
+        assert!(Pick::parse("wizard:spear").unwrap_err().contains("wizard"));
+        assert!(Pick::parse("warrior:longbow").unwrap_err().contains("not a warrior weapon"));
+        assert!(Pick::parse("warrior:spear:smaug").unwrap_err().contains("smaug"));
+        assert!(Pick::parse("warrior").is_err() && Pick::parse("warrior:spear:rime:x").is_err());
+
+        let tables = Tables::shipped();
+        let all = Pick::all(&tables);
+        let listed = tables.roster.heroes.len() * 3;
+        assert_eq!(all.len(), listed, "{all:?}");
+        assert!(all.contains(&spear));
+        assert!(all.iter().all(|pick| pick.hero.armory().contains(&pick.weapon)));
+    }
+
+    #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), 3, &tables, 3600);
+        let run = play(&bot(Policy::Aggressive), None, 3, &tables, 3600);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
     }
