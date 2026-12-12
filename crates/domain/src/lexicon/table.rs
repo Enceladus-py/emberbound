@@ -291,6 +291,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         EliteArrives => ["An elite approaches", "Seçkin bir düşman yaklaşıyor"],
         ObjectiveDone => ["Objective complete", "Görev tamam"],
         AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
+        ChestFound => ["Chest found: choose a kut", "Sandık bulundu: bir kut seç"],
         ObjectivesTally => ["Objectives {0}/{1}", "Görevler {0}/{1}"],
         ObjectiveMet => ["Done", "Tamamlandı"],
         ObjectiveMissed => ["Missed", "Tamamlanmadı"],
