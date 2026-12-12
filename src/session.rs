@@ -91,17 +91,14 @@ fn reset_run(
     tuning: Res<Tuning>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
-    let loadout = profile.selected;
+    // A hero, weapon, dragon or realm the player can't pick (a damaged save,
+    // say) falls back to the default.
+    let loadout = profile.playable(profile.selected, tuning.realms.objectives_to_unlock);
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
-    // Likewise a realm it does not list yet plays as Emberwood, and so does
-    // one the player has not opened (a damaged save, say).
-    let realm = if profile.has_realm(loadout.realm, tuning.realms.objectives_to_unlock) {
-        tuning.realms.resolve(loadout.realm)
-    } else {
-        emberbound_domain::profile::RealmId::Emberwood
-    };
+    // Likewise a realm it does not list yet plays as Emberwood.
+    let realm = tuning.realms.resolve(loadout.realm);
     hero.realm = realm;
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
