@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use emberbound_core::{ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile};
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{Bus, Profile, Settings, StickSize, Volumes};
+use emberbound_domain::profile::{Bus, GraphicsQuality, Profile, QualitySetBy, Settings, StickSize, Volumes};
 
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
@@ -48,6 +48,8 @@ const CONTROLS: [(Key, Key, Key); 4] = [
 enum Row {
     Language,
     ScreenShake,
+    /// Low or High (#70): what is drawn around the fight, never the run.
+    Graphics,
     Haptics,
     StickSize,
     LeftHanded,
@@ -71,7 +73,7 @@ impl Row {
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
-        rows.extend([Row::Analytics, Row::ShowFps]);
+        rows.extend([Row::Analytics, Row::ShowFps, Row::Graphics]);
         rows.extend(Row::SOUND);
         rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
         rows
@@ -90,16 +92,17 @@ impl Row {
         Row::SOUND.contains(&self)
     }
 
-    /// Shown in the right column: the sound rows, then the tutorial's row
-    /// over the "How to play" panel.
+    /// Shown in the right column, which has the room: graphics over the
+    /// sound rows, then the tutorial's row over the "How to play" panel.
     fn on_the_right(self) -> bool {
-        self.is_sound() || self == Row::Tutorial
+        self.is_sound() || matches!(self, Row::Graphics | Row::Tutorial)
     }
 
     fn name(self) -> Key {
         match self {
             Row::Language => Key::SettingLanguage,
             Row::ScreenShake => Key::SettingScreenShake,
+            Row::Graphics => Key::SettingGraphics,
             Row::Haptics => Key::SettingHaptics,
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
@@ -126,6 +129,15 @@ impl Row {
         match self {
             Row::Language => Some(say(lang, Key::LanguageName(settings.language))),
             Row::ScreenShake => flag(settings.screen_shake),
+            Row::Graphics => {
+                let quality = say(lang, Key::GraphicsQuality(settings.graphics));
+                // Picked by the game: says so, so a player wondering why
+                // the sparks thinned out finds the reason here.
+                Some(match settings.graphics_set_by {
+                    QualitySetBy::Auto => say_with(lang, Key::AutoPicked, &[&quality]),
+                    QualitySetBy::Default | QualitySetBy::Player => quality,
+                })
+            }
             Row::Haptics => flag(settings.haptics),
             Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
@@ -160,6 +172,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
     match row {
         Row::Language => settings.language = cycle(&Lang::ALL, settings.language, step),
         Row::ScreenShake => settings.screen_shake = !settings.screen_shake,
+        Row::Graphics => settings.choose_graphics(cycle(&GraphicsQuality::ALL, settings.graphics, step)),
         Row::Haptics => settings.haptics = !settings.haptics,
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
@@ -449,6 +462,31 @@ mod tests {
     }
 
     #[test]
+    fn graphics_quality_is_shown_to_everyone_and_marked_once_the_player_picks_it() {
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            assert!(Row::shown(mode).contains(&Row::Graphics) && Row::Graphics.on_the_right());
+        }
+        let mut profile = Profile::default();
+        let high = say(Lang::En, Key::GraphicsQuality(GraphicsQuality::High));
+        assert_eq!(Row::Graphics.value(&profile, Lang::En), Some(high));
+        profile.settings.auto_lower_graphics();
+        let low = say(Lang::Tr, Key::GraphicsQuality(GraphicsQuality::Low));
+        let auto = say_with(Lang::Tr, Key::AutoPicked, &[&low]);
+        assert_eq!(Row::Graphics.value(&profile, Lang::Tr), Some(auto), "the game's pick says so");
+        adjusted(Row::Graphics, &mut profile.settings, 1);
+        assert_eq!(profile.settings.graphics, GraphicsQuality::High);
+        assert_eq!(profile.settings.graphics_set_by, QualitySetBy::Player, "the player's word is final");
+        adjusted(Row::Graphics, &mut profile.settings, -1);
+        assert_eq!(profile.settings.graphics, GraphicsQuality::Low, "it wraps both ways");
+        let picked = Row::Graphics.value(&profile, Lang::En).unwrap();
+        assert_eq!(
+            picked,
+            say(Lang::En, Key::GraphicsQuality(GraphicsQuality::Low)),
+            "no (auto) once picked"
+        );
+    }
+
+    #[test]
     fn sharing_play_stats_is_shown_to_everyone_off_and_toggles() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             assert!(Row::shown(mode).contains(&Row::Analytics));
@@ -468,7 +506,8 @@ mod tests {
             let rows = Row::shown(mode);
             let first = rows.iter().position(|row| row.is_sound()).unwrap();
             assert_eq!(rows[first..first + Row::SOUND.len()], Row::SOUND);
-            assert_eq!(rows[first - 1], Row::ShowFps);
+            // Graphics heads the right column, over the sound rows.
+            assert_eq!(rows[first - 2..first], [Row::ShowFps, Row::Graphics]);
             assert_eq!(rows[first + Row::SOUND.len()], Row::Tutorial);
             assert_eq!(rows[first + Row::SOUND.len() + 1], Row::Reset);
         }

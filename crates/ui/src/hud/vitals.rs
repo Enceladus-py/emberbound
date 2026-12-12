@@ -356,8 +356,10 @@ fn show_portrait(
     {
         atlas.index = frame;
     }
-    // A flinch shakes the portrait, unless the player turned shaking off.
-    let shake = if profile.settings.screen_shake { mood.shake() } else { 0.0 };
+    // A flinch shakes the portrait, unless the player turned shaking off or
+    // Low graphics quality keeps the HUD still.
+    let still = !profile.settings.screen_shake || profile.settings.graphics.is_low();
+    let shake = if still { 0.0 } else { mood.shake() };
     if node.left != px(shake) {
         node.left = px(shake);
     }

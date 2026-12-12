@@ -116,6 +116,7 @@ impl Plugin for View3dPlugin {
                         .after(VisibilitySystems::VisibilityPropagate)
                         .before(VisibilitySystems::CheckVisibility),
                     twins::hide_twinned.after(VisibilitySystems::CheckVisibility),
+                    light::follow_quality,
                 )
                     .in_set(View3dSystems)
                     .run_if(in_state(GameState::InRun))

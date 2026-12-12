@@ -163,6 +163,8 @@ fn show_dial(
 
     let base = match state {
         DialState::Ready => theme::FROST,
+        // The glow is a steady gold on Low graphics quality.
+        DialState::Held if profile.settings.graphics.is_low() => theme::XP.lighter(0.04),
         DialState::Held => {
             let glow = 0.5 + 0.5 * (time.elapsed_secs() * 6.0).sin();
             theme::XP.lighter(0.08 * glow)
@@ -173,8 +175,10 @@ fn show_dial(
     if ring.color != tint {
         ring.color = tint;
     }
-    // The pop is motion, so it waits on the player's leave to shake.
-    let pop = if profile.settings.screen_shake { 1.0 + READY_POP * flash } else { 1.0 };
+    // The pop is motion, so it waits on the player's leave to shake, and
+    // Low graphics quality keeps the HUD still.
+    let still = !profile.settings.screen_shake || profile.settings.graphics.is_low();
+    let pop = if still { 1.0 } else { 1.0 + READY_POP * flash };
     if transform.scale != Vec2::splat(pop) {
         transform.scale = Vec2::splat(pop);
     }
@@ -214,6 +218,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
+    use emberbound_domain::profile::GraphicsQuality;
 
     use super::*;
 
@@ -313,6 +318,15 @@ mod tests {
         };
         assert!(popped(true));
         assert!(!popped(false));
+    }
+
+    #[test]
+    fn low_graphics_quality_keeps_the_dial_still() {
+        let mut run = Run::new(true);
+        run.app.world_mut().resource_mut::<PlayerProfile>().settings.graphics = GraphicsQuality::Low;
+        run.set(1.0);
+        run.set(0.0);
+        assert_eq!(run.scale(), 1.0);
     }
 
     #[test]

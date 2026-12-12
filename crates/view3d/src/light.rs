@@ -12,7 +12,7 @@
 use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
 use emberbound_core::ground::GroundLook;
-use emberbound_core::{GameState, HeroState};
+use emberbound_core::{GameState, HeroState, PlayerProfile};
 use emberbound_domain::profile::RealmId;
 
 use crate::CAMERA_FAR;
@@ -20,6 +20,9 @@ use crate::CAMERA_FAR;
 /// Shadow map size: small enough for phones, sharp enough at a texel per
 /// world unit.
 const SHADOW_MAP: usize = 1024;
+/// The shadow map on Low graphics quality: softer, blockier shadows for a
+/// quarter of the work.
+const SHADOW_MAP_LOW: usize = 512;
 
 /// The light of a realm.
 #[derive(Debug, Clone, Copy)]
@@ -156,7 +159,7 @@ impl Mood {
 }
 
 /// Lights the run's realm.
-pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>) {
+pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>, profile: Res<PlayerProfile>) {
     let mood = Mood::of(hero.realm);
     commands.spawn((
         DirectionalLight {
@@ -177,7 +180,22 @@ pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>) {
         DespawnOnExit(GameState::InRun),
     ));
     commands.insert_resource(GlobalAmbientLight { color: mood.sky_color, brightness: mood.sky, ..default() });
-    commands.insert_resource(DirectionalLightShadowMap { size: SHADOW_MAP });
+    commands.insert_resource(DirectionalLightShadowMap { size: shadow_map(&profile) });
+}
+
+/// The shadow map's side for the player's graphics quality.
+fn shadow_map(profile: &PlayerProfile) -> usize {
+    if profile.settings.graphics.is_low() { SHADOW_MAP_LOW } else { SHADOW_MAP }
+}
+
+/// Follows a change of graphics quality made mid-run (from the pause
+/// screen's settings).
+pub(crate) fn follow_quality(profile: Res<PlayerProfile>, map: Option<ResMut<DirectionalLightShadowMap>>) {
+    let Some(mut map) = map else { return };
+    let size = shadow_map(&profile);
+    if map.size != size {
+        map.size = size;
+    }
 }
 
 #[cfg(test)]

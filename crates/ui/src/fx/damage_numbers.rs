@@ -1,9 +1,15 @@
 //! Floating damage numbers.
+//!
+//! Each number is a text to lay out and draw, and a sweep through a horde
+//! hits dozens of monsters at once, so the numbers alive at once are capped
+//! (#70), lower on Low graphics quality. Past the cap a blow on a monster
+//! shows no number; a blow on the hero always does.
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{ActorKind, DamageApplied, FxRng, GameState, layer};
+use emberbound_core::{ActorKind, DamageApplied, FxRng, GameState, PlayerProfile, layer};
 use emberbound_domain::ports::RandomSource;
+use emberbound_domain::profile::GraphicsQuality;
 
 use crate::theme;
 
@@ -19,6 +25,14 @@ const CRITICAL_SCALE: f32 = 0.3;
 /// Horizontal scatter so stacked hits stay legible.
 const JITTER: f32 = 5.0;
 
+/// Numbers on monsters alive at once, by graphics quality.
+pub(crate) fn cap(quality: GraphicsQuality) -> usize {
+    match quality {
+        GraphicsQuality::Low => 24,
+        GraphicsQuality::High => 80,
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Update, (spawn_numbers, float_numbers).chain().run_if(in_state(GameState::InRun)));
 }
@@ -30,8 +44,20 @@ struct DamageNumber {
     scale: f32,
 }
 
-fn spawn_numbers(mut commands: Commands, mut hits: MessageReader<DamageApplied>, mut rng: ResMut<FxRng>) {
+fn spawn_numbers(
+    mut commands: Commands,
+    mut hits: MessageReader<DamageApplied>,
+    mut rng: ResMut<FxRng>,
+    profile: Res<PlayerProfile>,
+    numbers: Query<(), With<DamageNumber>>,
+) {
+    let cap = cap(profile.settings.graphics);
+    let mut live = numbers.iter().count();
     for hit in hits.read() {
+        if live >= cap && hit.victim != ActorKind::Hero {
+            continue;
+        }
+        live += 1;
         let amount = hit.amount.round().max(1.0);
         let (text, color, scale) = match (hit.victim, hit.critical) {
             (ActorKind::Hero, _) => (format!("{amount:.0}"), theme::HEALTH, SCALE),
@@ -71,5 +97,47 @@ fn float_numbers(
         transform.scale = Vec3::splat(number.scale * pop);
         color.0.set_alpha(alpha);
         shadow.color.set_alpha(0.85 * alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
+    use emberbound_domain::bestiary::MonsterKind;
+
+    use super::*;
+
+    fn hit(victim: ActorKind) -> DamageApplied {
+        DamageApplied {
+            target: Entity::PLACEHOLDER,
+            victim,
+            amount: 3.0,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        }
+    }
+
+    #[test]
+    fn a_sweep_through_a_horde_shows_no_more_numbers_than_the_cap_but_every_blow_on_the_hero() {
+        for quality in GraphicsQuality::ALL {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<TextureAtlasLayout>>()
+                .add_plugins((CorePlugin, plugin));
+            app.world_mut().resource_mut::<PlayerProfile>().settings.graphics = quality;
+            app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+            app.update();
+            for _ in 0..200 {
+                app.world_mut().write_message(hit(ActorKind::Monster(MonsterKind::Slime)));
+            }
+            app.world_mut().write_message(hit(ActorKind::Hero));
+            app.update();
+            let world = app.world_mut();
+            let shown = world.query::<&DamageNumber>().iter(world).count();
+            assert_eq!(shown, cap(quality) + 1, "{quality:?}: the cap, and the hero's own blow");
+        }
     }
 }

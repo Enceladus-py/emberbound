@@ -7,7 +7,7 @@
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use emberbound_core::ground::GroundLook;
-use emberbound_core::{GameState, HeroState, MainCamera};
+use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile};
 
 use crate::{main_view, to_3d};
 
@@ -47,6 +47,7 @@ fn roll(seed: u32) -> f32 {
 pub(crate) fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
+    profile: Res<PlayerProfile>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -71,6 +72,8 @@ pub(crate) fn set_up(
     });
     // Embers are rare, so each one is noticed: a few on screen at once.
     let count = if embers { EMBERS } else { COUNT };
+    // Half as many on Low graphics quality.
+    let count = if profile.settings.graphics.is_low() { count / 2 } else { count };
     for i in 0..count {
         let seed = i as u32 * 7 + 1;
         let (drift, sink) = if snow {

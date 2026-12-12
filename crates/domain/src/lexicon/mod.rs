@@ -23,7 +23,7 @@ use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
 use crate::objective::EliteTrait;
-use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
+use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 use crate::tutorial::TutorialLine;
 
@@ -395,6 +395,12 @@ pub enum Key {
     StickSize(StickSize),
     SettingLeftHanded,
     SettingShowFps,
+    /// The graphics quality row (#70).
+    SettingGraphics,
+    /// A graphics quality: Low or High.
+    GraphicsQuality(GraphicsQuality),
+    /// A setting the game picked by itself, `{0}` the value.
+    AutoPicked,
     /// Sharing anonymous play stats (#71), off until turned on.
     SettingAnalytics,
     /// What sharing play stats sends, under the settings rows.
@@ -560,6 +566,8 @@ impl Key {
             SettingStickSize,
             SettingLeftHanded,
             SettingShowFps,
+            Key::SettingGraphics,
+            Key::AutoPicked,
             Key::SettingAnalytics,
             Key::AnalyticsNote,
             SettingMasterVolume,
@@ -622,6 +630,7 @@ impl Key {
             AchievementId::ALL.iter().flat_map(|&id| [Key::AchievementName(id), Key::AchievementBlurb(id)]),
         );
         keys.extend(StickSize::ALL.map(Key::StickSize));
+        keys.extend(GraphicsQuality::ALL.map(Key::GraphicsQuality));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));

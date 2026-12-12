@@ -17,6 +17,9 @@ const FOLLOW_RATE: f32 = 9.0;
 const SHAKE_STRENGTH: f32 = 6.0;
 /// Trauma lost per second.
 const SHAKE_DECAY: f32 = 1.5;
+/// Share of the shake left on Low graphics quality (#70): a slow phone
+/// shows each frame for longer, so a big kick reads as a jump.
+const LOW_QUALITY_SHAKE: f32 = 0.4;
 /// Aspect ratio assumed while the window has no usable size.
 const FALLBACK_ASPECT: f32 = 16.0 / 9.0;
 
@@ -89,7 +92,8 @@ fn follow_hero(
 
 /// Places the camera at the focus plus this frame's shake, and lets the
 /// trauma fade. The offset is trauma squared, so small hits barely register
-/// while big ones kick. Players who turned screen shake off get none.
+/// while big ones kick. Players who turned screen shake off get none, and
+/// Low graphics quality a gentler one ([`LOW_QUALITY_SHAKE`]).
 pub(crate) fn apply_shake(
     time: Res<Time>,
     focus: Res<CameraFocus>,
@@ -106,7 +110,8 @@ pub(crate) fn apply_shake(
             (t * 59.0 + 4.1).sin() * 0.6 + (t * 71.0 + 2.3).sin() * 0.4,
         );
         if profile.settings.screen_shake {
-            offset = noise * shake.trauma * shake.trauma * SHAKE_STRENGTH;
+            let share = if profile.settings.graphics.is_low() { LOW_QUALITY_SHAKE } else { 1.0 };
+            offset = noise * shake.trauma * shake.trauma * SHAKE_STRENGTH * share;
         }
         shake.trauma = (shake.trauma - SHAKE_DECAY * time.delta_secs()).max(0.0);
     }

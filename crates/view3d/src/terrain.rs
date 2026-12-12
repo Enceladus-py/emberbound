@@ -21,7 +21,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::{
     CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, tile_hash, view_area,
 };
-use emberbound_core::{GameState, HeroState, MainCamera, Player, SpriteId, SpriteLibrary, Terrain};
+use emberbound_core::{
+    GameState, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain,
+};
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::voxel::{self, Builder, Puff};
@@ -221,6 +223,7 @@ pub(crate) fn stream(
     terrain: Res<Terrain>,
     sprites: Res<SpriteLibrary>,
     hero: Res<HeroState>,
+    profile: Res<PlayerProfile>,
     quad: Res<ChunkQuad>,
     mut models: ResMut<Models>,
     mut images: ResMut<Assets<Image>>,
@@ -231,6 +234,7 @@ pub(crate) fn stream(
 ) {
     let tiles = terrain.tiles();
     let look = GroundLook::of(hero.realm);
+    let low = profile.settings.graphics.is_low();
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
     let (keep_min, keep_max) = chunks_over(view, KEEP_MARGIN);
     shown.0.retain(|&(x, y), chunk| {
@@ -282,6 +286,7 @@ pub(crate) fn stream(
                     tile,
                     x,
                     y,
+                    low,
                 );
             }
         }
@@ -440,6 +445,7 @@ fn dress_tile(
     tile: Tile,
     x: i32,
     y: i32,
+    low: bool,
 ) {
     let centre = Vec2::from(WorldMap::tile_center(x, y));
     if let Some(id) = look.obstacle(tile) {
@@ -474,16 +480,22 @@ fn dress_tile(
             ChildOf(chunk),
         ));
     };
+    // On Low graphics quality, one tuft where two would grow and none
+    // scattered over plain grass: far fewer cards to draw and bend.
     match tile {
         Tile::TallGrass => {
             grow(false, spot(10), 12);
-            grow(false, spot(14), 16);
+            if !low {
+                grow(false, spot(14), 16);
+            }
         }
         Tile::Flowers => {
             grow(true, spot(20), 22);
-            grow(false, spot(24), 26);
+            if !low {
+                grow(false, spot(24), 26);
+            }
         }
-        Tile::Grass if roll(x, y, 28) < 0.3 => grow(false, spot(30), 32),
+        Tile::Grass if !low && roll(x, y, 28) < 0.3 => grow(false, spot(30), 32),
         _ => {}
     }
 }
