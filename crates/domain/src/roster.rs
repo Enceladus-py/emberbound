@@ -790,7 +790,8 @@ mod tests {
                     damage: 12.0,
                     crit_chance: 0.05,
                     crit_multiplier: 2.0,
-                    knockback: 120.0
+                    knockback: 120.0,
+                    hero_blow: false,
                 },
                 cooldown: 0.42,
                 reach: 26.0,

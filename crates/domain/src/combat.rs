@@ -82,12 +82,20 @@ pub struct AttackProfile {
     pub crit_multiplier: f32,
     /// Impulse (world units / second) applied to the victim.
     pub knockback: f32,
+    /// The hero's own blow (their weapon, its crescents and the strikes of
+    /// their signature move), which the kut that answer the hero's blows
+    /// (Erlik's Thirst, Smoulder, Rimebite...) react to. Set on the hero's
+    /// [`HeroStats::attack`](crate::progression::HeroStats::attack) when a run
+    /// starts, so every blow built from it carries it; never read from or
+    /// written to data.
+    #[serde(skip)]
+    pub hero_blow: bool,
 }
 
 impl AttackProfile {
     /// A plain blow that never crits.
     pub const fn flat(damage: f32, knockback: f32) -> Self {
-        Self { damage, crit_chance: 0.0, crit_multiplier: 1.0, knockback }
+        Self { damage, crit_chance: 0.0, crit_multiplier: 1.0, knockback, hero_blow: false }
     }
 }
 
@@ -169,7 +177,13 @@ mod tests {
 
     #[test]
     fn crits_multiply_damage() {
-        let attack = AttackProfile { damage: 10.0, crit_chance: 0.5, crit_multiplier: 2.0, knockback: 0.0 };
+        let attack = AttackProfile {
+            damage: 10.0,
+            crit_chance: 0.5,
+            crit_multiplier: 2.0,
+            knockback: 0.0,
+            hero_blow: false,
+        };
         let hit = resolve_hit(&attack, 0.0, &mut Fixed(0.1));
         assert!(hit.critical);
         assert_eq!(hit.amount, 20.0);

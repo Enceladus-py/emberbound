@@ -2,6 +2,7 @@
 
 mod draw;
 mod icons;
+mod kut_icons;
 
 use crate::BoonGlyph;
 use crate::canvas::{Canvas, Rgba};
