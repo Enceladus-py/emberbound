@@ -316,6 +316,7 @@ mod tests {
         for seed in 1..=10u64 {
             let mut app = crate::headless_app(seed);
             let mut done_at = None;
+            let mut finished = false;
             for frame in 0..20_000 {
                 let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
                 let stats = app.world().resource::<RunStats>().clone();
@@ -326,6 +327,7 @@ mod tests {
                 if objectives.all_done() && done_at.is_none() {
                     done_at = Some(frame);
                 }
+                let owed = app.world().resource::<crate::session::PendingBoons>().0;
                 let mut queue = app.world_mut().resource_mut::<CommandQueue>();
                 if phase == Some(RunPhase::ChoosingBoon) {
                     if !queue.has_waiting(&Command::ChooseBoon { index: 0 }) {
@@ -348,16 +350,18 @@ mod tests {
                         ]);
                     } else if !objectives.all_done() {
                         queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 20 }]);
-                    } else if done_at.is_some_and(|at| frame > at + 60) {
+                    } else if done_at.is_some_and(|at| frame > at + 60) && owed == 0 {
                         // Every pick is in, and nothing is owed.
+                        finished = true;
                         break;
                     } else {
-                        queue.push_back(Command::Wait { ticks: 1 });
+                        queue.extend([Command::Heal, Command::Wait { ticks: 1 }]);
                     }
                 }
                 app.update();
             }
             assert!(done_at.is_some(), "seed {seed}: the objectives were never all done");
+            assert!(finished, "seed {seed}: the driver never settled every pick");
             let hero = *app.world().resource::<HeroState>();
             let picks: u32 = Boon::ALL.iter().map(|boon| u32::from(hero.stats.stacks(*boon))).sum();
             let level_ups = hero.progress.level() - 1;
