@@ -256,8 +256,9 @@ fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: R
 }
 
 /// Shows the outcome once the aftermath is over, after weighing the run
-/// against the best one so far and paying its gold into the wallet. Counts gameplay steps, like the rest of the
-/// run, so the final stats never depend on the frame rate.
+/// against the best one so far and paying its gold into the wallet. Counts
+/// gameplay steps, like the rest of the run, so the final stats never depend
+/// on the frame rate.
 fn finish_run(
     time: Res<Time>,
     stats: Res<RunStats>,
@@ -289,7 +290,7 @@ fn finish_run(
             objectives_done,
             cleared: victory,
         });
-        profile.gold = profile.gold.saturating_add(paid.total());
+        profile.earn(paid.total());
         last_payout.0 = Some(paid);
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
@@ -1016,6 +1017,7 @@ mod tests {
 
         let paid = app.world().resource::<LastPayout>().0.expect("the run paid out");
         assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
-        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7 + paid.total());
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
     }
 }
