@@ -50,8 +50,9 @@ fn elite_name(lang: Lang, kind: MonsterKind, quirk: EliteTrait) -> String {
     fill(lang, Key::EliteName, &[&text(lang, Key::EliteTrait(quirk)), &text(lang, Key::Monster(kind))])
 }
 
-/// An objective's line in the tracker, in natural case.
-fn line(lang: Lang, state: &ObjectiveState) -> String {
+/// An objective's line in the tracker (and on the end screens), in natural
+/// case.
+pub(crate) fn line(lang: Lang, state: &ObjectiveState) -> String {
     match state.objective {
         Objective::Relic { .. } => text(lang, Key::ObjectiveRelic).to_owned(),
         Objective::Elite { kind, quirk } => {
