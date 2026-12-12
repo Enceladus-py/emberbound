@@ -121,11 +121,35 @@ impl Mood {
         ],
     };
 
+    /// Sazkara: blue hour over the bog. The sun is nearly gone, a low
+    /// orange line, and the shade is a deep violet fog.
+    pub(crate) const MARSH: Self = Self {
+        sun: 2_000.0,
+        sun_color: Color::srgb(1.0, 0.7, 0.5),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_400.0,
+        sky_color: Color::srgb(0.55, 0.55, 0.85),
+        void: Color::srgb(0.12, 0.16, 0.16),
+        saturation: 0.95,
+        contrast: 1.1,
+        vignette: 0.32,
+        lift: 0.0,
+        shade: Vec4::new(0.01, 0.0, 0.04, 1.0),
+        glow: Vec4::new(0.03, 0.01, -0.01, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1a, 0x1c, 0x26),
+            Color::srgb_u8(0x2c, 0x3d, 0x33),
+            Color::srgb_u8(0x55, 0x66, 0x5a),
+            Color::srgb_u8(0xb8, 0xc2, 0xb6),
+        ],
+    };
+
     /// The light of `realm`.
     pub(crate) fn of(realm: RealmId) -> Self {
         match GroundLook::of(realm) {
             look if look == GroundLook::SNOW => Self::SNOW,
             look if look == GroundLook::DUNES => Self::DUNES,
+            look if look == GroundLook::MARSH => Self::MARSH,
             _ => Self::WOODS,
         }
     }
@@ -164,7 +188,7 @@ mod tests {
     /// is warm against a cooler sky, which is what makes the shade read.
     #[test]
     fn the_sun_lights_what_the_player_sees() {
-        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH] {
             let towards_sun = -mood.travel.normalize();
             assert!(towards_sun.dot(Vec3::Y) > 0.5, "the ground is lit");
             assert!(towards_sun.dot(Vec3::Z) > 0.3, "fronts are lit");

@@ -7,10 +7,11 @@
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH, GOLD, GRASS, GREEN, LEAF,
-    LEAF_DEEP, LEAF_LIGHT, LEAF_TIP, MEADOW_LIGHT, NEEDLE, NEEDLE_DEEP, NEEDLE_LIGHT, OUTLINE, PATH_DARK,
-    PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP, SAND, SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT,
-    TRUNK, TRUNK_DARK, TRUNK_LIGHT, WHITE, art, outlined_art,
+    BARK, BARK_DARK, BLUE, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
+    GOLD, GRASS, GREEN, GREEN_DEEP, LEAF, LEAF_DEEP, LEAF_LIGHT, LEAF_TIP, MEADOW_LIGHT, NAVY, NEEDLE,
+    NEEDLE_DEEP, NEEDLE_LIGHT, OUTLINE, PATH_DARK, PEBBLE, PEBBLE_DARK, PEBBLE_LIGHT, PEBBLE_TOP, SAND,
+    SAND_LIGHT, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, TRUNK, TRUNK_DARK, TRUNK_LIGHT, WHITE, art,
+    outlined_art,
 };
 
 fn trunk(top: i32) -> Canvas {
@@ -318,6 +319,107 @@ fn bone(canvas: &Canvas) -> Canvas {
         .recolored(crate::palette::COAL, PEBBLE_DARK)
         .recolored(SAND, DUNE_TROUGH)
         .recolored(SAND_LIGHT, DUNE)
+}
+
+/// Moss grown over a prop: every pixel open to the sky turns to moss, now
+/// and then the one below it too, and its stone darkens with the damp.
+fn mossed_over(prop: &Canvas, seed: u32) -> Canvas {
+    let mut out = prop
+        .recolored(PEBBLE_DARK, DAMP_STONE)
+        .recolored(PEBBLE, PEBBLE_DARK)
+        .recolored(PEBBLE_LIGHT, PEBBLE)
+        .recolored(PEBBLE_TOP, PEBBLE_LIGHT)
+        .recolored(MEADOW_LIGHT, LEAF)
+        .recolored(LEAF, LEAF_DEEP);
+    let is_body = |x: i32, y: i32| prop.get(x, y)[3] > 0;
+    for y in 0..prop.height() as i32 {
+        for x in 0..prop.width() as i32 {
+            if is_body(x, y) && !is_body(x, y - 1) {
+                out.set(x, y, LEAF);
+                if is_body(x, y + 1) && hash(x as u32, y as u32, seed).is_multiple_of(2) {
+                    out.set(x, y + 1, LEAF_DEEP);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Stone soaked dark in the marsh.
+const DAMP_STONE: Rgba = crate::canvas::rgb(0x3c3d4c);
+
+/// One of Sazkara's drowned trees (16x32): a dark, leaning trunk standing
+/// in black water, bare branches, and on the willow long strands of weed
+/// hanging down.
+fn drowned_tree(willow: bool) -> Canvas {
+    let mut tree = trunk(12).recolored(BARK_DARK, COAL).recolored(BARK, BARK_DARK).recolored(TAN, BARK);
+    let branches: &[((f32, f32), (f32, f32))] = if willow {
+        &[
+            ((8.0, 13.0), (2.0, 6.0)),
+            ((8.0, 12.0), (14.0, 5.0)),
+            ((8.0, 12.0), (8.0, 3.0)),
+            ((5.0, 9.0), (3.0, 3.0)),
+        ]
+    } else {
+        &[
+            ((8.0, 16.0), (2.0, 9.0)),
+            ((8.0, 13.0), (13.0, 7.0)),
+            ((8.0, 12.0), (9.0, 4.0)),
+            ((12.0, 9.0), (14.0, 6.0)),
+        ]
+    };
+    for &(from, to) in branches {
+        tree.line(from, to, 1.0, BARK_DARK);
+    }
+    if willow {
+        // Weed hangs from the crown in strands of uneven length.
+        for (x, top, len) in [(2, 6, 12), (4, 4, 9), (6, 4, 14), (10, 4, 11), (12, 5, 15), (14, 5, 8)] {
+            for y in top..top + len {
+                let color = if (y + x) % 3 == 0 { GREEN } else { GREEN_DEEP };
+                tree.set(x, y, color);
+            }
+        }
+    }
+    tree = tree.outlined(OUTLINE);
+    // The foot stands in black water.
+    for x in 3..13 {
+        tree.set(x, 30, NAVY);
+        tree.set(x, 31, NAVY);
+    }
+    for x in [4, 5, 10, 11] {
+        tree.set(x, 30, BLUE);
+    }
+    tree
+}
+
+/// Sazkara's trees: a drowned willow hung with weed and a bare snag.
+pub fn drowned_tree_sheet() -> Vec<Canvas> {
+    vec![drowned_tree(true), drowned_tree(false)]
+}
+
+/// Sazkara's rocks: the woods' rocks dark with damp and grown over with
+/// moss.
+pub fn marsh_rock() -> Vec<Canvas> {
+    rock().iter().map(|rock| mossed_over(rock, 5)).collect()
+}
+
+/// Sazkara's ruins: the woods' broken pillar, mossed over and half sunk
+/// in black water.
+pub fn sunken_ruin() -> Vec<Canvas> {
+    ruin()
+        .iter()
+        .map(|ruin| {
+            let mut sunk = mossed_over(ruin, 7);
+            for y in 19..23 {
+                for x in 0..16 {
+                    if sunk.get(x, y)[3] > 0 {
+                        sunk.set(x, y, if y == 19 { BLUE } else { NAVY });
+                    }
+                }
+            }
+            sunk
+        })
+        .collect()
 }
 
 /// An achievement's badge: a gold medal, lit from the top-left, hanging

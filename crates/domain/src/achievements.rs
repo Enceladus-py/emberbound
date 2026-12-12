@@ -16,6 +16,7 @@ use serde::Deserialize;
 
 use crate::analytics::RunOutcome;
 use crate::forge::ForgeUpgrade;
+use crate::gear::{Found, GearId, GearTable};
 use crate::profile::{HeroId, Profile, RealmId, slug_id};
 use crate::tuning::TuningError;
 
@@ -228,12 +229,15 @@ fn cleared(realms: &[RealmId], profile: &Profile) -> u64 {
     realms.iter().filter(|&&realm| profile.realm(realm).best_time.is_some()).count() as u64
 }
 
-/// What an achievement gives when it unlocks. Gear rewards come with the
-/// gear (#138).
+/// What an achievement gives when it unlocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum Reward {
     /// Gold into the wallet (not counted as earned by runs).
     Gold(u64),
+    /// An item of gear (#139), given at once: gear never changes the run
+    /// under way, since it is worn from the next run on. An item already
+    /// owned is worth its duplicate gold instead.
+    Gear(GearId),
 }
 
 /// One achievement of the table.
@@ -366,12 +370,29 @@ impl AchievementTable {
     pub fn gold(&self, unlocked: &[AchievementId]) -> u64 {
         let mut gold = 0u64;
         for achievement in unlocked.iter().filter_map(|&id| self.get(id)) {
-            match achievement.reward {
-                Some(Reward::Gold(reward)) => gold = gold.saturating_add(reward),
-                None => {}
+            if let Some(Reward::Gold(reward)) = achievement.reward {
+                gold = gold.saturating_add(reward);
             }
         }
         gold
+    }
+
+    /// Gives `profile` the gear the rewards of `unlocked` name, and gives
+    /// what was found. A duplicate's gold is not paid: the caller pays it
+    /// when it is safe to, like a gold reward.
+    pub fn give_gear(
+        &self,
+        unlocked: &[AchievementId],
+        profile: &mut Profile,
+        gear: &GearTable,
+    ) -> Vec<Found> {
+        unlocked
+            .iter()
+            .filter_map(|&id| match self.get(id)?.reward {
+                Some(Reward::Gear(item)) => Some(profile.find_gear(item, gear)),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -750,6 +771,22 @@ mod tests {
     }
 
     #[test]
+    fn a_gear_reward_gives_its_item_and_a_second_one_is_worth_gold() {
+        use crate::gear::Rarity;
+
+        let (table, gear) = (table(), GearTable::shipped());
+        let mut profile = Profile::default();
+        let unlocked = [AchievementId::KutCollector, AchievementId::FirstSteps];
+        let found = table.give_gear(&unlocked, &mut profile, &gear);
+        assert_eq!(found, [Found { item: GearId::EmberRing, rarity: Rarity::Rare, duplicate_gold: None }]);
+        assert!(profile.owns_gear(GearId::EmberRing));
+        assert_eq!(table.gold(&unlocked), 0, "an item, not gold");
+        let again = table.give_gear(&unlocked, &mut profile, &gear);
+        assert_eq!(again[0].duplicate_gold, Some(gear.drops.duplicate_gold.rare));
+        assert_eq!(profile.gold, 0, "the caller pays a duplicate's gold");
+    }
+
+    #[test]
     fn rewards_pay_gold_once_asked() {
         let table = table();
         let mut profile = Profile { gold: 10, ..Profile::default() };
@@ -763,7 +800,7 @@ mod tests {
             .iter()
             .map(|&id| match table.get(id).unwrap().reward {
                 Some(Reward::Gold(gold)) => gold,
-                None => 0,
+                Some(Reward::Gear(_)) | None => 0,
             })
             .sum();
         assert!(expected > 0);

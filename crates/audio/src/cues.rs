@@ -50,19 +50,28 @@ fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
     for death in deaths.read() {
         let id = match death.kind {
             // Buzkar's monsters (#191) borrow the sound of their woods kin.
-            ActorKind::Monster(MonsterKind::Slime | MonsterKind::FrostSlime | MonsterKind::Scarab) => {
-                SoundId::SlimeDeath
+            ActorKind::Monster(
+                MonsterKind::Slime
+                | MonsterKind::FrostSlime
+                | MonsterKind::Scarab
+                | MonsterKind::BogToad
+                | MonsterKind::Leech,
+            ) => SoundId::SlimeDeath,
+            ActorKind::Monster(MonsterKind::Bat | MonsterKind::IceBat | MonsterKind::Wisp) => {
+                SoundId::BatDeath
             }
-            ActorKind::Monster(MonsterKind::Bat | MonsterKind::IceBat) => SoundId::BatDeath,
             ActorKind::Monster(
                 MonsterKind::Goblin
                 | MonsterKind::SnowWolf
                 | MonsterKind::MummyArcher
                 | MonsterKind::DuneScorpion,
             ) => SoundId::GoblinDeath,
-            ActorKind::Monster(MonsterKind::Wyrmling | MonsterKind::Yeti | MonsterKind::SandWurm) => {
-                SoundId::WyrmlingDeath
-            }
+            ActorKind::Monster(
+                MonsterKind::Wyrmling
+                | MonsterKind::Yeti
+                | MonsterKind::SandWurm
+                | MonsterKind::DrownedKnight,
+            ) => SoundId::WyrmlingDeath,
             ActorKind::Dragon(_) => SoundId::DragonRoar,
             ActorKind::Hero => continue,
         };
@@ -146,6 +155,7 @@ fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackl
         GameState::MainMenu
             | GameState::Settings
             | GameState::Forge
+            | GameState::Equipment
             | GameState::Records
             | GameState::Achievements
             | GameState::Heroes

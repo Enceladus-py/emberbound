@@ -117,7 +117,7 @@ mod tests {
     /// The grade shapes the light without washing it out or crushing it.
     #[test]
     fn the_grade_is_moody_not_heavy() {
-        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH] {
             let finish = Finish::new(Handle::default(), mood);
             assert!((0.95..1.15).contains(&finish.grade.x), "saturation");
             assert!((1.0..1.2).contains(&finish.grade.y), "contrast");

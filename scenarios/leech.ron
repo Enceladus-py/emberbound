@@ -1,0 +1,19 @@
+// Leeches latch on (#194): three are called one at a time on Sazkara and
+// the Warrior stands still. A leech clings to them (one within 6 units)
+// and drains them (poisoned); a dash then shakes off every leech that
+// holds on, and the hero leaves them behind (none within 6 units for a
+// moment). Checked on seeds 1-10.
+(
+    seed: 1,
+    ticks: 300,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        SpawnHorde(count: 1), Wait(ticks: 1), SpawnHorde(count: 1), Wait(ticks: 1), SpawnHorde(count: 1), Wait(ticks: 238),
+        Hold(intent: (movement: (1.0, 0.0), dash: true), ticks: 1), Hold(intent: (movement: (1.0, 0.0)), ticks: 57),
+    ],
+    expect: [
+        At(tick: 180, until: 240, monsters_near: (kind: "Leech", within: 6.0, at_least: 1)),
+        At(tick: 180, until: 240, hero_poisoned: true),
+        At(tick: 242, until: 260, monsters_near: (kind: "Leech", within: 6.0, at_most: 0)),
+    ],
+)

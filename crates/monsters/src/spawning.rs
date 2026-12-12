@@ -70,6 +70,10 @@ fn sprite_of(kind: MonsterKind) -> SpriteId {
         MonsterKind::DuneScorpion => SpriteId::DuneScorpion,
         // It dives on its first step and shows as a mound until it bursts.
         MonsterKind::SandWurm => SpriteId::SandWurm,
+        MonsterKind::BogToad => SpriteId::BogToad,
+        MonsterKind::Leech => SpriteId::Leech,
+        MonsterKind::DrownedKnight => SpriteId::DrownedKnight,
+        MonsterKind::Wisp => SpriteId::Wisp,
     }
 }
 

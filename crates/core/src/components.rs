@@ -154,11 +154,49 @@ pub struct Poisoned {
     pub remaining: f32,
 }
 
+impl Poisoned {
+    /// The worse of two poisons: the stronger drain, for the longer time.
+    /// Poisons laid together don't add up.
+    pub fn worst(self, other: Self) -> Self {
+        Self {
+            per_second: self.per_second.max(other.per_second),
+            remaining: self.remaining.max(other.remaining),
+        }
+    }
+}
+
 /// A monster whose touch poisons (its `venom` in the bestiary). `monsters`
 /// gives it at spawn; `combat` poisons the hero ([`Poisoned`]) when its
 /// touch lands.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Venomous(pub Venom);
+
+/// A monster bears a shield in front (a drowned knight's): `combat` blocks
+/// every blow that comes from within `arc` radians of `facing` (either
+/// side). `monsters` gives it at spawn, facing nowhere (blocking nothing)
+/// until its first step, and turns `facing` to the hero at only `turn`
+/// radians a second, so a quick hero can get round it.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Shielded {
+    pub facing: Vec2,
+    pub arc: f32,
+    pub turn: f32,
+}
+
+impl Shielded {
+    /// Blows from closer than this to the bearer come from no side (a
+    /// blast at its feet, a smite): no shield turns them.
+    pub const SIDELESS: f32 = 3.0;
+
+    /// Whether a blow coming from `origin` against a bearer standing at
+    /// `at` strikes the shield.
+    pub fn blocks(&self, at: Vec2, origin: Vec2) -> bool {
+        let offset = origin - at;
+        self.facing != Vec2::ZERO
+            && offset.length() >= Self::SIDELESS
+            && offset.normalize().dot(self.facing) >= self.arc.cos()
+    }
+}
 
 /// The entity is cursed by a shadow breath (Umbra's bolts): every blow
 /// against it deals `per_stack` more per stack (a share of the blow), for

@@ -159,6 +159,66 @@
             flies: false,
             behavior: Burrow(burrow_speed: 66.0, windup: 0.7, surface_time: 2.6),
         ),
+        // Sazkara's monsters (#194). A bog toad skirmishes, and its spit
+        // (being venomous) leaves a puddle where it lands that poisons the
+        // hero standing in it, as its touch does.
+        (
+            kind: BogToad,
+            max_health: 18.0,
+            speed: 34.0,
+            contact_damage: 5.0,
+            armor: 0.0,
+            xp_reward: 3,
+            radius: 6.0,
+            flies: false,
+            behavior: Skirmish(preferred_distance: 84.0, shot_cooldown: 3.0, shot_damage: 5.0, shot_speed: 105.0),
+            venom: Some((per_second: 2.5, seconds: 3.0)),
+        ),
+        // A leech `latches` on when it touches the hero: it clings to them
+        // and drains them by its venom (never below 1 health) until a dash
+        // or a blow shakes it off; the drain stops `seconds` after it lets go.
+        (
+            kind: Leech,
+            max_health: 8.0,
+            speed: 54.0,
+            contact_damage: 3.0,
+            armor: 0.0,
+            xp_reward: 2,
+            radius: 4.0,
+            flies: false,
+            behavior: Chase,
+            venom: Some((per_second: 3.0, seconds: 0.5)),
+            latches: true,
+        ),
+        // A drowned knight is slow and armoured, and its `shield` blocks
+        // every blow from within `arc` degrees of where it faces; it turns
+        // to the hero at only `turn` degrees a second.
+        (
+            kind: DrownedKnight,
+            max_health: 60.0,
+            speed: 20.0,
+            contact_damage: 12.0,
+            armor: 4.0,
+            xp_reward: 9,
+            radius: 7.5,
+            flies: false,
+            behavior: Chase,
+            shield: Some((arc: 70.0, turn: 75.0)),
+        ),
+        // A wisp blinks: it drifts at the hero for `rest` seconds, fades
+        // out over `fade` seconds, reappears `distance` from them, fades
+        // back in and darts at them.
+        (
+            kind: Wisp,
+            max_health: 14.0,
+            speed: 30.0,
+            contact_damage: 9.0,
+            armor: 0.0,
+            xp_reward: 4,
+            radius: 5.0,
+            flies: true,
+            behavior: Blink(rest: 2.0, fade: 0.45, distance: 38.0, strike_speed: 150.0, strike_time: 0.4),
+        ),
     ],
     // The bosses. Which a realm fights, and in which order, is its boss chain
     // in realms.ron. `enrage_below` is a fraction of max health. `pattern` is

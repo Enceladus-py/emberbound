@@ -540,3 +540,121 @@ pub fn sand_mound() -> Vec<Canvas> {
         ]),
     ]
 }
+
+/// Sazkara's bog toad: a squat, warty olive toad with a venom-yellow
+/// throat, facing right. In its second frame its throat swells and it
+/// spits.
+pub fn bog_toad() -> Vec<Canvas> {
+    const SITTING: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "........GGGG....",
+        ".......GLGGkG...",
+        "......GGhGGGGG..",
+        ".....GhGLGGGGGG.",
+        "....gGGGhGGGvvv.",
+        "....gGhGGGLGvvv.",
+        "...ggGGGGGGGvv..",
+        "...gLg.ggg.gGg..",
+        "..gGG.......GG..",
+        "................",
+    ];
+    let spitting = with_rows(
+        &SITTING,
+        9,
+        &["....gGhGLGGGGGkv", "....gGGGhGGGvvvv", "....gGhGGGLvvvv.", "...ggGGGGGGGvvv."],
+    );
+    vec![outlined_art(&SITTING), outlined_art(&spitting)]
+}
+
+/// Sazkara's leech: a dark plum worm with a red belly and a round,
+/// toothed mouth, inching right: stretched out, then bunched up.
+pub fn leech() -> Vec<Canvas> {
+    let empty = "................";
+    let leech = |body: &[&'static str]| {
+        let rows: Vec<&str> = std::iter::repeat_n(empty, 14 - body.len())
+            .chain(body.iter().copied())
+            .chain([empty, empty])
+            .collect();
+        outlined_art(&rows)
+    };
+    vec![
+        leech(&["....ppmmmpp.....", "..pPpmmmmmmpkr..", "..ppmmmmmmmmrR..", "...rrrrrrrrrr..."]),
+        leech(&[
+            "......pPpp......",
+            ".....pPmmmp.....",
+            "....pmmmmmmpkr..",
+            "....pmmmmmmmrR..",
+            ".....rrrrrrrr...",
+        ]),
+    ]
+}
+
+/// Sazkara's drowned knight (20x20): rusted plate hung with weed, a
+/// visor glowing with cold light, and a great shield held before it on
+/// its right. It trudges.
+pub fn drowned_knight() -> Vec<Canvas> {
+    const STANDING: [&str; 20] = [
+        "....................",
+        "......2222..........",
+        ".....233332.........",
+        ".....2kUk12.........",
+        ".....211112.g.......",
+        "......2112.gG.......",
+        "....g12222114444....",
+        "...gG1223321433B4...",
+        "...g.122321143BB4...",
+        ".....12232114B3B4...",
+        ".....1222211433B4...",
+        ".....g122114BBB34...",
+        "......1221.4333B4...",
+        "......11g1..4444....",
+        "......2..2..........",
+        ".....21..21.........",
+        ".....11..11.........",
+        "....111..111........",
+        "....................",
+        "....................",
+    ];
+    let trudging = with_rows(
+        &STANDING,
+        14,
+        &["......2...2.........", "......21..21........", ".....11....11.......", "....111....111......"],
+    );
+    vec![outlined_art(&STANDING), outlined_art(&trudging)]
+}
+
+/// Sazkara's wisp: a cold flame with a white heart and two dark eyes,
+/// trailing a wisp of blue; its tail flickers.
+pub fn wisp() -> Vec<Canvas> {
+    let flame = |tail: [&'static str; 3]| {
+        let mut rows = vec![
+            "................",
+            "................",
+            "................",
+            "......iU........",
+            ".....iIIU.......",
+            "....UIwwIU......",
+            "...UiwwwwiU.....",
+            "...iIwkwkIi.....",
+            "...UIwwwwIU.....",
+            "....UiIIiU......",
+        ];
+        rows.extend(tail);
+        rows.extend(["................", "................", "................"]);
+        outlined_art(&rows)
+    };
+    vec![
+        flame([".....UiiU.......", "......Uu........", ".......u........"]),
+        flame([".....UiiU.......", ".....uU.........", "....u..........."]),
+    ]
+}
+
+/// A wisp fading out or in: the same flame, barely there.
+pub fn wisp_faded() -> Vec<Canvas> {
+    wisp().iter().map(|frame| frame.with_alpha(70)).collect()
+}

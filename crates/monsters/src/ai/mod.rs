@@ -2,20 +2,26 @@
 //!
 //! Every system sets [`Velocity`](emberbound_core::Velocity); `world`
 //! integrates it and resolves terrain collisions. A burrower also shields
-//! itself and puts its bite away while it is under the sand.
+//! itself and puts its bite away while it is under the sand, and so does a
+//! blinker while it fades; a latcher clings to the hero, a shield bearer
+//! turns its shield, and a venomous skirmisher's spit leaves puddles.
 
+mod blink;
+mod bog;
 mod burrow;
 mod chase;
 mod crowd;
 mod frost;
+mod latch;
 mod lunge;
 mod pack;
+mod shield;
 mod skirmish;
 mod steering;
 mod swoop;
 
 use bevy::prelude::*;
-use emberbound_core::{GameRng, SpriteId, Venomous};
+use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous};
 use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
 
 pub(crate) use pack::PackHunt;
@@ -41,8 +47,13 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
         Behavior::Skirmish { shot_cooldown, .. } => {
             let shot = match spec.kind {
                 MonsterKind::MummyArcher => SpriteId::Arrow,
+                MonsterKind::BogToad => SpriteId::VenomSpit,
                 _ => SpriteId::SlingStone,
             };
+            // A venomous skirmisher's spit leaves puddles of its venom.
+            if let Some(venom) = spec.venom {
+                entity.insert(bog::Spitter::new(venom));
+            }
             entity.insert((steering::Detour::new(rng), skirmish::Sling::new(shot_cooldown, shot, rng)))
         }
         Behavior::Lunge { .. } => entity.insert((steering::Detour::new(rng), lunge::LungeState::Approach)),
@@ -52,12 +63,21 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
             entity.insert((steering::Detour::new(rng), PackHunt::alone(wolf, circle_time)))
         }
         Behavior::Burrow { .. } => entity.insert((steering::Detour::new(rng), burrow::Burrowing::new())),
+        Behavior::Blink { rest, .. } => entity.insert(blink::Blinking::new(rest)),
     };
     if let Some(trail) = spec.ice_trail {
         entity.insert(frost::Frosty::new(trail));
     }
     if let Some(venom) = spec.venom {
         entity.insert(Venomous(venom));
+    }
+    if spec.latches {
+        entity.insert(latch::Latcher::new());
+    }
+    if let Some(shield) = spec.shield {
+        // Raised at the hero on its first step.
+        let (arc, turn) = (shield.arc.to_radians(), shield.turn.to_radians());
+        entity.insert(Shielded { facing: Vec2::ZERO, arc, turn });
     }
 }
 
@@ -72,12 +92,48 @@ pub(crate) fn plugin(app: &mut App) {
                 lunge::lunge,
                 pack::hunt,
                 burrow::burrow,
+                blink::blink,
+                latch::latch,
+                shield::turn_shields,
                 frost::freeze,
+                bog::fester,
             )
                 .chain()
                 .in_set(AiStep::Horde),
             crowd::keep_apart.before(crate::posture::face_hero).in_set(AiStep::Settle),
         )
             .run_if(hero_alive),
+    )
+    // While the hero is down (the fall's aftermath), the leeches let go.
+    .add_systems(
+        FixedUpdate,
+        latch::let_go.before(latch::latch).in_set(AiStep::Horde).run_if(not(hero_alive)),
     );
+}
+
+/// Poisons the hero (`hero`, poisoned already or not) with `fresh`: the
+/// worse of it and the poison they have holds. Another venom may lay a
+/// poison on an unpoisoned hero in the same step, so the insertion merges
+/// too rather than overwrite.
+fn poison_hero(commands: &mut Commands, hero: Entity, poisoned: Option<&mut Mut<Poisoned>>, fresh: Poisoned) {
+    match poisoned {
+        Some(poison) => {
+            let worse = poison.worst(fresh);
+            if **poison != worse {
+                **poison = worse;
+            }
+        }
+        None => {
+            commands
+                .entity(hero)
+                .entry::<Poisoned>()
+                .and_modify(move |mut poison| {
+                    let worse = poison.worst(fresh);
+                    if *poison != worse {
+                        *poison = worse;
+                    }
+                })
+                .or_insert(fresh);
+        }
+    }
 }

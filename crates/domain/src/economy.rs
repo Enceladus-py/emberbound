@@ -84,6 +84,9 @@ pub const REVIVE_BASE_PRICE: u64 = 100;
 pub const REVIVE_PRICE_PER_DRAGON: u64 = 100;
 /// The share of their health a revived hero gets back.
 pub const REVIVE_HEALTH: f32 = 0.5;
+/// Seconds a revived hero can't be hurt, to get clear of the monsters that
+/// brought them down (no leech latches on meanwhile either).
+pub const REVIVE_COVER_SECONDS: f32 = 2.0;
 
 /// The death-screen revive's price, `dragons_slain` elder dragons into a run.
 pub fn revive_price(dragons_slain: u32) -> u64 {

@@ -7,9 +7,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Language,
-    Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team,
-    Terrain, Tuning, breath_sprite, companion_sprite, layer,
+    Announce, Companion, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated, Invulnerable,
+    Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId,
+    SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage, RALLY_HASTE, RALLY_SECONDS};
@@ -224,7 +224,8 @@ pub fn aim_and_fire(
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     mut companion: Single<(&Transform, &mut Sprite, &mut Flight), With<Companion>>,
-    horde: Query<(&Transform, &Team, &Health), Without<Companion>>,
+    // A burrowed sand wurm can't be hurt, so the dragon friend doesn't waste breath on its mound.
+    horde: Query<(&Transform, &Team, &Health), (Without<Companion>, Without<Invulnerable>)>,
     mut shots: MessageWriter<SpawnProjectile>,
     library: Res<SpriteLibrary>,
     mut commands: Commands,

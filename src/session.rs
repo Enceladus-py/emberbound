@@ -7,22 +7,19 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest, Owner,
-    Player, PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
+    Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
     XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
-use emberbound_domain::economy::{REVIVE_HEALTH, revive_price};
+use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
 const AFTERMATH_SECONDS: f32 = 1.4;
-/// Seconds a hero revived on the death screen can't be hurt, to get clear of
-/// the monsters that brought them down.
-const REVIVE_COVER_SECONDS: f32 = 2.0;
 
 pub struct SessionPlugin;
 
@@ -111,7 +108,11 @@ impl DeathScreen<'_, '_> {
         }
         if let Ok((hero, mut health)) = self.player.single_mut() {
             health.revive(REVIVE_HEALTH);
-            self.commands.entity(hero).try_insert(Invulnerable::seconds(REVIVE_COVER_SECONDS));
+            // A paid revive starts clean: a scorpion's poison doesn't follow the hero back.
+            self.commands
+                .entity(hero)
+                .try_insert(Invulnerable::seconds(REVIVE_COVER_SECONDS))
+                .try_remove::<Poisoned>();
         }
         true
     }

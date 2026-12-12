@@ -244,6 +244,13 @@ pub struct PlayerProfile(pub Profile);
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunAchievements(pub Vec<emberbound_domain::achievements::AchievementId>);
 
+/// The items of gear found in the run under way or the one just ended
+/// (#139), in the order found: its achievements' items, then what it found
+/// when it ended. For the end screens; kept by the app's gear drops plugin
+/// (and initialised by `ui`), never by gameplay.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunGear(pub Vec<emberbound_domain::gear::Found>);
+
 /// Where gameplay events go: the [`Analytics`] backend the app plugs in,
 /// [`NoAnalytics`] unless one is. Anyone may record an event.
 #[derive(Resource)]

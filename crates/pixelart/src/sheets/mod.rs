@@ -3,6 +3,7 @@
 mod companion;
 mod dragons;
 mod effects;
+mod gear;
 mod glyphs;
 mod hero;
 mod monsters;
@@ -115,6 +116,11 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::DuneScorpion => monsters::dune_scorpion(),
         SpriteId::SandWurm => monsters::sand_wurm(),
         SpriteId::SandMound => monsters::sand_mound(),
+        SpriteId::BogToad => monsters::bog_toad(),
+        SpriteId::Leech => monsters::leech(),
+        SpriteId::DrownedKnight => monsters::drowned_knight(),
+        SpriteId::Wisp => monsters::wisp(),
+        SpriteId::WispFaded => monsters::wisp_faded(),
         SpriteId::DragonMoss => dragons::moss(),
         SpriteId::DragonFrost => dragons::frost(),
         SpriteId::DragonAshen => dragons::ashen(),
@@ -146,6 +152,15 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::Cactus => props::cactus_sheet(),
         SpriteId::SandRock => props::sand_rock(),
         SpriteId::BleachedBones => props::bleached_bones(),
+        SpriteId::TileBog => tiles::bog(),
+        SpriteId::TileMarshReeds => tiles::marsh_reeds(),
+        SpriteId::TileMarshMist => tiles::marsh_mist(),
+        SpriteId::TileMud => tiles::mud(),
+        SpriteId::TileMarshShore => tiles::marsh_shore(),
+        SpriteId::TileDarkWater => tiles::dark_water(),
+        SpriteId::DrownedTree => props::drowned_tree_sheet(),
+        SpriteId::MarshRock => props::marsh_rock(),
+        SpriteId::SunkenRuin => props::sunken_ruin(),
         SpriteId::Relic => props::relic(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
@@ -174,6 +189,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::FirePatch => glyphs::fire_patch(),
         SpriteId::MossPatch => effects::moss_patch(),
         SpriteId::IcePatch => effects::ice_patch(),
+        SpriteId::PoisonPuddle => effects::poison_puddle(),
         SpriteId::SlashWave => glyphs::slash_wave(),
         SpriteId::AimPointer => effects::aim_pointer(),
         SpriteId::AimMark => effects::aim_mark(),
@@ -181,6 +197,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadRing => pad::ring(),
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
+        SpriteId::GearGlyphs => gear::icons(),
     };
     let frames = if is_character(id) { frames.iter().map(soften).collect() } else { frames };
     SpriteSheet::from_frames(frames)
@@ -210,6 +227,11 @@ fn is_character(id: SpriteId) -> bool {
                 | DuneScorpion
                 | SandWurm
                 | SandMound
+                | BogToad
+                | Leech
+                | DrownedKnight
+                | Wisp
+                | WispFaded
                 | YetiChieftain
         )
 }
@@ -249,7 +271,7 @@ fn soften(frame: &Canvas) -> Canvas {
         for x in 0..w {
             let open =
                 [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| !opaque(frame, x + dx, y + dy));
-            if frame.get(x, y) == palette::OUTLINE && open {
+            if same_hue(frame.get(x, y), palette::OUTLINE) && open {
                 body.set(x, y, [0; 4]);
             }
         }
@@ -261,7 +283,10 @@ fn soften(frame: &Canvas) -> Canvas {
             if color[3] == 0 {
                 continue;
             }
-            let lifted = LIFTED.iter().find(|(from, _)| *from == color).map_or(color, |(_, to)| *to);
+            let lifted = LIFTED
+                .iter()
+                .find(|(from, _)| same_hue(color, *from))
+                .map_or(color, |(_, to)| [to[0], to[1], to[2], color[3]]);
             let shaded = if !opaque(&body, x, y + 1) || !opaque(&body, x + 1, y) {
                 mix(lifted, RIM_SHADE, 0.45)
             } else if !opaque(&body, x, y - 1) {
@@ -273,6 +298,12 @@ fn soften(frame: &Canvas) -> Canvas {
         }
     }
     out
+}
+
+/// Whether two colours are the same, however see-through: a faded
+/// character keeps the colours of its solid self.
+fn same_hue(a: Rgba, b: Rgba) -> bool {
+    a[3] > 0 && a[..3] == b[..3]
 }
 
 /// `from` moved `amount` of the way to `to`, keeping `from`'s alpha.

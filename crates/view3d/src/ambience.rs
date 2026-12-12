@@ -1,5 +1,6 @@
 //! A little life in the air: embers rising through the woods, a light
-//! snowfall over Buzkar, fine sand on the wind in Kumsar. Thirty specks of one shared mesh
+//! snowfall over Buzkar, fine sand on the wind in Kumsar, and over
+//! Sazkara's bog the same few embers, all the brighter in the dark. Thirty specks of one shared mesh
 //! and material, wrapped around the view as it moves, so they cost almost
 //! nothing.
 

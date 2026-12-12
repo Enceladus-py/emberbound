@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Body, Chilled, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player,
-    ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
+    Shielded, ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Chill, Curse};
@@ -78,7 +78,7 @@ pub fn launch(
 pub fn home(
     time: Res<Time>,
     mut projectiles: Query<(&mut Transform, &mut Velocity, &Projectile)>,
-    targets: Query<(&Transform, &Team, &Health), Without<Projectile>>,
+    targets: Query<(&Transform, &Team, &Health, Has<Invulnerable>), Without<Projectile>>,
 ) {
     for (mut transform, mut velocity, projectile) in &mut projectiles {
         let ShotFlight::Homing { seek, turn } = projectile.flight else { continue };
@@ -88,7 +88,11 @@ pub fn home(
         let position = transform.translation.truncate();
         let nearest = targets
             .iter()
-            .filter(|(_, team, health)| **team != projectile.team && !health.is_dead())
+            // Homing shots pass over a burrowed sand wurm, which can't be hurt;
+            // a hero's mercy frames don't shake off the horde's homing shots.
+            .filter(|(_, team, health, shielded)| {
+                **team != projectile.team && !health.is_dead() && !(*shielded && **team == Team::Horde)
+            })
             .map(|(target, ..)| target.translation.truncate() - position)
             .filter(|offset| offset.length() <= seek)
             .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
@@ -133,10 +137,24 @@ pub fn reflect(
     }
 }
 
-/// Lays what `projectile` carries on `target`: chills it with its chill,
-/// if any, afresh, and curses it one stack more with its curse, if any
-/// (see [`curse`]).
-fn afflict(commands: &mut Commands, target: Entity, projectile: &Projectile) {
+/// Shields that may turn a shot aside, and where their bearers stand.
+type Shields<'w, 's> = Query<'w, 's, (&'static Transform, &'static Shielded)>;
+
+/// Lays what `projectile` carries on `target`, struck from `origin`:
+/// chills it with its chill, if any, afresh, and curses it one stack more
+/// with its curse, if any (see [`curse`]). A shield that turns the blow
+/// aside (as `damage` judges it, from the same origin) turns aside what it
+/// carries too.
+fn afflict(
+    commands: &mut Commands,
+    shields: &Shields,
+    target: Entity,
+    origin: Vec2,
+    projectile: &Projectile,
+) {
+    if shields.get(target).is_ok_and(|(at, shield)| shield.blocks(at.translation.truncate(), origin)) {
+        return;
+    }
     if let Some(chill) = projectile.chill {
         // The target may be slain and despawned before the commands apply.
         commands.entity(target).try_insert(Chilled { slow: chill.slow, remaining: chill.seconds });
@@ -152,6 +170,7 @@ pub fn strike(
     time: Res<Time>,
     mut projectiles: Query<(&Transform, &Velocity, &mut Projectile)>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body, Has<Invulnerable>)>,
+    shields: Shields,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
     mut commands: Commands,
@@ -179,12 +198,9 @@ pub fn strike(
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let Some((target, ..)) = victim else { continue };
 
-        damage.write(DamageRequest {
-            target,
-            attack: projectile.attack,
-            origin: position - velocity.normalize_or_zero() * IMPACT_SETBACK,
-        });
-        afflict(&mut commands, target, &projectile);
+        let origin = position - velocity.normalize_or_zero() * IMPACT_SETBACK;
+        damage.write(DamageRequest { target, attack: projectile.attack, origin });
+        afflict(&mut commands, &shields, target, origin, &projectile);
         fx.write(FxRequest::at(FxKind::HitSpark, position));
         if let ShotFlight::Burst { radius } = projectile.flight {
             // Everything else close to the impact is hit too, pushed away from it.
@@ -200,7 +216,7 @@ pub fn strike(
                         attack: projectile.attack,
                         origin: position,
                     });
-                    afflict(&mut commands, other, &projectile);
+                    afflict(&mut commands, &shields, other, position, &projectile);
                 }
             }
             fx.write(FxRequest::at(FxKind::EmberBurst, position));
@@ -225,7 +241,7 @@ pub fn strike(
                     .min_by(|a, b| a.1.distance_squared(from).total_cmp(&b.1.distance_squared(from)));
                 let Some((other, at, _)) = next else { break };
                 damage.write(DamageRequest { target: other, attack: projectile.attack, origin: from });
-                afflict(&mut commands, other, &projectile);
+                afflict(&mut commands, &shields, other, from, &projectile);
                 // A spark on the way and one where it lands draw the leap.
                 fx.write(FxRequest::at(FxKind::HitSpark, from.lerp(at, 0.5)));
                 fx.write(FxRequest::at(FxKind::HitSpark, at));
@@ -641,6 +657,41 @@ mod tests {
         assert_eq!(app.world().get::<Cursed>(first).unwrap().remaining, 2.0);
     }
 
+    #[test]
+    fn a_shot_a_shield_turns_aside_neither_chills_nor_curses_its_bearer() {
+        let chill = Chill { slow: 0.3, seconds: 2.0 };
+        let curse = Curse { per_stack: 0.1, stacks: 3, seconds: 2.0 };
+        // A knight facing the shot, then one with its back to it.
+        for (facing, blocked) in [(-Vec2::X, true), (Vec2::X, false)] {
+            let mut app = app();
+            let knight = spawn_monster(&mut app, Vec2::ZERO);
+            let shield = Shielded { facing, arc: 60f32.to_radians(), turn: 0.0 };
+            app.world_mut().entity_mut(knight).insert(shield);
+            app.world_mut().write_message(SpawnProjectile {
+                team: Team::Hero,
+                sprite: SpriteId::IceShard,
+                position: Vec2::new(-2.0, 0.0),
+                velocity: Vec2::X * 100.0,
+                attack: SHOT,
+                radius: 4.0,
+                lifetime: 1.0,
+                pierce: 0,
+                flight: ShotFlight::Straight,
+                chill: Some(chill),
+                curse: Some(curse),
+            });
+            app.update();
+            let requests: Vec<DamageRequest> =
+                app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+            assert_eq!(requests.len(), 1, "the shot strikes either way");
+            let shield_turns_it = shield.blocks(Vec2::ZERO, requests[0].origin);
+            assert_eq!(shield_turns_it, blocked, "as `damage` judges it");
+            let chilled = app.world().get::<Chilled>(knight).is_some();
+            let cursed = app.world().get::<Cursed>(knight).is_some();
+            assert_eq!((chilled, cursed), (!blocked, !blocked), "facing {facing}");
+        }
+    }
+
     fn moss(app: &mut App) -> Vec<Vec2> {
         let world = app.world_mut();
         world
@@ -731,6 +782,31 @@ mod tests {
             app.update();
             assert_eq!(velocity_of_the_shot(&mut app), Vec2::X * 100.0);
         }
+    }
+
+    #[test]
+    fn a_homing_shot_passes_over_a_monster_that_cant_be_hurt() {
+        let mut app = app();
+        // A burrowed sand wurm's mound, in range and ahead to the left.
+        let mound = spawn_monster(&mut app, Vec2::new(30.0, 30.0));
+        app.world_mut().entity_mut(mound).insert(Invulnerable::seconds(10.0));
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 2.0, ShotFlight::Homing { seek: 60.0, turn: 2.0 });
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(velocity_of_the_shot(&mut app), Vec2::X * 100.0);
+        }
+    }
+
+    #[test]
+    fn the_hordes_homing_shot_still_follows_a_hero_in_mercy_frames() {
+        let mut app = app();
+        let hero = spawn_hero(&mut app, Vec2::new(30.0, 30.0));
+        app.world_mut().entity_mut(hero).insert(Invulnerable::seconds(10.0));
+        fire_flying(&mut app, Team::Horde, Vec2::ZERO, 0, 2.0, ShotFlight::Homing { seek: 60.0, turn: 2.0 });
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(velocity_of_the_shot(&mut app).y > 0.0, "it turns toward the hero");
     }
 
     #[test]

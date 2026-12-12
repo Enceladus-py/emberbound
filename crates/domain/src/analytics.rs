@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 
 use crate::achievements::AchievementId;
 use crate::boons::Boon;
+use crate::gear::{GearId, Rarity};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::tutorial::{Lesson, TutorialOutcome};
 
@@ -71,6 +72,9 @@ pub enum GameEvent {
     /// once every lesson was behind the player), where a player who skipped
     /// or left dropped off.
     TutorialEnd { outcome: TutorialOutcome, at: Option<Lesson>, seconds: f32 },
+    /// An item of gear was found (#139); `duplicate` when it was already
+    /// owned, and so became gold.
+    GearFound { item: GearId, rarity: Rarity, duplicate: bool },
 }
 
 /// A property value of an event.
@@ -92,6 +96,7 @@ impl GameEvent {
             GameEvent::AchievementUnlocked { .. } => "achievement_unlocked",
             GameEvent::TutorialStep { .. } => "tutorial_step",
             GameEvent::TutorialEnd { .. } => "tutorial_end",
+            GameEvent::GearFound { .. } => "gear_found",
         }
     }
 
@@ -130,6 +135,11 @@ impl GameEvent {
                 ("outcome", text(outcome.slug())),
                 ("at", text(at.map_or("none", Lesson::slug))),
                 ("seconds", whole(seconds)),
+            ],
+            GameEvent::GearFound { item, rarity, duplicate } => vec![
+                ("item", text(item.slug())),
+                ("rarity", text(rarity.slug())),
+                ("duplicate", Value::Int(duplicate.into())),
             ],
         }
     }
@@ -237,6 +247,11 @@ mod tests {
         assert_eq!(
             left.to_json(),
             r#"{"event":"tutorial_end","outcome":"left","at":"special","seconds":20}"#
+        );
+        let found = GameEvent::GearFound { item: GearId::SwiftBoots, rarity: Rarity::Rare, duplicate: false };
+        assert_eq!(
+            found.to_json(),
+            r#"{"event":"gear_found","item":"swift_boots","rarity":"rare","duplicate":0}"#
         );
     }
 

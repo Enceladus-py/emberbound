@@ -79,14 +79,14 @@ impl Class {
             | MossbackFledgling | MossbackDrake | UmbraHatchling | UmbraFledgling | UmbraDrake
             | AurelionHatchling | AurelionFledgling | AurelionDrake | Slime | Bat | Goblin | Wyrmling
             | FrostSlime | IceBat | Yeti | SnowWolf | Scarab | MummyArcher | DuneScorpion | SandWurm
-            | SandMound | DragonMoss | DragonFrost | DragonAshen | YetiChieftain | EmberOrb | Heart
-            | Relic => Self::Body,
+            | SandMound | BogToad | Leech | DrownedKnight | Wisp | WispFaded | DragonMoss | DragonFrost
+            | DragonAshen | YetiChieftain | EmberOrb | Heart | Relic => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
             | Lightning | SunBeam => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | MossPatch
-            | IcePatch | AimMark | AimPointer => Self::Mark,
+            | IcePatch | PoisonPuddle | AimMark | AimPointer => Self::Mark,
             Spark | Puff | WhistleNote | Glow => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
@@ -408,6 +408,10 @@ mod tests {
             AurelionDrake,
             DuneScorpion,
             SandWurm,
+            BogToad,
+            Leech,
+            DrownedKnight,
+            Wisp,
             Heart,
         ] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");
@@ -415,6 +419,7 @@ mod tests {
         assert_eq!(Class::of(Shadow), Class::Hidden);
         assert_eq!(Class::of(Arrow), Class::Shot);
         assert_eq!(Class::of(Firebolt), Class::Glowing);
+        assert_eq!(Class::of(PoisonPuddle), Class::Mark);
         assert_eq!(Class::of(PadKnob), Class::Flat);
         assert_eq!(Class::of(TileGrass), Class::Flat);
     }

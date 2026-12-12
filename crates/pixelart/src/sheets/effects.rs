@@ -397,6 +397,39 @@ pub fn ice_patch() -> Vec<Canvas> {
         .collect()
 }
 
+/// A puddle of a bog toad's venom on the ground: murky green with a
+/// venom-yellow sheen, and a bubble that rises in one frame and pops in
+/// the other.
+pub fn poison_puddle() -> Vec<Canvas> {
+    (0..2)
+        .map(|frame| {
+            let mut puddle = Canvas::new(16, 16);
+            for y in 0..16_i32 {
+                for x in 0..16_i32 {
+                    // A little wider than tall, lying on the ground.
+                    let d = ((x as f32 + 0.5 - 8.0) / 7.5).hypot((y as f32 + 0.5 - 8.0) / 6.0);
+                    let speck = hash(x as u32, y as u32, 47) % 9;
+                    let color = match d {
+                        d if d > 1.0 => continue,
+                        d if d > 0.84 => [GREEN_DEEP[0], GREEN_DEEP[1], GREEN_DEEP[2], 170],
+                        d if d > 0.6 => [GREEN[0], GREEN[1], GREEN[2], 190],
+                        _ if speck == 0 => [VENOM[0], VENOM[1], VENOM[2], 220],
+                        _ => [LIME[0], LIME[1], LIME[2], 170],
+                    };
+                    puddle.set(x, y, color);
+                }
+            }
+            let (bx, by) = if frame == 0 { (6, 7) } else { (9, 5) };
+            puddle.set(bx, by, VENOM);
+            if frame == 0 {
+                puddle.set(bx + 1, by, VENOM);
+                puddle.set(bx, by - 1, WHITE);
+            }
+            puddle
+        })
+        .collect()
+}
+
 pub fn ember_orb() -> Vec<Canvas> {
     vec![
         art(&[

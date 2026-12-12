@@ -92,6 +92,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             MonsterKind::MummyArcher => ["Kefnok Archer", "Kefnok Okçusu"],
             MonsterKind::DuneScorpion => ["Agrep Scorpion", "Agrep Akrebi"],
             MonsterKind::SandWurm => ["Gomul Wurm", "Gomul Kurdu"],
+            // Sazkara's (#194).
+            MonsterKind::BogToad => ["Batbak Toad", "Batbak Kurbağası"],
+            MonsterKind::Leech => ["Emsul Leech", "Emsul Sülüğü"],
+            MonsterKind::DrownedKnight => ["Bogalp Knight", "Bogalp Şövalyesi"],
+            MonsterKind::Wisp => ["Sonyan Wisp", "Sonyan Feneri"],
         },
         GrowthStage(stage) => match stage {
             companion::GrowthStage::Hatchling => ["Hatchling", "Yavru"],
@@ -214,6 +219,20 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             gear::Rarity::Epic => ["Epic", "Destansı"],
             gear::Rarity::Legendary => entry(Rarity(boons::Rarity::Legendary)),
         },
+        StatName(stat) => stat_name(stat),
+        EffectPercent => ["{0}{1}% {2}", "{0}%{1} {2}"],
+        EffectAmount => ["{0}{1} {2}", "{0}{1} {2}"],
+        EffectSet => ["{0}: {1}", "{0}: {1}"],
+        StatChange => ["{0}: {1} > {2}", "{0}: {1} > {2}"],
+        MenuEquipment => ["Equipment", "Ekipman"],
+        GearFoundOf => ["{0} / {1} found", "{0} / {1} bulundu"],
+        SlotEmpty => ["Empty", "Boş"],
+        GearUnknown => ["???", "???"],
+        GearNotFound => ["Not found yet", "Henüz bulunmadı"],
+        GearWorn => ["Worn", "Kuşanıldı"],
+        GearEquip => ["Equip", "Kuşan"],
+        GearUnequip => ["Take off", "Çıkar"],
+        GearKind => ["{0} {1}", "{0} {1}"],
         AchievementName(id) => achievement_name(id),
         AchievementBlurb(id) => achievement_blurb(id),
         AchievementsUnlocked => ["{0} / {1} unlocked", "{0} / {1} açıldı"],
@@ -223,6 +242,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         AchievementReward => ["+{0} gold", "+{0} altın"],
         AchievementProgress => ["{0} / {1}", "{0} / {1}"],
         AchievementsThisRun => ["Achievements unlocked", "Açılan başarımlar"],
+        AchievementGearReward => ["Item: {0}", "Eşya: {0}"],
+        GearFound => ["Item found!", "Eşya bulundu!"],
+        GearDuplicate => ["{0} (already owned: +{1} gold)", "{0} (zaten sende: +{1} altın)"],
         ForgeUpgrade(upgrade) => match upgrade {
             forge::ForgeUpgrade::Vitality => ["Vitality", "Dayanıklılık"],
             forge::ForgeUpgrade::Might => ["Might", "Kudret"],
@@ -490,6 +512,35 @@ fn gear_name(item: GearId) -> [&'static str; 2] {
         GearId::IronBracers => ["Iron Bracers", "Demir Bileklik"],
         GearId::ThornguardBracers => ["Thornguard Bracers", "Dikenli Bileklik"],
         GearId::FuryBracers => ["Fury Bracers", "Öfke Bilekliği"],
+    }
+}
+
+fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
+    use boons::Stat;
+    match stat {
+        Stat::MaxHealth => ["max health", "azami can"],
+        Stat::MoveSpeed => ["movement speed", "hareket hızı"],
+        Stat::Damage => ["attack damage", "saldırı hasarı"],
+        Stat::CritChance => ["critical chance", "kritik vuruş şansı"],
+        Stat::AttackCooldown => ["time between attacks", "saldırı arası süre"],
+        Stat::AttackReach => ["attack reach", "saldırı menzili"],
+        Stat::Armor => ["armor", "zırh"],
+        Stat::DashCooldown => ["special move cooldown", "özel hamle bekleme süresi"],
+        Stat::PickupRadius => ["pickup range", "toplama menzili"],
+        Stat::RegenPerSecond => ["health regained per second", "saniyede yenilenen can"],
+        Stat::CompanionDamage => ["dragon bolt damage", "ejder ateşi hasarı"],
+        Stat::CompanionCooldown => ["time between dragon volleys", "ejder atışları arası süre"],
+        Stat::CompanionPierce => ["foes a dragon bolt pierces", "ejder ateşinin deldiği düşman"],
+        Stat::DashTrailDamage => ["dash trail damage", "atılma izi hasarı"],
+        Stat::Thorns => ["damage to monsters that touch you", "sana dokunan canavarlara hasar"],
+        Stat::CritHeal => ["health per critical hit", "kritik vuruş başına can"],
+        Stat::WaveEvery => ["swings per wave of light", "ışık dalgası başına savuruş"],
+        Stat::LastStand => ["Last Stand", "Son Direniş"],
+        Stat::Rebirths => ["Rebirths", "Yeniden doğuş"],
+        Stat::XpMultiplier => ["experience gained", "kazanılan deneyim"],
+        Stat::CorpseBurstChance => ["chance a slain monster bursts", "ölen canavarın patlama şansı"],
+        Stat::HeartChance => ["heart drop chance", "kalp düşme şansı"],
+        Stat::HeartHeal => ["health per heart", "kalp başına can"],
     }
 }
 

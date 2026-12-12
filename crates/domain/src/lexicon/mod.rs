@@ -18,7 +18,7 @@ use std::fmt::Display;
 
 use crate::achievements::AchievementId;
 use crate::bestiary::{BossKind, MonsterKind};
-use crate::boons::{Aspect, Boon, Rarity};
+use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
@@ -97,6 +97,38 @@ pub enum Key {
     GearSlot(Slot),
     /// How rare an item of gear is.
     GearRarity(gear::Rarity),
+    /// A stat an effect changes, as a noun ("attack damage").
+    StatName(Stat),
+    /// A change by a share: `{0}` the sign, `{1}` the percent, `{2}` the
+    /// stat ([`effect_line`]).
+    EffectPercent,
+    /// A change by an amount: `{0}` the sign, `{1}` the amount, `{2}` the stat.
+    EffectAmount,
+    /// A stat set outright: `{0}` the stat, `{1}` the value.
+    EffectSet,
+    /// What wearing or taking off an item does to a stat: `{0}` the stat,
+    /// `{1}` now, `{2}` after.
+    StatChange,
+
+    // The equipment screen (#140).
+    /// The equipment screen, on the main menu and over its screen.
+    MenuEquipment,
+    /// `{0}` items found, `{1}` items in all.
+    GearFoundOf,
+    /// A slot with nothing worn in it.
+    SlotEmpty,
+    /// An item not found yet, in place of its name.
+    GearUnknown,
+    /// What a tile of an item not found yet says.
+    GearNotFound,
+    /// On an item that is worn.
+    GearWorn,
+    /// The button that wears the item on show.
+    GearEquip,
+    /// The button that takes it off.
+    GearUnequip,
+    /// `{0}` the rarity, `{1}` the slot.
+    GearKind,
 
     // Main menu.
     /// `{0}` the hero, `{1}` her order, `{2}` the companion.
@@ -195,6 +227,12 @@ pub enum Key {
     AchievementProgress,
     /// On the end screens, over the achievements unlocked in the run.
     AchievementsThisRun,
+    /// An achievement's item of gear: `{0}` the item.
+    AchievementGearReward,
+    /// On the end screens, over the items of gear the run found.
+    GearFound,
+    /// An item found again: `{0}` the item, `{1}` the gold it became.
+    GearDuplicate,
 
     // The Forge.
     /// The Forge, on the main menu and over its screen.
@@ -517,6 +555,9 @@ impl Key {
             Key::AchievementReward,
             Key::AchievementProgress,
             Key::AchievementsThisRun,
+            Key::AchievementGearReward,
+            Key::GearFound,
+            Key::GearDuplicate,
             Key::ForgeRank,
             Key::ForgeBuyFor,
             Key::ForgeMaxed,
@@ -578,6 +619,22 @@ impl Key {
         keys.extend(GearId::ALL.iter().flat_map(|&item| [Key::GearName(item), Key::GearBlurb(item)]));
         keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
         keys.extend(gear::Rarity::ALL.map(Key::GearRarity));
+        keys.extend(Stat::ALL.map(Key::StatName));
+        keys.extend([
+            Key::EffectPercent,
+            Key::EffectAmount,
+            Key::EffectSet,
+            Key::StatChange,
+            Key::MenuEquipment,
+            Key::GearFoundOf,
+            Key::SlotEmpty,
+            Key::GearUnknown,
+            Key::GearNotFound,
+            Key::GearWorn,
+            Key::GearEquip,
+            Key::GearUnequip,
+            Key::GearKind,
+        ]);
         keys.extend((0..3).map(Key::CardHotkey));
         keys.extend(
             ForgeUpgrade::ALL
@@ -641,6 +698,53 @@ pub fn fill(lang: Lang, key: Key, args: &[&dyn Display]) -> String {
     out
 }
 
+/// `value` as `lang` writes a number: at most two decimals, none when it
+/// is whole, and a decimal comma in Turkish (`0,5`).
+pub fn number(lang: Lang, value: f32) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    // `-0` reads 0.
+    let rounded = if rounded == 0.0 { 0.0 } else { rounded };
+    let mut shown = format!("{rounded:.2}");
+    while shown.ends_with('0') {
+        shown.pop();
+    }
+    if shown.ends_with('.') {
+        shown.pop();
+    }
+    match lang {
+        Lang::En => shown,
+        Lang::Tr => shown.replace('.', ","),
+    }
+}
+
+/// A stat's value as the player reads it: a share as a percentage
+/// ([`Stat::is_share`]), anything else as a [`number`].
+pub fn stat_value(lang: Lang, stat: Stat, value: f32) -> String {
+    if stat.is_share() {
+        fill(lang, Key::Percent, &[&number(lang, value * 100.0)])
+    } else {
+        number(lang, value)
+    }
+}
+
+/// What `effect` does, in natural case, built from its numbers: "+5% attack
+/// damage", "-8 max health". A clamp is left out: it is a guard rail, not
+/// part of what the effect does.
+pub fn effect_line(lang: Lang, effect: &Effect) -> String {
+    let stat = text(lang, Key::StatName(effect.stat));
+    let signed = |value: f32| (if value < 0.0 { "-" } else { "+" }, number(lang, value.abs()));
+    let (key, change) = match effect.change {
+        Change::Set(value) => {
+            return fill(lang, Key::EffectSet, &[&stat, &stat_value(lang, effect.stat, value)]);
+        }
+        Change::Times(factor) => (Key::EffectPercent, (factor - 1.0) * 100.0),
+        Change::Plus(share) if effect.stat.is_share() => (Key::EffectPercent, share * 100.0),
+        Change::Plus(amount) => (Key::EffectAmount, amount),
+    };
+    let (sign, amount) = signed(change);
+    fill(lang, key, &[&sign, &amount, &stat])
+}
+
 /// `text` in capitals, by the rules of `lang`.
 ///
 /// Turkish has two letters i: dotted `i` capitalises to `İ` and dotless `ı`
@@ -671,6 +775,32 @@ mod tests {
             template.split('{').skip(1).filter_map(|part| part.split('}').next()?.parse().ok()).collect();
         found.sort_unstable();
         found
+    }
+
+    #[test]
+    fn numbers_read_as_each_language_writes_them() {
+        assert_eq!(number(Lang::En, 107.000_01), "107");
+        assert_eq!(number(Lang::En, 0.5), "0.5");
+        assert_eq!(number(Lang::Tr, 0.5), "0,5");
+        assert_eq!(number(Lang::En, 0.414), "0.41");
+        assert_eq!(number(Lang::En, -0.001), "0");
+        assert_eq!(stat_value(Lang::Tr, Stat::CritChance, 0.05), "%5");
+        assert_eq!(stat_value(Lang::En, Stat::MaxHealth, 108.0), "108");
+    }
+
+    #[test]
+    fn effect_lines_are_built_from_the_numbers() {
+        let effect = |stat, change| Effect { stat, change, at_least: None, at_most: None };
+        let line = |lang, stat, change| effect_line(lang, &effect(stat, change));
+        assert_eq!(line(Lang::En, Stat::Damage, Change::Times(1.05)), "+5% attack damage");
+        assert_eq!(line(Lang::Tr, Stat::Damage, Change::Times(1.05)), "+%5 saldırı hasarı");
+        assert_eq!(line(Lang::En, Stat::MoveSpeed, Change::Times(0.95)), "-5% movement speed");
+        assert_eq!(line(Lang::En, Stat::MaxHealth, Change::Plus(-8.0)), "-8 max health");
+        assert_eq!(line(Lang::Tr, Stat::Armor, Change::Plus(0.5)), "+0,5 zırh");
+        assert_eq!(line(Lang::En, Stat::CritChance, Change::Plus(0.05)), "+5% critical chance");
+        assert_eq!(line(Lang::En, Stat::Rebirths, Change::Set(1.0)), "Rebirths: 1");
+        let clamped = Effect { at_least: Some(0.3), ..effect(Stat::DashCooldown, Change::Times(0.88)) };
+        assert_eq!(effect_line(Lang::En, &clamped), "-12% special move cooldown");
     }
 
     #[test]
