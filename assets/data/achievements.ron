@@ -29,7 +29,9 @@
 //
 // `hidden: true` keeps the name and description secret until unlocked.
 // `reward: Some(Gold(N))` pays N gold when it unlocks (a run's unlocks are
-// paid when the run ends).
+// paid when the run ends). `reward: Some(Gear(Item))` gives that item of
+// gear (see gear.ron) at once, as it is worn only from the next run on; an
+// item already owned is worth its duplicate gold instead.
 (
     achievements: [
         (id: "first_steps", condition: Lifetime(stat: Runs, at_least: 1)),
@@ -43,7 +45,7 @@
         (id: "rising_flame", condition: ReachLevel(level: 10)),
         (id: "blazing", condition: ReachLevel(level: 20), reward: Some(Gold(150))),
         (id: "cleaver", condition: KillsInRun(kills: 500), reward: Some(Gold(150))),
-        (id: "kut_collector", condition: BoonsHeld(distinct: 5)),
+        (id: "kut_collector", condition: BoonsHeld(distinct: 5), reward: Some(Gear(EmberRing))),
         (id: "cursed_bargain", condition: CursedBoon, hidden: true),
         (id: "swift_hunter", condition: DragonBefore(seconds: 480.0), reward: Some(Gold(200))),
         (id: "untouchable", condition: WinUntouchedAfter(seconds: 300.0), hidden: true, reward: Some(Gold(500))),
@@ -51,7 +53,7 @@
         (id: "taskmaster", condition: AllObjectives, reward: Some(Gold(100))),
         (id: "frost_walker", condition: WinIn(realm: Frostfang), reward: Some(Gold(300))),
         (id: "full_armory", condition: FullArmory),
-        (id: "fellowship", condition: HeroesOwned(count: 3)),
+        (id: "fellowship", condition: HeroesOwned(count: 3), reward: Some(Gear(HearthAmulet))),
         (id: "forge_master", condition: ForgeRanks(count: 10)),
         (id: "realm_walker", condition: ClearRealms(realms: [Emberwood, Frostfang]), reward: Some(Gold(500))),
     ],

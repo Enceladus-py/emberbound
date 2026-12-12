@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::achievements::AchievementId;
 use crate::forge::{ForgeError, ForgeRanks, ForgeUpgrade};
-use crate::gear::{Equipped, GearId, Slot};
+use crate::gear::{Drops, Equipped, Found, GearId, GearTable, Slot};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
 use crate::roster::WeaponId;
@@ -314,6 +314,9 @@ pub struct Profile {
     /// The gear worn into every run, one item a slot, each owned and in its
     /// own slot; saved as `equipped.<slot>=<slug>`.
     pub equipped: Equipped,
+    /// Runs in a row that found no Epic or Legendary item (see
+    /// [`crate::gear::DropRules::pity_runs`]), saved as `gear_pity=`.
+    pub gear_pity: u32,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -377,6 +380,7 @@ impl Default for Profile {
             tutorial_done: false,
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
+            gear_pity: 0,
             unknown: Unknown::default(),
         }
     }
@@ -576,6 +580,26 @@ impl Profile {
         self.owned_gear.insert(item)
     }
 
+    /// Keeps an item found (a run's drop or an achievement's reward). One
+    /// already owned isn't added twice: it is worth `table`'s duplicate gold
+    /// instead, which the caller pays (see [`Profile::receive_drops`]).
+    pub fn find_gear(&mut self, item: GearId, table: &GearTable) -> Found {
+        let duplicate_gold = (!self.grant_gear(item)).then(|| table.duplicate_gold(item));
+        Found { item, rarity: table.rarity(item), duplicate_gold }
+    }
+
+    /// Keeps what a finished run found ([`GearTable::roll_drops`]): each
+    /// item, the gold a duplicate is worth paid into the wallet (not counted
+    /// as earned by runs, like an achievement's reward), and the new pity
+    /// count. Gives what was found, in order.
+    pub fn receive_drops(&mut self, drops: &Drops, table: &GearTable) -> Vec<Found> {
+        self.gear_pity = drops.pity;
+        let found: Vec<Found> = drops.items.iter().map(|&item| self.find_gear(item, table)).collect();
+        let gold: u64 = found.iter().filter_map(|found| found.duplicate_gold).sum();
+        self.gold = self.gold.saturating_add(gold);
+        found
+    }
+
     /// Wears `item` in `slot`, or empties `slot` with `None`. False, and
     /// nothing changed, if the item is not owned or is worn elsewhere.
     pub fn equip(&mut self, slot: Slot, item: Option<GearId>) -> bool {
@@ -701,6 +725,9 @@ impl Profile {
                 lines.push(format!("equipped.{}={}", slot.slug(), item.slug()));
             }
         }
+        if self.gear_pity > 0 {
+            lines.push(format!("gear_pity={}", self.gear_pity));
+        }
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -788,6 +815,7 @@ impl Profile {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
             "achievement_gold" => set(&mut self.achievement_gold, value),
+            "gear_pity" => set(&mut self.gear_pity, value),
             "tutorial_done" => set_flag(&mut self.tutorial_done, value),
             "scales" => set(&mut self.scales, value),
             "heroes" => {
@@ -1001,12 +1029,47 @@ mod tests {
     }
 
     #[test]
+    fn found_gear_is_kept_once_and_a_duplicate_becomes_gold() {
+        use crate::gear::{Drops, GearTable, Rarity};
+
+        let table = GearTable::shipped();
+        let mut profile = Profile { gold: 5, ..Profile::default() };
+        profile.grant_gear(GearId::SwiftBoots);
+        let drops = Drops { items: vec![GearId::BoneCharm, GearId::SwiftBoots, GearId::BoneCharm], pity: 3 };
+        let found = profile.receive_drops(&drops, &table);
+        let (rare, common) = (table.drops.duplicate_gold.rare, table.drops.duplicate_gold.common);
+        assert_eq!(
+            found,
+            [
+                Found { item: GearId::BoneCharm, rarity: Rarity::Common, duplicate_gold: None },
+                Found { item: GearId::SwiftBoots, rarity: Rarity::Rare, duplicate_gold: Some(rare) },
+                Found { item: GearId::BoneCharm, rarity: Rarity::Common, duplicate_gold: Some(common) },
+            ]
+        );
+        assert_eq!(profile.owned_gear, BTreeSet::from([GearId::BoneCharm, GearId::SwiftBoots]));
+        assert_eq!(profile.gold, 5 + rare + common);
+        assert_eq!(profile.stats.gold_earned, 0, "not a run's earnings");
+        assert_eq!(profile.gear_pity, 3);
+    }
+
+    #[test]
+    fn the_gear_pity_is_saved_and_read_back() {
+        let profile = Profile { gear_pity: 6, ..Profile::default() };
+        let text = profile.to_text();
+        assert!(text.contains("gear_pity=6\n"), "{text}");
+        assert_eq!(Profile::from_text(&text).gear_pity, 6);
+        assert!(!Profile::default().to_text().contains("gear_pity"), "nothing counted, nothing saved");
+        assert_eq!(Profile::from_text("gear_pity=lots\n").gear_pity, 0, "garbage is skipped");
+    }
+
+    #[test]
     fn an_old_save_loads_with_no_gear() {
         let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\nselected.hero=warrior\n";
         let profile = Profile::from_text(old);
         assert_eq!(profile.gold, 120);
         assert!(profile.owned_gear.is_empty());
         assert!(profile.equipped.is_empty());
+        assert_eq!(profile.gear_pity, 0);
         let saved = profile.to_text();
         assert!(!saved.contains("gear=") && !saved.contains("equipped."), "nothing to save yet: {saved}");
     }

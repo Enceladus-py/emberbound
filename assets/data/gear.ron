@@ -13,6 +13,22 @@
 // Gear is a smaller boost than boons: a full Legendary set is worth about
 // two common boons. Some rarer items carry a small drawback, so equipping
 // is a choice of build.
+//
+// `drops` (#139) is how items are found. A run rolls for one item when it
+// ends, and once more for each objective it completed. A run that ends
+// before `min_seconds` finds nothing (unless it cleared its realm), so
+// quitting early can't farm items.
+//   chance, chance_per_minute, chance_per_dragon: the run's own roll, which
+//     grows with full minutes survived and elder dragons slain (at most 1).
+//     A realm clear always finds an item.
+//   objective_chance: each completed objective's roll. Completing every
+//     objective of a run makes the first of these sure and at least
+//     `all_objectives_floor`.
+//   weights, weights_per_minute, weights_per_dragon: how likely each rarity
+//     is: the base weights, plus these per full minute and per elder dragon.
+//   pity_runs: after this many runs (of at least `min_seconds`) in a row
+//     without an Epic or Legendary item, the next item found is at least Epic.
+//   duplicate_gold: what an item already owned is worth instead, by rarity.
 (
     gear: [
         // Rings: the blow.
@@ -62,4 +78,17 @@
             ],
         ),
     ],
+    drops: (
+        min_seconds: 60.0,
+        chance: 0.2,
+        chance_per_minute: 0.04,
+        chance_per_dragon: 0.15,
+        objective_chance: 0.3,
+        all_objectives_floor: Rare,
+        weights: (common: 60.0, rare: 28.0, epic: 10.0, legendary: 2.0),
+        weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.6, legendary: 0.2),
+        weights_per_dragon: (common: 0.0, rare: 6.0, epic: 4.0, legendary: 2.0),
+        pity_runs: 8,
+        duplicate_gold: (common: 20, rare: 40, epic: 80, legendary: 160),
+    ),
 )

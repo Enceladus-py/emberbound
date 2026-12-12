@@ -223,6 +223,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         AchievementReward => ["+{0} gold", "+{0} altın"],
         AchievementProgress => ["{0} / {1}", "{0} / {1}"],
         AchievementsThisRun => ["Achievements unlocked", "Açılan başarımlar"],
+        AchievementGearReward => ["Item: {0}", "Eşya: {0}"],
+        GearFound => ["Item found!", "Eşya bulundu!"],
+        GearDuplicate => ["{0} (already owned: +{1} gold)", "{0} (zaten sende: +{1} altın)"],
         ForgeUpgrade(upgrade) => match upgrade {
             forge::ForgeUpgrade::Vitality => ["Vitality", "Dayanıklılık"],
             forge::ForgeUpgrade::Might => ["Might", "Kudret"],

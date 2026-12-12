@@ -4,11 +4,12 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
-    RunSeed, RunStats, Tuning,
+    RunGear, RunSeed, RunStats, Tuning,
 };
 use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
+use emberbound_domain::gear::{Found, Rarity};
 use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::records::BestRun;
@@ -22,11 +23,12 @@ use crate::widgets::{
 };
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::GameOver), spawn_game_over)
+    app.init_resource::<RunGear>()
+        .add_systems(OnEnter(GameState::GameOver), spawn_game_over)
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
         .add_systems(
             Update,
-            (choose, list_run_achievements).run_if(|state: Res<State<GameState>>| {
+            (choose, list_run_achievements, list_run_gear).run_if(|state: Res<State<GameState>>| {
                 matches!(state.get(), GameState::GameOver | GameState::Victory)
             }),
         );
@@ -136,6 +138,7 @@ fn end_screen(
             objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
+            run_gear(),
             run_achievements(),
             (
                 Node { column_gap: px(20), ..default() },
@@ -215,6 +218,86 @@ fn list_run_achievements(
             node.display = shown;
         }
         set_text(&mut text, format!("{}: {}", say(lang, Key::AchievementsThisRun), names.join(", ")));
+    }
+}
+
+/// The block of the gear the run found (#139), filled in once the app has
+/// weighed the finished run (the frame after the screen appears): "Item
+/// found!" over each item's name in its rarity's colour, and what an item
+/// already owned became.
+#[derive(Component)]
+struct RunFinds;
+
+fn run_gear() -> impl Bundle {
+    (
+        RunFinds,
+        Node {
+            display: Display::None,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            max_width: px(900),
+            ..default()
+        },
+    )
+}
+
+/// The colour an item of `rarity` is named in.
+pub(crate) fn gear_rarity_color(rarity: Rarity) -> Color {
+    match rarity {
+        Rarity::Common => theme::PARCHMENT,
+        Rarity::Rare => theme::FROST,
+        Rarity::Epic => theme::EMBER,
+        Rarity::Legendary => theme::XP,
+    }
+}
+
+/// One item found: its name, or for one already owned, its name and the
+/// gold it became.
+fn find_line(found: &Found, lang: Lang) -> String {
+    let name = say(lang, Key::GearName(found.item));
+    match found.duplicate_gold {
+        None => name,
+        Some(gold) => say_with(lang, Key::GearDuplicate, &[&name, &gold]),
+    }
+}
+
+fn list_run_gear(
+    mut commands: Commands,
+    found: Option<Res<RunGear>>,
+    language: Res<Language>,
+    mut blocks: Query<(Entity, Ref<RunFinds>, &mut Node)>,
+) {
+    let Some(found) = found else { return };
+    let lang = language.0;
+    for (block, marker, mut node) in &mut blocks {
+        if !(found.is_changed() || marker.is_added()) {
+            continue;
+        }
+        let shown = if found.0.is_empty() { Display::None } else { Display::Flex };
+        if node.display != shown {
+            node.display = shown;
+        }
+        commands.entity(block).despawn_related::<Children>();
+        if found.0.is_empty() {
+            continue;
+        }
+        let lines: Vec<_> = found
+            .0
+            .iter()
+            .map(|found| label(find_line(found, lang), font::SMALL, gear_rarity_color(found.rarity)))
+            .collect();
+        commands.spawn((label(say(lang, Key::GearFound), font::BODY, theme::XP), ChildOf(block)));
+        commands.spawn((
+            Node {
+                column_gap: px(24),
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Children::spawn(SpawnIter(lines.into_iter())),
+            ChildOf(block),
+        ));
     }
 }
 
@@ -457,6 +540,60 @@ mod tests {
             vec![AchievementId::Blazing, AchievementId::FirstSteps];
         app.update();
         assert_eq!(line(&mut app), ("ACHIEVEMENTS UNLOCKED: BLAZING, FIRST STEPS".to_owned(), Display::Flex));
+    }
+
+    #[test]
+    fn the_end_screen_shows_the_gear_the_run_found() {
+        use emberbound_domain::gear::GearId;
+
+        let mut app = app(Vec::new());
+        app.add_systems(Update, list_run_gear);
+        app.init_resource::<RunGear>();
+        app.update();
+        let block = |app: &mut App| {
+            let (block, node) = app
+                .world_mut()
+                .query_filtered::<(Entity, &Node), With<RunFinds>>()
+                .single(app.world())
+                .unwrap();
+            let display = node.display;
+            let world = app.world();
+            let mut texts = Vec::new();
+            for child in world.get::<Children>(block).map(|c| c.to_vec()).unwrap_or_default() {
+                match world.get::<Text>(child) {
+                    Some(text) => texts.push((text.0.clone(), None)),
+                    None => texts.extend(world.get::<Children>(child).unwrap().iter().map(|line| {
+                        (
+                            world.get::<Text>(line).unwrap().0.clone(),
+                            Some(world.get::<TextColor>(line).unwrap().0),
+                        )
+                    })),
+                }
+            }
+            (texts, display)
+        };
+        assert_eq!(block(&mut app), (Vec::new(), Display::None), "nothing found yet");
+        app.world_mut().resource_mut::<RunGear>().0 = vec![
+            Found { item: GearId::WindstriderBoots, rarity: Rarity::Legendary, duplicate_gold: None },
+            Found { item: GearId::CopperRing, rarity: Rarity::Common, duplicate_gold: Some(20) },
+        ];
+        app.update();
+        app.update();
+        assert_eq!(
+            block(&mut app),
+            (
+                vec![
+                    ("ITEM FOUND!".to_owned(), None),
+                    ("WINDSTRIDER BOOTS".to_owned(), Some(theme::XP)),
+                    ("COPPER RING (ALREADY OWNED: +20 GOLD)".to_owned(), Some(theme::PARCHMENT)),
+                ],
+                Display::Flex
+            )
+        );
+        app.world_mut().resource_mut::<RunGear>().0.clear();
+        app.update();
+        app.update();
+        assert_eq!(block(&mut app), (Vec::new(), Display::None), "a run that found nothing shows nothing");
     }
 
     #[test]
