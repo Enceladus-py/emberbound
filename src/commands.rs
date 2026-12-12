@@ -24,6 +24,7 @@
 //! the devices' live intent but keeps the queue: a script queues its run's
 //! commands before `StartRun`.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet,
@@ -147,6 +148,15 @@ fn take_tick(queue: &mut CommandQueue) -> Option<Intent> {
     Some(intent)
 }
 
+/// The messages debug commands send, as one parameter, so
+/// [`apply_commands`] keeps room under Bevy's limit of 16.
+#[derive(SystemParam)]
+pub(crate) struct CommandMessages<'w> {
+    xp: MessageWriter<'w, XpCollected>,
+    damage: MessageWriter<'w, DamageRequest>,
+    horde: MessageWriter<'w, SpawnHorde>,
+}
+
 /// Carries out commands until one takes this step, and writes the step's
 /// [`PlayerIntent`].
 pub(crate) fn apply_commands(
@@ -161,9 +171,7 @@ pub(crate) fn apply_commands(
     mut profile: ResMut<PlayerProfile>,
     mut phase: ResMut<NextState<RunPhase>>,
     mut intent: ResMut<PlayerIntent>,
-    mut xp: MessageWriter<XpCollected>,
-    mut damage: MessageWriter<DamageRequest>,
-    mut horde: MessageWriter<SpawnHorde>,
+    mut sent: CommandMessages,
     mut recording: ResMut<RunRecording>,
     tuning: Res<Tuning>,
     mut analytics: ResMut<AnalyticsSink>,
@@ -211,7 +219,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
-                xp.write(XpCollected { amount });
+                sent.xp.write(XpCollected { amount });
                 Turn::Next
             }
             Command::GrantGold { amount } => {
@@ -221,7 +229,7 @@ pub(crate) fn apply_commands(
             }
             Command::SmiteMonsters => {
                 for (target, transform) in &monsters {
-                    damage.write(DamageRequest {
+                    sent.damage.write(DamageRequest {
                         target,
                         attack: smite(),
                         origin: transform.translation.truncate(),
@@ -231,7 +239,7 @@ pub(crate) fn apply_commands(
             }
             Command::SmiteDragon => {
                 for (target, transform) in &dragons {
-                    damage.write(DamageRequest {
+                    sent.damage.write(DamageRequest {
                         target,
                         attack: smite(),
                         origin: transform.translation.truncate(),
@@ -259,7 +267,11 @@ pub(crate) fn apply_commands(
                 if let (Ok(target), Ok((_, _, transform))) = (heroes.single(), player.single()) {
                     // From where the hero stands: no knockback direction.
                     let origin = transform.translation.truncate();
-                    damage.write(DamageRequest { target, attack: AttackProfile::flat(amount, 0.0), origin });
+                    sent.damage.write(DamageRequest {
+                        target,
+                        attack: AttackProfile::flat(amount, 0.0),
+                        origin,
+                    });
                 }
                 Turn::Next
             }
@@ -268,7 +280,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::SpawnHorde { count } => {
-                horde.write(SpawnHorde { count });
+                sent.horde.write(SpawnHorde { count });
                 Turn::Next
             }
             Command::Teleport { pos: (x, y) } if !(x.is_finite() && y.is_finite()) => {
@@ -331,8 +343,7 @@ fn grant(
     player: &mut HeroQuery,
     analytics: &mut AnalyticsSink,
 ) {
-    hero.stats.apply(boon, &tuning.boons);
-    crate::synergies::awaken(tuning, hero, analytics);
+    crate::synergies::take(tuning, hero, boon, analytics);
     if let Ok((mut health, mut armor, _)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
