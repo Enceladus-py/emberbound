@@ -343,6 +343,15 @@ pub enum Key {
     /// `{0}`: a summoner boss's (or the Hydra's) epithet, as it rises
     /// from the bog.
     SummonerRises,
+    /// `{0}`: Buzkar's Frost shaman's epithet, as it arrives.
+    ShamanAppears,
+    /// `{0}`: the epithet of an elder met in Yarpak Woods, as it arrives in
+    /// its true form in its home realm (Buzhan in Buzkar).
+    TrueFormReturns,
+    /// A dragon's blizzard begins.
+    BlizzardCloses,
+    /// `{0}`: the dragon's name, as its blizzard begins.
+    BlizzardSweeps,
     /// `{0}`: the dragon's name.
     DragonEnrages,
     /// `{0}`: the dragon's epithet.
@@ -510,6 +519,10 @@ impl Key {
             DragonDescends,
             Key::BruteStomps,
             Key::SummonerRises,
+            Key::ShamanAppears,
+            Key::TrueFormReturns,
+            Key::BlizzardCloses,
+            Key::BlizzardSweeps,
             DragonEnrages,
             DragonDefiant,
             CompanionGrows,

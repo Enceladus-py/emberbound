@@ -1,4 +1,5 @@
-//! Elder dragons: the bosses of the `Dragon` pattern.
+//! Elder dragons: the bosses of the `Dragon` pattern, and Buzhan's true
+//! form, whose last phase is a blizzard (`blizzard`).
 //!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`DragonPattern`]; this module only adds pacing and
@@ -6,6 +7,7 @@
 //! gets a module of its own (see `BossPattern`).
 
 mod attacks;
+mod blizzard;
 mod flight;
 mod spawn;
 
@@ -80,7 +82,7 @@ impl DragonBrain {
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (attacks::enrage, flight::fly, attacks::nova, attacks::summon, flight::telegraph)
+        (attacks::enrage, flight::fly, attacks::nova, blizzard::rage, attacks::summon, flight::telegraph)
             .chain()
             .run_if(hero_alive)
             .in_set(AiStep::Dragon),

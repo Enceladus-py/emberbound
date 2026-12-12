@@ -217,6 +217,16 @@ pub struct Fog {
     pub view: f32,
 }
 
+/// One pillar of an ice wall (Buzkar's Frost shaman): nothing on foot
+/// walks into the disc of `radius` round it, though flyers and shots pass
+/// over. `monsters` raises the pillars and melts them; `world` stops
+/// walkers at them, as at a tree or a rock. A walker caught inside one as
+/// it rises walks out freely.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct IceWall {
+    pub radius: f32,
+}
+
 /// The entity is cursed by a shadow breath (Umbra's bolts): every blow
 /// against it deals `per_stack` more per stack (a share of the blow), for
 /// `remaining` seconds. Each hit adds a stack, up to `max_stacks`, and

@@ -8,7 +8,8 @@
 //! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain,
 //!   the Drowned captain).
 //! * [`summoner`] drives the bosses of the `Summoner` pattern (the Bog witch,
-//!   the Leech mother).
+//!   the Leech mother, the Frost shaman), and [`ice_wall`] the walls the
+//!   Frost shaman raises.
 //! * [`hydra`] drives the bosses of the `Hydra` pattern (Yedra) and their
 //!   heads.
 //! * [`elite`] brings in the run's elite and splits it when it falls.
@@ -22,6 +23,7 @@ mod dragon;
 mod elite;
 mod hero;
 mod hydra;
+mod ice_wall;
 mod posture;
 mod route;
 mod spawning;
@@ -43,6 +45,8 @@ enum AiStep {
     Brute,
     /// Then the summoners.
     Summoner,
+    /// Ice walls melt, and summoners raise new ones.
+    Walls,
     /// Then the hydras and their heads.
     Hydra,
     /// Corrections on top of the chosen velocities (crowding, facing).
@@ -61,6 +65,7 @@ impl Plugin for MonstersPlugin {
                 AiStep::Dragon,
                 AiStep::Brute,
                 AiStep::Summoner,
+                AiStep::Walls,
                 AiStep::Hydra,
                 AiStep::Settle,
             )
@@ -73,6 +78,7 @@ impl Plugin for MonstersPlugin {
         dragon::plugin(app);
         brute::plugin(app);
         summoner::plugin(app);
+        ice_wall::plugin(app);
         hydra::plugin(app);
         posture::plugin(app);
         route::plugin(app);

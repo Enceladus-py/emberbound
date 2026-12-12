@@ -128,6 +128,9 @@ pub enum SpriteId {
     /// its left edge: chevrons marching between two dashed edges (32x8,
     /// two frames), stretched to the charge's length.
     ChargeLane,
+    /// One pillar of the Frost shaman's ice walls, standing on its bottom
+    /// edge (12x20, two frames: a glint runs down it).
+    IcePillar,
     // --- Dragon companion (12x12, 16x16, 20x20) ---
     CompanionHatchling,
     CompanionFledgling,
@@ -185,6 +188,12 @@ pub enum SpriteId {
     /// Bozbek, the Yeti chieftain: a yeti twice the lesser one's size,
     /// crowned with ice (32x32, two walking frames).
     YetiChieftain,
+    /// Kamayaz, the Frost shaman: wolf-pelt hood, drum and ice-crowned
+    /// staff (32x32, two frames: the crystal blazes as it calls).
+    FrostShaman,
+    /// Buzhan in his true form: the Frost Drake grown to the Ashen
+    /// Tyrant's size, in deeper blues (64x64).
+    DragonFrostTrue,
     // --- Sazkara's bosses (#194), 32x32, two frames each ---
     /// Bogbas, the Drowned captain, behind his round shield.
     DrownedCaptain,
@@ -522,7 +531,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 190] = [
+    pub const ALL: [SpriteId; 193] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -591,6 +600,7 @@ impl SpriteId {
         SpriteId::HalberdSpin,
         SpriteId::MeteorMark,
         SpriteId::ChargeLane,
+        SpriteId::IcePillar,
         SpriteId::CompanionHatchling,
         SpriteId::CompanionFledgling,
         SpriteId::CompanionDrake,
@@ -631,6 +641,8 @@ impl SpriteId {
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
         SpriteId::YetiChieftain,
+        SpriteId::FrostShaman,
+        SpriteId::DragonFrostTrue,
         SpriteId::DrownedCaptain,
         SpriteId::BogWitch,
         SpriteId::LeechMother,
@@ -786,10 +798,11 @@ mod tests {
             CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (20, 20),
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
-            DragonAshen => (64, 64),
-            YetiChieftain | DrownedCaptain | BogWitch | LeechMother => (32, 32),
+            DragonAshen | DragonFrostTrue => (64, 64),
+            YetiChieftain | FrostShaman | DrownedCaptain | BogWitch | LeechMother => (32, 32),
             FogVeil => (128, 128),
             ChargeLane => (32, 8),
+            IcePillar => (12, 20),
             Yeti | SandWurm | SandMound | DrownedKnight => (20, 20),
             Tree | SnowPine | Cactus | DrownedTree => (16, 32),
             Ruin | SnowRuin | BleachedBones | SunkenRuin => (16, 24),
@@ -1048,11 +1061,14 @@ mod tests {
             DragonFrost,
             DragonAshen,
             YetiChieftain,
+            FrostShaman,
+            DragonFrostTrue,
             DrownedCaptain,
             BogWitch,
             LeechMother,
             MireDrop,
             ChargeLane,
+            IcePillar,
         ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
@@ -1122,6 +1138,31 @@ mod tests {
             );
             assert!((0..lane.frame_width).any(|x| alpha(x, 4) > 0), "chevrons in the middle");
         }
+    }
+
+    /// Buzkar's later bosses (#192): the Frost shaman towers over the snow
+    /// wolves it calls, its crystal blazes in its second frame, and Buzhan's
+    /// true form is the Frost Drake grown to the Ashen Tyrant's size, in
+    /// colours of its own. An ice pillar stands on its bottom edge.
+    #[test]
+    fn buzkar_bosses_are_drawn_apart() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let (shaman, wolf) = (sheet(FrostShaman), sheet(SnowWolf));
+        assert!(shaman.frame_height > wolf.frame_height);
+        assert!(opaque(&shaman.frames[0]) > opaque(&wolf.frames[0]) * 2);
+        assert_ne!(shaman.frames[0], shaman.frames[1]);
+        assert_ne!(shaman.frames, sheet(BogWitch).frames);
+        let (home, woods, tyrant) = (sheet(DragonFrostTrue), sheet(DragonFrost), sheet(DragonAshen));
+        assert_eq!((home.frame_width, home.frame_height), (tyrant.frame_width, tyrant.frame_height));
+        assert!(home.frame_width > woods.frame_width);
+        assert_eq!(home.frames.len(), woods.frames.len());
+        let pillar = sheet(IcePillar);
+        let alpha = |x: u32, y: u32| pillar.frames[0][((y * pillar.frame_width + x) * 4 + 3) as usize];
+        let bottom = pillar.frame_height - 1;
+        assert!((0..pillar.frame_width).any(|x| alpha(x, bottom) > 0), "it stands on its bottom edge");
+        assert!((0..pillar.frame_width).all(|x| alpha(x, 0) == 0), "with room above its tip");
+        assert_ne!(pillar.frames[0], pillar.frames[1], "the glint moves");
     }
 
     /// Sazkara's bosses (#194) tower over the drowned knight, differ from

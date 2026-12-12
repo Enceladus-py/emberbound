@@ -115,14 +115,17 @@ Like Kumsar's, each keeps a plain description after its coined name
 
 ### Bosses of Buzkar (#192)
 
-Buzkar's own boss chain arrives boss by boss (the Frost shaman and
-Buzhan's true form are still to come). Like the elders, each boss's
-name is the same in every language and its epithet is translated
-("Bozbek, the Yeti Chieftain" / "Bozbek, Yeti Beyi").
+Buzkar's own boss chain: the Yeti chieftain, the Frost shaman and Buzhan's
+true form. Like the elders, each boss's name is the same in every language
+and its epithet is translated ("Bozbek, the Yeti Chieftain" / "Bozbek, Yeti
+Beyi"). Buzhan keeps his name in his true form, the elder met in Yarpak
+Woods, and takes an epithet of his home.
 
 | Working name | Name | Epithet (EN / TR) | Built from | In game |
 |---|---|---|---|---|
 | Yeti chieftain | **Bozbek** | the Yeti Chieftain / Yeti Beyi | *boz* (grey) + *bek* (Old Turkic *beg*, chief): "the grey chief", lord of the Iriboz | yes |
+| Frost shaman | **Kamayaz** | the Frost Shaman / Ayaz Kamı | *kam* (shaman, Old Turkic) + *ayaz* (frost): "the frost shaman", who calls the Karbori wolves | yes |
+| Buzhan's true form | **Buzhan** | the Lord of Buzkar / Buzkar'ın Hanı | the elder's own name (*buz* + *han*, "the ice lord"), at home in Buzkar | yes |
 
 ### Bosses of Sazkara (#194)
 

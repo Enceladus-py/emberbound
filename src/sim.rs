@@ -17,7 +17,7 @@ use bevy::prelude::*;
 use std::time::Instant;
 
 use emberbound_core::{
-    AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState,
+    AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState, IceWall,
     Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
@@ -436,7 +436,12 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
             (format!("{:?}", monster.kind), distance)
         })
         .unzip();
-    let dragons = world.query::<&Dragon>().iter(world).map(|dragon| format!("{:?}", dragon.kind)).collect();
+    let (dragons, dragon_health) = world
+        .query::<(&Dragon, &Health)>()
+        .iter(world)
+        .map(|(dragon, health)| (format!("{:?}", dragon.kind), health.fraction()))
+        .unzip();
+    let ice_walls = world.query::<&IceWall>().iter(world).count();
     Snapshot {
         tick,
         screen: format!("{state:?}"),
@@ -450,6 +455,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         hero_pace,
         hero_poisoned,
         dragons,
+        dragon_health,
+        ice_walls,
         objectives_done: stats.objectives.completed(),
     }
 }

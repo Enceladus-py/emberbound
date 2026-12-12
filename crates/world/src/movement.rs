@@ -1,8 +1,9 @@
 //! Kinematics: integrates [`Velocity`] and [`Knockback`] and keeps walkers
-//! out of water, trees, rocks and ruins.
+//! out of water, trees, rocks and ruins, and out of the pillars of an ice
+//! wall ([`IceWall`]).
 
 use bevy::prelude::*;
-use emberbound_core::{Body, Chilled, GameSet, Knockback, Owner, Player, Terrain, Velocity};
+use emberbound_core::{Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Velocity};
 use emberbound_domain::world::{TILE_SIZE, TileSource};
 
 /// Seconds in which knockback loses half of its speed.
@@ -16,16 +17,23 @@ const MAX_STEP: f32 = TILE_SIZE * 0.5;
 /// Moves a walker by `delta`, one axis at a time so it slides along
 /// obstacles instead of sticking to them, in steps short enough not to
 /// tunnel. A walker that already overlaps an obstacle (e.g. it was spawned
-/// or shoved there) moves freely until it is out again.
-fn walk(map: &dyn TileSource, mut position: Vec2, delta: Vec2, radius: f32) -> Vec2 {
+/// or shoved there, or an ice wall rose round it) moves freely until it is
+/// out again. `walls` are the ice pillars standing: (centre, radius).
+fn walk(map: &dyn TileSource, walls: &[(Vec2, f32)], mut position: Vec2, delta: Vec2, radius: f32) -> Vec2 {
+    let open = |x: f32, y: f32| {
+        map.is_walkable_at(x, y, radius)
+            && walls.iter().all(|&(centre, reach)| {
+                centre.distance_squared(Vec2::new(x, y)) >= (reach + radius) * (reach + radius)
+            })
+    };
     let steps = (delta.abs().max_element() / MAX_STEP).ceil().max(1.0);
     let step = delta / steps;
     for _ in 0..steps as u32 {
-        let stuck = !map.is_walkable_at(position.x, position.y, radius);
-        if stuck || map.is_walkable_at(position.x + step.x, position.y, radius) {
+        let stuck = !open(position.x, position.y);
+        if stuck || open(position.x + step.x, position.y) {
             position.x += step.x;
         }
-        if stuck || map.is_walkable_at(position.x, position.y + step.y, radius) {
+        if stuck || open(position.x, position.y + step.y) {
             position.y += step.y;
         }
     }
@@ -34,13 +42,19 @@ fn walk(map: &dyn TileSource, mut position: Vec2, delta: Vec2, radius: f32) -> V
 
 /// Applies `(velocity + knockback) * dt` to everything that has a velocity,
 /// the velocity slowed while [`Chilled`] (knockback is not). Only bodies
-/// on foot collide with the terrain.
+/// on foot collide with the terrain and with ice walls.
 fn integrate_velocities(
     time: Res<Time>,
     terrain: Res<Terrain>,
-    mut movers: Query<(&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>)>,
+    walls: Query<(&Transform, &IceWall)>,
+    mut movers: Query<
+        (&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>),
+        Without<IceWall>,
+    >,
 ) {
     let dt = time.delta_secs();
+    let walls: Vec<(Vec2, f32)> =
+        walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
     for (mut transform, velocity, knockback, body, chilled) in &mut movers {
         let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
         let delta = (velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt;
@@ -49,7 +63,7 @@ fn integrate_velocities(
         }
         let position = transform.translation.truncate();
         let moved = match body {
-            Some(body) if body.walks => walk(terrain.tiles(), position, delta, body.radius),
+            Some(body) if body.walks => walk(terrain.tiles(), &walls, position, delta, body.radius),
             _ => position + delta,
         };
         if moved != position {
@@ -131,14 +145,14 @@ mod tests {
         let map = map(OPEN);
         let start = at(2, 2);
         let delta = Vec2::new(13.0, -9.5);
-        assert_eq!(walk(&map, start, delta, RADIUS), start + delta);
+        assert_eq!(walk(&map, &[], start, delta, RADIUS), start + delta);
     }
 
     #[test]
     fn walking_diagonally_into_a_wall_slides_along_it() {
         let map = map(WALL);
         let start = at(2, 3);
-        let moved = walk(&map, start, Vec2::new(20.0, 20.0), RADIUS);
+        let moved = walk(&map, &[], start, Vec2::new(20.0, 20.0), RADIUS);
         assert!(moved.x < 3.0 * TILE_SIZE - RADIUS + 0.01, "x stops at the wall: {moved}");
         assert_eq!(moved.y, start.y + 20.0, "the free axis keeps moving");
         assert!(map.is_walkable_at(moved.x, moved.y, RADIUS));
@@ -149,7 +163,7 @@ mod tests {
         let map = map(WALL);
         let start = at(1, 3);
         for distance in [TILE_SIZE, 3.0 * TILE_SIZE, 6.0 * TILE_SIZE, 40.0 * TILE_SIZE] {
-            let moved = walk(&map, start, Vec2::new(distance, 0.0), RADIUS);
+            let moved = walk(&map, &[], start, Vec2::new(distance, 0.0), RADIUS);
             assert!(moved.x < 3.0 * TILE_SIZE, "{distance} units went through the wall to {moved}");
             assert_eq!(moved.y, start.y);
         }
@@ -164,7 +178,7 @@ mod tests {
         let edge = 2.0 * CHUNK_SIZE as f32 * TILE_SIZE;
         for angle in 0..16 {
             let delta = Vec2::from_angle(angle as f32 * std::f32::consts::TAU / 16.0) * 4.0 * edge;
-            let moved = walk(&world, start, delta, RADIUS);
+            let moved = walk(&world, &[], start, delta, RADIUS);
             assert!(world.is_walkable_at(moved.x, moved.y, RADIUS), "ended on blocked ground at {moved}");
             assert!(moved.abs().max_element() < edge, "walked off the loaded chunks to {moved}");
         }
@@ -175,7 +189,7 @@ mod tests {
         let map = map(WALL);
         let start = at(3, 3);
         assert!(!map.is_walkable_at(start.x, start.y, RADIUS));
-        let moved = walk(&map, start, Vec2::new(2.0 * TILE_SIZE, 0.0), RADIUS);
+        let moved = walk(&map, &[], start, Vec2::new(2.0 * TILE_SIZE, 0.0), RADIUS);
         assert_eq!(moved, start + Vec2::new(2.0 * TILE_SIZE, 0.0));
         assert!(map.is_walkable_at(moved.x, moved.y, RADIUS));
     }
@@ -218,6 +232,34 @@ mod tests {
         assert!(position(&app, walker).x < 3.0 * TILE_SIZE, "the walker stays west of the wall");
         assert!(position(&app, flyer).x > 4.0 * TILE_SIZE, "the flyer passes over it");
         assert!(position(&app, unbodied).x > 4.0 * TILE_SIZE, "no body, no collision");
+    }
+
+    /// An ice pillar (#192) stops walkers as a tree would, lets flyers
+    /// over, and lets a walker it rose round walk out.
+    #[test]
+    fn ice_pillars_stop_walkers_but_not_flyers() {
+        let mut app = app(OPEN);
+        let start = at(0, 2);
+        let pillar = start + Vec2::X * TILE_SIZE * 2.0;
+        app.world_mut().spawn((Transform::from_translation(pillar.extend(0.0)), IceWall { radius: 6.0 }));
+        let mover = |at: Vec2, walks| {
+            (
+                Transform::from_translation(at.extend(0.0)),
+                Velocity(Vec2::X * 200.0),
+                Body { radius: RADIUS, walks },
+            )
+        };
+        let walker = app.world_mut().spawn(mover(start, true)).id();
+        let flyer = app.world_mut().spawn(mover(start, false)).id();
+        let caught = app.world_mut().spawn(mover(pillar, true)).id();
+        for _ in 0..20 {
+            app.update();
+        }
+        assert!(position(&app, walker).x <= pillar.x - 6.0 - RADIUS + 0.01, "the walker stops at the pillar");
+        assert!(position(&app, flyer).x > pillar.x + TILE_SIZE, "the flyer passes over it");
+        assert!(position(&app, caught).x > pillar.x + 6.0 + RADIUS, "the caught walker walks out");
+        let pillar_moved = app.world_mut().query::<(&Transform, &IceWall)>().single(app.world()).unwrap().0;
+        assert_eq!(pillar_moved.translation.truncate(), pillar, "a pillar stands still");
     }
 
     #[test]

@@ -103,13 +103,13 @@
                     monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
                 ),
             ],
-            // Buzkar's own chain is coming boss by boss (#192): its Yeti
-            // chieftain, Bozbek, leads it. Until the Frost shaman and
-            // Buzhan's true form arrive, the rest is Yarpak Woods'.
+            // Buzkar's own chain (#192): Bozbek, the Yeti chieftain;
+            // Kamayaz, the Frost shaman; then Buzhan, the elder met in
+            // Yarpak Woods, in his true form at home.
             bosses: [
                 (boss: YetiChieftain, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: FrostShaman, kills_to_lure: 30),
+                (boss: FrostDrakeTrue, kills_to_lure: 42),
             ],
         ),
         // Kumsar: dunes, oases, cacti and bleached bones. Oases are few and
