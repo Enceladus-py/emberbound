@@ -1,0 +1,18 @@
+[package]
+name = "emberbound_view3d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Lit, shadowed 3D meshes on top of the workspace's 2D feature set.
+bevy = { workspace = true, features = ["bevy_pbr", "bevy_light"] }
+emberbound_domain.workspace = true
+emberbound_core.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Validates the finish shader in the tests.
+naga = { version = "30", features = ["wgsl-in"] }

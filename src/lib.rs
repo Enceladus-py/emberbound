@@ -10,8 +10,8 @@
 //!   They need no window, renderer, audio or input device.
 //! * [`PresentationPlugins`]: everything a player sees, hears and touches:
 //!   devices, the stored profile, achievements, gear drops, language,
-//!   camera, ground drawing, y-sorting, UI, effects, sound, haptics and
-//!   diagnostics.
+//!   camera, ground drawing, the 3D view, y-sorting, UI, effects, sound,
+//!   haptics and diagnostics.
 //!
 //! The game adds both on top of Bevy's `DefaultPlugins` (see `main.rs`);
 //! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
@@ -87,6 +87,7 @@ impl PluginGroup for PresentationPlugins {
             .add(replays::ReplaysPlugin)
             .add(haptics::HapticsPlugin)
             .add(emberbound_world::WorldViewPlugin)
+            .add(emberbound_view3d::View3dPlugin)
             .add(emberbound_combat::CombatViewPlugin)
             .add(emberbound_ui::UiPlugin)
             .add(emberbound_audio::SoundPlugin);
