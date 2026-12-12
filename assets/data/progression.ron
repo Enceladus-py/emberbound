@@ -22,4 +22,41 @@
     // With the Last Stand boon, below `below` of max health the sword hits
     // `damage` times harder and the hero walks `speed` times faster.
     last_stand: (below: 0.35, damage: 1.5, speed: 1.15),
+    // What a blow or a touch does to the hero (left out, these same numbers).
+    // After a hit lands they are untouchable for `mercy_seconds`. A touch of
+    // the horde shoves them with `touch_knockback` (unless the monster shoves
+    // its own way), and Thornhide strikes back with `thorns_knockback` times
+    // that.
+    hurt: (mercy_seconds: 0.85, touch_knockback: 170.0, thorns_knockback: 0.5),
+    // A Phoenix Feather's rebirth (left out, these same numbers): back with
+    // `health` of max health and untouchable for `mercy_seconds` (Aurelion's
+    // free revive too), then a blast of `blast_damage` and `blast_knockback`
+    // strikes the horde within `blast_radius`.
+    rebirth: (
+        health: 0.5,
+        mercy_seconds: 2.0,
+        blast_radius: 80.0,
+        blast_damage: 40.0,
+        blast_knockback: 260.0,
+    ),
+    // The Wildfire boon (left out, these same numbers): a slain monster may
+    // burst into `bolts` fire bolts, evenly round, each of the companion's
+    // damage with `knockback`, flying at `speed` for `lifetime`, `radius` wide.
+    wildfire: (bolts: 6, speed: 120.0, radius: 4.0, lifetime: 0.7, knockback: 50.0),
+    // The Ember Wake boon (left out, these same numbers). A move that carries
+    // the hero lays burning patches for `trail_seconds` after it starts, one
+    // every `patch_spacing`; one cast where they stand lays a patch under
+    // them and `ring_patches` round them, `ring_radius` away. A patch lasts
+    // `patch_seconds` and every `burn_interval` burns the horde within
+    // `burn_radius` (plus their own radius), with `burn_knockback`.
+    ember_wake: (
+        trail_seconds: 0.22,
+        patch_spacing: 9.0,
+        ring_patches: 8,
+        ring_radius: 16.0,
+        patch_seconds: 2.5,
+        burn_interval: 0.4,
+        burn_radius: 9.0,
+        burn_knockback: 20.0,
+    ),
 )
