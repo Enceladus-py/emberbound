@@ -728,6 +728,8 @@ mod tests {
         );
         app.update();
         assert_eq!(find(&mut app, Part::Unlock), None, "nothing left to buy on show");
+        let next = find(&mut app, Part::Next);
+        assert_eq!(app.world().resource::<MenuFocus>().0, next, "the focus moves on to Next");
         press(&mut app, Part::Next, 1);
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::Realms)]);
     }
