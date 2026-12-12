@@ -377,8 +377,11 @@ fn show_ember_bar(
     mut chunk: Single<&mut Node, (With<EmberChunk>, Without<EmberFill>)>,
     mut text: Single<(&mut Text, &mut EmberText)>,
 ) {
+    // A hero with no maximum health has no fraction to show; keep the last.
     let fraction = health.fraction();
-    bar.step(fraction, time.delta_secs());
+    if fraction.is_finite() {
+        bar.step(fraction, time.delta_secs());
+    }
     let filled = percent(bar.shown.clamp(0.0, 1.0) * 100.0);
     if fill.0.width != filled {
         fill.0.width = filled;
