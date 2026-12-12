@@ -5,21 +5,18 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Body, DamageRequest, GameState, Health, HeroState, Player, SignatureUsed, SpriteId, SpriteLibrary, Team,
-    layer,
+    Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::roster::Signature;
 
-/// How far the ring reaches, in world units.
-pub(crate) const RADIUS: f32 = 40.0;
-/// Share of a blow's damage the ring deals, and how hard it throws back.
-const DAMAGE: f32 = 0.6;
-const KNOCKBACK: f32 = 280.0;
+/// Frames per second of the ring's burst.
 const RING_FPS: f32 = 16.0;
 
 pub fn blast(
     mut used: MessageReader<SignatureUsed>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     hero: Single<&Health, With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body)>,
@@ -30,17 +27,20 @@ pub fn blast(
         if used.signature != Signature::FlameNova || hero.is_dead() {
             continue;
         }
+        // How far the ring reaches, the share of a blow's damage it deals and
+        // how hard it throws back.
+        let nova = tuning.roster.flame_nova();
         let blow = hero_state.stats.sword_attack(hero.fraction());
-        let attack = AttackProfile { damage: blow.damage * DAMAGE, knockback: KNOCKBACK, ..blow };
+        let attack = AttackProfile { damage: blow.damage * nova.damage, knockback: nova.knockback, ..blow };
         let origin = used.origin;
-        let scale = 2.0 * RADIUS / library.size(SpriteId::FlameNova).x;
+        let scale = 2.0 * nova.radius / library.size(SpriteId::FlameNova).x;
         commands.spawn((
             library.one_shot(SpriteId::FlameNova, RING_FPS),
             Transform::from_translation(origin.extend(layer::FX)).with_scale(Vec3::new(scale, scale, 1.0)),
             DespawnOnExit(GameState::InRun),
         ));
         for (target, transform, team, health, body) in &targets {
-            let close = transform.translation.truncate().distance(origin) <= RADIUS + body.radius;
+            let close = transform.translation.truncate().distance(origin) <= nova.radius + body.radius;
             if *team == Team::Horde && !health.is_dead() && close {
                 damage.write(DamageRequest { target, attack, origin });
             }
@@ -90,9 +90,10 @@ mod tests {
         let mut app = app();
         let ahead = spawn(&mut app, Team::Horde, Vec2::new(20.0, 0.0));
         let behind = spawn(&mut app, Team::Horde, Vec2::new(-30.0, 20.0));
+        let nova = Roster::shipped().flame_nova();
         // Its body just overlaps the ring's edge.
-        let edge = spawn(&mut app, Team::Horde, Vec2::new(0.0, RADIUS + 4.0));
-        spawn(&mut app, Team::Horde, Vec2::new(0.0, RADIUS + 6.0));
+        let edge = spawn(&mut app, Team::Horde, Vec2::new(0.0, nova.radius + 4.0));
+        spawn(&mut app, Team::Horde, Vec2::new(0.0, nova.radius + 6.0));
         let dead = spawn(&mut app, Team::Horde, Vec2::new(5.0, 5.0));
         app.world_mut().get_mut::<Health>(dead).unwrap().damage(1_000.0);
 
@@ -102,7 +103,7 @@ mod tests {
         let staff = Roster::shipped().weapons[&WeaponId::EmberStaff];
         for blow in &blows {
             assert_eq!(blow.origin, Vec2::ZERO, "pushed away from the hero");
-            assert!((blow.attack.damage - staff.attack.damage * DAMAGE).abs() < 1e-4);
+            assert!((blow.attack.damage - staff.attack.damage * nova.damage).abs() < 1e-4);
             assert!(blow.attack.knockback > 3.0 * staff.attack.knockback, "a hard shove");
         }
     }

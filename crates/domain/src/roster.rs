@@ -190,6 +190,18 @@ pub struct HeroSpec {
     /// What the Wyrmcaller's Rally does (hers alone; none for the others).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rally: Option<Rally>,
+    /// What the Bastion's Bulwark does (theirs alone; left out, the shipped
+    /// numbers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bulwark: Option<Bulwark>,
+    /// What the Emberseer's Flame Nova does (theirs alone; left out, the
+    /// shipped numbers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flame_nova: Option<FlameNova>,
+    /// What the Ranger's Volley Roll looses (theirs alone; left out, the
+    /// shipped numbers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volley_roll: Option<VolleyRoll>,
 }
 
 /// The Wyrmcaller's Rally: for `seconds` her dragon attacks `haste` times as
@@ -200,6 +212,161 @@ pub struct HeroSpec {
 pub struct Rally {
     pub seconds: f32,
     pub haste: f32,
+}
+
+/// The Bastion's Bulwark: for `seconds` nothing hurts them and missiles
+/// that reach them fly back. Its cooldown starts once it lowers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bulwark {
+    #[serde(default = "Bulwark::default_seconds")]
+    pub seconds: f32,
+}
+
+impl Bulwark {
+    fn default_seconds() -> f32 {
+        1.5
+    }
+}
+
+impl Default for Bulwark {
+    fn default() -> Self {
+        Self { seconds: Self::default_seconds() }
+    }
+}
+
+/// The Emberseer's Flame Nova: a ring of fire `radius` world units round
+/// the hero that deals `damage` times a blow of their weapon and throws
+/// back with `knockback`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlameNova {
+    #[serde(default = "FlameNova::default_radius")]
+    pub radius: f32,
+    #[serde(default = "FlameNova::default_damage")]
+    pub damage: f32,
+    #[serde(default = "FlameNova::default_knockback")]
+    pub knockback: f32,
+}
+
+impl FlameNova {
+    fn default_radius() -> f32 {
+        40.0
+    }
+    fn default_damage() -> f32 {
+        0.6
+    }
+    fn default_knockback() -> f32 {
+        280.0
+    }
+}
+
+impl Default for FlameNova {
+    fn default() -> Self {
+        Self {
+            radius: Self::default_radius(),
+            damage: Self::default_damage(),
+            knockback: Self::default_knockback(),
+        }
+    }
+}
+
+/// The Ranger's Volley Roll: `arrows` shots of their bow, spread evenly up
+/// to `half_fan` degrees either side of the aim, each dealing `damage` times
+/// a shot's damage.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VolleyRoll {
+    #[serde(default = "VolleyRoll::default_arrows")]
+    pub arrows: u32,
+    #[serde(default = "VolleyRoll::default_half_fan")]
+    pub half_fan: f32,
+    #[serde(default = "VolleyRoll::default_damage")]
+    pub damage: f32,
+}
+
+impl VolleyRoll {
+    fn default_arrows() -> u32 {
+        5
+    }
+    fn default_half_fan() -> f32 {
+        30.0
+    }
+    fn default_damage() -> f32 {
+        0.75
+    }
+}
+
+impl Default for VolleyRoll {
+    fn default() -> Self {
+        Self {
+            arrows: Self::default_arrows(),
+            half_fan: Self::default_half_fan(),
+            damage: Self::default_damage(),
+        }
+    }
+}
+
+/// How the hero moves when a move carries them, shared by every hero, and
+/// how fast any knockback dies away.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Movement {
+    /// A dash's speed (and a lunge's), as a multiple of the hero's move speed.
+    #[serde(default = "Movement::default_dash_speed_factor")]
+    pub dash_speed_factor: f32,
+    /// Seconds a dash (a Shadowstep, a Volley Roll) lasts.
+    #[serde(default = "Movement::default_dash_seconds")]
+    pub dash_seconds: f32,
+    /// Seconds the hero cannot be hurt after starting a dash.
+    #[serde(default = "Movement::default_dash_mercy_seconds")]
+    pub dash_mercy_seconds: f32,
+    /// A lunge (the Katana's dash-cut) lasts as long as it takes to cover
+    /// its distance at dash speed, at most this long.
+    #[serde(default = "Movement::default_lunge_max_seconds")]
+    pub lunge_max_seconds: f32,
+    /// The hero is unhurt for a lunge's motion, at most this long, so boons
+    /// that lengthen or repeat the lunge cannot stretch the cover.
+    #[serde(default = "Movement::default_lunge_cover_seconds")]
+    pub lunge_cover_seconds: f32,
+    /// Seconds in which any knockback (the hero's or a monster's) loses
+    /// half of its speed.
+    #[serde(default = "Movement::default_knockback_half_life")]
+    pub knockback_half_life: f32,
+}
+
+impl Movement {
+    fn default_dash_speed_factor() -> f32 {
+        3.4
+    }
+    fn default_dash_seconds() -> f32 {
+        0.18
+    }
+    fn default_dash_mercy_seconds() -> f32 {
+        0.3
+    }
+    fn default_lunge_max_seconds() -> f32 {
+        0.25
+    }
+    fn default_lunge_cover_seconds() -> f32 {
+        0.125
+    }
+    fn default_knockback_half_life() -> f32 {
+        0.08
+    }
+}
+
+impl Default for Movement {
+    fn default() -> Self {
+        Self {
+            dash_speed_factor: Self::default_dash_speed_factor(),
+            dash_seconds: Self::default_dash_seconds(),
+            dash_mercy_seconds: Self::default_dash_mercy_seconds(),
+            lunge_max_seconds: Self::default_lunge_max_seconds(),
+            lunge_cover_seconds: Self::default_lunge_cover_seconds(),
+            knockback_half_life: Self::default_knockback_half_life(),
+        }
+    }
 }
 
 /// A weapon's blow, as read from `assets/data/heroes.ron`.
@@ -305,6 +472,9 @@ pub const MAX_SHOTS: u32 = 16;
 pub struct Roster {
     pub heroes: BTreeMap<HeroId, HeroSpec>,
     pub weapons: BTreeMap<WeaponId, WeaponSpec>,
+    /// Dashes, lunges and knockback (left out, the shipped numbers).
+    #[serde(default)]
+    pub movement: Movement,
 }
 
 /// The shipped roster file, embedded in every build.
@@ -366,6 +536,49 @@ impl Roster {
                 }
                 None => {}
             }
+            let signature = hero.signature();
+            let only = |field: &str, theirs: Signature| -> Result<(), TuningError> {
+                if signature == theirs {
+                    Ok(())
+                } else {
+                    Err(TuningError(format!("heroes.{hero:?}: {field} is for the {theirs:?}'s hero only")))
+                }
+            };
+            if let Some(bulwark) = spec.bulwark {
+                only("bulwark", Signature::Bulwark)?;
+                check_numbers(&format!("heroes.{hero:?}.bulwark"), &[("seconds", bulwark.seconds, true)])?;
+            }
+            if let Some(nova) = spec.flame_nova {
+                only("flame_nova", Signature::FlameNova)?;
+                check_numbers(
+                    &format!("heroes.{hero:?}.flame_nova"),
+                    &[
+                        ("radius", nova.radius, true),
+                        ("damage", nova.damage, true),
+                        ("knockback", nova.knockback, false),
+                    ],
+                )?;
+            }
+            if let Some(volley) = spec.volley_roll {
+                only("volley_roll", Signature::VolleyRoll)?;
+                let name = format!("heroes.{hero:?}.volley_roll");
+                check_numbers(
+                    &name,
+                    &[("half_fan", volley.half_fan, false), ("damage", volley.damage, true)],
+                )?;
+                if !(1..=MAX_SHOTS).contains(&volley.arrows) {
+                    return fail(format!(
+                        "{name}: arrows must be between 1 and {MAX_SHOTS}, got {}",
+                        volley.arrows
+                    ));
+                }
+                if volley.half_fan > 180.0 {
+                    return fail(format!(
+                        "{name}: half_fan is degrees either side of the aim, at most 180, got {}",
+                        volley.half_fan
+                    ));
+                }
+            }
             if !self.weapons.contains_key(&hero.starting_weapon()) {
                 return fail(format!(
                     "heroes.{hero:?}: its starting weapon {:?} is not listed",
@@ -373,6 +586,18 @@ impl Roster {
                 ));
             }
         }
+        let movement = &self.movement;
+        check_numbers(
+            "movement",
+            &[
+                ("dash_speed_factor", movement.dash_speed_factor, true),
+                ("dash_seconds", movement.dash_seconds, true),
+                ("dash_mercy_seconds", movement.dash_mercy_seconds, false),
+                ("lunge_max_seconds", movement.lunge_max_seconds, true),
+                ("lunge_cover_seconds", movement.lunge_cover_seconds, false),
+                ("knockback_half_life", movement.knockback_half_life, true),
+            ],
+        )?;
         for (weapon, spec) in &self.weapons {
             let name = format!("weapons.{weapon:?}");
             let attack = &spec.attack;
@@ -480,6 +705,24 @@ impl Roster {
         self.heroes.values().find_map(|hero| hero.rally)
     }
 
+    /// What the Bulwark does: the numbers of the hero whose signature it is,
+    /// else the shipped ones.
+    pub fn bulwark(&self) -> Bulwark {
+        self.heroes.values().find_map(|hero| hero.bulwark).unwrap_or_default()
+    }
+
+    /// What the Flame Nova does: the numbers of the hero whose signature it
+    /// is, else the shipped ones.
+    pub fn flame_nova(&self) -> FlameNova {
+        self.heroes.values().find_map(|hero| hero.flame_nova).unwrap_or_default()
+    }
+
+    /// What the Volley Roll looses: the numbers of the hero whose signature
+    /// it is, else the shipped ones.
+    pub fn volley_roll(&self) -> VolleyRoll {
+        self.heroes.values().find_map(|hero| hero.volley_roll).unwrap_or_default()
+    }
+
     /// The specs of a pick, after [`Roster::resolve`].
     pub fn specs(&self, hero: HeroId, weapon: WeaponId) -> (&HeroSpec, &WeaponSpec) {
         let (hero, weapon) = self.resolve(hero, weapon);
@@ -534,7 +777,10 @@ mod tests {
                 move_speed: 78.0,
                 armor: 0.0,
                 signature_cooldown: 1.6,
-                rally: None
+                rally: None,
+                bulwark: None,
+                flame_nova: None,
+                volley_roll: None,
             }
         );
         assert_eq!(
@@ -951,5 +1197,98 @@ mod tests {
                 Some(Rally { seconds: 0.0, haste: 2.0 }))
             .contains("seconds must be above 0")
         );
+    }
+
+    /// The signatures' and movement's numbers are data; a file from before
+    /// they were (none of the blocks) plays exactly as the shipped one.
+    #[test]
+    fn signatures_and_movement_are_data_with_the_old_numbers_as_defaults() {
+        let roster = Roster::shipped();
+        assert_eq!(roster.heroes[&HeroId::Bastion].bulwark, Some(roster.bulwark()));
+        assert_eq!(roster.heroes[&HeroId::Emberseer].flame_nova, Some(roster.flame_nova()));
+        assert_eq!(roster.heroes[&HeroId::Ranger].volley_roll, Some(roster.volley_roll()));
+        // The shipped file and the defaults agree, bit for bit, so dropping
+        // a block changes nothing.
+        assert_eq!(roster.bulwark(), Bulwark::default());
+        assert_eq!(roster.flame_nova(), FlameNova::default());
+        assert_eq!(roster.volley_roll(), VolleyRoll::default());
+        assert_eq!(roster.movement, Movement::default());
+        assert_eq!(Bulwark::default(), Bulwark { seconds: 1.5 });
+        assert_eq!(FlameNova::default(), FlameNova { radius: 40.0, damage: 0.6, knockback: 280.0 });
+        assert_eq!(VolleyRoll::default(), VolleyRoll { arrows: 5, half_fan: 30.0, damage: 0.75 });
+        assert_eq!(
+            Movement::default(),
+            Movement {
+                dash_speed_factor: 3.4,
+                dash_seconds: 0.18,
+                dash_mercy_seconds: 0.3,
+                lunge_max_seconds: 0.25,
+                lunge_cover_seconds: 0.125,
+                knockback_half_life: 0.08,
+            }
+        );
+
+        // The shipped file as it was: no signature blocks, no movement.
+        let start = SHIPPED_ROSTER.find("    movement: (").expect("a movement block");
+        let end = start + SHIPPED_ROSTER[start..].find("\n    ),\n").expect("its end") + "\n    ),\n".len();
+        let text: String = [&SHIPPED_ROSTER[..start], &SHIPPED_ROSTER[end..]]
+            .concat()
+            .lines()
+            .filter(|line| !["bulwark:", "flame_nova:", "volley_roll:"].iter().any(|key| line.contains(key)))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert!(!["movement", "bulwark", "flame_nova", "volley_roll"].iter().any(|key| text.contains(key)));
+        let old = Roster::from_ron(&text).expect("an older file still loads");
+        assert_eq!(old.movement, roster.movement);
+        assert_eq!(
+            (old.bulwark(), old.flame_nova(), old.volley_roll()),
+            (roster.bulwark(), roster.flame_nova(), roster.volley_roll())
+        );
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial = SHIPPED_ROSTER.replacen("radius: 40.0, ", "", 1);
+        assert_ne!(partial, SHIPPED_ROSTER);
+        assert_eq!(Roster::from_ron(&partial).unwrap().flame_nova(), roster.flame_nova());
+    }
+
+    #[test]
+    fn signature_and_movement_numbers_are_checked() {
+        let refused = |change: fn(&mut Roster)| {
+            let mut roster = Roster::shipped();
+            change(&mut roster);
+            roster.validate().unwrap_err().0
+        };
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Warrior).unwrap().bulwark = Some(Bulwark::default())),
+            "heroes.Warrior: bulwark is for the Bulwark's hero only"
+        );
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Ranger).unwrap().flame_nova = Some(FlameNova::default())),
+            "heroes.Ranger: flame_nova is for the FlameNova's hero only"
+        );
+        assert!(
+            refused(|r| r.heroes.get_mut(&HeroId::Bastion).unwrap().bulwark = Some(Bulwark { seconds: 0.0 }))
+                .contains("heroes.Bastion.bulwark: seconds must be above 0")
+        );
+        assert!(
+            refused(|r| r.heroes.get_mut(&HeroId::Emberseer).unwrap().flame_nova =
+                Some(FlameNova { radius: -1.0, ..FlameNova::default() }))
+            .contains("heroes.Emberseer.flame_nova: radius")
+        );
+        assert_eq!(
+            refused(|r| r.heroes.get_mut(&HeroId::Ranger).unwrap().volley_roll =
+                Some(VolleyRoll { arrows: 0, ..VolleyRoll::default() })),
+            "heroes.Ranger.volley_roll: arrows must be between 1 and 16, got 0"
+        );
+        assert!(
+            refused(|r| r.heroes.get_mut(&HeroId::Ranger).unwrap().volley_roll =
+                Some(VolleyRoll { half_fan: 200.0, ..VolleyRoll::default() }))
+            .starts_with("heroes.Ranger.volley_roll: half_fan")
+        );
+        assert_eq!(
+            refused(|r| r.movement.knockback_half_life = 0.0),
+            "movement: knockback_half_life must be above 0, got 0"
+        );
+        assert!(refused(|r| r.movement.dash_seconds = f32::NAN).starts_with("movement: dash_seconds"));
     }
 }

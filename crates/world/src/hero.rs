@@ -6,10 +6,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Aim, Armor, BULWARK_SECONDS, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health,
-    HeroState, Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup,
-    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle,
-    hero_strike, hero_tumble,
+    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health, HeroState,
+    Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed,
+    SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
+    hero_tumble,
 };
 use emberbound_domain::roster::{Signature, WeaponPattern};
 
@@ -22,21 +22,6 @@ const SHADOW_OFFSET_Y: f32 = -7.0;
 /// ...and far enough below the hero's y-sorted depth to be under every
 /// actor, yet above the ground and pickups.
 const SHADOW_OFFSET_Z: f32 = -5.0;
-
-/// Dash speed as a multiple of the hero's move speed.
-const DASH_SPEED_FACTOR: f32 = 3.4;
-/// Seconds a dash lasts.
-const DASH_SECONDS: f32 = 0.18;
-/// Seconds the hero cannot be hurt after starting a dash.
-const DASH_INVULNERABLE_SECONDS: f32 = 0.3;
-
-/// A lunge's speed, as a multiple of the hero's move speed (like a dash).
-/// It lasts as long as it takes to cover its distance, at most this long.
-const LUNGE_MAX_SECONDS: f32 = 0.25;
-/// The hero is unhurt for a lunge's motion, at most this long: the base
-/// cut's length, so attack-speed and reach boons that lengthen or repeat the
-/// lunge cannot stretch the cover over most of a run.
-const LUNGE_COVER_SECONDS: f32 = 0.125;
 
 /// The dash in progress, if any. Lives on the [`Player`].
 #[derive(Component, Debug, Default)]
@@ -62,6 +47,7 @@ struct Dash {
 fn take_lunge(
     time: Res<Time>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut lunges: MessageReader<Lunge>,
     mut player: Single<(Entity, &Health, &mut Facing, &mut Dash, Option<&Invulnerable>), With<Player>>,
     mut commands: Commands,
@@ -75,14 +61,16 @@ fn take_lunge(
     }
     // The speed at the cut: healing or a hit mid-lunge shifts its length a
     // little, as it shifts a walk's.
-    let speed = (hero.stats.speed(health.fraction()) * DASH_SPEED_FACTOR).max(1.0);
+    let movement = &tuning.roster.movement;
+    let speed = (hero.stats.speed(health.fraction()) * movement.dash_speed_factor).max(1.0);
     let step = time.delta_secs().max(f32::EPSILON);
     // Whole steps of dash speed that cover the distance without passing it (a
     // cut lands clear by a margin that a rounded-up step could eat), at
-    // most `LUNGE_MAX_SECONDS`. The next step's `update_dash` takes a step
+    // most `lunge_max_seconds`. The next step's `update_dash` takes a step
     // off first; the extra half step keeps exactly `steps` of motion.
-    let steps =
-        (lunge.distance / speed / step).floor().clamp(1.0, (LUNGE_MAX_SECONDS / step).floor().max(1.0));
+    let steps = (lunge.distance / speed / step)
+        .floor()
+        .clamp(1.0, (movement.lunge_max_seconds / step).floor().max(1.0));
     dash.direction = lunge.direction.normalize_or(facing.0);
     dash.keep_facing = true;
     dash.lunge = true;
@@ -90,7 +78,7 @@ fn take_lunge(
     dash.remaining = (steps + 0.5) * step;
     // Unhurt from the next step's blows through the motion (as with any
     // cover, Thornhide does not strike back meanwhile).
-    let cover = dash.remaining.min(LUNGE_COVER_SECONDS);
+    let cover = dash.remaining.min(movement.lunge_cover_seconds);
     let mut player_commands = commands.entity(*entity);
     player_commands.insert(Lunging);
     if invulnerable.is_none_or(|i| i.0.remaining_secs() < cover) {
@@ -139,7 +127,7 @@ fn spawn_hero(
 /// backward from their aim and keeps facing it, so `combat`'s arrows fly
 /// where the hero looks; the Emberseer stays put while `combat` bursts the
 /// Flame Nova around them; the Bastion raises the Bulwark: no dash, but
-/// [`Guarding`] and no hurt for [`BULWARK_SECONDS`], counted down here; its
+/// [`Guarding`] and no hurt for the Bulwark's `seconds`, counted down here; its
 /// cooldown only starts once it lowers; the Wyrmcaller calls the Rally where
 /// she stands (`combat` hastens her dragon), a call, not a dodge, so with no
 /// mercy frames, and its cooldown only starts once it ends.
@@ -197,6 +185,8 @@ fn update_dash(
     }
     // The hero actually played: one the data does not list plays the Warrior.
     let signature = tuning.roster.resolve(hero.hero, hero.weapon).0.signature();
+    let movement = &tuning.roster.movement;
+    let bulwark = tuning.roster.bulwark().seconds;
     // The aim settled last step: the player's, an assist lock, or facing.
     let looking = aim.map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
     match signature {
@@ -205,18 +195,18 @@ fn update_dash(
             dash.keep_facing = true;
             dash.lunge = false;
             facing.0 = looking;
-            dash.remaining = DASH_SECONDS;
+            dash.remaining = movement.dash_seconds;
         }
         Signature::FlameNova => {}
         Signature::Rally => cooldown.hold = tuning.roster.rally().map_or(0.0, |rally| rally.seconds),
         Signature::Bulwark => {
-            commands.entity(*entity).insert(Guarding { remaining: BULWARK_SECONDS });
+            commands.entity(*entity).insert(Guarding { remaining: bulwark });
         }
         _ => {
             dash.direction = intent.movement.try_normalize().unwrap_or(facing.0);
             dash.keep_facing = false;
             dash.lunge = false;
-            dash.remaining = DASH_SECONDS;
+            dash.remaining = movement.dash_seconds;
         }
     }
     cooldown.remaining = cooldown.total;
@@ -224,9 +214,9 @@ fn update_dash(
     signatures.write(SignatureUsed { signature, origin: transform.translation.truncate(), aim: looking });
     // Never cut short a longer grace period the hero already enjoys.
     let grace = match signature {
-        Signature::Bulwark => BULWARK_SECONDS,
+        Signature::Bulwark => bulwark,
         Signature::Rally => return,
-        _ => DASH_INVULNERABLE_SECONDS,
+        _ => movement.dash_mercy_seconds,
     };
     if invulnerable.is_none_or(|i| i.0.remaining_secs() < grace) {
         commands.entity(*entity).insert(Invulnerable::seconds(grace));
@@ -250,7 +240,7 @@ fn steer_hero(
     velocity.0 = if health.is_dead() {
         Vec2::ZERO
     } else if dash.remaining > 0.0 {
-        dash.direction * speed * DASH_SPEED_FACTOR
+        dash.direction * speed * tuning.roster.movement.dash_speed_factor
     } else {
         let swiftness = tuning.companions.spec(hero.dragon).swiftness;
         intent.movement.clamp_length_max(1.0) * speed * (1.0 + swiftness)
@@ -301,6 +291,7 @@ fn animate_hero(
     time: Res<Time>,
     library: Res<SpriteLibrary>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut cues: MessageReader<GameCue>,
     mut strike: ResMut<StrikePose>,
     mut player: Single<(&Velocity, &Facing, &Dash, &mut Sprite, &mut SpriteAnim), With<Player>>,
@@ -321,7 +312,7 @@ fn animate_hero(
     // quarter of the roll, set by how far the roll has gone.
     if let Some(tumble) = hero_tumble(hero.weapon).filter(|_| dash.remaining > 0.0 && dash.keep_facing) {
         library.switch(sprite, anim, tumble);
-        let turns = ((1.0 - dash.remaining / DASH_SECONDS) * 4.0) as usize;
+        let turns = ((1.0 - dash.remaining / tuning.roster.movement.dash_seconds) * 4.0) as usize;
         if let Some(atlas) = sprite.texture_atlas.as_mut() {
             atlas.index = turns.min(3);
         }
@@ -550,9 +541,14 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
     use emberbound_domain::profile::{DragonId, HeroId};
-    use emberbound_domain::roster::WeaponId;
+    use emberbound_domain::roster::{Movement, Roster, WeaponId};
 
     use super::*;
+
+    /// How dashes and lunges go in the shipped data.
+    fn movement() -> Movement {
+        Roster::shipped().movement
+    }
 
     fn app(intent: PlayerIntent, aim: Aim) -> (App, Entity) {
         let mut app = App::new();
@@ -786,14 +782,14 @@ mod tests {
 
         let walk = app.world().resource::<HeroState>().stats.speed(1.0);
         let velocity = velocity(&app, hero);
-        assert!((velocity - Vec2::NEG_Y * walk * DASH_SPEED_FACTOR).length() < 1e-3, "{velocity}");
+        assert!((velocity - Vec2::NEG_Y * walk * movement().dash_speed_factor).length() < 1e-3, "{velocity}");
         assert_eq!(facing(&app, hero), Vec2::NEG_Y);
         assert!(used.is_empty(), "not a signature");
         assert!(app.world().get::<Invulnerable>(hero).is_some(), "unhurt while the cut carries her");
         assert!(app.world().get::<Lunging>(hero).is_some(), "a lunge, not a hit taken: no blink");
         assert_eq!(app.world().get::<DashCooldown>(hero).unwrap().remaining, 0.0, "the dash stays ready");
         let cover = app.world().get::<Invulnerable>(hero).unwrap().0.duration().as_secs_f32();
-        assert!(cover <= LUNGE_COVER_SECONDS, "{cover}");
+        assert!(cover <= movement().lunge_cover_seconds, "{cover}");
 
         // Once the motion is over, the lunge ends.
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -836,9 +832,10 @@ mod tests {
             used,
             vec![SignatureUsed { signature: Signature::Bulwark, origin: Vec2::ZERO, aim: Vec2::X }]
         );
-        assert_eq!(app.world().get::<Guarding>(hero), Some(&Guarding { remaining: BULWARK_SECONDS }));
+        let seconds = app.world().resource::<Tuning>().roster.bulwark().seconds;
+        assert_eq!(app.world().get::<Guarding>(hero), Some(&Guarding { remaining: seconds }));
         let grace = app.world().get::<Invulnerable>(hero).unwrap().0.remaining_secs();
-        assert_eq!(grace, BULWARK_SECONDS, "unhurt for the whole block");
+        assert_eq!(grace, seconds, "unhurt for the whole block");
         // No dash: they walk on at their usual pace.
         let speed = app.world().resource::<HeroState>().stats.move_speed;
         assert!((velocity(&app, hero) - Vec2::Y * speed).length() < 1e-3, "{}", velocity(&app, hero));
@@ -1036,7 +1033,7 @@ mod tests {
             let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
             let mut dash = query.single_mut(app.world_mut()).unwrap();
             // Well into the roll: past its first quarter.
-            dash.remaining = DASH_SECONDS * 0.6;
+            dash.remaining = movement().dash_seconds * 0.6;
             dash.keep_facing = true;
         }
         app.update();
@@ -1077,14 +1074,14 @@ mod tests {
             query.single(app.world()).unwrap().image == tumble
         };
         // A dash that does not keep facing (not a roll) never tumbles.
-        dash_for(&mut app, DASH_SECONDS * 0.5);
+        dash_for(&mut app, movement().dash_seconds * 0.5);
         app.update();
         assert!(!shows_tumble(&mut app));
         // A roll tumbles, and once over the Ranger stands again.
         {
             let mut query = app.world_mut().query_filtered::<&mut Dash, With<Player>>();
             let mut dash = query.single_mut(app.world_mut()).unwrap();
-            (dash.remaining, dash.keep_facing) = (DASH_SECONDS * 0.5, true);
+            (dash.remaining, dash.keep_facing) = (movement().dash_seconds * 0.5, true);
         }
         app.update();
         assert!(shows_tumble(&mut app));
