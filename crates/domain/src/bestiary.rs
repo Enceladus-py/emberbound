@@ -378,9 +378,13 @@ pub struct SummonerPattern {
     pub heal_per_latched: f32,
     /// ...counting at most this many leeches, however many cling, so a hero
     /// who can't shake them all off can still bring it down. At least 1
-    /// when it heals at all.
-    #[serde(default)]
+    /// when it heals at all. Data written before the cap existed reads as 3.
+    #[serde(default = "default_feed_cap")]
     pub feed_cap: u32,
+}
+
+fn default_feed_cap() -> u32 {
+    3
 }
 
 impl BossKind {
