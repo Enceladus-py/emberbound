@@ -938,7 +938,7 @@ mod tests {
     fn the_woods_ground_is_unchanged() {
         use SpriteId::*;
         let woods = [TileGrass, TileTallGrass, TileFlowers, TileDirt, TileSand, TileWater, Tree, Rock, Ruin];
-        assert_eq!(fingerprint(&woods), 13_100_292_569_744_439_302);
+        assert_eq!(fingerprint(&woods), 7_640_484_524_478_681_688);
     }
 
     /// Buzkar's monsters (#191) are drawn apart from the woods': the ice

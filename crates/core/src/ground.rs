@@ -137,8 +137,8 @@ const fn rgb(hex: u32) -> Color {
 /// Woods: lime and grass green, cream petals, sand and pale tan dust, sky
 /// spray. Buzkar: snow, its blue shade, frozen earth, ice. Kumsar: pale
 /// sand and coral blooms.
-const LIME: Color = rgb(0x6aa652);
-const GRASS: Color = rgb(0x4f8f46);
+const LIME: Color = rgb(0x5c8250);
+const GRASS: Color = rgb(0x4a7044);
 const CREAM: Color = rgb(0xfdf1b0);
 const SAND: Color = rgb(0xcfa766);
 const TAN: Color = rgb(0xa97a4a);

@@ -12,6 +12,8 @@ use crate::{main_view, to_3d};
 
 /// How many specks are in the air at once.
 const COUNT: usize = 30;
+/// How many embers are in the air at once.
+const EMBERS: usize = 6;
 /// The highest a speck flies.
 const TOP: f32 = 40.0;
 
@@ -66,7 +68,9 @@ pub(crate) fn set_up(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    for i in 0..COUNT {
+    // Embers are rare, so each one is noticed: a few on screen at once.
+    let count = if embers { EMBERS } else { COUNT };
+    for i in 0..count {
         let seed = i as u32 * 7 + 1;
         let (drift, sink) = if snow {
             (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0)

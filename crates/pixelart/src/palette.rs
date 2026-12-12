@@ -97,10 +97,10 @@ pub fn outlined_art(rows: &[&str]) -> Canvas {
 
 /// Meadow grass: its open field, a gentle shade, a sunlit tip and the
 /// deeper green at the root of a tuft.
-pub const MEADOW: Rgba = rgb(0x4f8f46);
-pub const MEADOW_SHADE: Rgba = rgb(0x468440);
-pub const MEADOW_LIGHT: Rgba = rgb(0x6aa652);
-pub const MEADOW_DEEP: Rgba = rgb(0x386f3c);
+pub const MEADOW: Rgba = rgb(0x4a7044);
+pub const MEADOW_SHADE: Rgba = rgb(0x436840);
+pub const MEADOW_LIGHT: Rgba = rgb(0x5c8250);
+pub const MEADOW_DEEP: Rgba = rgb(0x365839);
 /// Leaves of the woods' oaks, from shade to sunlit top.
 pub const LEAF_DEEP: Rgba = rgb(0x1f4f3c);
 pub const LEAF: Rgba = rgb(0x2f6d47);

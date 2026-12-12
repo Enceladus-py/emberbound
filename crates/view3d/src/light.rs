@@ -45,6 +45,10 @@ pub(crate) struct Mood {
     pub lift: f32,
     pub shade: Vec4,
     pub glow: Vec4,
+    /// The realm's own colours, from its shade to its light: the finish
+    /// pass leans every muted colour towards them, keeping its brightness,
+    /// so the whole realm shares one palette.
+    pub ramp: [Color; 4],
 }
 
 impl Mood {
@@ -63,6 +67,12 @@ impl Mood {
         lift: 0.0,
         shade: Vec4::new(-0.01, 0.015, 0.035, 1.0),
         glow: Vec4::new(0.03, 0.015, -0.015, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1e, 0x2a, 0x2b),
+            Color::srgb_u8(0x2f, 0x4a, 0x3a),
+            Color::srgb_u8(0x4f, 0x6b, 0x45),
+            Color::srgb_u8(0x9d, 0xa8, 0x6a),
+        ],
     };
 
     /// Buzkar: a pale winter sun low over the snow, the shade a deep cold
@@ -80,6 +90,12 @@ impl Mood {
         lift: 0.0,
         shade: Vec4::new(-0.01, 0.01, 0.04, 1.0),
         glow: Vec4::new(0.025, 0.012, -0.01, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1d, 0x24, 0x33),
+            Color::srgb_u8(0x3e, 0x4c, 0x66),
+            Color::srgb_u8(0x8a, 0x9b, 0xb0),
+            Color::srgb_u8(0xdc, 0xe3, 0xe8),
+        ],
     };
 
     /// Kumsar: the desert at dusk, the sand burning orange in the last sun
@@ -97,6 +113,12 @@ impl Mood {
         lift: 0.0,
         shade: Vec4::new(0.02, -0.005, 0.035, 1.0),
         glow: Vec4::new(0.035, 0.012, -0.02, 1.0),
+        ramp: [
+            Color::srgb_u8(0x2a, 0x1f, 0x24),
+            Color::srgb_u8(0x6b, 0x4a, 0x3a),
+            Color::srgb_u8(0xb0, 0x85, 0x5a),
+            Color::srgb_u8(0xe3, 0xc2, 0x8f),
+        ],
     };
 
     /// The light of `realm`.
