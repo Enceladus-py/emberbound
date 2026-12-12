@@ -1,0 +1,20 @@
+(
+    seed: 9,
+    ticks: 1800,
+    loadout: (Warrior, Rime, Emberwood),
+    commands: [
+        SpawnHorde(count: 20),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 1619, hero_health_at_most: -1.0),
+        At(tick: 1679, hero_health_at_most: -1.0),
+        At(tick: 1739, hero_health_at_most: -1.0),
+        At(tick: 1799, hero_health_at_most: -1.0),
+    ],
+)
