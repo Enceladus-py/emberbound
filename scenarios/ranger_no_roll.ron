@@ -1,5 +1,9 @@
+// The Ranger's run in ranger.ron without the Volley Roll: the same horde,
+// seed and heals, shooting along the aim alone. She makes 6 kills here
+// (3-7 on seeds 1-10), so ranger.ron's check of 10 is out of reach without
+// the rolls; if both ever pass with too small a gap, move ranger.ron's seed.
 (
-    seed: 9,
+    seed: 5,
     ticks: 600,
     loadout: (Ranger, Cinder, Emberwood),
     weapon: Longbow,
@@ -19,6 +23,6 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 599, kills_at_least: 999),
+        At(tick: 599, hero_alive: true, kills_at_most: 9),
     ],
 )
