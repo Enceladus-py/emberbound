@@ -682,7 +682,7 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::HeavyHand => ["Heavy Hand", "Ağır El"],
         Boon::BloodPact => ["Blood Pact", "Kan Ahdi"],
         Boon::WindbornPact => ["Windborn Pact", "Yel Ahdi"],
-        Boon::Tailwind => ["Tailwind", "Arka Rüzgâr"],
+        Boon::Tailwind => ["Tailwind", "Arka Rüzgar"],
         Boon::DeepRoots => ["Deep Roots", "Derin Kökler"],
         Boon::EmberHoard => ["Ember Hoard", "Köz Hazinesi"],
         Boon::KinshipOfWyrms => ["Kinship of Wyrms", "Ejder Kardeşliği"],
