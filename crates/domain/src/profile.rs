@@ -233,6 +233,8 @@ pub struct Settings {
     /// Swap the touch stick and buttons to the other sides.
     pub left_handed: bool,
     pub show_fps: bool,
+    /// Share anonymous play stats (#71). Off until the player turns it on.
+    pub analytics: bool,
     pub volumes: Volumes,
 }
 
@@ -245,6 +247,7 @@ impl Default for Settings {
             stick_size: StickSize::Medium,
             left_handed: false,
             show_fps: false,
+            analytics: false,
             volumes: Volumes::default(),
         }
     }
@@ -696,6 +699,7 @@ impl Profile {
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
         lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
         lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+        lines.push(format!("settings.analytics={}", flag(s.analytics)));
         lines.push(format!("settings.volume.master={}", s.volumes.master));
         for bus in Bus::ALL {
             lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
@@ -871,6 +875,7 @@ impl Profile {
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
             "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "settings.analytics" => set_flag(&mut self.settings.analytics, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
             "stats.runs" => set(&mut self.stats.runs, value),
@@ -969,6 +974,7 @@ mod tests {
                 stick_size: StickSize::Large,
                 left_handed: true,
                 show_fps: true,
+                analytics: true,
                 volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             },
             stats: LifetimeStats {
@@ -1130,6 +1136,19 @@ mod tests {
         assert!(!loaded.to_text().contains("achievement_gold"), "nothing held, nothing saved");
         profile.achievement_gold = 0;
         assert!(!profile.to_text().contains("achievement_gold"));
+    }
+
+    #[test]
+    fn sharing_play_stats_is_off_until_turned_on_and_saved() {
+        let fresh = Profile::default();
+        assert!(!fresh.settings.analytics, "nobody shares stats without saying so");
+        assert!(fresh.to_text().contains("settings.analytics=0\n"));
+        // A save from before the setting shares nothing either.
+        assert!(!Profile::from_text("version=1\ngold=5\n").settings.analytics);
+        let sharing =
+            Profile { settings: Settings { analytics: true, ..Settings::default() }, ..Profile::default() };
+        assert!(sharing.to_text().contains("settings.analytics=1\n"));
+        assert!(Profile::from_text(&sharing.to_text()).settings.analytics);
     }
 
     #[test]

@@ -380,11 +380,13 @@ fn finish_run(
         profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
+            realm: hero.realm,
             seconds: run.elapsed,
             level: run.level,
             kills: run.kills,
             dragons_slain: run.dragons_slain,
             objectives_done,
+            gold: paid.total(),
         });
         next.set(*outcome);
         aftermath.0 = None;
@@ -1183,11 +1185,14 @@ mod tests {
             GameEvent::RunStart { hero: loadout.hero, dragon: loadout.dragon, realm: loadout.realm }
         );
         assert_eq!(events[2], GameEvent::BoonPicked { boon: Boon::Scalemail, level: 2 });
-        let GameEvent::RunEnd { outcome, level, kills, dragons_slain, seconds, objectives_done } = events[3]
+        let GameEvent::RunEnd { outcome, realm, level, kills, dragons_slain, seconds, objectives_done, gold } =
+            events[3]
         else {
             panic!("the run ends last")
         };
         assert_eq!((outcome, level, kills, dragons_slain, objectives_done), (RunOutcome::Fallen, 2, 1, 0, 0));
+        assert_eq!(realm, loadout.realm);
+        assert_eq!(gold, app.world().resource::<PlayerProfile>().stats.gold_earned, "the run's pay");
         assert!(seconds > 0.0);
     }
 

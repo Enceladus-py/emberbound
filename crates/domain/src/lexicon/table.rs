@@ -440,6 +440,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         SettingLeftHanded => ["Left-handed controls", "Solak kontroller"],
         SettingShowFps => ["Show FPS", "FPS göster"],
+        SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
+        AnalyticsNote => [
+            "Play stats are anonymous: runs, deaths and gold only, with no ID. Off unless you turn it on.",
+            "Oyun istatistikleri anonimdir: yalnızca turlar, ölümler ve altın, kimlik yok. Sen açmadıkça kapalı.",
+        ],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {
             profile::Bus::Music => ["Music and ambience", "Müzik ve ortam"],
