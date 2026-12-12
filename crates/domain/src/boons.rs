@@ -143,12 +143,45 @@ pub enum Stat {
 }
 
 impl Stat {
+    pub const ALL: [Stat; 23] = [
+        Stat::MaxHealth,
+        Stat::MoveSpeed,
+        Stat::Damage,
+        Stat::CritChance,
+        Stat::AttackCooldown,
+        Stat::AttackReach,
+        Stat::Armor,
+        Stat::DashCooldown,
+        Stat::PickupRadius,
+        Stat::RegenPerSecond,
+        Stat::CompanionDamage,
+        Stat::CompanionCooldown,
+        Stat::CompanionPierce,
+        Stat::DashTrailDamage,
+        Stat::Thorns,
+        Stat::CritHeal,
+        Stat::WaveEvery,
+        Stat::LastStand,
+        Stat::Rebirths,
+        Stat::XpMultiplier,
+        Stat::CorpseBurstChance,
+        Stat::HeartChance,
+        Stat::HeartHeal,
+    ];
+
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
     fn is_whole(self) -> bool {
         matches!(self, Stat::CompanionPierce | Stat::WaveEvery | Stat::LastStand | Stat::Rebirths)
     }
 
-    fn get(self, stats: &HeroStats) -> f32 {
+    /// Stats that are a share of a whole (a chance, a multiplier), shown to
+    /// the player as percentages: `0.05` reads 5%.
+    pub fn is_share(self) -> bool {
+        matches!(self, Stat::CritChance | Stat::XpMultiplier | Stat::CorpseBurstChance | Stat::HeartChance)
+    }
+
+    /// This stat's value in `stats`.
+    pub fn get(self, stats: &HeroStats) -> f32 {
         match self {
             Stat::MaxHealth => stats.max_health,
             Stat::MoveSpeed => stats.move_speed,
