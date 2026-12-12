@@ -14,6 +14,7 @@ pub mod chunk;
 pub mod combat;
 pub mod command;
 pub mod companion;
+pub mod economy;
 pub mod encounter;
 pub mod lexicon;
 pub mod objective;

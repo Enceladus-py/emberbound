@@ -375,6 +375,12 @@ impl Profile {
         self.owns_hero(hero) && (weapon == hero.starting_weapon() || self.unlocked_weapons.contains(&weapon))
     }
 
+    /// Pays `gold` into the wallet, and counts it in the lifetime stats.
+    pub fn earn(&mut self, gold: u64) {
+        self.gold = self.gold.saturating_add(gold);
+        self.stats.gold_earned = self.stats.gold_earned.saturating_add(gold);
+    }
+
     /// Buys `hero` with gold. False, and nothing spent, if it is already
     /// owned or the wallet is short.
     pub fn unlock_hero(&mut self, hero: HeroId) -> bool {
@@ -916,6 +922,20 @@ mod tests {
         profile.own_and_select(loadout, 5);
         assert_eq!(profile.selected, loadout);
         assert_eq!(profile.playable_with(loadout, Some(5), false), loadout);
+    }
+
+    #[test]
+    fn earned_gold_goes_in_the_wallet_and_the_lifetime_stats() {
+        let mut profile = Profile { gold: 10, ..Profile::default() };
+        profile.earn(76);
+        profile.earn(u64::MAX);
+        assert_eq!((profile.gold, profile.stats.gold_earned), (u64::MAX, u64::MAX));
+        let mut fresh = Profile::default();
+        fresh.earn(76);
+        assert_eq!((fresh.gold, fresh.stats.gold_earned), (76, 76));
+        fresh.gold += 2_000;
+        assert!(fresh.unlock_hero(HeroId::Duelist));
+        assert_eq!(fresh.stats.gold_earned, 76, "spending leaves the stat alone");
     }
 
     #[test]

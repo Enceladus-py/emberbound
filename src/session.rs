@@ -11,6 +11,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::economy::{RunTally, payout};
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
@@ -255,8 +256,9 @@ fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: R
 }
 
 /// Shows the outcome once the aftermath is over, after weighing the run
-/// against the best one so far. Counts gameplay steps, like the rest of the
-/// run, so the final stats never depend on the frame rate.
+/// against the best one so far and paying its gold into the wallet. Counts
+/// gameplay steps, like the rest of the run, so the final stats never depend
+/// on the frame rate.
 fn finish_run(
     time: Res<Time>,
     stats: Res<RunStats>,
@@ -280,6 +282,14 @@ fn finish_run(
         let victory = *outcome == GameState::Victory;
         let objectives_done = stats.objectives.completed();
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
+        let paid = payout(&RunTally {
+            kills: run.kills,
+            seconds: run.elapsed,
+            dragons_slain: run.dragons_slain,
+            objectives_done,
+            cleared: victory,
+        });
+        profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
             seconds: run.elapsed,
@@ -984,5 +994,34 @@ mod tests {
         );
         let end = recorder.events().into_iter().find(|event| event.name() == "run_end");
         assert!(matches!(end, Some(GameEvent::RunEnd { objectives_done: 1, .. })), "{end:?}");
+    }
+
+    #[test]
+    fn a_finished_run_pays_its_gold_into_the_wallet() {
+        use emberbound_domain::economy::{GOLD_PER_KILL, GOLD_PER_OBJECTIVE};
+        use emberbound_domain::objective::{Objective, ObjectiveState};
+
+        let mut app = app_recording(Recorder::default());
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 7;
+        let hunt = ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Slime, count: 3 });
+        app.world_mut().resource_mut::<RunStats>().objectives.0 =
+            vec![ObjectiveState { progress: 3, ..hunt }];
+        spawn_hero(&mut app);
+        die(&mut app, ActorKind::Monster(MonsterKind::Slime));
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7, "nothing is paid before the end");
+        end_aftermath(&mut app);
+
+        let paid = emberbound_domain::economy::payout(&emberbound_domain::economy::RunTally {
+            kills: 1,
+            seconds: app.world().resource::<RunStats>().elapsed,
+            dragons_slain: 0,
+            objectives_done: 1,
+            cleared: false,
+        });
+        assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
     }
 }
