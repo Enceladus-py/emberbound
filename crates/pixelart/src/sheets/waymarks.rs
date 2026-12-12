@@ -1,6 +1,7 @@
 //! Waymarks of the run's side objectives, lying on the ground where the
 //! hero must go: the ember hearth (a shrine's heart, and home for a carried
-//! ember), the beacons (a balbal stone with a brazier, cold or burning) and
+//! ember), the ember itself (a glowing coal, waiting to be carried), the
+//! beacons (a balbal stone with a brazier, cold or burning) and
 //! the shrine's ring stones (cold, or glowing as it is kindled). Like the
 //! relic, they are outlined so they read against any ground.
 
@@ -59,6 +60,52 @@ pub fn hearth() -> Vec<Canvas> {
             outlined_art(&rows)
         })
         .collect()
+}
+
+/// 10x10 ember to carry home (kor): a glowing coal on a bed of ash, a wisp
+/// of flame curling from it. Three frames: it pulses and the wisp sways.
+/// Small and round beside the relic's tall crystal, so a run with both
+/// tells them apart.
+pub fn ember_coal() -> Vec<Canvas> {
+    let frames: [[&str; 10]; 3] = [
+        [
+            "..........",
+            "..........",
+            ".....y....",
+            "....yY....",
+            "...rOYr...",
+            "..rOYwOr..",
+            "..mrOYOm..",
+            "..kmrrmk..",
+            "...kkkk...",
+            "..........",
+        ],
+        [
+            "..........",
+            "..........",
+            "....y.....",
+            "....Yy....",
+            "...rOOr...",
+            "..rOYYOr..",
+            "..mrOOrm..",
+            "..kmrrmk..",
+            "...kkkk...",
+            "..........",
+        ],
+        [
+            "..........",
+            "..........",
+            "..........",
+            ".....y....",
+            "...rYOr...",
+            "..rOwYOr..",
+            "..mOYOOm..",
+            "..kmrrmk..",
+            "...kkkk...",
+            "..........",
+        ],
+    ];
+    frames.iter().map(|rows| outlined_art(rows)).collect()
 }
 
 /// The beacon's balbal stone, under its brazier.

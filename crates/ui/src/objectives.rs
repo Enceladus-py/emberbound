@@ -3,7 +3,7 @@
 //! all of them done), and one when the run's elite comes.
 //!
 //! What an open objective has lying in the world is drawn where it waits:
-//! the glinting relic (and the ember to bring home), an ember shrine with
+//! the glinting relic, the glowing ember to bring home, an ember shrine with
 //! its ring of stones lighting up as it is kindled, beacons cold or
 //! burning, and the hearth at home with its ring once the ember is carried.
 //!
@@ -229,9 +229,8 @@ fn waymarks(places: &[Place]) -> Vec<Waymark> {
         let (x, y) = place.tile();
         let at = Vec2::from(WorldMap::tile_center(x, y));
         match *place {
-            Place::Relic { .. } | Place::Ember { .. } => {
-                marks.push(Waymark { sprite: SpriteId::Relic, at, frame: None });
-            }
+            Place::Relic { .. } => marks.push(Waymark { sprite: SpriteId::Relic, at, frame: None }),
+            Place::Ember { .. } => marks.push(Waymark { sprite: SpriteId::EmberCoal, at, frame: None }),
             Place::Shrine { radius, kindled, .. } => {
                 marks.push(Waymark { sprite: SpriteId::Hearth, at, frame: None });
                 let lit = (kindled * RING_STONES as f32).floor() as usize;
@@ -379,6 +378,13 @@ mod tests {
         let home = waymarks(&[Place::Home { at: (3, 3), radius: 32.0 }]);
         assert_eq!(home[0].sprite, SpriteId::Hearth);
         assert_eq!(lit(&home), RING_STONES, "home's ring glows to guide the ember back");
+    }
+
+    #[test]
+    fn the_ember_to_carry_home_does_not_look_like_the_relic() {
+        let both = waymarks(&[Place::Relic { at: (1, 1) }, Place::Ember { at: (2, 2) }]);
+        let sprites: Vec<SpriteId> = both.iter().map(|mark| mark.sprite).collect();
+        assert_eq!(sprites, [SpriteId::Relic, SpriteId::EmberCoal]);
     }
 
     #[test]

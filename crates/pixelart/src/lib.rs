@@ -314,6 +314,9 @@ pub enum SpriteId {
     /// 16x16 ember hearth of a run objective: a shrine's heart, and home for
     /// a carried ember (its flame flickers).
     Hearth,
+    /// 10x10 ember of a run objective, lying where it waits to be carried
+    /// home: a glowing coal with a wisp of flame (it pulses).
+    EmberCoal,
     /// 12x12 beacon of a run objective, still to be lit: a balbal stone with
     /// a brazier of cold coals.
     BeaconCold,
@@ -687,7 +690,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 227] = [
+    pub const ALL: [SpriteId; 228] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -873,6 +876,7 @@ impl SpriteId {
         SpriteId::Heart,
         SpriteId::Relic,
         SpriteId::Hearth,
+        SpriteId::EmberCoal,
         SpriteId::BeaconCold,
         SpriteId::BeaconLit,
         SpriteId::ShrineStone,
@@ -1003,6 +1007,7 @@ mod tests {
             Glow => (16, 16),
             Relic | Badge | BeaconCold | BeaconLit => (12, 12),
             Hearth => (16, 16),
+            EmberCoal => (10, 10),
             ShrineStone => (6, 6),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),

@@ -373,6 +373,7 @@ fn main() -> std::io::Result<()> {
                 Heart,
                 Relic,
                 Hearth,
+                EmberCoal,
                 BeaconCold,
                 BeaconLit,
                 ShrineStone,

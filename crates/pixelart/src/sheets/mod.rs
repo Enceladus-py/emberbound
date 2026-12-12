@@ -188,6 +188,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::AshenRuin => props::ashen_ruin(),
         SpriteId::Relic => props::relic(),
         SpriteId::Hearth => waymarks::hearth(),
+        SpriteId::EmberCoal => waymarks::ember_coal(),
         SpriteId::BeaconCold => waymarks::beacon_cold(),
         SpriteId::BeaconLit => waymarks::beacon_lit(),
         SpriteId::ShrineStone => waymarks::shrine_stone(),

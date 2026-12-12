@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{EliteTrait, MAX_BEACONS, ObjectiveKind};
 use crate::bestiary::MonsterSpec;
+use crate::chunk::CHUNK_SIZE;
 use crate::progression::Progress;
 use crate::tuning::{TuningError, check_numbers};
 
@@ -184,12 +185,27 @@ impl Default for ObjectiveRules {
     }
 }
 
-/// Checks a range of tiles (or seconds) runs from a least, 0 or more, to a
-/// most.
+/// Chunks of ground loaded on each side of the start's chunk (on a copy of
+/// an endless realm's ground) before anything is placed: ground that is
+/// not loaded reads as trees, so a place drawn past it never is walkable.
+pub const PLANNING_CHUNKS: i32 = 2;
+
+/// The farthest from the start anything may be placed, in tiles: the
+/// ground loaded for planning reaches this far in every direction,
+/// wherever in its chunk the start lies.
+pub const PLANNING_REACH: f32 = (PLANNING_CHUNKS * CHUNK_SIZE) as f32;
+
+/// Checks a range of tiles runs from a least, 0 or more, to a most no
+/// farther than the ground loaded for planning ([`PLANNING_REACH`]).
 fn distances(name: &str, (near, far): (f32, f32)) -> Result<(), TuningError> {
     check_numbers(name, &[("least", near, false), ("most", far, false)])?;
     if near > far {
         return Err(TuningError(format!("{name} must run from least to most")));
+    }
+    if far > PLANNING_REACH {
+        return Err(TuningError(format!(
+            "{name} must be at most {PLANNING_REACH} tiles (the ground loaded to place things on), got {far}"
+        )));
     }
     Ok(())
 }
@@ -291,6 +307,28 @@ mod tests {
         assert_eq!(kinds, ObjectiveKind::ALL, "every kind can be drawn, in the file's order");
     }
 
+    /// Whatever tile of its chunk the start is on, every tile within
+    /// `PLANNING_REACH` of it is loaded for planning, so no place drawn in
+    /// range reads as the trees of unloaded ground.
+    #[test]
+    fn the_planning_reach_lies_on_loaded_ground() {
+        let reach = PLANNING_REACH as i32;
+        for start in [(0, 0), (CHUNK_SIZE - 1, CHUNK_SIZE - 1), (5, CHUNK_SIZE - 1), (-1, 17)] {
+            let mut world = crate::chunk::ChunkedWorld::new(1, 4);
+            world.load_around(start.0, start.1, PLANNING_CHUNKS);
+            for (dx, dy) in [(-reach, 0), (reach, 0), (0, -reach), (0, reach), (-reach, reach)] {
+                let (x, y) = (start.0 + dx, start.1 + dy);
+                assert!(
+                    world.is_loaded(x.div_euclid(CHUNK_SIZE), y.div_euclid(CHUNK_SIZE)),
+                    "{start:?} + {:?}",
+                    (dx, dy)
+                );
+            }
+            let past = start.0 - reach - CHUNK_SIZE;
+            assert!(!world.is_loaded(past.div_euclid(CHUNK_SIZE), start.1.div_euclid(CHUNK_SIZE)));
+        }
+    }
+
     #[test]
     fn the_reward_is_a_share_of_the_next_level() {
         let rules = ObjectiveRules { reward: 0.5, ..ObjectiveRules::shipped() };
@@ -325,6 +363,18 @@ mod tests {
         assert!(refused("count: (2, 4)", "count: (2, 5)").contains("beacons.count"));
         assert!(refused("count: (2, 4)", "count: (0, 4)").contains("beacons.count"));
         assert!(refused("distance: (12.0, 30.0)", "distance: (30.0, 12.0)").contains("beacons.distance"));
+        assert!(refused("distance: (12.0, 30.0)", "distance: (12.0, 65.0)").contains("at most 64 tiles"));
+        assert!(
+            refused("relic_distance: (25.0, 40.0)", "relic_distance: (25.0, 200.0)")
+                .contains("relic_distance must be at most 64")
+        );
+        assert!(
+            ObjectiveRules::from_ron(
+                &SHIPPED_OBJECTIVES.replace("relic_distance: (25.0, 40.0)", "relic_distance: (25.0, 64.0)")
+            )
+            .is_ok(),
+            "the planning reach itself is fine"
+        );
         assert!(refused("radius: 32.0", "radius: -1.0").contains("radius"));
         assert!(refused("untouched_seconds: (25, 45)", "untouched_seconds: (45, 25)").contains("untouched"));
         assert!(refused("gap: (2, 3)", "gap: (0, 3)").contains("frenzy.gap"));

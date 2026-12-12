@@ -17,16 +17,11 @@ use emberbound_core::{
     ActorDied, ActorKind, DamageApplied, Elite, GameRng, GameState, HeroState, LeveledUp, Player, RunSeed,
     RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
-use emberbound_domain::bestiary::MonsterKind;
-use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner};
-use emberbound_domain::profile::RealmId;
+use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
 use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
 const OBJECTIVE_SALT: u64 = 0x0B1E_C71F_E5A1_7000;
-/// Chunks loaded on each side of the start (on a copy of the ground) before
-/// anything is placed, so ground up to 64 tiles away can hold it.
-const PLANNING_RADIUS: i32 = 2;
 
 pub struct ObjectivesPlugin;
 
@@ -42,20 +37,6 @@ impl Plugin for ObjectivesPlugin {
     }
 }
 
-/// The monsters an objective may name: every kind the director sends in
-/// `realm` before its first boss falls, in the order the data lists them.
-fn roster(tuning: &Tuning, realm: RealmId) -> Vec<MonsterKind> {
-    let mut kinds: Vec<MonsterKind> = Vec::new();
-    for stage in tuning.realms.spec(realm).stages.iter().filter(|stage| stage.dragons_slain == 0) {
-        for (kind, _) in &stage.monsters {
-            if !kinds.contains(kind) {
-                kinds.push(*kind);
-            }
-        }
-    }
-    kinds
-}
-
 fn roll_objectives(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
@@ -65,7 +46,9 @@ fn roll_objectives(
 ) {
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
     let rules = &tuning.objectives;
-    let monsters = roster(&tuning, hero.realm);
+    // An objective may name any kind the director sends before the
+    // realm's first boss falls.
+    let monsters = tuning.realms.spec(hero.realm).monsters(true);
     stats.objectives = match &*terrain {
         Terrain::Valley(map) => ObjectivePlanner::roll(rules, &monsters, map, &mut rng),
         Terrain::Endless(world) => {
@@ -73,7 +56,7 @@ fn roll_objectives(
             // (and so the run) is left exactly as it was.
             let mut ground = world.clone();
             let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-            ground.load_around(sx, sy, PLANNING_RADIUS);
+            ground.load_around(sx, sy, PLANNING_CHUNKS);
             ObjectivePlanner::roll(rules, &monsters, &ground, &mut rng)
         }
     };
@@ -152,9 +135,11 @@ pub(crate) fn track_objectives(
 mod tests {
     use super::*;
     use emberbound_core::{Armor, CommandQueue, DamageRequest, Health, Monster};
+    use emberbound_domain::bestiary::MonsterKind;
     use emberbound_domain::combat::AttackProfile;
     use emberbound_domain::command::Command;
     use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveKind, ObjectiveState, RunObjectives};
+    use emberbound_domain::profile::RealmId;
 
     fn goals(app: &App) -> RunObjectives {
         app.world().resource::<RunStats>().objectives.clone()
@@ -189,7 +174,7 @@ mod tests {
         kinds.sort();
         kinds.dedup();
         assert_eq!(kinds.len(), 3, "{first:?}");
-        let roster = roster(&Tuning::default(), RealmId::Emberwood);
+        let roster = Tuning::default().realms.spec(RealmId::Emberwood).monsters(true);
         let draws: Vec<RunObjectives> = (1..30).map(|seed| goals(&crate::headless_app(seed))).collect();
         for draw in &draws {
             for state in &draw.0 {

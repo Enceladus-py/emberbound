@@ -90,7 +90,7 @@ impl Class {
             | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | EmberOrb | Heart | Relic
-            | Hearth | BeaconCold | BeaconLit | ShrineStone => Self::Body,
+            | Hearth | EmberCoal | BeaconCold | BeaconLit | ShrineStone => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,

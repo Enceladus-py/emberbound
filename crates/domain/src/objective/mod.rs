@@ -20,7 +20,7 @@ pub use line::{elite_name, line};
 pub use planner::ObjectivePlanner;
 pub use rules::{
     AscentRules, BeaconRules, EliteRules, FrenzyRules, HomecomingRules, KindWeight, MAX_SPLITS,
-    ObjectiveRules, SHIPPED_OBJECTIVES, ShrineRules,
+    ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, SHIPPED_OBJECTIVES, ShrineRules,
 };
 
 use serde::{Deserialize, Serialize};
@@ -177,6 +177,33 @@ impl Objective {
             | Objective::Elite { .. }
             | Objective::Reckoning { .. }
             | Objective::Ascent { .. } => 1,
+        }
+    }
+
+    /// Checks an objective set by hand (a scenario's) can be played: a
+    /// goal above 0, at most [`MAX_BEACONS`] beacons, a time limit and a
+    /// frenzy's gap above 0, a level above 1, and rings of some size. Drawn
+    /// objectives pass, as their rules are checked on load.
+    pub fn check(&self) -> Result<(), String> {
+        let refuse = |what: &str| Err(format!("{self:?}: {what}"));
+        if self.goal() == 0 {
+            return refuse("its goal is 0, so it would be done before the run starts");
+        }
+        match *self {
+            Objective::Beacons { count, .. } if count as usize > MAX_BEACONS => {
+                refuse(&format!("at most {MAX_BEACONS} beacons"))
+            }
+            Objective::Frenzy { gap: 0, .. } => refuse("the gap must be above 0 seconds"),
+            Objective::Reckoning { minutes: 0 } | Objective::Ascent { minutes: 0, .. } => {
+                refuse("the minutes must be above 0")
+            }
+            Objective::Ascent { level: 0 | 1, .. } => refuse("the level must be above 1"),
+            Objective::Shrine { radius, .. } | Objective::Homecoming { radius, .. }
+                if !(radius.is_finite() && radius > 0.0) =>
+            {
+                refuse("the radius must be above 0")
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -379,14 +406,6 @@ impl RunObjectives {
         self.0.iter().filter(|state| state.is_done()).count() as u32
     }
 
-    /// The tile of the relic still to be found, if the run has one.
-    pub fn open_relic(&self) -> Option<(i32, i32)> {
-        self.0.iter().find_map(|state| match state.objective {
-            Objective::Relic { at } if !state.is_done() => Some(at),
-            _ => None,
-        })
-    }
-
     /// What the open objectives have lying in the world, in the order they
     /// were drawn (a shrine's ring, every beacon, lit or not, the ember or,
     /// once it is carried, its home).
@@ -449,6 +468,36 @@ mod tests {
     }
 
     #[test]
+    fn objectives_set_by_hand_are_checked() {
+        let fine = [
+            Objective::Relic { at: (3, 4) },
+            Objective::Beacons { at: [(0, 0); MAX_BEACONS], count: MAX_BEACONS as u32 },
+            Objective::Shrine { at: (3, 4), seconds: 1, radius: 40.0 },
+            Objective::Ascent { level: 2, minutes: 1 },
+            Objective::Frenzy { count: 2, gap: 1 },
+        ];
+        for objective in fine {
+            assert_eq!(objective.check(), Ok(()), "{objective:?}");
+        }
+        let refused = |objective: Objective| objective.check().unwrap_err();
+        assert!(refused(Objective::Keen { count: 0 }).contains("goal is 0"));
+        assert!(refused(Objective::Hunter { kind: MonsterKind::Slime, count: 0 }).contains("goal is 0"));
+        assert!(refused(Objective::Shrine { at: (3, 4), seconds: 0, radius: 40.0 }).contains("goal is 0"));
+        assert!(refused(Objective::Embers { amount: 0 }).starts_with("Embers { amount: 0 }"));
+        assert!(refused(Objective::Beacons { at: [(0, 0); MAX_BEACONS], count: 0 }).contains("goal is 0"));
+        assert!(
+            refused(Objective::Beacons { at: [(0, 0); MAX_BEACONS], count: MAX_BEACONS as u32 + 1 })
+                .contains("at most 4 beacons")
+        );
+        assert!(refused(Objective::Frenzy { count: 5, gap: 0 }).contains("gap"));
+        assert!(refused(Objective::Reckoning { minutes: 0 }).contains("minutes"));
+        assert!(refused(Objective::Ascent { level: 1, minutes: 3 }).contains("level"));
+        assert!(
+            refused(Objective::Homecoming { ember: (1, 1), home: (0, 0), radius: 0.0 }).contains("radius")
+        );
+    }
+
+    #[test]
     fn kills_and_finds_move_the_right_objectives_on() {
         let mut objectives = RunObjectives(vec![
             ObjectiveState::new(Objective::Relic { at: (40, 0) }),
@@ -465,10 +514,10 @@ mod tests {
         assert_eq!(objectives.0[2].progress, 2);
         assert!(!objectives.all_done());
         assert_eq!(objectives.record(ObjectiveEvent::Slain { kind: MonsterKind::Goblin, elite: true }), [1]);
-        assert_eq!(objectives.open_relic(), Some((40, 0)));
+        assert_eq!(objectives.places(), [Place::Relic { at: (40, 0) }]);
         assert!(objectives.record(step(on((38, 0)))).is_empty(), "two tiles off is not there");
         assert_eq!(objectives.record(step(on((40, 0)))), [0]);
-        assert_eq!(objectives.open_relic(), None, "a found relic is gone");
+        assert_eq!(objectives.places(), [], "a found relic is gone");
         assert_eq!(objectives.completed(), 3);
         assert!(objectives.all_done());
         assert!(!RunObjectives::default().all_done());
