@@ -272,7 +272,7 @@ pub(crate) fn apply_commands(
 }
 
 /// Picks the loadout for the next run, if the profile owns the hero, weapon
-/// and dragon.
+/// and dragon and has opened the realm.
 fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout, tuning: &Tuning) {
     if profile.has_hero(loadout.hero)
         && profile.has_weapon(loadout.weapon)

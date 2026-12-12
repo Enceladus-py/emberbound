@@ -95,7 +95,8 @@ impl Part {
     }
 }
 
-/// What a card was last drawn from (picked, playable, language); it is
+/// What a card was last drawn from (picked, standing, boss chain,
+/// language); it is
 /// drawn again only when this changes.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
 struct Drawn(Option<(bool, Standing, Vec<BossKind>, Lang)>);
@@ -719,7 +720,7 @@ mod tests {
             )
         };
         assert_eq!(line(Lang::En), "LOCKED: 3/5 OBJECTIVES IN YARPAK WOODS");
-        assert!(line(Lang::Tr).contains("3/5"), "{}", line(Lang::Tr));
+        assert_eq!(line(Lang::Tr), "KİLİTLİ: YARPAK ORMANI BÖLGESİNDE 3/5 GÖREV");
     }
 
     #[test]
