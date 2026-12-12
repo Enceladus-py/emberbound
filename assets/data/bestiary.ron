@@ -227,7 +227,14 @@
     // the hero (wading through pines and over frozen ponds rather than
     // around them), charges along a line it shows for `charge_windup` seconds and
     // slams the ground in `rings` rings of ice shards, and enraged moves
-    // `enraged_haste` times as fast with `enraged_rings` rings to a slam.
+    // `enraged_haste` times as fast with `enraged_rings` rings to a slam; with
+    // a `shield_arc` it charges behind a shield that turns aside blows from
+    // within that many degrees of its line. `Summoner` keeps `keep_away` from
+    // the hero, throws fans of bolts and, after chanting for `raise_windup`
+    // seconds, raises its `raises` in turn round itself (no more while
+    // `minion_cap` of the ones it raised are alive); a `fog_view` veils the
+    // valley while it lives, and `heal_per_latched` heals it for every leech
+    // clinging to the hero.
     dragons: [
         (
             kind: MossWyrm,
@@ -319,6 +326,95 @@
                 shard_damage: 10.0,
                 shard_speed: 80.0,
                 enraged_haste: 1.3,
+            )),
+        ),
+        // Sazkara's bosses (#194). Bogbas, the Drowned Captain, charges behind
+        // his shield: strike him from the side, or once the charge is spent.
+        (
+            kind: DrownedCaptain,
+            max_health: 700.0,
+            speed: 28.0,
+            contact_damage: 20.0,
+            armor: 4.0,
+            xp_reward: 60,
+            radius: 10.0,
+            enrage_below: 0.45,
+            summons: None,
+            pattern: Brute((
+                attack_cooldown: 2.0,
+                slam_reach: 60.0,
+                charge_reach: 170.0,
+                charge_windup: 0.8,
+                charge_speed: 210.0,
+                charge_distance: 170.0,
+                charge_knockback: 420.0,
+                slam_windup: 0.6,
+                ring_shards: 10,
+                rings: 2,
+                enraged_rings: 3,
+                ring_every: 0.35,
+                shard_damage: 12.0,
+                shard_speed: 85.0,
+                enraged_haste: 1.35,
+                shield_arc: Some(70.0),
+            )),
+        ),
+        // Puskara, the Bog Witch: fog shrinks the view while she lives, and
+        // she raises bog toads and leeches.
+        (
+            kind: BogWitch,
+            max_health: 980.0,
+            speed: 34.0,
+            contact_damage: 16.0,
+            armor: 2.0,
+            xp_reward: 80,
+            radius: 9.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Summoner((
+                keep_away: 110.0,
+                raise_cooldown: 6.0,
+                raise_windup: 1.0,
+                raises: (BogToad, Leech),
+                raise_count: 3,
+                enraged_raise_count: 5,
+                minion_cap: 10,
+                bolts: 3,
+                bolt_spread_degrees: 30.0,
+                bolt_cooldown: 2.4,
+                bolt_damage: 12.0,
+                bolt_speed: 90.0,
+                enraged_haste: 1.35,
+                fog_view: Some(72.0),
+            )),
+        ),
+        // Emsana, the Leech Mother: she breeds leeches and feeds on every
+        // one that clings to the hero, so shake them off.
+        (
+            kind: LeechMother,
+            max_health: 1500.0,
+            speed: 26.0,
+            contact_damage: 22.0,
+            armor: 3.0,
+            xp_reward: 90,
+            radius: 12.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Summoner((
+                keep_away: 70.0,
+                raise_cooldown: 4.5,
+                raise_windup: 0.8,
+                raises: (Leech, Leech),
+                raise_count: 4,
+                enraged_raise_count: 6,
+                minion_cap: 12,
+                bolts: 5,
+                bolt_spread_degrees: 60.0,
+                bolt_cooldown: 2.8,
+                bolt_damage: 13.0,
+                bolt_speed: 85.0,
+                enraged_haste: 1.3,
+                heal_per_latched: 6.0,
             )),
         ),
     ],

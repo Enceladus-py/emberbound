@@ -376,6 +376,205 @@ pub fn yeti_chieftain() -> Vec<Canvas> {
         .collect()
 }
 
+/// Bogbas, Sazkara's Drowned captain (32x32): a pale, weed-bearded
+/// captain in a sodden navy coat and a tricorne, eyes glowing cold, a
+/// cutlass hanging from one hand and a great round shield of planks before
+/// him. Two walking frames; the shield bobs as he strides.
+pub fn drowned_captain() -> Vec<Canvas> {
+    const STEP: [&str; 32] = [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "..........bbbbbbbb..............",
+        ".........bBBBBBBBBb.............",
+        ".......bbBBBByyBBBBbb...........",
+        "......bbbbbbbbbbbbbbbb..........",
+        ".........g3333333g..............",
+        ".........g3Uk33Uk3..............",
+        ".........g3333333g....1111......",
+        ".........gG3kkk3Gg..11111111....",
+        ".........GgGgGgGgG.11BbbBBb11...",
+        "......12nnnnnnnnn211BgbbBBbb11..",
+        ".....122nunnynnun11bBGgbBBbbB11.",
+        "....112nnunnnnnun1bbBBbbBBbbBB1.",
+        "...nn1nnnunnynnun1bbBB3333bbBB1.",
+        "...nngnnnunnnnnun1bbBB3yy3bbBB1.",
+        "...33gnnnunnynnun1bbBB3333bbBB1.",
+        "..bYb.bbbbbbyybbb1bbBBbbBBbbBB1.",
+        "..4...nnnnunnnnun11bBBbbBBbbB11.",
+        "..4...gnnnunnnnunn11BBbbBBGg11..",
+        ".4....nnnnnu..unnnn11BbbBBbG1...",
+        ".43...gnnnnu..unnng.11111111....",
+        "43.....nnnn....nnnn...1111......",
+        "........222...222...............",
+        "........111...111...............",
+        "........bbb...bbb...............",
+        ".......bbbb...bbbb..............",
+        "................................",
+        "................................",
+    ];
+    const STRIDE: [&str; 32] = [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "..........bbbbbbbb..............",
+        ".........bBBBBBBBBb.............",
+        ".......bbBBBByyBBBBbb...........",
+        "......bbbbbbbbbbbbbbbb..........",
+        ".........g3333333g..............",
+        ".........g3Uk33Uk3..............",
+        ".........g3333333g..............",
+        ".........gG3kkk3Gg....1111......",
+        ".........GgGgGgGgG..11111111....",
+        "......12nnnnnnnnn2111gbbBBb11...",
+        ".....122nunnynnun211BGgbBBbb11..",
+        "....112nnunnnnnun11bBBbbBBbbB11.",
+        "...nn1nnnunnynnun1bbBBbbBBbbBB1.",
+        "...nngnnnunnnnnun1bbBB3333bbBB1.",
+        "...33gnnnunnynnun1bbBB3yy3bbBB1.",
+        "..bYb.bbbbbbyybbb1bbBB3333bbBB1.",
+        "..4...nnnnunnnnun1bbBBbbBBbbBB1.",
+        "..4...gnnnunnnnun11bBBbbBBGgB11.",
+        ".4....nnnnnu..unnn11BBbbBBbG11..",
+        ".43...gnnnnu..unnng11BbbBBb11...",
+        "43.....nnnn....nnnn.11111111....",
+        ".......222.....222....1111......",
+        "......111.......111.............",
+        "......bbb.......bbb.............",
+        ".....bbbb.......bbbb............",
+        "................................",
+        "................................",
+    ];
+    vec![outlined_art(&STEP), outlined_art(&STRIDE)]
+}
+
+/// Puskara, Sazkara's Bog witch (32x32): a hunched hag in a violet cloak
+/// mottled with moss, a crooked hat of woven reeds, weed for hair and
+/// venom-bright eyes, leaning on a crooked staff whose orb glows. In her
+/// second frame the orb flares and her hem sways.
+pub fn bog_witch() -> Vec<Canvas> {
+    const CHANTING: [&str; 32] = [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................gg...LL.........",
+        "...............gG...LvvL........",
+        "..............gGg..LvwwvL.......",
+        ".............gGhg..LvwvvL.......",
+        "............gGhGg...LvvL........",
+        "...........gGhGhGg...LL.........",
+        "........ggggGGGGGgggb...........",
+        "........ggphhhhhhp.bB...........",
+        "........gGphvkhvkh..b...........",
+        ".......gGgphhhhhhhh.B...........",
+        ".......gGgpphkkkhp..B...........",
+        ".......ggpppPPppp...b...........",
+        "........ppPpPPpPpp..B...........",
+        "........pPPpPPpPPp..B...........",
+        ".......ppPPpPPpPPphhb...........",
+        ".......pPPpgPPpgPp..B...........",
+        ".......pPPpPPpPPpp..B...........",
+        "......ppPPpPPgPPpp..b...........",
+        "......pPPgpPPpPPgp..B...........",
+        "......pPPpPPpPPpPp..B...........",
+        ".....ppPPpPPpgPPpp..b...........",
+        ".....pPgPpPPpPPpPp..B...........",
+        ".....pPPpPPgpPPpPp..B...........",
+        ".....g.pg.pg.gp.gp..b...........",
+        "....................B...........",
+        "....................B...........",
+        "................................",
+        "................................",
+    ];
+    let mut flaring = CHANTING.to_vec();
+    flaring = with_rows(&flaring, 4, &["................gg.L.LL.L......."]);
+    flaring = with_rows(&flaring, 7, &[".............gGhg..LvwwvL......."]);
+    flaring = with_rows(&flaring, 9, &["...........gGhGhGg.L.LL.L......."]);
+    flaring = with_rows(&flaring, 27, &[".....gp.gp.gp.g.pg..b..........."]);
+    vec![outlined_art(&CHANTING), outlined_art(&flaring)]
+}
+
+/// Emsana, Sazkara's Leech mother (32x32): a bloated plum leech reared
+/// up, ringed and speckled, with a red belly, her neck curving over to a
+/// round toothed mouth on the right, and three of her brood clinging to
+/// her flanks. She swells and her mouth gapes in her second frame.
+pub fn leech_mother() -> Vec<Canvas> {
+    const RESTING: [&str; 32] = [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        ".....................rrrr.......",
+        "....................rwkkwr......",
+        "...................rwkkkkwr.....",
+        "...................rkkRRkkr.....",
+        "....................rwkkwr......",
+        ".....................rrrr.......",
+        "....................pPmmp.......",
+        "..................ppmmmmp.......",
+        "............pppppmmmPmmp........",
+        "..........ppppmmmmmmmmp.........",
+        "........pppmmPmmmmmmppp.........",
+        ".......ppmmmpppPpppmmmpp........",
+        "......mmmmmmmmmmmmmmmmmmm.......",
+        "......pmPpppppPPPppPppmmp.......",
+        ".....ppmmpPpPPPPPPPppPmmpp......",
+        "....PpRmpppPPPPPPPPPpppPmp......",
+        ".....pmmpppPPPPPPPPPpppmmp......",
+        "....mmmmmmmmmmmmmmmmmmmmmmm.....",
+        ".....pmPppppppppppPppppmmp......",
+        ".....pmmpPppppppppppPppmmp......",
+        ".....ppmmppPppppppppppPmpRpp....",
+        "......rRrrRrpPpppppRrrRrr.......",
+        "......RrrRrrRrmmmrRrrRrrR.......",
+        ".......rRrrRrrRrrRrrRrrR........",
+        "........rrRrrRrrRrrRrrR.........",
+        ".........pPRRrrRrrRrr...........",
+        "............rrRrrRr.............",
+        "................................",
+    ];
+    const SWELLING: [&str; 32] = [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        ".....................rrrr.......",
+        "....................rkwwkr......",
+        "...................rkkkkkkr.....",
+        "...................rkkRRkkr.....",
+        "....................rkwwkr......",
+        ".....................rrrr.......",
+        "....................pPmmp.......",
+        "..................ppmmmmp.......",
+        "...............ppmmmPmmp........",
+        "..........ppppmmmmmmmmp.........",
+        "........pppmmPmmmmmmppp.........",
+        ".......ppmmmmppPppmmmmpp........",
+        "......mmmmmmmmmmmmmmmmmmm.......",
+        ".....ppmPppppppPpppPppmmpp......",
+        ".....pmmppPpPPPPPPPppPpmmp......",
+        "....PpRmpppPPPPPPPPPpppPmpp.....",
+        "....ppmpppPPPPPPPPPPPpppmpp.....",
+        "....mmmmmmmmmmmmmmmmmmmmmmm.....",
+        "....ppmPppppppppppPpppppmpp.....",
+        "....ppmmpPppppppppppPppmmpp.....",
+        ".....pmmpppPppppppppppPmmRpp....",
+        ".....rrRrrRrpPpppppRrrRrrR......",
+        "......RrrRrrRrrRrrRrrRrrR.......",
+        ".......rRrrRrrRrrRrrRrrR........",
+        "........rrRrrRrrRrrRrrR.........",
+        ".........pPRRrrRrrRrr...........",
+        "...............r................",
+        "................................",
+    ];
+    vec![outlined_art(&RESTING), outlined_art(&SWELLING)]
+}
+
 /// Lays rows of art over one another: the rows of `over` that are given
 /// replace those of `base` from row `from` on.
 fn with_rows<'a>(base: &[&'a str], from: usize, over: &[&'a str]) -> Vec<&'a str> {

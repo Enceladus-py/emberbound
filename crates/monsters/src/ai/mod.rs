@@ -24,6 +24,7 @@ use bevy::prelude::*;
 use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous};
 use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
 
+pub(crate) use latch::Latcher;
 pub(crate) use pack::PackHunt;
 
 use crate::AiStep;

@@ -228,6 +228,10 @@ pub enum BossKind {
     AshenTyrant,
     // Buzkar's (#192).
     YetiChieftain,
+    // Sazkara's (#194).
+    DrownedCaptain,
+    BogWitch,
+    LeechMother,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,10 +264,10 @@ pub struct BossSpec {
 }
 
 /// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`,
-/// `monsters/src/brute.rs` for `Brute`) dispatches on it when the boss is
-/// spawned.
+/// `monsters/src/brute.rs` for `Brute`, `monsters/src/summoner.rs` for
+/// `Summoner`) dispatches on it when the boss is spawned.
 ///
-/// To add a pattern (`Summoner`, `Burrower`, `Hydra`, ...):
+/// To add a pattern (`Burrower`, `Hydra`, ...):
 /// 1. add a variant here carrying its own numbers, and check them in
 ///    [`Bestiary::validate`];
 /// 2. add its AI module next to `monsters/src/dragon/`, and a match arm in
@@ -276,8 +280,13 @@ pub enum BossPattern {
     Dragon(DragonPattern),
     /// Walks at the hero, charges along a line it shows first and slams the
     /// ground in rings of ice shards; enraged, it is quicker and each slam
-    /// sends more rings: Buzkar's Yeti chieftain.
+    /// sends more rings: Buzkar's Yeti chieftain, and Sazkara's Drowned
+    /// captain, who charges behind a shield.
     Brute(BrutePattern),
+    /// Keeps away from the hero, throws bolts and raises lesser monsters
+    /// round itself; it may veil the valley in fog and feed on the leeches
+    /// that cling to the hero: Sazkara's Bog witch and Leech mother.
+    Summoner(SummonerPattern),
 }
 
 /// The numbers of the [`BossPattern::Dragon`] pattern.
@@ -326,13 +335,61 @@ pub struct BrutePattern {
     pub shard_speed: f32,
     /// Enraged, the brute walks, winds up and rests this many times as fast.
     pub enraged_haste: f32,
+    /// A shield it charges behind, if any: while it winds up and charges,
+    /// blows from within this many degrees (either side) of its charge's
+    /// line are turned aside. Down the rest of the time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_arc: Option<f32>,
+}
+
+/// The numbers of the [`BossPattern::Summoner`] pattern. Distances are in
+/// world units, speeds in world units per second, times in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SummonerPattern {
+    /// The distance it keeps from the hero: it backs off from a hero who
+    /// comes closer and drifts in towards one farther off.
+    pub keep_away: f32,
+    /// Rest between raisings, and how long it stands chanting before one.
+    pub raise_cooldown: f32,
+    pub raise_windup: f32,
+    /// What it raises, in turn: the first, the second, the first again...
+    pub raises: [MonsterKind; 2],
+    /// Monsters raised at a time, calm and enraged.
+    pub raise_count: u32,
+    pub enraged_raise_count: u32,
+    /// No more are raised while this many of the ones it raised are alive.
+    pub minion_cap: u32,
+    /// Bolts thrown at the hero in a fan of `bolt_spread_degrees`, every
+    /// `bolt_cooldown` seconds.
+    pub bolts: u32,
+    pub bolt_spread_degrees: f32,
+    pub bolt_cooldown: f32,
+    pub bolt_damage: f32,
+    pub bolt_speed: f32,
+    /// Enraged, it raises, throws and moves this many times as fast.
+    pub enraged_haste: f32,
+    /// While it lives, fog veils the valley: only this far round the hero
+    /// can be seen. None for a summoner that brings no fog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fog_view: Option<f32>,
+    /// Health it regains a second for each leech clinging to the hero.
+    #[serde(default)]
+    pub heal_per_latched: f32,
 }
 
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 4] =
-        [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant, BossKind::YetiChieftain];
+    pub const ALL: [BossKind; 7] = [
+        BossKind::MossWyrm,
+        BossKind::FrostDrake,
+        BossKind::AshenTyrant,
+        BossKind::YetiChieftain,
+        BossKind::DrownedCaptain,
+        BossKind::BogWitch,
+        BossKind::LeechMother,
+    ];
 
     /// The elder dragons, the bosses of the `Dragon` pattern.
     pub const ELDERS: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
@@ -571,6 +628,41 @@ impl Bestiary {
                     if pattern.charge_reach < pattern.slam_reach {
                         return fail(format!("{name}: charge_reach must be at least slam_reach"));
                     }
+                    if let Some(arc) = pattern.shield_arc
+                        && !(arc > 0.0 && arc < 180.0)
+                    {
+                        return fail(format!(
+                            "{name}: shield_arc must be above 0 and below 180 degrees, got {arc}"
+                        ));
+                    }
+                }
+                BossPattern::Summoner(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("keep_away", pattern.keep_away, false),
+                            ("raise_cooldown", pattern.raise_cooldown, true),
+                            ("raise_windup", pattern.raise_windup, false),
+                            ("bolt_spread_degrees", pattern.bolt_spread_degrees, false),
+                            ("bolt_cooldown", pattern.bolt_cooldown, true),
+                            ("bolt_damage", pattern.bolt_damage, false),
+                            ("bolt_speed", pattern.bolt_speed, true),
+                            ("enraged_haste", pattern.enraged_haste, true),
+                            ("heal_per_latched", pattern.heal_per_latched, false),
+                        ],
+                    )?;
+                    if pattern.raise_count == 0 || pattern.bolts == 0 {
+                        return fail(format!("{name}: raise_count and bolts must be at least 1"));
+                    }
+                    if pattern.enraged_raise_count < pattern.raise_count {
+                        return fail(format!("{name}: enraged_raise_count must be at least raise_count"));
+                    }
+                    if pattern.minion_cap < pattern.enraged_raise_count {
+                        return fail(format!("{name}: minion_cap must be at least enraged_raise_count"));
+                    }
+                    if let Some(view) = pattern.fog_view {
+                        check_numbers(&name, &[("fog_view", view, true)])?;
+                    }
                 }
             }
             if !(0.0..=1.0).contains(&spec.enrage_below) {
@@ -804,6 +896,73 @@ mod tests {
         assert!(
             refused(|b| b.dragons.retain(|d| d.kind != BossKind::YetiChieftain))
                 .starts_with("dragons: YetiChieftain must appear once")
+        );
+    }
+
+    /// The summoner pattern of a boss, to edit in a test.
+    fn summoner_pattern(spec: &mut BossSpec) -> &mut SummonerPattern {
+        let BossPattern::Summoner(pattern) = &mut spec.pattern else {
+            panic!("{:?} is no summoner", spec.kind)
+        };
+        pattern
+    }
+
+    /// Sazkara's bosses (#194): the Drowned captain is a brute who charges
+    /// behind a shield (the Yeti chieftain has none); the Bog witch and the
+    /// Leech mother are summoners, the witch bringing fog and raising toads
+    /// and leeches, the mother raising leeches and feeding on them. Each is
+    /// tougher than the one before, and the captain tougher than Buzkar's
+    /// chieftain.
+    #[test]
+    fn sazkara_bosses_fight_in_their_own_ways() {
+        let bestiary = Bestiary::shipped();
+        let [captain, witch, mother] =
+            [BossKind::DrownedCaptain, BossKind::BogWitch, BossKind::LeechMother].map(|k| bestiary.dragon(k));
+        let BossPattern::Brute(brute) = captain.pattern else { panic!("the captain is a brute") };
+        assert!(brute.shield_arc.is_some_and(|arc| arc > 0.0 && arc < 90.0));
+        let BossPattern::Brute(yeti) = bestiary.dragon(BossKind::YetiChieftain).pattern else { panic!() };
+        assert_eq!(yeti.shield_arc, None);
+        let BossPattern::Summoner(hag) = witch.pattern else { panic!("the witch is a summoner") };
+        let BossPattern::Summoner(brood) = mother.pattern else { panic!("the mother is a summoner") };
+        assert_eq!(hag.raises, [MonsterKind::BogToad, MonsterKind::Leech]);
+        assert!(hag.fog_view.is_some() && hag.heal_per_latched == 0.0);
+        assert_eq!(brood.raises, [MonsterKind::Leech; 2]);
+        assert!(brood.fog_view.is_none() && brood.heal_per_latched > 0.0);
+        for summoner in [hag, brood] {
+            assert!(summoner.enraged_raise_count > summoner.raise_count && summoner.enraged_haste > 1.0);
+        }
+        let chieftain = bestiary.dragon(BossKind::YetiChieftain);
+        assert!(captain.max_health > chieftain.max_health);
+        assert!(witch.max_health > captain.max_health && mother.max_health > witch.max_health);
+    }
+
+    #[test]
+    fn malformed_shields_and_summoners_are_refused() {
+        let captain = b_boss(BossKind::DrownedCaptain);
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[captain]).shield_arc = Some(180.0))
+                .starts_with("DrownedCaptain: shield_arc")
+        );
+        let witch = b_boss(BossKind::BogWitch);
+        assert!(
+            refused(|b| summoner_pattern(&mut b.dragons[witch]).raise_count = 0)
+                .starts_with("BogWitch: raise_count and bolts")
+        );
+        assert!(
+            refused(|b| summoner_pattern(&mut b.dragons[witch]).enraged_raise_count = 1)
+                .starts_with("BogWitch: enraged_raise_count")
+        );
+        assert!(
+            refused(|b| summoner_pattern(&mut b.dragons[witch]).minion_cap = 2)
+                .starts_with("BogWitch: minion_cap")
+        );
+        assert_eq!(
+            refused(|b| summoner_pattern(&mut b.dragons[witch]).fog_view = Some(0.0)),
+            "BogWitch: fog_view must be above 0, got 0"
+        );
+        assert_eq!(
+            refused(|b| summoner_pattern(&mut b.dragons[witch]).heal_per_latched = -1.0),
+            "BogWitch: heal_per_latched must be 0 or more, got -1"
         );
     }
 

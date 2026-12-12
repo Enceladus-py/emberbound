@@ -43,18 +43,28 @@ pub fn sting(
             seconds: a.seconds.max(b.seconds),
         });
     let Some(Venom { per_second, seconds }) = venom else { return };
+    let fresh = Poisoned { per_second, remaining: seconds };
     match poisoned {
         Some(poison) => {
-            let fresh = Poisoned {
-                per_second: poison.per_second.max(per_second),
-                remaining: poison.remaining.max(seconds),
-            };
-            if **poison != fresh {
-                **poison = fresh;
+            let worse = poison.worst(fresh);
+            if **poison != worse {
+                **poison = worse;
             }
         }
+        // A leech or a puddle may have poisoned the hero earlier this same
+        // step, through commands not yet applied: keep the worse of the two
+        // rather than overwrite it.
         None => {
-            commands.entity(*hero_entity).insert(Poisoned { per_second, remaining: seconds });
+            commands
+                .entity(*hero_entity)
+                .entry::<Poisoned>()
+                .and_modify(move |mut poison| {
+                    let worse = poison.worst(fresh);
+                    if *poison != worse {
+                        *poison = worse;
+                    }
+                })
+                .or_insert(fresh);
         }
     }
 }
@@ -167,6 +177,41 @@ mod tests {
         // A fresh sting starts the poison over.
         let fading = Poisoned { remaining: 0.5, ..fresh };
         assert_eq!(stung(Vec2::new(8.0, 0.0), true, Some(fading)), Some(fresh));
+    }
+
+    /// A sting landing in the step a stronger poison (a leech's or a
+    /// puddle's, laid through commands) was laid keeps the stronger one.
+    #[test]
+    fn a_sting_keeps_a_stronger_poison_laid_the_same_step() {
+        let venom = venom();
+        let strong = Poisoned { per_second: venom.per_second * 3.0, remaining: venom.seconds * 0.5 };
+        let mut app = App::new();
+        let lay = move |hero: Single<Entity, With<Player>>, mut commands: Commands| {
+            commands.entity(*hero).insert(strong);
+        };
+        app.add_plugins(MinimalPlugins)
+            .add_message::<DamageApplied>()
+            .add_systems(Update, (lay, sting).chain_ignore_deferred());
+        let hero =
+            app.world_mut().spawn((Player, Body { radius: 5.0, walks: true }, Transform::default())).id();
+        app.world_mut().spawn((
+            Venomous(venom),
+            ContactDamage::new(8.0),
+            Body { radius: 6.0, walks: true },
+            Health::full(30.0),
+            Transform::from_xyz(8.0, 0.0, 0.0),
+        ));
+        app.world_mut().write_message(DamageApplied {
+            target: hero,
+            victim: emberbound_core::ActorKind::Hero,
+            amount: 8.0,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        });
+        app.update();
+        let expected = strong.worst(Poisoned { per_second: venom.per_second, remaining: venom.seconds });
+        assert_eq!(app.world().get::<Poisoned>(hero).copied(), Some(expected));
     }
 
     #[test]
