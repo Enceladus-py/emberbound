@@ -5,6 +5,10 @@
 //! them (top-right), the dragon lure / boss bar of [`boss`] (top-centre), a
 //! fading controls hint (bottom-centre; hidden while the first-run tutorial
 //! teaches the controls) and the low-health vignette.
+//!
+//! On Low graphics quality (#70) the HUD keeps still: the vignette is one
+//! steady ring, the signature dial neither pops nor glows, the portrait does
+//! not flinch sideways and no embers drift along the experience trail.
 
 mod boss;
 mod cooldown;
@@ -12,7 +16,9 @@ mod vitals;
 mod xp;
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, Health, HeroState, Language, Player, RunSetup, RunStats, Tuning};
+use emberbound_core::{
+    GameState, Health, HeroState, Language, Player, PlayerProfile, RunSetup, RunStats, Tuning,
+};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::roster::Signature;
 
@@ -57,9 +63,11 @@ struct DragonsText;
 #[derive(Component)]
 struct HintText;
 /// Border ring of the low-health vignette; `strength` scales its opacity.
+/// The `soft` outer ring is left out on Low graphics quality.
 #[derive(Component)]
 struct Vignette {
     strength: f32,
+    soft: bool,
 }
 
 fn spawn_hud(
@@ -94,8 +102,8 @@ fn spawn_hud(
                 children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
             ),
             hint(),
-            vignette(18.0, 0.5),
-            vignette(42.0, 0.22)
+            vignette(18.0, 0.5, false),
+            vignette(42.0, 0.22, true)
         ],
     ));
 }
@@ -184,9 +192,9 @@ fn hint() -> impl Bundle {
 
 /// One ring of the vignette: a transparent full-screen node with a thick
 /// border. Two rings of different width fake a soft falloff.
-fn vignette(width: f32, strength: f32) -> impl Bundle {
+fn vignette(width: f32, strength: f32, soft: bool) -> impl Bundle {
     (
-        Vignette { strength },
+        Vignette { strength, soft },
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
@@ -248,19 +256,24 @@ fn fade_hint(
 
 fn pulse_vignette(
     time: Res<Time>,
+    profile: Res<PlayerProfile>,
     player: Single<&Health, With<Player>>,
     mut rings: Query<(&Vignette, &mut BorderColor)>,
 ) {
+    let low = profile.settings.graphics.is_low();
     let fraction = player.fraction();
     let danger = if fraction < LOW_HEALTH && !player.is_dead() {
-        // Grows more insistent the closer the hero is to death.
+        // Grows more insistent the closer the hero is to death; on Low it
+        // holds steady at the pulse's middle.
         let urgency = 1.0 - fraction / LOW_HEALTH;
-        (0.45 + 0.55 * urgency) * (0.55 + 0.45 * (time.elapsed_secs() * 5.0).sin())
+        let pulse = if low { 0.55 } else { 0.55 + 0.45 * (time.elapsed_secs() * 5.0).sin() };
+        (0.45 + 0.55 * urgency) * pulse
     } else {
         0.0
     };
     for (ring, mut border) in &mut rings {
-        let color = theme::HEALTH.with_alpha(danger * ring.strength);
+        let shown = if low && ring.soft { 0.0 } else { danger * ring.strength };
+        let color = theme::HEALTH.with_alpha(shown);
         if border.top != color {
             border.set_all(color);
         }

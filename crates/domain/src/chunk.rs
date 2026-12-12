@@ -9,6 +9,7 @@
 //! (Emberwood's by default). The hero starts in a clearing around tile `(0, 0)`.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::realm::TerrainMix;
 use crate::world::Tile;
@@ -149,6 +150,39 @@ fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// Hashes a chunk's key, two small integers, with one rotate, xor and
+/// multiply per word (FxHash's step). Movement and pathing look tiles up
+/// several times per monster per step, and the standard SipHash was the
+/// largest single cost of a crowded step (#70). The map is only looked up,
+/// and evicted by its unique use ticks, never walked in hash order, so the
+/// hasher changes no run.
+#[derive(Debug, Clone, Copy, Default)]
+struct ChunkKeyHasher(u64);
+
+impl ChunkKeyHasher {
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+impl Hasher for ChunkKeyHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.add(u64::from(byte));
+        }
+    }
+
+    fn write_i32(&mut self, n: i32) {
+        self.add(u64::from(n as u32));
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type Chunks = HashMap<(i32, i32), (Chunk, u64), BuildHasherDefault<ChunkKeyHasher>>;
+
 /// The endless world, generated lazily. Chunks load when a tile in them is
 /// asked for; once more than `capacity` are loaded the least recently used
 /// ones are dropped, so walking back over recent ground stays cheap while
@@ -160,7 +194,7 @@ pub struct ChunkedWorld {
     /// How the realm's ground is laid out.
     mix: TerrainMix,
     /// Loaded chunks with the tick they were last used on.
-    chunks: HashMap<(i32, i32), (Chunk, u64)>,
+    chunks: Chunks,
     tick: u64,
 }
 
@@ -174,7 +208,7 @@ impl ChunkedWorld {
     /// A world for `seed` whose ground is laid out by `mix`, keeping at most
     /// `capacity` chunks (at least one).
     pub fn with_terrain(seed: u64, capacity: usize, mix: TerrainMix) -> Self {
-        Self { seed, capacity: capacity.max(1), mix, chunks: HashMap::new(), tick: 0 }
+        Self { seed, capacity: capacity.max(1), mix, chunks: Chunks::default(), tick: 0 }
     }
 
     pub fn seed(&self) -> u64 {

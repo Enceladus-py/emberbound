@@ -442,6 +442,12 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         SettingLeftHanded => ["Left-handed controls", "Solak kontroller"],
         SettingShowFps => ["Show FPS", "FPS göster"],
+        SettingGraphics => ["Graphics", "Grafik"],
+        GraphicsQuality(quality) => match quality {
+            profile::GraphicsQuality::Low => ["Low", "Düşük"],
+            profile::GraphicsQuality::High => ["High", "Yüksek"],
+        },
+        AutoPicked => ["{0} (auto)", "{0} (otomatik)"],
         SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
         AnalyticsNote => [
             "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, gold spent and tutorial steps. Off unless you turn it on.",

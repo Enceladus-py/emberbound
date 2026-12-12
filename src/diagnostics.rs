@@ -5,18 +5,32 @@
 //! With `?debug`, frame times are also reported every [`REPORT_EVERY`]
 //! seconds (median, 95th and 99th percentile, worst), in the log and in the
 //! same corner. The `cheats` build's stress scenario (`X`) is the load to
-//! measure them under. The current run's seed is shown there too, so a
-//! report of a bug names the run that hit it.
+//! measure them under. Each report also names the graphics quality and the
+//! monsters on the map, so two reports can be told apart. The current run's
+//! seed is shown there too, so a report of a bug names the run that hit it.
+//!
+//! Always on, debug or not: the game's one look at the frame rate (#70).
+//! While nobody has set the graphics quality, the first [`QualityProbe::WINDOW`]
+//! seconds of fighting in each run are timed, and if most of those frames
+//! were slow the quality drops to Low, saved as the game's pick
+//! (`QualitySetBy::Auto`). It never raises it again and never touches a
+//! quality the player chose, so it cannot flip back and forth. Only what is
+//! drawn changes: the probe runs in `Update`, outside the gameplay step.
 
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
-use emberbound_core::RunSeed;
+use emberbound_core::{GameState, Monster, PlayerProfile, RunPhase, RunSeed};
 
 pub struct DiagnosticsPlugin;
 
 impl Plugin for DiagnosticsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, report_adapter.run_if(not(resource_exists::<AdapterReported>)));
+        app.add_systems(Update, report_adapter.run_if(not(resource_exists::<AdapterReported>)))
+            .init_resource::<QualityProbe>()
+            .add_systems(OnEnter(GameState::InRun), |mut probe: ResMut<QualityProbe>| {
+                *probe = QualityProbe::default();
+            })
+            .add_systems(Update, probe_quality.run_if(in_state(RunPhase::Fighting)));
         if debug_requested() {
             app.init_resource::<FrameTimes>()
                 .add_systems(Startup, (spawn_frame_time_text, spawn_seed_text))
@@ -28,6 +42,78 @@ impl Plugin for DiagnosticsPlugin {
 
 /// Seconds between frame-time reports.
 const REPORT_EVERY: f32 = 10.0;
+
+/// Times the first seconds of fighting in a run, to tell whether the device
+/// keeps up with High graphics quality.
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub(crate) struct QualityProbe {
+    /// Seconds of fighting timed so far.
+    seconds: f32,
+    frames: u32,
+    /// Frames slower than [`QualityProbe::SLOW_FRAME`].
+    slow: u32,
+    /// Judged for this run.
+    done: bool,
+}
+
+impl QualityProbe {
+    /// Seconds of fighting timed.
+    pub(crate) const WINDOW: f32 = 10.0;
+    /// A frame slower than this (under 40 fps) is slow: the budget is a
+    /// steady 30 fps on a low-end phone, and High that cannot hold 40 is
+    /// better traded for Low.
+    pub(crate) const SLOW_FRAME: f32 = 1.0 / 40.0;
+    /// The most one frame counts towards the window: a hidden tab or a
+    /// suspended app comes back with one huge frame, which says nothing
+    /// about the device.
+    const LONGEST_FRAME: f32 = 0.25;
+
+    /// Adds one frame of `seconds`. Once the window is full, the verdict:
+    /// `Some(true)` when more than half of its frames were slow (the median
+    /// frame was slow, so the frame time stayed high rather than spiked).
+    /// `None` before that, and after the verdict.
+    pub(crate) fn record(&mut self, seconds: f32) -> Option<bool> {
+        if self.done || !seconds.is_finite() || seconds <= 0.0 {
+            return None;
+        }
+        self.seconds += seconds.min(Self::LONGEST_FRAME);
+        self.frames += 1;
+        if seconds > Self::SLOW_FRAME {
+            self.slow += 1;
+        }
+        if self.seconds < Self::WINDOW {
+            return None;
+        }
+        self.done = true;
+        Some(self.slow * 2 > self.frames)
+    }
+}
+
+/// Lowers the graphics quality once, by itself, on a device that cannot
+/// keep up; see the module docs.
+fn probe_quality(time: Res<Time<Real>>, mut probe: ResMut<QualityProbe>, mut profile: ResMut<PlayerProfile>) {
+    // Read without marking the profile changed, so it is not saved for nothing.
+    if probe.done || !profile.settings.graphics_unset() {
+        return;
+    }
+    let Some(slow) = probe.record(time.delta_secs()) else { return };
+    let share = probe.slow as f32 / probe.frames.max(1) as f32;
+    if slow {
+        info!(
+            "{:.0}% of the first {} frames took over {:.0} ms: graphics quality set to Low",
+            share * 100.0,
+            probe.frames,
+            QualityProbe::SLOW_FRAME * 1000.0
+        );
+        profile.settings.auto_lower_graphics();
+    } else {
+        debug!(
+            "{:.0}% of the first {} frames were slow: graphics quality stays",
+            share * 100.0,
+            probe.frames
+        );
+    }
+}
 
 /// Frame times (milliseconds) since the last report.
 #[derive(Resource, Default)]
@@ -117,6 +203,8 @@ fn show_seed(seed: Res<RunSeed>, mut text: Query<&mut Text, With<SeedText>>) {
 /// percentiles once it is [`REPORT_EVERY`] seconds long.
 fn report_frame_times(
     time: Res<Time<Real>>,
+    profile: Res<PlayerProfile>,
+    monsters: Query<(), With<Monster>>,
     mut times: ResMut<FrameTimes>,
     mut text: Query<&mut Text, With<FrameTimeText>>,
 ) {
@@ -127,9 +215,11 @@ fn report_frame_times(
         return;
     }
     if let Some(report) = FrameReport::of(&times.samples) {
-        info!("Frame time over {REPORT_EVERY} s: {report}");
+        // What was drawn: the quality and the crowd it was drawn for.
+        let load = format!("{:?} graphics, {} monsters", profile.settings.graphics, monsters.iter().count());
+        info!("Frame time over {REPORT_EVERY} s: {report} ({load})");
         for mut text in &mut text {
-            text.0 = report.to_string();
+            text.0 = format!("{report} | {load}");
         }
     }
     times.samples.clear();
@@ -217,6 +307,68 @@ mod tests {
         assert_eq!(FrameReport::of(&[]), None);
         assert_eq!(FrameReport::of(&[f32::NAN]), None);
         assert_eq!(FrameReport::of(&[8.0]).map(|r| (r.p50, r.p99)), Some((8.0, 8.0)));
+    }
+
+    /// Feeds `frames` frames of `ms` milliseconds; the verdict, if one came.
+    fn probe(probe: &mut QualityProbe, frames: usize, ms: f32) -> Option<bool> {
+        (0..frames).filter_map(|_| probe.record(ms / 1000.0)).last()
+    }
+
+    #[test]
+    fn ten_seconds_mostly_over_the_frame_budget_ask_for_low_quality() {
+        // 15 fps throughout: 150 frames make the window.
+        let mut slow = QualityProbe::default();
+        assert_eq!(probe(&mut slow, 149, 66.7), None, "not judged before the window is full");
+        assert_eq!(probe(&mut slow, 1, 66.7), Some(true));
+        assert_eq!(probe(&mut slow, 600, 66.7), None, "judged once a run");
+
+        // 60 fps with a hitch at the start and a slow patch: still High.
+        let mut fine = QualityProbe::default();
+        assert_eq!(probe(&mut fine, 1, 900.0), None);
+        assert_eq!(probe(&mut fine, 100, 40.0), None);
+        assert_eq!(probe(&mut fine, 600, 16.7), Some(false), "the frame time spiked, it did not stay high");
+    }
+
+    #[test]
+    fn a_hidden_tab_does_not_end_the_window_or_count_as_a_slow_device() {
+        let mut probe_ = QualityProbe::default();
+        assert_eq!(probe_.record(30.0), None, "one huge frame counts a quarter of a second");
+        assert_eq!(probe(&mut probe_, 600, 16.7), Some(false));
+        for odd in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(QualityProbe::default().record(odd), None);
+        }
+    }
+
+    #[test]
+    fn the_game_lowers_an_unset_quality_once_and_leaves_a_chosen_one() {
+        use bevy::state::app::StatesPlugin;
+        use bevy::time::TimeUpdateStrategy;
+        use emberbound_domain::profile::{GraphicsQuality, QualitySetBy};
+        use std::time::Duration;
+
+        let play = |chosen: Option<GraphicsQuality>, frame_ms: u64| {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(frame_ms)))
+                .init_state::<GameState>()
+                .add_sub_state::<RunPhase>()
+                .init_resource::<PlayerProfile>()
+                .init_resource::<QualityProbe>()
+                .add_systems(Update, probe_quality.run_if(in_state(RunPhase::Fighting)));
+            if let Some(quality) = chosen {
+                app.world_mut().resource_mut::<PlayerProfile>().settings.choose_graphics(quality);
+            }
+            app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+            for _ in 0..(12_000 / frame_ms) {
+                app.update();
+            }
+            let settings = app.world().resource::<PlayerProfile>().settings;
+            (settings.graphics, settings.graphics_set_by)
+        };
+        assert_eq!(play(None, 50), (GraphicsQuality::Low, QualitySetBy::Auto), "20 fps: Low");
+        assert_eq!(play(None, 16), (GraphicsQuality::High, QualitySetBy::Default), "60 fps: untouched");
+        let mine = (GraphicsQuality::High, QualitySetBy::Player);
+        assert_eq!(play(Some(GraphicsQuality::High), 50), mine, "the player's High stays");
     }
 
     #[test]
