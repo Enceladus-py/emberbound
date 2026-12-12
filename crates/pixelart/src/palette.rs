@@ -87,54 +87,55 @@ pub fn outlined_art(rows: &[&str]) -> Canvas {
     art(rows).outlined(OUTLINE)
 }
 
-// --- The world's softer colours ---------------------------------------
+// --- The world's colours ---------------------------------------------
 //
-// The ground, its plants and its obstacles are drawn for the 3D view: light
-// and fresh, with neighbouring shades close together so the eye rests,
-// and no dark outlines. The sun and sky shade them in 3D, so the art
-// itself keeps its contrast low.
+// The ground, its plants and its obstacles are drawn for the 3D view in
+// deep, rich colours: moss greens, warm ochre earth and dark teal water, so
+// the world reads as old and wild, and the warm sun and the embers in the
+// air glow against it. Neighbouring shades sit close together so the eye
+// rests, and there are no dark outlines: the sun and sky shade it in 3D.
 
 /// Meadow grass: its open field, a gentle shade, a sunlit tip and the
 /// deeper green at the root of a tuft.
-pub const MEADOW: Rgba = rgb(0x7cc35c);
-pub const MEADOW_SHADE: Rgba = rgb(0x70b955);
-pub const MEADOW_LIGHT: Rgba = rgb(0x98d46c);
-pub const MEADOW_DEEP: Rgba = rgb(0x5fa94e);
+pub const MEADOW: Rgba = rgb(0x4f8f46);
+pub const MEADOW_SHADE: Rgba = rgb(0x468440);
+pub const MEADOW_LIGHT: Rgba = rgb(0x6aa652);
+pub const MEADOW_DEEP: Rgba = rgb(0x386f3c);
 /// Leaves of the woods' oaks, from shade to sunlit top.
-pub const LEAF_DEEP: Rgba = rgb(0x3f9450);
-pub const LEAF: Rgba = rgb(0x58b05a);
-pub const LEAF_LIGHT: Rgba = rgb(0x7fcb62);
-pub const LEAF_TIP: Rgba = rgb(0xaedf7c);
+pub const LEAF_DEEP: Rgba = rgb(0x1f4f3c);
+pub const LEAF: Rgba = rgb(0x2f6d47);
+pub const LEAF_LIGHT: Rgba = rgb(0x4b9055);
+pub const LEAF_TIP: Rgba = rgb(0x7cb763);
 /// Needles of the pines: cooler than the oaks.
-pub const NEEDLE_DEEP: Rgba = rgb(0x2f7d5a);
-pub const NEEDLE: Rgba = rgb(0x429a63);
-pub const NEEDLE_LIGHT: Rgba = rgb(0x67b86c);
+pub const NEEDLE_DEEP: Rgba = rgb(0x17403d);
+pub const NEEDLE: Rgba = rgb(0x245d4c);
+pub const NEEDLE_LIGHT: Rgba = rgb(0x3f8058);
 /// Bark, warm and light.
-pub const TRUNK: Rgba = rgb(0x9c6a45);
-pub const TRUNK_DARK: Rgba = rgb(0x7a5038);
-pub const TRUNK_LIGHT: Rgba = rgb(0xbc8a5c);
+pub const TRUNK: Rgba = rgb(0x7a5236);
+pub const TRUNK_DARK: Rgba = rgb(0x553826);
+pub const TRUNK_LIGHT: Rgba = rgb(0x9a6c45);
 /// A dirt path and the pale sand of a shore.
-pub const PATH: Rgba = rgb(0xd2a66e);
-pub const PATH_DARK: Rgba = rgb(0xbf935e);
-pub const PATH_LIGHT: Rgba = rgb(0xe2bd86);
-pub const SHORE: Rgba = rgb(0xead6a0);
-pub const SHORE_DARK: Rgba = rgb(0xdac38a);
-pub const SHORE_LIGHT: Rgba = rgb(0xf5e8c0);
+pub const PATH: Rgba = rgb(0xa97a4a);
+pub const PATH_DARK: Rgba = rgb(0x8f643c);
+pub const PATH_LIGHT: Rgba = rgb(0xc09160);
+pub const SHORE: Rgba = rgb(0xc8aa74);
+pub const SHORE_DARK: Rgba = rgb(0xb39461);
+pub const SHORE_LIGHT: Rgba = rgb(0xdcc38f);
 /// Clear water: its body, a deeper band, its crests and foam.
-pub const LAGOON: Rgba = rgb(0x45b0dc);
-pub const LAGOON_DEEP: Rgba = rgb(0x3699cb);
-pub const LAGOON_CREST: Rgba = rgb(0x8fdaf2);
-pub const LAGOON_FOAM: Rgba = rgb(0xe4f8fd);
+pub const LAGOON: Rgba = rgb(0x236a86);
+pub const LAGOON_DEEP: Rgba = rgb(0x1a5470);
+pub const LAGOON_CREST: Rgba = rgb(0x4f9cb4);
+pub const LAGOON_FOAM: Rgba = rgb(0xb6e0ea);
 /// Rocks: warm light greys, lit from above.
-pub const PEBBLE_DARK: Rgba = rgb(0x8c8b9c);
-pub const PEBBLE: Rgba = rgb(0xa9aab6);
-pub const PEBBLE_LIGHT: Rgba = rgb(0xc6c8d0);
-pub const PEBBLE_TOP: Rgba = rgb(0xdfe1e6);
+pub const PEBBLE_DARK: Rgba = rgb(0x545566);
+pub const PEBBLE: Rgba = rgb(0x6f7182);
+pub const PEBBLE_LIGHT: Rgba = rgb(0x8f92a2);
+pub const PEBBLE_TOP: Rgba = rgb(0xb2b5c2);
 /// Snow, its soft blue shade, and the blue of deep drifts.
-pub const DRIFT: Rgba = rgb(0xf4f8fc);
-pub const DRIFT_SHADE: Rgba = rgb(0xe0ecf6);
-pub const DRIFT_DEEP: Rgba = rgb(0xc6daec);
+pub const DRIFT: Rgba = rgb(0xe6edf5);
+pub const DRIFT_SHADE: Rgba = rgb(0xc9d6e6);
+pub const DRIFT_DEEP: Rgba = rgb(0xa3b6d2);
 /// Dunes: the sand, a ripple's lit crest and its trough.
-pub const DUNE: Rgba = rgb(0xe8cf92);
-pub const DUNE_CREST: Rgba = rgb(0xf3e0b0);
-pub const DUNE_TROUGH: Rgba = rgb(0xdcbf82);
+pub const DUNE: Rgba = rgb(0xcfa766);
+pub const DUNE_CREST: Rgba = rgb(0xe2c286);
+pub const DUNE_TROUGH: Rgba = rgb(0xb78e54);

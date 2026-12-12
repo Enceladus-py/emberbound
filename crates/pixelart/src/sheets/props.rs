@@ -1,7 +1,7 @@
 //! Obstacles that stand on top of a ground tile, anchored bottom-centre.
 //!
 //! The ground's obstacles (trees, rocks, ruins and their kin in each realm)
-//! are drawn for the 3D view in the world's softer colours, lit from above
+//! are drawn for the 3D view in the world's colours, lit from above
 //! and with no dark outline: each shape ends in its own darkest shade.
 
 use super::hash;

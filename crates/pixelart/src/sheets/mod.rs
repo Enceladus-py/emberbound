@@ -214,28 +214,32 @@ fn is_character(id: SpriteId) -> bool {
         )
 }
 
-/// The dark colours characters are painted in, and the lighter, softer
-/// ones they take in the world: the same hues, lifted so nothing reads as
-/// black in the bright 3D light.
+/// The dark colours characters are painted in, and the ones they take in
+/// the world: the same hues, raised just enough that nothing reads as a
+/// flat black hole, but still deep, so characters keep their weight
+/// against the ground.
 const LIFTED: [(Rgba, Rgba); 8] = [
-    (palette::COAL, rgb(0x3d3a4c)),
-    (palette::NAVY, rgb(0x3a4f92)),
-    (palette::MAROON, rgb(0x9c3450)),
-    (palette::STONE_DARK, rgb(0x5f5b6e)),
-    (palette::BARK_DARK, rgb(0x704c3c)),
-    (palette::GREEN_DEEP, rgb(0x2d7452)),
-    (palette::PLUM, rgb(0x76428e)),
-    (palette::OUTLINE, rgb(0x4a3a5a)),
+    (palette::COAL, rgb(0x2e2a3a)),
+    (palette::NAVY, rgb(0x31417c)),
+    (palette::MAROON, rgb(0x862a42)),
+    (palette::STONE_DARK, rgb(0x504c5e)),
+    (palette::BARK_DARK, rgb(0x5e4032)),
+    (palette::GREEN_DEEP, rgb(0x245f44)),
+    (palette::PLUM, rgb(0x613676)),
+    (palette::OUTLINE, rgb(0x382b47)),
 ];
 
-/// The soft rim's shade: a cool violet the lower and right edges lean to.
-const RIM_SHADE: Rgba = rgb(0x3e3c5c);
+/// The rim's shade: a deep violet the lower and right edges sink into,
+/// the colour of the world's shade.
+const RIM_SHADE: Rgba = rgb(0x231c33);
+/// The rim's light: the warm sun on the top edges.
+const RIM_LIGHT: Rgba = rgb(0xffdca8);
 
-/// A character in the world's soft finish, for the bright 3D view: the
-/// dark outline round its shape comes off, its darkest colours lift, and
-/// its own edges carry its shape instead, a touch lighter where the sun
-/// falls (top) and a touch deeper where it doesn't (bottom and right).
-/// The outlines inside it, like eyes and seams, stay, only softer.
+/// A character in the world's finish, for the 3D view: the dark outline
+/// round its shape comes off, its darkest colours rise a little, and its
+/// own edges carry its shape instead: warm where the sun falls (top) and
+/// deep violet where it doesn't (bottom and right), like the light in the
+/// world around it. The outlines inside it, like eyes and seams, stay.
 fn soften(frame: &Canvas) -> Canvas {
     let (w, h) = (frame.width() as i32, frame.height() as i32);
     let opaque = |canvas: &Canvas, x: i32, y: i32| canvas.get(x, y)[3] > 0;
@@ -259,9 +263,9 @@ fn soften(frame: &Canvas) -> Canvas {
             }
             let lifted = LIFTED.iter().find(|(from, _)| *from == color).map_or(color, |(_, to)| *to);
             let shaded = if !opaque(&body, x, y + 1) || !opaque(&body, x + 1, y) {
-                mix(lifted, RIM_SHADE, 0.35)
+                mix(lifted, RIM_SHADE, 0.45)
             } else if !opaque(&body, x, y - 1) {
-                mix(lifted, palette::WHITE, 0.18)
+                mix(lifted, RIM_LIGHT, 0.2)
             } else {
                 lifted
             };

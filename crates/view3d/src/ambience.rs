@@ -1,5 +1,5 @@
-//! A little life in the air: a few motes of pollen drifting through the
-//! woods, a light snowfall over Buzkar. Thirty specks of one shared mesh
+//! A little life in the air: embers rising through the woods, a light
+//! snowfall over Buzkar, fine sand on the wind in Kumsar. Thirty specks of one shared mesh
 //! and material, wrapped around the view as it moves, so they cost almost
 //! nothing.
 
@@ -21,7 +21,8 @@ pub(crate) struct Mote {
     /// Where it is over the 2D world, and how high.
     at: Vec2,
     height: f32,
-    /// How it drifts each second, and how fast it sinks.
+    /// How it drifts each second, and how fast it sinks (below zero: it
+    /// rises).
     drift: Vec2,
     sink: f32,
     /// Where it is in its sway.
@@ -54,8 +55,10 @@ pub(crate) fn set_up(
         // Fine sand on the wind.
         (Color::srgba(0.94, 0.86, 0.65, 0.6), 0.6)
     } else {
-        (Color::srgba(1.0, 0.92, 0.55, 0.7), 0.8)
+        // Embers: the game's own sparks, glowing in the shade.
+        (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6)
     };
+    let embers = !snow && look != GroundLook::DUNES;
     let mesh = meshes.add(Cuboid::from_length(size));
     let material = materials.add(StandardMaterial {
         base_color: color,
@@ -67,6 +70,8 @@ pub(crate) fn set_up(
         let seed = i as u32 * 7 + 1;
         let (drift, sink) = if snow {
             (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0)
+        } else if embers {
+            (Vec2::new(roll(seed) * 4.0 - 1.0, roll(seed + 1) * 2.0 - 1.0), -(2.0 + roll(seed + 6) * 3.0))
         } else {
             (Vec2::new(roll(seed) * 8.0 - 4.0, roll(seed + 1) * 4.0 - 1.0), 0.0)
         };
@@ -90,8 +95,8 @@ pub(crate) fn set_up(
     }
 }
 
-/// Drifts the specks, wraps them round the view, and starts a fallen
-/// snowflake again from the top.
+/// Drifts the specks, wraps them round the view, starts a fallen
+/// snowflake again from the top and a risen ember again from the ground.
 pub(crate) fn drift(
     time: Res<Time>,
     main: Query<(&Transform, &Projection), (With<MainCamera>, Without<Mote>)>,
@@ -112,6 +117,8 @@ pub(crate) fn drift(
         mote.height -= mote.sink * dt;
         if mote.height < 0.5 {
             mote.height = TOP;
+        } else if mote.height > TOP {
+            mote.height = 0.5;
         }
         // Out of view on one side: back in on the other.
         let half = view * 0.5 + Vec2::splat(8.0);

@@ -1,9 +1,10 @@
-//! The finish pass: the 3D scene's image laid in the 2D world with a light
-//! colour grade and a soft vignette ([`Finish`]).
+//! The finish pass: the 3D scene's image laid in the 2D world with a
+//! colour grade and a vignette ([`Finish`]).
 //!
-//! The grade brightens: it lifts the darks and the mids and leaves the
-//! whites where they are, so the scene reads light and friendly without
-//! anything washing out.
+//! The grade gives the game its mood: a little more contrast, the darks
+//! leaning cool and the lights leaning warm, so the warm sun and the cool
+//! shade pull apart, and a vignette that sinks the edges into a deep
+//! violet and draws the eye to the hero in the middle.
 //!
 //! One texture read a texel at the art's own resolution, so it costs next
 //! to nothing. No palette snapping, dithering, bloom or blur: the look is
@@ -33,6 +34,9 @@ pub(crate) struct Finish {
     #[texture(2)]
     #[sampler(3)]
     stage: Handle<Image>,
+    /// A tint added to the lights, and how much.
+    #[uniform(4)]
+    glow: Vec4,
 }
 
 impl Finish {
@@ -41,6 +45,7 @@ impl Finish {
             grade: Vec4::new(mood.saturation, mood.contrast, mood.vignette, mood.lift),
             shade: mood.shade,
             stage,
+            glow: mood.glow,
         }
     }
 }
@@ -76,14 +81,17 @@ mod tests {
         .expect("finish.wgsl validates");
     }
 
+    /// The grade shapes the light without washing it out or crushing it.
     #[test]
-    fn the_grade_is_gentle() {
+    fn the_grade_is_moody_not_heavy() {
         for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
             let finish = Finish::new(Handle::default(), mood);
             assert!((0.95..1.15).contains(&finish.grade.x), "saturation");
-            assert!((0.95..1.12).contains(&finish.grade.y), "contrast");
-            assert!((0.0..0.15).contains(&finish.grade.z), "a light vignette");
-            assert!((0.05..0.3).contains(&finish.grade.w), "a gentle lift");
+            assert!((1.0..1.2).contains(&finish.grade.y), "contrast");
+            assert!((0.15..0.35).contains(&finish.grade.z), "a clear vignette");
+            assert!((0.0..0.3).contains(&finish.grade.w), "no more than a gentle lift");
+            assert!(finish.shade.z > finish.shade.x, "cool darks");
+            assert!(finish.glow.x > finish.glow.z, "warm lights");
         }
     }
 }
