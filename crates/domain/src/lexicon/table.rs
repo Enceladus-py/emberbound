@@ -370,6 +370,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         SettingLeftHanded => ["Left-handed controls", "Solak kontroller"],
         SettingShowFps => ["Show FPS", "FPS göster"],
+        SettingView3d => ["3D Yarpak Woods", "3B Yarpak Ormanı"],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {
             profile::Bus::Music => ["Music and ambience", "Müzik ve ortam"],

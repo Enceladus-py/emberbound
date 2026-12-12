@@ -15,19 +15,17 @@
 //! vertex instead of per instance.
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
-//! Yarpak Woods in green, Buzkar in snow and ice.
+//! Yarpak Woods in green, Buzkar in snow and ice. While a run is drawn in 3D
+//! ([`View3d`]), the 3D view draws the ground instead.
 
 use std::collections::HashMap;
 
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::sprite::Anchor;
+use emberbound_core::ground::{self, CHUNK_TILES, GroundLook, bake_chunk, chunks_over, tile_hash, view_area};
 use emberbound_core::{
-    GameSet, GameState, HeroState, MainCamera, Player, RunSetup, SpriteId, SpriteLibrary, Terrain,
-    VIEW_HEIGHT, layer,
+    GameSet, GameState, HeroState, MainCamera, Player, RunSetup, SpriteLibrary, Terrain, View3d, layer,
 };
-use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::camera;
@@ -35,8 +33,6 @@ use crate::ysort::{DepthOrigin, StaticDepth};
 
 /// Frames per second of the water ripple.
 const WATER_FPS: f32 = 2.5;
-/// Edge length of a baked ground chunk, in tiles.
-const CHUNK_TILES: i32 = 8;
 /// Water ripples just above the baked ground.
 const WATER_Z: f32 = layer::GROUND + 0.1;
 /// Chunks drawn beyond the edge of the view on every side, so walking
@@ -45,96 +41,6 @@ const DRAW_MARGIN: i32 = 1;
 /// Chunks are dropped only this far beyond the view, so walking back and
 /// forth over a chunk border does not bake the same chunk again and again.
 const KEEP_MARGIN: i32 = 2;
-/// Half the widest view the camera is assumed to show before it has
-/// worked out its real area (an ultra-wide 2.4:1 window).
-const FALLBACK_HALF_VIEW: Vec2 = Vec2::new(VIEW_HEIGHT * 1.2, VIEW_HEIGHT * 0.5);
-
-/// The sprites a realm draws its ground with, one for each kind of tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct GroundLook {
-    grass: SpriteId,
-    tall_grass: SpriteId,
-    flowers: SpriteId,
-    dirt: SpriteId,
-    sand: SpriteId,
-    /// Animated: every tile of it steps through the frames together.
-    water: SpriteId,
-    tree: SpriteId,
-    rock: SpriteId,
-    ruin: SpriteId,
-}
-
-impl GroundLook {
-    /// Yarpak Woods: green meadows, oaks and pines, and rippling water.
-    const WOODS: Self = Self {
-        grass: SpriteId::TileGrass,
-        tall_grass: SpriteId::TileTallGrass,
-        flowers: SpriteId::TileFlowers,
-        dirt: SpriteId::TileDirt,
-        sand: SpriteId::TileSand,
-        water: SpriteId::TileWater,
-        tree: SpriteId::Tree,
-        rock: SpriteId::Rock,
-        ruin: SpriteId::Ruin,
-    };
-
-    /// Buzkar: snowfields, frozen ponds and dark pines.
-    const SNOW: Self = Self {
-        grass: SpriteId::TileSnow,
-        tall_grass: SpriteId::TileSnowReeds,
-        flowers: SpriteId::TileSnowBlooms,
-        dirt: SpriteId::TileFrozenEarth,
-        sand: SpriteId::TileSnowShore,
-        water: SpriteId::TileIce,
-        tree: SpriteId::SnowPine,
-        rock: SpriteId::SnowRock,
-        ruin: SpriteId::SnowRuin,
-    };
-
-    /// How the run's realm looks. A realm without a look of its own yet
-    /// looks like the woods.
-    fn of(realm: RealmId) -> Self {
-        match realm {
-            RealmId::Frostfang => Self::SNOW,
-            _ => Self::WOODS,
-        }
-    }
-
-    /// The ground sprite under a tile. Obstacles stand on the open ground.
-    fn ground(&self, tile: Tile) -> SpriteId {
-        match tile {
-            Tile::Grass | Tile::Tree | Tile::Rock | Tile::Ruin => self.grass,
-            Tile::TallGrass => self.tall_grass,
-            Tile::Flowers => self.flowers,
-            Tile::Dirt => self.dirt,
-            Tile::Sand => self.sand,
-            Tile::Water => self.water,
-        }
-    }
-
-    /// The sprite standing on a tile, if it is an obstacle.
-    fn obstacle(&self, tile: Tile) -> Option<SpriteId> {
-        match tile {
-            Tile::Tree => Some(self.tree),
-            Tile::Rock => Some(self.rock),
-            Tile::Ruin => Some(self.ruin),
-            _ => None,
-        }
-    }
-}
-
-/// Deterministic, well-mixed hash of a tile position; picks sprite variants
-/// so a map always looks the same without consuming the game's randomness.
-/// `salt` decorrelates the ground from the obstacle standing on it.
-fn tile_hash(x: i32, y: i32, salt: u32) -> usize {
-    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ salt;
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x2C1B_3C6D);
-    h ^= h >> 12;
-    h = h.wrapping_mul(0x297A_2D39);
-    h ^= h >> 15;
-    h as usize
-}
 
 /// The quad every ground chunk is drawn on: one chunk wide, with its
 /// bottom-left corner at the origin.
@@ -165,29 +71,6 @@ fn keep_terrain_loaded(hero: Query<&Transform, With<Player>>, mut terrain: ResMu
     }
 }
 
-/// The chunks (in [`CHUNK_TILES`] units) overlapping a world rectangle
-/// grown by `margin` chunks on every side.
-fn chunks_over(area: Rect, margin: i32) -> (IVec2, IVec2) {
-    let chunk = CHUNK_TILES as f32 * TILE_SIZE;
-    let min = (area.min / chunk).floor().as_ivec2() - IVec2::splat(margin);
-    let max = (area.max / chunk).floor().as_ivec2() + IVec2::splat(margin);
-    (min, max)
-}
-
-/// The world area the camera shows.
-fn view_area(camera: Option<(&Transform, &Projection)>, fallback_centre: Vec2) -> Rect {
-    let Some((transform, projection)) = camera else {
-        return Rect::from_center_half_size(fallback_centre, FALLBACK_HALF_VIEW);
-    };
-    let centre = transform.translation.truncate();
-    match projection {
-        Projection::Orthographic(ortho) if ortho.area.width() > 0.0 => {
-            Rect::from_corners(centre + ortho.area.min, centre + ortho.area.max)
-        }
-        _ => Rect::from_center_half_size(centre, FALLBACK_HALF_VIEW),
-    }
-}
-
 /// Bakes the chunks coming into view and drops those well out of it.
 fn stream_ground(
     mut commands: Commands,
@@ -199,8 +82,13 @@ fn stream_ground(
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut shown: ResMut<ShownGround>,
     hero: Res<HeroState>,
+    view3d: Res<View3d>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
 ) {
+    // The 3D view draws the ground, water and obstacles itself.
+    if view3d.0 {
+        return;
+    }
     let tiles = terrain.tiles();
     let look = GroundLook::of(hero.realm);
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
@@ -224,23 +112,9 @@ fn stream_ground(
 }
 
 /// The chunks around `view` that are not drawn yet and whose terrain is
-/// loaded. A chunk over unloaded terrain would bake as forest and stay that
-/// way, so it waits for a later frame, once [`keep_terrain_loaded`] has
-/// caught up.
+/// loaded (see [`ground::chunks_to_bake`]).
 fn chunks_to_bake(terrain: &Terrain, view: Rect, shown: &ShownGround) -> Vec<(i32, i32)> {
-    let (min, max) = chunks_over(view, DRAW_MARGIN);
-    let mut chunks = Vec::new();
-    for chunk_y in min.y..=max.y {
-        for chunk_x in min.x..=max.x {
-            let corner = IVec2::new(chunk_x, chunk_y) * CHUNK_TILES;
-            if !shown.0.contains_key(&(chunk_x, chunk_y))
-                && terrain.is_area_loaded(corner, corner + IVec2::splat(CHUNK_TILES - 1))
-            {
-                chunks.push((chunk_x, chunk_y));
-            }
-        }
-    }
-    chunks
+    ground::chunks_to_bake(terrain, view, DRAW_MARGIN, |chunk| shown.0.contains_key(&chunk))
 }
 
 /// What a chunk's ground is drawn with.
@@ -288,7 +162,7 @@ fn spawn_chunk(
                 entities.push(
                     commands
                         .spawn((
-                            library.animated(look.water, WATER_FPS),
+                            library.animated(look.water(), WATER_FPS),
                             Transform::from_xyz(cx, cy, WATER_Z),
                             scope.clone(),
                         ))
@@ -315,41 +189,6 @@ fn spawn_chunk(
         }
     }
     entities
-}
-
-/// Draws the ground of the chunk whose bottom-left tile is `(left,
-/// bottom)`, in the realm's look.
-fn bake_chunk(
-    tiles: &dyn TileSource,
-    library: &SpriteLibrary,
-    look: GroundLook,
-    left: i32,
-    bottom: i32,
-) -> Image {
-    let tile_px = TILE_SIZE as usize;
-    let side = CHUNK_TILES as usize * tile_px;
-    let mut pixels = vec![0u8; side * side * 4];
-    for ty in 0..CHUNK_TILES {
-        for tx in 0..CHUNK_TILES {
-            let (x, y) = (left + tx, bottom + ty);
-            let frame = library.pixels(look.ground(tiles.tile(x, y)), tile_hash(x, y, 0));
-            // Images are stored top row first while world y grows upwards.
-            let top = (CHUNK_TILES - 1 - ty) as usize * tile_px;
-            let left = tx as usize * tile_px;
-            for row in 0..tile_px {
-                let dst = ((top + row) * side + left) * 4;
-                let src = row * tile_px * 4;
-                pixels[dst..dst + tile_px * 4].copy_from_slice(&frame[src..src + tile_px * 4]);
-            }
-        }
-    }
-    Image::new(
-        Extent3d { width: side as u32, height: side as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    )
 }
 
 fn forget_ground(mut shown: ResMut<ShownGround>) {
@@ -382,79 +221,9 @@ pub(crate) fn register_view(app: &mut App) {
 
 #[cfg(test)]
 mod tests {
+    use emberbound_core::VIEW_HEIGHT;
+
     use super::*;
-
-    const TILES: [Tile; 9] = [
-        Tile::Grass,
-        Tile::TallGrass,
-        Tile::Flowers,
-        Tile::Dirt,
-        Tile::Sand,
-        Tile::Water,
-        Tile::Tree,
-        Tile::Rock,
-        Tile::Ruin,
-    ];
-
-    /// Regression: Yarpak Woods is drawn with the sprites it always was.
-    #[test]
-    fn the_woods_keep_their_look() {
-        let woods = GroundLook::of(RealmId::Emberwood);
-        let ground = TILES.map(|tile| woods.ground(tile));
-        use SpriteId::*;
-        assert_eq!(
-            ground,
-            [
-                TileGrass,
-                TileTallGrass,
-                TileFlowers,
-                TileDirt,
-                TileSand,
-                TileWater,
-                TileGrass,
-                TileGrass,
-                TileGrass
-            ]
-        );
-        let obstacles = TILES.map(|tile| woods.obstacle(tile));
-        assert_eq!(obstacles[..6], [None; 6]);
-        assert_eq!(obstacles[6..], [Some(Tree), Some(Rock), Some(Ruin)]);
-    }
-
-    /// Buzkar (#190) is drawn in snow and ice: every kind of tile has a
-    /// sprite of its own there, and none of them is the woods'.
-    #[test]
-    fn buzkar_is_drawn_in_snow_and_ice() {
-        let (snow, woods) = (GroundLook::of(RealmId::Frostfang), GroundLook::WOODS);
-        assert_eq!(snow, GroundLook::SNOW);
-        assert_eq!(snow.ground(Tile::Grass), SpriteId::TileSnow);
-        assert_eq!(snow.ground(Tile::Water), SpriteId::TileIce);
-        assert_eq!(snow.obstacle(Tile::Tree), Some(SpriteId::SnowPine));
-        for tile in TILES {
-            assert_ne!(snow.ground(tile), woods.ground(tile), "{tile:?}");
-            assert_eq!(snow.obstacle(tile).is_some(), woods.obstacle(tile).is_some(), "{tile:?}");
-            if let Some(pine) = snow.obstacle(tile) {
-                assert_ne!(Some(pine), woods.obstacle(tile), "{tile:?}");
-            }
-        }
-        // Realms with no look of their own yet look like the woods.
-        assert_eq!(GroundLook::of(RealmId::Sunscar), GroundLook::WOODS);
-    }
-
-    #[test]
-    fn chunks_over_covers_the_area_and_its_margin() {
-        let chunk = CHUNK_TILES as f32 * TILE_SIZE;
-        let area = Rect::new(-10.0, 5.0, chunk + 1.0, chunk - 1.0);
-        assert_eq!(chunks_over(area, 0), (IVec2::new(-1, 0), IVec2::new(1, 0)));
-        assert_eq!(chunks_over(area, 2), (IVec2::new(-3, -2), IVec2::new(3, 2)));
-    }
-
-    #[test]
-    fn the_view_falls_back_to_a_wide_area_around_the_start() {
-        let area = view_area(None, Vec2::new(100.0, 50.0));
-        assert_eq!(area.center(), Vec2::new(100.0, 50.0));
-        assert_eq!(area.half_size(), FALLBACK_HALF_VIEW);
-    }
 
     /// Every chunk `chunks_over` reaches for a view.
     fn chunk_count(view: Rect) -> usize {

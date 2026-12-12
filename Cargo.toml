@@ -25,6 +25,7 @@ emberbound_monsters = { path = "crates/monsters" }
 emberbound_ui = { path = "crates/ui" }
 emberbound_sound = { path = "crates/sound" }
 emberbound_audio = { path = "crates/audio" }
+emberbound_view3d = { path = "crates/view3d" }
 
 [package]
 name = "emberbound"
@@ -44,6 +45,7 @@ emberbound_combat.workspace = true
 emberbound_monsters.workspace = true
 emberbound_ui.workspace = true
 emberbound_audio.workspace = true
+emberbound_view3d.workspace = true
 
 [lints]
 workspace = true
