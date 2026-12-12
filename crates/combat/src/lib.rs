@@ -30,6 +30,7 @@ mod regen;
 mod shadowstep;
 mod sword;
 // Run variety: synergy powers
+#[allow(dead_code, unused_imports)]
 mod synergy;
 mod volley;
 mod wake;
@@ -59,17 +60,10 @@ impl Plugin for CombatPlugin {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<wake::Trail>()
-            .init_resource::<synergy::Comet>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
-                    (
-                        sword::reset,
-                        damage::reset_rebirths,
-                        wake::reset,
-                        shadowstep::reset,
-                        synergy::reset_comet,
-                    )
+                    (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
@@ -96,7 +90,6 @@ impl Plugin for CombatPlugin {
                         damage::rebirth_blast,
                         wake::lay_trail,
                         wake::burn,
-                        synergy::comet_trail,
                         meteor::land,
                         flail::whirl,
                     )
@@ -108,8 +101,6 @@ impl Plugin for CombatPlugin {
                         poison::wear,
                         curse::lift,
                         damage::resolve,
-                        synergy::arc_crits,
-                        synergy::burst_thorns,
                         poison::sting,
                         loot::drop_loot,
                         wildfire::burst_corpses,
