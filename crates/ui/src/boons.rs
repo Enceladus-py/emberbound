@@ -16,6 +16,7 @@ use emberbound_core::{
 use emberbound_domain::boons::{Boon, BoonTable, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::synergy::SynergyTable;
 
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, centered_label, label, say, say_with, text_shadow};
@@ -135,7 +136,7 @@ fn spawn_overlay(
                     margin: px(12).top(),
                     ..default()
                 },
-                cards(&offer, &hero, &tuning.boons, &library, language.0),
+                cards(&offer, &hero, &tuning.boons, &tuning.synergies, &library, language.0),
             ),
         ],
     ));
@@ -145,6 +146,7 @@ fn cards(
     offer: &BoonOffer,
     hero: &HeroState,
     boons: &BoonTable,
+    synergies: &SynergyTable,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
@@ -152,7 +154,7 @@ fn cards(
         .0
         .iter()
         .enumerate()
-        .map(|(index, boon)| card(index, *boon, hero, boons, library, lang))
+        .map(|(index, boon)| card(index, *boon, hero, boons, synergies, library, lang))
         .collect();
     Children::spawn(SpawnIter(built.into_iter()))
 }
@@ -162,6 +164,7 @@ fn card(
     boon: Boon,
     hero: &HeroState,
     boons: &BoonTable,
+    synergies: &SynergyTable,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
@@ -205,6 +208,7 @@ fn card(
                 theme::PARCHMENT.with_alpha(0.8),
             )),
             Spawn(curse(boon, lang)),
+            Spawn(synergy_line(boon, hero, synergies, lang)),
             Spawn(footer(index, stacks)),
         )),
     )
@@ -279,6 +283,14 @@ fn curse(boon: Boon, lang: Lang) -> impl Bundle {
     centered_label(text, font::SMALL, theme::FLAME)
 }
 
+/// Run variety: the synergy taking it would awaken (in gold), or those it
+/// brings closer, or nothing.
+fn synergy_line(boon: Boon, hero: &HeroState, synergies: &SynergyTable, lang: Lang) -> impl Bundle + use<> {
+    let (line, completes) = crate::synergies::card_line(boon, &hero.stats, synergies, lang);
+    let color = if completes { theme::XP } else { theme::EMBER.with_alpha(0.85) };
+    centered_label(line, font::SMALL, color)
+}
+
 /// How often it has been taken, and the key that picks it (touch players
 /// tap the card instead).
 fn footer(index: usize, stacks: String) -> impl Bundle {
@@ -314,6 +326,7 @@ fn rebuild_cards(
             &offer,
             &hero,
             &tuning.boons,
+            &tuning.synergies,
             &library,
             language.0,
         ));

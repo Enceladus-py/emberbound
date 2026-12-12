@@ -1,0 +1,86 @@
+// Synergies: sets of kuts (boons) that, held together, awaken more than the
+// sum of their parts. Every build embeds this file; `sim --data <dir>` and
+// the native hot reload read `<dir>/synergies.ron` instead. A synergy's name
+// and description live in code (the lexicon).
+//
+// Each synergy appears once. `needs` lists the kuts it asks for (two or
+// more, each once), each held at least `stacks` times (1 when left out).
+// The moment the hero holds them all, the synergy awakens for the rest of
+// the run and its `effects` change the hero's stats once, written as boons'
+// are (see boons.ron): `Times(x)` multiplies a stat, `Plus(x)` adds to it,
+// `Set(x)` replaces it; then `at_least`/`at_most` clamp the result. On a hot
+// reload the hero is rebuilt from the starting stats, the kuts taken, then
+// every synergy they complete, in the order of this list's enum.
+//
+// Powers are stats no kut gives, each turning on a mechanic of its own:
+//   DashBlast: damage of a blast where each special move ends (0 = none).
+//   CritArc: share of a critical hit's damage that arcs on to the nearest
+//     other foe (0 = none).
+//   ThornBurst: damage dealt to every foe close by when the hero is hurt.
+//   LastLight: share by which attacks come faster in Last Stand (at most
+//     0.8; 0 = none).
+(
+    synergies: [
+        (
+            synergy: CometTrail,
+            needs: [(boon: Fleetfoot), (boon: Wingbeat), (boon: EmberWake)],
+            effects: [(stat: DashBlast, change: Plus(30.0))],
+        ),
+        (
+            synergy: Bloodmoon,
+            needs: [(boon: KeenEye), (boon: SanguineEdge)],
+            effects: [(stat: CritArc, change: Plus(0.6)), (stat: CritHeal, change: Plus(1.0))],
+        ),
+        (
+            synergy: Dragonstorm,
+            needs: [(boon: EmberHeart), (boon: Stokedflame), (boon: TwinFlame)],
+            effects: [
+                (stat: CompanionPierce, change: Plus(1.0)),
+                (stat: CompanionCooldown, change: Times(0.85), at_least: Some(0.25)),
+                (stat: CompanionDamage, change: Times(1.2)),
+            ],
+        ),
+        (
+            synergy: BrambleFortress,
+            needs: [(boon: Thornhide), (boon: Scalemail)],
+            effects: [(stat: Thorns, change: Times(2.0)), (stat: ThornBurst, change: Plus(25.0))],
+        ),
+        (
+            synergy: PyreReborn,
+            needs: [(boon: PhoenixFeather), (boon: Kindling)],
+            effects: [(stat: Rebirths, change: Plus(1.0)), (stat: RegenPerSecond, change: Plus(1.0))],
+        ),
+        (
+            synergy: EmberHarvest,
+            needs: [(boon: Lodestone), (boon: EmberTithe)],
+            effects: [(stat: PickupRadius, change: Times(2.0)), (stat: XpMultiplier, change: Plus(0.25))],
+        ),
+        (
+            synergy: WildfireCrown,
+            needs: [(boon: Wildfire), (boon: MoltenHeart)],
+            effects: [
+                (stat: CorpseBurstChance, change: Plus(0.25), at_most: Some(1.0)),
+                (stat: CompanionDamage, change: Times(1.25)),
+            ],
+        ),
+        (
+            synergy: Tidebreaker,
+            needs: [(boon: CrescentWave), (boon: SweepingArc, stacks: 2)],
+            effects: [(stat: WaveEvery, change: Set(2.0)), (stat: AttackReach, change: Times(1.15))],
+        ),
+        (
+            synergy: HearthAndHome,
+            needs: [(boon: Hearthkeeper), (boon: WardensVigor)],
+            effects: [
+                (stat: MaxHealth, change: Plus(20.0)),
+                (stat: HeartHeal, change: Plus(15.0)),
+                (stat: HeartChance, change: Plus(0.03), at_most: Some(1.0)),
+            ],
+        ),
+        (
+            synergy: LastLight,
+            needs: [(boon: LastStand), (boon: Fervor)],
+            effects: [(stat: LastLight, change: Plus(0.45), at_most: Some(0.8))],
+        ),
+    ],
+)

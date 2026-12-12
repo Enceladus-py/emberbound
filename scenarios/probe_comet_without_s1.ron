@@ -1,0 +1,17 @@
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Bastion, Cinder, Emberwood),
+    weapon: ShieldMace,
+    commands: [
+        GrantBoon(boon: Lodestone), GrantBoon(boon: Wingbeat), GrantBoon(boon: EmberWake),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (), ticks: 119),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [At(tick: 599, hero_alive: false, kills_at_least: 999)],
+)

@@ -10,6 +10,7 @@ use crate::boons::{Boon, BoonTable};
 use crate::combat::AttackProfile;
 use crate::profile::HeroId;
 use crate::roster::{HeroSpec, Roster, WeaponId, WeaponSpec};
+use crate::synergy::Awakened;
 use crate::tuning::{TuningError, check_numbers};
 
 /// How the hero starts a run and grows, as read from
@@ -161,6 +162,12 @@ impl Progression {
             heart_chance,
             heart_heal,
             stacks: [0; Boon::ALL.len()],
+            // Run variety: synergy powers
+            awakened: Awakened::NONE,
+            dash_blast: 0.0,
+            crit_arc: 0.0,
+            thorn_burst: 0.0,
+            last_light: 0.0,
         }
     }
 
@@ -277,6 +284,18 @@ pub struct HeroStats {
     pub heart_heal: f32,
     /// How many times each boon was taken, indexed by `Boon as usize`.
     stacks: [u8; Boon::ALL.len()],
+    // Run variety: synergy powers
+    /// The synergies awake this run (see [`crate::synergy`]).
+    pub(crate) awakened: Awakened,
+    /// Damage of the blast where each special move ends (0 = none).
+    pub dash_blast: f32,
+    /// Share of a critical hit's damage that arcs on to the nearest other
+    /// foe (0 = none).
+    pub crit_arc: f32,
+    /// Damage dealt to every foe close by when the hero is hurt (0 = none).
+    pub thorn_burst: f32,
+    /// Share by which attacks come faster in Last Stand (0 = none).
+    pub last_light: f32,
 }
 
 impl Default for HeroStats {
@@ -341,6 +360,16 @@ impl HeroStats {
             self.move_speed * self.last_stand_boost.speed
         } else {
             self.move_speed
+        }
+    }
+
+    /// Seconds between attacks at the given health: shorter in Last Stand
+    /// with the Last Light synergy's power (by at most 80%).
+    pub fn attack_cooldown_at(&self, health_fraction: f32) -> f32 {
+        if self.last_light > 0.0 && self.in_last_stand(health_fraction) {
+            self.attack_cooldown * (1.0 - self.last_light.min(0.8))
+        } else {
+            self.attack_cooldown
         }
     }
 

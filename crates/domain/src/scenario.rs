@@ -126,6 +126,11 @@ pub struct Conditions {
     /// How many lesser monsters (of `kind`, if given) stand within
     /// `within` world units of the hero.
     pub monsters_near: Option<Near>,
+    // Run variety: synergies
+    /// Every synergy listed is awake (`"CometTrail"`, ...).
+    pub synergies: Option<Vec<String>>,
+    /// At most this many synergies are awake (0: none yet).
+    pub synergies_at_most: Option<usize>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -168,6 +173,9 @@ pub struct Snapshot {
     pub ice_walls: usize,
     /// How many of the run's objectives are done.
     pub objectives_done: u32,
+    // Run variety: synergies
+    /// The synergies awake (`"CometTrail"`, ...).
+    pub synergies: Vec<String>,
 }
 
 impl Conditions {
@@ -260,6 +268,17 @@ impl Conditions {
         if let Some(poisoned) = self.hero_poisoned.filter(|poisoned| *poisoned != snapshot.hero_poisoned) {
             failures.push(format!("hero poisoned is {}, expected {poisoned}", snapshot.hero_poisoned));
         }
+        // Run variety: synergies
+        if let Some(wanted) = &self.synergies {
+            let asleep: Vec<&String> =
+                wanted.iter().filter(|name| !snapshot.synergies.contains(name)).collect();
+            if !asleep.is_empty() {
+                failures.push(format!("synergies are {:?}, expected {asleep:?} awake", snapshot.synergies));
+            }
+        }
+        if let Some(most) = self.synergies_at_most.filter(|most| snapshot.synergies.len() > *most) {
+            failures.push(format!("synergies are {:?}, expected at most {most}", snapshot.synergies));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -338,7 +357,26 @@ mod tests {
             dragon_health: vec![],
             ice_walls: 0,
             objectives_done: 1,
+            synergies: vec![],
         }
+    }
+
+    // Run variety: synergies
+    #[test]
+    fn awake_synergies_are_checked_by_name() {
+        let awake = Snapshot { synergies: vec!["CometTrail".into(), "Bloodmoon".into()], ..snapshot() };
+        let wanted = |names: &[&str]| Conditions {
+            synergies: Some(names.iter().map(|name| name.to_string()).collect()),
+            ..Default::default()
+        };
+        assert!(wanted(&["Bloodmoon"]).failures(&awake).is_empty());
+        assert_eq!(
+            wanted(&["LastLight"]).failures(&awake),
+            ["synergies are [\"CometTrail\", \"Bloodmoon\"], expected [\"LastLight\"] awake"]
+        );
+        let none = Conditions { synergies_at_most: Some(0), ..Default::default() };
+        assert!(none.failures(&snapshot()).is_empty());
+        assert_eq!(none.failures(&awake).len(), 1);
     }
 
     /// Buzkar's later bosses (#192): a boss's health share and the ice

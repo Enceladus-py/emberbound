@@ -77,6 +77,7 @@ impl Summary {
             }
             GameEvent::GearFound { rarity, .. } => *self.gear_found.entry(rarity.slug()).or_default() += 1,
             GameEvent::BoonPicked { .. }
+            | GameEvent::SynergyAwakened { .. }
             | GameEvent::AchievementUnlocked { .. }
             | GameEvent::TutorialStep { .. }
             | GameEvent::TutorialEnd { .. } => {}

@@ -10,6 +10,7 @@ use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
+use crate::synergy::Synergy;
 use crate::tutorial::TutorialLine as Line;
 use crate::{companion, forge, objective, profile};
 
@@ -514,6 +515,73 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
         SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
+        // Run variety: synergies.
+        SynergyName(synergy) => synergy_name(synergy),
+        SynergyBlurb(synergy) => synergy_blurb(synergy),
+        SynergyAwakens => ["{0} awakens", "{0} uyandı"],
+        SynergyCompletes => ["Awakens: {0}", "Uyandırır: {0}"],
+        SynergyCloser => ["Toward {0}: {1} more", "{0} için {1} kut daha"],
+        SynergiesAwake => ["Awakened: {0}", "Uyananlar: {0}"],
+    }
+}
+
+// Run variety: synergies.
+fn synergy_name(synergy: Synergy) -> [&'static str; 2] {
+    match synergy {
+        Synergy::CometTrail => ["Comet Trail", "Kuyrukluyıldız"],
+        Synergy::Bloodmoon => ["Blood Moon", "Kızıl Ay"],
+        Synergy::Dragonstorm => ["Dragonstorm", "Ejder Fırtınası"],
+        Synergy::BrambleFortress => ["Bramble Fortress", "Diken Kale"],
+        Synergy::PyreReborn => ["Pyre Reborn", "Közden Doğuş"],
+        Synergy::EmberHarvest => ["Ember Harvest", "Köz Hasadı"],
+        Synergy::WildfireCrown => ["Wildfire Crown", "Yangın Tacı"],
+        Synergy::Tidebreaker => ["Tidebreaker", "Dalgakıran"],
+        Synergy::HearthAndHome => ["Hearth and Home", "Ocak ve Yurt"],
+        Synergy::LastLight => ["Last Light", "Son Işık"],
+    }
+}
+
+fn synergy_blurb(synergy: Synergy) -> [&'static str; 2] {
+    match synergy {
+        Synergy::CometTrail => [
+            "A comet strikes where your special move ends, for 30 damage",
+            "Özel hamlen nerede biterse oraya 30 hasarlık bir kuyrukluyıldız düşer",
+        ],
+        Synergy::Bloodmoon => [
+            "Critical hits arc to the nearest foe for 60% of their damage, and heal 1 more",
+            "Kritik vuruşlar en yakın düşmana %60 hasarla sıçrar ve 1 can fazla iyileştirir",
+        ],
+        Synergy::Dragonstorm => [
+            "Your dragon attacks 15% faster, hits 20% harder and pierces one more foe",
+            "Ejderin %15 daha hızlı saldırır, %20 daha sert vurur ve bir düşmanı daha deler",
+        ],
+        Synergy::BrambleFortress => [
+            "Thorns deal double, and each blow you take bursts thorns around you for 25 damage",
+            "Dikenler iki kat hasar verir, aldığın her darbe çevrene 25 hasarlık diken saçar",
+        ],
+        Synergy::PyreReborn => [
+            "Rise from the pyre once more, and regenerate 1 more health per second",
+            "Közlerden bir kez daha doğarsın ve saniyede 1 can fazla yenilenir",
+        ],
+        Synergy::EmberHarvest => [
+            "Embers fly to you from twice as far and grant 25% more experience",
+            "Közler sana iki kat uzaktan uçar ve %25 daha fazla deneyim verir",
+        ],
+        Synergy::WildfireCrown => [
+            "Slain monsters burst 25% more often, and fire bolts burn 25% hotter",
+            "Ölen canavarlar %25 daha sık patlar, ateş topları %25 daha sert yakar",
+        ],
+        Synergy::Tidebreaker => [
+            "Every second attack hurls a crescent of light, and your reach grows 15%",
+            "Her ikinci saldırın bir ışık hilali fırlatır ve menzilin %15 büyür",
+        ],
+        Synergy::HearthAndHome => [
+            "+20 max health, and hearts drop more often and heal 15 more",
+            "+20 azami can, kalpler daha sık düşer ve 15 can fazla iyileştirir",
+        ],
+        Synergy::LastLight => {
+            ["In Last Stand you attack 45% faster", "Son Direniş'teyken %45 daha hızlı saldırırsın"]
+        }
     }
 }
 
@@ -588,6 +656,11 @@ fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
         Stat::CorpseBurstChance => ["chance a slain monster bursts", "ölen canavarın patlama şansı"],
         Stat::HeartChance => ["heart drop chance", "kalp düşme şansı"],
         Stat::HeartHeal => ["health per heart", "kalp başına can"],
+        // Run variety: synergy powers
+        Stat::DashBlast => ["blast where your special move ends", "özel hamlenin bittiği yerde patlama"],
+        Stat::CritArc => ["of a critical hit arcing on", "kritik vuruşun sıçrayan payı"],
+        Stat::ThornBurst => ["thorn burst when you are hit", "vurulunca diken patlaması"],
+        Stat::LastLight => ["faster attacks in Last Stand", "Son Direniş'te daha hızlı saldırı"],
     }
 }
 

@@ -458,6 +458,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         dragon_health,
         ice_walls,
         objectives_done: stats.objectives.completed(),
+        // Run variety: synergies
+        synergies: hero.stats.awakened().iter().map(|synergy| format!("{synergy:?}")).collect(),
     }
 }
 
@@ -545,12 +547,16 @@ pub fn dump(world: &mut World) -> String {
         }
         None => out.push_str("\"hero\":{"),
     }
+    // Run variety: the synergies awake, by slug.
+    let synergies: Vec<String> =
+        hero.stats.awakened().iter().map(|synergy| format!("\"{}\"", synergy.slug())).collect();
     let _ = write!(
         out,
-        "\"level\":{},\"xp\":{},\"boons\":{{{}}}}},",
+        "\"level\":{},\"xp\":{},\"boons\":{{{}}},\"synergies\":[{}]}},",
         hero.progress.level(),
         hero.progress.xp(),
-        boons.join(",")
+        boons.join(","),
+        synergies.join(",")
     );
 
     // Monsters by kind, each with its positions, in a stable order.

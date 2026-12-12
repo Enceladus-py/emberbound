@@ -179,6 +179,25 @@ each name is the same in every language and its epithet is translated
 | Achievements (#141) | EN "Achievements", TR "Başarımlar" | common noun, translated; each achievement's name is translated too | yes |
 | Gear (#138) | EN Ring, Amulet, Boots, Bracers; TR Yüzük, Tılsım, Çizme, Bileklik | common nouns, translated; each item's name is translated too (the Alazar Signet keeps the order's name) | yes |
 
+### Synergies (run variety)
+
+Sets of kuts that, held together, awaken a power. Each synergy's name is a
+common phrase, translated (EN / TR), in the tone of the kuts it joins: fire,
+the hearth, the sky and the old omens of the steppe.
+
+| Synergy | EN | TR | Kuts | Meaning |
+|---|---|---|---|---|
+| CometTrail | Comet Trail | Kuyrukluyıldız | Fleetfoot, Wingbeat, Ember Wake | a "tailed star", the omen that falls where the hero lands |
+| Bloodmoon | Blood Moon | Kızıl Ay | Keen Eye, Sanguine Edge | the red moon of the war omens; crits leap on |
+| Dragonstorm | Dragonstorm | Ejder Fırtınası | Ember Heart, Stoked Flame, Twin Flame | the dragon's fire grown into a storm |
+| BrambleFortress | Bramble Fortress | Diken Kale | Thornhide, Scalemail | a keep of thorns: hit it and it bites back |
+| PyreReborn | Pyre Reborn | Közden Doğuş | Phoenix Feather, Kindling | "birth from the embers": a second rising |
+| EmberHarvest | Ember Harvest | Köz Hasadı | Lodestone, Ember Tithe | the embers reaped from afar |
+| WildfireCrown | Wildfire Crown | Yangın Tacı | Wildfire, Molten Heart | a crown of fire on the slain |
+| Tidebreaker | Tidebreaker | Dalgakıran | Crescent Wave, Long Reach (twice) | the breakwater; waves of light come often |
+| HearthAndHome | Hearth and Home | Ocak ve Yurt | Hearthkeeper, Alazar's Vigor | the hearth (*ocak*) and the homeland (*yurt*) |
+| LastLight | Last Light | Son Işık | Last Stand, Fervor | the last light before dark: blows come fast |
+
 ## Name check
 
 First pass, 2026-11-29, by web search. The formal trademark searches still
