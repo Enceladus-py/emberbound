@@ -1,12 +1,14 @@
 // Run objectives (#63): the elite comes after 30 s of fighting, only its own
 // death completes the objective, and a Splitting elite breaks into common
-// monsters of its kind. Seed 10 draws a Splitting Bat. Every monster is
+// monsters of its kind. The run's elite is a Splitting Bat (with a relic far
+// off that keeps the chest shut). Every monster is
 // smitten at tick 1700 (28 s fought: a level-up froze some steps), before the
 // elite comes: the kills don't count. It comes at 30 s, and the smite at tick
 // 1830 slays it, leaving three common Bats where it fell.
 (
     seed: 10,
     ticks: 1900,
+    objectives: [Elite(kind: Bat, quirk: Splitting), Relic(at: (-26, -16))],
     commands: [
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 200),

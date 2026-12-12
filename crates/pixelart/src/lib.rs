@@ -311,6 +311,19 @@ pub enum SpriteId {
     Heart,
     /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
     Relic,
+    /// 16x16 ember hearth of a run objective: a shrine's heart, and home for
+    /// a carried ember (its flame flickers).
+    Hearth,
+    /// 10x10 ember of a run objective, lying where it waits to be carried
+    /// home: a glowing coal with a wisp of flame (it pulses).
+    EmberCoal,
+    /// 12x12 beacon of a run objective, still to be lit: a balbal stone with
+    /// a brazier of cold coals.
+    BeaconCold,
+    /// 12x12 beacon of a run objective, lit (flickers).
+    BeaconLit,
+    /// 6x6 standing stone of a shrine's ring: cold, then glowing (two frames).
+    ShrineStone,
     // --- Interface ---
     /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
     /// while the achievement is locked).
@@ -665,10 +678,55 @@ pub enum BoonGlyph {
     BurningSkull,
     /// A hearth with a heart in its fire.
     Hearth,
+    // Run variety: the newer kut's icons.
+    /// A goblet brimming with blood.
+    Chalice,
+    /// A headsman's axe.
+    Axe,
+    /// A sword burning with low flames.
+    BurningBlade,
+    /// A fang of ice.
+    FrostFang,
+    /// A ring of embers around a flame.
+    Halo,
+    /// A falling star trailing fire.
+    FallingStar,
+    /// Three raking claw marks.
+    ClawMarks,
+    /// A dragon scale pierced by a spear.
+    PiercedScale,
+    /// A round buckler of embers.
+    EmberShield,
+    /// A forked lightning bolt.
+    Lightning,
+    /// A heart under a rising arrow.
+    HeartArrow,
+    /// A ram's curling horn.
+    RamHorn,
+    /// A falcon's hooked talons.
+    Talon,
+    /// A smith's anvil throwing sparks.
+    Anvil,
+    /// A dagger over a drop of blood.
+    OathDagger,
+    /// A whirlwind funnel.
+    Whirlwind,
+    /// Curling gusts of wind.
+    Gust,
+    /// A young tree with deep roots.
+    Roots,
+    /// A chest spilling embers.
+    EmberChest,
+    /// A cracked, glowing dragon egg.
+    DragonEgg,
+    /// A gout of fire blown sideways.
+    FireBreath,
+    /// A heart borne up on wings.
+    WingedHeart,
 }
 
 impl BoonGlyph {
-    pub const ALL: [BoonGlyph; 23] = [
+    pub const ALL: [BoonGlyph; 45] = [
         BoonGlyph::Whetstone,
         BoonGlyph::ShieldHeart,
         BoonGlyph::WingedBoot,
@@ -692,11 +750,33 @@ impl BoonGlyph {
         BoonGlyph::EmberPile,
         BoonGlyph::BurningSkull,
         BoonGlyph::Hearth,
+        BoonGlyph::Chalice,
+        BoonGlyph::Axe,
+        BoonGlyph::BurningBlade,
+        BoonGlyph::FrostFang,
+        BoonGlyph::Halo,
+        BoonGlyph::FallingStar,
+        BoonGlyph::ClawMarks,
+        BoonGlyph::PiercedScale,
+        BoonGlyph::EmberShield,
+        BoonGlyph::Lightning,
+        BoonGlyph::HeartArrow,
+        BoonGlyph::RamHorn,
+        BoonGlyph::Talon,
+        BoonGlyph::Anvil,
+        BoonGlyph::OathDagger,
+        BoonGlyph::Whirlwind,
+        BoonGlyph::Gust,
+        BoonGlyph::Roots,
+        BoonGlyph::EmberChest,
+        BoonGlyph::DragonEgg,
+        BoonGlyph::FireBreath,
+        BoonGlyph::WingedHeart,
     ];
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 224] = [
+    pub const ALL: [SpriteId; 229] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -881,6 +961,11 @@ impl SpriteId {
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Relic,
+        SpriteId::Hearth,
+        SpriteId::EmberCoal,
+        SpriteId::BeaconCold,
+        SpriteId::BeaconLit,
+        SpriteId::ShrineStone,
         SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,
@@ -1007,7 +1092,10 @@ mod tests {
             | Spark | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
-            Relic | Badge => (12, 12),
+            Relic | Badge | BeaconCold | BeaconLit => (12, 12),
+            Hearth => (16, 16),
+            EmberCoal => (10, 10),
+            ShrineStone => (6, 6),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),

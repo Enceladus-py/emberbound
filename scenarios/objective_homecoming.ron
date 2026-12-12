@@ -1,0 +1,27 @@
+// Run objectives: the ember to bring home is taken where it lies and counts
+// only once carried back near the start. The ember lies on tile (-26, -16)
+// of seed 1's ground, whose centre is (-408, -248); home is the start tile.
+// Standing at home before taking the ember does nothing; taking it is half
+// the way; carrying it back (tick 120) completes it. A hunt the run cannot
+// finish keeps the chest shut.
+(
+    seed: 1,
+    ticks: 180,
+    objectives: [
+        Homecoming(ember: (-26, -16), home: (0, 0), radius: 32.0),
+        Hunter(kind: Slime, count: 40),
+    ],
+    commands: [
+        Wait(ticks: 60),
+        Teleport(pos: (-408.0, -248.0)),
+        Wait(ticks: 60),
+        Teleport(pos: (8.0, 8.0)),
+        Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 59, objectives_done_at_most: 0),
+        At(tick: 118, objectives_done_at_most: 0),
+        At(tick: 124, objectives_done_at_least: 1, objectives_done_at_most: 1),
+        At(tick: 179, hero_alive: true, objectives_done_at_most: 1),
+    ],
+)

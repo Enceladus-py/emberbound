@@ -24,7 +24,7 @@ use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::gear::GearId;
-use emberbound_domain::objective::Objective;
+use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
@@ -329,6 +329,10 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
             break;
         }
     }
+    if let Some(objectives) = &scenario.objectives {
+        app.world_mut().resource_mut::<RunStats>().objectives =
+            RunObjectives(objectives.iter().copied().map(ObjectiveState::new).collect());
+    }
     app.world_mut().resource_mut::<CommandQueue>().extend(scenario.commands.iter().copied());
 
     let seen = |tick, events: Vec<GameEvent>| -> Vec<SeenEvent> {
@@ -591,18 +595,37 @@ pub fn dump(world: &mut World) -> String {
         .0
         .iter()
         .map(|state| {
+            let tile = |at: (i32, i32)| format!("[{},{}]", at.0, at.1);
             let what = match state.objective {
-                Objective::Relic { at } => format!("\"at\":[{},{}]", at.0, at.1),
+                Objective::Relic { at } => format!("\"at\":{}", tile(at)),
                 Objective::Elite { kind, quirk } => {
                     format!("\"monster\":\"{kind:?}\",\"quirk\":\"{quirk:?}\"")
                 }
                 Objective::Hunter { kind, .. } => format!("\"monster\":\"{kind:?}\""),
+                Objective::Shrine { at, radius, .. } => {
+                    format!("\"at\":{},\"radius\":{},\"clock\":{}", tile(at), num(radius), num(state.clock))
+                }
+                Objective::Beacons { at, count } => {
+                    let tiles: Vec<String> = at.iter().take(count as usize).map(|&at| tile(at)).collect();
+                    format!("\"at\":[{}],\"lit\":{}", tiles.join(","), state.lit)
+                }
+                Objective::Homecoming { ember, home, radius } => {
+                    format!("\"ember\":{},\"home\":{},\"radius\":{}", tile(ember), tile(home), num(radius))
+                }
+                Objective::Untouched { .. } => format!("\"clock\":{}", num(state.clock)),
+                Objective::Frenzy { gap, .. } => format!("\"gap\":{gap},\"clock\":{}", num(state.clock)),
+                Objective::Reckoning { minutes } => format!("\"minutes\":{minutes}"),
+                Objective::Ascent { level, minutes } => format!("\"level\":{level},\"minutes\":{minutes}"),
+                Objective::Keen { .. } | Objective::Embers { .. } => String::new(),
             };
+            let what = if what.is_empty() { what } else { format!(",{what}") };
             format!(
-                "{{\"kind\":\"{:?}\",{what},\"progress\":{},\"goal\":{}}}",
+                "{{\"kind\":\"{:?}\",\"title\":{}{what},\"progress\":{},\"goal\":{},\"failed\":{}}}",
                 state.objective.kind(),
+                state.title,
                 state.progress,
-                state.objective.goal()
+                state.objective.goal(),
+                state.failed
             )
         })
         .collect();

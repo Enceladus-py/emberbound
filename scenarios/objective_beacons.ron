@@ -1,0 +1,25 @@
+// Run objectives: a beacon is lit by stepping onto it, each once. Of the
+// run's two beacons one stands on the start tile (lit at once) and one on
+// tile (-26, -16) of seed 1's ground, whose centre is (-408, -248); the two
+// slots past the count are ignored. A hunt the run cannot finish keeps the
+// chest shut. Walking back to the start lights nothing more.
+(
+    seed: 1,
+    ticks: 180,
+    objectives: [
+        Beacons(at: ((0, 0), (-26, -16), (0, 0), (0, 0)), count: 2),
+        Hunter(kind: Slime, count: 40),
+    ],
+    commands: [
+        Wait(ticks: 60),
+        Teleport(pos: (-408.0, -248.0)),
+        Wait(ticks: 60),
+        Teleport(pos: (8.0, 8.0)),
+        Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 59, objectives_done_at_most: 0),
+        At(tick: 64, objectives_done_at_least: 1, objectives_done_at_most: 1),
+        At(tick: 179, hero_alive: true, objectives_done_at_most: 1),
+    ],
+)

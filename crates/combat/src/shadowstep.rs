@@ -42,8 +42,13 @@ mod tests {
         app.update();
     }
 
-    const BLOW: AttackProfile =
-        AttackProfile { damage: 7.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0 };
+    const BLOW: AttackProfile = AttackProfile {
+        damage: 7.0,
+        crit_chance: 0.15,
+        crit_multiplier: 2.2,
+        knockback: 50.0,
+        hero_blow: true,
+    };
 
     #[test]
     fn a_shadowstep_makes_only_the_next_hit_critical() {

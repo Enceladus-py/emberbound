@@ -8,10 +8,13 @@
 // it tunnels in, trembles, bursts up and spits sand, and the Warrior cuts
 // at it while it lies above the sand, until it dives again. No smiting the
 // serpent once it is up: the fight is fought. Its fall, the last of
-// Kumsar's chain, wins the run, between 25 and 80 s in on seeds 1-10.
+// Kumsar's chain, wins the run. Since the run-variety kut (45 in all, a
+// first-card Warrior draws fewer boons for the blow), checked to hold for
+// seeds 1-10: the run is won between 26 and 84 s in (1544 to 5021 ticks);
+// it is given 120 s.
 (
     seed: 1,
-    ticks: 4800,
+    ticks: 7200,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
         GrantEmbers(amount: 2000),
@@ -48,6 +51,22 @@
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
@@ -61,6 +80,6 @@
         // Fifteen seconds in it still stands.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["SandSerpent"]),
         // Its fall wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4800),
+        Event(name: "run_end", outcome: "victory", by_tick: 7200),
     ],
 )

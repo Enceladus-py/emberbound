@@ -24,7 +24,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::gear::GearId;
+use crate::objective::Objective;
 use crate::profile::{DragonId, HeroId, RealmId};
+use crate::realm::Realms;
 use crate::roster::WeaponId;
 
 /// A situation to play and what must come of it.
@@ -42,6 +44,10 @@ pub struct Scenario {
     /// profile as a fixture); none if absent.
     #[serde(default)]
     pub gear: Vec<GearId>,
+    /// The run's objectives, in place of the ones its seed draws (so a
+    /// scenario can test one kind whatever the draw); the draw if absent.
+    #[serde(default)]
+    pub objectives: Option<Vec<Objective>>,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).
@@ -55,13 +61,63 @@ impl Scenario {
     /// Reads a scenario. Optional fields take a bare value (`hero_alive:
     /// true`, not `Some(true)`), and `At(tick: 600, ...)` needs no extra
     /// parentheses.
-    pub fn from_ron(text: &str) -> Result<Self, ron::error::SpannedError> {
+    ///
+    /// The run it sets up is checked too (see [`Scenario::check`]), against
+    /// the shipped realms, which scenarios play.
+    pub fn from_ron(text: &str) -> Result<Self, ScenarioError> {
         use ron::extensions::Extensions;
-        ron::Options::default()
+        let scenario: Scenario = ron::Options::default()
             .with_default_extension(Extensions::IMPLICIT_SOME | Extensions::UNWRAP_VARIANT_NEWTYPES)
             .from_str(text)
+            .map_err(ScenarioError::Parse)?;
+        scenario.check(&Realms::shipped()).map_err(ScenarioError::Invalid)?;
+        Ok(scenario)
+    }
+
+    /// The realm the run plays in.
+    pub fn realm(&self) -> RealmId {
+        self.loadout.map(|(_, _, realm)| realm).unwrap_or_default()
+    }
+
+    /// Checks the objectives it sets can be played: each one on its own
+    /// ([`Objective::check`]), and an elite or a hunt names a kind of
+    /// monster its realm's waves bring.
+    pub fn check(&self, realms: &Realms) -> Result<(), String> {
+        let realm = realms.resolve(self.realm());
+        let monsters = realms.spec(realm).monsters(false);
+        for objective in self.objectives.iter().flatten() {
+            objective.check().map_err(|error| format!("objectives: {error}"))?;
+            if let Objective::Elite { kind, .. } | Objective::Hunter { kind, .. } = *objective
+                && !monsters.contains(&kind)
+            {
+                return Err(format!(
+                    "objectives: {objective:?} names {kind:?}, which {realm:?} never sends (it sends {monsters:?})"
+                ));
+            }
+        }
+        Ok(())
     }
 }
+
+/// Why a scenario was refused.
+#[derive(Debug)]
+pub enum ScenarioError {
+    /// It is not a scenario's RON.
+    Parse(ron::error::SpannedError),
+    /// It reads, but sets up a run that can't be played as written.
+    Invalid(String),
+}
+
+impl std::fmt::Display for ScenarioError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ScenarioError::Parse(error) => write!(f, "{error}"),
+            ScenarioError::Invalid(error) => f.write_str(error),
+        }
+    }
+}
+
+impl std::error::Error for ScenarioError {}
 
 /// Something that must be true.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -495,5 +551,70 @@ mod tests {
         assert_eq!((conditions.tick, conditions.monsters_at_least), (600, Some(5)));
         assert_eq!(conditions.hero_alive, None);
         assert!(Scenario::from_ron("(seed: 1, ticks: 1, commands: [], expect: []) junk").is_err());
+        assert_eq!(scenario.objectives, None, "the run's own draw");
+    }
+
+    #[test]
+    fn a_scenario_can_set_the_runs_objectives() {
+        let scenario = Scenario::from_ron(
+            "(seed: 1, ticks: 1, objectives: [Shrine(at: (3, -4), seconds: 10, radius: 40.0), Keen(count: 5)])",
+        )
+        .unwrap();
+        assert_eq!(
+            scenario.objectives,
+            Some(vec![
+                Objective::Shrine { at: (3, -4), seconds: 10, radius: 40.0 },
+                Objective::Keen { count: 5 }
+            ])
+        );
+    }
+
+    /// Every committed scenario reads and sets up a run that can be played
+    /// (`every_scenario_passes`, in the app, then plays them).
+    #[test]
+    fn every_committed_scenario_reads() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios");
+        let mut read = 0;
+        for entry in std::fs::read_dir(&dir).expect("scenarios/") {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "ron") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                Scenario::from_ron(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                read += 1;
+            }
+        }
+        assert!(read >= 3, "{read}");
+    }
+
+    #[test]
+    fn objectives_a_run_cannot_play_are_refused_on_load() {
+        let refused = |objectives: &str, loadout: &str| {
+            let text = format!("(seed: 1, ticks: 1, {loadout} objectives: [{objectives}])");
+            match Scenario::from_ron(&text) {
+                Err(ScenarioError::Invalid(error)) => error,
+                other => panic!("{objectives}: {other:?}"),
+            }
+        };
+        assert!(refused("Keen(count: 0)", "").contains("goal is 0"), "done before it starts");
+        assert!(refused("Hunter(kind: Slime, count: 0)", "").contains("goal is 0"));
+        assert!(
+            refused("Beacons(at: ((1, 1), (2, 2), (3, 3), (4, 4)), count: 5)", "")
+                .contains("at most 4 beacons")
+        );
+        let wrong_realm = refused("Hunter(kind: Leech, count: 3)", "");
+        assert!(wrong_realm.contains("Leech") && wrong_realm.contains("Emberwood"), "{wrong_realm}");
+        assert!(
+            refused("Elite(kind: Slime, quirk: Swift)", "loadout: (Warrior, Cinder, Marsh),")
+                .contains("Marsh")
+        );
+        // The same kinds are fine where the realm sends them.
+        let marsh = "(seed: 1, ticks: 1, loadout: (Warrior, Cinder, Marsh), objectives: [Hunter(kind: Leech, count: 3)])";
+        assert!(Scenario::from_ron(marsh).is_ok());
+        assert!(
+            Scenario::from_ron("(seed: 1, ticks: 1, objectives: [Elite(kind: Wyrmling, quirk: Swift)])")
+                .is_ok(),
+            "a kind that comes only after a boss falls is still the realm's"
+        );
+        assert!(matches!(Scenario::from_ron("(seed: 1, ticks: 1) junk"), Err(ScenarioError::Parse(_))));
     }
 }
