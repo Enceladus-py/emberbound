@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
-    GameRng, GameSet, GameState, Health, HeroState, LastPayout, LeveledUp, MenuInput, NewBest, Owner, Player,
+    GameRng, GameSet, GameState, Health, HeroState, LeveledUp, MenuInput, NewBest, Owner, Player,
     PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
@@ -265,7 +265,6 @@ fn finish_run(
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut new_best: ResMut<NewBest>,
-    mut last_payout: ResMut<LastPayout>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
     mut analytics: ResMut<AnalyticsSink>,
@@ -291,7 +290,6 @@ fn finish_run(
             cleared: victory,
         });
         profile.earn(paid.total());
-        last_payout.0 = Some(paid);
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
             seconds: run.elapsed,
@@ -1012,10 +1010,16 @@ mod tests {
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Hero);
         app.update();
-        assert_eq!(app.world().resource::<LastPayout>().0, None, "nothing is paid before the end");
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7, "nothing is paid before the end");
         end_aftermath(&mut app);
 
-        let paid = app.world().resource::<LastPayout>().0.expect("the run paid out");
+        let paid = emberbound_domain::economy::payout(&emberbound_domain::economy::RunTally {
+            kills: 1,
+            seconds: app.world().resource::<RunStats>().elapsed,
+            dragons_slain: 0,
+            objectives_done: 1,
+            cleared: false,
+        });
         assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
         let profile = app.world().resource::<PlayerProfile>();
         assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
