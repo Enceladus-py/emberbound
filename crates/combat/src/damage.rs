@@ -7,27 +7,22 @@ use emberbound_core::{
     Raised, ScreenShake, Shielded, Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
-use emberbound_domain::combat::{AttackProfile, resolve_hit};
+use emberbound_domain::combat::resolve_hit;
 use emberbound_domain::lexicon::{Key, fill, text};
 
-/// Mercy window after the hero is hurt.
-const HURT_INVULNERABILITY: f32 = 0.85;
 const HURT_SHAKE: f32 = 0.25;
 const DRAGON_DEATH_SHAKE: f32 = 0.9;
 const DRAGON_DEATH_BURSTS: usize = 6;
 /// Burst spread used when a dragon has no `Body` to take the radius from.
 const DRAGON_BURST_RADIUS: f32 = 20.0;
 
-/// Phoenix Feather: share of health a rebirth restores, how long the hero
-/// is then untouchable, and the blast that clears space around them.
-const REBIRTH_HEALTH: f32 = 0.5;
-const REBIRTH_INVULNERABILITY: f32 = 2.0;
+/// A rebirth's look. What it does (the health it restores, how long the
+/// hero is then untouchable, the blast that clears space around them) is
+/// the progression's `rebirth`.
 const REBIRTH_SHAKE: f32 = 0.8;
 const REBIRTH_BURSTS: usize = 8;
 /// Ember bursts land within this many world units of the reborn hero.
 const REBIRTH_BURST_SPREAD: f32 = 18.0;
-const REBIRTH_BLAST_RADIUS: f32 = 80.0;
-const REBIRTH_BLAST: AttackProfile = AttackProfile::flat(40.0, 260.0);
 
 /// Rebirths spent this run, whether the bond's free revive is spent, and a
 /// blast still owed from the latest rebirth.
@@ -79,6 +74,8 @@ pub fn tick_invulnerability(
 
 /// Applies every pending [`DamageRequest`]. Requests against anything that is
 /// gone, dead, invulnerable or not an actor (hero, monster, dragon) are dropped.
+/// The hero's mercy after a hit, and what a rebirth does, are the
+/// progression's `hurt` and `rebirth`.
 pub fn resolve(
     mut requests: MessageReader<DamageRequest>,
     hero_state: Res<HeroState>,
@@ -102,6 +99,7 @@ pub fn resolve(
     let stats = &hero_state.stats;
     // Aurelion's bond: the share of health her free revive restores.
     let free_revive = tuning.companions.spec(hero_state.dragon).free_revive;
+    let (hurt, rebirth) = (tuning.progression.hurt, tuning.progression.rebirth);
 
     for request in requests.read() {
         let Ok((
@@ -151,11 +149,11 @@ pub fn resolve(
             // Phoenix Feather: the blow lands, then the hero rekindles.
             rebirths.spent += 1;
             rebirths.blast_at = Some(position);
-            health.revive(REBIRTH_HEALTH);
+            health.revive(rebirth.health);
             fatal = false;
             hero_hurt = true;
             shake.add(REBIRTH_SHAKE);
-            commands.entity(request.target).try_insert(Invulnerable::seconds(REBIRTH_INVULNERABILITY));
+            commands.entity(request.target).try_insert(Invulnerable::seconds(rebirth.mercy_seconds));
             for _ in 0..REBIRTH_BURSTS {
                 fx.write(FxRequest::scattered(FxKind::EmberBurst, position, REBIRTH_BURST_SPREAD));
             }
@@ -175,7 +173,7 @@ pub fn resolve(
             fatal = false;
             hero_hurt = true;
             shake.add(REBIRTH_SHAKE);
-            commands.entity(request.target).try_insert(Invulnerable::seconds(REBIRTH_INVULNERABILITY));
+            commands.entity(request.target).try_insert(Invulnerable::seconds(rebirth.mercy_seconds));
             for _ in 0..REBIRTH_BURSTS {
                 fx.write(FxRequest::scattered(FxKind::EmberBurst, position, REBIRTH_BURST_SPREAD));
             }
@@ -206,7 +204,7 @@ pub fn resolve(
         if is_hero && !fatal && !hero_hurt {
             hero_hurt = true;
             shake.add(HURT_SHAKE);
-            commands.entity(request.target).try_insert(Invulnerable::seconds(HURT_INVULNERABILITY));
+            commands.entity(request.target).try_insert(Invulnerable::seconds(hurt.mercy_seconds));
         }
         // A hydra's head that falls is no death: it stays, and `monsters`
         // turns it into a stump.
@@ -243,16 +241,19 @@ pub fn resolve(
 }
 
 /// The Phoenix Feather's blast: everything near the reborn hero is hurt and
-/// thrown back, a frame after the rebirth.
+/// thrown back, a frame after the rebirth (the progression's `rebirth`).
 pub fn rebirth_blast(
     mut rebirths: ResMut<Rebirths>,
+    tuning: Res<Tuning>,
     horde: Query<(Entity, &Transform, &Team), With<Health>>,
     mut damage: MessageWriter<DamageRequest>,
 ) {
     let Some(origin) = rebirths.blast_at.take() else { return };
+    let rebirth = &tuning.progression.rebirth;
+    let attack = rebirth.blast();
     for (target, transform, team) in &horde {
-        if *team == Team::Horde && transform.translation.truncate().distance(origin) <= REBIRTH_BLAST_RADIUS {
-            damage.write(DamageRequest { target, attack: REBIRTH_BLAST, origin });
+        if *team == Team::Horde && transform.translation.truncate().distance(origin) <= rebirth.blast_radius {
+            damage.write(DamageRequest { target, attack, origin });
         }
     }
 }
@@ -267,6 +268,7 @@ pub fn bury(dying: Query<Entity, With<Dying>>, mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use emberbound_domain::bestiary::{BossKind, MonsterKind};
+    use emberbound_domain::combat::AttackProfile;
 
     use super::*;
 
@@ -400,7 +402,8 @@ mod tests {
 
         assert_eq!(health(&app, hero), 50.0);
         let shield = app.world().get::<Invulnerable>(hero).expect("reborn hero is invulnerable");
-        assert_eq!(shield.0.duration().as_secs_f32(), REBIRTH_INVULNERABILITY);
+        let mercy = app.world().resource::<Tuning>().progression.rebirth.mercy_seconds;
+        assert_eq!(shield.0.duration().as_secs_f32(), mercy);
         assert!(drain::<ActorDied>(&mut app).is_empty());
         let applied = drain::<DamageApplied>(&mut app);
         assert_eq!(applied.len(), 1);
@@ -416,6 +419,30 @@ mod tests {
         let died = drain::<ActorDied>(&mut app);
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].kind, ActorKind::Hero);
+    }
+
+    #[test]
+    fn mercy_and_rebirth_follow_the_tuning() {
+        let mut app = app();
+        {
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.progression.hurt.mercy_seconds = 0.5;
+            tuning.progression.rebirth.health = 0.25;
+            tuning.progression.rebirth.mercy_seconds = 3.0;
+        }
+        app.world_mut().resource_mut::<HeroState>().stats.rebirths = 1;
+        let hero = spawn_hero(&mut app);
+        let mercy = |app: &App| app.world().get::<Invulnerable>(hero).map(|i| i.0.duration().as_secs_f32());
+
+        hit(&mut app, hero, GRAZE);
+        app.update();
+        assert_eq!(mercy(&app), Some(0.5));
+
+        app.world_mut().entity_mut(hero).remove::<Invulnerable>();
+        hit(&mut app, hero, LETHAL);
+        app.update();
+        assert_eq!(health(&app, hero), 25.0);
+        assert_eq!(mercy(&app), Some(3.0));
     }
 
     #[test]

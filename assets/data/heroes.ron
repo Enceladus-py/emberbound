@@ -62,7 +62,9 @@
             armor: 2.0,
             signature_cooldown: 5.0,
             // The shield holds `seconds`; the cooldown starts once it lowers.
-            bulwark: Some((seconds: 1.5)),
+            // A missile is turned back `ward_margin` beyond where it would
+            // strike them, so it never reaches them first.
+            bulwark: Some((seconds: 1.5, ward_margin: 6.0)),
         ),
         // The Wyrmcaller (Evrenya): a dragon priestess who fights through her
         // dragon. Her own blows are weak, but her dragon starts a growth

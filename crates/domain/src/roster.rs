@@ -215,23 +215,30 @@ pub struct Rally {
 }
 
 /// The Bastion's Bulwark: for `seconds` nothing hurts them and missiles
-/// that reach them fly back. Its cooldown starts once it lowers.
+/// that reach them fly back. Its cooldown starts once it lowers. A missile
+/// is turned back `ward_margin` world units beyond where it would strike
+/// the hero, so it never reaches them first.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bulwark {
     #[serde(default = "Bulwark::default_seconds")]
     pub seconds: f32,
+    #[serde(default = "Bulwark::default_ward_margin")]
+    pub ward_margin: f32,
 }
 
 impl Bulwark {
     fn default_seconds() -> f32 {
         1.5
     }
+    fn default_ward_margin() -> f32 {
+        6.0
+    }
 }
 
 impl Default for Bulwark {
     fn default() -> Self {
-        Self { seconds: Self::default_seconds() }
+        Self { seconds: Self::default_seconds(), ward_margin: Self::default_ward_margin() }
     }
 }
 
@@ -780,7 +787,10 @@ impl Roster {
             };
             if let Some(bulwark) = spec.bulwark {
                 only("bulwark", Signature::Bulwark)?;
-                check_numbers(&format!("heroes.{hero:?}.bulwark"), &[("seconds", bulwark.seconds, true)])?;
+                check_numbers(
+                    &format!("heroes.{hero:?}.bulwark"),
+                    &[("seconds", bulwark.seconds, true), ("ward_margin", bulwark.ward_margin, false)],
+                )?;
             }
             if let Some(nova) = spec.flame_nova {
                 only("flame_nova", Signature::FlameNova)?;
@@ -1489,7 +1499,7 @@ mod tests {
         assert_eq!(roster.flame_nova(), FlameNova::default());
         assert_eq!(roster.volley_roll(), VolleyRoll::default());
         assert_eq!(roster.movement, Movement::default());
-        assert_eq!(Bulwark::default(), Bulwark { seconds: 1.5 });
+        assert_eq!(Bulwark::default(), Bulwark { seconds: 1.5, ward_margin: 6.0 });
         assert_eq!(FlameNova::default(), FlameNova { radius: 40.0, damage: 0.6, knockback: 280.0 });
         assert_eq!(VolleyRoll::default(), VolleyRoll { arrows: 5, half_fan: 30.0, damage: 0.75 });
         assert_eq!(
@@ -1525,6 +1535,10 @@ mod tests {
         let partial = SHIPPED_ROSTER.replacen("radius: 40.0, ", "", 1);
         assert_ne!(partial, SHIPPED_ROSTER);
         assert_eq!(Roster::from_ron(&partial).unwrap().flame_nova(), roster.flame_nova());
+        // A Bulwark from before its ward margin was data (seconds alone).
+        let partial = SHIPPED_ROSTER.replacen(", ward_margin: 6.0", "", 1);
+        assert_ne!(partial, SHIPPED_ROSTER);
+        assert_eq!(Roster::from_ron(&partial).unwrap().bulwark(), roster.bulwark());
     }
 
     #[test]
@@ -1543,8 +1557,9 @@ mod tests {
             "heroes.Ranger: flame_nova is for the FlameNova's hero only"
         );
         assert!(
-            refused(|r| r.heroes.get_mut(&HeroId::Bastion).unwrap().bulwark = Some(Bulwark { seconds: 0.0 }))
-                .contains("heroes.Bastion.bulwark: seconds must be above 0")
+            refused(|r| r.heroes.get_mut(&HeroId::Bastion).unwrap().bulwark =
+                Some(Bulwark { seconds: 0.0, ..Bulwark::default() }))
+            .contains("heroes.Bastion.bulwark: seconds must be above 0")
         );
         assert!(
             refused(|r| r.heroes.get_mut(&HeroId::Emberseer).unwrap().flame_nova =

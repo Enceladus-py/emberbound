@@ -6,15 +6,13 @@ use emberbound_core::{
 };
 use emberbound_domain::combat::AttackProfile;
 
-/// Impulse that shoves the hero away from whatever touched them.
-const CONTACT_KNOCKBACK: f32 = 170.0;
-
 /// Needs no cooldown of its own: a hurt hero is briefly invulnerable, and
 /// invulnerable targets ignore damage requests. Thornhide strikes back only
 /// when the touch can actually hurt, so it shares that rhythm: only the
 /// first toucher of an unshielded hero is struck back, because `resolve`
 /// lets just one hit on the hero land per frame. The dragon's bond may
-/// ward off a share of every touch (Rime's `contact_ward`).
+/// ward off a share of every touch (Rime's `contact_ward`). How hard a touch
+/// and Thornhide's answer shove is the progression's `hurt`.
 pub fn touch(
     hero: Single<(Entity, &Transform, &Body, &Health, Has<Invulnerable>), With<Player>>,
     hero_state: Res<HeroState>,
@@ -25,6 +23,7 @@ pub fn touch(
     let (target, hero_transform, hero_body, hero_health, shielded) = *hero;
     let thorns = hero_state.stats.thorns;
     let ward = 1.0 - tuning.companions.spec(hero_state.dragon).contact_ward;
+    let hurt = &tuning.progression.hurt;
     if hero_health.is_dead() {
         return;
     }
@@ -40,7 +39,7 @@ pub fn touch(
                 target,
                 attack: AttackProfile::flat(
                     contact.damage * ward,
-                    contact.shove.unwrap_or(CONTACT_KNOCKBACK),
+                    contact.shove.unwrap_or(hurt.touch_knockback),
                 ),
                 origin,
             });
@@ -48,7 +47,7 @@ pub fn touch(
                 retaliated = true;
                 damage.write(DamageRequest {
                     target: attacker,
-                    attack: AttackProfile::flat(thorns, CONTACT_KNOCKBACK * 0.5),
+                    attack: AttackProfile::flat(thorns, hurt.touch_knockback * hurt.thorns_knockback),
                     origin: hero_position,
                 });
             }
@@ -176,7 +175,8 @@ mod tests {
             assert_eq!(health(&app, hero), 100.0 - TOUCH);
             app.world().get::<Knockback>(hero).unwrap().0
         };
-        let (usual, shoved) = (thrown(None), thrown(Some(CONTACT_KNOCKBACK * 2.5)));
+        let usual_shove = Tuning::default().progression.hurt.touch_knockback;
+        let (usual, shoved) = (thrown(None), thrown(Some(usual_shove * 2.5)));
         assert!(usual.x < 0.0 && shoved.x < 0.0, "away from the toucher: {usual} {shoved}");
         assert!((shoved.length() - usual.length() * 2.5).abs() < 1e-3, "{usual} {shoved}");
     }

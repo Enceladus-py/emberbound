@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Body, Chilled, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player,
-    Shielded, ShotFlight, SpawnProjectile, SpriteLibrary, Team, Velocity, layer,
+    Shielded, ShotFlight, SpawnProjectile, SpriteLibrary, Team, Tuning, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Chill, Curse};
@@ -106,25 +106,25 @@ pub fn home(
     }
 }
 
-/// The Bulwark turns back a shot this far (world units) beyond where it
-/// would strike the hero, so it never reaches them first.
-const WARD_MARGIN: f32 = 6.0;
-
 /// While the Bastion's Bulwark holds ([`Guarding`]), every horde shot that
 /// comes within reach of the hero flies straight back the way it came, as
 /// the hero's own, with the same blow: it can hit every monster again (one
 /// it had already passed through included), never the hero. An elder
-/// dragon's breath comes back at it too: the Bastion's retaliation.
+/// dragon's breath comes back at it too: the Bastion's retaliation. A shot
+/// is turned back the Bulwark's `ward_margin` beyond where it would strike
+/// the hero, so it never reaches them first.
 pub fn reflect(
+    tuning: Res<Tuning>,
     hero: Query<(&Transform, &Body), (With<Player>, With<Guarding>)>,
     mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile), Without<Player>>,
     mut fx: MessageWriter<FxRequest>,
 ) {
     let Ok((hero, body)) = hero.single() else { return };
     let hero = hero.translation.truncate();
+    let ward_margin = tuning.roster.bulwark().ward_margin;
     for (mut transform, mut velocity, mut projectile) in &mut projectiles {
         let position = transform.translation.truncate();
-        let reach = projectile.radius + body.radius + WARD_MARGIN;
+        let reach = projectile.radius + body.radius + ward_margin;
         if projectile.team != Team::Horde || projectile.spent || position.distance(hero) > reach {
             continue;
         }

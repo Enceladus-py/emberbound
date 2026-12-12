@@ -1,25 +1,22 @@
-//! Wildfire: slain monsters may burst into a ring of fire bolts.
+//! Wildfire: slain monsters may burst into a ring of fire bolts. How many
+//! and how they fly is the progression's `wildfire`.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, GameRng, HeroState, ShotFlight, SpawnProjectile, SpriteId, Team,
+    ActorDied, ActorKind, GameRng, HeroState, ShotFlight, SpawnProjectile, SpriteId, Team, Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
 
-const BOLTS: u32 = 6;
-const BOLT_SPEED: f32 = 120.0;
-const BOLT_RADIUS: f32 = 4.0;
-const BOLT_LIFETIME: f32 = 0.7;
-const BOLT_KNOCKBACK: f32 = 50.0;
-
 pub fn burst_corpses(
     mut deaths: MessageReader<ActorDied>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut rng: ResMut<GameRng>,
     mut shots: MessageWriter<SpawnProjectile>,
 ) {
     let stats = &hero_state.stats;
+    let wildfire = &tuning.progression.wildfire;
     for death in deaths.read() {
         // A monster a summoner raised gives nothing, a burst included, and
         // makes no draw.
@@ -31,17 +28,18 @@ pub fn burst_corpses(
         }
         // A random twist so bursts do not all fire along the same lines.
         let twist = rng.range(0.0, std::f32::consts::TAU);
-        let attack = AttackProfile::flat(stats.companion_damage, BOLT_KNOCKBACK);
-        for bolt in 0..BOLTS {
-            let direction = Vec2::from_angle(twist + bolt as f32 * std::f32::consts::TAU / BOLTS as f32);
+        let attack = AttackProfile::flat(stats.companion_damage, wildfire.knockback);
+        for bolt in 0..wildfire.bolts {
+            let direction =
+                Vec2::from_angle(twist + bolt as f32 * std::f32::consts::TAU / wildfire.bolts as f32);
             shots.write(SpawnProjectile {
                 team: Team::Hero,
                 sprite: SpriteId::Firebolt,
                 position: death.position,
-                velocity: direction * BOLT_SPEED,
+                velocity: direction * wildfire.speed,
                 attack,
-                radius: BOLT_RADIUS,
-                lifetime: BOLT_LIFETIME,
+                radius: wildfire.radius,
+                lifetime: wildfire.lifetime,
                 pierce: 0,
                 flight: ShotFlight::Straight,
                 chill: None,
@@ -65,6 +63,7 @@ mod tests {
             .add_message::<ActorDied>()
             .add_message::<SpawnProjectile>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .insert_resource(GameRng::new(11))
             .add_systems(Update, burst_corpses);
         app.world_mut().resource_mut::<HeroState>().stats.corpse_burst_chance = chance;
@@ -82,18 +81,29 @@ mod tests {
     fn a_slain_monster_bursts_into_an_even_ring_of_hero_bolts() {
         let mut app = app(1.0);
         let bolts = die(&mut app, ActorKind::Monster(MonsterKind::Goblin));
-        assert_eq!(bolts.len(), BOLTS as usize);
+        let wildfire = app.world().resource::<Tuning>().progression.wildfire;
+        assert_eq!(bolts.len(), wildfire.bolts as usize);
         for bolt in &bolts {
             assert_eq!(bolt.team, Team::Hero);
             assert_eq!(bolt.position, AT);
-            assert!((bolt.velocity.length() - BOLT_SPEED).abs() < 1e-3);
+            assert!((bolt.velocity.length() - wildfire.speed).abs() < 1e-3);
         }
         let mut angles: Vec<f32> = bolts.iter().map(|bolt| bolt.velocity.to_angle()).collect();
         angles.sort_by(f32::total_cmp);
-        let gap = std::f32::consts::TAU / BOLTS as f32;
+        let gap = std::f32::consts::TAU / wildfire.bolts as f32;
         for pair in angles.windows(2) {
             assert!((pair[1] - pair[0] - gap).abs() < 1e-3, "uneven gap in {angles:?}");
         }
+    }
+
+    #[test]
+    fn the_burst_follows_the_tuning() {
+        let mut app = app(1.0);
+        app.world_mut().resource_mut::<Tuning>().progression.wildfire.bolts = 3;
+        app.world_mut().resource_mut::<Tuning>().progression.wildfire.lifetime = 1.5;
+        let bolts = die(&mut app, ActorKind::Monster(MonsterKind::Goblin));
+        assert_eq!(bolts.len(), 3);
+        assert!(bolts.iter().all(|bolt| bolt.lifetime == 1.5));
     }
 
     #[test]
