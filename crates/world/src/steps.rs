@@ -121,7 +121,7 @@ fn drift(
 
 /// Presentation: the hero kicks up the ground as they walk.
 pub(crate) fn register_view(app: &mut App) {
-    app.init_resource::<Stride>().add_systems(
+    app.init_resource::<View3d>().init_resource::<Stride>().add_systems(
         Update,
         (kick_up.run_if(emberbound_core::fighting), drift).chain().run_if(in_state(GameState::InRun)),
     );

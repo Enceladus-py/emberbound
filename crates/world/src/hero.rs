@@ -516,7 +516,8 @@ fn fade_afterimages(
 
 /// How the hero is drawn: their pose and the signature moves' visuals.
 pub(crate) fn register_view(app: &mut App) {
-    app.init_resource::<StrikePose>()
+    app.init_resource::<View3d>()
+        .init_resource::<StrikePose>()
         .init_resource::<Trail>()
         .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>, mut trail: ResMut<Trail>| {
             strike.0 = 0.0;

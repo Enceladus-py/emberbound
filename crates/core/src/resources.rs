@@ -409,7 +409,9 @@ impl Default for FxRng {
 /// Whether this run is drawn in 3D (`view3d`): set when a run starts, from
 /// the player's setting and the realm. While it is on, `world` leaves the
 /// flat ground, its obstacles, the dash's after-images and its step puffs
-/// to the 3D view. Presentation only: gameplay never reads it.
+/// to the 3D view. Presentation only: gameplay never reads it, and only the
+/// presentation plugins register it, so the headless gameplay app keeps its
+/// resources (and its replays) exactly as they were.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct View3d(pub bool);
 
@@ -460,7 +462,6 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<Language>()
         .init_resource::<GameRng>()
         .init_resource::<FxRng>()
-        .init_resource::<View3d>()
         .init_resource::<RunSeed>()
         .init_resource::<Tuning>()
         .init_resource::<CommandQueue>()
