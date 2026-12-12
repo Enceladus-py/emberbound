@@ -206,6 +206,12 @@ pub enum SpriteId {
     Puff,
     /// 12x4 soft ground shadow.
     Shadow,
+    /// 8x8 white music note rising over a hero who plays the Dragon
+    /// Whistle (tinted when drawn): a single note, then a beamed pair.
+    WhistleNote,
+    /// 16x16 soft white disc, the glow round a dragon the Dragon Whistle
+    /// spurs on (tinted and pulsed when drawn).
+    Glow,
     // --- Boon effects ---
     /// 16x16 burning patch left on the ground (looping flicker).
     FirePatch,
@@ -389,7 +395,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 132] = [
+    pub const ALL: [SpriteId; 134] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -513,6 +519,8 @@ impl SpriteId {
         SpriteId::Spark,
         SpriteId::Puff,
         SpriteId::Shadow,
+        SpriteId::WhistleNote,
+        SpriteId::Glow,
         SpriteId::FirePatch,
         SpriteId::MossPatch,
         SpriteId::SlashWave,
@@ -599,10 +607,10 @@ mod tests {
             Tree => (16, 32),
             Ruin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
-            | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark => {
-                (8, 8)
-            }
+            | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
+            | WhistleNote => (8, 8),
             Shadow => (12, 4),
+            Glow => (16, 16),
             Relic => (12, 12),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),

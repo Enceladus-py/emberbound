@@ -138,6 +138,8 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::Spark => effects::spark(),
         SpriteId::Puff => effects::puff(),
         SpriteId::Shadow => effects::shadow(),
+        SpriteId::WhistleNote => effects::whistle_note(),
+        SpriteId::Glow => effects::glow(),
         SpriteId::FirePatch => glyphs::fire_patch(),
         SpriteId::MossPatch => effects::moss_patch(),
         SpriteId::SlashWave => glyphs::slash_wave(),

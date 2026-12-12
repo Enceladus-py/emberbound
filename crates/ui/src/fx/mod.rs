@@ -1,16 +1,24 @@
 //! World-space feedback during a run: the aim pointer, damage numbers, hit
-//! flashes, hit reactions and particle effects. Purely cosmetic; everything is run-scoped.
+//! flashes, hit reactions, particle effects and the Dragon Whistle's cue. Purely cosmetic; everything is run-scoped.
 
 mod aim;
 mod damage_numbers;
 mod flash;
 mod particles;
 mod recoil;
+mod whistle;
 
 use bevy::prelude::*;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_plugins((aim::plugin, damage_numbers::plugin, flash::plugin, particles::plugin, recoil::plugin));
+    app.add_plugins((
+        aim::plugin,
+        damage_numbers::plugin,
+        flash::plugin,
+        particles::plugin,
+        recoil::plugin,
+        whistle::plugin,
+    ));
 }
 
 #[cfg(test)]
