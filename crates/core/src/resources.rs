@@ -5,6 +5,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::economy::{Payout, RunTally, payout};
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
@@ -194,6 +195,23 @@ pub struct RunStats {
     /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
     /// by it as monsters die and the hero finds things.
     pub objectives: RunObjectives,
+}
+
+impl RunStats {
+    /// The gold this run pays when it ends, part by part: `cleared` if the
+    /// realm's last boss fell, with the Forge's Greed share in percent. The
+    /// app pays it into the wallet when the run ends; the end screens show
+    /// the same breakdown.
+    pub fn payout(&self, cleared: bool, greed_percent: u64) -> Payout {
+        payout(&RunTally {
+            kills: self.kills,
+            seconds: self.elapsed,
+            dragons_slain: self.dragons_slain,
+            objectives_done: self.objectives.completed(),
+            cleared,
+            greed_percent,
+        })
+    }
 }
 
 /// Everything kept between runs (and page reloads): wallet, unlocks,

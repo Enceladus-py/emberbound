@@ -164,6 +164,16 @@ pub enum Key {
     /// In place of the Buy button's price once every rank is bought.
     ForgeMaxed,
 
+    // The end screens' gold.
+    /// Over the run's payout: `{0}` the gold in all.
+    GoldEarned,
+    /// The parts of a run's payout (Greed's is the upgrade's name).
+    PayKills,
+    PayMinutes,
+    PayDragons,
+    PayObjectives,
+    PayClear,
+
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
     HudHealth,
@@ -422,6 +432,12 @@ impl Key {
             Key::ForgeRank,
             Key::ForgeBuyFor,
             Key::ForgeMaxed,
+            Key::GoldEarned,
+            Key::PayKills,
+            Key::PayMinutes,
+            Key::PayDragons,
+            Key::PayObjectives,
+            Key::PayClear,
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));

@@ -11,7 +11,6 @@ use emberbound_core::{
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
-use emberbound_domain::economy::{RunTally, payout};
 use emberbound_domain::records::BestRun;
 
 const BOONS_PER_OFFER: usize = 3;
@@ -287,14 +286,7 @@ fn finish_run(
         let victory = *outcome == GameState::Victory;
         let objectives_done = stats.objectives.completed();
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
-        let paid = payout(&RunTally {
-            kills: run.kills,
-            seconds: run.elapsed,
-            dragons_slain: run.dragons_slain,
-            objectives_done,
-            cleared: victory,
-            greed_percent: profile.forge.greed_percent(),
-        });
+        let paid = stats.payout(victory, profile.forge.greed_percent());
         profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
