@@ -40,6 +40,7 @@ pub(crate) fn summon_elite(
         return;
     }
     let spec = rules.spec(&spawner.tuning.bestiary.monster(kind, director.difficulty()), quirk);
+    // A pack hunter's elite hunts alone.
     // No spot this step: it tries again on the next.
     let Some(spot) = spawner.ring_spot(hero.translation.truncate(), spec.radius, !spec.flies) else { return };
     let elite = spawner.spawn_monster(&spec, spot);
@@ -49,7 +50,8 @@ pub(crate) fn summon_elite(
     ));
 }
 
-/// A Splitting elite breaks into common monsters of its kind where it fell.
+/// A Splitting elite breaks into common monsters of its kind where it fell
+/// (a pack hunter's into a pack).
 pub(crate) fn split_elites(
     mut deaths: MessageReader<ActorDied>,
     elites: Query<&Elite>,
@@ -60,11 +62,13 @@ pub(crate) fn split_elites(
         let (ActorKind::Monster(kind), Ok(elite)) = (death.kind, elites.get(death.entity)) else { continue };
         let splits = spawner.tuning.objectives.elite.splits(elite.quirk);
         let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
+        let mut members = Vec::new();
         for _ in 0..splits {
             // A split that finds no open ground is skipped.
             if let Some(spot) = spawner.spot_around(death.position, SPLIT_SPREAD, spec.radius, !spec.flies) {
-                spawner.spawn_monster(&spec, spot);
+                members.push(spawner.spawn_monster(&spec, spot));
             }
         }
+        spawner.form_pack(&spec, &members, 0.0);
     }
 }

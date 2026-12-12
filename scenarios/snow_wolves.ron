@@ -1,0 +1,30 @@
+// Buzkar's snow wolves (#191) hunt as a pack: they circle the hero at a
+// distance, then rush in together. A horde of Buzkar's monsters, five of
+// them wolves in one pack, is set round the idle Warrior, healed every
+// second. For the first two seconds no wolf comes near, where a chaser would
+// have closed in; then, within ten seconds, three or more of the pack are on
+// the hero at once (by 7.5 s on seeds 1-10, once the pack has gathered or
+// given up waiting for a straggler).
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Warrior, Cinder, Frostfang),
+    commands: [
+        SpawnHorde(count: 20),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+        Heal, Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 60, monsters_near: (kind: "SnowWolf", within: 30.0, at_most: 0)),
+        At(tick: 120, monsters_near: (kind: "SnowWolf", within: 30.0, at_most: 0)),
+        At(tick: 1, until: 599, monsters_near: (kind: "SnowWolf", within: 30.0, at_least: 3)),
+    ],
+)

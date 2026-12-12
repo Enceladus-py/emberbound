@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bestiary::{BossKind, MonsterKind};
+use crate::bestiary::{Bestiary, BossKind, MonsterKind};
 use crate::ports::RandomSource;
 use crate::realm::{RealmSpec, Realms};
 use crate::tuning::{TuningError, check_numbers};
@@ -13,7 +13,16 @@ use crate::tuning::{TuningError, check_numbers};
 /// Something the director wants spawned.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpawnOrder {
-    Monster { kind: MonsterKind, difficulty: f32 },
+    Monster {
+        kind: MonsterKind,
+        difficulty: f32,
+    },
+    /// `count` monsters of a pack hunter's kind, to arrive and hunt together.
+    Pack {
+        kind: MonsterKind,
+        count: u32,
+        difficulty: f32,
+    },
     Dragon(BossKind),
 }
 
@@ -216,6 +225,11 @@ fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
         .expect("validated: the first stage starts at 0")
 }
 
+/// Every pack hunter of `bestiary` and the size of its packs.
+fn pack_sizes(bestiary: &Bestiary) -> Vec<(MonsterKind, (u32, u32))> {
+    bestiary.monsters.iter().filter_map(|spec| Some((spec.kind, spec.behavior.pack_size()?))).collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     pacing: Pacing,
@@ -223,6 +237,9 @@ pub struct Director {
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
     bosses: Vec<BossStep>,
+    /// The kinds that hunt in packs, and how many come in one (at least,
+    /// at most), from the bestiary.
+    pack_sizes: Vec<(MonsterKind, (u32, u32))>,
     elapsed: f32,
     spawn_timer: f32,
     kills_since_dragon: u32,
@@ -233,14 +250,20 @@ pub struct Director {
 impl Default for Director {
     /// A run in Emberwood with the shipped tables.
     fn default() -> Self {
-        Self::new(Pacing::shipped(), Realms::shipped().spec(crate::profile::RealmId::Emberwood))
+        Self::new(
+            Pacing::shipped(),
+            Realms::shipped().spec(crate::profile::RealmId::Emberwood),
+            &Bestiary::shipped(),
+        )
     }
 }
 
 impl Director {
-    /// A director at the start of a run in `realm`, paced by `pacing`.
-    pub fn new(pacing: Pacing, realm: &RealmSpec) -> Self {
+    /// A director at the start of a run in `realm`, paced by `pacing`,
+    /// with the pack hunters of `bestiary` arriving in packs.
+    pub fn new(pacing: Pacing, realm: &RealmSpec, bestiary: &Bestiary) -> Self {
         Self {
+            pack_sizes: pack_sizes(bestiary),
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
             kills_since_dragon: 0,
@@ -256,10 +279,23 @@ impl Director {
     /// run's clock, kills and bosses slain stay; the next wave keeps its
     /// timer. A chain cut shorter than the bosses already slain lures no
     /// further boss; the run is won only by slaying the realm's final boss.
-    pub fn set_pacing(&mut self, pacing: Pacing, realm: &RealmSpec) {
+    pub fn set_pacing(&mut self, pacing: Pacing, realm: &RealmSpec, bestiary: &Bestiary) {
         self.pacing = pacing;
+        self.pack_sizes = pack_sizes(bestiary);
         self.stages = realm.stages.clone();
         self.bosses = realm.bosses.clone();
+    }
+
+    /// Every kind of lesser monster the realm sends over the whole run, in
+    /// the order the stages first list them.
+    pub fn roster(&self) -> Vec<MonsterKind> {
+        let mut kinds = Vec::new();
+        for (kind, _) in self.stages.iter().flat_map(|stage| &stage.monsters) {
+            if !kinds.contains(kind) {
+                kinds.push(*kind);
+            }
+        }
+        kinds
     }
 
     pub fn elapsed(&self) -> f32 {
@@ -370,6 +406,17 @@ impl Director {
             let packs = self.pacing.packs;
             let pack = if rng.chance(packs.chance) { packs.size as usize } else { 1 };
             let kind = self.pick_monster(rng);
+            // A pack hunter comes in a pack of its own size instead, drawn
+            // only for its kind, so a realm without one draws as before.
+            if let Some(&(_, (least, most))) = self.pack_sizes.iter().find(|(hunter, _)| *hunter == kind) {
+                let size = least + rng.index((most - least + 1) as usize) as u32;
+                let count = size.min(room as u32);
+                if count > 0 {
+                    orders.push(SpawnOrder::Pack { kind, count, difficulty: self.difficulty() });
+                    spawned += count as usize;
+                }
+                continue;
+            }
             for _ in 0..pack.min(room) {
                 orders.push(SpawnOrder::Monster { kind, difficulty: self.difficulty() });
                 spawned += 1;
@@ -448,7 +495,8 @@ mod tests {
     fn a_one_boss_chain_ends_on_that_boss() {
         let mut realm = woods();
         realm.bosses = vec![BossStep { boss: BossKind::FrostDrake, kills_to_lure: 5 }];
-        let (mut director, mut rng) = (Director::new(Pacing::shipped(), &realm), TestRng(11));
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(11));
         assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
         assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
         assert!(director.dragon_slain(), "the only boss of the chain wins the run");
@@ -559,13 +607,83 @@ mod tests {
         let mut realm = woods();
         realm.bosses[0].kills_to_lure = 2;
         realm.stages[0].monsters = vec![(MonsterKind::Bat, 1.0)];
-        let (mut director, mut rng) = (Director::new(Pacing::shipped(), &realm), TestRng(7));
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(7));
         let orders = director.tick(1.0, 0, &mut rng);
         assert!(orders.iter().all(|o| matches!(o, SpawnOrder::Monster { kind: MonsterKind::Bat, .. })));
         director.monster_killed();
         director.monster_killed();
         assert_eq!(director.lure_progress(), 1.0);
         assert!(director.tick(0.01, 0, &mut rng).contains(&SpawnOrder::Dragon(BossKind::MossWyrm)));
+    }
+
+    /// Buzkar's shipped spec (#191): its own monsters, snow wolves in packs.
+    fn snowfields() -> RealmSpec {
+        Realms::shipped().spec(RealmId::Frostfang).clone()
+    }
+
+    /// Every order of `seconds` of a run in `realm` at 60 ticks a second,
+    /// with an empty valley (`alive` monsters, always).
+    fn orders_over(realm: &RealmSpec, seconds: f32, alive: usize, seed: u64) -> Vec<SpawnOrder> {
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), realm, &Bestiary::shipped()), TestRng(seed));
+        (0..(seconds * 60.0) as usize).flat_map(|_| director.tick(1.0 / 60.0, alive, &mut rng)).collect()
+    }
+
+    #[test]
+    fn snow_wolves_arrive_in_packs_of_three_to_five() {
+        let mut packs = Vec::new();
+        for seed in 1..=10 {
+            for order in orders_over(&snowfields(), 120.0, 0, seed) {
+                match order {
+                    SpawnOrder::Pack { kind, count, .. } => {
+                        assert_eq!(kind, MonsterKind::SnowWolf);
+                        packs.push(count);
+                    }
+                    SpawnOrder::Monster { kind, .. } => {
+                        assert_ne!(kind, MonsterKind::SnowWolf, "a lone wolf")
+                    }
+                    SpawnOrder::Dragon(_) => {}
+                }
+            }
+        }
+        assert!(packs.len() > 10, "only {} packs", packs.len());
+        assert!(packs.iter().all(|count| (3..=5).contains(count)), "{packs:?}");
+        for size in 3..=5 {
+            assert!(packs.contains(&size), "never a pack of {size}: {packs:?}");
+        }
+    }
+
+    #[test]
+    fn a_pack_fits_in_what_room_the_cap_leaves() {
+        let mut realm = snowfields();
+        realm.stages.truncate(1);
+        realm.stages[0].monsters = vec![(MonsterKind::SnowWolf, 1.0)];
+        let mut director = Director::new(Pacing::shipped(), &realm, &Bestiary::shipped());
+        let mut rng = TestRng(5);
+        let cap = director.monster_cap();
+        let orders = director.tick(1.0, cap - 2, &mut rng);
+        assert_eq!(orders.len(), 1, "{orders:?}");
+        assert!(matches!(orders[0], SpawnOrder::Pack { count: 1..=2, .. }), "{orders:?}");
+        assert!(director.tick(2.0, cap + 1, &mut rng).is_empty(), "no room, no pack");
+    }
+
+    #[test]
+    fn the_roster_is_every_kind_of_the_realm_in_order() {
+        use MonsterKind::*;
+        assert_eq!(Director::default().roster(), [Slime, Bat, Goblin, Wyrmling]);
+        let snow = Director::new(Pacing::shipped(), &snowfields(), &Bestiary::shipped());
+        assert_eq!(snow.roster(), [FrostSlime, IceBat, SnowWolf, Yeti]);
+    }
+
+    /// Regression: the woods have no pack hunter, so their waves draw the
+    /// same as before packs of their own arrived (#191).
+    #[test]
+    fn the_woods_send_no_packs_of_their_own() {
+        for seed in 1..=5 {
+            let orders = orders_over(&woods(), 300.0, 0, seed);
+            assert!(orders.iter().all(|order| !matches!(order, SpawnOrder::Pack { .. })));
+        }
     }
 
     fn refused(edit: impl FnOnce(&mut Pacing)) -> String {
@@ -597,7 +715,7 @@ mod tests {
         let before = director.monster_cap();
         let mut pacing = Pacing::shipped();
         pacing.monster_cap.base += 10.0;
-        director.set_pacing(pacing, &woods());
+        director.set_pacing(pacing, &woods(), &Bestiary::shipped());
         assert_eq!(director.elapsed(), 30.0);
         assert_eq!(director.monster_cap(), before + 10);
     }

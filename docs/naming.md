@@ -77,6 +77,18 @@ Each keeps its old title as an epithet, translated per language
 | the Hydra (new) | **Yedra** | *yedi* (seven), after the seven-headed dragons of folk tales | |
 | the Ashen Tyrant | **Kulhan** | *kül* (ash) + *han*: "the ash lord" | yes |
 
+### Monsters of Buzkar (#191)
+
+The lesser monsters keep a plain description after their coined name, which
+is the same in every language ("Kirak Slime" / "Kirak Balçığı").
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Frost slime | **Kirak** Slime | *kırağı* (hoarfrost) | yes |
+| Ice bat | **Yelbuz** Bat | *yel* (wind) + *buz* (ice): "the ice-wind" | yes |
+| Yeti brute | **Iriboz** Brute | *iri* (huge) + *boz* (grey): "the great grey one" | yes |
+| Snow wolf | **Karbori** Wolf | *kar* (snow) + *böri* (wolf, Old Turkic): "snow-wolf" | yes |
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

@@ -38,7 +38,10 @@ pub fn touch(
         if origin.distance(hero_position) < body.radius + hero_body.radius {
             damage.write(DamageRequest {
                 target,
-                attack: AttackProfile::flat(contact.0 * ward, CONTACT_KNOCKBACK),
+                attack: AttackProfile::flat(
+                    contact.damage * ward,
+                    contact.shove.unwrap_or(CONTACT_KNOCKBACK),
+                ),
                 origin,
             });
             if thorns > 0.0 && !shielded && !retaliated {
@@ -56,7 +59,7 @@ pub fn touch(
 #[cfg(test)]
 mod tests {
     use emberbound_core::{
-        ActorDied, Announce, DamageApplied, FxRequest, GameRng, Language, Monster, ScreenShake,
+        ActorDied, Announce, DamageApplied, FxRequest, GameRng, Knockback, Language, Monster, ScreenShake,
     };
     use emberbound_domain::bestiary::MonsterKind;
     use emberbound_domain::profile::DragonId;
@@ -97,7 +100,7 @@ mod tests {
         let bundle = (
             monster,
             Team::Horde,
-            ContactDamage(TOUCH),
+            ContactDamage::new(TOUCH),
             body,
             Transform::from_xyz(x, 0.0, 0.0),
             Health::full(20.0),
@@ -157,6 +160,25 @@ mod tests {
 
         assert_eq!(health(&app, hero), 100.0);
         assert_eq!(thorned(&app, &slimes), 0);
+    }
+
+    /// A yeti's lunge (#191) sets its touch's shove: the hero is thrown
+    /// back harder than by an ordinary touch.
+    #[test]
+    fn a_touch_with_a_shove_throws_the_hero_back_harder() {
+        let thrown = |shove: Option<f32>| {
+            let mut app = app();
+            let hero = spawn_hero(&mut app);
+            app.world_mut().entity_mut(hero).insert(Knockback::default());
+            let slime = spawn_slime(&mut app, 5.0);
+            app.world_mut().get_mut::<ContactDamage>(slime).unwrap().shove = shove;
+            app.update();
+            assert_eq!(health(&app, hero), 100.0 - TOUCH);
+            app.world().get::<Knockback>(hero).unwrap().0
+        };
+        let (usual, shoved) = (thrown(None), thrown(Some(CONTACT_KNOCKBACK * 2.5)));
+        assert!(usual.x < 0.0 && shoved.x < 0.0, "away from the toucher: {usual} {shoved}");
+        assert!((shoved.length() - usual.length() * 2.5).abs() < 1e-3, "{usual} {shoved}");
     }
 
     #[test]
