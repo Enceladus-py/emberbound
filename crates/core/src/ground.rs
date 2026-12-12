@@ -6,7 +6,9 @@
 //! in dark water and reeds, Kulzar in basalt and lava. The ground
 //! is baked into small chunk images ([`bake_chunk`]) of [`CHUNK_TILES`] tiles a side,
 //! streamed in and out around the camera ([`chunks_over`], [`view_area`],
-//! [`chunks_to_bake`]).
+//! [`chunks_to_bake`]). Where a realm's land has relief (Kumsar's dunes),
+//! [`shade_relief`] lights the slopes that face the sun and shades the
+//! ones turned away, so the flat ground reads as rolling sand.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -330,6 +332,92 @@ pub fn bake_chunk(
     )
 }
 
+/// How strongly a slope's tilt to or from the sun lights or shades it.
+const RELIEF_STRENGTH: f32 = 0.55;
+/// The darkest and brightest a slope gets, as a share of its colour.
+const RELIEF_RANGE: (f32, f32) = (0.6, 1.22);
+/// How many pixels apart the relief light is worked out (see
+/// [`shade_relief`]); it divides a chunk's side.
+const RELIEF_STEP: usize = 4;
+/// Where the sunlight comes from over the ground, in world units (x to
+/// the right, y up the screen): low on the lower left, as `view3d`'s sun
+/// travels to the upper right and away.
+const SUN_FROM: Vec2 = Vec2::new(-0.7, -0.5);
+
+/// How much a slope of the given rise per tile along x and y is lit (above
+/// 1) or shaded (below 1) by the sun.
+pub fn relief_light(slope: Vec2) -> f32 {
+    (1.0 - RELIEF_STRENGTH * slope.dot(SUN_FROM)).clamp(RELIEF_RANGE.0, RELIEF_RANGE.1)
+}
+
+/// Lights and shades a baked chunk (see [`bake_chunk`]) by the land's
+/// relief, if it has any (Kumsar's dunes): sunward slopes warm and bright,
+/// slopes turned away dimmed towards blue. Flat land is left as it is.
+pub fn shade_relief(image: &mut Image, tiles: &dyn TileSource, left: i32, bottom: i32) {
+    let side = (CHUNK_TILES * TILE_SIZE as i32) as usize;
+    let px = 1.0 / TILE_SIZE;
+    // A pixel's centre in tile units, its column from the left and its row
+    // from the top (a column or row may step past the image, for the slopes).
+    let at = |column: i32, row: i32| {
+        (
+            left as f32 + (column as f32 + 0.5) * px,
+            bottom as f32 + CHUNK_TILES as f32 - (row as f32 + 0.5) * px,
+        )
+    };
+    let (fx, fy) = at(0, 0);
+    if tiles.relief(fx, fy).is_none() {
+        return;
+    }
+    let Some(data) = image.data.as_mut() else { return };
+    // The light is worked out every `RELIEF_STEP` pixels and blended in
+    // between: reading the height at every pixel costs a few milliseconds a
+    // chunk, and the dunes are far wider than the step.
+    let nodes = side / RELIEF_STEP + 1;
+    let ring = nodes + 2;
+    let mut heights = vec![0.0f32; ring * ring];
+    for row in 0..ring {
+        for column in 0..ring {
+            let step = RELIEF_STEP as i32;
+            let (fx, fy) = at((column as i32 - 1) * step, (row as i32 - 1) * step);
+            heights[row * ring + column] = tiles.relief(fx, fy).unwrap_or(0.0);
+        }
+    }
+    let height = |column: usize, row: usize| heights[row * ring + column];
+    let mut light = vec![1.0f32; nodes * nodes];
+    for row in 0..nodes {
+        for column in 0..nodes {
+            let (c, r) = (column + 1, row + 1);
+            // Rise per tile, with world y growing up the image.
+            let slope = Vec2::new(height(c + 1, r) - height(c - 1, r), height(c, r - 1) - height(c, r + 1))
+                / (2.0 * RELIEF_STEP as f32 * px);
+            light[row * nodes + column] = relief_light(slope);
+        }
+    }
+    for row in 0..side {
+        let (r, ty) = (row / RELIEF_STEP, (row % RELIEF_STEP) as f32 / RELIEF_STEP as f32);
+        for column in 0..side {
+            let (c, tx) = (column / RELIEF_STEP, (column % RELIEF_STEP) as f32 / RELIEF_STEP as f32);
+            let node = |c: usize, r: usize| light[r * nodes + c];
+            let top = node(c, r) + (node(c + 1, r) - node(c, r)) * tx;
+            let under = node(c, r + 1) + (node(c + 1, r + 1) - node(c, r + 1)) * tx;
+            let light = top + (under - top) * ty;
+            if (light - 1.0).abs() < 0.01 {
+                continue;
+            }
+            // Lit sand warms, shaded sand cools.
+            let tint = if light > 1.0 {
+                [light, 1.0 + (light - 1.0) * 0.8, 1.0 + (light - 1.0) * 0.4]
+            } else {
+                [light, light + (1.0 - light) * 0.1, light + (1.0 - light) * 0.35]
+            };
+            let pixel = &mut data[(row * side + column) * 4..][..3];
+            for (channel, factor) in pixel.iter_mut().zip(tint) {
+                *channel = (f32::from(*channel) * factor).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,5 +574,42 @@ mod tests {
         let area = view_area(None, Vec2::new(100.0, 50.0));
         assert_eq!(area.center(), Vec2::new(100.0, 50.0));
         assert_eq!(area.half_size(), FALLBACK_HALF_VIEW);
+    }
+
+    /// Kumsar's dunes are lit on the side facing the low sun (from the
+    /// lower left) and shaded on the side turned away; flat ground stays
+    /// as it was baked.
+    #[test]
+    fn dunes_catch_the_sun_on_one_side() {
+        assert_eq!(relief_light(Vec2::ZERO), 1.0);
+        // Rising to the right and up faces the sun on the lower left.
+        assert!(relief_light(Vec2::new(0.5, 0.3)) > 1.1);
+        assert!(relief_light(Vec2::new(-0.5, -0.3)) < 0.9);
+        // A steep lee face is dark but never black.
+        assert_eq!(relief_light(Vec2::new(-5.0, -5.0)), RELIEF_RANGE.0);
+
+        use emberbound_domain::chunk::ChunkedWorld;
+        use emberbound_domain::realm::{Layout, TerrainMix};
+        let blank = || {
+            Image::new(
+                Extent3d { width: 128, height: 128, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                vec![200; 128 * 128 * 4],
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::RENDER_WORLD,
+            )
+        };
+        let mut flat = blank();
+        shade_relief(&mut flat, &ChunkedWorld::new(3, 4), 8, 8);
+        assert_eq!(flat.data, blank().data, "the woods are flat");
+
+        let dunes =
+            TerrainMix { layout: Layout::Dunes { wind: 35.0, spacing: 10.0, lane: 0.36 }, ..default() };
+        let mut shaded = blank();
+        shade_relief(&mut shaded, &ChunkedWorld::with_terrain(3, 4, dunes), 8, 8);
+        let data = shaded.data.unwrap();
+        let reds: Vec<u8> = data.chunks(4).map(|pixel| pixel[0]).collect();
+        assert!(reds.iter().any(|&red| red > 210), "some slopes are lit");
+        assert!(reds.iter().any(|&red| red < 190), "some slopes are shaded");
     }
 }

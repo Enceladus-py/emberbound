@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
-use crate::realm::TerrainMix;
+use crate::realm::{Layout, TerrainMix};
 use crate::world::Tile;
 
 /// Edge length of a chunk in tiles.
@@ -81,6 +81,12 @@ mod layer {
     pub const TREE: u64 = 4;
     pub const ROCK: u64 = 5;
     pub const RUIN: u64 = 6;
+    /// Kumsar's dunes: how the rows bend, how wide each lane is, where
+    /// rock gathers, and the scrub at the dunes' feet.
+    pub const WARP: u64 = 7;
+    pub const LANE: u64 = 8;
+    pub const OUTCROP: u64 = 9;
+    pub const SCRUB: u64 = 10;
 }
 
 /// The terrain at one global tile, laid out by `mix` (see [`TerrainMix`]).
@@ -93,6 +99,9 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     }
     if from_origin < 5.0 {
         return Tile::Grass;
+    }
+    if let Layout::Dunes { wind, spacing, lane } = mix.layout {
+        return dunes_at(seed, mix, Dunes::new(wind, spacing, lane), x, y);
     }
     let e = value_noise(seed, layer::ELEVATION, 7, x, y);
     let f = value_noise(seed, layer::FOREST, 5, x, y);
@@ -118,6 +127,121 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     } else {
         Tile::Grass
     }
+}
+
+/// Kumsar's rows of dunes, ready to be read at any point.
+#[derive(Debug, Clone, Copy)]
+struct Dunes {
+    /// Where the wind blows, a unit vector over the grid.
+    wind: (f32, f32),
+    spacing: f32,
+    lane: f32,
+}
+
+/// Where a point lies in its row of dunes: on the flat lane between two
+/// dunes, or on a dune, `slope` from its foot (0) up the windward side to
+/// the crest and down the steep lee side to the next lane (1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum DunePart {
+    Lane,
+    Dune { slope: f32 },
+}
+
+/// How far up the windward side a dune's crest stands, as a share of the
+/// dune: the lee side beyond it is short and steep.
+const CREST: f32 = 0.78;
+
+impl Dunes {
+    fn new(wind_degrees: f32, spacing: f32, lane: f32) -> Self {
+        let angle = wind_degrees.to_radians();
+        Self { wind: (angle.cos(), angle.sin()), spacing: spacing.max(4.0), lane: lane.clamp(0.0, 0.95) }
+    }
+
+    /// The part of its row a point in tile units (a tile's centre is half
+    /// a tile in) lies on. The rows lie across the wind and wander, and
+    /// their lanes widen into pans and narrow to nothing.
+    fn part(&self, seed: u64, fx: f32, fy: f32) -> DunePart {
+        let across = fx * self.wind.0 + fy * self.wind.1;
+        // The rows bend, a little over a row's width at most.
+        let bend = (smooth_noise(seed, layer::WARP, 13.0, fx, fy) - 0.5) * self.spacing * 1.4;
+        let phase = ((across + bend) / self.spacing).rem_euclid(1.0);
+        let lane = self.lane * (0.35 + 1.3 * smooth_noise(seed, layer::LANE, 11.0, fx, fy));
+        if phase < lane { DunePart::Lane } else { DunePart::Dune { slope: (phase - lane) / (1.0 - lane) } }
+    }
+
+    /// How high the sand stands at a point, in tiles: nothing on a lane,
+    /// rising gently up the windward side to the crest and falling
+    /// steeply down the lee.
+    fn height(&self, seed: u64, fx: f32, fy: f32) -> f32 {
+        let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+        let rise = match self.part(seed, fx, fy) {
+            DunePart::Lane => 0.0,
+            DunePart::Dune { slope } if slope < CREST => smooth(slope / CREST),
+            DunePart::Dune { slope } => 1.0 - smooth((slope - CREST) / (1.0 - CREST)),
+        };
+        rise * self.spacing * 0.16
+    }
+}
+
+/// Kumsar's ground at one global tile: rows of dunes across the wind with
+/// lanes of hardpan between them, the rare oasis, rock in clusters and
+/// bones in the lanes, scrub at the dunes' feet and cacti on their lower
+/// slopes (see [`Layout::Dunes`]).
+fn dunes_at(seed: u64, mix: &TerrainMix, dunes: Dunes, x: i32, y: i32) -> Tile {
+    let e = value_noise(seed, layer::ELEVATION, 9, x, y);
+    let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
+    if e < mix.water {
+        return Tile::Water;
+    }
+    if e < mix.sand {
+        return Tile::Sand;
+    }
+    if e < mix.sand + 0.035 && chance(layer::MEADOW, 1.0 - mix.flowers) {
+        return Tile::Flowers;
+    }
+    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    match dunes.part(seed, fx, fy) {
+        DunePart::Lane => {
+            let outcrop = value_noise(seed, layer::OUTCROP, 6, x, y);
+            if outcrop > mix.rock_above && chance(layer::ROCK, mix.rock_chance) {
+                Tile::Rock
+            } else if chance(layer::RUIN, mix.ruin_chance) {
+                Tile::Ruin
+            } else {
+                Tile::Dirt
+            }
+        }
+        DunePart::Dune { slope } if slope < mix.tall_grass && chance(layer::SCRUB, 0.6) => Tile::TallGrass,
+        DunePart::Dune { slope } if slope < 0.4 => {
+            let f = value_noise(seed, layer::FOREST, 5, x, y);
+            if f > mix.forest && chance(layer::TREE, mix.tree_chance) { Tile::Tree } else { Tile::Grass }
+        }
+        DunePart::Dune { .. } => Tile::Grass,
+    }
+}
+
+/// How high the ground stands at a point in tile units, in tiles, for a
+/// realm whose land has relief (Kumsar's dunes); `None` where the land is
+/// flat. Presentation shades the ground by it, so it never changes a run.
+pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
+    match mix.layout {
+        Layout::Patches => None,
+        Layout::Dunes { wind, spacing, lane } => Some(Dunes::new(wind, spacing, lane).height(seed, fx, fy)),
+    }
+}
+
+/// [`value_noise`] at any point, not only a tile's corner: smooth value
+/// noise in `[0, 1)` between lattice points `cell` tiles apart.
+fn smooth_noise(seed: u64, layer: u64, cell: f32, fx: f32, fy: f32) -> f32 {
+    let (gx, gy) = ((fx / cell).floor(), (fy / cell).floor());
+    let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+    let tx = smooth(fx / cell - gx);
+    let ty = smooth(fy / cell - gy);
+    let (gx, gy) = (gx as i32, gy as i32);
+    let at = |ix: i32, iy: i32| unit(hash(seed, layer, ix, iy));
+    let bottom = at(gx, gy) + (at(gx + 1, gy) - at(gx, gy)) * tx;
+    let top = at(gx, gy + 1) + (at(gx + 1, gy + 1) - at(gx, gy + 1)) * tx;
+    bottom + (top - bottom) * ty
 }
 
 /// Smooth value noise in `[0, 1)` at tile `(x, y)`, interpolated between

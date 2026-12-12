@@ -116,23 +116,31 @@
                 (boss: FrostDrakeTrue, kills_to_lure: 42),
             ],
         ),
-        // Kumsar: dunes, oases, cacti and bleached bones. Oases are few and
-        // small, with a thin green rim; cacti grow in scattered stands;
-        // sandstone outcrops and cracked hardpan are common, and the bones
-        // of great beasts lie about. Each kind of tile is drawn in Kumsar's
-        // own sun-baked look.
+        // Kumsar: long rows of dunes lying across the wind, with lanes of
+        // cracked hardpan between them that widen into pans and pinch
+        // shut. Sandstone stands in clusters in the lanes, where the bones
+        // of great beasts lie; scrub lines the foot of each dune and cacti
+        // stand on the lower slopes. Oases are few and small, ringed by
+        // blooms. Each kind of tile is drawn in Kumsar's own sun-baked look.
+        // `layout: Dunes(..)` lays the land out in rows instead of the woods'
+        // patches: the wind blows towards `wind` degrees (0 east, 90 north),
+        // a row and its lane span `spacing` tiles, the lane `lane` of it.
+        // Under it `tall_grass` is the share of each dune's foot in scrub,
+        // `flowers` the chance an oasis bloom is left out, and `dirt` is not
+        // read (the lanes are the bare ground).
         Sunscar: (
             terrain: (
-                water: 0.20,
-                sand: 0.24,
-                forest: 0.70,
-                tree_chance: 0.35,
-                rock_above: 0.70,
-                rock_chance: 0.40,
-                ruin_chance: 0.008,
-                flowers: 0.82,
-                tall_grass: 0.26,
+                water: 0.11,
+                sand: 0.14,
+                forest: 0.62,
+                tree_chance: 0.12,
+                rock_above: 0.6,
+                rock_chance: 0.65,
+                ruin_chance: 0.03,
+                flowers: 0.55,
+                tall_grass: 0.10,
                 dirt: 0.58,
+                layout: Dunes(wind: 35.0, spacing: 11.0, lane: 0.28),
             ),
             // Kumsar's own monsters (#193): dune scorpions and scarab swarms
             // first, then mummy archers, and sand wurms once a boss has
