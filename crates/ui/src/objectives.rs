@@ -19,7 +19,7 @@ use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveState};
 use emberbound_domain::world::WorldMap;
 
 use crate::theme::{self, font};
-use crate::widgets::{label, panel, say, set_text};
+use crate::widgets::{label, say, scrim, set_text};
 
 /// The HUD node the tracker is drawn into, under the run facts.
 #[derive(Component)]
@@ -92,7 +92,7 @@ fn spawn_tracker(
     let lang = language.0;
     let tracker = commands
         .spawn((
-            panel(Node {
+            scrim(Node {
                 padding: px(10).all(),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexEnd,
