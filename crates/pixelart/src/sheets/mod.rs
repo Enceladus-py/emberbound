@@ -9,6 +9,7 @@ mod hero;
 mod hydra;
 mod monsters;
 mod pad;
+mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
@@ -210,6 +211,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),
         SpriteId::HydraScar => hydra::scar(),
+        SpriteId::HeroPortraits => portrait::portraits(),
     };
     SpriteSheet::from_frames(frames)
 }

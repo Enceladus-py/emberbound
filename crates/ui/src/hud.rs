@@ -1,8 +1,12 @@
-//! In-run HUD: hero vitals with the boons taken beneath them (top-left),
+//! In-run HUD: hero vitals (the portrait and ember health bar of
+//! [`vitals`], experience and the signature move's recharge) with the boons
+//! taken beneath them (top-left),
 //! run facts with the objectives and the minimap under them (top-right), the dragon lure /
 //! boss bar (top-centre), a fading controls hint (bottom-centre; hidden while
 //! the first-run tutorial teaches the controls) and the
 //! low-health vignette.
+
+mod vitals;
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -26,22 +30,22 @@ const HINT_VISIBLE_SECONDS: f32 = 12.0;
 const HINT_FADE_SECONDS: f32 = 1.5;
 /// Health fraction below which the screen edge pulses red.
 const LOW_HEALTH: f32 = 0.3;
-/// Width of the vitals and run facts panels: room for a full health bar
-/// and "HP 100/100" side by side.
+/// Width of the run facts panel.
 const HUD_PANEL_WIDTH: f32 = 280.0;
+/// Width of the vitals panel and the boons beneath it: room for the
+/// portrait beside the ember bar.
+const VITALS_WIDTH: f32 = 320.0;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn)).add_systems(
-        Update,
-        (update_vitals, update_run_facts, update_dragon_bars, fade_hint, pulse_vignette)
-            .run_if(in_state(GameState::InRun)),
-    );
+    app.add_plugins(vitals::plugin)
+        .add_systems(OnEnter(GameState::InRun), spawn_hud.in_set(RunSetup::Spawn))
+        .add_systems(
+            Update,
+            (update_vitals, update_run_facts, update_dragon_bars, fade_hint, pulse_vignette)
+                .run_if(in_state(GameState::InRun)),
+        );
 }
 
-#[derive(Component)]
-struct HealthFill;
-#[derive(Component)]
-struct HealthText;
 #[derive(Component)]
 struct XpFill;
 #[derive(Component)]
@@ -81,7 +85,12 @@ struct Vignette {
     strength: f32,
 }
 
-fn spawn_hud(mut commands: Commands, language: Res<Language>, hero: Res<HeroState>) {
+fn spawn_hud(
+    mut commands: Commands,
+    language: Res<Language>,
+    hero: Res<HeroState>,
+    library: Res<emberbound_core::SpriteLibrary>,
+) {
     let lang = language.0;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
@@ -100,7 +109,7 @@ fn spawn_hud(mut commands: Commands, language: Res<Language>, hero: Res<HeroStat
         children![
             (
                 column(8.0),
-                children![vitals(lang, hero.hero.signature()), (BoonStrip, boon_strip_node(HUD_PANEL_WIDTH))]
+                children![vitals(lang, &hero, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
             dragon_bars(),
             (
@@ -127,29 +136,35 @@ fn boon_strip_node(width: f32) -> Node {
     Node { width: px(width), flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }
 }
 
-fn vitals(lang: Lang, signature: Signature) -> impl Bundle {
+/// The portrait beside the ember bar, with experience and the signature
+/// move's recharge under the bar.
+fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
+    let signature: Signature = hero.hero.signature();
     (
-        panel(Node { padding: px(10).all(), width: px(HUD_PANEL_WIDTH), ..column(7.0) }),
+        panel(Node { padding: px(10).all(), width: px(VITALS_WIDTH), ..row(10.0) }),
         children![
+            vitals::portrait(library, hero.hero),
             (
-                row(8.0),
+                column(7.0),
                 children![
-                    bar(HealthFill, px(128), px(16), theme::HEALTH),
-                    (label("", font::SMALL, theme::PARCHMENT), HealthText),
-                ],
-            ),
-            (
-                row(8.0),
-                children![
-                    bar(XpFill, px(128), px(10), theme::XP),
-                    (label("", font::SMALL, theme::XP), LevelText),
-                ],
-            ),
-            (
-                row(8.0),
-                children![
-                    bar(DashFill, px(56), px(8), theme::FROST),
-                    (SignatureName, label(say(lang, Key::Signature(signature)), font::SMALL, theme::MUTED)),
+                    vitals::ember_bar(),
+                    (
+                        row(8.0),
+                        children![
+                            bar(XpFill, px(vitals::EMBER_BAR_WIDTH - 72.0), px(10), theme::XP),
+                            (label("", font::SMALL, theme::XP), LevelText),
+                        ],
+                    ),
+                    (
+                        row(8.0),
+                        children![
+                            bar(DashFill, px(48), px(8), theme::FROST),
+                            (
+                                SignatureName,
+                                label(say(lang, Key::Signature(signature)), font::SMALL, theme::MUTED)
+                            ),
+                        ],
+                    ),
                 ],
             ),
         ],
@@ -240,25 +255,15 @@ fn vignette(width: f32, strength: f32) -> impl Bundle {
 }
 
 fn update_vitals(
-    player: Single<(&Health, &DashCooldown), With<Player>>,
+    dash: Single<&DashCooldown, With<Player>>,
     hero: Res<HeroState>,
     language: Res<Language>,
-    mut health_fill: Single<&mut Bar, (With<HealthFill>, Without<XpFill>, Without<DashFill>)>,
-    mut xp_fill: Single<&mut Bar, (With<XpFill>, Without<HealthFill>, Without<DashFill>)>,
-    mut dash_fill: Single<
-        (&mut Bar, &mut BackgroundColor),
-        (With<DashFill>, Without<HealthFill>, Without<XpFill>),
-    >,
-    mut health_text: Single<&mut Text, (With<HealthText>, Without<LevelText>, Without<SignatureName>)>,
-    mut level_text: Single<&mut Text, (With<LevelText>, Without<HealthText>, Without<SignatureName>)>,
-    mut signature_text: Single<&mut Text, (With<SignatureName>, Without<HealthText>, Without<LevelText>)>,
+    mut xp_fill: Single<&mut Bar, (With<XpFill>, Without<DashFill>)>,
+    mut dash_fill: Single<(&mut Bar, &mut BackgroundColor), (With<DashFill>, Without<XpFill>)>,
+    mut level_text: Single<&mut Text, (With<LevelText>, Without<SignatureName>)>,
+    mut signature_text: Single<&mut Text, (With<SignatureName>, Without<LevelText>)>,
 ) {
-    let (health, dash) = *player;
-    health_fill.target = health.fraction();
     let lang = language.0;
-    let (current, max) = (format!("{:.0}", health.current().ceil()), format!("{:.0}", health.max()));
-    set_text(&mut health_text, say_with(lang, Key::HudHealth, &[&current, &max]));
-
     xp_fill.target = hero.progress.fraction();
     set_text(&mut level_text, say_with(lang, Key::HudLevel, &[&hero.progress.level()]));
     set_text(&mut signature_text, say(lang, Key::Signature(hero.hero.signature())));
