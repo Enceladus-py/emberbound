@@ -419,6 +419,12 @@ pub enum Key {
     TutorialSkipKeys,
     /// What the dragon friend says in the fight (see [`TutorialLine`]).
     Tutorial(TutorialLine),
+
+    // Kumsar's bosses (#193).
+    /// `{0}`: the Tomb guardian's epithet, as it arrives.
+    GuardianWakes,
+    /// `{0}`: the Sand serpent's epithet, as it arrives.
+    SerpentSurfaces,
 }
 
 impl Key {
@@ -595,6 +601,8 @@ impl Key {
             Key::TutorialShowMe,
             Key::TutorialSkip,
             Key::TutorialSkipKeys,
+            Key::GuardianWakes,
+            Key::SerpentSurfaces,
         ];
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));

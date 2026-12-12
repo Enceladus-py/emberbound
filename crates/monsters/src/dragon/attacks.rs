@@ -41,6 +41,10 @@ fn projectile_of(kind: BossKind) -> SpriteId {
         BossKind::DrownedCaptain | BossKind::BogWitch | BossKind::LeechMother => SpriteId::MireDrop,
         // Its heads spit their own (`hydra`).
         BossKind::Hydra => SpriteId::VenomSpit,
+        // Kumsar's: their venom, beams and sand are their own (`brute`,
+        // `sentinel`, `burrower`).
+        BossKind::ScorpionQueen => SpriteId::VenomSpit,
+        BossKind::TombGuardian | BossKind::SandSerpent => SpriteId::SandSpit,
     }
 }
 

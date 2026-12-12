@@ -1,12 +1,13 @@
 //! Building a boss and announcing its arrival: an elder dragon flies in
 //! (Buzhan's true form as the elder met in Yarpak), a brute stomps in, a
 //! summoner rises from the bog or steps out of the snow, a hydra rises
-//! from the bog.
+//! from the bog, a sentinel wakes in the sand and a burrower arrives under
+//! it.
 
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Armor, Body, ContactDamage, Dragon, Facing, Fog, GameState, Health, Knockback, ScreenShake,
-    SpriteId, Team, Velocity, YSort,
+    SpriteId, Team, Velocity, Venomous, YSort,
 };
 use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
@@ -14,8 +15,10 @@ use emberbound_domain::lexicon::{Key, fill, text};
 use super::DragonBrain;
 use super::blizzard::BlizzardBrain;
 use crate::brute::{BruteBrain, brute_shield, charge_lane};
+use crate::burrower::{BurrowerBrain, arrives_under};
 use crate::hydra::{HydraBrain, guard, spawn_heads};
 use crate::ice_wall::WallRaiser;
+use crate::sentinel::{SentinelBrain, beams};
 use crate::spawning::{Spawner, actor_transform, shadow};
 use crate::summoner::SummonerBrain;
 
@@ -23,6 +26,7 @@ const WING_FPS: f32 = 4.0;
 const STOMP_FPS: f32 = 4.0;
 const CHANT_FPS: f32 = 3.0;
 const HEAVE_FPS: f32 = 2.0;
+const GLOW_FPS: f32 = 2.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 /// Width of the shadow sprite in pixels.
@@ -41,6 +45,10 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::BogWitch => SpriteId::BogWitch,
         BossKind::LeechMother => SpriteId::LeechMother,
         BossKind::Hydra => SpriteId::Hydra,
+        BossKind::ScorpionQueen => SpriteId::ScorpionQueen,
+        BossKind::TombGuardian => SpriteId::TombGuardian,
+        // It arrives under the sand, as a mound.
+        BossKind::SandSerpent => SpriteId::SandMound,
     }
 }
 
@@ -108,6 +116,10 @@ pub(crate) fn spawn_dragon(
             if let Some(shield) = brute_shield(&pattern) {
                 brute.insert(shield);
             }
+            // The Scorpion queen's sting poisons, as her pools do.
+            if let Some(pools) = pattern.venom_pools {
+                brute.insert(Venomous(pools.venom));
+            }
             Key::BruteStomps
         }
         BossPattern::Summoner(pattern) => {
@@ -155,6 +167,48 @@ pub(crate) fn spawn_dragon(
                 .id();
             spawn_heads(&mut spawner.commands, &spawner.sprites, hydra, &spec, &pattern, position, hero);
             Key::SummonerRises
+        }
+        BossPattern::Sentinel(pattern) => {
+            let position = spawner
+                .ring_spot(hero, spec.radius, true)
+                .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
+            let sentinel = spawner
+                .commands
+                .spawn((
+                    // A stone sentinel wades through cacti and oases, too
+                    // heavy for any blow to throw back (it has no
+                    // knockback).
+                    (body, Body { radius: spec.radius, walks: false }),
+                    (Velocity::default(), Facing::default(), YSort),
+                    spawner.sprites.animated(id, GLOW_FPS),
+                    actor_transform(position),
+                    SentinelBrain::new(spec, pattern),
+                    DespawnOnExit(GameState::InRun),
+                    children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
+                ))
+                .id();
+            for beam in beams(&spawner.sprites) {
+                spawner.commands.spawn((beam, ChildOf(sentinel)));
+            }
+            Key::GuardianWakes
+        }
+        BossPattern::Burrower(pattern) => {
+            let position = spawner
+                .ring_spot(hero, spec.radius, true)
+                .unwrap_or_else(|| spawner.ring_spot_or_nearest(hero, spec.radius));
+            let (dragon, health, armor, team, _) = body;
+            spawner.commands.spawn((
+                // It arrives under the sand: out of reach, its bite put away
+                // (no contact damage) until it bursts up; it tunnels under
+                // whatever lies in its way, and no blow throws it back.
+                (dragon, health, armor, team, Body { radius: spec.radius, walks: false }, arrives_under()),
+                (Velocity::default(), Facing::default(), YSort),
+                spawner.sprites.animated(id, HEAVE_FPS),
+                actor_transform(position),
+                BurrowerBrain::new(spec, pattern),
+                DespawnOnExit(GameState::InRun),
+            ));
+            Key::SerpentSurfaces
         }
     };
     announce.write(Announce {

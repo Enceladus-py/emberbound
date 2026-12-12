@@ -349,6 +349,20 @@ pub enum SpriteId {
     HydraStump,
     /// A stump burned shut, charred, an ember in the scar (16x16).
     HydraScar,
+    // --- Kumsar's bosses (#193) ---
+    /// Akratun, the Scorpion queen: a crowned scorpion, claws raised, tail
+    /// curled over her back (32x32, two frames: poised, striking).
+    ScorpionQueen,
+    /// Sinbek, the Tomb guardian: a sandstone sphinx in a striped
+    /// headdress, eyes aglow (32x32, two frames: glowing, blazing).
+    TombGuardian,
+    /// One of its beams, lying along +x from its start (32x8, two frames).
+    TombBeam,
+    /// Sahrak, the Sand serpent: a hooded serpent reared out of the sand
+    /// (32x32, two frames: jaws shut, gaping).
+    SandSerpent,
+    /// A clot of sand it spits (8x8).
+    SandSpit,
     /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
     /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
     HeroPortraits,
@@ -596,7 +610,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 194] = [
+    pub const ALL: [SpriteId; 199] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -790,6 +804,11 @@ impl SpriteId {
         SpriteId::HydraHead,
         SpriteId::HydraStump,
         SpriteId::HydraScar,
+        SpriteId::ScorpionQueen,
+        SpriteId::TombGuardian,
+        SpriteId::TombBeam,
+        SpriteId::SandSerpent,
+        SpriteId::SandSpit,
         SpriteId::HeroPortraits,
     ];
 }
@@ -883,6 +902,9 @@ mod tests {
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),
             Hydra => (32, 32),
             HydraHead | HydraStump | HydraScar => (16, 16),
+            ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
+            TombBeam => (32, 8),
+            SandSpit => (8, 8),
             HeroPortraits => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
@@ -1451,6 +1473,27 @@ mod tests {
         assert!(opaque(&head.frames[0]) < opaque(&body.frames[0]));
         assert_ne!(scar.frames[0], stump.frames[0]);
         assert_ne!(head.frames[0], stump.frames[0]);
+    }
+
+    /// Kumsar's bosses (#193): each towers over the monsters of its realm
+    /// and moves between its two frames; the beam is see-through at its
+    /// edge and solid at its core, and the spit is a small clot.
+    #[test]
+    fn kumsars_bosses_tower_over_its_monsters() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let scorpion = opaque(&sheet(DuneScorpion).frames[0]);
+        for boss in [ScorpionQueen, TombGuardian, SandSerpent] {
+            let boss = sheet(boss);
+            assert_eq!(boss.frames.len(), 2);
+            assert_ne!(boss.frames[0], boss.frames[1]);
+            assert!(opaque(&boss.frames[0]) > scorpion * 3);
+        }
+        let beam = sheet(TombBeam);
+        assert_ne!(beam.frames[0], beam.frames[1]);
+        let alpha = |y: usize| beam.frames[0][(y * 32 + 5) * 4 + 3];
+        assert!(alpha(3) > alpha(1), "the core outshines the edge");
+        assert!(opaque(&sheet(SandSpit).frames[0]) < opaque(&sheet(Scarab).frames[0]) * 2);
     }
 
     #[test]

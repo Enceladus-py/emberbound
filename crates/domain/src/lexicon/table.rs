@@ -32,6 +32,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::BogWitch => "Puskara",
             BossKind::LeechMother => "Emsana",
             BossKind::Hydra => "Yedra",
+            BossKind::ScorpionQueen => "Akratun",
+            BossKind::TombGuardian => "Sinbek",
+            BossKind::SandSerpent => "Sahrak",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -53,6 +56,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::BogWitch => ["the Bog Witch", "Bataklık Cadısı"],
             BossKind::LeechMother => ["the Leech Mother", "Sülük Ana"],
             BossKind::Hydra => ["the Hydra", "Hidra"],
+            BossKind::ScorpionQueen => ["the Scorpion Queen", "Akrep Kraliçesi"],
+            BossKind::TombGuardian => ["the Tomb Guardian", "Mezar Bekçisi"],
+            BossKind::SandSerpent => ["the Sand Serpent", "Kum Yılanı"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],
@@ -488,6 +494,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
                 ["You are ready. Now find the elder dragons!", "Artık hazırsın. Şimdi kadim ejderhaları bul!"]
             }
         },
+        GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
+        SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
     }
 }
 
