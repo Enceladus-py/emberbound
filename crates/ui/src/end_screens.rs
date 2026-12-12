@@ -246,7 +246,7 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
     (
         panel(Node {
             flex_direction: FlexDirection::Column,
-            row_gap: px(10),
+            row_gap: px(6),
             padding: UiRect::axes(px(36), px(16)),
             min_width: px(420),
             ..default()

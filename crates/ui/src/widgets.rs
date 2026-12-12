@@ -75,8 +75,8 @@ pub fn screen_root() -> impl Bundle {
             justify_content: JustifyContent::Center,
             // Tight enough for the end screens' objectives to fit in the
             // 720 design pixels of height with two rows of boons.
-            row_gap: px(12),
-            padding: px(24).all(),
+            row_gap: px(10),
+            padding: UiRect::axes(px(24), px(16)),
             ..default()
         },
         BackgroundColor(theme::NIGHT),
