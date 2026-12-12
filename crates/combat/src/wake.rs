@@ -269,11 +269,17 @@ mod tests {
     }
 
     #[test]
-    fn only_the_moves_that_carry_the_hero_leave_a_trail() {
+    fn the_dash_the_step_and_the_roll_carry_the_hero() {
         use emberbound_domain::profile::HeroId;
         let moving: Vec<HeroId> =
             HeroId::ALL.iter().copied().filter(|hero| hero.signature().carries_the_hero()).collect();
         assert_eq!(moving, [HeroId::Warrior, HeroId::Duelist, HeroId::Ranger]);
+        // The same moves share the dash's sound.
+        for hero in HeroId::ALL {
+            let signature = hero.signature();
+            let whoosh = emberbound_core::GameCue::of(signature) == emberbound_core::GameCue::Dash;
+            assert_eq!(whoosh, signature.carries_the_hero(), "{signature:?}");
+        }
     }
 
     #[test]

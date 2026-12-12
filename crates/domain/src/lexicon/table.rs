@@ -440,8 +440,8 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::Fervor => ["Attack 15% faster", "%15 daha hızlı saldır"],
         Boon::Stokedflame => ["Your dragon attacks 20% faster", "Ejderin %20 daha hızlı saldırır"],
         Boon::EmberWake => [
-            "Your special move sets the ground alight: a trail behind a dash, a ring around you otherwise",
-            "Özel hamlen yeri tutuşturur: atılırsan ardında bir iz, yerinde kullanırsan çevrende bir halka",
+            "Your special move sets the ground alight: a trail if it moves you, a ring if you stand",
+            "Özel hamlen yeri tutuşturur: seni taşırsa ardında iz, yerinde kalırsan çevrende halka",
         ],
         Boon::Thornhide => ["Monsters that touch you take 8 damage", "Sana dokunan canavarlar 8 hasar alır"],
         Boon::SanguineEdge => ["Critical hits heal you for 2", "Kritik vuruşlar 2 can iyileştirir"],
