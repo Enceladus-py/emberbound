@@ -411,6 +411,10 @@ impl Profile {
         stats.seconds_played += f64::from(run.elapsed);
         let (best, new_best) = BestRun::record(self.best_run, run);
         self.best_run = Some(best);
+        if new_best {
+            // A newer build's detail about the old record isn't about this one.
+            self.unknown.lines.retain(|(key, _)| !key.starts_with("best_run."));
+        }
         new_best
     }
 
@@ -484,23 +488,32 @@ impl Profile {
     /// Reads what [`Profile::to_text`] wrote. Never fails: malformed values
     /// and garbage lines are skipped, and keys and unlocks this build doesn't
     /// know are kept in [`Profile::unknown`], so a damaged save loses only
-    /// what can't be read and a newer save loses nothing. The starting hero, dragon and realm are always
-    /// unlocked, and a selected weapon outside the selected hero's armory
+    /// what can't be read and a newer save loses nothing. The starting hero,
+    /// dragon and realm are always unlocked, and a selected weapon outside the selected hero's armory
     /// (or saved before weapons were picked) becomes their starting weapon.
     pub fn from_text(text: &str) -> Profile {
         let mut profile = Profile::default();
         let mut best_run = String::new();
+        let mut best_run_extra = Vec::new();
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
-            if let Some(field) = key.strip_prefix("best_run.") {
-                best_run.push_str(&format!("{field}={value}\n"));
-            } else {
-                profile.read(key, value);
+            match key.strip_prefix("best_run.") {
+                Some(field) if BestRun::FIELDS.contains(&field) => {
+                    best_run.push_str(&format!("{field}={value}\n"))
+                }
+                // A newer build's extra detail about the record: kept with it.
+                Some(_) => best_run_extra.push((key, value)),
+                None => profile.read(key, value),
             }
         }
         if !best_run.is_empty() {
             profile.best_run = BestRun::from_text(&best_run);
+        }
+        if profile.best_run.is_some() {
+            for (key, value) in best_run_extra {
+                profile.unknown.remember(key, value);
+            }
         }
         let Loadout { hero, weapon, dragon, realm } = profile.selected;
         profile.selected = Loadout::new(hero, Some(weapon), dragon, realm);
@@ -867,6 +880,25 @@ mod tests {
             assert!(saved.lines().any(|saved| saved == line), "{line} is written back:\n{saved}");
         }
         assert_eq!(Profile::from_text(&saved), profile, "and survives another round");
+    }
+
+    #[test]
+    fn a_newer_builds_detail_on_the_best_run_stays_with_it() {
+        let best = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
+        let text = format!(
+            "best_run.hero=ranger\n{}",
+            Profile { best_run: Some(best), ..Profile::default() }.to_text()
+        );
+        let mut profile = Profile::from_text(&text);
+        assert_eq!(profile.best_run, Some(best), "an unknown field doesn't cost the record");
+        assert!(profile.to_text().lines().any(|line| line == "best_run.hero=ranger"));
+        assert!(!profile.record_run(BestRun { kills: 1, ..best }), "not a new best");
+        assert!(profile.to_text().contains("best_run.hero=ranger"));
+        assert!(profile.record_run(BestRun { dragons_slain: 2, ..best }));
+        assert!(!profile.to_text().contains("best_run.hero"), "a new record drops the old one's detail");
+
+        let broken = Profile::from_text("best_run.level=x\nbest_run.hero=ranger\n");
+        assert_eq!(broken, Profile::default(), "no record, so nothing to keep with it");
     }
 
     #[test]
