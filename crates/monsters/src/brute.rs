@@ -1,0 +1,550 @@
+//! Brute bosses: the AI of the `Brute` boss pattern (Buzkar's Yeti
+//! chieftain, #192).
+//!
+//! A brute strides straight at the hero, too big for the terrain to stop
+//! it: it wades through pines and over frozen ponds, so a boss never ends
+//! up stuck where the hero cannot reach it. When its rest is over it
+//! attacks: a hero close by is slammed (it rears up, then sends rings of
+//! ice shards out over the ground, one after another, each turned half a
+//! gap from the last), and one farther off is charged (it stands still while a line on
+//! the ground shows exactly where it will go, then rushes along it, and a
+//! touch on the way throws the hero back). Below its enrage threshold it
+//! walks, winds up and rests faster, and each slam sends more rings.
+//!
+//! Every number that matters for balance comes from the domain's
+//! [`BossSpec`] and its [`BrutePattern`]; this module only adds
+//! presentation.
+
+use std::f32::consts::{PI, TAU};
+
+use bevy::prelude::*;
+use bevy::sprite::Anchor;
+use emberbound_core::{
+    Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Language, ScreenShake, ShotFlight,
+    SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity,
+};
+use emberbound_domain::bestiary::{BossSpec, BrutePattern, DragonPhase};
+use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::lexicon::{Key, fill, text};
+
+use crate::AiStep;
+use crate::hero::{HeroPos, hero_alive};
+
+const SHARD_KNOCKBACK: f32 = 90.0;
+const SHARD_RADIUS: f32 = 4.0;
+const SHARD_LIFETIME: f32 = 2.6;
+const ENRAGE_SHAKE: f32 = 0.5;
+const SLAM_SHAKE: f32 = 0.3;
+/// How far round the brute a slam's dust is scattered.
+const SLAM_DUST: f32 = 10.0;
+/// Rearing up before a slam: the body stretches up and narrows.
+const SLAM_REAR: f32 = 0.22;
+/// Stretch along the ground while charging.
+const CHARGE_STRETCH: Vec3 = Vec3::new(1.1, 0.92, 1.0);
+/// The charge lane lies on the ground under the brute, below its shadow.
+const LANE_Z: f32 = -4.5;
+/// How wide the lane is drawn, as a share of the body's width.
+const LANE_WIDTH: f32 = 1.0;
+/// Frames per second of the lane's marching chevrons.
+const LANE_FPS: f32 = 8.0;
+/// The size of the [`SpriteId::ChargeLane`] sprite, in pixels.
+const LANE_SPRITE: Vec2 = Vec2::new(32.0, 8.0);
+
+/// What a brute is doing right now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Action {
+    /// Walking at the hero, resting until the next attack.
+    Stalk,
+    /// Standing still while its line shows; charges along `direction` when
+    /// `left` runs out.
+    ChargeWindup { left: f32, direction: Vec2 },
+    /// Rushing along `direction` for `left` more seconds.
+    Charge { left: f32, direction: Vec2 },
+    /// Rearing up; slams when `left` runs out.
+    SlamWindup { left: f32 },
+    /// Slamming: `rings_left` rings still to send, the next in `next_in`.
+    Slam { rings_left: u32, next_in: f32 },
+}
+
+/// A brute's state machine and attack timers (all in seconds).
+#[derive(Component, Debug, Clone)]
+pub(crate) struct BruteBrain {
+    spec: BossSpec,
+    /// How it charges and slams: the spec's `Brute` pattern.
+    pattern: BrutePattern,
+    action: Action,
+    /// Set once health drops below the spec's enrage threshold.
+    enraged: bool,
+    /// Rest left before the next attack may start.
+    attack_in: f32,
+    /// Start angle of the next ring of shards, turned after each one.
+    ring_angle: f32,
+}
+
+impl BruteBrain {
+    pub(crate) fn new(spec: BossSpec, pattern: BrutePattern) -> Self {
+        Self {
+            spec,
+            pattern,
+            action: Action::Stalk,
+            enraged: false,
+            attack_in: pattern.attack_cooldown,
+            ring_angle: 0.0,
+        }
+    }
+
+    /// How much quicker it is than when calm: 1.0, or its enraged haste.
+    fn haste(&self) -> f32 {
+        if self.enraged { self.pattern.enraged_haste } else { 1.0 }
+    }
+
+    /// Rings of shards in one slam.
+    fn rings(&self) -> u32 {
+        if self.enraged { self.pattern.enraged_rings } else { self.pattern.rings }
+    }
+
+    /// The rest after an attack before the next one.
+    fn rest(&self) -> f32 {
+        self.pattern.attack_cooldown / self.haste()
+    }
+}
+
+/// The line on the ground under a brute that shows where its charge will
+/// go. Hidden until the brute winds up a charge.
+#[derive(Component, Debug, Clone, Copy)]
+pub(crate) struct ChargeLane;
+
+/// The lane to spawn as a child of a brute: hidden, lying on the ground.
+pub(crate) fn charge_lane(sprites: &SpriteLibrary) -> impl Bundle {
+    (
+        ChargeLane,
+        sprites.animated(SpriteId::ChargeLane, LANE_FPS),
+        // Drawn from its left edge, which sits under the brute.
+        Anchor(Vec2::new(-0.5, 0.0)),
+        Transform::from_xyz(0.0, 0.0, LANE_Z),
+        Visibility::Hidden,
+    )
+}
+
+/// Sends one ring of shards out from `origin`, starting at `angle`.
+fn ring(
+    spec: &BossSpec,
+    pattern: &BrutePattern,
+    origin: Vec2,
+    angle: f32,
+    projectiles: &mut MessageWriter<SpawnProjectile>,
+) {
+    let count = pattern.ring_shards.max(1);
+    let step = TAU / count as f32;
+    let attack = AttackProfile::flat(pattern.shard_damage, SHARD_KNOCKBACK);
+    projectiles.write_batch((0..count).map(|i| SpawnProjectile {
+        team: Team::Horde,
+        sprite: SpriteId::FrostShard,
+        // From the rim of the body, so the brute's own bulk does not hide them.
+        position: origin + Vec2::from_angle(angle + step * i as f32) * spec.radius * 0.5,
+        velocity: Vec2::from_angle(angle + step * i as f32) * pattern.shard_speed,
+        attack,
+        radius: SHARD_RADIUS,
+        lifetime: SHARD_LIFETIME,
+        pierce: 0,
+        flight: ShotFlight::Straight,
+        chill: None,
+        curse: None,
+    }));
+}
+
+/// Enrages, walks, charges and slams. Sets velocity only; `world` moves the
+/// brute.
+#[allow(clippy::too_many_arguments)]
+fn act(
+    time: Res<Time>,
+    hero: HeroPos,
+    language: Res<Language>,
+    mut brutes: Query<
+        (&Transform, &Health, &mut BruteBrain, &mut Velocity, &mut ContactDamage),
+        With<Dragon>,
+    >,
+    mut projectiles: MessageWriter<SpawnProjectile>,
+    mut announce: MessageWriter<Announce>,
+    mut cues: MessageWriter<GameCue>,
+    mut fx: MessageWriter<FxRequest>,
+    mut shake: ResMut<ScreenShake>,
+) {
+    let dt = time.delta_secs();
+    let hero_pos = hero.translation.truncate();
+    let lang = language.0;
+    for (transform, health, mut brain, mut velocity, mut contact) in &mut brutes {
+        if !brain.enraged && brain.spec.phase(health.fraction()) == DragonPhase::Enraged {
+            brain.enraged = true;
+            announce.write(Announce {
+                title: fill(lang, Key::DragonEnrages, &[&text(lang, Key::DragonName(brain.spec.kind))]),
+                subtitle: fill(lang, Key::DragonDefiant, &[&text(lang, Key::DragonEpithet(brain.spec.kind))]),
+            });
+            shake.add(ENRAGE_SHAKE);
+            cues.write(GameCue::DragonRoar);
+        }
+
+        let position = transform.translation.truncate();
+        let offset = hero_pos - position;
+        let distance = offset.length();
+        let to_hero = offset.normalize_or_zero();
+        let pattern = brain.pattern;
+        let haste = brain.haste();
+
+        brain.action = match brain.action {
+            Action::Stalk => {
+                brain.attack_in -= dt;
+                let ready = brain.attack_in <= 0.0;
+                if ready && distance <= pattern.slam_reach {
+                    velocity.0 = Vec2::ZERO;
+                    Action::SlamWindup { left: pattern.slam_windup / haste }
+                } else if ready && distance <= pattern.charge_reach && to_hero != Vec2::ZERO {
+                    // The line is locked as it is shown: stepping off it dodges.
+                    velocity.0 = Vec2::ZERO;
+                    Action::ChargeWindup { left: pattern.charge_windup / haste, direction: to_hero }
+                } else {
+                    velocity.0 = (hero_pos - position).normalize_or_zero() * brain.spec.speed * haste;
+                    Action::Stalk
+                }
+            }
+            Action::ChargeWindup { left, direction } if left <= dt => {
+                velocity.0 = direction * pattern.charge_speed;
+                Action::Charge { left: pattern.charge_distance / pattern.charge_speed, direction }
+            }
+            Action::ChargeWindup { left, direction } => {
+                velocity.0 = Vec2::ZERO;
+                Action::ChargeWindup { left: left - dt, direction }
+            }
+            Action::Charge { left, .. } if left <= 0.0 => {
+                velocity.0 = Vec2::ZERO;
+                brain.attack_in = brain.rest();
+                Action::Stalk
+            }
+            Action::Charge { left, direction } => {
+                velocity.0 = direction * pattern.charge_speed;
+                Action::Charge { left: left - dt, direction }
+            }
+            Action::SlamWindup { left } if left <= dt => {
+                velocity.0 = Vec2::ZERO;
+                Action::Slam { rings_left: brain.rings(), next_in: 0.0 }
+            }
+            Action::SlamWindup { left } => {
+                velocity.0 = Vec2::ZERO;
+                Action::SlamWindup { left: left - dt }
+            }
+            Action::Slam { rings_left: 0, .. } => {
+                brain.attack_in = brain.rest();
+                Action::Stalk
+            }
+            Action::Slam { rings_left, next_in } if next_in <= 0.0 => {
+                velocity.0 = Vec2::ZERO;
+                let angle = brain.ring_angle;
+                ring(&brain.spec, &pattern, position, angle, &mut projectiles);
+                brain.ring_angle = (angle + PI / pattern.ring_shards.max(1) as f32) % TAU;
+                shake.add(SLAM_SHAKE);
+                fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: SLAM_DUST });
+                Action::Slam { rings_left: rings_left - 1, next_in: pattern.ring_every }
+            }
+            Action::Slam { rings_left, next_in } => {
+                velocity.0 = Vec2::ZERO;
+                Action::Slam { rings_left, next_in: next_in - dt }
+            }
+        };
+
+        // A touch while charging throws the hero back.
+        let shove = matches!(brain.action, Action::Charge { .. }).then_some(pattern.charge_knockback);
+        if contact.shove != shove {
+            contact.shove = shove;
+        }
+    }
+}
+
+/// Shows what is coming: the body rears up before a slam and stretches
+/// while charging (through its scale, never its tint, which belongs to the
+/// hit flash), and the lane on the ground shows a charge's line while the
+/// brute winds it up.
+fn telegraph(
+    mut brutes: Query<(&BruteBrain, &mut Transform), With<Dragon>>,
+    mut lanes: Query<(&ChildOf, &mut Transform, &mut Visibility), (With<ChargeLane>, Without<Dragon>)>,
+) {
+    for (brain, mut transform) in &mut brutes {
+        let scale = match brain.action {
+            Action::SlamWindup { left } => {
+                let windup = brain.pattern.slam_windup / brain.haste();
+                let progress = (1.0 - left / windup.max(f32::EPSILON)).clamp(0.0, 1.0);
+                Vec3::new(1.0 - SLAM_REAR * progress * 0.5, 1.0 + SLAM_REAR * progress, 1.0)
+            }
+            Action::Charge { .. } => CHARGE_STRETCH,
+            Action::Stalk | Action::ChargeWindup { .. } | Action::Slam { .. } => Vec3::ONE,
+        };
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
+    }
+    for (parent, mut lane, mut visibility) in &mut lanes {
+        let Ok((brain, _)) = brutes.get(parent.parent()) else { continue };
+        let shown = match brain.action {
+            Action::ChargeWindup { direction, .. } => {
+                let length = brain.pattern.charge_distance / LANE_SPRITE.x;
+                let width = brain.spec.radius * 2.0 * LANE_WIDTH / LANE_SPRITE.y;
+                lane.rotation = Quat::from_rotation_z(direction.to_angle());
+                lane.scale = Vec3::new(length, width, 1.0);
+                Visibility::Inherited
+            }
+            _ => Visibility::Hidden,
+        };
+        if *visibility != shown {
+            *visibility = shown;
+        }
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(FixedUpdate, (act, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute));
+}
+
+#[cfg(test)]
+mod tests {
+    use emberbound_core::{Body, Player, SpriteLibrary};
+    use emberbound_domain::bestiary::{Bestiary, BossKind, BossPattern};
+
+    use super::*;
+    use crate::dragon::test_support::{DT, app, shots};
+
+    /// The shipped Yeti chieftain's body and pattern.
+    fn chieftain() -> (BossSpec, BrutePattern) {
+        let spec = Bestiary::shipped().dragon(BossKind::YetiChieftain);
+        let BossPattern::Brute(pattern) = spec.pattern else { panic!("the chieftain is a brute") };
+        (spec, pattern)
+    }
+
+    /// Moves everything by its velocity, as `world` would (without terrain).
+    fn walk(time: Res<Time>, mut movers: Query<(&mut Transform, &Velocity)>) {
+        for (mut transform, velocity) in &mut movers {
+            transform.translation += (velocity.0 * time.delta_secs()).extend(0.0);
+        }
+    }
+
+    /// An app running the brute's systems, with a hero at the origin.
+    fn brute_app() -> App {
+        app((walk, act, telegraph).chain())
+    }
+
+    /// Spawns a chieftain at `position` (with its lane), whose brain
+    /// `setup` adjusts. It rests for good unless a test says otherwise.
+    fn spawn_brute(app: &mut App, position: Vec2, setup: impl FnOnce(&mut BruteBrain)) -> Entity {
+        let (spec, pattern) = chieftain();
+        let mut brain = BruteBrain::new(spec, pattern);
+        brain.attack_in = 100.0;
+        setup(&mut brain);
+        let lane = charge_lane(app.world().resource::<SpriteLibrary>());
+        app.world_mut()
+            .spawn((
+                Dragon { kind: spec.kind, xp_reward: spec.xp_reward },
+                Transform::from_translation(position.extend(0.0)),
+                Health::full(spec.max_health),
+                Velocity::default(),
+                ContactDamage::new(spec.contact_damage),
+                Body { radius: spec.radius, walks: false },
+                brain,
+                children![lane],
+            ))
+            .id()
+    }
+
+    fn brain(app: &App, brute: Entity) -> BruteBrain {
+        app.world().get::<BruteBrain>(brute).unwrap().clone()
+    }
+
+    fn velocity(app: &App, brute: Entity) -> Vec2 {
+        app.world().get::<Velocity>(brute).unwrap().0
+    }
+
+    fn shove(app: &App, brute: Entity) -> Option<f32> {
+        app.world().get::<ContactDamage>(brute).unwrap().shove
+    }
+
+    /// The brute's lane: whether it shows, its rotation and its length.
+    fn lane(app: &mut App) -> (bool, f32, f32) {
+        let world = app.world_mut();
+        let (transform, visibility) =
+            world.query_filtered::<(&Transform, &Visibility), With<ChargeLane>>().single(world).unwrap();
+        let angle = transform.rotation.to_euler(EulerRot::XYZ).2;
+        (*visibility != Visibility::Hidden, angle, transform.scale.x * LANE_SPRITE.x)
+    }
+
+    fn announcements(app: &mut App) -> usize {
+        app.world_mut().resource_mut::<Messages<Announce>>().drain().count()
+    }
+
+    /// Steps until `done` holds for the brain, at most `limit` frames, and
+    /// returns how many it took.
+    fn step_until(app: &mut App, brute: Entity, limit: usize, done: impl Fn(&BruteBrain) -> bool) -> usize {
+        for frame in 1..=limit {
+            app.update();
+            if done(&brain(app, brute)) {
+                return frame;
+            }
+        }
+        panic!("not done in {limit} frames: {:?}", brain(app, brute).action);
+    }
+
+    #[test]
+    fn a_resting_brute_walks_at_the_hero() {
+        let mut app = brute_app();
+        let brute = spawn_brute(&mut app, Vec2::new(120.0, 0.0), |_| {});
+        for _ in 0..5 {
+            app.update();
+        }
+        let walk = velocity(&app, brute);
+        assert!(walk.x < 0.0 && walk.normalize().x < -0.9, "it heads for the hero: {walk}");
+        assert!((walk.length() - chieftain().0.speed).abs() < 1e-3);
+        assert_eq!(brain(&app, brute).action, Action::Stalk);
+        assert!(shots(&mut app).is_empty());
+    }
+
+    #[test]
+    fn a_charge_shows_its_line_then_rushes_along_it_and_shoves() {
+        let mut app = brute_app();
+        let (_, pattern) = chieftain();
+        let distance = (pattern.slam_reach + pattern.charge_reach) * 0.5;
+        let brute = spawn_brute(&mut app, Vec2::new(0.0, distance), |brain| brain.attack_in = 0.0);
+        app.update();
+        let Action::ChargeWindup { direction, .. } = brain(&app, brute).action else {
+            panic!("a hero out of slam reach is charged: {:?}", brain(&app, brute).action)
+        };
+        assert!(direction.distance(Vec2::NEG_Y) < 1e-5, "aimed at the hero, got {direction}");
+        let (shown, angle, length) = lane(&mut app);
+        assert!(shown, "the line shows while it winds up");
+        assert!((angle + PI * 0.5).abs() < 1e-4, "the line points at the hero: {angle}");
+        assert!((length - pattern.charge_distance).abs() < 1e-3, "as long as the charge: {length}");
+        assert_eq!(shove(&app, brute), None, "no shove before the rush");
+
+        // The hero steps aside; the line stays where it was.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = Vec3::new(80.0, 0.0, 0.0);
+        let frames = step_until(&mut app, brute, 100, |brain| matches!(brain.action, Action::Charge { .. }));
+        assert!((frames as f32 * DT - pattern.charge_windup).abs() <= DT * 1.5, "wound up {frames} frames");
+        assert!(!lane(&mut app).0, "the line is gone once it charges");
+
+        let mut rushed = 0;
+        while let Action::Charge { direction: now, .. } = brain(&app, brute).action {
+            assert_eq!(now, direction);
+            assert!((velocity(&app, brute) - direction * pattern.charge_speed).length() < 1e-3);
+            assert_eq!(shove(&app, brute), Some(pattern.charge_knockback));
+            app.update();
+            rushed += 1;
+            assert!(rushed < 200, "the charge never ends");
+        }
+        let seconds = pattern.charge_distance / pattern.charge_speed;
+        assert!((rushed as f32 * DT - seconds).abs() <= DT * 2.0, "rushed {rushed} frames");
+        assert_eq!(shove(&app, brute), None, "the shove ends with the charge");
+        assert!((brain(&app, brute).attack_in - pattern.attack_cooldown).abs() < 1e-5, "and it rests");
+    }
+
+    #[test]
+    fn a_slam_rears_up_then_sends_rings_each_turned_from_the_last() {
+        let mut app = brute_app();
+        let (spec, pattern) = chieftain();
+        let brute =
+            spawn_brute(&mut app, Vec2::new(pattern.slam_reach * 0.5, 0.0), |brain| brain.attack_in = 0.0);
+        app.update();
+        assert!(matches!(brain(&app, brute).action, Action::SlamWindup { .. }));
+        app.update();
+        let reared = app.world().get::<Transform>(brute).unwrap().scale;
+        assert!(reared.y > 1.0 && reared.x < 1.0, "it rears up: {reared}");
+        assert!(shots(&mut app).is_empty(), "no shards before the slam");
+        assert!(!lane(&mut app).0, "a slam shows no line");
+
+        let mut rings = Vec::new();
+        for _ in 0..200 {
+            app.update();
+            let ring = shots(&mut app);
+            if !ring.is_empty() {
+                rings.push(ring);
+            }
+            if brain(&app, brute).action == Action::Stalk {
+                break;
+            }
+            assert_eq!(velocity(&app, brute), Vec2::ZERO, "it stands while slamming");
+        }
+        assert_eq!(rings.len(), pattern.rings as usize);
+        let step = TAU / pattern.ring_shards as f32;
+        for (i, ring) in rings.iter().enumerate() {
+            assert_eq!(ring.len(), pattern.ring_shards as usize);
+            assert!(ring.iter().all(|shard| shard.team == Team::Horde));
+            assert!(ring.iter().all(|shard| (shard.velocity.length() - pattern.shard_speed).abs() < 1e-3));
+            assert!(ring.iter().all(|shard| shard.attack.damage == pattern.shard_damage));
+            let first = ring[0].velocity.to_angle().rem_euclid(TAU);
+            let expected = (step * 0.5 * i as f32).rem_euclid(TAU);
+            assert!((first - expected).abs() < 1e-4, "ring {i} starts at {first}, not {expected}");
+            let from = ring[0].position.distance(Vec2::new(pattern.slam_reach * 0.5, 0.0));
+            assert!((from - spec.radius * 0.5).abs() < 1e-3);
+        }
+        assert!((brain(&app, brute).attack_in - pattern.attack_cooldown).abs() < 1e-5);
+    }
+
+    #[test]
+    fn an_enraged_brute_is_quicker_and_slams_more_rings() {
+        let mut app = brute_app();
+        let (spec, pattern) = chieftain();
+        let brute = spawn_brute(&mut app, Vec2::new(120.0, 0.0), |_| {});
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(announcements(&mut app), 0);
+        let calm = velocity(&app, brute).length();
+
+        let wound = spec.max_health * (1.0 - spec.enrage_below) + 1.0;
+        app.world_mut().get_mut::<Health>(brute).unwrap().damage(wound);
+        app.update();
+        assert!(brain(&app, brute).enraged);
+        assert_eq!(announcements(&mut app), 1);
+        let enraged = velocity(&app, brute).length();
+        assert!((enraged - calm * pattern.enraged_haste).abs() < 1e-3, "{calm} calm, {enraged} enraged");
+        app.world_mut().get_mut::<Health>(brute).unwrap().damage(1.0);
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(announcements(&mut app), 0, "enraging is announced only once");
+        }
+
+        // Up close it slams, with its enraged count of rings.
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        let at = app.world().get::<Transform>(brute).unwrap().translation;
+        hero.single_mut(app.world_mut()).unwrap().translation = at + Vec3::new(10.0, 0.0, 0.0);
+        app.world_mut().get_mut::<BruteBrain>(brute).unwrap().attack_in = 0.0;
+        let frames = step_until(&mut app, brute, 100, |brain| matches!(brain.action, Action::Slam { .. }));
+        let windup = pattern.slam_windup / pattern.enraged_haste;
+        // One frame to choose the slam, then the windup.
+        assert!(((frames - 1) as f32 * DT - windup).abs() <= DT * 1.5, "wound up for {frames} frames");
+        let mut rings = 0;
+        for _ in 0..200 {
+            if !shots(&mut app).is_empty() {
+                rings += 1;
+            }
+            if brain(&app, brute).action == Action::Stalk {
+                break;
+            }
+            app.update();
+        }
+        assert_eq!(rings, pattern.enraged_rings);
+        assert!(
+            (brain(&app, brute).attack_in - pattern.attack_cooldown / pattern.enraged_haste).abs() < 1e-5
+        );
+    }
+
+    #[test]
+    fn a_hero_out_of_reach_is_neither_charged_nor_slammed() {
+        let mut app = brute_app();
+        let (_, pattern) = chieftain();
+        let brute = spawn_brute(&mut app, Vec2::new(pattern.charge_reach + 40.0, 0.0), |brain| {
+            brain.attack_in = 0.0;
+        });
+        for _ in 0..10 {
+            app.update();
+            assert_eq!(brain(&app, brute).action, Action::Stalk);
+        }
+        assert!(velocity(&app, brute).length() > 0.0, "it keeps closing in");
+        assert!(shots(&mut app).is_empty());
+    }
+}

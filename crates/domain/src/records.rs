@@ -15,9 +15,9 @@ pub struct BestRun {
 }
 
 impl BestRun {
-    /// Whether the run slew every elder dragon.
+    /// Whether the run slew every boss of its realm's chain.
     pub fn is_victory(&self) -> bool {
-        self.dragons_slain as usize >= BossKind::ALL.len()
+        self.dragons_slain as usize >= BossKind::CHAIN_LENGTH
     }
 
     /// Whether this run ranks above `other`: more dragons slain, then a
@@ -79,7 +79,7 @@ impl BestRun {
 mod tests {
     use super::*;
 
-    const ALL: u32 = BossKind::ALL.len() as u32;
+    const ALL: u32 = BossKind::CHAIN_LENGTH as u32;
 
     fn run(dragons_slain: u32, level: u32, kills: u32, elapsed: f32) -> BestRun {
         BestRun { dragons_slain, level, kills, elapsed }

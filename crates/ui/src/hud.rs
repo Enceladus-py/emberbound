@@ -279,7 +279,7 @@ fn update_run_facts(
     set_text(&mut time, clock(stats.elapsed));
     let lang = language.0;
     set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
-    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &BossKind::ALL.len()]));
+    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &BossKind::CHAIN_LENGTH]));
 }
 
 fn dragon_color(kind: BossKind) -> Color {
@@ -287,6 +287,7 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::MossWyrm => theme::MOSS,
         BossKind::FrostDrake => theme::FROST,
         BossKind::AshenTyrant => theme::FLAME,
+        BossKind::YetiChieftain => theme::PARCHMENT,
     }
 }
 

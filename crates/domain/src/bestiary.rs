@@ -136,8 +136,9 @@ impl MonsterSpec {
     }
 }
 
-/// The bosses of the realms: today the three elder dragons. Which a realm
-/// fights, and in which order, is its boss chain (`realms.ron`).
+/// The bosses of the realms: the three elder dragons and Buzkar's own
+/// (#192), so far its Yeti chieftain. Which a realm fights, and in which
+/// order, is its boss chain (`realms.ron`).
 ///
 /// A boss that comes back stronger in its home realm (a "true form", such
 /// as Buzhan in Buzkar) is a variant of its own here, with its own spec in
@@ -147,13 +148,17 @@ pub enum BossKind {
     MossWyrm,
     FrostDrake,
     AshenTyrant,
+    // Buzkar's (#192).
+    YetiChieftain,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DragonPhase {
-    /// Circles the hero and breathes cones of projectiles.
+    /// A dragon circles the hero and breathes cones of projectiles; a
+    /// brute stalks, charges and slams.
     Stalking,
-    /// Below the enrage threshold: faster, and adds radial novas.
+    /// Below the enrage threshold: faster, and a dragon adds radial novas,
+    /// a brute more rings to each slam.
     Enraged,
 }
 
@@ -171,15 +176,16 @@ pub struct BossSpec {
     pub radius: f32,
     /// Health fraction below which the boss enrages.
     pub enrage_below: f32,
-    /// Minions called in while enraged, if any.
+    /// Minions a dragon calls in while enraged, if any.
     pub summons: Option<MonsterKind>,
     pub pattern: BossPattern,
 }
 
-/// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`)
-/// dispatches on it when the boss is spawned.
+/// How a boss fights. The boss AI (`monsters/src/dragon/` for `Dragon`,
+/// `monsters/src/brute.rs` for `Brute`) dispatches on it when the boss is
+/// spawned.
 ///
-/// To add a pattern (`Brute`, `Summoner`, `Burrower`, `Hydra`, ...):
+/// To add a pattern (`Summoner`, `Burrower`, `Hydra`, ...):
 /// 1. add a variant here carrying its own numbers, and check them in
 ///    [`Bestiary::validate`];
 /// 2. add its AI module next to `monsters/src/dragon/`, and a match arm in
@@ -190,6 +196,10 @@ pub enum BossPattern {
     /// Stalks the hero at a distance, breathes cones of projectiles and,
     /// enraged, adds radial novas: the elder dragons.
     Dragon(DragonPattern),
+    /// Walks at the hero, charges along a line it shows first and slams the
+    /// ground in rings of ice shards; enraged, it is quicker and each slam
+    /// sends more rings: Buzkar's Yeti chieftain.
+    Brute(BrutePattern),
 }
 
 /// The numbers of the [`BossPattern::Dragon`] pattern.
@@ -209,10 +219,49 @@ pub struct DragonPattern {
     pub nova_cooldown: f32,
 }
 
+/// The numbers of the [`BossPattern::Brute`] pattern. Distances are in
+/// world units, speeds in world units per second, times in seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrutePattern {
+    /// Rest between the end of one attack and the start of the next.
+    pub attack_cooldown: f32,
+    /// A hero this close is slammed; farther, up to `charge_reach`, charged.
+    pub slam_reach: f32,
+    pub charge_reach: f32,
+    /// How long the brute stands showing its charge's line before it goes.
+    pub charge_windup: f32,
+    pub charge_speed: f32,
+    /// How far a charge carries: the length of the line it shows.
+    pub charge_distance: f32,
+    /// How hard a touch while charging shoves the hero.
+    pub charge_knockback: f32,
+    /// How long it rears up before a slam.
+    pub slam_windup: f32,
+    /// Shards in each ring, and rings in each slam (calm and enraged), one
+    /// every `ring_every` seconds, each turned half a gap from the last.
+    pub ring_shards: u32,
+    pub rings: u32,
+    pub enraged_rings: u32,
+    pub ring_every: f32,
+    pub shard_damage: f32,
+    pub shard_speed: f32,
+    /// Enraged, the brute walks, winds up and rests this many times as fast.
+    pub enraged_haste: f32,
+}
+
 impl BossKind {
-    /// Every elder. The order they are fought in is each realm's boss chain
-    /// (`realms.ron`).
-    pub const ALL: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
+    /// Every boss. The ones a realm fights, and the order they are fought
+    /// in, are its boss chain (`realms.ron`).
+    pub const ALL: [BossKind; 4] =
+        [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant, BossKind::YetiChieftain];
+
+    /// The elder dragons, the bosses of the `Dragon` pattern.
+    pub const ELDERS: [BossKind; 3] = [BossKind::MossWyrm, BossKind::FrostDrake, BossKind::AshenTyrant];
+
+    /// How many bosses every realm's chain holds: a run is won when the
+    /// last of them falls. The HUD and the records count against it.
+    pub const CHAIN_LENGTH: usize = 3;
 }
 
 impl BossSpec {
@@ -376,6 +425,34 @@ impl Bestiary {
                         return fail(format!("{name}: nova_projectiles must be at least 1"));
                     }
                 }
+                BossPattern::Brute(pattern) => {
+                    check_numbers(
+                        &name,
+                        &[
+                            ("attack_cooldown", pattern.attack_cooldown, true),
+                            ("slam_reach", pattern.slam_reach, false),
+                            ("charge_reach", pattern.charge_reach, false),
+                            ("charge_windup", pattern.charge_windup, false),
+                            ("charge_speed", pattern.charge_speed, true),
+                            ("charge_distance", pattern.charge_distance, true),
+                            ("charge_knockback", pattern.charge_knockback, false),
+                            ("slam_windup", pattern.slam_windup, false),
+                            ("ring_every", pattern.ring_every, false),
+                            ("shard_damage", pattern.shard_damage, false),
+                            ("shard_speed", pattern.shard_speed, true),
+                            ("enraged_haste", pattern.enraged_haste, true),
+                        ],
+                    )?;
+                    if pattern.ring_shards == 0 || pattern.rings == 0 {
+                        return fail(format!("{name}: ring_shards and rings must be at least 1"));
+                    }
+                    if pattern.enraged_rings < pattern.rings {
+                        return fail(format!("{name}: enraged_rings must be at least rings"));
+                    }
+                    if pattern.charge_reach < pattern.slam_reach {
+                        return fail(format!("{name}: charge_reach must be at least slam_reach"));
+                    }
+                }
             }
             if !(0.0..=1.0).contains(&spec.enrage_below) {
                 return fail(format!(
@@ -443,7 +520,7 @@ mod tests {
     #[test]
     fn dragons_escalate_and_end_with_the_tyrant() {
         let bestiary = Bestiary::shipped();
-        let specs: Vec<_> = BossKind::ALL.iter().map(|&k| bestiary.dragon(k)).collect();
+        let specs: Vec<_> = BossKind::ELDERS.iter().map(|&k| bestiary.dragon(k)).collect();
         assert!(specs.windows(2).all(|w| w[1].max_health > w[0].max_health));
     }
 
@@ -463,8 +540,63 @@ mod tests {
 
     /// The dragon pattern of a boss, to edit in a test.
     fn dragon_pattern(spec: &mut BossSpec) -> &mut DragonPattern {
-        let BossPattern::Dragon(pattern) = &mut spec.pattern;
+        let BossPattern::Dragon(pattern) = &mut spec.pattern else { panic!("{:?} is no dragon", spec.kind) };
         pattern
+    }
+
+    /// The brute pattern of a boss, to edit in a test.
+    fn brute_pattern(spec: &mut BossSpec) -> &mut BrutePattern {
+        let BossPattern::Brute(pattern) = &mut spec.pattern else { panic!("{:?} is no brute", spec.kind) };
+        pattern
+    }
+
+    fn b_boss(kind: BossKind) -> usize {
+        Bestiary::shipped().dragons.iter().position(|spec| spec.kind == kind).unwrap()
+    }
+
+    /// Buzkar's Yeti chieftain (#192) is a brute: tougher than the woods'
+    /// first elder, slower on foot, and more rings to a slam once enraged.
+    #[test]
+    fn the_yeti_chieftain_is_a_brute() {
+        let bestiary = Bestiary::shipped();
+        let (chieftain, wyrm) =
+            (bestiary.dragon(BossKind::YetiChieftain), bestiary.dragon(BossKind::MossWyrm));
+        let BossPattern::Brute(brute) = chieftain.pattern else { panic!("the chieftain is a brute") };
+        assert!(chieftain.max_health > wyrm.max_health);
+        assert!(chieftain.speed < wyrm.speed);
+        assert!(brute.enraged_rings > brute.rings);
+        assert!(brute.enraged_haste > 1.0);
+        assert!(brute.charge_reach > brute.slam_reach);
+        assert!(
+            BossKind::ELDERS
+                .iter()
+                .all(|&kind| matches!(bestiary.dragon(kind).pattern, BossPattern::Dragon(_)))
+        );
+    }
+
+    #[test]
+    fn malformed_brutes_are_refused() {
+        let yeti = b_boss(BossKind::YetiChieftain);
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[yeti]).ring_shards = 0)
+                .starts_with("YetiChieftain: ring_shards")
+        );
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[yeti]).enraged_rings = 1)
+                .starts_with("YetiChieftain: enraged_rings")
+        );
+        assert!(
+            refused(|b| brute_pattern(&mut b.dragons[yeti]).charge_reach = 10.0)
+                .starts_with("YetiChieftain: charge_reach")
+        );
+        assert_eq!(
+            refused(|b| brute_pattern(&mut b.dragons[yeti]).charge_speed = 0.0),
+            "YetiChieftain: charge_speed must be above 0, got 0"
+        );
+        assert!(
+            refused(|b| b.dragons.retain(|d| d.kind != BossKind::YetiChieftain))
+                .starts_with("dragons: YetiChieftain must appear once")
+        );
     }
 
     fn refused(edit: impl FnOnce(&mut Bestiary)) -> String {

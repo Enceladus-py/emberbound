@@ -4,12 +4,14 @@
 //!   spawn orders.
 //! * [`spawning`] knows *where* and *how* monsters enter the valley.
 //! * [`ai`] drives lesser monsters, one small system per domain `Behavior`.
-//! * [`dragon`] spawns and drives the elder dragons.
+//! * [`dragon`] spawns every boss and drives the elder dragons.
+//! * [`brute`] drives the bosses of the `Brute` pattern (the Yeti chieftain).
 //! * [`elite`] brings in the run's elite and splits it when it falls.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
 
 mod ai;
+mod brute;
 mod director;
 mod dragon;
 mod elite;
@@ -30,6 +32,8 @@ enum AiStep {
     Horde,
     /// Then the elder dragons.
     Dragon,
+    /// Then the brutes.
+    Brute,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
 }
@@ -40,7 +44,7 @@ impl Plugin for MonstersPlugin {
     fn build(&self, app: &mut App) {
         app.configure_sets(
             FixedUpdate,
-            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Settle)
+            (AiStep::Direct, AiStep::Horde, AiStep::Dragon, AiStep::Brute, AiStep::Settle)
                 .chain()
                 .in_set(GameSet::Ai.of(Owner::Monsters)),
         );
@@ -48,6 +52,7 @@ impl Plugin for MonstersPlugin {
         spawning::plugin(app);
         ai::plugin(app);
         dragon::plugin(app);
+        brute::plugin(app);
         posture::plugin(app);
         route::plugin(app);
     }

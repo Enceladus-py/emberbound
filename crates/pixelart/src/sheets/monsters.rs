@@ -319,3 +319,59 @@ pub fn yeti() -> Vec<Canvas> {
         })
         .collect()
 }
+
+/// Bozbek, the Yeti chieftain (32x32): a hulking yeti crowned with ice
+/// shards, red-eyed and tusked, a string of bone beads across its chest and
+/// fists of ice. Two walking frames, one stride each way.
+pub fn yeti_chieftain() -> Vec<Canvas> {
+    // The left half of the body; the right is its mirror image.
+    const HALF: [&str; 23] = [
+        "..........u...U.",
+        "..........Ui.iUi",
+        "...........iIiiI",
+        "..........33wwww",
+        ".........3wwIIII",
+        ".........wIIkkII",
+        ".........wIkrkII",
+        ".........wIIIIIk",
+        ".........3wIIkwk",
+        "......333wwwIwkk",
+        ".....3wwwwIIIIwk",
+        "....3wIIIIIIYIIY",
+        "...3wIIII3wIIyYI",
+        "...wII33.3wIIIII",
+        "...wII3..3wIIIii",
+        "...wII3..3wIIiii",
+        "...wII3..3wIIiii",
+        "...wIi3..3wIIIii",
+        "..3iii3..3wIIIII",
+        "..iiwii..3wwIIII",
+        "..iiwii..33wwwww",
+        "...iii....3wwII3",
+        ".........3wIII3.",
+    ];
+    const STRIDE: [&str; 5] = [
+        ".........3wIII3..3IIIw3.........",
+        "........3wIII3....3IIw3.........",
+        ".......33www3.....3ww33.........",
+        ".......iiiiii.....iiiii.........",
+        "................................",
+    ];
+    let body: Vec<String> =
+        HALF.iter().map(|half| format!("{half}{}", half.chars().rev().collect::<String>())).collect();
+    [false, true]
+        .into_iter()
+        .map(|mirrored| {
+            let blank = ".".repeat(32);
+            let legs =
+                STRIDE.iter().map(|row| if mirrored { row.chars().rev().collect() } else { row.to_string() });
+            let rows: Vec<String> = std::iter::repeat_n(blank.clone(), 3)
+                .chain(body.iter().cloned())
+                .chain(legs)
+                .chain(std::iter::once(blank))
+                .collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            outlined_art(&rows)
+        })
+        .collect()
+}

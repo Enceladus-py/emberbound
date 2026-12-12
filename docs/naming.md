@@ -89,6 +89,17 @@ is the same in every language ("Kirak Slime" / "Kirak Balçığı").
 | Yeti brute | **Iriboz** Brute | *iri* (huge) + *boz* (grey): "the great grey one" | yes |
 | Snow wolf | **Karbori** Wolf | *kar* (snow) + *böri* (wolf, Old Turkic): "snow-wolf" | yes |
 
+### Bosses of Buzkar (#192)
+
+Buzkar's own boss chain arrives boss by boss (the Frost shaman and
+Buzhan's true form are still to come). Like the elders, each boss's
+name is the same in every language and its epithet is translated
+("Bozbek, the Yeti Chieftain" / "Bozbek, Yeti Beyi").
+
+| Working name | Name | Epithet (EN / TR) | Built from | In game |
+|---|---|---|---|---|
+| Yeti chieftain | **Bozbek** | the Yeti Chieftain / Yeti Beyi | *boz* (grey) + *bek* (Old Turkic *beg*, chief): "the grey chief", lord of the Iriboz | yes |
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

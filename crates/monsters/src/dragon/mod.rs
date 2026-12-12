@@ -1,4 +1,4 @@
-//! Elder dragons: the bosses of a run.
+//! Elder dragons: the bosses of the `Dragon` pattern.
 //!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`DragonPattern`]; this module only adds pacing and
@@ -114,6 +114,7 @@ pub(super) mod test_support {
             .insert_resource(Terrain::Valley(world::generate(72, 72, &mut GameRng::new(3))))
             .insert_resource(GameRng::new(4))
             .init_resource::<crate::director::RunDirector>()
+            .init_resource::<crate::route::Trail>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
             .add_systems(Update, systems);
         app.world_mut().spawn((Player, Transform::default(), Health::full(100.0)));
@@ -129,7 +130,9 @@ pub(super) mod test_support {
 
     /// The shipped Moss Wyrm's breath and novas.
     pub fn moss_wyrm_pattern() -> DragonPattern {
-        let emberbound_domain::bestiary::BossPattern::Dragon(pattern) = moss_wyrm().pattern;
+        let emberbound_domain::bestiary::BossPattern::Dragon(pattern) = moss_wyrm().pattern else {
+            panic!("the Moss Wyrm is a dragon")
+        };
         pattern
     }
 
