@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use emberbound_core::{GameState, RunStats};
 
 use crate::theme::{self, font};
-use crate::widgets::{set_text, shadowed_label};
+use crate::widgets::{set_text, shadowed_label, text_shadow};
 
 /// Seconds a streak waits for its next kill before it ends.
 pub(crate) const COMBO_WINDOW: f32 = 2.0;
@@ -73,9 +73,9 @@ pub(crate) fn combo_color(count: u32) -> Color {
 fn count_combo(
     time: Res<Time>,
     stats: Res<RunStats>,
-    mut combo: Single<(&mut Combo, &mut Text, &mut TextFont, &mut TextColor)>,
+    mut combo: Single<(&mut Combo, &mut Text, &mut TextFont, &mut TextColor, &mut TextShadow)>,
 ) {
-    let (state, text, text_font, color) = &mut *combo;
+    let (state, text, text_font, color, shadow) = &mut *combo;
     if stats.kills < state.seen {
         // A new run started.
         **state = Combo::default();
@@ -100,6 +100,8 @@ fn count_combo(
     if state.size != size {
         state.size = size;
         text_font.font_size = FontSize::Px(size);
+        // The shadow stays one font pixel down and right at every size.
+        **shadow = text_shadow(size);
     }
     let alpha = (state.left / FADE_SECONDS).min(1.0);
     let wanted = combo_color(state.count).with_alpha(alpha);
