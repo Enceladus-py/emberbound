@@ -200,6 +200,7 @@ pub fn swing(
     tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     mut cooldown: ResMut<SwingCooldown>,
+    fury: Res<crate::rush::Fury>,
     mut primed: ResMut<Primed>,
     hero: Single<(&Transform, &Facing, &Health, Option<&Aim>, Option<&Body>), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Body), With<Health>>,
@@ -222,7 +223,8 @@ pub fn swing(
         return;
     }
     let stats = &hero_state.stats;
-    cooldown.remaining = stats.attack_cooldown;
+    // Run variety: Asena's Fury hurries the swing, never past the floor.
+    cooldown.remaining = fury.cooldown(stats, &tuning.boons.limits);
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
     // After a Shadowstep, the next blow that strikes is a sure critical hit.
@@ -528,6 +530,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .init_resource::<SwingCooldown>()
+            .init_resource::<crate::rush::Fury>()
             .init_resource::<Primed>()
             .add_systems(Update, (crate::shadowstep::prime, swing).chain());
         app.world_mut().resource_mut::<HeroState>().stats.attack_reach = REACH;
@@ -555,6 +558,25 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![monster]);
+    }
+
+    /// Run variety: a swing during Asena's Fury leaves a hurried cooldown,
+    /// held to the floor however many kills and stacks hurry it.
+    #[test]
+    fn a_rush_hurries_the_swing_down_to_the_floor_only() {
+        let mut app = app();
+        let floor = app.world().resource::<Tuning>().boons.limits.attack_cooldown_floor;
+        {
+            let mut hero = app.world_mut().resource_mut::<HeroState>();
+            hero.stats.attack_cooldown = floor * 1.2;
+            hero.stats.rush_haste = 0.24;
+        }
+        let mut rush = emberbound_domain::powers::Rush::default();
+        let stats = app.world().resource::<HeroState>().stats;
+        rush.rouse(&stats, emberbound_domain::powers::RUSH_KILLS);
+        app.insert_resource(crate::rush::Fury::of(rush));
+        app.update();
+        assert_eq!(app.world().resource::<SwingCooldown>().remaining, floor);
     }
 
     #[test]

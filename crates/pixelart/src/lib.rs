@@ -659,10 +659,55 @@ pub enum BoonGlyph {
     BurningSkull,
     /// A hearth with a heart in its fire.
     Hearth,
+    // Run variety: the newer kut's icons.
+    /// A goblet brimming with blood.
+    Chalice,
+    /// A headsman's axe.
+    Axe,
+    /// A sword burning with low flames.
+    BurningBlade,
+    /// A fang of ice.
+    FrostFang,
+    /// A ring of embers around a flame.
+    Halo,
+    /// A falling star trailing fire.
+    FallingStar,
+    /// Three raking claw marks.
+    ClawMarks,
+    /// A dragon scale pierced by a spear.
+    PiercedScale,
+    /// A round buckler of embers.
+    EmberShield,
+    /// A forked lightning bolt.
+    Lightning,
+    /// A heart under a rising arrow.
+    HeartArrow,
+    /// A ram's curling horn.
+    RamHorn,
+    /// A falcon's hooked talons.
+    Talon,
+    /// A smith's anvil throwing sparks.
+    Anvil,
+    /// A dagger over a drop of blood.
+    OathDagger,
+    /// A whirlwind funnel.
+    Whirlwind,
+    /// Curling gusts of wind.
+    Gust,
+    /// A young tree with deep roots.
+    Roots,
+    /// A chest spilling embers.
+    EmberChest,
+    /// A cracked, glowing dragon egg.
+    DragonEgg,
+    /// A gout of fire blown sideways.
+    FireBreath,
+    /// A heart borne up on wings.
+    WingedHeart,
 }
 
 impl BoonGlyph {
-    pub const ALL: [BoonGlyph; 23] = [
+    pub const ALL: [BoonGlyph; 45] = [
         BoonGlyph::Whetstone,
         BoonGlyph::ShieldHeart,
         BoonGlyph::WingedBoot,
@@ -686,6 +731,28 @@ impl BoonGlyph {
         BoonGlyph::EmberPile,
         BoonGlyph::BurningSkull,
         BoonGlyph::Hearth,
+        BoonGlyph::Chalice,
+        BoonGlyph::Axe,
+        BoonGlyph::BurningBlade,
+        BoonGlyph::FrostFang,
+        BoonGlyph::Halo,
+        BoonGlyph::FallingStar,
+        BoonGlyph::ClawMarks,
+        BoonGlyph::PiercedScale,
+        BoonGlyph::EmberShield,
+        BoonGlyph::Lightning,
+        BoonGlyph::HeartArrow,
+        BoonGlyph::RamHorn,
+        BoonGlyph::Talon,
+        BoonGlyph::Anvil,
+        BoonGlyph::OathDagger,
+        BoonGlyph::Whirlwind,
+        BoonGlyph::Gust,
+        BoonGlyph::Roots,
+        BoonGlyph::EmberChest,
+        BoonGlyph::DragonEgg,
+        BoonGlyph::FireBreath,
+        BoonGlyph::WingedHeart,
     ];
 }
 

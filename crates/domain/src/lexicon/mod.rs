@@ -888,6 +888,10 @@ mod tests {
         assert_eq!(line(Lang::En, Stat::Rebirths, Change::Set(1.0)), "Rebirths: 1");
         let clamped = Effect { at_least: Some(0.3), ..effect(Stat::DashCooldown, Change::Times(0.88)) };
         assert_eq!(effect_line(Lang::En, &clamped), "-12% special move cooldown");
+        // Run variety: the new kut's stats read the same way.
+        assert_eq!(line(Lang::En, Stat::Knockback, Change::Times(1.5)), "+50% knockback");
+        assert_eq!(line(Lang::Tr, Stat::BossDamage, Change::Plus(0.25)), "+%25 kadim ejderhalara hasar");
+        assert_eq!(line(Lang::En, Stat::HaloEmbers, Change::Plus(2.0)), "+2 embers circling you");
     }
 
     #[test]

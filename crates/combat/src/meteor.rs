@@ -7,9 +7,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, FxKind, FxRequest, GameState, Health, SpriteId, SpriteLibrary, Team, layer,
+    Body, DamageRequest, FxKind, FxRequest, GameState, Health, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::powers::SKYFALL_RADIUS;
 use emberbound_domain::roster::{GroundPattern, WeaponId};
 
 const MARK_FPS: f32 = 6.0;
@@ -86,7 +87,8 @@ pub(crate) fn call(
     }
 }
 
-/// Lands every meteor whose time has come.
+/// Lands every meteor whose time has come. Run variety: first hangs the
+/// stars Tengri's Wrath called this step (see [`crate::skyfall`]).
 pub fn land(
     time: Res<Time>,
     library: Res<SpriteLibrary>,
@@ -95,7 +97,13 @@ pub fn land(
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
+    mut stars: ResMut<crate::skyfall::Stars>,
+    tuning: Res<Tuning>,
 ) {
+    let falls = Fall::Meteor.seconds(&tuning.roster.patterns.ground);
+    for (at, attack) in stars.0.drain(..) {
+        call(&mut commands, &library, at, attack, SKYFALL_RADIUS, Fall::Meteor, falls);
+    }
     for (entity, transform, mut meteor) in &mut meteors {
         if !meteor.fall.tick(time.delta()).is_finished() {
             continue;
@@ -146,6 +154,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
+            .init_resource::<crate::skyfall::Stars>()
             .add_systems(Update, land);
         app
     }

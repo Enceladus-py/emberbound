@@ -1,0 +1,17 @@
+// Second Wind: three stacks heal 60 for every level gained. Brought down to
+// 10 health, the hero is handed embers enough for one level-up (12 for level
+// 2) and is back above 60 once it lands; without the kut nothing heals them.
+(
+    seed: 1,
+    ticks: 120,
+    commands: [
+        GrantBoon(boon: SecondWind), GrantBoon(boon: SecondWind), GrantBoon(boon: SecondWind),
+        Wait(ticks: 10), SetHealth(value: 10.0),
+        GrantEmbers(amount: 15),
+        Wait(ticks: 120),
+        ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 60, hero_alive: true, level_at_least: 2, hero_health_at_least: 60.0),
+    ],
+)

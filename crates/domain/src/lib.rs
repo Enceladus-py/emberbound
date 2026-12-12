@@ -22,6 +22,7 @@ pub mod gear;
 pub mod lexicon;
 pub mod objective;
 pub mod ports;
+pub mod powers;
 pub mod profile;
 pub mod progression;
 pub mod realm;
