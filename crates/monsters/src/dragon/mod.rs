@@ -1,7 +1,9 @@
 //! Elder dragons: the bosses of a run.
 //!
 //! Every number that matters for balance comes from the domain's
-//! [`DragonSpec`]; this module only adds pacing and presentation.
+//! [`BossSpec`] and its [`DragonPattern`]; this module only adds pacing and
+//! presentation. It is the AI of the `Dragon` boss pattern: a new pattern
+//! gets a module of its own (see `BossPattern`).
 
 mod attacks;
 mod flight;
@@ -11,7 +13,7 @@ pub(crate) use spawn::spawn_dragon;
 
 use bevy::prelude::*;
 use emberbound_core::GameRng;
-use emberbound_domain::bestiary::DragonSpec;
+use emberbound_domain::bestiary::{BossSpec, DragonPattern};
 use emberbound_domain::ports::RandomSource;
 
 use crate::AiStep;
@@ -40,7 +42,9 @@ enum Action {
 /// A dragon's state machine and attack timers (all in seconds).
 #[derive(Component, Debug, Clone)]
 pub(crate) struct DragonBrain {
-    spec: DragonSpec,
+    spec: BossSpec,
+    /// How it breathes and bursts: the spec's `Dragon` pattern.
+    pattern: DragonPattern,
     action: Action,
     /// Set once health drops below the spec's enrage threshold.
     enraged: bool,
@@ -56,16 +60,17 @@ pub(crate) struct DragonBrain {
 }
 
 impl DragonBrain {
-    fn new(spec: DragonSpec, rng: &mut GameRng) -> Self {
+    fn new(spec: BossSpec, pattern: DragonPattern, rng: &mut GameRng) -> Self {
         Self {
             spec,
+            pattern,
             action: Action::Orbit,
             enraged: false,
             orbit_side: if rng.chance(0.5) { 1.0 } else { -1.0 },
             reverse_in: rng.range(REVERSE_EVERY.0, REVERSE_EVERY.1),
-            breath_in: spec.breath_cooldown,
+            breath_in: pattern.breath_cooldown,
             charge_in: rng.range(CHARGE_EVERY.0, CHARGE_EVERY.1),
-            nova_in: spec.nova_cooldown * 0.5,
+            nova_in: pattern.nova_cooldown * 0.5,
             nova_angle: 0.0,
             summon_in: FIRST_SUMMON_DELAY,
         }
@@ -90,7 +95,7 @@ pub(super) mod test_support {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, Dragon, Health, Player, SpawnProjectile, Terrain, Velocity};
-    use emberbound_domain::bestiary::DragonKind;
+    use emberbound_domain::bestiary::BossKind;
     use emberbound_domain::world;
 
     use super::*;
@@ -118,14 +123,20 @@ pub(super) mod test_support {
     }
 
     /// The shipped Moss Wyrm's stats.
-    pub fn moss_wyrm() -> DragonSpec {
-        emberbound_domain::bestiary::Bestiary::shipped().dragon(DragonKind::MossWyrm)
+    pub fn moss_wyrm() -> BossSpec {
+        emberbound_domain::bestiary::Bestiary::shipped().dragon(BossKind::MossWyrm)
+    }
+
+    /// The shipped Moss Wyrm's breath and novas.
+    pub fn moss_wyrm_pattern() -> DragonPattern {
+        let emberbound_domain::bestiary::BossPattern::Dragon(pattern) = moss_wyrm().pattern;
+        pattern
     }
 
     /// Spawns a Moss Wyrm at `position` whose brain `setup` adjusts.
     pub fn spawn_dragon(app: &mut App, position: Vec2, setup: impl FnOnce(&mut DragonBrain)) -> Entity {
-        let kind = DragonKind::MossWyrm;
-        let mut brain = DragonBrain::new(moss_wyrm(), &mut GameRng::new(5));
+        let kind = BossKind::MossWyrm;
+        let mut brain = DragonBrain::new(moss_wyrm(), moss_wyrm_pattern(), &mut GameRng::new(5));
         // Quiet unless a test asks for something.
         brain.breath_in = 100.0;
         brain.charge_in = 100.0;

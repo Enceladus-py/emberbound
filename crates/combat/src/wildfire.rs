@@ -48,7 +48,7 @@ pub fn burst_corpses(
 
 #[cfg(test)]
 mod tests {
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
 
     use super::*;
 
@@ -95,7 +95,7 @@ mod tests {
     fn heroes_and_dragons_never_burst() {
         let mut app = app(1.0);
         assert!(die(&mut app, ActorKind::Hero).is_empty());
-        assert!(die(&mut app, ActorKind::Dragon(DragonKind::AshenTyrant)).is_empty());
+        assert!(die(&mut app, ActorKind::Dragon(BossKind::AshenTyrant)).is_empty());
     }
 
     #[test]

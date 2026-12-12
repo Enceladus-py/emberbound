@@ -16,7 +16,7 @@ mod table;
 
 use std::fmt::Display;
 
-use crate::bestiary::{DragonKind, MonsterKind};
+use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Rarity};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::objective::EliteTrait;
@@ -65,12 +65,12 @@ pub enum Key {
     /// The hero's order, "those of the flame".
     HeroOrder,
     CompanionName,
-    DragonName(DragonKind),
+    DragonName(BossKind),
     /// A hero of the roster ([`Key::HeroName`] for the Warrior).
     Hero(HeroId),
 
     // Names with a meaning, translated.
-    DragonEpithet(DragonKind),
+    DragonEpithet(BossKind),
     /// What the hero is, e.g. "the sword knight".
     HeroEpithet(HeroId),
     Weapon(WeaponId),
@@ -400,7 +400,7 @@ impl Key {
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
-        keys.extend(DragonKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
+        keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));

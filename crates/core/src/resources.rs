@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
-use emberbound_domain::bestiary::DragonKind;
+use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::boons::Boon;
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::combat::AttackProfile;
@@ -189,7 +189,7 @@ pub struct RunStats {
     /// `0..=1` progress towards luring the next dragon. Maintained by `monsters`.
     pub lure_progress: f32,
     /// Next dragon to appear (or the one being fought). Maintained by `monsters`.
-    pub next_dragon: Option<DragonKind>,
+    pub next_dragon: Option<BossKind>,
     /// The run's side objectives and how far each has got. Drawn by the app
     /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
     /// by it as monsters die and the hero finds things.

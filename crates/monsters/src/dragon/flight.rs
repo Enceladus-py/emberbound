@@ -43,7 +43,7 @@ fn charge_speed(cruise: f32) -> f32 {
 
 /// Velocity that brings the dragon to its orbit distance and circles there.
 fn orbit_velocity(brain: &DragonBrain, to_hero: Vec2, distance: f32) -> Vec2 {
-    let error = distance - brain.spec.orbit_distance;
+    let error = distance - brain.pattern.orbit_distance;
     let radial = (error / ORBIT_SLACK).clamp(-1.0, 1.0);
     let tangential = 1.0 - radial.abs() * 0.6;
     let heading = to_hero * radial + to_hero.perp() * brain.orbit_side * tangential;
@@ -83,7 +83,7 @@ pub(super) fn fly(
                     brain.reverse_in = rng.range(REVERSE_EVERY.0, REVERSE_EVERY.1);
                 }
                 velocity.0 = orbit_velocity(&brain, to_hero, distance);
-                let in_range = distance <= brain.spec.orbit_distance * ATTACK_RANGE_FACTOR;
+                let in_range = distance <= brain.pattern.orbit_distance * ATTACK_RANGE_FACTOR;
                 if in_range && brain.charge_in <= 0.0 {
                     Action::ChargeWindup { left: CHARGE_TELEGRAPH }
                 } else if in_range && brain.breath_in <= 0.0 {
@@ -93,9 +93,9 @@ pub(super) fn fly(
                 }
             }
             Action::BreathWindup { left } if left <= dt => {
-                breathe(&brain.spec, position, to_hero, &mut projectiles);
+                breathe(&brain.spec, &brain.pattern, position, to_hero, &mut projectiles);
                 let rate = if brain.enraged { ENRAGED_BREATH_RATE } else { 1.0 };
-                brain.breath_in = brain.spec.breath_cooldown / rate;
+                brain.breath_in = brain.pattern.breath_cooldown / rate;
                 Action::Orbit
             }
             Action::BreathWindup { left } => {
@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn a_dragon_in_range_winds_up_then_breathes_a_fan_at_the_hero() {
         let mut app = app(fly);
-        let distance = moss_wyrm().orbit_distance;
+        let distance = moss_wyrm_pattern().orbit_distance;
         let dragon = dragon_at(&mut app, distance, |brain| brain.breath_in = 0.0);
         app.update();
         assert!(matches!(brain(&app, dragon).action, Action::BreathWindup { .. }));
@@ -191,13 +191,13 @@ mod tests {
         let brain = brain(&app, dragon);
         assert_eq!(brain.action, Action::Orbit);
         assert!(brain.breath_in > 0.0, "the breath cooldown restarts");
-        assert_eq!(fired.len(), brain.spec.breath_projectiles as usize);
+        assert_eq!(fired.len(), brain.pattern.breath_projectiles as usize);
 
         // The hero is straight to the left; every bolt is angled relative to that.
         let to_hero = Vec2::NEG_X;
         let angles: Vec<f32> = fired.iter().map(|shot| to_hero.angle_to(shot.velocity)).collect();
         let (min, max) = angles.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &a| (lo.min(a), hi.max(a)));
-        let half = brain.spec.breath_spread_degrees.to_radians() * 0.5;
+        let half = brain.pattern.breath_spread_degrees.to_radians() * 0.5;
         assert!((min + half).abs() < 1e-3 && (max - half).abs() < 1e-3, "fan spans {min}..{max}");
         let mean = angles.iter().sum::<f32>() / angles.len() as f32;
         assert!(mean.abs() < 1e-3, "fan is centred on the hero, off by {mean}");
@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn a_dragon_out_of_range_neither_breathes_nor_charges() {
         let mut app = app(fly);
-        let distance = moss_wyrm().orbit_distance * ATTACK_RANGE_FACTOR + 10.0;
+        let distance = moss_wyrm_pattern().orbit_distance * ATTACK_RANGE_FACTOR + 10.0;
         let dragon = dragon_at(&mut app, distance, |brain| {
             brain.breath_in = 0.0;
             brain.charge_in = 0.0;
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn a_charge_locks_its_aim_is_bounded_and_rests_before_breathing() {
         let mut app = app(fly);
-        let distance = moss_wyrm().orbit_distance * 1.5;
+        let distance = moss_wyrm_pattern().orbit_distance * 1.5;
         let dragon = dragon_at(&mut app, distance, |brain| {
             brain.breath_in = 0.0;
             brain.charge_in = 0.0;
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn a_long_charge_is_cut_short() {
         let mut app = app(fly);
-        let distance = moss_wyrm().orbit_distance;
+        let distance = moss_wyrm_pattern().orbit_distance;
         let dragon = dragon_at(&mut app, distance, |brain| brain.charge_in = 0.0);
         app.update();
         assert!(matches!(brain(&app, dragon).action, Action::ChargeWindup { .. }));

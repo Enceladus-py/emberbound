@@ -205,7 +205,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::bestiary::DragonKind;
+    use emberbound_domain::bestiary::BossKind;
     use emberbound_domain::world::{self, WorldMap};
 
     use super::*;
@@ -370,7 +370,7 @@ mod tests {
             .id();
         let lost_dragon = app
             .world_mut()
-            .spawn((Dragon { kind: DragonKind::FrostDrake, xp_reward: 1 }, actor_transform(far), flyer))
+            .spawn((Dragon { kind: BossKind::FrostDrake, xp_reward: 1 }, actor_transform(far), flyer))
             .id();
         let nearby = app
             .world_mut()

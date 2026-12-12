@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bestiary::{DragonKind, MonsterKind};
+use crate::bestiary::{BossKind, MonsterKind};
 use crate::ports::RandomSource;
 use crate::realm::{RealmSpec, Realms};
 use crate::tuning::{TuningError, check_numbers};
@@ -14,7 +14,7 @@ use crate::tuning::{TuningError, check_numbers};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpawnOrder {
     Monster { kind: MonsterKind, difficulty: f32 },
-    Dragon(DragonKind),
+    Dragon(BossKind),
 }
 
 /// How the director paces a run, as read from `assets/data/director.ron`.
@@ -93,7 +93,7 @@ pub struct Packs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BossStep {
-    pub boss: DragonKind,
+    pub boss: BossKind,
     pub kills_to_lure: u32,
 }
 
@@ -254,7 +254,8 @@ impl Director {
 
     /// Swaps in other pacing and the realm's reloaded tables mid-run. The
     /// run's clock, kills and bosses slain stay; the next wave keeps its
-    /// timer. A chain cut shorter than the bosses already slain ends the run.
+    /// timer. A chain cut shorter than the bosses already slain lures no
+    /// further boss; the run is won only by slaying the realm's final boss.
     pub fn set_pacing(&mut self, pacing: Pacing, realm: &RealmSpec) {
         self.pacing = pacing;
         self.stages = realm.stages.clone();
@@ -274,7 +275,7 @@ impl Director {
     }
 
     /// The boss that will appear next (or is being fought right now).
-    pub fn next_dragon(&self) -> Option<DragonKind> {
+    pub fn next_dragon(&self) -> Option<BossKind> {
         self.bosses.get(self.dragons_slain as usize).map(|step| step.boss)
     }
 
@@ -408,7 +409,7 @@ mod tests {
         Realms::shipped().spec(RealmId::Emberwood).clone()
     }
 
-    fn lure(director: &mut Director, rng: &mut TestRng) -> DragonKind {
+    fn lure(director: &mut Director, rng: &mut TestRng) -> BossKind {
         for _ in 0..200 {
             director.monster_killed();
         }
@@ -446,10 +447,10 @@ mod tests {
     #[test]
     fn a_one_boss_chain_ends_on_that_boss() {
         let mut realm = woods();
-        realm.bosses = vec![BossStep { boss: DragonKind::FrostDrake, kills_to_lure: 5 }];
+        realm.bosses = vec![BossStep { boss: BossKind::FrostDrake, kills_to_lure: 5 }];
         let (mut director, mut rng) = (Director::new(Pacing::shipped(), &realm), TestRng(11));
-        assert_eq!(director.next_dragon(), Some(DragonKind::FrostDrake));
-        assert_eq!(lure(&mut director, &mut rng), DragonKind::FrostDrake);
+        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
+        assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
         assert!(director.dragon_slain(), "the only boss of the chain wins the run");
         assert!(director.is_complete());
         assert_eq!(director.next_dragon(), None);
@@ -459,7 +460,7 @@ mod tests {
     #[test]
     fn three_dragons_in_order_then_victory() {
         let (mut director, mut rng) = (Director::default(), TestRng(11));
-        assert_eq!(lure(&mut director, &mut rng), DragonKind::MossWyrm);
+        assert_eq!(lure(&mut director, &mut rng), BossKind::MossWyrm);
         assert!(director.dragon_active());
         // No second dragon while one is active, however many kills.
         for _ in 0..100 {
@@ -468,9 +469,9 @@ mod tests {
         }
         assert!(!director.dragon_slain());
         assert_eq!(director.lure_progress(), 0.0);
-        assert_eq!(lure(&mut director, &mut rng), DragonKind::FrostDrake);
+        assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
         assert!(!director.dragon_slain());
-        assert_eq!(lure(&mut director, &mut rng), DragonKind::AshenTyrant);
+        assert_eq!(lure(&mut director, &mut rng), BossKind::AshenTyrant);
         assert!(director.dragon_slain());
         assert!(director.is_complete());
         assert!(director.tick(1.0, 0, &mut rng).is_empty());
@@ -564,7 +565,7 @@ mod tests {
         director.monster_killed();
         director.monster_killed();
         assert_eq!(director.lure_progress(), 1.0);
-        assert!(director.tick(0.01, 0, &mut rng).contains(&SpawnOrder::Dragon(DragonKind::MossWyrm)));
+        assert!(director.tick(0.01, 0, &mut rng).contains(&SpawnOrder::Dragon(BossKind::MossWyrm)));
     }
 
     fn refused(edit: impl FnOnce(&mut Pacing)) -> String {

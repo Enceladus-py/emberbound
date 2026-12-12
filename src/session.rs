@@ -290,7 +290,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
     use emberbound_domain::progression::Progress;
 
     use super::*;
@@ -669,13 +669,13 @@ mod tests {
         let mut app = app();
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
-        die(&mut app, ActorKind::Dragon(DragonKind::MossWyrm));
+        die(&mut app, ActorKind::Dragon(BossKind::MossWyrm));
         app.update();
         let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (2, 1));
         assert_eq!(outcome(&app), None, "an earlier dragon does not end the run");
 
-        die(&mut app, ActorKind::Dragon(DragonKind::AshenTyrant));
+        die(&mut app, ActorKind::Dragon(BossKind::AshenTyrant));
         die(&mut app, ActorKind::Hero);
         app.update();
         die(&mut app, ActorKind::Hero);
@@ -904,7 +904,7 @@ mod tests {
         let mut app = app();
         let old = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0 };
         app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
-        die(&mut app, ActorKind::Dragon(DragonKind::MossWyrm));
+        die(&mut app, ActorKind::Dragon(BossKind::MossWyrm));
         die(&mut app, ActorKind::Hero);
         app.update();
         end_aftermath(&mut app);

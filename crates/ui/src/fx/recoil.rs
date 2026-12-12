@@ -93,7 +93,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::{CorePlugin, SpriteId, SpriteLibrary};
-    use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+    use emberbound_domain::bestiary::{BossKind, MonsterKind};
 
     use super::*;
 
@@ -107,7 +107,7 @@ mod tests {
         let slime = ActorKind::Monster(MonsterKind::Slime);
         let plain = squash(&hit(e, slime, false, false)).unwrap();
         assert!(squash(&hit(e, slime, true, false)).unwrap() > plain);
-        assert!(squash(&hit(e, ActorKind::Dragon(DragonKind::MossWyrm), false, false)).unwrap() < plain);
+        assert!(squash(&hit(e, ActorKind::Dragon(BossKind::MossWyrm), false, false)).unwrap() < plain);
         assert_eq!(squash(&hit(e, ActorKind::Hero, false, false)), None);
         assert_eq!(squash(&hit(e, slime, false, true)), None, "the slain are gone");
     }

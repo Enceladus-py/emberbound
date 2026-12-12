@@ -4,7 +4,7 @@
 //! `docs/naming.md`); renaming anything is a change to this file alone.
 
 use super::{Key, Lang};
-use crate::bestiary::{DragonKind, MonsterKind};
+use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
@@ -18,9 +18,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HeroOrder => same("Alazar"),
         CompanionName => same("Kivo"),
         DragonName(kind) => same(match kind {
-            DragonKind::MossWyrm => "Yosgar",
-            DragonKind::FrostDrake => "Buzhan",
-            DragonKind::AshenTyrant => "Kulhan",
+            BossKind::MossWyrm => "Yosgar",
+            BossKind::FrostDrake => "Buzhan",
+            BossKind::AshenTyrant => "Kulhan",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -32,9 +32,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
 
         DragonEpithet(kind) => match kind {
-            DragonKind::MossWyrm => ["the Moss Wyrm", "Yosun Ejderi"],
-            DragonKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
-            DragonKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
+            BossKind::MossWyrm => ["the Moss Wyrm", "Yosun Ejderi"],
+            BossKind::FrostDrake => ["the Frost Drake", "Ayaz Ejderi"],
+            BossKind::AshenTyrant => ["the Ashen Tyrant", "Kül Zorbası"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],

@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use emberbound_domain::bestiary::{DragonKind, MonsterKind};
+use emberbound_domain::bestiary::{BossKind, MonsterKind};
 use emberbound_domain::combat;
 use emberbound_domain::objective::EliteTrait;
 
@@ -28,7 +28,7 @@ pub struct Elite {
 /// An elder dragon (boss). Spawned by `monsters`.
 #[derive(Component, Debug)]
 pub struct Dragon {
-    pub kind: DragonKind,
+    pub kind: BossKind,
     pub xp_reward: u32,
 }
 
