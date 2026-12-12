@@ -370,6 +370,14 @@ fn balance(args: &[String]) -> ExitCode {
     if args.all_loadouts {
         args.plan.picks = Pick::all(&data);
     }
+    let unlisted =
+        args.plan.picks.iter().find_map(|pick| {
+            std::iter::once(&data).chain(&baseline).find_map(|tables| pick.unlisted_in(tables))
+        });
+    if let Some(message) = unlisted {
+        eprintln!("{message}");
+        return ExitCode::from(2);
+    }
     let started = Instant::now();
     let runs = balance::play_all(&args.plan, &data);
     let base = baseline.map(|tables| balance::summarize(&balance::play_all(&args.plan, &tables)));

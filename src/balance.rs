@@ -83,6 +83,21 @@ impl Pick {
         Ok(Pick { hero, weapon, dragon })
     }
 
+    /// Why `tables` can't play this pick as asked (it would play a stand-in
+    /// for a hero, weapon or dragon it doesn't list), if it can't.
+    pub fn unlisted_in(&self, tables: &Tables) -> Option<String> {
+        let missing = if !tables.roster.heroes.contains_key(&self.hero) {
+            self.hero.slug()
+        } else if !tables.roster.weapons.contains_key(&self.weapon) {
+            self.weapon.slug()
+        } else if !tables.companions.dragons.contains_key(&self.dragon) {
+            self.dragon.slug()
+        } else {
+            return None;
+        };
+        Some(format!("loadout {}: the tuning does not list {missing}", self.label()))
+    }
+
     /// Every hero the tuning lists with every weapon of their armory it
     /// lists, with the default dragon.
     pub fn all(tables: &Tables) -> Vec<Pick> {
@@ -550,6 +565,10 @@ mod tests {
         assert_eq!(all.len(), listed, "{all:?}");
         assert!(all.contains(&spear));
         assert!(all.iter().all(|pick| pick.hero.armory().contains(&pick.weapon)));
+        assert!(all.iter().all(|pick| pick.unlisted_in(&tables).is_none()));
+        let mut fewer = tables.clone();
+        fewer.roster.weapons.remove(&WeaponId::Spear);
+        assert!(spear.unlisted_in(&fewer).unwrap().contains("spear"));
     }
 
     #[test]
