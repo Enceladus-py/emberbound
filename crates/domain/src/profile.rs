@@ -400,7 +400,12 @@ impl Profile {
 
     /// Whether the dragon can be picked.
     pub fn has_dragon(&self, dragon: DragonId) -> bool {
-        TESTING_UNLOCK_ALL || self.unlocked_dragons.contains(&dragon)
+        TESTING_UNLOCK_ALL || self.owns_dragon(dragon)
+    }
+
+    /// Whether the profile owns the dragon, whatever [`TESTING_UNLOCK_ALL`] says.
+    pub fn owns_dragon(&self, dragon: DragonId) -> bool {
+        self.unlocked_dragons.contains(&dragon)
     }
 
     /// Whether a run can be begun in `realm` (as far as the profile goes;
@@ -414,6 +419,51 @@ impl Profile {
     /// `objectives_to_unlock` objectives are done in the realm before it.
     pub fn owns_realm(&self, realm: RealmId, objectives_to_unlock: u32) -> bool {
         realm.previous().is_none_or(|before| self.realm(before).objectives_done >= objectives_to_unlock)
+    }
+
+    /// `loadout` with each part the profile can't pick (see the `has_*`
+    /// checks) replaced by the default: the Warrior, their starting weapon,
+    /// Cinder and the first realm. A weapon that doesn't belong to the hero
+    /// kept becomes that hero's starting weapon.
+    pub fn playable(&self, loadout: Loadout, objectives_to_unlock: u32) -> Loadout {
+        self.playable_with(loadout, Some(objectives_to_unlock), TESTING_UNLOCK_ALL)
+    }
+
+    /// [`Profile::playable`] with `unlock_all` in place of
+    /// [`TESTING_UNLOCK_ALL`]; with no `objectives_to_unlock` (the realm
+    /// threshold lives in the tuning) the realm is kept as it is.
+    fn playable_with(
+        &self,
+        loadout: Loadout,
+        objectives_to_unlock: Option<u32>,
+        unlock_all: bool,
+    ) -> Loadout {
+        let fallback = Loadout::default();
+        let hero = if unlock_all || self.owns_hero(loadout.hero) { loadout.hero } else { fallback.hero };
+        let weapon = Some(loadout.weapon).filter(|&weapon| unlock_all || self.owns_weapon(weapon));
+        let dragon =
+            if unlock_all || self.owns_dragon(loadout.dragon) { loadout.dragon } else { fallback.dragon };
+        let realm = match objectives_to_unlock {
+            Some(needed) if !unlock_all && !self.owns_realm(loadout.realm, needed) => fallback.realm,
+            _ => loadout.realm,
+        };
+        Loadout::new(hero, weapon, dragon, realm)
+    }
+
+    /// Gives the profile everything `loadout` needs and selects it: a test
+    /// fixture or a tool's pick, not a player's.
+    pub fn own_and_select(&mut self, loadout: Loadout, objectives_to_unlock: u32) {
+        let loadout = Loadout::new(loadout.hero, Some(loadout.weapon), loadout.dragon, loadout.realm);
+        self.unlocked_heroes.insert(loadout.hero);
+        if loadout.weapon != loadout.hero.starting_weapon() {
+            self.unlocked_weapons.insert(loadout.weapon);
+        }
+        self.unlocked_dragons.insert(loadout.dragon);
+        if let Some(before) = loadout.realm.previous() {
+            let progress = self.realm_progress.entry(before).or_default();
+            progress.objectives_done = progress.objectives_done.max(objectives_to_unlock);
+        }
+        self.selected = loadout;
     }
 
     /// Progress in `realm`, zero if never played.
@@ -510,8 +560,11 @@ impl Profile {
     /// and garbage lines are skipped, and keys and unlocks this build doesn't
     /// know are kept in [`Profile::unknown`], so a damaged save loses only
     /// what can't be read and a newer save loses nothing. The starting hero,
-    /// dragon and realm are always unlocked, and a selected weapon outside the selected hero's armory
-    /// (or saved before weapons were picked) becomes their starting weapon.
+    /// dragon and realm are always unlocked. A selected hero, weapon or
+    /// dragon the profile can't pick falls back to the default (see
+    /// [`Profile::playable`]), and a selected weapon outside the selected
+    /// hero's armory (or saved before weapons were picked) becomes their
+    /// starting weapon.
     pub fn from_text(text: &str) -> Profile {
         let mut profile = Profile::default();
         let mut best_run = String::new();
@@ -536,8 +589,8 @@ impl Profile {
                 profile.unknown.remember(key, value);
             }
         }
-        let Loadout { hero, weapon, dragon, realm } = profile.selected;
-        profile.selected = Loadout::new(hero, Some(weapon), dragon, realm);
+        // The realm needs the tuning's threshold: run setup checks it.
+        profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);
         profile
     }
 
@@ -751,7 +804,7 @@ mod tests {
     #[test]
     fn corrupt_input_keeps_what_can_be_read() {
         let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
-                    selected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                    dragons=rime\nselected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
                     settings.volume.master=11\nsettings.volume.sfx=x\nsettings.volume.drums=4\n\
                     stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
                     realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
@@ -795,11 +848,11 @@ mod tests {
 
     #[test]
     fn the_selected_weapon_always_belongs_to_the_selected_hero() {
-        let old_save = Profile::from_text("selected.hero=ranger\n");
+        let old_save = Profile::from_text("heroes=ranger\nselected.hero=ranger\n");
         assert_eq!((old_save.selected.hero, old_save.selected.weapon), (HeroId::Ranger, WeaponId::Longbow));
-        let mismatched = Profile::from_text("selected.weapon=spear\nselected.hero=bastion\n");
+        let mismatched = Profile::from_text("heroes=bastion\nselected.weapon=spear\nselected.hero=bastion\n");
         assert_eq!(mismatched.selected.weapon, WeaponId::ShieldMace);
-        let kept = Profile::from_text("selected.weapon=spear\n");
+        let kept = Profile::from_text("weapons=spear\nselected.weapon=spear\n");
         assert_eq!(kept.selected, Loadout { weapon: WeaponId::Spear, ..Loadout::default() });
 
         let loadout = Loadout::new(HeroId::Duelist, None, DragonId::Cinder, RealmId::Emberwood);
@@ -816,16 +869,66 @@ mod tests {
     }
 
     #[test]
+    fn a_loadout_falls_back_to_what_the_player_owns() {
+        let profile =
+            Profile::from_text("gold=90\nheroes=warrior,ranger\nweapons=crossbow\ndragons=cinder\n");
+        let pick = |hero, weapon, dragon, realm| Loadout { hero, weapon, dragon, realm };
+        let owned = pick(HeroId::Ranger, WeaponId::Crossbow, DragonId::Cinder, RealmId::Emberwood);
+        assert_eq!(profile.playable_with(owned, Some(5), false), owned);
+
+        let cases = [
+            // An unowned hero: back to the Warrior with their starting weapon.
+            (
+                pick(HeroId::Bastion, WeaponId::Warhammer, DragonId::Cinder, RealmId::Emberwood),
+                Loadout::default(),
+            ),
+            // An unowned bought weapon: the hero's starting weapon.
+            (
+                pick(HeroId::Ranger, WeaponId::Glaive, DragonId::Cinder, RealmId::Emberwood),
+                pick(HeroId::Ranger, WeaponId::Longbow, DragonId::Cinder, RealmId::Emberwood),
+            ),
+            // An unowned dragon: Cinder.
+            (pick(HeroId::Ranger, WeaponId::Crossbow, DragonId::Rime, RealmId::Emberwood), owned),
+            // A locked realm: the first one.
+            (pick(HeroId::Ranger, WeaponId::Crossbow, DragonId::Cinder, RealmId::ALL[1]), owned),
+        ];
+        for (asked, expected) in cases {
+            assert_eq!(profile.playable_with(asked, Some(5), false), expected, "{asked:?}");
+            assert_eq!(
+                profile.playable_with(asked, Some(5), true),
+                Loadout::new(asked.hero, Some(asked.weapon), asked.dragon, asked.realm)
+            );
+        }
+
+        // Without a threshold the realm is left to run setup.
+        let later = pick(HeroId::Warrior, WeaponId::Longsword, DragonId::Cinder, RealmId::ALL[1]);
+        assert_eq!(profile.playable_with(later, None, false), later);
+        // Once the realm before it has enough objectives, it is kept.
+        let mut further = profile.clone();
+        further.realm_progress.insert(RealmId::ALL[0], RealmProgress { objectives_done: 5, best_time: None });
+        assert_eq!(further.playable_with(later, Some(5), false), later);
+    }
+
+    #[test]
+    fn a_fixture_owns_what_it_selects() {
+        let mut profile = Profile::default();
+        let loadout = Loadout::new(HeroId::Ranger, Some(WeaponId::Glaive), DragonId::Rime, RealmId::ALL[1]);
+        profile.own_and_select(loadout, 5);
+        assert_eq!(profile.selected, loadout);
+        assert_eq!(profile.playable_with(loadout, Some(5), false), loadout);
+    }
+
+    #[test]
     fn a_weapon_comes_with_its_hero_or_is_bought() {
         let mut profile = Profile::default();
         assert!(profile.has_weapon(WeaponId::Longsword));
+        assert!(!profile.owns_weapon(WeaponId::Longbow) && !profile.owns_weapon(WeaponId::Spear));
         if !TESTING_UNLOCK_ALL {
             assert!(!profile.has_weapon(WeaponId::Spear));
             assert!(!profile.has_weapon(WeaponId::Longbow), "the Ranger is locked");
             profile.unlocked_weapons.insert(WeaponId::Spear);
             assert!(profile.has_weapon(WeaponId::Spear));
         }
-        assert!(!profile.owns_weapon(WeaponId::Longbow) && !profile.owns_weapon(WeaponId::Spear));
         profile.unlocked_heroes.insert(HeroId::Ranger);
         assert!(profile.has_weapon(WeaponId::Longbow) && profile.owns_weapon(WeaponId::Longbow));
     }

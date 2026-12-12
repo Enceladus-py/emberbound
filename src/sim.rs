@@ -297,6 +297,13 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// Selects `loadout` for the next run, owning all it needs: a test fixture,
+/// not a player's pick, so it plays as asked whatever the profile had unlocked.
+fn pick_fixture(app: &mut App, loadout: Loadout) {
+    let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
+    app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, needed);
+}
+
 /// Plays `scenario` from the moment its run starts (tick 0) and checks its
 /// expectations. Returns every failure, in the order they happened.
 pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
@@ -307,9 +314,7 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
         let Loadout { hero, dragon, realm, .. } = Loadout::default();
         (hero, dragon, realm)
     });
-    // A test fixture, not a player's pick: no unlocks needed.
-    app.world_mut().resource_mut::<PlayerProfile>().selected =
-        Loadout::new(hero, scenario.weapon, dragon, realm);
+    pick_fixture(&mut app, Loadout::new(hero, scenario.weapon, dragon, realm));
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -413,8 +418,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let (hero, dragon, realm) = replay.loadout;
-    app.world_mut().resource_mut::<PlayerProfile>().selected =
-        Loadout::new(hero, replay.weapon, dragon, realm);
+    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm));
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });
