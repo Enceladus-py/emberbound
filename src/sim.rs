@@ -23,6 +23,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::gear::GearId;
 use emberbound_domain::objective::Objective;
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
@@ -297,11 +298,17 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Selects `loadout` for the next run, owning all it needs: a test fixture,
-/// not a player's pick, so it plays as asked whatever the profile had unlocked.
-fn pick_fixture(app: &mut App, loadout: Loadout) {
+/// Selects `loadout` and wears `gear` for the next run, owning all they
+/// need: a test fixture, not a player's pick, so it plays as asked whatever
+/// the profile had unlocked.
+fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId]) {
     let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
-    app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, needed);
+    let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+    profile.own_and_select(loadout, needed);
+    for &item in gear {
+        profile.grant_gear(item);
+        profile.equip(item.slot(), Some(item));
+    }
 }
 
 /// Plays `scenario` from the moment its run starts (tick 0) and checks its
@@ -314,7 +321,7 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
         let Loadout { hero, dragon, realm, .. } = Loadout::default();
         (hero, dragon, realm)
     });
-    pick_fixture(&mut app, Loadout::new(hero, scenario.weapon, dragon, realm));
+    pick_fixture(&mut app, Loadout::new(hero, scenario.weapon, dragon, realm), &scenario.gear);
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -452,7 +459,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let (hero, dragon, realm) = replay.loadout;
-    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm));
+    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear);
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });
@@ -896,10 +903,29 @@ mod tests {
     /// lands now and then and every offer gets a pick. Then the recording
     /// is saved as the game would, and played back.
     fn record_and_replay(frames: usize, doom: bool) -> (u64, u64, Replay) {
+        record_and_replay_wearing(&[], frames, doom)
+    }
+
+    /// [`record_and_replay`] with `gear` worn into the run.
+    fn record_and_replay_wearing(gear: &[GearId], frames: usize, doom: bool) -> (u64, u64, Replay) {
         use bevy::time::TimeUpdateStrategy;
         use emberbound_core::RunPhase;
 
-        let mut app = crate::headless_app(11);
+        let mut app = if gear.is_empty() {
+            crate::headless_app(11)
+        } else {
+            let mut app = crate::headless_gameplay();
+            pick_fixture(&mut app, Loadout::default(), gear);
+            app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(11) });
+            for _ in 0..10 {
+                if screen(app.world()).0 == GameState::InRun {
+                    break;
+                }
+                app.update();
+            }
+            assert_eq!(screen(app.world()).0, GameState::InRun);
+            app
+        };
         let step = app.world().resource::<Time<Fixed>>().timestep();
         let pacing = [0.7, 1.3, 2.0, 0.4, 1.0];
         for frame in 0..frames {
@@ -950,6 +976,21 @@ mod tests {
             "offers were answered"
         );
         assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+    }
+
+    #[test]
+    fn a_run_recorded_with_gear_replays_to_the_same_state() {
+        let gear = [GearId::AlazarSignet, GearId::WyrmheartAmulet, GearId::SwiftBoots, GearId::FuryBracers];
+        let (live, replayed, replay) = record_and_replay_wearing(&gear, 600, false);
+        assert_eq!(replay.gear, gear, "recorded in slot order");
+        assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+        // And the gear makes a difference: the same start without it is
+        // another state (before a level-up, which the bare run would not
+        // answer the same).
+        let start = replay.truncated(30);
+        let geared = play_replay(&start).expect("the replay plays").0;
+        let bare = play_replay(&Replay { gear: vec![], ..start }).expect("the replay plays").0;
+        assert_ne!(bare, geared);
     }
 
     #[test]

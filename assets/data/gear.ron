@@ -1,0 +1,65 @@
+// Gear (#138): the rings, amulets, boots and bracers the hero wears into
+// every run, one item a slot, shared by every hero. Every build embeds this
+// file; `sim --data <dir>` and the native hot reload read `<dir>/gear.ron`
+// instead. An item's slot, name and description live in code.
+//
+// Every item appears once, with a rarity (Common, Rare, Epic, Legendary)
+// and one or two effects, written as boons' are (see boons.ron): each
+// changes one stat of the hero's starting stats, in the order listed, after
+// the hero's base stats and before boons and the Forge. `Times(x)`
+// multiplies it, `Plus(x)` adds to it, `Set(x)` replaces it; then
+// `at_least`/`at_most` clamp the result.
+//
+// Gear is a smaller boost than boons: a full Legendary set is worth about
+// two common boons. Some rarer items carry a small drawback, so equipping
+// is a choice of build.
+(
+    gear: [
+        // Rings: the blow.
+        (item: CopperRing, rarity: Common, effects: [(stat: Damage, change: Times(1.05))]),
+        (
+            item: EmberRing,
+            rarity: Rare,
+            effects: [(stat: CritChance, change: Plus(0.05), at_most: Some(1.0))],
+        ),
+        (
+            item: AlazarSignet,
+            rarity: Legendary,
+            effects: [(stat: Damage, change: Times(1.12)), (stat: MoveSpeed, change: Times(0.95))],
+        ),
+        // Amulets: health and the dragon friend.
+        (item: BoneCharm, rarity: Common, effects: [(stat: MaxHealth, change: Plus(8.0))]),
+        (item: HearthAmulet, rarity: Epic, effects: [(stat: RegenPerSecond, change: Plus(0.5))]),
+        (
+            item: WyrmheartAmulet,
+            rarity: Legendary,
+            effects: [(stat: MaxHealth, change: Plus(12.0)), (stat: CompanionDamage, change: Times(1.15))],
+        ),
+        // Boots: getting about.
+        (item: LeatherBoots, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.04))]),
+        (item: SwiftBoots, rarity: Rare, effects: [(stat: MoveSpeed, change: Times(1.07))]),
+        (
+            item: WindstriderBoots,
+            rarity: Legendary,
+            effects: [
+                (stat: MoveSpeed, change: Times(1.08)),
+                (stat: DashCooldown, change: Times(0.88), at_least: Some(0.3)),
+            ],
+        ),
+        // Bracers: guard and pace.
+        (item: IronBracers, rarity: Common, effects: [(stat: Armor, change: Plus(0.5))]),
+        (
+            item: ThornguardBracers,
+            rarity: Epic,
+            effects: [(stat: Thorns, change: Plus(5.0)), (stat: Armor, change: Plus(0.5))],
+        ),
+        (
+            item: FuryBracers,
+            rarity: Legendary,
+            effects: [
+                (stat: AttackCooldown, change: Times(0.92), at_least: Some(0.12)),
+                (stat: MaxHealth, change: Plus(-8.0), at_least: Some(1.0)),
+            ],
+        ),
+    ],
+)

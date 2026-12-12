@@ -6,8 +6,8 @@
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
-//!     [--loadouts all|hero:weapon[:dragon],...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR]
-//!     [--csv FILE] [--threads N]
+//!     [--loadouts all|hero:weapon[:dragon],...] [--gear common|rare|epic|legendary|item,...] [--seeds N..]
+//!     [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]
 //! ```
 //!
 //! `balance` lets bots (`emberbound::balance`) play `--runs` seeded runs each,
@@ -16,6 +16,8 @@
 //! `--loadouts` plays each bot with each listed hero, weapon and dragon
 //! friend (`all`: every hero and weapon the tuning lists) and reports each
 //! loadout on its own row; without it the default loadout is played.
+//! `--gear` has every run wear the listed items (by slug, one a slot), or
+//! the set of one rarity the tuning lists (`legendary`: every Legendary).
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
 //! shows the change from them; `--csv` writes one line per run.
 //!
@@ -50,11 +52,12 @@ use emberbound::balance::{self, Bot, Pick, Plan};
 use emberbound::sim::{self, Options};
 use emberbound_domain::bot::{BoonPolicy, Policy};
 use emberbound_domain::command;
+use emberbound_domain::gear::{GearId, Rarity};
 use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -262,6 +265,8 @@ struct BalanceArgs {
     plan: Plan,
     /// `--loadouts all`: every hero and weapon the `--data` tuning lists.
     all_loadouts: bool,
+    /// `--gear <rarity>`: wear every item of that rarity the `--data` tuning lists.
+    gear_rarity: Option<Rarity>,
     data: Option<String>,
     baseline: Option<String>,
     csv: Option<String>,
@@ -272,12 +277,14 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
     let mut plan = Plan {
         bots: Vec::new(),
         picks: Vec::new(),
+        gear: Vec::new(),
         runs: 50,
         first_seed: 1,
         max_ticks: 20 * 60 * 60,
         threads,
     };
     let mut all_loadouts = false;
+    let mut gear_rarity = None;
     let (mut policies, mut boons) = (vec![Policy::Kite, Policy::Aggressive], BoonPolicy::First);
     let (mut data, mut baseline, mut csv) = (None, None, None);
     let mut args = args.iter();
@@ -310,6 +317,22 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                     }
                 }
             }
+            "--gear" => {
+                let list = value("--gear")?;
+                plan.gear.clear();
+                gear_rarity = Rarity::ALL
+                    .into_iter()
+                    .find(|rarity| format!("{rarity:?}").eq_ignore_ascii_case(list.trim()));
+                if gear_rarity.is_none() {
+                    for slug in list.split(',') {
+                        let item = GearId::from_slug(slug).ok_or(format!("unknown gear {slug:?}"))?;
+                        if let Some(worn) = plan.gear.iter().find(|worn| worn.slot() == item.slot()) {
+                            return Err(format!("--gear wears one item a slot: {slug} and {}", worn.slug()));
+                        }
+                        plan.gear.push(item);
+                    }
+                }
+            }
             "--runs" => plan.runs = whole("--runs", value("--runs")?)?,
             "--seeds" => {
                 // `N..` starts at N; `N..M` also sets the runs to M - N.
@@ -338,7 +361,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             plan.bots.push(bot);
         }
     }
-    Ok(BalanceArgs { plan, all_loadouts, data, baseline, csv })
+    Ok(BalanceArgs { plan, all_loadouts, gear_rarity, data, baseline, csv })
 }
 
 /// `sim balance`: bots play seeded runs and the results are reported.
@@ -369,6 +392,18 @@ fn balance(args: &[String]) -> ExitCode {
     let mut args = args;
     if args.all_loadouts {
         args.plan.picks = Pick::all(&data);
+    }
+    if let Some(rarity) = args.gear_rarity {
+        // At most one item a slot: the first of that rarity in each.
+        let mut worn = emberbound_domain::gear::Equipped::default();
+        for &item in GearId::ALL.iter().rev().filter(|&&item| data.gear.rarity(item) == rarity) {
+            worn.wear(item);
+        }
+        args.plan.gear = worn.items().collect();
+    }
+    if !args.plan.gear.is_empty() {
+        let names: Vec<&str> = args.plan.gear.iter().map(|item| item.slug()).collect();
+        eprintln!("every run wears {}", names.join(", "));
     }
     let unlisted =
         args.plan.picks.iter().find_map(|pick| {
@@ -539,5 +574,22 @@ mod tests {
             parse_balance(&words("--loadouts warrior:longbow")).unwrap_err().contains("not a warrior weapon")
         );
         assert!(parse_balance(&words("--loadouts")).unwrap_err().contains("needs a value"));
+    }
+
+    #[test]
+    fn balance_gear_parses() {
+        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let defaults = parse_balance(&[]).unwrap();
+        assert!(defaults.plan.gear.is_empty() && defaults.gear_rarity.is_none());
+        let listed = parse_balance(&words("--gear swift_boots,bone_charm")).unwrap();
+        assert_eq!(listed.plan.gear, [GearId::SwiftBoots, GearId::BoneCharm]);
+        let set = parse_balance(&words("--gear legendary")).unwrap();
+        assert_eq!((set.gear_rarity, set.plan.gear.len()), (Some(Rarity::Legendary), 0));
+        assert!(parse_balance(&words("--gear mithril_ring")).unwrap_err().contains("mithril_ring"));
+        assert!(
+            parse_balance(&words("--gear swift_boots,leather_boots"))
+                .unwrap_err()
+                .contains("one item a slot")
+        );
     }
 }

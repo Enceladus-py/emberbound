@@ -1,5 +1,5 @@
 (
-    version: "0.1.0",
+    version: "0.1.1",
     seed: 2079679333,
     loadout: (Warrior, Cinder, Emberwood),
     steps: 1653,

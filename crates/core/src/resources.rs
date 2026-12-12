@@ -6,6 +6,7 @@ use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::economy::{Payout, RunTally, payout};
+use emberbound_domain::gear::Equipped;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
@@ -130,6 +131,9 @@ pub struct HeroState {
     /// The realm the run is played in (a playable one, see
     /// `Realms::resolve`). Set by the app when the run starts.
     pub realm: RealmId,
+    /// The gear worn into the run (none for a fresh hero). Set by the app
+    /// when the run starts, with [`HeroState::equip`].
+    pub gear: Equipped,
     pub stats: HeroStats,
     pub progress: Progress,
 }
@@ -144,9 +148,18 @@ impl HeroState {
             weapon,
             dragon: DragonId::default(),
             realm: RealmId::default(),
+            gear: Equipped::default(),
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
         }
+    }
+
+    /// Wears `gear` into the run: its items' effects change the starting
+    /// stats, after the hero's base stats and before any boon. Call it once,
+    /// on a fresh hero. Nothing worn changes nothing.
+    pub fn equip(&mut self, tuning: &Tuning, gear: Equipped) {
+        self.gear = gear;
+        tuning.gear.equip(&gear, &mut self.stats);
     }
 }
 

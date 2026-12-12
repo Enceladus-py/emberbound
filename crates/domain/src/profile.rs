@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::achievements::AchievementId;
 use crate::forge::{ForgeError, ForgeRanks, ForgeUpgrade};
+use crate::gear::{Equipped, GearId, Slot};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
 use crate::roster::WeaponId;
@@ -302,6 +303,12 @@ pub struct Profile {
     /// `achievement_gold=`, so a run cut short by closing the game still
     /// pays it on the next launch. See [`Profile::release_achievement_gold`].
     pub achievement_gold: u64,
+    /// The gear owned (`crate::gear`), shared by every hero, saved as
+    /// `gear=<slug>,...`.
+    pub owned_gear: BTreeSet<GearId>,
+    /// The gear worn into every run, one item a slot, each owned and in its
+    /// own slot; saved as `equipped.<slot>=<slug>`.
+    pub equipped: Equipped,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -316,6 +323,7 @@ pub struct Unknown {
     pub heroes: Vec<String>,
     pub weapons: Vec<String>,
     pub dragons: Vec<String>,
+    pub gear: Vec<String>,
 }
 
 impl Unknown {
@@ -361,6 +369,8 @@ impl Default for Profile {
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,
+            owned_gear: BTreeSet::new(),
+            equipped: Equipped::default(),
             unknown: Unknown::default(),
         }
     }
@@ -546,6 +556,30 @@ impl Profile {
         true
     }
 
+    /// Whether the profile owns `item`.
+    pub fn owns_gear(&self, item: GearId) -> bool {
+        self.owned_gear.contains(&item)
+    }
+
+    /// Gives the profile `item`. False if it was already owned.
+    pub fn grant_gear(&mut self, item: GearId) -> bool {
+        self.owned_gear.insert(item)
+    }
+
+    /// Wears `item` in `slot`, or empties `slot` with `None`. False, and
+    /// nothing changed, if the item is not owned or is worn elsewhere.
+    pub fn equip(&mut self, slot: Slot, item: Option<GearId>) -> bool {
+        match item {
+            None => self.equipped.take_off(slot),
+            Some(item) if item.slot() == slot && self.owns_gear(item) => self.equipped.wear(item),
+            Some(_) => return false,
+        }
+        // A newer build's item worn there is taken off too.
+        let key = format!("equipped.{}", slot.slug());
+        self.unknown.lines.retain(|(kept, _)| *kept != key);
+        true
+    }
+
     /// Progress in `realm`, zero if never played.
     pub fn realm(&self, realm: RealmId) -> RealmProgress {
         self.realm_progress.get(&realm).copied().unwrap_or_default()
@@ -647,6 +681,15 @@ impl Profile {
         if self.achievement_gold > 0 {
             lines.push(format!("achievement_gold={}", self.achievement_gold));
         }
+        if !self.owned_gear.is_empty() || !unknown.gear.is_empty() {
+            let gear = list(self.owned_gear.iter().map(|id| id.slug()).collect(), &unknown.gear);
+            lines.push(format!("gear={gear}"));
+        }
+        for &slot in Slot::ALL {
+            if let Some(item) = self.equipped.get(slot) {
+                lines.push(format!("equipped.{}={}", slot.slug(), item.slug()));
+            }
+        }
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -687,6 +730,9 @@ impl Profile {
         }
         // The realm needs the tuning's threshold: run setup checks it.
         profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);
+        // Only gear the profile owns is worn (wrong slots are dropped as read).
+        let owned = profile.owned_gear.clone();
+        profile.equipped.retain(|item| owned.contains(&item));
         profile
     }
 
@@ -741,6 +787,14 @@ impl Profile {
                     }
                 }
             }
+            "gear" => {
+                for slug in ids(value) {
+                    match GearId::from_slug(slug) {
+                        Some(id) => _ = self.owned_gear.insert(id),
+                        None => Unknown::keep(&mut self.unknown.gear, slug),
+                    }
+                }
+            }
             "dragons" => {
                 for slug in ids(value) {
                     match DragonId::from_slug(slug) {
@@ -782,6 +836,16 @@ impl Profile {
                         }
                     }
                     None => self.unknown.remember(key, value),
+                }
+            }
+            _ if key.starts_with("equipped.") => {
+                let slot = Slot::from_slug(&key["equipped.".len()..]);
+                match (slot, GearId::from_slug(value)) {
+                    // An item worn in another item's slot is damage: dropped.
+                    (Some(slot), Some(item)) if item.slot() == slot => self.equipped.wear(item),
+                    (Some(_), Some(_)) => {}
+                    // A newer build's slot or item: kept for it.
+                    _ => self.unknown.remember(key, value),
                 }
             }
             _ if key.starts_with("forge.") => match ForgeUpgrade::from_slug(&key["forge.".len()..]) {
@@ -873,7 +937,74 @@ mod tests {
             .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None });
         profile.unlock_achievement(AchievementId::FirstSteps, 1);
         profile.unlock_achievement(AchievementId::Untouchable, 40);
+        profile.owned_gear.extend([GearId::BoneCharm, GearId::SwiftBoots, GearId::FuryBracers]);
+        assert!(profile.equip(Slot::Boots, Some(GearId::SwiftBoots)));
+        assert!(profile.equip(Slot::Bracers, Some(GearId::FuryBracers)));
         profile
+    }
+
+    #[test]
+    fn gear_is_saved_by_slug_and_read_back() {
+        let profile = rich_profile();
+        let text = profile.to_text();
+        assert!(text.contains("gear=bone_charm,swift_boots,fury_bracers\n"), "{text}");
+        assert!(text.contains("equipped.boots=swift_boots\n"), "{text}");
+        assert!(text.contains("equipped.bracers=fury_bracers\n"), "{text}");
+        assert!(!text.contains("equipped.ring"), "an empty slot isn't saved: {text}");
+        let loaded = Profile::from_text(&text);
+        assert_eq!(loaded.owned_gear, profile.owned_gear);
+        assert_eq!(loaded.equipped, profile.equipped);
+    }
+
+    #[test]
+    fn only_owned_gear_is_worn_and_each_in_its_own_slot() {
+        let mut profile = Profile::default();
+        assert!(!profile.equip(Slot::Ring, Some(GearId::CopperRing)), "not owned");
+        assert!(profile.grant_gear(GearId::CopperRing));
+        assert!(!profile.grant_gear(GearId::CopperRing), "already owned");
+        assert!(!profile.equip(Slot::Boots, Some(GearId::CopperRing)), "a ring isn't boots");
+        assert!(profile.equipped.is_empty());
+        assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
+        assert_eq!(profile.equipped.get(Slot::Ring), Some(GearId::CopperRing));
+        assert!(profile.equip(Slot::Ring, None));
+        assert!(profile.equipped.is_empty());
+    }
+
+    #[test]
+    fn unowned_or_misplaced_gear_is_not_worn_on_load() {
+        let text = "gear=copper_ring,swift_boots\nequipped.ring=copper_ring\nequipped.amulet=bone_charm\n\
+                    equipped.bracers=swift_boots\nequipped.boots=swift_boots\n";
+        let profile = Profile::from_text(text);
+        assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing, GearId::SwiftBoots]));
+        assert_eq!(profile.equipped, Equipped::of([GearId::CopperRing, GearId::SwiftBoots]));
+        let saved = profile.to_text();
+        assert!(!saved.contains("bone_charm") && !saved.contains("equipped.bracers"), "{saved}");
+    }
+
+    #[test]
+    fn an_old_save_loads_with_no_gear() {
+        let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\nselected.hero=warrior\n";
+        let profile = Profile::from_text(old);
+        assert_eq!(profile.gold, 120);
+        assert!(profile.owned_gear.is_empty());
+        assert!(profile.equipped.is_empty());
+        let saved = profile.to_text();
+        assert!(!saved.contains("gear=") && !saved.contains("equipped."), "nothing to save yet: {saved}");
+    }
+
+    #[test]
+    fn a_newer_builds_gear_is_kept_until_replaced() {
+        let text = "gear=copper_ring,mithril_ring\nequipped.ring=mithril_ring\nequipped.belt=rope\n";
+        let mut profile = Profile::from_text(text);
+        assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing]));
+        assert!(profile.equipped.is_empty());
+        let saved = profile.to_text();
+        assert!(saved.contains("gear=copper_ring,mithril_ring\n"), "{saved}");
+        assert!(saved.contains("equipped.ring=mithril_ring\n") && saved.contains("equipped.belt=rope\n"));
+        assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
+        let saved = profile.to_text();
+        assert!(saved.contains("equipped.ring=copper_ring\n") && !saved.contains("=mithril_ring\n"));
+        assert!(saved.contains("equipped.belt=rope\n"), "another slot is kept");
     }
 
     #[test]
@@ -1209,6 +1340,7 @@ mod tests {
                 heroes: vec!["someone_new".into()],
                 weapons: vec!["ember_whip".into()],
                 dragons: vec!["gale".into()],
+                gear: vec![],
             }
         );
         let saved = profile.to_text();

@@ -148,6 +148,8 @@ fn reset_run(
     // say) falls back to the default.
     let loadout = profile.playable(profile.selected, tuning.realms.objectives_to_unlock);
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
+    // The gear worn goes into every run (the profile only wears what it owns).
+    hero.equip(&tuning, profile.equipped);
     // The Forge ranks bought so far start every run.
     profile.forge.strengthen(&mut hero.stats);
     // A dragon the tuning does not list yet plays as Cinder.
@@ -174,7 +176,8 @@ fn reset_run(
 }
 
 /// Rebuilds the hero from reloaded tuning data mid-run: the new starting
-/// stats with the boons taken so far, and the new XP curve.
+/// stats (with the run's gear and the Forge) with the boons taken so far,
+/// and the new XP curve.
 fn adopt_reloaded_progression(
     mut reloads: MessageReader<TuningReloaded>,
     tuning: Res<Tuning>,
@@ -189,6 +192,7 @@ fn adopt_reloaded_progression(
     (hero.hero, hero.weapon) = tuning.roster.resolve(hero.hero, hero.weapon);
     hero.dragon = tuning.companions.resolve(hero.dragon);
     let mut start = tuning.hero_stats(hero.hero, hero.weapon);
+    tuning.gear.equip(&hero.gear, &mut start);
     profile.forge.strengthen(&mut start);
     hero.stats = hero.stats.rebuilt(start, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
@@ -467,6 +471,34 @@ mod tests {
         let plain = app.world().resource::<Tuning>().hero_stats(selected.hero, selected.weapon);
         assert_eq!(hero.stats.max_health, plain.max_health + 15.0);
         assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "Might counts once");
+    }
+
+    /// The gear worn changes the hero's starting stats, and a reload of the
+    /// tuning mid-run keeps it.
+    #[test]
+    fn worn_gear_starts_the_run_and_a_reload_keeps_it() {
+        use emberbound_domain::gear::{Equipped, GearId, Slot};
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        profile.grant_gear(GearId::BoneCharm);
+        assert!(profile.equip(Slot::Amulet, Some(GearId::BoneCharm)));
+        let selected = profile.selected;
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+
+        let plain = app.world().resource::<Tuning>().hero_stats(selected.hero, selected.weapon);
+        let hero = app.world().resource::<HeroState>();
+        assert_eq!(hero.gear, Equipped::of([GearId::BoneCharm]));
+        assert_eq!(hero.stats.max_health, plain.max_health + 8.0);
+        app.world_mut().write_message(TuningReloaded);
+        app.update();
+        assert_eq!(app.world().resource::<HeroState>().stats.max_health, plain.max_health + 8.0);
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,
