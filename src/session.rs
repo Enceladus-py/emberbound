@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest, Owner,
-    Player, PlayerProfile, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
+    Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
     XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
@@ -111,7 +111,11 @@ impl DeathScreen<'_, '_> {
         }
         if let Ok((hero, mut health)) = self.player.single_mut() {
             health.revive(REVIVE_HEALTH);
-            self.commands.entity(hero).try_insert(Invulnerable::seconds(REVIVE_COVER_SECONDS));
+            // A paid revive starts clean: a scorpion's poison doesn't follow the hero back.
+            self.commands
+                .entity(hero)
+                .try_insert(Invulnerable::seconds(REVIVE_COVER_SECONDS))
+                .try_remove::<Poisoned>();
         }
         true
     }

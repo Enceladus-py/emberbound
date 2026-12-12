@@ -78,7 +78,7 @@ pub fn launch(
 pub fn home(
     time: Res<Time>,
     mut projectiles: Query<(&mut Transform, &mut Velocity, &Projectile)>,
-    targets: Query<(&Transform, &Team, &Health), Without<Projectile>>,
+    targets: Query<(&Transform, &Team, &Health, Has<Invulnerable>), Without<Projectile>>,
 ) {
     for (mut transform, mut velocity, projectile) in &mut projectiles {
         let ShotFlight::Homing { seek, turn } = projectile.flight else { continue };
@@ -88,7 +88,11 @@ pub fn home(
         let position = transform.translation.truncate();
         let nearest = targets
             .iter()
-            .filter(|(_, team, health)| **team != projectile.team && !health.is_dead())
+            // Homing shots pass over a burrowed sand wurm, which can't be hurt;
+            // a hero's mercy frames don't shake off the horde's homing shots.
+            .filter(|(_, team, health, shielded)| {
+                **team != projectile.team && !health.is_dead() && !(*shielded && **team == Team::Horde)
+            })
             .map(|(target, ..)| target.translation.truncate() - position)
             .filter(|offset| offset.length() <= seek)
             .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
@@ -731,6 +735,31 @@ mod tests {
             app.update();
             assert_eq!(velocity_of_the_shot(&mut app), Vec2::X * 100.0);
         }
+    }
+
+    #[test]
+    fn a_homing_shot_passes_over_a_monster_that_cant_be_hurt() {
+        let mut app = app();
+        // A burrowed sand wurm's mound, in range and ahead to the left.
+        let mound = spawn_monster(&mut app, Vec2::new(30.0, 30.0));
+        app.world_mut().entity_mut(mound).insert(Invulnerable::seconds(10.0));
+        fire_flying(&mut app, Team::Hero, Vec2::ZERO, 0, 2.0, ShotFlight::Homing { seek: 60.0, turn: 2.0 });
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(velocity_of_the_shot(&mut app), Vec2::X * 100.0);
+        }
+    }
+
+    #[test]
+    fn the_hordes_homing_shot_still_follows_a_hero_in_mercy_frames() {
+        let mut app = app();
+        let hero = spawn_hero(&mut app, Vec2::new(30.0, 30.0));
+        app.world_mut().entity_mut(hero).insert(Invulnerable::seconds(10.0));
+        fire_flying(&mut app, Team::Horde, Vec2::ZERO, 0, 2.0, ShotFlight::Homing { seek: 60.0, turn: 2.0 });
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(velocity_of_the_shot(&mut app).y > 0.0, "it turns toward the hero");
     }
 
     #[test]
