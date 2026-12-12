@@ -167,6 +167,19 @@ pub enum SpriteId {
     Rock,
     /// 16x24 broken pillar.
     Ruin,
+    // --- Buzkar's ground and obstacles, in place of the six tiles and three
+    // obstacles above, in the same sizes: snow, frozen reeds, frost blooms,
+    // frozen earth, an icy shore, a frozen pond (its glint animates), dark
+    // pines, and rocks and ruins under snow ---
+    TileSnow,
+    TileSnowReeds,
+    TileSnowBlooms,
+    TileFrozenEarth,
+    TileSnowShore,
+    TileIce,
+    SnowPine,
+    SnowRock,
+    SnowRuin,
     // --- Projectiles (8x8) ---
     Firebolt,
     VenomSpit,
@@ -395,7 +408,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 134] = [
+    pub const ALL: [SpriteId; 143] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -497,6 +510,15 @@ impl SpriteId {
         SpriteId::Tree,
         SpriteId::Rock,
         SpriteId::Ruin,
+        SpriteId::TileSnow,
+        SpriteId::TileSnowReeds,
+        SpriteId::TileSnowBlooms,
+        SpriteId::TileFrozenEarth,
+        SpriteId::TileSnowShore,
+        SpriteId::TileIce,
+        SpriteId::SnowPine,
+        SpriteId::SnowRock,
+        SpriteId::SnowRuin,
         SpriteId::Firebolt,
         SpriteId::VenomSpit,
         SpriteId::FrostShard,
@@ -604,8 +626,8 @@ mod tests {
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
-            Tree => (16, 32),
-            Ruin => (16, 24),
+            Tree | SnowPine => (16, 32),
+            Ruin | SnowRuin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
             | Knife | FlailBall | IceShard | Lightning | Spore | CurseBolt | EmberOrb | Heart | Spark
             | WhistleNote => (8, 8),
@@ -692,6 +714,13 @@ mod tests {
             | TileSand
             | TileWater
             | Rock
+            | TileSnow
+            | TileSnowReeds
+            | TileSnowBlooms
+            | TileFrozenEarth
+            | TileSnowShore
+            | TileIce
+            | SnowRock
             | Puff
             | FirePatch
             | MossPatch
@@ -722,7 +751,20 @@ mod tests {
     #[test]
     fn ground_tiles_are_fully_opaque() {
         use SpriteId::*;
-        for id in [TileGrass, TileTallGrass, TileFlowers, TileDirt, TileSand, TileWater] {
+        for id in [
+            TileGrass,
+            TileTallGrass,
+            TileFlowers,
+            TileDirt,
+            TileSand,
+            TileWater,
+            TileSnow,
+            TileSnowReeds,
+            TileSnowBlooms,
+            TileFrozenEarth,
+            TileSnowShore,
+            TileIce,
+        ] {
             for (i, frame) in sheet(id).frames.iter().enumerate() {
                 assert!(frame.chunks(4).all(|px| px[3] == 255), "{id:?} frame {i} has a see-through pixel");
             }
@@ -768,6 +810,65 @@ mod tests {
         for id in [HeroIdle, HeroWalk, Slime, Bat, Goblin, Wyrmling, DragonMoss, DragonFrost, DragonAshen] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
+    }
+
+    /// FNV-1a over every frame of the sprites, so a test can pin art down.
+    fn fingerprint(ids: &[SpriteId]) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for &id in ids {
+            let sheet = sheet(id);
+            for byte in sheet.frames.iter().flatten().chain(&sheet.frame_width.to_le_bytes()) {
+                hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        hash
+    }
+
+    /// Regression: Yarpak Woods' ground and obstacles stay pixel for pixel
+    /// what they were before each realm got a ground of its own (#190).
+    #[test]
+    fn the_woods_ground_is_unchanged() {
+        use SpriteId::*;
+        let woods = [TileGrass, TileTallGrass, TileFlowers, TileDirt, TileSand, TileWater, Tree, Rock, Ruin];
+        assert_eq!(fingerprint(&woods), 12_430_049_895_646_111_943);
+    }
+
+    /// Buzkar's ground is its own: pale snow where the woods are green, and
+    /// every one of its sprites differs from the woods' one it stands in for.
+    #[test]
+    fn buzkar_paints_its_own_snowy_ground() {
+        use SpriteId::*;
+        let pairs = [
+            (TileGrass, TileSnow),
+            (TileTallGrass, TileSnowReeds),
+            (TileFlowers, TileSnowBlooms),
+            (TileDirt, TileFrozenEarth),
+            (TileSand, TileSnowShore),
+            (TileWater, TileIce),
+            (Tree, SnowPine),
+            (Rock, SnowRock),
+            (Ruin, SnowRuin),
+        ];
+        for (woods, snow) in pairs {
+            let (woods, snow) = (sheet(woods), sheet(snow));
+            assert_eq!((woods.frame_width, woods.frame_height), (snow.frame_width, snow.frame_height));
+            assert_ne!(woods.frames[0], snow.frames[0]);
+        }
+        // Mostly pale and cool: on average brighter than the woods' grass,
+        // and bluer than it is red.
+        let mean = |id: SpriteId| {
+            let sheet = sheet(id);
+            let pixels: Vec<&[u8]> = sheet.frames.iter().flat_map(|f| f.chunks(4)).collect();
+            let channel = |c: usize| pixels.iter().map(|px| px[c] as f32).sum::<f32>() / pixels.len() as f32;
+            [channel(0), channel(1), channel(2)]
+        };
+        let (snow, grass) = (mean(TileSnow), mean(TileGrass));
+        assert!(snow.iter().all(|&c| c > 200.0), "snow should be pale: {snow:?}");
+        assert!(snow[2] > snow[0] && snow.iter().sum::<f32>() > grass.iter().sum::<f32>() + 150.0);
+        // The frozen pond glints: its frames differ, like the water's ripple.
+        let ice = sheet(TileIce);
+        assert_eq!(ice.frames.len(), 4);
+        assert!(ice.frames.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
     #[test]

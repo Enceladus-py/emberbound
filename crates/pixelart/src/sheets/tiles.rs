@@ -1,12 +1,15 @@
 //! Ground tiles. Everything is drawn through [`Tile::put`], which wraps
 //! around the 16x16 tile, so details crossing an edge continue on the other
 //! side and every tile repeats seamlessly next to itself and its variants.
+//!
+//! Each realm paints the same kinds of ground in colours of its own: Yarpak
+//! Woods' green meadows ([`WOODS`]) and Buzkar's snowfields ([`SNOW`]).
 
 use super::hash;
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BLUE, CORAL, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY, SAND, SAND_LIGHT, SKY,
-    STONE_LIGHT, TAN, VIOLET, WHITE,
+    BARK, BLUE, CORAL, FROST, GOLD, GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, ICE, LIME, NAVY, PLUM, SAND,
+    SAND_LIGHT, SKY, STEEL, STONE, STONE_LIGHT, TAN, VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -51,110 +54,255 @@ fn variants(paint: impl Fn(u32) -> Tile) -> Vec<Canvas> {
     (0..VARIANTS).map(|variant| paint(variant).0).collect()
 }
 
-fn grass_tile(seed: u32) -> Tile {
-    let mut tile = Tile::filled(GRASS);
+/// The colours one realm paints its ground in.
+struct Ground {
+    /// The open ground (grass, snow) and its shading.
+    field: Rgba,
+    field_shade: Rgba,
+    /// Little sprouts or glints on the open ground, and their tips.
+    sprout: Rgba,
+    sprout_tip: Rgba,
+    /// Tufts of tall grass or frozen reeds: dark roots, mid blades, light tips.
+    tuft_dark: Rgba,
+    tuft: Rgba,
+    tuft_light: Rgba,
+    /// Flower petals (a gold one gets a coral heart, the rest a gold one)
+    /// and stems.
+    petals: [Rgba; 4],
+    stem: Rgba,
+    /// Bare earth and its specks.
+    soil: Rgba,
+    soil_dark: Rgba,
+    soil_light: Rgba,
+    /// The shore around water, its streaks, its shade and its pebbles.
+    shore: Rgba,
+    shore_light: Rgba,
+    shore_dark: Rgba,
+    pebble: Rgba,
+}
+
+/// Yarpak Woods: green meadows, brown earth and sandy shores.
+const WOODS: Ground = Ground {
+    field: GRASS,
+    field_shade: GRASS_SHADE,
+    sprout: GREEN,
+    sprout_tip: LIME,
+    tuft_dark: GREEN_DEEP,
+    tuft: GREEN,
+    tuft_light: LIME,
+    petals: [WHITE, CORAL, VIOLET, GOLD],
+    stem: GREEN,
+    soil: TAN,
+    soil_dark: BARK,
+    soil_light: SAND,
+    shore: SAND,
+    shore_light: SAND_LIGHT,
+    shore_dark: TAN,
+    pebble: STONE_LIGHT,
+};
+
+/// Buzkar: snowfields with icy dimples, frozen reeds, frost blooms, grey
+/// frozen earth and crusted ice around its ponds.
+const SNOW: Ground = Ground {
+    field: FROST,
+    field_shade: ICE,
+    sprout: STEEL,
+    sprout_tip: WHITE,
+    tuft_dark: STONE,
+    tuft: STONE_LIGHT,
+    tuft_light: STEEL,
+    petals: [SKY, VIOLET, BLUE, PLUM],
+    stem: GREEN_DEEP,
+    soil: STONE_LIGHT,
+    soil_dark: STONE,
+    soil_light: STEEL,
+    shore: ICE,
+    shore_light: FROST,
+    shore_dark: SKY,
+    pebble: STONE,
+};
+
+fn grass_tile(ground: &Ground, seed: u32) -> Tile {
+    let mut tile = Tile::filled(ground.field);
     for (x, y, bits) in spots(seed, 4, 60) {
         match bits % 8 {
             0..=2 => {
-                tile.row(x, y, 2, GRASS_SHADE);
-                tile.put(x + 1, y + 1, GRASS_SHADE);
+                tile.row(x, y, 2, ground.field_shade);
+                tile.put(x + 1, y + 1, ground.field_shade);
             }
             3 | 4 => {
-                tile.put(x - 1, y - 1, GRASS_SHADE);
-                tile.put(x, y, GRASS_SHADE);
-                tile.put(x + 1, y - 1, GRASS_SHADE);
+                tile.put(x - 1, y - 1, ground.field_shade);
+                tile.put(x, y, ground.field_shade);
+                tile.put(x + 1, y - 1, ground.field_shade);
             }
             5 | 6 => {
-                tile.put(x, y, GREEN);
-                tile.put(x, y - 1, LIME);
+                tile.put(x, y, ground.sprout);
+                tile.put(x, y - 1, ground.sprout_tip);
             }
-            _ => tile.put(x, y, LIME),
+            _ => tile.put(x, y, ground.sprout_tip),
         }
     }
     tile
 }
 
-pub fn grass() -> Vec<Canvas> {
-    variants(|v| grass_tile(100 + v))
+fn field(ground: &Ground) -> Vec<Canvas> {
+    variants(|v| grass_tile(ground, 100 + v))
 }
 
-pub fn tall_grass() -> Vec<Canvas> {
+fn tufts(ground: &Ground) -> Vec<Canvas> {
+    let (dark, mid, light) = (ground.tuft_dark, ground.tuft, ground.tuft_light);
     variants(|v| {
-        let mut tile = grass_tile(200 + v);
+        let mut tile = grass_tile(ground, 200 + v);
         for (x, y, bits) in spots(300 + v, 4, 60) {
-            // A tuft: dark roots, mid blades, sunlit tips leaning either way.
+            // A tuft: dark roots, mid blades, light tips leaning either way.
             let lean = if bits % 2 == 0 { 1 } else { -1 };
-            for (dx, color) in [(-2, GREEN), (-1, GREEN_DEEP), (0, GREEN), (1, GREEN_DEEP)] {
+            for (dx, color) in [(-2, mid), (-1, dark), (0, mid), (1, dark)] {
                 tile.put(x + dx * lean, y, color);
             }
-            for (dx, color) in [(-2, LIME), (-1, GREEN), (0, LIME), (1, GREEN)] {
+            for (dx, color) in [(-2, light), (-1, mid), (0, light), (1, mid)] {
                 tile.put(x + dx * lean, y - 1, color);
             }
-            tile.put(x - lean, y - 2, GREEN);
-            tile.put(x + lean, y - 2, LIME);
-            tile.put(x - lean, y - 3, LIME);
+            tile.put(x - lean, y - 2, mid);
+            tile.put(x + lean, y - 2, light);
+            tile.put(x - lean, y - 3, light);
         }
         tile
     })
 }
 
-pub fn flowers() -> Vec<Canvas> {
+fn blooms(ground: &Ground) -> Vec<Canvas> {
     variants(|v| {
-        let mut tile = grass_tile(400 + v);
+        let mut tile = grass_tile(ground, 400 + v);
         for (x, y, bits) in spots(500 + v, 8, 65) {
-            let petal = [WHITE, CORAL, VIOLET, GOLD][(bits % 4) as usize];
+            let petal = ground.petals[(bits % 4) as usize];
             let heart = if petal == GOLD { CORAL } else { GOLD };
             tile.put(x, y - 1, petal);
             tile.put(x - 1, y, petal);
             tile.put(x + 1, y, petal);
             tile.put(x, y + 1, petal);
             tile.put(x, y, heart);
-            tile.put(x, y + 2, GREEN);
+            tile.put(x, y + 2, ground.stem);
             if bits % 3 == 0 {
                 // A lone bud keeps it company.
                 tile.put(x + 4, y + 3, petal);
-                tile.put(x + 4, y + 4, GREEN);
+                tile.put(x + 4, y + 4, ground.stem);
             }
         }
         tile
     })
+}
+
+fn earth(ground: &Ground) -> Vec<Canvas> {
+    variants(|v| {
+        let mut tile = Tile::filled(ground.soil);
+        for (x, y, bits) in spots(600 + v, 4, 65) {
+            match bits % 4 {
+                0 => tile.row(x, y, 2, ground.soil_dark),
+                1 => {
+                    tile.put(x, y, ground.soil_light);
+                    tile.put(x, y + 1, ground.soil_dark);
+                }
+                2 => tile.put(x, y, ground.soil_dark),
+                _ => tile.row(x, y, 2, ground.soil_light),
+            }
+        }
+        tile
+    })
+}
+
+fn shore(ground: &Ground) -> Vec<Canvas> {
+    variants(|v| {
+        let mut tile = Tile::filled(ground.shore);
+        for (x, y, bits) in spots(700 + v, 4, 60) {
+            match bits % 4 {
+                0 => tile.row(x, y, 3, ground.shore_light),
+                1 => tile.row(x, y, 2, ground.shore_dark),
+                2 => tile.put(x, y, ground.shore_light),
+                _ if bits % 3 == 0 => {
+                    tile.put(x, y, ground.pebble);
+                    tile.put(x, y + 1, ground.shore_dark);
+                }
+                _ => tile.put(x, y, ground.shore_dark),
+            }
+        }
+        tile
+    })
+}
+
+pub fn grass() -> Vec<Canvas> {
+    field(&WOODS)
+}
+
+pub fn tall_grass() -> Vec<Canvas> {
+    tufts(&WOODS)
+}
+
+pub fn flowers() -> Vec<Canvas> {
+    blooms(&WOODS)
 }
 
 pub fn dirt() -> Vec<Canvas> {
-    variants(|v| {
-        let mut tile = Tile::filled(TAN);
-        for (x, y, bits) in spots(600 + v, 4, 65) {
-            match bits % 4 {
-                0 => tile.row(x, y, 2, BARK),
-                1 => {
-                    tile.put(x, y, SAND);
-                    tile.put(x, y + 1, BARK);
-                }
-                2 => tile.put(x, y, BARK),
-                _ => tile.row(x, y, 2, SAND),
-            }
-        }
-        tile
-    })
+    earth(&WOODS)
 }
 
 pub fn sand() -> Vec<Canvas> {
-    variants(|v| {
-        let mut tile = Tile::filled(SAND);
-        for (x, y, bits) in spots(700 + v, 4, 60) {
-            match bits % 4 {
-                0 => tile.row(x, y, 3, SAND_LIGHT),
-                1 => tile.row(x, y, 2, TAN),
-                2 => tile.put(x, y, SAND_LIGHT),
-                _ if bits % 3 == 0 => {
-                    tile.put(x, y, STONE_LIGHT);
-                    tile.put(x, y + 1, TAN);
-                }
-                _ => tile.put(x, y, TAN),
+    shore(&WOODS)
+}
+
+/// Buzkar's snowfield, in place of grass.
+pub fn snow() -> Vec<Canvas> {
+    field(&SNOW)
+}
+
+/// Frozen reeds poking through the snow, in place of tall grass.
+pub fn snow_reeds() -> Vec<Canvas> {
+    tufts(&SNOW)
+}
+
+/// Frost blooms on the snow, in place of flowers.
+pub fn snow_blooms() -> Vec<Canvas> {
+    blooms(&SNOW)
+}
+
+/// Grey frozen earth, in place of dirt.
+pub fn frozen_earth() -> Vec<Canvas> {
+    earth(&SNOW)
+}
+
+/// Crusted ice around a frozen pond, in place of sand.
+pub fn snow_shore() -> Vec<Canvas> {
+    shore(&SNOW)
+}
+
+/// A frozen pond: still ice with pale streaks and dark cracks, and a glint
+/// that slides one quarter tile per frame, so the four frames loop and
+/// still tile.
+pub fn ice() -> Vec<Canvas> {
+    const STREAKS: [(i32, i32, i32); 4] = [(1, 3, 5), (10, 6, 4), (5, 11, 5), (13, 14, 3)];
+    const CRACKS: [(i32, i32, i32, i32); 3] = [(3, 7, 1, 4), (11, 1, -1, 3), (9, 12, 1, 3)];
+    (0..4)
+        .map(|frame| {
+            let mut tile = Tile::filled(SKY);
+            for (x, y, len) in STREAKS {
+                tile.row(x, y, len, ICE);
+                tile.put(x + 1, y + 1, ICE);
             }
-        }
-        tile
-    })
+            for (x, y, step, len) in CRACKS {
+                for i in 0..len {
+                    tile.put(x + i * step, y + i, BLUE);
+                }
+                tile.put(x + len * step, y + len - 1, NAVY);
+            }
+            // The glint: a short bright diagonal sliding to the right.
+            let glint = frame * 4;
+            tile.put(glint + 2, 2, WHITE);
+            tile.put(glint + 3, 1, FROST);
+            tile.put(glint + 1, 3, FROST);
+            tile.put(glint + 10, 9, FROST);
+            tile.put(glint + 11, 8, WHITE);
+            tile.0
+        })
+        .collect()
 }
 
 /// Shimmering water: wave crests drift one quarter tile per frame, so the
