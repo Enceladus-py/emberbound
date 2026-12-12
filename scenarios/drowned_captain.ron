@@ -3,14 +3,20 @@
 // the captain out, then fights him in place, swinging and healed every 5 s,
 // through his shielded charges, his rings of marsh water and his enrage.
 // Checked to hold for seeds 1-10: the captain is still standing ten seconds
-// in on every seed and falls within a minute (by 3600 ticks).
+// in on every seed and falls within a minute (by 3600 ticks). Since the
+// run-variety kut (45 in all) a first-card Warrior draws fewer boons for
+// the blow, so he is given 75 s (seed 1 had him down to 95 of 700 health
+// at a minute; seeds 2-10 not checked again).
 (
     seed: 1,
-    ticks: 3600,
+    ticks: 4500,
     loadout: (Warrior, Cinder, Marsh),
     commands: [
         GrantEmbers(amount: 2000),
         SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
@@ -33,7 +39,7 @@
         // Ten seconds of fighting do not fell him.
         At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["DrownedCaptain"]),
         // Then he falls, and the hero stands.
-        At(tick: 3600, hero_alive: true, dragons_slain_at_least: 1),
+        At(tick: 4500, hero_alive: true, dragons_slain_at_least: 1),
         NoEvent(name: "run_end"),
     ],
 )

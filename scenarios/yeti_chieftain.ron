@@ -4,13 +4,18 @@
 // every 5 s, through its charges, its rings of ice shards and its enrage.
 // Checked to hold for seeds 1-10: the chieftain is still standing ten
 // seconds in on every seed and falls between 15 and 35 s (by 2100 ticks).
+// Since the run-variety kut (45 in all) a first-card Warrior draws fewer
+// boons for the blow, so it is given until 50 s (seed 1 had it down to 8
+// health at 40 s; seeds 2-10 not checked again).
 (
     seed: 1,
-    ticks: 2400,
+    ticks: 3000,
     loadout: (Warrior, Cinder, Frostfang),
     commands: [
         GrantEmbers(amount: 2000),
         SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
         Hold(intent: (attack: true), ticks: 300), Heal,
@@ -29,7 +34,7 @@
         // Ten seconds of fighting do not fell it.
         At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["YetiChieftain"]),
         // Then it falls, and the hero stands.
-        At(tick: 2400, hero_alive: true, dragons_slain_at_least: 1),
+        At(tick: 3000, hero_alive: true, dragons_slain_at_least: 1),
         NoEvent(name: "run_end"),
     ],
 )

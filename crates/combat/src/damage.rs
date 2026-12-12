@@ -596,6 +596,27 @@ mod tests {
         assert_eq!(health(&app, hero), 0.0, "a dead hero is not healed");
     }
 
+    /// Run variety: Dragonbane deepens only the hero's own blows, and only
+    /// on dragons; every blow of the hero's that lands is told of.
+    #[test]
+    fn dragonbane_and_word_of_the_heros_blows() {
+        let mut app = app();
+        app.world_mut().resource_mut::<HeroState>().stats.boss_damage = 0.5;
+        let dragon = Dragon { kind: BossKind::MossWyrm, xp_reward: 1 };
+        let dragon = app.world_mut().spawn((dragon, Transform::default(), Health::full(100.0))).id();
+        let monster = spawn_monster(&mut app);
+        let own = AttackProfile { hero_blow: true, ..GRAZE };
+        hit(&mut app, dragon, own);
+        hit(&mut app, dragon, GRAZE);
+        hit(&mut app, monster, own);
+        app.update();
+        assert_eq!(health(&app, dragon), 100.0 - 15.0 - 10.0);
+        assert_eq!(health(&app, monster), 10.0, "no deeper blows on the horde");
+        let landed = drain::<BlowLanded>(&mut app);
+        let told: Vec<(Entity, f32)> = landed.iter().map(|blow| (blow.target, blow.amount)).collect();
+        assert_eq!(told, vec![(dragon, 15.0), (monster, 10.0)], "only the hero's own blows");
+    }
+
     /// The next draw from the gameplay rng after one lethal blow on the
     /// hero (with or without a rebirth) or on a dragon.
     fn rng_after_lethal_blow(rebirth: bool, dragon: bool) -> (u64, usize) {

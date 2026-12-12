@@ -9,9 +9,12 @@
 // at it while it lies above the sand, until it dives again. No smiting the
 // serpent once it is up: the fight is fought. Its fall, the last of
 // Kumsar's chain, wins the run, between 25 and 80 s in on seeds 1-10.
+// Since the run-variety kut (45 in all) a first-card Warrior draws fewer
+// boons for the blow, so it is given until 95 s (seed 1 nearly had it at
+// 80 s; seeds 2-10 not checked again).
 (
     seed: 1,
-    ticks: 4800,
+    ticks: 5700,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
         GrantEmbers(amount: 2000),
@@ -23,6 +26,11 @@
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
+        Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
@@ -61,6 +69,6 @@
         // Fifteen seconds in it still stands.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["SandSerpent"]),
         // Its fall wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4800),
+        Event(name: "run_end", outcome: "victory", by_tick: 5700),
     ],
 )
