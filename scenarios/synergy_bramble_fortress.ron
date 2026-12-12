@@ -1,0 +1,24 @@
+// Bramble Fortress (run variety: synergies): Thornhide and Scalemail
+// together double the thorns and burst them at every foe close by whenever
+// the hero is hurt. Standing idle in a 40-monster horde for 10 s (healed
+// every two seconds: this tests the thorns, not the hero), the hero who
+// never swings cuts some of it down: 18-26 kills on seeds 1-10, where
+// Thornhide alone makes 0.
+(
+    seed: 1,
+    ticks: 600,
+    commands: [
+        GrantBoon(boon: Thornhide),
+        GrantBoon(boon: Scalemail),
+        SpawnHorde(count: 40),
+        Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120),
+        Heal, Wait(ticks: 120), Heal, Wait(ticks: 120),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 5, synergies: ["BrambleFortress"]),
+        At(tick: 599, hero_alive: true, kills_at_least: 14),
+        Event(name: "synergy_awakened", by_tick: 5),
+    ],
+)
