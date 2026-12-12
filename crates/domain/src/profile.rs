@@ -255,7 +255,9 @@ pub struct LifetimeStats {
 /// Everything kept between runs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Profile {
-    /// The format this profile was read from; [`Profile::VERSION`] once saved.
+    /// The format this profile was read from. It is saved as at least
+    /// [`Profile::VERSION`]; a newer build's number is kept, so that build
+    /// doesn't take the file for an old one.
     pub version: u32,
     pub gold: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
@@ -268,6 +270,46 @@ pub struct Profile {
     pub settings: Settings,
     pub stats: LifetimeStats,
     pub best_run: Option<BestRun>,
+    /// What this build couldn't read, written back unchanged so an older
+    /// build never wipes a newer build's data.
+    pub unknown: Unknown,
+}
+
+/// Saved data from a newer build: lines whose key this build doesn't know,
+/// and unlocks whose slug it doesn't know, in the order they were read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unknown {
+    /// Whole `key=value` lines.
+    pub lines: Vec<(String, String)>,
+    pub heroes: Vec<String>,
+    pub weapons: Vec<String>,
+    pub dragons: Vec<String>,
+}
+
+impl Unknown {
+    /// Whether `text` could be a key or slug some build wrote: plain ASCII
+    /// letters, digits, `.`, `_` and `-`. Anything else is damage, not data.
+    fn plausible(text: &str) -> bool {
+        !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    }
+
+    /// Keeps a line with a key this build doesn't know; a later line with
+    /// the same key wins, as it does for known keys.
+    fn remember(&mut self, key: &str, value: &str) {
+        if !Unknown::plausible(key) || value.chars().any(char::is_control) {
+            return;
+        }
+        match self.lines.iter_mut().find(|(kept, _)| kept == key) {
+            Some((_, kept)) => value.clone_into(kept),
+            None => self.lines.push((key.to_owned(), value.to_owned())),
+        }
+    }
+
+    fn keep(list: &mut Vec<String>, slug: &str) {
+        if Unknown::plausible(slug) && !list.iter().any(|kept| kept == slug) {
+            list.push(slug.to_owned());
+        }
+    }
 }
 
 impl Default for Profile {
@@ -283,6 +325,7 @@ impl Default for Profile {
             settings: Settings::default(),
             stats: LifetimeStats::default(),
             best_run: None,
+            unknown: Unknown::default(),
         }
     }
 }
@@ -384,11 +427,18 @@ impl Profile {
 
     /// Plain `key=value` lines, read back by [`Profile::from_text`].
     pub fn to_text(&self) -> String {
-        let mut lines = vec![format!("version={}", Profile::VERSION), format!("gold={}", self.gold)];
-        let list = |slugs: Vec<&str>| slugs.join(",");
-        lines.push(format!("heroes={}", list(self.unlocked_heroes.iter().map(|id| id.slug()).collect())));
-        lines.push(format!("weapons={}", list(self.unlocked_weapons.iter().map(|id| id.slug()).collect())));
-        lines.push(format!("dragons={}", list(self.unlocked_dragons.iter().map(|id| id.slug()).collect())));
+        let version = self.version.max(Profile::VERSION);
+        let mut lines = vec![format!("version={version}"), format!("gold={}", self.gold)];
+        let list = |known: Vec<&str>, unknown: &[String]| {
+            known.into_iter().chain(unknown.iter().map(String::as_str)).collect::<Vec<_>>().join(",")
+        };
+        let unknown = &self.unknown;
+        let heroes = list(self.unlocked_heroes.iter().map(|id| id.slug()).collect(), &unknown.heroes);
+        let weapons = list(self.unlocked_weapons.iter().map(|id| id.slug()).collect(), &unknown.weapons);
+        let dragons = list(self.unlocked_dragons.iter().map(|id| id.slug()).collect(), &unknown.dragons);
+        lines.push(format!("heroes={heroes}"));
+        lines.push(format!("weapons={weapons}"));
+        lines.push(format!("dragons={dragons}"));
         for (realm, progress) in &self.realm_progress {
             lines.push(format!("realm.{}.objectives={}", realm.slug(), progress.objectives_done));
             if let Some(time) = progress.best_time {
@@ -426,13 +476,15 @@ impl Profile {
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
         }
+        lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
     }
 
-    /// Reads what [`Profile::to_text`] wrote. Never fails: unknown keys and
-    /// malformed values are skipped, so a damaged or newer save loses only
-    /// what can't be read. The starting hero, dragon and realm are always
+    /// Reads what [`Profile::to_text`] wrote. Never fails: malformed values
+    /// and garbage lines are skipped, and keys and unlocks this build doesn't
+    /// know are kept in [`Profile::unknown`], so a damaged save loses only
+    /// what can't be read and a newer save loses nothing. The starting hero, dragon and realm are always
     /// unlocked, and a selected weapon outside the selected hero's armory
     /// (or saved before weapons were picked) becomes their starting weapon.
     pub fn from_text(text: &str) -> Profile {
@@ -488,9 +540,30 @@ impl Profile {
         match key {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
-            "heroes" => self.unlocked_heroes.extend(ids(value).filter_map(HeroId::from_slug)),
-            "weapons" => self.unlocked_weapons.extend(ids(value).filter_map(WeaponId::from_slug)),
-            "dragons" => self.unlocked_dragons.extend(ids(value).filter_map(DragonId::from_slug)),
+            "heroes" => {
+                for slug in ids(value) {
+                    match HeroId::from_slug(slug) {
+                        Some(id) => _ = self.unlocked_heroes.insert(id),
+                        None => Unknown::keep(&mut self.unknown.heroes, slug),
+                    }
+                }
+            }
+            "weapons" => {
+                for slug in ids(value) {
+                    match WeaponId::from_slug(slug) {
+                        Some(id) => _ = self.unlocked_weapons.insert(id),
+                        None => Unknown::keep(&mut self.unknown.weapons, slug),
+                    }
+                }
+            }
+            "dragons" => {
+                for slug in ids(value) {
+                    match DragonId::from_slug(slug) {
+                        Some(id) => _ = self.unlocked_dragons.insert(id),
+                        None => Unknown::keep(&mut self.unknown.dragons, slug),
+                    }
+                }
+            }
             "selected.hero" => set_some(&mut self.selected.hero, HeroId::from_slug(value)),
             "selected.weapon" => set_some(&mut self.selected.weapon, WeaponId::from_slug(value)),
             "selected.dragon" => set_some(&mut self.selected.dragon, DragonId::from_slug(value)),
@@ -518,16 +591,17 @@ impl Profile {
             }
             _ if key.starts_with("settings.volume.") => {
                 let slug = &key["settings.volume.".len()..];
-                if let Some(bus) = Bus::ALL.into_iter().find(|bus| bus.slug() == slug) {
-                    set_volume(self.settings.volumes.bus_mut(bus), value);
+                match Bus::ALL.into_iter().find(|bus| bus.slug() == slug) {
+                    Some(bus) => set_volume(self.settings.volumes.bus_mut(bus), value),
+                    None => self.unknown.remember(key, value),
                 }
             }
             _ => {
                 let Some((realm, field)) = key.strip_prefix("realm.").and_then(|rest| rest.split_once('.'))
                 else {
-                    return;
+                    return self.unknown.remember(key, value);
                 };
-                let Some(realm) = RealmId::from_slug(realm) else { return };
+                let Some(realm) = RealmId::from_slug(realm) else { return self.unknown.remember(key, value) };
                 match field {
                     "objectives" => {
                         if let Ok(done) = value.parse() {
@@ -542,7 +616,7 @@ impl Profile {
                             self.realm_progress.entry(realm).or_default().best_time = Some(time);
                         }
                     }
-                    _ => {}
+                    _ => self.unknown.remember(key, value),
                 }
             }
         }
@@ -747,7 +821,59 @@ mod tests {
             format!("version=99\nwallet.scales=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
         let profile = Profile::from_text(&text);
         assert_eq!(profile.version, 99);
-        assert_eq!(Profile { version: Profile::VERSION, ..profile }, rich_profile());
+        let kept = Unknown { lines: vec![("wallet.scales".into(), "5".into())], ..Unknown::default() };
+        assert_eq!(
+            Profile { version: Profile::VERSION, unknown: Unknown::default(), ..profile.clone() },
+            rich_profile()
+        );
+        assert_eq!(profile.unknown, kept);
+        let saved = profile.to_text();
+        assert!(saved.starts_with("version=99\n"), "a newer build's number is kept: {saved}");
+        assert!(saved.contains("\nwallet.scales=5\n"));
+        assert_eq!(Profile::from_text(&saved), profile);
+    }
+
+    #[test]
+    fn an_older_build_keeps_what_a_newer_one_saved() {
+        let text = "version=1\nheroes=warrior,someone_new\nweapons=spear,ember_whip\ndragons=cinder,gale\n\
+                    gear.ring=ember_band\nrealm.atlantis.objectives=3\nrealm.emberwood.stars=2\n\
+                    settings.volume.voice=7\nachievements=first_blood,no_hit\ngear.ring=ash_band\n";
+        let profile = Profile::from_text(text);
+        assert_eq!(profile.unlocked_heroes, BTreeSet::from([HeroId::Warrior]));
+        assert_eq!(
+            profile.unknown,
+            Unknown {
+                lines: vec![
+                    ("gear.ring".into(), "ash_band".into()),
+                    ("realm.atlantis.objectives".into(), "3".into()),
+                    ("realm.emberwood.stars".into(), "2".into()),
+                    ("settings.volume.voice".into(), "7".into()),
+                    ("achievements".into(), "first_blood,no_hit".into()),
+                ],
+                heroes: vec!["someone_new".into()],
+                weapons: vec!["ember_whip".into()],
+                dragons: vec!["gale".into()],
+            }
+        );
+        let saved = profile.to_text();
+        for line in [
+            "heroes=warrior,someone_new",
+            "weapons=spear,ember_whip",
+            "dragons=cinder,gale",
+            "gear.ring=ash_band",
+            "realm.atlantis.objectives=3",
+            "achievements=first_blood,no_hit",
+        ] {
+            assert!(saved.lines().any(|saved| saved == line), "{line} is written back:\n{saved}");
+        }
+        assert_eq!(Profile::from_text(&saved), profile, "and survives another round");
+    }
+
+    #[test]
+    fn damage_is_not_kept_as_unknown_data() {
+        let profile =
+            Profile::from_text("nonsense\n=5\n\u{0}=\u{0}\n☃=☃\nheroes=wiz ard,,\u{7}\nnew.key=a\u{1b}b\n");
+        assert_eq!(profile, Profile::default());
     }
 
     #[test]
