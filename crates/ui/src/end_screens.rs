@@ -175,8 +175,9 @@ struct ObjectivesBlock;
 struct ObjectiveRow;
 
 /// A row per objective of the run (its tracker line, and done or missed)
-/// under a total, "Objectives 2/3". A run with no objectives shows nothing.
-/// There is room under the rows for what the objectives earned.
+/// under a total, "Objectives 2/3", all in small type so the screen still
+/// fits. A run with no objectives shows nothing. There is room under the
+/// rows for what the objectives earned.
 fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
     let rows: Vec<_> = run
         .0
@@ -199,12 +200,11 @@ fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
             display: shown,
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(6),
-            margin: UiRect::bottom(px(4)),
+            row_gap: px(2),
             ..default()
         },
         Children::spawn((
-            Spawn(label(tally, font::BODY, theme::EMBER)),
+            Spawn(label(tally, font::SMALL, theme::EMBER)),
             SpawnIter(rows.into_iter().map(|(name, mark, color)| {
                 (
                     ObjectiveRow,
@@ -247,8 +247,7 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
         panel(Node {
             flex_direction: FlexDirection::Column,
             row_gap: px(10),
-            padding: UiRect::axes(px(36), px(22)),
-            margin: px(10).vertical(),
+            padding: UiRect::axes(px(36), px(16)),
             min_width: px(420),
             ..default()
         }),
@@ -279,13 +278,15 @@ mod tests {
         app
     }
 
-    /// Each row's two texts, the line and the mark, in order.
+    /// Each row's two texts, the line and the mark, in the block's order.
     fn rows(app: &mut App) -> Vec<(String, String)> {
-        let rows: Vec<Entity> =
-            app.world_mut().query_filtered::<Entity, With<ObjectiveRow>>().iter(app.world()).collect();
+        let block =
+            app.world_mut().query_filtered::<Entity, With<ObjectivesBlock>>().single(app.world()).unwrap();
+        let world = app.world();
+        let rows: Vec<Entity> = world.get::<Children>(block).unwrap().to_vec();
         rows.into_iter()
+            .filter(|&row| world.get::<ObjectiveRow>(row).is_some())
             .map(|row| {
-                let world = app.world();
                 let texts: Vec<String> = world
                     .get::<Children>(row)
                     .unwrap()

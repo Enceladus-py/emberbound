@@ -292,8 +292,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ObjectiveDone => ["Objective complete", "Görev tamam"],
         AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
         ObjectivesTally => ["Objectives {0}/{1}", "Görevler {0}/{1}"],
-        ObjectiveMet => ["Done", "Tamam"],
-        ObjectiveMissed => ["Missed", "Kaçırıldı"],
+        ObjectiveMet => ["Done", "Tamamlandı"],
+        ObjectiveMissed => ["Missed", "Tamamlanmadı"],
 
         SettingsTitle => ["Settings", "Ayarlar"],
         SettingLanguage => ["Language", "Dil"],

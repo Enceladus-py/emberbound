@@ -73,7 +73,9 @@ pub fn screen_root() -> impl Bundle {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            row_gap: px(22),
+            // Tight enough for the end screens' objectives to fit in the
+            // 720 design pixels of height with two rows of boons.
+            row_gap: px(12),
             padding: px(24).all(),
             ..default()
         },
