@@ -1,6 +1,6 @@
 //! The economy: gold earned by playing, kept between runs in the profile's
 //! wallet ([`crate::profile::Profile::gold`]) and spent on heroes, weapons
-//! and dragons (and later the Forge and revives, #64).
+//! and dragons, and on the Forge ([`crate::forge`]) (revives later, #64).
 //!
 //! A run pays out at its end: [`payout`] gives the gold for each part of the
 //! run, so the end screens can show the breakdown.
@@ -27,6 +27,8 @@ pub struct RunTally {
     pub objectives_done: u32,
     /// The realm's last boss fell.
     pub cleared: bool,
+    /// The Forge's Greed share on top of everything else, in percent.
+    pub greed_percent: u64,
 }
 
 /// The gold a run earned, part by part.
@@ -38,6 +40,8 @@ pub struct Payout {
     pub objectives: u64,
     /// The bonus for clearing the realm; zero on a fall.
     pub clear_bonus: u64,
+    /// The Forge's Greed bonus, on all of the above.
+    pub greed: u64,
 }
 
 impl Payout {
@@ -48,11 +52,13 @@ impl Payout {
             .saturating_add(self.dragons)
             .saturating_add(self.objectives)
             .saturating_add(self.clear_bonus)
+            .saturating_add(self.greed)
     }
 }
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
-/// and objectives × 75, and half as much again for a cleared realm.
+/// and objectives × 75, half as much again for a cleared realm, and Greed's
+/// share of all that on top.
 pub fn payout(run: &RunTally) -> Payout {
     let minutes = if run.seconds.is_finite() { (run.seconds.max(0.0) / 60.0) as u64 } else { 0 };
     let mut payout = Payout {
@@ -61,10 +67,12 @@ pub fn payout(run: &RunTally) -> Payout {
         dragons: u64::from(run.dragons_slain).saturating_mul(GOLD_PER_DRAGON),
         objectives: u64::from(run.objectives_done).saturating_mul(GOLD_PER_OBJECTIVE),
         clear_bonus: 0,
+        greed: 0,
     };
     if run.cleared {
         payout.clear_bonus = payout.total().saturating_mul(CLEAR_BONUS_PERCENT) / 100;
     }
+    payout.greed = payout.total().saturating_mul(run.greed_percent) / 100;
     payout
 }
 
@@ -74,21 +82,52 @@ mod tests {
 
     #[test]
     fn a_fall_pays_for_what_the_run_did() {
-        let run =
-            RunTally { kills: 240, seconds: 359.9, dragons_slain: 1, objectives_done: 2, cleared: false };
+        let run = RunTally {
+            kills: 240,
+            seconds: 359.9,
+            dragons_slain: 1,
+            objectives_done: 2,
+            ..RunTally::default()
+        };
         let paid = payout(&run);
-        assert_eq!(paid, Payout { kills: 240, minutes: 50, dragons: 150, objectives: 150, clear_bonus: 0 });
+        assert_eq!(
+            paid,
+            Payout { kills: 240, minutes: 50, dragons: 150, objectives: 150, ..Payout::default() }
+        );
         assert_eq!(paid.total(), 590);
     }
 
     #[test]
     fn a_clear_pays_half_as_much_again() {
-        let run =
-            RunTally { kills: 501, seconds: 1200.0, dragons_slain: 3, objectives_done: 3, cleared: true };
+        let run = RunTally {
+            kills: 501,
+            seconds: 1200.0,
+            dragons_slain: 3,
+            objectives_done: 3,
+            cleared: true,
+            ..RunTally::default()
+        };
         let paid = payout(&run);
         // 501 + 200 + 450 + 225 = 1376, and half of it rounded down.
         assert_eq!(paid.clear_bonus, 688);
         assert_eq!(paid.total(), 2064);
+    }
+
+    #[test]
+    fn greed_adds_its_share_of_everything_else() {
+        let run = RunTally {
+            kills: 501,
+            seconds: 1200.0,
+            dragons_slain: 3,
+            objectives_done: 3,
+            cleared: true,
+            greed_percent: 15,
+        };
+        let paid = payout(&run);
+        // 15% of the 2064 a plain clear pays, rounded down.
+        assert_eq!(paid.greed, 309);
+        assert_eq!(paid.total(), 2373);
+        assert_eq!(payout(&RunTally { greed_percent: 25, ..RunTally::default() }).total(), 0);
     }
 
     #[test]

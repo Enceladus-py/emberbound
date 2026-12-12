@@ -16,6 +16,7 @@ pub mod command;
 pub mod companion;
 pub mod economy;
 pub mod encounter;
+pub mod forge;
 pub mod lexicon;
 pub mod objective;
 pub mod ports;

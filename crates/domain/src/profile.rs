@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::forge::{ForgeError, ForgeRanks, ForgeUpgrade};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
 use crate::roster::WeaponId;
@@ -274,6 +275,8 @@ pub struct Profile {
     pub unlocked_weapons: BTreeSet<WeaponId>,
     pub unlocked_dragons: BTreeSet<DragonId>,
     pub realm_progress: BTreeMap<RealmId, RealmProgress>,
+    /// The Forge ranks bought so far.
+    pub forge: ForgeRanks,
     pub selected: Loadout,
     pub settings: Settings,
     pub stats: LifetimeStats,
@@ -329,6 +332,7 @@ impl Default for Profile {
             unlocked_weapons: BTreeSet::new(),
             unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
             realm_progress: BTreeMap::new(),
+            forge: ForgeRanks::default(),
             selected: Loadout::default(),
             settings: Settings::default(),
             stats: LifetimeStats::default(),
@@ -402,6 +406,19 @@ impl Profile {
         self.gold -= weapon.price();
         self.unlocked_weapons.insert(weapon);
         true
+    }
+
+    /// Buys the next rank of `upgrade` with gold, and gives the new rank.
+    /// Nothing is spent if it is maxed or the wallet is short.
+    pub fn upgrade_forge(&mut self, upgrade: ForgeUpgrade) -> Result<u8, ForgeError> {
+        let cost = self.forge.next_cost(upgrade).ok_or(ForgeError::Maxed)?;
+        if self.gold < cost {
+            return Err(ForgeError::Short { cost });
+        }
+        self.gold -= cost;
+        let rank = self.forge.rank(upgrade) + 1;
+        self.forge.set(upgrade, rank);
+        Ok(rank)
     }
 
     /// Whether the dragon can be picked.
@@ -546,6 +563,13 @@ impl Profile {
         }
         lines.push(format!("settings.muted={}", flag(s.volumes.muted)));
 
+        for upgrade in ForgeUpgrade::ALL {
+            let rank = self.forge.rank(upgrade);
+            if rank > 0 {
+                lines.push(format!("forge.{}={rank}", upgrade.slug()));
+            }
+        }
+
         let t = &self.stats;
         lines.push(format!("stats.runs={}", t.runs));
         lines.push(format!("stats.victories={}", t.victories));
@@ -682,6 +706,14 @@ impl Profile {
                     self.stats.seconds_played = seconds;
                 }
             }
+            _ if key.starts_with("forge.") => match ForgeUpgrade::from_slug(&key["forge.".len()..]) {
+                Some(upgrade) => {
+                    if let Ok(rank) = value.parse::<u8>() {
+                        self.forge.set(upgrade, rank);
+                    }
+                }
+                None => self.unknown.remember(key, value),
+            },
             _ if key.starts_with("settings.volume.") => {
                 let slug = &key["settings.volume.".len()..];
                 match Bus::ALL.into_iter().find(|bus| bus.slug() == slug) {
@@ -752,6 +784,8 @@ mod tests {
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
         profile.unlocked_weapons.extend([WeaponId::Crossbow, WeaponId::Spear]);
         profile.unlocked_dragons.insert(DragonId::Rime);
+        profile.forge.set(ForgeUpgrade::Vitality, 2);
+        profile.forge.set(ForgeUpgrade::Greed, 5);
         profile
             .realm_progress
             .insert(RealmId::Emberwood, RealmProgress { objectives_done: 5, best_time: Some(640.5) });
@@ -936,6 +970,27 @@ mod tests {
         fresh.gold += 2_000;
         assert!(fresh.unlock_hero(HeroId::Duelist));
         assert_eq!(fresh.stats.gold_earned, 76, "spending leaves the stat alone");
+    }
+
+    #[test]
+    fn forge_ranks_are_bought_with_gold_and_saved() {
+        let mut profile = Profile { gold: 450, ..Profile::default() };
+        assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Ok(1));
+        assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Ok(2));
+        assert_eq!(profile.gold, 50);
+        assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Err(ForgeError::Short { cost: 600 }));
+        assert_eq!((profile.gold, profile.forge.rank(ForgeUpgrade::Vitality)), (50, 2), "nothing spent");
+        profile.gold = 1_000_000;
+        while profile.upgrade_forge(ForgeUpgrade::Might).is_ok() {}
+        assert_eq!(profile.upgrade_forge(ForgeUpgrade::Might), Err(ForgeError::Maxed));
+        assert_eq!(profile.forge.rank(ForgeUpgrade::Might), crate::forge::MAX_RANK);
+
+        let back = Profile::from_text(&profile.to_text());
+        assert_eq!(back.forge, profile.forge);
+        let odd = Profile::from_text("forge.vitality=99\nforge.might=lots\nforge.luck=3\n");
+        assert_eq!(odd.forge.rank(ForgeUpgrade::Vitality), crate::forge::MAX_RANK, "held to the cap");
+        assert_eq!(odd.forge.rank(ForgeUpgrade::Might), 0);
+        assert!(odd.to_text().contains("forge.luck=3"), "a newer build's upgrade is kept");
     }
 
     #[test]
