@@ -182,7 +182,7 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::SetLoadout { hero, weapon, dragon, realm } => {
-                set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm));
+                set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning);
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
@@ -273,10 +273,11 @@ pub(crate) fn apply_commands(
 
 /// Picks the loadout for the next run, if the profile owns the hero, weapon
 /// and dragon.
-fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout) {
+fn set_loadout(profile: &mut PlayerProfile, loadout: Loadout, tuning: &Tuning) {
     if profile.has_hero(loadout.hero)
         && profile.has_weapon(loadout.weapon)
         && profile.has_dragon(loadout.dragon)
+        && profile.has_realm(loadout.realm, tuning.realms.objectives_to_unlock)
     {
         profile.selected = loadout;
     } else {
@@ -317,6 +318,7 @@ pub(crate) fn apply_frozen_commands(
     mut next_phase: ResMut<NextState<RunPhase>>,
     mut chosen: MessageWriter<BoonChosen>,
     mut recording: ResMut<RunRecording>,
+    tuning: Res<Tuning>,
 ) {
     let phase = phase.map(|phase| *phase.get());
     if phase == Some(RunPhase::Fighting) {
@@ -347,7 +349,7 @@ pub(crate) fn apply_frozen_commands(
             next_state.set(GameState::InRun);
         }
         Command::SetLoadout { hero, weapon, dragon, realm } => {
-            set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm))
+            set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning)
         }
         _ => unreachable!("only commands that act while frozen are taken"),
     }
