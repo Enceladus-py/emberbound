@@ -229,14 +229,14 @@ mod tests {
         app.update();
         assert!(goals(&app).all_done());
         assert_eq!(pending_boons(&app), before + 1, "the chest is one boon pick");
-        // Back to fighting, so the step runs again while the pick waits.
+        // Back to fighting, so the step reads these deaths while the pick waits.
         app.world_mut()
             .resource_mut::<NextState<emberbound_core::RunPhase>>()
             .set(emberbound_core::RunPhase::Fighting);
-        app.update();
         die(&mut app, MonsterKind::Slime);
         die(&mut app, MonsterKind::Bat);
         app.update();
+        assert_eq!(goals(&app).0[0].progress, 1, "the step ran");
         assert_eq!(pending_boons(&app), before + 1, "and opens once");
     }
 
