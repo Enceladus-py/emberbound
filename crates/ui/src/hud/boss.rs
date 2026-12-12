@@ -3,7 +3,9 @@
 //! notch where it enrages, another where a last phase begins, such as
 //! Buzhan's blizzard), flashes as each one starts, burns hotter while
 //! enraged, and for a hydra (Sazkara's Yedra) counts the heads still
-//! standing, greying its fill while they guard the body.
+//! standing, greying its fill while they guard the body. While several
+//! bosses stand at once (Kulzar's elders, #195) it shows the healthiest of
+//! them, whose fall ends the fight last, and says how many more stand.
 //!
 //! Presentation only: these systems run in `Update`, read the bosses'
 //! [`Health`] and the hydra's heads, and change nothing in the run.
@@ -65,7 +67,7 @@ pub(crate) fn phase_marks(spec: &BossSpec) -> [Option<f32>; MARKS] {
     let inside = |share: f32| (share > 0.0 && share < 1.0).then_some(share);
     let enrage = inside(spec.enrage_below);
     let last = match spec.pattern {
-        BossPattern::Dragon(pattern) => pattern.blizzard.and_then(|blizzard| inside(blizzard.below)),
+        BossPattern::Dragon(pattern) => pattern.last_phase_below().and_then(inside),
         _ => None,
     };
     match (enrage, last) {
@@ -199,7 +201,27 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::ScorpionQueen => theme::HEALTH,
         BossKind::TombGuardian => theme::XP,
         BossKind::SandSerpent => theme::EMBER,
+        BossKind::ObsidianColossus => theme::MUTED,
+        BossKind::ImpLord => theme::HEALTH,
+        BossKind::WraithQueen => theme::PARCHMENT,
+        BossKind::AshenTyrantTrue => theme::FLAME,
     }
+}
+
+/// The boss the bar shows, and how many bosses stand: the only one, or,
+/// while several stand at once, the healthiest still standing (the first
+/// of them on a tie). None while no boss is up.
+fn shown_boss<'a>(
+    dragons: impl Iterator<Item = (Entity, &'a Dragon, &'a Health)>,
+) -> Option<((Entity, &'a Dragon, &'a Health), usize)> {
+    let bosses: Vec<_> = dragons.collect();
+    let standing = bosses.iter().filter(|(_, _, health)| !health.is_dead()).count();
+    let shown = bosses
+        .iter()
+        .copied()
+        .filter(|(_, _, health)| !health.is_dead() || standing == 0)
+        .max_by(|a, b| a.2.fraction().total_cmp(&b.2.fraction()).then(b.0.cmp(&a.0)))?;
+    Some((shown, standing.max(1)))
 }
 
 fn show(node: &mut Node, visible: bool) {
@@ -228,7 +250,9 @@ fn update_dragon_bars(
         (With<BossEpithet>, Without<LureText>, Without<BossName>),
     >,
 ) {
-    let boss = dragons.iter().next();
+    let shown = shown_boss(dragons.iter());
+    let boss = shown.map(|(boss, _)| boss);
+    let standing = shown.map_or(0, |(_, standing)| standing);
     let (boss_node, memo) = &mut *boss_box;
     show(boss_node, boss.is_some());
     show(&mut lure_box, boss.is_none() && stats.next_dragon.is_some());
@@ -257,7 +281,10 @@ fn update_dragon_bars(
 
     let enraged = spec.phase(fraction) == DragonPhase::Enraged;
     boss_fill.0.target = fraction;
-    set_text(&mut boss_name, say(language.0, Key::DragonName(dragon.kind)));
+    let name = say(language.0, Key::DragonName(dragon.kind));
+    let name =
+        if standing > 1 { say_with(language.0, Key::HudMoreBosses, &[&name, &(standing - 1)]) } else { name };
+    set_text(&mut boss_name, name);
     let epithet = text(language.0, Key::DragonEpithet(dragon.kind));
 
     let base = dragon_color(dragon.kind);
@@ -287,12 +314,12 @@ fn update_dragon_bars(
 fn show_phases_and_heads(
     tuning: Res<Tuning>,
     language: Res<Language>,
-    dragons: Query<(Entity, &Dragon)>,
+    dragons: Query<(Entity, &Dragon, &Health)>,
     heads: Query<(&HydraHead, Option<&Health>, Has<ContactDamage>)>,
     mut marks: Query<(&PhaseMark, &mut Node), Without<HeadsText>>,
     mut heads_text: Single<(&mut Text, &mut Node, &mut HeadsText), Without<PhaseMark>>,
 ) {
-    let Some((entity, dragon)) = dragons.iter().next() else { return };
+    let Some(((entity, dragon, _), _)) = shown_boss(dragons.iter()) else { return };
     let spec = tuning.bestiary.dragon(dragon.kind);
     let shares = phase_marks(&spec);
     for (PhaseMark(index), mut node) in &mut marks {
@@ -434,6 +461,33 @@ mod tests {
         fight.app.world_mut().resource_mut::<Language>().0 = Lang::Tr;
         fight.app.update();
         assert_eq!(fight.heads().as_deref(), Some("GÖVDE AÇIK - VUR!"));
+    }
+
+    /// While Kulzar's elders stand together (#195), the bar shows the
+    /// healthiest of them and says how many more stand.
+    #[test]
+    fn several_bosses_share_one_bar_showing_the_healthiest() {
+        let mut fight = Fight::new(BossKind::MossWyrm);
+        let max = fight.app.world().resource::<Tuning>().bestiary.dragon(BossKind::FrostDrake).max_health;
+        let frost = fight
+            .app
+            .world_mut()
+            .spawn((Dragon { kind: BossKind::FrostDrake, xp_reward: 0 }, Health::full(max)))
+            .id();
+        fight.hurt_to(0.4);
+        fight.app.update();
+        let name = |fight: &mut Fight| {
+            let world = fight.app.world_mut();
+            world.query_filtered::<&Text, With<BossName>>().single(world).unwrap().0.clone()
+        };
+        assert_eq!(name(&mut fight), "BUZHAN AND 1 MORE");
+        let world = fight.app.world_mut();
+        let target = world.query_filtered::<&Bar, With<BossFill>>().single(world).unwrap().target;
+        assert_eq!(target, 1.0, "the healthier boss's share");
+        let cut = fight.app.world().get::<Health>(frost).unwrap().max();
+        fight.app.world_mut().get_mut::<Health>(frost).unwrap().damage(cut);
+        fight.app.update();
+        assert_eq!(name(&mut fight), "YOSGAR", "the one still standing, alone");
     }
 
     #[test]

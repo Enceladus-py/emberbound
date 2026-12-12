@@ -166,6 +166,24 @@ each name is the same in every language and its epithet is translated
 | Tomb guardian | **Sinbek** | the Tomb Guardian / Mezar Bekçisi | *sın* (tomb, grave figure, Old Turkic) + *bek-* (to guard, as in *bekçi*): "the tomb-guard", a stone sentinel of the old graves | yes |
 | Sand serpent | **Sahrak** | the Sand Serpent / Kum Yılanı | *sahra* (desert): coined with the elders (above) | yes |
 
+### Bosses of Kulzar (#195)
+
+Kulzar's own chain, the gauntlet at the end of the game, five steps long:
+the Obsidian colossus, the Imp lord, the Ash wraith queen, the elders'
+rematch (Yosgar, Buzhan and Sahrak at once, under their own names and
+epithets) and last Kulhan's true form. As in Buzkar, each name is the same
+in every language and its epithet is translated ("Yeltun, the Ash Wraith
+Queen" / "Yeltun, Hortlak Kraliçesi"). Kulhan keeps his name in his true
+form, the elder met in Yarpak Woods, and takes an epithet of his home.
+
+| Working name | Name | Epithet (EN / TR) | Built from | In game |
+|---|---|---|---|---|
+| Obsidian colossus | **Kordag** | the Obsidian Colossus / Obsidyen Dev | *kor* (ember) + *dağ* (mountain): "the ember mountain", a hill of black glass whose slams split the ground to the lava beneath; lord of the Karkaya golems | yes |
+| Imp lord | **Cinkagan** | the Imp Lord / Cin Beyi | *cin* (jinn, as in Odcin) + *kağan* (khagan): "the jinn khagan", who steps between portals with his Odcin imps | yes |
+| Ash wraith queen | **Yeltun** | the Ash Wraith Queen / Hortlak Kraliçesi | *yel* (wind, as in Kulyel) + *hatun* (lady, queen): "the wind lady", queen of the Kulyel wraiths, who sweeps gales of burning ash | yes |
+| The elders' rematch | **Yosgar**, **Buzhan**, **Sahrak** | their own (above) | the elders, met again all at once | yes |
+| Kulhan's true form | **Kulhan** | the Ash Lord / Kül Hanı | the elder's own name (*kül* + *han*, "the ash lord"), at home in Kulzar | yes |
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

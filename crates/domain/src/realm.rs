@@ -120,14 +120,27 @@ pub struct RealmSpec {
 }
 
 impl RealmSpec {
-    /// The boss whose fall wins a run in this realm.
+    /// The boss that leads the last step of the chain: in a realm whose
+    /// last step is one boss, the one whose fall wins a run.
     pub fn final_boss(&self) -> Option<crate::bestiary::BossKind> {
         self.bosses.last().map(|step| step.boss)
     }
 
-    /// How many bosses the realm's chain holds: slay them all to win.
+    /// How many bosses the realm's chain holds, counting every boss of a
+    /// step that brings several: slay them all to win.
     pub fn chain_length(&self) -> u32 {
-        self.bosses.len() as u32
+        self.bosses.iter().map(BossStep::len).sum()
+    }
+
+    /// Whether the fall of `boss`, with `slain` bosses slain in the run so
+    /// far (that one included), wins the run: it is a boss of the chain's
+    /// last step, and that step is over. A last step of one boss is over
+    /// when it falls; one of several, only once every boss of the chain
+    /// has fallen.
+    pub fn wins_on(&self, boss: crate::bestiary::BossKind, slain: u32) -> bool {
+        self.bosses.last().is_some_and(|step| {
+            step.bosses().any(|last| last == boss) && (step.len() == 1 || slain >= self.chain_length())
+        })
     }
 }
 
@@ -222,8 +235,11 @@ impl Realms {
                 if step.kills_to_lure == 0 {
                     return Err(TuningError(format!("{bosses}[{index}]: kills_to_lure must be at least 1")));
                 }
-                if spec.bosses[..index].iter().any(|earlier| earlier.boss == step.boss) {
-                    return Err(TuningError(format!("{bosses}[{index}]: {:?} is listed twice", step.boss)));
+                let earlier: Vec<_> = spec.bosses[..index].iter().flat_map(BossStep::bosses).collect();
+                for (at, boss) in step.bosses().enumerate() {
+                    if step.bosses().take(at).any(|other| other == boss) || earlier.contains(&boss) {
+                        return Err(TuningError(format!("{bosses}[{index}]: {boss:?} is listed twice")));
+                    }
                 }
             }
         }
@@ -552,7 +568,6 @@ mod tests {
         assert!(realms.is_playable(RealmId::Caldera));
         assert_eq!(realms.resolve(RealmId::Caldera), RealmId::Caldera);
         let (caldera, woods) = (realms.spec(RealmId::Caldera), realms.spec(RealmId::Emberwood));
-        assert_eq!(caldera.bosses, woods.bosses, "the woods' chain until Kulzar's own bosses arrive");
         assert!(caldera.lava.is_some_and(|lava| lava.damage > 0.0), "its banks burn");
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
             assert_eq!(spec.lava, None, "{realm:?}");
@@ -619,18 +634,23 @@ mod tests {
         let (marsh, woods) = (realms.spec(RealmId::Marsh), realms.spec(RealmId::Emberwood));
         let chain: Vec<_> = marsh.bosses.iter().map(|step| step.boss).collect();
         assert_eq!(chain, [DrownedCaptain, BogWitch, LeechMother, Hydra]);
+        assert!(marsh.bosses.iter().all(|step| step.with.is_empty()));
         assert_eq!(marsh.final_boss(), Some(Hydra));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
         assert_eq!(lures(marsh)[..3], lures(woods));
         assert_eq!(marsh.bosses[3].kills_to_lure, 54);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
-            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+            assert!(
+                spec.bosses.iter().flat_map(BossStep::bosses).all(|boss| !chain.contains(&boss)),
+                "{realm:?}"
+            );
         }
     }
 
     /// Kumsar's chain (#193) is its own: the Scorpion queen, the Tomb
     /// guardian, then Sahrak, the Sand serpent, lured by the woods' counts;
-    /// none of them is fought anywhere else, and Sahrak's fall wins the run.
+    /// none of them is fought anywhere else (but Sahrak in Kulzar's rematch
+    /// of the elders), and Sahrak's fall wins the run.
     #[test]
     fn kumsar_fights_its_own_chain_ending_with_sahrak() {
         use BossKind::*;
@@ -642,17 +662,79 @@ mod tests {
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
         assert_eq!(lures(dunes), lures(woods));
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Sunscar) {
-            assert!(spec.bosses.iter().all(|step| !chain.contains(&step.boss)), "{realm:?}");
+            let fought = spec.bosses.iter().flat_map(BossStep::bosses).filter(|boss| chain.contains(boss));
+            let rematch = if *realm == RealmId::Caldera { vec![SandSerpent] } else { vec![] };
+            assert_eq!(fought.collect::<Vec<_>>(), rematch, "{realm:?}");
+        }
+        assert!(dunes.wins_on(SandSerpent, 3) && !dunes.wins_on(TombGuardian, 3));
+    }
+
+    /// Kulzar's chain (#195) is its own gauntlet of five steps: the
+    /// Obsidian colossus, the Imp lord, the Ash wraith queen, then the
+    /// elders' rematch (Yosgar, Buzhan and Sahrak at once), and last
+    /// Kulhan's true form, whose fall wins the run. The chain holds seven
+    /// bosses; the rematch counts all three.
+    #[test]
+    fn kulzar_fights_its_own_gauntlet_ending_with_the_ash_lord() {
+        use BossKind::*;
+        let realms = Realms::shipped();
+        let caldera = realms.spec(RealmId::Caldera);
+        let steps: Vec<Vec<BossKind>> = caldera.bosses.iter().map(|step| step.bosses().collect()).collect();
+        assert_eq!(
+            steps,
+            [
+                vec![ObsidianColossus],
+                vec![ImpLord],
+                vec![WraithQueen],
+                vec![MossWyrm, FrostDrake, SandSerpent],
+                vec![AshenTyrantTrue],
+            ]
+        );
+        assert_eq!(caldera.chain_length(), 7);
+        assert_eq!(caldera.final_boss(), Some(AshenTyrantTrue));
+        assert!(caldera.wins_on(AshenTyrantTrue, 7));
+        assert!(!caldera.wins_on(SandSerpent, 7), "the rematch is not the last step");
+        // A last step of several bosses is won only once all have fallen.
+        let mut rematch_last = caldera.clone();
+        rematch_last.bosses.pop();
+        assert!(!rematch_last.wins_on(SandSerpent, 5), "two of the elders still stand");
+        assert!(rematch_last.wins_on(SandSerpent, 6));
+        let lures: Vec<_> = caldera.bosses.iter().map(|step| step.kills_to_lure).collect();
+        assert_eq!(lures, [18, 30, 42, 54, 66]);
+        let own = [ObsidianColossus, ImpLord, WraithQueen, AshenTyrantTrue];
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
+            assert!(
+                spec.bosses.iter().flat_map(BossStep::bosses).all(|boss| !own.contains(&boss)),
+                "{realm:?}"
+            );
         }
     }
 
+    /// A step's bosses are listed once, in the chain and in the step.
+    #[test]
+    fn a_boss_listed_twice_in_a_step_is_refused() {
+        assert_eq!(
+            refused(|spec| spec.bosses[0].with = vec![BossKind::FrostDrake]),
+            "realms.Emberwood.bosses[1]: FrostDrake is listed twice"
+        );
+        assert_eq!(
+            refused(|spec| spec.bosses[0].with = vec![BossKind::YetiChieftain, BossKind::YetiChieftain]),
+            "realms.Emberwood.bosses[0]: YetiChieftain is listed twice"
+        );
+    }
+
     /// A chain is as long as its realm needs: Sazkara's holds four bosses,
-    /// every other realm's the usual three, as before.
+    /// Kulzar's seven in five steps, every other realm's the usual three, as
+    /// before.
     #[test]
     fn chains_differ_in_length_by_realm() {
         for (realm, spec) in &Realms::shipped().realms {
-            let length = if *realm == RealmId::Marsh { 4 } else { BossKind::CHAIN_LENGTH };
-            assert_eq!(spec.bosses.len(), length, "{realm:?}");
+            let (steps, bosses) = match realm {
+                RealmId::Marsh => (4, 4),
+                RealmId::Caldera => (5, 7),
+                _ => (BossKind::CHAIN_LENGTH, BossKind::CHAIN_LENGTH as u32),
+            };
+            assert_eq!((spec.bosses.len(), spec.chain_length()), (steps, bosses), "{realm:?}");
         }
     }
 

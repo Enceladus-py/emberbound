@@ -6,7 +6,8 @@
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
-//!     [--loadouts all|hero:weapon[:dragon],...] [--gear common|rare|epic|legendary|item,...] [--seeds N..]
+//!     [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...]
+//!     [--gear common|rare|epic|legendary|item,...] [--seeds N..]
 //!     [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]
 //! ```
 //!
@@ -16,6 +17,13 @@
 //! `--loadouts` plays each bot with each listed hero, weapon and dragon
 //! friend (`all`: every hero and weapon the tuning lists) and reports each
 //! loadout on its own row; without it the default loadout is played.
+//! `--realms` plays each bot and loadout in each listed realm (by slug:
+//! `emberwood`, `frostfang`, `sunscar`, `marsh`, `caldera`; `all`: every
+//! realm the tuning lists, in order), gives each its own row (`@frostfang`),
+//! adds a realm-by-realm table (clear rate, runs lost, median length, level
+//! and kills, bosses reached and slain of the chain, and each bot's clear
+//! rate and bosses slain) and `realm` and `bosses_reached` columns to the
+//! CSV; without it the first realm is played and the output is as before.
 //! `--gear` has every run wear the listed items (by slug, one a slot), or
 //! the set of one rarity the tuning lists (`legendary`: every Legendary).
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
@@ -53,11 +61,12 @@ use emberbound::sim::{self, Options};
 use emberbound_domain::bot::{BoonPolicy, Policy};
 use emberbound_domain::command;
 use emberbound_domain::gear::{GearId, Rarity};
+use emberbound_domain::profile::RealmId;
 use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -265,6 +274,8 @@ struct BalanceArgs {
     plan: Plan,
     /// `--loadouts all`: every hero and weapon the `--data` tuning lists.
     all_loadouts: bool,
+    /// `--realms all`: every realm the `--data` tuning lists.
+    all_realms: bool,
     /// `--gear <rarity>`: wear every item of that rarity the `--data` tuning lists.
     gear_rarity: Option<Rarity>,
     data: Option<String>,
@@ -277,6 +288,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
     let mut plan = Plan {
         bots: Vec::new(),
         picks: Vec::new(),
+        realms: Vec::new(),
         gear: Vec::new(),
         runs: 50,
         first_seed: 1,
@@ -284,6 +296,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
         threads,
     };
     let mut all_loadouts = false;
+    let mut all_realms = false;
     let mut gear_rarity = None;
     let (mut policies, mut boons) = (vec![Policy::Kite, Policy::Aggressive], BoonPolicy::First);
     let (mut data, mut baseline, mut csv) = (None, None, None);
@@ -313,6 +326,22 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                         let pick = pick?;
                         if !plan.picks.contains(&pick) {
                             plan.picks.push(pick);
+                        }
+                    }
+                }
+            }
+            "--realms" => {
+                let list = value("--realms")?;
+                all_realms = list.trim() == "all";
+                plan.realms.clear();
+                if !all_realms {
+                    for slug in list.split(',') {
+                        let realm = RealmId::from_slug(slug).ok_or_else(|| {
+                            let known: Vec<&str> = RealmId::ALL.iter().map(|realm| realm.slug()).collect();
+                            format!("unknown realm {:?}: all, or some of {}", slug.trim(), known.join(", "))
+                        })?;
+                        if !plan.realms.contains(&realm) {
+                            plan.realms.push(realm);
                         }
                     }
                 }
@@ -361,7 +390,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             plan.bots.push(bot);
         }
     }
-    Ok(BalanceArgs { plan, all_loadouts, gear_rarity, data, baseline, csv })
+    Ok(BalanceArgs { plan, all_loadouts, all_realms, gear_rarity, data, baseline, csv })
 }
 
 /// `sim balance`: bots play seeded runs and the results are reported.
@@ -393,6 +422,9 @@ fn balance(args: &[String]) -> ExitCode {
     if args.all_loadouts {
         args.plan.picks = Pick::all(&data);
     }
+    if args.all_realms {
+        args.plan.realms = data.realms.realms.keys().copied().collect();
+    }
     if let Some(rarity) = args.gear_rarity {
         // At most one item a slot: the first of that rarity in each.
         let mut worn = emberbound_domain::gear::Equipped::default();
@@ -413,10 +445,30 @@ fn balance(args: &[String]) -> ExitCode {
         eprintln!("{message}");
         return ExitCode::from(2);
     }
+    // A realm the tuning doesn't list plays Emberwood: the report would be
+    // Emberwood's under another name.
+    let unlisted = args.plan.realms.iter().find(|realm| {
+        std::iter::once(&data).chain(&baseline).any(|tables| !tables.realms.realms.contains_key(realm))
+    });
+    if let Some(realm) = unlisted {
+        eprintln!("realm {}: the tuning does not list it", realm.slug());
+        return ExitCode::from(2);
+    }
     let started = Instant::now();
     let runs = balance::play_all(&args.plan, &data);
-    let base = baseline.map(|tables| balance::summarize(&balance::play_all(&args.plan, &tables)));
+    let base_runs = baseline.as_ref().map(|tables| balance::play_all(&args.plan, tables));
+    let base = base_runs.as_deref().map(balance::summarize);
     print!("{}", balance::markdown(&balance::summarize(&runs), base.as_deref()));
+    if !args.plan.realms.is_empty() {
+        let base_realms = base_runs
+            .as_deref()
+            .zip(baseline.as_ref())
+            .map(|(runs, tables)| balance::summarize_realms(runs, tables));
+        print!(
+            "{}",
+            balance::realm_markdown(&balance::summarize_realms(&runs, &data), base_realms.as_deref())
+        );
+    }
     if let Some(path) = &args.csv
         && let Err(error) = std::fs::write(path, balance::csv(&runs))
     {
@@ -574,6 +626,25 @@ mod tests {
             parse_balance(&words("--loadouts warrior:longbow")).unwrap_err().contains("not a warrior weapon")
         );
         assert!(parse_balance(&words("--loadouts")).unwrap_err().contains("needs a value"));
+    }
+
+    #[test]
+    fn balance_realms_parse() {
+        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let defaults = parse_balance(&[]).unwrap();
+        assert!(defaults.plan.realms.is_empty() && !defaults.all_realms);
+        let listed = parse_balance(&words("--realms caldera,emberwood,caldera, --runs 3")).unwrap_err();
+        assert!(listed.contains("unknown realm \"\""), "{listed}");
+        let listed = parse_balance(&words("--realms caldera,emberwood,caldera,marsh")).unwrap();
+        assert_eq!(listed.plan.realms, [RealmId::Caldera, RealmId::Emberwood, RealmId::Marsh]);
+        assert!(!listed.all_realms);
+        let all = parse_balance(&words("--realms all --loadouts all")).unwrap();
+        assert!(all.all_realms && all.all_loadouts && all.plan.realms.is_empty());
+        let again = parse_balance(&words("--realms all --realms frostfang")).unwrap();
+        assert!(!again.all_realms && again.plan.realms == [RealmId::Frostfang]);
+        let unknown = parse_balance(&words("--realms frostfang,kumsar")).unwrap_err();
+        assert!(unknown.contains("kumsar") && unknown.contains("sunscar"), "{unknown}");
+        assert!(parse_balance(&words("--realms")).unwrap_err().contains("needs a value"));
     }
 
     #[test]

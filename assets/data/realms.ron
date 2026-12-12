@@ -21,8 +21,10 @@
 // are relative, and a pack hunter (a `Pack` in the bestiary) picked
 // arrives as a whole pack. `bosses` is the realm's boss chain in the order
 // it is fought, each lured out by `kills_to_lure` kills since the previous
-// boss fell. A chain may be as long as the realm needs (most hold three,
-// Sazkara's four). The run is won when the last boss of the chain falls.
+// boss fell. A step may bring other bosses `with` it, fought at the same
+// time; the next step is lured only once every boss of it has fallen. A
+// chain may be as long as the realm needs (most hold three, Sazkara's four,
+// Kulzar's five steps). The run is won when the last boss of the chain falls.
 // `lava`, if given, makes the banks of the realm's rivers (the tiles laid
 // as sand) molten: the hero standing on them takes a blow of `damage`, again
 // each time their mercy window after a blow is over.
@@ -259,12 +261,18 @@
                     monsters: [(MagmaSlime, 2.0), (AshWraith, 3.0), (Imp, 3.0), (ObsidianGolem, 3.0)],
                 ),
             ],
-            // Until Kulzar's own bosses arrive (#195), its chain is Yarpak
-            // Woods'.
+            // Kulzar's own chain (#195), the gauntlet, five steps long:
+            // Kordag, the Obsidian Colossus; Cinkagan, the Imp Lord; Yeltun,
+            // the Ash Wraith Queen; the elders' rematch, Yosgar, Buzhan and
+            // Sahrak all at once (the step is over when all three fall); and
+            // last Kulhan in his true form, the Ash Lord, whose fall wins the
+            // run and ends the game.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: ObsidianColossus, kills_to_lure: 18),
+                (boss: ImpLord, kills_to_lure: 30),
+                (boss: WraithQueen, kills_to_lure: 42),
+                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 54),
+                (boss: AshenTyrantTrue, kills_to_lure: 66),
             ],
         ),
     },

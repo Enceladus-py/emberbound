@@ -17,14 +17,23 @@
 //! valley while it lives; one that feeds on leeches heals for each leech
 //! clinging to the hero, up to its `feed_cap` of them.
 //!
+//! A summoner with `portals` (Kulzar's Imp lord, #195) opens a ring of
+//! them round the hero when it arrives, and every so often, while it
+//! drifts, steps into one and out of another: the one (not the one it
+//! stands at) whose distance to the hero is closest to the distance it
+//! keeps. A hero who leaves the ring far behind finds it torn open again
+//! round them. Its portals close when it falls.
+//!
 //! Every number that matters for balance comes from the domain's
 //! [`BossSpec`] and its [`SummonerPattern`]; this module only adds
 //! presentation.
 
+use std::f32::consts::TAU;
+
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Dragon, FxKind, FxRequest, GameCue, Health, Language, Raised, ScreenShake, ShotFlight,
-    SpawnProjectile, SpriteId, Team, Velocity,
+    Announce, Dragon, FxKind, FxRequest, GameCue, GameState, Health, Language, Raised, ScreenShake,
+    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity, layer,
 };
 use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern};
 use emberbound_domain::combat::AttackProfile;
@@ -55,6 +64,17 @@ const RAISE_DUST: f32 = 4.0;
 /// times a second.
 const CHANT_SWELL: f32 = 0.08;
 const CHANT_PULSE: f32 = 6.0;
+/// A portal lies on the ground, under everything standing on it.
+const PORTAL_Z: f32 = layer::SHADOW + 0.3;
+const PORTAL_FPS: f32 = 6.0;
+/// How large a portal is drawn, against its 16-pixel sprite.
+const PORTAL_SCALE: f32 = 2.0;
+/// A hero this many times the ring's size from every portal has left it
+/// behind: the ring opens again round them.
+const PORTAL_LEFT_BEHIND: f32 = 2.0;
+/// How far round a portal its smoke is scattered when the summoner steps
+/// through.
+const PORTAL_SMOKE: f32 = 8.0;
 
 /// What a summoner is doing right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,6 +105,8 @@ pub(crate) struct SummonerBrain {
     next_kind: usize,
     /// How long it has chanted, for the swell.
     chanted: f32,
+    /// Seconds left before it next steps through a portal, if it has them.
+    hop_in: f32,
 }
 
 impl SummonerBrain {
@@ -100,6 +122,7 @@ impl SummonerBrain {
             to_raise: 0,
             next_kind: 0,
             chanted: 0.0,
+            hop_in: pattern.portals.map_or(0.0, |portals| portals.every),
         }
     }
 
@@ -115,11 +138,12 @@ impl SummonerBrain {
 }
 
 /// What a summoner throws: the Bog witch venom, the Frost shaman ice
-/// shards, the Leech mother black marsh water.
+/// shards, the Imp lord fire, the Leech mother black marsh water.
 fn bolt_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::BogWitch => SpriteId::VenomSpit,
         BossKind::FrostShaman => SpriteId::IceShard,
+        BossKind::ImpLord => SpriteId::Firebolt,
         _ => SpriteId::MireDrop,
     }
 }
@@ -296,6 +320,105 @@ fn feed(
     }
 }
 
+/// One of a summoner's portals.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ImpPortal {
+    owner: Entity,
+}
+
+/// Opens `count` portals evenly round `centre`, `ring` from it, the first
+/// on the side of `towards`.
+fn open_portals(
+    commands: &mut Commands,
+    sprites: &SpriteLibrary,
+    owner: Entity,
+    count: u32,
+    ring: f32,
+    centre: Vec2,
+    towards: Vec2,
+) {
+    let first = (towards - centre).normalize_or(Vec2::X).to_angle();
+    let count = count.max(1);
+    for index in 0..count {
+        let at = centre + Vec2::from_angle(first + TAU * index as f32 / count as f32) * ring;
+        commands.spawn((
+            ImpPortal { owner },
+            sprites.animated(SpriteId::ImpPortal, PORTAL_FPS),
+            Transform::from_translation(at.extend(PORTAL_Z)).with_scale(Vec3::new(
+                PORTAL_SCALE,
+                PORTAL_SCALE,
+                1.0,
+            )),
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+}
+
+/// Opens a summoner's portals round the hero (when it has none, or the
+/// hero has left them far behind), steps it through one when its rest is
+/// over, and closes the portals of one that has fallen.
+fn portals(
+    time: Res<Time>,
+    hero: HeroPos,
+    sprites: Res<SpriteLibrary>,
+    mut summoners: Query<(Entity, &mut Transform, &mut SummonerBrain), With<Dragon>>,
+    gates: Query<(Entity, &ImpPortal, &Transform), Without<Dragon>>,
+    mut fx: MessageWriter<FxRequest>,
+    mut commands: Commands,
+) {
+    let dt = time.delta_secs();
+    let hero_pos = hero.translation.truncate();
+    for (entity, portal, _) in &gates {
+        if !summoners.contains(portal.owner) {
+            commands.entity(entity).try_despawn();
+        }
+    }
+    for (summoner, mut transform, mut brain) in &mut summoners {
+        let Some(pattern) = brain.pattern.portals else { continue };
+        let position = transform.translation.truncate();
+        let own: Vec<(Entity, Vec2)> = gates
+            .iter()
+            .filter(|(_, portal, _)| portal.owner == summoner)
+            .map(|(entity, _, at)| (entity, at.translation.truncate()))
+            .collect();
+        let left_behind = own.iter().all(|(_, at)| at.distance(hero_pos) > pattern.ring * PORTAL_LEFT_BEHIND);
+        if own.is_empty() || left_behind {
+            for (entity, _) in &own {
+                commands.entity(*entity).try_despawn();
+            }
+            open_portals(&mut commands, &sprites, summoner, pattern.count, pattern.ring, hero_pos, position);
+            continue;
+        }
+        if brain.action != Action::Drift {
+            continue;
+        }
+        brain.hop_in -= dt * brain.haste();
+        if brain.hop_in > 0.0 {
+            continue;
+        }
+        brain.hop_in = pattern.every;
+        // Not the portal it stands at: the one nearest it.
+        let here = own
+            .iter()
+            .map(|(_, at)| *at)
+            .min_by(|a, b| a.distance(position).total_cmp(&b.distance(position)));
+        let keep_away = brain.pattern.keep_away;
+        let fit = |at: &Vec2| (at.distance(hero_pos) - keep_away).abs();
+        let Some(to) = own
+            .iter()
+            .map(|(_, at)| *at)
+            .filter(|at| Some(*at) != here)
+            .min_by(|a, b| fit(a).total_cmp(&fit(b)).then(a.x.total_cmp(&b.x)).then(a.y.total_cmp(&b.y)))
+        else {
+            continue;
+        };
+        fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: PORTAL_SMOKE });
+        fx.write(FxRequest { kind: FxKind::DeathPuff, position: to, spread: PORTAL_SMOKE });
+        transform.translation.x = to.x;
+        transform.translation.y = to.y;
+    }
+}
+
 /// Shows a chant: the body swells and shrinks (through its scale, never
 /// its tint, which belongs to the hit flash).
 fn telegraph(mut summoners: Query<(&SummonerBrain, &mut Transform), With<Dragon>>) {
@@ -316,7 +439,7 @@ fn telegraph(mut summoners: Query<(&SummonerBrain, &mut Transform), With<Dragon>
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (act, raise, feed, telegraph).chain().run_if(hero_alive).in_set(AiStep::Summoner),
+        (act, raise, portals, feed, telegraph).chain().run_if(hero_alive).in_set(AiStep::Summoner),
     );
 }
 
@@ -385,6 +508,62 @@ mod tests {
     fn raised_by(app: &mut App, boss: Entity) -> usize {
         let world = app.world_mut();
         world.query::<&Raised>().iter(world).filter(|raised| raised.by == boss).count()
+    }
+
+    fn portal_spots(app: &mut App) -> Vec<Vec2> {
+        let world = app.world_mut();
+        world
+            .query::<(&ImpPortal, &Transform)>()
+            .iter(world)
+            .map(|(_, at)| at.translation.truncate())
+            .collect()
+    }
+
+    /// Kulzar's Imp lord (#195) tears a ring of portals open round the
+    /// hero, steps through them (never back into the one it stands at),
+    /// opens them again round a hero who left them far behind, and its
+    /// portals close when it falls.
+    #[test]
+    fn the_imp_lord_steps_between_its_portals_round_the_hero() {
+        let mut app = app((act, portals).chain());
+        let (_, pattern) = summoner(BossKind::ImpLord);
+        let gates = pattern.portals.expect("the Imp lord opens portals");
+        let lord = spawn(&mut app, BossKind::ImpLord, Vec2::new(pattern.keep_away, 0.0), |_| {});
+        app.update();
+        app.update();
+        let spots = portal_spots(&mut app);
+        assert_eq!(spots.len(), gates.count as usize);
+        for spot in &spots {
+            assert!((spot.length() - gates.ring).abs() < 1e-3, "on the ring round the hero: {spot}");
+        }
+        let mut hops = Vec::new();
+        let mut at = app.world().get::<Transform>(lord).unwrap().translation.truncate();
+        for _ in 0..((gates.every * 2.5) / DT) as usize {
+            app.update();
+            let now = app.world().get::<Transform>(lord).unwrap().translation.truncate();
+            if now.distance(at) > 1.0 {
+                assert!(spots.iter().any(|spot| spot.distance(now) < 1e-3), "out of a portal: {now}");
+                hops.push(now);
+                at = now;
+            }
+        }
+        assert_eq!(hops.len(), 2, "a hop every {} s: {hops:?}", gates.every);
+        assert_ne!(hops[0], hops[1], "never back into the portal it stands at");
+
+        // The hero runs far off: the ring opens again round them.
+        let far = Vec2::new(gates.ring * 5.0, 0.0);
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<emberbound_core::Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = far.extend(0.0);
+        app.update();
+        app.update();
+        let spots = portal_spots(&mut app);
+        assert_eq!(spots.len(), gates.count as usize);
+        assert!(spots.iter().all(|spot| (spot.distance(far) - gates.ring).abs() < 1e-3), "{spots:?}");
+
+        app.world_mut().despawn(lord);
+        app.update();
+        app.update();
+        assert!(portal_spots(&mut app).is_empty(), "its portals close when it falls");
     }
 
     #[test]
