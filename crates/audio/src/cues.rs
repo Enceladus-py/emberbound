@@ -55,11 +55,16 @@ fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
                 | MonsterKind::FrostSlime
                 | MonsterKind::Scarab
                 | MonsterKind::BogToad
-                | MonsterKind::Leech,
+                | MonsterKind::Leech
+                | MonsterKind::MagmaSlime,
             ) => SoundId::SlimeDeath,
-            ActorKind::Monster(MonsterKind::Bat | MonsterKind::IceBat | MonsterKind::Wisp) => {
-                SoundId::BatDeath
-            }
+            ActorKind::Monster(
+                MonsterKind::Bat
+                | MonsterKind::IceBat
+                | MonsterKind::Wisp
+                | MonsterKind::Imp
+                | MonsterKind::AshWraith,
+            ) => SoundId::BatDeath,
             ActorKind::Monster(
                 MonsterKind::Goblin
                 | MonsterKind::SnowWolf
@@ -70,7 +75,8 @@ fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
                 MonsterKind::Wyrmling
                 | MonsterKind::Yeti
                 | MonsterKind::SandWurm
-                | MonsterKind::DrownedKnight,
+                | MonsterKind::DrownedKnight
+                | MonsterKind::ObsidianGolem,
             ) => SoundId::WyrmlingDeath,
             ActorKind::Dragon(_) => SoundId::DragonRoar,
             ActorKind::Hero => continue,

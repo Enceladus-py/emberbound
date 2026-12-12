@@ -16,7 +16,7 @@
 //!
 //! Each realm draws the same kinds of tile in its own look ([`GroundLook`]):
 //! Yarpak Woods in green, Buzkar in snow and ice, Kumsar in sand, Sazkara
-//! in dark water and reeds. While a run
+//! in dark water and reeds, Kulzar in basalt and lava. While a run
 //! is drawn in 3D ([`View3d`]), the 3D view draws the ground instead.
 
 use std::collections::HashMap;

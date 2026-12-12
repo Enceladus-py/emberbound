@@ -219,6 +219,64 @@
             flies: true,
             behavior: Blink(rest: 2.0, fade: 0.45, distance: 38.0, strike_speed: 150.0, strike_time: 0.4),
         ),
+        // Kulzar's monsters (#195), the toughest of the lesser ones. A magma
+        // slime `splits` when it dies into `into` smaller slimes where it
+        // fell, each `size` its size and with `health` its health (shares);
+        // they drop nothing, count as no kill and never split again.
+        (
+            kind: MagmaSlime,
+            max_health: 30.0,
+            speed: 34.0,
+            contact_damage: 8.0,
+            armor: 0.0,
+            xp_reward: 4,
+            radius: 6.5,
+            flies: false,
+            behavior: Chase,
+            splits: Some((into: 2, size: 0.65, health: 0.4)),
+        ),
+        // An imp flits about slinging fireballs, and `evades` a blow that
+        // lands: it fades out over `fade` seconds (out of reach, harmless),
+        // reappears `distance` further from the hero, fades back in, and
+        // cannot blink again for `rest` seconds.
+        (
+            kind: Imp,
+            max_health: 20.0,
+            speed: 44.0,
+            contact_damage: 6.0,
+            armor: 0.0,
+            xp_reward: 5,
+            radius: 5.0,
+            flies: true,
+            behavior: Skirmish(preferred_distance: 90.0, shot_cooldown: 2.0, shot_damage: 9.0, shot_speed: 120.0),
+            evades: Some((distance: 70.0, fade: 0.3, rest: 1.5)),
+        ),
+        // An obsidian golem is the slowest and most heavily armoured of the
+        // lesser monsters, and its lunge shoves the hero hard.
+        (
+            kind: ObsidianGolem,
+            max_health: 90.0,
+            speed: 18.0,
+            contact_damage: 16.0,
+            armor: 6.0,
+            xp_reward: 12,
+            radius: 9.5,
+            flies: false,
+            behavior: Lunge(windup: 0.9, lunge_speed: 150.0, lunge_time: 0.5, knockback: Some(380.0)),
+        ),
+        // An ash wraith drifts through rock, trees and lava alike (it flies,
+        // so no ground stops it), weaving at the hero.
+        (
+            kind: AshWraith,
+            max_health: 16.0,
+            speed: 46.0,
+            contact_damage: 9.0,
+            armor: 0.0,
+            xp_reward: 4,
+            radius: 5.5,
+            flies: true,
+            behavior: Swoop,
+        ),
     ],
     // The bosses. Which a realm fights, and in which order, is its boss chain
     // in realms.ron. `enrage_below` is a fraction of max health. `pattern` is

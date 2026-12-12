@@ -1,0 +1,19 @@
+// Kizgun slimes split in two when they die (#195). A Kulzar horde of 16
+// (four of each of its monsters) is smitten: all 16 count as kills, and the
+// four slimes leave eight smaller ones behind (seed 1), nothing else. Smitten in
+// turn, the splits neither split again nor count as kills, and drop
+// nothing. Checked on seeds 1-10.
+(
+    seed: 1,
+    ticks: 30,
+    loadout: (Warrior, Cinder, Caldera),
+    commands: [SpawnHorde(count: 16), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 8), SmiteMonsters, Wait(ticks: 18)],
+    expect: [
+        // (On a few seeds one of the 16 finds no room to land.)
+        At(tick: 1, monsters_at_least: 15, kills_at_most: 0),
+        At(tick: 3, kills_at_least: 15, kills_at_most: 16, monsters_at_least: 6, monsters_at_most: 8, only_monsters: ["MagmaSlime"]),
+        // Were the splits kills, there would be 22 to 24.
+        At(tick: 12, kills_at_least: 15, kills_at_most: 16, monsters_at_most: 0),
+        At(tick: 29, kills_at_most: 16),
+    ],
+)

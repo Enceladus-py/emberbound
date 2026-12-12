@@ -5,7 +5,8 @@
 //
 // A realm is playable once it is listed here; until then a run in it plays
 // Emberwood. Listed: Emberwood (Yarpak Woods), Frostfang (Buzkar), Sunscar
-// (Kumsar) and Marsh (Sazkara). The ground is picked tile by tile from three smooth noise
+// (Kumsar), Marsh (Sazkara) and Caldera (Kulzar). The ground is picked tile
+// by tile from three smooth noise
 // layers (elevation, forest and meadow, each 0 to 1) and a few random
 // chances, checked in this order:
 //   water where elevation is below `water`, sand where it is below `sand`,
@@ -22,6 +23,9 @@
 // it is fought, each lured out by `kills_to_lure` kills since the previous
 // boss fell. A chain may be as long as the realm needs (most hold three,
 // Sazkara's four). The run is won when the last boss of the chain falls.
+// `lava`, if given, makes the banks of the realm's rivers (the tiles laid
+// as sand) molten: the hero standing on them takes a blow of `damage`, again
+// each time their mercy window after a blow is over.
 //
 // A realm can be begun once it is listed here and the player has unlocked
 // it: the first realm (Yarpak Woods) always is, and each later one opens
@@ -206,6 +210,53 @@
                 (boss: BogWitch, kills_to_lure: 30),
                 (boss: LeechMother, kills_to_lure: 42),
                 (boss: Hydra, kills_to_lure: 54),
+            ],
+        ),
+        // Kulzar: basalt, lava rivers and falling ash, the last and hardest
+        // realm. Black basalt plains under drifting ash, rivers of deep lava
+        // (no one on foot crosses them) edged with molten banks that burn,
+        // many basalt boulders, few charred trees and the ruins of burnt
+        // shrines. Each kind of tile is drawn in Kulzar's own look.
+        Caldera: (
+            terrain: (
+                water: 0.27,
+                sand: 0.31,
+                forest: 0.72,
+                tree_chance: 0.30,
+                rock_above: 0.66,
+                rock_chance: 0.45,
+                ruin_chance: 0.008,
+                flowers: 0.62,
+                tall_grass: 0.30,
+                dirt: 0.58,
+            ),
+            lava: Some((damage: 6.0)),
+            // Kulzar's own monsters (#195): magma slimes and ash wraiths
+            // first, then imps, and obsidian golems once a boss has fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.5), (Imp, 2.5), (ObsidianGolem, 1.5)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(MagmaSlime, 2.0), (AshWraith, 3.0), (Imp, 3.0), (ObsidianGolem, 3.0)],
+                ),
+            ],
+            // Until Kulzar's own bosses arrive (#195), its chain is Yarpak
+            // Woods'.
+            bosses: [
+                (boss: MossWyrm, kills_to_lure: 18),
+                (boss: FrostDrake, kills_to_lure: 30),
+                (boss: AshenTyrant, kills_to_lure: 42),
             ],
         ),
     },

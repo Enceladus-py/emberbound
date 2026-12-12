@@ -1,8 +1,9 @@
 //! A little life in the air: embers rising through the woods, a light
-//! snowfall over Buzkar, fine sand on the wind in Kumsar, and over
-//! Sazkara's bog the same few embers, all the brighter in the dark. Thirty specks of one shared mesh
-//! and material, wrapped around the view as it moves, so they cost almost
-//! nothing.
+//! snowfall over Buzkar, fine sand on the wind in Kumsar, over Sazkara's
+//! bog the same few embers, all the brighter in the dark, and over Kulzar
+//! ash falling slowly while embers rise from its lava. A few dozen specks,
+//! one shared mesh and material for each kind, wrapped around the view as
+//! it moves, so they cost almost nothing.
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -43,6 +44,67 @@ fn roll(seed: u32) -> f32 {
     (x % 10_000) as f32 / 10_000.0
 }
 
+/// What drifts in a realm's air.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Air {
+    /// Flakes of snow, falling.
+    Snow,
+    /// Fine sand on the wind, level with the ground.
+    Sand,
+    /// The game's own sparks, rising and glowing in the shade.
+    Embers,
+    /// Grey flakes of ash, falling slowly and swaying.
+    Ash,
+}
+
+impl Air {
+    /// What drifts in the air of a realm that looks like `look`: Kulzar's
+    /// ash falls, and its lava sends up embers through it.
+    fn of(look: GroundLook) -> &'static [Self] {
+        if look == GroundLook::SNOW {
+            &[Self::Snow]
+        } else if look == GroundLook::DUNES {
+            &[Self::Sand]
+        } else if look == GroundLook::CALDERA {
+            &[Self::Ash, Self::Embers]
+        } else {
+            &[Self::Embers]
+        }
+    }
+
+    /// Its colour and size.
+    fn look(self) -> (Color, f32) {
+        match self {
+            Self::Snow => (Color::srgba(1.0, 1.0, 1.0, 0.9), 1.0),
+            Self::Sand => (Color::srgba(0.94, 0.86, 0.65, 0.6), 0.6),
+            Self::Embers => (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6),
+            Self::Ash => (Color::srgba(0.64, 0.64, 0.68, 0.75), 0.8),
+        }
+    }
+
+    /// How many are in the air at once. Embers are rare, so each one is
+    /// noticed: a few on screen at once.
+    fn count(self) -> usize {
+        match self {
+            Self::Embers => EMBERS,
+            _ => COUNT,
+        }
+    }
+
+    /// How a speck drifts each second, and how fast it sinks (below zero:
+    /// it rises).
+    fn motion(self, seed: u32) -> (Vec2, f32) {
+        match self {
+            Self::Snow => (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0),
+            Self::Embers => {
+                (Vec2::new(roll(seed) * 4.0 - 1.0, roll(seed + 1) * 2.0 - 1.0), -(2.0 + roll(seed + 6) * 3.0))
+            }
+            Self::Sand => (Vec2::new(roll(seed) * 8.0 - 4.0, roll(seed + 1) * 4.0 - 1.0), 0.0),
+            Self::Ash => (Vec2::new(roll(seed) * 3.0 - 1.5, -1.0), 2.0 + roll(seed + 1) * 2.0),
+        }
+    }
+}
+
 /// Fills the air for the run's realm.
 pub(crate) fn set_up(
     mut commands: Commands,
@@ -51,55 +113,38 @@ pub(crate) fn set_up(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let look = GroundLook::of(hero.realm);
-    let snow = look == GroundLook::SNOW;
-    let (color, size) = if snow {
-        (Color::srgba(1.0, 1.0, 1.0, 0.9), 1.0)
-    } else if look == GroundLook::DUNES {
-        // Fine sand on the wind.
-        (Color::srgba(0.94, 0.86, 0.65, 0.6), 0.6)
-    } else {
-        // Embers: the game's own sparks, glowing in the shade.
-        (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6)
-    };
-    let embers = !snow && look != GroundLook::DUNES;
-    let mesh = meshes.add(Cuboid::from_length(size));
-    let material = materials.add(StandardMaterial {
-        base_color: color,
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    // Embers are rare, so each one is noticed: a few on screen at once.
-    let count = if embers { EMBERS } else { COUNT };
-    // Half as many on Low graphics quality.
-    let count = if profile.settings.graphics.is_low() { count / 2 } else { count };
-    for i in 0..count {
-        let seed = i as u32 * 7 + 1;
-        let (drift, sink) = if snow {
-            (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0)
-        } else if embers {
-            (Vec2::new(roll(seed) * 4.0 - 1.0, roll(seed + 1) * 2.0 - 1.0), -(2.0 + roll(seed + 6) * 3.0))
-        } else {
-            (Vec2::new(roll(seed) * 8.0 - 4.0, roll(seed + 1) * 4.0 - 1.0), 0.0)
-        };
-        commands.spawn((
-            Mote {
-                // Spread over the view on the first frame.
-                at: Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5),
-                height: 4.0 + roll(seed + 4) * (TOP - 4.0),
-                drift,
-                sink,
-                phase: roll(seed + 5) * std::f32::consts::TAU,
-                placed: false,
-            },
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material.clone()),
-            Transform::default(),
-            NotShadowCaster,
-            NotShadowReceiver,
-            DespawnOnExit(GameState::InRun),
-        ));
+    for (kind, &air) in Air::of(GroundLook::of(hero.realm)).iter().enumerate() {
+        let (color, size) = air.look();
+        let mesh = meshes.add(Cuboid::from_length(size));
+        let material = materials.add(StandardMaterial {
+            base_color: color,
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        });
+        // Half as many on Low graphics quality.
+        let count = if profile.settings.graphics.is_low() { air.count() / 2 } else { air.count() };
+        for i in 0..count {
+            let seed = (kind * COUNT + i) as u32 * 7 + 1;
+            let (drift, sink) = air.motion(seed);
+            commands.spawn((
+                Mote {
+                    // Spread over the view on the first frame.
+                    at: Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5),
+                    height: 4.0 + roll(seed + 4) * (TOP - 4.0),
+                    drift,
+                    sink,
+                    phase: roll(seed + 5) * std::f32::consts::TAU,
+                    placed: false,
+                },
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::default(),
+                NotShadowCaster,
+                NotShadowReceiver,
+                DespawnOnExit(GameState::InRun),
+            ));
+        }
     }
 }
 
@@ -138,5 +183,26 @@ pub(crate) fn drift(
             mote.at.y = centre.y - from.y.signum() * (half.y - 1.0);
         }
         transform.translation = to_3d(mote.at, mote.height);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each realm has its own air: snow, sand, embers, and in Kulzar ash
+    /// falling with embers rising through it.
+    #[test]
+    fn every_realm_has_its_own_air() {
+        assert_eq!(Air::of(GroundLook::SNOW), [Air::Snow]);
+        assert_eq!(Air::of(GroundLook::DUNES), [Air::Sand]);
+        assert_eq!(Air::of(GroundLook::WOODS), [Air::Embers]);
+        assert_eq!(Air::of(GroundLook::MARSH), [Air::Embers]);
+        assert_eq!(Air::of(GroundLook::CALDERA), [Air::Ash, Air::Embers]);
+        for seed in [1, 8, 15] {
+            assert!(Air::Ash.motion(seed).1 > 0.0, "ash falls");
+            assert!(Air::Embers.motion(seed).1 < 0.0, "embers rise");
+            assert!(Air::Ash.motion(seed).1 < Air::Snow.motion(seed).1, "ash falls slower than snow");
+        }
     }
 }

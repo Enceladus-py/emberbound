@@ -113,6 +113,18 @@ Like Kumsar's, each keeps a plain description after its coined name
 | Drowned knight | **Bogalp** Knight | *boğ-* (to drown) + *alp* (warrior): "the drowned warrior" | yes |
 | Will-o'-wisp | **Sonyan** Wisp | *sön-* (to go out) + *yan-* (to flare up): "goes out and flares up" | yes |
 
+### Monsters of Kulzar (#195)
+
+Like Sazkara's, each keeps a plain description after its coined name
+("Odcin Imp" / "Odcin Cini").
+
+| Working name | Name | Built from | In game |
+|---|---|---|---|
+| Magma slime | **Kizgun** Slime | *kızgın* (red-hot): "the red-hot one", which splits in two when it dies | yes |
+| Imp | **Odcin** Imp | *od* (fire) + *cin* (jinn): "the fire-jinn", a little fire spirit that blinks away | yes |
+| Obsidian golem | **Karkaya** Golem | *kara* (black) + *kaya* (rock): "the black rock" | yes |
+| Ash wraith | **Kulyel** Wraith | *kül* (ash) + *yel* (wind): "the ash-wind", which drifts through anything | yes |
+
 ### Bosses of Buzkar (#192)
 
 Buzkar's own boss chain: the Yeti chieftain, the Frost shaman and Buzhan's

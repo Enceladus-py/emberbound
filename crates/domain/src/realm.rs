@@ -58,6 +58,17 @@ impl Default for TerrainMix {
     }
 }
 
+/// Molten ground: in a realm with lava, the banks of its rivers (the
+/// tiles laid as sand, round the deep lava laid as water, which nothing on
+/// foot crosses) burn the hero standing on them, a blow of `damage` (armour,
+/// mercy frames and the defensive boons apply, so it lands again only once
+/// the hero's mercy window after a blow is over).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lava {
+    pub damage: f32,
+}
+
 /// What a realm is made of, as read from `assets/data/realms.ron`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,6 +81,9 @@ pub struct RealmSpec {
     /// that lure it out. The run is won when the last one falls. A chain is
     /// as long as the realm needs.
     pub bosses: Vec<BossStep>,
+    /// Whether the banks of its rivers are lava that burns (Kulzar's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lava: Option<Lava>,
 }
 
 impl RealmSpec {
@@ -148,6 +162,9 @@ impl Realms {
             }
             if mix.sand < mix.water {
                 return Err(TuningError(format!("{name}: sand must be at least water")));
+            }
+            if let Some(lava) = spec.lava {
+                check_numbers(&format!("realms.{realm:?}.lava"), &[("damage", lava.damage, true)])?;
             }
             validate_stages(&format!("realms.{realm:?}.stages"), &spec.stages)?;
             let bosses = format!("realms.{realm:?}.bosses");
@@ -413,6 +430,72 @@ mod tests {
         }
         let first_boss = marsh.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
         assert!(!kinds(marsh, first_boss - 1).contains(&DrownedKnight), "no knights before a boss falls");
+    }
+
+    /// Kulzar (#195): basalt, lava rivers edged with molten banks, many
+    /// boulders and falling ash. More of its land is lava (river and bank)
+    /// and rock than the woods', fewer trees stand on it, and its banks
+    /// burn; no other realm's do.
+    #[test]
+    fn kulzar_lays_out_basalt_lava_rivers_and_ash() {
+        let realms = Realms::shipped();
+        assert!(realms.is_playable(RealmId::Caldera));
+        assert_eq!(realms.resolve(RealmId::Caldera), RealmId::Caldera);
+        let (caldera, woods) = (realms.spec(RealmId::Caldera), realms.spec(RealmId::Emberwood));
+        assert_eq!(caldera.bosses, woods.bosses, "the woods' chain until Kulzar's own bosses arrive");
+        assert!(caldera.lava.is_some_and(|lava| lava.damage > 0.0), "its banks burn");
+        for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
+            assert_eq!(spec.lava, None, "{realm:?}");
+        }
+
+        let (caldera, woods) = (ground_shares(&caldera.terrain), ground_shares(&woods.terrain));
+        let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
+            tiles.iter().map(|tile| shares.get(*tile).copied().unwrap_or(0.0)).sum()
+        };
+        let open = ["Grass", "TallGrass", "Flowers", "Dirt"];
+        assert!(share(&caldera, &open) > 0.5, "still mostly walkable, and safe: {caldera:?}");
+        assert!(share(&caldera, &["Sand"]) < 0.12, "the burning banks are narrow: {caldera:?}");
+        let verdicts = [(true, "Water"), (true, "Rock"), (true, "Flowers"), (false, "Tree")];
+        for (more, tile) in verdicts {
+            let (in_caldera, in_woods) = (share(&caldera, &[tile]), share(&woods, &[tile]));
+            let verdict = if more { in_caldera > in_woods * 1.1 } else { in_caldera < in_woods * 0.75 };
+            assert!(verdict, "{tile}: {in_caldera} in Kulzar against {in_woods} in the woods");
+        }
+    }
+
+    /// Kulzar's waves (#195) are its own monsters only: magma slimes and ash
+    /// wraiths from the start, imps after a while, obsidian golems once a
+    /// boss has fallen.
+    #[test]
+    fn kulzar_sends_its_own_monsters_in_over_the_run() {
+        use MonsterKind::*;
+        let realms = Realms::shipped();
+        let kinds = |spec: &RealmSpec, upto: usize| -> Vec<MonsterKind> {
+            let mut kinds: Vec<_> =
+                spec.stages[..=upto].iter().flat_map(|s| s.monsters.iter().map(|(k, _)| *k)).collect();
+            kinds.sort_by_key(|kind| format!("{kind:?}"));
+            kinds.dedup();
+            kinds
+        };
+        let caldera = realms.spec(RealmId::Caldera);
+        assert_eq!(kinds(caldera, 0), [AshWraith, MagmaSlime]);
+        let all = kinds(caldera, caldera.stages.len() - 1);
+        assert_eq!(all, [AshWraith, Imp, MagmaSlime, ObsidianGolem]);
+        for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
+            let spec = realms.spec(other);
+            assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");
+        }
+        let first_boss = caldera.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
+        assert!(!kinds(caldera, first_boss - 1).contains(&ObsidianGolem), "no golems before a boss falls");
+    }
+
+    #[test]
+    fn malformed_lava_is_refused() {
+        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 6.0))", "lava: Some((damage: 0.0))");
+        assert!(Realms::from_ron(&cold).unwrap_err().0.contains("realms.Caldera.lava: damage"));
+        let unknown =
+            SHIPPED_REALMS.replace("lava: Some((damage: 6.0))", "lava: Some((damage: 6.0, heat: 1.0))");
+        assert!(Realms::from_ron(&unknown).is_err());
     }
 
     /// Sazkara's chain (#194) is its own and four bosses long: the Drowned

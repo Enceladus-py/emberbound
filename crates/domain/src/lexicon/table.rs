@@ -116,6 +116,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             MonsterKind::Leech => ["Emsul Leech", "Emsul Sülüğü"],
             MonsterKind::DrownedKnight => ["Bogalp Knight", "Bogalp Şövalyesi"],
             MonsterKind::Wisp => ["Sonyan Wisp", "Sonyan Feneri"],
+            // Kulzar's (#195).
+            MonsterKind::MagmaSlime => ["Kizgun Slime", "Kizgun Balçığı"],
+            MonsterKind::Imp => ["Odcin Imp", "Odcin Cini"],
+            MonsterKind::ObsidianGolem => ["Karkaya Golem", "Karkaya Golemi"],
+            MonsterKind::AshWraith => ["Kulyel Wraith", "Kulyel Hortlağı"],
         },
         GrowthStage(stage) => match stage {
             companion::GrowthStage::Hatchling => ["Hatchling", "Yavru"],

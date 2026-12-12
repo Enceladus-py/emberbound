@@ -79,10 +79,11 @@ impl Class {
             | MossbackFledgling | MossbackDrake | UmbraHatchling | UmbraFledgling | UmbraDrake
             | AurelionHatchling | AurelionFledgling | AurelionDrake | Slime | Bat | Goblin | Wyrmling
             | FrostSlime | IceBat | Yeti | SnowWolf | Scarab | MummyArcher | DuneScorpion | SandWurm
-            | SandMound | BogToad | Leech | DrownedKnight | Wisp | WispFaded | DragonMoss | DragonFrost
-            | DragonAshen | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch
-            | LeechMother | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent
-            | IcePillar | EmberOrb | Heart | Relic => Self::Body,
+            | SandMound | BogToad | Leech | DrownedKnight | Wisp | WispFaded | MagmaSlime | Imp
+            | ImpFaded | ObsidianGolem | AshWraith | DragonMoss | DragonFrost | DragonAshen
+            | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
+            | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
+            | EmberOrb | Heart | Relic => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -415,6 +416,11 @@ mod tests {
             Leech,
             DrownedKnight,
             Wisp,
+            MagmaSlime,
+            Imp,
+            ImpFaded,
+            ObsidianGolem,
+            AshWraith,
             Heart,
         ] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");
@@ -425,6 +431,10 @@ mod tests {
         assert_eq!(Class::of(PoisonPuddle), Class::Mark);
         assert_eq!(Class::of(PadKnob), Class::Flat);
         assert_eq!(Class::of(TileGrass), Class::Flat);
+        // Kulzar's ground is drawn by the terrain, not twinned.
+        for id in [TileLava, TileMoltenBank, CharredTree, BasaltRock, AshenRuin] {
+            assert_eq!(Class::of(id), Class::Flat, "{id:?}");
+        }
     }
 
     /// Seen through the 3D camera, a twin's model covers exactly the
