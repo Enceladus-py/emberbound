@@ -68,7 +68,7 @@ mod tests {
 
     fn die(app: &mut App, kind: ActorKind) -> Vec<SpawnProjectile> {
         let entity = app.world_mut().spawn_empty().id();
-        app.world_mut().write_message(ActorDied { entity, kind, position: AT });
+        app.world_mut().write_message(ActorDied { entity, kind, position: AT, raised: false });
         app.update();
         app.world_mut().resource_mut::<Messages<SpawnProjectile>>().drain().collect()
     }

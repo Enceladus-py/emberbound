@@ -2,7 +2,7 @@
 // Warrior (2000 embers up front) lures and smites the Drowned captain and
 // the Bog witch, then lures the mother. She breeds leeches a few seconds in,
 // and with the Warrior standing still they latch on and poison him (she
-// heals on every one that clings); smitten at last, her fall ends the chain
+// heals on up to three that cling); smitten at last, her fall ends the chain
 // and wins the run. Checked to hold for seeds 1-10.
 (
     seed: 1,

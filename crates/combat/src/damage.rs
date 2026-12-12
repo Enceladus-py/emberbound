@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
-    FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, ScreenShake,
-    Shielded, Team, Tuning,
+    FxRequest, GameRng, Health, HeroState, Invulnerable, Knockback, Language, Monster, Player, Raised,
+    ScreenShake, Shielded, Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
@@ -59,6 +59,7 @@ type Victim = (
     Option<&'static Dragon>,
     Option<&'static Cursed>,
     Option<&'static Shielded>,
+    Has<Raised>,
 );
 
 /// Counts down every invulnerability window, including the ones `world`
@@ -114,6 +115,7 @@ pub fn resolve(
             dragon,
             cursed,
             shielded,
+            raised,
         )) = victims.get_mut(request.target)
         else {
             continue;
@@ -206,7 +208,7 @@ pub fn resolve(
             continue;
         }
 
-        died.write(ActorDied { entity: request.target, kind, position });
+        died.write(ActorDied { entity: request.target, kind, position, raised });
         match kind {
             ActorKind::Hero => {}
             ActorKind::Monster(_) => {
@@ -487,10 +489,25 @@ mod tests {
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].entity, monster);
         assert_eq!(died[0].kind, ActorKind::Monster(MonsterKind::Slime));
+        assert!(!died[0].raised);
         assert!(app.world().get::<Dying>(monster).is_some());
 
         app.update();
         assert!(app.world().get_entity(monster).is_err());
+    }
+
+    #[test]
+    fn a_raised_monster_dies_marked_raised() {
+        let mut app = app();
+        let summoner = app.world_mut().spawn_empty().id();
+        let monster = spawn_monster(&mut app);
+        app.world_mut().entity_mut(monster).insert(Raised { by: summoner });
+        hit(&mut app, monster, LETHAL);
+        app.update();
+
+        let died = drain::<ActorDied>(&mut app);
+        assert_eq!(died.len(), 1);
+        assert!(died[0].raised, "its death rewards nothing and counts as no kill");
     }
 
     #[test]

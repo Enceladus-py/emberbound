@@ -105,7 +105,8 @@ pub(crate) fn track_objectives(
     let mut events: Vec<ObjectiveEvent> = deaths
         .read()
         .filter_map(|death| match death.kind {
-            ActorKind::Monster(kind) => {
+            // One a summoner raised counts towards no hunt.
+            ActorKind::Monster(kind) if !death.raised => {
                 Some(ObjectiveEvent::Slain { kind, elite: elites.contains(death.entity) })
             }
             _ => None,
@@ -188,6 +189,7 @@ mod tests {
                 entity: Entity::PLACEHOLDER,
                 kind: ActorKind::Monster(kind),
                 position: Vec2::ZERO,
+                raised: false,
             });
         };
         die(&mut app, MonsterKind::Slime);
@@ -200,6 +202,23 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[0].progress, 2, "a finished hunt takes no more");
         assert!(goals(&app).all_done());
+    }
+
+    #[test]
+    fn raised_monsters_never_move_a_hunt_on() {
+        let mut app = crate::headless_app(3);
+        app.world_mut().resource_mut::<RunStats>().objectives.0 =
+            vec![ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Leech, count: 2 })];
+        for raised in [true, true, true, false] {
+            app.world_mut().write_message(ActorDied {
+                entity: Entity::PLACEHOLDER,
+                kind: ActorKind::Monster(MonsterKind::Leech),
+                position: Vec2::ZERO,
+                raised,
+            });
+        }
+        app.update();
+        assert_eq!(goals(&app).0[0].progress, 1, "only the leech of the waves counts");
     }
 
     fn pending_boons(app: &App) -> u32 {
@@ -218,6 +237,7 @@ mod tests {
                 entity: Entity::PLACEHOLDER,
                 kind: ActorKind::Monster(kind),
                 position: Vec2::ZERO,
+                raised: false,
             });
         };
         app.update();
@@ -250,6 +270,7 @@ mod tests {
             entity: Entity::PLACEHOLDER,
             kind: ActorKind::Monster(MonsterKind::Bat),
             position: Vec2::ZERO,
+            raised: false,
         });
         app.update();
         assert_eq!(pending_boons(&app), before);

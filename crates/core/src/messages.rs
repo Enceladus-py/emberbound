@@ -44,6 +44,9 @@ pub struct ActorDied {
     pub entity: Entity,
     pub kind: ActorKind,
     pub position: Vec2,
+    /// A monster a summoner raised ([`crate::Raised`]): it drops nothing
+    /// and counts towards no kill, hunt or lure.
+    pub raised: bool,
 }
 
 /// Ask `combat` to launch a projectile. Anyone may write this.
