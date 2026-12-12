@@ -353,13 +353,14 @@ mod tests {
     /// The chest (#200, #201): finishing all three of a run's objectives is
     /// worth one boon pick on top of the level-ups, once. Each seed draws
     /// from the kinds a driver can finish (not the crits, nor the races
-    /// against the clock), and the driver finishes the draw: it steps onto
-    /// each place (relic, shrine, beacons, the ember and home), smites
-    /// hordes for the hunts and frenzies, hands over embers, then smites the
-    /// field until the elite (at 30 s) falls and the hero has gone long
-    /// enough unhurt. Every offer gets a pick; at the end every level-up
-    /// (the bursts of embers for each objective included) and the chest
-    /// have each given one boon.
+    /// against the clock, nor the unhurt streak: a hero who stands still
+    /// for minutes is shot at sooner or later; `objective_untouched.ron`
+    /// covers it), and the driver finishes the draw: it steps onto each
+    /// place (relic, shrine, beacons, the ember and home), smites hordes for
+    /// the hunts and frenzies, hands over embers, then smites the field
+    /// until the elite (at 30 s) falls. Every offer gets a pick; at the end
+    /// every level-up (the bursts of embers for each objective included)
+    /// and the chest have each given one boon.
     #[test]
     fn finishing_every_objective_opens_the_chest_once() {
         use emberbound_core::Tuning;
@@ -373,7 +374,6 @@ mod tests {
             ObjectiveKind::Shrine,
             ObjectiveKind::Beacons,
             ObjectiveKind::Homecoming,
-            ObjectiveKind::Untouched,
             ObjectiveKind::Frenzy,
             ObjectiveKind::Embers,
         ];
@@ -437,9 +437,7 @@ mod tests {
                     } else if open(|goal| matches!(goal, Objective::Embers { .. })) {
                         queue.extend([Command::GrantEmbers { amount: 100 }, Command::Wait { ticks: 2 }]);
                     } else if !objectives.all_done() {
-                        // Smitten this often, nothing comes near enough to
-                        // strike, so the unhurt streak runs on.
-                        queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 5 }]);
+                        queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 20 }]);
                     } else if done_at.is_some_and(|at| frame > at + 60) && owed == 0 {
                         // Every pick is in, and nothing is owed.
                         finished = true;
@@ -450,7 +448,8 @@ mod tests {
                 }
                 app.update();
             }
-            assert!(done_at.is_some(), "seed {seed}: the objectives were never all done");
+            let left = app.world().resource::<RunStats>().objectives.clone();
+            assert!(done_at.is_some(), "seed {seed}: the objectives were never all done: {left:?}");
             assert!(finished, "seed {seed}: the driver never settled every pick");
             let hero = *app.world().resource::<HeroState>();
             let picks: u32 = Boon::ALL.iter().map(|boon| u32::from(hero.stats.stacks(*boon))).sum();
