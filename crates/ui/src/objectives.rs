@@ -126,7 +126,7 @@ fn update_tracker(
 }
 
 /// A banner for each objective done since last frame; one for the lot when
-/// that finished them all.
+/// that finished them all, which also tells of the chest's boon pick.
 fn announce_completions(
     stats: Res<RunStats>,
     language: Res<Language>,
@@ -139,7 +139,7 @@ fn announce_completions(
     if !done.is_empty() && now.all_done() {
         announce.write(Announce {
             title: text(lang, Key::AllObjectivesDone).into(),
-            subtitle: line(lang, &now.0[done[done.len() - 1]]),
+            subtitle: text(lang, Key::ChestFound).into(),
         });
     } else {
         for index in done {

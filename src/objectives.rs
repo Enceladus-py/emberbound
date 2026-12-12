@@ -93,12 +93,14 @@ pub fn relic_position(objectives: &RunObjectives) -> Option<Vec2> {
 
 /// Moves the objectives on by the step's deaths and the hero's position.
 /// A slain elite is still about (it is buried in `GameSet::Cleanup`), so its
-/// mark tells it from the common monsters of its kind.
+/// mark tells it from the common monsters of its kind. Finishing the last
+/// one opens the chest: one free boon pick, offered like a level-up's.
 pub(crate) fn track_objectives(
     mut deaths: MessageReader<ActorDied>,
     elites: Query<(), With<Elite>>,
     hero: Query<&Transform, With<Player>>,
     mut stats: ResMut<RunStats>,
+    mut pending: ResMut<crate::session::PendingBoons>,
 ) {
     let mut events: Vec<ObjectiveEvent> = deaths
         .read()
@@ -114,10 +116,16 @@ pub(crate) fn track_objectives(
     {
         events.push(ObjectiveEvent::RelicTaken);
     }
+    // Objectives never come undone, so this turns true at most once a run.
+    let chest_was_open = stats.objectives.all_done();
     for event in events {
         for index in stats.objectives.record(event) {
             info!("Objective done: {:?}", stats.objectives.0[index].objective);
         }
+    }
+    if !chest_was_open && stats.objectives.all_done() {
+        info!("Every objective done: the chest grants a boon pick");
+        pending.0 += 1;
     }
 }
 
@@ -192,6 +200,54 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[0].progress, 2, "a finished hunt takes no more");
         assert!(goals(&app).all_done());
+    }
+
+    fn pending_boons(app: &App) -> u32 {
+        app.world().resource::<crate::session::PendingBoons>().0
+    }
+
+    #[test]
+    fn finishing_the_last_objective_opens_the_chest_once() {
+        let mut app = crate::headless_app(3);
+        app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![
+            ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 1 }),
+            ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Slime, count: 1 }),
+        ];
+        let die = |app: &mut App, kind| {
+            app.world_mut().write_message(ActorDied {
+                entity: Entity::PLACEHOLDER,
+                kind: ActorKind::Monster(kind),
+                position: Vec2::ZERO,
+            });
+        };
+        app.update();
+        let before = pending_boons(&app);
+        die(&mut app, MonsterKind::Bat);
+        app.update();
+        assert_eq!(pending_boons(&app), before, "one of two done opens nothing");
+        die(&mut app, MonsterKind::Slime);
+        app.update();
+        assert!(goals(&app).all_done());
+        assert_eq!(pending_boons(&app), before + 1, "the chest is one boon pick");
+        die(&mut app, MonsterKind::Slime);
+        die(&mut app, MonsterKind::Bat);
+        app.update();
+        assert_eq!(pending_boons(&app), before + 1, "and opens once");
+    }
+
+    #[test]
+    fn a_run_without_objectives_has_no_chest() {
+        let mut app = crate::headless_app(3);
+        app.world_mut().resource_mut::<RunStats>().objectives.0.clear();
+        app.update();
+        let before = pending_boons(&app);
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind: ActorKind::Monster(MonsterKind::Bat),
+            position: Vec2::ZERO,
+        });
+        app.update();
+        assert_eq!(pending_boons(&app), before);
     }
 
     #[test]
