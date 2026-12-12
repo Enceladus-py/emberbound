@@ -83,14 +83,17 @@ impl Class {
             | ImpFaded | ObsidianGolem | AshWraith | DragonMoss | DragonFrost | DragonAshen
             | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
-            | EmberOrb | Heart | Relic => Self::Body,
+            | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | EmberOrb | Heart | Relic => {
+                Self::Body
+            }
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
-            | Lightning | SunBeam | TombBeam => Self::Sweep,
+            | Lightning | SunBeam | TombBeam | AshGale => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | MossPatch
-            | IcePatch | PoisonPuddle | HydraScar | AimMark | AimPointer => Self::Mark,
+            | IcePatch | PoisonPuddle | HydraScar | AimMark | AimPointer | LavaCrack | ImpPortal
+            | LavaFlood | SafeRing => Self::Mark,
             Spark | Puff | WhistleNote | Glow => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
@@ -430,6 +433,14 @@ mod tests {
         assert_eq!(Class::of(Firebolt), Class::Glowing);
         assert_eq!(Class::of(PoisonPuddle), Class::Mark);
         assert_eq!(Class::of(PadKnob), Class::Flat);
+        // Kulzar's bosses stand in the world; their hazards lie on the ground.
+        for id in [ObsidianColossus, ImpLord, WraithQueen, DragonAshenTrue] {
+            assert_eq!(Class::of(id), Class::Body, "{id:?}");
+        }
+        for id in [LavaCrack, ImpPortal, LavaFlood, SafeRing] {
+            assert_eq!(Class::of(id), Class::Mark, "{id:?}");
+        }
+        assert_eq!(Class::of(AshGale), Class::Sweep);
         assert_eq!(Class::of(TileGrass), Class::Flat);
         // Kulzar's ground is drawn by the terrain, not twinned.
         for id in [TileLava, TileMoltenBank, CharredTree, BasaltRock, AshenRuin] {

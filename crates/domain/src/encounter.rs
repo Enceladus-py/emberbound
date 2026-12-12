@@ -98,13 +98,40 @@ pub struct Packs {
     pub size: u32,
 }
 
-/// One boss of a realm's chain, and the kills (since the previous boss fell)
-/// that lure it out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// One step of a realm's chain: a boss, any others that come with it (Kulzar's
+/// rematch of the elders brings three at once), and the kills (since the
+/// previous step's bosses fell) that lure them out. The step is over when
+/// every boss of it has fallen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BossStep {
     pub boss: BossKind,
+    /// The bosses that come with it, fought at the same time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<BossKind>,
     pub kills_to_lure: u32,
+}
+
+impl BossStep {
+    /// A step of one boss.
+    pub fn alone(boss: BossKind, kills_to_lure: u32) -> Self {
+        Self { boss, with: Vec::new(), kills_to_lure }
+    }
+
+    /// Every boss of the step: the one that leads it, then the ones with it.
+    pub fn bosses(&self) -> impl Iterator<Item = BossKind> + '_ {
+        std::iter::once(self.boss).chain(self.with.iter().copied())
+    }
+
+    /// How many bosses the step brings.
+    pub fn len(&self) -> u32 {
+        1 + self.with.len() as u32
+    }
+
+    /// Always false: a step brings at least the boss that leads it.
+    pub fn is_empty(&self) -> bool {
+        false
+    }
 }
 
 /// The monster mix from `dragons_slain` dragons and `after_seconds` on.
@@ -246,7 +273,12 @@ pub struct Director {
     spawn_timer: f32,
     kills_since_dragon: u32,
     dragon_active: bool,
+    /// Every boss slain so far, of every step.
     dragons_slain: u32,
+    /// The step of the chain being lured or fought.
+    step: usize,
+    /// The bosses of the step being fought that still stand.
+    standing: u32,
 }
 
 impl Default for Director {
@@ -271,6 +303,8 @@ impl Director {
             kills_since_dragon: 0,
             dragon_active: false,
             dragons_slain: 0,
+            step: 0,
+            standing: 0,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
             pacing,
@@ -312,14 +346,21 @@ impl Director {
         self.dragon_active
     }
 
-    /// The boss that will appear next (or is being fought right now).
+    /// The boss that will appear next (or is being fought right now): the
+    /// one that leads the chain's current step.
     pub fn next_dragon(&self) -> Option<BossKind> {
-        self.bosses.get(self.dragons_slain as usize).map(|step| step.boss)
+        self.bosses.get(self.step).map(|step| step.boss)
+    }
+
+    /// The bosses of the current step that still stand while it is fought
+    /// (none between steps).
+    pub fn bosses_standing(&self) -> u32 {
+        if self.dragon_active { self.standing } else { 0 }
     }
 
     /// Every boss of the realm's chain is dead: the run is won.
     pub fn is_complete(&self) -> bool {
-        self.next_dragon().is_none()
+        self.step >= self.bosses.len()
     }
 
     /// How close the hero is to luring out the next dragon, `0.0..=1.0`.
@@ -349,7 +390,7 @@ impl Director {
 
     fn kills_needed(&self) -> u32 {
         let last = self.bosses.len().saturating_sub(1);
-        self.bosses.get((self.dragons_slain as usize).min(last)).map_or(1, |step| step.kills_to_lure)
+        self.bosses.get(self.step.min(last)).map_or(1, |step| step.kills_to_lure)
     }
 
     fn spawn_interval(&self) -> f32 {
@@ -385,10 +426,11 @@ impl Director {
 
         if !self.dragon_active
             && self.kills_since_dragon >= self.kills_needed()
-            && let Some(dragon) = self.next_dragon()
+            && let Some(step) = self.bosses.get(self.step)
         {
             self.dragon_active = true;
-            orders.push(SpawnOrder::Dragon(dragon));
+            self.standing = step.len();
+            orders.extend(step.bosses().map(SpawnOrder::Dragon));
         }
 
         // The timer carries its overshoot into the next interval, so the
@@ -435,15 +477,20 @@ impl Director {
         }
     }
 
-    /// Call when the active dragon dies. Returns `true` if it was the last
-    /// one, i.e. the run is won.
+    /// Call when a boss of the step being fought dies. The step is over once
+    /// every boss of it has fallen: the next is lured from then on. Returns
+    /// `true` if that was the chain's last step, i.e. the run is won.
     pub fn dragon_slain(&mut self) -> bool {
         if !self.dragon_active {
             return self.is_complete();
         }
-        self.dragon_active = false;
         self.dragons_slain += 1;
-        self.kills_since_dragon = 0;
+        self.standing = self.standing.saturating_sub(1);
+        if self.standing == 0 {
+            self.dragon_active = false;
+            self.step += 1;
+            self.kills_since_dragon = 0;
+        }
         self.is_complete()
     }
 }
@@ -497,7 +544,7 @@ mod tests {
     #[test]
     fn a_one_boss_chain_ends_on_that_boss() {
         let mut realm = woods();
-        realm.bosses = vec![BossStep { boss: BossKind::FrostDrake, kills_to_lure: 5 }];
+        realm.bosses = vec![BossStep::alone(BossKind::FrostDrake, 5)];
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(11));
         assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
@@ -506,6 +553,51 @@ mod tests {
         assert!(director.is_complete());
         assert_eq!(director.next_dragon(), None);
         assert!(director.tick(1.0, 0, &mut rng).is_empty());
+    }
+
+    /// A step of several bosses (Kulzar's rematch, #195) brings them all at
+    /// once, lures nothing more while any stands, and is over only when the
+    /// last of them falls; every one counts as a boss slain.
+    #[test]
+    fn a_step_of_several_bosses_ends_when_all_of_them_fall() {
+        use BossKind::*;
+        let mut realm = woods();
+        realm.bosses = vec![
+            BossStep::alone(YetiChieftain, 2),
+            BossStep { boss: MossWyrm, with: vec![FrostDrake, SandSerpent], kills_to_lure: 3 },
+            BossStep::alone(AshenTyrantTrue, 4),
+        ];
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(5));
+        assert_eq!(lure(&mut director, &mut rng), YetiChieftain);
+        assert!(!director.dragon_slain());
+        for _ in 0..200 {
+            director.monster_killed();
+        }
+        let bosses: Vec<_> = director
+            .tick(0.1, 0, &mut rng)
+            .into_iter()
+            .filter_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
+            .collect();
+        assert_eq!(bosses, [MossWyrm, FrostDrake, SandSerpent], "the whole step at once");
+        assert_eq!(director.bosses_standing(), 3);
+        assert!(!director.dragon_slain());
+        assert!(!director.dragon_slain());
+        assert!(director.dragon_active(), "one still stands");
+        assert_eq!(director.bosses_standing(), 1);
+        for _ in 0..200 {
+            director.monster_killed();
+            assert!(!director.tick(0.1, 0, &mut rng).iter().any(|o| matches!(o, SpawnOrder::Dragon(_))));
+        }
+        assert_eq!(director.next_dragon(), Some(MossWyrm));
+        assert!(!director.dragon_slain(), "the last of the three falls");
+        assert!(!director.dragon_active());
+        assert_eq!(director.dragons_slain(), 4, "each of the three counts");
+        assert_eq!(director.lure_progress(), 0.0);
+        assert_eq!(director.next_dragon(), Some(AshenTyrantTrue));
+        assert_eq!(lure(&mut director, &mut rng), AshenTyrantTrue);
+        assert!(director.dragon_slain());
+        assert!(director.is_complete());
     }
 
     #[test]

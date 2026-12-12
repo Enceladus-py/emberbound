@@ -34,7 +34,7 @@ fn projectile_of(kind: BossKind) -> SpriteId {
     match kind {
         BossKind::MossWyrm => SpriteId::VenomSpit,
         BossKind::FrostDrake | BossKind::FrostDrakeTrue => SpriteId::FrostShard,
-        BossKind::AshenTyrant => SpriteId::AshFlame,
+        BossKind::AshenTyrant | BossKind::AshenTyrantTrue => SpriteId::AshFlame,
         // Not dragons; their shards and bolts are their own (`brute`,
         // `summoner`).
         BossKind::YetiChieftain | BossKind::FrostShaman => SpriteId::FrostShard,
@@ -45,6 +45,9 @@ fn projectile_of(kind: BossKind) -> SpriteId {
         // `sentinel`, `burrower`).
         BossKind::ScorpionQueen => SpriteId::VenomSpit,
         BossKind::TombGuardian | BossKind::SandSerpent => SpriteId::SandSpit,
+        // Kulzar's: their shards, fire and ash are their own (`brute`,
+        // `summoner`, `sentinel`).
+        BossKind::ObsidianColossus | BossKind::ImpLord | BossKind::WraithQueen => SpriteId::AshFlame,
     }
 }
 

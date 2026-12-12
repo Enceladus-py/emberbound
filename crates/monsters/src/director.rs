@@ -9,7 +9,7 @@ use emberbound_core::{
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
 use crate::AiStep;
-use crate::dragon::spawn_dragon;
+use crate::dragon::bring_in;
 use crate::hero::{HeroPos, hero_alive};
 use crate::spawning::Spawner;
 
@@ -66,6 +66,15 @@ pub(crate) fn direct(
 ) {
     let hero_pos = hero.translation.truncate();
     let orders = director.tick(time.delta_secs(), monsters.iter().len(), &mut *spawner.rng);
+    // The bosses of a step come first, together, under one banner.
+    let bosses: Vec<_> = orders
+        .iter()
+        .filter_map(|order| match order {
+            SpawnOrder::Dragon(kind) => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    bring_in(&mut spawner, &bosses, hero_pos, &mut announce, &mut shake);
     for order in orders {
         match order {
             SpawnOrder::Monster { kind, difficulty } => {
@@ -76,9 +85,7 @@ pub(crate) fn direct(
                 let spec = spawner.tuning.bestiary.monster(kind, difficulty);
                 spawner.spawn_pack_on_ring(&spec, count, hero_pos);
             }
-            SpawnOrder::Dragon(kind) => {
-                spawn_dragon(&mut spawner, kind, hero_pos, &mut announce, &mut shake);
-            }
+            SpawnOrder::Dragon(_) => {}
         }
     }
 }
