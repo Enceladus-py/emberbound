@@ -63,13 +63,6 @@ impl Plugin for SessionPlugin {
                     .before(crate::commands::apply_frozen_commands)
                     .run_if(in_state(GameState::InRun)),
             )
-            .add_systems(
-                Update,
-                offer_revive
-                    .after(toggle_pause)
-                    .after(crate::commands::apply_frozen_commands)
-                    .run_if(in_state(RunPhase::Fighting)),
-            )
             .add_systems(Update, change_screen)
             .add_systems(Update, adopt_reloaded_progression.run_if(in_state(GameState::InRun)));
     }
@@ -84,28 +77,18 @@ pub(crate) struct PendingBoons(pub(crate) u32);
 #[derive(Resource, Default)]
 pub(crate) struct Aftermath(Option<(Timer, GameState)>);
 
-/// The death screen's offer, once a run (#64): when the hero falls, a run
-/// that has not revived yet freezes on [`RunPhase::Fallen`] instead of
-/// ending, if the wallet holds the price. The price rises with each elder
-/// dragon slain. Aurelion's bond is the run's revive already (free, at its
-/// own share of health), so a run with Aurelion is never offered one. Runs
-/// on the step's outcome, outside the gameplay step, so the step's systems
-/// touch no more data than before.
-fn offer_revive(
-    hero: Res<HeroState>,
-    profile: Res<PlayerProfile>,
-    tuning: Res<Tuning>,
-    mut stats: ResMut<RunStats>,
-    mut aftermath: ResMut<Aftermath>,
-    mut phase: ResMut<NextState<RunPhase>>,
-) {
-    let fallen = matches!(aftermath.0, Some((_, GameState::GameOver)));
+/// The death screen's offer, once a run (#64): when the fall's aftermath
+/// is over, a run that has not been offered a revive yet freezes on
+/// [`RunPhase::Fallen`] instead of ending, if the wallet holds the price. The
+/// price rises with each elder dragon slain. Aurelion's bond is the run's
+/// revive already (free, at its own share of health), so a run with Aurelion
+/// is never offered one, and neither is a run whose last dragon died too
+/// (reviving it would leave nothing to win).
+fn may_offer_revive(stats: &RunStats, hero: &HeroState, tuning: &Tuning, gold: u64) -> bool {
     let bonded = tuning.companions.spec(hero.dragon).free_revive > 0.0;
-    if fallen && !stats.revive_offered && !bonded && profile.gold >= revive_price(stats.dragons_slain) {
-        stats.revive_offered = true;
-        aftermath.0 = None;
-        phase.set(RunPhase::Fallen);
-    }
+    let chain = tuning.realms.spec(hero.realm).bosses.len();
+    let chain_done = chain > 0 && stats.dragons_slain as usize >= chain;
+    !stats.revive_offered && !bonded && !chain_done && gold >= revive_price(stats.dragons_slain)
 }
 
 /// What the death screen's answers change: the run's stats, its end, and
@@ -335,17 +318,27 @@ fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: R
 /// on the frame rate.
 fn finish_run(
     time: Res<Time>,
-    stats: Res<RunStats>,
+    tuning: Res<Tuning>,
+    mut stats: ResMut<RunStats>,
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut new_best: ResMut<NewBest>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
+    mut phase: ResMut<NextState<RunPhase>>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     if let Some((timer, outcome)) = aftermath.0.as_mut()
         && timer.tick(time.delta()).is_finished()
     {
+        // Set from the gameplay step, so the steps after it freeze in the
+        // same frame, whatever the frame rate.
+        if *outcome == GameState::GameOver && may_offer_revive(&stats, &hero, &tuning, profile.gold) {
+            stats.revive_offered = true;
+            aftermath.0 = None;
+            phase.set(RunPhase::Fallen);
+            return;
+        }
         let run = BestRun {
             dragons_slain: stats.dragons_slain,
             level: hero.progress.level(),
@@ -977,6 +970,47 @@ mod tests {
         let (timer, _) = aftermath.0.as_mut().expect("the run is decided");
         timer.set_elapsed(std::time::Duration::from_secs_f32(AFTERMATH_SECONDS));
         app.update();
+    }
+
+    /// A hero who falls with the revive's price in the wallet waits on the
+    /// death screen's offer once the fall has played out: the run is not
+    /// over, nothing is paid yet, and the step that ended the fall froze the
+    /// rest of the frame (#64).
+    #[test]
+    fn a_fall_with_the_price_waits_on_the_offer() {
+        let mut app = app();
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 150;
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        end_aftermath(&mut app);
+        assert!(
+            matches!(*app.world().resource::<NextState<RunPhase>>(), NextState::Pending(RunPhase::Fallen)),
+            "asked for in the step itself"
+        );
+        app.update();
+        assert_eq!(phase(&app), RunPhase::Fallen);
+        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::InRun);
+        assert_eq!(outcome(&app), None);
+        assert!(app.world().resource::<RunStats>().revive_offered);
+        assert_eq!(best(&app), None, "the run is not recorded yet");
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 150, "nothing paid, nothing spent");
+    }
+
+    /// No offer when the realm's last dragon died too, in the same step or
+    /// during the fall: a revived run would have nothing left to win.
+    #[test]
+    fn a_fall_after_the_last_dragon_ends_the_run() {
+        let mut app = app();
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 10_000;
+        let hero = *app.world().resource::<HeroState>();
+        let chain = app.world().resource::<Tuning>().realms.spec(hero.realm).bosses.len() as u32;
+        assert!(chain > 0, "the realm has dragons to slay");
+        app.world_mut().resource_mut::<RunStats>().dragons_slain = chain;
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        end_aftermath(&mut app);
+        app.update();
+        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::GameOver);
     }
 
     fn best(app: &App) -> Option<BestRun> {

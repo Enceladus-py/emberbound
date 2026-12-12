@@ -2,6 +2,8 @@
 //! when the hero fell with the gold to get back up once this run. The
 //! answers go to the app as a [`Command::Revive`] or a [`Command::GiveUp`].
 
+use std::time::Duration;
+
 use bevy::prelude::*;
 use emberbound_core::{CommandQueue, GameState, Language, PlayerProfile, RunPhase, RunStats};
 use emberbound_domain::command::Command;
@@ -16,6 +18,15 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::Fallen), spawn_overlay)
         .add_systems(Update, answer.run_if(in_state(RunPhase::Fallen)));
 }
+
+/// Seconds the offer ignores presses after it opens: Space attacks as well
+/// as confirms, so a press meant for the fight must not buy the revive.
+const ARM_SECONDS: f32 = 0.6;
+
+/// The real time from which the offer takes answers. Real, since the run's
+/// own clock is frozen while it shows.
+#[derive(Component, Debug, Clone, Copy)]
+struct ArmsAt(Duration);
 
 /// What a button on the offer answers.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +49,7 @@ fn spawn_overlay(
     language: Res<Language>,
     stats: Res<RunStats>,
     profile: Res<PlayerProfile>,
+    time: Res<Time<Real>>,
 ) {
     let lang = language.0;
     let price = revive_price(stats.dragons_slain);
@@ -45,6 +57,7 @@ fn spawn_overlay(
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Fallen),
         DespawnOnExit(GameState::InRun),
+        ArmsAt(time.elapsed() + Duration::from_secs_f32(ARM_SECONDS)),
         GlobalZIndex(theme::z::BOONS),
         Node {
             position_type: PositionType::Absolute,
@@ -71,11 +84,21 @@ fn spawn_overlay(
 }
 
 /// A press of either button sends its answer, once: a key, a tap and a
-/// click in the same frame make one answer, not two.
-fn answer(mut pressed: MessageReader<MenuPressed>, answers: Query<&Answer>, mut queue: ResMut<CommandQueue>) {
+/// click in the same frame make one answer, not two. Presses before the
+/// offer arms are dropped.
+fn answer(
+    mut pressed: MessageReader<MenuPressed>,
+    answers: Query<&Answer>,
+    arming: Query<&ArmsAt>,
+    time: Res<Time<Real>>,
+    mut queue: ResMut<CommandQueue>,
+) {
     let Some(answer) = pressed.read().filter_map(|press| answers.get(press.item).ok()).last() else {
         return;
     };
+    if arming.iter().any(|arms| time.elapsed() < arms.0) {
+        return;
+    }
     let waiting = [Command::Revive, Command::GiveUp].iter().any(|command| queue.has_waiting(command));
     if !waiting {
         queue.push_back(answer.command());
@@ -103,6 +126,20 @@ mod tests {
         app
     }
 
+    /// Like [`app`], with the offer already armed.
+    fn armed(gold: u64, dragons_slain: u32) -> App {
+        let mut app = app(gold, dragons_slain);
+        let mut query = app.world_mut().query::<&mut ArmsAt>();
+        for mut arms in query.iter_mut(app.world_mut()) {
+            arms.0 = Duration::ZERO;
+        }
+        app
+    }
+
+    fn queued(app: &App) -> Vec<Command> {
+        app.world().resource::<CommandQueue>().iter().cloned().collect()
+    }
+
     fn texts(app: &mut App) -> Vec<String> {
         let mut query = app.world_mut().query::<&Text>();
         query.iter(app.world()).map(|text| text.0.clone()).collect()
@@ -128,10 +165,16 @@ mod tests {
 
     #[test]
     fn a_press_sends_its_answer_once() {
-        let mut app = app(150, 0);
+        let mut app = armed(150, 0);
         press(&mut app, Answer::Revive);
         press(&mut app, Answer::GiveUp);
-        let queue: Vec<Command> = app.world().resource::<CommandQueue>().iter().cloned().collect();
-        assert_eq!(queue, vec![Command::Revive], "the first answer waits; the second is dropped");
+        assert_eq!(queued(&app), vec![Command::Revive], "the first answer waits; the second is dropped");
+    }
+
+    #[test]
+    fn a_press_as_the_offer_opens_buys_nothing() {
+        let mut app = app(150, 0);
+        press(&mut app, Answer::Revive);
+        assert!(queued(&app).is_empty(), "a press meant for the fight is dropped");
     }
 }

@@ -194,7 +194,8 @@ pub(crate) fn apply_commands(
                 Turn::Next
             }
             Command::GrantGold { amount } => {
-                profile.earn(amount);
+                // Straight into the wallet: a test's gold, not a run's earnings.
+                profile.gold = profile.gold.saturating_add(amount);
                 Turn::Next
             }
             Command::SmiteMonsters => {
@@ -366,7 +367,7 @@ pub(crate) fn apply_frozen_commands(
                 recording.recorder.command(command);
                 next_phase.set(RunPhase::Fighting);
             } else {
-                warn!("ignored {command:?}: the run has revived, or the wallet is short");
+                warn!("ignored {command:?}: the wallet no longer holds the price");
             }
         }
         Command::GiveUp => {

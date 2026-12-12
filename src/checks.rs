@@ -48,10 +48,35 @@ mod tests {
     /// Plays `script(seed)` headless in frames of `steps_per_frame`
     /// gameplay steps, then describes everything the run decided.
     fn play(seed: u64, steps_per_frame: f64) -> String {
+        play_commands(script(seed), steps_per_frame)
+    }
+
+    /// A hero with the gold for the death screen's revive falls mid-fight,
+    /// then answers the offer with `answer` and fights on.
+    fn fall_and_answer(seed: u64, answer: Command) -> Vec<Command> {
+        let walk = Intent { movement: (1.0, 0.0), attack: true, ..default() };
+        let mut commands = vec![
+            Command::StartRun { seed: Some(seed) },
+            Command::GrantGold { amount: 150 },
+            Command::Hold { intent: walk, ticks: 300 },
+            Command::Hurt { amount: 9999.0 },
+            Command::Hold { intent: walk, ticks: 600 },
+            Command::Pause,
+            // Acts whenever the offer comes, like the picks after it.
+            answer,
+        ];
+        commands.extend((0..40).map(|_| Command::ChooseBoon { index: 0 }));
+        commands
+    }
+
+    /// Plays `commands` headless in frames of `steps_per_frame` gameplay
+    /// steps, until they pause the run or it ends, then describes
+    /// everything the run decided.
+    fn play_commands(commands: Vec<Command>, steps_per_frame: f64) -> String {
         let mut app = crate::headless_gameplay();
         let step = app.world().resource::<Time<Fixed>>().timestep();
         app.insert_resource(TimeUpdateStrategy::ManualDuration(step.mul_f64(steps_per_frame)));
-        app.world_mut().resource_mut::<CommandQueue>().extend(script(seed));
+        app.world_mut().resource_mut::<CommandQueue>().extend(commands);
         let mut frames = 0;
         let mut started = false;
         // Until the script pauses the run, or the run is over.
@@ -110,6 +135,24 @@ mod tests {
         assert_eq!(play(42, 2.0), first, "two steps per frame");
         assert_eq!(play(42, 0.7), first, "an uneven frame rate");
         assert_ne!(play(43, 1.0), first, "another seed, another run");
+    }
+
+    /// The death screen's offer freezes the run in the step that ends the
+    /// fall, so a revive, or giving up, plays out the same at any frame
+    /// rate too (#64).
+    #[test]
+    fn a_revive_and_a_give_up_play_out_the_same_at_any_frame_rate() {
+        for answer in [Command::Revive, Command::GiveUp] {
+            let first = play_commands(fall_and_answer(42, answer), 1.0);
+            for steps_per_frame in [2.0, 3.0, 0.7] {
+                let other = play_commands(fall_and_answer(42, answer), steps_per_frame);
+                assert_eq!(other, first, "{answer:?} at {steps_per_frame} steps per frame");
+            }
+            match answer {
+                Command::Revive => assert!(first.contains("Paused"), "the revived run fights on: {first}"),
+                _ => assert!(first.contains("GameOver"), "giving up ends the run: {first}"),
+            }
+        }
     }
 
     /// The Katana's cut carries the Duelist along it, as far as its reach,
