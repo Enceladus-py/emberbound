@@ -148,10 +148,14 @@ fn begin(
                 ..default()
             }),
             Pickable::IGNORE,
+            // The sprite and the column let clicks through too (`Pickable::IGNORE`
+            // doesn't pass to children; labels set it themselves), so the
+            // bubble never hides the kut cards.
             children![
-                sprite_image(&library, hatchling, 2.0, 6.0),
+                (sprite_image(&library, hatchling, 2.0, 6.0), Pickable::IGNORE),
                 (
                     Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() },
+                    Pickable::IGNORE,
                     children![
                         (label("", font::BODY, theme::PARCHMENT), BubbleText),
                         (
