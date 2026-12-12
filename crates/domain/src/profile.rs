@@ -156,6 +156,65 @@ impl StickSize {
     }
 }
 
+/// How much the game draws around the fight (#70). Low is for slow phones:
+/// fewer particles and damage numbers, a gentler screen shake and calmer HUD
+/// touches. It only changes what is drawn, never how a run plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GraphicsQuality {
+    Low,
+    #[default]
+    High,
+}
+
+impl GraphicsQuality {
+    pub const ALL: [GraphicsQuality; 2] = [GraphicsQuality::Low, GraphicsQuality::High];
+
+    pub fn is_low(self) -> bool {
+        self == GraphicsQuality::Low
+    }
+
+    fn slug(self) -> &'static str {
+        match self {
+            GraphicsQuality::Low => "low",
+            GraphicsQuality::High => "high",
+        }
+    }
+
+    fn from_slug(slug: &str) -> Option<GraphicsQuality> {
+        GraphicsQuality::ALL.into_iter().find(|quality| quality.slug() == slug)
+    }
+}
+
+/// Who set the graphics quality. The game picks Low by itself at most once,
+/// and only while nobody has set it (`Default`); once the game or the player
+/// has, it never changes it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum QualitySetBy {
+    /// Nobody: still the default, High.
+    #[default]
+    Default,
+    /// The game, because the first seconds of a run played too slowly.
+    Auto,
+    /// The player, on the Settings screen.
+    Player,
+}
+
+impl QualitySetBy {
+    pub const ALL: [QualitySetBy; 3] = [QualitySetBy::Default, QualitySetBy::Auto, QualitySetBy::Player];
+
+    fn slug(self) -> &'static str {
+        match self {
+            QualitySetBy::Default => "default",
+            QualitySetBy::Auto => "auto",
+            QualitySetBy::Player => "player",
+        }
+    }
+
+    fn from_slug(slug: &str) -> Option<QualitySetBy> {
+        QualitySetBy::ALL.into_iter().find(|by| by.slug() == slug)
+    }
+}
+
 /// A sound bus, mixed on top of the master volume.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Bus {
@@ -236,6 +295,33 @@ pub struct Settings {
     /// Share anonymous play stats (#71). Off until the player turns it on.
     pub analytics: bool,
     pub volumes: Volumes,
+    /// High unless the player or the game's one look at the frame rate
+    /// lowered it (#70). A save from before it loads as High, unset.
+    pub graphics: GraphicsQuality,
+    pub graphics_set_by: QualitySetBy,
+}
+
+impl Settings {
+    /// The player picks `quality` on the Settings screen: the game never
+    /// changes it by itself after that.
+    pub fn choose_graphics(&mut self, quality: GraphicsQuality) {
+        self.graphics = quality;
+        self.graphics_set_by = QualitySetBy::Player;
+    }
+
+    /// Whether the game may still lower the quality by itself: only while
+    /// nobody has set it.
+    pub fn graphics_unset(&self) -> bool {
+        self.graphics_set_by == QualitySetBy::Default
+    }
+
+    /// The game found the device too slow: Low, once and for good.
+    pub fn auto_lower_graphics(&mut self) {
+        if self.graphics_unset() {
+            self.graphics = GraphicsQuality::Low;
+            self.graphics_set_by = QualitySetBy::Auto;
+        }
+    }
 }
 
 impl Default for Settings {
@@ -249,6 +335,8 @@ impl Default for Settings {
             show_fps: false,
             analytics: false,
             volumes: Volumes::default(),
+            graphics: GraphicsQuality::High,
+            graphics_set_by: QualitySetBy::Default,
         }
     }
 }
@@ -705,6 +793,8 @@ impl Profile {
             lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
         }
         lines.push(format!("settings.muted={}", flag(s.volumes.muted)));
+        lines.push(format!("settings.graphics={}", s.graphics.slug()));
+        lines.push(format!("settings.graphics_by={}", s.graphics_set_by.slug()));
 
         for upgrade in ForgeUpgrade::ALL {
             let rank = self.forge.saved_rank(upgrade);
@@ -878,6 +968,10 @@ impl Profile {
             "settings.analytics" => set_flag(&mut self.settings.analytics, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
+            "settings.graphics" => set_some(&mut self.settings.graphics, GraphicsQuality::from_slug(value)),
+            "settings.graphics_by" => {
+                set_some(&mut self.settings.graphics_set_by, QualitySetBy::from_slug(value))
+            }
             "stats.runs" => set(&mut self.stats.runs, value),
             "stats.victories" => set(&mut self.stats.victories, value),
             "stats.kills" => set(&mut self.stats.kills, value),
@@ -976,6 +1070,8 @@ mod tests {
                 show_fps: true,
                 analytics: true,
                 volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
+                graphics: GraphicsQuality::Low,
+                graphics_set_by: QualitySetBy::Player,
             },
             stats: LifetimeStats {
                 runs: 42,
@@ -1188,6 +1284,34 @@ mod tests {
             "the oldest builds kept only a record"
         );
         assert!(!Profile::load(None, None).tutorial_done);
+    }
+
+    #[test]
+    fn a_save_from_before_the_quality_setting_loads_as_high_and_unset() {
+        let profile = Profile::from_text("version=1\ngold=120\nsettings.screen_shake=0\n");
+        assert_eq!(profile.settings.graphics, GraphicsQuality::High);
+        assert!(profile.settings.graphics_unset(), "the game may still pick Low once");
+        let text = profile.to_text();
+        assert!(text.contains("settings.graphics=high\n") && text.contains("settings.graphics_by=default\n"));
+        let damaged = Profile::from_text("settings.graphics=ultra\nsettings.graphics_by=nobody\n");
+        assert_eq!(damaged.settings, Settings::default(), "a damaged value keeps the default");
+    }
+
+    #[test]
+    fn the_game_lowers_the_quality_once_and_never_over_the_players_choice() {
+        let mut settings = Settings::default();
+        settings.auto_lower_graphics();
+        assert_eq!((settings.graphics, settings.graphics_set_by), (GraphicsQuality::Low, QualitySetBy::Auto));
+        assert!(!settings.graphics_unset(), "no second look");
+        let saved = Profile { settings, ..Profile::default() }.to_text();
+        assert_eq!(Profile::from_text(&saved).settings, settings, "the pick survives a restart");
+
+        let mut chosen = Settings::default();
+        chosen.choose_graphics(GraphicsQuality::High);
+        chosen.auto_lower_graphics();
+        assert_eq!(chosen.graphics, GraphicsQuality::High, "the player's High stays High");
+        settings.choose_graphics(GraphicsQuality::High);
+        assert_eq!(settings.graphics_set_by, QualitySetBy::Player, "back to High by hand, for good");
     }
 
     #[test]

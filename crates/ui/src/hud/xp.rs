@@ -4,10 +4,12 @@
 //!
 //! Presentation only: it reads [`HeroState`] and the [`LeveledUp`]
 //! message and changes nothing in the run. The embers' drift is a pure
-//! function of the clock, so nothing is drawn from a random source.
+//! function of the clock, so nothing is drawn from a random source. On Low
+//! graphics quality (#70) the embers are hidden and left in place: moving a
+//! UI node lays the HUD out again, every frame.
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, HeroState, LeveledUp};
+use emberbound_core::{GameState, HeroState, LeveledUp, PlayerProfile};
 
 use crate::theme;
 use crate::widgets::Bar;
@@ -109,9 +111,20 @@ fn fill_trail(
     }
 }
 
-fn drift_embers(time: Res<Time>, mut embers: Query<(&Ember, &mut Node, &mut BackgroundColor)>) {
+fn drift_embers(
+    time: Res<Time>,
+    profile: Res<PlayerProfile>,
+    mut embers: Query<(&Ember, &mut Node, &mut BackgroundColor)>,
+) {
     let seconds = time.elapsed_secs();
+    let low = profile.settings.graphics.is_low();
     for (ember, mut node, mut color) in &mut embers {
+        if low {
+            if color.0 != Color::NONE {
+                color.0 = Color::NONE;
+            }
+            continue;
+        }
         let (along, high, bright) = ember_at(ember.index, seconds);
         let (left, top) = (percent(along * 100.0), percent(high * 70.0));
         if node.left != left || node.top != top {
@@ -132,6 +145,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
+    use emberbound_domain::profile::GraphicsQuality;
 
     use super::*;
 
@@ -193,5 +207,26 @@ mod tests {
         assert_eq!(fill(&mut app).1, GOLD, "and the flash fades");
         let world = app.world_mut();
         assert_eq!(world.query::<&Ember>().iter(world).count(), EMBERS);
+    }
+
+    #[test]
+    fn low_graphics_quality_hides_the_embers_and_leaves_them_in_place() {
+        let mut app = app();
+        app.world_mut().resource_mut::<PlayerProfile>().settings.graphics = GraphicsQuality::Low;
+        let spots = |app: &mut App| {
+            let world = app.world_mut();
+            world
+                .query::<(&Ember, &Node, &BackgroundColor)>()
+                .iter(world)
+                .map(|(_, n, c)| (n.left, c.0))
+                .collect::<Vec<_>>()
+        };
+        app.update();
+        let before = spots(&mut app);
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(spots(&mut app), before, "nothing moves");
+        assert!(before.iter().all(|&(_, color)| color == Color::NONE), "and nothing shows");
     }
 }

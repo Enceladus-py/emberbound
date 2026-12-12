@@ -7,40 +7,211 @@ use emberbound_core::{Body, Monster, Velocity};
 const PUSH_SPEED: f32 = 36.0;
 /// Extra personal space on top of the two body radii.
 const PERSONAL_SPACE: f32 = 2.0;
+/// Below this many monsters every pair is checked: the grid would cost more
+/// than it saves.
+const GRID_FROM: usize = 32;
+/// Beyond this distance from the origin the grid is not trusted (its cell
+/// numbers would lose precision) and every pair is checked.
+const GRID_REACH: f32 = 1.0e6;
 
-/// Soft separation: overlapping monsters nudge each other apart. Quadratic,
-/// which is fine for the few dozen monsters the director allows. Pushes are
+/// Soft separation: overlapping monsters nudge each other apart. Pushes are
 /// summed in entity order, not query order: float sums depend on their
 /// order, and the query's changes as presentation moves monsters between
 /// tables.
+///
+/// A crowd of hundreds (#70) is sorted into a grid of cells wider than any
+/// two monsters can reach, so each monster looks only at the 3 x 3 cells
+/// around it, keeps the few in reach and sums their pushes in entity order.
+/// A monster out of reach adds nothing to a push, so the pushes are the very
+/// same floats as checking every pair (`the_grid_pushes_exactly_as_every_pair_does`).
 pub(super) fn keep_apart(
     mut monsters: Query<(Entity, &Transform, &Body, &mut Velocity), With<Monster>>,
-    mut bodies: Local<Vec<(Entity, Vec2, f32)>>,
+    mut crowd: Local<Crowd>,
 ) {
+    let Crowd { bodies, cells, near } = &mut *crowd;
     bodies.clear();
     bodies
         .extend(monsters.iter().map(|(entity, t, body, _)| (entity, t.translation.truncate(), body.radius)));
     bodies.sort_unstable_by_key(|&(entity, ..)| entity);
+    let grid = Grid::of(bodies, cells);
     for (entity, _, _, mut velocity) in &mut monsters {
         let Ok(index) = bodies.binary_search_by_key(&entity, |&(entity, ..)| entity) else { continue };
-        let (_, position, radius) = bodies[index];
-        let mut push = Vec2::ZERO;
-        for (other, &(_, other_position, other_radius)) in bodies.iter().enumerate() {
-            if other == index {
-                continue;
+        let push = match grid {
+            Some(grid) => {
+                grid.in_reach(index, bodies, cells, near);
+                push_on(index, bodies, near.iter().map(|&other| other as usize))
             }
-            let reach = radius + other_radius + PERSONAL_SPACE;
-            let away = position - other_position;
-            let distance = away.length();
-            if distance >= reach {
-                continue;
-            }
-            // Perfectly stacked pairs split along a direction unique to each.
-            let direction = away.try_normalize().unwrap_or(Vec2::from_angle(index as f32));
-            push += direction * (1.0 - distance / reach);
-        }
+            None => push_on(index, bodies, 0..bodies.len()),
+        };
         if push != Vec2::ZERO {
             velocity.0 += push.clamp_length_max(1.0) * PUSH_SPEED;
         }
+    }
+}
+
+/// The push on body `index` from the bodies at `others` (indices in entity
+/// order, ascending; any not in reach add nothing).
+fn push_on(index: usize, bodies: &[(Entity, Vec2, f32)], others: impl Iterator<Item = usize>) -> Vec2 {
+    let mut push = Vec2::ZERO;
+    for other in others {
+        if other == index {
+            continue;
+        }
+        let (away, distance, reach) = gap(bodies, index, other);
+        if distance >= reach {
+            continue;
+        }
+        // Perfectly stacked pairs split along a direction unique to each.
+        let direction = away.try_normalize().unwrap_or(Vec2::from_angle(index as f32));
+        push += direction * (1.0 - distance / reach);
+    }
+    push
+}
+
+/// From body `other` to body `index`: the way, the distance and how close
+/// the two may come before they push.
+fn gap(bodies: &[(Entity, Vec2, f32)], index: usize, other: usize) -> (Vec2, f32, f32) {
+    let (_, position, radius) = bodies[index];
+    let (_, other_position, other_radius) = bodies[other];
+    let away = position - other_position;
+    (away, away.length(), radius + other_radius + PERSONAL_SPACE)
+}
+
+/// What [`keep_apart`] keeps between steps, so a step allocates nothing.
+#[derive(Default)]
+pub(super) struct Crowd {
+    /// Every monster: entity, position, radius; sorted by entity.
+    bodies: Vec<(Entity, Vec2, f32)>,
+    /// Each body's cell and its index in `bodies`, sorted by cell.
+    cells: Vec<(i64, u32)>,
+    /// The bodies in reach of one body, in entity order.
+    near: Vec<u32>,
+}
+
+/// Square cells, wider than the longest reach between two bodies.
+#[derive(Debug, Clone, Copy)]
+struct Grid {
+    cell: f32,
+}
+
+impl Grid {
+    /// Sorts `bodies` into `cells`, or `None` when every pair is to be
+    /// checked: a small crowd, or a position or size the grid can't place.
+    fn of(bodies: &[(Entity, Vec2, f32)], cells: &mut Vec<(i64, u32)>) -> Option<Grid> {
+        cells.clear();
+        if bodies.len() < GRID_FROM {
+            return None;
+        }
+        let mut widest = 0.0_f32;
+        for &(_, position, radius) in bodies {
+            let placeable = position.is_finite() && position.abs().max_element() < GRID_REACH;
+            if !placeable || !radius.is_finite() || radius < 0.0 {
+                return None;
+            }
+            widest = widest.max(radius);
+        }
+        // A quarter wider than the longest reach, so rounding can never put
+        // two bodies within reach more than one cell apart.
+        let grid = Grid { cell: (2.0 * widest + PERSONAL_SPACE) * 1.25 + 1.0 };
+        cells.extend(bodies.iter().enumerate().map(|(index, &(_, position, _))| {
+            let (x, y) = grid.cell_of(position);
+            (key(x, y), index as u32)
+        }));
+        cells.sort_unstable();
+        Some(grid)
+    }
+
+    fn cell_of(self, position: Vec2) -> (i32, i32) {
+        ((position.x / self.cell).floor() as i32, (position.y / self.cell).floor() as i32)
+    }
+
+    /// The bodies in reach of body `index` (by the same test as
+    /// [`push_on`]), in entity order. Only the 3 x 3 cells around it can
+    /// hold one.
+    fn in_reach(
+        self,
+        index: usize,
+        bodies: &[(Entity, Vec2, f32)],
+        cells: &[(i64, u32)],
+        near: &mut Vec<u32>,
+    ) {
+        near.clear();
+        let (x, y) = self.cell_of(bodies[index].1);
+        for column in x - 1..=x + 1 {
+            // A column's three cells are one run of the sorted keys.
+            let (low, high) = (key(column, y - 1), key(column, y + 1));
+            let from = cells.partition_point(|&(cell, _)| cell < low);
+            let to = from + cells[from..].partition_point(|&(cell, _)| cell <= high);
+            near.extend(cells[from..to].iter().map(|&(_, other)| other).filter(|&other| {
+                // `push_on` skips `distance >= reach`; the grid only holds
+                // finite positions, so no NaN tells the two tests apart.
+                let (_, distance, reach) = gap(bodies, index, other as usize);
+                other as usize != index && distance < reach
+            }));
+        }
+        near.sort_unstable();
+    }
+}
+
+/// A cell's sort key: by column, then by row.
+fn key(x: i32, y: i32) -> i64 {
+    (i64::from(x) << 32) + i64::from(y) + (1 << 31)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A deterministic scatter of `count` bodies of mixed sizes, some
+    /// stacked, some touching, most apart.
+    fn horde(count: usize, spread: f32) -> Vec<(Entity, Vec2, f32)> {
+        let mut seed = 0x9E37_79B9_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f32 / u32::MAX as f32
+        };
+        (0..count)
+            .map(|i| {
+                let position = Vec2::new(next() - 0.5, next() - 0.5) * spread;
+                // Every seventh sits right on the same spot as the others.
+                let position = if i % 7 == 6 { Vec2::splat(-3.0) } else { position };
+                (Entity::from_raw_u32(i as u32 + 1).unwrap(), position, 3.0 + 9.0 * next())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_grid_pushes_exactly_as_every_pair_does() {
+        for (count, spread) in [(40, 60.0), (300, 400.0), (300, 120.0), (500, 2000.0)] {
+            let bodies = horde(count, spread);
+            let (mut cells, mut near) = (Vec::new(), Vec::new());
+            let grid = Grid::of(&bodies, &mut cells).expect("a crowd this size uses the grid");
+            for index in 0..bodies.len() {
+                grid.in_reach(index, &bodies, &cells, &mut near);
+                let fast = push_on(index, &bodies, near.iter().map(|&other| other as usize));
+                let every_pair = push_on(index, &bodies, 0..bodies.len());
+                assert_eq!(fast.to_array().map(f32::to_bits), every_pair.to_array().map(f32::to_bits));
+            }
+        }
+    }
+
+    #[test]
+    fn cells_sort_by_column_then_row_across_zero() {
+        let mut keys = [key(0, 0), key(-1, 5), key(0, -1), key(-1, -7), key(1, i32::MIN), key(0, 1)];
+        keys.sort_unstable();
+        assert_eq!(keys, [key(-1, -7), key(-1, 5), key(0, -1), key(0, 0), key(0, 1), key(1, i32::MIN)]);
+    }
+
+    #[test]
+    fn small_crowds_and_odd_positions_check_every_pair() {
+        let mut cells = Vec::new();
+        assert!(Grid::of(&horde(GRID_FROM - 1, 100.0), &mut cells).is_none());
+        let mut lost = horde(100, 100.0);
+        lost[3].1 = Vec2::new(f32::NAN, 0.0);
+        assert!(Grid::of(&lost, &mut cells).is_none());
+        lost[3].1 = Vec2::new(2.0e6, 0.0);
+        assert!(Grid::of(&lost, &mut cells).is_none());
     }
 }
