@@ -6,19 +6,21 @@
 // Each synergy appears once. `needs` lists the kuts it asks for (two or
 // more, each once), each held at least `stacks` times (1 when left out).
 // The moment the hero holds them all, the synergy awakens for the rest of
-// the run and its `effects` change the hero's stats once, written as boons'
-// are (see boons.ron): `Times(x)` multiplies a stat, `Plus(x)` adds to it,
-// `Set(x)` replaces it; then `at_least`/`at_most` clamp the result. On a hot
-// reload the hero is rebuilt from the starting stats, the kuts taken, then
-// every synergy they complete, in the order of this list's enum.
+// the run and its `effects` change the hero's stats, written as boons' are
+// (see boons.ron): `Times(x)` multiplies a stat, `Plus(x)` adds to it,
+// `Set(x)` replaces it; then `at_least`/`at_most` clamp the result. The
+// effects always lie on top of the kuts: a kut taken later changes the stat
+// under them (Thornhide after Bramble Fortress has its thorns doubled too).
+// A hot reload rebuilds the hero the same way: the starting stats, the kuts
+// taken, then every synergy they complete, in the order of this list's enum.
 //
 // Powers are stats no kut gives, each turning on a mechanic of its own:
 //   DashBlast: damage of a blast where each special move ends (0 = none).
 //   CritArc: share of a critical hit's damage that arcs on to the nearest
 //     other foe (0 = none).
 //   ThornBurst: damage dealt to every foe close by when the hero is hurt.
-//   LastLight: share by which attacks come faster in Last Stand (at most
-//     0.8; 0 = none).
+//   LastLight: share by which the wait between attacks is shorter in Last
+//     Stand (at most 0.8; 0 = none).
 (
     synergies: [
         (

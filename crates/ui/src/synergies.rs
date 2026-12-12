@@ -133,8 +133,7 @@ mod tests {
     fn take(app: &mut App, boon: Boon) {
         let boons = BoonTable::shipped();
         let mut hero = app.world_mut().resource_mut::<HeroState>();
-        hero.stats.apply(boon, &boons);
-        SynergyTable::shipped().awaken(&mut hero.stats);
+        SynergyTable::shipped().take(&mut hero.stats, boon, &boons);
     }
 
     fn banners(app: &mut App) -> Vec<Announce> {
@@ -176,8 +175,7 @@ mod tests {
             ("AWAKENS: COMET TRAIL".into(), true)
         );
         assert_eq!(awake_line(&stats, Lang::En), None);
-        stats.apply(Boon::EmberWake, &boons);
-        synergies.awaken(&mut stats);
+        synergies.take(&mut stats, Boon::EmberWake, &boons);
         assert!(stats.awakened().contains(Synergy::CometTrail));
         assert_eq!(awake_line(&stats, Lang::En).as_deref(), Some("AWAKENED: COMET TRAIL"));
     }

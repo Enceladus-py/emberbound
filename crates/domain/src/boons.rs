@@ -251,7 +251,7 @@ impl Stat {
         }
     }
 
-    fn set(self, stats: &mut HeroStats, value: f32) {
+    pub(crate) fn set(self, stats: &mut HeroStats, value: f32) {
         let whole = value.round().max(0.0) as u32;
         match self {
             Stat::MaxHealth => stats.max_health = value,

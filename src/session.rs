@@ -307,8 +307,7 @@ fn apply_chosen_boon(
         return;
     }
     analytics.record(GameEvent::BoonPicked { boon, level: hero.progress.level() });
-    hero.stats.apply(boon, &tuning.boons);
-    crate::synergies::awaken(&tuning, &mut hero, &mut analytics);
+    crate::synergies::take(&tuning, &mut hero, boon, &mut analytics);
     if let Ok((mut health, mut armor)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;

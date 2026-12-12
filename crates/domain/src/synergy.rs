@@ -9,10 +9,16 @@
 //! The sets and what they grant are data: [`SynergyTable`] is read from
 //! `assets/data/synergies.ron`, which every build embeds. A synergy's name
 //! and description stay in the lexicon.
+//!
+//! The synergies' effects always lie on top of the kuts: the stats they
+//! change are kept as the kuts left them ([`Layer`]), and every kut taken
+//! ([`SynergyTable::take`]) changes those, then the awake synergies' effects
+//! are laid on again, in [`Synergy::ALL`] order. A rebuild (a reload mid-run)
+//! lays them on last too, so it gives the stats play gave.
 
 use serde::{Deserialize, Serialize};
 
-use crate::boons::{Boon, BoonTable, Effect};
+use crate::boons::{Boon, BoonTable, Effect, Stat};
 use crate::progression::HeroStats;
 use crate::tuning::TuningError;
 
@@ -89,6 +95,28 @@ impl Awakened {
 
     pub fn is_empty(self) -> bool {
         self.0 == 0
+    }
+}
+
+/// The stats the awake synergies' effects change, as the kuts (and the
+/// starting stats) left them, before those effects: kept in [`HeroStats`],
+/// so a kut taken later changes what lies under the synergies.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Layer {
+    /// Which stats lie under (bit `Stat as usize`).
+    under: u32,
+    /// Their values before the synergies, indexed by `Stat as usize`.
+    values: [f32; Stat::ALL.len()],
+}
+
+impl Layer {
+    fn holds(&self, stat: Stat) -> bool {
+        self.under & (1 << stat as u32) != 0
+    }
+
+    fn keep(&mut self, stat: Stat, value: f32) {
+        self.under |= 1 << stat as u32;
+        self.values[stat as usize] = value;
     }
 }
 
@@ -242,10 +270,23 @@ impl SynergyTable {
         Synergy::ALL.into_iter().map(|synergy| self.spec(synergy))
     }
 
+    /// Takes `boon` once more: it changes the stats under the awake
+    /// synergies' effects, then those (and any synergy it completes) are
+    /// laid on again. Returns the synergies it awakened. Play takes every
+    /// kut this way, so a kut taken after a synergy gives what a rebuild
+    /// gives.
+    pub fn take(&self, stats: &mut HeroStats, boon: Boon, boons: &BoonTable) -> Vec<Synergy> {
+        Self::lift(stats);
+        stats.apply(boon, boons);
+        self.awaken(stats)
+    }
+
     /// Awakens every synergy the hero's kuts now complete that is not awake
-    /// yet, in [`Synergy::ALL`] order: each one's effects change `stats`
-    /// once. Returns those it awakened. Call it after every kut taken.
+    /// yet, in [`Synergy::ALL`] order, and lays every awake synergy's effects
+    /// on the stats as the kuts left them. Returns those it awakened. Kuts
+    /// are taken with [`SynergyTable::take`], which calls it.
     pub fn awaken(&self, stats: &mut HeroStats) -> Vec<Synergy> {
+        Self::lift(stats);
         let woken: Vec<Synergy> = Synergy::ALL
             .into_iter()
             .filter(|synergy| {
@@ -254,20 +295,50 @@ impl SynergyTable {
             .collect();
         for &synergy in &woken {
             stats.awakened.insert(synergy);
+        }
+        self.lay(stats);
+        woken
+    }
+
+    /// Takes the awake synergies' effects off: every stat they changed back
+    /// to what the kuts left it.
+    fn lift(stats: &mut HeroStats) {
+        let layer = std::mem::take(&mut stats.layer);
+        for stat in Stat::ALL {
+            if layer.holds(stat) {
+                stat.set(stats, layer.values[stat as usize]);
+            }
+        }
+    }
+
+    /// Keeps what the kuts left every stat the awake synergies change, then
+    /// applies their effects, in [`Synergy::ALL`] order.
+    fn lay(&self, stats: &mut HeroStats) {
+        let mut layer = Layer::default();
+        for synergy in stats.awakened.iter() {
+            for effect in &self.spec(synergy).effects {
+                if !layer.holds(effect.stat) {
+                    layer.keep(effect.stat, effect.stat.get(stats));
+                }
+            }
+        }
+        for synergy in stats.awakened.iter() {
             for effect in &self.spec(synergy).effects {
                 effect.apply(stats);
             }
         }
-        woken
+        stats.layer = layer;
     }
 
     /// `stats` rebuilt from other tuning data (a reload mid-run), as
     /// [`HeroStats::rebuilt`] does, then with every synergy the kuts
-    /// complete awakened again, after the kuts, in [`Synergy::ALL`] order.
+    /// complete awakened again, laid on after the kuts, in [`Synergy::ALL`]
+    /// order, as play lays them.
     /// A synergy the new table no longer completes falls asleep.
     pub fn rebuild(&self, stats: &HeroStats, start: HeroStats, boons: &BoonTable) -> HeroStats {
         let mut rebuilt = stats.rebuilt(start, boons);
         rebuilt.awakened = Awakened::NONE;
+        rebuilt.layer = Layer::default();
         self.awaken(&mut rebuilt);
         rebuilt
     }
@@ -286,8 +357,7 @@ mod tests {
     use crate::boons::{Change, Stat};
 
     fn take(stats: &mut HeroStats, boon: Boon) -> Vec<Synergy> {
-        stats.apply(boon, &BoonTable::shipped());
-        SynergyTable::shipped().awaken(stats)
+        SynergyTable::shipped().take(stats, boon, &BoonTable::shipped())
     }
 
     #[test]
@@ -443,6 +513,49 @@ mod tests {
         let asleep = harder.rebuild(&stats, HeroStats::default(), &boons);
         assert!(asleep.awakened().is_empty());
         assert_eq!(asleep.max_health, HeroStats::default().max_health + 25.0);
+    }
+
+    #[test]
+    fn kuts_taken_after_a_synergy_lie_under_it_as_a_rebuild_lays_them() {
+        let boons = BoonTable::shipped();
+        let table = SynergyTable::shipped();
+        let mut stats = HeroStats::default();
+        let thorns = stats.thorns;
+        take(&mut stats, Boon::Thornhide);
+        assert_eq!(take(&mut stats, Boon::Scalemail), vec![Synergy::BrambleFortress]);
+        assert_eq!(stats.thorns, (thorns + 8.0) * 2.0);
+        // Two more Thornhides: their thorns are doubled too, not added on top.
+        take(&mut stats, Boon::Thornhide);
+        take(&mut stats, Boon::Thornhide);
+        assert_eq!(stats.thorns, (thorns + 24.0) * 2.0);
+        assert_eq!(stats.thorn_burst, 25.0, "a power is laid on once");
+        // A rebuild (any data file reloaded) gives exactly what play gave,
+        // however often it runs.
+        let rebuilt = table.rebuild(&stats, HeroStats::default(), &boons);
+        assert_eq!(rebuilt, stats);
+        assert_eq!(table.rebuild(&rebuilt, HeroStats::default(), &boons), stats);
+    }
+
+    #[test]
+    fn play_and_a_rebuild_agree_for_every_synergy_and_later_kuts() {
+        let boons = BoonTable::shipped();
+        let table = SynergyTable::shipped();
+        for synergy in Synergy::ALL {
+            let mut stats = HeroStats::default();
+            for need in &table.spec(synergy).needs {
+                for _ in 0..need.stacks {
+                    table.take(&mut stats, need.boon, &boons);
+                }
+            }
+            assert!(stats.awakened().contains(synergy));
+            // Its kuts again, as long as they can be taken.
+            for need in &table.spec(synergy).needs {
+                while stats.can_take(need.boon, &boons) && stats.stacks(need.boon) < 4 {
+                    table.take(&mut stats, need.boon, &boons);
+                }
+            }
+            assert_eq!(table.rebuild(&stats, HeroStats::default(), &boons), stats, "{synergy:?}");
+        }
     }
 
     #[test]
