@@ -340,6 +340,7 @@ pub enum Key {
     StickSize(StickSize),
     SettingLeftHanded,
     SettingShowFps,
+    SettingView3d,
     SettingMasterVolume,
     SettingVolume(Bus),
     SettingMute,
@@ -369,8 +370,9 @@ impl Key {
             Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain,
             ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, RunSeed,
             SettingHaptics, SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute,
-            SettingScreenShake, SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel,
-            StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
+            SettingScreenShake, SettingShowFps, SettingStickSize, SettingView3d, SettingsTitle, StatDragons,
+            StatLevel, StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword,
+            VictoryVerdict,
         };
         use Key::{
             BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
@@ -474,6 +476,7 @@ impl Key {
             SettingStickSize,
             SettingLeftHanded,
             SettingShowFps,
+            SettingView3d,
             SettingMasterVolume,
             SettingMute,
             Percent,

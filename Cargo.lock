@@ -988,6 +988,7 @@ dependencies = [
  "bevy_material",
  "bevy_math",
  "bevy_mesh",
+ "bevy_pbr",
  "bevy_reflect",
  "bevy_render",
  "bevy_shader",
@@ -2488,6 +2489,7 @@ dependencies = [
  "emberbound_domain",
  "emberbound_monsters",
  "emberbound_ui",
+ "emberbound_view3d",
  "emberbound_world",
  "js-sys",
  "wasm-bindgen",
@@ -2555,6 +2557,15 @@ dependencies = [
  "emberbound_core",
  "emberbound_domain",
  "emberbound_pixelart",
+]
+
+[[package]]
+name = "emberbound_view3d"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "emberbound_core",
+ "emberbound_domain",
 ]
 
 [[package]]

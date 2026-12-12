@@ -51,6 +51,7 @@ enum Row {
     StickSize,
     LeftHanded,
     ShowFps,
+    View3d,
     Volume,
     BusVolume(Bus),
     Mute,
@@ -66,7 +67,7 @@ impl Row {
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
-        rows.push(Row::ShowFps);
+        rows.extend([Row::ShowFps, Row::View3d]);
         rows.extend(Row::SOUND);
         rows.extend([Row::Reset, Row::Back]);
         rows
@@ -93,6 +94,7 @@ impl Row {
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
             Row::ShowFps => Key::SettingShowFps,
+            Row::View3d => Key::SettingView3d,
             Row::Volume => Key::SettingMasterVolume,
             Row::BusVolume(bus) => Key::SettingVolume(bus),
             Row::Mute => Key::SettingMute,
@@ -116,6 +118,7 @@ impl Row {
             Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
             Row::ShowFps => flag(settings.show_fps),
+            Row::View3d => flag(settings.view_3d),
             Row::Volume => percent(volumes.master),
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
@@ -148,6 +151,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
         Row::ShowFps => settings.show_fps = !settings.show_fps,
+        Row::View3d => settings.view_3d = !settings.view_3d,
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
@@ -423,6 +427,8 @@ mod tests {
         assert!(!settings.screen_shake);
         adjusted(Row::ShowFps, &mut settings, 1);
         assert!(settings.show_fps);
+        adjusted(Row::View3d, &mut settings, -1);
+        assert!(settings.view_3d, "the 3D view is off until the player turns it on");
     }
 
     #[test]
@@ -431,7 +437,7 @@ mod tests {
             let rows = Row::shown(mode);
             let first = rows.iter().position(|row| row.is_sound()).unwrap();
             assert_eq!(rows[first..first + Row::SOUND.len()], Row::SOUND);
-            assert_eq!(rows[first - 1], Row::ShowFps);
+            assert_eq!(rows[first - 2..first], [Row::ShowFps, Row::View3d]);
             assert_eq!(rows[first + Row::SOUND.len()], Row::Reset);
         }
     }

@@ -233,6 +233,8 @@ pub struct Settings {
     /// Swap the touch stick and buttons to the other sides.
     pub left_handed: bool,
     pub show_fps: bool,
+    /// Draw Yarpak Woods in 3D (a preview: off until the player turns it on).
+    pub view_3d: bool,
     pub volumes: Volumes,
 }
 
@@ -245,6 +247,7 @@ impl Default for Settings {
             stick_size: StickSize::Medium,
             left_handed: false,
             show_fps: false,
+            view_3d: false,
             volumes: Volumes::default(),
         }
     }
@@ -651,6 +654,7 @@ impl Profile {
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
         lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
         lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+        lines.push(format!("settings.view_3d={}", flag(s.view_3d)));
         lines.push(format!("settings.volume.master={}", s.volumes.master));
         for bus in Bus::ALL {
             lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
@@ -813,6 +817,7 @@ impl Profile {
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
             "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "settings.view_3d" => set_flag(&mut self.settings.view_3d, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
             "stats.runs" => set(&mut self.stats.runs, value),
@@ -911,6 +916,7 @@ mod tests {
                 stick_size: StickSize::Large,
                 left_handed: true,
                 show_fps: true,
+                view_3d: true,
                 volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             },
             stats: LifetimeStats {
