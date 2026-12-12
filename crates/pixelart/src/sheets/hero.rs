@@ -9,20 +9,28 @@
 //! green hood and a sand robe, with a bone staff crowned by a dragon's skull
 //! a dragon whistle or a chain flail.
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
     BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, SAND, STONE,
     STONE_DARK, VIOLET, art,
 };
 
+/// The Ranger's hood and cloak: a deep forest teal, so the hero never melts
+/// into the grass.
+const HOOD: Rgba = rgb(0x2f7a72);
+const HOOD_DEEP: Rgba = rgb(0x1f514d);
+/// The Wyrmcaller's hood: a bright dragon jade.
+const JADE: Rgba = rgb(0x45b39a);
+const JADE_DEEP: Rgba = rgb(0x2a7a6a);
+
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
-    "......rR........",
-    ".....344444.....",
-    "....33444443....",
-    "....2333yy33....",
-    "....223fffff....",
-    "....222fofof..w.",
+    ".....rRR........",
+    "....3444444.....",
+    "...334444443....",
+    "...22333yy33....",
+    "...2223fffff....",
+    "...2222fofof..w.",
     ".....22ffff..w4.",
     "...rr.uuuu..w4..",
     "..rrruUuuunyy...",
@@ -32,12 +40,12 @@ const UPPER: [&str; 11] = [
 
 /// The same knight holding a greatsword upright, its blade above the helm.
 const UPPER_GREATSWORD: [&str; 11] = [
-    "......rR........",
-    ".....344444..w4.",
-    "....33444443.w4.",
-    "....2333yy33.w4.",
-    "....223fffff.w4.",
-    "....222fofof.w4.",
+    ".....rRR........",
+    "....3444444..w4.",
+    "...334444443.w4.",
+    "...22333yy33.w4.",
+    "...2223fffff.w4.",
+    "...2222fofof.w4.",
     ".....22ffff..w4.",
     "...rr.uuuu.yyyy.",
     "..rrruUuuunffb..",
@@ -47,12 +55,12 @@ const UPPER_GREATSWORD: [&str; 11] = [
 
 /// The same knight with a spear held upright, its head above the helm.
 const UPPER_SPEAR: [&str; 11] = [
-    "......rR.....w..",
-    ".....344444.4w4.",
-    "....33444443.4..",
-    "....2333yy33.B..",
-    "....223fffff.B..",
-    "....222fofof.B..",
+    ".....rRR.....w..",
+    "....3444444.4w4.",
+    "...334444443.4..",
+    "...22333yy33.B..",
+    "...2223fffff.B..",
+    "...2222fofof.B..",
     ".....22ffff..B..",
     "...rr.uuuu...B..",
     "..rrruUuuunffB..",
@@ -64,10 +72,10 @@ const UPPER_SPEAR: [&str; 11] = [
 /// out in front, its string towards the hero. No red, maroon or navy, so the
 /// knight's legs can be recoloured under it.
 const UPPER_RANGER: [&str; 11] = [
-    "......gG........",
-    ".....gGGGGG...B.",
-    "....gGGGGGGG.w.B",
-    "....ggGffffG.w.B",
+    "....gGG.........",
+    "...gGGGGGGG...B.",
+    "...gGGGGGGGG.w.B",
+    "...gggGffffG.w.B",
     "....gGfofoff.w.B",
     ".....gGffff..w.B",
     "...GG.tttt..fyBB",
@@ -80,10 +88,10 @@ const UPPER_RANGER: [&str; 11] = [
 /// The Ranger with a crossbow levelled at the hip: a dark stock running
 /// forward from the hands to a steel-tipped prod standing upright.
 const UPPER_RANGER_CROSSBOW: [&str; 11] = [
-    "......gG........",
-    ".....gGGGGG.....",
-    "....gGGGGGGG....",
-    "....ggGffffG....",
+    "....gGG.........",
+    "...gGGGGGGG.....",
+    "...gGGGGGGGG....",
+    "...gggGffffG....",
     "....gGfofoff....",
     ".....gGffff...B.",
     "...GG.ttttffbbB.",
@@ -96,10 +104,10 @@ const UPPER_RANGER_CROSSBOW: [&str; 11] = [
 /// The Ranger with a glaive raised over the shoulder, ready to throw: a
 /// four-bladed steel disc with a wooden grip, held high in the hand.
 const UPPER_RANGER_GLAIVE: [&str; 11] = [
-    "......gG....4...",
-    ".....gGGGGG.3B4.",
-    "....gGGGGGGG.4..",
-    "....ggGffffG.f..",
+    "....gGG.....4...",
+    "...gGGGGGGG.3B4.",
+    "...gGGGGGGGG.4..",
+    "...gggGffffG.f..",
     "....gGfofoff.f..",
     ".....gGffff.tf..",
     "...GG.ttttt.t...",
@@ -113,10 +121,10 @@ const UPPER_RANGER_GLAIVE: [&str; 11] = [
 /// and a tall staff held out in front, an ember burning on its tip. No red,
 /// maroon or navy, so the knight's legs can be recoloured under it.
 const UPPER_EMBERSEER: [&str; 11] = [
-    "......pP....yO..",
-    ".....pPPPPP.OyO.",
-    "....pPPPPPPP.B..",
-    "....ppPffffP.B..",
+    "......pO....yO..",
+    "......pP....OyO.",
+    ".....pPPP..P.B..",
+    "...pppPPPPPP.B..",
     "....pPfofoff.B..",
     ".....pPffff..B..",
     "...PP.PyPP..fB..",
@@ -129,10 +137,10 @@ const UPPER_EMBERSEER: [&str; 11] = [
 /// The Emberseer reading from an open red tome held out in front, a flame
 /// dancing over its pages.
 const UPPER_EMBERSEER_TOME: [&str; 11] = [
+    "......pO........",
     "......pP........",
-    ".....pPPPPP.....",
-    "....pPPPPPPP....",
-    "....ppPffffP..O.",
+    ".....pPPP..P....",
+    "...pppPPPPPP..O.",
     "....pPfofoff.Oy.",
     ".....pPffff..yO.",
     "...PP.PyPP.mmmm.",
@@ -145,10 +153,10 @@ const UPPER_EMBERSEER_TOME: [&str; 11] = [
 /// The Emberseer raising a meteor rod: a staff crowned with a cracked,
 /// glowing rock.
 const UPPER_EMBERSEER_ROD: [&str; 11] = [
-    "......pP...12O..",
-    ".....pPPPPP1O21.",
-    "....pPPPPPPP12..",
-    "....ppPffffP.B..",
+    "......pO...12O..",
+    "......pP...1O21.",
+    ".....pPPP..P12..",
+    "...pppPPPPPP.B..",
     "....pPfofoff.B..",
     ".....pPffff..B..",
     "...PP.PyPP..fB..",
@@ -168,7 +176,7 @@ const UPPER_DUELIST: [&str; 11] = [
     "....k1111111....",
     "....kk1ffff1....",
     "....k1fofoff..w.",
-    ".....UUUUUU..4w.",
+    "..UUUUUUUUU..4w.",
     "...Uu.bBBb..y4..",
     "..UukbBbbbff....",
     "..ukkbBbbbb.....",
@@ -178,12 +186,12 @@ const UPPER_DUELIST: [&str; 11] = [
 
 /// Strike pose: The knight's sword swept forward, level with the belt.
 const UPPER_STRIKE: [&str; 11] = [
-    "......rR........",
-    ".....344444.....",
-    "....33444443....",
-    "....2333yy33....",
-    "....223fffff....",
-    "....222fofof....",
+    ".....rRR........",
+    "....3444444.....",
+    "...334444443....",
+    "...22333yy33....",
+    "...2223fffff....",
+    "...2222fofof....",
     ".....22ffff.....",
     "...rr.uuuu......",
     "..rrruUuuuffy44w",
@@ -193,12 +201,12 @@ const UPPER_STRIKE: [&str; 11] = [
 
 /// Strike pose: The greatsword brought round in a wide, heavy sweep.
 const UPPER_STRIKE_GREATSWORD: [&str; 11] = [
-    "......rR........",
-    ".....344444.....",
-    "....33444443....",
-    "....2333yy33....",
-    "....223fffff....",
-    "....222fofof....",
+    ".....rRR........",
+    "....3444444.....",
+    "...334444443....",
+    "...22333yy33....",
+    "...2223fffff....",
+    "...2222fofof....",
     ".....22ffff..w44",
     "...rr.uuuu..w444",
     "..rrruUuuuffyw44",
@@ -208,12 +216,12 @@ const UPPER_STRIKE_GREATSWORD: [&str; 11] = [
 
 /// Strike pose: The spear thrust out level, its head past the knight's reach.
 const UPPER_STRIKE_SPEAR: [&str; 11] = [
-    "......rR........",
-    ".....344444.....",
-    "....33444443....",
-    "....2333yy33....",
-    "....223fffff....",
-    "....222fofof....",
+    ".....rRR........",
+    "....3444444.....",
+    "...334444443....",
+    "...22333yy33....",
+    "...2223fffff....",
+    "...2222fofof....",
     ".....22ffff.....",
     "...rr.uuuu.....4",
     "..rrruUuuuffBB4w",
@@ -223,10 +231,10 @@ const UPPER_STRIKE_SPEAR: [&str; 11] = [
 
 /// Strike pose: The Ranger at full draw: the string pulled back to the cheek, an arrow nocked.
 const UPPER_STRIKE_RANGER: [&str; 11] = [
-    "......gG........",
-    ".....gGGGGG...B.",
-    "....gGGGGGGG..wB",
-    "....ggGffffG.w.B",
+    "....gGG.........",
+    "...gGGGGGGG...B.",
+    "...gGGGGGGGG..wB",
+    "...gggGffffG.w.B",
     "....gGfofoffw..B",
     ".....gGffffw...B",
     "...GG.tttffBBB4B",
@@ -238,10 +246,10 @@ const UPPER_STRIKE_RANGER: [&str; 11] = [
 
 /// Strike pose: The crossbow kicking up as it looses, a flash at the prod.
 const UPPER_STRIKE_RANGER_CROSSBOW: [&str; 11] = [
-    "......gG........",
-    ".....gGGGGG.....",
-    "....gGGGGGGG....",
-    "....ggGffffG....",
+    "....gGG.........",
+    "...gGGGGGGG.....",
+    "...gGGGGGGGG....",
+    "...gggGffffG....",
     "....gGfofoff..B.",
     ".....gGffff...BY",
     "...GG.ttttffbbYY",
@@ -253,10 +261,10 @@ const UPPER_STRIKE_RANGER_CROSSBOW: [&str; 11] = [
 
 /// Strike pose: The Ranger's arm flung forward, the glaive just thrown.
 const UPPER_STRIKE_RANGER_GLAIVE: [&str; 11] = [
-    "......gG........",
-    ".....gGGGGG.....",
-    "....gGGGGGGG....",
-    "....ggGffffG....",
+    "....gGG.........",
+    "...gGGGGGGG.....",
+    "...gGGGGGGGG....",
+    "...gggGffffG....",
     "....gGfofoff....",
     ".....gGffff.....",
     "...GG.ttttttff..",
@@ -268,10 +276,10 @@ const UPPER_STRIKE_RANGER_GLAIVE: [&str; 11] = [
 
 /// Strike pose: The ember staff thrust forward, its ember flaring.
 const UPPER_STRIKE_EMBERSEER: [&str; 11] = [
-    "......pP.....YO.",
-    ".....pPPPPP.OyO.",
-    "....pPPPPPPP.BO.",
-    "....ppPffffP.B..",
+    "......pO.....YO.",
+    "......pP....OyO.",
+    ".....pPPP..P.BO.",
+    "...pppPPPPPP.B..",
     "....pPfofoffB...",
     ".....pPffffB....",
     "...PP.PyPPfB....",
@@ -283,10 +291,10 @@ const UPPER_STRIKE_EMBERSEER: [&str; 11] = [
 
 /// Strike pose: The tome's flame roaring out of its pages.
 const UPPER_STRIKE_EMBERSEER_TOME: [&str; 11] = [
+    "......pO........",
     "......pP........",
-    ".....pPPPPP.....",
-    "....pPPPPPPP..O.",
-    "....ppPffffP.OyO",
+    ".....pPPP..P..O.",
+    "...pppPPPPPP.OyO",
     "....pPfofoff.yYO",
     ".....pPffff.OyO.",
     "...PP.PyPP.mmmm.",
@@ -298,10 +306,10 @@ const UPPER_STRIKE_EMBERSEER_TOME: [&str; 11] = [
 
 /// Strike pose: The meteor rod brought down level, the glowing rock in front.
 const UPPER_STRIKE_EMBERSEER_ROD: [&str; 11] = [
+    "......pO........",
     "......pP........",
-    ".....pPPPPP.....",
-    "....pPPPPPPP....",
-    "....ppPffffP....",
+    ".....pPPP..P....",
+    "...pppPPPPPP....",
     "....pPfofoff....",
     ".....pPffff.....",
     "...PP.PyPP....1O",
@@ -318,7 +326,7 @@ const UPPER_STRIKE_DUELIST: [&str; 11] = [
     "....k1111111....",
     "....kk1ffff1....",
     "....k1fofoff....",
-    ".....UUUUUU.....",
+    "..UUUUUUUUU.....",
     "...Uu.bBBb......",
     "..UukbBbbbffy44w",
     "..ukkbBbbbb.....",
@@ -333,7 +341,7 @@ const UPPER_DUELIST_KATANA: [&str; 11] = [
     "....k1111111.4w.",
     "....kk1ffff1.4..",
     "....k1fofoff4w..",
-    ".....UUUUUU.4...",
+    "..UUUUUUUUU.4...",
     "...Uu.bBBb.y....",
     "..UukbBbbbffk...",
     "..ukkbBbbbb.....",
@@ -348,7 +356,7 @@ const UPPER_STRIKE_DUELIST_KATANA: [&str; 11] = [
     "....k1111111....",
     "....kk1ffff1....",
     "....k1fofoff....",
-    ".....UUUUUU.....",
+    "..UUUUUUUUU.....",
     "...Uu.bBBb..IIII",
     "..UukbBbbbffy44w",
     "..ukkbBbbbb.....",
@@ -363,7 +371,7 @@ const UPPER_DUELIST_KNIVES: [&str; 11] = [
     "....k1111111..w.",
     "....kk1ffff1.w4w",
     "....k1fofoff.44.",
-    ".....UUUUUU.yyy.",
+    "..UUUUUUUUU.yyy.",
     "...Uu.bBBb..ff..",
     "..UukbBbbbf.....",
     "..ukkbBbbbb.....",
@@ -378,7 +386,7 @@ const UPPER_STRIKE_DUELIST_KNIVES: [&str; 11] = [
     "....k1111111....",
     "....kk1ffff1....",
     "....k1fofoff....",
-    ".....UUUUUU.....",
+    "..UUUUUUUUU.....",
     "...Uu.bBBb......",
     "..UukbBbbbbfff..",
     "..ukkbBbbbb.....",
@@ -391,8 +399,8 @@ const UPPER_STRIKE_DUELIST_KNIVES: [&str; 11] = [
 /// mace raised beside it. No red, maroon or navy, so the knight's legs can
 /// be recoloured under it.
 const UPPER_BASTION: [&str; 11] = [
-    "......yy........",
-    ".....3444443.4w.",
+    "...3..yy..3.....",
+    "...3.3444443.4w.",
     "....344444443444",
     "....34kkkkk43.4.",
     "....33444443..B.",
@@ -406,8 +414,8 @@ const UPPER_BASTION: [&str; 11] = [
 
 /// Strike pose: the shield driven out in a bash, the mace drawn back.
 const UPPER_STRIKE_BASTION: [&str; 11] = [
-    "......yy........",
-    ".....3444443....",
+    "...3..yy..3.....",
+    "...3.3444443....",
     "....344444443...",
     "....34kkkkk43...",
     "....33444443....",
@@ -422,8 +430,8 @@ const UPPER_STRIKE_BASTION: [&str; 11] = [
 /// The Bastion with a two-handed warhammer held upright beside him, its
 /// steel head above his shoulder.
 const UPPER_BASTION_HAMMER: [&str; 11] = [
-    "......yy.....121",
-    ".....3444443.242",
+    "...3..yy..3..121",
+    "...3.3444443.242",
     "....344444443121",
     "....34kkkkk43.B.",
     "....33444443..B.",
@@ -438,8 +446,8 @@ const UPPER_BASTION_HAMMER: [&str; 11] = [
 /// Strike pose: the warhammer brought down in front of him, its head on
 /// the ground.
 const UPPER_STRIKE_BASTION_HAMMER: [&str; 11] = [
-    "......yy........",
-    ".....3444443....",
+    "...3..yy..3.....",
+    "...3.3444443....",
     "....344444443...",
     "....34kkkkk43...",
     "....33444443....",
@@ -454,8 +462,8 @@ const UPPER_STRIKE_BASTION_HAMMER: [&str; 11] = [
 /// The Bastion with a halberd held upright beside him: an axe blade and a
 /// spike above his helm on a long haft.
 const UPPER_BASTION_HALBERD: [&str; 11] = [
-    "......yy.....4..",
-    ".....3444443.423",
+    "...3..yy..3..4..",
+    "...3.3444443.423",
     "....344444443423",
     "....34kkkkk43.B3",
     "....33444443..B.",
@@ -469,8 +477,8 @@ const UPPER_BASTION_HALBERD: [&str; 11] = [
 
 /// Strike pose: the halberd swept out level at his side, mid-spin.
 const UPPER_STRIKE_BASTION_HALBERD: [&str; 11] = [
-    "......yy........",
-    ".....3444443....",
+    "...3..yy..3.....",
+    "...3.3444443....",
     "....344444443...",
     "....34kkkkk43...",
     "....33444443....",
@@ -578,10 +586,10 @@ const UPPER_STRIKE_WYRMCALLER_FLAIL: [&str; 11] = [
 ];
 
 /// Hips (only seen when the body lifts), legs and boots.
-const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn.nn.....", "...m..bb.bb....."];
-const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnn...nn....", "...mbb.....bb..."];
-const PASS: [&str; 3] = ["..mrrnnnnnn.....", "...mr..nnn......", "..mm...bbb......"];
-const STRIDE_B: [&str; 3] = ["..mrrnnnnnn.....", "..mmr.nn..nn....", "..m..bb....bb..."];
+const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnnn.nnn....", "...m.bbb.bbb...."];
+const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmnnn...nnn...", "..mbbb.....bbb.."];
+const PASS: [&str; 3] = ["..mrrnnnnnn.....", "...mr.nnnnn.....", "..mm..bbbbb....."];
+const STRIDE_B: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnnn..nnn...", "..m.bbb....bbb.."];
 
 /// Stacks the upper body (raised by `lift` pixels) on a leg pose.
 fn pose(upper: &[&str; 11], legs: &[&str; 3], lift: i32) -> Canvas {
@@ -634,7 +642,14 @@ pub fn walk_spear() -> Vec<Canvas> {
 fn as_ranger(frames: Vec<Canvas>) -> Vec<Canvas> {
     frames
         .into_iter()
-        .map(|frame| frame.recolored(RED, GREEN).recolored(MAROON, GREEN_DEEP).recolored(NAVY, BARK))
+        .map(|frame| {
+            frame
+                .recolored(RED, GREEN)
+                .recolored(MAROON, GREEN_DEEP)
+                .recolored(NAVY, BARK)
+                .recolored(GREEN, HOOD)
+                .recolored(GREEN_DEEP, HOOD_DEEP)
+        })
         .collect()
 }
 
@@ -851,7 +866,14 @@ pub fn strike_bastion_halberd() -> Vec<Canvas> {
 fn as_wyrmcaller(frames: Vec<Canvas>) -> Vec<Canvas> {
     frames
         .into_iter()
-        .map(|frame| frame.recolored(RED, GREEN_DEEP).recolored(MAROON, COAL).recolored(NAVY, SAND))
+        .map(|frame| {
+            frame
+                .recolored(RED, GREEN_DEEP)
+                .recolored(MAROON, COAL)
+                .recolored(NAVY, SAND)
+                .recolored(GREEN, JADE)
+                .recolored(GREEN_DEEP, JADE_DEEP)
+        })
         .collect()
 }
 
