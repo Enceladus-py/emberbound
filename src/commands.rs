@@ -601,8 +601,15 @@ mod tests {
                 realm: RealmId::ALL[1],
             }],
         );
-        assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, RealmId::ALL[1]);
-        assert_eq!(app.world().resource::<PlayerProfile>().selected.weapon, unlocked.hero.starting_weapon());
+        let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
+        let second_realm_open = app.world().resource::<PlayerProfile>().has_realm(RealmId::ALL[1], needed);
+        let selected = app.world().resource::<PlayerProfile>().selected;
+        if second_realm_open {
+            assert_eq!(selected.realm, RealmId::ALL[1]);
+            assert_eq!(selected.weapon, unlocked.hero.starting_weapon());
+        } else {
+            assert_eq!(selected, unlocked, "a locked realm is not picked");
+        }
         let second = unlocked.hero.armory()[1];
         if app.world().resource::<PlayerProfile>().has_weapon(second) {
             run(
@@ -629,6 +636,27 @@ mod tests {
             );
             assert_ne!(app.world().resource::<PlayerProfile>().selected.hero, locked);
         }
+    }
+
+    #[test]
+    fn a_loadout_in_a_locked_realm_is_ignored() {
+        let mut app = app();
+        let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
+        let before = app.world().resource::<PlayerProfile>().selected;
+        let realm = RealmId::ALL[1];
+        let open = app.world().resource::<PlayerProfile>().has_realm(realm, needed);
+        let set = Command::SetLoadout { hero: before.hero, weapon: None, dragon: before.dragon, realm };
+        run(&mut app, &[set]);
+        let picked = app.world().resource::<PlayerProfile>().selected.realm;
+        assert_eq!(picked == realm, open);
+
+        // Enough objectives in the realm before it opens it.
+        app.world_mut().resource_mut::<PlayerProfile>().realm_progress.insert(
+            RealmId::ALL[0],
+            emberbound_domain::profile::RealmProgress { objectives_done: needed, best_time: None },
+        );
+        run(&mut app, &[set]);
+        assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, realm);
     }
 
     /// The real game loop around the handler: states, fixed steps (one per
