@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 use crate::achievements::AchievementId;
 use crate::boons::Boon;
 use crate::profile::{DragonId, HeroId, RealmId};
+use crate::tutorial::{Lesson, TutorialOutcome};
 
 /// Port: where gameplay events are sent. Implemented by outer layers.
 pub trait Analytics {
@@ -63,6 +64,13 @@ pub enum GameEvent {
     },
     /// An achievement was unlocked.
     AchievementUnlocked { id: AchievementId },
+    /// A first-run tutorial lesson is behind the player: learned, or let go
+    /// unlearned, `seconds` of fighting into the tutorial.
+    TutorialStep { lesson: Lesson, learned: bool, seconds: f32 },
+    /// The first-run tutorial ended; `at` is the lesson it was on (none
+    /// once every lesson was behind the player), where a player who skipped
+    /// or left dropped off.
+    TutorialEnd { outcome: TutorialOutcome, at: Option<Lesson>, seconds: f32 },
 }
 
 /// A property value of an event.
@@ -82,12 +90,16 @@ impl GameEvent {
             GameEvent::BoonPicked { .. } => "boon_picked",
             GameEvent::RunEnd { .. } => "run_end",
             GameEvent::AchievementUnlocked { .. } => "achievement_unlocked",
+            GameEvent::TutorialStep { .. } => "tutorial_step",
+            GameEvent::TutorialEnd { .. } => "tutorial_end",
         }
     }
 
     /// The event's properties, in a fixed order.
     pub fn props(&self) -> Vec<(&'static str, Value)> {
         let text = |s: &str| Value::Text(s.to_owned());
+        // Whole seconds are plenty, and keep payloads tidy.
+        let whole = |seconds: f32| Value::Int(seconds.max(0.0).round() as i64);
         match *self {
             GameEvent::SessionStart => Vec::new(),
             GameEvent::RunStart { hero, dragon, realm } => {
@@ -102,14 +114,23 @@ impl GameEvent {
             }
             GameEvent::RunEnd { outcome, seconds, level, kills, dragons_slain, objectives_done } => vec![
                 ("outcome", text(outcome.slug())),
-                // Whole seconds are plenty, and keep payloads tidy.
-                ("seconds", Value::Int(seconds.max(0.0).round() as i64)),
+                ("seconds", whole(seconds)),
                 ("level", Value::Int(level.into())),
                 ("kills", Value::Int(kills.into())),
                 ("dragons_slain", Value::Int(dragons_slain.into())),
                 ("objectives_done", Value::Int(objectives_done.into())),
             ],
             GameEvent::AchievementUnlocked { id } => vec![("id", text(id.slug()))],
+            GameEvent::TutorialStep { lesson, learned, seconds } => vec![
+                ("lesson", text(lesson.slug())),
+                ("learned", Value::Int(learned.into())),
+                ("seconds", whole(seconds)),
+            ],
+            GameEvent::TutorialEnd { outcome, at, seconds } => vec![
+                ("outcome", text(outcome.slug())),
+                ("at", text(at.map_or("none", Lesson::slug))),
+                ("seconds", whole(seconds)),
+            ],
         }
     }
 
@@ -201,6 +222,22 @@ mod tests {
         assert_eq!(GameEvent::SessionStart.to_json(), r#"{"event":"session_start"}"#);
         let unlocked = GameEvent::AchievementUnlocked { id: AchievementId::MonsterBane };
         assert_eq!(unlocked.to_json(), r#"{"event":"achievement_unlocked","id":"monster_bane"}"#);
+        let step = GameEvent::TutorialStep { lesson: Lesson::Strike, learned: true, seconds: 7.6 };
+        assert_eq!(step.to_json(), r#"{"event":"tutorial_step","lesson":"strike","learned":1,"seconds":8}"#);
+        let skipped = GameEvent::TutorialEnd { outcome: TutorialOutcome::Skipped, at: None, seconds: 0.0 };
+        assert_eq!(
+            skipped.to_json(),
+            r#"{"event":"tutorial_end","outcome":"skipped","at":"none","seconds":0}"#
+        );
+        let left = GameEvent::TutorialEnd {
+            outcome: TutorialOutcome::Left,
+            at: Some(Lesson::Special),
+            seconds: 20.2,
+        };
+        assert_eq!(
+            left.to_json(),
+            r#"{"event":"tutorial_end","outcome":"left","at":"special","seconds":20}"#
+        );
     }
 
     #[test]

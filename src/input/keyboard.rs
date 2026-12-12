@@ -41,6 +41,7 @@ pub(super) fn read(
         ]
         .iter()
         .position(|pair| keys.any_just_pressed(*pair)),
+        skip: keys.just_pressed(KeyCode::Tab),
         tap: None,
         swipe: 0,
         unwatched: false,
@@ -86,6 +87,9 @@ mod tests {
         assert_eq!(menu.choice, Some(1));
         let (_, menu) = read_with(&[], &[KeyCode::Enter, KeyCode::KeyM, KeyCode::ArrowUp]);
         assert!(menu.confirm && menu.minimap);
+        assert!(!menu.skip, "only Tab skips");
         assert_eq!(menu.navigate, IVec2::Y);
+        let (_, menu) = read_with(&[], &[KeyCode::Tab]);
+        assert!(menu.skip && !menu.back && !menu.pause, "skipping the tutorial neither pauses nor leaves");
     }
 }
