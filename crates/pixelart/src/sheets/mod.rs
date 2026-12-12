@@ -234,6 +234,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
+        SpriteId::ChargeRing => pad::charge_ring(),
     };
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),

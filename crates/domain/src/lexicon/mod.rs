@@ -23,7 +23,7 @@ use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
 use crate::objective::EliteTrait;
-use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, RealmId, StickSize};
+use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 use crate::tutorial::TutorialLine;
 
@@ -439,6 +439,12 @@ pub enum Key {
     GuardianWakes,
     /// `{0}`: the Sand serpent's epithet, as it arrives.
     SerpentSurfaces,
+
+    // HUD size (#66).
+    /// The HUD size row on the Settings screen.
+    SettingHudSize,
+    /// A HUD size: Small, Medium or Large.
+    HudSize(HudSize),
 }
 
 impl Key {
@@ -623,6 +629,7 @@ impl Key {
             Key::TutorialSkipKeys,
             Key::GuardianWakes,
             Key::SerpentSurfaces,
+            Key::SettingHudSize,
         ];
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));
@@ -631,6 +638,7 @@ impl Key {
         );
         keys.extend(StickSize::ALL.map(Key::StickSize));
         keys.extend(GraphicsQuality::ALL.map(Key::GraphicsQuality));
+        keys.extend(HudSize::ALL.map(Key::HudSize));
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));

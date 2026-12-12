@@ -10,7 +10,9 @@
 use bevy::prelude::*;
 use emberbound_core::{ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile};
 use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::profile::{Bus, GraphicsQuality, Profile, QualitySetBy, Settings, StickSize, Volumes};
+use emberbound_domain::profile::{
+    Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
+};
 
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
@@ -50,6 +52,8 @@ enum Row {
     ScreenShake,
     /// Low or High (#70): what is drawn around the fight, never the run.
     Graphics,
+    /// Small, Medium or Large (#66): how big the in-run HUD is drawn.
+    HudSize,
     Haptics,
     StickSize,
     LeftHanded,
@@ -69,7 +73,7 @@ impl Row {
     /// The rows worth showing to a player on `mode`.
     fn shown(mode: InputMode) -> Vec<Row> {
         let touch = mode == InputMode::Touch;
-        let mut rows = vec![Row::Language, Row::ScreenShake];
+        let mut rows = vec![Row::Language, Row::ScreenShake, Row::HudSize];
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
@@ -103,6 +107,7 @@ impl Row {
             Row::Language => Key::SettingLanguage,
             Row::ScreenShake => Key::SettingScreenShake,
             Row::Graphics => Key::SettingGraphics,
+            Row::HudSize => Key::SettingHudSize,
             Row::Haptics => Key::SettingHaptics,
             Row::StickSize => Key::SettingStickSize,
             Row::LeftHanded => Key::SettingLeftHanded,
@@ -138,6 +143,7 @@ impl Row {
                     QualitySetBy::Default | QualitySetBy::Player => quality,
                 })
             }
+            Row::HudSize => Some(say(lang, Key::HudSize(settings.hud_size))),
             Row::Haptics => flag(settings.haptics),
             Row::StickSize => Some(say(lang, Key::StickSize(settings.stick_size))),
             Row::LeftHanded => flag(settings.left_handed),
@@ -173,6 +179,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Language => settings.language = cycle(&Lang::ALL, settings.language, step),
         Row::ScreenShake => settings.screen_shake = !settings.screen_shake,
         Row::Graphics => settings.choose_graphics(cycle(&GraphicsQuality::ALL, settings.graphics, step)),
+        Row::HudSize => settings.hud_size = cycle(&HudSize::ALL, settings.hud_size, step),
         Row::Haptics => settings.haptics = !settings.haptics,
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
@@ -290,7 +297,9 @@ fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundl
         MenuItem { order, adjustable: row.adjustable() },
         Node {
             width: px(ROW_WIDTH),
-            padding: UiRect::axes(px(16), px(8)),
+            // A little less than it was, so the HUD size row (#66) still
+            // leaves the touch layout's ten rows within 720 design pixels.
+            padding: UiRect::axes(px(16), px(6)),
             border: px(3).all(),
             justify_content: JustifyContent::SpaceBetween,
             ..default()
@@ -484,6 +493,25 @@ mod tests {
             say(Lang::En, Key::GraphicsQuality(GraphicsQuality::Low)),
             "no (auto) once picked"
         );
+    }
+
+    #[test]
+    fn the_hud_size_is_shown_to_everyone_and_steps_both_ways() {
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            assert!(Row::shown(mode).contains(&Row::HudSize) && !Row::HudSize.on_the_right());
+        }
+        let mut profile = Profile::default();
+        let medium = say(Lang::En, Key::HudSize(HudSize::Medium));
+        assert_eq!(Row::HudSize.value(&profile, Lang::En), Some(medium));
+        adjusted(Row::HudSize, &mut profile.settings, 1);
+        assert_eq!(profile.settings.hud_size, HudSize::Large);
+        adjusted(Row::HudSize, &mut profile.settings, 1);
+        assert_eq!(profile.settings.hud_size, HudSize::Small, "it wraps around");
+        adjusted(Row::HudSize, &mut profile.settings, -1);
+        assert_eq!(profile.settings.hud_size, HudSize::Large, "and back");
+        let large = say(Lang::Tr, Key::HudSize(HudSize::Large));
+        assert_eq!(Row::HudSize.value(&profile, Lang::Tr), Some(large));
+        assert_eq!(erased(&profile).settings.hud_size, HudSize::Large, "a reset keeps it");
     }
 
     #[test]
