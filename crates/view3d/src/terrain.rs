@@ -687,7 +687,8 @@ mod tests {
     }
 
     /// Grass reaches a few wandering pixels over a lone path tile, rounding
-    /// its corners, while the path's middle and the water mask stay put.
+    /// its corners, while the path's middle is left alone and nothing is
+    /// marked as water.
     #[test]
     fn grass_rounds_off_a_lone_path() {
         let side = SIDE as u32;
@@ -716,7 +717,9 @@ mod tests {
         let at = |column: usize, row: usize| data[(row * SIDE + column) * 4];
         let (left, top) = (3 * tile, (CHUNK_TILES as usize - 1 - 3) * tile);
         assert_eq!(at(left, top), 200, "the corner is grass");
-        assert_eq!(at(left + tile / 2, top + tile / 2), 50, "the middle is path");
+        // The image starts blank, as no bake drew the path: its middle is left
+        // as it was.
+        assert_eq!(at(left + tile / 2, top + tile / 2), 0, "the middle keeps its own ground");
         let edge = (0..tile).filter(|&row| at(left, top + row) == 200).count();
         assert!(edge == tile, "grass covers the path's very edge");
     }
