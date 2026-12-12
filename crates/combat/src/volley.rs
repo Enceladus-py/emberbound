@@ -5,22 +5,19 @@
 use bevy::prelude::*;
 use emberbound_core::{Health, HeroState, Player, SignatureUsed, SpawnProjectile, Tuning};
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::roster::{Signature, WeaponPattern};
+use emberbound_domain::roster::{Signature, VolleyRoll, WeaponPattern};
 
 use crate::sword::shot;
 
-/// Arrows in the fan, spread evenly up to this many degrees either side of the aim.
-const ARROWS: u32 = 5;
-const HALF_FAN_DEGREES: f32 = 30.0;
-/// Share of a bow shot's damage each arrow of the fan deals.
-const DAMAGE: f32 = 0.75;
-
-/// The unit headings of the fan around `aim`, from one edge to the other.
-fn fan(aim: Vec2) -> impl Iterator<Item = Vec2> {
+/// The unit headings of the fan around `aim`: `arrows` of them, spread
+/// evenly up to `half_fan` degrees either side of it, from one edge to the
+/// other (a lone arrow flies along the aim).
+fn fan(aim: Vec2, volley: VolleyRoll) -> impl Iterator<Item = Vec2> {
     let aim = aim.normalize_or(Vec2::X);
-    (0..ARROWS).map(move |i| {
-        let t = i as f32 / (ARROWS - 1) as f32 * 2.0 - 1.0;
-        Vec2::from_angle((t * HALF_FAN_DEGREES).to_radians()).rotate(aim)
+    let VolleyRoll { arrows, half_fan, .. } = volley;
+    (0..arrows).map(move |i| {
+        let t = if arrows > 1 { i as f32 / (arrows - 1) as f32 * 2.0 - 1.0 } else { 0.0 };
+        Vec2::from_angle((t * half_fan).to_radians()).rotate(aim)
     })
 }
 
@@ -43,8 +40,10 @@ pub fn loose(
         let weapon = (weapon_id, weapon);
         let stats = &hero_state.stats;
         let attack = stats.sword_attack(hero.fraction());
-        let attack = AttackProfile { damage: attack.damage * DAMAGE, ..attack };
-        for direction in fan(used.aim) {
+        // Each arrow deals a share of a shot's damage.
+        let volley = tuning.roster.volley_roll();
+        let attack = AttackProfile { damage: attack.damage * volley.damage, ..attack };
+        for direction in fan(used.aim, volley) {
             projectiles.write(shot(used.origin, direction, attack, weapon, stats.attack_reach));
         }
     }
@@ -83,14 +82,15 @@ mod tests {
         let mut app = app(HeroId::Ranger, WeaponId::Longbow);
         let arrows = roll(&mut app, Signature::VolleyRoll, Vec2::Y);
         let longbow = Roster::shipped().weapons[&WeaponId::Longbow];
+        let volley = Roster::shipped().volley_roll();
 
-        assert_eq!(arrows.len(), ARROWS as usize);
+        assert_eq!(arrows.len(), volley.arrows as usize);
         let headings: Vec<Vec2> = arrows.iter().map(|arrow| arrow.velocity.normalize()).collect();
         assert!(headings[2].distance(Vec2::Y) < 1e-5, "the middle arrow flies along the aim");
         assert!(headings.iter().all(|heading| heading.angle_to(Vec2::Y).abs() <= 30f32.to_radians() + 1e-5));
         assert!(headings[0].distance(headings[4]) > 0.5, "the fan spreads");
         for arrow in &arrows {
-            assert_eq!(arrow.attack.damage, longbow.attack.damage * DAMAGE);
+            assert_eq!(arrow.attack.damage, longbow.attack.damage * volley.damage);
             assert_eq!(arrow.pierce, longbow.pierce);
             assert!(arrow.position.distance(Vec2::new(10.0, 0.0)) < 10.0, "from where the roll began");
         }
@@ -102,5 +102,15 @@ mod tests {
         assert!(roll(&mut app, Signature::Dash, Vec2::X).is_empty());
         // A Volley Roll with a weapon that shoots nothing looses nothing either.
         assert!(roll(&mut app, Signature::VolleyRoll, Vec2::X).is_empty());
+    }
+
+    #[test]
+    fn the_fan_follows_the_data() {
+        let lone = VolleyRoll { arrows: 1, ..VolleyRoll::default() };
+        assert_eq!(fan(Vec2::Y, lone).collect::<Vec<_>>(), vec![Vec2::Y], "a lone arrow flies along the aim");
+        let wide = VolleyRoll { arrows: 3, half_fan: 90.0, ..VolleyRoll::default() };
+        let headings: Vec<Vec2> = fan(Vec2::Y, wide).collect();
+        assert_eq!(headings.len(), 3);
+        assert!(headings[0].distance(Vec2::X) < 1e-5 && headings[2].distance(Vec2::NEG_X) < 1e-5);
     }
 }

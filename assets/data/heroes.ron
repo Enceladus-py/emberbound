@@ -1,5 +1,6 @@
-// The hero roster: each playable hero's body and signature cooldown, and each
-// weapon's blow. Every build embeds this file; `sim --data <dir>` reads
+// The hero roster: each playable hero's body, signature cooldown and
+// signature numbers, how dashes and lunges carry the hero, and each weapon's
+// blow. Every build embeds this file; `sim --data <dir>` reads
 // `<dir>/heroes.ron` instead, so a value can be tried without a rebuild.
 //
 // Which weapons belong to which hero (the armory), each hero's signature move
@@ -24,6 +25,10 @@
             move_speed: 82.0,
             armor: 0.0,
             signature_cooldown: 2.4,
+            // The fan: `arrows` shots of the bow, spread evenly up to
+            // `half_fan` degrees either side of the aim, each dealing
+            // `damage` times a shot's damage.
+            volley_roll: Some((arrows: 5, half_fan: 30.0, damage: 0.75)),
         ),
         // The Emberseer (Odhan): a fire mage, a glass cannon. Their
         // signature, the Flame Nova, stays put and throws back everything
@@ -33,6 +38,9 @@
             move_speed: 76.0,
             armor: 0.0,
             signature_cooldown: 3.0,
+            // The ring reaches `radius` world units, deals `damage` times a
+            // blow of the weapon and throws back with `knockback`.
+            flame_nova: Some((radius: 40.0, damage: 0.6, knockback: 280.0)),
         ),
         // The Ashblade Duelist (Yildra): fast and fragile, lives on crits.
         // Their signature, the Shadowstep, dashes through the horde and makes
@@ -51,6 +59,8 @@
             move_speed: 70.0,
             armor: 2.0,
             signature_cooldown: 5.0,
+            // The shield holds `seconds`; the cooldown starts once it lowers.
+            bulwark: Some((seconds: 1.5)),
         ),
         // The Wyrmcaller (Evrenya): a dragon priestess who fights through her
         // dragon. Her own blows are weak, but her dragon starts a growth
@@ -67,6 +77,26 @@
             rally: Some((seconds: 3.0, haste: 2.0)),
         ),
     },
+    // How a move that carries the hero goes, shared by every hero (left
+    // out, these same numbers).
+    movement: (
+        // A dash's speed (a Shadowstep's, a Volley Roll's, a lunge's), as a
+        // multiple of the hero's move speed.
+        dash_speed_factor: 3.4,
+        // Seconds a dash lasts.
+        dash_seconds: 0.18,
+        // Seconds the hero cannot be hurt after starting a dash.
+        dash_mercy_seconds: 0.3,
+        // A lunge (the Katana's dash-cut) lasts as long as it takes to cover
+        // its distance at dash speed, at most this long...
+        lunge_max_seconds: 0.25,
+        // ...and the hero is unhurt for its motion, at most this long, so
+        // boons that lengthen or repeat the lunge cannot stretch the cover.
+        lunge_cover_seconds: 0.125,
+        // Seconds in which any knockback, the hero's or a monster's, loses
+        // half of its speed.
+        knockback_half_life: 0.08,
+    ),
     weapons: {
         // Quick stabs with two daggers: a short, narrow thrust, often and
         // with a keen eye for crits.

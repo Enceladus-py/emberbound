@@ -265,13 +265,10 @@ impl Invulnerable {
 #[derive(Component, Debug, Default)]
 pub struct Lunging;
 
-/// Seconds the Bastion's Bulwark holds.
-pub const BULWARK_SECONDS: f32 = 1.5;
-
 /// The Bastion's Bulwark is raised on the hero. For `remaining` seconds
-/// they cannot be hurt (`world` grants an [`Invulnerable`] of
-/// [`BULWARK_SECONDS`]; this counts down from the next step, so it lasts a
-/// step longer) and `combat` turns the horde's missiles back as they reach
+/// they cannot be hurt (`world` grants an [`Invulnerable`] of the Bulwark's
+/// `seconds`, read from the roster; this counts down from the next step, so
+/// it lasts a step longer) and `combat` turns the horde's missiles back as they reach
 /// them, an elder dragon's breath included. Its cooldown starts once it
 /// lowers. `world` adds
 /// it, counts it down and removes it, and draws a ward around the hero
