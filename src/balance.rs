@@ -3,7 +3,8 @@
 //! tuning change can be measured before and after (`sim balance`).
 //!
 //! A run is played by a [`Bot`]: a movement [`Policy`] and a [`BoonPolicy`],
-//! with the default loadout or a [`Pick`] of hero, weapon and dragon friend.
+//! with the default loadout or a [`Pick`] of hero, weapon and dragon friend,
+//! and the [`Plan`]'s gear worn (none by default).
 //! Everything is deterministic: the same bots, picks, seeds and tuning data
 //! give the same report, whatever the number of threads.
 
@@ -21,6 +22,7 @@ use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::bot::{BoonPolicy, Pilot, Policy, Sight};
 use emberbound_domain::command::Command;
+use emberbound_domain::gear::{Equipped, GearId};
 use emberbound_domain::profile::{DragonId, HeroId, Loadout, RealmId};
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
@@ -133,9 +135,17 @@ pub struct BotRun {
     pub picks: Vec<Boon>,
 }
 
-/// Plays one run of `bot` with `pick` (the default loadout if `None`) from
-/// `seed` with `tables`, for at most `max_ticks` gameplay steps.
-pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks: u64) -> BotRun {
+/// Plays one run of `bot` with `pick` (the default loadout if `None`),
+/// wearing `gear`, from `seed` with `tables`, for at most `max_ticks`
+/// gameplay steps.
+pub fn play(
+    bot: &Bot,
+    pick: Option<Pick>,
+    gear: &[GearId],
+    seed: u64,
+    tables: &Tables,
+    max_ticks: u64,
+) -> BotRun {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone()))).insert_resource(Tuning(tables.clone()));
@@ -143,6 +153,11 @@ pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks
         // A bot's pick, not a player's: the profile owns whatever it plays.
         let loadout = Loadout::new(hero, Some(weapon), dragon, RealmId::default());
         app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, 0);
+    }
+    let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+    for &item in gear {
+        profile.grant_gear(item);
+        profile.equip(item.slot(), Some(item));
     }
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
 
@@ -158,16 +173,19 @@ pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks
         picks: Vec::new(),
     };
     let mut pilot = Pilot::new(bot.policy);
-    let mut loadout_checked = pick.is_none();
+    let mut loadout_checked = pick.is_none() && gear.is_empty();
     for _ in 0..max_ticks {
         let world = app.world_mut();
         if *world.resource::<State<GameState>>().get() == GameState::InRun {
             if !loadout_checked {
-                let (hero, picked) = (world.resource::<HeroState>(), pick.expect("checked above"));
-                let played = Pick { hero: hero.hero, weapon: hero.weapon, dragon: hero.dragon };
-                // A pick the tuning doesn't list plays a stand-in: the
-                // report would be the stand-in's under another name.
-                assert_eq!(played, picked, "balance loadout {} was not played", picked.label());
+                let hero = world.resource::<HeroState>();
+                if let Some(picked) = pick {
+                    let played = Pick { hero: hero.hero, weapon: hero.weapon, dragon: hero.dragon };
+                    // A pick the tuning doesn't list plays a stand-in: the
+                    // report would be the stand-in's under another name.
+                    assert_eq!(played, picked, "balance loadout {} was not played", picked.label());
+                }
+                assert_eq!(hero.gear, Equipped::of(gear.iter().copied()), "balance gear was not worn");
                 loadout_checked = true;
             }
             match world.get_resource::<State<RunPhase>>().map(|phase| *phase.get()) {
@@ -250,6 +268,8 @@ pub struct Plan {
     pub bots: Vec<Bot>,
     /// Loadouts to play; none plays the default one.
     pub picks: Vec<Pick>,
+    /// The gear every run wears, one item a slot; none by default.
+    pub gear: Vec<GearId>,
     pub runs: u64,
     pub first_seed: u64,
     pub max_ticks: u64,
@@ -276,7 +296,7 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&(bot, pick, seed)) = jobs.get(index) else { break };
-                    let run = play(&plan.bots[bot], pick, seed, tables, plan.max_ticks);
+                    let run = play(&plan.bots[bot], pick, &plan.gear, seed, tables, plan.max_ticks);
                     done.lock().expect("results lock")[index] = Some(run);
                 }
             });
@@ -504,6 +524,7 @@ mod tests {
         let plan = Plan {
             bots: vec![bot(Policy::Aggressive), bot(Policy::Idle)],
             picks: Vec::new(),
+            gear: Vec::new(),
             runs: 2,
             first_seed: 5,
             max_ticks: 900,
@@ -531,6 +552,7 @@ mod tests {
         let plan = Plan {
             bots: vec![bot(Policy::Aggressive)],
             picks: vec![spear, rime],
+            gear: Vec::new(),
             runs: 2,
             first_seed: 3,
             max_ticks: 600,
@@ -579,9 +601,18 @@ mod tests {
     #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), None, 3, &tables, 3600);
+        let run = play(&bot(Policy::Aggressive), None, &[], 3, &tables, 3600);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
+    }
+
+    #[test]
+    fn a_bot_wears_the_plans_gear() {
+        // `play` checks that the run wore it.
+        let tables = Tables::shipped();
+        let gear = [GearId::SwiftBoots, GearId::BoneCharm];
+        let run = play(&bot(Policy::Kite), None, &gear, 3, &tables, 120);
+        assert_eq!(run.seed, 3);
     }
 
     #[test]

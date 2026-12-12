@@ -18,6 +18,7 @@ pub mod companion;
 pub mod economy;
 pub mod encounter;
 pub mod forge;
+pub mod gear;
 pub mod lexicon;
 pub mod objective;
 pub mod ports;

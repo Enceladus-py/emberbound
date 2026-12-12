@@ -100,6 +100,7 @@ is the same in every language ("Kirak Slime" / "Kirak Balçığı").
 | Wyrmwarden's Pact (#76) | **Tamga Pact** | clan seal; echoes Tamrin | |
 | In-run embers (XP) | EN "embers", TR "köz" | common noun, translated | yes |
 | Achievements (#141) | EN "Achievements", TR "Başarımlar" | common noun, translated; each achievement's name is translated too | yes |
+| Gear (#138) | EN Ring, Amulet, Boots, Bracers; TR Yüzük, Tılsım, Çizme, Bileklik | common nouns, translated; each item's name is translated too (the Alazar Signet keeps the order's name) | yes |
 
 ## Name check
 

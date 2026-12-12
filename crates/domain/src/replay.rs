@@ -28,6 +28,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, Intent};
+use crate::gear::GearId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
 
@@ -42,6 +43,10 @@ pub struct Replay {
     /// before weapons were picked).
     #[serde(default)]
     pub weapon: Option<WeaponId>,
+    /// The gear worn, one item a slot; none if absent (replays recorded
+    /// before gear, or without any worn).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gear: Vec<GearId>,
     /// Gameplay steps recorded.
     pub steps: u64,
     /// The game's state hash when it was saved, as 16 hex digits.
@@ -215,6 +220,7 @@ mod tests {
             seed: 9,
             loadout: (HeroId::ALL[0], DragonId::ALL[0], RealmId::ALL[0]),
             weapon: Some(WeaponId::Spear),
+            gear: vec![],
             steps,
             hash: Some("00000000deadbeef".into()),
             commands,
@@ -321,6 +327,16 @@ mod tests {
         let text = replay(vec![Command::Heal], 0).to_ron().replace("weapon: Some(Spear),", "");
         assert!(!text.contains("weapon"), "{text}");
         assert_eq!(Replay::from_ron(&text, "1.2.3").unwrap().weapon, None);
+    }
+
+    #[test]
+    fn worn_gear_is_recorded_and_none_reads_as_before() {
+        let plain = replay(vec![Command::Heal], 0);
+        assert!(!plain.to_ron().contains("gear"), "nothing worn, nothing written");
+        let geared = Replay { gear: vec![GearId::SwiftBoots, GearId::BoneCharm], ..plain };
+        let text = geared.to_ron();
+        assert!(text.contains("gear:") && text.contains("SwiftBoots"), "{text}");
+        assert_eq!(Replay::from_ron(&text, "1.2.3").unwrap(), geared);
     }
 
     #[test]

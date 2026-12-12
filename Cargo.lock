@@ -2479,7 +2479,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "emberbound"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_audio",
@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
@@ -2506,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_combat"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
@@ -2515,7 +2515,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_domain",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_domain"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ron",
  "serde",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_monsters"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
@@ -2541,15 +2541,15 @@ dependencies = [
 
 [[package]]
 name = "emberbound_pixelart"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "emberbound_sound"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "emberbound_ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
@@ -2559,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "emberbound_world"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "emberbound_core",
