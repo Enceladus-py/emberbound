@@ -4,8 +4,8 @@
 //! (`emberbound_domain::objective`).
 //!
 //! The draw uses its own random source, seeded from the run's seed, so the
-//! objectives never shift the run's [`GameRng`]: the same seed plays out
-//! the same with or without them. They live in [`RunStats::objectives`]
+//! drawing them never shifts the run's [`GameRng`]. Finishing every one
+//! does: the chest's boon offer draws from it like a level-up's. They live in [`RunStats::objectives`]
 //! rather than a resource of their own: in this Bevy a new resource is a
 //! new entity, which would renumber every entity spawned after it and so
 //! change how runs play out.
@@ -229,6 +229,11 @@ mod tests {
         app.update();
         assert!(goals(&app).all_done());
         assert_eq!(pending_boons(&app), before + 1, "the chest is one boon pick");
+        // Back to fighting, so the step runs again while the pick waits.
+        app.world_mut()
+            .resource_mut::<NextState<emberbound_core::RunPhase>>()
+            .set(emberbound_core::RunPhase::Fighting);
+        app.update();
         die(&mut app, MonsterKind::Slime);
         die(&mut app, MonsterKind::Bat);
         app.update();
