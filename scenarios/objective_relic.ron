@@ -1,10 +1,12 @@
-// Run objectives (#63): walking onto the relic takes it. Seed 1 draws a
-// relic on tile (-26, -16), 31 tiles from the start, whose centre is
-// (-408, -248) in world units. Nothing is taken while the hero stands at the
-// start; a step there completes it, and once only.
+// Run objectives (#63): walking onto the relic takes it. The run's relic
+// lies on tile (-26, -16) of seed 1's ground, 31 tiles from the start, whose
+// centre is (-408, -248) in world units; a hunt the run cannot finish keeps
+// the chest shut. Nothing is taken while the hero stands at the start; a
+// step there completes it, and once only.
 (
     seed: 1,
     ticks: 120,
+    objectives: [Relic(at: (-26, -16)), Hunter(kind: Slime, count: 40)],
     commands: [
         Wait(ticks: 60),
         Teleport(pos: (-408.0, -248.0)),

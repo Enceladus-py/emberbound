@@ -14,6 +14,7 @@ mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
+mod waymarks;
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::{SpriteId, SpriteSheet, palette};
@@ -185,6 +186,10 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::BasaltRock => props::basalt_rock(),
         SpriteId::AshenRuin => props::ashen_ruin(),
         SpriteId::Relic => props::relic(),
+        SpriteId::Hearth => waymarks::hearth(),
+        SpriteId::BeaconCold => waymarks::beacon_cold(),
+        SpriteId::BeaconLit => waymarks::beacon_lit(),
+        SpriteId::ShrineStone => waymarks::shrine_stone(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),

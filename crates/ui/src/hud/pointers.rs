@@ -1,13 +1,13 @@
 //! Off-screen pointers: a pulsing ember at the edge of the screen, on the
 //! line from the middle of the view towards the elder dragon, and a pale
-//! one towards an open relic, while they are out of sight.
+//! one towards the nearest place an objective still sends the hero to (a
+//! relic, shrine, beacon, ember or home), while they are out of sight.
 //!
 //! Presentation only: reads where things are and changes nothing in the
 //! run.
 
 use bevy::prelude::*;
 use emberbound_core::{Dragon, GameState, Health, MainCamera, RunStats};
-use emberbound_domain::world::WorldMap;
 
 use crate::theme;
 
@@ -25,6 +25,7 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Pointer {
     Dragon,
+    /// The nearest objective place still to visit.
     Relic,
 }
 
@@ -101,7 +102,9 @@ fn point(
         .iter()
         .find(|(_, health)| !health.is_dead())
         .map(|(transform, _)| transform.translation.truncate());
-    let relic = stats.objectives.open_relic().map(|(x, y)| Vec2::from(WorldMap::tile_center(x, y)));
+    // The nearest place an objective still sends the hero to.
+    let centre = view.map(|view| view.center()).unwrap_or_default();
+    let relic = stats.objectives.nearest_place(centre.into()).map(Vec2::from);
     let pulse = 0.55 + 0.45 * (time.elapsed_secs() * 5.0).sin();
     for (pointer, mut node, mut visibility, mut fill) in &mut pointers {
         let target = match pointer {

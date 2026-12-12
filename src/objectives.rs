@@ -1,33 +1,32 @@
-//! Application layer: a run's side objectives. Draws them when the run
-//! starts and moves them on as monsters die and the hero finds the relic.
-//! The rules (what is drawn, what counts) are the domain's
-//! (`emberbound_domain::objective`).
+//! Application layer: a run's side objectives (side quests). Draws them
+//! when the run starts and moves them on, in the gameplay step, by what the
+//! step brought: deaths, blows on the hero, critical hits, embers gathered,
+//! and the hero's place, level and the run's clock. The rules (what is
+//! drawn, what counts) are the domain's (`emberbound_domain::objective`).
 //!
 //! The draw uses its own random source, seeded from the run's seed, so the
-//! drawing them never shifts the run's [`GameRng`]. Finishing every one
-//! does: the chest's boon offer draws from it like a level-up's. They live in [`RunStats::objectives`]
-//! rather than a resource of their own: in this Bevy a new resource is a
-//! new entity, which would renumber every entity spawned after it and so
-//! change how runs play out.
+//! drawing them never shifts the run's [`GameRng`]. Finishing one does: its
+//! burst of embers can bring a level-up, and finishing every one opens the
+//! chest; their boon offers draw from it like any level-up's. They live in
+//! [`RunStats::objectives`] rather than a resource of their own: in this
+//! Bevy a new resource is a new entity, which would renumber every entity
+//! spawned after it and so change how runs play out.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Elite, GameRng, GameState, HeroState, Player, RunSeed, RunSetup, RunStats, Terrain,
-    Tuning,
+    ActorDied, ActorKind, DamageApplied, Elite, GameRng, GameState, HeroState, LeveledUp, Player, RunSeed,
+    RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::bestiary::MonsterKind;
-use emberbound_domain::objective::{Objective, ObjectiveEvent, ObjectivePlanner, RunObjectives};
+use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner};
 use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
 const OBJECTIVE_SALT: u64 = 0x0B1E_C71F_E5A1_7000;
 /// Chunks loaded on each side of the start (on a copy of the ground) before
-/// a relic is placed, so ground up to 64 tiles away can hold it.
+/// anything is placed, so ground up to 64 tiles away can hold it.
 const PLANNING_RADIUS: i32 = 2;
-/// How close (in world units) the hero must come to the relic's tile centre
-/// to take it.
-pub const RELIC_REACH: f32 = 12.0;
 
 pub struct ObjectivesPlugin;
 
@@ -80,27 +79,25 @@ fn roll_objectives(
     };
 }
 
-/// Where the relic lies, in world units, if the run has one.
-pub fn relic_position(objectives: &RunObjectives) -> Option<Vec2> {
-    objectives.0.iter().find_map(|state| match state.objective {
-        Objective::Relic { at } => {
-            let (x, y) = WorldMap::tile_center(at.0, at.1);
-            Some(Vec2::new(x, y))
-        }
-        _ => None,
-    })
-}
-
-/// Moves the objectives on by the step's deaths and the hero's position.
-/// A slain elite is still about (it is buried in `GameSet::Cleanup`), so its
-/// mark tells it from the common monsters of its kind. Finishing the last
-/// one opens the chest: one free boon pick, offered like a level-up's.
+/// Moves the objectives on by the step's deaths, blows, embers and the
+/// hero's place. A slain elite is still about (it is buried in
+/// `GameSet::Cleanup`), so its mark tells it from the common monsters of its
+/// kind. Each objective done gives a burst of embers at once (the rules'
+/// `reward`), straight into the hero's experience, so it counts towards no
+/// Embers objective; finishing the last one opens the chest: one free boon
+/// pick, offered like a level-up's.
 pub(crate) fn track_objectives(
+    time: Res<Time>,
     mut deaths: MessageReader<ActorDied>,
+    mut hits: MessageReader<DamageApplied>,
+    mut embers: MessageReader<XpCollected>,
     elites: Query<(), With<Elite>>,
-    hero: Query<&Transform, With<Player>>,
+    player: Query<&Transform, With<Player>>,
+    tuning: Res<Tuning>,
+    mut hero: ResMut<HeroState>,
     mut stats: ResMut<RunStats>,
     mut pending: ResMut<crate::session::PendingBoons>,
+    mut leveled: MessageWriter<LeveledUp>,
 ) {
     let mut events: Vec<ObjectiveEvent> = deaths
         .read()
@@ -109,19 +106,40 @@ pub(crate) fn track_objectives(
             ActorKind::Monster(kind) if !death.raised => {
                 Some(ObjectiveEvent::Slain { kind, elite: elites.contains(death.entity) })
             }
+            ActorKind::Dragon(_) => Some(ObjectiveEvent::DragonSlain),
             _ => None,
         })
         .collect();
-    if let (Some(relic), Ok(hero)) = (relic_position(&stats.objectives), hero.single())
-        && hero.translation.truncate().distance(relic) <= RELIC_REACH
-    {
-        events.push(ObjectiveEvent::RelicTaken);
+    events.extend(hits.read().filter_map(|hit| match hit.victim {
+        ActorKind::Hero => Some(ObjectiveEvent::Hurt),
+        _ if hit.critical => Some(ObjectiveEvent::Crit),
+        _ => None,
+    }));
+    let gathered: u32 = embers.read().map(|xp| xp.amount).fold(0, u32::saturating_add);
+    if gathered > 0 {
+        events.push(ObjectiveEvent::Embers(gathered));
     }
+    events.push(ObjectiveEvent::Step {
+        seconds: time.delta_secs(),
+        hero: player.single().ok().map(|transform| (transform.translation.x, transform.translation.y)),
+        elapsed: stats.elapsed,
+        level: hero.progress.level(),
+    });
     // Objectives never come undone, so this turns true at most once a run.
     let chest_was_open = stats.objectives.all_done();
+    let mut done = 0;
     for event in events {
         for index in stats.objectives.record(event) {
             info!("Objective done: {:?}", stats.objectives.0[index].objective);
+            done += 1;
+        }
+    }
+    for _ in 0..done {
+        let reward = tuning.objectives.reward_embers(&hero.progress);
+        let gained = hero.progress.add_xp(reward);
+        if gained > 0 {
+            pending.0 += gained;
+            leveled.write(LeveledUp { level: hero.progress.level() });
         }
     }
     if !chest_was_open && stats.objectives.all_done() {
@@ -133,72 +151,89 @@ pub(crate) fn track_objectives(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use emberbound_core::{Armor, DamageRequest, Health, Monster};
+    use emberbound_core::{Armor, CommandQueue, DamageRequest, Health, Monster};
     use emberbound_domain::combat::AttackProfile;
     use emberbound_domain::command::Command;
-    use emberbound_domain::objective::{EliteTrait, ObjectiveKind, ObjectiveState};
+    use emberbound_domain::objective::{EliteTrait, Objective, ObjectiveKind, ObjectiveState, RunObjectives};
 
     fn goals(app: &App) -> RunObjectives {
         app.world().resource::<RunStats>().objectives.clone()
     }
 
+    /// Sets the run's objectives, with no burst of embers for finishing one
+    /// (so only the tests about it see level-ups from it).
+    fn set(app: &mut App, objectives: Vec<Objective>) {
+        app.world_mut().resource_mut::<Tuning>().0.objectives.reward = 0.0;
+        app.world_mut().resource_mut::<RunStats>().objectives =
+            RunObjectives(objectives.into_iter().map(ObjectiveState::new).collect());
+    }
+
+    fn die(app: &mut App, kind: ActorKind) {
+        app.world_mut().write_message(ActorDied {
+            entity: Entity::PLACEHOLDER,
+            kind,
+            position: Vec2::ZERO,
+            raised: false,
+        });
+    }
+
+    fn push(app: &mut App, commands: impl IntoIterator<Item = Command>) {
+        app.world_mut().resource_mut::<CommandQueue>().extend(commands);
+    }
+
     #[test]
-    fn a_run_draws_a_relic_an_elite_and_a_hunt_from_its_seed() {
+    fn a_run_draws_three_objectives_of_different_kinds_from_its_seed() {
         let first = goals(&crate::headless_app(11));
         assert_eq!(first, goals(&crate::headless_app(11)), "the same seed draws the same");
         let mut kinds: Vec<_> = first.0.iter().map(|state| state.objective.kind()).collect();
         kinds.sort();
-        assert_eq!(kinds, [ObjectiveKind::Relic, ObjectiveKind::Elite, ObjectiveKind::Hunter]);
-        let named: Vec<MonsterKind> = first
-            .0
-            .iter()
-            .filter_map(|state| match state.objective {
-                Objective::Hunter { kind, .. } | Objective::Elite { kind, .. } => Some(kind),
-                Objective::Relic { .. } => None,
-            })
-            .collect();
-        assert_eq!(named.len(), 2);
-        assert!(named.iter().all(|kind| roster(&Tuning::default(), RealmId::Emberwood).contains(kind)));
-        let draws: std::collections::BTreeSet<String> =
-            (1..20).map(|seed| format!("{:?}", goals(&crate::headless_app(seed)))).collect();
-        assert!(draws.len() > 1, "every seed draws the same");
+        kinds.dedup();
+        assert_eq!(kinds.len(), 3, "{first:?}");
+        let roster = roster(&Tuning::default(), RealmId::Emberwood);
+        let draws: Vec<RunObjectives> = (1..30).map(|seed| goals(&crate::headless_app(seed))).collect();
+        for draw in &draws {
+            for state in &draw.0 {
+                if let Objective::Hunter { kind, .. } | Objective::Elite { kind, .. } = state.objective {
+                    assert!(roster.contains(&kind), "{kind:?} is not of the realm");
+                }
+            }
+        }
+        let kinds: std::collections::BTreeSet<ObjectiveKind> =
+            draws.iter().flat_map(|draw| draw.0.iter().map(|state| state.objective.kind())).collect();
+        assert!(kinds.len() >= 8, "runs read differently: {kinds:?}");
     }
 
     #[test]
-    fn the_relic_lies_on_walkable_ground_out_of_the_start() {
-        for seed in 1..10 {
+    fn what_is_placed_lies_on_walkable_ground_away_from_the_start() {
+        let mut placed = 0;
+        for seed in 1..40 {
             let app = crate::headless_app(seed);
-            let relic = relic_position(&goals(&app)).expect("the ground around the start has room");
             let Terrain::Endless(world) = app.world().resource::<Terrain>() else { panic!("an endless run") };
             let mut ground = world.clone();
             let start = Vec2::from(ground.spawn_point());
-            let distance = relic.distance(start) / emberbound_domain::world::TILE_SIZE;
-            assert!((24.0..=41.0).contains(&distance), "seed {seed}: {distance} tiles");
-            let (x, y) = WorldMap::tile_coords(relic.x, relic.y);
-            assert!(ground.tile_at(x, y).is_walkable(), "seed {seed}: the relic lies on {x}, {y}");
+            for place in goals(&app).places() {
+                let (x, y) = place.tile();
+                let at = Vec2::from(WorldMap::tile_center(x, y));
+                let distance = at.distance(start) / emberbound_domain::world::TILE_SIZE;
+                assert!((9.0..=41.0).contains(&distance), "seed {seed}: {place:?} {distance} tiles out");
+                assert!(ground.tile_at(x, y).is_walkable(), "seed {seed}: {place:?}");
+                placed += 1;
+            }
         }
+        assert!(placed > 5, "{placed}");
     }
 
     #[test]
     fn kills_of_the_hunted_kind_move_the_hunt_on_and_complete_it() {
         let mut app = crate::headless_app(3);
-        app.world_mut().resource_mut::<RunStats>().objectives.0 =
-            vec![ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 2 })];
-        let die = |app: &mut App, kind| {
-            app.world_mut().write_message(ActorDied {
-                entity: Entity::PLACEHOLDER,
-                kind: ActorKind::Monster(kind),
-                position: Vec2::ZERO,
-                raised: false,
-            });
-        };
-        die(&mut app, MonsterKind::Slime);
-        die(&mut app, MonsterKind::Bat);
+        set(&mut app, vec![Objective::Hunter { kind: MonsterKind::Bat, count: 2 }]);
+        die(&mut app, ActorKind::Monster(MonsterKind::Slime));
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(goals(&app).0[0].progress, 1);
         assert!(!goals(&app).all_done());
-        die(&mut app, MonsterKind::Bat);
-        die(&mut app, MonsterKind::Bat);
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(goals(&app).0[0].progress, 2, "a finished hunt takes no more");
         assert!(goals(&app).all_done());
@@ -207,8 +242,7 @@ mod tests {
     #[test]
     fn raised_monsters_never_move_a_hunt_on() {
         let mut app = crate::headless_app(3);
-        app.world_mut().resource_mut::<RunStats>().objectives.0 =
-            vec![ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Leech, count: 2 })];
+        set(&mut app, vec![Objective::Hunter { kind: MonsterKind::Leech, count: 2 }]);
         for raised in [true, true, true, false] {
             app.world_mut().write_message(ActorDied {
                 entity: Entity::PLACEHOLDER,
@@ -228,24 +262,19 @@ mod tests {
     #[test]
     fn finishing_the_last_objective_opens_the_chest_once() {
         let mut app = crate::headless_app(3);
-        app.world_mut().resource_mut::<RunStats>().objectives.0 = vec![
-            ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 1 }),
-            ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Slime, count: 1 }),
-        ];
-        let die = |app: &mut App, kind| {
-            app.world_mut().write_message(ActorDied {
-                entity: Entity::PLACEHOLDER,
-                kind: ActorKind::Monster(kind),
-                position: Vec2::ZERO,
-                raised: false,
-            });
-        };
+        set(
+            &mut app,
+            vec![
+                Objective::Hunter { kind: MonsterKind::Bat, count: 1 },
+                Objective::Hunter { kind: MonsterKind::Slime, count: 1 },
+            ],
+        );
         app.update();
         let before = pending_boons(&app);
-        die(&mut app, MonsterKind::Bat);
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(pending_boons(&app), before, "one of two done opens nothing");
-        die(&mut app, MonsterKind::Slime);
+        die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         app.update();
         assert!(goals(&app).all_done());
         assert_eq!(pending_boons(&app), before + 1, "the chest is one boon pick");
@@ -253,8 +282,8 @@ mod tests {
         app.world_mut()
             .resource_mut::<NextState<emberbound_core::RunPhase>>()
             .set(emberbound_core::RunPhase::Fighting);
-        die(&mut app, MonsterKind::Slime);
-        die(&mut app, MonsterKind::Bat);
+        die(&mut app, ActorKind::Monster(MonsterKind::Slime));
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(goals(&app).0[0].progress, 1, "the step ran");
         assert_eq!(pending_boons(&app), before + 1, "and opens once");
@@ -263,43 +292,125 @@ mod tests {
     #[test]
     fn a_run_without_objectives_has_no_chest() {
         let mut app = crate::headless_app(3);
-        app.world_mut().resource_mut::<RunStats>().objectives.0.clear();
+        set(&mut app, Vec::new());
         app.update();
         let before = pending_boons(&app);
-        app.world_mut().write_message(ActorDied {
-            entity: Entity::PLACEHOLDER,
-            kind: ActorKind::Monster(MonsterKind::Bat),
-            position: Vec2::ZERO,
-            raised: false,
-        });
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(pending_boons(&app), before);
     }
 
     #[test]
+    fn an_objective_done_gives_a_burst_of_embers() {
+        let mut app = crate::headless_app(3);
+        set(&mut app, vec![Objective::Hunter { kind: MonsterKind::Bat, count: 1 }]);
+        app.world_mut().resource_mut::<Tuning>().0.objectives.reward = 3.0;
+        app.update();
+        let level = app.world().resource::<HeroState>().progress.level();
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
+        app.update();
+        let hero = app.world().resource::<HeroState>().progress;
+        assert!(hero.level() >= level + 2, "three levels' worth of embers: {level} -> {}", hero.level());
+    }
+
+    #[test]
     fn walking_onto_the_relic_takes_it_once() {
-        let mut app = crate::headless_app(5);
-        let relic = relic_position(&goals(&app)).unwrap();
+        // Seed 1's ground is walkable there (see `scenarios/objective_relic.ron`).
+        let mut app = crate::headless_app(1);
+        let relic = Vec2::new(-408.0, -248.0);
+        set(&mut app, vec![Objective::Relic { at: WorldMap::tile_coords(relic.x, relic.y) }]);
         app.update();
         assert_eq!(goals(&app).completed(), 0, "the relic lies away from the start");
-        app.world_mut()
-            .resource_mut::<emberbound_core::CommandQueue>()
-            .push_back(Command::Teleport { pos: (relic.x, relic.y) });
+        push(&mut app, [Command::Teleport { pos: (relic.x, relic.y) }]);
         app.update();
         app.update();
         let taken = goals(&app);
-        assert_eq!(taken.completed(), 1);
-        let relic = taken.0.iter().find(|state| state.objective.kind() == ObjectiveKind::Relic);
-        assert_eq!(relic.map(|state| state.progress), Some(1), "{taken:?}");
+        assert_eq!(taken.completed(), 1, "{taken:?}");
         app.update();
         assert_eq!(goals(&app), taken, "taken once");
+    }
+
+    fn hero_tile(app: &mut App) -> (i32, i32) {
+        let world = app.world_mut();
+        let at = world.query_filtered::<&Transform, With<Player>>().single(world).unwrap().translation;
+        WorldMap::tile_coords(at.x, at.y)
+    }
+
+    #[test]
+    fn standing_in_the_shrine_kindles_it_and_beacons_light_underfoot() {
+        let mut app = crate::headless_app(5);
+        let here = hero_tile(&mut app);
+        set(
+            &mut app,
+            vec![
+                Objective::Shrine { at: here, seconds: 1, radius: 40.0 },
+                Objective::Beacons { at: [here, here, (0, 0), (0, 0)], count: 2 },
+            ],
+        );
+        app.update();
+        assert_eq!(goals(&app).0[1].progress, 2, "both beacons underfoot are lit");
+        for _ in 0..48 {
+            push(&mut app, [Command::Heal, Command::SmiteMonsters]);
+            app.update();
+        }
+        assert_eq!(goals(&app).completed(), 1, "not yet a second in the ring: {:?}", goals(&app));
+        for _ in 0..20 {
+            push(&mut app, [Command::Heal, Command::SmiteMonsters]);
+            app.update();
+        }
+        assert!(goals(&app).all_done(), "kindled: {:?}", goals(&app));
+    }
+
+    #[test]
+    fn a_blow_breaks_the_unhurt_streak_and_crits_and_embers_count() {
+        let mut app = crate::headless_app(4);
+        set(
+            &mut app,
+            vec![
+                Objective::Untouched { seconds: 600 },
+                Objective::Keen { count: 2 },
+                Objective::Embers { amount: 50 },
+            ],
+        );
+        for _ in 0..70 {
+            push(&mut app, [Command::Heal, Command::SmiteMonsters]);
+            app.update();
+        }
+        assert!(goals(&app).0[0].progress >= 1, "{:?}", goals(&app));
+        push(&mut app, [Command::Hurt { amount: 1.0 }, Command::Heal]);
+        app.update();
+        app.update();
+        assert_eq!(goals(&app).0[0].progress, 0, "the blow broke the streak");
+        for _ in 0..2 {
+            app.world_mut().write_message(DamageApplied {
+                target: Entity::PLACEHOLDER,
+                victim: ActorKind::Monster(MonsterKind::Slime),
+                amount: 10.0,
+                critical: true,
+                position: Vec2::ZERO,
+                fatal: false,
+            });
+        }
+        push(&mut app, [Command::GrantEmbers { amount: 60 }]);
+        app.update();
+        app.update();
+        assert_eq!(goals(&app).0[1].progress, 2, "two crits");
+        assert_eq!(goals(&app).0[2].progress, 50, "the embers, capped");
+    }
+
+    #[test]
+    fn an_elder_dragon_slain_in_time_answers_the_reckoning() {
+        let mut app = crate::headless_app(4);
+        set(&mut app, vec![Objective::Reckoning { minutes: 5 }]);
+        die(&mut app, ActorKind::Dragon(emberbound_domain::bestiary::BossKind::MossWyrm));
+        app.update();
+        assert!(goals(&app).all_done());
     }
 
     /// A run whose only objective is an elite of `kind` with `quirk`.
     fn hunting_an_elite(seed: u64, kind: MonsterKind, quirk: EliteTrait) -> App {
         let mut app = crate::headless_app(seed);
-        app.world_mut().resource_mut::<RunStats>().objectives.0 =
-            vec![ObjectiveState::new(Objective::Elite { kind, quirk })];
+        set(&mut app, vec![Objective::Elite { kind, quirk }]);
         app
     }
 

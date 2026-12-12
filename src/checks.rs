@@ -351,18 +351,44 @@ mod tests {
     }
 
     /// The chest (#200, #201): finishing all three of a run's objectives is
-    /// worth one boon pick on top of the level-ups, once. A driver finishes
-    /// each seed's draw: it steps onto the relic, smites hordes until the
-    /// hunt is done, then smites the field until the elite (at 30 s) falls.
-    /// Every offer gets a pick; at the end every level-up and the chest have
-    /// each given one boon.
+    /// worth one boon pick on top of the level-ups, once. Each seed draws
+    /// from the kinds a driver can finish (not the crits, nor the races
+    /// against the clock), and the driver finishes the draw: it steps onto
+    /// each place (relic, shrine, beacons, the ember and home), smites
+    /// hordes for the hunts and frenzies, hands over embers, then smites the
+    /// field until the elite (at 30 s) falls and the hero has gone long
+    /// enough unhurt. Every offer gets a pick; at the end every level-up
+    /// (the bursts of embers for each objective included) and the chest
+    /// have each given one boon.
     #[test]
     fn finishing_every_objective_opens_the_chest_once() {
+        use emberbound_core::Tuning;
         use emberbound_domain::boons::Boon;
-        use emberbound_domain::objective::Objective;
+        use emberbound_domain::objective::{Objective, ObjectiveKind};
 
+        let driven = [
+            ObjectiveKind::Relic,
+            ObjectiveKind::Elite,
+            ObjectiveKind::Hunter,
+            ObjectiveKind::Shrine,
+            ObjectiveKind::Beacons,
+            ObjectiveKind::Homecoming,
+            ObjectiveKind::Untouched,
+            ObjectiveKind::Frenzy,
+            ObjectiveKind::Embers,
+        ];
         for seed in 1..=10u64 {
-            let mut app = crate::headless_app(seed);
+            let mut app = crate::headless_gameplay();
+            app.world_mut()
+                .resource_mut::<Tuning>()
+                .0
+                .objectives
+                .kinds
+                .retain(|entry| driven.contains(&entry.kind));
+            app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
+            for _ in 0..10 {
+                app.update();
+            }
             let mut done_at = None;
             let mut finished = false;
             for frame in 0..20_000 {
@@ -376,6 +402,12 @@ mod tests {
                     done_at = Some(frame);
                 }
                 let owed = app.world().resource::<crate::session::PendingBoons>().0;
+                let hero = {
+                    let world = app.world_mut();
+                    let at =
+                        world.query_filtered::<&Transform, With<Player>>().single(world).unwrap().translation;
+                    (at.x, at.y)
+                };
                 let mut queue = app.world_mut().resource_mut::<CommandQueue>();
                 if phase == Some(RunPhase::ChoosingBoon) {
                     if !queue.has_waiting(&Command::ChooseBoon { index: 0 }) {
@@ -385,10 +417,16 @@ mod tests {
                     let open = |kind: fn(&Objective) -> bool| {
                         objectives.0.iter().any(|goal| kind(&goal.objective) && !goal.is_done())
                     };
-                    if let Some((x, y)) = objectives.open_relic() {
-                        let pos = emberbound_domain::world::WorldMap::tile_center(x, y);
-                        queue.extend([Command::Teleport { pos }, Command::Wait { ticks: 2 }]);
-                    } else if open(|goal| matches!(goal, Objective::Hunter { .. })) {
+                    if let Some(pos) = objectives.nearest_place(hero) {
+                        // A shrine takes some seconds in its ring: stay.
+                        queue.extend([
+                            Command::Teleport { pos },
+                            Command::SmiteMonsters,
+                            Command::Heal,
+                            Command::Wait { ticks: 5 },
+                        ]);
+                    } else if open(|goal| matches!(goal, Objective::Hunter { .. } | Objective::Frenzy { .. }))
+                    {
                         queue.extend([
                             Command::SpawnHorde { count: 40 },
                             Command::Wait { ticks: 2 },
@@ -396,8 +434,12 @@ mod tests {
                             Command::Heal,
                             Command::Wait { ticks: 5 },
                         ]);
+                    } else if open(|goal| matches!(goal, Objective::Embers { .. })) {
+                        queue.extend([Command::GrantEmbers { amount: 100 }, Command::Wait { ticks: 2 }]);
                     } else if !objectives.all_done() {
-                        queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 20 }]);
+                        // Smitten this often, nothing comes near enough to
+                        // strike, so the unhurt streak runs on.
+                        queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 5 }]);
                     } else if done_at.is_some_and(|at| frame > at + 60) && owed == 0 {
                         // Every pick is in, and nothing is owed.
                         finished = true;

@@ -60,7 +60,8 @@ enum Marker {
     Dragon,
     /// One of the pooled monster dots.
     Monster(usize),
-    /// The relic still to be found.
+    /// The nearest objective place still to visit (relic, shrine,
+    /// beacon, ember or home).
     Relic,
     /// The run's elite.
     Elite,
@@ -298,7 +299,8 @@ fn place_markers(
     let hero = hero.single().ok().map(|transform| transform.translation.truncate());
     let area = shown_area(terrain.tiles(), hero.unwrap_or_default());
     let dragon = dragons.iter().next().map(|transform| transform.translation.truncate());
-    let relic = stats.objectives.open_relic().map(|(x, y)| Vec2::from(WorldMap::tile_center(x, y)));
+    // The nearest place an objective still sends the hero to.
+    let relic = stats.objectives.nearest_place(hero.unwrap_or_default().into()).map(Vec2::from);
     let elite = elites.iter().next().map(|transform| transform.translation.truncate());
     let mut nearby: Vec<Vec2> = monsters.iter().map(|transform| transform.translation.truncate()).collect();
     if let Some(hero) = hero {

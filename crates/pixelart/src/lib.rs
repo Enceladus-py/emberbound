@@ -311,6 +311,16 @@ pub enum SpriteId {
     Heart,
     /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
     Relic,
+    /// 16x16 ember hearth of a run objective: a shrine's heart, and home for
+    /// a carried ember (its flame flickers).
+    Hearth,
+    /// 12x12 beacon of a run objective, still to be lit: a balbal stone with
+    /// a brazier of cold coals.
+    BeaconCold,
+    /// 12x12 beacon of a run objective, lit (flickers).
+    BeaconLit,
+    /// 6x6 standing stone of a shrine's ring: cold, then glowing (two frames).
+    ShrineStone,
     // --- Interface ---
     /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
     /// while the achievement is locked).
@@ -650,7 +660,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 214] = [
+    pub const ALL: [SpriteId; 218] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -835,6 +845,10 @@ impl SpriteId {
         SpriteId::EmberOrb,
         SpriteId::Heart,
         SpriteId::Relic,
+        SpriteId::Hearth,
+        SpriteId::BeaconCold,
+        SpriteId::BeaconLit,
+        SpriteId::ShrineStone,
         SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,
@@ -951,7 +965,9 @@ mod tests {
             | Spark | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
-            Relic | Badge => (12, 12),
+            Relic | Badge | BeaconCold | BeaconLit => (12, 12),
+            Hearth => (16, 16),
+            ShrineStone => (6, 6),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),

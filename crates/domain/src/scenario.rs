@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::gear::GearId;
+use crate::objective::Objective;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
 
@@ -42,6 +43,10 @@ pub struct Scenario {
     /// profile as a fixture); none if absent.
     #[serde(default)]
     pub gear: Vec<GearId>,
+    /// The run's objectives, in place of the ones its seed draws (so a
+    /// scenario can test one kind whatever the draw); the draw if absent.
+    #[serde(default)]
+    pub objectives: Option<Vec<Objective>>,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).
@@ -495,5 +500,21 @@ mod tests {
         assert_eq!((conditions.tick, conditions.monsters_at_least), (600, Some(5)));
         assert_eq!(conditions.hero_alive, None);
         assert!(Scenario::from_ron("(seed: 1, ticks: 1, commands: [], expect: []) junk").is_err());
+        assert_eq!(scenario.objectives, None, "the run's own draw");
+    }
+
+    #[test]
+    fn a_scenario_can_set_the_runs_objectives() {
+        let scenario = Scenario::from_ron(
+            "(seed: 1, ticks: 1, objectives: [Shrine(at: (3, -4), seconds: 10, radius: 40.0), Keen(count: 5)])",
+        )
+        .unwrap();
+        assert_eq!(
+            scenario.objectives,
+            Some(vec![
+                Objective::Shrine { at: (3, -4), seconds: 10, radius: 40.0 },
+                Objective::Keen { count: 5 }
+            ])
+        );
     }
 }

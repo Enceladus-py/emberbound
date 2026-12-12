@@ -83,7 +83,7 @@ impl Class {
             | ImpFaded | ObsidianGolem | AshWraith | DragonMoss | DragonFrost | DragonAshen
             | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
-            | EmberOrb | Heart | Relic => Self::Body,
+            | EmberOrb | Heart | Relic | Hearth | BeaconCold | BeaconLit | ShrineStone => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
