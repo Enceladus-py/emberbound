@@ -104,7 +104,7 @@ impl Awakened {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layer {
     /// Which stats lie under (bit `Stat as usize`).
-    under: u32,
+    under: u64,
     /// Their values before the synergies, indexed by `Stat as usize`.
     values: [f32; Stat::ALL.len()],
 }
@@ -118,11 +118,11 @@ impl Default for Layer {
 
 impl Layer {
     fn holds(&self, stat: Stat) -> bool {
-        self.under & (1 << stat as u32) != 0
+        self.under & (1u64 << stat as u32) != 0
     }
 
     fn keep(&mut self, stat: Stat, value: f32) {
-        self.under |= 1 << stat as u32;
+        self.under |= 1u64 << stat as u32;
         self.values[stat as usize] = value;
     }
 }
