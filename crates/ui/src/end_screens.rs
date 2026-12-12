@@ -6,6 +6,8 @@ use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunSeed, RunStats,
 };
 use emberbound_domain::bestiary::BossKind;
+use emberbound_domain::economy::Payout;
+use emberbound_domain::forge::ForgeUpgrade;
 use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::records::BestRun;
@@ -71,6 +73,7 @@ fn spawn_game_over(
             theme::HEALTH,
             &stats,
             &hero,
+            stats.payout(false, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
             seed.current,
@@ -97,6 +100,7 @@ fn spawn_victory(
             theme::XP,
             &stats,
             &hero,
+            stats.payout(true, profile.forge.greed_percent()),
             profile.best_run,
             new_best.0,
             seed.current,
@@ -111,6 +115,7 @@ fn end_screen(
     accent: Color,
     stats: &RunStats,
     hero: &HeroState,
+    paid: Payout,
     best: Option<BestRun>,
     new_best: bool,
     seed: u64,
@@ -124,7 +129,7 @@ fn end_screen(
                 TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
             ),
             centered_label(verdict, font::BODY, theme::MUTED),
-            summary(stats, hero, lang),
+            summary(stats, hero, paid, lang),
             objectives(&stats.objectives, lang),
             best_run(best, new_best, lang),
             taken_boons(),
@@ -230,7 +235,9 @@ fn taken_boons() -> impl Bundle {
     )
 }
 
-fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
+/// The run's stats, and beside them the gold it paid into the wallet, part
+/// by part, in small type so the screen still fits.
+fn summary(stats: &RunStats, hero: &HeroState, paid: Payout, lang: Lang) -> impl Bundle {
     let rows = [
         (say(lang, Key::StatTime), clock(stats.elapsed)),
         (say(lang, Key::StatLevel), hero.progress.level().to_string()),
@@ -239,18 +246,70 @@ fn summary(stats: &RunStats, hero: &HeroState, lang: Lang) -> impl Bundle {
     ];
     (
         panel(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(6),
+            column_gap: px(36),
             padding: UiRect::axes(px(36), px(16)),
             min_width: px(420),
             ..default()
         }),
-        Children::spawn(SpawnIter(rows.into_iter().map(|(name, value)| {
+        children![
             (
-                Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(48), ..default() },
-                children![label(name, font::BODY, theme::MUTED), label(value, font::BODY, theme::PARCHMENT)],
-            )
-        }))),
+                Node { flex_direction: FlexDirection::Column, row_gap: px(6), ..default() },
+                Children::spawn(SpawnIter(rows.into_iter().map(|(name, value)| {
+                    (
+                        Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            column_gap: px(48),
+                            ..default()
+                        },
+                        children![
+                            label(name, font::BODY, theme::MUTED),
+                            label(value, font::BODY, theme::PARCHMENT)
+                        ],
+                    )
+                }))),
+            ),
+            gold(paid, lang),
+        ],
+    )
+}
+
+/// The end screens' column of the run's gold.
+#[derive(Component)]
+struct GoldBlock;
+
+/// The parts of a run's gold that paid anything, as (name, gold).
+fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
+    [
+        (say(lang, Key::PayKills), paid.kills),
+        (say(lang, Key::PayMinutes), paid.minutes),
+        (say(lang, Key::PayDragons), paid.dragons),
+        (say(lang, Key::PayObjectives), paid.objectives),
+        (say(lang, Key::PayClear), paid.clear_bonus),
+        (say(lang, Key::ForgeUpgrade(ForgeUpgrade::Greed)), paid.greed),
+    ]
+    .into_iter()
+    .filter(|(_, gold)| *gold > 0)
+    .collect()
+}
+
+/// "Gold earned +N" over a row for each part of the run's gold that paid
+/// anything.
+fn gold(paid: Payout, lang: Lang) -> impl Bundle {
+    (
+        GoldBlock,
+        Node { flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(240), ..default() },
+        Children::spawn((
+            Spawn(label(say_with(lang, Key::GoldEarned, &[&paid.total()]), font::SMALL, theme::XP)),
+            SpawnIter(gold_parts(paid, lang).into_iter().map(|(name, gold)| {
+                (
+                    Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(24), ..default() },
+                    children![
+                        label(name, font::SMALL, theme::MUTED),
+                        label(format!("+{gold}"), font::SMALL, theme::PARCHMENT)
+                    ],
+                )
+            })),
+        )),
     )
 }
 
@@ -329,5 +388,47 @@ mod tests {
         let mut app = app(Vec::new());
         assert!(rows(&mut app).is_empty());
         assert_eq!(tally_and_display(&mut app).1, Display::None);
+    }
+
+    /// The gold column's texts, in order: the total, then each part's name
+    /// and gold.
+    fn gold_texts(app: &mut App) -> Vec<String> {
+        let block = app.world_mut().query_filtered::<Entity, With<GoldBlock>>().single(app.world()).unwrap();
+        let world = app.world();
+        let mut texts = Vec::new();
+        for child in world.get::<Children>(block).unwrap().to_vec() {
+            match world.get::<Text>(child) {
+                Some(text) => texts.push(text.0.clone()),
+                None => texts.extend(
+                    world
+                        .get::<Children>(child)
+                        .unwrap()
+                        .iter()
+                        .map(|part| world.get::<Text>(part).unwrap().0.clone()),
+                ),
+            }
+        }
+        texts
+    }
+
+    #[test]
+    fn the_fallen_screen_shows_the_gold_the_run_paid() {
+        let hunt = Objective::Hunter { kind: MonsterKind::Bat, count: 3 };
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        {
+            let mut stats = app.world_mut().resource_mut::<RunStats>();
+            stats.objectives =
+                RunObjectives(vec![ObjectiveState { progress: 3, ..ObjectiveState::new(hunt) }]);
+            stats.kills = 12;
+            stats.elapsed = 125.0;
+        }
+        app.world_mut().run_system_once(spawn_game_over).unwrap();
+        app.update();
+        // 12 kills, two full minutes and one objective; no dragons, no clear.
+        assert_eq!(
+            gold_texts(&mut app),
+            ["GOLD EARNED +107", "MONSTERS", "+12", "MINUTES", "+20", "OBJECTIVES", "+75"]
+        );
     }
 }

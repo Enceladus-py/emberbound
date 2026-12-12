@@ -188,6 +188,12 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ForgeRank => ["Rank {0}/{1}", "Kademe {0}/{1}"],
         ForgeBuyFor => ["Buy for {0} gold", "{0} altına al"],
         ForgeMaxed => ["Maxed", "En üst kademe"],
+        GoldEarned => ["Gold earned +{0}", "Kazanılan altın +{0}"],
+        PayKills => ["Monsters", "Canavarlar"],
+        PayMinutes => ["Minutes", "Dakikalar"],
+        PayDragons => ["Dragons", "Ejderhalar"],
+        PayObjectives => ["Objectives", "Görevler"],
+        PayClear => ["Realm cleared", "Diyar temizlendi"],
         CompanionEpithet(dragon) => match dragon {
             DragonId::Cinder => ["the spark hatchling", "kıvılcım yavrusu"],
             DragonId::Rime => ["the frost hatchling", "ayaz yavrusu"],
