@@ -3,11 +3,9 @@
 //! wall ([`IceWall`]).
 
 use bevy::prelude::*;
-use emberbound_core::{Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Velocity};
+use emberbound_core::{Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity};
 use emberbound_domain::world::{TILE_SIZE, TileSource};
 
-/// Seconds in which knockback loses half of its speed.
-const KNOCKBACK_HALF_LIFE: f32 = 0.08;
 /// Knockback slower than this (units per second) is dropped.
 const KNOCKBACK_REST_SPEED: f32 = 1.0;
 /// Longest distance a walker moves between two collision checks. Half a
@@ -72,9 +70,10 @@ fn integrate_velocities(
     }
 }
 
-/// Lets knockback die away exponentially, independent of the frame rate.
-fn decay_knockback(time: Res<Time>, mut knockbacks: Query<&mut Knockback>) {
-    let keep = 0.5f32.powf(time.delta_secs() / KNOCKBACK_HALF_LIFE);
+/// Lets knockback die away exponentially, independent of the frame rate,
+/// halving every `knockback_half_life` (the roster's movement).
+fn decay_knockback(time: Res<Time>, tuning: Res<Tuning>, mut knockbacks: Query<&mut Knockback>) {
+    let keep = 0.5f32.powf(time.delta_secs() / tuning.roster.movement.knockback_half_life);
     for mut knockback in &mut knockbacks {
         if knockback.0 == Vec2::ZERO {
             continue;
@@ -199,10 +198,16 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(20)))
             .insert_resource(Terrain::Valley(map(rows)))
+            .init_resource::<Tuning>()
             .add_systems(Update, (integrate_velocities, decay_knockback).chain());
         // The first update only starts the clock.
         app.update();
         app
+    }
+
+    /// The shipped knockback half-life.
+    fn half_life() -> f32 {
+        Tuning::default().roster.movement.knockback_half_life
     }
 
     fn position(app: &App, entity: Entity) -> Vec2 {
@@ -288,7 +293,7 @@ mod tests {
     fn knockback_halves_every_half_life_then_rests() {
         let mut app = app(OPEN);
         // Advance by exactly one half-life per update.
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(KNOCKBACK_HALF_LIFE)));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(half_life())));
         let entity = app.world_mut().spawn(Knockback(Vec2::new(64.0, 0.0))).id();
         let knockback = |app: &App| app.world().get::<Knockback>(entity).unwrap().0;
 
@@ -306,7 +311,7 @@ mod tests {
     #[test]
     fn knockback_just_above_rest_speed_snaps_to_zero_once_below_it() {
         let mut app = app(OPEN);
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(KNOCKBACK_HALF_LIFE)));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(half_life())));
         let entity = app.world_mut().spawn(Knockback(Vec2::new(0.0, KNOCKBACK_REST_SPEED * 1.5))).id();
         app.update();
         assert_eq!(app.world().get::<Knockback>(entity).unwrap().0, Vec2::ZERO);
