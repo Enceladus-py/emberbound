@@ -52,6 +52,10 @@ pub(crate) struct Mood {
     /// pass leans every muted colour towards them, keeping its brightness,
     /// so the whole realm shares one palette.
     pub ramp: [Color; 4],
+    /// How brightly the realm's molten ground glows of itself, in the
+    /// dark as in the sun: its lava and the hot reds and oranges of its
+    /// banks and cracks. Nothing glows where this is zero.
+    pub lava: f32,
 }
 
 impl Mood {
@@ -76,6 +80,7 @@ impl Mood {
             Color::srgb_u8(0x4f, 0x6b, 0x45),
             Color::srgb_u8(0x9d, 0xa8, 0x6a),
         ],
+        lava: 0.0,
     };
 
     /// Buzkar: a pale winter sun low over the snow, the shade a deep cold
@@ -99,6 +104,7 @@ impl Mood {
             Color::srgb_u8(0x8a, 0x9b, 0xb0),
             Color::srgb_u8(0xdc, 0xe3, 0xe8),
         ],
+        lava: 0.0,
     };
 
     /// Kumsar: the desert at dusk, the sand burning orange in the last sun
@@ -122,6 +128,7 @@ impl Mood {
             Color::srgb_u8(0xb0, 0x85, 0x5a),
             Color::srgb_u8(0xe3, 0xc2, 0x8f),
         ],
+        lava: 0.0,
     };
 
     /// Sazkara: blue hour over the bog. The sun is nearly gone, a low
@@ -145,6 +152,31 @@ impl Mood {
             Color::srgb_u8(0x55, 0x66, 0x5a),
             Color::srgb_u8(0xb8, 0xc2, 0xb6),
         ],
+        lava: 0.0,
+    };
+
+    /// Kulzar: a red sun barely through a sky heavy with ash, the shade a
+    /// smoky violet, and the lava glowing orange from below.
+    pub(crate) const CALDERA: Self = Self {
+        sun: 1_900.0,
+        sun_color: Color::srgb(1.0, 0.55, 0.32),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_100.0,
+        sky_color: Color::srgb(0.52, 0.42, 0.56),
+        void: Color::srgb(0.12, 0.06, 0.05),
+        saturation: 1.06,
+        contrast: 1.14,
+        vignette: 0.32,
+        lift: 0.0,
+        shade: Vec4::new(0.005, -0.005, 0.03, 1.0),
+        glow: Vec4::new(0.045, 0.012, -0.02, 1.0),
+        ramp: [
+            Color::srgb_u8(0x1a, 0x15, 0x1c),
+            Color::srgb_u8(0x35, 0x26, 0x28),
+            Color::srgb_u8(0x6e, 0x3a, 0x2c),
+            Color::srgb_u8(0xe0, 0x8a, 0x48),
+        ],
+        lava: 0.9,
     };
 
     /// The light of `realm`.
@@ -153,6 +185,7 @@ impl Mood {
             look if look == GroundLook::SNOW => Self::SNOW,
             look if look == GroundLook::DUNES => Self::DUNES,
             look if look == GroundLook::MARSH => Self::MARSH,
+            look if look == GroundLook::CALDERA => Self::CALDERA,
             _ => Self::WOODS,
         }
     }
@@ -206,7 +239,7 @@ mod tests {
     /// is warm against a cooler sky, which is what makes the shade read.
     #[test]
     fn the_sun_lights_what_the_player_sees() {
-        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH] {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH, Mood::CALDERA] {
             let towards_sun = -mood.travel.normalize();
             assert!(towards_sun.dot(Vec3::Y) > 0.5, "the ground is lit");
             assert!(towards_sun.dot(Vec3::Z) > 0.3, "fronts are lit");
@@ -214,6 +247,22 @@ mod tests {
             let (sun, sky) = (mood.sun_color.to_srgba(), mood.sky_color.to_srgba());
             assert!(sun.red > sun.blue && sky.blue > sky.red, "warm light, cool shade");
             assert!(mood.sun > mood.sky, "the sun leads");
+        }
+    }
+
+    /// Kulzar (#195) has a light of its own, dimmer and redder than the
+    /// others, and only its ground glows.
+    #[test]
+    fn kulzar_glows_under_an_ashen_sky() {
+        let caldera = Mood::of(RealmId::Caldera);
+        assert_eq!(caldera.sun, Mood::CALDERA.sun);
+        assert!(caldera.lava > 0.0);
+        for realm in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
+            let other = Mood::of(realm);
+            assert_eq!(other.lava, 0.0, "{realm:?}");
+            assert!(caldera.sun < other.sun, "{realm:?}");
+            let (sun, theirs) = (caldera.sun_color.to_srgba(), other.sun_color.to_srgba());
+            assert!(sun.green < theirs.green, "a redder sun than {realm:?}'s");
         }
     }
 }
