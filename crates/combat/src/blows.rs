@@ -1,0 +1,109 @@
+//! Run variety: what the newer kut hang on the hero's own blows.
+//!
+//! [`crate::damage::resolve`] writes a [`BlowLanded`] for every blow of the
+//! hero's own (`AttackProfile::hero_blow`) that lands on a monster or a
+//! dragon; the kut that answer it (Erlik's Thirst, Mercy Stroke, Stormcall,
+//! Rimebite, Smoulder) read it later in the same step's `Resolve`. A blow
+//! one of them deals in turn (an execution, an arc) waits in [`FollowUps`]
+//! and is struck at the start of the next step's `Combat`, so a pause or a
+//! boon pick in between cannot drop it.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use emberbound_core::{ActorKind, DamageRequest};
+use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::progression::HeroStats;
+
+use crate::ward::Ward;
+
+/// One of the hero's own blows landed. Only `combat` reads it.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct BlowLanded {
+    pub target: Entity,
+    pub victim: ActorKind,
+    pub amount: f32,
+    pub critical: bool,
+    pub position: Vec2,
+    pub fatal: bool,
+}
+
+/// Blows the kut owe, struck at the start of the next step.
+#[derive(Resource, Default, Debug)]
+pub struct FollowUps(Vec<(Entity, AttackProfile, Vec2)>);
+
+impl FollowUps {
+    /// Owes `target` a blow of `attack` from `origin`, once: a second blow
+    /// owed to the same target in the same step is dropped.
+    pub fn owe(&mut self, target: Entity, attack: AttackProfile, origin: Vec2) {
+        if !self.0.iter().any(|(owed, ..)| *owed == target) {
+            self.0.push((target, attack, origin));
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+pub fn reset(mut follow_ups: ResMut<FollowUps>) {
+    *follow_ups = FollowUps::default();
+}
+
+/// Strikes every blow owed since the last step.
+pub fn release(mut follow_ups: ResMut<FollowUps>, mut damage: MessageWriter<DamageRequest>) {
+    for (target, attack, origin) in follow_ups.0.drain(..) {
+        damage.write(DamageRequest { target, attack, origin });
+    }
+}
+
+/// What `damage::resolve` needs of the newer kut: the ember ward, and where
+/// to tell of the hero's blows. One parameter, so `resolve` keeps room.
+#[derive(SystemParam)]
+pub struct Kut<'w> {
+    ward: ResMut<'w, Ward>,
+    landed: MessageWriter<'w, BlowLanded>,
+}
+
+impl Kut<'_> {
+    /// Whether the ember ward turns this blow on the hero aside (and so
+    /// starts rekindling).
+    pub fn ward_blocks(&mut self, stats: &HeroStats) -> bool {
+        self.ward.block(stats)
+    }
+
+    /// Tells the kut of a blow of the hero's that landed.
+    pub fn landed(&mut self, blow: BlowLanded) {
+        self.landed.write(blow);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owed_blows_are_struck_once_in_the_next_step() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<DamageRequest>()
+            .init_resource::<FollowUps>()
+            .add_systems(Update, release);
+        let (a, b) = (app.world_mut().spawn_empty().id(), app.world_mut().spawn_empty().id());
+        let blow = AttackProfile::flat(5.0, 0.0);
+        {
+            let mut owed = app.world_mut().resource_mut::<FollowUps>();
+            owed.owe(a, blow, Vec2::ZERO);
+            owed.owe(a, AttackProfile::flat(50.0, 0.0), Vec2::ZERO);
+            owed.owe(b, blow, Vec2::X);
+        }
+        app.update();
+        let struck: Vec<DamageRequest> =
+            app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+        assert_eq!(struck.len(), 2);
+        assert_eq!((struck[0].target, struck[0].attack.damage), (a, 5.0));
+        assert_eq!(struck[1].target, b);
+        assert!(app.world().resource::<FollowUps>().is_empty());
+        app.update();
+        assert!(app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().next().is_none());
+    }
+}

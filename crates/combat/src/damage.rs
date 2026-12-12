@@ -9,6 +9,9 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::{AttackProfile, resolve_hit};
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::powers;
+
+use crate::blows::{BlowLanded, Kut};
 
 /// Mercy window after the hero is hurt.
 const HURT_INVULNERABILITY: f32 = 0.85;
@@ -28,6 +31,8 @@ const REBIRTH_BURSTS: usize = 8;
 const REBIRTH_BURST_SPREAD: f32 = 18.0;
 const REBIRTH_BLAST_RADIUS: f32 = 80.0;
 const REBIRTH_BLAST: AttackProfile = AttackProfile::flat(40.0, 260.0);
+/// Run variety: Ember Ward's embers scatter this far when it holds.
+const WARD_BURST_SPREAD: f32 = 10.0;
 
 /// Rebirths spent this run, whether the bond's free revive is spent, and a
 /// blast still owed from the latest rebirth.
@@ -93,6 +98,8 @@ pub fn resolve(
     mut applied: MessageWriter<DamageApplied>,
     mut died: MessageWriter<ActorDied>,
     mut fx: MessageWriter<FxRequest>,
+    // Run variety: the ember ward, and word of the hero's blows for the kut.
+    mut kut: Kut,
 ) {
     // The hero's mercy window is inserted through `Commands`, so it is not
     // visible to later requests of this same frame; remember it here.
@@ -125,8 +132,15 @@ pub fn resolve(
         if health.is_dead() || invulnerable || (is_hero && hero_hurt) {
             continue;
         }
-        // A drowned knight's shield turns aside every blow from the front.
         let position = transform.translation.truncate();
+        // Run variety: the Ember Ward turns one blow on the hero aside.
+        if is_hero && kut.ward_blocks(stats) {
+            hero_hurt = true;
+            commands.entity(request.target).try_insert(Invulnerable::seconds(HURT_INVULNERABILITY));
+            fx.write(FxRequest::scattered(FxKind::EmberBurst, position, WARD_BURST_SPREAD));
+            continue;
+        }
+        // A drowned knight's shield turns aside every blow from the front.
         if shielded.is_some_and(|shield| shield.blocks(position, request.origin)) {
             let rim = shielded.map_or(Vec2::ZERO, |shield| shield.facing) * body.map_or(0.0, |b| b.radius);
             fx.write(FxRequest::at(FxKind::HitSpark, position + rim));
@@ -145,6 +159,11 @@ pub fn resolve(
         // A shadow breath's curse makes every blow land harder.
         if let Some(cursed) = cursed {
             outcome.amount = (outcome.amount * cursed.factor()).round();
+        }
+        // Run variety: Dragonbane makes the hero's own blows bite deeper
+        // into elder dragons (a hydra's heads included).
+        if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
+            outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
         }
         let mut fatal = health.damage(outcome.amount);
         if is_hero && fatal && rebirths.spent < stats.rebirths {
@@ -202,6 +221,17 @@ pub fn resolve(
             position,
             fatal,
         });
+        // Run variety: the kut that answer the hero's own blows.
+        if request.attack.hero_blow && !is_hero {
+            kut.landed(BlowLanded {
+                target: request.target,
+                victim: kind,
+                amount: outcome.amount,
+                critical: outcome.critical,
+                position,
+                fatal,
+            });
+        }
 
         if is_hero && !fatal && !hero_hurt {
             hero_hurt = true;
@@ -272,8 +302,13 @@ mod tests {
 
     const LETHAL: AttackProfile = AttackProfile::flat(1_000.0, 0.0);
     const GRAZE: AttackProfile = AttackProfile::flat(10.0, 0.0);
-    const CRIT: AttackProfile =
-        AttackProfile { damage: 5.0, crit_chance: 1.0, crit_multiplier: 2.0, knockback: 0.0 };
+    const CRIT: AttackProfile = AttackProfile {
+        damage: 5.0,
+        crit_chance: 1.0,
+        crit_multiplier: 2.0,
+        knockback: 0.0,
+        hero_blow: false,
+    };
 
     fn app() -> App {
         let mut app = App::new();
@@ -289,6 +324,8 @@ mod tests {
             .init_resource::<GameRng>()
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
+            .add_message::<BlowLanded>()
+            .init_resource::<crate::ward::Ward>()
             // `bury` runs before `resolve` here so a slain actor keeps its
             // `Dying` marker until the next update, where it is despawned.
             .add_systems(Update, (bury.before(resolve), resolve));

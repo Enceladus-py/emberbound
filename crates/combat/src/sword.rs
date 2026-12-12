@@ -110,6 +110,21 @@ impl SwingCooldown {
     pub fn is_ready(&self) -> bool {
         self.remaining <= 0.0
     }
+
+    /// Run variety: Asena's Fury winds the cooldown on by `seconds` more.
+    pub(crate) fn hasten(&mut self, seconds: f32) {
+        self.remaining = (self.remaining - seconds.max(0.0)).max(0.0);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_remaining(&mut self, seconds: f32) {
+        self.remaining = seconds;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn remaining(&self) -> f32 {
+        self.remaining
+    }
 }
 
 pub fn reset(mut cooldown: ResMut<SwingCooldown>) {

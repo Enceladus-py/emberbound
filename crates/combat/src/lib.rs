@@ -5,11 +5,14 @@
 //! [`damage`] settles them, [`loot`] reacts to the resulting deaths.
 //!
 //! Frame order inside this crate:
-//! `aim -> shadowstep -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> meteors -> the flail's ball -> invulnerability, damage, a dune scorpion's sting, loot, collection, folding far loot,
-//! healing moss, regeneration -> burial`.
+//! `aim -> shadowstep -> Asena's Fury -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
+//! owed kut blows, smoulder -> projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> Tengri's Wrath -> meteors -> the flail's ball -> the ember halo ->
+//! invulnerability, the ember ward, damage, the kut that answer the hero's blows (lifesteal, execution, lightning, chill, smoulder), a dune scorpion's sting, loot, kills for Asena's Fury, collection, folding far loot,
+//! healing moss, regeneration, Second Wind -> burial`.
 //! Within resolution, a frost breath's chill, a dune scorpion's poison and a
-//! shadow breath's curse wear off after invulnerability ticks down.
+//! shadow breath's curse wear off after invulnerability ticks down. The
+//! newer kut (run variety) live in `blows` and one module each; see
+//! `blows` for how they hang on the hero's own blows.
 
 mod aim;
 mod beam;
@@ -32,6 +35,18 @@ mod sword;
 mod volley;
 mod wake;
 mod wildfire;
+// Run variety: the newer kut's powers.
+mod blows;
+mod execute;
+mod halo;
+mod lifesteal;
+mod rimebite;
+mod rush;
+mod second_wind;
+mod skyfall;
+mod smoulder;
+mod stormcall;
+mod ward;
 
 use bevy::prelude::*;
 use emberbound_core::{GameSet, GameState, Owner, RunSetup};
@@ -57,10 +72,20 @@ impl Plugin for CombatPlugin {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<wake::Trail>()
+            // Run variety: the newer kut's state.
+            .add_message::<blows::BlowLanded>()
+            .init_resource::<blows::FollowUps>()
+            .init_resource::<ward::Ward>()
+            .init_resource::<rush::Fury>()
+            .init_resource::<second_wind::Breath>()
+            .init_resource::<skyfall::Skyfall>()
+            .init_resource::<halo::Halo>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
                     (sword::reset, damage::reset_rebirths, wake::reset, shadowstep::reset)
+                        .in_set(RunSetup::Reset),
+                    (blows::reset, ward::reset, rush::reset, second_wind::reset, skyfall::reset, halo::reset)
                         .in_set(RunSetup::Reset),
                     (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
                 ),
@@ -68,7 +93,7 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (aim::aim, shadowstep::prime, sword::swing, volley::loose, nova::blast)
+                    (aim::aim, shadowstep::prime, rush::hasten, sword::swing, volley::loose, nova::blast)
                         .chain()
                         .in_set(GameSet::Input.of(Owner::Combat)),
                     (companion::grow, companion::rally, companion::follow, companion::aim_and_fire)
@@ -76,6 +101,8 @@ impl Plugin for CombatPlugin {
                         .in_set(GameSet::Ai.of(Owner::Combat)),
                     loot::drift.in_set(GameSet::Movement.of(Owner::Combat)),
                     (
+                        blows::release,
+                        smoulder::burn,
                         projectile::launch,
                         projectile::home,
                         projectile::reflect,
@@ -87,8 +114,10 @@ impl Plugin for CombatPlugin {
                         damage::rebirth_blast,
                         wake::lay_trail,
                         wake::burn,
+                        skyfall::watch,
                         meteor::land,
                         flail::whirl,
+                        halo::whirl,
                     )
                         .chain()
                         .in_set(GameSet::Combat.of(Owner::Combat)),
@@ -97,14 +126,19 @@ impl Plugin for CombatPlugin {
                         chill::thaw,
                         poison::wear,
                         curse::lift,
+                        ward::recharge,
                         damage::resolve,
+                        (lifesteal::drink, execute::judge, stormcall::arc, rimebite::chill, smoulder::kindle)
+                            .chain(),
                         poison::sting,
                         loot::drop_loot,
                         wildfire::burst_corpses,
+                        rush::rouse,
                         loot::collect,
                         loot::fold_far_orbs,
                         bloom::mend,
                         regen::regenerate,
+                        second_wind::breathe,
                     )
                         .chain()
                         .in_set(GameSet::Resolve.of(Owner::Combat)),
