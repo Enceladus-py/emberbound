@@ -18,7 +18,7 @@ use emberbound_domain::profile::HeroId;
 use emberbound_pixelart::{PortraitBust, PortraitFace, portrait_frame};
 
 use crate::theme::{self, font};
-use crate::widgets::{Bar, label, say_with, set_text, text_shadow};
+use crate::widgets::{BAR_EASE_RATE, label, say_with, set_text, text_shadow};
 
 /// How the portrait is magnified from its 32x32 pixels.
 const PORTRAIT_SCALE: f32 = 2.0;
@@ -143,9 +143,16 @@ struct Glint;
 /// The ember bar's memory of recent blows and heals.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct EmberBar {
+    /// Whether the bar has seen the hero's health yet. Until it has, the
+    /// first look sets the fill straight to it, so a run never opens with
+    /// the fill easing up from empty past a white chunk.
+    started: bool,
     /// The fraction of health seen last frame.
     last: f32,
-    /// How far the white part a blow took reaches; never below `last`.
+    /// The fill shown, easing toward `last`.
+    shown: f32,
+    /// How far the white part a blow took reaches; never below `shown`, so
+    /// only what sticks out past the fill shows white.
     chunk: f32,
     /// Seconds before the white part starts to drain.
     hold: f32,
@@ -154,27 +161,45 @@ pub(crate) struct EmberBar {
 }
 
 impl EmberBar {
+    /// A bar that has not seen the hero's health yet.
+    fn unseen() -> Self {
+        Self { started: false, last: 1.0, shown: 1.0, chunk: 1.0, hold: 0.0, shimmer: 0.0 }
+    }
+
+    #[cfg(test)]
     fn full() -> Self {
-        Self { last: 1.0, chunk: 1.0, hold: 0.0, shimmer: 0.0 }
+        Self { started: true, ..Self::unseen() }
     }
 
     /// Follows the hero's health, now `fraction`, over `dt` seconds.
     fn step(&mut self, fraction: f32, dt: f32) {
         const NOTICE: f32 = 0.0005;
+        if !self.started {
+            *self = Self { started: true, last: fraction, shown: fraction, chunk: fraction, ..*self };
+        }
         if fraction < self.last - NOTICE {
-            // A blow: what it took stays white, and each new one holds it longer.
-            self.chunk = self.chunk.max(self.last);
+            // A blow: the fill it took stays white, and each new one holds it longer.
+            self.chunk = self.chunk.max(self.shown);
             self.hold = CHUNK_HOLD_SECONDS;
         } else if fraction > self.last + NOTICE {
+            // A heal: the white of earlier blows goes, so none shows as the fill rises.
             self.shimmer = SHIMMER_SECONDS;
+            self.chunk = self.shown;
+            self.hold = 0.0;
         }
         self.last = fraction;
+        // The fill eases toward the health, as the other bars do.
+        let ease = 1.0 - (-BAR_EASE_RATE * dt).exp();
+        self.shown += (fraction - self.shown) * ease;
+        if (self.shown - fraction).abs() < 0.002 {
+            self.shown = fraction;
+        }
         if self.hold > 0.0 {
             self.hold = (self.hold - dt).max(0.0);
         } else {
             self.chunk -= CHUNK_DRAIN_PER_SECOND * dt;
         }
-        self.chunk = self.chunk.max(fraction);
+        self.chunk = self.chunk.max(self.shown);
         self.shimmer = (self.shimmer - dt).max(0.0);
     }
 
@@ -258,7 +283,7 @@ pub(super) fn ember_bar() -> impl Bundle {
         ..default()
     };
     (
-        EmberBar::full(),
+        EmberBar::unseen(),
         Pickable::IGNORE,
         Node {
             width: px(EMBER_BAR_WIDTH),
@@ -277,9 +302,8 @@ pub(super) fn ember_bar() -> impl Bundle {
             (EmberChunk, Pickable::IGNORE, fill.clone(), BackgroundColor(CHUNK)),
             (
                 EmberFill,
-                Bar::default(),
                 Pickable::IGNORE,
-                Node { width: percent(0), ..fill.clone() },
+                fill.clone(),
                 BackgroundColor(MOLTEN),
                 // The sheen along the top of the molten metal.
                 children![(
@@ -307,7 +331,9 @@ fn react_to_the_run(
     mut level_ups: MessageReader<LeveledUp>,
     mut portrait: Single<&mut Portrait>,
 ) {
-    if hits.read().any(|hit| hit.victim == ActorKind::Hero && hit.amount > 0.0) {
+    // Every message is read, so a burst of blows in one frame starts one
+    // flinch and leaves none behind to restart it a frame later.
+    if hits.read().filter(|hit| hit.victim == ActorKind::Hero && hit.amount > 0.0).count() > 0 {
         portrait.ouch = OUCH_SECONDS;
     }
     if level_ups.read().count() > 0 {
@@ -347,13 +373,16 @@ fn show_ember_bar(
     language: Res<Language>,
     health: Single<&Health, With<Player>>,
     mut bar: Single<&mut EmberBar>,
-    mut fill: Single<(&mut Bar, &mut BackgroundColor), (With<EmberFill>, Without<EmberChunk>)>,
+    mut fill: Single<(&mut Node, &mut BackgroundColor), (With<EmberFill>, Without<EmberChunk>)>,
     mut chunk: Single<&mut Node, (With<EmberChunk>, Without<EmberFill>)>,
     mut text: Single<(&mut Text, &mut EmberText)>,
 ) {
     let fraction = health.fraction();
     bar.step(fraction, time.delta_secs());
-    fill.0.target = fraction;
+    let filled = percent(bar.shown.clamp(0.0, 1.0) * 100.0);
+    if fill.0.width != filled {
+        fill.0.width = filled;
+    }
     let color = bar.color(time.elapsed_secs());
     if fill.1.0 != color {
         fill.1.0 = color;
@@ -446,7 +475,8 @@ mod tests {
         }
         let plain = bar.color(0.0);
         bar.step(0.7, 0.05);
-        assert_eq!(bar.chunk, 0.7, "no white behind a heal");
+        assert_eq!(bar.chunk, bar.shown, "no white behind a heal");
+        assert!(bar.shown < 0.7, "while the fill eases up");
         assert!(bar.shimmer > 0.0);
         let healing = bar.color(0.0);
         assert_ne!(plain, healing);
@@ -479,6 +509,11 @@ mod tests {
 
     impl Run {
         fn new() -> Self {
+            Self::at(100.0)
+        }
+
+        /// A run whose hero starts on `health` of 100.
+        fn at(health: f32) -> Self {
             let mut app = App::new();
             app.add_plugins((MinimalPlugins, StatesPlugin))
                 .init_resource::<Assets<Image>>()
@@ -486,8 +521,9 @@ mod tests {
                 .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.05)))
                 .add_plugins((CorePlugin, plugin));
             app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
-            let hero =
-                app.world_mut().spawn((Player, Health(emberbound_domain::combat::Health::full(100.0)))).id();
+            let mut life = emberbound_domain::combat::Health::full(100.0);
+            life.damage(100.0 - health);
+            let hero = app.world_mut().spawn((Player, Health(life))).id();
             let bust = portrait(app.world().resource::<SpriteLibrary>(), HeroId::Bastion);
             app.world_mut().spawn(bust);
             app.world_mut().spawn(ember_bar());
@@ -517,6 +553,40 @@ mod tests {
         fn shows(&mut self, face: PortraitFace) -> bool {
             let frame = self.frame();
             [false, true].iter().any(|blink| frame == portrait_frame(PortraitBust::Bastion, face, *blink))
+        }
+
+        fn hit(&self) -> DamageApplied {
+            DamageApplied {
+                target: self.hero,
+                victim: ActorKind::Hero,
+                amount: 5.0,
+                critical: false,
+                position: Vec2::ZERO,
+                fatal: false,
+            }
+        }
+
+        fn ouch(&mut self) -> f32 {
+            let world = self.app.world_mut();
+            world.query::<&Portrait>().single(world).unwrap().ouch
+        }
+
+        /// The widths of the fill and of the white chunk, in percent.
+        fn widths(&mut self) -> (f32, f32) {
+            let world = self.app.world_mut();
+            let width = |node: &Node| match node.width {
+                Val::Percent(width) => width,
+                other => panic!("not a share of the bar: {other:?}"),
+            };
+            let fill = width(world.query_filtered::<&Node, With<EmberFill>>().single(world).unwrap());
+            let chunk = width(world.query_filtered::<&Node, With<EmberChunk>>().single(world).unwrap());
+            (fill, chunk)
+        }
+
+        /// Whether any white shows past the fill.
+        fn white(&mut self) -> bool {
+            let (fill, chunk) = self.widths();
+            chunk > fill + 0.01
         }
 
         fn text(&mut self) -> String {
@@ -600,6 +670,63 @@ mod tests {
         let world = run.app.world_mut();
         let chunk = world.query_filtered::<&Node, With<EmberChunk>>().single(world).unwrap().width;
         assert_eq!(chunk, percent(50.0), "drained down to the health left");
+    }
+
+    #[test]
+    fn a_burst_of_blows_starts_one_flinch_and_leaves_none_unread() {
+        let mut run = Run::new();
+        let hit = run.hit();
+        // Written inside the frame, as the gameplay step writes them, so they
+        // would still be there to read in the next frame's `Update`.
+        run.app.add_systems(
+            PreUpdate,
+            move |mut blows: MessageWriter<DamageApplied>, mut done: Local<bool>| {
+                if !*done {
+                    *done = true;
+                    blows.write_batch([hit; 4]);
+                }
+            },
+        );
+        run.app.update();
+        let mut ouch = run.ouch();
+        assert!(ouch > 0.0, "the burst starts a flinch");
+        let mut flinches = 1;
+        for _ in 0..8 {
+            run.app.update();
+            let now = run.ouch();
+            // The flinch only runs down, unless something starts it again.
+            flinches += usize::from(now > 0.0 && now >= ouch);
+            ouch = now;
+        }
+        // A blow left unread would be read a frame later and start it again.
+        assert_eq!(flinches, 1, "one flinch for the whole burst, none left unread");
+        assert_eq!(ouch, 0.0, "and it runs out");
+    }
+
+    #[test]
+    fn no_white_shows_at_run_start_or_behind_a_heal() {
+        for health in [100.0, 60.0, 20.0] {
+            let mut run = Run::at(health);
+            for _ in 0..10 {
+                let (fill, chunk) = run.widths();
+                assert!((fill - health).abs() < 0.01, "the fill starts on the hero's {health}%: {fill}");
+                assert!(chunk <= fill + 0.01, "and no white shows past it: {chunk}");
+                run.app.update();
+            }
+        }
+        let mut run = Run::new();
+        run.hurt(60.0);
+        for _ in 0..40 {
+            run.app.update();
+        }
+        assert!(!run.white(), "the blow's white has drained");
+        run.app.world_mut().get_mut::<Health>(run.hero).unwrap().0.heal(50.0);
+        for _ in 0..20 {
+            run.app.update();
+            assert!(!run.white(), "no white while the fill rises: {:?}", run.widths());
+        }
+        let (fill, _) = run.widths();
+        assert!((fill - 90.0).abs() < 0.01, "the fill reaches the healed health: {fill}");
     }
 
     #[test]
