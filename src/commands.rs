@@ -177,7 +177,11 @@ pub(crate) fn apply_commands(
                 phase.set(RunPhase::Paused);
                 Turn::Freeze
             }
-            Command::Resume | Command::ChooseBoon { .. } | Command::StartRun { .. } => {
+            Command::Resume
+            | Command::ChooseBoon { .. }
+            | Command::StartRun { .. }
+            | Command::Revive
+            | Command::GiveUp => {
                 warn!("dropped {command:?}: nothing to do while fighting");
                 Turn::Next
             }
@@ -187,6 +191,11 @@ pub(crate) fn apply_commands(
             }
             Command::GrantEmbers { amount } => {
                 xp.write(XpCollected { amount });
+                Turn::Next
+            }
+            Command::GrantGold { amount } => {
+                // Straight into the wallet: a test's gold, not a run's earnings.
+                profile.gold = profile.gold.saturating_add(amount);
                 Turn::Next
             }
             Command::SmiteMonsters => {
@@ -300,6 +309,7 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
     match command {
         Command::Resume => phase == Some(RunPhase::Paused),
         Command::ChooseBoon { .. } => phase == Some(RunPhase::ChoosingBoon),
+        Command::Revive | Command::GiveUp => phase == Some(RunPhase::Fallen),
         Command::StartRun { .. } | Command::SetLoadout { .. } => state != GameState::InRun,
         _ => false,
     }
@@ -319,6 +329,7 @@ pub(crate) fn apply_frozen_commands(
     mut chosen: MessageWriter<BoonChosen>,
     mut recording: ResMut<RunRecording>,
     tuning: Res<Tuning>,
+    mut death_screen: crate::session::DeathScreen,
 ) {
     let phase = phase.map(|phase| *phase.get());
     if phase == Some(RunPhase::Fighting) {
@@ -350,6 +361,19 @@ pub(crate) fn apply_frozen_commands(
         }
         Command::SetLoadout { hero, weapon, dragon, realm } => {
             set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning)
+        }
+        Command::Revive => {
+            if death_screen.revive(&mut profile) {
+                recording.recorder.command(command);
+                next_phase.set(RunPhase::Fighting);
+            } else {
+                warn!("ignored {command:?}: the wallet no longer holds the price");
+            }
+        }
+        Command::GiveUp => {
+            death_screen.give_up();
+            recording.recorder.command(command);
+            next_phase.set(RunPhase::Fighting);
         }
         _ => unreachable!("only commands that act while frozen are taken"),
     }
@@ -666,6 +690,8 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
+            // The death screen's answers end the run through the session's.
+            .init_resource::<crate::session::Aftermath>()
             .add_plugins((CorePlugin, CommandsPlugin));
         let step = app.world().resource::<Time<Fixed>>().timestep();
         app.insert_resource(TimeUpdateStrategy::ManualDuration(step));

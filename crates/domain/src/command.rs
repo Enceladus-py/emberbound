@@ -72,8 +72,16 @@ pub enum Command {
     StartRun {
         seed: Option<u64>,
     },
+    /// On the death screen: pay the run's revive price in gold and get back up.
+    Revive,
+    /// On the death screen: take the fall, and the run ends.
+    GiveUp,
 
     // Debug commands: play-testing shortcuts, scenarios and tests.
+    /// Put `amount` gold in the profile's wallet (to try the revive).
+    GrantGold {
+        amount: u64,
+    },
     /// Hand the hero `amount` embers (experience).
     GrantEmbers {
         amount: u32,
@@ -114,6 +122,7 @@ impl Command {
         matches!(
             self,
             Command::GrantEmbers { .. }
+                | Command::GrantGold { .. }
                 | Command::SmiteMonsters
                 | Command::SmiteDragon
                 | Command::Heal
@@ -165,6 +174,9 @@ mod tests {
             },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },
+            Command::Revive,
+            Command::GiveUp,
+            Command::GrantGold { amount: 500 },
             Command::GrantEmbers { amount: 40 },
             Command::SmiteMonsters,
             Command::SmiteDragon,

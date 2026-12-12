@@ -174,6 +174,16 @@ pub enum Key {
     PayObjectives,
     PayClear,
 
+    // The death screen's revive offer.
+    ReviveHeadline,
+    /// `{0}`: the price in gold.
+    ReviveOffer,
+    /// The revive button: `{0}` the price in gold.
+    ReviveFor,
+    GiveUp,
+    /// `{0}`: the gold in the wallet.
+    WalletHolds,
+
     // In-run HUD.
     /// `{0}` current, `{1}` max health.
     HudHealth,
@@ -438,6 +448,11 @@ impl Key {
             Key::PayDragons,
             Key::PayObjectives,
             Key::PayClear,
+            Key::ReviveHeadline,
+            Key::ReviveOffer,
+            Key::ReviveFor,
+            Key::GiveUp,
+            Key::WalletHolds,
         ];
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(StickSize::ALL.map(Key::StickSize));

@@ -32,7 +32,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(RunPhase::ChoosingBoon), hide_banners)
         .add_systems(OnExit(RunPhase::ChoosingBoon), show_banners)
         .add_systems(OnEnter(RunPhase::Paused), hide_banners)
-        .add_systems(OnExit(RunPhase::Paused), show_banners);
+        .add_systems(OnExit(RunPhase::Paused), show_banners)
+        .add_systems(OnEnter(RunPhase::Fallen), hide_banners)
+        .add_systems(OnExit(RunPhase::Fallen), show_banners);
 }
 
 /// Announcements waiting for the current banner to finish.

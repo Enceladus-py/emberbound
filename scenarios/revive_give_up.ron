@@ -1,0 +1,18 @@
+// The death-screen revive (#64), turned down: the hero falls with the gold
+// to pay, the run freezes on the offer, and giving up ends it as the fall
+// would have, with the wallet untouched. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 400,
+    commands: [
+        GrantGold(amount: 150),
+        // The answer acts as soon as the offer shows, even behind the wait.
+        Wait(ticks: 30), Hurt(amount: 9999.0), Wait(ticks: 100),
+        GiveUp,
+        Wait(ticks: 400),
+    ],
+    expect: [
+        At(tick: 110, hero_alive: false, phase: "Fighting"),
+        Event(name: "run_end", outcome: "fallen", by_tick: 140),
+    ],
+)

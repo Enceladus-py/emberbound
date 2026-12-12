@@ -183,6 +183,15 @@ pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks
                         queue.push_back(Command::ChooseBoon { index });
                     }
                 }
+                // Bots take the fall, so a report doesn't hang on how much
+                // gold earlier runs left in the wallet.
+                Some(RunPhase::Fallen) => {
+                    let mut queue = world.resource_mut::<CommandQueue>();
+                    if !queue.has_waiting(&Command::GiveUp) {
+                        queue.clear();
+                        queue.push_back(Command::GiveUp);
+                    }
+                }
                 Some(RunPhase::Fighting) if world.resource::<CommandQueue>().is_empty() => {
                     let intent = pilot.intent(&sight(world));
                     world.resource_mut::<CommandQueue>().push_back(Command::Intent(intent));

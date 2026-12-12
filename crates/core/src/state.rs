@@ -37,6 +37,9 @@ pub enum RunPhase {
     /// Gameplay is frozen until the player resumes. Only entered from
     /// [`RunPhase::Fighting`].
     Paused,
+    /// The hero fell and gameplay is frozen on the death screen's offer: pay
+    /// gold to revive (once a run), or give up and end the run.
+    Fallen,
 }
 
 /// Ordered phases of a gameplay step in `FixedUpdate`.

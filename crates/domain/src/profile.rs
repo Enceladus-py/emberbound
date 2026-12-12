@@ -390,6 +390,16 @@ impl Profile {
         self.stats.gold_earned = self.stats.gold_earned.saturating_add(gold);
     }
 
+    /// Takes `gold` from the wallet, for something bought in a run (the
+    /// death-screen revive). False, and nothing spent, if the wallet is short.
+    pub fn spend(&mut self, gold: u64) -> bool {
+        if self.gold < gold {
+            return false;
+        }
+        self.gold -= gold;
+        true
+    }
+
     /// Buys `hero` with gold. False, and nothing spent, if it is already
     /// owned or the wallet is short.
     pub fn unlock_hero(&mut self, hero: HeroId) -> bool {
@@ -980,6 +990,17 @@ mod tests {
         fresh.gold += 2_000;
         assert!(fresh.unlock_hero(HeroId::Duelist));
         assert_eq!(fresh.stats.gold_earned, 76, "spending leaves the stat alone");
+    }
+
+    #[test]
+    fn spending_takes_gold_only_from_a_wallet_that_holds_it() {
+        let mut profile = Profile { gold: 150, ..Profile::default() };
+        assert!(profile.spend(100));
+        assert_eq!(profile.gold, 50);
+        assert!(!profile.spend(51), "short");
+        assert_eq!(profile.gold, 50, "nothing spent");
+        assert!(profile.spend(50));
+        assert_eq!(profile.gold, 0);
     }
 
     #[test]

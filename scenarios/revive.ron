@@ -1,0 +1,25 @@
+// The death-screen revive (#64): a hero with the gold to pay falls, and the
+// run freezes on the offer, once the fall has played out, instead of
+// ending. Paying brings them back at half
+// health, briefly untouchable; the price is gone from the wallet. The offer
+// comes once a run: the next fall ends it. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 600,
+    commands: [
+        GrantGold(amount: 150),
+        // The answer acts as soon as the offer shows, even behind the wait.
+        Wait(ticks: 30), Hurt(amount: 9999.0), Wait(ticks: 100),
+        Revive,
+        Wait(ticks: 240), Hurt(amount: 9999.0),
+        Wait(ticks: 600),
+    ],
+    expect: [
+        At(tick: 25, hero_alive: true, hero_health_at_least: 100.0),
+        At(tick: 110, hero_alive: false, phase: "Fighting"),
+        At(tick: 150, hero_alive: true, hero_health_at_most: 50.0, hero_health_at_least: 40.0),
+        At(tick: 365, hero_alive: true),
+        At(tick: 380, hero_alive: false),
+        Event(name: "run_end", outcome: "fallen", by_tick: 530),
+    ],
+)
