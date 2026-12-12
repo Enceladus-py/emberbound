@@ -52,6 +52,59 @@
             flies: false,
             behavior: Lunge(windup: 0.55, lunge_speed: 170.0, lunge_time: 0.45),
         ),
+        // Buzkar's monsters (#191). A frost slime leaves a patch of ice every
+        // `every` seconds, `radius` wide, for `seconds`, and the hero on it
+        // walks `slow` (a share of their speed) slower.
+        (
+            kind: FrostSlime,
+            max_health: 22.0,
+            speed: 32.0,
+            contact_damage: 6.0,
+            armor: 0.0,
+            xp_reward: 3,
+            radius: 6.0,
+            flies: false,
+            behavior: Chase,
+            ice_trail: Some((every: 0.8, radius: 9.0, seconds: 2.5, slow: 0.35)),
+        ),
+        (
+            kind: IceBat,
+            max_health: 12.0,
+            speed: 56.0,
+            contact_damage: 6.0,
+            armor: 0.0,
+            xp_reward: 2,
+            radius: 5.0,
+            flies: true,
+            behavior: Swoop,
+        ),
+        // A yeti's lunge shoves the hero it touches `knockback` hard (an
+        // ordinary touch shoves at 170).
+        (
+            kind: Yeti,
+            max_health: 70.0,
+            speed: 24.0,
+            contact_damage: 14.0,
+            armor: 2.0,
+            xp_reward: 10,
+            radius: 9.0,
+            flies: false,
+            behavior: Lunge(windup: 0.7, lunge_speed: 175.0, lunge_time: 0.45, knockback: Some(420.0)),
+        ),
+        // Snow wolves come in packs of `size` (at least, at most), circle
+        // the hero `circle_distance` away for `circle_time` seconds once the
+        // whole pack is close, then rush in together.
+        (
+            kind: SnowWolf,
+            max_health: 20.0,
+            speed: 58.0,
+            contact_damage: 7.0,
+            armor: 0.0,
+            xp_reward: 3,
+            radius: 6.0,
+            flies: false,
+            behavior: Pack(size: (3, 5), circle_distance: 70.0, circle_time: 2.2, rush_speed: 150.0, rush_time: 0.6),
+        ),
     ],
     // The bosses. Which a realm fights, and in which order, is its boss chain
     // in realms.ron. `enrage_below` is a fraction of max health. `pattern` is

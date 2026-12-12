@@ -8,6 +8,7 @@
 //!     commands: [Hold(intent: (attack: true), ticks: 3600)],
 //!     expect: [
 //!         At(tick: 600, monsters_at_least: 5, only_monsters: ["Slime"]),
+//!         At(tick: 300, until: 900, monsters_near: (kind: "Slime", within: 20.0, at_least: 2)),
 //!         At(tick: 3600, hero_alive: true),
 //!         Event(name: "run_end", outcome: "victory"),
 //!         NoEvent(name: "run_end"),
@@ -61,7 +62,7 @@ impl Scenario {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Expect {
     /// The game at `tick` matches every field given.
-    At(Conditions),
+    At(Box<Conditions>),
     /// An analytics event `name` (with this `outcome`, if given) happens,
     /// by `by_tick` if given, else by the end.
     Event {
@@ -80,6 +81,9 @@ pub enum Expect {
 #[serde(default)]
 pub struct Conditions {
     pub tick: u64,
+    /// If given, the conditions need only hold at one tick from `tick` to
+    /// `until` (both included), not at `tick` itself.
+    pub until: Option<u64>,
     /// `"MainMenu"`, `"InRun"`, `"GameOver"`, `"Victory"`, ...
     pub screen: Option<String>,
     /// `"Fighting"`, `"ChoosingBoon"`, `"Paused"`.
@@ -100,6 +104,24 @@ pub struct Conditions {
     /// How many of the run's objectives are done.
     pub objectives_done_at_least: Option<u32>,
     pub objectives_done_at_most: Option<u32>,
+    /// The share of their speed the hero walks at: 1.0, or less while
+    /// chilled (a frost slime's ice, a frost breath).
+    pub hero_pace_at_least: Option<f32>,
+    pub hero_pace_at_most: Option<f32>,
+    /// How many lesser monsters (of `kind`, if given) stand within
+    /// `within` world units of the hero.
+    pub monsters_near: Option<Near>,
+}
+
+/// A count of the lesser monsters near the hero (see
+/// [`Conditions::monsters_near`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Near {
+    pub within: f32,
+    pub kind: Option<String>,
+    pub at_least: Option<usize>,
+    pub at_most: Option<usize>,
 }
 
 /// The game at one tick, as expectations see it.
@@ -115,6 +137,11 @@ pub struct Snapshot {
     pub dragons_slain: u32,
     /// The kind of every lesser monster alive.
     pub monsters: Vec<String>,
+    /// How far from the hero each of `monsters` stands, in the same order
+    /// (infinitely far without a hero).
+    pub monster_distances: Vec<f32>,
+    /// The share of their speed the hero walks at (1.0 unless chilled).
+    pub hero_pace: f32,
     /// The kind of every elder dragon in the valley.
     pub dragons: Vec<String>,
     /// How many of the run's objectives are done.
@@ -188,6 +215,30 @@ impl Conditions {
         if let Some(dragons) = self.dragons.filter(|dragons| snapshot.dragons.len() != *dragons) {
             failures.push(format!("dragons are {:?}, expected {dragons}", snapshot.dragons));
         }
+        let pace = snapshot.hero_pace;
+        if let Some(least) = self.hero_pace_at_least.filter(|least| pace < *least) {
+            failures.push(format!("hero pace is {pace}, expected >= {least}"));
+        }
+        if let Some(most) = self.hero_pace_at_most.filter(|most| pace > *most) {
+            failures.push(format!("hero pace is {pace}, expected <= {most}"));
+        }
+        if let Some(near) = &self.monsters_near {
+            let count = snapshot
+                .monsters
+                .iter()
+                .zip(&snapshot.monster_distances)
+                .filter(|(kind, distance)| {
+                    near.kind.as_ref().is_none_or(|wanted| wanted == *kind) && **distance <= near.within
+                })
+                .count();
+            let what = near.kind.as_deref().unwrap_or("monsters");
+            if let Some(least) = near.at_least.filter(|least| count < *least) {
+                failures.push(format!("{count} {what} within {}, expected >= {least}", near.within));
+            }
+            if let Some(most) = near.at_most.filter(|most| count > *most) {
+                failures.push(format!("{count} {what} within {}, expected <= {most}", near.within));
+            }
+        }
         failures
     }
 }
@@ -242,9 +293,41 @@ mod tests {
             kills: 12,
             dragons_slain: 0,
             monsters: vec!["Slime".into(), "Slime".into(), "Bat".into()],
+            monster_distances: vec![10.0, 30.0, 12.0],
+            hero_pace: 1.0,
             dragons: vec![],
             objectives_done: 1,
         }
+    }
+
+    #[test]
+    fn the_pace_and_the_monsters_near_the_hero_are_checked() {
+        let near = |kind: Option<&str>, within, at_least, at_most| Conditions {
+            monsters_near: Some(Near { within, kind: kind.map(Into::into), at_least, at_most }),
+            ..Default::default()
+        };
+        assert!(near(None, 12.0, Some(2), Some(2)).failures(&snapshot()).is_empty());
+        assert!(near(Some("Slime"), 12.0, Some(1), Some(1)).failures(&snapshot()).is_empty());
+        assert_eq!(
+            near(Some("Slime"), 40.0, None, Some(1)).failures(&snapshot()),
+            ["2 Slime within 40, expected <= 1"]
+        );
+        assert_eq!(near(Some("Bat"), 5.0, Some(1), None).failures(&snapshot()).len(), 1);
+        let chilled = Snapshot { hero_pace: 0.65, ..snapshot() };
+        let slowed = Conditions { hero_pace_at_most: Some(0.7), ..Default::default() };
+        assert!(slowed.failures(&chilled).is_empty());
+        assert_eq!(slowed.failures(&snapshot()), ["hero pace is 1, expected <= 0.7"]);
+        let brisk = Conditions { hero_pace_at_least: Some(1.0), ..Default::default() };
+        assert_eq!(brisk.failures(&chilled).len(), 1);
+        let scenario = Scenario::from_ron(
+            r#"(seed: 1, ticks: 9, expect: [
+                At(tick: 3, until: 9, hero_pace_at_most: 0.7, monsters_near: (kind: "SnowWolf", within: 25.0, at_least: 3)),
+            ])"#,
+        )
+        .unwrap();
+        let Expect::At(conditions) = &scenario.expect[0] else { panic!() };
+        assert_eq!((conditions.tick, conditions.until), (3, Some(9)));
+        assert_eq!(conditions.monsters_near.as_ref().unwrap().at_least, Some(3));
     }
 
     #[test]

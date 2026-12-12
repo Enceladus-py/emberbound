@@ -48,7 +48,7 @@ pub(crate) fn spawn_dragon(
             Health::full(spec.max_health),
             Armor(spec.armor),
             Team::Horde,
-            ContactDamage(spec.contact_damage),
+            ContactDamage::new(spec.contact_damage),
             // Dragons fly over terrain.
             Body { radius: spec.radius, walks: false },
         ),

@@ -16,9 +16,10 @@
 //
 // `stages` is the realm's monster mix as the run goes on: the last stage
 // reached applies (by bosses slain, then by seconds of the run); weights
-// are relative. `bosses` is the realm's boss chain in the order it is
-// fought, each lured out by `kills_to_lure` kills since the previous boss
-// fell. The run is won when the last boss of the chain falls.
+// are relative, and a pack hunter (a `Pack` in the bestiary) picked
+// arrives as a whole pack. `bosses` is the realm's boss chain in the order
+// it is fought, each lured out by `kills_to_lure` kills since the previous
+// boss fell. The run is won when the last boss of the chain falls.
 //
 // A realm can be begun once it is listed here and the player has unlocked
 // it: the first realm (Yarpak Woods) always is, and each later one opens
@@ -79,22 +80,28 @@
                 tall_grass: 0.30,
                 dirt: 0.68,
             ),
-            // Until Buzkar's own monsters and bosses arrive (#187), its
-            // waves and chain are Yarpak Woods'.
+            // Buzkar's own monsters (#191): frost slimes first, then ice bats
+            // and packs of snow wolves, and yetis once an elder has fallen.
             stages: [
-                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
-                (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(FrostSlime, 1.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(FrostSlime, 6.0), (IceBat, 3.0), (SnowWolf, 1.0)],
+                ),
                 (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+                    monsters: [(FrostSlime, 3.0), (IceBat, 3.0), (SnowWolf, 2.0), (Yeti, 1.0)],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+                    monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
                 ),
             ],
+            // Until Buzkar's own bosses arrive (#192), its chain is Yarpak
+            // Woods'.
             bosses: [
                 (boss: MossWyrm, kills_to_lure: 18),
                 (boss: FrostDrake, kills_to_lure: 30),

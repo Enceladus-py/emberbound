@@ -115,9 +115,21 @@ impl Default for Aim {
     }
 }
 
-/// Hurts the opposing team on touch (applied by `combat`).
-#[derive(Component, Debug, Clone, Copy)]
-pub struct ContactDamage(pub f32);
+/// Hurts the opposing team on touch (applied by `combat`). `shove`, when
+/// set, is the knockback of the touch instead of the usual one: a yeti
+/// sets it while its lunge lasts (`monsters`).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ContactDamage {
+    pub damage: f32,
+    pub shove: Option<f32>,
+}
+
+impl ContactDamage {
+    /// A touch that hurts `damage` and shoves as usual.
+    pub fn new(damage: f32) -> Self {
+        Self { damage, shove: None }
+    }
+}
 
 /// The entity is chilled by a frost breath (Rime's shards): it walks
 /// `slow` slower (a share of its speed, `0.0..1.0`) for `remaining`

@@ -78,6 +78,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             MonsterKind::Bat => ["Dusk Bat", "Akşam Yarasası"],
             MonsterKind::Goblin => ["Goblin Slinger", "Sapancı Goblin"],
             MonsterKind::Wyrmling => ["Wyrmling", "Ejder Yavrusu"],
+            // Buzkar's (#191): coined names (docs/naming.md) and what they are.
+            MonsterKind::FrostSlime => ["Kirak Slime", "Kirak Balçığı"],
+            MonsterKind::IceBat => ["Yelbuz Bat", "Yelbuz Yarasası"],
+            MonsterKind::Yeti => ["Iriboz Brute", "Iriboz Devi"],
+            MonsterKind::SnowWolf => ["Karbori Wolf", "Karbori Kurdu"],
         },
         GrowthStage(stage) => match stage {
             companion::GrowthStage::Hatchling => ["Hatchling", "Yavru"],

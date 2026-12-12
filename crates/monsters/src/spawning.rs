@@ -9,12 +9,13 @@ use emberbound_core::{
     Language, Monster, Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort,
     layer,
 };
-use emberbound_domain::bestiary::{MonsterKind, MonsterSpec};
+use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::world::TILE_SIZE;
 
 use crate::AiStep;
-use crate::ai::attach_brain;
+use crate::ai::{PackHunt, attach_brain};
+use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
 
 /// Monsters appear on a ring just outside the ~384x216 view.
@@ -36,6 +37,8 @@ const FLYER_HOVER: f32 = 5.0;
 /// Shadow z relative to its owner: under every y-sorted actor, above pickups.
 const SHADOW_Z: f32 = -4.0;
 const WALK_FPS: f32 = 5.0;
+/// How far from the first of a pack the others arrive, in world units.
+const PACK_SPREAD: (f32, f32) = (8.0, 22.0);
 const FLAP_FPS: f32 = 10.0;
 
 /// A soft ground shadow to attach as a child, `drop` units below its owner.
@@ -58,6 +61,10 @@ fn sprite_of(kind: MonsterKind) -> SpriteId {
         MonsterKind::Bat => SpriteId::Bat,
         MonsterKind::Goblin => SpriteId::Goblin,
         MonsterKind::Wyrmling => SpriteId::Wyrmling,
+        MonsterKind::FrostSlime => SpriteId::FrostSlime,
+        MonsterKind::IceBat => SpriteId::IceBat,
+        MonsterKind::Yeti => SpriteId::Yeti,
+        MonsterKind::SnowWolf => SpriteId::SnowWolf,
     }
 }
 
@@ -128,7 +135,7 @@ impl Spawner<'_, '_> {
                 Health::full(spec.max_health),
                 Armor(spec.armor),
                 Team::Horde,
-                ContactDamage(spec.contact_damage),
+                ContactDamage::new(spec.contact_damage),
                 Body { radius: spec.radius, walks: !spec.flies },
             ),
             (Velocity::default(), Knockback::default(), Facing::default(), YSort),
@@ -146,6 +153,30 @@ impl Spawner<'_, '_> {
     pub fn spawn_monster_on_ring(&mut self, spec: &MonsterSpec, hero: Vec2) {
         if let Some(spot) = self.ring_spot(hero, spec.radius, !spec.flies) {
             self.spawn_monster(spec, spot);
+        }
+    }
+
+    /// Spawns `count` monsters of a pack hunter's kind together just
+    /// off-screen, as one pack whose places on the circle round the hero
+    /// start from where it came in; skipped when no spot fits the first,
+    /// and the others that find no room near it are left out.
+    pub fn spawn_pack_on_ring(&mut self, spec: &MonsterSpec, count: u32, hero: Vec2) {
+        let Some(den) = self.ring_spot(hero, spec.radius, !spec.flies) else { return };
+        let mut members = vec![self.spawn_monster(spec, den)];
+        for _ in 1..count {
+            if let Some(spot) = self.spot_around(den, PACK_SPREAD, spec.radius, !spec.flies) {
+                members.push(self.spawn_monster(spec, spot));
+            }
+        }
+        self.form_pack(spec, &members, (den - hero).to_angle());
+    }
+
+    /// Makes `members`, just spawned, one pack if `spec`'s kind hunts in
+    /// packs, their places on the circle starting at angle `facing`.
+    pub fn form_pack(&mut self, spec: &MonsterSpec, members: &[Entity], facing: f32) {
+        let Behavior::Pack { circle_time, .. } = spec.behavior else { return };
+        for (wolf, hunt) in PackHunt::pack(members, facing, circle_time) {
+            self.commands.entity(wolf).insert(hunt);
         }
     }
 }
@@ -176,16 +207,41 @@ fn recall_strays(
     }
 }
 
-/// Spawns every requested horde at once, cycling through the lesser
-/// monster kinds. Monsters that find no spot are skipped.
-fn spawn_horde(mut requests: MessageReader<SpawnHorde>, hero: HeroPos, mut spawner: Spawner) {
+/// Spawns every requested horde at once, cycling through the kinds of
+/// lesser monster the run's realm sends. Monsters that find no spot are
+/// skipped. A horde's pack hunters hunt in packs as large as their kind's
+/// largest, each wolf's place on the circle on its own side of the hero.
+fn spawn_horde(
+    mut requests: MessageReader<SpawnHorde>,
+    hero: HeroPos,
+    director: Res<RunDirector>,
+    mut spawner: Spawner,
+) {
     let hero_pos = hero.translation.truncate();
     let count: u32 = requests.read().map(|request| request.count).sum();
-    for kind in MonsterKind::ALL.into_iter().cycle().take(count as usize) {
+    if count == 0 {
+        return;
+    }
+    let mut packs: Vec<(MonsterSpec, Vec<(f32, Entity)>)> = Vec::new();
+    for kind in director.roster().into_iter().cycle().take(count as usize) {
         let spec = spawner.tuning.bestiary.monster(kind, HORDE_DIFFICULTY);
-        if let Some(spot) = spawner.spot_around(hero_pos, (HORDE_MIN, RING_MAX), spec.radius, !spec.flies) {
-            spawner.spawn_monster(&spec, spot);
+        let Some(spot) = spawner.spot_around(hero_pos, (HORDE_MIN, RING_MAX), spec.radius, !spec.flies)
+        else {
+            continue;
+        };
+        let monster = spawner.spawn_monster(&spec, spot);
+        let Some((_, most)) = spec.behavior.pack_size() else { continue };
+        let member = ((spot - hero_pos).to_angle(), monster);
+        match packs.iter_mut().find(|(pack, members)| pack.kind == kind && members.len() < most as usize) {
+            Some((_, members)) => members.push(member),
+            None => packs.push((spec, vec![member])),
         }
+    }
+    for (spec, mut members) in packs {
+        members.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let facing = members[0].0;
+        let members: Vec<Entity> = members.into_iter().map(|(_, monster)| monster).collect();
+        spawner.form_pack(&spec, &members, facing);
     }
 }
 
@@ -205,7 +261,10 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::bestiary::BossKind;
+    use emberbound_domain::bestiary::{Bestiary, BossKind};
+    use emberbound_domain::encounter::{Director, Pacing};
+    use emberbound_domain::profile::RealmId;
+    use emberbound_domain::realm::Realms;
     use emberbound_domain::world::{self, WorldMap};
 
     use super::*;
@@ -221,6 +280,7 @@ mod tests {
             .add_plugins(CorePlugin)
             .insert_resource(Terrain::Valley(world::generate(72, 72, &mut GameRng::new(seed))))
             .insert_resource(GameRng::new(seed + 1))
+            .init_resource::<RunDirector>()
             .add_systems(Update, recall_strays);
         app
     }
@@ -432,8 +492,11 @@ mod tests {
             .map(|(monster, transform)| (monster.kind, transform.translation.truncate()))
             .collect();
         assert!(monsters.len() > 100, "only {} of 120 spawned", monsters.len());
+        // The woods' monsters, and only those.
+        let woods = [MonsterKind::Slime, MonsterKind::Bat, MonsterKind::Goblin, MonsterKind::Wyrmling];
         for kind in MonsterKind::ALL {
-            assert!(monsters.iter().any(|(k, _)| *k == kind), "no {kind:?} in the horde");
+            let found = monsters.iter().any(|(k, _)| *k == kind);
+            assert_eq!(found, woods.contains(&kind), "{kind:?} in the woods' horde: {found}");
         }
         for (_, spot) in monsters {
             let distance = spot.distance(hero);
@@ -444,5 +507,76 @@ mod tests {
         let before = app.world_mut().query::<&Monster>().iter(app.world()).count();
         app.update();
         assert_eq!(app.world_mut().query::<&Monster>().iter(app.world()).count(), before);
+    }
+
+    fn in_buzkar(app: &mut App) {
+        let realm = Realms::shipped().spec(RealmId::Frostfang).clone();
+        let director = Director::new(Pacing::shipped(), &realm, &Bestiary::shipped());
+        app.insert_resource(RunDirector(director));
+    }
+
+    #[test]
+    fn a_horde_in_buzkar_is_buzkars_monsters() {
+        let mut app = app(22);
+        in_buzkar(&mut app);
+        let hero = centre(&app);
+        app.world_mut().spawn((Player, Transform::from_translation(hero.extend(0.0)), Health::full(100.0)));
+        app.add_systems(Update, spawn_horde);
+        app.world_mut().write_message(SpawnHorde { count: 60 });
+        app.update();
+        let world = app.world_mut();
+        let kinds: Vec<MonsterKind> =
+            world.query::<&Monster>().iter(world).map(|monster| monster.kind).collect();
+        assert!(kinds.len() > 50, "only {} of 60 spawned", kinds.len());
+        let buzkar = [MonsterKind::FrostSlime, MonsterKind::IceBat, MonsterKind::Yeti, MonsterKind::SnowWolf];
+        for kind in MonsterKind::ALL {
+            assert_eq!(kinds.contains(&kind), buzkar.contains(&kind), "{kind:?}");
+        }
+        // Its snow wolves hunt in packs of five at most.
+        let wolves = kinds.iter().filter(|kind| **kind == MonsterKind::SnowWolf).count();
+        let world = app.world_mut();
+        let mut packs = std::collections::BTreeMap::<Entity, usize>::new();
+        for hunt in world.query::<&PackHunt>().iter(world) {
+            *packs.entry(hunt.pack).or_default() += 1;
+        }
+        assert_eq!(packs.values().sum::<usize>(), wolves);
+        assert_eq!(packs.len(), wolves.div_ceil(5), "{packs:?}");
+        assert!(packs.values().all(|members| *members <= 5), "{packs:?}");
+    }
+
+    #[test]
+    fn a_pack_arrives_together_and_hunts_as_one() {
+        let mut app = app(23);
+        let hero = centre(&app);
+        let spec = Bestiary::shipped().monster(MonsterKind::SnowWolf, 1.0);
+        let packs = app.world_mut().run_system_once(move |mut spawner: Spawner| {
+            for count in [5, 3] {
+                spawner.spawn_pack_on_ring(&spec, count, hero);
+            }
+        });
+        packs.unwrap();
+        let world = app.world_mut();
+        let wolves: Vec<(Entity, Vec2, PackHunt)> = world
+            .query::<(Entity, &Transform, &PackHunt)>()
+            .iter(world)
+            .map(|(entity, transform, hunt)| (entity, transform.translation.truncate(), *hunt))
+            .collect();
+        assert!(wolves.len() >= 6, "{} wolves", wolves.len());
+        let packs: std::collections::BTreeSet<Entity> = wolves.iter().map(|(_, _, hunt)| hunt.pack).collect();
+        assert_eq!(packs.len(), 2, "two packs");
+        for pack in packs {
+            let members: Vec<_> = wolves.iter().filter(|(_, _, hunt)| hunt.pack == pack).collect();
+            let Some(den) = members.iter().find(|(wolf, ..)| *wolf == pack) else {
+                panic!("a pack is named for one of its wolves");
+            };
+            assert!(in_ring(den.1, hero));
+            for (_, spot, hunt) in &members {
+                assert!(spot.distance(den.1) <= PACK_SPREAD.1 + 0.01, "{spot} strayed from its pack");
+                assert_eq!(hunt.phase, den.2.phase, "one hunt for the whole pack");
+            }
+            let mut slots: Vec<f32> = members.iter().map(|(_, _, hunt)| hunt.slot).collect();
+            slots.dedup();
+            assert_eq!(slots.len(), members.len(), "every wolf has a place of its own");
+        }
     }
 }

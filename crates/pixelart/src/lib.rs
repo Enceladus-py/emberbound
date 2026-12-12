@@ -149,6 +149,11 @@ pub enum SpriteId {
     Bat,
     Goblin,
     Wyrmling,
+    // --- Buzkar's lesser monsters (16x16; the yeti 20x20) ---
+    FrostSlime,
+    IceBat,
+    Yeti,
+    SnowWolf,
     // --- Elder dragons (48x48, 48x48, 64x64) ---
     DragonMoss,
     DragonFrost,
@@ -235,6 +240,8 @@ pub enum SpriteId {
     /// 16x16 patch of healing moss left where Mossback's spores land
     /// (two-frame twinkle).
     MossPatch,
+    /// 16x16 patch of ice a frost slime leaves behind (two-frame glint).
+    IcePatch,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
     // --- Aiming ---
@@ -412,7 +419,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 144] = [
+    pub const ALL: [SpriteId; 149] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -502,6 +509,10 @@ impl SpriteId {
         SpriteId::Bat,
         SpriteId::Goblin,
         SpriteId::Wyrmling,
+        SpriteId::FrostSlime,
+        SpriteId::IceBat,
+        SpriteId::Yeti,
+        SpriteId::SnowWolf,
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,
@@ -550,6 +561,7 @@ impl SpriteId {
         SpriteId::Glow,
         SpriteId::FirePatch,
         SpriteId::MossPatch,
+        SpriteId::IcePatch,
         SpriteId::SlashWave,
         SpriteId::AimPointer,
         SpriteId::AimMark,
@@ -631,6 +643,7 @@ mod tests {
             SunBeam => (32, 8),
             DragonMoss | DragonFrost => (48, 48),
             DragonAshen => (64, 64),
+            Yeti => (20, 20),
             Tree | SnowPine => (16, 32),
             Ruin | SnowRuin => (16, 24),
             Firebolt | VenomSpit | FrostShard | AshFlame | SlingStone | Arrow | Bolt | Glaive | FireOrb
@@ -712,6 +725,9 @@ mod tests {
             | Bat
             | Goblin
             | Wyrmling
+            | FrostSlime
+            | IceBat
+            | SnowWolf
             | TileGrass
             | TileTallGrass
             | TileFlowers
@@ -729,6 +745,7 @@ mod tests {
             | Puff
             | FirePatch
             | MossPatch
+            | IcePatch
             | SlashWave => (16, 16),
         }
     }
@@ -812,7 +829,21 @@ mod tests {
     #[test]
     fn animated_actors_have_at_least_two_frames() {
         use SpriteId::*;
-        for id in [HeroIdle, HeroWalk, Slime, Bat, Goblin, Wyrmling, DragonMoss, DragonFrost, DragonAshen] {
+        for id in [
+            HeroIdle,
+            HeroWalk,
+            Slime,
+            Bat,
+            Goblin,
+            Wyrmling,
+            FrostSlime,
+            IceBat,
+            Yeti,
+            SnowWolf,
+            DragonMoss,
+            DragonFrost,
+            DragonAshen,
+        ] {
             assert!(sheet(id).frames.len() >= 2, "{id:?} does not animate");
         }
     }
@@ -836,6 +867,28 @@ mod tests {
         use SpriteId::*;
         let woods = [TileGrass, TileTallGrass, TileFlowers, TileDirt, TileSand, TileWater, Tree, Rock, Ruin];
         assert_eq!(fingerprint(&woods), 12_430_049_895_646_111_943);
+    }
+
+    /// Buzkar's monsters (#191) are drawn apart from the woods': the ice
+    /// bat is the dusk bat's shape in other colours, and the yeti stands
+    /// taller than every other lesser monster.
+    #[test]
+    fn buzkar_monsters_are_their_own() {
+        use SpriteId::*;
+        for (woods, snow) in [(Slime, FrostSlime), (Bat, IceBat), (Goblin, SnowWolf), (Wyrmling, Yeti)] {
+            assert_ne!(sheet(woods).frames, sheet(snow).frames, "{snow:?}");
+        }
+        let (bat, ice) = (sheet(Bat), sheet(IceBat));
+        assert_eq!(bat.frames.len(), ice.frames.len());
+        for (bat, ice) in bat.frames.iter().zip(&ice.frames) {
+            let alpha = |frame: &[u8]| frame.chunks(4).map(|px| px[3]).collect::<Vec<_>>();
+            assert_eq!(alpha(bat), alpha(ice), "a palette swap keeps the shape");
+        }
+        let yeti = sheet(Yeti);
+        for other in [Slime, Bat, Goblin, Wyrmling, FrostSlime, IceBat, SnowWolf] {
+            assert!(yeti.frame_height > sheet(other).frame_height, "{other:?}");
+        }
+        assert_ne!(sheet(IcePatch).frames[0], sheet(MossPatch).frames[0]);
     }
 
     /// Buzkar's ground is its own: pale snow where the woods are green, and

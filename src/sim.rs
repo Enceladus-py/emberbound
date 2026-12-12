@@ -17,8 +17,8 @@ use bevy::prelude::*;
 use std::time::Instant;
 
 use emberbound_core::{
-    AnalyticsSink, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState, Interpolated,
-    Monster, Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning, fighting,
+    AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState,
+    Interpolated, Monster, Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -341,14 +341,26 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
     };
     let mut events = seen(0, recorder.take());
     let mut failures = Vec::new();
-    let check = |tick: u64, world: &mut World, failures: &mut Vec<Failure>| {
-        for expectation in &scenario.expect {
+    // Which expectations that need only hold once (`until`) already have.
+    let mut held = vec![false; scenario.expect.len()];
+    let mut check = |tick: u64, world: &mut World, failures: &mut Vec<Failure>| {
+        for (index, expectation) in scenario.expect.iter().enumerate() {
             let Expect::At(conditions) = expectation else { continue };
-            if conditions.tick != tick {
+            let last = conditions.until.unwrap_or(conditions.tick);
+            if !(conditions.tick..=last).contains(&tick) || held[index] {
                 continue;
             }
             let problems = conditions.failures(&snapshot(world, tick));
-            if !problems.is_empty() {
+            if problems.is_empty() {
+                held[index] = true;
+            } else if tick == last {
+                let problems = if conditions.until.is_some() {
+                    let mut all = vec![format!("never held from tick {}; at the last:", conditions.tick)];
+                    all.extend(problems);
+                    all
+                } else {
+                    problems
+                };
                 failures.push(Failure {
                     tick,
                     expectation: expectation.clone(),
@@ -369,8 +381,12 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
     let end = scenario.ticks;
     for expectation in &scenario.expect {
         let problem = match expectation {
-            Expect::At(conditions) if conditions.tick > end => {
-                Some(format!("tick {} is past the scenario's {end} ticks", conditions.tick))
+            Expect::At(conditions) if conditions.until.unwrap_or(conditions.tick) > end => Some(format!(
+                "tick {} is past the scenario's {end} ticks",
+                conditions.until.unwrap_or(conditions.tick)
+            )),
+            Expect::At(conditions) if conditions.until.is_some_and(|until| until < conditions.tick) => {
+                Some(format!("until {:?} comes before tick {}", conditions.until, conditions.tick))
             }
             other => other.event_failure(&events),
         };
@@ -396,8 +412,22 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         .iter(world)
         .next()
         .map(|health| (health.current(), health.max()));
-    let monsters =
-        world.query::<&Monster>().iter(world).map(|monster| format!("{:?}", monster.kind)).collect();
+    let (hero_at, hero_pace) = world
+        .query_filtered::<(&Transform, Option<&Chilled>), With<Player>>()
+        .iter(world)
+        .next()
+        .map_or((None, 1.0), |(transform, chilled)| {
+            (Some(transform.translation.truncate()), chilled.map_or(1.0, |chill| 1.0 - chill.slow))
+        });
+    let (monsters, monster_distances) = world
+        .query::<(&Monster, &Transform)>()
+        .iter(world)
+        .map(|(monster, transform)| {
+            let distance =
+                hero_at.map_or(f32::INFINITY, |hero| transform.translation.truncate().distance(hero));
+            (format!("{:?}", monster.kind), distance)
+        })
+        .unzip();
     let dragons = world.query::<&Dragon>().iter(world).map(|dragon| format!("{:?}", dragon.kind)).collect();
     Snapshot {
         tick,
@@ -408,6 +438,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         kills: stats.kills,
         dragons_slain: stats.dragons_slain,
         monsters,
+        monster_distances,
+        hero_pace,
         dragons,
         objectives_done: stats.objectives.completed(),
     }

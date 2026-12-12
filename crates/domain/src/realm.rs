@@ -232,15 +232,15 @@ mod tests {
 
     /// Buzkar (#190): snowfields, frozen ponds and dark pines, with fewer
     /// flowers and ruins than the woods. Its open ground (drawn as snow)
-    /// covers most of the land; its waves and chain are the woods' until
-    /// its own arrive.
+    /// covers most of the land; its chain is the woods' until its own
+    /// bosses arrive (#192).
     #[test]
     fn buzkar_lays_out_snowfields_frozen_ponds_and_pines() {
         let realms = Realms::shipped();
         assert!(realms.is_playable(RealmId::Frostfang));
         assert_eq!(realms.resolve(RealmId::Frostfang), RealmId::Frostfang);
         let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
-        assert_eq!((&snow.stages, &snow.bosses), (&woods.stages, &woods.bosses));
+        assert_eq!(snow.bosses, woods.bosses);
 
         let (snow, woods) = (ground_shares(&snow.terrain), ground_shares(&woods.terrain));
         let share = |shares: &BTreeMap<String, f32>, tiles: &[&str]| -> f32 {
@@ -254,6 +254,29 @@ mod tests {
             let verdict = if more { in_snow > in_woods * 1.1 } else { in_snow < in_woods * 0.75 };
             assert!(verdict, "{tile}: {in_snow} in Buzkar against {in_woods} in the woods");
         }
+    }
+
+    /// Buzkar's waves (#191) are its own monsters only, brought in over the
+    /// run: frost slimes from the start, ice bats and snow wolves after a
+    /// while, yetis once an elder has fallen.
+    #[test]
+    fn buzkar_sends_its_own_monsters_in_over_the_run() {
+        use MonsterKind::*;
+        let realms = Realms::shipped();
+        let (snow, woods) = (realms.spec(RealmId::Frostfang), realms.spec(RealmId::Emberwood));
+        let kinds = |spec: &RealmSpec, upto: usize| -> Vec<MonsterKind> {
+            let mut kinds: Vec<_> =
+                spec.stages[..=upto].iter().flat_map(|s| s.monsters.iter().map(|(k, _)| *k)).collect();
+            kinds.sort_by_key(|kind| format!("{kind:?}"));
+            kinds.dedup();
+            kinds
+        };
+        assert_eq!(snow.stages[0].monsters, [(FrostSlime, 1.0)]);
+        let all = kinds(snow, snow.stages.len() - 1);
+        assert_eq!(all, [FrostSlime, IceBat, SnowWolf, Yeti]);
+        assert!(all.iter().all(|kind| !kinds(woods, woods.stages.len() - 1).contains(kind)));
+        let first_elder = snow.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
+        assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before an elder falls");
     }
 
     #[test]
@@ -301,7 +324,7 @@ mod tests {
         );
         let unknown_boss = SHIPPED_REALMS.replace("boss: AshenTyrant", "boss: YetiChieftain");
         assert!(Realms::from_ron(&unknown_boss).is_err());
-        let unknown_monster = SHIPPED_REALMS.replacen("(Slime, 1.0)", "(Yeti, 1.0)", 1);
+        let unknown_monster = SHIPPED_REALMS.replacen("(Slime, 1.0)", "(Mammoth, 1.0)", 1);
         assert!(Realms::from_ron(&unknown_monster).is_err());
 
         assert!(

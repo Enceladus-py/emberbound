@@ -96,7 +96,7 @@ pub enum Command {
     GrantBoon {
         boon: Boon,
     },
-    /// Add `count` monsters around the hero.
+    /// Add `count` monsters around the hero, the kinds of the run's realm in turn.
     SpawnHorde {
         count: u32,
     },
