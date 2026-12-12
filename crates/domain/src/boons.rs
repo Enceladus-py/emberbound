@@ -226,10 +226,15 @@ pub enum Stat {
     LevelHeal,
     Knockback,
     CritMultiplier,
+    // Run variety: synergy powers
+    DashBlast,
+    CritArc,
+    ThornBurst,
+    LastLight,
 }
 
 impl Stat {
-    pub const ALL: [Stat; 37] = [
+    pub const ALL: [Stat; 41] = [
         Stat::MaxHealth,
         Stat::MoveSpeed,
         Stat::Damage,
@@ -268,6 +273,11 @@ impl Stat {
         Stat::LevelHeal,
         Stat::Knockback,
         Stat::CritMultiplier,
+        // Run variety: synergy powers
+        Stat::DashBlast,
+        Stat::CritArc,
+        Stat::ThornBurst,
+        Stat::LastLight,
     ];
 
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
@@ -299,6 +309,9 @@ impl Stat {
                 | Stat::ArcShare
                 | Stat::Knockback
                 | Stat::CritMultiplier
+                // Run variety: synergy powers
+                | Stat::CritArc
+                | Stat::LastLight
         )
     }
 
@@ -318,6 +331,9 @@ impl Stat {
                 | Stat::RushHaste
                 | Stat::BossDamage
                 | Stat::ArcShare
+                // Run variety: synergy powers
+                | Stat::CritArc
+                | Stat::LastLight
         )
     }
 
@@ -362,10 +378,15 @@ impl Stat {
             Stat::LevelHeal => stats.level_heal,
             Stat::Knockback => stats.attack.knockback,
             Stat::CritMultiplier => stats.attack.crit_multiplier,
+            // Run variety: synergy powers
+            Stat::DashBlast => stats.dash_blast,
+            Stat::CritArc => stats.crit_arc,
+            Stat::ThornBurst => stats.thorn_burst,
+            Stat::LastLight => stats.last_light,
         }
     }
 
-    fn set(self, stats: &mut HeroStats, value: f32) {
+    pub(crate) fn set(self, stats: &mut HeroStats, value: f32) {
         let whole = value.round().max(0.0) as u32;
         match self {
             Stat::MaxHealth => stats.max_health = value,
@@ -406,6 +427,11 @@ impl Stat {
             Stat::LevelHeal => stats.level_heal = value,
             Stat::Knockback => stats.attack.knockback = value,
             Stat::CritMultiplier => stats.attack.crit_multiplier = value,
+            // Run variety: synergy powers
+            Stat::DashBlast => stats.dash_blast = value,
+            Stat::CritArc => stats.crit_arc = value,
+            Stat::ThornBurst => stats.thorn_burst = value,
+            Stat::LastLight => stats.last_light = value,
         }
     }
 }

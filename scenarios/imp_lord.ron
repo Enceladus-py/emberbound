@@ -5,9 +5,12 @@
 // and raising Odcin imps round himself (raised: they give nothing). The
 // Warrior swinging in place (healed every 4 s) barely reaches him, so he
 // still stands fifteen seconds in, with more than four fifths of his health;
-// then he is smitten. Checked to hold for seeds 1-10.
+// then he is smitten. Checked to hold for seeds 1-10 before synergies;
+// with them, seed 1's Warrior (Molten Heart's lower health, Bramble
+// Fortress and Wildfire Crown awake) falls to the imps' fire at 13 s, so
+// this plays seed 2, and seeds 2-10 hold.
 (
-    seed: 1,
+    seed: 2,
     ticks: 1260,
     loadout: (Warrior, Cinder, Caldera),
     commands: [
