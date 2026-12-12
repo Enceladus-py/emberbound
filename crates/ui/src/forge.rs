@@ -291,7 +291,7 @@ mod tests {
     fn each_upgrade_says_what_a_rank_gives() {
         assert_eq!(effect(ForgeUpgrade::Vitality, Lang::En), "+5 MAX HEALTH A RANK");
         assert_eq!(effect(ForgeUpgrade::Might, Lang::En), "+3% ATTACK DAMAGE A RANK");
-        assert_eq!(effect(ForgeUpgrade::Greed, Lang::Tr), "KADEME BAŞINA TURLARDAN +%5 ALTIN");
+        assert_eq!(effect(ForgeUpgrade::Greed, Lang::Tr), "KADEME BAŞINA +%5 TUR ALTINI");
     }
 
     #[test]
