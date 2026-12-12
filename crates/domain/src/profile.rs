@@ -466,6 +466,19 @@ impl Profile {
         self.selected = loadout;
     }
 
+    /// Whether a run can be begun in `realm` (as far as the profile goes;
+    /// the tuning must list it too): see [`Profile::owns_realm`].
+    pub fn has_realm(&self, realm: RealmId, objectives_to_unlock: u32) -> bool {
+        TESTING_UNLOCK_ALL || self.owns_realm(realm, objectives_to_unlock)
+    }
+
+    /// Whether the player has opened `realm`, whatever [`TESTING_UNLOCK_ALL`]
+    /// says: the first realm always, each later one once
+    /// `objectives_to_unlock` objectives are done in the realm before it.
+    pub fn owns_realm(&self, realm: RealmId, objectives_to_unlock: u32) -> bool {
+        realm.previous().is_none_or(|before| self.realm(before).objectives_done >= objectives_to_unlock)
+    }
+
     /// Progress in `realm`, zero if never played.
     pub fn realm(&self, realm: RealmId) -> RealmProgress {
         self.realm_progress.get(&realm).copied().unwrap_or_default()
