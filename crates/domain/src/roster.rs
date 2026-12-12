@@ -59,6 +59,14 @@ pub enum Signature {
     Rally,
 }
 
+impl Signature {
+    /// Whether the move carries the hero somewhere (a dash, a step, a
+    /// roll), as opposed to one cast where they stand.
+    pub fn carries_the_hero(self) -> bool {
+        matches!(self, Signature::Dash | Signature::Shadowstep | Signature::VolleyRoll)
+    }
+}
+
 /// How a weapon strikes. Several weapons share a pattern, with their own numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WeaponPattern {

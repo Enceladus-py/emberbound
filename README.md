@@ -60,10 +60,10 @@ rarer ones change how a run plays rather than just its numbers:
 - **Common** (grey): steady upgrades such as Whetted Edge (+25% attack
   damage), Scalemail (+2 armor), Thornhide (monsters that touch you get hurt)
   or Ember Tithe (+25% experience).
-- **Rare** (frost): Ember Wake (your special move leaves a trail of fire), Sanguine
-  Edge (critical hits heal), Twin Flame (Kivo's bolts pierce), Wildfire
-  (slain monsters burst into fire bolts), Last Stand (stronger and faster
-  when wounded) and more.
+- **Rare** (frost): Ember Wake (your special move leaves a trail of fire, or
+  rings you with it if you cast in place), Sanguine Edge (critical hits heal),
+  Twin Flame (Kivo's bolts pierce), Wildfire (slain monsters burst into fire
+  bolts), Last Stand (stronger and faster when wounded) and more.
 - **Legendary** (gold, smouldering frame): Crescent Wave (every third swing
   hurls a piercing crescent of light), Phoenix Feather (survive one fatal
   blow in a burst of flame) and Molten Heart (huge damage, but it is
