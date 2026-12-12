@@ -336,6 +336,9 @@ pub fn bake_chunk(
 const RELIEF_STRENGTH: f32 = 0.55;
 /// The darkest and brightest a slope gets, as a share of its colour.
 const RELIEF_RANGE: (f32, f32) = (0.6, 1.22);
+/// How many pixels apart the relief light is worked out (see
+/// [`shade_relief`]); it divides a chunk's side.
+const RELIEF_STEP: usize = 4;
 /// Where the sunlight comes from over the ground, in world units (x to
 /// the right, y up the screen): low on the lower left, as `view3d`'s sun
 /// travels to the upper right and away.
@@ -354,7 +357,7 @@ pub fn shade_relief(image: &mut Image, tiles: &dyn TileSource, left: i32, bottom
     let side = (CHUNK_TILES * TILE_SIZE as i32) as usize;
     let px = 1.0 / TILE_SIZE;
     // A pixel's centre in tile units, its column from the left and its row
-    // from the top (rows may step one past the image, for the slopes).
+    // from the top (a column or row may step past the image, for the slopes).
     let at = |column: i32, row: i32| {
         (
             left as f32 + (column as f32 + 0.5) * px,
@@ -366,23 +369,38 @@ pub fn shade_relief(image: &mut Image, tiles: &dyn TileSource, left: i32, bottom
         return;
     }
     let Some(data) = image.data.as_mut() else { return };
-    // Heights at every pixel and a ring of pixels round the image.
-    let ring = side + 2;
+    // The light is worked out every `RELIEF_STEP` pixels and blended in
+    // between: reading the height at every pixel costs a few milliseconds a
+    // chunk, and the dunes are far wider than the step.
+    let nodes = side / RELIEF_STEP + 1;
+    let ring = nodes + 2;
     let mut heights = vec![0.0f32; ring * ring];
     for row in 0..ring {
         for column in 0..ring {
-            let (fx, fy) = at(column as i32 - 1, row as i32 - 1);
+            let step = RELIEF_STEP as i32;
+            let (fx, fy) = at((column as i32 - 1) * step, (row as i32 - 1) * step);
             heights[row * ring + column] = tiles.relief(fx, fy).unwrap_or(0.0);
         }
     }
     let height = |column: usize, row: usize| heights[row * ring + column];
-    for row in 0..side {
-        for column in 0..side {
+    let mut light = vec![1.0f32; nodes * nodes];
+    for row in 0..nodes {
+        for column in 0..nodes {
             let (c, r) = (column + 1, row + 1);
             // Rise per tile, with world y growing up the image.
             let slope = Vec2::new(height(c + 1, r) - height(c - 1, r), height(c, r - 1) - height(c, r + 1))
-                / (2.0 * px);
-            let light = relief_light(slope);
+                / (2.0 * RELIEF_STEP as f32 * px);
+            light[row * nodes + column] = relief_light(slope);
+        }
+    }
+    for row in 0..side {
+        let (r, ty) = (row / RELIEF_STEP, (row % RELIEF_STEP) as f32 / RELIEF_STEP as f32);
+        for column in 0..side {
+            let (c, tx) = (column / RELIEF_STEP, (column % RELIEF_STEP) as f32 / RELIEF_STEP as f32);
+            let node = |c: usize, r: usize| light[r * nodes + c];
+            let top = node(c, r) + (node(c + 1, r) - node(c, r)) * tx;
+            let under = node(c, r + 1) + (node(c + 1, r + 1) - node(c, r + 1)) * tx;
+            let light = top + (under - top) * ty;
             if (light - 1.0).abs() < 0.01 {
                 continue;
             }

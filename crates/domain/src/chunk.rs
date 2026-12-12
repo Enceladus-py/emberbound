@@ -171,7 +171,7 @@ impl Dunes {
 
     /// How high the sand stands at a point, in tiles: nothing on a lane,
     /// rising gently up the windward side to the crest and falling
-    /// steeply down the lee, with fine ripples across the wind.
+    /// steeply down the lee.
     fn height(&self, seed: u64, fx: f32, fy: f32) -> f32 {
         let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
         let rise = match self.part(seed, fx, fy) {
@@ -179,9 +179,7 @@ impl Dunes {
             DunePart::Dune { slope } if slope < CREST => smooth(slope / CREST),
             DunePart::Dune { slope } => 1.0 - smooth((slope - CREST) / (1.0 - CREST)),
         };
-        let downwind = fx * self.wind.0 + fy * self.wind.1;
-        let ripple = (downwind * std::f32::consts::TAU / 0.7).sin() * 0.025 * rise.min(0.5);
-        rise * self.spacing * 0.16 + ripple
+        rise * self.spacing * 0.16
     }
 }
 

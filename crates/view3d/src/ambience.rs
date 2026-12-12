@@ -12,7 +12,7 @@ use emberbound_core::ground::GroundLook;
 use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile, Terrain};
 use emberbound_domain::realm::Layout;
 
-use crate::{main_view, to_3d};
+use crate::{ground_direction, main_view, to_3d};
 
 /// How many specks are in the air at once.
 const COUNT: usize = 30;
@@ -145,7 +145,9 @@ pub(crate) fn set_up(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let wind = wind_of(&terrain).to_radians();
-    let (wind_dir, wind_turn) = (Vec2::new(wind.cos(), wind.sin()), Quat::from_rotation_y(wind));
+    let wind_dir = Vec2::new(wind.cos(), wind.sin());
+    // A sand streak lies along the way it blows, as the ground is drawn.
+    let wind_turn = Quat::from_rotation_arc(Vec3::X, ground_direction(wind_dir).normalize());
     for (kind, &air) in Air::of(GroundLook::of(hero.realm)).iter().enumerate() {
         let (color, size) = air.look();
         let mesh = meshes.add(air.mesh(size));
@@ -164,7 +166,11 @@ pub(crate) fn set_up(
                 Mote {
                     // Spread over the view on the first frame.
                     at: Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5),
-                    height: 0.5 + roll(seed + 4) * (air.top() - 0.5),
+                    // Sand skims the ground; the rest starts high and falls.
+                    height: {
+                        let low = if air == Air::Sand { 0.5 } else { 4.0 };
+                        low + roll(seed + 4) * (air.top() - low)
+                    },
                     top: air.top(),
                     drift,
                     sink,

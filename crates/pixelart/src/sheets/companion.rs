@@ -436,8 +436,8 @@ mod tests {
     use super::*;
 
     /// Aurelion is drawn in a shape of her own, not Cinder's in gold: at
-    /// every age her outline differs from Cinder's, and she is taller and
-    /// longer, with her crown of rays and her tail.
+    /// every age and in every frame, a fifth or more of the pixels either of
+    /// them covers is covered by only one.
     #[test]
     fn aurelion_has_a_shape_of_her_own() {
         let shape = |canvas: &Canvas| {
@@ -455,7 +455,10 @@ mod tests {
             assert_eq!(hers.len(), cinders.len(), "the same wingbeat");
             for (her, cinder) in hers.iter().zip(&cinders) {
                 assert_eq!((her.width(), her.height()), (cinder.width(), cinder.height()));
-                assert_ne!(shape(her), shape(cinder));
+                let (hers, cinders) = (shape(her), shape(cinder));
+                let either = hers.iter().zip(&cinders).filter(|(a, b)| **a || **b).count();
+                let one = hers.iter().zip(&cinders).filter(|(a, b)| a != b).count();
+                assert!(one * 5 >= either, "only {one} of {either} pixels differ");
             }
         }
     }

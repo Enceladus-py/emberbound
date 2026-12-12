@@ -48,6 +48,7 @@ pub struct TerrainMix {
 /// The shape a realm's land takes, so that each realm reads as its own
 /// place and not as the woods in other colours.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Layout {
     /// Round patches of water, groves, meadows and paths (Yarpak Woods).
     #[default]
@@ -60,7 +61,8 @@ pub enum Layout {
     /// `rock_chance`), bones lie there (`ruin_chance`), scrub lines the
     /// foot of each dune (`tall_grass` of it), cacti stand on the lower
     /// slopes (`forest`, `tree_chance`), and the rare oasis (`water`,
-    /// `sand`) is ringed by blooms (`flowers`).
+    /// `sand`) is ringed by blooms (`flowers`, here the chance a bloom
+    /// is left out). `dirt` is not read: the lanes are the bare ground.
     Dunes { wind: f32, spacing: f32, lane: f32 },
 }
 
@@ -196,12 +198,16 @@ impl Realms {
             }
             if let Layout::Dunes { wind, spacing, lane } = mix.layout {
                 let dunes = format!("{name}.layout");
-                check_numbers(
-                    &dunes,
-                    &[("wind", wind, false), ("spacing", spacing, true), ("lane", lane, false)],
-                )?;
-                if spacing < 4.0 || lane >= 1.0 {
-                    return Err(TuningError(format!("{dunes}: spacing must be at least 4 and lane below 1")));
+                if !wind.is_finite() {
+                    return Err(TuningError(format!(
+                        "{dunes}: wind must be a number of degrees, got {wind}"
+                    )));
+                }
+                check_numbers(&dunes, &[("spacing", spacing, true), ("lane", lane, false)])?;
+                if spacing < 4.0 || lane > 0.95 {
+                    return Err(TuningError(format!(
+                        "{dunes}: spacing must be at least 4 and lane at most 0.95"
+                    )));
                 }
             }
             if let Some(lava) = spec.lava {
@@ -388,6 +394,26 @@ mod tests {
             let verdict = if more { in_dunes > in_woods * 1.1 } else { in_dunes < in_woods * 0.75 };
             assert!(verdict, "{tile}: {in_dunes} in Kumsar against {in_woods} in the woods");
         }
+    }
+
+    /// A slip in Kumsar's dunes is refused like any other: an unknown
+    /// field, too narrow a row, or lanes with no dune left between them.
+    #[test]
+    fn dunes_refuse_a_slip() {
+        let shipped = "Dunes(wind: 35.0, spacing: 11.0, lane: 0.28)";
+        assert!(SHIPPED_REALMS.contains(shipped));
+        let with = |dunes: &str| Realms::from_ron(&SHIPPED_REALMS.replace(shipped, dunes));
+        assert!(with("Dunes(wind: 35.0, spacing: 11.0, lane: 0.28, spaceing: 2.0)").is_err());
+        assert!(
+            with("Dunes(wind: 35.0, spacing: 3.0, lane: 0.28)")
+                .unwrap_err()
+                .0
+                .contains("Sunscar.terrain.layout: spacing")
+        );
+        assert!(with("Dunes(wind: 35.0, spacing: 11.0, lane: 0.96)").unwrap_err().0.contains("at most 0.95"));
+        assert!(with("Dunes(wind: 35.0, spacing: 11.0, lane: -0.1)").is_err());
+        // The wind may blow any way round.
+        assert!(with("Dunes(wind: -145.0, spacing: 11.0, lane: 0.28)").is_ok());
     }
 
     /// Kumsar's land is shaped, not only coloured: its hardpan lies in
