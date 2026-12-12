@@ -6,12 +6,16 @@
 //! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
-//!     [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]
+//!     [--loadouts all|hero:weapon[:dragon],...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR]
+//!     [--csv FILE] [--threads N]
 //! ```
 //!
 //! `balance` lets bots (`emberbound::balance`) play `--runs` seeded runs each,
 //! in parallel, and prints a Markdown report: clear rate, run length and
 //! level percentiles, deaths by minute, and pick and win rates per boon.
+//! `--loadouts` plays each bot with each listed hero, weapon and dragon
+//! friend (`all`: every hero and weapon the tuning lists) and reports each
+//! loadout on its own row; without it the default loadout is played.
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
 //! shows the change from them; `--csv` writes one line per run.
 //!
@@ -42,7 +46,7 @@
 use std::process::ExitCode;
 use std::time::Instant;
 
-use emberbound::balance::{self, Bot, Plan};
+use emberbound::balance::{self, Bot, Pick, Plan};
 use emberbound::sim::{self, Options};
 use emberbound_domain::bot::{BoonPolicy, Policy};
 use emberbound_domain::command;
@@ -50,7 +54,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -256,6 +260,8 @@ fn replay(args: &[String]) -> ExitCode {
 #[derive(Debug)]
 struct BalanceArgs {
     plan: Plan,
+    /// `--loadouts all`: every hero and weapon the `--data` tuning lists.
+    all_loadouts: bool,
     data: Option<String>,
     baseline: Option<String>,
     csv: Option<String>,
@@ -263,7 +269,15 @@ struct BalanceArgs {
 
 fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let mut plan = Plan { bots: Vec::new(), runs: 50, first_seed: 1, max_ticks: 20 * 60 * 60, threads };
+    let mut plan = Plan {
+        bots: Vec::new(),
+        picks: Vec::new(),
+        runs: 50,
+        first_seed: 1,
+        max_ticks: 20 * 60 * 60,
+        threads,
+    };
+    let mut all_loadouts = false;
     let (mut policies, mut boons) = (vec![Policy::Kite, Policy::Aggressive], BoonPolicy::First);
     let (mut data, mut baseline, mut csv) = (None, None, None);
     let mut args = args.iter();
@@ -283,6 +297,19 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                     .collect::<Result<_, _>>()?
             }
             "--boons" => boons = BoonPolicy::parse(&value("--boons")?)?,
+            "--loadouts" => {
+                let list = value("--loadouts")?;
+                all_loadouts = list.trim() == "all";
+                plan.picks.clear();
+                if !all_loadouts {
+                    for pick in list.split(',').map(Pick::parse) {
+                        let pick = pick?;
+                        if !plan.picks.contains(&pick) {
+                            plan.picks.push(pick);
+                        }
+                    }
+                }
+            }
             "--runs" => plan.runs = whole("--runs", value("--runs")?)?,
             "--seeds" => {
                 // `N..` starts at N; `N..M` also sets the runs to M - N.
@@ -311,7 +338,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             plan.bots.push(bot);
         }
     }
-    Ok(BalanceArgs { plan, data, baseline, csv })
+    Ok(BalanceArgs { plan, all_loadouts, data, baseline, csv })
 }
 
 /// `sim balance`: bots play seeded runs and the results are reported.
@@ -339,6 +366,18 @@ fn balance(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let mut args = args;
+    if args.all_loadouts {
+        args.plan.picks = Pick::all(&data);
+    }
+    let unlisted =
+        args.plan.picks.iter().find_map(|pick| {
+            std::iter::once(&data).chain(&baseline).find_map(|tables| pick.unlisted_in(tables))
+        });
+    if let Some(message) = unlisted {
+        eprintln!("{message}");
+        return ExitCode::from(2);
+    }
     let started = Instant::now();
     let runs = balance::play_all(&args.plan, &data);
     let base = baseline.map(|tables| balance::summarize(&balance::play_all(&args.plan, &tables)));
@@ -482,5 +521,23 @@ mod tests {
         assert_eq!((range.plan.first_seed, range.plan.runs, range.plan.bots.len()), (10, 50, 1));
         assert!(parse_balance(&words("--seeds 5..5")).is_err());
         assert!(parse_balance(&words("--runs")).unwrap_err().contains("needs a value"));
+    }
+
+    #[test]
+    fn balance_loadouts_parse() {
+        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        let defaults = parse_balance(&[]).unwrap();
+        assert!(defaults.plan.picks.is_empty() && !defaults.all_loadouts);
+        let listed =
+            parse_balance(&words("--loadouts warrior:spear,ranger:glaive:rime,warrior:spear")).unwrap();
+        let labels: Vec<String> = listed.plan.picks.iter().map(Pick::label).collect();
+        assert_eq!(labels, ["warrior:spear", "ranger:glaive:rime"]);
+        let all = parse_balance(&words("--loadouts all")).unwrap();
+        assert!(all.all_loadouts && all.plan.picks.is_empty());
+        assert!(parse_balance(&words("--loadouts wizard:spear")).unwrap_err().contains("wizard"));
+        assert!(
+            parse_balance(&words("--loadouts warrior:longbow")).unwrap_err().contains("not a warrior weapon")
+        );
+        assert!(parse_balance(&words("--loadouts")).unwrap_err().contains("needs a value"));
     }
 }
