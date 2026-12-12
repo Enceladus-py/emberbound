@@ -59,7 +59,9 @@ impl ForgeUpgrade {
     }
 }
 
-/// The ranks bought of each upgrade, each 0 to [`MAX_RANK`].
+/// The ranks bought of each upgrade, each 0 to [`MAX_RANK`]. A higher rank
+/// from a newer build's save (one with a higher cap) is kept as read, so it
+/// is saved back unchanged, but counts as [`MAX_RANK`] here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ForgeRanks {
     vitality: u8,
@@ -69,6 +71,11 @@ pub struct ForgeRanks {
 
 impl ForgeRanks {
     pub fn rank(&self, upgrade: ForgeUpgrade) -> u8 {
+        self.saved_rank(upgrade).min(MAX_RANK)
+    }
+
+    /// The rank as saved, which a newer build may have put past the cap.
+    pub fn saved_rank(&self, upgrade: ForgeUpgrade) -> u8 {
         match upgrade {
             ForgeUpgrade::Vitality => self.vitality,
             ForgeUpgrade::Might => self.might,
@@ -76,9 +83,8 @@ impl ForgeRanks {
         }
     }
 
-    /// Sets `upgrade` to `rank`, held to the cap (a damaged save, say).
+    /// Sets `upgrade` to `rank`; past the cap it counts as the cap.
     pub fn set(&mut self, upgrade: ForgeUpgrade, rank: u8) {
-        let rank = rank.min(MAX_RANK);
         match upgrade {
             ForgeUpgrade::Vitality => self.vitality = rank,
             ForgeUpgrade::Might => self.might = rank,
@@ -94,13 +100,13 @@ impl ForgeRanks {
     /// A run's starting stats with these ranks: Vitality adds maximum
     /// health, Might sword damage.
     pub fn strengthen(&self, stats: &mut HeroStats) {
-        stats.max_health += VITALITY_HEALTH * f32::from(self.vitality);
-        stats.attack.damage *= 1.0 + MIGHT_PERCENT / 100.0 * f32::from(self.might);
+        stats.max_health += VITALITY_HEALTH * f32::from(self.rank(ForgeUpgrade::Vitality));
+        stats.attack.damage *= 1.0 + MIGHT_PERCENT / 100.0 * f32::from(self.rank(ForgeUpgrade::Might));
     }
 
     /// Greed's share of a run's gold on top, in percent.
     pub fn greed_percent(&self) -> u64 {
-        GREED_PERCENT * u64::from(self.greed)
+        GREED_PERCENT * u64::from(self.rank(ForgeUpgrade::Greed))
     }
 }
 
@@ -130,6 +136,7 @@ mod tests {
         let mut ranks = ForgeRanks::default();
         ranks.set(ForgeUpgrade::Might, 9);
         assert_eq!(ranks.rank(ForgeUpgrade::Might), MAX_RANK);
+        assert_eq!(ranks.saved_rank(ForgeUpgrade::Might), 9, "a newer build's rank is kept");
         assert_eq!(ranks.next_cost(ForgeUpgrade::Might), None);
         assert_eq!(ranks.next_cost(ForgeUpgrade::Greed), Some(120));
     }

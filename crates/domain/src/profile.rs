@@ -564,7 +564,7 @@ impl Profile {
         lines.push(format!("settings.muted={}", flag(s.volumes.muted)));
 
         for upgrade in ForgeUpgrade::ALL {
-            let rank = self.forge.rank(upgrade);
+            let rank = self.forge.saved_rank(upgrade);
             if rank > 0 {
                 lines.push(format!("forge.{}={rank}", upgrade.slug()));
             }
@@ -708,8 +708,8 @@ impl Profile {
             }
             _ if key.starts_with("forge.") => match ForgeUpgrade::from_slug(&key["forge.".len()..]) {
                 Some(upgrade) => {
-                    if let Ok(rank) = value.parse::<u8>() {
-                        self.forge.set(upgrade, rank);
+                    if let Ok(rank) = value.parse::<u32>() {
+                        self.forge.set(upgrade, u8::try_from(rank).unwrap_or(u8::MAX));
                     }
                 }
                 None => self.unknown.remember(key, value),
@@ -987,8 +987,10 @@ mod tests {
 
         let back = Profile::from_text(&profile.to_text());
         assert_eq!(back.forge, profile.forge);
-        let odd = Profile::from_text("forge.vitality=99\nforge.might=lots\nforge.luck=3\n");
-        assert_eq!(odd.forge.rank(ForgeUpgrade::Vitality), crate::forge::MAX_RANK, "held to the cap");
+        let odd = Profile::from_text("forge.vitality=7\nforge.might=lots\nforge.greed=300\nforge.luck=3\n");
+        assert_eq!(odd.forge.rank(ForgeUpgrade::Vitality), crate::forge::MAX_RANK, "counts as the cap");
+        assert!(odd.to_text().contains("forge.vitality=7"), "a newer build's higher rank is kept");
+        assert_eq!(odd.forge.rank(ForgeUpgrade::Greed), crate::forge::MAX_RANK);
         assert_eq!(odd.forge.rank(ForgeUpgrade::Might), 0);
         assert!(odd.to_text().contains("forge.luck=3"), "a newer build's upgrade is kept");
     }

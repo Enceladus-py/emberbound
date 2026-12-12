@@ -411,7 +411,7 @@ mod tests {
         let hero = app.world().resource::<HeroState>();
         let plain = app.world().resource::<Tuning>().hero_stats(selected.hero, selected.weapon);
         assert_eq!(hero.stats.max_health, plain.max_health + 15.0);
-        assert!(hero.stats.attack.damage > plain.attack.damage);
+        assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "Might counts once");
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,
