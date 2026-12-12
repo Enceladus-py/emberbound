@@ -13,13 +13,13 @@ The app (`src/`, a library plus the `emberbound` binary) wires the crates togeth
 |---|---|---|
 | `domain` | Pure game rules: combat, boons, economy, Forge, progression, bestiary, encounter director, world gen, profile, records, analytics events, lexicon (EN/TR text), commands | `serde`, `ron`; **no engine** |
 | `pixelart` | Every sprite and the pixel font, drawn in code | nothing |
-| `sound` | Every sound effect, synthesised in code | nothing |
+| `sound` | Every sound effect, and the music (a small tracker: songs as note strings rendered to seamless loops), synthesised in code | nothing |
 | `core` | Shared kernel: states, `GameSet`s, components, messages, resources | `domain`, `pixelart`, Bevy |
 | `world` | Camera, tile map, hero entity and movement, y-sort | `core`, `domain`, Bevy |
 | `combat` | Sword, projectiles, damage, loot, companion | `core`, `domain`, Bevy |
 | `monsters` | Run director, spawning, monster and dragon AI | `core`, `domain`, Bevy |
 | `ui` | HUD, menus, end screens, effects | `core`, `domain`, `pixelart`, Bevy |
-| `audio` | Plays the synthesised sounds | `core`, `domain`, `sound`, Bevy |
+| `audio` | Plays the synthesised sounds, and the music for each screen and fight (crossfades, the combat layer) | `core`, `domain`, `sound`, Bevy |
 
 Rules:
 - `domain`, `pixelart` and `sound` stay **engine-free**. They must build and test without Bevy, and they hold the logic worth unit-testing.
