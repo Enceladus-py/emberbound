@@ -357,15 +357,21 @@ impl AchievementTable {
     /// Pays the rewards of `unlocked` into `profile`'s wallet, and gives
     /// the gold paid.
     pub fn pay(&self, unlocked: &[AchievementId], profile: &mut Profile) -> u64 {
-        let mut paid = 0u64;
+        let paid = self.gold(unlocked);
+        profile.gold = profile.gold.saturating_add(paid);
+        paid
+    }
+
+    /// The gold the rewards of `unlocked` come to.
+    pub fn gold(&self, unlocked: &[AchievementId]) -> u64 {
+        let mut gold = 0u64;
         for achievement in unlocked.iter().filter_map(|&id| self.get(id)) {
             match achievement.reward {
-                Some(Reward::Gold(gold)) => paid = paid.saturating_add(gold),
+                Some(Reward::Gold(reward)) => gold = gold.saturating_add(reward),
                 None => {}
             }
         }
-        profile.gold = profile.gold.saturating_add(paid);
-        paid
+        gold
     }
 }
 

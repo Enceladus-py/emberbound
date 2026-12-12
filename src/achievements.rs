@@ -139,7 +139,9 @@ fn track(
             }
         };
         outlets.unlocked(&ended, true);
-        table.pay(tracker.this_run(), &mut profile);
+        // What unlocked during the run was held back until now.
+        table.pay(&ended, &mut profile);
+        profile.release_achievement_gold();
         this_run.0 = tracker.this_run().to_vec();
     } else if !tracker.newly_met(table, &profile).is_empty() {
         // Only touched when something unlocks, so the profile isn't saved
@@ -148,9 +150,16 @@ fn track(
         outlets.unlocked(&unlocked, false);
         if tracker.run().is_some() {
             this_run.0 = tracker.this_run().to_vec();
+            // Held, and saved, until the run ends: never spent on this
+            // run's revive, and not lost if the game closes mid-run.
+            let held = table.gold(&unlocked);
+            profile.achievement_gold = profile.achievement_gold.saturating_add(held);
         } else {
             table.pay(&unlocked, &mut profile);
         }
+    } else if tracker.run().is_none() && !in_run && profile.achievement_gold > 0 {
+        // Held from a run that never reached its end (the game closed).
+        profile.release_achievement_gold();
     }
     if tracker.run().is_some() && this_run.0 != tracker.this_run() {
         // A new run: nothing unlocked in it yet.
@@ -274,6 +283,7 @@ mod tests {
         assert!(profile.has_achievement(AchievementId::RisingFlame));
         assert_eq!(profile.achievements[&AchievementId::Blazing].at_run, 1, "the first run");
         assert_eq!(profile.gold, 0, "a run's rewards wait for its end");
+        assert_eq!(profile.achievement_gold, 150, "held, and saved, until then");
         assert!(
             toasts(&mut app).contains(&AchievementUnlocked { id: AchievementId::Blazing, at_run_end: false })
         );
@@ -306,5 +316,27 @@ mod tests {
         let profile = app.world().resource::<PlayerProfile>();
         let run_gold = profile.stats.gold_earned;
         assert_eq!(profile.gold, run_gold + 150, "Blazing's reward, paid with the run's gold");
+        assert_eq!(profile.achievement_gold, 0);
+    }
+
+    #[test]
+    fn gold_held_by_a_run_the_game_closed_on_is_paid_on_the_next_launch() {
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        start_run(&mut app);
+        app.world_mut().resource_mut::<HeroState>().progress.add_xp(1_000_000);
+        app.update();
+        // The game closes mid-run: what the store saved is read back.
+        let saved = app.world().resource::<PlayerProfile>().to_text();
+
+        let mut app = self::app(&recorder);
+        *app.world_mut().resource_mut::<PlayerProfile>() =
+            PlayerProfile(emberbound_domain::profile::Profile::from_text(&saved));
+        app.update();
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::Blazing));
+        assert_eq!((profile.gold, profile.achievement_gold), (150, 0), "Blazing pays once, on launch");
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 150);
     }
 }

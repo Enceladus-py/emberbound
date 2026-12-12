@@ -278,15 +278,15 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     }
 }
 
-/// Keys and pads walk the rows: the list follows the row in focus. (A
-/// mouse focuses by hovering, so it is left where the wheel put it.)
+/// The list follows the row in focus, whenever focus moves (after the
+/// menu's navigation, in whichever order the two run). A row a mouse
+/// hovers is already in view, so the wheel's scroll stays.
 fn scroll_to_focus(
-    intent: Res<MenuInput>,
     focus: Res<MenuFocus>,
     rows: Query<(&ComputedNode, &UiGlobalTransform), With<Row>>,
     mut list: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>,
 ) {
-    if intent.navigate.y == 0 {
+    if !focus.is_changed() {
         return;
     }
     let Some((row, row_at)) = focus.0.and_then(|entity| rows.get(entity).ok()) else { return };
