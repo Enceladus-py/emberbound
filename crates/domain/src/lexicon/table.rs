@@ -10,6 +10,7 @@ use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
+use crate::tutorial::TutorialLine as Line;
 use crate::{companion, forge, objective, profile};
 
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
@@ -404,8 +405,46 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
         ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],
         HowToPlay => ["How to play", "Nasıl oynanır"],
+        SettingTutorial => ["Tutorial next run", "Sonraki koşuda eğitim"],
         Back => ["Back", "Geri"],
         FpsCounter => same("{0} FPS"),
+
+        TutorialHatched => ["{0} has hatched!", "{0} yumurtadan çıktı!"],
+        TutorialOffer => ["Shall {0} show you how to fight?", "{0} sana dövüşmeyi göstersin mi?"],
+        TutorialShowMe => ["Show me", "Göster"],
+        TutorialSkip => ["Skip tutorial", "Eğitimi atla"],
+        TutorialSkipKeys => ["Tab: skip tutorial", "Tab: eğitimi atla"],
+        Tutorial(line) => match line {
+            Line::MoveKeys => ["Walk with WASD or the arrows", "WASD ya da oklarla yürü"],
+            Line::MoveTouch => ["Slide your left thumb to walk", "Yürümek için sol başparmağını kaydır"],
+            Line::StrikeKeys => [
+                "Slay {0} monsters: hold Space, J or click",
+                "{0} canavar yen: Boşluk, J ya da fareyi basılı tut",
+            ],
+            Line::StrikeTouch => {
+                ["Slay {0} monsters: hold the right side", "{0} canavar yen: sağ tarafı basılı tut"]
+            }
+            Line::SpecialKeys => {
+                ["Press Shift or K for your special: {0}", "Özel hamlen için Shift ya da K: {0}"]
+            }
+            Line::SpecialTouch => {
+                ["Tap the small button for your special: {0}", "Özel hamlen için küçük düğmeye dokun: {0}"]
+            }
+            Line::Embers => {
+                ["Gather the embers they drop to level up", "Seviye atlamak için düşen közleri topla"]
+            }
+            Line::ChooseKeys => [
+                "Pick a kut with 1, 2 or 3. It lasts all run",
+                "1, 2 ya da 3 ile bir kut seç. Koşu boyunca sürer",
+            ],
+            Line::ChooseTouch => {
+                ["Tap a kut to take it. It lasts all run", "Almak için bir kuta dokun. Koşu boyunca sürer"]
+            }
+            Line::Cheer => ["Well done!", "Aferin!"],
+            Line::Ready => {
+                ["You are ready. Now find the elder dragons!", "Artık hazırsın. Şimdi kadim ejderhaları bul!"]
+            }
+        },
     }
 }
 

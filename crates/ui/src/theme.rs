@@ -55,6 +55,9 @@ pub mod z {
     pub const HUD: i32 = 0;
     pub const PAD: i32 = 5;
     pub const BOONS: i32 = 10;
+    /// The first-run tutorial's opening card and speech bubble: over the
+    /// boon cards, under the banners.
+    pub const TUTORIAL: i32 = 15;
     pub const BANNER: i32 = 20;
     /// An achievement's toast: over the banners, under the frame counter.
     pub const TOAST: i32 = 25;

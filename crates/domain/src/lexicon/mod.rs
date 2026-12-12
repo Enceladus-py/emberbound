@@ -25,6 +25,7 @@ use crate::gear::{self, GearId, Slot};
 use crate::objective::EliteTrait;
 use crate::profile::{Bus, DragonId, HeroId, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
+use crate::tutorial::TutorialLine;
 
 /// A language the game's text can be shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -351,9 +352,23 @@ pub enum Key {
     ResetConfirm,
     ProgressErased,
     HowToPlay,
+    /// Plays the first-run tutorial in the next run.
+    SettingTutorial,
     Back,
     /// `{0}`: frames per second.
     FpsCounter,
+
+    // First-run tutorial.
+    /// `{0}`: the dragon friend's name.
+    TutorialHatched,
+    /// `{0}`: the dragon friend's name.
+    TutorialOffer,
+    TutorialShowMe,
+    TutorialSkip,
+    /// How keyboard players skip it mid-fight.
+    TutorialSkipKeys,
+    /// What the dragon friend says in the fight (see [`TutorialLine`]).
+    Tutorial(TutorialLine),
 }
 
 impl Key {
@@ -516,7 +531,14 @@ impl Key {
             Key::ReviveFor,
             Key::GiveUp,
             Key::WalletHolds,
+            Key::SettingTutorial,
+            Key::TutorialHatched,
+            Key::TutorialOffer,
+            Key::TutorialShowMe,
+            Key::TutorialSkip,
+            Key::TutorialSkipKeys,
         ];
+        keys.extend(TutorialLine::ALL.map(Key::Tutorial));
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(
             AchievementId::ALL.iter().flat_map(|&id| [Key::AchievementName(id), Key::AchievementBlurb(id)]),

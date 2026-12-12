@@ -65,6 +65,8 @@ pub struct MenuInput {
     pub back: bool,
     /// A numbered choice (0-based) was pressed this frame.
     pub choice: Option<usize>,
+    /// Skip was pressed this frame (Tab): leaves the first-run tutorial.
+    pub skip: bool,
     /// A finger tapped here this frame, in logical window pixels from the
     /// top-left: a short touch that began and ended on the same menu
     /// (title, pause, boon choice or end screen). Never set while fighting.

@@ -303,6 +303,11 @@ pub struct Profile {
     /// `achievement_gold=`, so a run cut short by closing the game still
     /// pays it on the next launch. See [`Profile::release_achievement_gold`].
     pub achievement_gold: u64,
+    /// The first-run tutorial (`crate::tutorial`) was played, skipped or
+    /// turned off, so runs start straight into the fight. Saved as
+    /// `tutorial_done=`; a save from before the tutorial counts it done once
+    /// a run was played, so returning players never see it.
+    pub tutorial_done: bool,
     /// The gear owned (`crate::gear`), shared by every hero, saved as
     /// `gear=<slug>,...`.
     pub owned_gear: BTreeSet<GearId>,
@@ -369,6 +374,7 @@ impl Default for Profile {
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,
+            tutorial_done: false,
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
             unknown: Unknown::default(),
@@ -386,7 +392,11 @@ impl Profile {
     pub fn load(saved: Option<&str>, legacy_best_run: Option<&str>) -> Profile {
         match saved {
             Some(text) => Profile::from_text(text),
-            None => Profile { best_run: legacy_best_run.and_then(BestRun::from_text), ..Profile::default() },
+            None => {
+                let best_run = legacy_best_run.and_then(BestRun::from_text);
+                // An older build's record means the game was played before.
+                Profile { best_run, tutorial_done: best_run.is_some(), ..Profile::default() }
+            }
         }
     }
 
@@ -681,6 +691,7 @@ impl Profile {
         if self.achievement_gold > 0 {
             lines.push(format!("achievement_gold={}", self.achievement_gold));
         }
+        lines.push(format!("tutorial_done={}", flag(self.tutorial_done)));
         if !self.owned_gear.is_empty() || !unknown.gear.is_empty() {
             let gear = list(self.owned_gear.iter().map(|id| id.slug()).collect(), &unknown.gear);
             lines.push(format!("gear={gear}"));
@@ -708,9 +719,11 @@ impl Profile {
         let mut profile = Profile::default();
         let mut best_run = String::new();
         let mut best_run_extra = Vec::new();
+        let mut tutorial_saved = false;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
+            tutorial_saved |= key == "tutorial_done";
             match key.strip_prefix("best_run.") {
                 Some(field) if BestRun::FIELDS.contains(&field) => {
                     best_run.push_str(&format!("{field}={value}\n"))
@@ -727,6 +740,11 @@ impl Profile {
             for (key, value) in best_run_extra {
                 profile.unknown.remember(key, value);
             }
+        }
+        if !tutorial_saved {
+            // Saved before the tutorial: a player with runs behind them
+            // already knows how to play.
+            profile.tutorial_done = profile.stats.runs > 0;
         }
         // The realm needs the tuning's threshold: run setup checks it.
         profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);
@@ -770,6 +788,7 @@ impl Profile {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),
             "achievement_gold" => set(&mut self.achievement_gold, value),
+            "tutorial_done" => set_flag(&mut self.tutorial_done, value),
             "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {
@@ -1034,6 +1053,44 @@ mod tests {
     }
 
     #[test]
+    fn the_tutorial_is_for_new_players_and_its_flag_is_saved() {
+        let fresh = Profile::default();
+        assert!(!fresh.tutorial_done, "a new player gets the tutorial");
+        assert!(fresh.to_text().contains("tutorial_done=0\n"));
+        assert!(!Profile::from_text(&fresh.to_text()).tutorial_done);
+
+        let done = Profile { tutorial_done: true, ..Profile::default() };
+        assert!(done.to_text().contains("tutorial_done=1\n"));
+        assert_eq!(Profile::from_text(&done.to_text()), done);
+
+        // Turned back on from Settings by a player with runs behind them.
+        let again = Profile {
+            tutorial_done: false,
+            stats: LifetimeStats { runs: 9, ..LifetimeStats::default() },
+            ..Profile::default()
+        };
+        assert!(!Profile::from_text(&again.to_text()).tutorial_done, "a saved flag wins over the runs");
+    }
+
+    #[test]
+    fn a_save_from_before_the_tutorial_skips_it_once_a_run_was_played() {
+        let returning = Profile::from_text("version=1\ngold=120\nheroes=warrior\nstats.runs=4\n");
+        assert!(returning.tutorial_done, "returning players go straight into the fight");
+        let never_played = Profile::from_text("version=1\ngold=0\nheroes=warrior\nstats.runs=0\n");
+        assert!(!never_played.tutorial_done);
+        assert!(
+            !Profile::from_text("tutorial_done=maybe\n").tutorial_done,
+            "a damaged flag keeps the default"
+        );
+        let old = BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0 };
+        assert!(
+            Profile::load(None, Some(&old.to_text())).tutorial_done,
+            "the oldest builds kept only a record"
+        );
+        assert!(!Profile::load(None, None).tutorial_done);
+    }
+
+    #[test]
     fn an_old_save_loads_with_no_achievements() {
         let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\n";
         let profile = Profile::from_text(old);
@@ -1082,7 +1139,8 @@ mod tests {
         let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5 };
         let profile = Profile::load(None, Some(&old.to_text()));
         assert_eq!(profile.best_run, Some(old));
-        assert_eq!(Profile { best_run: None, ..profile }, Profile::default());
+        assert!(profile.tutorial_done, "someone played before");
+        assert_eq!(Profile { best_run: None, tutorial_done: false, ..profile }, Profile::default());
     }
 
     #[test]

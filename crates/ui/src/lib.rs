@@ -1,7 +1,7 @@
 //! # Emberbound UI
 //!
 //! Everything the player reads rather than fights: the main menu over the
-//! Hearth, Settings, the Forge, Records and achievements, hero, dragon and realm selection, the boon, pause and end screens, the HUD, announcement
+//! Hearth, Settings, the Forge, Records and achievements, hero, dragon and realm selection, the boon, pause and end screens, the first-run tutorial, the HUD, announcement
 //! banners, achievement toasts and cosmetic world-space feedback (damage numbers, hit flashes,
 //! particles). One module per concern; they
 //! share only [`theme`] and [`widgets`].
@@ -33,6 +33,7 @@ mod records;
 mod revive;
 mod settings;
 mod theme;
+mod tutorial;
 mod widgets;
 
 use bevy::prelude::*;
@@ -68,6 +69,7 @@ impl Plugin for UiPlugin {
             end_screens::plugin,
             announce::plugin,
             fx::plugin,
+            tutorial::plugin,
         ));
     }
 }
