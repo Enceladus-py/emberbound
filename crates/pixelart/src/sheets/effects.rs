@@ -4,7 +4,7 @@ use super::hash;
 use crate::canvas::Canvas;
 use crate::palette::{
     CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, ORANGE, RED, SAND_LIGHT, SKY, STEEL, STONE,
-    STONE_LIGHT, VENOM, WHITE, art,
+    STONE_LIGHT, VENOM, WHITE, art, outlined_art,
 };
 
 /// A crescent bulging to the right. `sweep` is how far the blade has
@@ -407,6 +407,29 @@ pub fn shadow() -> Vec<Canvas> {
     let mut shadow = Canvas::new(12, 4);
     shadow.ellipse(6.0, 2.0, 6.0, 2.0, [20, 12, 28, 90]);
     vec![shadow]
+}
+
+/// A white music note, outlined so it reads on any ground: a single note,
+/// then a beamed pair. White, so the game can tint it.
+pub fn whistle_note() -> Vec<Canvas> {
+    vec![
+        outlined_art(&[
+            "........", "....w...", "....ww..", "....w.w.", "....w...", "..www...", "..ww....", "........",
+        ]),
+        outlined_art(&[
+            "........", "..wwwww.", "..w...w.", "..w...w.", ".ww..ww.", ".ww..ww.", "........", "........",
+        ]),
+    ]
+}
+
+/// A soft white disc that thins out to its rim, drawn behind a dragon and
+/// tinted.
+pub fn glow() -> Vec<Canvas> {
+    let mut glow = Canvas::new(16, 16);
+    for (radius, alpha) in [(8.0, 45), (6.0, 80), (4.0, 120)] {
+        glow.ellipse(8.0, 8.0, radius, radius, [255, 255, 255, alpha]);
+    }
+    vec![glow]
 }
 
 /// A cream arrowhead pointing right, outlined so it reads on any ground.
