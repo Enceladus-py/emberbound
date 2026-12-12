@@ -137,6 +137,8 @@ fn adopt_reloaded_progression(
 
 fn track_run(
     time: Res<Time>,
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
     mut stats: ResMut<RunStats>,
     mut deaths: MessageReader<ActorDied>,
     mut aftermath: ResMut<Aftermath>,
@@ -150,7 +152,9 @@ fn track_run(
             }
             ActorKind::Dragon(kind) => {
                 stats.dragons_slain += 1;
-                kind.next().is_none().then_some(GameState::Victory)
+                // The last boss of the realm's chain wins the run.
+                let last = tuning.realms.spec(hero.realm).final_boss();
+                (last == Some(kind)).then_some(GameState::Victory)
             }
             ActorKind::Hero => Some(GameState::GameOver),
         };
@@ -438,9 +442,10 @@ mod tests {
                 .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin))
                 .insert_resource(AnalyticsSink(Box::new(recorder.clone())));
             let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            let listed = RealmSpec { terrain: flooded, ..tuning.realms.spec(RealmId::Emberwood).clone() };
             tuning.realms.realms.remove(&realm);
             if list {
-                tuning.realms.realms.insert(realm, RealmSpec { terrain: flooded });
+                tuning.realms.realms.insert(realm, listed);
             }
             app.world_mut().resource_mut::<PlayerProfile>().selected.realm = realm;
             app.world_mut().write_message(ChangeScreen(GameState::InRun));

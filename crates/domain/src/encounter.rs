@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bestiary::{DragonKind, MonsterKind};
 use crate::ports::RandomSource;
+use crate::realm::{RealmSpec, Realms};
 use crate::tuning::{TuningError, check_numbers};
 
 /// Something the director wants spawned.
@@ -18,14 +19,13 @@ pub enum SpawnOrder {
 
 /// How the director paces a run, as read from `assets/data/director.ron`.
 /// "Seconds" are seconds of the run; `per_dragon` is per dragon slain.
+/// Which monsters come and which bosses are fought, in which order, belong
+/// to the run's realm ([`RealmSpec::stages`] and [`RealmSpec::bosses`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pacing {
     /// Seconds before the first wave.
     pub first_wave_after: f32,
-    /// Kills needed (since the previous dragon fell) to lure out each
-    /// dragon, one entry per dragon in the order they are fought.
-    pub kills_to_lure: Vec<u32>,
     /// Most spawn waves a single tick may fire. A long frame hitch or a
     /// resume after a pause fires the waves that were due, up to this many;
     /// any backlog beyond it is dropped so the valley isn't flooded.
@@ -34,9 +34,6 @@ pub struct Pacing {
     pub monster_cap: MonsterCap,
     pub spawn_interval: SpawnInterval,
     pub packs: Packs,
-    /// Which monsters a wave may bring, and how often, as the run goes on.
-    /// The last stage reached (by dragons slain, then by seconds) applies.
-    pub stages: Vec<Stage>,
 }
 
 /// The difficulty fed into the bestiary: `1.0 + per_dragon * slain +
@@ -91,6 +88,15 @@ pub struct Packs {
     pub size: u32,
 }
 
+/// One boss of a realm's chain, and the kills (since the previous boss fell)
+/// that lure it out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BossStep {
+    pub boss: DragonKind,
+    pub kills_to_lure: u32,
+}
+
 /// The monster mix from `dragons_slain` dragons and `after_seconds` on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -127,16 +133,6 @@ impl Pacing {
     pub fn validate(&self) -> Result<(), TuningError> {
         let fail = |message: String| Err(TuningError(message));
         check_numbers("director", &[("first_wave_after", self.first_wave_after, false)])?;
-        if self.kills_to_lure.len() != DragonKind::ALL.len() {
-            return fail(format!(
-                "kills_to_lure: needs one entry per dragon ({}), found {}",
-                DragonKind::ALL.len(),
-                self.kills_to_lure.len()
-            ));
-        }
-        if self.kills_to_lure.contains(&0) {
-            return fail("kills_to_lure: every entry must be at least 1".into());
-        }
         if self.max_waves_per_tick == 0 {
             return fail("max_waves_per_tick must be at least 1".into());
         }
@@ -171,82 +167,98 @@ impl Pacing {
         if !(0.0..=1.0).contains(&self.packs.chance) || self.packs.size == 0 {
             return fail("packs: chance must be between 0.0 and 1.0 and size at least 1".into());
         }
-        match self.stages.first() {
-            Some(first) if first.dragons_slain == 0 && first.after_seconds == 0.0 => {}
-            _ => {
-                return fail(
-                    "stages: the first stage must start at dragons_slain: 0, after_seconds: 0.0".into(),
-                );
-            }
-        }
-        for (index, stage) in self.stages.iter().enumerate() {
-            let name = format!("stages[{index}]");
-            check_numbers(&name, &[("after_seconds", stage.after_seconds, false)])?;
-            if let Some(previous) = index.checked_sub(1).map(|i| &self.stages[i])
-                && (stage.dragons_slain, stage.after_seconds)
-                    <= (previous.dragons_slain, previous.after_seconds)
-            {
-                return fail(format!("{name}: stages must be in order of dragons_slain, then after_seconds"));
-            }
-            if stage.monsters.is_empty() {
-                return fail(format!("{name}: needs at least one monster"));
-            }
-            for (position, (kind, _)) in stage.monsters.iter().enumerate() {
-                if stage.monsters[..position].iter().any(|(earlier, _)| earlier == kind) {
-                    return fail(format!("{name}: {kind:?} is listed twice"));
-                }
-            }
-            for (kind, weight) in &stage.monsters {
-                check_numbers(&name, &[(&format!("{kind:?} weight"), *weight, true)])?;
-            }
-        }
         Ok(())
     }
+}
 
-    /// The monster mix after `dragons_slain` dragons and `seconds` of the run.
-    fn stage(&self, dragons_slain: u32, seconds: f32) -> &Stage {
-        self.stages
-            .iter()
-            .rfind(|stage| stage.dragons_slain <= dragons_slain && stage.after_seconds <= seconds)
-            .expect("validated: the first stage starts at 0")
+/// Checks a realm's monster mix: it starts at the start of the run, stages
+/// come in order of dragons slain, then seconds, and every stage lists each
+/// monster once, with a positive weight. Errors start with `name`.
+pub fn validate_stages(name: &str, stages: &[Stage]) -> Result<(), TuningError> {
+    let fail = |message: String| Err(TuningError(message));
+    match stages.first() {
+        Some(first) if first.dragons_slain == 0 && first.after_seconds == 0.0 => {}
+        _ => {
+            return fail(format!(
+                "{name}: the first stage must start at dragons_slain: 0, after_seconds: 0.0"
+            ));
+        }
     }
+    for (index, stage) in stages.iter().enumerate() {
+        let name = format!("{name}[{index}]");
+        check_numbers(&name, &[("after_seconds", stage.after_seconds, false)])?;
+        if let Some(previous) = index.checked_sub(1).map(|i| &stages[i])
+            && (stage.dragons_slain, stage.after_seconds) <= (previous.dragons_slain, previous.after_seconds)
+        {
+            return fail(format!("{name}: stages must be in order of dragons_slain, then after_seconds"));
+        }
+        if stage.monsters.is_empty() {
+            return fail(format!("{name}: needs at least one monster"));
+        }
+        for (position, (kind, _)) in stage.monsters.iter().enumerate() {
+            if stage.monsters[..position].iter().any(|(earlier, _)| earlier == kind) {
+                return fail(format!("{name}: {kind:?} is listed twice"));
+            }
+        }
+        for (kind, weight) in &stage.monsters {
+            check_numbers(&name, &[(&format!("{kind:?} weight"), *weight, true)])?;
+        }
+    }
+    Ok(())
+}
+
+/// The monster mix after `dragons_slain` dragons and `seconds` of the run:
+/// the last stage reached.
+fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
+    stages
+        .iter()
+        .rfind(|stage| stage.dragons_slain <= dragons_slain && stage.after_seconds <= seconds)
+        .expect("validated: the first stage starts at 0")
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     pacing: Pacing,
+    /// The run's realm's monster mix, as the run goes on.
+    stages: Vec<Stage>,
+    /// The run's realm's bosses, in the order they are fought.
+    bosses: Vec<BossStep>,
     elapsed: f32,
     spawn_timer: f32,
     kills_since_dragon: u32,
-    next_dragon: Option<DragonKind>,
     dragon_active: bool,
     dragons_slain: u32,
 }
 
 impl Default for Director {
+    /// A run in Emberwood with the shipped tables.
     fn default() -> Self {
-        Self::new(Pacing::shipped())
+        Self::new(Pacing::shipped(), Realms::shipped().spec(crate::profile::RealmId::Emberwood))
     }
 }
 
 impl Director {
-    /// A director at the start of a run, paced by `pacing`.
-    pub fn new(pacing: Pacing) -> Self {
+    /// A director at the start of a run in `realm`, paced by `pacing`.
+    pub fn new(pacing: Pacing, realm: &RealmSpec) -> Self {
         Self {
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
             kills_since_dragon: 0,
-            next_dragon: Some(DragonKind::MossWyrm),
             dragon_active: false,
             dragons_slain: 0,
+            stages: realm.stages.clone(),
+            bosses: realm.bosses.clone(),
             pacing,
         }
     }
 
-    /// Swaps in other pacing (reloaded tuning data) mid-run. The run's
-    /// clock, kills and dragons stay; the next wave keeps its timer.
-    pub fn set_pacing(&mut self, pacing: Pacing) {
+    /// Swaps in other pacing and the realm's reloaded tables mid-run. The
+    /// run's clock, kills and bosses slain stay; the next wave keeps its
+    /// timer. A chain cut shorter than the bosses already slain ends the run.
+    pub fn set_pacing(&mut self, pacing: Pacing, realm: &RealmSpec) {
         self.pacing = pacing;
+        self.stages = realm.stages.clone();
+        self.bosses = realm.bosses.clone();
     }
 
     pub fn elapsed(&self) -> f32 {
@@ -261,14 +273,14 @@ impl Director {
         self.dragon_active
     }
 
-    /// The dragon that will appear next (or is being fought right now).
+    /// The boss that will appear next (or is being fought right now).
     pub fn next_dragon(&self) -> Option<DragonKind> {
-        self.next_dragon
+        self.bosses.get(self.dragons_slain as usize).map(|step| step.boss)
     }
 
-    /// All three dragons are dead: the run is won.
+    /// Every boss of the realm's chain is dead: the run is won.
     pub fn is_complete(&self) -> bool {
-        self.next_dragon.is_none()
+        self.next_dragon().is_none()
     }
 
     /// How close the hero is to luring out the next dragon, `0.0..=1.0`.
@@ -297,8 +309,8 @@ impl Director {
     }
 
     fn kills_needed(&self) -> u32 {
-        let kills = &self.pacing.kills_to_lure;
-        kills[(self.dragons_slain as usize).min(kills.len() - 1)]
+        let last = self.bosses.len().saturating_sub(1);
+        self.bosses.get((self.dragons_slain as usize).min(last)).map_or(1, |step| step.kills_to_lure)
     }
 
     fn spawn_interval(&self) -> f32 {
@@ -311,7 +323,7 @@ impl Director {
     }
 
     fn pick_monster(&self, rng: &mut dyn RandomSource) -> MonsterKind {
-        let table = &self.pacing.stage(self.dragons_slain, self.elapsed).monsters;
+        let table = &stage_of(&self.stages, self.dragons_slain, self.elapsed).monsters;
         let total: f32 = table.iter().map(|(_, w)| w).sum();
         let mut roll = rng.range(0.0, total);
         for (kind, weight) in table {
@@ -334,7 +346,7 @@ impl Director {
 
         if !self.dragon_active
             && self.kills_since_dragon >= self.kills_needed()
-            && let Some(dragon) = self.next_dragon
+            && let Some(dragon) = self.next_dragon()
         {
             self.dragon_active = true;
             orders.push(SpawnOrder::Dragon(dragon));
@@ -381,7 +393,6 @@ impl Director {
         self.dragon_active = false;
         self.dragons_slain += 1;
         self.kills_since_dragon = 0;
-        self.next_dragon = self.next_dragon.and_then(DragonKind::next);
         self.is_complete()
     }
 }
@@ -390,6 +401,12 @@ impl Director {
 mod tests {
     use super::*;
     use crate::ports::testing::TestRng;
+    use crate::profile::RealmId;
+
+    /// Emberwood's shipped spec: today's stages and the three elders.
+    fn woods() -> RealmSpec {
+        Realms::shipped().spec(RealmId::Emberwood).clone()
+    }
 
     fn lure(director: &mut Director, rng: &mut TestRng) -> DragonKind {
         for _ in 0..200 {
@@ -424,6 +441,19 @@ mod tests {
             let cap = director.monster_cap() + 1;
             assert!(director.tick(0.5, cap, &mut rng).is_empty());
         }
+    }
+
+    #[test]
+    fn a_one_boss_chain_ends_on_that_boss() {
+        let mut realm = woods();
+        realm.bosses = vec![BossStep { boss: DragonKind::FrostDrake, kills_to_lure: 5 }];
+        let (mut director, mut rng) = (Director::new(Pacing::shipped(), &realm), TestRng(11));
+        assert_eq!(director.next_dragon(), Some(DragonKind::FrostDrake));
+        assert_eq!(lure(&mut director, &mut rng), DragonKind::FrostDrake);
+        assert!(director.dragon_slain(), "the only boss of the chain wins the run");
+        assert!(director.is_complete());
+        assert_eq!(director.next_dragon(), None);
+        assert!(director.tick(1.0, 0, &mut rng).is_empty());
     }
 
     #[test]
@@ -507,29 +537,28 @@ mod tests {
     #[test]
     fn the_shipped_pacing_loads_and_reads_back() {
         let pacing = Pacing::shipped();
-        assert_eq!(pacing.kills_to_lure, [18, 30, 42]);
         let text = ron::ser::to_string_pretty(&pacing, Default::default()).unwrap();
         assert_eq!(Pacing::from_ron(&text), Ok(pacing));
     }
 
     #[test]
     fn the_last_stage_reached_sets_the_mix() {
-        let pacing = Pacing::shipped();
+        let stages = woods().stages;
         let kinds = |slain, seconds| -> Vec<MonsterKind> {
-            pacing.stage(slain, seconds).monsters.iter().map(|(kind, _)| *kind).collect()
+            stage_of(&stages, slain, seconds).monsters.iter().map(|(kind, _)| *kind).collect()
         };
         assert_eq!(kinds(0, 24.9), [MonsterKind::Slime]);
         assert_eq!(kinds(0, 25.0).len(), 3);
         assert!(kinds(1, 0.0).contains(&MonsterKind::Wyrmling));
-        assert_eq!(pacing.stage(5, 999.0), pacing.stages.last().unwrap());
+        assert_eq!(stage_of(&stages, 5, 999.0), stages.last().unwrap());
     }
 
     #[test]
-    fn edited_pacing_changes_the_run() {
-        let mut pacing = Pacing::shipped();
-        pacing.kills_to_lure[0] = 2;
-        pacing.stages[0].monsters = vec![(MonsterKind::Bat, 1.0)];
-        let (mut director, mut rng) = (Director::new(pacing), TestRng(7));
+    fn an_edited_realm_changes_the_run() {
+        let mut realm = woods();
+        realm.bosses[0].kills_to_lure = 2;
+        realm.stages[0].monsters = vec![(MonsterKind::Bat, 1.0)];
+        let (mut director, mut rng) = (Director::new(Pacing::shipped(), &realm), TestRng(7));
         let orders = director.tick(1.0, 0, &mut rng);
         assert!(orders.iter().all(|o| matches!(o, SpawnOrder::Monster { kind: MonsterKind::Bat, .. })));
         director.monster_killed();
@@ -551,13 +580,6 @@ mod tests {
         let typo = SHIPPED_PACING.replacen("first_wave_after", "first_wave", 1);
         assert!(Pacing::from_ron(&typo).unwrap_err().0.contains("first_wave"));
 
-        assert_eq!(
-            refused(|p| {
-                p.kills_to_lure.pop();
-            }),
-            "kills_to_lure: needs one entry per dragon (3), found 2"
-        );
-        assert!(refused(|p| p.kills_to_lure[1] = 0).starts_with("kills_to_lure"));
         assert!(refused(|p| p.max_waves_per_tick = 0).starts_with("max_waves_per_tick"));
         assert_eq!(refused(|p| p.spawn_interval.min = 0.0), "spawn_interval: min must be above 0, got 0");
         assert!(
@@ -565,22 +587,6 @@ mod tests {
         );
         assert!(refused(|p| p.monster_cap.max = 0).starts_with("monster_cap"));
         assert!(refused(|p| p.packs.chance = 1.5).starts_with("packs"));
-        assert!(
-            refused(|p| {
-                p.stages.remove(0);
-            })
-            .starts_with("stages: the first stage")
-        );
-        assert!(refused(|p| p.stages.swap(2, 3)).starts_with("stages[3]: stages must be in order"));
-        assert!(refused(|p| p.stages[1].monsters.clear()).starts_with("stages[1]: needs at least one"));
-        assert_eq!(
-            refused(|p| p.stages[1].monsters.push((MonsterKind::Bat, 1.0))),
-            "stages[1]: Bat is listed twice"
-        );
-        assert_eq!(
-            refused(|p| p.stages[2].monsters[0].1 = -1.0),
-            "stages[2]: Slime weight must be above 0, got -1"
-        );
     }
 
     #[test]
@@ -590,7 +596,7 @@ mod tests {
         let before = director.monster_cap();
         let mut pacing = Pacing::shipped();
         pacing.monster_cap.base += 10.0;
-        director.set_pacing(pacing);
+        director.set_pacing(pacing, &woods());
         assert_eq!(director.elapsed(), 30.0);
         assert_eq!(director.monster_cap(), before + 10);
     }

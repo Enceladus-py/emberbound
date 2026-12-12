@@ -12,10 +12,12 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Elite, GameRng, GameState, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning,
+    ActorDied, ActorKind, Elite, GameRng, GameState, HeroState, Player, RunSeed, RunSetup, RunStats, Terrain,
+    Tuning,
 };
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_domain::objective::{Objective, ObjectiveEvent, ObjectivePlanner, RunObjectives};
+use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
@@ -41,11 +43,11 @@ impl Plugin for ObjectivesPlugin {
     }
 }
 
-/// The monsters an objective may name: every kind the director sends
-/// before the first elder dragon falls, in the order the data lists them.
-fn roster(tuning: &Tuning) -> Vec<MonsterKind> {
+/// The monsters an objective may name: every kind the director sends in
+/// `realm` before its first boss falls, in the order the data lists them.
+fn roster(tuning: &Tuning, realm: RealmId) -> Vec<MonsterKind> {
     let mut kinds: Vec<MonsterKind> = Vec::new();
-    for stage in tuning.director.stages.iter().filter(|stage| stage.dragons_slain == 0) {
+    for stage in tuning.realms.spec(realm).stages.iter().filter(|stage| stage.dragons_slain == 0) {
         for (kind, _) in &stage.monsters {
             if !kinds.contains(kind) {
                 kinds.push(*kind);
@@ -59,11 +61,12 @@ fn roll_objectives(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
+    hero: Res<HeroState>,
     mut stats: ResMut<RunStats>,
 ) {
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
     let rules = &tuning.objectives;
-    let monsters = roster(&tuning);
+    let monsters = roster(&tuning, hero.realm);
     stats.objectives = match &*terrain {
         Terrain::Valley(map) => ObjectivePlanner::roll(rules, &monsters, map, &mut rng),
         Terrain::Endless(world) => {
@@ -146,7 +149,7 @@ mod tests {
             })
             .collect();
         assert_eq!(named.len(), 2);
-        assert!(named.iter().all(|kind| roster(&Tuning::default()).contains(kind)));
+        assert!(named.iter().all(|kind| roster(&Tuning::default(), RealmId::Emberwood).contains(kind)));
         let draws: std::collections::BTreeSet<String> =
             (1..20).map(|seed| format!("{:?}", goals(&crate::headless_app(seed)))).collect();
         assert!(draws.len() > 1, "every seed draws the same");
