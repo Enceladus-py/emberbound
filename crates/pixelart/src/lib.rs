@@ -366,6 +366,11 @@ pub enum SpriteId {
     /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
     /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
     HeroPortraits,
+    /// 32x32 shade laid over a round cooldown icon (the [`SpriteId::PadRing`]):
+    /// frame `i` darkens the last `(i + 1) / COOLDOWN_SWEEP_FRAMES` of the
+    /// circle, clockwise from the top, with a bright hand at its edge;
+    /// [`cooldown_sweep_frame`] finds one.
+    CooldownSweep,
 }
 
 /// Whose bust a portrait shows. The art crate knows nothing about heroes;
@@ -428,6 +433,20 @@ impl PortraitFace {
 /// `face`, with the eyes shut if `blink`.
 pub fn portrait_frame(bust: PortraitBust, face: PortraitFace, blink: bool) -> usize {
     (bust as usize * PortraitFace::ALL.len() + face as usize) * 2 + usize::from(blink)
+}
+
+/// Frames in [`SpriteId::CooldownSweep`].
+pub const COOLDOWN_SWEEP_FRAMES: usize = 16;
+
+/// The frame of [`SpriteId::CooldownSweep`] that shades a round cooldown
+/// with `left` (`0..=1`) of it still to run, or `None` once it is ready. It
+/// rounds up, so a move never looks ready before it is.
+pub fn cooldown_sweep_frame(left: f32) -> Option<usize> {
+    if left.is_nan() || left <= 0.0 {
+        return None;
+    }
+    let steps = (left.min(1.0) * COOLDOWN_SWEEP_FRAMES as f32).ceil() as usize;
+    Some(steps.clamp(1, COOLDOWN_SWEEP_FRAMES) - 1)
 }
 
 /// Pictures for the four places gear is worn. Frame `glyph as usize` of
@@ -610,7 +629,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 199] = [
+    pub const ALL: [SpriteId; 200] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -810,6 +829,7 @@ impl SpriteId {
         SpriteId::SandSerpent,
         SpriteId::SandSpit,
         SpriteId::HeroPortraits,
+        SpriteId::CooldownSweep,
     ];
 }
 
@@ -905,7 +925,7 @@ mod tests {
             ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
             TombBeam => (32, 8),
             SandSpit => (8, 8),
-            HeroPortraits => (32, 32),
+            HeroPortraits | CooldownSweep => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
@@ -1494,6 +1514,32 @@ mod tests {
         let alpha = |y: usize| beam.frames[0][(y * 32 + 5) * 4 + 3];
         assert!(alpha(3) > alpha(1), "the core outshines the edge");
         assert!(opaque(&sheet(SandSpit).frames[0]) < opaque(&sheet(Scarab).frames[0]) * 2);
+    }
+
+    /// The cooldown shade shrinks frame by frame as the move recharges,
+    /// and the frame for what is left always rounds up.
+    #[test]
+    fn the_cooldown_sweep_shrinks_as_the_move_recharges() {
+        let sweep = sheet(SpriteId::CooldownSweep);
+        assert_eq!(sweep.frames.len(), COOLDOWN_SWEEP_FRAMES);
+        let shaded = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        for pair in sweep.frames.windows(2) {
+            assert!(shaded(&pair[0]) < shaded(&pair[1]), "each step shades more");
+        }
+        // The first frame shades the last sixteenth: left of twelve o'clock.
+        let first = &sweep.frames[0];
+        let at = |x: usize, y: usize| first[(y * 32 + x) * 4 + 3];
+        assert!(at(13, 4) > 0 && at(19, 4) == 0, "shade just before twelve, none just after");
+
+        assert_eq!(cooldown_sweep_frame(0.0), None);
+        assert_eq!(cooldown_sweep_frame(-1.0), None);
+        assert_eq!(cooldown_sweep_frame(f32::NAN), None);
+        assert_eq!(cooldown_sweep_frame(0.001), Some(0));
+        assert_eq!(cooldown_sweep_frame(1.0 / 16.0), Some(0));
+        assert_eq!(cooldown_sweep_frame(0.07), Some(1));
+        assert_eq!(cooldown_sweep_frame(0.5), Some(7));
+        assert_eq!(cooldown_sweep_frame(1.0), Some(15));
+        assert_eq!(cooldown_sweep_frame(3.0), Some(15));
     }
 
     #[test]

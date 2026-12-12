@@ -348,6 +348,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
+        HudHeads => ["Heads {0}/{1} - body guarded", "Kafa {0}/{1} - gövde kapalı"],
+        HudBodyOpen => ["Body open - strike!", "Gövde açık - vur!"],
         ObjectivesTitle => ["Objectives", "Görevler"],
         ObjectiveRelic => ["Recover the relic", "Kadim emaneti bul"],
         ObjectiveElite => ["Slay the elite: {0}", "Seçkin düşmanı yen: {0}"],

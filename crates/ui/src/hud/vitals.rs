@@ -733,7 +733,7 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_hud_spawns_with_the_portrait_beside_the_ember_bar() {
+    fn the_whole_hud_spawns_with_the_portrait_ember_bar_trail_and_dial() {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()
@@ -750,6 +750,8 @@ mod tests {
         }
         let world = app.world_mut();
         assert_eq!(world.query::<&Portrait>().iter(world).count(), 1);
+        assert_eq!(world.query::<&super::super::cooldown::SignatureDial>().iter(world).count(), 1);
+        assert_eq!(world.query::<&super::super::xp::XpTrail>().iter(world).count(), 1);
         let text = world.query_filtered::<&Text, With<EmberText>>().single(world).unwrap().0.clone();
         assert_eq!(text, "HP 100/100");
     }
