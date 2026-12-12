@@ -59,10 +59,11 @@ pub(crate) struct QualityProbe {
 impl QualityProbe {
     /// Seconds of fighting timed.
     pub(crate) const WINDOW: f32 = 10.0;
-    /// A frame slower than this (under 40 fps) is slow: the budget is a
-    /// steady 30 fps on a low-end phone, and High that cannot hold 40 is
-    /// better traded for Low.
-    pub(crate) const SLOW_FRAME: f32 = 1.0 / 40.0;
+    /// A frame slower than this (under 24 fps) is slow. The budget is a
+    /// steady 30 fps on a low-end phone, so a phone locked at 30 Hz (33 ms
+    /// frames, as in battery saver) keeps High; one that cannot hold 24
+    /// is better off with Low.
+    pub(crate) const SLOW_FRAME: f32 = 1.0 / 24.0;
     /// The most one frame counts towards the window: a hidden tab or a
     /// suspended app comes back with one huge frame, which says nothing
     /// about the device.
@@ -327,6 +328,10 @@ mod tests {
         assert_eq!(probe(&mut fine, 1, 900.0), None);
         assert_eq!(probe(&mut fine, 100, 40.0), None);
         assert_eq!(probe(&mut fine, 600, 16.7), Some(false), "the frame time spiked, it did not stay high");
+
+        // A phone locked at 30 Hz meets the budget, so it keeps High.
+        let mut locked = QualityProbe::default();
+        assert_eq!(probe(&mut locked, 400, 33.4), Some(false));
     }
 
     #[test]
