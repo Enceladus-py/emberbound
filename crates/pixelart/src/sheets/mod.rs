@@ -11,7 +11,8 @@ mod projectiles;
 mod props;
 mod tiles;
 
-use crate::{SpriteId, SpriteSheet};
+use crate::canvas::{Canvas, Rgba, rgb};
+use crate::{SpriteId, SpriteSheet, palette};
 
 pub fn sheet(id: SpriteId) -> SpriteSheet {
     let frames = match id {
@@ -181,7 +182,99 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
     };
+    let frames = if is_character(id) { frames.iter().map(soften).collect() } else { frames };
     SpriteSheet::from_frames(frames)
+}
+
+/// Whether a sprite is a character: a hero, a companion, a monster, a boss
+/// or an elder dragon. Characters get the world's soft finish ([`soften`]).
+fn is_character(id: SpriteId) -> bool {
+    use SpriteId::*;
+    let name = format!("{id:?}");
+    name.starts_with("Hero")
+        || ["Companion", "Rime", "Volta", "Mossback", "Umbra", "Aurelion", "Dragon"]
+            .iter()
+            .any(|kin| name.starts_with(kin))
+        || matches!(
+            id,
+            Slime
+                | Bat
+                | Goblin
+                | Wyrmling
+                | FrostSlime
+                | IceBat
+                | Yeti
+                | SnowWolf
+                | Scarab
+                | MummyArcher
+                | DuneScorpion
+                | SandWurm
+                | SandMound
+                | YetiChieftain
+        )
+}
+
+/// The dark colours characters are painted in, and the lighter, softer
+/// ones they take in the world: the same hues, lifted so nothing reads as
+/// black in the bright 3D light.
+const LIFTED: [(Rgba, Rgba); 8] = [
+    (palette::COAL, rgb(0x3d3a4c)),
+    (palette::NAVY, rgb(0x3a4f92)),
+    (palette::MAROON, rgb(0x9c3450)),
+    (palette::STONE_DARK, rgb(0x5f5b6e)),
+    (palette::BARK_DARK, rgb(0x704c3c)),
+    (palette::GREEN_DEEP, rgb(0x2d7452)),
+    (palette::PLUM, rgb(0x76428e)),
+    (palette::OUTLINE, rgb(0x4a3a5a)),
+];
+
+/// The soft rim's shade: a cool violet the lower and right edges lean to.
+const RIM_SHADE: Rgba = rgb(0x3e3c5c);
+
+/// A character in the world's soft finish, for the bright 3D view: the
+/// dark outline round its shape comes off, its darkest colours lift, and
+/// its own edges carry its shape instead, a touch lighter where the sun
+/// falls (top) and a touch deeper where it doesn't (bottom and right).
+/// The outlines inside it, like eyes and seams, stay, only softer.
+fn soften(frame: &Canvas) -> Canvas {
+    let (w, h) = (frame.width() as i32, frame.height() as i32);
+    let opaque = |canvas: &Canvas, x: i32, y: i32| canvas.get(x, y)[3] > 0;
+    // The outline's outer ring: outline pixels open to the outside.
+    let mut body = frame.clone();
+    for y in 0..h {
+        for x in 0..w {
+            let open =
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| !opaque(frame, x + dx, y + dy));
+            if frame.get(x, y) == palette::OUTLINE && open {
+                body.set(x, y, [0; 4]);
+            }
+        }
+    }
+    let mut out = body.clone();
+    for y in 0..h {
+        for x in 0..w {
+            let color = body.get(x, y);
+            if color[3] == 0 {
+                continue;
+            }
+            let lifted = LIFTED.iter().find(|(from, _)| *from == color).map_or(color, |(_, to)| *to);
+            let shaded = if !opaque(&body, x, y + 1) || !opaque(&body, x + 1, y) {
+                mix(lifted, RIM_SHADE, 0.35)
+            } else if !opaque(&body, x, y - 1) {
+                mix(lifted, palette::WHITE, 0.18)
+            } else {
+                lifted
+            };
+            out.set(x, y, shaded);
+        }
+    }
+    out
+}
+
+/// `from` moved `amount` of the way to `to`, keeping `from`'s alpha.
+fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
+    let channel = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * amount).round() as u8;
+    [channel(from[0], to[0]), channel(from[1], to[1]), channel(from[2], to[2]), from[3]]
 }
 
 /// A small deterministic integer hash: the only "randomness" the art uses,
@@ -193,4 +286,42 @@ fn hash(x: u32, y: u32, seed: u32) -> u32 {
     h ^= h >> 12;
     h = h.wrapping_mul(0x297A_2D39);
     h ^ (h >> 15)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Characters wear no dark outline round their shape, and nothing in
+    /// them is the old near-black.
+    #[test]
+    fn characters_have_no_dark_outline() {
+        for id in SpriteId::ALL.into_iter().filter(|&id| is_character(id)) {
+            let sheet = sheet(id);
+            let (w, h) = (sheet.frame_width as i32, sheet.frame_height as i32);
+            for pixels in &sheet.frames {
+                let at = |x: i32, y: i32| -> [u8; 4] {
+                    if x < 0 || y < 0 || x >= w || y >= h {
+                        return [0; 4];
+                    }
+                    let i = ((y * w + x) * 4) as usize;
+                    [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+                };
+                for y in 0..h {
+                    for x in 0..w {
+                        let color = at(x, y);
+                        assert_ne!(color, palette::COAL, "{id:?}");
+                        let rim = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                            .iter()
+                            .any(|(dx, dy)| at(x + dx, y + dy)[3] == 0);
+                        if color[3] > 0 && rim {
+                            assert_ne!(color, palette::OUTLINE, "{id:?} at {x},{y}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(is_character(SpriteId::HeroIdle) && is_character(SpriteId::DragonAshen));
+        assert!(!is_character(SpriteId::Tree) && !is_character(SpriteId::Arrow));
+    }
 }
