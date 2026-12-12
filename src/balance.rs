@@ -15,13 +15,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, BoonOffer, CommandQueue, Dragon, GameState, HeroState, Interpolated, Monster, Player,
-    RunPhase, RunStats, Tuning,
+    PlayerProfile, RunPhase, RunStats, Tuning,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::bot::{BoonPolicy, Pilot, Policy, Sight};
 use emberbound_domain::command::Command;
-use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+use emberbound_domain::profile::{DragonId, HeroId, Loadout, RealmId};
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
 
@@ -139,16 +139,12 @@ pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone()))).insert_resource(Tuning(tables.clone()));
-    let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     if let Some(Pick { hero, weapon, dragon }) = pick {
-        queue.push_back(Command::SetLoadout {
-            hero,
-            weapon: Some(weapon),
-            dragon,
-            realm: RealmId::default(),
-        });
+        // A bot's pick, not a player's: the profile owns whatever it plays.
+        let loadout = Loadout::new(hero, Some(weapon), dragon, RealmId::default());
+        app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, 0);
     }
-    queue.push_back(Command::StartRun { seed: Some(seed) });
+    app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
 
     let mut run = BotRun {
         bot: bot.clone(),
@@ -169,8 +165,8 @@ pub fn play(bot: &Bot, pick: Option<Pick>, seed: u64, tables: &Tables, max_ticks
             if !loadout_checked {
                 let (hero, picked) = (world.resource::<HeroState>(), pick.expect("checked above"));
                 let played = Pick { hero: hero.hero, weapon: hero.weapon, dragon: hero.dragon };
-                // A loadout the profile can't pick is ignored: the report
-                // would be the default loadout's under another name.
+                // A pick the tuning doesn't list plays a stand-in: the
+                // report would be the stand-in's under another name.
                 assert_eq!(played, picked, "balance loadout {} was not played", picked.label());
                 loadout_checked = true;
             }
