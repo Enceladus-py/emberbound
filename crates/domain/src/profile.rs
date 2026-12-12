@@ -1040,12 +1040,17 @@ mod tests {
     }
 
     #[test]
+    fn a_save_without_scales_writes_no_scales_line() {
+        assert!(!Profile::default().to_text().contains("scales"));
+    }
+
+    #[test]
     fn a_newer_format_still_loads() {
         let text =
-            format!("version=99\nwallet.scales=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
+            format!("version=99\nwallet.shards=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
         let profile = Profile::from_text(&text);
         assert_eq!(profile.version, 99);
-        let kept = Unknown { lines: vec![("wallet.scales".into(), "5".into())], ..Unknown::default() };
+        let kept = Unknown { lines: vec![("wallet.shards".into(), "5".into())], ..Unknown::default() };
         assert_eq!(
             Profile { version: Profile::VERSION, unknown: Unknown::default(), ..profile.clone() },
             rich_profile()
@@ -1053,7 +1058,7 @@ mod tests {
         assert_eq!(profile.unknown, kept);
         let saved = profile.to_text();
         assert!(saved.starts_with("version=99\n"), "a newer build's number is kept: {saved}");
-        assert!(saved.contains("\nwallet.scales=5\n"));
+        assert!(saved.contains("\nwallet.shards=5\n"));
         assert_eq!(Profile::from_text(&saved), profile);
     }
 
