@@ -1,4 +1,6 @@
-//! Ember Wake: a dash leaves burning patches behind that hurt the horde.
+//! Ember Wake: the hero's special move sets the ground alight. A move that
+//! carries the hero (a dash, a step, a roll) leaves a trail of burning
+//! patches behind it; one cast where they stand rings them with fire.
 
 use bevy::prelude::*;
 use emberbound_core::SpriteId;
@@ -25,6 +27,12 @@ const PATCH_FPS: f32 = 9.0;
 const FADE_STEPS: f32 = 6.0;
 /// Burning patches lie on the ground, under everything standing on it.
 const PATCH_Z: f32 = layer::SHADOW + 0.5;
+/// Patches in the ring laid around a hero whose special move keeps them
+/// in place, plus one under their feet.
+const RING_PATCHES: usize = 8;
+/// Distance from the hero to the ring's patches: close enough that the
+/// patches' burns overlap into one circle of fire.
+const RING_RADIUS: f32 = 16.0;
 
 /// The trail being laid by the current dash.
 #[derive(Resource, Default)]
@@ -48,7 +56,9 @@ pub struct FirePatch {
     burn: Timer,
 }
 
-/// Starts a trail when the hero dashes and drops patches along it.
+/// Starts a trail when the hero dashes and drops patches along it, or,
+/// for a hero whose special move keeps them in place, rings them with
+/// patches at once.
 pub fn lay_trail(
     time: Res<Time>,
     hero_state: Res<HeroState>,
@@ -64,6 +74,15 @@ pub fn lay_trail(
     if damage <= 0.0 {
         return;
     }
+    // Patches sit at the hero's feet.
+    let feet = transform.translation.truncate() - Vec2::Y * 4.0;
+    if dashed && !hero_state.hero.signature().carries_the_hero() {
+        trail.remaining = 0.0;
+        for at in ring(feet) {
+            spawn_patch(&mut commands, &library, at, damage);
+        }
+        return;
+    }
     if dashed {
         trail.remaining = TRAIL_SECONDS;
         trail.last_patch = None;
@@ -73,16 +92,27 @@ pub fn lay_trail(
     }
     trail.remaining -= time.delta_secs();
 
-    let here = transform.translation.truncate();
-    if trail.last_patch.is_some_and(|last| last.distance(here) < PATCH_SPACING) {
+    if trail.last_patch.is_some_and(|last| last.distance(feet) < PATCH_SPACING) {
         return;
     }
-    trail.last_patch = Some(here);
-    // Patches sit at the hero's feet.
-    let feet = here - Vec2::Y * 4.0;
+    trail.last_patch = Some(feet);
+    spawn_patch(&mut commands, &library, feet, damage);
+}
+
+/// Where the patches of a ring around `center` go: the center, then
+/// [`RING_PATCHES`] evenly around it.
+fn ring(center: Vec2) -> impl Iterator<Item = Vec2> {
+    let around = (0..RING_PATCHES).map(move |i| {
+        let angle = i as f32 / RING_PATCHES as f32 * std::f32::consts::TAU;
+        center + Vec2::from_angle(angle) * RING_RADIUS
+    });
+    std::iter::once(center).chain(around)
+}
+
+fn spawn_patch(commands: &mut Commands, library: &SpriteLibrary, at: Vec2, damage: f32) {
     commands.spawn((
         library.animated(SpriteId::FirePatch, PATCH_FPS),
-        Transform::from_translation(feet.extend(PATCH_Z)),
+        Transform::from_translation(at.extend(PATCH_Z)),
         FirePatch {
             damage,
             life: Timer::from_seconds(PATCH_LIFETIME, TimerMode::Once),
@@ -236,6 +266,47 @@ mod tests {
         let count = laid.len();
         run(&mut app, hero, Vec2::X * 4.0, 30);
         assert_eq!(patches(&mut app).len(), count, "the trail ends after {TRAIL_SECONDS}s");
+    }
+
+    #[test]
+    fn the_dash_the_step_and_the_roll_carry_the_hero() {
+        use emberbound_domain::profile::HeroId;
+        let moving: Vec<HeroId> =
+            HeroId::ALL.iter().copied().filter(|hero| hero.signature().carries_the_hero()).collect();
+        assert_eq!(moving, [HeroId::Warrior, HeroId::Duelist, HeroId::Ranger]);
+        // The same moves share the dash's sound.
+        for hero in HeroId::ALL {
+            let signature = hero.signature();
+            let whoosh = emberbound_core::GameCue::of(signature) == emberbound_core::GameCue::Dash;
+            assert_eq!(whoosh, signature.carries_the_hero(), "{signature:?}");
+        }
+    }
+
+    #[test]
+    fn a_move_cast_in_place_rings_the_hero_with_fire_once() {
+        use emberbound_domain::profile::HeroId;
+        for hero_id in [HeroId::Emberseer, HeroId::Bastion, HeroId::Wyrmcaller] {
+            let mut app = app(4.0);
+            app.world_mut().resource_mut::<HeroState>().hero = hero_id;
+            let hero = spawn_hero(&mut app);
+            app.world_mut().get_mut::<Transform>(hero).unwrap().translation = Vec3::new(50.0, 20.0, 0.0);
+            dash(&mut app, hero);
+            run(&mut app, hero, Vec2::ZERO, 1);
+            let laid = patches(&mut app);
+            assert_eq!(laid.len(), RING_PATCHES + 1, "{hero_id:?}: {laid:?}");
+            let feet = Vec2::new(50.0, 16.0);
+            assert_eq!(
+                laid.iter().filter(|at| at.distance(feet) < 0.01).count(),
+                1,
+                "{hero_id:?}: one in the middle"
+            );
+            let around = laid.iter().filter(|at| (at.distance(feet) - RING_RADIUS).abs() < 0.01).count();
+            assert_eq!(around, RING_PATCHES, "{hero_id:?}: the rest in a circle");
+
+            // Walking on after it lays nothing more: the ring is not a trail.
+            run(&mut app, hero, Vec2::X * 5.0, 20);
+            assert_eq!(patches(&mut app).len(), RING_PATCHES + 1, "{hero_id:?}");
+        }
     }
 
     #[test]
