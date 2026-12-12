@@ -8,6 +8,7 @@ mod glyphs;
 mod hero;
 mod monsters;
 mod pad;
+mod portrait;
 mod projectiles;
 mod props;
 mod tiles;
@@ -205,6 +206,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
+        SpriteId::HeroPortraits => portrait::portraits(),
     };
     SpriteSheet::from_frames(frames)
 }

@@ -338,6 +338,71 @@ pub enum SpriteId {
     /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
     /// white and greys so the UI can tint them with an item's rarity.
     GearGlyphs,
+    /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
+    /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
+    HeroPortraits,
+}
+
+/// Whose bust a portrait shows. The art crate knows nothing about heroes;
+/// the UI maps each hero to its bust.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PortraitBust {
+    /// The knight: a steel helm, a red plume and a red cloak.
+    Warrior,
+    /// A pointed green hood and a quiver strap.
+    Ranger,
+    /// A violet hood trimmed with gold.
+    Emberseer,
+    /// A charcoal hood and a sky-blue scarf.
+    Duelist,
+    /// A great helm with its visor up, and a gold tabard.
+    Bastion,
+    /// A horned green hood and a sand robe.
+    Wyrmcaller,
+}
+
+impl PortraitBust {
+    pub const ALL: [PortraitBust; 6] = [
+        PortraitBust::Warrior,
+        PortraitBust::Ranger,
+        PortraitBust::Emberseer,
+        PortraitBust::Duelist,
+        PortraitBust::Bastion,
+        PortraitBust::Wyrmcaller,
+    ];
+}
+
+/// The expressions a portrait wears, from fresh to nearly beaten, and the
+/// wide-eyed flinch of a blow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PortraitFace {
+    /// A smile and easy brows.
+    Confident,
+    /// A level mouth and lowered brows.
+    Focused,
+    /// Gritted teeth, narrowed eyes and a scratch.
+    Gritting,
+    /// Gritted teeth, blood, a bruise and sweat, in a cracked frame.
+    Bloodied,
+    /// Wide eyes and an open mouth, for the moment a blow lands. It never
+    /// blinks.
+    Ouch,
+}
+
+impl PortraitFace {
+    pub const ALL: [PortraitFace; 5] = [
+        PortraitFace::Confident,
+        PortraitFace::Focused,
+        PortraitFace::Gritting,
+        PortraitFace::Bloodied,
+        PortraitFace::Ouch,
+    ];
+}
+
+/// The frame of [`SpriteId::HeroPortraits`] that shows `bust` wearing
+/// `face`, with the eyes shut if `blink`.
+pub fn portrait_frame(bust: PortraitBust, face: PortraitFace, blink: bool) -> usize {
+    (bust as usize * PortraitFace::ALL.len() + face as usize) * 2 + usize::from(blink)
 }
 
 /// Pictures for the four places gear is worn. Frame `glyph as usize` of
@@ -520,7 +585,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 189] = [
+    pub const ALL: [SpriteId; 190] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -710,6 +775,7 @@ impl SpriteId {
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
         SpriteId::GearGlyphs,
+        SpriteId::HeroPortraits,
     ];
 }
 
@@ -800,6 +866,7 @@ mod tests {
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),
+            HeroPortraits => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
