@@ -1,14 +1,15 @@
 // Sazkara (#194), played end to end: its own ground and monsters (leeches
 // and bog toads, will-o'-wisps from 25 s, and drowned knights once the
-// first boss falls) and its own boss chain: the Drowned captain, the Bog
-// witch and the Leech mother. The Warrior wades through the marsh for half
-// a minute, swinging and healed every 5 s, and is poisoned on the way (a
-// leech latching on or a toad's spit); then each boss is lured out by a
-// horde struck down and smitten, with a heal every second; the fall of the
-// last wins the run.
+// first boss falls) and its own boss chain of four: the Drowned captain,
+// the Bog witch, the Leech mother and the Hydra. The Warrior wades through
+// the marsh for half a minute, swinging and healed every 5 s, and is
+// poisoned on the way (a leech latching on or a toad's spit); then each
+// boss is lured out by a horde struck down and smitten, with a heal every
+// second (the Hydra three times: its heads, their stumps, then its
+// unguarded body); the fall of the last wins the run.
 (
     seed: 1,
-    ticks: 3600,
+    ticks: 4600,
     loadout: (Warrior, Cinder, Marsh),
     commands: [
         Hold(intent: (movement: (1.0, 0.0), attack: true), ticks: 300), Heal,
@@ -26,6 +27,10 @@
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 58), Heal,
         Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
         Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 58), Heal,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 60), Heal, SmiteDragon,
+        Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60), Heal,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
@@ -38,7 +43,8 @@
         // A leech or a toad's venom poisons the hero on the way.
         At(tick: 1, until: 1799, hero_poisoned: true),
         At(tick: 2400, dragons_slain_at_least: 1),
-        // The chain, ending with the Leech mother, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 3600),
+        At(tick: 3600, dragons_slain_at_least: 3),
+        // The chain, ending with the Hydra, wins the run.
+        Event(name: "run_end", outcome: "victory", by_tick: 4600),
     ],
 )

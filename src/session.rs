@@ -369,6 +369,8 @@ fn finish_run(
             level: hero.progress.level(),
             kills: stats.kills,
             elapsed: stats.elapsed,
+            // Weighed against its own realm's chain (Sazkara's is four long).
+            chain: tuning.realms.spec(hero.realm).chain_length(),
         };
         new_best.0 = profile.record_run(run);
         let victory = *outcome == GameState::Victory;
@@ -1133,7 +1135,8 @@ mod tests {
     #[test]
     fn a_worse_run_keeps_the_old_record() {
         let mut app = app();
-        let old = BestRun { dragons_slain: 2, level: 12, kills: 300, elapsed: 600.0 };
+        let old =
+            BestRun { dragons_slain: 2, level: 12, kills: 300, elapsed: 600.0, chain: BestRun::USUAL_CHAIN };
         app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Hero);
         app.update();
@@ -1145,7 +1148,8 @@ mod tests {
     #[test]
     fn a_better_run_breaks_the_record() {
         let mut app = app();
-        let old = BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0 };
+        let old =
+            BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0, chain: BestRun::USUAL_CHAIN };
         app.world_mut().resource_mut::<PlayerProfile>().best_run = Some(old);
         die(&mut app, ActorKind::Dragon(BossKind::MossWyrm));
         die(&mut app, ActorKind::Hero);

@@ -1,9 +1,9 @@
-// Sazkara's last boss (#194): Emsana, the Leech Mother. A high-level
+// Sazkara's third boss (#194): Emsana, the Leech Mother. A high-level
 // Warrior (2000 embers up front) lures and smites the Drowned captain and
 // the Bog witch, then lures the mother. She breeds leeches a few seconds in,
 // and with the Warrior standing still they latch on and poison him (she
-// heals on up to three that cling); smitten at last, her fall ends the chain
-// and wins the run. Checked to hold for seeds 1-10.
+// heals on up to three that cling); smitten at last, she falls, and the run
+// goes on, for the Hydra is still to come. Checked to hold for seeds 1-10.
 (
     seed: 1,
     ticks: 1100,
@@ -27,7 +27,8 @@
         // They latch on and poison the hero.
         At(tick: 300, until: 880, hero_poisoned: true),
         At(tick: 880, hero_alive: true, dragons: 1, only_dragons: ["LeechMother"]),
-        // Her fall, the last of Sazkara's chain, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 1100),
+        // She falls, the third of Sazkara's four, and the run goes on.
+        At(tick: 1080, hero_alive: true, dragons_slain_at_least: 3),
+        NoEvent(name: "run_end"),
     ],
 )

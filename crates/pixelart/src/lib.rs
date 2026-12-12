@@ -338,6 +338,17 @@ pub enum SpriteId {
     /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
     /// white and greys so the UI can tint them with an item's rarity.
     GearGlyphs,
+    // --- Sazkara's last boss (#194) ---
+    /// Yedra, the Hydra: its scaled body heaving in black water, neck roots
+    /// on its back (32x32, two frames).
+    Hydra,
+    /// One of its heads on its neck, facing right, jaws shut then gaping
+    /// (16x16, two frames).
+    HydraHead,
+    /// A cut head's raw stump, bleeding (16x16, two frames).
+    HydraStump,
+    /// A stump burned shut, charred, an ember in the scar (16x16).
+    HydraScar,
     /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
     /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
     HeroPortraits,
@@ -585,7 +596,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 190] = [
+    pub const ALL: [SpriteId; 194] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -775,6 +786,10 @@ impl SpriteId {
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
         SpriteId::GearGlyphs,
+        SpriteId::Hydra,
+        SpriteId::HydraHead,
+        SpriteId::HydraStump,
+        SpriteId::HydraScar,
         SpriteId::HeroPortraits,
     ];
 }
@@ -866,6 +881,8 @@ mod tests {
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs => (16, 16),
+            Hydra => (32, 32),
+            HydraHead | HydraStump | HydraScar => (16, 16),
             HeroPortraits => (32, 32),
             AimPointer => (7, 7),
             AimMark => (9, 9),
@@ -1413,6 +1430,27 @@ mod tests {
         let ice = sheet(TileIce);
         assert_eq!(ice.frames.len(), 4);
         assert!(ice.frames.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// Yedra, the Hydra (#194): its body towers over the drowned knight and
+    /// heaves from frame to frame; a head gapes in its second frame and is
+    /// smaller than the body; a stump bleeds, and a burned one is charred
+    /// apart from the raw stump.
+    #[test]
+    fn the_hydra_has_a_body_heads_and_stumps() {
+        use SpriteId::*;
+        let opaque = |frame: &[u8]| frame.chunks(4).filter(|px| px[3] > 0).count();
+        let (body, head, stump, scar) = (sheet(Hydra), sheet(HydraHead), sheet(HydraStump), sheet(HydraScar));
+        let knight = sheet(DrownedKnight);
+        assert!(body.frame_height > knight.frame_height);
+        assert!(opaque(&body.frames[0]) > opaque(&knight.frames[0]) * 2);
+        for animated in [&body, &head, &stump] {
+            assert_eq!(animated.frames.len(), 2);
+            assert_ne!(animated.frames[0], animated.frames[1]);
+        }
+        assert!(opaque(&head.frames[0]) < opaque(&body.frames[0]));
+        assert_ne!(scar.frames[0], stump.frames[0]);
+        assert_ne!(head.frames[0], stump.frames[0]);
     }
 
     #[test]

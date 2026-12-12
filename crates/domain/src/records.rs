@@ -12,12 +12,19 @@ pub struct BestRun {
     pub kills: u32,
     /// Seconds spent fighting.
     pub elapsed: f32,
+    /// How many bosses its realm's chain held (most hold three, Sazkara's
+    /// four). A record saved before chains could differ held the usual
+    /// [`BossKind::CHAIN_LENGTH`].
+    pub chain: u32,
 }
 
 impl BestRun {
+    /// The usual chain, for records saved without one.
+    pub const USUAL_CHAIN: u32 = BossKind::CHAIN_LENGTH as u32;
+
     /// Whether the run slew every boss of its realm's chain.
     pub fn is_victory(&self) -> bool {
-        self.dragons_slain as usize >= BossKind::CHAIN_LENGTH
+        self.dragons_slain >= self.chain
     }
 
     /// Whether this run ranks above `other`: more dragons slain, then a
@@ -43,21 +50,29 @@ impl BestRun {
         }
     }
 
-    /// Plain `key=value` lines, read back by [`BestRun::from_text`].
+    /// Plain `key=value` lines, read back by [`BestRun::from_text`]. The
+    /// chain is written only when it is not the usual one, so a record of a
+    /// three-boss realm reads as it always did.
     pub fn to_text(&self) -> String {
-        format!(
+        let mut text = format!(
             "dragons_slain={}\nlevel={}\nkills={}\nelapsed={}\n",
             self.dragons_slain, self.level, self.kills, self.elapsed
-        )
+        );
+        if self.chain != Self::USUAL_CHAIN {
+            text.push_str(&format!("chain={}\n", self.chain));
+        }
+        text
     }
 
-    /// The keys [`BestRun::to_text`] writes.
-    pub const FIELDS: [&'static str; 4] = ["dragons_slain", "level", "kills", "elapsed"];
+    /// The keys [`BestRun::to_text`] may write (`chain` only when unusual).
+    pub const FIELDS: [&'static str; 5] = ["dragons_slain", "level", "kills", "elapsed", "chain"];
 
-    /// Reads what [`BestRun::to_text`] wrote. Anything missing, unknown or
-    /// malformed means there is no usable record.
+    /// Reads what [`BestRun::to_text`] wrote. Anything missing (but the
+    /// chain, which is the usual one then), unknown or malformed means there
+    /// is no usable record.
     pub fn from_text(text: &str) -> Option<BestRun> {
         let (mut dragons_slain, mut level, mut kills, mut elapsed) = (None, None, None, None);
+        let mut chain = Self::USUAL_CHAIN;
         for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
             let (key, value) = line.split_once('=')?;
             let value = value.trim();
@@ -65,13 +80,20 @@ impl BestRun {
                 "dragons_slain" => dragons_slain = Some(value.parse().ok()?),
                 "level" => level = Some(value.parse().ok()?),
                 "kills" => kills = Some(value.parse().ok()?),
+                "chain" => chain = value.parse().ok().filter(|chain| *chain > 0)?,
                 "elapsed" => {
                     elapsed = Some(value.parse::<f32>().ok().filter(|s| s.is_finite() && *s >= 0.0)?)
                 }
                 _ => return None,
             }
         }
-        Some(BestRun { dragons_slain: dragons_slain?, level: level?, kills: kills?, elapsed: elapsed? })
+        Some(BestRun {
+            dragons_slain: dragons_slain?,
+            level: level?,
+            kills: kills?,
+            elapsed: elapsed?,
+            chain,
+        })
     }
 }
 
@@ -82,7 +104,7 @@ mod tests {
     const ALL: u32 = BossKind::CHAIN_LENGTH as u32;
 
     fn run(dragons_slain: u32, level: u32, kills: u32, elapsed: f32) -> BestRun {
-        BestRun { dragons_slain, level, kills, elapsed }
+        BestRun { dragons_slain, level, kills, elapsed, chain: BestRun::USUAL_CHAIN }
     }
 
     #[test]
@@ -145,6 +167,22 @@ mod tests {
         ] {
             assert_eq!(BestRun::from_text(broken), None, "{broken:?}");
         }
+    }
+
+    /// Sazkara's chain is four long (#194): three bosses slain there is no
+    /// victory, four is, and the chain survives a round trip; a record of
+    /// a three-boss realm is written as it always was.
+    #[test]
+    fn a_longer_chain_needs_more_bosses_to_win() {
+        let marsh = |dragons_slain| BestRun { chain: 4, ..run(dragons_slain, 9, 50, 300.0) };
+        assert!(!marsh(3).is_victory() && marsh(4).is_victory());
+        assert!(run(3, 9, 50, 300.0).is_victory());
+        assert!(!marsh(3).beats(&BestRun { elapsed: 400.0, ..marsh(3) }), "no victory, no tie-break");
+        assert!(marsh(4).beats(&BestRun { elapsed: 400.0, ..marsh(4) }));
+        assert_eq!(BestRun::from_text(&marsh(4).to_text()), Some(marsh(4)));
+        assert!(marsh(4).to_text().contains("chain=4"));
+        assert!(!run(3, 9, 50, 300.0).to_text().contains("chain"));
+        assert_eq!(BestRun::from_text("dragons_slain=1\nlevel=2\nkills=3\nelapsed=4\nchain=0"), None);
     }
 
     #[test]

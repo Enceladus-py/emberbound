@@ -481,5 +481,34 @@
                 feed_cap: 3,
             )),
         ),
+        // Yedra, the Hydra: Sazkara's last boss. Three heads on long necks
+        // bite and spit; its body can't be hurt while a head stands. A cut
+        // head grows back after five seconds unless its stump is struck
+        // shut first; enraged, its heads spit and regrow faster.
+        (
+            kind: Hydra,
+            max_health: 1000.0,
+            speed: 18.0,
+            contact_damage: 18.0,
+            armor: 2.0,
+            xp_reward: 120,
+            radius: 15.0,
+            enrage_below: 0.5,
+            summons: None,
+            pattern: Hydra((
+                heads: 3,
+                head_health: 260.0,
+                head_radius: 7.0,
+                bite_damage: 16.0,
+                neck: 26.0,
+                neck_spread_degrees: 90.0,
+                spit_cooldown: 3.0,
+                spit_damage: 11.0,
+                spit_speed: 90.0,
+                regrow_seconds: 5.0,
+                stump_health: 40.0,
+                enraged_haste: 1.4,
+            )),
+        ),
     ],
 )
