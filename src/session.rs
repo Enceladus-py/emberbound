@@ -459,7 +459,10 @@ mod tests {
             if list {
                 tuning.realms.realms.insert(realm, listed);
             }
-            app.world_mut().resource_mut::<PlayerProfile>().selected.realm = realm;
+            let needed = tuning.realms.objectives_to_unlock;
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            let loadout = Loadout { realm, ..profile.selected };
+            profile.own_and_select(loadout, needed);
             app.world_mut().write_message(ChangeScreen(GameState::InRun));
             app.update();
             app.update();

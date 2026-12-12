@@ -298,7 +298,7 @@ impl std::fmt::Display for Failure {
 }
 
 /// Selects `loadout` for the next run, owning all it needs: a test fixture,
-/// not a player's pick, so it plays whatever the profile has unlocked.
+/// not a player's pick, so it plays as asked whatever the profile had unlocked.
 fn pick_fixture(app: &mut App, loadout: Loadout) {
     let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
     app.world_mut().resource_mut::<PlayerProfile>().own_and_select(loadout, needed);
