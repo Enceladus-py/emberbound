@@ -301,4 +301,67 @@ mod tests {
         );
         assert!(kills > 0, "the hero fought");
     }
+
+    /// The chest (#200, #201): finishing all three of a run's objectives is
+    /// worth one boon pick on top of the level-ups, once. A driver finishes
+    /// each seed's draw: it steps onto the relic, smites hordes until the
+    /// hunt is done, then smites the field until the elite (at 30 s) falls.
+    /// Every offer gets a pick; at the end every level-up and the chest have
+    /// each given one boon.
+    #[test]
+    fn finishing_every_objective_opens_the_chest_once() {
+        use emberbound_domain::boons::Boon;
+        use emberbound_domain::objective::Objective;
+
+        for seed in 1..=10u64 {
+            let mut app = crate::headless_app(seed);
+            let mut done_at = None;
+            for frame in 0..20_000 {
+                let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
+                let stats = app.world().resource::<RunStats>().clone();
+                let objectives = &stats.objectives;
+                assert_eq!(objectives.0.len(), 3, "seed {seed}: a run draws three objectives");
+                let state = *app.world().resource::<State<GameState>>().get();
+                assert_eq!(state, GameState::InRun, "seed {seed}: the hero fell at frame {frame}: {stats:?}");
+                if objectives.all_done() && done_at.is_none() {
+                    done_at = Some(frame);
+                }
+                let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+                if phase == Some(RunPhase::ChoosingBoon) {
+                    if !queue.has_waiting(&Command::ChooseBoon { index: 0 }) {
+                        queue.push_back(Command::ChooseBoon { index: 0 });
+                    }
+                } else if queue.is_empty() && phase == Some(RunPhase::Fighting) {
+                    let open = |kind: fn(&Objective) -> bool| {
+                        objectives.0.iter().any(|goal| kind(&goal.objective) && !goal.is_done())
+                    };
+                    if let Some((x, y)) = objectives.open_relic() {
+                        let pos = emberbound_domain::world::WorldMap::tile_center(x, y);
+                        queue.extend([Command::Teleport { pos }, Command::Wait { ticks: 2 }]);
+                    } else if open(|goal| matches!(goal, Objective::Hunter { .. })) {
+                        queue.extend([
+                            Command::SpawnHorde { count: 40 },
+                            Command::Wait { ticks: 2 },
+                            Command::SmiteMonsters,
+                            Command::Heal,
+                            Command::Wait { ticks: 5 },
+                        ]);
+                    } else if !objectives.all_done() {
+                        queue.extend([Command::SmiteMonsters, Command::Heal, Command::Wait { ticks: 20 }]);
+                    } else if done_at.is_some_and(|at| frame > at + 60) {
+                        // Every pick is in, and nothing is owed.
+                        break;
+                    } else {
+                        queue.push_back(Command::Wait { ticks: 1 });
+                    }
+                }
+                app.update();
+            }
+            assert!(done_at.is_some(), "seed {seed}: the objectives were never all done");
+            let hero = *app.world().resource::<HeroState>();
+            let picks: u32 = Boon::ALL.iter().map(|boon| u32::from(hero.stats.stacks(*boon))).sum();
+            let level_ups = hero.progress.level() - 1;
+            assert_eq!(picks, level_ups + 1, "seed {seed}: one pick per level-up, and one chest");
+        }
+    }
 }
