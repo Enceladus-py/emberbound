@@ -1,0 +1,35 @@
+(
+    seed: 4,
+    ticks: 3600,
+    loadout: (Warrior, Cinder, Frostfang),
+    commands: [
+        GrantEmbers(amount: 2000),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        Hold(intent: (attack: true), ticks: 300), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        // The horde's fall lures the chieftain, not an elder dragon.
+        At(tick: 60, dragons: 1, only_dragons: ["YetiChieftain"]),
+        // Ten seconds of fighting do not fell it.
+        At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["YetiChieftain"]),
+        // Then it falls, and the hero stands.
+        At(tick: 3600, hero_alive: true, dragons_slain_at_least: 1),
+        NoEvent(name: "run_end"),
+    ],
+)
