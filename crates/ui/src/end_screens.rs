@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
-    RunGear, RunSeed, RunStats, Tuning,
+    RunGear, RunSeed, RunStats, SpriteLibrary, Tuning,
 };
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
@@ -27,7 +27,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
         .add_systems(
             Update,
-            (choose, list_run_achievements, list_run_gear, count_up).run_if(
+            (choose, list_run_achievements, list_run_gear, reveal_gear, count_up).run_if(
                 |state: Res<State<GameState>>| {
                     matches!(state.get(), GameState::GameOver | GameState::Victory)
                 },
@@ -223,8 +223,9 @@ fn list_run_achievements(
 
 /// The block of the gear the run found (#139), filled in once the app has
 /// weighed the finished run (the frame after the screen appears): "Item
-/// found!" over each item's name in its rarity's colour, and what an item
-/// already owned became.
+/// found!" over a row per item, its slot's icon and its name in its rarity's
+/// colour (and what an item already owned became), each row popping in after
+/// the one before it.
 #[derive(Component)]
 struct RunFinds;
 
@@ -262,9 +263,58 @@ fn find_line(found: &Found, lang: Lang) -> String {
     }
 }
 
+/// The side of a found item's icon, in pixels (the 16x16 glyph, doubled).
+const FIND_ICON: f32 = 32.0;
+/// Seconds between one found item's reveal and the next.
+const REVEAL_STAGGER: f32 = 0.35;
+/// Seconds one found item takes to pop in.
+const REVEAL_SECONDS: f32 = 0.4;
+
+/// A found item's row still popping in: it waits `delay` seconds, then grows
+/// past its size and settles while its icon and name fade in. Presentation
+/// only, timed by the frame clock.
+#[derive(Component, Debug, Clone, Copy)]
+struct Reveal {
+    delay: f32,
+    seconds: f32,
+}
+
+/// How far into its pop a row is, 0 to 1, after `seconds` past its delay.
+fn reveal_progress(seconds: f32) -> f32 {
+    (seconds / REVEAL_SECONDS).clamp(0.0, 1.0)
+}
+
+/// The row's scale at `progress`: from small, out past full size, back to it.
+fn reveal_scale(progress: f32) -> f32 {
+    // Ease out with a little overshoot ("back" easing).
+    const OVERSHOOT: f32 = 1.7;
+    let t = progress - 1.0;
+    1.0 + (OVERSHOOT + 1.0) * t.powi(3) + OVERSHOOT * t.powi(2)
+}
+
+/// A found item's row: its slot's icon tinted in its rarity's colour, then
+/// its line, hidden until its [`Reveal`] runs.
+fn find_row(library: &SpriteLibrary, found: &Found, index: usize, lang: Lang) -> impl Bundle {
+    let tint = gear_rarity_color(found.rarity);
+    (
+        Node { column_gap: px(8), align_items: AlignItems::Center, ..default() },
+        UiTransform { scale: Vec2::ZERO, ..UiTransform::IDENTITY },
+        Reveal { delay: index as f32 * REVEAL_STAGGER, seconds: 0.0 },
+        children![
+            (
+                Node { width: px(FIND_ICON), height: px(FIND_ICON), ..default() },
+                crate::equipment::icon(library, found.item.slot(), tint.with_alpha(0.0)),
+                Pickable::IGNORE,
+            ),
+            label(find_line(found, lang), font::SMALL, tint.with_alpha(0.0)),
+        ],
+    )
+}
+
 fn list_run_gear(
     mut commands: Commands,
     found: Option<Res<RunGear>>,
+    library: Res<SpriteLibrary>,
     language: Res<Language>,
     mut blocks: Query<(Entity, Ref<RunFinds>, &mut Node)>,
 ) {
@@ -282,11 +332,8 @@ fn list_run_gear(
         if found.0.is_empty() {
             continue;
         }
-        let lines: Vec<_> = found
-            .0
-            .iter()
-            .map(|found| label(find_line(found, lang), font::SMALL, gear_rarity_color(found.rarity)))
-            .collect();
+        let rows: Vec<_> =
+            found.0.iter().enumerate().map(|(index, found)| find_row(&library, found, index, lang)).collect();
         commands.spawn((label(say(lang, Key::GearFound), font::BODY, theme::XP), ChildOf(block)));
         commands.spawn((
             Node {
@@ -295,9 +342,45 @@ fn list_run_gear(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            Children::spawn(SpawnIter(lines.into_iter())),
+            Children::spawn(SpawnIter(rows.into_iter())),
             ChildOf(block),
         ));
+    }
+}
+
+/// Pops the found items in one after another: each row grows into place
+/// while its icon and name fade in, then keeps its full size and colour.
+fn reveal_gear(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut rows: Query<(Entity, &mut Reveal, &mut UiTransform, &Children)>,
+    mut icons: Query<&mut ImageNode>,
+    mut texts: Query<&mut TextColor>,
+) {
+    for (row, mut reveal, mut transform, children) in &mut rows {
+        let mut step = time.delta_secs();
+        let waited = step.min(reveal.delay);
+        reveal.delay -= waited;
+        step -= waited;
+        if reveal.delay > 0.0 {
+            continue;
+        }
+        reveal.seconds += step;
+        let progress = reveal_progress(reveal.seconds);
+        transform.scale = Vec2::splat(reveal_scale(progress));
+        let alpha = (progress * 2.0).min(1.0);
+        for &child in children {
+            if let Ok(mut icon) = icons.get_mut(child) {
+                icon.color.set_alpha(alpha);
+            }
+            if let Ok(mut color) = texts.get_mut(child) {
+                color.0.set_alpha(alpha);
+            }
+        }
+        if progress >= 1.0 {
+            transform.scale = Vec2::ONE;
+            commands.entity(row).remove::<Reveal>();
+        }
     }
 }
 
@@ -612,11 +695,13 @@ mod tests {
             for child in world.get::<Children>(block).map(|c| c.to_vec()).unwrap_or_default() {
                 match world.get::<Text>(child) {
                     Some(text) => texts.push((text.0.clone(), None)),
-                    None => texts.extend(world.get::<Children>(child).unwrap().iter().map(|line| {
-                        (
-                            world.get::<Text>(line).unwrap().0.clone(),
-                            Some(world.get::<TextColor>(line).unwrap().0),
-                        )
+                    None => texts.extend(world.get::<Children>(child).unwrap().iter().map(|row| {
+                        let parts = world.get::<Children>(row).unwrap();
+                        let icon = world.get::<ImageNode>(parts[0]).unwrap();
+                        let line = parts[1];
+                        let color = world.get::<TextColor>(line).unwrap().0;
+                        assert_eq!(icon.color, color, "the icon is tinted like the name");
+                        (world.get::<Text>(line).unwrap().0.clone(), Some(color.with_alpha(1.0)))
                     })),
                 }
             }
@@ -644,6 +729,57 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(block(&mut app), (Vec::new(), Display::None), "a run that found nothing shows nothing");
+    }
+
+    #[test]
+    fn found_items_pop_in_one_after_another_and_settle() {
+        use bevy::time::TimeUpdateStrategy;
+        use emberbound_domain::gear::GearId;
+        use std::time::Duration;
+
+        let mut app = app(Vec::new());
+        app.add_systems(Update, (list_run_gear, reveal_gear).chain());
+        app.init_resource::<RunGear>();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(50)));
+        app.world_mut().resource_mut::<RunGear>().0 = vec![
+            Found { item: GearId::WindstriderBoots, rarity: Rarity::Legendary, duplicate_gold: None },
+            Found { item: GearId::CopperRing, rarity: Rarity::Common, duplicate_gold: None },
+        ];
+        app.update();
+        app.update();
+        let rows = |app: &mut App| {
+            let mut rows: Vec<(f32, f32, bool)> = app
+                .world_mut()
+                .query::<(&UiTransform, &Children, Option<&Reveal>)>()
+                .iter(app.world())
+                .filter(|(_, children, _)| {
+                    children.len() == 2 && app.world().get::<ImageNode>(children[0]).is_some()
+                })
+                .map(|(transform, children, reveal)| {
+                    let alpha = app.world().get::<TextColor>(children[1]).unwrap().0.alpha();
+                    (transform.scale.x, alpha, reveal.is_some())
+                })
+                .collect();
+            rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+            rows
+        };
+        let early = rows(&mut app);
+        assert_eq!(early.len(), 2);
+        assert!(early[0].0 > 0.0 && early[0].0 < 1.0, "the first item is popping in: {early:?}");
+        assert_eq!((early[1].0, early[1].1), (0.0, 0.0), "the second waits its turn: {early:?}");
+        for _ in 0..40 {
+            app.update();
+        }
+        assert_eq!(rows(&mut app), vec![(1.0, 1.0, false); 2], "both settle at full size and colour");
+    }
+
+    #[test]
+    fn the_reveal_starts_small_overshoots_and_settles() {
+        assert_eq!(reveal_scale(0.0), 0.0);
+        assert!((reveal_scale(1.0) - 1.0).abs() < 1e-6);
+        assert!((0..=20).any(|i| reveal_scale(i as f32 / 20.0) > 1.05), "it grows past full size");
+        assert_eq!(reveal_progress(-1.0), 0.0);
+        assert_eq!(reveal_progress(REVEAL_SECONDS * 2.0), 1.0);
     }
 
     #[test]
