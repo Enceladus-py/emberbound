@@ -23,6 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
+use crate::forge::ForgeUpgrade;
 use crate::gear::GearId;
 use crate::objective::Objective;
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -44,6 +45,10 @@ pub struct Scenario {
     /// profile as a fixture); none if absent.
     #[serde(default)]
     pub gear: Vec<GearId>,
+    /// The Forge ranks the run starts with, e.g. `[(Vitality, 2)]` (given to
+    /// the profile as a fixture); none if absent.
+    #[serde(default)]
+    pub forge: Vec<(ForgeUpgrade, u8)>,
     /// The run's objectives, in place of the ones its seed draws (so a
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]

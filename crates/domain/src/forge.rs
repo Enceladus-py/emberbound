@@ -6,6 +6,8 @@
 //! so far ([`ForgeRanks::strengthen`]); Greed adds to the run's gold instead
 //! ([`crate::economy::payout`]).
 
+use serde::{Deserialize, Serialize};
+
 use crate::progression::HeroStats;
 
 /// The highest rank of every upgrade.
@@ -18,7 +20,7 @@ pub const MIGHT_PERCENT: f32 = 3.0;
 pub const GREED_PERCENT: u64 = 5;
 
 /// One upgrade the Forge sells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ForgeUpgrade {
     /// More maximum health.
     Vitality,
@@ -92,6 +94,26 @@ impl ForgeRanks {
         }
     }
 
+    /// Every upgrade bought, with its rank as saved, in [`ForgeUpgrade::ALL`]
+    /// order (what a replay records; see [`ForgeRanks::from_bought`]).
+    pub fn bought(&self) -> Vec<(ForgeUpgrade, u8)> {
+        ForgeUpgrade::ALL
+            .into_iter()
+            .map(|upgrade| (upgrade, self.saved_rank(upgrade)))
+            .filter(|&(_, rank)| rank > 0)
+            .collect()
+    }
+
+    /// The ranks [`ForgeRanks::bought`] lists; an upgrade listed twice
+    /// keeps its last rank.
+    pub fn from_bought(bought: &[(ForgeUpgrade, u8)]) -> ForgeRanks {
+        let mut ranks = ForgeRanks::default();
+        for &(upgrade, rank) in bought {
+            ranks.set(upgrade, rank);
+        }
+        ranks
+    }
+
     /// The gold the next rank of `upgrade` costs; `None` once it is maxed.
     pub fn next_cost(&self, upgrade: ForgeUpgrade) -> Option<u64> {
         upgrade.cost(self.rank(upgrade) + 1)
@@ -122,6 +144,17 @@ pub enum ForgeError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ranks_bought_list_and_rebuild_the_ranks() {
+        assert!(ForgeRanks::default().bought().is_empty());
+        let mut ranks = ForgeRanks::default();
+        ranks.set(ForgeUpgrade::Greed, 2);
+        ranks.set(ForgeUpgrade::Vitality, MAX_RANK + 1);
+        let bought = ranks.bought();
+        assert_eq!(bought, [(ForgeUpgrade::Vitality, MAX_RANK + 1), (ForgeUpgrade::Greed, 2)]);
+        assert_eq!(ForgeRanks::from_bought(&bought), ranks);
+    }
 
     #[test]
     fn each_rank_costs_more_and_the_cap_holds() {

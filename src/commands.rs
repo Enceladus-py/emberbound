@@ -34,6 +34,7 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::forge::ForgeRanks;
 use emberbound_domain::gear::{Equipped, GearId, Slot};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
@@ -63,6 +64,10 @@ pub struct RunRecording {
     loadout: Loadout,
     /// The gear worn into the run.
     gear: Equipped,
+    /// The Forge ranks the run started with.
+    forge: ForgeRanks,
+    /// The wallet when the run started (whether a fall offers the revive).
+    gold: u64,
     recorder: Recorder,
 }
 
@@ -76,6 +81,8 @@ impl RunRecording {
             loadout: (hero, dragon, realm),
             weapon: Some(weapon),
             gear: self.gear.items().collect(),
+            forge: self.forge.bought(),
+            gold: self.gold,
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
             commands: self.recorder.commands().to_vec(),
@@ -96,11 +103,14 @@ impl RunRecording {
 }
 
 fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recording: ResMut<RunRecording>) {
-    // What the run was set up with: run setup wears exactly the profile's gear.
+    // What the run was set up with: run setup wears exactly the profile's
+    // gear and Forge ranks, and the wallet decides a fall's revive offer.
     *recording = RunRecording {
         seed: seed.current,
         loadout: profile.selected,
         gear: profile.equipped,
+        forge: profile.forge,
+        gold: profile.gold,
         recorder: Recorder::default(),
     };
 }
