@@ -613,7 +613,7 @@ fn refresh(
 }
 
 /// The gear icon of `slot`, tinted.
-fn icon(library: &SpriteLibrary, slot: Slot, tint: Color) -> ImageNode {
+pub(crate) fn icon(library: &SpriteLibrary, slot: Slot, tint: Color) -> ImageNode {
     ImageNode::from_atlas_image(
         library.image(SpriteId::GearGlyphs),
         TextureAtlas { layout: library.layout(SpriteId::GearGlyphs), index: glyph(slot) as usize },
