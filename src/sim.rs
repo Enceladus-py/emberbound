@@ -23,6 +23,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
+use emberbound_domain::forge::{ForgeRanks, ForgeUpgrade};
 use emberbound_domain::gear::GearId;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::Loadout;
@@ -298,10 +299,10 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Selects `loadout` and wears `gear` for the next run, owning all they
-/// need: a test fixture, not a player's pick, so it plays as asked whatever
-/// the profile had unlocked.
-fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId]) {
+/// Selects `loadout`, wears `gear` and sets the Forge ranks to `forge` for
+/// the next run, owning all they need: a test fixture, not a player's pick,
+/// so it plays as asked whatever the profile had unlocked.
+fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[(ForgeUpgrade, u8)]) {
     let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
     let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
     profile.own_and_select(loadout, needed);
@@ -309,6 +310,7 @@ fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId]) {
         profile.grant_gear(item);
         profile.equip(item.slot(), Some(item));
     }
+    profile.forge = ForgeRanks::from_bought(forge);
 }
 
 /// Plays `scenario` from the moment its run starts (tick 0) and checks its
@@ -321,7 +323,12 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
         let Loadout { hero, dragon, realm, .. } = Loadout::default();
         (hero, dragon, realm)
     });
-    pick_fixture(&mut app, Loadout::new(hero, scenario.weapon, dragon, realm), &scenario.gear);
+    pick_fixture(
+        &mut app,
+        Loadout::new(hero, scenario.weapon, dragon, realm),
+        &scenario.gear,
+        &scenario.forge,
+    );
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -472,7 +479,9 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let (hero, dragon, realm) = replay.loadout;
-    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear);
+    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
+    // The wallet the run started with: whether a fall offers the revive.
+    app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });
@@ -944,14 +953,29 @@ mod tests {
 
     /// [`record_and_replay`] with `gear` worn into the run.
     fn record_and_replay_wearing(gear: &[GearId], frames: usize, doom: bool) -> (u64, u64, Replay) {
+        record_and_replay_from(&Start { gear: gear.to_vec(), ..Start::default() }, frames, doom)
+    }
+
+    /// What the profile brings into a recorded run.
+    #[derive(Default)]
+    struct Start {
+        gear: Vec<GearId>,
+        forge: Vec<(ForgeUpgrade, u8)>,
+        gold: u64,
+    }
+
+    /// [`record_and_replay`] from a profile holding `start`. A fall that
+    /// offers the revive takes it.
+    fn record_and_replay_from(start: &Start, frames: usize, doom: bool) -> (u64, u64, Replay) {
         use bevy::time::TimeUpdateStrategy;
         use emberbound_core::RunPhase;
 
-        let mut app = if gear.is_empty() {
+        let mut app = if start.gear.is_empty() && start.forge.is_empty() && start.gold == 0 {
             crate::headless_app(11)
         } else {
             let mut app = crate::headless_gameplay();
-            pick_fixture(&mut app, Loadout::default(), gear);
+            pick_fixture(&mut app, Loadout::default(), &start.gear, &start.forge);
+            app.world_mut().resource_mut::<PlayerProfile>().gold = start.gold;
             app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(11) });
             for _ in 0..10 {
                 if screen(app.world()).0 == GameState::InRun {
@@ -987,6 +1011,9 @@ mod tests {
             if phase == Some(RunPhase::ChoosingBoon) && !queue.has_waiting(&Command::ChooseBoon { index: 0 })
             {
                 queue.push_back(Command::ChooseBoon { index: frame % 3 });
+            }
+            if phase == Some(RunPhase::Fallen) && !queue.has_waiting(&Command::Revive) {
+                queue.push_back(Command::Revive);
             }
             app.insert_resource(TimeUpdateStrategy::ManualDuration(
                 step.mul_f64(pacing[frame % pacing.len()]),
@@ -1027,6 +1054,34 @@ mod tests {
         let geared = play_replay(&start).expect("the replay plays").0;
         let bare = play_replay(&Replay { gear: vec![], ..start }).expect("the replay plays").0;
         assert_ne!(bare, geared);
+    }
+
+    #[test]
+    fn a_run_recorded_with_forge_ranks_replays_to_the_same_state() {
+        let forge = vec![(ForgeUpgrade::Vitality, 3), (ForgeUpgrade::Might, 2), (ForgeUpgrade::Greed, 1)];
+        let start = Start { forge: forge.clone(), ..Start::default() };
+        let (live, replayed, replay) = record_and_replay_from(&start, 600, false);
+        assert_eq!(replay.forge, forge);
+        assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+        // And the ranks make a difference: the same start without them is
+        // another state.
+        let opening = replay.truncated(30);
+        let strong = play_replay(&opening).expect("the replay plays").0;
+        let weak = play_replay(&Replay { forge: vec![], ..opening }).expect("the replay plays").0;
+        assert_ne!(weak, strong);
+    }
+
+    #[test]
+    fn a_recorded_revive_replays_to_the_same_end() {
+        let start = Start { gold: 10_000, ..Start::default() };
+        let (live, replayed, replay) = record_and_replay_from(&start, 900, true);
+        assert_eq!(replay.gold, 10_000);
+        assert!(replay.commands.contains(&Command::Revive), "the fall was offered the revive and took it");
+        assert_eq!(format!("{replayed:016x}"), format!("{live:016x}"));
+        // With an empty wallet the fall offers nothing, so the revive
+        // never comes and the replay stalls or ends elsewhere.
+        let broke = play_replay(&Replay { gold: 0, ..replay });
+        assert!(!matches!(broke, Ok((hash, _)) if hash == live), "the wallet decides the revive");
     }
 
     #[test]

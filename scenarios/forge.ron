@@ -1,0 +1,14 @@
+// The Forge (#64, #251): ranks bought start every run. Vitality 2 adds 10
+// max health, so the Warrior starts at 110 instead of 100, and the same
+// 30-point `Hurt` as in `gear.ron` leaves 80. Might 1 changes nothing
+// here but is taken along. Checked to hold for seeds 1-10.
+(
+    seed: 1,
+    ticks: 60,
+    forge: [(Vitality, 2), (Might, 1)],
+    commands: [Wait(ticks: 10), Hurt(amount: 30.0), Wait(ticks: 50)],
+    expect: [
+        At(tick: 5, hero_alive: true, hero_health_at_least: 110.0, hero_health_at_most: 110.0),
+        At(tick: 15, hero_alive: true, hero_health_at_least: 80.0, hero_health_at_most: 80.0),
+    ],
+)
