@@ -38,11 +38,25 @@ use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::Equipment), open)
+    app.init_resource::<EquipmentReturn>()
+        .add_systems(OnEnter(GameState::Equipment), open)
         .add_systems(OnExit(GameState::Equipment), |mut commands: Commands| {
             commands.remove_resource::<Picked>();
+            // The next visit returns to the main menu unless told otherwise.
+            commands.insert_resource(EquipmentReturn::default());
         })
         .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Equipment)));
+}
+
+/// The screen the Equipment screen's Back returns to: the main menu, or
+/// the hero screen when it was opened from there.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EquipmentReturn(pub(crate) GameState);
+
+impl Default for EquipmentReturn {
+    fn default() -> Self {
+        EquipmentReturn(GameState::MainMenu)
+    }
 }
 
 /// A slot's tile, beside the hero: room for the longest item name on two
@@ -432,6 +446,7 @@ fn choose(
     profile: Res<PlayerProfile>,
     picked: Option<ResMut<Picked>>,
     mut queue: ResMut<CommandQueue>,
+    back_to: Res<EquipmentReturn>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     let Some(mut picked) = picked else { return };
@@ -449,16 +464,16 @@ fn choose(
             }
             Ok(&Item::Equip) => toggle(picked.item, &profile, &mut queue),
             Ok(&Item::Back) => {
-                screens.write(ChangeScreen(GameState::MainMenu));
+                screens.write(ChangeScreen(back_to.0));
             }
             _ => {}
         }
     }
 }
 
-fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+fn go_back(intent: Res<MenuInput>, back_to: Res<EquipmentReturn>, mut screens: MessageWriter<ChangeScreen>) {
     if intent.back {
-        screens.write(ChangeScreen(GameState::MainMenu));
+        screens.write(ChangeScreen(back_to.0));
     }
 }
 
@@ -890,5 +905,28 @@ mod tests {
         app.world_mut().resource_mut::<MenuInput>().back = true;
         app.update();
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
+    }
+
+    #[test]
+    fn opened_from_the_hero_screen_back_returns_there() {
+        let mut app = app(&[], &[]);
+        let screens = |app: &mut App| -> Vec<ChangeScreen> {
+            app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+        };
+        app.world_mut().insert_resource(EquipmentReturn(GameState::Heroes));
+        press(&mut app, Item::Back);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Heroes)]);
+        app.world_mut().resource_mut::<MenuInput>().back = true;
+        app.update();
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Heroes)]);
+        app.world_mut().resource_mut::<MenuInput>().back = false;
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<EquipmentReturn>(),
+            EquipmentReturn(GameState::MainMenu),
+            "leaving forgets it, so the main menu's visits return there"
+        );
     }
 }

@@ -33,6 +33,7 @@ use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
+use crate::equipment::EquipmentReturn;
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
 use crate::pad::attack_glyph;
@@ -41,6 +42,7 @@ use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, ti
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
+        .init_resource::<EquipmentReturn>()
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
@@ -89,19 +91,22 @@ enum Row {
     Weapon,
     Back,
     Unlock,
+    /// To the Equipment screen, whose Back returns here.
+    Gear,
     Next,
 }
 
 impl Row {
     /// Where the part sits in the menu's order, top to bottom and left to
-    /// right; Unlock comes and goes between Back and Next.
+    /// right; Unlock comes and goes between Back and Gear.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
             Row::Back => 2,
             Row::Unlock => 3,
-            Row::Next => 4,
+            Row::Gear => 4,
+            Row::Next => 5,
         }
     }
 }
@@ -356,6 +361,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![
                 button(Row::Back, String::new(), theme::PARCHMENT),
+                button(Row::Gear, String::new(), theme::PARCHMENT),
                 // Up/down from the tiles lands here, never on Back.
                 (button(Row::Next, String::new(), theme::EMBER), RowEntry)
             ],
@@ -423,6 +429,7 @@ fn caption(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> (String, Color)
             (say(lang, Key::NextStep), color)
         }
         Row::Back => (say(lang, Key::Back), theme::PARCHMENT),
+        Row::Gear => (say(lang, Key::MenuEquipment), theme::PARCHMENT),
         Row::Hero | Row::Weapon => (String::new(), theme::PARCHMENT),
     }
 }
@@ -596,6 +603,7 @@ fn choose(
     tuning: Res<Tuning>,
     unlock_all: Res<UnlockAll>,
     mut queue: ResMut<CommandQueue>,
+    mut equipment_return: ResMut<EquipmentReturn>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
 ) {
@@ -629,6 +637,12 @@ fn choose(
                     Some((Unlock::Weapon(weapon), _)) => _ = profile.unlock_weapon(weapon),
                     None => {}
                 }
+            }
+            // The pick made so far is queued below, so the Equipment screen
+            // shows what the gear does to it.
+            Row::Gear => {
+                equipment_return.0 = GameState::Heroes;
+                screens.write(ChangeScreen(GameState::Equipment));
             }
             Row::Back => {
                 screens.write(ChangeScreen(GameState::MainMenu));
@@ -1150,6 +1164,15 @@ mod tests {
         press(&mut app, Row::Next, 1);
         assert!(screens(&mut app).is_empty());
         assert_eq!(browse(&app), Browse { hero: HeroId::Warrior, weapon: WeaponId::Longsword });
+    }
+
+    #[test]
+    fn equipment_opens_the_equipment_screen_whose_back_returns_here() {
+        let mut app = app();
+        assert!(row(&mut app, Row::Gear).is_some());
+        press(&mut app, Row::Gear, 1);
+        assert_eq!(screens(&mut app), [ChangeScreen(GameState::Equipment)]);
+        assert_eq!(*app.world().resource::<EquipmentReturn>(), EquipmentReturn(GameState::Heroes));
     }
 
     #[test]
