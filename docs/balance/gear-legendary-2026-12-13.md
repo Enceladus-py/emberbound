@@ -36,8 +36,11 @@ Windstrider Boots and Fury Bracers, one in each slot.
   bot lives about 2 s longer at the median and about 5 s longer at p90. It
   also gets 2 more kills at the median, and 6 fewer of its runs are lost in
   the first minute. The kite bot, which avoids contact, is unchanged within
-  noise. Each bot slew an elder dragon only in the runs with gear (2 in 200
-  each).
+  noise; it even lost 8 runs in the first minute with gear against 5
+  without. Elder dragons slain, counted from `--csv` (the report's means
+  are rounded): with gear 3 in 200 for each bot (kite seeds 59, 92 and
+  188; aggressive 54, 76 and 140); without, 1 for the kite bot (seed 149)
+  and none for the aggressive one. Too few to read much into.
 - So a full Legendary set is a modest edge, not a power spike: it does not
   turn a losing run into a win. That fits gear as a perk for every run
   that sits under the Forge and the boons. Whether it should matter more is
