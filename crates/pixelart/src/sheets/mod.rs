@@ -230,6 +230,7 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::PadKnob => pad::knob(),
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
+        SpriteId::GearIcons => gear::items(),
         SpriteId::Hydra => hydra::body(),
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),

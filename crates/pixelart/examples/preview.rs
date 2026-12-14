@@ -492,7 +492,7 @@ fn main() -> std::io::Result<()> {
     if wants("glyphs") {
         picture.append(boon_cards(4));
         picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
-        picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs], 5, 1120));
+        picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs, GearIcons], 5, 1120));
     }
     picture.write_bmp(&path)
 }

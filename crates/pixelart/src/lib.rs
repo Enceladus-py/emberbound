@@ -372,6 +372,9 @@ pub enum SpriteId {
     /// 16x16 gear icons, one frame per [`GearGlyph`], in its order, drawn in
     /// white and greys so the UI can tint them with an item's rarity.
     GearGlyphs,
+    /// 16x16 item icons, one frame per [`GearIcon`], in its order, drawn in
+    /// white and greys like [`SpriteId::GearGlyphs`] so the UI can tint them.
+    GearIcons,
     // --- Sazkara's last boss (#194) ---
     /// Yedra, the Hydra: its scaled body heaving in black water, neck roots
     /// on its back (32x32, two frames).
@@ -547,6 +550,55 @@ pub enum GearGlyph {
 impl GearGlyph {
     pub const ALL: [GearGlyph; 4] =
         [GearGlyph::Ring, GearGlyph::Amulet, GearGlyph::Boots, GearGlyph::Bracers];
+}
+
+/// Pictures of single items of gear. Frame `icon as usize` of
+/// [`SpriteId::GearIcons`] shows it. Like [`GearGlyph`], the art crate knows
+/// nothing about gear; the UI maps each item to its picture. Three a place:
+/// rings, then pendants, boots and bracers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GearIcon {
+    /// A thin plain band.
+    PlainBand,
+    /// A band with a flame-shaped stone.
+    FlameBand,
+    /// A heavy signet with a square face marked with wings.
+    WingedSignet,
+    /// A fang hanging from a cord.
+    FangCharm,
+    /// A round medallion with a flame cut into it.
+    HearthMedallion,
+    /// A heart-shaped gem between two small wings.
+    WingedHeart,
+    /// A laced boot.
+    LacedBoot,
+    /// A boot with speed streaks behind its heel.
+    StreakBoot,
+    /// A boot with a wing on its shaft.
+    WingedBoot,
+    /// A plain bracer, riveted.
+    RivetedBracer,
+    /// A bracer with thorns along its edge.
+    ThornBracer,
+    /// A bracer with a jagged bolt across it.
+    BoltBracer,
+}
+
+impl GearIcon {
+    pub const ALL: [GearIcon; 12] = [
+        GearIcon::PlainBand,
+        GearIcon::FlameBand,
+        GearIcon::WingedSignet,
+        GearIcon::FangCharm,
+        GearIcon::HearthMedallion,
+        GearIcon::WingedHeart,
+        GearIcon::LacedBoot,
+        GearIcon::StreakBoot,
+        GearIcon::WingedBoot,
+        GearIcon::RivetedBracer,
+        GearIcon::ThornBracer,
+        GearIcon::BoltBracer,
+    ];
 }
 
 /// Pictures for the touch pad's attack and special buttons. Frame
@@ -776,7 +828,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 229] = [
+    pub const ALL: [SpriteId; 230] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -985,6 +1037,7 @@ impl SpriteId {
         SpriteId::PadKnob,
         SpriteId::PadGlyphs,
         SpriteId::GearGlyphs,
+        SpriteId::GearIcons,
         SpriteId::Hydra,
         SpriteId::HydraHead,
         SpriteId::HydraStump,
@@ -1098,7 +1151,7 @@ mod tests {
             ShrineStone => (6, 6),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
-            PadKnob | PadGlyphs | GearGlyphs => (16, 16),
+            PadKnob | PadGlyphs | GearGlyphs | GearIcons => (16, 16),
             Hydra => (32, 32),
             HydraHead | HydraStump | HydraScar => (16, 16),
             ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
@@ -1256,6 +1309,23 @@ mod tests {
         assert!(GearGlyph::ALL.iter().enumerate().all(|(i, glyph)| *glyph as usize == i));
         for (frame, glyph) in sheet.frames.iter().zip(GearGlyph::ALL) {
             assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{glyph:?} is nearly empty");
+        }
+    }
+
+    #[test]
+    fn there_is_one_item_icon_per_picture_and_each_is_its_own() {
+        let items = sheet(SpriteId::GearIcons);
+        let slots = sheet(SpriteId::GearGlyphs);
+        assert_eq!(items.frames.len(), GearIcon::ALL.len());
+        assert!(GearIcon::ALL.iter().enumerate().all(|(i, icon)| *icon as usize == i));
+        for (i, (frame, icon)) in items.frames.iter().zip(GearIcon::ALL).enumerate() {
+            assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{icon:?} is nearly empty");
+            for (other, icon2) in items.frames.iter().zip(GearIcon::ALL).skip(i + 1) {
+                assert_ne!(frame, other, "{icon:?} looks the same as {icon2:?}");
+            }
+        }
+        for (frame, icon) in items.frames.iter().zip(GearIcon::ALL) {
+            assert!(!slots.frames.contains(frame), "{icon:?} is only its slot's glyph");
         }
     }
 

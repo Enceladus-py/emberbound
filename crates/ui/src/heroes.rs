@@ -43,6 +43,7 @@ use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, ti
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
         .init_resource::<EquipmentReturn>()
+        .init_resource::<BackFromGear>()
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
@@ -81,6 +82,11 @@ const LINE_HEIGHT: f32 = 1.2;
 const FULL_HEALTH: f32 = 200.0;
 const FULL_SPEED: f32 = 120.0;
 const FULL_ARMOR: f32 = 10.0;
+
+/// Set when Equipment is pressed, so the screen reopens with focus there
+/// when the Equipment screen's Back returns to it.
+#[derive(Resource, Default)]
+struct BackFromGear(bool);
 
 /// A part of the screen that can be focused and pressed.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -604,6 +610,7 @@ fn choose(
     unlock_all: Res<UnlockAll>,
     mut queue: ResMut<CommandQueue>,
     mut equipment_return: ResMut<EquipmentReturn>,
+    mut back_from_gear: ResMut<BackFromGear>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
 ) {
@@ -642,6 +649,7 @@ fn choose(
             // shows what the gear does to it.
             Row::Gear => {
                 equipment_return.0 = GameState::Heroes;
+                back_from_gear.0 = true;
                 screens.write(ChangeScreen(GameState::Equipment));
             }
             Row::Back => {
@@ -702,6 +710,7 @@ fn refresh(
     list: Query<Entity, With<ButtonList>>,
     rows: Query<(Entity, &Row)>,
     mut focus: ResMut<MenuFocus>,
+    mut back_from_gear: ResMut<BackFromGear>,
     mut texts: ScreenTexts,
 ) {
     let Some(browse) = browse else { return };
@@ -715,12 +724,14 @@ fn refresh(
     }
     let (shop, lang) = (Shop::new(&profile, &tuning.roster, *unlock_all), language.0);
 
-    // The screen opens on Next, so a returning player only presses Enter.
+    // The screen opens on Next, so a returning player only presses Enter;
+    // back from the Equipment screen, it opens on Equipment.
     let find = |wanted: Row| rows.iter().find(|(_, row)| **row == wanted).map(|(entity, _)| entity);
-    if browse.is_added()
-        && let Some(begin) = find(Row::Next)
-    {
-        focus.0 = Some(begin);
+    if browse.is_added() {
+        let first = if std::mem::take(&mut back_from_gear.0) { Row::Gear } else { Row::Next };
+        if let Some(begin) = find(first) {
+            focus.0 = Some(begin);
+        }
     }
     // The Unlock button, between Back and Next, while there is something to buy.
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
@@ -1173,6 +1184,30 @@ mod tests {
         press(&mut app, Row::Gear, 1);
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::Equipment)]);
         assert_eq!(*app.world().resource::<EquipmentReturn>(), EquipmentReturn(GameState::Heroes));
+    }
+
+    /// Leaves for `away` and comes back to the hero screen.
+    fn away_and_back(app: &mut App, away: GameState) {
+        app.world_mut().resource_mut::<NextState<GameState>>().set(away);
+        app.update();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Heroes);
+        app.update();
+        app.update();
+    }
+
+    #[test]
+    fn back_from_the_equipment_screen_the_focus_is_on_equipment() {
+        let mut app = app();
+        press(&mut app, Row::Gear, 1);
+        away_and_back(&mut app, GameState::Equipment);
+        let gear = row(&mut app, Row::Gear);
+        assert!(gear.is_some());
+        assert_eq!(app.world().resource::<MenuFocus>().0, gear);
+
+        // Any other way back opens on Next again.
+        away_and_back(&mut app, GameState::MainMenu);
+        let next = row(&mut app, Row::Next);
+        assert_eq!(app.world().resource::<MenuFocus>().0, next);
     }
 
     #[test]

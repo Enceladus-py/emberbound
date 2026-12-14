@@ -4,7 +4,7 @@
 //! On the left the hero stands between the four slots (Ring and Bracers on
 //! one side, Amulet and Boots on the other), each showing what is worn in
 //! it, or that it is empty. On the right, the picked slot's items: a tile
-//! each, with the slot's icon framed and tinted in the item's rarity, its
+//! each, with the item's picture framed and tinted in its rarity, its
 //! name and rarity, and a "?" silhouette for an item not found yet. Under
 //! them, the item on show: its name, its rarity and slot, what it does
 //! (built from its effects in the gear table, see
@@ -29,7 +29,7 @@ use emberbound_domain::command::Command;
 use emberbound_domain::gear::{Equipped, GearId, Slot};
 use emberbound_domain::lexicon::{Key, Lang, effect_line, stat_value, text, upper};
 use emberbound_domain::profile::Profile;
-use emberbound_pixelart::GearGlyph;
+use emberbound_pixelart::{GearGlyph, GearIcon};
 
 use crate::end_screens::gear_rarity_color;
 use crate::hearth::{HearthFire, backdrop};
@@ -137,6 +137,24 @@ fn glyph(slot: Slot) -> GearGlyph {
     }
 }
 
+/// The picture of an item of gear.
+pub(crate) fn picture(item: GearId) -> GearIcon {
+    match item {
+        GearId::CopperRing => GearIcon::PlainBand,
+        GearId::EmberRing => GearIcon::FlameBand,
+        GearId::AlazarSignet => GearIcon::WingedSignet,
+        GearId::BoneCharm => GearIcon::FangCharm,
+        GearId::HearthAmulet => GearIcon::HearthMedallion,
+        GearId::WyrmheartAmulet => GearIcon::WingedHeart,
+        GearId::LeatherBoots => GearIcon::LacedBoot,
+        GearId::SwiftBoots => GearIcon::StreakBoot,
+        GearId::WindstriderBoots => GearIcon::WingedBoot,
+        GearId::IronBracers => GearIcon::RivetedBracer,
+        GearId::ThornguardBracers => GearIcon::ThornBracer,
+        GearId::FuryBracers => GearIcon::BoltBracer,
+    }
+}
+
 /// What is worn in `slot` once the equip commands still waiting are carried
 /// out, so a quick second press acts on the first one's result.
 fn worn(profile: &Profile, queue: &CommandQueue, slot: Slot) -> Option<GearId> {
@@ -166,7 +184,7 @@ fn toggle(item: GearId, profile: &Profile, queue: &mut CommandQueue) {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct SlotText(Slot);
 /// The parts of the screen drawn again as it changes.
-#[derive(Component)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct SlotIcon(Slot);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct SlotTitle;
@@ -586,15 +604,20 @@ fn refresh(
 
     for (entity, slot_icon, tile_icon, mystery, mark) in &looks {
         if let Some(SlotIcon(slot)) = slot_icon {
-            let worn = profile.equipped.get(*slot);
-            let tint = worn.map_or(theme::PANEL_BORDER, |item| gear_rarity_color(tuning.gear.rarity(item)));
-            commands.entity(entity).insert(icon(&library, *slot, tint));
+            let node = match profile.equipped.get(*slot) {
+                Some(item) => item_icon(&library, item, gear_rarity_color(tuning.gear.rarity(item))),
+                None => icon(&library, *slot, theme::PANEL_BORDER),
+            };
+            commands.entity(entity).insert(node);
         } else if let Some(TileIcon(index)) = tile_icon {
             match shown.get(*index) {
                 Some(&item) => {
-                    let tint =
-                        if found(item) { gear_rarity_color(tuning.gear.rarity(item)) } else { theme::NIGHT };
-                    commands.entity(entity).insert(icon(&library, picked.slot, tint));
+                    let node = if found(item) {
+                        item_icon(&library, item, gear_rarity_color(tuning.gear.rarity(item)))
+                    } else {
+                        icon(&library, picked.slot, theme::NIGHT)
+                    };
+                    commands.entity(entity).insert(node);
                 }
                 None => _ = commands.entity(entity).remove::<ImageNode>(),
             }
@@ -632,6 +655,15 @@ pub(crate) fn icon(library: &SpriteLibrary, slot: Slot, tint: Color) -> ImageNod
     ImageNode::from_atlas_image(
         library.image(SpriteId::GearGlyphs),
         TextureAtlas { layout: library.layout(SpriteId::GearGlyphs), index: glyph(slot) as usize },
+    )
+    .with_color(tint)
+}
+
+/// The picture of `item`, tinted.
+pub(crate) fn item_icon(library: &SpriteLibrary, item: GearId, tint: Color) -> ImageNode {
+    ImageNode::from_atlas_image(
+        library.image(SpriteId::GearIcons),
+        TextureAtlas { layout: library.layout(SpriteId::GearIcons), index: picture(item) as usize },
     )
     .with_color(tint)
 }
@@ -843,6 +875,36 @@ mod tests {
         assert_eq!(texts(&mut app, SlotTitle), "BOOTS");
         assert_eq!(texts(&mut app, TileNote(1)), "WORN");
         assert_eq!(caption(&mut app), "TAKE OFF", "the boots worn are on show");
+    }
+
+    /// The sheet and frame an icon shows.
+    fn shown<C: Component + PartialEq>(app: &mut App, marker: C) -> (Handle<Image>, usize) {
+        let mut icons = app.world_mut().query::<(&C, &ImageNode)>();
+        let node = icons.iter(app.world()).find(|(each, _)| **each == marker).unwrap().1;
+        (node.image.clone(), node.texture_atlas.as_ref().unwrap().index)
+    }
+
+    #[test]
+    fn every_item_has_a_picture_of_its_own() {
+        let mut pictures: Vec<_> = GearId::ALL.iter().map(|item| picture(*item)).collect();
+        pictures.sort_by_key(|icon| *icon as usize);
+        pictures.dedup();
+        assert_eq!(pictures.len(), GearId::ALL.len());
+    }
+
+    #[test]
+    fn found_and_worn_items_show_their_own_picture_and_the_rest_their_slot() {
+        let mut app = app(&[GearId::CopperRing, GearId::SwiftBoots], &[GearId::SwiftBoots]);
+        let (items, slots) = {
+            let library = app.world().resource::<SpriteLibrary>();
+            (library.image(SpriteId::GearIcons), library.image(SpriteId::GearGlyphs))
+        };
+        let boots = (items.clone(), GearIcon::StreakBoot as usize);
+        assert_eq!(shown(&mut app, SlotIcon(Slot::Boots)), boots);
+        assert_eq!(shown(&mut app, SlotIcon(Slot::Ring)), (slots.clone(), GearGlyph::Ring as usize));
+        assert_eq!(shown(&mut app, TileIcon(0)), (items.clone(), GearIcon::PlainBand as usize));
+        assert_eq!(shown(&mut app, TileIcon(1)), (slots.clone(), GearGlyph::Ring as usize), "not found");
+        assert_eq!(shown(&mut app, TileIcon(2)), (slots, GearGlyph::Ring as usize), "not found");
     }
 
     #[test]
