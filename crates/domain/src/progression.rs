@@ -1065,11 +1065,11 @@ mod tests {
 
         // A partial block keeps the shipped numbers it leaves out.
         let partial = SHIPPED_PROGRESSION.replacen("magnet_speed: 210.0,", "", 1).replacen(
-            "behind_penalty: 8.0,",
+            ", behind_penalty: 8.0",
             "",
             1,
         );
-        assert_ne!(partial, SHIPPED_PROGRESSION);
+        assert!(!partial.contains("magnet_speed:") && !partial.contains("behind_penalty:"));
         assert_eq!(Progression::from_ron(&partial), Ok(progression));
     }
 
