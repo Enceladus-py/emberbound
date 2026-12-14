@@ -7,24 +7,13 @@ use emberbound_core::{
 };
 use emberbound_domain::ports::RandomSource;
 
+// How many orbs drop, how they pop out and fly to the hero, and how many
+// may lie on the ground at once are data: `loot` in
+// `assets/data/progression.ron` (`emberbound_domain::progression::Loot`).
+// What is left here only changes how they look.
+
 const PICKUP_FPS: f32 = 8.0;
-const MONSTER_ORBS_MAX: u32 = 3;
-const DRAGON_ORBS: (u32, u32) = (10, 14);
-const DRAGON_HEARTS: usize = 2;
-/// Pop-out speed range of ordinary drops and of a dragon's shower.
-const SCATTER_SPEED: (f32, f32) = (25.0, 70.0);
-const SHOWER_SPEED: (f32, f32) = (60.0, 190.0);
-/// How quickly the pop-out motion dies down (per second).
-const SETTLE_RATE: f32 = 5.0;
-/// Top speed of a magnetised pickup; well above the hero's so it always arrives.
-const MAGNET_SPEED: f32 = 210.0;
-/// How quickly a magnetised pickup turns towards the hero (per second).
-const MAGNET_RATE: f32 = 7.0;
-const COLLECT_RADIUS: f32 = 7.0;
 const BOB_HEIGHT: f32 = 1.5;
-/// Most ember orbs allowed on the ground at once; beyond it the farthest are
-/// folded into one so a long run cannot pile up loot (and frame time).
-const MAX_EMBER_ORBS: usize = 250;
 /// A folded orb is drawn a little larger, so it reads as a richer prize.
 const FOLDED_SCALE: f32 = 1.5;
 const BOB_SPEED: f32 = 4.0;
@@ -96,6 +85,7 @@ pub fn drop_loot(
     mut commands: Commands,
 ) {
     let (heart_chance, heart_heal) = (hero_state.stats.heart_chance, hero_state.stats.heart_heal);
+    let loot = &tuning.progression.loot;
     // Umbra's bond: a slain monster sometimes drops its embers twice. The
     // die is only cast when it can come up, so other runs draw as before.
     let double_embers = tuning.companions.spec(hero_state.dragon).double_embers;
@@ -104,7 +94,7 @@ pub fn drop_loot(
     for death in deaths.read().filter(|death| !death.raised) {
         let at = death.position;
         if let Ok(monster) = monsters.get(death.entity) {
-            let orbs = 1 + rng.index(MONSTER_ORBS_MAX as usize) as u32;
+            let orbs = 1 + rng.index(loot.monster_orbs_max as usize) as u32;
             let times = if double_embers > 0.0 && rng.chance(double_embers) { 2 } else { 1 };
             for share in (0..times).flat_map(|_| shares(monster.xp_reward, orbs)) {
                 spawn_pickup(
@@ -114,7 +104,7 @@ pub fn drop_loot(
                     &mut fx_rng,
                     Reward::Embers(share),
                     at,
-                    SCATTER_SPEED,
+                    loot.scatter_speed,
                 );
             }
             if rng.chance(heart_chance) {
@@ -125,11 +115,12 @@ pub fn drop_loot(
                     &mut fx_rng,
                     Reward::Heart(heart_heal),
                     at,
-                    SCATTER_SPEED,
+                    loot.scatter_speed,
                 );
             }
         } else if let Ok(dragon) = dragons.get(death.entity) {
-            let orbs = DRAGON_ORBS.0 + rng.index((DRAGON_ORBS.1 - DRAGON_ORBS.0 + 1) as usize) as u32;
+            let (least, most) = loot.dragon_orbs;
+            let orbs = least + rng.index((most - least + 1) as usize) as u32;
             for share in shares(dragon.xp_reward, orbs) {
                 spawn_pickup(
                     &mut commands,
@@ -138,10 +129,10 @@ pub fn drop_loot(
                     &mut fx_rng,
                     Reward::Embers(share),
                     at,
-                    SHOWER_SPEED,
+                    loot.shower_speed,
                 );
             }
-            for _ in 0..DRAGON_HEARTS {
+            for _ in 0..loot.dragon_hearts {
                 spawn_pickup(
                     &mut commands,
                     &library,
@@ -149,7 +140,7 @@ pub fn drop_loot(
                     &mut fx_rng,
                     Reward::Heart(heart_heal),
                     at,
-                    SHOWER_SPEED,
+                    loot.shower_speed,
                 );
             }
         }
@@ -162,10 +153,12 @@ pub fn drift(
     time: Res<Time>,
     run: Res<RunStats>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Pickup>)>,
     mut pickups: Query<(&mut Transform, &mut Pickup)>,
 ) {
     let dt = time.delta_secs();
+    let loot = &tuning.progression.loot;
     let (hero_transform, hero_health) = *hero;
     let hero_position = hero_transform.translation.truncate();
     let magnet_radius = if hero_health.is_dead() { 0.0 } else { hero_state.stats.pickup_radius };
@@ -173,10 +166,10 @@ pub fn drift(
     for (mut transform, mut pickup) in &mut pickups {
         let to_hero = hero_position - pickup.position;
         if to_hero.length() < magnet_radius {
-            let pull = to_hero.normalize_or_zero() * MAGNET_SPEED;
-            pickup.velocity = pickup.velocity.lerp(pull, 1.0 - (-MAGNET_RATE * dt).exp());
+            let pull = to_hero.normalize_or_zero() * loot.magnet_speed;
+            pickup.velocity = pickup.velocity.lerp(pull, 1.0 - (-loot.magnet_rate * dt).exp());
         } else {
-            pickup.velocity *= (-SETTLE_RATE * dt).exp();
+            pickup.velocity *= (-loot.settle_rate * dt).exp();
         }
         let step = pickup.velocity * dt;
         pickup.position += step;
@@ -222,6 +215,7 @@ fn plan_fold(orbs: &[(Vec2, u32)], hero: Vec2, magnet_radius: f32, cap: usize) -
 /// Keeps the number of ember orbs bounded without losing any embers.
 pub fn fold_far_orbs(
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Pickup>)>,
     mut pickups: Query<(Entity, &mut Pickup, &mut Transform)>,
     mut commands: Commands,
@@ -233,14 +227,14 @@ pub fn fold_far_orbs(
             Reward::Heart(_) => None,
         })
         .collect();
-    if orbs.len() <= MAX_EMBER_ORBS {
+    let cap = tuning.progression.loot.max_ember_orbs as usize;
+    if orbs.len() <= cap {
         return;
     }
     let (hero_transform, hero_health) = *hero;
     let magnet_radius = if hero_health.is_dead() { 0.0 } else { hero_state.stats.pickup_radius };
     let layout: Vec<(Vec2, u32)> = orbs.iter().map(|(_, position, amount)| (*position, *amount)).collect();
-    let Some(fold) = plan_fold(&layout, hero_transform.translation.truncate(), magnet_radius, MAX_EMBER_ORBS)
-    else {
+    let Some(fold) = plan_fold(&layout, hero_transform.translation.truncate(), magnet_radius, cap) else {
         return;
     };
     for index in fold.absorb {
@@ -256,6 +250,7 @@ pub fn fold_far_orbs(
 pub fn collect(
     mut hero: Single<(&Transform, &mut Health), With<Player>>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     pickups: Query<(Entity, &Pickup)>,
     mut commands: Commands,
     mut collected: MessageWriter<XpCollected>,
@@ -265,8 +260,9 @@ pub fn collect(
         return;
     }
     let hero_position = hero_transform.translation.truncate();
+    let collect_radius = tuning.progression.loot.collect_radius;
     for (entity, pickup) in &pickups {
-        if pickup.position.distance(hero_position) > COLLECT_RADIUS {
+        if pickup.position.distance(hero_position) > collect_radius {
             continue;
         }
         match pickup.reward {
@@ -287,6 +283,11 @@ mod tests {
     use emberbound_domain::profile::DragonId;
 
     use super::*;
+
+    /// The shipped loot, which the tests' app plays.
+    fn loot() -> emberbound_domain::progression::Loot {
+        Tuning::default().progression.loot
+    }
 
     fn app() -> App {
         let mut app = App::new();
@@ -471,14 +472,14 @@ mod tests {
         let radius = app.world().resource::<HeroState>().stats.pickup_radius;
         let near = spawn_pickup_at(&mut app, Reward::Embers(2), Vec2::new(radius - 5.0, 0.0));
         let heart = spawn_pickup_at(&mut app, Reward::Heart(10.0), Vec2::new(900.0, 900.0));
-        for i in 0..MAX_EMBER_ORBS + 30 {
+        for i in 0..loot().max_ember_orbs as usize + 30 {
             spawn_pickup_at(&mut app, Reward::Embers(3), Vec2::from_angle(i as f32) * (100.0 + i as f32));
         }
         let before = total_embers(&mut app);
         app.update();
 
         let after = rewards(&mut app);
-        assert_eq!(embers(&after).len(), MAX_EMBER_ORBS);
+        assert_eq!(embers(&after).len(), loot().max_ember_orbs as usize);
         assert_eq!(total_embers(&mut app), before, "no embers are lost");
         assert_eq!(hearts(&after), 1);
         assert!(app.world().get_entity(heart).is_ok(), "hearts are never folded");
@@ -526,7 +527,7 @@ mod tests {
 
             let dropped = rewards(&mut app);
             let orbs = embers(&dropped);
-            assert!((1..=MONSTER_ORBS_MAX as usize).contains(&orbs.len()), "{} orbs", orbs.len());
+            assert!((1..=loot().monster_orbs_max as usize).contains(&orbs.len()), "{} orbs", orbs.len());
             assert_eq!(orbs.iter().sum::<u32>(), xp_reward);
             assert_eq!(hearts(&dropped), 0);
 
@@ -547,10 +548,10 @@ mod tests {
         app.update();
 
         let dropped = rewards(&mut app);
-        assert_eq!(hearts(&dropped), DRAGON_HEARTS);
+        assert_eq!(hearts(&dropped), loot().dragon_hearts as usize);
         let orbs = embers(&dropped);
         assert!(
-            (DRAGON_ORBS.0 as usize..=DRAGON_ORBS.1 as usize).contains(&orbs.len()),
+            (loot().dragon_orbs.0 as usize..=loot().dragon_orbs.1 as usize).contains(&orbs.len()),
             "{} orbs",
             orbs.len()
         );
@@ -562,8 +563,8 @@ mod tests {
         let mut app = app();
         spawn_hero(&mut app);
         app.world_mut().resource_mut::<HeroState>().stats.xp_multiplier = 1.5;
-        let near = spawn_pickup_at(&mut app, Reward::Embers(4), Vec2::new(COLLECT_RADIUS - 1.0, 0.0));
-        let far = spawn_pickup_at(&mut app, Reward::Embers(4), Vec2::new(COLLECT_RADIUS + 1.0, 0.0));
+        let near = spawn_pickup_at(&mut app, Reward::Embers(4), Vec2::new(loot().collect_radius - 1.0, 0.0));
+        let far = spawn_pickup_at(&mut app, Reward::Embers(4), Vec2::new(loot().collect_radius + 1.0, 0.0));
         app.update();
 
         assert!(app.world().get_entity(near).is_err(), "a reached pickup is gathered");

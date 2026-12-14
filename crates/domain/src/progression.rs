@@ -38,6 +38,14 @@ pub struct Progression {
     /// shipped numbers).
     #[serde(default)]
     pub ember_wake: EmberWake,
+    /// What the slain drop and how it reaches the hero (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub loot: Loot,
+    /// How the sword turns to an enemy by itself (left out, the shipped
+    /// numbers).
+    #[serde(default)]
+    pub aim_assist: AimAssist,
 }
 
 /// Experience from level `L` to `L + 1`:
@@ -290,6 +298,127 @@ impl Default for EmberWake {
     }
 }
 
+/// What the slain drop and how it reaches the hero. A slain monster drops
+/// 1 to `monster_orbs_max` ember orbs (its embers shared between them), an
+/// elder dragon `dragon_orbs` (the least and most) and `dragon_hearts`
+/// hearts. Drops pop out at a speed drawn from `scatter_speed` (a
+/// monster's) or `shower_speed` (a dragon's), slowing by `settle_rate` a
+/// second. Within the hero's pickup radius they turn towards the hero at
+/// `magnet_rate` a second, up to `magnet_speed`, and are gathered within
+/// `collect_radius`. Past `max_ember_orbs` on the ground, the farthest are
+/// folded into one, embers and all.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loot {
+    #[serde(default = "Loot::default_monster_orbs_max")]
+    pub monster_orbs_max: u32,
+    #[serde(default = "Loot::default_dragon_orbs")]
+    pub dragon_orbs: (u32, u32),
+    #[serde(default = "Loot::default_dragon_hearts")]
+    pub dragon_hearts: u32,
+    #[serde(default = "Loot::default_scatter_speed")]
+    pub scatter_speed: (f32, f32),
+    #[serde(default = "Loot::default_shower_speed")]
+    pub shower_speed: (f32, f32),
+    #[serde(default = "Loot::default_settle_rate")]
+    pub settle_rate: f32,
+    #[serde(default = "Loot::default_magnet_speed")]
+    pub magnet_speed: f32,
+    #[serde(default = "Loot::default_magnet_rate")]
+    pub magnet_rate: f32,
+    #[serde(default = "Loot::default_collect_radius")]
+    pub collect_radius: f32,
+    #[serde(default = "Loot::default_max_ember_orbs")]
+    pub max_ember_orbs: u32,
+}
+
+impl Loot {
+    fn default_monster_orbs_max() -> u32 {
+        3
+    }
+    fn default_dragon_orbs() -> (u32, u32) {
+        (10, 14)
+    }
+    fn default_dragon_hearts() -> u32 {
+        2
+    }
+    fn default_scatter_speed() -> (f32, f32) {
+        (25.0, 70.0)
+    }
+    fn default_shower_speed() -> (f32, f32) {
+        (60.0, 190.0)
+    }
+    fn default_settle_rate() -> f32 {
+        5.0
+    }
+    fn default_magnet_speed() -> f32 {
+        210.0
+    }
+    fn default_magnet_rate() -> f32 {
+        7.0
+    }
+    fn default_collect_radius() -> f32 {
+        7.0
+    }
+    fn default_max_ember_orbs() -> u32 {
+        250
+    }
+}
+
+impl Default for Loot {
+    fn default() -> Self {
+        Self {
+            monster_orbs_max: Self::default_monster_orbs_max(),
+            dragon_orbs: Self::default_dragon_orbs(),
+            dragon_hearts: Self::default_dragon_hearts(),
+            scatter_speed: Self::default_scatter_speed(),
+            shower_speed: Self::default_shower_speed(),
+            settle_rate: Self::default_settle_rate(),
+            magnet_speed: Self::default_magnet_speed(),
+            magnet_rate: Self::default_magnet_rate(),
+            collect_radius: Self::default_collect_radius(),
+            max_ember_orbs: Self::default_max_ember_orbs(),
+        }
+    }
+}
+
+/// How the sword turns to an enemy by itself when the player does not aim:
+/// to one within the sword's reach plus `margin`; while moving only to one
+/// within `cone_degrees` of facing, either way; standing still to any, one
+/// outside that cone counting as `behind_penalty` further away.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AimAssist {
+    #[serde(default = "AimAssist::default_margin")]
+    pub margin: f32,
+    #[serde(default = "AimAssist::default_cone_degrees")]
+    pub cone_degrees: f32,
+    #[serde(default = "AimAssist::default_behind_penalty")]
+    pub behind_penalty: f32,
+}
+
+impl AimAssist {
+    fn default_margin() -> f32 {
+        12.0
+    }
+    fn default_cone_degrees() -> f32 {
+        60.0
+    }
+    fn default_behind_penalty() -> f32 {
+        8.0
+    }
+}
+
+impl Default for AimAssist {
+    fn default() -> Self {
+        Self {
+            margin: Self::default_margin(),
+            cone_degrees: Self::default_cone_degrees(),
+            behind_penalty: Self::default_behind_penalty(),
+        }
+    }
+}
+
 /// The shipped progression file, embedded in every build.
 pub const SHIPPED_PROGRESSION: &str = include_str!("../../../assets/data/progression.ron");
 
@@ -397,6 +526,54 @@ impl Progression {
                 ("burn_knockback", wake.burn_knockback, false),
             ],
         )?;
+        let loot = &self.loot;
+        if !(1..=64).contains(&loot.monster_orbs_max) {
+            return fail(format!(
+                "loot: monster_orbs_max must be between 1 and 64, got {}",
+                loot.monster_orbs_max
+            ));
+        }
+        let (least, most) = loot.dragon_orbs;
+        if least == 0 || least > most || most > 256 {
+            return fail(format!(
+                "loot: dragon_orbs must be (least, most) with 1 <= least <= most <= 256, got ({least}, {most})"
+            ));
+        }
+        if loot.dragon_hearts > 64 {
+            return fail(format!("loot: dragon_hearts must be 64 or fewer, got {}", loot.dragon_hearts));
+        }
+        if loot.max_ember_orbs == 0 {
+            return fail("loot: max_ember_orbs must be at least 1".into());
+        }
+        for (field, (slow, fast)) in
+            [("scatter_speed", loot.scatter_speed), ("shower_speed", loot.shower_speed)]
+        {
+            check_numbers("loot", &[(field, slow, false), (field, fast, false)])?;
+            if slow > fast {
+                return fail(format!("loot: {field} must be (slowest, fastest), got ({slow}, {fast})"));
+            }
+        }
+        check_numbers(
+            "loot",
+            &[
+                ("settle_rate", loot.settle_rate, false),
+                ("magnet_speed", loot.magnet_speed, true),
+                ("magnet_rate", loot.magnet_rate, true),
+                ("collect_radius", loot.collect_radius, true),
+            ],
+        )?;
+        let AimAssist { margin, cone_degrees, behind_penalty } = self.aim_assist;
+        check_numbers(
+            "aim_assist",
+            &[
+                ("margin", margin, false),
+                ("cone_degrees", cone_degrees, false),
+                ("behind_penalty", behind_penalty, false),
+            ],
+        )?;
+        if cone_degrees > 180.0 {
+            return fail(format!("aim_assist: cone_degrees must be 180 or less, got {cone_degrees}"));
+        }
         Ok(())
     }
 
@@ -854,6 +1031,63 @@ mod tests {
             SHIPPED_PROGRESSION.replacen("blast_radius: 80.0,", "", 1).replacen("bolts: 6, ", "", 1);
         assert_ne!(partial, SHIPPED_PROGRESSION);
         assert_eq!(Progression::from_ron(&partial), Ok(progression));
+    }
+
+    /// Loot and aim assist are data; a file without their blocks plays
+    /// exactly as the shipped one.
+    #[test]
+    fn loot_and_aim_assist_are_data_with_the_old_numbers_as_defaults() {
+        let progression = Progression::shipped();
+        assert_eq!(progression.loot, Loot::default());
+        assert_eq!(progression.aim_assist, AimAssist::default());
+        assert_eq!(
+            Loot::default(),
+            Loot {
+                monster_orbs_max: 3,
+                dragon_orbs: (10, 14),
+                dragon_hearts: 2,
+                scatter_speed: (25.0, 70.0),
+                shower_speed: (60.0, 190.0),
+                settle_rate: 5.0,
+                magnet_speed: 210.0,
+                magnet_rate: 7.0,
+                collect_radius: 7.0,
+                max_ember_orbs: 250,
+            }
+        );
+        assert_eq!(AimAssist::default(), AimAssist { margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0 });
+
+        // The shipped file without them.
+        let start = SHIPPED_PROGRESSION.find("    // What the slain drop").expect("a loot block");
+        let text = format!("{})\n", &SHIPPED_PROGRESSION[..start]);
+        assert!(!["loot:", "aim_assist"].iter().any(|key| text.contains(key)));
+        assert_eq!(Progression::from_ron(&text), Ok(progression));
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial = SHIPPED_PROGRESSION.replacen("magnet_speed: 210.0,", "", 1).replacen(
+            ", behind_penalty: 8.0",
+            "",
+            1,
+        );
+        assert!(!partial.contains("magnet_speed:") && !partial.contains("behind_penalty:"));
+        assert_eq!(Progression::from_ron(&partial), Ok(progression));
+    }
+
+    #[test]
+    fn loot_and_aim_assist_numbers_are_checked() {
+        assert_eq!(
+            refused(|p| p.loot.monster_orbs_max = 0),
+            "loot: monster_orbs_max must be between 1 and 64, got 0"
+        );
+        assert!(refused(|p| p.loot.dragon_orbs = (5, 4)).starts_with("loot: dragon_orbs"));
+        assert!(refused(|p| p.loot.dragon_orbs = (0, 4)).starts_with("loot: dragon_orbs"));
+        assert!(refused(|p| p.loot.dragon_hearts = 65).starts_with("loot: dragon_hearts"));
+        assert_eq!(refused(|p| p.loot.max_ember_orbs = 0), "loot: max_ember_orbs must be at least 1");
+        assert!(refused(|p| p.loot.shower_speed = (90.0, 60.0)).starts_with("loot: shower_speed"));
+        assert!(refused(|p| p.loot.scatter_speed = (-1.0, 60.0)).starts_with("loot: scatter_speed"));
+        assert_eq!(refused(|p| p.loot.collect_radius = 0.0), "loot: collect_radius must be above 0, got 0");
+        assert!(refused(|p| p.aim_assist.margin = f32::NAN).starts_with("aim_assist: margin"));
+        assert!(refused(|p| p.aim_assist.cone_degrees = 200.0).starts_with("aim_assist: cone_degrees"));
     }
 
     #[test]

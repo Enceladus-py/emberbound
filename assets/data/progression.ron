@@ -59,4 +59,32 @@
         burn_radius: 9.0,
         burn_knockback: 20.0,
     ),
+    // What the slain drop and how it reaches the hero (left out, these same
+    // numbers). A slain monster drops 1 to `monster_orbs_max` ember orbs, an
+    // elder dragon between `dragon_orbs` (least, most) and `dragon_hearts`
+    // hearts. They pop out at a speed between `scatter_speed` (a monster's)
+    // or `shower_speed` (a dragon's) (slowest, fastest), slowing by
+    // `settle_rate` a second. Within the hero's pickup radius they turn
+    // towards the hero at `magnet_rate` a second, up to `magnet_speed` (well
+    // above the hero's, so they always arrive), and are gathered within
+    // `collect_radius`. Past `max_ember_orbs` on the ground the farthest are
+    // folded into one, embers and all.
+    loot: (
+        monster_orbs_max: 3,
+        dragon_orbs: (10, 14),
+        dragon_hearts: 2,
+        scatter_speed: (25.0, 70.0),
+        shower_speed: (60.0, 190.0),
+        settle_rate: 5.0,
+        magnet_speed: 210.0,
+        magnet_rate: 7.0,
+        collect_radius: 7.0,
+        max_ember_orbs: 250,
+    ),
+    // How the sword turns to an enemy by itself when the player does not aim
+    // (left out, these same numbers): to one within the sword's reach plus
+    // `margin`; while moving, only to one within `cone_degrees` of facing;
+    // standing still, to any, one outside that cone counting as
+    // `behind_penalty` further away, so ahead wins near-ties.
+    aim_assist: (margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0),
 )
