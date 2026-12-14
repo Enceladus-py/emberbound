@@ -223,7 +223,7 @@ fn list_run_achievements(
 
 /// The block of the gear the run found (#139), filled in once the app has
 /// weighed the finished run (the frame after the screen appears): "Item
-/// found!" over a row per item, its slot's icon and its name in its rarity's
+/// found!" over a row per item, its picture and its name in its rarity's
 /// colour (and what an item already owned became), each row popping in after
 /// the one before it.
 #[derive(Component)]
@@ -292,7 +292,7 @@ fn reveal_scale(progress: f32) -> f32 {
     1.0 + (OVERSHOOT + 1.0) * t.powi(3) + OVERSHOOT * t.powi(2)
 }
 
-/// A found item's row: its slot's icon tinted in its rarity's colour, then
+/// A found item's row: its icon tinted in its rarity's colour, then
 /// its line, hidden until its [`Reveal`] runs.
 fn find_row(library: &SpriteLibrary, found: &Found, index: usize, lang: Lang) -> impl Bundle {
     let tint = gear_rarity_color(found.rarity);
@@ -303,7 +303,7 @@ fn find_row(library: &SpriteLibrary, found: &Found, index: usize, lang: Lang) ->
         children![
             (
                 Node { width: px(FIND_ICON), height: px(FIND_ICON), ..default() },
-                crate::equipment::icon(library, found.item.slot(), tint.with_alpha(0.0)),
+                crate::equipment::item_icon(library, found.item, tint.with_alpha(0.0)),
                 Pickable::IGNORE,
             ),
             label(find_line(found, lang), font::SMALL, tint.with_alpha(0.0)),
