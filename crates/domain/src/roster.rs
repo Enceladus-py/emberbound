@@ -314,8 +314,8 @@ impl Default for VolleyRoll {
     }
 }
 
-/// How the hero moves when a move carries them, shared by every hero, and
-/// how fast any knockback dies away.
+/// How the hero moves when a move carries them, shared by every hero, how
+/// fast any knockback dies away, and the hero's body.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Movement {
@@ -340,6 +340,10 @@ pub struct Movement {
     /// half of its speed.
     #[serde(default = "Movement::default_knockback_half_life")]
     pub knockback_half_life: f32,
+    /// The radius of the hero's body: what bumps into the ground and the
+    /// horde, and what blows must reach to hurt them.
+    #[serde(default = "Movement::default_body_radius")]
+    pub body_radius: f32,
 }
 
 impl Movement {
@@ -361,6 +365,9 @@ impl Movement {
     fn default_knockback_half_life() -> f32 {
         0.08
     }
+    fn default_body_radius() -> f32 {
+        5.0
+    }
 }
 
 impl Default for Movement {
@@ -372,6 +379,7 @@ impl Default for Movement {
             lunge_max_seconds: Self::default_lunge_max_seconds(),
             lunge_cover_seconds: Self::default_lunge_cover_seconds(),
             knockback_half_life: Self::default_knockback_half_life(),
+            body_radius: Self::default_body_radius(),
         }
     }
 }
@@ -840,6 +848,7 @@ impl Roster {
                 ("lunge_max_seconds", movement.lunge_max_seconds, true),
                 ("lunge_cover_seconds", movement.lunge_cover_seconds, false),
                 ("knockback_half_life", movement.knockback_half_life, true),
+                ("body_radius", movement.body_radius, true),
             ],
         )?;
         let Patterns { arc, slam, shot, ground, dash_cut, crescent_wave } = &self.patterns;
@@ -1512,6 +1521,7 @@ mod tests {
                 lunge_max_seconds: 0.25,
                 lunge_cover_seconds: 0.125,
                 knockback_half_life: 0.08,
+                body_radius: 5.0,
             }
         );
 

@@ -13,8 +13,6 @@ use emberbound_core::{
 };
 use emberbound_domain::roster::{Signature, WeaponPattern};
 
-/// Collision / hurt radius of the hero.
-const BODY_RADIUS: f32 = 5.0;
 /// Frames per second of the idle and walk cycles.
 const ANIMATION_FPS: f32 = 8.0;
 /// The shadow sits just under the feet of the 16x16 sprite...
@@ -101,9 +99,12 @@ fn spawn_hero(
     mut commands: Commands,
     terrain: Res<Terrain>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
 ) {
     let (x, y) = terrain.tiles().spawn_point();
+    // Collision / hurt radius of the hero.
+    let radius = tuning.roster.movement.body_radius;
     let stats = &hero.stats;
     commands.spawn((
         Player,
@@ -111,7 +112,7 @@ fn spawn_hero(
         // `YSort` settles the real depth before the first frame is drawn.
         Transform::from_xyz(x, y, 0.0),
         (Health::full(stats.max_health), Armor(stats.armor), Team::Hero),
-        (Velocity::default(), Knockback::default(), Body { radius: BODY_RADIUS, walks: true }),
+        (Velocity::default(), Knockback::default(), Body { radius, walks: true }),
         (Facing::default(), Aim::default(), YSort),
         (DashCooldown { remaining: 0.0, total: stats.dash_cooldown, hold: 0.0 }, Dash::default()),
         DespawnOnExit(GameState::InRun),

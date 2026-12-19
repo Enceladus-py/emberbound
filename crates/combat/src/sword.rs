@@ -158,9 +158,6 @@ fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2
     locked.filter(|at| at.distance(origin) <= reach).unwrap_or(origin + facing * reach)
 }
 
-/// The hero's own radius, should they have no body.
-const HERO_RADIUS: f32 = 5.0;
-
 /// How far a dash-cut along the unit vector `direction` carries a hero of
 /// `hero_radius`, with horde bodies at `bodies` (offset from the hero,
 /// radius): the reach when the hero lands clear there (`landing_margin`
@@ -301,7 +298,7 @@ pub fn swing(
             .filter(|(_, _, team, _)| **team == Team::Horde)
             .map(|(_, transform, _, body)| (transform.translation.truncate() - origin, body.radius))
             .collect();
-        let hero_radius = hero_body.map_or(HERO_RADIUS, |body| body.radius);
+        let hero_radius = hero_body.map_or(tuning.roster.movement.body_radius, |body| body.radius);
         let distance = clear_landing(facing, reach, hero_radius, &bodies, patterns.dash_cut.landing_margin);
         if distance > 0.0 {
             lunges.write(Lunge { direction: facing, distance });
