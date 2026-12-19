@@ -32,15 +32,15 @@ const LANTERN_FORWARD: f32 = 18.0;
 /// How far the lantern's light reaches, in world units.
 const LANTERN_RANGE: f32 = 170.0;
 /// The side of the square of the world each lamp may stand in.
-const LAMP_CELL: f32 = 112.0;
+const LAMP_CELL: f32 = 140.0;
 /// The share, out of 1000, of cells that have a lamp.
-const LAMP_CHANCE: usize = 650;
+const LAMP_CHANCE: usize = 600;
 /// How high a lamp's flame burns, and how far its light reaches.
 const LAMP_HEIGHT: f32 = 18.0;
 const LAMP_RANGE: f32 = 110.0;
 /// How far past the view lamps are kept, so they light the edge before
 /// they come into it.
-const LAMP_MARGIN: f32 = 64.0;
+const LAMP_MARGIN: f32 = 40.0;
 /// The lantern's and the lamps' light: warm, like the game's embers.
 const FLAME: Color = Color::srgb(1.0, 0.78, 0.52);
 
@@ -234,7 +234,7 @@ mod tests {
             }
         }
         let share = count as f32 / 1600.0;
-        assert!((0.55..0.75).contains(&share), "{share}");
+        assert!((0.5..0.7).contains(&share), "{share}");
     }
 
     /// A view on a phone in landscape has a few lamps near it, not dozens
@@ -243,6 +243,6 @@ mod tests {
     fn only_a_few_lamps_light_a_view() {
         let half = Vec2::new(192.0, 108.0) + Vec2::splat(LAMP_MARGIN);
         let cells = ((half * 2.0 / LAMP_CELL).ceil() + Vec2::ONE).as_ivec2();
-        assert!(cells.x * cells.y <= 24, "{cells}");
+        assert!(cells.x * cells.y <= 20, "{cells}");
     }
 }
