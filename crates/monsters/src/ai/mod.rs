@@ -23,7 +23,7 @@ mod swoop;
 
 use bevy::prelude::*;
 use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous};
-use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
+use emberbound_domain::bestiary::{Behavior, MonsterAi, MonsterKind, MonsterSpec};
 
 #[cfg(test)]
 pub(crate) use bog::Puddle;
@@ -43,8 +43,13 @@ pub(crate) struct Brain {
 }
 
 /// Gives a freshly spawned monster its brain and the private state its
-/// behaviour needs.
-pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng: &mut GameRng) {
+/// behaviour needs (drawn as the shared numbers `ai` say).
+pub(crate) fn attach_brain(
+    entity: &mut EntityCommands,
+    spec: &MonsterSpec,
+    ai: &MonsterAi,
+    rng: &mut GameRng,
+) {
     entity.insert(Brain { behavior: spec.behavior, speed: spec.speed });
     match spec.behavior {
         Behavior::Chase => entity.insert(steering::Detour::new(rng)),
@@ -60,7 +65,10 @@ pub(crate) fn attach_brain(entity: &mut EntityCommands, spec: &MonsterSpec, rng:
             if let Some(venom) = spec.venom {
                 entity.insert(bog::Spitter::new(venom));
             }
-            entity.insert((steering::Detour::new(rng), skirmish::Sling::new(shot_cooldown, shot, rng)))
+            entity.insert((
+                steering::Detour::new(rng),
+                skirmish::Sling::new(shot_cooldown, shot, &ai.skirmish, rng),
+            ))
         }
         Behavior::Lunge { .. } => entity.insert((steering::Detour::new(rng), lunge::LungeState::Approach)),
         // Alone until the spawner makes it one of a pack (`PackHunt::pack`).

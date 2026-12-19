@@ -6,8 +6,16 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod ai;
+
+pub use self::ai::MonsterAi;
 pub use crate::tuning::TuningError;
 use crate::tuning::check_numbers;
+
+mod boss_rules;
+pub use boss_rules::{
+    BossRules, BruteRules, BurrowerRules, DragonRules, HydraRules, SentinelRules, SummonerRules,
+};
 
 /// How a lesser monster moves and fights.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -820,8 +828,15 @@ pub struct DifficultyScaling {
 #[serde(deny_unknown_fields)]
 pub struct Bestiary {
     pub difficulty: DifficultyScaling,
+    /// The numbers every lesser monster's behaviour shares (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub ai: MonsterAi,
     pub monsters: Vec<MonsterSpec>,
     pub dragons: Vec<BossSpec>,
+    /// What every boss of a pattern shares (left out, the shipped numbers).
+    #[serde(default)]
+    pub boss_rules: BossRules,
 }
 
 /// The shipped bestiary file, embedded in every build.
@@ -851,6 +866,8 @@ impl Bestiary {
         let fail = |message: String| Err(TuningError(message));
         let DifficultyScaling { speed, contact_damage } = self.difficulty;
         check_numbers("difficulty", &[("speed", speed, false), ("contact_damage", contact_damage, false)])?;
+        self.ai.validate()?;
+        self.boss_rules.validate()?;
         for kind in MonsterKind::ALL {
             let count = self.monsters.iter().filter(|spec| spec.kind == kind).count();
             if count != 1 {

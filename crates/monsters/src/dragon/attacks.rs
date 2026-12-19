@@ -5,9 +5,9 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Dragon, GameCue, Health, Language, Monster, ScreenShake, ShotFlight, SpawnProjectile, SpriteId,
-    Team,
+    Team, Tuning,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPattern, DragonPhase};
+use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPattern, DragonPhase, DragonRules};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::ports::RandomSource;
@@ -16,19 +16,14 @@ use super::{Action, DragonBrain};
 use crate::director::RunDirector;
 use crate::spawning::Spawner;
 
-const PROJECTILE_KNOCKBACK: f32 = 90.0;
-const PROJECTILE_RADIUS: f32 = 4.0;
-const PROJECTILE_LIFETIME: f32 = 3.0;
-/// Novas fly a little slower than breath so the ring can be threaded.
-const NOVA_SPEED_FACTOR: f32 = 0.85;
+// How the shots fly (knockback, radius, lifetime), how much slower a nova
+// flies than breath, and how an enraged dragon calls for minions are data:
+// `boss_rules.dragon` in `assets/data/bestiary.ron`
+// (`emberbound_domain::bestiary::DragonRules`). What is left here only
+// changes how the attacks look.
+
 const NOVA_SHAKE: f32 = 0.2;
 const ENRAGE_SHAKE: f32 = 0.5;
-/// Seconds between calls for minions while enraged.
-const SUMMON_EVERY: f32 = 7.0;
-/// No minions are called while this many lesser monsters are alive.
-const SUMMON_CAP: usize = 10;
-/// Minions appear this far from the dragon.
-const SUMMON_RING: (f32, f32) = (28.0, 56.0);
 
 fn projectile_of(kind: BossKind) -> SpriteId {
     match kind {
@@ -55,6 +50,7 @@ fn projectile_of(kind: BossKind) -> SpriteId {
 pub(super) fn volley(
     spec: &BossSpec,
     pattern: &DragonPattern,
+    rules: &DragonRules,
     origin: Vec2,
     speed: f32,
     angles: impl Iterator<Item = f32>,
@@ -65,9 +61,9 @@ pub(super) fn volley(
         sprite: projectile_of(spec.kind),
         position: origin,
         velocity: Vec2::from_angle(angle) * speed,
-        attack: AttackProfile::flat(pattern.breath_damage, PROJECTILE_KNOCKBACK),
-        radius: PROJECTILE_RADIUS,
-        lifetime: PROJECTILE_LIFETIME,
+        attack: AttackProfile::flat(pattern.breath_damage, rules.shot_knockback),
+        radius: rules.shot_radius,
+        lifetime: rules.shot_lifetime,
         pierce: 0,
         flight: ShotFlight::Straight,
         chill: None,
@@ -79,6 +75,7 @@ pub(super) fn volley(
 pub(super) fn breathe(
     spec: &BossSpec,
     pattern: &DragonPattern,
+    rules: &DragonRules,
     position: Vec2,
     to_hero: Vec2,
     projectiles: &mut MessageWriter<SpawnProjectile>,
@@ -90,7 +87,7 @@ pub(super) fn breathe(
     let step = if count > 1 { spread / (count - 1) as f32 } else { 0.0 };
     let first = centre - step * (count - 1) as f32 * 0.5;
     let angles = (0..count).map(|i| first + step * i as f32);
-    volley(spec, pattern, mouth, pattern.projectile_speed, angles, projectiles);
+    volley(spec, pattern, rules, mouth, pattern.projectile_speed, angles, projectiles);
 }
 
 /// Flags the dragon as enraged the first time its health crosses the
@@ -121,10 +118,12 @@ pub(super) fn enrage(
 /// gaps move.
 pub(super) fn nova(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     mut dragons: Query<(&Transform, &mut DragonBrain), With<Dragon>>,
     mut projectiles: MessageWriter<SpawnProjectile>,
     mut shake: ResMut<ScreenShake>,
 ) {
+    let rules = &tuning.bestiary.boss_rules.dragon;
     for (transform, mut brain) in &mut dragons {
         if !brain.enraged || brain.action != Action::Orbit {
             continue;
@@ -138,11 +137,12 @@ pub(super) fn nova(
         let step = TAU / count as f32;
         let start = brain.nova_angle;
         brain.nova_angle = (start + step * 0.5) % TAU;
-        let speed = brain.pattern.projectile_speed * NOVA_SPEED_FACTOR;
+        let speed = brain.pattern.projectile_speed * rules.nova_speed_factor;
         let angles = (0..count).map(|i| start + step * i as f32);
         volley(
             &brain.spec,
             &brain.pattern,
+            rules,
             transform.translation.truncate(),
             speed,
             angles,
@@ -169,16 +169,18 @@ pub(super) fn summon(
         if brain.summon_in > 0.0 {
             continue;
         }
-        brain.summon_in = SUMMON_EVERY;
+        let rules = spawner.tuning.bestiary.boss_rules.dragon;
+        brain.summon_in = rules.summon_every;
         let Some(kind) = brain.spec.summons else { continue };
-        if monsters.iter().len() >= SUMMON_CAP {
+        if monsters.iter().len() >= rules.summon_cap as usize {
             continue;
         }
         let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
         let lair = transform.translation.truncate();
-        let pack = if spawner.rng.chance(0.5) { 3 } else { 2 };
+        let (fewest, most) = rules.summon_pack;
+        let pack = if spawner.rng.chance(0.5) { most } else { fewest };
         for _ in 0..pack {
-            if let Some(spot) = spawner.spot_around(lair, SUMMON_RING, spec.radius, !spec.flies) {
+            if let Some(spot) = spawner.spot_around(lair, rules.summon_ring, spec.radius, !spec.flies) {
                 spawner.spawn_monster(&spec, spot);
             }
         }
@@ -280,7 +282,7 @@ mod tests {
         });
         app.update();
         assert!(monsters(&mut app) > 0, "a pack answers the call");
-        assert_eq!(brain(&app, dragon).summon_in, SUMMON_EVERY);
+        assert_eq!(brain(&app, dragon).summon_in, DragonRules::default().summon_every);
     }
 
     #[test]
@@ -296,7 +298,8 @@ mod tests {
     #[test]
     fn no_minions_while_the_valley_is_crowded() {
         let mut app = app(summon);
-        for i in 0..SUMMON_CAP {
+        let cap = DragonRules::default().summon_cap as usize;
+        for i in 0..cap {
             let monster = Monster { kind: MonsterKind::Slime, xp_reward: 1 };
             app.world_mut().spawn((monster, Transform::from_xyz(i as f32, 0.0, 0.0)));
         }
@@ -305,7 +308,7 @@ mod tests {
             brain.summon_in = 0.0;
         });
         app.update();
-        assert_eq!(monsters(&mut app), SUMMON_CAP);
+        assert_eq!(monsters(&mut app), cap);
     }
 
     #[test]

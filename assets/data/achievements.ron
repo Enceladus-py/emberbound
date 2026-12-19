@@ -26,6 +26,11 @@
 //   HeroesOwned(count: N)           own N heroes
 //   ForgeRanks(count: N)            buy N Forge ranks in all
 //   ClearRealms(realms: [R, ...])   win a run in each of these realms
+//   GearOwned(count: N)             own N different items of gear
+//   GearOfRarity(rarity: R)         own an item of gear of rarity R or
+//                                   rarer (Common, Rare, Epic, Legendary)
+//   FullSet                         wear an item in every slot at once
+//   WholeSlot                       own every item of one slot
 //
 // `hidden: true` keeps the name and description secret until unlocked.
 // `reward: Some(Gold(N))` pays N gold when it unlocks (a run's unlocks are
@@ -56,5 +61,17 @@
         (id: "fellowship", condition: HeroesOwned(count: 3), reward: Some(Gear(HearthAmulet))),
         (id: "forge_master", condition: ForgeRanks(count: 10)),
         (id: "realm_walker", condition: ClearRealms(realms: [Emberwood, Frostfang]), reward: Some(Gold(500))),
+        (id: "sand_walker", condition: WinIn(realm: Sunscar), reward: Some(Gold(400))),
+        (id: "reed_walker", condition: WinIn(realm: Marsh), reward: Some(Gold(500))),
+        (id: "ash_walker", condition: WinIn(realm: Caldera), reward: Some(Gold(600))),
+        (
+            id: "five_realms",
+            condition: ClearRealms(realms: [Emberwood, Frostfang, Sunscar, Marsh, Caldera]),
+            reward: Some(Gear(AlazarSignet)),
+        ),
+        (id: "first_spoils", condition: GearOwned(count: 1), reward: Some(Gold(50))),
+        (id: "heirloom", condition: GearOfRarity(rarity: Legendary), reward: Some(Gold(300))),
+        (id: "fully_girded", condition: FullSet, reward: Some(Gold(150))),
+        (id: "kurgan_hoard", condition: WholeSlot, hidden: true, reward: Some(Gold(400))),
     ],
 )

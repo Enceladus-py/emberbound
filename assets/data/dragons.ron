@@ -101,4 +101,40 @@
             free_revive: 0.3,
         ),
     },
+    // How every dragon friend flies at the hero's side. Its breath leaves
+    // from where it hovers, so these change where its bolts start and what
+    // it sees. Each field, and the block, left out keeps these numbers.
+    flight: (
+        // Where it starts, from the hero's spawn point (x, y).
+        spawn_offset: (-14.0, 6.0),
+        // Where it rests: this far behind the hero's back, and this far up.
+        side_distance: 16.0,
+        side_height: 5.0,
+        // The figure-eight it flies round that point (x, y), and how fast
+        // (radians a second; up and down at twice the rate).
+        wander: (7.0, 3.0),
+        wander_speed: 1.3,
+        // The spring that draws it there, slightly under-damped so it
+        // overshoots a little.
+        spring_stiffness: 42.0,
+        spring_damping: 8.5,
+        // How high it hovers above the ground, and how far and fast
+        // (radians a second) it rises and falls.
+        hover_height: 11.0,
+        hover_bob: 1.5,
+        hover_bob_speed: 3.1,
+    ),
+    // How every dragon friend grows with the hero's level: a hatchling,
+    // a fledgling from `fledgling_level`, a drake from `drake_level` (the
+    // Wyrmcaller's a stage ahead). Each stage, in that order, breathes
+    // `bolts` a volley (a beam sweeps that many times wider), strikes with
+    // `damage` times the hero's `companion_damage` and sees `sight` world
+    // units. Each field, and the block, left out keeps these numbers.
+    growth: (
+        fledgling_level: 4,
+        drake_level: 8,
+        bolts: (1, 2, 3),
+        damage: (1.0, 1.3, 1.7),
+        sight: (90.0, 110.0, 130.0),
+    ),
 )

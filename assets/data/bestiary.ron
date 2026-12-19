@@ -7,6 +7,69 @@
 // Speeds and distances are in world units (per second), times in seconds.
 (
     difficulty: (speed: 0.12, contact_damage: 0.6),
+    // How every lesser monster hunts, whatever its kind: the numbers a
+    // behaviour shares (each monster's own are in its entry below). Left out,
+    // a block or a field keeps these same numbers. Angles in radians.
+    ai: (
+        // A walker moving less than `blocked_fraction` of its step is blocked
+        // and sidesteps for `detour_seconds`, keeping `forward_bias` of its
+        // heading. A chaser, a surfaced burrower and a drifting blinker stop
+        // pushing within `arrive_distance` of the hero.
+        steering: (blocked_fraction: 0.35, detour_seconds: 0.55, forward_bias: 0.25, arrive_distance: 8.0),
+        // A swooper's heading swings up to `weave_angle` either side of the
+        // hero, `weave_rate` a second.
+        swoop: (weave_rate: 3.2, weave_angle: 0.9),
+        // A skirmisher backs off inside `retreat_fraction` of its preferred
+        // distance, closes in beyond `approach_fraction` of it, strafes with
+        // `strafe_weight` of its movement, changing sides every
+        // `strafe_switch` (shortest, longest) seconds, and shoots within
+        // `shot_range` times its distance. Its first shot comes after
+        // `first_shot` (least, most) of its cooldown. A shot knocks back
+        // `shot_knockback`, is `shot_radius` wide and flies `shot_lifetime`.
+        skirmish: (
+            retreat_fraction: 0.7,
+            approach_fraction: 1.05,
+            shot_range: 1.6,
+            strafe_weight: 0.45,
+            strafe_switch: (1.5, 3.5),
+            first_shot: (0.4, 1.2),
+            shot_knockback: 60.0,
+            shot_radius: 3.0,
+            shot_lifetime: 2.0,
+        ),
+        // A lunger winds up within `trigger_distance` and rests
+        // `recover_seconds` after a dash.
+        lunge: (trigger_distance: 60.0, recover_seconds: 0.6),
+        // A wolf within `gather_reach` times its circle counts as close (its
+        // pack may rush); beyond `far_reach` times it follows the route in. A
+        // pack held up by a straggler rushes after `patience` times its
+        // circling time. The places run round at `orbit_rate`; a wolf eases
+        // into its place over `radial_ease` (off the circle) and `arc_ease`
+        // (along it).
+        pack: (
+            gather_reach: 1.35,
+            far_reach: 1.8,
+            patience: 3.0,
+            orbit_rate: 0.7,
+            radial_ease: 12.0,
+            arc_ease: 18.0,
+        ),
+        // A burrower's mound trembles within `strike_distance` under the hero
+        // and comes up after `max_under` seconds at most.
+        burrow: (strike_distance: 10.0, max_under: 6.0),
+        // A leech latches on within `reach` of touching the hero, clings
+        // `cling` of the hero's radius inside them, and once shaken off waits
+        // `shaken` seconds.
+        latch: (reach: 1.0, cling: 0.7, shaken: 1.2),
+        // An evader blinks away from the hero, swerving up to `swerve`.
+        evade: (swerve: 0.6),
+        // Ice chills for `ice_linger` seconds after the hero steps off it; a
+        // venomous spit's puddle is `puddle_radius` wide for `puddle_seconds`.
+        ground: (ice_linger: 0.25, puddle_radius: 10.0, puddle_seconds: 4.0),
+        // Overlapping monsters push apart at up to `push_speed`, keeping
+        // `personal_space` beyond their radii.
+        crowd: (push_speed: 36.0, personal_space: 2.0),
+    ),
     monsters: [
         (
             kind: Slime,
@@ -778,4 +841,114 @@
             )),
         ),
     ],
+    // What every boss of a pattern shares (a boss's own health, breath and
+    // so on are above). Each block, and each field, left out keeps these
+    // numbers.
+    boss_rules: (
+        // The elder dragons (the `Dragon` pattern).
+        dragon: (
+            // How its breath, novas and blizzard sweeps fly: how far a shot
+            // throws the hero back, how wide it is and how long it flies; a
+            // nova flies at this share of the breath's speed.
+            shot_knockback: 90.0,
+            shot_radius: 4.0,
+            shot_lifetime: 3.0,
+            nova_speed_factor: 0.85,
+            // The Ash Lord's meteors: how far one throws the hero back, and
+            // how far (radians) each volley's ring turns from the last (the
+            // golden angle, so no two volleys fall alike).
+            meteor_knockback: 70.0,
+            meteor_turn: 2.399963,
+            // It flies straight in or out when this far off its orbit, this
+            // many times as fast when more than `catch_up_beyond` outside it,
+            // and turns round every so many seconds (least, most).
+            orbit_slack: 30.0,
+            catch_up_beyond: 70.0,
+            catch_up_speed: 2.2,
+            reverse_every: (3.0, 7.0),
+            // It breathes and charges only within this many times its orbit
+            // distance, after rearing back or coiling up for these seconds.
+            attack_range_factor: 1.8,
+            breath_telegraph: 0.45,
+            charge_telegraph: 0.75,
+            // A charge flies at this many times its cruising speed, kept
+            // within the limits, this far past where the hero stood, for
+            // `charge_max_seconds` at most; one comes every so many seconds
+            // (least, most) and leaves `breath_after_charge` seconds before
+            // the next breath.
+            charge_speed_factor: 4.0,
+            charge_speed_limits: (150.0, 210.0),
+            charge_overshoot: 70.0,
+            charge_max_seconds: 1.6,
+            charge_every: (9.0, 12.0),
+            breath_after_charge: 0.8,
+            // Enraged, it flies and breathes this many times as fast and
+            // often, and calls minions: first after `first_summon_delay`
+            // seconds, then every `summon_every`, unless `summon_cap` lesser
+            // monsters are alive; `summon_pack` of them (fewest, most, an
+            // even chance of either), `summon_ring` from it (nearest,
+            // farthest).
+            enraged_speed: 1.35,
+            enraged_breath_rate: 1.25,
+            first_summon_delay: 2.5,
+            summon_every: 7.0,
+            summon_cap: 10,
+            summon_ring: (28.0, 56.0),
+            summon_pack: (2, 3),
+        ),
+        // The brutes: how their rings of shards fly (knockback, width,
+        // seconds), where what they call comes up (a ring round them,
+        // nearest and farthest, or the wider one where no ground fits),
+        // and how long a lava crack glows before it burns.
+        brute: (
+            shard_knockback: 90.0,
+            shard_radius: 4.0,
+            shard_lifetime: 2.6,
+            call_ring: (24.0, 60.0),
+            call_ring_wide: (60.0, 140.0),
+            crack_opening: 0.4,
+        ),
+        // The summoners: how their bolts fly; they back off or drift in
+        // once the hero is `keep_slack` nearer or farther than their
+        // `keep_away`, and in between circle at `circle_pace` of their
+        // speed; where what they raise comes up; the hero this many times
+        // the ring's size from every portal has left them behind; and no
+        // ice wall rises within this many gaps between pillars.
+        summoner: (
+            bolt_knockback: 80.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 3.0,
+            keep_slack: 16.0,
+            circle_pace: 0.6,
+            raise_ring: (22.0, 60.0),
+            raise_ring_wide: (60.0, 140.0),
+            portal_left_behind: 2.0,
+            wall_near_gaps: 3.0,
+        ),
+        // The sentinels: how far a beam throws the hero back.
+        sentinel: (
+            beam_knockback: 120.0,
+        ),
+        // The hydra: how its heads' spit flies, how far beyond its heads'
+        // reach it stops coming on while a head stands, and how far
+        // (radians) and how often a second its heads sway, out of step:
+        // where a head is, it spits from and is struck.
+        hydra: (
+            spit_knockback: 70.0,
+            spit_radius: 4.0,
+            spit_lifetime: 3.0,
+            reach_slack: 4.0,
+            sway: 0.12,
+            sway_rate: 0.7,
+        ),
+        // The burrowers: how their spit flies; under the sand one breaks
+        // out this near the hero, and above it stops coming on this near.
+        burrower: (
+            spit_knockback: 70.0,
+            spit_radius: 4.0,
+            spit_lifetime: 2.6,
+            strike_distance: 12.0,
+            arrive_distance: 16.0,
+        ),
+    ),
 )

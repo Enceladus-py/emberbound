@@ -6,15 +6,15 @@
 //! out).
 
 use bevy::prelude::*;
-use emberbound_core::{Body, GameState, Monster, Player, Poisoned, SpriteId, SpriteLibrary, layer};
+use emberbound_core::{Body, GameState, Monster, Player, Poisoned, SpriteId, SpriteLibrary, Tuning, layer};
 use emberbound_domain::bestiary::Venom;
 
 const PUDDLE_FPS: f32 = 2.0;
 /// A puddle lies on the ground, under everything standing in it.
 const PUDDLE_Z: f32 = layer::SHADOW + 0.3;
-/// How wide a puddle is, and how long it lasts.
-const PUDDLE_RADIUS: f32 = 10.0;
-const PUDDLE_SECONDS: f32 = 4.0;
+// How wide a spit's puddle is, and how long it lasts, are data:
+// `ai.ground.puddle_radius` and `puddle_seconds` in
+// `assets/data/bestiary.ron`.
 /// Alpha steps of the fade-out over the last third of a puddle's life.
 const FADE_STEPS: f32 = 6.0;
 
@@ -78,6 +78,7 @@ type Hero<'w, 's> =
 pub(super) fn fester(
     time: Res<Time>,
     sprites: Res<SpriteLibrary>,
+    tuning: Res<Tuning>,
     mut hero: Hero,
     mut toads: Query<&mut Spitter, (With<Monster>, Without<Player>)>,
     mut puddles: Query<
@@ -87,6 +88,7 @@ pub(super) fn fester(
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
+    let ground = &tuning.bestiary.ai.ground;
     for mut spitter in &mut toads {
         if spitter.in_flight.is_empty() {
             continue;
@@ -97,7 +99,7 @@ pub(super) fn fester(
             if *left > 0.0 {
                 return true;
             }
-            spill(&mut commands, &sprites, *at, venom, PUDDLE_RADIUS, PUDDLE_SECONDS);
+            spill(&mut commands, &sprites, *at, venom, ground.puddle_radius, ground.puddle_seconds);
             false
         });
     }
@@ -145,6 +147,15 @@ mod tests {
     use super::*;
 
     const DT: f32 = 0.1;
+    /// The shipped puddle.
+    const PUDDLE_RADIUS: f32 = 10.0;
+    const PUDDLE_SECONDS: f32 = 4.0;
+
+    #[test]
+    fn the_tests_play_the_shipped_puddle() {
+        let ground = Bestiary::shipped().ai.ground;
+        assert_eq!((ground.puddle_radius, ground.puddle_seconds), (PUDDLE_RADIUS, PUDDLE_SECONDS));
+    }
 
     fn venom() -> Venom {
         Bestiary::shipped().monster(MonsterKind::BogToad, 1.0).venom.expect("bog toads are venomous")

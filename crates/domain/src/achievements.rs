@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use crate::analytics::RunOutcome;
 use crate::forge::ForgeUpgrade;
-use crate::gear::{Found, GearId, GearTable};
+use crate::gear::{Found, GearId, GearTable, Rarity, Slot};
 use crate::profile::{HeroId, Profile, RealmId, slug_id};
 use crate::tuning::TuningError;
 
@@ -46,6 +46,14 @@ slug_id! {
         Fellowship => "fellowship",
         ForgeMaster => "forge_master",
         RealmWalker => "realm_walker",
+        SandWalker => "sand_walker",
+        ReedWalker => "reed_walker",
+        AshWalker => "ash_walker",
+        FiveRealms => "five_realms",
+        FirstSpoils => "first_spoils",
+        Heirloom => "heirloom",
+        FullyGirded => "fully_girded",
+        KurganHoard => "kurgan_hoard",
     }
 }
 
@@ -77,9 +85,9 @@ impl LifetimeStat {
     }
 }
 
-/// What unlocks an achievement. Lifetime counters and collections are read
-/// from the profile; in-a-run feats from the run under way ([`RunFeats`]).
-/// Gear conditions (#138) come with the gear.
+/// What unlocks an achievement. Lifetime counters and collections (gear
+/// included) are read from the profile; in-a-run feats from the run under
+/// way ([`RunFeats`]).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub enum Condition {
     /// A lifetime total reaches `at_least`.
@@ -110,6 +118,14 @@ pub enum Condition {
     ForgeRanks { count: u32 },
     /// Clear (win a run in) each of `realms`.
     ClearRealms { realms: Vec<RealmId> },
+    /// Own `count` different items of gear (the first find at 1).
+    GearOwned { count: u32 },
+    /// Own an item of gear of `rarity` or rarer.
+    GearOfRarity { rarity: Rarity },
+    /// Wear an item in every slot at once.
+    FullSet,
+    /// Own every item of one slot.
+    WholeSlot,
 }
 
 /// The number or name an achievement's description fills in (`{0}`), so
@@ -120,13 +136,15 @@ pub enum Figure {
     /// Minutes, from a condition's seconds.
     Minutes(u64),
     Realm(RealmId),
+    /// A rarity of gear.
+    Rarity(Rarity),
 }
 
 impl Condition {
     /// Whether the condition holds: `run` is the run under way or just
     /// ended, `None` outside a run (only lifetime counters and collections
-    /// can hold then).
-    pub fn met(&self, run: Option<&RunFeats>, profile: &Profile) -> bool {
+    /// can hold then). `gear` says how rare each item is.
+    pub fn met(&self, run: Option<&RunFeats>, profile: &Profile, gear: &GearTable) -> bool {
         let won = |run: &RunFeats| run.outcome == Some(RunOutcome::Victory);
         match self {
             Condition::Lifetime { stat, at_least } => stat.value(profile) >= *at_least,
@@ -151,6 +169,14 @@ impl Condition {
             Condition::HeroesOwned { count } => owned_heroes(profile) >= u64::from(*count),
             Condition::ForgeRanks { count } => forge_ranks(profile) >= u64::from(*count),
             Condition::ClearRealms { realms } => cleared(realms, profile) >= realms.len() as u64,
+            Condition::GearOwned { count } => gear_owned(profile) >= u64::from(*count),
+            Condition::GearOfRarity { rarity } => {
+                profile.owned_gear.iter().any(|&item| gear.rarity(item) >= *rarity)
+            }
+            Condition::FullSet => slots_worn(profile) >= Slot::ALL.len() as u64,
+            Condition::WholeSlot => Slot::ALL.iter().any(|&slot| {
+                GearId::ALL.iter().filter(|item| item.slot() == slot).all(|&item| profile.owns_gear(item))
+            }),
         }
     }
 
@@ -162,6 +188,8 @@ impl Condition {
             Condition::HeroesOwned { count } => (owned_heroes(profile), u64::from(*count)),
             Condition::ForgeRanks { count } => (forge_ranks(profile), u64::from(*count)),
             Condition::ClearRealms { realms } => (cleared(realms, profile), realms.len() as u64),
+            Condition::GearOwned { count } => (gear_owned(profile), u64::from(*count)),
+            Condition::FullSet => (slots_worn(profile), Slot::ALL.len() as u64),
             _ => return None,
         };
         Some((now.min(target), target))
@@ -184,7 +212,13 @@ impl Condition {
                 Figure::Number((*count).into())
             }
             Condition::ClearRealms { realms } => Figure::Number(realms.len() as u64),
-            Condition::CursedBoon | Condition::AllObjectives | Condition::FullArmory => return None,
+            Condition::GearOwned { count } => Figure::Number((*count).into()),
+            Condition::GearOfRarity { rarity } => Figure::Rarity(*rarity),
+            Condition::FullSet => Figure::Number(Slot::ALL.len() as u64),
+            Condition::CursedBoon
+            | Condition::AllObjectives
+            | Condition::FullArmory
+            | Condition::WholeSlot => return None,
         })
     }
 
@@ -196,8 +230,11 @@ impl Condition {
             Condition::ReachLevel { level: 0 } => refuse("level must be above 0"),
             Condition::KillsInRun { kills: 0 } => refuse("kills must be above 0"),
             Condition::BoonsHeld { distinct: 0 } => refuse("distinct must be above 0"),
-            Condition::HeroesOwned { count: 0 } | Condition::ForgeRanks { count: 0 } => {
-                refuse("count must be above 0")
+            Condition::HeroesOwned { count: 0 }
+            | Condition::ForgeRanks { count: 0 }
+            | Condition::GearOwned { count: 0 } => refuse("count must be above 0"),
+            Condition::GearOwned { count } if *count as usize > GearId::ALL.len() => {
+                refuse(&format!("count {count} is more than the {} items of gear", GearId::ALL.len()))
             }
             Condition::DragonBefore { seconds }
             | Condition::WinWithin { seconds }
@@ -223,6 +260,14 @@ fn owned_heroes(profile: &Profile) -> u64 {
 
 fn forge_ranks(profile: &Profile) -> u64 {
     ForgeUpgrade::ALL.into_iter().map(|upgrade| u64::from(profile.forge.rank(upgrade))).sum()
+}
+
+fn gear_owned(profile: &Profile) -> u64 {
+    profile.owned_gear.len() as u64
+}
+
+fn slots_worn(profile: &Profile) -> u64 {
+    Slot::ALL.iter().filter(|&&slot| profile.equipped.get(slot).is_some()).count() as u64
 }
 
 fn cleared(realms: &[RealmId], profile: &Profile) -> u64 {
@@ -336,12 +381,18 @@ impl AchievementTable {
     }
 
     /// The achievements whose condition holds now and that `profile` has
-    /// not unlocked yet, in table order. Changes nothing.
-    pub fn newly_met(&self, run: Option<&RunFeats>, profile: &Profile) -> Vec<AchievementId> {
+    /// not unlocked yet, in table order (`gear` says how rare each item
+    /// is). Changes nothing.
+    pub fn newly_met(
+        &self,
+        run: Option<&RunFeats>,
+        profile: &Profile,
+        gear: &GearTable,
+    ) -> Vec<AchievementId> {
         self.list
             .iter()
             .filter(|achievement| !profile.has_achievement(achievement.id))
-            .filter(|achievement| achievement.condition.met(run, profile))
+            .filter(|achievement| achievement.condition.met(run, profile, gear))
             .map(|achievement| achievement.id)
             .collect()
     }
@@ -350,8 +401,14 @@ impl AchievementTable {
     /// finds, and gives what was unlocked. Rewards are not paid: the caller
     /// pays them when it is safe to (a run's after the run, see
     /// [`Self::pay`]). Nothing unlocks twice.
-    pub fn observe(&self, run: Option<&RunFeats>, profile: &mut Profile, at_run: u32) -> Vec<AchievementId> {
-        let unlocked = self.newly_met(run, profile);
+    pub fn observe(
+        &self,
+        run: Option<&RunFeats>,
+        profile: &mut Profile,
+        gear: &GearTable,
+        at_run: u32,
+    ) -> Vec<AchievementId> {
+        let unlocked = self.newly_met(run, profile, gear);
         for &id in &unlocked {
             profile.unlock_achievement(id, at_run);
         }
@@ -467,11 +524,16 @@ impl Tracker {
 
     /// What [`Self::observe`] would unlock now. Changes nothing, so a
     /// caller can leave the profile untouched when nothing is due.
-    pub fn newly_met(&self, table: &AchievementTable, profile: &Profile) -> Vec<AchievementId> {
+    pub fn newly_met(
+        &self,
+        table: &AchievementTable,
+        gear: &GearTable,
+        profile: &Profile,
+    ) -> Vec<AchievementId> {
         if self.awaits_end(profile) {
             return Vec::new();
         }
-        table.newly_met(self.run.as_ref(), profile)
+        table.newly_met(self.run.as_ref(), profile, gear)
     }
 
     /// The profile has recorded the run under way, so it is over: what it
@@ -483,12 +545,17 @@ impl Tracker {
     /// What is newly unlocked, in the run under way or (outside one) from
     /// the profile alone. Nothing, once the profile has recorded the run
     /// under way but [`Self::end_run`] has not been told how it ended.
-    pub fn observe(&mut self, table: &AchievementTable, profile: &mut Profile) -> Vec<AchievementId> {
+    pub fn observe(
+        &mut self,
+        table: &AchievementTable,
+        gear: &GearTable,
+        profile: &mut Profile,
+    ) -> Vec<AchievementId> {
         if self.awaits_end(profile) {
             return Vec::new();
         }
         let at_run = if self.run.is_some() { self.number } else { profile.stats.runs };
-        let unlocked = table.observe(self.run.as_ref(), profile, at_run);
+        let unlocked = table.observe(self.run.as_ref(), profile, gear, at_run);
         if self.run.is_some() {
             self.this_run.extend(&unlocked);
         }
@@ -501,11 +568,12 @@ impl Tracker {
         &mut self,
         outcome: RunOutcome,
         table: &AchievementTable,
+        gear: &GearTable,
         profile: &mut Profile,
     ) -> Vec<AchievementId> {
         let Some(run) = &mut self.run else { return Vec::new() };
         run.outcome = Some(outcome);
-        let unlocked = self.observe(table, profile);
+        let unlocked = self.observe(table, gear, profile);
         self.run = None;
         unlocked
     }
@@ -532,6 +600,10 @@ mod tests {
         AchievementTable::shipped()
     }
 
+    fn gear() -> GearTable {
+        GearTable::shipped()
+    }
+
     fn condition(id: AchievementId) -> Condition {
         table().get(id).unwrap().condition.clone()
     }
@@ -553,7 +625,7 @@ mod tests {
         }
         let slugs: BTreeSet<&str> = AchievementId::ALL.iter().map(|id| id.slug()).collect();
         assert_eq!(slugs.len(), AchievementId::ALL.len(), "slugs are unique");
-        assert!((18..=26).contains(&ids.len()), "about twenty to start");
+        assert!((18..=36).contains(&ids.len()), "about twenty to start, a few more since");
         assert!(table.all().iter().any(|achievement| achievement.hidden), "a secret or two");
         assert!(table.all().iter().any(|achievement| achievement.reward.is_some()), "some pay gold");
     }
@@ -577,6 +649,11 @@ mod tests {
         assert!(
             refused("realms: [Emberwood, Frostfang]", "realms: [Emberwood, Emberwood]").contains("repeat")
         );
+        assert!(refused("GearOwned(count: 1)", "GearOwned(count: 0)").contains("count"));
+        assert!(refused("GearOwned(count: 1)", "GearOwned(count: 99)").contains("more than"));
+        assert!(
+            refused("GearOfRarity(rarity: Legendary)", "GearOfRarity(rarity: Mythic)").contains("Mythic")
+        );
         assert!(
             AchievementTable::from_ron(&SHIPPED_ACHIEVEMENTS.replacen(", hidden: true", ", secret: true", 1))
                 .is_err()
@@ -594,7 +671,7 @@ mod tests {
         let mut profile = Profile::default();
         profile.stats.victories = 50;
         profile.stats.runs = 50;
-        assert_eq!(table.newly_met(None, &profile), [AchievementId::FirstSteps]);
+        assert_eq!(table.newly_met(None, &profile, &gear()), [AchievementId::FirstSteps]);
         assert!(table.get(AchievementId::Champion).is_none());
     }
 
@@ -602,23 +679,23 @@ mod tests {
     fn lifetime_counters_unlock_from_the_profile_and_show_their_progress() {
         let table = table();
         let mut profile = Profile::default();
-        assert!(table.newly_met(None, &profile).is_empty(), "a fresh profile has done nothing");
+        assert!(table.newly_met(None, &profile, &gear()).is_empty(), "a fresh profile has done nothing");
         let bane = condition(AchievementId::MonsterBane);
         profile.stats.kills = 734;
         assert_eq!(bane.progress(&profile), Some((734, 1000)));
-        assert!(!bane.met(None, &profile));
+        assert!(!bane.met(None, &profile, &gear()));
         profile.stats.kills = 1200;
         assert_eq!(bane.progress(&profile), Some((1000, 1000)), "progress stops at the target");
-        assert!(bane.met(None, &profile));
+        assert!(bane.met(None, &profile, &gear()));
         profile.stats.seconds_played = 3600.0;
         profile.stats.runs = 1;
-        let unlocked = table.observe(None, &mut profile, 1);
+        let unlocked = table.observe(None, &mut profile, &gear(), 1);
         assert_eq!(
             unlocked,
             [AchievementId::FirstSteps, AchievementId::MonsterBane, AchievementId::Hearthbound]
         );
         assert_eq!(profile.achievements[&AchievementId::MonsterBane].at_run, 1);
-        assert!(table.observe(None, &mut profile, 2).is_empty(), "nothing unlocks twice");
+        assert!(table.observe(None, &mut profile, &gear(), 2).is_empty(), "nothing unlocks twice");
         assert_eq!(profile.achievements[&AchievementId::MonsterBane].at_run, 1, "the first unlock stays");
         assert_eq!(table.unlocked(&profile), 3);
     }
@@ -628,7 +705,7 @@ mod tests {
         let table = table();
         let mut profile = Profile::default();
         let mut tracker = Tracker::default();
-        assert!(tracker.observe(&table, &mut profile).is_empty());
+        assert!(tracker.observe(&table, &gear(), &mut profile).is_empty());
         tracker.start_run(HeroId::Ranger, RealmId::Emberwood, &profile);
         let run = tracker.run_mut().unwrap();
         run.seconds = 300.0;
@@ -636,7 +713,7 @@ mod tests {
         run.kills = 120;
         run.boons_held = 5;
         assert_eq!(
-            tracker.observe(&table, &mut profile),
+            tracker.observe(&table, &gear(), &mut profile),
             [AchievementId::RisingFlame, AchievementId::KutCollector]
         );
         let run = tracker.run_mut().unwrap();
@@ -646,7 +723,7 @@ mod tests {
         run.objectives_total = 3;
         run.objectives_done = 3;
         assert_eq!(
-            tracker.observe(&table, &mut profile),
+            tracker.observe(&table, &gear(), &mut profile),
             [
                 AchievementId::Blazing,
                 AchievementId::Cleaver,
@@ -657,8 +734,8 @@ mod tests {
         tracker.dragon_slain(470.0);
         tracker.dragon_slain(700.0);
         assert_eq!(tracker.run().unwrap().first_dragon_at, Some(470.0));
-        assert_eq!(tracker.observe(&table, &mut profile), [AchievementId::SwiftHunter]);
-        assert!(tracker.observe(&table, &mut profile).is_empty(), "nothing unlocks twice");
+        assert_eq!(tracker.observe(&table, &gear(), &mut profile), [AchievementId::SwiftHunter]);
+        assert!(tracker.observe(&table, &gear(), &mut profile).is_empty(), "nothing unlocks twice");
         assert_eq!(profile.achievements[&AchievementId::Blazing].at_run, 1, "the first run");
         assert_eq!(tracker.this_run().len(), 7);
     }
@@ -670,10 +747,13 @@ mod tests {
         let mut tracker = Tracker::default();
         tracker.start_run(HeroId::Warrior, RealmId::Emberwood, &profile);
         profile.stats.runs = 1; // the session recorded the run; its end screen follows
-        assert!(tracker.newly_met(&table, &profile).is_empty());
-        assert!(tracker.observe(&table, &mut profile).is_empty(), "not as an in-run unlock");
-        assert_eq!(tracker.end_run(RunOutcome::Fallen, &table, &mut profile), [AchievementId::FirstSteps]);
-        assert!(tracker.newly_met(&table, &profile).is_empty());
+        assert!(tracker.newly_met(&table, &gear(), &profile).is_empty());
+        assert!(tracker.observe(&table, &gear(), &mut profile).is_empty(), "not as an in-run unlock");
+        assert_eq!(
+            tracker.end_run(RunOutcome::Fallen, &table, &gear(), &mut profile),
+            [AchievementId::FirstSteps]
+        );
+        assert!(tracker.newly_met(&table, &gear(), &profile).is_empty());
     }
 
     #[test]
@@ -685,10 +765,13 @@ mod tests {
         tracker.dragon_slain(481.0);
         tracker.run_mut().unwrap().seconds = 600.0;
         profile.stats.runs = 1; // as the session records the run before its end is seen
-        let unlocked = tracker.end_run(RunOutcome::Fallen, &table, &mut profile);
+        let unlocked = tracker.end_run(RunOutcome::Fallen, &table, &gear(), &mut profile);
         assert_eq!(unlocked, [AchievementId::FirstSteps]);
         assert!(tracker.run().is_none());
-        assert!(tracker.end_run(RunOutcome::Victory, &table, &mut profile).is_empty(), "no run to end");
+        assert!(
+            tracker.end_run(RunOutcome::Victory, &table, &gear(), &mut profile).is_empty(),
+            "no run to end"
+        );
     }
 
     #[test]
@@ -705,7 +788,7 @@ mod tests {
         profile.stats.runs = 1;
         profile.stats.victories = 1;
         profile.realm_progress.entry(RealmId::Frostfang).or_default().best_time = Some(850.0);
-        let unlocked = tracker.end_run(RunOutcome::Victory, &table, &mut profile);
+        let unlocked = tracker.end_run(RunOutcome::Victory, &table, &gear(), &mut profile);
         assert_eq!(
             unlocked,
             [
@@ -725,42 +808,42 @@ mod tests {
         let untouched = condition(AchievementId::Untouchable);
         let profile = Profile::default();
         let won = RunFeats { seconds: 900.0, outcome: Some(RunOutcome::Victory), ..RunFeats::default() };
-        assert!(untouched.met(Some(&won), &profile), "never hit");
-        assert!(untouched.met(Some(&RunFeats { last_hit_at: Some(299.9), ..won }), &profile));
-        assert!(!untouched.met(Some(&RunFeats { last_hit_at: Some(300.0), ..won }), &profile));
-        assert!(!untouched.met(Some(&RunFeats { seconds: 200.0, ..won }), &profile), "too short");
-        assert!(!untouched.met(Some(&RunFeats { outcome: None, ..won }), &profile), "not won yet");
-        assert!(!untouched.met(None, &profile), "no run");
+        assert!(untouched.met(Some(&won), &profile, &gear()), "never hit");
+        assert!(untouched.met(Some(&RunFeats { last_hit_at: Some(299.9), ..won }), &profile, &gear()));
+        assert!(!untouched.met(Some(&RunFeats { last_hit_at: Some(300.0), ..won }), &profile, &gear()));
+        assert!(!untouched.met(Some(&RunFeats { seconds: 200.0, ..won }), &profile, &gear()), "too short");
+        assert!(!untouched.met(Some(&RunFeats { outcome: None, ..won }), &profile, &gear()), "not won yet");
+        assert!(!untouched.met(None, &profile, &gear()), "no run");
     }
 
     #[test]
     fn collections_unlock_from_what_the_profile_owns() {
         let table = table();
         let mut profile = Profile::default();
-        assert!(!condition(AchievementId::FullArmory).met(None, &profile));
+        assert!(!condition(AchievementId::FullArmory).met(None, &profile, &gear()));
         profile.unlocked_weapons.extend([WeaponId::Greatsword, WeaponId::Spear]);
-        assert!(condition(AchievementId::FullArmory).met(None, &profile), "the Warrior's armory");
+        assert!(condition(AchievementId::FullArmory).met(None, &profile, &gear()), "the Warrior's armory");
 
         let fellowship = condition(AchievementId::Fellowship);
         assert_eq!(fellowship.progress(&profile), Some((1, 3)), "the Warrior comes free");
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
-        assert!(fellowship.met(None, &profile));
+        assert!(fellowship.met(None, &profile, &gear()));
 
         for upgrade in ForgeUpgrade::ALL {
             profile.forge.set(upgrade, 4);
         }
-        assert!(condition(AchievementId::ForgeMaster).met(None, &profile));
+        assert!(condition(AchievementId::ForgeMaster).met(None, &profile, &gear()));
 
         let walker = condition(AchievementId::RealmWalker);
         profile.realm_progress.entry(RealmId::Emberwood).or_default().best_time = Some(700.0);
         assert_eq!(walker.progress(&profile), Some((1, 2)));
         profile.realm_progress.entry(RealmId::Frostfang).or_default().objectives_done = 9;
-        assert!(!walker.met(None, &profile), "objectives are not a clear");
+        assert!(!walker.met(None, &profile, &gear()), "objectives are not a clear");
         profile.realm_progress.entry(RealmId::Frostfang).or_default().best_time = Some(900.0);
-        assert!(walker.met(None, &profile));
+        assert!(walker.met(None, &profile, &gear()));
 
         assert_eq!(
-            table.observe(None, &mut profile, 0),
+            table.observe(None, &mut profile, &gear(), 0),
             [
                 AchievementId::FullArmory,
                 AchievementId::Fellowship,
@@ -768,6 +851,153 @@ mod tests {
                 AchievementId::RealmWalker
             ]
         );
+    }
+
+    /// A won (or lost) run in `realm`.
+    fn ended_in(realm: RealmId, outcome: RunOutcome) -> RunFeats {
+        RunFeats { realm, seconds: 900.0, outcome: Some(outcome), ..RunFeats::default() }
+    }
+
+    #[test]
+    fn a_win_in_each_realm_meets_its_own_walker_and_no_other() {
+        let walkers = [
+            (AchievementId::FrostWalker, RealmId::Frostfang),
+            (AchievementId::SandWalker, RealmId::Sunscar),
+            (AchievementId::ReedWalker, RealmId::Marsh),
+            (AchievementId::AshWalker, RealmId::Caldera),
+        ];
+        let (table, profile) = (table(), Profile::default());
+        for realm in RealmId::ALL.iter().copied() {
+            let won = ended_in(realm, RunOutcome::Victory);
+            for (id, home) in walkers {
+                let walker = condition(id);
+                assert_eq!(
+                    walker.met(Some(&won), &profile, &gear()),
+                    realm == home,
+                    "{id:?} after {realm:?}"
+                );
+                assert!(!walker.met(Some(&ended_in(realm, RunOutcome::Fallen)), &profile, &gear()));
+                assert!(!walker.met(None, &profile, &gear()), "{id:?} needs a run");
+            }
+        }
+        // The rewards grow realm by realm.
+        let gold: Vec<u64> = walkers.iter().map(|&(id, _)| table.gold(&[id])).collect();
+        assert!(gold.windows(2).all(|pair| pair[0] < pair[1]), "{gold:?}");
+        assert_eq!(condition(AchievementId::AshWalker).figure(), Some(Figure::Realm(RealmId::Caldera)));
+    }
+
+    #[test]
+    fn the_five_realms_ask_for_a_clear_in_every_realm() {
+        use crate::gear::Rarity;
+
+        let table = table();
+        let five = condition(AchievementId::FiveRealms);
+        assert_eq!(five.figure(), Some(Figure::Number(RealmId::ALL.len() as u64)));
+        let mut profile = Profile::default();
+        assert_eq!(five.progress(&profile), Some((0, 5)));
+        for (cleared, &realm) in RealmId::ALL.iter().enumerate() {
+            assert!(!five.met(None, &profile, &gear()), "{cleared} cleared");
+            profile.realm_progress.entry(realm).or_default().best_time = Some(800.0);
+            assert_eq!(five.progress(&profile), Some((cleared as u64 + 1, 5)));
+        }
+        assert!(five.met(None, &profile, &gear()));
+        assert!(condition(AchievementId::RealmWalker).met(None, &profile, &gear()), "kept as it was");
+        let Some(Reward::Gear(item)) = table.get(AchievementId::FiveRealms).unwrap().reward else {
+            panic!("the five realms give an item");
+        };
+        assert!(gear().rarity(item) >= Rarity::Epic, "{item:?}");
+    }
+
+    #[test]
+    fn gear_conditions_unlock_from_what_the_profile_owns_and_wears() {
+        use crate::gear::{Equipped, Rarity};
+
+        let table = table();
+        let (spoils, heirloom, girded, hoard) = (
+            condition(AchievementId::FirstSpoils),
+            condition(AchievementId::Heirloom),
+            condition(AchievementId::FullyGirded),
+            condition(AchievementId::KurganHoard),
+        );
+        let gear_ids = [
+            AchievementId::FirstSpoils,
+            AchievementId::Heirloom,
+            AchievementId::FullyGirded,
+            AchievementId::KurganHoard,
+        ];
+        let met = |profile: &Profile| -> Vec<AchievementId> {
+            table.newly_met(None, profile, &gear()).into_iter().filter(|id| gear_ids.contains(id)).collect()
+        };
+        let mut profile = Profile::default();
+        assert!(met(&profile).is_empty(), "a fresh profile has found nothing");
+        assert_eq!(spoils.progress(&profile), Some((0, 1)));
+        assert_eq!(girded.progress(&profile), Some((0, 4)));
+        assert_eq!((heirloom.progress(&profile), hoard.progress(&profile)), (None, None));
+
+        profile.grant_gear(GearId::CopperRing);
+        assert_eq!(met(&profile), [AchievementId::FirstSpoils], "the first find");
+        assert_eq!(spoils.progress(&profile), Some((1, 1)));
+
+        profile.grant_gear(GearId::HearthAmulet);
+        assert_eq!(gear().rarity(GearId::HearthAmulet), Rarity::Epic);
+        assert!(!heirloom.met(None, &profile, &gear()), "an Epic is not a Legendary");
+        let epic = Condition::GearOfRarity { rarity: Rarity::Epic };
+        assert!(epic.met(None, &profile, &gear()), "at least that rarity");
+        assert!(Condition::GearOfRarity { rarity: Rarity::Common }.met(None, &profile, &gear()));
+        assert_eq!(heirloom.figure(), Some(Figure::Rarity(Rarity::Legendary)));
+
+        profile.grant_gear(GearId::EmberRing);
+        assert!(!hoard.met(None, &profile, &gear()), "two rings of three");
+        profile.grant_gear(GearId::AlazarSignet);
+        assert_eq!(gear().rarity(GearId::AlazarSignet), Rarity::Legendary);
+        assert_eq!(
+            met(&profile),
+            [AchievementId::FirstSpoils, AchievementId::Heirloom, AchievementId::KurganHoard]
+        );
+
+        // Owned is not worn: a set needs an item in each slot at once.
+        for item in [GearId::LeatherBoots, GearId::IronBracers] {
+            profile.grant_gear(item);
+        }
+        assert!(!girded.met(None, &profile, &gear()));
+        profile.equipped = Equipped::of([GearId::AlazarSignet, GearId::HearthAmulet, GearId::LeatherBoots]);
+        assert_eq!(girded.progress(&profile), Some((3, 4)));
+        assert!(!girded.met(None, &profile, &gear()));
+        profile.equipped.wear(GearId::IronBracers);
+        assert!(girded.met(None, &profile, &gear()));
+        assert_eq!(girded.figure(), Some(Figure::Number(4)));
+
+        assert_eq!(
+            table
+                .observe(None, &mut profile, &gear(), 3)
+                .into_iter()
+                .filter(|id| gear_ids.contains(id))
+                .collect::<Vec<_>>(),
+            gear_ids
+        );
+        assert!(met(&profile).is_empty(), "nothing unlocks twice");
+        assert!(table.get(AchievementId::KurganHoard).unwrap().hidden, "the hoard is a secret");
+    }
+
+    #[test]
+    fn new_achievements_are_saved_by_slug_and_an_old_save_loads_unchanged() {
+        let old = Profile::from_text(
+            "version=1\ngold=120\nheroes=warrior\nstats.runs=3\nachievement.first_steps=1\nachievement.frost_walker=2\n",
+        );
+        assert_eq!(
+            old.achievements.keys().copied().collect::<Vec<_>>(),
+            [AchievementId::FirstSteps, AchievementId::FrostWalker]
+        );
+        assert_eq!(Profile::from_text(&old.to_text()), old);
+        let mut profile = old.clone();
+        for id in [AchievementId::AshWalker, AchievementId::FiveRealms, AchievementId::Heirloom] {
+            profile.unlock_achievement(id, 3);
+        }
+        let saved = profile.to_text();
+        for slug in ["ash_walker", "five_realms", "heirloom"] {
+            assert!(saved.contains(&format!("achievement.{slug}=3")), "{saved}");
+        }
+        assert_eq!(Profile::from_text(&saved), profile);
     }
 
     #[test]
@@ -827,7 +1057,7 @@ mod tests {
         tracker.start_run(HeroId::Warrior, RealmId::Emberwood, &profile);
         tracker.run_mut().unwrap().level = 10;
         tracker.abandon_run();
-        assert!(tracker.observe(&table, &mut profile).is_empty());
+        assert!(tracker.observe(&table, &gear(), &mut profile).is_empty());
         tracker.hero_hit(3.0);
         assert!(tracker.run().is_none());
     }

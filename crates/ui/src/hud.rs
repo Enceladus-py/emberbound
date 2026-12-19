@@ -97,9 +97,11 @@ fn spawn_hud(
     mut commands: Commands,
     language: Res<Language>,
     hero: Res<HeroState>,
+    tuning: Res<emberbound_core::Tuning>,
     library: Res<emberbound_core::SpriteLibrary>,
 ) {
     let lang = language.0;
+    let growth = &tuning.companions.growth;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
         GlobalZIndex(theme::z::HUD),
@@ -123,7 +125,7 @@ fn spawn_hud(
             // pushed past its edges.
             (
                 Node { flex_shrink: 0.0, ..column(8.0) },
-                children![vitals(lang, &hero, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
+                children![vitals(lang, &hero, growth, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
             boss::dragon_bars(),
             (
@@ -159,7 +161,12 @@ fn boon_strip_node(width: f32) -> Node {
 
 /// The portrait beside the ember bar, with the ember trail of experience
 /// and the signature move's round cooldown icon under the bar.
-fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
+fn vitals(
+    lang: Lang,
+    hero: &HeroState,
+    growth: &emberbound_domain::companion::Growth,
+    library: &emberbound_core::SpriteLibrary,
+) -> impl Bundle + use<> {
     let signature: Signature = hero.hero.signature();
     (
         scrim(Node {
@@ -171,7 +178,7 @@ fn vitals(lang: Lang, hero: &HeroState, library: &emberbound_core::SpriteLibrary
         children![
             (
                 Node { align_items: AlignItems::Center, ..column(6.0) },
-                children![vitals::portrait(library, hero.hero), badge::badge(library, hero)],
+                children![vitals::portrait(library, hero.hero), badge::badge(library, hero, growth)],
             ),
             (
                 column(7.0),

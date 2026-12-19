@@ -4,14 +4,14 @@
 //! as long as they stay on it, and a moment after.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, Chilled, GameState, Monster, Player, SpriteId, SpriteLibrary, layer};
+use emberbound_core::{Body, Chilled, GameState, Monster, Player, SpriteId, SpriteLibrary, Tuning, layer};
 use emberbound_domain::bestiary::IceTrail;
 
 const PATCH_FPS: f32 = 2.0;
 /// Ice lies on the ground, under everything standing on it.
 const PATCH_Z: f32 = layer::SHADOW + 0.3;
-/// Seconds the chill lingers once the hero steps off the ice.
-const LINGER: f32 = 0.25;
+// The seconds the chill lingers once the hero steps off the ice are data:
+// `ai.ground.ice_linger` in `assets/data/bestiary.ron`.
 /// Alpha steps of the fade-out over the last third of a patch's life (few
 /// steps keep the `Sprite` unchanged on most frames).
 const FADE_STEPS: f32 = 6.0;
@@ -50,6 +50,7 @@ type Hero<'w, 's> =
 pub(super) fn freeze(
     time: Res<Time>,
     sprites: Res<SpriteLibrary>,
+    tuning: Res<Tuning>,
     mut hero: Hero,
     mut slimes: Query<(&Transform, &mut Frosty), (With<Monster>, Without<Player>)>,
     mut patches: Query<
@@ -76,6 +77,7 @@ pub(super) fn freeze(
         ));
     }
 
+    let linger = tuning.bestiary.ai.ground.ice_linger;
     let (hero_entity, hero_at, body, chilled) = &mut *hero;
     let feet = hero_at.translation.truncate();
     let slow = patches
@@ -87,13 +89,13 @@ pub(super) fn freeze(
         match chilled {
             // A stronger or longer chill (a frost breath's) is kept.
             Some(chill) => {
-                let (slow, remaining) = (chill.slow.max(slow), chill.remaining.max(LINGER));
+                let (slow, remaining) = (chill.slow.max(slow), chill.remaining.max(linger));
                 if (chill.slow, chill.remaining) != (slow, remaining) {
                     **chill = Chilled { slow, remaining };
                 }
             }
             None => {
-                commands.entity(*hero_entity).insert(Chilled { slow, remaining: LINGER });
+                commands.entity(*hero_entity).insert(Chilled { slow, remaining: linger });
             }
         }
     }
@@ -126,6 +128,13 @@ mod tests {
     use super::*;
 
     const DT: f32 = 0.1;
+    /// The shipped linger.
+    const LINGER: f32 = 0.25;
+
+    #[test]
+    fn the_tests_play_the_shipped_linger() {
+        assert_eq!(Bestiary::shipped().ai.ground.ice_linger, LINGER);
+    }
 
     fn trail() -> IceTrail {
         Bestiary::shipped().monster(MonsterKind::FrostSlime, 1.0).ice_trail.expect("frost slimes leave ice")

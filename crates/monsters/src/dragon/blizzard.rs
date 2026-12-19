@@ -10,7 +10,9 @@
 //! It draws nothing from `GameRng`.
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, Dragon, Fog, GameCue, Health, Language, ScreenShake, SpawnProjectile};
+use emberbound_core::{
+    Announce, Dragon, Fog, GameCue, Health, Language, ScreenShake, SpawnProjectile, Tuning,
+};
 use emberbound_domain::bestiary::{Blizzard, BossSpec, DragonPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -71,6 +73,7 @@ impl BlizzardBrain {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn rage(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     language: Res<Language>,
     mut dragons: Query<(Entity, &Transform, &Health, &mut BlizzardBrain), With<Dragon>>,
@@ -119,7 +122,8 @@ pub(super) fn rage(
             sweep.next_in += brain.shot_every();
         }
         let speed = brain.pattern.projectile_speed;
-        volley(&brain.spec, &brain.pattern, position, speed, angles.into_iter(), &mut projectiles);
+        let rules = &tuning.bestiary.boss_rules.dragon;
+        volley(&brain.spec, &brain.pattern, rules, position, speed, angles.into_iter(), &mut projectiles);
         if sweep.fired >= brain.blizzard.sweep_shots {
             brain.sweep = None;
             brain.sweep_in = brain.blizzard.sweep_every;

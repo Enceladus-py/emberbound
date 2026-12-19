@@ -5,8 +5,11 @@
 //! nor shoots while it fades.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Velocity};
+use emberbound_core::{
+    Body, GameRng, Monster, ShotFlight, SpawnProjectile, SpriteId, Team, Tuning, Velocity,
+};
 use emberbound_domain::bestiary::Behavior;
+use emberbound_domain::bestiary::ai::SkirmishAi;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::ports::RandomSource;
 
@@ -17,19 +20,10 @@ use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
 
-/// Backs off when the hero is closer than this share of the preferred distance.
-const RETREAT_FRACTION: f32 = 0.7;
-/// Closes in when further than this share of the preferred distance.
-const APPROACH_FRACTION: f32 = 1.05;
-/// Shoots only within this multiple of the preferred distance.
-const SHOT_RANGE_FACTOR: f32 = 1.6;
-/// Sideways share of the movement while circling.
-const STRAFE_WEIGHT: f32 = 0.45;
-/// Seconds between changes of strafing direction.
-const STRAFE_SWITCH: (f32, f32) = (1.5, 3.5);
-const STONE_KNOCKBACK: f32 = 60.0;
-const STONE_RADIUS: f32 = 3.0;
-const STONE_LIFETIME: f32 = 2.0;
+// When a skirmisher backs off and closes in (shares of its preferred
+// distance), how far it shoots, how it strafes, when its first shot comes
+// and what its shot is like are data: `ai.skirmish` in
+// `assets/data/bestiary.ron`.
 
 /// A skirmisher's shot timer and strafing state.
 #[derive(Component, Debug, Clone, Copy)]
@@ -44,12 +38,12 @@ pub(super) struct Sling {
 
 impl Sling {
     /// The first shot is randomised so packs do not fire in volleys.
-    pub fn new(shot_cooldown: f32, shot: SpriteId, rng: &mut GameRng) -> Self {
+    pub fn new(shot_cooldown: f32, shot: SpriteId, ai: &SkirmishAi, rng: &mut GameRng) -> Self {
         Self {
             shot,
-            cooldown: shot_cooldown * rng.range(0.4, 1.2),
+            cooldown: shot_cooldown * rng.range(ai.first_shot.0, ai.first_shot.1),
             strafe_side: if rng.chance(0.5) { 1.0 } else { -1.0 },
-            strafe_switch_in: rng.range(STRAFE_SWITCH.0, STRAFE_SWITCH.1),
+            strafe_switch_in: rng.range(ai.strafe_switch.0, ai.strafe_switch.1),
         }
     }
 }
@@ -59,6 +53,7 @@ pub(super) fn skirmish(
     hero: HeroPos,
     trail: Res<Trail>,
     mut rng: ResMut<GameRng>,
+    tuning: Res<Tuning>,
     mut skirmishers: Query<
         (
             &Transform,
@@ -76,6 +71,7 @@ pub(super) fn skirmish(
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
+    let (ai, steering) = (&tuning.bestiary.ai.skirmish, &tuning.bestiary.ai.steering);
     for (transform, body, brain, mut detour, mut sling, mut velocity, spitter, evading) in &mut skirmishers {
         let Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } =
             brain.behavior
@@ -94,20 +90,20 @@ pub(super) fn skirmish(
         sling.strafe_switch_in -= dt;
         if sling.strafe_switch_in <= 0.0 {
             sling.strafe_side = -sling.strafe_side;
-            sling.strafe_switch_in = rng.range(STRAFE_SWITCH.0, STRAFE_SWITCH.1);
+            sling.strafe_switch_in = rng.range(ai.strafe_switch.0, ai.strafe_switch.1);
         }
-        let radial = if distance > preferred_distance * APPROACH_FRACTION {
+        let radial = if distance > preferred_distance * ai.approach_fraction {
             trail.heading(position, hero_pos)
-        } else if distance < preferred_distance * RETREAT_FRACTION {
+        } else if distance < preferred_distance * ai.retreat_fraction {
             -to_hero
         } else {
             Vec2::ZERO
         };
-        let desired = (radial + to_hero.perp() * sling.strafe_side * STRAFE_WEIGHT).normalize_or_zero();
-        velocity.0 = detour.steer(position, desired, brain.speed * dt, dt) * brain.speed;
+        let desired = (radial + to_hero.perp() * sling.strafe_side * ai.strafe_weight).normalize_or_zero();
+        velocity.0 = detour.steer(position, desired, brain.speed * dt, dt, steering) * brain.speed;
 
         sling.cooldown -= dt;
-        if sling.cooldown <= 0.0 && distance <= preferred_distance * SHOT_RANGE_FACTOR {
+        if sling.cooldown <= 0.0 && distance <= preferred_distance * ai.shot_range {
             sling.cooldown = shot_cooldown;
             if let Some(mut spitter) = spitter {
                 spitter.spat(hero_pos, distance / shot_speed);
@@ -117,9 +113,9 @@ pub(super) fn skirmish(
                 sprite: sling.shot,
                 position: position + to_hero * body.radius,
                 velocity: to_hero * shot_speed,
-                attack: AttackProfile::flat(shot_damage, STONE_KNOCKBACK),
-                radius: STONE_RADIUS,
-                lifetime: STONE_LIFETIME,
+                attack: AttackProfile::flat(shot_damage, ai.shot_knockback),
+                radius: ai.shot_radius,
+                lifetime: ai.shot_lifetime,
                 pierce: 0,
                 flight: ShotFlight::Straight,
                 chill: None,

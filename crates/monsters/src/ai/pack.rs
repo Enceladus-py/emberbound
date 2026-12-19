@@ -12,30 +12,22 @@
 use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
-use emberbound_core::{Monster, Velocity};
+use emberbound_core::{Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
+use emberbound_domain::bestiary::ai::PackAi;
 
 use super::Brain;
 use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
 
-/// A wolf this far beyond the circle (a share of its radius) still counts
-/// as close to the hero, and its pack may rush.
-const GATHER_REACH: f32 = 1.35;
-/// Beyond this share of the circle's radius a wolf follows the route to the
-/// hero instead of running for its place on the circle.
-const FAR_REACH: f32 = 1.8;
-/// While a straggler keeps the pack from gathering, it rushes anyway after
-/// this many times its circling time.
-const PATIENCE: f32 = 3.0;
-/// How fast the pack's places run round the hero, in radians per second.
-const ORBIT_RATE: f32 = 0.7;
-/// Distances (world units) over which a wolf eases into its place: off the
-/// circle by this much it runs at full speed back to it, and as far along
-/// the circle from its place.
-const RADIAL_EASE: f32 = 12.0;
-const ARC_EASE: f32 = 18.0;
+// How far beyond the circle (a share of its radius) a wolf still counts as
+// close (`gather_reach`) and beyond which it follows the route in instead
+// (`far_reach`), how long a pack waits for a straggler (`patience`, times
+// its circling time), how fast its places run round the hero
+// (`orbit_rate`, radians a second) and the distances over which a wolf
+// eases into its place (`radial_ease` off the circle, `arc_ease` along it)
+// are data: `ai.pack` in `assets/data/bestiary.ron`.
 
 /// Where a pack is in its hunt.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,22 +83,23 @@ impl PackHunt {
             .collect()
     }
 
-    /// The angle from the hero of this wolf's place on the circle now.
-    fn place(&self) -> f32 {
-        self.slot + ORBIT_RATE * self.orbit
+    /// The angle from the hero of this wolf's place on the circle now, its
+    /// places running round at `orbit_rate`.
+    fn place(&self, orbit_rate: f32) -> f32 {
+        self.slot + orbit_rate * self.orbit
     }
 }
 
 /// Unit-or-shorter heading for a wolf at `position` to reach, and keep, its
 /// place on the circle of `radius` round `hero` at angle `place`: back onto
-/// the circle and along it, never across the middle.
-pub(crate) fn circle_heading(position: Vec2, hero: Vec2, radius: f32, place: f32) -> Vec2 {
+/// the circle and along it, never across the middle, easing in as `ai` says.
+pub(crate) fn circle_heading(position: Vec2, hero: Vec2, radius: f32, place: f32, ai: &PackAi) -> Vec2 {
     let offset = position - hero;
     let distance = offset.length();
     let Some(out) = offset.try_normalize() else { return Vec2::from_angle(place) };
-    let radial = out * ((radius - distance) / RADIAL_EASE).clamp(-1.0, 1.0);
+    let radial = out * ((radius - distance) / ai.radial_ease).clamp(-1.0, 1.0);
     let behind = (place - out.to_angle() + PI).rem_euclid(TAU) - PI;
-    let along = out.perp() * (behind * radius / ARC_EASE).clamp(-1.0, 1.0);
+    let along = out.perp() * (behind * radius / ai.arc_ease).clamp(-1.0, 1.0);
     (radial + along).clamp_length_max(1.0)
 }
 
@@ -114,18 +107,20 @@ pub(super) fn hunt(
     time: Res<Time>,
     hero: HeroPos,
     trail: Res<Trail>,
+    tuning: Res<Tuning>,
     mut wolves: Query<(&Transform, &Brain, &mut Detour, &mut PackHunt, &mut Velocity), With<Monster>>,
     mut gathered: Local<Vec<(Entity, bool)>>,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
+    let (ai, steering) = (&tuning.bestiary.ai.pack, &tuning.bestiary.ai.steering);
 
     // Which packs have every wolf close. The answer does not depend on the
     // order the wolves are visited in.
     gathered.clear();
     for (transform, brain, _, hunt, _) in &wolves {
         let Behavior::Pack { circle_distance, .. } = brain.behavior else { continue };
-        let close = transform.translation.truncate().distance(hero_pos) <= circle_distance * GATHER_REACH;
+        let close = transform.translation.truncate().distance(hero_pos) <= circle_distance * ai.gather_reach;
         match gathered.iter_mut().find(|(pack, _)| *pack == hunt.pack) {
             Some((_, all_close)) => *all_close &= close,
             None => gathered.push((hunt.pack, close)),
@@ -143,7 +138,7 @@ pub(super) fn hunt(
             PackPhase::Circle { left, waited } => {
                 let left = if ready { left - dt } else { left };
                 let waited = waited + dt;
-                if left <= 0.0 || waited >= circle_time * PATIENCE {
+                if left <= 0.0 || waited >= circle_time * ai.patience {
                     // Each wolf locks its line from its own side: they meet
                     // where the hero stood, so a step aside dodges them all.
                     let direction = (hero_pos - position).normalize_or_zero();
@@ -152,14 +147,19 @@ pub(super) fn hunt(
                     PackPhase::Rush { left: rush_time, direction }
                 } else {
                     hunt.orbit += dt;
-                    let heading = if position.distance(hero_pos) > circle_distance * FAR_REACH {
+                    let heading = if position.distance(hero_pos) > circle_distance * ai.far_reach {
                         trail.heading(position, hero_pos)
                     } else {
-                        circle_heading(position, hero_pos, circle_distance, hunt.place())
+                        circle_heading(position, hero_pos, circle_distance, hunt.place(ai.orbit_rate), ai)
                     };
                     let pace = heading.length();
-                    let steered =
-                        detour.steer(position, heading.normalize_or_zero(), brain.speed * pace * dt, dt);
+                    let steered = detour.steer(
+                        position,
+                        heading.normalize_or_zero(),
+                        brain.speed * pace * dt,
+                        dt,
+                        steering,
+                    );
                     velocity.0 = steered * brain.speed * pace;
                     PackPhase::Circle { left, waited }
                 }
@@ -187,6 +187,20 @@ mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 60.0;
+    /// The shipped pack numbers.
+    const AI: PackAi = PackAi {
+        gather_reach: 1.35,
+        far_reach: 1.8,
+        patience: 3.0,
+        orbit_rate: 0.7,
+        radial_ease: 12.0,
+        arc_ease: 18.0,
+    };
+
+    #[test]
+    fn the_tests_play_the_shipped_pack_numbers() {
+        assert_eq!(AI, Bestiary::shipped().ai.pack);
+    }
 
     fn wolf_numbers() -> (f32, f32, f32, f32, f32) {
         let spec = Bestiary::shipped().monster(MonsterKind::SnowWolf, 1.0);
@@ -203,6 +217,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
             .init_resource::<Trail>()
+            .init_resource::<Tuning>()
             .add_systems(Update, (hunt, walk).chain());
         app.world_mut().spawn((Player, Transform::default()));
         // The first update only starts the clock.
@@ -274,16 +289,18 @@ mod tests {
         let hero = Vec2::new(10.0, -4.0);
         let radius = 70.0;
         // On the circle, its place a quarter turn ahead: it runs along the circle.
-        let on = circle_heading(hero + Vec2::X * radius, hero, radius, PI / 2.0);
+        let on = circle_heading(hero + Vec2::X * radius, hero, radius, PI / 2.0, &AI);
         assert!(on.y > 0.9 && on.x.abs() < 0.1, "{on}");
         // Its place right across the hero: it goes round, not through.
-        let across = circle_heading(hero + Vec2::X * radius, hero, radius, PI - 0.01);
+        let across = circle_heading(hero + Vec2::X * radius, hero, radius, PI - 0.01, &AI);
         assert!(across.x > -0.1, "never towards the hero: {across}");
         // Too close: back out. Too far: back in.
-        assert!(circle_heading(hero + Vec2::X * 20.0, hero, radius, 0.0).x > 0.9);
-        assert!(circle_heading(hero + Vec2::X * 120.0, hero, radius, 0.0).x < -0.9);
+        assert!(circle_heading(hero + Vec2::X * 20.0, hero, radius, 0.0, &AI).x > 0.9);
+        assert!(circle_heading(hero + Vec2::X * 120.0, hero, radius, 0.0, &AI).x < -0.9);
         // In its place it stands.
-        assert!(circle_heading(hero + Vec2::from_angle(1.0) * radius, hero, radius, 1.0).length() < 1e-4);
+        assert!(
+            circle_heading(hero + Vec2::from_angle(1.0) * radius, hero, radius, 1.0, &AI).length() < 1e-4
+        );
     }
 
     #[test]
@@ -292,7 +309,7 @@ mod tests {
         let mut app = app();
         let wolves = pack(&mut app, &[Vec2::new(90.0, 0.0), Vec2::new(-80.0, 30.0), Vec2::new(10.0, -95.0)]);
         let mut first_rush = None;
-        for step in 0..(circle_time * PATIENCE / DT) as usize + 10 {
+        for step in 0..(circle_time * AI.patience / DT) as usize + 10 {
             app.update();
             let rushing = rushing(&app, &wolves);
             assert!(rushing.iter().all(|r| *r == rushing[0]), "step {step}: the pack split up: {rushing:?}");
@@ -316,7 +333,7 @@ mod tests {
         }
         for &wolf in &wolves {
             let distance = position(&app, wolf).length();
-            assert!((distance - radius).abs() < radius * (GATHER_REACH - 1.0), "{distance} from the hero");
+            assert!((distance - radius).abs() < radius * (AI.gather_reach - 1.0), "{distance} from the hero");
         }
         // They close in at rush speed, all at once, then fall back to circle.
         for &wolf in &wolves {
@@ -346,7 +363,7 @@ mod tests {
         // The second wolf is held far off (a pond, say) every step.
         let held = wolves[1];
         let mut rushed_at = None;
-        for step in 0..(circle_time * PATIENCE / DT) as usize + 10 {
+        for step in 0..(circle_time * AI.patience / DT) as usize + 10 {
             app.world_mut().get_mut::<Transform>(held).unwrap().translation =
                 Vec3::new(-radius * 3.0, 0.0, 0.0);
             app.update();
@@ -359,7 +376,7 @@ mod tests {
         }
         let rushed_at = rushed_at.expect("the pack waited for ever");
         assert!(rushed_at > circle_time * 2.0, "rushed after {rushed_at} s without its straggler");
-        assert!(rushed_at <= circle_time * PATIENCE + DT, "waited {rushed_at} s");
+        assert!(rushed_at <= circle_time * AI.patience + DT, "waited {rushed_at} s");
     }
 
     #[test]

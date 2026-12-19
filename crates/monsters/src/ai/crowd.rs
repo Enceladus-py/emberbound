@@ -1,12 +1,11 @@
 //! Keeps the horde from stacking into a single blob.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, Monster, Velocity};
+use emberbound_core::{Body, Monster, Tuning, Velocity};
 
-/// Speed (units / second) of the push at full overlap.
-const PUSH_SPEED: f32 = 36.0;
-/// Extra personal space on top of the two body radii.
-const PERSONAL_SPACE: f32 = 2.0;
+// The speed of the push at full overlap (`push_speed`, units a second) and
+// the personal space on top of the two body radii (`personal_space`) are
+// data: `ai.crowd` in `assets/data/bestiary.ron`.
 /// Below this many monsters every pair is checked: the grid would cost more
 /// than it saves.
 const GRID_FROM: usize = 32;
@@ -25,39 +24,48 @@ const GRID_REACH: f32 = 1.0e6;
 /// A monster out of reach adds nothing to a push, so the pushes are the very
 /// same floats as checking every pair (`the_grid_pushes_exactly_as_every_pair_does`).
 pub(super) fn keep_apart(
+    tuning: Res<Tuning>,
     mut monsters: Query<(Entity, &Transform, &Body, &mut Velocity), With<Monster>>,
     mut crowd: Local<Crowd>,
 ) {
     let Crowd { bodies, cells, near } = &mut *crowd;
+    let crowd_ai = &tuning.bestiary.ai.crowd;
+    let space = crowd_ai.personal_space;
     bodies.clear();
     bodies
         .extend(monsters.iter().map(|(entity, t, body, _)| (entity, t.translation.truncate(), body.radius)));
     bodies.sort_unstable_by_key(|&(entity, ..)| entity);
-    let grid = Grid::of(bodies, cells);
+    let grid = Grid::of(bodies, cells, space);
     for (entity, _, _, mut velocity) in &mut monsters {
         let Ok(index) = bodies.binary_search_by_key(&entity, |&(entity, ..)| entity) else { continue };
         let push = match grid {
             Some(grid) => {
-                grid.in_reach(index, bodies, cells, near);
-                push_on(index, bodies, near.iter().map(|&other| other as usize))
+                grid.in_reach(index, bodies, cells, near, space);
+                push_on(index, bodies, space, near.iter().map(|&other| other as usize))
             }
-            None => push_on(index, bodies, 0..bodies.len()),
+            None => push_on(index, bodies, space, 0..bodies.len()),
         };
         if push != Vec2::ZERO {
-            velocity.0 += push.clamp_length_max(1.0) * PUSH_SPEED;
+            velocity.0 += push.clamp_length_max(1.0) * crowd_ai.push_speed;
         }
     }
 }
 
 /// The push on body `index` from the bodies at `others` (indices in entity
-/// order, ascending; any not in reach add nothing).
-fn push_on(index: usize, bodies: &[(Entity, Vec2, f32)], others: impl Iterator<Item = usize>) -> Vec2 {
+/// order, ascending; any not in reach add nothing), keeping `space` beyond
+/// the two radii.
+fn push_on(
+    index: usize,
+    bodies: &[(Entity, Vec2, f32)],
+    space: f32,
+    others: impl Iterator<Item = usize>,
+) -> Vec2 {
     let mut push = Vec2::ZERO;
     for other in others {
         if other == index {
             continue;
         }
-        let (away, distance, reach) = gap(bodies, index, other);
+        let (away, distance, reach) = gap(bodies, index, other, space);
         if distance >= reach {
             continue;
         }
@@ -69,12 +77,12 @@ fn push_on(index: usize, bodies: &[(Entity, Vec2, f32)], others: impl Iterator<I
 }
 
 /// From body `other` to body `index`: the way, the distance and how close
-/// the two may come before they push.
-fn gap(bodies: &[(Entity, Vec2, f32)], index: usize, other: usize) -> (Vec2, f32, f32) {
+/// the two may come before they push (`space` beyond their radii).
+fn gap(bodies: &[(Entity, Vec2, f32)], index: usize, other: usize, space: f32) -> (Vec2, f32, f32) {
     let (_, position, radius) = bodies[index];
     let (_, other_position, other_radius) = bodies[other];
     let away = position - other_position;
-    (away, away.length(), radius + other_radius + PERSONAL_SPACE)
+    (away, away.length(), radius + other_radius + space)
 }
 
 /// What [`keep_apart`] keeps between steps, so a step allocates nothing.
@@ -97,7 +105,8 @@ struct Grid {
 impl Grid {
     /// Sorts `bodies` into `cells`, or `None` when every pair is to be
     /// checked: a small crowd, or a position or size the grid can't place.
-    fn of(bodies: &[(Entity, Vec2, f32)], cells: &mut Vec<(i64, u32)>) -> Option<Grid> {
+    /// Bodies keep `space` beyond their two radii.
+    fn of(bodies: &[(Entity, Vec2, f32)], cells: &mut Vec<(i64, u32)>, space: f32) -> Option<Grid> {
         cells.clear();
         if bodies.len() < GRID_FROM {
             return None;
@@ -112,7 +121,7 @@ impl Grid {
         }
         // A quarter wider than the longest reach, so rounding can never put
         // two bodies within reach more than one cell apart.
-        let grid = Grid { cell: (2.0 * widest + PERSONAL_SPACE) * 1.25 + 1.0 };
+        let grid = Grid { cell: (2.0 * widest + space) * 1.25 + 1.0 };
         cells.extend(bodies.iter().enumerate().map(|(index, &(_, position, _))| {
             let (x, y) = grid.cell_of(position);
             (key(x, y), index as u32)
@@ -134,6 +143,7 @@ impl Grid {
         bodies: &[(Entity, Vec2, f32)],
         cells: &[(i64, u32)],
         near: &mut Vec<u32>,
+        space: f32,
     ) {
         near.clear();
         let (x, y) = self.cell_of(bodies[index].1);
@@ -145,7 +155,7 @@ impl Grid {
             near.extend(cells[from..to].iter().map(|&(_, other)| other).filter(|&other| {
                 // `push_on` skips `distance >= reach`; the grid only holds
                 // finite positions, so no NaN tells the two tests apart.
-                let (_, distance, reach) = gap(bodies, index, other as usize);
+                let (_, distance, reach) = gap(bodies, index, other as usize, space);
                 other as usize != index && distance < reach
             }));
         }
@@ -161,6 +171,14 @@ fn key(x: i32, y: i32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The shipped personal space.
+    const SPACE: f32 = 2.0;
+
+    #[test]
+    fn the_tests_play_the_shipped_personal_space() {
+        assert_eq!(emberbound_domain::bestiary::Bestiary::shipped().ai.crowd.personal_space, SPACE);
+    }
 
     /// A deterministic scatter of `count` bodies of mixed sizes, some
     /// stacked, some touching, most apart.
@@ -187,11 +205,11 @@ mod tests {
         for (count, spread) in [(40, 60.0), (300, 400.0), (300, 120.0), (500, 2000.0)] {
             let bodies = horde(count, spread);
             let (mut cells, mut near) = (Vec::new(), Vec::new());
-            let grid = Grid::of(&bodies, &mut cells).expect("a crowd this size uses the grid");
+            let grid = Grid::of(&bodies, &mut cells, SPACE).expect("a crowd this size uses the grid");
             for index in 0..bodies.len() {
-                grid.in_reach(index, &bodies, &cells, &mut near);
-                let fast = push_on(index, &bodies, near.iter().map(|&other| other as usize));
-                let every_pair = push_on(index, &bodies, 0..bodies.len());
+                grid.in_reach(index, &bodies, &cells, &mut near, SPACE);
+                let fast = push_on(index, &bodies, SPACE, near.iter().map(|&other| other as usize));
+                let every_pair = push_on(index, &bodies, SPACE, 0..bodies.len());
                 assert_eq!(fast.to_array().map(f32::to_bits), every_pair.to_array().map(f32::to_bits));
             }
         }
@@ -207,11 +225,11 @@ mod tests {
     #[test]
     fn small_crowds_and_odd_positions_check_every_pair() {
         let mut cells = Vec::new();
-        assert!(Grid::of(&horde(GRID_FROM - 1, 100.0), &mut cells).is_none());
+        assert!(Grid::of(&horde(GRID_FROM - 1, 100.0), &mut cells, SPACE).is_none());
         let mut lost = horde(100, 100.0);
         lost[3].1 = Vec2::new(f32::NAN, 0.0);
-        assert!(Grid::of(&lost, &mut cells).is_none());
+        assert!(Grid::of(&lost, &mut cells, SPACE).is_none());
         lost[3].1 = Vec2::new(2.0e6, 0.0);
-        assert!(Grid::of(&lost, &mut cells).is_none());
+        assert!(Grid::of(&lost, &mut cells, SPACE).is_none());
     }
 }
