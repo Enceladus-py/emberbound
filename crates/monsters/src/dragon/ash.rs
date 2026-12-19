@@ -24,7 +24,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Body, DamageRequest, Dragon, FxKind, FxRequest, GameCue, GameState, Health, Language, Monster,
-    Player, ScreenShake, SpriteId, SpriteLibrary, layer,
+    Player, ScreenShake, SpriteId, SpriteLibrary, Tuning, layer,
 };
 use emberbound_domain::bestiary::{BossSpec, DragonPattern, LavaFloor, Meteors};
 use emberbound_domain::combat::AttackProfile;
@@ -33,7 +33,10 @@ use emberbound_domain::lexicon::{Key, fill, text};
 use super::DragonBrain;
 use crate::spawning::Spawner;
 
-const METEOR_KNOCKBACK: f32 = 70.0;
+// How far a meteor throws the hero back and how far each volley's ring
+// turns from the last are data: `boss_rules.dragon` in
+// `assets/data/bestiary.ron` (`emberbound_domain::bestiary::DragonRules`).
+
 const MARK_FPS: f32 = 6.0;
 const IMPACT_FPS: f32 = 14.0;
 /// Marks lie on the ground; the flood under them, the rings over it.
@@ -49,9 +52,6 @@ const FLOOD_FPS: f32 = 4.0;
 const RING_FPS: f32 = 4.0;
 const FLOOD_SHAKE: f32 = 0.6;
 const IMPACT_SHAKE: f32 = 0.15;
-/// Each volley's ring of meteors turns this far from the last (the golden
-/// angle), so no two volleys fall alike.
-const VOLLEY_TURN: f32 = 2.399_963;
 
 /// A flood of the lava floor under way: the rings of cool stone, and how
 /// long it glows and then burns.
@@ -142,6 +142,7 @@ type AshHero<'w, 's> = Single<
 #[allow(clippy::too_many_arguments)]
 pub(super) fn rain(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     sprites: Res<SpriteLibrary>,
     hero: AshHero,
     mut dragons: Query<(Entity, &Health, &DragonBrain, &mut AshBrain), With<Dragon>>,
@@ -152,6 +153,7 @@ pub(super) fn rain(
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
+    let rules = &tuning.bestiary.boss_rules.dragon;
     let (hero, hero_at, hero_body) = *hero;
     let feet = hero_at.translation.truncate();
     for (dragon, health, dragon_brain, mut brain) in &mut dragons {
@@ -166,7 +168,7 @@ pub(super) fn rain(
         }
         brain.meteor_in = volley.every;
         let turn = brain.volley_turn;
-        brain.volley_turn = (turn + VOLLEY_TURN) % TAU;
+        brain.volley_turn = (turn + rules.meteor_turn) % TAU;
         let others = volley.count.saturating_sub(1).max(1);
         let scale = 2.0 * volley.radius / sprites.size(SpriteId::MeteorMark).x;
         for index in 0..volley.count {
@@ -198,7 +200,7 @@ pub(super) fn rain(
         if impact.distance(feet) <= meteor.radius + hero_body.radius {
             damage.write(DamageRequest {
                 target: hero,
-                attack: AttackProfile::flat(meteor.damage, METEOR_KNOCKBACK),
+                attack: AttackProfile::flat(meteor.damage, rules.meteor_knockback),
                 origin: impact,
             });
         }
@@ -371,7 +373,7 @@ mod tests {
                 Transform::from_translation(position.extend(0.0)),
                 Health::full(spec.max_health),
                 Velocity::default(),
-                DragonBrain::new(spec, pattern, &mut GameRng::new(5)),
+                DragonBrain::new(spec, pattern, &Default::default(), &mut GameRng::new(5)),
                 brain,
             ))
             .id();

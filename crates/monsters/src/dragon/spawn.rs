@@ -106,7 +106,8 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, hero: Vec2) -> Key {
     match spec.pattern {
         BossPattern::Dragon(pattern) => {
             let position = spawner.ring_spot_or_nearest(hero, spec.radius);
-            let brain = DragonBrain::new(spec, pattern, &mut spawner.rng);
+            let brain =
+                DragonBrain::new(spec, pattern, &spawner.tuning.bestiary.boss_rules.dragon, &mut spawner.rng);
             let mut dragon = spawner.commands.spawn((
                 // Dragons fly over terrain.
                 (body, Body { radius: spec.radius, walks: false }),

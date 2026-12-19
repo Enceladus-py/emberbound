@@ -778,4 +778,60 @@
             )),
         ),
     ],
+    // What every boss of a pattern shares (a boss's own health, breath and
+    // so on are above). Each block, and each field, left out keeps these
+    // numbers.
+    boss_rules: (
+        // The elder dragons (the `Dragon` pattern).
+        dragon: (
+            // How its breath, novas and blizzard sweeps fly: how far a shot
+            // throws the hero back, how wide it is and how long it flies; a
+            // nova flies at this share of the breath's speed.
+            shot_knockback: 90.0,
+            shot_radius: 4.0,
+            shot_lifetime: 3.0,
+            nova_speed_factor: 0.85,
+            // The Ash Lord's meteors: how far one throws the hero back, and
+            // how far (radians) each volley's ring turns from the last (the
+            // golden angle, so no two volleys fall alike).
+            meteor_knockback: 70.0,
+            meteor_turn: 2.399963,
+            // It flies straight in or out when this far off its orbit, this
+            // many times as fast when more than `catch_up_beyond` outside it,
+            // and turns round every so many seconds (least, most).
+            orbit_slack: 30.0,
+            catch_up_beyond: 70.0,
+            catch_up_speed: 2.2,
+            reverse_every: (3.0, 7.0),
+            // It breathes and charges only within this many times its orbit
+            // distance, after rearing back or coiling up for these seconds.
+            attack_range_factor: 1.8,
+            breath_telegraph: 0.45,
+            charge_telegraph: 0.75,
+            // A charge flies at this many times its cruising speed, kept
+            // within the limits, this far past where the hero stood, for
+            // `charge_max_seconds` at most; one comes every so many seconds
+            // (least, most) and leaves `breath_after_charge` seconds before
+            // the next breath.
+            charge_speed_factor: 4.0,
+            charge_speed_limits: (150.0, 210.0),
+            charge_overshoot: 70.0,
+            charge_max_seconds: 1.6,
+            charge_every: (9.0, 12.0),
+            breath_after_charge: 0.8,
+            // Enraged, it flies and breathes this many times as fast and
+            // often, and calls minions: first after `first_summon_delay`
+            // seconds, then every `summon_every`, unless `summon_cap` lesser
+            // monsters are alive; `summon_pack` of them (fewest, most, an
+            // even chance of either), `summon_ring` from it (nearest,
+            // farthest).
+            enraged_speed: 1.35,
+            enraged_breath_rate: 1.25,
+            first_summon_delay: 2.5,
+            summon_every: 7.0,
+            summon_cap: 10,
+            summon_ring: (28.0, 56.0),
+            summon_pack: (2, 3),
+        ),
+    ),
 )
