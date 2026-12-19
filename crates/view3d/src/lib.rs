@@ -35,6 +35,8 @@
 //!   ruins as still voxel models, grass tufts that
 //!   bend away from the hero, and water a step below its banks.
 //! - [`light`]: one warm sun with soft shadows and a cool sky, per realm.
+//! - [`lamps`]: in the dark realms, the hero's lantern and lamps along the
+//!   way.
 //! - [`finish`]: a light colour grade and vignette over the image.
 //! - [`ambience`]: a few motes of pollen or flakes of snow in the air.
 //! - [`steps`]: the puffs the hero's steps kick up.
@@ -46,6 +48,7 @@
 
 mod ambience;
 mod finish;
+mod lamps;
 mod light;
 mod steps;
 mod terrain;
@@ -85,12 +88,13 @@ impl Plugin for View3dPlugin {
         app.init_resource::<View3d>();
         terrain::register(app);
         twins::register(app);
+        app.init_resource::<twins::BodyLight>();
         steps::register(app);
         finish::register(app);
         app.add_systems(OnEnter(GameState::InRun), decide.after(RunSetup::Reset).before(RunSetup::Spawn))
             .add_systems(
                 OnEnter(GameState::InRun),
-                (set_up, light::set_up, terrain::set_up_water, ambience::set_up)
+                (set_up, light::set_up, lamps::set_up, terrain::set_up_water, ambience::set_up)
                     .in_set(RunSetup::Spawn)
                     .run_if(shown),
             )
@@ -106,6 +110,8 @@ impl Plugin for View3dPlugin {
                         steps::drift,
                         terrain::bend_grass,
                         ambience::drift,
+                        lamps::follow_hero,
+                        lamps::place,
                     )
                         .chain()
                         .before(TransformSystems::Propagate),

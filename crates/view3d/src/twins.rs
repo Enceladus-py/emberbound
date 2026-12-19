@@ -131,8 +131,21 @@ pub(crate) struct Sheets(HashMap<AssetId<Image>, SpriteId>);
 /// A voxel model of one frame of one sprite, mirrored or not.
 type ModelKey = (SpriteId, usize, bool);
 
-/// A material: its tint as sRGB bytes, and whether it glows.
-type MaterialKey = ([u8; 4], bool);
+/// A material: its tint as sRGB bytes, whether it glows, and how much
+/// more light it takes, in hundredths ([`BodyLight`]).
+type MaterialKey = ([u8; 4], bool, u16);
+
+/// How much more light the bodies on the field (heroes, monsters, bosses,
+/// dragons, pickups) take than the ground, so they stand out where the
+/// ground is dark (#283). Set for each run from the realm's light.
+#[derive(Resource, Debug, Clone, Copy)]
+pub(crate) struct BodyLight(pub f32);
+
+impl Default for BodyLight {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
 
 /// The models and materials built so far, kept for the whole session: a
 /// frame looks the same in every run.
@@ -167,9 +180,11 @@ impl Library {
         &mut self,
         tint: Color,
         glows: bool,
+        light: f32,
         materials: &mut Assets<StandardMaterial>,
     ) -> Handle<StandardMaterial> {
-        let key = (tint.to_srgba().to_u8_array(), glows);
+        let light = if glows { 1.0 } else { light };
+        let key = (tint.to_srgba().to_u8_array(), glows, (light * 100.0).round() as u16);
         self.materials
             .entry(key)
             .or_insert_with(|| {
@@ -177,7 +192,8 @@ impl Library {
                 materials.add(StandardMaterial {
                     // The models carry their colours in their vertices; the
                     // material only tints them (a hit flash, a chill).
-                    base_color: tint,
+                    // Brighter than white takes more light than the ground.
+                    base_color: if key.2 == 100 { tint } else { brighter(tint, light) },
                     unlit: glows,
                     perceptual_roughness: 0.9,
                     reflectance: 0.15,
@@ -191,6 +207,17 @@ impl Library {
             })
             .clone()
     }
+}
+
+/// `tint` taking `light` times the light, its alpha kept.
+fn brighter(tint: Color, light: f32) -> Color {
+    let linear = tint.to_linear();
+    Color::LinearRgba(LinearRgba::new(
+        linear.red * light,
+        linear.green * light,
+        linear.blue * light,
+        linear.alpha,
+    ))
 }
 
 /// A 3D twin of the sprite `source`.
@@ -296,6 +323,7 @@ pub(crate) fn mirror(
     sheets: Res<Sheets>,
     sprites: Res<SpriteLibrary>,
     mut library: ResMut<Library>,
+    body_light: Res<BodyLight>,
     mut twins: ResMut<Twins>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -329,7 +357,8 @@ pub(crate) fn mirror(
         else {
             continue;
         };
-        let material = library.material(sprite.color, !class.lit(), &mut materials);
+        let light = if class == Class::Body { body_light.0 } else { 1.0 };
+        let material = library.material(sprite.color, !class.lit(), light, &mut materials);
         let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
         let place = GlobalTransform::from(placement(class, world, anchor.0, size, sprite.flip_y));
         let visibility =

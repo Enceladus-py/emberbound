@@ -56,6 +56,17 @@ pub(crate) struct Mood {
     /// dark as in the sun: its lava and the hot reds and oranges of its
     /// banks and cracks. Nothing glows where this is zero.
     pub lava: f32,
+    /// How brightly the hero's own lantern lights them and what is near
+    /// them, in lux at the hero (see [`crate::lamps`]). Zero in a realm
+    /// with sun enough: the finish pass's warm pool is all it needs there.
+    pub lantern: f32,
+    /// How brightly each lamp post along the way lights the ground round
+    /// it, in lux at its foot. Zero: no lamps.
+    pub lamps: f32,
+    /// How much more light the bodies on the field take (heroes, monsters,
+    /// bosses, dragons, pickups) than the ground they stand on, so they
+    /// stand out against a dark ground. One: as lit as the ground.
+    pub body: f32,
 }
 
 impl Mood {
@@ -81,6 +92,9 @@ impl Mood {
             Color::srgb_u8(0x9d, 0xa8, 0x6a),
         ],
         lava: 0.0,
+        lantern: 0.0,
+        lamps: 0.0,
+        body: 1.0,
     };
 
     /// Buzkar: a pale winter sun low over the snow, the shade a deep cold
@@ -105,6 +119,9 @@ impl Mood {
             Color::srgb_u8(0xdc, 0xe3, 0xe8),
         ],
         lava: 0.0,
+        lantern: 0.0,
+        lamps: 0.0,
+        body: 1.0,
     };
 
     /// Kumsar: the desert at dusk, the sand burning orange in the last sun
@@ -129,54 +146,68 @@ impl Mood {
             Color::srgb_u8(0xe3, 0xc2, 0x8f),
         ],
         lava: 0.0,
+        lantern: 0.0,
+        lamps: 0.0,
+        body: 1.0,
     };
 
-    /// Sazkara: blue hour over the bog. The sun is nearly gone, a low
-    /// orange line, and the shade is a deep violet fog.
+    /// Sazkara: blue hour over the bog. The sun is low and orange and the
+    /// shade a violet fog, but the bog is dark of itself (black water, wet
+    /// mud), so the sky is strong, the darks are lifted, the hero carries a
+    /// lantern and lamps stand along the way: the mood stays, and the hero
+    /// and every creature stay easy to see (#283).
     pub(crate) const MARSH: Self = Self {
-        sun: 2_000.0,
-        sun_color: Color::srgb(1.0, 0.7, 0.5),
+        sun: 2_700.0,
+        sun_color: Color::srgb(1.0, 0.78, 0.58),
         travel: Vec3::new(0.7, -0.85, -0.5),
-        sky: 1_400.0,
-        sky_color: Color::srgb(0.55, 0.55, 0.85),
-        void: Color::srgb(0.12, 0.16, 0.16),
-        saturation: 0.95,
-        contrast: 1.1,
-        vignette: 0.32,
-        lift: 0.0,
-        shade: Vec4::new(0.01, 0.0, 0.04, 1.0),
-        glow: Vec4::new(0.03, 0.01, -0.01, 1.0),
+        sky: 1_900.0,
+        sky_color: Color::srgb(0.62, 0.66, 0.88),
+        void: Color::srgb(0.16, 0.2, 0.2),
+        saturation: 1.0,
+        contrast: 1.04,
+        vignette: 0.2,
+        lift: 0.2,
+        shade: Vec4::new(0.01, 0.0, 0.03, 1.0),
+        glow: Vec4::new(0.03, 0.012, -0.01, 1.0),
         ramp: [
-            Color::srgb_u8(0x1a, 0x1c, 0x26),
-            Color::srgb_u8(0x2c, 0x3d, 0x33),
-            Color::srgb_u8(0x55, 0x66, 0x5a),
-            Color::srgb_u8(0xb8, 0xc2, 0xb6),
+            Color::srgb_u8(0x26, 0x2a, 0x36),
+            Color::srgb_u8(0x3d, 0x52, 0x46),
+            Color::srgb_u8(0x6f, 0x82, 0x73),
+            Color::srgb_u8(0xc8, 0xd2, 0xc4),
         ],
         lava: 0.0,
+        lantern: 1_400.0,
+        lamps: 900.0,
+        body: 1.3,
     };
 
-    /// Kulzar: a red sun barely through a sky heavy with ash, the shade a
-    /// smoky violet, and the lava glowing orange from below.
+    /// Kulzar: a red sun through a sky heavy with ash, the shade a smoky
+    /// violet, and the lava glowing orange from below. Basalt is nearly
+    /// black, so, as in Sazkara, the sky is strong, the darks are lifted,
+    /// the hero carries a lantern and braziers burn along the way (#283).
     pub(crate) const CALDERA: Self = Self {
-        sun: 1_900.0,
-        sun_color: Color::srgb(1.0, 0.55, 0.32),
+        sun: 2_450.0,
+        sun_color: Color::srgb(1.0, 0.66, 0.44),
         travel: Vec3::new(0.7, -0.85, -0.5),
-        sky: 1_100.0,
-        sky_color: Color::srgb(0.52, 0.42, 0.56),
-        void: Color::srgb(0.12, 0.06, 0.05),
-        saturation: 1.06,
-        contrast: 1.14,
-        vignette: 0.32,
-        lift: 0.0,
-        shade: Vec4::new(0.005, -0.005, 0.03, 1.0),
-        glow: Vec4::new(0.045, 0.012, -0.02, 1.0),
+        sky: 1_800.0,
+        sky_color: Color::srgb(0.62, 0.55, 0.68),
+        void: Color::srgb(0.16, 0.1, 0.09),
+        saturation: 1.05,
+        contrast: 1.04,
+        vignette: 0.2,
+        lift: 0.24,
+        shade: Vec4::new(0.005, -0.005, 0.025, 1.0),
+        glow: Vec4::new(0.04, 0.012, -0.02, 1.0),
         ramp: [
-            Color::srgb_u8(0x1a, 0x15, 0x1c),
-            Color::srgb_u8(0x35, 0x26, 0x28),
-            Color::srgb_u8(0x6e, 0x3a, 0x2c),
-            Color::srgb_u8(0xe0, 0x8a, 0x48),
+            Color::srgb_u8(0x2a, 0x22, 0x29),
+            Color::srgb_u8(0x4a, 0x36, 0x34),
+            Color::srgb_u8(0x88, 0x50, 0x3a),
+            Color::srgb_u8(0xe8, 0x97, 0x5a),
         ],
         lava: 0.9,
+        lantern: 1_400.0,
+        lamps: 900.0,
+        body: 1.35,
     };
 
     /// The light of `realm`.
@@ -214,6 +245,7 @@ pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>, profile: Res<
     ));
     commands.insert_resource(GlobalAmbientLight { color: mood.sky_color, brightness: mood.sky, ..default() });
     commands.insert_resource(DirectionalLightShadowMap { size: shadow_map(&profile) });
+    commands.insert_resource(crate::twins::BodyLight(mood.body));
 }
 
 /// The shadow map's side for the player's graphics quality.
@@ -263,6 +295,24 @@ mod tests {
             assert!(caldera.sun < other.sun, "{realm:?}");
             let (sun, theirs) = (caldera.sun_color.to_srgba(), other.sun_color.to_srgba());
             assert!(sun.green < theirs.green, "a redder sun than {realm:?}'s");
+        }
+    }
+
+    /// The bright realms keep their light as it was; the dark ones (#283)
+    /// light the hero with a lantern, set lamps along the way and light
+    /// the bodies on the field more than the ground, so nothing is lost in
+    /// the dark.
+    #[test]
+    fn the_dark_realms_light_the_hero_and_the_field() {
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES] {
+            assert_eq!((mood.lantern, mood.lamps, mood.body), (0.0, 0.0, 1.0));
+        }
+        for mood in [Mood::MARSH, Mood::CALDERA] {
+            assert!(mood.lantern > 0.0 && mood.lamps > 0.0, "a lantern and lamps");
+            assert!((1.0..1.6).contains(&mood.body), "bodies stand out, not glow");
+            assert!(mood.lift > 0.1, "the darks are lifted");
+            assert!(mood.sky > 1_500.0, "a strong sky lights the shade");
+            assert!(mood.vignette <= Mood::WOODS.vignette, "no darker edges than the woods");
         }
     }
 }

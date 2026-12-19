@@ -1,0 +1,248 @@
+//! Lights in the dark realms (#283): the hero's own lantern, and lamp posts
+//! along the way.
+//!
+//! Sazkara's bog and Kulzar's basalt are dark of themselves, so the sun
+//! alone leaves the hero and the creatures round them hard to see. There the
+//! hero carries a warm lantern that lights them and whatever comes close,
+//! and lamps stand here and there on the walkable ground (lanterns on posts
+//! in the bog, braziers in the caldera), so the field never goes black and
+//! the player sees where they are going. A realm whose [`Mood`] asks for
+//! neither gets neither.
+//!
+//! Cheap on purpose: a lantern and a handful of lamps near the view, as
+//! point lights without shadows, each lamp two shared cubes. Lamps stand
+//! where a hash of the world puts them, so the same ground always has the
+//! same lamps, and only those near the view exist.
+
+use std::collections::HashMap;
+
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::prelude::*;
+use emberbound_core::ground::tile_hash;
+use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain};
+use emberbound_domain::world::{Tile, WorldMap};
+
+use crate::light::Mood;
+use crate::{main_view, to_3d};
+
+/// How high over the hero their lantern hangs, and how far it is held
+/// towards the camera, so it lights the faces the player sees.
+const LANTERN_HEIGHT: f32 = 34.0;
+const LANTERN_FORWARD: f32 = 18.0;
+/// How far the lantern's light reaches, in world units.
+const LANTERN_RANGE: f32 = 170.0;
+/// The side of the square of the world each lamp may stand in.
+const LAMP_CELL: f32 = 140.0;
+/// The share, out of 1000, of cells that have a lamp.
+const LAMP_CHANCE: usize = 600;
+/// How high a lamp's flame burns, and how far its light reaches.
+const LAMP_HEIGHT: f32 = 18.0;
+const LAMP_RANGE: f32 = 110.0;
+/// How far past the view lamps are kept, so they light the edge before
+/// they come into it.
+const LAMP_MARGIN: f32 = 40.0;
+/// The lantern's and the lamps' light: warm, like the game's embers.
+const FLAME: Color = Color::srgb(1.0, 0.78, 0.52);
+
+/// A point light's power, in lumens, that lights `lux` at `distance`.
+fn lumens(lux: f32, distance: f32) -> f32 {
+    lux * 4.0 * std::f32::consts::PI * distance * distance
+}
+
+/// The hero's lantern.
+#[derive(Component, Debug)]
+pub(crate) struct Lantern;
+
+/// A lamp post, in the cell of the world it stands in.
+#[derive(Component, Debug)]
+pub(crate) struct Lamp;
+
+/// The run's lamps: how they look, how bright they are and which cells
+/// have one standing.
+#[derive(Resource, Debug)]
+pub(crate) struct Lamps {
+    post: Handle<Mesh>,
+    head: Handle<Mesh>,
+    wood: Handle<StandardMaterial>,
+    flame: Handle<StandardMaterial>,
+    lux: f32,
+    standing: HashMap<IVec2, Entity>,
+}
+
+/// Lights the hero with a lantern and readies the lamps, where the run's
+/// realm asks for them.
+pub(crate) fn set_up(
+    mut commands: Commands,
+    hero: Res<HeroState>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let mood = Mood::of(hero.realm);
+    commands.remove_resource::<Lamps>();
+    if mood.lantern > 0.0 {
+        commands.spawn((
+            PointLight {
+                intensity: lumens(mood.lantern, LANTERN_HEIGHT),
+                range: LANTERN_RANGE,
+                color: FLAME,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::default(),
+            Lantern,
+            DespawnOnExit(GameState::InRun),
+        ));
+    }
+    if mood.lamps > 0.0 {
+        commands.insert_resource(Lamps {
+            post: meshes.add(Cuboid::new(2.0, LAMP_HEIGHT, 2.0)),
+            head: meshes.add(Cuboid::from_length(4.0)),
+            wood: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.32, 0.24, 0.2),
+                perceptual_roughness: 0.9,
+                ..default()
+            }),
+            flame: materials.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.82, 0.5),
+                unlit: true,
+                ..default()
+            }),
+            lux: mood.lamps,
+            standing: HashMap::new(),
+        });
+    }
+}
+
+/// Keeps the lantern over the hero.
+pub(crate) fn follow_hero(
+    player: Query<&Transform, (With<Player>, Without<Lantern>)>,
+    mut lantern: Query<&mut Transform, With<Lantern>>,
+) {
+    let (Ok(hero), Ok(mut lantern)) = (player.single(), lantern.single_mut()) else { return };
+    lantern.translation = to_3d(hero.translation.truncate(), LANTERN_HEIGHT) + Vec3::Z * LANTERN_FORWARD;
+}
+
+/// Where the lamp of `cell` stands, if it has one: somewhere inside it,
+/// steady for the same cell.
+fn lamp_in(cell: IVec2) -> Option<Vec2> {
+    let hash = tile_hash(cell.x, cell.y, 0x1a4b_9e37);
+    if hash % 1000 >= LAMP_CHANCE {
+        return None;
+    }
+    let roll = |shift: u32| ((hash >> shift) % 1000) as f32 / 1000.0;
+    let inside = Vec2::new(0.15 + roll(10) * 0.7, 0.15 + roll(20) * 0.7);
+    Some((cell.as_vec2() + inside) * LAMP_CELL)
+}
+
+/// Whether a lamp may stand at `at`: on open ground, not in water or lava,
+/// a tree or a rock, nor on a burning bank.
+fn open_ground(terrain: &Terrain, at: Vec2) -> bool {
+    let (tx, ty) = WorldMap::tile_coords(at.x, at.y);
+    matches!(terrain.tiles().tile(tx, ty), Tile::Grass | Tile::TallGrass | Tile::Flowers | Tile::Dirt)
+}
+
+/// Sets up the lamps near the view and takes down those that have left it.
+pub(crate) fn place(
+    mut commands: Commands,
+    lamps: Option<ResMut<Lamps>>,
+    terrain: Res<Terrain>,
+    main: Query<(&Transform, &Projection), With<MainCamera>>,
+) {
+    let Some(mut lamps) = lamps else { return };
+    let Ok(main) = main.single() else { return };
+    let (centre, view) = main_view(main);
+    let half = view / 2.0 + Vec2::splat(LAMP_MARGIN);
+    let low = ((centre - half) / LAMP_CELL).floor().as_ivec2();
+    let high = ((centre + half) / LAMP_CELL).floor().as_ivec2();
+    let near = |cell: IVec2| cell.cmpge(low).all() && cell.cmple(high).all();
+    lamps.standing.retain(|&cell, &mut lamp| {
+        let keep = near(cell);
+        if !keep {
+            commands.entity(lamp).try_despawn();
+        }
+        keep
+    });
+    for x in low.x..=high.x {
+        for y in low.y..=high.y {
+            let cell = IVec2::new(x, y);
+            if lamps.standing.contains_key(&cell) {
+                continue;
+            }
+            let Some(at) = lamp_in(cell).filter(|&at| open_ground(&terrain, at)) else { continue };
+            let lamp = commands
+                .spawn((
+                    Transform::from_translation(to_3d(at, 0.0)),
+                    Visibility::Visible,
+                    Lamp,
+                    DespawnOnExit(GameState::InRun),
+                    children![
+                        (
+                            Mesh3d(lamps.post.clone()),
+                            MeshMaterial3d(lamps.wood.clone()),
+                            Transform::from_xyz(0.0, LAMP_HEIGHT / 2.0, 0.0),
+                        ),
+                        (
+                            Mesh3d(lamps.head.clone()),
+                            MeshMaterial3d(lamps.flame.clone()),
+                            Transform::from_xyz(0.0, LAMP_HEIGHT + 2.0, 0.0),
+                            NotShadowCaster,
+                            NotShadowReceiver,
+                        ),
+                        (
+                            PointLight {
+                                intensity: lumens(lamps.lux, LAMP_HEIGHT + 4.0),
+                                range: LAMP_RANGE,
+                                color: FLAME,
+                                shadow_maps_enabled: false,
+                                ..default()
+                            },
+                            Transform::from_xyz(0.0, LAMP_HEIGHT + 4.0, 0.0),
+                        ),
+                    ],
+                ))
+                .id();
+            lamps.standing.insert(cell, lamp);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_light_is_as_bright_as_asked_where_asked() {
+        let power = lumens(900.0, 20.0);
+        let lux = power / (4.0 * std::f32::consts::PI * 20.0 * 20.0);
+        assert!((lux - 900.0).abs() < 0.01);
+    }
+
+    /// Lamps stand inside their own cell, the same each time, and about
+    /// as often as asked: enough to light the way, not a lamp everywhere.
+    #[test]
+    fn lamps_stand_steady_in_their_cells() {
+        let mut count = 0;
+        for x in -20..20 {
+            for y in -20..20 {
+                let cell = IVec2::new(x, y);
+                assert_eq!(lamp_in(cell), lamp_in(cell));
+                if let Some(at) = lamp_in(cell) {
+                    count += 1;
+                    let local = at / LAMP_CELL - cell.as_vec2();
+                    assert!(local.cmpgt(Vec2::splat(0.1)).all() && local.cmplt(Vec2::splat(0.9)).all());
+                }
+            }
+        }
+        let share = count as f32 / 1600.0;
+        assert!((0.5..0.7).contains(&share), "{share}");
+    }
+
+    /// A view on a phone in landscape has a few lamps near it, not dozens
+    /// of point lights.
+    #[test]
+    fn only_a_few_lamps_light_a_view() {
+        let half = Vec2::new(192.0, 108.0) + Vec2::splat(LAMP_MARGIN);
+        let cells = ((half * 2.0 / LAMP_CELL).ceil() + Vec2::ONE).as_ivec2();
+        assert!(cells.x * cells.y <= 20, "{cells}");
+    }
+}
