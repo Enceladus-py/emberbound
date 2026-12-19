@@ -1,0 +1,152 @@
+//! `shots`: plays the real game in a window and saves screenshots of every
+//! menu screen and of a fight in each realm, then quits.
+//!
+//! ```bash
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT]
+//! ```
+//!
+//! For looking at the game where nobody can play it, such as on CI (the
+//! Screenshots workflow runs it under a virtual display with a software
+//! renderer). Each run is seeded, so the same build takes the same shots.
+
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::window::WindowResolution;
+use emberbound::{GameplayPlugins, PresentationPlugins};
+use emberbound_core::{CommandQueue, GameState, PlayerProfile};
+use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+
+/// One step of the tour.
+#[derive(Debug, Clone)]
+enum Step {
+    /// Go to a screen.
+    Go(GameState),
+    /// Let `n` frames pass.
+    Wait(u32),
+    /// Wait until the game is on a screen (at most a few seconds).
+    Reach(GameState),
+    /// Queue commands, as a player would send them.
+    Send(Vec<Command>),
+    /// Save a screenshot under a name.
+    Shot(String),
+}
+
+/// The tour: every menu screen, then a fight in each realm.
+fn tour() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
+    for (state, name) in [
+        (GameState::Heroes, "heroes"),
+        (GameState::Dragons, "dragons"),
+        (GameState::Realms, "realms"),
+        (GameState::Equipment, "equipment"),
+        (GameState::Forge, "forge"),
+        (GameState::Records, "records"),
+        (GameState::Achievements, "achievements"),
+        (GameState::Settings, "settings"),
+    ] {
+        steps.extend([Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}"))]);
+    }
+    let walk = Intent { movement: (0.8, 0.3), attack: true, ..default() };
+    for &realm in RealmId::ALL {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(7) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Send(vec![Command::Hold { intent: walk, ticks: 200 }, Command::SpawnHorde { count: 24 }]),
+            Step::Wait(150),
+            Step::Shot(format!("run-{}", realm.slug())),
+            // A level-up's boon offer.
+            Step::Send(vec![Command::GrantEmbers { amount: 60 }, Command::Heal]),
+            Step::Wait(40),
+            Step::Shot(format!("boons-{}", realm.slug())),
+            Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
+            Step::Wait(30),
+        ]);
+    }
+    steps
+}
+
+/// Where the tour is.
+#[derive(Resource, Debug)]
+struct Tour {
+    steps: Vec<Step>,
+    at: usize,
+    frames: u32,
+    out: std::path::PathBuf,
+}
+
+/// The tour starts past the first-run tutorial, so the fights show the fight.
+fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
+    profile.tutorial_done = true;
+}
+
+fn run_tour(
+    mut tour: ResMut<Tour>,
+    state: Res<State<GameState>>,
+    mut next: ResMut<NextState<GameState>>,
+    mut queue: ResMut<CommandQueue>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(step) = tour.steps.get(tour.at).cloned() else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    tour.frames += 1;
+    let done = match step {
+        Step::Go(screen) => {
+            next.set(screen);
+            true
+        }
+        Step::Wait(n) => tour.frames >= n,
+        Step::Reach(screen) => *state.get() == screen || tour.frames > 600,
+        Step::Send(list) => {
+            queue.extend(list);
+            true
+        }
+        Step::Shot(name) => {
+            let path = tour.out.join(format!("{:02}-{name}.png", tour.at));
+            info!("shot {}", path.display());
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            true
+        }
+    };
+    if done {
+        tour.at += 1;
+        tour.frames = 0;
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let out = std::path::PathBuf::from(args.next().unwrap_or_else(|| "shots".into()));
+    let (width, height) = args
+        .next()
+        .and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+        })
+        .unwrap_or((1280, 720));
+    std::fs::create_dir_all(&out).expect("the shots folder");
+    App::new()
+        .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Alaz: Dragon Bond (shots)".into(),
+                resolution: WindowResolution::new(width, height).with_scale_factor_override(1.0),
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
+        .add_plugins(GameplayPlugins)
+        .add_plugins(PresentationPlugins)
+        .insert_resource(Tour { steps: tour(), at: 0, frames: 0, out })
+        .add_systems(PostStartup, skip_tutorial)
+        .add_systems(Update, run_tour)
+        .run();
+}
