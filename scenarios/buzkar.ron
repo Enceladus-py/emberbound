@@ -17,9 +17,9 @@
         Hold(intent: (movement: (-1.0, 0.0), attack: true), ticks: 300), Heal,
         Hold(intent: (movement: (-1.0, 0.0), attack: true), ticks: 300), Heal,
         // Each round's 45 kills lure the next boss, smitten 5 s later.
-        SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
-        SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
-        SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
+        SpawnHorde(count: 70), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
+        SpawnHorde(count: 85), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, SmiteDragon, Hold(intent: (attack: true), ticks: 300),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

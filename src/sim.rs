@@ -791,7 +791,7 @@ mod tests {
         .unwrap();
         assert_eq!(run(&script(), &options(Some(Tables::shipped())), &mut |_| {}), shipped);
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
-        let edited = emberbound_domain::encounter::SHIPPED_PACING.replace("base: 1.1", "base: 0.5");
+        let edited = emberbound_domain::encounter::SHIPPED_PACING.replace("base: 1.4", "base: 0.5");
         let tables = Tables::with_files(|file| {
             (file == emberbound_domain::tuning::DIRECTOR_FILE).then(|| edited.clone())
         })
