@@ -1,0 +1,53 @@
+name: Screenshots
+
+# Plays the game in a virtual display on a software renderer and keeps a
+# screenshot of every menu screen and of a fight in each realm, so a change
+# to how the game looks can be seen without playing it. Informs only: it
+# never gates a merge.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['shots/**']
+  pull_request:
+    paths:
+      - 'crates/view3d/**'
+      - 'crates/ui/**'
+      - 'crates/pixelart/**'
+      - 'crates/world/**'
+      - 'src/bin/shots.rs'
+      - '.github/workflows/shots.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries and a software renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            xvfb mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2
+      - run: cargo build --release --bin shots
+      - name: Take the screenshots
+        env:
+          WGPU_BACKEND: vulkan
+          WINIT_UNIX_BACKEND: x11
+        run: |
+          timeout 900 xvfb-run -s "-screen 0 1280x720x24" ./target/release/shots shots/landscape 1280x720
+          timeout 900 xvfb-run -s "-screen 0 720x1280x24" ./target/release/shots shots/portrait 720x1280 || true
+          ls -R shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 14
