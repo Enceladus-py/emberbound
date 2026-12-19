@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::boons::{Boon, BoonTable, Effect, Stat};
 use crate::progression::HeroStats;
-use crate::tuning::TuningError;
+use crate::tuning::{TuningError, check_numbers};
 
 /// A set of kuts that awakens something new.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -161,6 +161,61 @@ pub struct SynergySpec {
 #[serde(deny_unknown_fields)]
 pub struct SynergyTable {
     pub synergies: Vec<SynergySpec>,
+    /// How far the powers reach and how hard they push (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub powers: Powers,
+}
+
+/// The reach and push of the synergies' powers (the `powers` block of
+/// `assets/data/synergies.ron`); how much damage each deals is the stat a
+/// synergy grants. Left out, a field keeps the shipped number.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Powers {
+    /// Comet Trail: the blast's radius where a special move ends (a foe's
+    /// body radius is added), and its knockback.
+    pub comet_radius: f32,
+    pub comet_knockback: f32,
+    /// Blood Moon: how far a critical hit arcs on to the nearest other foe,
+    /// and the arc's knockback.
+    pub arc_range: f32,
+    pub arc_knockback: f32,
+    /// Bramble Fortress: the radius thorns burst to when the hero is hurt
+    /// (a foe's body radius is added), and their knockback.
+    pub thorn_radius: f32,
+    pub thorn_knockback: f32,
+}
+
+impl Default for Powers {
+    fn default() -> Self {
+        Self {
+            comet_radius: 44.0,
+            comet_knockback: 180.0,
+            arc_range: 70.0,
+            arc_knockback: 30.0,
+            thorn_radius: 40.0,
+            thorn_knockback: 140.0,
+        }
+    }
+}
+
+impl Powers {
+    fn validate(&self) -> Result<(), TuningError> {
+        let Powers { comet_radius, comet_knockback, arc_range, arc_knockback, thorn_radius, thorn_knockback } =
+            *self;
+        check_numbers(
+            "powers",
+            &[
+                ("comet_radius", comet_radius, true),
+                ("comet_knockback", comet_knockback, false),
+                ("arc_range", arc_range, true),
+                ("arc_knockback", arc_knockback, false),
+                ("thorn_radius", thorn_radius, true),
+                ("thorn_knockback", thorn_knockback, false),
+            ],
+        )
+    }
 }
 
 /// The shipped synergies file, embedded in every build.
@@ -224,7 +279,7 @@ impl SynergyTable {
                 effect.validate(&name)?;
             }
         }
-        Ok(())
+        self.powers.validate()
     }
 
     /// `synergy`'s set and effects.
@@ -619,5 +674,46 @@ mod tests {
             refused(|t| spec_of(t, Synergy::Bloodmoon).effects[0].change = Change::Times(0.0))
                 .starts_with("Bloodmoon: CritArc Times must be above 0")
         );
+    }
+
+    #[test]
+    fn powers_are_data_with_the_old_numbers_as_defaults() {
+        let shipped = SynergyTable::shipped();
+        assert_eq!(shipped.powers, Powers::default());
+        assert_eq!(
+            Powers::default(),
+            Powers {
+                comet_radius: 44.0,
+                comet_knockback: 180.0,
+                arc_range: 70.0,
+                arc_knockback: 30.0,
+                thorn_radius: 40.0,
+                thorn_knockback: 140.0,
+            }
+        );
+        // Without the block, and with a field left out, the same numbers.
+        let start = SHIPPED_SYNERGIES.find("    powers: (").expect("a powers block");
+        let end = SHIPPED_SYNERGIES[start..].find("),\n").expect("its end") + start + 3;
+        let without = format!("{}{}", &SHIPPED_SYNERGIES[..start], &SHIPPED_SYNERGIES[end..]);
+        assert!(!without.contains("powers"));
+        assert_eq!(SynergyTable::from_ron(&without), Ok(shipped.clone()));
+        let partial = SHIPPED_SYNERGIES.replacen("arc_range: 70.0,", "", 1);
+        assert!(!partial.contains("arc_range"));
+        assert_eq!(SynergyTable::from_ron(&partial), Ok(shipped));
+    }
+
+    #[test]
+    fn powers_numbers_are_checked() {
+        let refused = |from: &str, to: &str| {
+            let text = SHIPPED_SYNERGIES.replacen(from, to, 1);
+            assert_ne!(text, SHIPPED_SYNERGIES, "{from} is in the file");
+            SynergyTable::from_ron(&text).expect_err(to).0
+        };
+        assert_eq!(refused("arc_range: 70.0", "arc_range: 0.0"), "powers: arc_range must be above 0, got 0");
+        assert_eq!(
+            refused("thorn_knockback: 140.0", "thorn_knockback: -1.0"),
+            "powers: thorn_knockback must be 0 or more, got -1"
+        );
+        assert!(refused("comet_radius: 44.0", "comet_size: 44.0").contains("comet_size"));
     }
 }

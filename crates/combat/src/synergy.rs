@@ -21,16 +21,10 @@ use emberbound_core::{
 };
 use emberbound_domain::combat::AttackProfile;
 
-/// How far around where a move ends the comet's blast reaches.
-const COMET_RADIUS: f32 = 44.0;
-const COMET_KNOCKBACK: f32 = 180.0;
+/// Embers thrown up where the comet falls (looks only; its reach and push
+/// are the synergies' `powers`).
 const COMET_BURSTS: usize = 5;
-/// How far a critical hit's arc may leap to the next foe.
-const ARC_RANGE: f32 = 70.0;
-const ARC_KNOCKBACK: f32 = 30.0;
-/// How far around the hero a thorn burst reaches.
-const THORN_BURST_RADIUS: f32 = 40.0;
-const THORN_BURST_KNOCKBACK: f32 = 140.0;
+/// Sparks where thorns burst (looks only).
 const THORN_BURSTS: usize = 4;
 
 /// A comet owed to the move under way: seconds until it falls.
@@ -76,12 +70,13 @@ pub fn comet_trail(
         return;
     }
     let origin = transform.translation.truncate();
+    let powers = tuning.synergies.powers;
     for _ in 0..COMET_BURSTS {
-        fx.write(FxRequest::scattered(FxKind::EmberBurst, origin, COMET_RADIUS * 0.5));
+        fx.write(FxRequest::scattered(FxKind::EmberBurst, origin, powers.comet_radius * 0.5));
     }
-    let attack = AttackProfile::flat(blast, COMET_KNOCKBACK);
+    let attack = AttackProfile::flat(blast, powers.comet_knockback);
     for (target, at, team, health, body) in &targets {
-        let close = at.translation.truncate().distance(origin) <= COMET_RADIUS + body.radius;
+        let close = at.translation.truncate().distance(origin) <= powers.comet_radius + body.radius;
         if *team == Team::Horde && !health.is_dead() && close {
             damage.write(DamageRequest { target, attack, origin });
         }
@@ -93,11 +88,13 @@ pub fn comet_trail(
 pub fn arc_crits(
     mut applied: MessageReader<DamageApplied>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     targets: Query<(Entity, &Transform, &Team, &Health)>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
 ) {
     let share = hero_state.stats.crit_arc;
+    let powers = tuning.synergies.powers;
     for hit in applied.read() {
         if share <= 0.0 || !hit.critical || hit.victim == ActorKind::Hero {
             continue;
@@ -111,13 +108,13 @@ pub fn arc_crits(
                 let at = at.translation.truncate();
                 (entity, at, at.distance(hit.position))
             })
-            .filter(|(.., distance)| *distance <= ARC_RANGE)
+            .filter(|(.., distance)| *distance <= powers.arc_range)
             .min_by(|a, b| a.2.total_cmp(&b.2));
         let Some((target, at, _)) = nearest else { continue };
         fx.write(FxRequest::at(FxKind::HitSpark, at));
         damage.write(DamageRequest {
             target,
-            attack: AttackProfile::flat((hit.amount * share).round().max(1.0), ARC_KNOCKBACK),
+            attack: AttackProfile::flat((hit.amount * share).round().max(1.0), powers.arc_knockback),
             origin: hit.position,
         });
     }
@@ -128,22 +125,24 @@ pub fn arc_crits(
 pub fn burst_thorns(
     mut applied: MessageReader<DamageApplied>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body)>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
 ) {
     let burst = hero_state.stats.thorn_burst;
+    let powers = tuning.synergies.powers;
     for hit in applied.read() {
         if burst <= 0.0 || hit.victim != ActorKind::Hero || hit.amount <= 0.0 {
             continue;
         }
         let origin = hit.position;
         for _ in 0..THORN_BURSTS {
-            fx.write(FxRequest::scattered(FxKind::HitSpark, origin, THORN_BURST_RADIUS * 0.6));
+            fx.write(FxRequest::scattered(FxKind::HitSpark, origin, powers.thorn_radius * 0.6));
         }
-        let attack = AttackProfile::flat(burst, THORN_BURST_KNOCKBACK);
+        let attack = AttackProfile::flat(burst, powers.thorn_knockback);
         for (target, at, team, health, body) in &targets {
-            let close = at.translation.truncate().distance(origin) <= THORN_BURST_RADIUS + body.radius;
+            let close = at.translation.truncate().distance(origin) <= powers.thorn_radius + body.radius;
             if *team == Team::Horde && !health.is_dead() && close {
                 damage.write(DamageRequest { target, attack, origin });
             }
@@ -158,6 +157,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use emberbound_domain::bestiary::MonsterKind;
     use emberbound_domain::roster::Signature;
+    use emberbound_domain::synergy::Powers;
 
     use super::*;
 
@@ -278,7 +278,7 @@ mod tests {
         let mut app = app();
         app.world_mut().resource_mut::<HeroState>().stats.crit_arc = 0.6;
         let struck = spawn(&mut app, Team::Horde, Vec2::ZERO);
-        spawn(&mut app, Team::Horde, Vec2::new(ARC_RANGE + 10.0, 0.0));
+        spawn(&mut app, Team::Horde, Vec2::new(Powers::default().arc_range + 10.0, 0.0));
         landed(&mut app, struck, SLIME, 20.0, true);
         app.update();
         assert!(requests(&mut app).is_empty(), "too far");
