@@ -12,7 +12,7 @@
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
         GrantEmbers(amount: 2000),
-        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters,
+        SpawnHorde(count: 90), Wait(ticks: 2), SmiteMonsters,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal,
