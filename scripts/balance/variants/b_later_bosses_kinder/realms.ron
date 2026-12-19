@@ -1,0 +1,279 @@
+// The realms a run can be played in: how each realm's ground is laid out,
+// which monsters roam it and which bosses rule it.
+// Every build embeds this file; `sim --data <dir>` reads `<dir>/realms.ron`
+// instead, so a value can be tried without a rebuild.
+//
+// A realm is playable once it is listed here; until then a run in it plays
+// Emberwood. Listed: Emberwood (Yarpak Woods), Frostfang (Buzkar), Sunscar
+// (Kumsar), Marsh (Sazkara) and Caldera (Kulzar). The ground is picked tile
+// by tile from three smooth noise
+// layers (elevation, forest and meadow, each 0 to 1) and a few random
+// chances, checked in this order:
+//   water where elevation is below `water`, sand where it is below `sand`,
+//   a tree where forest is above `forest` (with chance `tree_chance`),
+//   a rock where elevation is above `rock_above` (with chance `rock_chance`),
+//   a ruin with chance `ruin_chance`, flowers where meadow is above
+//   `flowers`, tall grass where it is below `tall_grass`, dirt where
+//   elevation is above `dirt`, and grass everywhere else.
+//
+// `stages` is the realm's monster mix as the run goes on: the last stage
+// reached applies (by bosses slain, then by seconds of the run); weights
+// are relative, and a pack hunter (a `Pack` in the bestiary) picked
+// arrives as a whole pack. `bosses` is the realm's boss chain in the order
+// it is fought, each lured out by `kills_to_lure` kills since the previous
+// boss fell. A step may bring other bosses `with` it, fought at the same
+// time; the next step is lured only once every boss of it has fallen. A
+// chain may be as long as the realm needs (most hold three, Sazkara's four,
+// Kulzar's five steps). The run is won when the last boss of the chain falls.
+// `lava`, if given, makes the banks of the realm's rivers (the tiles laid
+// as sand) molten: the hero standing on them takes a blow of `damage`, again
+// each time their mercy window after a blow is over.
+//
+// A realm can be begun once it is listed here and the player has unlocked
+// it: the first realm (Yarpak Woods) always is, and each later one opens
+// after `objectives_to_unlock` objectives done in the realm before it.
+(
+    objectives_to_unlock: 5,
+    realms: {
+        // Yarpak Woods: green woods and old ruins.
+        Emberwood: (
+            terrain: (
+                water: 0.24,
+                sand: 0.30,
+                forest: 0.66,
+                tree_chance: 0.55,
+                rock_above: 0.74,
+                rock_chance: 0.35,
+                ruin_chance: 0.006,
+                flowers: 0.68,
+                tall_grass: 0.34,
+                dirt: 0.62,
+            ),
+            // The monster mix grows nastier with every elder slain.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
+                (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+                ),
+            ],
+            // Yosgar, Buzhan, then Kulhan.
+            bosses: [
+                (boss: MossWyrm, kills_to_lure: 50),
+                (boss: FrostDrake, kills_to_lure: 60),
+                (boss: AshenTyrant, kills_to_lure: 75),
+            ],
+        ),
+        // Buzkar: snowfields, frozen ponds and dark pines. More of the low
+        // ground lies frozen over and the pines grow thicker; flowers and
+        // ruins are rarer, and less earth shows through the snow. Each kind
+        // of tile is drawn in Buzkar's own snow-and-ice look.
+        Frostfang: (
+            terrain: (
+                water: 0.27,
+                sand: 0.31,
+                forest: 0.60,
+                tree_chance: 0.60,
+                rock_above: 0.74,
+                rock_chance: 0.35,
+                ruin_chance: 0.002,
+                flowers: 0.80,
+                tall_grass: 0.30,
+                dirt: 0.68,
+            ),
+            // Buzkar's own monsters (#191): frost slimes first, then ice bats
+            // and packs of snow wolves, and yetis once their chieftain has
+            // fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(FrostSlime, 1.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(FrostSlime, 6.0), (IceBat, 3.0), (SnowWolf, 1.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(FrostSlime, 3.0), (IceBat, 3.0), (SnowWolf, 2.0), (Yeti, 1.0)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
+                ),
+            ],
+            // Buzkar's own chain (#192): Bozbek, the Yeti chieftain;
+            // Kamayaz, the Frost shaman; then Buzhan, the elder met in
+            // Yarpak Woods, in his true form at home.
+            bosses: [
+                (boss: YetiChieftain, kills_to_lure: 50),
+                (boss: FrostShaman, kills_to_lure: 60),
+                (boss: FrostDrakeTrue, kills_to_lure: 75),
+            ],
+        ),
+        // Kumsar: long rows of dunes lying across the wind, with lanes of
+        // cracked hardpan between them that widen into pans and pinch
+        // shut. Sandstone stands in clusters in the lanes, where the bones
+        // of great beasts lie; scrub lines the foot of each dune and cacti
+        // stand on the lower slopes. Oases are few and small, ringed by
+        // blooms. Each kind of tile is drawn in Kumsar's own sun-baked look.
+        // `layout: Dunes(..)` lays the land out in rows instead of the woods'
+        // patches: the wind blows towards `wind` degrees (0 east, 90 north),
+        // a row and its lane span `spacing` tiles, the lane `lane` of it.
+        // Under it `tall_grass` is the share of each dune's foot in scrub,
+        // `flowers` the chance an oasis bloom is left out, and `dirt` is not
+        // read (the lanes are the bare ground).
+        Sunscar: (
+            terrain: (
+                water: 0.11,
+                sand: 0.14,
+                forest: 0.62,
+                tree_chance: 0.12,
+                rock_above: 0.6,
+                rock_chance: 0.65,
+                ruin_chance: 0.03,
+                flowers: 0.55,
+                tall_grass: 0.10,
+                dirt: 0.58,
+                layout: Dunes(wind: 35.0, spacing: 11.0, lane: 0.28),
+            ),
+            // Kumsar's own monsters (#193): dune scorpions and scarab swarms
+            // first, then mummy archers, and sand wurms once a boss has
+            // fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 1.5), (Scarab, 1.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(DuneScorpion, 4.0), (Scarab, 1.5), (MummyArcher, 3.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(DuneScorpion, 3.0), (Scarab, 1.5), (MummyArcher, 3.0), (SandWurm, 1.5)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(DuneScorpion, 2.0), (Scarab, 2.0), (MummyArcher, 3.0), (SandWurm, 3.0)],
+                ),
+            ],
+            // Kumsar's own chain (#193): Akratun, the Scorpion Queen, then
+            // Sinbek, the Tomb Guardian, and last Sahrak, the Sand Serpent,
+            // whose fall wins the run.
+            bosses: [
+                (boss: ScorpionQueen, kills_to_lure: 50),
+                (boss: TombGuardian, kills_to_lure: 60),
+                (boss: SandSerpent, kills_to_lure: 75),
+            ],
+        ),
+        // Sazkara: dark water, lily pads, reeds and fog. Wide black pools
+        // with muddy banks, reed beds everywhere, drowned trees in stands,
+        // few mossy stones, and the sunken ruins of an older people. Each
+        // kind of tile is drawn in Sazkara's own murky look.
+        Marsh: (
+            terrain: (
+                water: 0.32,
+                sand: 0.38,
+                forest: 0.64,
+                tree_chance: 0.40,
+                rock_above: 0.80,
+                rock_chance: 0.25,
+                ruin_chance: 0.010,
+                flowers: 0.70,
+                tall_grass: 0.44,
+                dirt: 0.64,
+            ),
+            // Sazkara's own monsters (#194): leeches and bog toads first,
+            // then wisps, and drowned knights once a boss has fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Leech, 3.0), (BogToad, 2.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.5), (DrownedKnight, 1.5)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(Leech, 2.0), (BogToad, 3.0), (Wisp, 3.0), (DrownedKnight, 3.0)],
+                ),
+            ],
+            // Sazkara's own chain (#194), four bosses long: Bogbas, the
+            // Drowned Captain, then Puskara, the Bog Witch, then Emsana, the
+            // Leech Mother, and last Yedra, the Hydra, whose fall wins the
+            // run.
+            bosses: [
+                (boss: DrownedCaptain, kills_to_lure: 50),
+                (boss: BogWitch, kills_to_lure: 60),
+                (boss: LeechMother, kills_to_lure: 75),
+                (boss: Hydra, kills_to_lure: 90),
+            ],
+        ),
+        // Kulzar: basalt, lava rivers and falling ash, the last and hardest
+        // realm. Black basalt plains under drifting ash, rivers of deep lava
+        // (no one on foot crosses them) edged with molten banks that burn,
+        // many basalt boulders, few charred trees and the ruins of burnt
+        // shrines. Each kind of tile is drawn in Kulzar's own look.
+        Caldera: (
+            terrain: (
+                water: 0.27,
+                sand: 0.31,
+                forest: 0.72,
+                tree_chance: 0.30,
+                rock_above: 0.66,
+                rock_chance: 0.45,
+                ruin_chance: 0.008,
+                flowers: 0.62,
+                tall_grass: 0.30,
+                dirt: 0.58,
+            ),
+            lava: Some((damage: 6.0)),
+            // Kulzar's own monsters (#195): magma slimes and ash wraiths
+            // first, then imps, and obsidian golems once a boss has fallen.
+            stages: [
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0)]),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 25.0,
+                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0)],
+                ),
+                (
+                    dragons_slain: 1,
+                    after_seconds: 0.0,
+                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.5), (Imp, 2.5), (ObsidianGolem, 1.5)],
+                ),
+                (
+                    dragons_slain: 2,
+                    after_seconds: 0.0,
+                    monsters: [(MagmaSlime, 2.0), (AshWraith, 3.0), (Imp, 3.0), (ObsidianGolem, 3.0)],
+                ),
+            ],
+            // Kulzar's own chain (#195), the gauntlet, five steps long:
+            // Kordag, the Obsidian Colossus; Cinkagan, the Imp Lord; Yeltun,
+            // the Ash Wraith Queen; the elders' rematch, Yosgar, Buzhan and
+            // Sahrak all at once (the step is over when all three fall); and
+            // last Kulhan in his true form, the Ash Lord, whose fall wins the
+            // run and ends the game.
+            bosses: [
+                (boss: ObsidianColossus, kills_to_lure: 50),
+                (boss: ImpLord, kills_to_lure: 60),
+                (boss: WraithQueen, kills_to_lure: 75),
+                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 90),
+                (boss: AshenTyrantTrue, kills_to_lure: 105),
+            ],
+        ),
+    },
+)

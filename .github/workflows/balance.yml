@@ -1,0 +1,28 @@
+name: Balance
+
+# Plays `sim balance` on CI, where the native build has its system libraries,
+# for branches that try tuning (`balance/...`) or by hand. The report lands
+# in the job summary. Informs only: it never gates a merge.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['balance/**']
+
+permissions:
+  contents: read
+
+jobs:
+  balance:
+    name: Balance report
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: cargo build --release --bin sim
+      - name: Balance report
+        run: bash scripts/balance/report.sh | tee -a "$GITHUB_STEP_SUMMARY"

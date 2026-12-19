@@ -1,0 +1,44 @@
+// How the encounter director paces a run. Every build embeds this file;
+// `sim --data <dir>` reads `<dir>/director.ron` instead, so a value can be
+// tried without a rebuild.
+//
+// Times are in seconds of the run; `per_dragon` is per dragon slain so far.
+// Which monsters come, and which bosses are lured out after how many kills,
+// belong to each realm: see `realms.ron`.
+(
+    first_wave_after: 0.5,
+    // A long hitch or a resume fires the waves that were due, up to this many.
+    max_waves_per_tick: 3,
+    // Fed into the bestiary: 1.0 + per_dragon * slain + seconds / plus_one_every.
+    difficulty: (per_dragon: 0.3, plus_one_every: 300.0),
+    // Lesser monsters alive at once: base + per_dragon * slain + seconds /
+    // plus_one_every, at most `max`; while a dragon is out, `during_dragon`.
+    monster_cap: (
+        base: 9.0,
+        per_dragon: 5.0,
+        plus_one_every: 15.0,
+        max: 48,
+        during_dragon: (base: 6, per_dragon: 2),
+    ),
+    // Seconds between waves: base - per_dragon * slain - seconds /
+    // minus_one_every, at least `min`, times `during_dragon` while a dragon is out.
+    spawn_interval: (base: 1.4, per_dragon: 0.2, minus_one_every: 400.0, min: 0.4, during_dragon: 2.5),
+    // The chance that a wave is a pack of `size` instead of one monster.
+    packs: (chance: 0.3, size: 3),
+    // Where monsters enter play (left out, these same numbers): on a `ring`
+    // (nearest, farthest) round the hero, just outside the view; a horde
+    // (`SpawnHorde`) from `horde_from` out to the ring's far edge, as at
+    // difficulty `horde_difficulty`. A pack's others arrive `pack_spread` from
+    // its first, a split's pieces `split_spread` from where it fell, and a
+    // Splitting elite's (the Elite objective) `elite_split_spread`. Anything
+    // farther than `leash` from the hero is moved back to the ring.
+    spawning: (
+        ring: (235.0, 280.0),
+        horde_from: 60.0,
+        horde_difficulty: 3.0,
+        pack_spread: (8.0, 22.0),
+        split_spread: (3.0, 10.0),
+        elite_split_spread: (6.0, 24.0),
+        leash: 420.0,
+    ),
+)
