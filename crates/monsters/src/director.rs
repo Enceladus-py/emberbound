@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, GameSet, GameState, HeroState, Monster, Owner, RunSetup, RunStats,
-    ScreenShake, Tuning, TuningReloaded,
+    ActorDied, ActorKind, Announce, GameSet, GameState, Health, HeroState, Monster, Owner, Player, RunSetup,
+    RunStats, ScreenShake, Tuning, TuningReloaded,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
 
@@ -59,12 +59,16 @@ pub(crate) fn direct(
     time: Res<Time>,
     mut director: ResMut<RunDirector>,
     hero: HeroPos,
+    vitals: Query<&Health, With<Player>>,
     monsters: Query<(), With<Monster>>,
     mut spawner: Spawner,
     mut announce: MessageWriter<Announce>,
     mut shake: ResMut<ScreenShake>,
 ) {
     let hero_pos = hero.translation.truncate();
+    if let Ok(health) = vitals.single() {
+        director.set_hero_health(health.fraction());
+    }
     let orders = director.tick(time.delta_secs(), monsters.iter().len(), &mut *spawner.rng);
     // The bosses of a step come first, together, under one banner.
     let bosses: Vec<_> = orders

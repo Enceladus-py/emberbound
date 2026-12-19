@@ -41,4 +41,8 @@
         elite_split_spread: (6.0, 24.0),
         leash: 420.0,
     ),
+    // While the hero's health is below `below` of their most, fewer lesser
+    // monsters are let in (the cap times `cap`) and waves come `interval`
+    // times further apart, so a hurt hero can catch their breath.
+    breather: (below: 0.35, cap: 0.5, interval: 1.8),
 )
