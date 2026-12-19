@@ -18,25 +18,16 @@ use emberbound_domain::roster::Signature;
 
 use crate::beam::Sweep;
 
+// Where the dragon flies (its spawn offset, resting place, wander, spring
+// and hover) and how it grows (bolts, damage and sight by stage) are data:
+// `flight` and `growth` in `assets/data/dragons.ron`
+// (`emberbound_domain::companion::{Flight, Growth}`). Its breath leaves
+// from where it hovers, so they change a run. What is left here only
+// changes how it looks.
+
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
 const COMPANION_Z: f32 = layer::PROJECTILE - 1.0;
-/// Where it starts relative to the hero's spawn point.
-const SPAWN_OFFSET: Vec2 = Vec2::new(-14.0, 6.0);
-/// Resting place relative to the hero: behind their back, slightly up.
-const SIDE_DISTANCE: f32 = 16.0;
-const SIDE_HEIGHT: f32 = 5.0;
-/// Size of the idle figure-eight flown around the resting place.
-const WANDER: Vec2 = Vec2::new(7.0, 3.0);
-const WANDER_SPEED: f32 = 1.3;
-/// Spring towards the resting place; slightly under-damped so it overshoots
-/// a little and feels alive.
-const SPRING_STIFFNESS: f32 = 42.0;
-const SPRING_DAMPING: f32 = 8.5;
-/// Height of the hover above the ground point, and how much it breathes.
-const HOVER_HEIGHT: f32 = 11.0;
-const HOVER_BOB: f32 = 1.5;
-const HOVER_BOB_SPEED: f32 = 3.1;
 /// Below this horizontal speed the travel direction does not flip the sprite.
 const TURN_SPEED: f32 = 6.0;
 const SHADOW_SCALE: f32 = 0.7;
@@ -78,15 +69,18 @@ impl CompanionShadow {
 pub fn spawn(
     terrain: Res<Terrain>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     mut commands: Commands,
 ) {
-    let stage = GrowthStage::for_hero(hero_state.hero, hero_state.progress.level());
-    let ground = Vec2::from(terrain.tiles().spawn_point()) + SPAWN_OFFSET;
+    let (flight, growth) = (&tuning.companions.flight, &tuning.companions.growth);
+    let stage = growth.stage_for(hero_state.hero, hero_state.progress.level());
+    let ground = Vec2::from(terrain.tiles().spawn_point()) + Vec2::from(flight.spawn_offset);
+    let hover_height = flight.hover_height;
     commands.spawn((
         Companion,
         library.animated(companion_sprite(hero_state.dragon, stage), COMPANION_FPS),
-        Transform::from_translation((ground + Vec2::Y * HOVER_HEIGHT).extend(COMPANION_Z)),
+        Transform::from_translation((ground + Vec2::Y * hover_height).extend(COMPANION_Z)),
         Flight {
             stage,
             ground,
@@ -98,10 +92,10 @@ pub fn spawn(
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
         children![(
-            CompanionShadow::at(-HOVER_HEIGHT),
+            CompanionShadow::at(-hover_height),
             library.sprite(SpriteId::Shadow),
             // Local to the parent: back down on the ground, in the shadow layer.
-            Transform::from_xyz(0.0, -HOVER_HEIGHT, layer::SHADOW - COMPANION_Z).with_scale(Vec3::new(
+            Transform::from_xyz(0.0, -hover_height, layer::SHADOW - COMPANION_Z).with_scale(Vec3::new(
                 SHADOW_SCALE,
                 SHADOW_SCALE,
                 1.0
@@ -113,13 +107,15 @@ pub fn spawn(
 /// Switches to the next growth stage once the hero's level calls for it.
 pub fn grow(
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     language: Res<Language>,
     mut companion: Single<(&Transform, &mut Sprite, &mut SpriteAnim, &mut Flight), With<Companion>>,
     mut announce: MessageWriter<Announce>,
     mut fx: MessageWriter<FxRequest>,
 ) {
-    let stage = GrowthStage::for_hero(hero_state.hero, hero_state.progress.level());
+    let growth = &tuning.companions.growth;
+    let stage = growth.stage_for(hero_state.hero, hero_state.progress.level());
     let (transform, sprite, anim, flight) = &mut *companion;
     if flight.stage == stage {
         return;
@@ -131,7 +127,7 @@ pub fn grow(
         subtitle: fill(
             language.0,
             Key::CompanionVolley,
-            &[&text(language.0, Key::GrowthStage(stage)), &stage.bolts_per_volley()],
+            &[&text(language.0, Key::GrowthStage(stage)), &growth.bolts(stage)],
         ),
     });
     fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
@@ -186,6 +182,7 @@ pub fn show_charge(
 pub fn follow(
     time: Res<Time>,
     run: Res<RunStats>,
+    tuning: Res<Tuning>,
     hero: Single<(&Transform, &Facing), (With<Player>, Without<Companion>)>,
     mut companion: Single<(&mut Transform, &mut Flight), With<Companion>>,
     mut shadow: Single<(&mut Transform, &mut CompanionShadow), (Without<Companion>, Without<Player>)>,
@@ -196,19 +193,23 @@ pub fn follow(
     let t = run.elapsed;
     let (hero_transform, facing) = *hero;
     let (transform, flight) = &mut *companion;
+    let path = &tuning.companions.flight;
 
     // Stay behind the hero's back; a figure-eight (x at half the frequency
     // of y) keeps it from ever sitting still.
     let side = if facing.x >= 0.0 { -1.0 } else { 1.0 };
-    let wander = Vec2::new((t * WANDER_SPEED).sin(), (t * WANDER_SPEED * 2.0).sin()) * WANDER;
-    let goal = hero_transform.translation.truncate() + Vec2::new(side * SIDE_DISTANCE, SIDE_HEIGHT) + wander;
+    let wander = Vec2::new((t * path.wander_speed).sin(), (t * path.wander_speed * 2.0).sin())
+        * Vec2::from(path.wander);
+    let goal = hero_transform.translation.truncate()
+        + Vec2::new(side * path.side_distance, path.side_height)
+        + wander;
 
-    let acceleration = (goal - flight.ground) * SPRING_STIFFNESS - flight.velocity * SPRING_DAMPING;
+    let acceleration = (goal - flight.ground) * path.spring_stiffness - flight.velocity * path.spring_damping;
     flight.velocity += acceleration * dt;
     let step = flight.velocity * dt;
     flight.ground += step;
 
-    let hover = HOVER_HEIGHT + (t * HOVER_BOB_SPEED).sin() * HOVER_BOB;
+    let hover = path.hover_height + (t * path.hover_bob_speed).sin() * path.hover_bob;
     transform.translation = (flight.ground + Vec2::Y * hover).extend(COMPANION_Z);
     let (shadow_transform, offset) = &mut *shadow;
     offset.previous = offset.current;
@@ -265,7 +266,8 @@ pub fn aim_and_fire(
     flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
 
     let muzzle = transform.translation.truncate();
-    let sight = flight.stage.sight_range();
+    let growth = &tuning.companions.growth;
+    let sight = growth.sight(flight.stage);
     let nearest = horde
         .iter()
         .filter(|(_, team, health)| **team == Team::Horde && !health.is_dead())
@@ -290,9 +292,8 @@ pub fn aim_and_fire(
     flight.cooldown = stats.companion_cooldown;
     flight.breaths = flight.breaths.wrapping_add(1);
     let aim = offset.normalize_or(Vec2::X);
-    let bolts = flight.stage.bolts_per_volley();
-    let attack =
-        AttackProfile::flat(stats.companion_damage * flight.stage.damage_multiplier(), breath.knockback);
+    let bolts = growth.bolts(flight.stage);
+    let attack = AttackProfile::flat(stats.companion_damage * growth.damage(flight.stage), breath.knockback);
     if let Some(beam) = breath.beam {
         // A radiant breath sweeps a beam in place of bolts, wider as it grows.
         crate::beam::kindle(&mut commands, &library, Sweep::new(muzzle, aim, beam, bolts, attack));
@@ -393,7 +394,7 @@ mod tests {
         let (mut app, _, cinder) = app(aim_and_fire);
         flight(&mut app, cinder).cooldown = 0.0;
         let at = muzzle(&app, cinder);
-        let sight = GrowthStage::Hatchling.sight_range();
+        let sight = app.world().resource::<Tuning>().companions.growth.sight(GrowthStage::Hatchling);
         spawn_actor(&mut app, at + Vec2::X * (sight + 5.0), Team::Horde, true);
         spawn_actor(&mut app, at + Vec2::X * 10.0, Team::Horde, false);
         spawn_actor(&mut app, at + Vec2::Y * 10.0, Team::Hero, true);
@@ -420,6 +421,7 @@ mod tests {
             *cinder
         };
         let stats = app.world().resource::<HeroState>().stats;
+        let growth = app.world().resource::<Tuning>().companions.growth;
         let stage = GrowthStage::Drake;
         {
             let mut flight = flight(&mut app, cinder);
@@ -434,7 +436,7 @@ mod tests {
 
         app.update();
         let volley = shots(&mut app);
-        assert_eq!(volley.len(), stage.bolts_per_volley() as usize);
+        assert_eq!(volley.len(), growth.bolts(stage) as usize);
         let aim = (near - at).normalize();
         let middle = volley[volley.len() / 2].velocity.normalize();
         assert!(middle.distance(aim) < 1e-4, "the fan centres on the nearest target: {middle} vs {aim}");
@@ -442,7 +444,7 @@ mod tests {
             let between = pair[0].velocity.angle_to(pair[1].velocity);
             assert!((between - breath.spread).abs() < 1e-4, "bolts {between} rad apart");
         }
-        let damage = stats.companion_damage * stage.damage_multiplier();
+        let damage = stats.companion_damage * growth.damage(stage);
         for bolt in &volley {
             assert_eq!(bolt.team, Team::Hero);
             assert_eq!(bolt.position, at);
@@ -461,7 +463,7 @@ mod tests {
         }
         app.update();
         app.update();
-        assert_eq!(shots(&mut app).len(), stage.bolts_per_volley() as usize);
+        assert_eq!(shots(&mut app).len(), growth.bolts(stage) as usize);
     }
 
     #[test]
@@ -709,8 +711,9 @@ mod tests {
     fn cinder_hovers_behind_the_heros_back_and_switches_sides() {
         let (mut app, hero, cinder) = app(follow);
         let hero_x = app.world().get::<Transform>(hero).unwrap().translation.x;
+        let path = app.world().resource::<Tuning>().companions.flight;
         // Wander plus a little spring overshoot.
-        let slack = WANDER.x + 4.0;
+        let slack = path.wander.0 + 4.0;
         let settle = |app: &mut App| {
             for _ in 0..(4.0 / DT) as usize {
                 app.update();
@@ -719,7 +722,10 @@ mod tests {
 
         settle(&mut app);
         let ground = flight(&mut app, cinder).ground;
-        assert!((ground.x - (hero_x - SIDE_DISTANCE)).abs() <= slack, "facing right, Cinder is at {ground}");
+        assert!(
+            (ground.x - (hero_x - path.side_distance)).abs() <= slack,
+            "facing right, Cinder is at {ground}"
+        );
         let body = muzzle(&app, cinder);
         let mut shadow = app.world_mut().query_filtered::<&Transform, With<CompanionShadow>>();
         let shadow_y = shadow.single(app.world()).unwrap().translation.y;
@@ -728,6 +734,9 @@ mod tests {
         app.world_mut().get_mut::<Facing>(hero).unwrap().0 = Vec2::NEG_X;
         settle(&mut app);
         let ground = flight(&mut app, cinder).ground;
-        assert!((ground.x - (hero_x + SIDE_DISTANCE)).abs() <= slack, "facing left, Cinder is at {ground}");
+        assert!(
+            (ground.x - (hero_x + path.side_distance)).abs() <= slack,
+            "facing left, Cinder is at {ground}"
+        );
     }
 }

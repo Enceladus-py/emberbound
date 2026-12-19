@@ -5,14 +5,14 @@
 //! once it is ready, and flashes when the dragon breathes (#66).
 //!
 //! Presentation only: works the stage out from the hero's level the same
-//! way the companion does ([`GrowthStage::for_hero`]), reads the charge
+//! way the companion does ([`Growth::stage_for`]), reads the charge
 //! from [`DragonCharge`] and changes nothing in the run.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    DragonCharge, GameState, HeroState, PlayerProfile, SpriteId, SpriteLibrary, companion_sprite,
+    DragonCharge, GameState, HeroState, PlayerProfile, SpriteId, SpriteLibrary, Tuning, companion_sprite,
 };
-use emberbound_domain::companion::GrowthStage;
+use emberbound_domain::companion::{Growth, GrowthStage};
 use emberbound_domain::profile::DragonId;
 use emberbound_pixelart::{CHARGE_RING_FRAMES, charge_ring_frame};
 
@@ -108,8 +108,8 @@ fn figure(library: &SpriteLibrary, dragon: DragonId, stage: GrowthStage) -> impl
     (tinted_sprite_image(library, id, scale, BADGE_FPS, Color::WHITE), Pickable::IGNORE)
 }
 
-pub(super) fn badge(library: &SpriteLibrary, hero: &HeroState) -> impl Bundle + use<> {
-    let stage = GrowthStage::for_hero(hero.hero, hero.progress.level());
+pub(super) fn badge(library: &SpriteLibrary, hero: &HeroState, growth: &Growth) -> impl Bundle + use<> {
+    let stage = growth.stage_for(hero.hero, hero.progress.level());
     let pip = |index: usize| {
         (
             Pip(index),
@@ -219,11 +219,12 @@ fn update_badge(
     mut commands: Commands,
     time: Res<Time>,
     hero: Res<HeroState>,
+    tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
     mut badges: Query<(Entity, &mut Badge, &mut BorderColor)>,
     mut pips: Query<(&Pip, &mut BackgroundColor), Without<Badge>>,
 ) {
-    let stage = GrowthStage::for_hero(hero.hero, hero.progress.level());
+    let stage = tuning.companions.growth.stage_for(hero.hero, hero.progress.level());
     for (entity, mut badge, mut rim) in &mut badges {
         if badge.stage != stage || badge.dragon != hero.dragon {
             // A new stage (or, on a new run, another dragon): a new figure.
