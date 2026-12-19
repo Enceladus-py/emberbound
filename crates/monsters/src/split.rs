@@ -19,8 +19,8 @@ use emberbound_core::{ActorDied, ActorKind, Elite, Raised};
 use crate::director::RunDirector;
 use crate::spawning::{Spawner, actor_transform};
 
-/// How far from where a monster fell its splits land, in world units.
-const SPLIT_SPREAD: (f32, f32) = (3.0, 10.0);
+// How far from where a monster fell its splits land is data:
+// `spawning.split_spread` in `assets/data/director.ron`.
 
 /// Splits every monster of a splitting kind that died this step (not a
 /// raised one, a split itself, nor the run's elite).
@@ -38,10 +38,10 @@ pub(crate) fn split_the_fallen(
         let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
         let (Some(split), Some(child)) = (spec.splits, spec.split_child()) else { continue };
         let scale = split.size;
+        let spread = spawner.tuning.director.spawning.split_spread;
         for _ in 0..split.into {
             // A split that finds no open ground is skipped.
-            let Some(spot) = spawner.spot_around(death.position, SPLIT_SPREAD, child.radius, !child.flies)
-            else {
+            let Some(spot) = spawner.spot_around(death.position, spread, child.radius, !child.flies) else {
                 continue;
             };
             let monster = spawner.spawn_monster(&child, spot);

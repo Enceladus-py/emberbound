@@ -25,4 +25,18 @@
     spawn_interval: (base: 1.1, per_dragon: 0.2, minus_one_every: 400.0, min: 0.4, during_dragon: 2.5),
     // The chance that a wave is a pack of `size` instead of one monster.
     packs: (chance: 0.3, size: 3),
+    // Where monsters enter play (left out, these same numbers): on a `ring`
+    // (nearest, farthest) round the hero, just outside the view; a horde
+    // (`SpawnHorde`) from `horde_from` out to the ring's far edge, as at
+    // difficulty `horde_difficulty`. A pack's others arrive `pack_spread` from
+    // its first, a split's pieces `split_spread` from where it fell. Anything
+    // farther than `leash` from the hero is moved back to the ring.
+    spawning: (
+        ring: (235.0, 280.0),
+        horde_from: 60.0,
+        horde_difficulty: 3.0,
+        pack_spread: (8.0, 22.0),
+        split_spread: (3.0, 10.0),
+        leash: 420.0,
+    ),
 )

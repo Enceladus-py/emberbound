@@ -2,14 +2,13 @@
 
 use bevy::prelude::*;
 use emberbound_core::GameRng;
+use emberbound_domain::bestiary::ai::Steering;
 use emberbound_domain::ports::RandomSource;
 
-/// Moving less than this fraction of the intended step counts as blocked.
-const BLOCKED_FRACTION: f32 = 0.35;
-/// How long a walker sidesteps once it has been blocked.
-const DETOUR_SECONDS: f32 = 0.55;
-/// How much of the original heading is kept while sidestepping.
-const FORWARD_BIAS: f32 = 0.25;
+// The share of the intended step that counts as blocked
+// (`blocked_fraction`), how long a walker sidesteps once blocked
+// (`detour_seconds`) and how much of its heading it keeps meanwhile
+// (`forward_bias`) are data: `ai.steering` in `assets/data/bestiary.ron`.
 
 /// Notices when terrain stops a walker and steers it sideways for a moment,
 /// so it rounds trees, rocks and ponds instead of grinding into them.
@@ -42,18 +41,18 @@ impl Detour {
 
     /// Call once per frame with the heading the walker wants (unit length or
     /// zero) and the step it will take; returns the heading to actually use.
-    pub fn steer(&mut self, position: Vec2, desired: Vec2, step: f32, dt: f32) -> Vec2 {
+    pub fn steer(&mut self, position: Vec2, desired: Vec2, step: f32, dt: f32, steering: &Steering) -> Vec2 {
         let moved = position.distance(self.last_position);
-        let blocked = self.intended_step > 0.0 && moved < self.intended_step * BLOCKED_FRACTION;
+        let blocked = self.intended_step > 0.0 && moved < self.intended_step * steering.blocked_fraction;
         self.last_position = position;
         self.remaining -= dt;
         if blocked && self.remaining <= 0.0 {
             // Alternate sides so a dead end is escaped on the next try.
             self.side = -self.side;
-            self.remaining = DETOUR_SECONDS;
+            self.remaining = steering.detour_seconds;
         }
         let heading = if self.remaining > 0.0 {
-            (desired.perp() * self.side + desired * FORWARD_BIAS).normalize_or_zero()
+            (desired.perp() * self.side + desired * steering.forward_bias).normalize_or_zero()
         } else {
             desired
         };

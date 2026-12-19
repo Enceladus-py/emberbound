@@ -7,6 +7,69 @@
 // Speeds and distances are in world units (per second), times in seconds.
 (
     difficulty: (speed: 0.12, contact_damage: 0.6),
+    // How every lesser monster hunts, whatever its kind: the numbers a
+    // behaviour shares (each monster's own are in its entry below). Left out,
+    // a block or a field keeps these same numbers. Angles in radians.
+    ai: (
+        // A walker moving less than `blocked_fraction` of its step is blocked
+        // and sidesteps for `detour_seconds`, keeping `forward_bias` of its
+        // heading. A chaser, a surfaced burrower and a drifting blinker stop
+        // pushing within `arrive_distance` of the hero.
+        steering: (blocked_fraction: 0.35, detour_seconds: 0.55, forward_bias: 0.25, arrive_distance: 8.0),
+        // A swooper's heading swings up to `weave_angle` either side of the
+        // hero, `weave_rate` a second.
+        swoop: (weave_rate: 3.2, weave_angle: 0.9),
+        // A skirmisher backs off inside `retreat_fraction` of its preferred
+        // distance, closes in beyond `approach_fraction` of it, strafes with
+        // `strafe_weight` of its movement, changing sides every
+        // `strafe_switch` (shortest, longest) seconds, and shoots within
+        // `shot_range` times its distance. Its first shot comes after
+        // `first_shot` (least, most) of its cooldown. A shot knocks back
+        // `shot_knockback`, is `shot_radius` wide and flies `shot_lifetime`.
+        skirmish: (
+            retreat_fraction: 0.7,
+            approach_fraction: 1.05,
+            shot_range: 1.6,
+            strafe_weight: 0.45,
+            strafe_switch: (1.5, 3.5),
+            first_shot: (0.4, 1.2),
+            shot_knockback: 60.0,
+            shot_radius: 3.0,
+            shot_lifetime: 2.0,
+        ),
+        // A lunger winds up within `trigger_distance` and rests
+        // `recover_seconds` after a dash.
+        lunge: (trigger_distance: 60.0, recover_seconds: 0.6),
+        // A wolf within `gather_reach` times its circle counts as close (its
+        // pack may rush); beyond `far_reach` times it follows the route in. A
+        // pack held up by a straggler rushes after `patience` times its
+        // circling time. The places run round at `orbit_rate`; a wolf eases
+        // into its place over `radial_ease` (off the circle) and `arc_ease`
+        // (along it).
+        pack: (
+            gather_reach: 1.35,
+            far_reach: 1.8,
+            patience: 3.0,
+            orbit_rate: 0.7,
+            radial_ease: 12.0,
+            arc_ease: 18.0,
+        ),
+        // A burrower's mound trembles within `strike_distance` under the hero
+        // and comes up after `max_under` seconds at most.
+        burrow: (strike_distance: 10.0, max_under: 6.0),
+        // A leech latches on within `reach` of touching the hero, clings
+        // `cling` of the hero's radius inside them, and once shaken off waits
+        // `shaken` seconds.
+        latch: (reach: 1.0, cling: 0.7, shaken: 1.2),
+        // An evader blinks away from the hero, swerving up to `swerve`.
+        evade: (swerve: 0.6),
+        // Ice chills for `ice_linger` seconds after the hero steps off it; a
+        // venomous spit's puddle is `puddle_radius` wide for `puddle_seconds`.
+        ground: (ice_linger: 0.25, puddle_radius: 10.0, puddle_seconds: 4.0),
+        // Overlapping monsters push apart at up to `push_speed`, keeping
+        // `personal_space` beyond their radii.
+        crowd: (push_speed: 36.0, personal_space: 2.0),
+    ),
     monsters: [
         (
             kind: Slime,

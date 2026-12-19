@@ -44,6 +44,10 @@ pub struct Pacing {
     pub monster_cap: MonsterCap,
     pub spawn_interval: SpawnInterval,
     pub packs: Packs,
+    /// Where monsters enter play round the hero (left out, the shipped
+    /// numbers).
+    #[serde(default)]
+    pub spawning: Spawning,
 }
 
 /// The difficulty fed into the bestiary: `1.0 + per_dragon * slain +
@@ -96,6 +100,74 @@ pub struct SpawnInterval {
 pub struct Packs {
     pub chance: f32,
     pub size: u32,
+}
+
+/// Where monsters enter play: on a `ring` (nearest, farthest) round the
+/// hero, just outside the view; a horde (`SpawnHorde`) from `horde_from`
+/// out to the ring's far edge, at difficulty `horde_difficulty` (a late-run
+/// spec). A pack's others arrive `pack_spread` (nearest, farthest) from
+/// its first, a split's pieces `split_spread` from where it fell. A
+/// creature farther than `leash` from the hero is moved back to the ring.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Spawning {
+    pub ring: (f32, f32),
+    pub horde_from: f32,
+    pub horde_difficulty: f32,
+    pub pack_spread: (f32, f32),
+    pub split_spread: (f32, f32),
+    pub leash: f32,
+}
+
+impl Default for Spawning {
+    fn default() -> Self {
+        Self {
+            ring: (235.0, 280.0),
+            horde_from: 60.0,
+            horde_difficulty: 3.0,
+            pack_spread: (8.0, 22.0),
+            split_spread: (3.0, 10.0),
+            leash: 420.0,
+        }
+    }
+}
+
+impl Spawning {
+    fn validate(&self) -> Result<(), TuningError> {
+        let fail = |message: String| Err(TuningError(message));
+        for (field, (near, far), positive) in [
+            ("ring", self.ring, true),
+            ("pack_spread", self.pack_spread, false),
+            ("split_spread", self.split_spread, false),
+        ] {
+            check_numbers("spawning", &[(field, near, positive), (field, far, positive)])?;
+            if near > far {
+                return fail(format!("spawning: {field} must be (nearest, farthest), got ({near}, {far})"));
+            }
+        }
+        check_numbers(
+            "spawning",
+            &[
+                ("horde_from", self.horde_from, false),
+                ("horde_difficulty", self.horde_difficulty, true),
+                ("leash", self.leash, true),
+            ],
+        )?;
+        let far = self.ring.1;
+        if self.horde_from > far {
+            return fail(format!(
+                "spawning: horde_from must be at most the ring's farthest, got {} and {far}",
+                self.horde_from
+            ));
+        }
+        if self.leash <= far {
+            return fail(format!(
+                "spawning: leash must be beyond the ring's farthest, got {} and {far}",
+                self.leash
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// One step of a realm's chain: a boss, any others that come with it (Kulzar's
@@ -204,6 +276,7 @@ impl Pacing {
         if !(0.0..=1.0).contains(&self.packs.chance) || self.packs.size == 0 {
             return fail("packs: chance must be between 0.0 and 1.0 and size at least 1".into());
         }
+        self.spawning.validate()?;
         Ok(())
     }
 }
@@ -825,6 +898,53 @@ mod tests {
         );
         assert!(refused(|p| p.monster_cap.max = 0).starts_with("monster_cap"));
         assert!(refused(|p| p.packs.chance = 1.5).starts_with("packs"));
+    }
+
+    /// Where monsters enter play is data; a file without the block, or
+    /// with fields left out, plays exactly as the shipped one.
+    #[test]
+    fn spawning_is_data_with_the_old_numbers_as_defaults() {
+        let pacing = Pacing::shipped();
+        assert_eq!(pacing.spawning, Spawning::default());
+        assert_eq!(
+            Spawning::default(),
+            Spawning {
+                ring: (235.0, 280.0),
+                horde_from: 60.0,
+                horde_difficulty: 3.0,
+                pack_spread: (8.0, 22.0),
+                split_spread: (3.0, 10.0),
+                leash: 420.0,
+            }
+        );
+
+        // The shipped file without it.
+        let start = SHIPPED_PACING.find("    // Where monsters enter play").expect("a spawning block");
+        let text = format!("{})\n", &SHIPPED_PACING[..start]);
+        assert!(!text.contains("spawning:") && !text.contains("leash"));
+        assert_eq!(Pacing::from_ron(&text), Ok(pacing.clone()));
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial = SHIPPED_PACING.replacen("leash: 420.0,", "", 1).replacen("horde_from: 60.0,", "", 1);
+        assert!(!partial.contains("leash:") && !partial.contains("horde_from:"));
+        assert_eq!(Pacing::from_ron(&partial), Ok(pacing));
+    }
+
+    #[test]
+    fn spawning_numbers_are_checked() {
+        assert_eq!(
+            refused(|p| p.spawning.ring = (280.0, 235.0)),
+            "spawning: ring must be (nearest, farthest), got (280, 235)"
+        );
+        assert_eq!(refused(|p| p.spawning.ring = (0.0, 235.0)), "spawning: ring must be above 0, got 0");
+        assert!(refused(|p| p.spawning.pack_spread = (-1.0, 5.0)).starts_with("spawning: pack_spread"));
+        assert!(refused(|p| p.spawning.split_spread = (9.0, 5.0)).starts_with("spawning: split_spread"));
+        assert!(refused(|p| p.spawning.horde_difficulty = 0.0).starts_with("spawning: horde_difficulty"));
+        assert!(refused(|p| p.spawning.horde_from = 300.0).starts_with("spawning: horde_from"));
+        assert!(refused(|p| p.spawning.leash = 250.0).starts_with("spawning: leash"));
+        assert!(refused(|p| p.spawning.leash = f32::NAN).starts_with("spawning: leash"));
+        let typo = SHIPPED_PACING.replacen("leash:", "lash:", 1);
+        assert!(Pacing::from_ron(&typo).unwrap_err().0.contains("lash"));
     }
 
     #[test]

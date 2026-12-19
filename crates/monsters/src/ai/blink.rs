@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ContactDamage, DamageApplied, GameRng, Health, Interpolated, Invulnerable, Monster, SpriteAnim, SpriteId,
-    SpriteLibrary, Velocity,
+    SpriteLibrary, Tuning, Velocity,
 };
 use emberbound_domain::bestiary::{Behavior, Evade};
 use emberbound_domain::ports::RandomSource;
@@ -21,8 +21,9 @@ use emberbound_domain::ports::RandomSource;
 use super::Brain;
 use crate::hero::HeroPos;
 
-/// Within this distance the drifting wisp stops pushing, like a chaser.
-const ARRIVE_DISTANCE: f32 = 8.0;
+// Within `ai.steering.arrive_distance` (`assets/data/bestiary.ron`) the
+// drifting wisp stops pushing, like a chaser.
+
 /// Its shield while it fades outlasts the fade; it is taken off at the
 /// dart.
 const FADE_SHIELD: f32 = 30.0;
@@ -77,11 +78,13 @@ pub(super) fn blink(
     hero: HeroPos,
     sprites: Res<SpriteLibrary>,
     mut rng: ResMut<GameRng>,
+    tuning: Res<Tuning>,
     mut wisps: Query<Wisp, With<Monster>>,
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
+    let arrive_distance = tuning.bestiary.ai.steering.arrive_distance;
     for (entity, mut transform, brain, mut blinking, mut velocity, contact, interpolated, sprite, anim) in
         &mut wisps
     {
@@ -103,7 +106,7 @@ pub(super) fn blink(
             }
             Phase::Drift { left } => {
                 let offset = hero_pos - position;
-                velocity.0 = if offset.length() > ARRIVE_DISTANCE {
+                velocity.0 = if offset.length() > arrive_distance {
                     offset.normalize_or_zero() * brain.speed
                 } else {
                     Vec2::ZERO
@@ -154,9 +157,9 @@ pub(super) fn blink(
     }
 }
 
-/// Largest turn (radians, either way) from straight away from the hero
-/// that an evading monster's blink may take.
-const EVADE_SWERVE: f32 = 0.6;
+// The largest turn (radians, either way) from straight away from the hero
+// that an evading monster's blink may take is data: `ai.evade.swerve` in
+// `assets/data/bestiary.ron`.
 
 /// A monster that blinks away when struck, where it is in its blink, and
 /// its touch while it fades.
@@ -217,10 +220,12 @@ pub(super) fn evade(
     sprites: Res<SpriteLibrary>,
     mut rng: ResMut<GameRng>,
     mut hits: MessageReader<DamageApplied>,
+    tuning: Res<Tuning>,
     mut evaders: Query<Evader, With<Monster>>,
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
+    let swerve_most = tuning.bestiary.ai.evade.swerve;
     // Read every hit, so none is left over for the next step.
     let struck: Vec<Entity> = hits.read().filter(|hit| !hit.fatal).map(|hit| hit.target).collect();
     let hero_pos = hero.translation.truncate();
@@ -244,7 +249,7 @@ pub(super) fn evade(
             Evasion::FadeOut { left } if left <= dt => {
                 let position = transform.translation.truncate();
                 let away = (position - hero_pos).try_normalize().unwrap_or(Vec2::X);
-                let swerve = rng.range(-EVADE_SWERVE, EVADE_SWERVE);
+                let swerve = rng.range(-swerve_most, swerve_most);
                 let spot = position + Vec2::from_angle(swerve).rotate(away) * distance;
                 transform.translation.x = spot.x;
                 transform.translation.y = spot.y;

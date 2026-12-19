@@ -11,7 +11,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, ContactDamage, Elite, Invulnerable, Monster, SpriteAnim, SpriteId, SpriteLibrary, Velocity,
+    Body, ContactDamage, Elite, Invulnerable, Monster, SpriteAnim, SpriteId, SpriteLibrary, Tuning, Velocity,
 };
 use emberbound_domain::bestiary::Behavior;
 
@@ -20,20 +20,19 @@ use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
 
-/// The mound stops and trembles once it is this close under the hero.
-const STRIKE_DISTANCE: f32 = 10.0;
-/// The longest it stays under: a hero it cannot catch sees it come up
-/// wherever it is then (after the usual tremble), so it can always be
-/// fought.
-const MAX_UNDER: f32 = 6.0;
-/// Its shield under the sand outlasts any dive; it is taken off on the
-/// burst.
-const UNDER_SHIELD: f32 = MAX_UNDER + 30.0;
+// How close under the hero the mound stops and trembles
+// (`strike_distance`) and the longest it stays under (`max_under`: a hero
+// it cannot catch sees it come up wherever it is then, after the usual
+// tremble, so it can always be fought) are data: `ai.burrow` in
+// `assets/data/bestiary.ron`. Within `ai.steering.arrive_distance` the
+// surfaced wurm stops pushing, like a chaser.
+
+/// Its shield under the sand outlasts any dive by this many seconds; it is
+/// taken off on the burst.
+const UNDER_SHIELD_SLACK: f32 = 30.0;
 /// Tremble of the mound before the burst.
 const TREMBLE: f32 = 0.12;
 const TREMBLE_RATE: f32 = 50.0;
-/// Within this distance the surfaced wurm stops pushing, like a chaser.
-const ARRIVE_DISTANCE: f32 = 8.0;
 
 /// Where a wurm is in its cycle, and its bite while it is under.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -85,11 +84,13 @@ pub(super) fn burrow(
     hero: HeroPos,
     trail: Res<Trail>,
     sprites: Res<SpriteLibrary>,
+    tuning: Res<Tuning>,
     mut wurms: Query<Wurm, With<Monster>>,
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
+    let (ai, steering) = (&tuning.bestiary.ai.burrow, &tuning.bestiary.ai.steering);
     for (
         entity,
         mut transform,
@@ -115,20 +116,26 @@ pub(super) fn burrow(
             Phase::Surfaced { left } if left <= 0.0 => {
                 // Dive: shielded, harmless, a mound.
                 burrowing.bite = contact.copied();
-                commands.entity(entity).remove::<ContactDamage>().insert(Invulnerable::seconds(UNDER_SHIELD));
+                commands
+                    .entity(entity)
+                    .remove::<ContactDamage>()
+                    .insert(Invulnerable::seconds(ai.max_under + UNDER_SHIELD_SLACK));
                 show = Some(SpriteId::SandMound);
                 body.walks = false;
                 detour.rest();
                 velocity.0 = Vec2::ZERO;
-                Phase::Under { left: MAX_UNDER }
+                Phase::Under { left: ai.max_under }
             }
             Phase::Surfaced { left } => {
-                let desired =
-                    if distance > ARRIVE_DISTANCE { trail.heading(position, hero_pos) } else { Vec2::ZERO };
-                velocity.0 = detour.steer(position, desired, brain.speed * dt, dt) * brain.speed;
+                let desired = if distance > steering.arrive_distance {
+                    trail.heading(position, hero_pos)
+                } else {
+                    Vec2::ZERO
+                };
+                velocity.0 = detour.steer(position, desired, brain.speed * dt, dt, steering) * brain.speed;
                 Phase::Surfaced { left: left - dt }
             }
-            Phase::Under { left } if distance <= STRIKE_DISTANCE || left <= 0.0 => {
+            Phase::Under { left } if distance <= ai.strike_distance || left <= 0.0 => {
                 velocity.0 = Vec2::ZERO;
                 Phase::Windup { left: windup }
             }
@@ -268,10 +275,11 @@ mod tests {
     #[test]
     fn a_wurm_that_cannot_catch_the_hero_comes_up_anyway() {
         let Behavior::Burrow { windup, .. } = behavior() else { panic!("the wurm burrows") };
+        let max_under = Bestiary::shipped().ai.burrow.max_under;
         let (mut app, _, wurm) = app(Vec2::new(10_000.0, 0.0));
         let up_after = steps_until(&mut app, wurm, false);
         assert!(
-            up_after.abs_diff(((MAX_UNDER + windup) / DT).round() as usize) <= 2,
+            up_after.abs_diff(((max_under + windup) / DT).round() as usize) <= 2,
             "up after its longest dive"
         );
     }
