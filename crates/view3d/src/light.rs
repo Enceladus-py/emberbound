@@ -204,7 +204,7 @@ impl Mood {
             Color::srgb_u8(0x88, 0x50, 0x3a),
             Color::srgb_u8(0xe8, 0x97, 0x5a),
         ],
-        lava: 0.9,
+        lava: 0.5,
         lantern: 1_400.0,
         lamps: 900.0,
         body: 1.35,
