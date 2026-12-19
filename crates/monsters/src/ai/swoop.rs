@@ -3,17 +3,16 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
-use emberbound_core::{GameRng, Monster, Velocity};
+use emberbound_core::{GameRng, Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
 use emberbound_domain::ports::RandomSource;
 
 use super::Brain;
 use crate::hero::HeroPos;
 
-/// Weave oscillations, in radians per second.
-const WEAVE_RATE: f32 = 3.2;
-/// Largest angle (radians) the heading swings away from the hero.
-const WEAVE_ANGLE: f32 = 0.9;
+// How fast the weave swings (`weave_rate`, radians a second) and how far
+// the heading swings away from the hero (`weave_angle`, radians) are data:
+// `ai.swoop` in `assets/data/bestiary.ron`.
 
 /// Phase of a swooper's sideways weave.
 #[derive(Component, Debug, Clone, Copy)]
@@ -30,14 +29,16 @@ impl Weave {
 pub(super) fn swoop(
     time: Res<Time>,
     hero: HeroPos,
+    tuning: Res<Tuning>,
     mut swoopers: Query<(&Transform, &Brain, &mut Weave, &mut Velocity), With<Monster>>,
 ) {
     let hero_pos = hero.translation.truncate();
+    let weave_ai = &tuning.bestiary.ai.swoop;
     for (transform, brain, mut weave, mut velocity) in &mut swoopers {
         let Behavior::Swoop = brain.behavior else { continue };
-        weave.phase = (weave.phase + WEAVE_RATE * time.delta_secs()) % TAU;
+        weave.phase = (weave.phase + weave_ai.weave_rate * time.delta_secs()) % TAU;
         let to_hero = (hero_pos - transform.translation.truncate()).normalize_or_zero();
-        let heading = Vec2::from_angle(weave.phase.sin() * WEAVE_ANGLE).rotate(to_hero);
+        let heading = Vec2::from_angle(weave.phase.sin() * weave_ai.weave_angle).rotate(to_hero);
         velocity.0 = heading * brain.speed;
     }
 }

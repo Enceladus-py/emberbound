@@ -1,7 +1,7 @@
 //! `Behavior::Lunge`: close in, wind up visibly, dash in a straight line.
 
 use bevy::prelude::*;
-use emberbound_core::{ContactDamage, Elite, Monster, Velocity};
+use emberbound_core::{ContactDamage, Elite, Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
 
 use super::Brain;
@@ -9,10 +9,10 @@ use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
 
-/// Distance to the hero at which the wind-up starts.
-const TRIGGER_DISTANCE: f32 = 60.0;
-/// Seconds spent catching breath after a dash.
-const RECOVER_SECONDS: f32 = 0.6;
+// The distance to the hero at which the wind-up starts
+// (`trigger_distance`) and the seconds spent catching breath after a dash
+// (`recover_seconds`) are data: `ai.lunge` in `assets/data/bestiary.ron`.
+
 /// Wind-up telegraph: the body squashes down and trembles.
 const SQUASH: f32 = 0.25;
 const TREMBLE: f32 = 0.07;
@@ -42,6 +42,7 @@ pub(super) fn lunge(
     time: Res<Time>,
     hero: HeroPos,
     trail: Res<Trail>,
+    tuning: Res<Tuning>,
     mut lungers: Query<
         (
             &mut Transform,
@@ -57,6 +58,7 @@ pub(super) fn lunge(
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
+    let (ai, steering) = (&tuning.bestiary.ai.lunge, &tuning.bestiary.ai.steering);
     for (mut transform, brain, mut detour, mut state, mut velocity, mut contact, elite) in &mut lungers {
         let Behavior::Lunge { windup, lunge_speed, lunge_time, knockback } = brain.behavior else { continue };
         let position = transform.translation.truncate();
@@ -65,14 +67,14 @@ pub(super) fn lunge(
         let mut scale = Vec3::ONE;
 
         *state = match *state {
-            LungeState::Approach if offset.length() <= TRIGGER_DISTANCE => {
+            LungeState::Approach if offset.length() <= ai.trigger_distance => {
                 detour.rest();
                 velocity.0 = Vec2::ZERO;
                 LungeState::Windup { left: windup }
             }
             LungeState::Approach => {
                 let heading = trail.heading(position, hero_pos);
-                velocity.0 = detour.steer(position, heading, brain.speed * dt, dt) * brain.speed;
+                velocity.0 = detour.steer(position, heading, brain.speed * dt, dt, steering) * brain.speed;
                 LungeState::Approach
             }
             LungeState::Windup { left } if left <= dt => {
@@ -88,7 +90,7 @@ pub(super) fn lunge(
             }
             LungeState::Dash { left, .. } if left <= 0.0 => {
                 velocity.0 = Vec2::ZERO;
-                LungeState::Recover { left: RECOVER_SECONDS }
+                LungeState::Recover { left: ai.recover_seconds }
             }
             LungeState::Dash { left, direction } => {
                 scale = DASH_STRETCH;

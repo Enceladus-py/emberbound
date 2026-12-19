@@ -9,16 +9,15 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, ContactDamage, DamageApplied, GameCue, Monster, Player, Poisoned, Velocity, Venomous,
+    Body, ContactDamage, DamageApplied, GameCue, Monster, Player, Poisoned, Tuning, Velocity, Venomous,
 };
 use emberbound_domain::economy::REVIVE_COVER_SECONDS;
 
-/// It latches on once it is this close to touching the hero.
-const REACH: f32 = 1.0;
-/// It clings this far inside the hero's body, on the side it came from.
-const CLING: f32 = 0.7;
-/// Seconds a leech that was shaken off waits before it can latch again.
-const SHAKEN: f32 = 1.2;
+// How close to touching the hero a leech latches on (`reach`), how far
+// inside the hero's body it clings, on the side it came from (`cling`, a
+// share of their radius), and how long one that was shaken off waits before
+// it can latch again (`shaken`) are data: `ai.latch` in
+// `assets/data/bestiary.ron`.
 
 /// A leech that latches on, whether it holds on, and its bite while it
 /// does.
@@ -55,12 +54,12 @@ impl Latcher {
         matches!(self.hold, Hold::Latched { .. })
     }
 
-    /// Shakes it off the hero: its bite back on `entity`, and a moment
-    /// before it can latch again.
-    fn shake_off(&mut self, entity: Entity, commands: &mut Commands) {
+    /// Shakes it off the hero: its bite back on `entity`, and `shaken`
+    /// seconds before it can latch again.
+    fn shake_off(&mut self, entity: Entity, shaken: f32, commands: &mut Commands) {
         let bite = self.bite.take().unwrap_or(ContactDamage::new(0.0));
         commands.entity(entity).insert(bite);
-        self.hold = Hold::Shaken { left: SHAKEN };
+        self.hold = Hold::Shaken { left: shaken };
     }
 }
 
@@ -88,10 +87,12 @@ pub(super) fn latch(
     mut hero: Hero,
     mut cues: MessageReader<GameCue>,
     mut hits: MessageReader<DamageApplied>,
+    tuning: Res<Tuning>,
     mut leeches: Query<Leech, (With<Monster>, Without<Player>)>,
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
+    let ai = &tuning.bestiary.ai.latch;
     // Read every cue, so none is left over for the next step.
     let dashed = cues.read().filter(|cue| **cue == GameCue::Dash).count() > 0;
     let struck: Vec<Entity> = hits.read().map(|hit| hit.target).collect();
@@ -103,7 +104,7 @@ pub(super) fn latch(
         let position = transform.translation.truncate();
         latcher.hold = match latcher.hold {
             Hold::Latched { .. } if dashed || struck.contains(&entity) => {
-                latcher.shake_off(entity, &mut commands);
+                latcher.shake_off(entity, ai.shaken, &mut commands);
                 latcher.hold
             }
             Hold::Latched { offset } => {
@@ -117,12 +118,12 @@ pub(super) fn latch(
                 }));
                 Hold::Latched { offset }
             }
-            Hold::Free if position.distance(feet) <= body.radius + hero_body.radius + REACH => {
+            Hold::Free if position.distance(feet) <= body.radius + hero_body.radius + ai.reach => {
                 latcher.bite = contact.copied();
                 commands.entity(entity).remove::<ContactDamage>();
                 let side = (position - feet).try_normalize().unwrap_or(Vec2::X);
                 velocity.0 = Vec2::ZERO;
-                Hold::Latched { offset: side * hero_body.radius * CLING }
+                Hold::Latched { offset: side * hero_body.radius * ai.cling }
             }
             Hold::Free => Hold::Free,
             Hold::Shaken { left } if left <= dt => Hold::Free,
@@ -142,12 +143,17 @@ pub(super) fn latch(
 /// so none drains the hero through it. As none holds on after a revive,
 /// the dashes and blows that `latch` reads late, in its first step after
 /// it, shake nothing off and meet no fresh hold.
-pub(super) fn let_go(mut leeches: Query<(Entity, &mut Latcher)>, mut commands: Commands) {
+pub(super) fn let_go(
+    tuning: Res<Tuning>,
+    mut leeches: Query<(Entity, &mut Latcher)>,
+    mut commands: Commands,
+) {
+    let shaken = tuning.bestiary.ai.latch.shaken;
     for (entity, mut latcher) in &mut leeches {
         if latcher.latched() {
-            latcher.shake_off(entity, &mut commands);
+            latcher.shake_off(entity, shaken, &mut commands);
         }
-        latcher.hold = Hold::Shaken { left: REVIVE_COVER_SECONDS + SHAKEN };
+        latcher.hold = Hold::Shaken { left: REVIVE_COVER_SECONDS + shaken };
     }
 }
 
@@ -162,6 +168,15 @@ mod tests {
     use super::*;
 
     const DT: f32 = 0.05;
+    /// The shipped clinging and wait.
+    const CLING: f32 = 0.7;
+    const SHAKEN: f32 = 1.2;
+
+    #[test]
+    fn the_tests_play_the_shipped_latch_numbers() {
+        let latch = Bestiary::shipped().ai.latch;
+        assert_eq!((latch.cling, latch.shaken), (CLING, SHAKEN));
+    }
 
     fn venom() -> emberbound_domain::bestiary::Venom {
         Bestiary::shipped().monster(MonsterKind::Leech, 1.0).venom.expect("leeches drain by venom")
@@ -172,6 +187,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .add_message::<GameCue>()
             .add_message::<DamageApplied>()
+            .init_resource::<Tuning>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
             // As in the game: they let go while the hero is down.
             .add_systems(

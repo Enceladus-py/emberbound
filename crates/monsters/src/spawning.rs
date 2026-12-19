@@ -18,18 +18,14 @@ use crate::ai::{PackHunt, attach_brain};
 use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
 
-/// Monsters appear on a ring just outside the ~384x216 view.
-const RING_MIN: f32 = 235.0;
-const RING_MAX: f32 = 280.0;
-/// A horde fills the view around the hero: from just outside sword reach
-/// out to the spawn ring.
-const HORDE_MIN: f32 = 60.0;
-/// Difficulty of horde monsters: a late-run spec.
-const HORDE_DIFFICULTY: f32 = 3.0;
+// Where monsters appear (a ring just outside the ~384x216 view), where a
+// horde fills the view (from just outside sword reach out to the ring) and
+// at what difficulty (a late-run spec), how far from the first of a pack
+// the others arrive, and beyond what distance from the hero a creature is
+// moved back to the ring are data: `spawning` in `assets/data/director.ron`.
+
 /// Random spots tried before a spawn is given up.
 const SPOT_ATTEMPTS: usize = 8;
-/// Beyond this distance from the hero a creature is moved back to the ring.
-const LEASH: f32 = 420.0;
 /// The outermost tiles are solid forest; nothing spawns in there.
 const MAP_MARGIN: f32 = TILE_SIZE * 2.0;
 /// How far above their body position flyers are drawn.
@@ -37,8 +33,6 @@ const FLYER_HOVER: f32 = 5.0;
 /// Shadow z relative to its owner: under every y-sorted actor, above pickups.
 const SHADOW_Z: f32 = -4.0;
 const WALK_FPS: f32 = 5.0;
-/// How far from the first of a pack the others arrive, in world units.
-const PACK_SPREAD: (f32, f32) = (8.0, 22.0);
 const FLAP_FPS: f32 = 10.0;
 
 /// A soft ground shadow to attach as a child, `drop` units below its owner.
@@ -121,14 +115,15 @@ impl Spawner<'_, '_> {
 
     /// A fitting spot on the off-screen ring around the hero.
     pub fn ring_spot(&mut self, hero: Vec2, radius: f32, walks: bool) -> Option<Vec2> {
-        self.spot_around(hero, (RING_MIN, RING_MAX), radius, walks)
+        let ring = self.tuning.director.spawning.ring;
+        self.spot_around(hero, ring, radius, walks)
     }
 
     /// Like [`Self::ring_spot`] for a flyer that must appear no matter what:
     /// falls back to the nearest point inside the valley.
     pub fn ring_spot_or_nearest(&mut self, hero: Vec2, radius: f32) -> Vec2 {
         self.ring_spot(hero, radius, false).unwrap_or_else(|| {
-            let spot = hero + self.rng.direction() * RING_MIN;
+            let spot = hero + self.rng.direction() * self.tuning.director.spawning.ring.0;
             let Some((width, height)) = self.terrain.tiles().bounds() else { return spot };
             let margin = Vec2::splat(MAP_MARGIN + radius);
             spot.clamp(margin, Vec2::new(width, height) - margin)
@@ -158,7 +153,7 @@ impl Spawner<'_, '_> {
             DespawnOnExit(GameState::InRun),
             children![shadow(&self.sprites, shadow_drop, 1.0)],
         ));
-        attach_brain(&mut entity, spec, &mut self.rng);
+        attach_brain(&mut entity, spec, &self.tuning.bestiary.ai, &mut self.rng);
         entity.id()
     }
 
@@ -177,8 +172,9 @@ impl Spawner<'_, '_> {
     pub fn spawn_pack_on_ring(&mut self, spec: &MonsterSpec, count: u32, hero: Vec2) {
         let Some(den) = self.ring_spot(hero, spec.radius, !spec.flies) else { return };
         let mut members = vec![self.spawn_monster(spec, den)];
+        let spread = self.tuning.director.spawning.pack_spread;
         for _ in 1..count {
-            if let Some(spot) = self.spot_around(den, PACK_SPREAD, spec.radius, !spec.flies) {
+            if let Some(spot) = self.spot_around(den, spread, spec.radius, !spec.flies) {
                 members.push(self.spawn_monster(spec, spot));
             }
         }
@@ -206,8 +202,9 @@ fn recall_strays(
     mut spawner: Spawner,
 ) {
     let hero_pos = hero.translation.truncate();
+    let leash = spawner.tuning.director.spawning.leash;
     for (mut transform, body, interpolated) in &mut strays {
-        if transform.translation.truncate().distance_squared(hero_pos) <= LEASH * LEASH {
+        if transform.translation.truncate().distance_squared(hero_pos) <= leash * leash {
             continue;
         }
         if let Some(spot) = spawner.ring_spot(hero_pos, body.radius, body.walks) {
@@ -237,10 +234,11 @@ fn spawn_horde(
         return;
     }
     let mut packs: Vec<(MonsterSpec, Vec<(f32, Entity)>)> = Vec::new();
+    let spawning = spawner.tuning.director.spawning;
     for kind in director.roster().into_iter().cycle().take(count as usize) {
-        let spec = spawner.tuning.bestiary.monster(kind, HORDE_DIFFICULTY);
-        let Some(spot) = spawner.spot_around(hero_pos, (HORDE_MIN, RING_MAX), spec.radius, !spec.flies)
-        else {
+        let spec = spawner.tuning.bestiary.monster(kind, spawning.horde_difficulty);
+        let horde = (spawning.horde_from, spawning.ring.1);
+        let Some(spot) = spawner.spot_around(hero_pos, horde, spec.radius, !spec.flies) else {
             continue;
         };
         let monster = spawner.spawn_monster(&spec, spot);
@@ -284,6 +282,19 @@ mod tests {
     use super::*;
 
     const TRIES: usize = 300;
+    /// The shipped spawn ring, horde start, leash and pack spread.
+    const RING_MIN: f32 = 235.0;
+    const RING_MAX: f32 = 280.0;
+    const HORDE_MIN: f32 = 60.0;
+    const LEASH: f32 = 420.0;
+    const PACK_SPREAD: (f32, f32) = (8.0, 22.0);
+
+    #[test]
+    fn the_tests_play_the_shipped_spawning() {
+        let spawning = Pacing::shipped().spawning;
+        assert_eq!((spawning.ring, spawning.horde_from), ((RING_MIN, RING_MAX), HORDE_MIN));
+        assert_eq!((spawning.leash, spawning.pack_spread), (LEASH, PACK_SPREAD));
+    }
 
     fn app(seed: u64) -> App {
         let mut app = App::new();
