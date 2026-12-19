@@ -17,18 +17,11 @@ pub(crate) use spawn::bring_in;
 
 use bevy::prelude::*;
 use emberbound_core::GameRng;
-use emberbound_domain::bestiary::{BossSpec, DragonPattern};
+use emberbound_domain::bestiary::{BossSpec, DragonPattern, DragonRules};
 use emberbound_domain::ports::RandomSource;
 
 use crate::AiStep;
 use crate::hero::hero_alive;
-
-/// Seconds between charge passes.
-const CHARGE_EVERY: (f32, f32) = (9.0, 12.0);
-/// Seconds between reversals of the circling direction.
-const REVERSE_EVERY: (f32, f32) = (3.0, 7.0);
-/// Delay before an enraged dragon first calls for minions.
-const FIRST_SUMMON_DELAY: f32 = 2.5;
 
 /// What a dragon is doing right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,19 +57,19 @@ pub(crate) struct DragonBrain {
 }
 
 impl DragonBrain {
-    fn new(spec: BossSpec, pattern: DragonPattern, rng: &mut GameRng) -> Self {
+    fn new(spec: BossSpec, pattern: DragonPattern, rules: &DragonRules, rng: &mut GameRng) -> Self {
         Self {
             spec,
             pattern,
             action: Action::Orbit,
             enraged: false,
             orbit_side: if rng.chance(0.5) { 1.0 } else { -1.0 },
-            reverse_in: rng.range(REVERSE_EVERY.0, REVERSE_EVERY.1),
+            reverse_in: rng.range(rules.reverse_every.0, rules.reverse_every.1),
             breath_in: pattern.breath_cooldown,
-            charge_in: rng.range(CHARGE_EVERY.0, CHARGE_EVERY.1),
+            charge_in: rng.range(rules.charge_every.0, rules.charge_every.1),
             nova_in: pattern.nova_cooldown * 0.5,
             nova_angle: 0.0,
-            summon_in: FIRST_SUMMON_DELAY,
+            summon_in: rules.first_summon_delay,
         }
     }
 }
@@ -152,7 +145,8 @@ pub(super) mod test_support {
     /// Spawns a Moss Wyrm at `position` whose brain `setup` adjusts.
     pub fn spawn_dragon(app: &mut App, position: Vec2, setup: impl FnOnce(&mut DragonBrain)) -> Entity {
         let kind = BossKind::MossWyrm;
-        let mut brain = DragonBrain::new(moss_wyrm(), moss_wyrm_pattern(), &mut GameRng::new(5));
+        let rules = DragonRules::default();
+        let mut brain = DragonBrain::new(moss_wyrm(), moss_wyrm_pattern(), &rules, &mut GameRng::new(5));
         // Quiet unless a test asks for something.
         brain.breath_in = 100.0;
         brain.charge_in = 100.0;

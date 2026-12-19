@@ -221,6 +221,194 @@ pub struct Chill {
 #[serde(deny_unknown_fields)]
 pub struct Companions {
     pub dragons: BTreeMap<DragonId, CompanionSpec>,
+    /// How every dragon friend flies at the hero's side (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub flight: Flight,
+    /// How every dragon friend grows with the hero's level (left out, the
+    /// shipped numbers).
+    #[serde(default)]
+    pub growth: Growth,
+}
+
+/// How a dragon friend flies at the hero's side, the same for every
+/// dragon. It starts at `spawn_offset` from the hero's spawn point. It
+/// rests `side_distance` behind the hero's back and `side_height` up,
+/// flying a figure-eight `wander` wide (x, y) round that point at
+/// `wander_speed` (radians a second; y at twice the rate), drawn there by a
+/// spring of `spring_stiffness` damped by `spring_damping`. It hovers
+/// `hover_height` above that ground point, rising and falling by
+/// `hover_bob` at `hover_bob_speed` (radians a second). Its breath leaves
+/// from where it hovers, so all of these change where its bolts start and
+/// what it sees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flight {
+    #[serde(default = "Flight::default_spawn_offset")]
+    pub spawn_offset: (f32, f32),
+    #[serde(default = "Flight::default_side_distance")]
+    pub side_distance: f32,
+    #[serde(default = "Flight::default_side_height")]
+    pub side_height: f32,
+    #[serde(default = "Flight::default_wander")]
+    pub wander: (f32, f32),
+    #[serde(default = "Flight::default_wander_speed")]
+    pub wander_speed: f32,
+    #[serde(default = "Flight::default_spring_stiffness")]
+    pub spring_stiffness: f32,
+    #[serde(default = "Flight::default_spring_damping")]
+    pub spring_damping: f32,
+    #[serde(default = "Flight::default_hover_height")]
+    pub hover_height: f32,
+    #[serde(default = "Flight::default_hover_bob")]
+    pub hover_bob: f32,
+    #[serde(default = "Flight::default_hover_bob_speed")]
+    pub hover_bob_speed: f32,
+}
+
+impl Flight {
+    fn default_spawn_offset() -> (f32, f32) {
+        (-14.0, 6.0)
+    }
+    fn default_side_distance() -> f32 {
+        16.0
+    }
+    fn default_side_height() -> f32 {
+        5.0
+    }
+    fn default_wander() -> (f32, f32) {
+        (7.0, 3.0)
+    }
+    fn default_wander_speed() -> f32 {
+        1.3
+    }
+    fn default_spring_stiffness() -> f32 {
+        42.0
+    }
+    fn default_spring_damping() -> f32 {
+        8.5
+    }
+    fn default_hover_height() -> f32 {
+        11.0
+    }
+    fn default_hover_bob() -> f32 {
+        1.5
+    }
+    fn default_hover_bob_speed() -> f32 {
+        3.1
+    }
+}
+
+impl Default for Flight {
+    fn default() -> Self {
+        Self {
+            spawn_offset: Self::default_spawn_offset(),
+            side_distance: Self::default_side_distance(),
+            side_height: Self::default_side_height(),
+            wander: Self::default_wander(),
+            wander_speed: Self::default_wander_speed(),
+            spring_stiffness: Self::default_spring_stiffness(),
+            spring_damping: Self::default_spring_damping(),
+            hover_height: Self::default_hover_height(),
+            hover_bob: Self::default_hover_bob(),
+            hover_bob_speed: Self::default_hover_bob_speed(),
+        }
+    }
+}
+
+/// How a dragon friend grows with the hero's level, the same for every
+/// dragon: a Hatchling until `fledgling_level`, a Fledgling until
+/// `drake_level`, then a Drake (the Wyrmcaller's a stage ahead, see
+/// [`Growth::stage_for`]). Each stage, in that order, breathes `bolts` a
+/// volley (or sweeps that much wider), strikes with `damage` times the
+/// hero's `companion_damage` and sees `sight` world units.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Growth {
+    #[serde(default = "Growth::default_fledgling_level")]
+    pub fledgling_level: u32,
+    #[serde(default = "Growth::default_drake_level")]
+    pub drake_level: u32,
+    #[serde(default = "Growth::default_bolts")]
+    pub bolts: (u32, u32, u32),
+    #[serde(default = "Growth::default_damage")]
+    pub damage: (f32, f32, f32),
+    #[serde(default = "Growth::default_sight")]
+    pub sight: (f32, f32, f32),
+}
+
+/// The most bolts a dragon may breathe in one volley.
+pub const MAX_BOLTS: u32 = 16;
+
+impl Growth {
+    fn default_fledgling_level() -> u32 {
+        4
+    }
+    fn default_drake_level() -> u32 {
+        8
+    }
+    fn default_bolts() -> (u32, u32, u32) {
+        (1, 2, 3)
+    }
+    fn default_damage() -> (f32, f32, f32) {
+        (1.0, 1.3, 1.7)
+    }
+    fn default_sight() -> (f32, f32, f32) {
+        (90.0, 110.0, 130.0)
+    }
+
+    /// The stage a dragon is at when the hero is at `level`.
+    pub fn stage(&self, level: u32) -> GrowthStage {
+        if level >= self.drake_level {
+            GrowthStage::Drake
+        } else if level >= self.fledgling_level {
+            GrowthStage::Fledgling
+        } else {
+            GrowthStage::Hatchling
+        }
+    }
+
+    /// The stage of `hero`'s dragon at `level`: the Wyrmcaller's dragon is
+    /// one stage ahead of everyone else's (a Drake stays a Drake).
+    pub fn stage_for(&self, hero: HeroId, level: u32) -> GrowthStage {
+        let stage = self.stage(level);
+        if hero == HeroId::Wyrmcaller { stage.next() } else { stage }
+    }
+
+    fn pick<T: Copy>(stage: GrowthStage, (hatchling, fledgling, drake): (T, T, T)) -> T {
+        match stage {
+            GrowthStage::Hatchling => hatchling,
+            GrowthStage::Fledgling => fledgling,
+            GrowthStage::Drake => drake,
+        }
+    }
+
+    /// Bolts spat per volley at `stage`.
+    pub fn bolts(&self, stage: GrowthStage) -> u32 {
+        Self::pick(stage, self.bolts)
+    }
+
+    /// What the hero's `companion_damage` is multiplied by at `stage`.
+    pub fn damage(&self, stage: GrowthStage) -> f32 {
+        Self::pick(stage, self.damage)
+    }
+
+    /// How far the dragon can see targets at `stage`, in world units.
+    pub fn sight(&self, stage: GrowthStage) -> f32 {
+        Self::pick(stage, self.sight)
+    }
+}
+
+impl Default for Growth {
+    fn default() -> Self {
+        Self {
+            fledgling_level: Self::default_fledgling_level(),
+            drake_level: Self::default_drake_level(),
+            bolts: Self::default_bolts(),
+            damage: Self::default_damage(),
+            sight: Self::default_sight(),
+        }
+    }
 }
 
 /// The shipped dragons file, embedded in every build.
@@ -250,6 +438,8 @@ impl Companions {
         if !self.dragons.contains_key(&DragonId::Cinder) {
             return Err(TuningError("dragons: Cinder must be listed".into()));
         }
+        self.validate_flight()?;
+        self.validate_growth()?;
         for (dragon, spec) in &self.dragons {
             check_numbers(
                 &format!("dragons.{dragon:?}"),
@@ -321,6 +511,58 @@ impl Companions {
         Ok(())
     }
 
+    fn validate_flight(&self) -> Result<(), TuningError> {
+        let flight = &self.flight;
+        let finite = [
+            ("spawn_offset", flight.spawn_offset.0),
+            ("spawn_offset", flight.spawn_offset.1),
+            ("side_height", flight.side_height),
+        ];
+        if let Some((field, value)) = finite.into_iter().find(|(_, value)| !value.is_finite()) {
+            return Err(TuningError(format!("flight: {field} must be a number, got {value}")));
+        }
+        check_numbers(
+            "flight",
+            &[
+                ("side_distance", flight.side_distance, false),
+                ("wander", flight.wander.0, false),
+                ("wander", flight.wander.1, false),
+                ("wander_speed", flight.wander_speed, false),
+                ("spring_stiffness", flight.spring_stiffness, true),
+                ("spring_damping", flight.spring_damping, false),
+                ("hover_height", flight.hover_height, false),
+                ("hover_bob", flight.hover_bob, false),
+                ("hover_bob_speed", flight.hover_bob_speed, false),
+            ],
+        )
+    }
+
+    fn validate_growth(&self) -> Result<(), TuningError> {
+        let growth = &self.growth;
+        let (fledgling, drake) = (growth.fledgling_level, growth.drake_level);
+        if fledgling == 0 || fledgling > drake {
+            return Err(TuningError(format!(
+                "growth: levels must be 1 <= fledgling_level <= drake_level, got {fledgling} and {drake}"
+            )));
+        }
+        let (hatchling, fledgling, drake) = growth.bolts;
+        if [hatchling, fledgling, drake].iter().any(|bolts| !(1..=MAX_BOLTS).contains(bolts)) {
+            return Err(TuningError(format!(
+                "growth: bolts must be between 1 and {MAX_BOLTS} at every stage, got ({hatchling}, {fledgling}, {drake})"
+            )));
+        }
+        let (hatchling, fledgling, drake) = growth.damage;
+        check_numbers(
+            "growth",
+            &[("damage", hatchling, true), ("damage", fledgling, true), ("damage", drake, true)],
+        )?;
+        let (hatchling, fledgling, drake) = growth.sight;
+        check_numbers(
+            "growth",
+            &[("sight", hatchling, true), ("sight", fledgling, true), ("sight", drake, true)],
+        )
+    }
+
     /// Whether `dragon` can be played: the file lists it.
     pub fn is_playable(&self, dragon: DragonId) -> bool {
         self.dragons.contains_key(&dragon)
@@ -347,52 +589,11 @@ pub enum GrowthStage {
 }
 
 impl GrowthStage {
-    pub fn for_level(level: u32) -> Self {
-        match level {
-            0..=3 => GrowthStage::Hatchling,
-            4..=7 => GrowthStage::Fledgling,
-            _ => GrowthStage::Drake,
-        }
-    }
-
-    /// The stage of `hero`'s dragon at `level`: the Wyrmcaller's dragon is
-    /// one stage ahead of everyone else's (a Drake stays a Drake).
-    pub fn for_hero(hero: HeroId, level: u32) -> Self {
-        let stage = Self::for_level(level);
-        if hero == HeroId::Wyrmcaller { stage.next() } else { stage }
-    }
-
     /// The stage after this one; a Drake is fully grown.
     pub fn next(self) -> Self {
         match self {
             GrowthStage::Hatchling => GrowthStage::Fledgling,
             GrowthStage::Fledgling | GrowthStage::Drake => GrowthStage::Drake,
-        }
-    }
-
-    /// Fire bolts spat per volley.
-    pub fn bolts_per_volley(self) -> u32 {
-        match self {
-            GrowthStage::Hatchling => 1,
-            GrowthStage::Fledgling => 2,
-            GrowthStage::Drake => 3,
-        }
-    }
-
-    pub fn damage_multiplier(self) -> f32 {
-        match self {
-            GrowthStage::Hatchling => 1.0,
-            GrowthStage::Fledgling => 1.3,
-            GrowthStage::Drake => 1.7,
-        }
-    }
-
-    /// How far the companion can see targets, in world units.
-    pub fn sight_range(self) -> f32 {
-        match self {
-            GrowthStage::Hatchling => 90.0,
-            GrowthStage::Fledgling => 110.0,
-            GrowthStage::Drake => 130.0,
         }
     }
 }
@@ -403,20 +604,112 @@ mod tests {
 
     #[test]
     fn grows_with_level_and_never_shrinks() {
-        assert_eq!(GrowthStage::for_level(1), GrowthStage::Hatchling);
-        assert_eq!(GrowthStage::for_level(4), GrowthStage::Fledgling);
-        assert_eq!(GrowthStage::for_level(8), GrowthStage::Drake);
-        assert!((1..40).all(|l| GrowthStage::for_level(l + 1) >= GrowthStage::for_level(l)));
+        let growth = Companions::shipped().growth;
+        assert_eq!(growth.stage(1), GrowthStage::Hatchling);
+        assert_eq!(growth.stage(3), GrowthStage::Hatchling);
+        assert_eq!(growth.stage(4), GrowthStage::Fledgling);
+        assert_eq!(growth.stage(7), GrowthStage::Fledgling);
+        assert_eq!(growth.stage(8), GrowthStage::Drake);
+        assert!((1..40).all(|l| growth.stage(l + 1) >= growth.stage(l)));
     }
 
     #[test]
     fn the_wyrmcallers_dragon_is_a_stage_ahead() {
-        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 1), GrowthStage::Fledgling);
-        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 4), GrowthStage::Drake);
-        assert_eq!(GrowthStage::for_hero(HeroId::Wyrmcaller, 20), GrowthStage::Drake);
+        let growth = Companions::shipped().growth;
+        assert_eq!(growth.stage_for(HeroId::Wyrmcaller, 1), GrowthStage::Fledgling);
+        assert_eq!(growth.stage_for(HeroId::Wyrmcaller, 4), GrowthStage::Drake);
+        assert_eq!(growth.stage_for(HeroId::Wyrmcaller, 20), GrowthStage::Drake);
         for hero in [HeroId::Warrior, HeroId::Ranger, HeroId::Bastion] {
-            assert!((1..40).all(|l| GrowthStage::for_hero(hero, l) == GrowthStage::for_level(l)));
+            assert!((1..40).all(|l| growth.stage_for(hero, l) == growth.stage(l)));
         }
+    }
+
+    /// The flight and the growth are data; a file without their blocks
+    /// plays exactly as the shipped one.
+    #[test]
+    fn flight_and_growth_are_data_with_the_old_numbers_as_defaults() {
+        let companions = Companions::shipped();
+        assert_eq!(companions.flight, Flight::default());
+        assert_eq!(companions.growth, Growth::default());
+        assert_eq!(
+            Flight::default(),
+            Flight {
+                spawn_offset: (-14.0, 6.0),
+                side_distance: 16.0,
+                side_height: 5.0,
+                wander: (7.0, 3.0),
+                wander_speed: 1.3,
+                spring_stiffness: 42.0,
+                spring_damping: 8.5,
+                hover_height: 11.0,
+                hover_bob: 1.5,
+                hover_bob_speed: 3.1,
+            }
+        );
+        assert_eq!(
+            Growth::default(),
+            Growth {
+                fledgling_level: 4,
+                drake_level: 8,
+                bolts: (1, 2, 3),
+                damage: (1.0, 1.3, 1.7),
+                sight: (90.0, 110.0, 130.0),
+            }
+        );
+        let growth = Growth::default();
+        assert_eq!(
+            [GrowthStage::Hatchling, GrowthStage::Fledgling, GrowthStage::Drake].map(|stage| (
+                growth.bolts(stage),
+                growth.damage(stage),
+                growth.sight(stage)
+            )),
+            [(1, 1.0, 90.0), (2, 1.3, 110.0), (3, 1.7, 130.0)]
+        );
+
+        // The shipped file without them.
+        let start = SHIPPED_COMPANIONS.find("    // How every dragon friend flies").expect("a flight block");
+        let text = format!("{})\n", &SHIPPED_COMPANIONS[..start]);
+        assert!(!["    flight:", "    growth:"].iter().any(|key| text.contains(key)));
+        assert_eq!(Companions::from_ron(&text), Ok(companions.clone()));
+
+        // A partial block keeps the shipped numbers it leaves out.
+        let partial = SHIPPED_COMPANIONS.replacen("hover_bob_speed: 3.1,", "", 1).replacen(
+            "sight: (90.0, 110.0, 130.0),",
+            "",
+            1,
+        );
+        assert!(!partial.contains("hover_bob_speed:") && !partial.contains("sight:"));
+        assert_eq!(Companions::from_ron(&partial), Ok(companions));
+    }
+
+    #[test]
+    fn flight_and_growth_numbers_are_checked() {
+        let refused = |edit: fn(&mut Companions)| {
+            let mut companions = Companions::shipped();
+            edit(&mut companions);
+            companions.validate().unwrap_err().0
+        };
+        assert_eq!(
+            refused(|c| c.flight.spring_stiffness = 0.0),
+            "flight: spring_stiffness must be above 0, got 0"
+        );
+        assert!(refused(|c| c.flight.hover_height = -1.0).starts_with("flight: hover_height"));
+        assert!(refused(|c| c.flight.wander = (f32::NAN, 3.0)).starts_with("flight: wander"));
+        assert_eq!(
+            refused(|c| c.flight.spawn_offset = (f32::INFINITY, 6.0)),
+            "flight: spawn_offset must be a number, got inf"
+        );
+        assert_eq!(
+            refused(|c| c.growth.fledgling_level = 9),
+            "growth: levels must be 1 <= fledgling_level <= drake_level, got 9 and 8"
+        );
+        assert!(refused(|c| c.growth.fledgling_level = 0).starts_with("growth: levels"));
+        assert!(refused(|c| c.growth.bolts = (0, 2, 3)).starts_with("growth: bolts"));
+        assert!(refused(|c| c.growth.bolts = (1, 2, 17)).starts_with("growth: bolts"));
+        assert_eq!(refused(|c| c.growth.damage = (1.0, 0.0, 1.7)), "growth: damage must be above 0, got 0");
+        assert!(refused(|c| c.growth.sight = (90.0, 110.0, f32::NAN)).starts_with("growth: sight"));
+        let unknown = SHIPPED_COMPANIONS.replacen("hover_bob: 1.5,", "hover_bob: 1.5, flap: 2.0,", 1);
+        assert!(Companions::from_ron(&unknown).is_err());
     }
 
     /// Regression: Cinder breathes today's fire bolts, number for number.

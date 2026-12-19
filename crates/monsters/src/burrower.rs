@@ -24,29 +24,26 @@ use std::f32::consts::PI;
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, ContactDamage, Dragon, FxKind, FxRequest, GameCue, Health, Invulnerable, Language, ScreenShake,
-    ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Velocity,
+    ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Tuning, Velocity,
 };
-use emberbound_domain::bestiary::{BossSpec, BurrowerPattern, DragonPhase};
+use emberbound_domain::bestiary::{BossSpec, BurrowerPattern, BurrowerRules, DragonPhase};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
 
-const SPIT_KNOCKBACK: f32 = 70.0;
-const SPIT_RADIUS: f32 = 4.0;
-const SPIT_LIFETIME: f32 = 2.6;
+// How the spit flies and how near the hero a burrower breaks out and stops
+// are data: `boss_rules.burrower` in `assets/data/bestiary.ron`
+// (`emberbound_domain::bestiary::BurrowerRules`).
+
 const ENRAGE_SHAKE: f32 = 0.5;
 const BREACH_SHAKE: f32 = 0.4;
 /// How far round the breach its sand is thrown.
 const BREACH_DUST: f32 = 14.0;
-/// The mound stops and trembles once it is this close under the hero.
-const STRIKE_DISTANCE: f32 = 12.0;
 /// Its shield under the sand outlasts any dive; it is taken off when it
 /// bursts up.
 const UNDER_SHIELD: f32 = 1.0e6;
-/// Within this distance the surfaced serpent stops crawling.
-const ARRIVE_DISTANCE: f32 = 16.0;
 /// The mound is drawn this many times the size of a sand wurm's.
 const MOUND_SCALE: f32 = 1.7;
 /// Tremble of the mound before the burst.
@@ -115,6 +112,7 @@ pub(crate) fn arrives_under() -> Invulnerable {
 fn spit(
     spec: &BossSpec,
     pattern: &BurrowerPattern,
+    rules: &BurrowerRules,
     origin: Vec2,
     to_hero: Vec2,
     projectiles: &mut MessageWriter<SpawnProjectile>,
@@ -123,7 +121,7 @@ fn spit(
     let spread = pattern.spit_spread_degrees.to_radians();
     let step = if count > 1 { spread / (count - 1) as f32 } else { 0.0 };
     let first = to_hero.to_angle() - step * (count - 1) as f32 * 0.5;
-    let attack = AttackProfile::flat(pattern.spit_damage, SPIT_KNOCKBACK);
+    let attack = AttackProfile::flat(pattern.spit_damage, rules.spit_knockback);
     projectiles.write_batch((0..count).map(|i| {
         let heading = Vec2::from_angle(first + step * i as f32);
         SpawnProjectile {
@@ -132,8 +130,8 @@ fn spit(
             position: origin + heading * spec.radius * 0.5,
             velocity: heading * pattern.spit_speed,
             attack,
-            radius: SPIT_RADIUS,
-            lifetime: SPIT_LIFETIME,
+            radius: rules.spit_radius,
+            lifetime: rules.spit_lifetime,
             pierce: 0,
             flight: ShotFlight::Straight,
             chill: None,
@@ -157,6 +155,7 @@ type Burrower<'a> = (
 #[allow(clippy::too_many_arguments)]
 fn act(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     language: Res<Language>,
     sprites: Res<SpriteLibrary>,
@@ -169,6 +168,7 @@ fn act(
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
+    let rules = &tuning.bestiary.boss_rules.burrower;
     let hero_pos = hero.translation.truncate();
     let lang = language.0;
     for (entity, transform, health, mut brain, mut velocity, sprite, anim) in &mut burrowers {
@@ -192,7 +192,7 @@ fn act(
         let mut show = None;
 
         brain.phase = match brain.phase {
-            Phase::Under { left } if distance <= STRIKE_DISTANCE || left <= 0.0 => {
+            Phase::Under { left } if distance <= rules.strike_distance || left <= 0.0 => {
                 velocity.0 = Vec2::ZERO;
                 Phase::Windup { left: pattern.windup / haste }
             }
@@ -224,7 +224,7 @@ fn act(
             Phase::Arc { left, direction, spat } => {
                 let top = left <= pattern.arc_seconds * 0.5;
                 if top && !spat && to_hero != Vec2::ZERO {
-                    spit(&brain.spec, &pattern, position, to_hero, &mut projectiles);
+                    spit(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                 }
                 velocity.0 = direction * pattern.arc_distance / pattern.arc_seconds;
                 Phase::Arc { left: left - dt, direction, spat: spat || top }
@@ -238,13 +238,16 @@ fn act(
             }
             Phase::Surfaced { left, spit_in } => {
                 let spit_in = if spit_in <= 0.0 && to_hero != Vec2::ZERO {
-                    spit(&brain.spec, &pattern, position, to_hero, &mut projectiles);
+                    spit(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                     pattern.spit_every / haste
                 } else {
                     spit_in - dt
                 };
-                velocity.0 =
-                    if distance > ARRIVE_DISTANCE { to_hero * brain.spec.speed * haste } else { Vec2::ZERO };
+                velocity.0 = if distance > rules.arrive_distance {
+                    to_hero * brain.spec.speed * haste
+                } else {
+                    Vec2::ZERO
+                };
                 Phase::Surfaced { left: left - dt, spit_in }
             }
         };
@@ -360,7 +363,7 @@ mod tests {
     fn beneath_the_hero_it_trembles_then_bursts_up_in_an_arc_and_spits() {
         let mut app = burrower_app();
         let (_, pattern) = serpent();
-        let serpent = spawn(&mut app, Vec2::new(STRIKE_DISTANCE * 0.5, 0.0));
+        let serpent = spawn(&mut app, Vec2::new(BurrowerRules::default().strike_distance * 0.5, 0.0));
         app.update();
         assert!(matches!(brain(&app, serpent).phase, Phase::Windup { .. }));
         let mut frames = 0;

@@ -33,9 +33,11 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Dragon, FxKind, FxRequest, GameCue, GameState, Health, Language, Raised, ScreenShake,
-    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Velocity, layer,
+    ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, Velocity, layer,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern};
+use emberbound_domain::bestiary::{
+    BossKind, BossSpec, DragonPhase, MonsterSpec, SummonerPattern, SummonerRules,
+};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -45,19 +47,12 @@ use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
 use crate::spawning::Spawner;
 
-const BOLT_KNOCKBACK: f32 = 80.0;
-const BOLT_RADIUS: f32 = 4.0;
-const BOLT_LIFETIME: f32 = 3.0;
+// How the bolts fly, how a summoner keeps its distance, where the raised
+// come up and when the hero has left its portals behind are data:
+// `boss_rules.summoner` in `assets/data/bestiary.ron`
+// (`emberbound_domain::bestiary::SummonerRules`).
+
 const ENRAGE_SHAKE: f32 = 0.5;
-/// How far either side of `keep_away` the hero may be before the
-/// summoner backs off or drifts in; in between it circles.
-const KEEP_SLACK: f32 = 16.0;
-/// Circling is slower than backing off or closing in.
-const CIRCLE_PACE: f32 = 0.6;
-/// The raised appear this far from the summoner, or, where no ground
-/// fits there (it may stand in deep water), in the wider ring beyond.
-const RAISE_RING: (f32, f32) = (22.0, 60.0);
-const RAISE_RING_WIDE: (f32, f32) = (60.0, 140.0);
 /// How far round a raising spot its dust is scattered.
 const RAISE_DUST: f32 = 4.0;
 /// While chanting, the body swells and shrinks by this share, this many
@@ -69,9 +64,6 @@ const PORTAL_Z: f32 = layer::SHADOW + 0.3;
 const PORTAL_FPS: f32 = 6.0;
 /// How large a portal is drawn, against its 16-pixel sprite.
 const PORTAL_SCALE: f32 = 2.0;
-/// A hero this many times the ring's size from every portal has left it
-/// behind: the ring opens again round them.
-const PORTAL_LEFT_BEHIND: f32 = 2.0;
 /// How far round a portal its smoke is scattered when the summoner steps
 /// through.
 const PORTAL_SMOKE: f32 = 8.0;
@@ -152,6 +144,7 @@ fn bolt_of(kind: BossKind) -> SpriteId {
 fn throw(
     spec: &BossSpec,
     pattern: &SummonerPattern,
+    rules: &SummonerRules,
     origin: Vec2,
     to_hero: Vec2,
     projectiles: &mut MessageWriter<SpawnProjectile>,
@@ -160,7 +153,7 @@ fn throw(
     let spread = pattern.bolt_spread_degrees.to_radians();
     let step = if count > 1 { spread / (count - 1) as f32 } else { 0.0 };
     let first = to_hero.to_angle() - step * (count - 1) as f32 * 0.5;
-    let attack = AttackProfile::flat(pattern.bolt_damage, BOLT_KNOCKBACK);
+    let attack = AttackProfile::flat(pattern.bolt_damage, rules.bolt_knockback);
     projectiles.write_batch((0..count).map(|i| {
         let heading = Vec2::from_angle(first + step * i as f32);
         SpawnProjectile {
@@ -169,8 +162,8 @@ fn throw(
             position: origin + heading * spec.radius * 0.5,
             velocity: heading * pattern.bolt_speed,
             attack,
-            radius: BOLT_RADIUS,
-            lifetime: BOLT_LIFETIME,
+            radius: rules.bolt_radius,
+            lifetime: rules.bolt_lifetime,
             pierce: 0,
             flight: ShotFlight::Straight,
             chill: None,
@@ -184,6 +177,7 @@ fn throw(
 #[allow(clippy::too_many_arguments)]
 fn act(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     language: Res<Language>,
     raised: Query<&Raised>,
@@ -194,6 +188,7 @@ fn act(
     mut shake: ResMut<ScreenShake>,
 ) {
     let dt = time.delta_secs();
+    let rules = &tuning.bestiary.boss_rules.summoner;
     let hero_pos = hero.translation.truncate();
     let lang = language.0;
     for (summoner, transform, health, mut brain, mut velocity) in &mut summoners {
@@ -221,7 +216,7 @@ fn act(
                 brain.raise_in -= dt * haste;
                 brain.bolt_in -= dt * haste;
                 if brain.bolt_in <= 0.0 && to_hero != Vec2::ZERO {
-                    throw(&brain.spec, &pattern, position, to_hero, &mut projectiles);
+                    throw(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                     brain.bolt_in = pattern.bolt_cooldown;
                 }
                 if brain.raise_in <= 0.0 && alive < pattern.minion_cap {
@@ -230,12 +225,12 @@ fn act(
                     Action::Chant { left: pattern.raise_windup / haste }
                 } else {
                     let speed = brain.spec.speed * haste;
-                    velocity.0 = if distance < pattern.keep_away - KEEP_SLACK {
+                    velocity.0 = if distance < pattern.keep_away - rules.keep_slack {
                         -to_hero * speed
-                    } else if distance > pattern.keep_away + KEEP_SLACK {
+                    } else if distance > pattern.keep_away + rules.keep_slack {
                         to_hero * speed
                     } else {
-                        to_hero.perp() * speed * CIRCLE_PACE
+                        to_hero.perp() * speed * rules.circle_pace
                     };
                     Action::Drift
                 }
@@ -278,9 +273,11 @@ fn raise(
             brain.next_kind = (brain.next_kind + 1) % brain.pattern.raises.len();
             let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
             let walks = !spec.flies;
+            let SummonerRules { raise_ring, raise_ring_wide, .. } =
+                spawner.tuning.bestiary.boss_rules.summoner;
             let spot = spawner
-                .spot_around(lair, RAISE_RING, spec.radius, walks)
-                .or_else(|| spawner.spot_around(lair, RAISE_RING_WIDE, spec.radius, walks));
+                .spot_around(lair, raise_ring, spec.radius, walks)
+                .or_else(|| spawner.spot_around(lair, raise_ring_wide, spec.radius, walks));
             let Some(spot) = spot else { continue };
             let raised = spawner.spawn_monster(&spec, spot);
             spawner.commands.entity(raised).insert(Raised { by: summoner });
@@ -359,6 +356,7 @@ fn open_portals(
 /// over, and closes the portals of one that has fallen.
 fn portals(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     sprites: Res<SpriteLibrary>,
     mut summoners: Query<(Entity, &mut Transform, &mut SummonerBrain), With<Dragon>>,
@@ -381,7 +379,8 @@ fn portals(
             .filter(|(_, portal, _)| portal.owner == summoner)
             .map(|(entity, _, at)| (entity, at.translation.truncate()))
             .collect();
-        let left_behind = own.iter().all(|(_, at)| at.distance(hero_pos) > pattern.ring * PORTAL_LEFT_BEHIND);
+        let far = tuning.bestiary.boss_rules.summoner.portal_left_behind;
+        let left_behind = own.iter().all(|(_, at)| at.distance(hero_pos) > pattern.ring * far);
         if own.is_empty() || left_behind {
             for (entity, _) in &own {
                 commands.entity(*entity).try_despawn();

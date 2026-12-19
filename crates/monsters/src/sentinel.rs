@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
     Announce, Body, DamageRequest, Dragon, GameCue, Health, Language, Monster, Player, ScreenShake, SpriteId,
-    SpriteLibrary, Velocity,
+    SpriteLibrary, Tuning, Velocity,
 };
 use emberbound_domain::bestiary::{Beam as Look, BossSpec, DragonPhase, MAX_BEAMS, SentinelPattern};
 use emberbound_domain::combat::AttackProfile;
@@ -33,7 +33,9 @@ use emberbound_domain::lexicon::{Key, fill, text};
 use crate::AiStep;
 use crate::hero::hero_alive;
 
-const BEAM_KNOCKBACK: f32 = 120.0;
+// How far a beam throws the hero back is data: `boss_rules.sentinel` in
+// `assets/data/bestiary.ron` (`emberbound_domain::bestiary::SentinelRules`).
+
 const ENRAGE_SHAKE: f32 = 0.5;
 /// Beams lie just above the sentinel, over what they sweep across.
 const BEAM_Z: f32 = 0.5;
@@ -175,6 +177,7 @@ type Hero<'w, 's> = Single<
 #[allow(clippy::too_many_arguments)]
 fn act(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: Hero,
     language: Res<Language>,
     mut sentinels: Query<(&Transform, &Health, &mut SentinelBrain, &mut Velocity), With<Dragon>>,
@@ -252,7 +255,10 @@ fn act(
             if burned {
                 damage.write(DamageRequest {
                     target: hero,
-                    attack: AttackProfile::flat(pattern.beam_damage, BEAM_KNOCKBACK),
+                    attack: AttackProfile::flat(
+                        pattern.beam_damage,
+                        tuning.bestiary.boss_rules.sentinel.beam_knockback,
+                    ),
                     origin: position,
                 });
             }
