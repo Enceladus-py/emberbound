@@ -579,9 +579,12 @@ mod tests {
         assert_eq!(Bestiary::from_ron(&text), Ok(bestiary.clone()));
 
         // A partial block keeps the shipped numbers it leaves out.
-        let partial =
-            SHIPPED_BESTIARY.replacen("shot_lifetime: 3.0,", "", 1).replacen("summon_pack: (2, 3),", "", 1);
-        assert!(!partial.contains("shot_lifetime:") && !partial.contains("summon_pack:"));
+        // (Only within the block: the monsters' `ai` block has a `shot_lifetime` of its own.)
+        let (head, block) =
+            SHIPPED_BESTIARY.split_at(SHIPPED_BESTIARY.find("boss_rules:").expect("the block"));
+        let block = block.replacen("shot_lifetime: 3.0,", "", 1).replacen("summon_pack: (2, 3),", "", 1);
+        assert!(!block.contains("shot_lifetime:") && !block.contains("summon_pack:"));
+        let partial = format!("{head}{block}");
         assert_eq!(Bestiary::from_ron(&partial), Ok(bestiary));
     }
 
@@ -673,15 +676,17 @@ mod tests {
         assert_eq!(Bestiary::from_ron(&text), Ok(bestiary.clone()));
 
         // Partial blocks keep the shipped numbers they leave out.
-        let partial = SHIPPED_BESTIARY
+        // (Only within the block: the monsters' `ai` block has an `arrive_distance` of its own.)
+        let (head, block) =
+            SHIPPED_BESTIARY.split_at(SHIPPED_BESTIARY.find("boss_rules:").expect("the block"));
+        let block = block
             .replacen("crack_opening: 0.4,", "", 1)
             .replacen("wall_near_gaps: 3.0,", "", 1)
             .replacen("arrive_distance: 16.0,", "", 1);
         assert!(
-            !["crack_opening:", "wall_near_gaps:", "arrive_distance:"]
-                .iter()
-                .any(|key| partial.contains(key))
+            !["crack_opening:", "wall_near_gaps:", "arrive_distance:"].iter().any(|key| block.contains(key))
         );
+        let partial = format!("{head}{block}");
         assert_eq!(Bestiary::from_ron(&partial), Ok(bestiary));
     }
 
