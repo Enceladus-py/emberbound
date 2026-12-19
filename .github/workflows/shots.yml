@@ -46,6 +46,16 @@ jobs:
           timeout 900 xvfb-run -s "-screen 0 1280x720x24" ./target/release/shots shots/landscape 1280x720
           timeout 900 xvfb-run -s "-screen 0 720x1280x24" ./target/release/shots shots/portrait 720x1280 || true
           ls -R shots
+      # The pictures, base64 in the log too, for readers that can reach the
+      # log but not the artifact store.
+      - name: Print the screenshots
+        run: |
+          for f in $(find shots -name '*.png' | sort); do
+            echo "BEGIN-SHOT $f"
+            base64 -w 0 "$f"
+            echo
+            echo "END-SHOT $f"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: shots
