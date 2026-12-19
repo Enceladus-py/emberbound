@@ -23,6 +23,7 @@ pub mod balance;
 mod cheats;
 mod checks;
 mod commands;
+mod daily;
 pub mod data_dir;
 mod diagnostics;
 mod gear_drops;
@@ -82,6 +83,7 @@ impl PluginGroup for PresentationPlugins {
             // Presentation and profile only: never part of a run.
             .add(achievements::AchievementsPlugin)
             .add(analytics::AnalyticsPlugin)
+            .add(daily::DailyPlugin)
             .add(gear_drops::GearDropsPlugin)
             .add(language::LanguagePlugin)
             .add(diagnostics::DiagnosticsPlugin)

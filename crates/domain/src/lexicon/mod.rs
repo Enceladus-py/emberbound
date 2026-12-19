@@ -194,6 +194,14 @@ pub enum Key {
     /// `{2}` that opens it.
     RealmLocked,
 
+    // The daily challenge.
+    /// The main menu's button for today's daily challenge.
+    MenuDaily,
+    /// Under it: `{0}` days in a row a daily was played.
+    DailyStreak,
+    /// On the end screen of a daily run that beat the day's best.
+    DailyNewBest,
+
     // Records.
     /// Records, on the main menu and over its screen.
     MenuRecords,
@@ -634,6 +642,9 @@ impl Key {
             Key::RealmLocked,
             Key::MenuForge,
             Key::MenuRecords,
+            Key::MenuDaily,
+            Key::DailyStreak,
+            Key::DailyNewBest,
             Key::StatRuns,
             Key::StatVictories,
             Key::StatGoldEarned,

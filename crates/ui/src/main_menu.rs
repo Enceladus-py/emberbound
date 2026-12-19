@@ -9,7 +9,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary, hero_cycle,
+    ChangeScreen, DailyRun, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
+    StartDaily, hero_cycle,
 };
 use emberbound_domain::lexicon::{Key, text};
 use emberbound_domain::roster::WeaponId;
@@ -38,6 +39,7 @@ enum Choice {
     Equipment,
     Records,
     Settings,
+    Daily,
 }
 
 /// Kivo, asleep by the fire.
@@ -49,6 +51,7 @@ fn spawn_menu(
     fire: Res<HearthFire>,
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
+    daily: Res<DailyRun>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -117,11 +120,26 @@ fn spawn_menu(
                 ],
             ),
             (
-                Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
-                children![(
-                    label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
-                    text_shadow(font::TITLE),
-                )],
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(20),
+                    right: px(24),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    row_gap: px(10),
+                    ..default()
+                },
+                children![
+                    (
+                        label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
+                        text_shadow(font::TITLE),
+                    ),
+                    // Today's daily challenge, and the days in a row played.
+                    (
+                        Choice::Daily,
+                        daily_button(5, say(lang, Key::MenuDaily), streak_line(&profile, daily.today, lang))
+                    ),
+                ],
             ),
             (
                 Node { position_type: PositionType::Absolute, bottom: px(14), left: px(20), ..default() },
@@ -152,6 +170,33 @@ fn secondary_button(order: u32, caption: String) -> impl Bundle {
     )
 }
 
+/// The days in a row a daily was played, as of today, or nothing before
+/// the first.
+fn streak_line(profile: &PlayerProfile, today: u32, lang: emberbound_domain::lexicon::Lang) -> String {
+    match profile.daily.streak_on(today) {
+        0 => String::new(),
+        streak => say_with(lang, Key::DailyStreak, &[&streak]),
+    }
+}
+
+/// The Daily challenge button: a slimmer button with the streak under it.
+fn daily_button(order: u32, caption: String, streak: String) -> impl Bundle {
+    (
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(220),
+            padding: UiRect::axes(px(14), px(6)),
+            border: px(3).all(),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::EMBER),
+        children![label(caption, font::BODY, theme::EMBER), label(streak, font::SMALL, theme::MUTED)],
+    )
+}
+
 /// Tamrin's silhouette on one side of the fire and Kivo curled up on the
 /// other.
 fn campfire_cast(library: &SpriteLibrary, weapon: WeaponId) -> impl Bundle {
@@ -178,6 +223,7 @@ fn choose(
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&Choice>,
     mut screens: MessageWriter<ChangeScreen>,
+    mut daily: MessageWriter<StartDaily>,
 ) {
     for press in pressed.read() {
         match choices.get(press.item) {
@@ -195,6 +241,9 @@ fn choose(
             }
             Ok(Choice::Settings) => {
                 screens.write(ChangeScreen(GameState::Settings));
+            }
+            Ok(Choice::Daily) => {
+                daily.write(StartDaily);
             }
             Err(_) => {}
         }
@@ -275,7 +324,14 @@ mod tests {
         order.sort_by_key(|(order, _)| *order);
         assert_eq!(
             order.into_iter().map(|(_, choice)| choice).collect::<Vec<_>>(),
-            [Choice::Play, Choice::Forge, Choice::Equipment, Choice::Records, Choice::Settings]
+            [
+                Choice::Play,
+                Choice::Forge,
+                Choice::Equipment,
+                Choice::Records,
+                Choice::Settings,
+                Choice::Daily
+            ]
         );
 
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");

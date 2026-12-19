@@ -15,6 +15,7 @@ pub mod chunk;
 pub mod combat;
 pub mod command;
 pub mod companion;
+pub mod daily;
 pub mod economy;
 pub mod encounter;
 pub mod forge;
