@@ -695,7 +695,7 @@ mod tests {
         let start = SHIPPED_SYNERGIES.find("    powers: (").expect("a powers block");
         let end = SHIPPED_SYNERGIES[start..].find("),\n").expect("its end") + start + 3;
         let without = format!("{}{}", &SHIPPED_SYNERGIES[..start], &SHIPPED_SYNERGIES[end..]);
-        assert!(!without.contains("powers"));
+        assert!(!without.contains("powers: ("));
         assert_eq!(SynergyTable::from_ron(&without), Ok(shipped.clone()));
         let partial = SHIPPED_SYNERGIES.replacen("arc_range: 70.0,", "", 1);
         assert!(!partial.contains("arc_range"));

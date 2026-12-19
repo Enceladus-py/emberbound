@@ -10,7 +10,6 @@ use emberbound_core::{
     Body, DamageRequest, FxKind, FxRequest, GameState, Health, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::powers::SKYFALL_RADIUS;
 use emberbound_domain::roster::{GroundPattern, WeaponId};
 
 const MARK_FPS: f32 = 6.0;
@@ -102,7 +101,7 @@ pub fn land(
 ) {
     let falls = Fall::Meteor.seconds(&tuning.roster.patterns.ground);
     for (at, attack) in stars.0.drain(..) {
-        call(&mut commands, &library, at, attack, SKYFALL_RADIUS, Fall::Meteor, falls);
+        call(&mut commands, &library, at, attack, tuning.boons.powers.skyfall_radius, Fall::Meteor, falls);
     }
     for (entity, transform, mut meteor) in &mut meteors {
         if !meteor.fall.tick(time.delta()).is_finished() {

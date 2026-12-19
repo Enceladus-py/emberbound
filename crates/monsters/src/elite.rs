@@ -14,9 +14,6 @@ use crate::director::RunDirector;
 use crate::hero::HeroPos;
 use crate::spawning::{Spawner, actor_transform};
 
-/// How far from where an elite fell its splits land, in world units.
-const SPLIT_SPREAD: (f32, f32) = (6.0, 24.0);
-
 /// The elite the run still has to slay, if it drew one.
 fn wanted(objectives: &RunObjectives) -> Option<(MonsterKind, EliteTrait)> {
     objectives.0.iter().find_map(|state| match state.objective {
@@ -62,10 +59,12 @@ pub(crate) fn split_elites(
         let (ActorKind::Monster(kind), Ok(elite)) = (death.kind, elites.get(death.entity)) else { continue };
         let splits = spawner.tuning.objectives.elite.splits(elite.quirk);
         let spec = spawner.tuning.bestiary.monster(kind, director.difficulty());
+        // How far from where it fell its splits land.
+        let spread = spawner.tuning.director.spawning.elite_split_spread;
         let mut members = Vec::new();
         for _ in 0..splits {
             // A split that finds no open ground is skipped.
-            if let Some(spot) = spawner.spot_around(death.position, SPLIT_SPREAD, spec.radius, !spec.flies) {
+            if let Some(spot) = spawner.spot_around(death.position, spread, spec.radius, !spec.flies) {
                 members.push(spawner.spawn_monster(&spec, spot));
             }
         }

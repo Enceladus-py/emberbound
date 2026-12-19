@@ -5,7 +5,7 @@
 //! the boons' own floor.
 
 use bevy::prelude::*;
-use emberbound_core::{ActorDied, ActorKind, HeroState};
+use emberbound_core::{ActorDied, ActorKind, HeroState, Tuning};
 use emberbound_domain::powers::{PowerLimits, Rush};
 use emberbound_domain::progression::HeroStats;
 
@@ -31,9 +31,14 @@ pub fn reset(mut fury: ResMut<Fury>) {
 
 /// Counts this step's kills into the rush. A monster a summoner raised
 /// counts for nothing, as everywhere.
-pub fn rouse(mut deaths: MessageReader<ActorDied>, hero_state: Res<HeroState>, mut fury: ResMut<Fury>) {
+pub fn rouse(
+    mut deaths: MessageReader<ActorDied>,
+    hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
+    mut fury: ResMut<Fury>,
+) {
     let kills = deaths.read().filter(|death| !matches!(death.kind, ActorKind::Hero) && !death.raised).count();
-    fury.0.rouse(&hero_state.stats, kills as u32);
+    fury.0.rouse(&hero_state.stats, kills as u32, &tuning.boons.powers);
 }
 
 /// Lets the rush wear, before the step's swing.
@@ -56,6 +61,7 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
             .add_message::<ActorDied>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Fury>()
             .add_systems(Update, (wear, rouse).chain());
         app.world_mut().resource_mut::<HeroState>().stats.rush_haste = haste;
@@ -81,7 +87,8 @@ mod tests {
         }
         kill(&mut app, true);
         app.update();
-        assert_eq!(kills(&app), emberbound_domain::powers::RUSH_KILLS, "capped, the raised not counted");
+        let most = app.world().resource::<Tuning>().boons.powers.rush_kills;
+        assert_eq!(kills(&app), most, "capped, the raised not counted");
         for _ in 0..40 {
             app.update();
         }

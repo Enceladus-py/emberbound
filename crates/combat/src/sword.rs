@@ -575,7 +575,8 @@ mod tests {
         }
         let mut rush = emberbound_domain::powers::Rush::default();
         let stats = app.world().resource::<HeroState>().stats;
-        rush.rouse(&stats, emberbound_domain::powers::RUSH_KILLS);
+        let powers = app.world().resource::<Tuning>().boons.powers;
+        rush.rouse(&stats, powers.rush_kills, &powers);
         app.insert_resource(crate::rush::Fury::of(rush));
         app.update();
         assert_eq!(app.world().resource::<SwingCooldown>().remaining, floor);

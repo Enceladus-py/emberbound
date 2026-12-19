@@ -4,7 +4,7 @@
 //! a resource, in the order they were lit, so no `Commands` are needed.
 
 use bevy::prelude::*;
-use emberbound_core::{ActorKind, DamageRequest, HeroState};
+use emberbound_core::{ActorKind, DamageRequest, HeroState, Tuning};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers::Burn;
 
@@ -31,9 +31,10 @@ pub fn reset(mut smouldering: ResMut<Smouldering>) {
 pub fn kindle(
     mut landed: MessageReader<BlowLanded>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut smouldering: ResMut<Smouldering>,
 ) {
-    let Some(burn) = Burn::lit(&hero_state.stats) else {
+    let Some(burn) = Burn::lit(&hero_state.stats, &tuning.boons.powers) else {
         landed.clear();
         return;
     };
@@ -75,7 +76,7 @@ mod tests {
 
     use bevy::time::TimeUpdateStrategy;
     use emberbound_domain::bestiary::MonsterKind;
-    use emberbound_domain::powers::{SMOULDER_SECONDS, SMOULDER_TICK};
+    use emberbound_domain::powers::KutPowers;
 
     use super::*;
 
@@ -86,6 +87,7 @@ mod tests {
             .add_message::<BlowLanded>()
             .add_message::<DamageRequest>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Smouldering>()
             .add_systems(Update, (kindle, burn).chain());
         app.world_mut().resource_mut::<HeroState>().stats.smoulder_damage = per_second;
@@ -114,9 +116,10 @@ mod tests {
             app.update();
             struck.extend(bites(&mut app));
         }
-        assert_eq!(struck.len(), (SMOULDER_SECONDS / SMOULDER_TICK).round() as usize);
+        let KutPowers { smoulder_seconds, smoulder_tick, .. } = app.world().resource::<Tuning>().boons.powers;
+        assert_eq!(struck.len(), (smoulder_seconds / smoulder_tick).round() as usize);
         for bite in &struck {
-            assert_eq!((bite.target, bite.attack.damage), (monster, 4.0 * SMOULDER_TICK));
+            assert_eq!((bite.target, bite.attack.damage), (monster, 4.0 * smoulder_tick));
             assert_eq!(bite.origin, Vec2::new(3.0, 4.0));
             assert!(!bite.attack.hero_blow, "a burn's bite lights nothing");
         }

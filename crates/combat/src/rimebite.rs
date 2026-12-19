@@ -4,7 +4,7 @@
 //! weakens one already laid), so this system needs no `Commands`.
 
 use bevy::prelude::*;
-use emberbound_core::{ActorKind, Chilled, HeroState};
+use emberbound_core::{ActorKind, Chilled, HeroState, Tuning};
 use emberbound_domain::powers;
 
 use crate::blows::BlowLanded;
@@ -29,8 +29,13 @@ pub fn reset(mut frost: ResMut<Frost>) {
     *frost = Frost::default();
 }
 
-pub fn chill(mut landed: MessageReader<BlowLanded>, hero_state: Res<HeroState>, mut frost: ResMut<Frost>) {
-    let Some((slow, remaining)) = powers::chill(&hero_state.stats) else {
+pub fn chill(
+    mut landed: MessageReader<BlowLanded>,
+    hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
+    mut frost: ResMut<Frost>,
+) {
+    let Some((slow, remaining)) = powers::chill(&hero_state.stats, &tuning.boons.powers) else {
         landed.clear();
         return;
     };
@@ -57,6 +62,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .add_message::<BlowLanded>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<Frost>()
             .add_systems(Update, chill);
         app.world_mut().resource_mut::<HeroState>().stats.chill_on_hit = slow;
@@ -76,7 +82,8 @@ mod tests {
         let mut app = app(0.2);
         let owed = land(&mut app, ActorKind::Monster(MonsterKind::Slime), false);
         assert_eq!(owed.len(), 1);
-        assert_eq!(owed[0].1, Chilled { slow: 0.2, remaining: powers::CHILL_SECONDS });
+        let remaining = app.world().resource::<Tuning>().boons.powers.chill_seconds;
+        assert_eq!(owed[0].1, Chilled { slow: 0.2, remaining });
     }
 
     #[test]

@@ -560,6 +560,10 @@ pub struct BoonTable {
     pub boons: Vec<BoonSpec>,
     /// Run variety: the most the newer kut's powers may do.
     pub limits: crate::powers::PowerLimits,
+    /// Run variety: how long the newer kut's powers last, how far they
+    /// reach and how hard they push (left out, the shipped numbers).
+    #[serde(default)]
+    pub powers: crate::powers::KutPowers,
 }
 
 /// The shipped boons file, embedded in every build.
@@ -595,6 +599,7 @@ impl BoonTable {
             )?;
         }
         self.limits.validate()?;
+        self.powers.validate()?;
         for boon in Boon::ALL {
             let count = self.boons.iter().filter(|spec| spec.boon == boon).count();
             if count != 1 {
