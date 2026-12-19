@@ -106,7 +106,8 @@ pub struct Packs {
 /// hero, just outside the view; a horde (`SpawnHorde`) from `horde_from`
 /// out to the ring's far edge, at difficulty `horde_difficulty` (a late-run
 /// spec). A pack's others arrive `pack_spread` (nearest, farthest) from
-/// its first, a split's pieces `split_spread` from where it fell. A
+/// its first, a split's pieces `split_spread` from where it fell, and a
+/// Splitting elite's (the Elite objective) `elite_split_spread`. A
 /// creature farther than `leash` from the hero is moved back to the ring.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -116,6 +117,7 @@ pub struct Spawning {
     pub horde_difficulty: f32,
     pub pack_spread: (f32, f32),
     pub split_spread: (f32, f32),
+    pub elite_split_spread: (f32, f32),
     pub leash: f32,
 }
 
@@ -127,6 +129,7 @@ impl Default for Spawning {
             horde_difficulty: 3.0,
             pack_spread: (8.0, 22.0),
             split_spread: (3.0, 10.0),
+            elite_split_spread: (6.0, 24.0),
             leash: 420.0,
         }
     }
@@ -139,6 +142,7 @@ impl Spawning {
             ("ring", self.ring, true),
             ("pack_spread", self.pack_spread, false),
             ("split_spread", self.split_spread, false),
+            ("elite_split_spread", self.elite_split_spread, false),
         ] {
             check_numbers("spawning", &[(field, near, positive), (field, far, positive)])?;
             if near > far {
@@ -914,6 +918,7 @@ mod tests {
                 horde_difficulty: 3.0,
                 pack_spread: (8.0, 22.0),
                 split_spread: (3.0, 10.0),
+                elite_split_spread: (6.0, 24.0),
                 leash: 420.0,
             }
         );
@@ -925,8 +930,12 @@ mod tests {
         assert_eq!(Pacing::from_ron(&text), Ok(pacing.clone()));
 
         // A partial block keeps the shipped numbers it leaves out.
-        let partial = SHIPPED_PACING.replacen("leash: 420.0,", "", 1).replacen("horde_from: 60.0,", "", 1);
+        let partial = SHIPPED_PACING
+            .replacen("leash: 420.0,", "", 1)
+            .replacen("horde_from: 60.0,", "", 1)
+            .replacen("elite_split_spread: (6.0, 24.0),", "", 1);
         assert!(!partial.contains("leash:") && !partial.contains("horde_from:"));
+        assert!(!partial.contains("elite_split_spread:"));
         assert_eq!(Pacing::from_ron(&partial), Ok(pacing));
     }
 
@@ -939,6 +948,10 @@ mod tests {
         assert_eq!(refused(|p| p.spawning.ring = (0.0, 235.0)), "spawning: ring must be above 0, got 0");
         assert!(refused(|p| p.spawning.pack_spread = (-1.0, 5.0)).starts_with("spawning: pack_spread"));
         assert!(refused(|p| p.spawning.split_spread = (9.0, 5.0)).starts_with("spawning: split_spread"));
+        assert_eq!(
+            refused(|p| p.spawning.elite_split_spread = (24.0, 6.0)),
+            "spawning: elite_split_spread must be (nearest, farthest), got (24, 6)"
+        );
         assert!(refused(|p| p.spawning.horde_difficulty = 0.0).starts_with("spawning: horde_difficulty"));
         assert!(refused(|p| p.spawning.horde_from = 300.0).starts_with("spawning: horde_from"));
         assert!(refused(|p| p.spawning.leash = 250.0).starts_with("spawning: leash"));

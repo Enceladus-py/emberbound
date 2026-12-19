@@ -85,4 +85,18 @@
             effects: [(stat: LastLight, change: Plus(0.45), at_most: Some(0.8))],
         ),
     ],
+    // How far the powers reach and how hard they push; their damage is the
+    // stat a synergy grants above. A foe's body radius is added to a radius.
+    //   comet_*: Comet Trail's blast where a special move ends.
+    //   arc_*: how far Blood Moon's critical hits arc on to another foe.
+    //   thorn_*: Bramble Fortress's thorns when the hero is hurt.
+    // Left out, a field keeps these numbers.
+    powers: (
+        comet_radius: 44.0,
+        comet_knockback: 180.0,
+        arc_range: 70.0,
+        arc_knockback: 30.0,
+        thorn_radius: 40.0,
+        thorn_knockback: 140.0,
+    ),
 )

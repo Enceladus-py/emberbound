@@ -81,8 +81,8 @@
             rally: Some((seconds: 3.0, haste: 2.0)),
         ),
     },
-    // How a move that carries the hero goes, shared by every hero (left
-    // out, these same numbers).
+    // How a move that carries the hero goes, and the hero's body, shared by
+    // every hero (left out, these same numbers).
     movement: (
         // A dash's speed (a Shadowstep's, a Volley Roll's, a lunge's), as a
         // multiple of the hero's move speed.
@@ -100,6 +100,9 @@
         // Seconds in which any knockback, the hero's or a monster's, loses
         // half of its speed.
         knockback_half_life: 0.08,
+        // The radius of the hero's body: what bumps into the ground and the
+        // horde, and what blows must reach to hurt them.
+        body_radius: 5.0,
     ),
     // How each kind of weapon strikes, shared by every weapon of that kind
     // (left out, these same numbers).

@@ -6,10 +6,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, DamageRequest, GameState, Health, HeroState, Player, SpriteId, SpriteLibrary, Team, layer,
+    Body, DamageRequest, GameState, Health, HeroState, Player, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::powers::{HALO_KNOCKBACK, HALO_RADIUS, HALO_REHIT, HALO_TOUCH, HALO_TURN};
+use emberbound_domain::powers::KutPowers;
 
 const EMBER_FPS: f32 = 10.0;
 
@@ -30,16 +30,18 @@ pub fn reset(mut halo: ResMut<Halo>) {
 #[derive(Component, Debug)]
 pub struct HaloEmber(u32);
 
-/// Where the `index`-th of `count` embers stands round `origin`.
-fn ember_at(origin: Vec2, angle: f32, index: u32, count: u32) -> Vec2 {
+/// Where the `index`-th of `count` embers stands on a circle of `radius`
+/// round `origin`.
+fn ember_at(origin: Vec2, radius: f32, angle: f32, index: u32, count: u32) -> Vec2 {
     let spacing = std::f32::consts::TAU / count.max(1) as f32;
-    origin + Vec2::from_angle(angle + index as f32 * spacing) * HALO_RADIUS
+    origin + Vec2::from_angle(angle + index as f32 * spacing) * radius
 }
 
 /// Turns the halo and burns what its embers touch.
 pub fn whirl(
     time: Res<Time>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     mut halo: ResMut<Halo>,
     hero: Single<(&Transform, &Health), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
@@ -47,10 +49,11 @@ pub fn whirl(
 ) {
     let dt = time.delta_secs();
     let stats = &hero_state.stats;
+    let shape = &tuning.boons.powers;
     let count = stats.halo_embers;
     let (hero_transform, health) = *hero;
     let origin = hero_transform.translation.truncate();
-    halo.angle = (halo.angle + HALO_TURN * dt).rem_euclid(std::f32::consts::TAU);
+    halo.angle = (halo.angle + shape.halo_turn * dt).rem_euclid(std::f32::consts::TAU);
     halo.struck.retain_mut(|(_, wait)| {
         *wait -= dt;
         *wait > 0.0
@@ -58,14 +61,14 @@ pub fn whirl(
     if count == 0 || stats.halo_damage <= 0.0 || health.is_dead() {
         return;
     }
-    let attack = AttackProfile::flat(stats.halo_damage, HALO_KNOCKBACK);
+    let attack = AttackProfile::flat(stats.halo_damage, shape.halo_knockback);
     for index in 0..count {
-        let ember = ember_at(origin, halo.angle, index, count);
+        let ember = ember_at(origin, shape.halo_radius, halo.angle, index, count);
         for (target, at, team, target_health, body) in &targets {
             if *team != Team::Horde || target_health.is_dead() {
                 continue;
             }
-            if at.translation.truncate().distance(ember) > HALO_TOUCH + body.radius {
+            if at.translation.truncate().distance(ember) > shape.halo_touch + body.radius {
                 continue;
             }
             if halo.struck.iter().any(|(struck, _)| *struck == target) {
@@ -73,7 +76,7 @@ pub fn whirl(
             }
             // Thrown outward, away from the hero.
             damage.write(DamageRequest { target, attack, origin });
-            halo.struck.push((target, HALO_REHIT));
+            halo.struck.push((target, shape.halo_rehit));
         }
     }
 }
@@ -84,6 +87,7 @@ pub fn whirl(
 pub fn show(
     fixed: Res<Time<Fixed>>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     halo: Res<Halo>,
     library: Res<SpriteLibrary>,
     hero: Single<&Transform, (With<Player>, Without<HaloEmber>)>,
@@ -92,7 +96,8 @@ pub fn show(
 ) {
     let count = hero_state.stats.halo_embers;
     let origin = hero.translation.truncate();
-    let angle = halo.angle + HALO_TURN * fixed.overstep().as_secs_f32();
+    let KutPowers { halo_radius, halo_turn, .. } = tuning.boons.powers;
+    let angle = halo.angle + halo_turn * fixed.overstep().as_secs_f32();
     let mut hung = vec![false; count as usize];
     for (entity, ember, mut transform) in &mut embers {
         let Some(slot) = hung.get_mut(ember.0 as usize).filter(|slot| !**slot) else {
@@ -100,11 +105,11 @@ pub fn show(
             continue;
         };
         *slot = true;
-        let at = ember_at(origin, angle, ember.0, count);
+        let at = ember_at(origin, halo_radius, angle, ember.0, count);
         transform.translation = at.extend(transform.translation.z);
     }
     for index in (0..count).filter(|index| !hung[*index as usize]) {
-        let at = ember_at(origin, angle, index, count);
+        let at = ember_at(origin, halo_radius, angle, index, count);
         commands.spawn((
             HaloEmber(index),
             library.animated(SpriteId::FireOrb, EMBER_FPS),
@@ -144,6 +149,10 @@ mod tests {
         app
     }
 
+    fn shape() -> KutPowers {
+        Tuning::default().boons.powers
+    }
+
     fn embers(app: &mut App) -> usize {
         let world = app.world_mut();
         world.query::<&HaloEmber>().iter(world).count()
@@ -170,7 +179,7 @@ mod tests {
     #[test]
     fn the_embers_burn_the_horde_round_the_hero_once_in_a_while() {
         let mut app = app(2, 5.0);
-        let ring = |angle: f32| Vec2::from_angle(angle) * HALO_RADIUS;
+        let ring = |angle: f32| Vec2::from_angle(angle) * shape().halo_radius;
         let mut spawn = |team: Team, at: Vec2| {
             let transform = Transform::from_translation(at.extend(0.0));
             app.world_mut().spawn((team, BODY, transform, Health::full(50.0))).id()
@@ -188,14 +197,14 @@ mod tests {
         assert!(!hits.contains(&friend) && !hits.contains(&far));
         // Two embers pass it about four times in two turns, but never more
         // often than it can be burned again.
-        let most = (200.0 * 0.02 / HALO_REHIT).ceil() as usize;
+        let most = (200.0 * 0.02 / shape().halo_rehit).ceil() as usize;
         assert!((2..=most).contains(&hits.len()), "{} hits", hits.len());
     }
 
     #[test]
     fn no_burn_without_the_kut() {
         let mut app = app(0, 0.0);
-        let at = Transform::from_translation((Vec2::X * HALO_RADIUS).extend(0.0));
+        let at = Transform::from_translation((Vec2::X * shape().halo_radius).extend(0.0));
         app.world_mut().spawn((Team::Horde, BODY, at, Health::full(50.0)));
         for _ in 0..100 {
             app.update();

@@ -1,0 +1,202 @@
+# Numeric consts allowed to stay in code in the gameplay crates (core, world,
+# combat, monsters). Every other gameplay number is data in assets/data/*.ron,
+# read through `Res<Tuning>` (#176); `checks::tuning::gameplay_crates_gain_no_tuning_consts`
+# fails on a numeric const missing here, and on an entry here that no longer
+# exists.
+#
+# One `path NAME category: reason` a line. Categories:
+#   cosmetic  looks only: animation rates, z layers, screen shake, alpha,
+#             sprite sizes, squash/stretch/tremble, how many particles
+#   engine    plumbing that never changes how a run plays: tile and chunk
+#             sizes, the step rate, view fallbacks, search and grid limits,
+#             "forever" sentinels, collision substeps, y-sort
+#   rule      a fixed rule of the game, not a tuning knob
+
+# core
+crates/core/src/components.rs SIDELESS rule: a blow from the bearer's own feet comes from no side
+crates/core/src/ground.rs CHUNK_TILES engine: tiles in a chunk of ground
+crates/core/src/ground.rs FALLBACK_HALF_VIEW engine: the view's size with no window (headless)
+crates/core/src/ground.rs RELIEF_RANGE cosmetic: how dark and light dune slopes are shaded
+crates/core/src/ground.rs RELIEF_STEP cosmetic: pixels between shading samples
+crates/core/src/ground.rs RELIEF_STRENGTH cosmetic: how strongly slopes are shaded
+crates/core/src/ground.rs SUN_FROM cosmetic: where the shading's sun stands
+crates/core/src/interpolate.rs FIXED_HZ engine: gameplay steps a second
+crates/core/src/lib.rs ACTORS cosmetic: z layer
+crates/core/src/lib.rs FX cosmetic: z layer
+crates/core/src/lib.rs GROUND cosmetic: z layer
+crates/core/src/lib.rs PICKUP cosmetic: z layer
+crates/core/src/lib.rs PROJECTILE cosmetic: z layer
+crates/core/src/lib.rs SHADOW cosmetic: z layer
+crates/core/src/lib.rs VIEW_HEIGHT engine: the camera's view height in world units
+crates/core/src/resources.rs CHUNK_CAPACITY engine: chunks kept in memory
+crates/core/src/resources.rs LOADED_RADIUS engine: chunks kept loaded round the hero
+crates/core/src/touch.rs AIM_DEAD_ZONE engine: touch input dead zone
+
+# world
+crates/world/src/camera.rs FALLBACK_ASPECT engine: the view's shape with no window
+crates/world/src/camera.rs FOLLOW_RATE cosmetic: how the camera eases after the hero
+crates/world/src/camera.rs LOW_QUALITY_SHAKE cosmetic: screen shake
+crates/world/src/camera.rs SHAKE_DECAY cosmetic: screen shake
+crates/world/src/camera.rs SHAKE_STRENGTH cosmetic: screen shake
+crates/world/src/hero.rs ANIMATION_FPS cosmetic: animation rate
+crates/world/src/hero.rs CAST_SECONDS cosmetic: how long the casting pose shows
+crates/world/src/hero.rs GHOST_ALPHA cosmetic: after-image alpha
+crates/world/src/hero.rs GHOST_EVERY cosmetic: after-images along a dash
+crates/world/src/hero.rs GHOST_SECONDS cosmetic: an after-image's fade
+crates/world/src/hero.rs GLINT_OFFSET cosmetic: where a primed weapon glints
+crates/world/src/hero.rs GLINT_TWINKLE cosmetic: the glint's twinkle
+crates/world/src/hero.rs RAPID_COOLDOWN cosmetic: when the strike pose is held between blows
+crates/world/src/hero.rs RAPID_SLACK cosmetic: how long the strike pose is held
+crates/world/src/hero.rs SHADOW_OFFSET_Y cosmetic: where the shadow is drawn
+crates/world/src/hero.rs SHADOW_OFFSET_Z cosmetic: z layer
+crates/world/src/hero.rs STRIKE_SECONDS cosmetic: how long the strike pose shows
+crates/world/src/hero.rs STRIKE_SHARE cosmetic: how long the strike pose shows
+crates/world/src/hero.rs WARD_FPS cosmetic: animation rate
+crates/world/src/movement.rs KNOCKBACK_REST_SPEED engine: knockback this slow is dropped
+crates/world/src/movement.rs MAX_STEP engine: collision substep, half a tile
+crates/world/src/steps.rs FEET_Y cosmetic: where footstep puffs rise
+crates/world/src/steps.rs MIN_SPEED cosmetic: when footstep puffs rise
+crates/world/src/steps.rs PUFF_Z cosmetic: z layer
+crates/world/src/steps.rs STRIDE cosmetic: distance between footstep puffs
+crates/world/src/tilemap.rs DRAW_MARGIN engine: chunks drawn past the view
+crates/world/src/tilemap.rs KEEP_MARGIN engine: chunks kept drawn past the view
+crates/world/src/tilemap.rs WATER_FPS cosmetic: animation rate
+crates/world/src/tilemap.rs WATER_Z cosmetic: z layer
+crates/world/src/ysort.rs RECENTRE_DISTANCE engine: y-sort precision
+crates/world/src/ysort.rs Z_PER_UNIT engine: y-sort depth
+
+# combat
+crates/combat/src/beam.rs BEAM_FPS cosmetic: animation rate
+crates/combat/src/beam.rs SPRITE_LENGTH cosmetic: sprite size
+crates/combat/src/bloom.rs FADE_STEPS cosmetic: fade
+crates/combat/src/bloom.rs PATCH_FPS cosmetic: animation rate
+crates/combat/src/bloom.rs PATCH_Z cosmetic: z layer
+crates/combat/src/companion.rs COMPANION_FPS cosmetic: animation rate
+crates/combat/src/companion.rs COMPANION_Z cosmetic: z layer
+crates/combat/src/companion.rs SHADOW_SCALE cosmetic: shadow size
+crates/combat/src/companion.rs TURN_SPEED cosmetic: when the sprite flips
+crates/combat/src/damage.rs DRAGON_BURST_RADIUS cosmetic: particles
+crates/combat/src/damage.rs DRAGON_DEATH_BURSTS cosmetic: particles
+crates/combat/src/damage.rs DRAGON_DEATH_SHAKE cosmetic: screen shake
+crates/combat/src/damage.rs HURT_SHAKE cosmetic: screen shake
+crates/combat/src/damage.rs REBIRTH_BURSTS cosmetic: particles
+crates/combat/src/damage.rs REBIRTH_BURST_SPREAD cosmetic: particles
+crates/combat/src/damage.rs REBIRTH_SHAKE cosmetic: screen shake
+crates/combat/src/damage.rs WARD_BURST_SPREAD cosmetic: particles
+crates/combat/src/flail.rs BALL_FPS cosmetic: animation rate
+crates/combat/src/halo.rs EMBER_FPS cosmetic: animation rate
+crates/combat/src/loot.rs BOB_HEIGHT cosmetic: pickup bob
+crates/combat/src/loot.rs BOB_SPEED cosmetic: pickup bob
+crates/combat/src/loot.rs FOLDED_SCALE cosmetic: sprite size of a folded orb
+crates/combat/src/loot.rs PICKUP_FPS cosmetic: animation rate
+crates/combat/src/meteor.rs IMPACT_FPS cosmetic: animation rate
+crates/combat/src/meteor.rs MARK_FPS cosmetic: animation rate
+crates/combat/src/meteor.rs MARK_Z cosmetic: z layer
+crates/combat/src/nova.rs RING_FPS cosmetic: animation rate
+crates/combat/src/poison.rs FLOOR rule: venom never takes the last of the health
+crates/combat/src/projectile.rs IMPACT_SETBACK engine: pushes along a shot's flight, not its strength
+crates/combat/src/projectile.rs PROJECTILE_FPS cosmetic: animation rate
+crates/combat/src/sword.rs SLAM_FPS cosmetic: animation rate
+crates/combat/src/sword.rs SLASH_FPS cosmetic: animation rate
+crates/combat/src/synergy.rs COMET_BURSTS cosmetic: particles
+crates/combat/src/synergy.rs THORN_BURSTS cosmetic: particles
+crates/combat/src/wake.rs FADE_STEPS cosmetic: fade
+crates/combat/src/wake.rs PATCH_FPS cosmetic: animation rate
+crates/combat/src/wake.rs PATCH_Z cosmetic: z layer
+
+# monsters
+crates/monsters/src/ai/blink.rs FADE_SHIELD engine: a shield outlasting the fade, taken off by hand
+crates/monsters/src/ai/bog.rs FADE_STEPS cosmetic: fade
+crates/monsters/src/ai/bog.rs PUDDLE_FPS cosmetic: animation rate
+crates/monsters/src/ai/bog.rs PUDDLE_Z cosmetic: z layer
+crates/monsters/src/ai/burrow.rs TREMBLE cosmetic: telegraph tremble
+crates/monsters/src/ai/burrow.rs TREMBLE_RATE cosmetic: telegraph tremble
+crates/monsters/src/ai/burrow.rs UNDER_SHIELD_SLACK engine: a shield outlasting the dive, taken off by hand
+crates/monsters/src/ai/crowd.rs GRID_FROM engine: when the push grid pays off
+crates/monsters/src/ai/crowd.rs GRID_REACH engine: where the push grid loses precision
+crates/monsters/src/ai/frost.rs FADE_STEPS cosmetic: fade
+crates/monsters/src/ai/frost.rs PATCH_FPS cosmetic: animation rate
+crates/monsters/src/ai/frost.rs PATCH_Z cosmetic: z layer
+crates/monsters/src/ai/lunge.rs DASH_STRETCH cosmetic: squash and stretch
+crates/monsters/src/ai/lunge.rs SQUASH cosmetic: squash and stretch
+crates/monsters/src/ai/lunge.rs TREMBLE cosmetic: telegraph tremble
+crates/monsters/src/ai/lunge.rs TREMBLE_RATE cosmetic: telegraph tremble
+crates/monsters/src/brute.rs CALL_DUST cosmetic: particles
+crates/monsters/src/brute.rs CHARGE_STRETCH cosmetic: squash and stretch
+crates/monsters/src/brute.rs CRACK_FADE_STEPS cosmetic: fade
+crates/monsters/src/brute.rs CRACK_FPS cosmetic: animation rate
+crates/monsters/src/brute.rs CRACK_OPENING_ALPHA cosmetic: alpha
+crates/monsters/src/brute.rs CRACK_SPRITE cosmetic: sprite size
+crates/monsters/src/brute.rs CRACK_Z cosmetic: z layer
+crates/monsters/src/brute.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/brute.rs LANE_FPS cosmetic: animation rate
+crates/monsters/src/brute.rs LANE_SPRITE cosmetic: sprite size
+crates/monsters/src/brute.rs LANE_WIDTH cosmetic: how wide the charge lane is drawn
+crates/monsters/src/brute.rs LANE_Z cosmetic: z layer
+crates/monsters/src/brute.rs SLAM_DUST cosmetic: particles
+crates/monsters/src/brute.rs SLAM_REAR cosmetic: squash and stretch
+crates/monsters/src/brute.rs SLAM_SHAKE cosmetic: screen shake
+crates/monsters/src/burrower.rs ARC_RISE cosmetic: squash and stretch
+crates/monsters/src/burrower.rs BREACH_DUST cosmetic: particles
+crates/monsters/src/burrower.rs BREACH_SHAKE cosmetic: screen shake
+crates/monsters/src/burrower.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/burrower.rs MOUND_SCALE cosmetic: sprite size
+crates/monsters/src/burrower.rs TREMBLE cosmetic: telegraph tremble
+crates/monsters/src/burrower.rs TREMBLE_RATE cosmetic: telegraph tremble
+crates/monsters/src/burrower.rs UNDER_SHIELD engine: forever sentinel, taken off by hand
+crates/monsters/src/dragon/ash.rs FLOOD_BURN_ALPHA cosmetic: alpha
+crates/monsters/src/dragon/ash.rs FLOOD_DRAWN cosmetic: how far the lava floor is drawn
+crates/monsters/src/dragon/ash.rs FLOOD_FPS cosmetic: animation rate
+crates/monsters/src/dragon/ash.rs FLOOD_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/ash.rs FLOOD_WARN_ALPHA cosmetic: alpha
+crates/monsters/src/dragon/ash.rs FLOOD_Z cosmetic: z layer
+crates/monsters/src/dragon/ash.rs IMPACT_FPS cosmetic: animation rate
+crates/monsters/src/dragon/ash.rs IMPACT_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/ash.rs MARK_FPS cosmetic: animation rate
+crates/monsters/src/dragon/ash.rs MARK_Z cosmetic: z layer
+crates/monsters/src/dragon/ash.rs RING_FPS cosmetic: animation rate
+crates/monsters/src/dragon/ash.rs RING_Z cosmetic: z layer
+crates/monsters/src/dragon/attacks.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/attacks.rs NOVA_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/blizzard.rs BLIZZARD_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/flight.rs BREATH_SWELL cosmetic: telegraph swell
+crates/monsters/src/dragon/flight.rs CHARGE_COIL cosmetic: squash and stretch
+crates/monsters/src/dragon/flight.rs CHARGE_STRETCH cosmetic: squash and stretch
+crates/monsters/src/dragon/flight.rs CHARGE_TREMBLE cosmetic: telegraph tremble
+crates/monsters/src/dragon/flight.rs CHARGE_TREMBLE_RATE cosmetic: telegraph tremble
+crates/monsters/src/dragon/spawn.rs ARRIVAL_SHAKE cosmetic: screen shake
+crates/monsters/src/dragon/spawn.rs CHANT_FPS cosmetic: animation rate
+crates/monsters/src/dragon/spawn.rs GLOW_FPS cosmetic: animation rate
+crates/monsters/src/dragon/spawn.rs HEAVE_FPS cosmetic: animation rate
+crates/monsters/src/dragon/spawn.rs SHADOW_SPRITE_WIDTH cosmetic: sprite size
+crates/monsters/src/dragon/spawn.rs SHADOW_WIDTH_FACTOR cosmetic: shadow size
+crates/monsters/src/dragon/spawn.rs STOMP_FPS cosmetic: animation rate
+crates/monsters/src/dragon/spawn.rs WING_FPS cosmetic: animation rate
+crates/monsters/src/hydra.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/hydra.rs GUARD_SECONDS engine: forever sentinel, lifted by hand
+crates/monsters/src/hydra.rs HEAD_FPS cosmetic: animation rate
+crates/monsters/src/ice_wall.rs GLINT_FPS cosmetic: animation rate
+crates/monsters/src/ice_wall.rs PILLAR_DUST cosmetic: particles
+crates/monsters/src/posture.rs FLIP_DEAD_ZONE cosmetic: when the sprite flips
+crates/monsters/src/route.rs DIRECT_DISTANCE engine: route search, where a walker stops following the route
+crates/monsters/src/route.rs ROUTE_RADIUS engine: route search window
+crates/monsters/src/sentinel.rs BEAM_FPS cosmetic: animation rate
+crates/monsters/src/sentinel.rs BEAM_SPRITE cosmetic: sprite size
+crates/monsters/src/sentinel.rs BEAM_Z cosmetic: z layer
+crates/monsters/src/sentinel.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/sentinel.rs SWEEP_ALPHA cosmetic: alpha
+crates/monsters/src/sentinel.rs WINDUP_ALPHA cosmetic: alpha
+crates/monsters/src/spawning.rs FLAP_FPS cosmetic: animation rate
+crates/monsters/src/spawning.rs FLYER_HOVER cosmetic: how high flyers are drawn
+crates/monsters/src/spawning.rs MAP_MARGIN engine: the solid forest at the map's edge
+crates/monsters/src/spawning.rs SHADOW_Z cosmetic: z layer
+crates/monsters/src/spawning.rs SPOT_ATTEMPTS engine: spawn spot search limit
+crates/monsters/src/spawning.rs WALK_FPS cosmetic: animation rate
+crates/monsters/src/summoner.rs CHANT_PULSE cosmetic: telegraph swell
+crates/monsters/src/summoner.rs CHANT_SWELL cosmetic: telegraph swell
+crates/monsters/src/summoner.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/summoner.rs PORTAL_FPS cosmetic: animation rate
+crates/monsters/src/summoner.rs PORTAL_SCALE cosmetic: sprite size
+crates/monsters/src/summoner.rs PORTAL_SMOKE cosmetic: particles
+crates/monsters/src/summoner.rs PORTAL_Z cosmetic: z layer
+crates/monsters/src/summoner.rs RAISE_DUST cosmetic: particles

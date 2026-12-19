@@ -4,22 +4,22 @@
 //! is no blow of the hero's own, so it never leaps again.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, FxKind, FxRequest, Health, HeroState, Team};
+use emberbound_core::{Body, FxKind, FxRequest, Health, HeroState, Team, Tuning};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers;
 
 use crate::blows::{BlowLanded, FollowUps};
 
-const ARC_KNOCKBACK: f32 = 40.0;
-
 pub fn arc(
     mut landed: MessageReader<BlowLanded>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     horde: Query<(Entity, &Transform, &Team, &Health, &Body)>,
     mut follow_ups: ResMut<FollowUps>,
     mut fx: MessageWriter<FxRequest>,
 ) {
     let stats = &hero_state.stats;
+    let shape = &tuning.boons.powers;
     // At most a few arcs a step: a sweep of critical hits through a crowd
     // would otherwise search the whole horde once a hit.
     // (Every blow is read, so none is left over for the next step.)
@@ -28,7 +28,7 @@ pub fn arc(
         .filter(|blow| blow.critical)
         .filter_map(|blow| powers::arc(stats, blow.amount).map(|leap| (blow.target, blow.position, leap)))
         .collect();
-    leaps.truncate(powers::ARC_LEAPS_PER_STEP);
+    leaps.truncate(shape.arc_leaps_per_step);
     if leaps.is_empty() {
         return;
     }
@@ -43,12 +43,12 @@ pub fn arc(
             .iter()
             .filter(|(target, ..)| *target != struck)
             .map(|&(target, at, radius)| (target, at, at.distance(from) - radius))
-            .filter(|(.., gap)| *gap <= powers::ARC_RANGE)
+            .filter(|(.., gap)| *gap <= shape.arc_range)
             // Ties go to the lower entity, so the leap never depends on
             // the order the query walks in.
             .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
         if let Some((target, at, _)) = nearest {
-            follow_ups.owe(target, AttackProfile::flat(leap, ARC_KNOCKBACK), from);
+            follow_ups.owe(target, AttackProfile::flat(leap, shape.arc_knockback), from);
             fx.write(FxRequest::at(FxKind::HitSpark, at));
         }
     }
@@ -71,6 +71,7 @@ mod tests {
             .add_message::<FxRequest>()
             .add_message::<DamageRequest>()
             .init_resource::<HeroState>()
+            .init_resource::<Tuning>()
             .init_resource::<FollowUps>()
             .add_systems(Update, (release, arc).chain());
         app.world_mut().resource_mut::<HeroState>().stats.arc_share = share;
@@ -125,7 +126,7 @@ mod tests {
         app.update();
         app.update();
         let leaps = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().count();
-        assert_eq!(leaps, powers::ARC_LEAPS_PER_STEP);
+        assert_eq!(leaps, app.world().resource::<Tuning>().boons.powers.arc_leaps_per_step);
     }
 
     #[test]

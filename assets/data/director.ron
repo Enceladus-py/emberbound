@@ -29,7 +29,8 @@
     // (nearest, farthest) round the hero, just outside the view; a horde
     // (`SpawnHorde`) from `horde_from` out to the ring's far edge, as at
     // difficulty `horde_difficulty`. A pack's others arrive `pack_spread` from
-    // its first, a split's pieces `split_spread` from where it fell. Anything
+    // its first, a split's pieces `split_spread` from where it fell, and a
+    // Splitting elite's (the Elite objective) `elite_split_spread`. Anything
     // farther than `leash` from the hero is moved back to the ring.
     spawning: (
         ring: (235.0, 280.0),
@@ -37,6 +38,7 @@
         horde_difficulty: 3.0,
         pack_spread: (8.0, 22.0),
         split_spread: (3.0, 10.0),
+        elite_split_spread: (6.0, 24.0),
         leash: 420.0,
     ),
 )

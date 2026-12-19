@@ -266,4 +266,39 @@
         rush_haste: 0.5,
         lifesteal_per_second: 0.15,
     ),
+    // Run variety: the shape of the newer kut's powers; their strength is
+    // the stat each kut raises above. A foe's body radius is added to a
+    // reach (`arc_range`, `halo_touch`).
+    //   smoulder_*: Smoulder's burn lasts `smoulder_seconds` and bites every
+    //     `smoulder_tick`.
+    //   chill_seconds: how long Rimebite's chill lasts.
+    //   rush_*: Asena's Fury lasts `rush_seconds` after the latest kill and
+    //     counts at most `rush_kills` kills.
+    //   arc_*: how far Stormcall's lightning leaps, how many leap in one
+    //     step at most, and its knockback.
+    //   skyfall_*: Tengri's Wrath's star is called `skyfall_delay` seconds
+    //     after a move that carries the hero starts; how wide it lands and
+    //     its knockback.
+    //   halo_*: the Ember Halo's circle, its turn (radians a second), how
+    //     near an ember touches, the seconds before it burns the same foe
+    //     again, and its knockback.
+    // Left out, a field keeps these numbers.
+    powers: (
+        smoulder_seconds: 3.0,
+        smoulder_tick: 0.5,
+        chill_seconds: 1.5,
+        rush_seconds: 3.0,
+        rush_kills: 5,
+        arc_range: 70.0,
+        arc_leaps_per_step: 6,
+        arc_knockback: 40.0,
+        skyfall_delay: 0.2,
+        skyfall_radius: 34.0,
+        skyfall_knockback: 180.0,
+        halo_radius: 20.0,
+        halo_turn: 3.2,
+        halo_touch: 7.0,
+        halo_rehit: 0.6,
+        halo_knockback: 30.0,
+    ),
 )

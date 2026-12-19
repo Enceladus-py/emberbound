@@ -148,7 +148,7 @@
             // first, then mummy archers, and sand wurms once a boss has
             // fallen.
             stages: [
-                (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 3.0), (Scarab, 1.0)]),
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 1.5), (Scarab, 1.0)]),
                 (
                     dragons_slain: 0,
                     after_seconds: 25.0,

@@ -5,9 +5,8 @@
 //! hangs the called stars, so this system needs no `Commands` of its own.
 
 use bevy::prelude::*;
-use emberbound_core::{DashCooldown, HeroState, Player};
+use emberbound_core::{DashCooldown, HeroState, Player, Tuning};
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::powers::{SKYFALL_DELAY, SKYFALL_KNOCKBACK};
 
 /// The special move last seen, and a star waiting to be called.
 #[derive(Resource, Default, Debug)]
@@ -31,6 +30,7 @@ pub fn reset(mut skyfall: ResMut<Skyfall>, mut stars: ResMut<Stars>) {
 pub fn watch(
     time: Res<Time>,
     hero_state: Res<HeroState>,
+    tuning: Res<Tuning>,
     hero: Single<(&Transform, &DashCooldown), With<Player>>,
     mut skyfall: ResMut<Skyfall>,
     mut stars: ResMut<Stars>,
@@ -45,7 +45,7 @@ pub fn watch(
     }
     if moved {
         let carried = hero_state.hero.signature().carries_the_hero();
-        skyfall.calling_in = Some(if carried { SKYFALL_DELAY } else { 0.0 });
+        skyfall.calling_in = Some(if carried { tuning.boons.powers.skyfall_delay } else { 0.0 });
     }
     let Some(left) = skyfall.calling_in.as_mut() else { return };
     *left -= time.delta_secs();
@@ -54,7 +54,7 @@ pub fn watch(
     }
     skyfall.calling_in = None;
     let at = transform.translation.truncate();
-    stars.0.push((at, AttackProfile::flat(damage, SKYFALL_KNOCKBACK)));
+    stars.0.push((at, AttackProfile::flat(damage, tuning.boons.powers.skyfall_knockback)));
 }
 
 #[cfg(test)]
@@ -106,11 +106,12 @@ mod tests {
         let stars = dash(&mut app, hero, Vec2::X * 10.0, 8);
         assert_eq!(stars.len(), 1);
         let (at, attack) = stars[0];
-        // Called once the dash is done (after SKYFALL_DELAY, four or five
+        // Called once the dash is done (after `skyfall_delay`, four or five
         // frames), not where it began.
         assert!((40.0..=50.0).contains(&at.x), "{stars:?}");
         assert_eq!(at.y, 0.0);
-        assert_eq!((attack.damage, attack.knockback), (25.0, SKYFALL_KNOCKBACK));
+        let knockback = app.world().resource::<Tuning>().boons.powers.skyfall_knockback;
+        assert_eq!((attack.damage, attack.knockback), (25.0, knockback));
         assert!(!attack.hero_blow);
     }
 

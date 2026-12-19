@@ -2,43 +2,130 @@
 //! are tested here and `combat` only carries them out.
 //!
 //! Each power reads its number from a [`HeroStats`] field, which the kut in
-//! `assets/data/boons.ron` raise from zero (off). What stays in code is how
-//! long a burn, a chill or a rush lasts, how far an arc leaps and the like:
-//! the shape of a power, not its strength.
+//! `assets/data/boons.ron` raise from zero (off). How long a burn, a chill
+//! or a rush lasts, how far an arc leaps and the like, the shape of a power
+//! rather than its strength, is that file's `powers` block ([`KutPowers`]).
 
 use serde::{Deserialize, Serialize};
 
 use crate::progression::HeroStats;
 use crate::tuning::{TuningError, check_numbers};
 
-/// Smoulder: a burn lasts this long, and bites every [`SMOULDER_TICK`].
-pub const SMOULDER_SECONDS: f32 = 3.0;
-pub const SMOULDER_TICK: f32 = 0.5;
-/// Rimebite: how long a blow's chill lasts.
-pub const CHILL_SECONDS: f32 = 1.5;
-/// Asena's Fury: a rush lasts this long after the latest kill, and counts
-/// at most this many kills.
-pub const RUSH_SECONDS: f32 = 3.0;
-pub const RUSH_KILLS: u32 = 5;
-/// Stormcall: how far a critical hit's arc leaps, in world units, and how
-/// many arcs leap in one step at most (a sweep of critical hits through a
-/// crowd sends this many; the rest strike no lightning).
-pub const ARC_RANGE: f32 = 70.0;
-pub const ARC_LEAPS_PER_STEP: usize = 6;
-/// Tengri's Wrath: how long after the special move starts the star is
-/// called (about as long as a dash carries the hero), and how wide it lands.
-pub const SKYFALL_DELAY: f32 = 0.2;
-pub const SKYFALL_RADIUS: f32 = 34.0;
-pub const SKYFALL_KNOCKBACK: f32 = 180.0;
-/// Ember Halo: the circle the embers fly on, how fast they go round
-/// (radians a second), how close a monster must be to be touched, and how
-/// long before the halo may burn the same monster again. The ring runs
-/// close, so it burns what crowds the hero as well as what closes in.
-pub const HALO_RADIUS: f32 = 20.0;
-pub const HALO_TURN: f32 = 3.2;
-pub const HALO_TOUCH: f32 = 7.0;
-pub const HALO_REHIT: f32 = 0.6;
-pub const HALO_KNOCKBACK: f32 = 30.0;
+/// The shape of the newer kut's powers: how long a burn, a chill or a rush
+/// lasts, how far an arc leaps, where a star falls and how the halo turns
+/// (the `powers` block of `assets/data/boons.ron`). How strong each power
+/// is stays the [`HeroStats`] field its kut raises. Left out, a field
+/// keeps the shipped number.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KutPowers {
+    /// Smoulder: a burn lasts this long, and bites every `smoulder_tick`.
+    pub smoulder_seconds: f32,
+    pub smoulder_tick: f32,
+    /// Rimebite: how long a blow's chill lasts.
+    pub chill_seconds: f32,
+    /// Asena's Fury: a rush lasts this long after the latest kill, and
+    /// counts at most this many kills.
+    pub rush_seconds: f32,
+    pub rush_kills: u32,
+    /// Stormcall: how far a critical hit's arc leaps, in world units (past
+    /// the foe's body radius), how many arcs leap in one step at most (a
+    /// sweep of critical hits through a crowd sends this many; the rest
+    /// strike no lightning), and the arc's knockback.
+    pub arc_range: f32,
+    pub arc_leaps_per_step: usize,
+    pub arc_knockback: f32,
+    /// Tengri's Wrath: how long after the special move starts the star is
+    /// called (about as long as a dash carries the hero), how wide it lands
+    /// and its knockback.
+    pub skyfall_delay: f32,
+    pub skyfall_radius: f32,
+    pub skyfall_knockback: f32,
+    /// Ember Halo: the circle the embers fly on, how fast they go round
+    /// (radians a second), how close a monster must be to be touched (past
+    /// its body radius), how long before the halo may burn the same monster
+    /// again, and the embers' knockback. The ring runs close, so it burns
+    /// what crowds the hero as well as what closes in.
+    pub halo_radius: f32,
+    pub halo_turn: f32,
+    pub halo_touch: f32,
+    pub halo_rehit: f32,
+    pub halo_knockback: f32,
+}
+
+impl Default for KutPowers {
+    fn default() -> Self {
+        Self {
+            smoulder_seconds: 3.0,
+            smoulder_tick: 0.5,
+            chill_seconds: 1.5,
+            rush_seconds: 3.0,
+            rush_kills: 5,
+            arc_range: 70.0,
+            arc_leaps_per_step: 6,
+            arc_knockback: 40.0,
+            skyfall_delay: 0.2,
+            skyfall_radius: 34.0,
+            skyfall_knockback: 180.0,
+            halo_radius: 20.0,
+            halo_turn: 3.2,
+            halo_touch: 7.0,
+            halo_rehit: 0.6,
+            halo_knockback: 30.0,
+        }
+    }
+}
+
+impl KutPowers {
+    pub fn validate(&self) -> Result<(), TuningError> {
+        let KutPowers {
+            smoulder_seconds,
+            smoulder_tick,
+            chill_seconds,
+            rush_seconds,
+            rush_kills,
+            arc_range,
+            arc_leaps_per_step,
+            arc_knockback,
+            skyfall_delay,
+            skyfall_radius,
+            skyfall_knockback,
+            halo_radius,
+            halo_turn,
+            halo_touch,
+            halo_rehit,
+            halo_knockback,
+        } = *self;
+        check_numbers(
+            "powers",
+            &[
+                ("smoulder_seconds", smoulder_seconds, true),
+                ("smoulder_tick", smoulder_tick, true),
+                ("chill_seconds", chill_seconds, true),
+                ("rush_seconds", rush_seconds, true),
+                ("arc_range", arc_range, true),
+                ("arc_knockback", arc_knockback, false),
+                ("skyfall_delay", skyfall_delay, false),
+                ("skyfall_radius", skyfall_radius, true),
+                ("skyfall_knockback", skyfall_knockback, false),
+                ("halo_radius", halo_radius, true),
+                ("halo_turn", halo_turn, false),
+                ("halo_touch", halo_touch, false),
+                ("halo_rehit", halo_rehit, true),
+                ("halo_knockback", halo_knockback, false),
+            ],
+        )?;
+        if rush_kills == 0 || arc_leaps_per_step == 0 {
+            return Err(TuningError("powers: rush_kills and arc_leaps_per_step must be at least 1".into()));
+        }
+        if smoulder_tick > smoulder_seconds {
+            return Err(TuningError(format!(
+                "powers: smoulder_tick ({smoulder_tick}) must be at most smoulder_seconds ({smoulder_seconds})"
+            )));
+        }
+        Ok(())
+    }
+}
 
 /// The most the newer kut's powers may do, however many of them stack
 /// (`limits` in `assets/data/boons.ron`).
@@ -119,8 +206,8 @@ pub fn arc(stats: &HeroStats, dealt: f32) -> Option<f32> {
 }
 
 /// Rimebite: the chill a blow lays on, as (share of speed lost, seconds).
-pub fn chill(stats: &HeroStats) -> Option<(f32, f32)> {
-    (stats.chill_on_hit > 0.0).then_some((stats.chill_on_hit.min(0.9), CHILL_SECONDS))
+pub fn chill(stats: &HeroStats, powers: &KutPowers) -> Option<(f32, f32)> {
+    (stats.chill_on_hit > 0.0).then_some((stats.chill_on_hit.min(0.9), powers.chill_seconds))
 }
 
 /// Second Wind: the health restored for `levels` gained at once.
@@ -134,18 +221,22 @@ pub fn level_heal(stats: &HeroStats, levels: u32) -> f32 {
 pub struct Burn {
     /// Damage of each bite.
     pub per_tick: f32,
+    /// Seconds between bites.
+    every: f32,
     ticks_left: u32,
     until_tick: f32,
 }
 
 impl Burn {
     /// The burn the hero's own blow leaves, if they burn at all.
-    pub fn lit(stats: &HeroStats) -> Option<Burn> {
-        let per_tick = stats.smoulder_damage * SMOULDER_TICK;
+    pub fn lit(stats: &HeroStats, powers: &KutPowers) -> Option<Burn> {
+        let every = powers.smoulder_tick;
+        let per_tick = stats.smoulder_damage * every;
         (per_tick > 0.0).then_some(Burn {
             per_tick,
-            ticks_left: (SMOULDER_SECONDS / SMOULDER_TICK).round() as u32,
-            until_tick: SMOULDER_TICK,
+            every,
+            ticks_left: (powers.smoulder_seconds / every).round() as u32,
+            until_tick: every,
         })
     }
 
@@ -154,7 +245,7 @@ impl Burn {
         let mut bites = 0;
         self.until_tick -= dt;
         while self.until_tick <= 0.0 && self.ticks_left > 0 {
-            self.until_tick += SMOULDER_TICK;
+            self.until_tick += self.every;
             self.ticks_left -= 1;
             bites += 1;
         }
@@ -175,14 +266,15 @@ pub struct Rush {
 }
 
 impl Rush {
-    /// `kills` more kills: the rush grows (up to [`RUSH_KILLS`]) and lasts
-    /// [`RUSH_SECONDS`] from now. Without the kut, nothing builds up.
-    pub fn rouse(&mut self, stats: &HeroStats, kills: u32) {
+    /// `kills` more kills: the rush grows (up to
+    /// [`KutPowers::rush_kills`]) and lasts [`KutPowers::rush_seconds`]
+    /// from now. Without the kut, nothing builds up.
+    pub fn rouse(&mut self, stats: &HeroStats, kills: u32, powers: &KutPowers) {
         if kills == 0 || stats.rush_haste <= 0.0 {
             return;
         }
-        self.kills = (self.kills + kills).min(RUSH_KILLS);
-        self.left = RUSH_SECONDS;
+        self.kills = (self.kills + kills).min(powers.rush_kills);
+        self.left = powers.rush_seconds;
     }
 
     /// Lets `dt` seconds pass; once the rush runs out, it is gone at once.
@@ -251,6 +343,10 @@ mod tests {
         BoonTable::shipped().limits
     }
 
+    fn powers() -> KutPowers {
+        BoonTable::shipped().powers
+    }
+
     fn with(boons: &[Boon]) -> HeroStats {
         let table = BoonTable::shipped();
         let mut stats = HeroStats::default();
@@ -267,11 +363,11 @@ mod tests {
         assert_eq!(against_dragon(&stats), 1.0);
         assert!(!executes(&stats, 0.01));
         assert_eq!(arc(&stats, 40.0), None);
-        assert_eq!(chill(&stats), None);
+        assert_eq!(chill(&stats, &powers()), None);
         assert_eq!(level_heal(&stats, 2), 0.0);
-        assert_eq!(Burn::lit(&stats), None);
+        assert_eq!(Burn::lit(&stats, &powers()), None);
         let mut rush = Rush::default();
-        rush.rouse(&stats, 3);
+        rush.rouse(&stats, 3, &powers());
         assert_eq!((rush.kills(), rush.haste(&stats, &limits())), (0, 0.0));
         let mut ward = Ward::default();
         assert!(!ward.block(&stats));
@@ -310,7 +406,7 @@ mod tests {
     #[test]
     fn rimebite_chills_for_a_moment() {
         let stats = with(&[Boon::Rimebite, Boon::Rimebite]);
-        assert_eq!(chill(&stats), Some((0.4, CHILL_SECONDS)));
+        assert_eq!(chill(&stats, &powers()), Some((0.4, powers().chill_seconds)));
     }
 
     #[test]
@@ -323,34 +419,36 @@ mod tests {
     #[test]
     fn a_burn_bites_on_its_ticks_then_goes_out() {
         let stats = with(&[Boon::Smoulder]);
-        let mut burn = Burn::lit(&stats).unwrap();
+        let powers = powers();
+        let mut burn = Burn::lit(&stats, &powers).unwrap();
         assert_eq!(burn.per_tick, 2.0);
         let mut bites = 0;
         let dt = 1.0 / 60.0;
-        for _ in 0..(SMOULDER_SECONDS / dt).round() as u32 + 2 {
+        for _ in 0..(powers.smoulder_seconds / dt).round() as u32 + 2 {
             bites += burn.tick(dt);
         }
         assert_eq!(bites, 6);
         assert!(burn.is_out());
         assert_eq!(burn.tick(1.0), 0);
         // A big step lets every bite due fall at once.
-        let mut slow = Burn::lit(&stats).unwrap();
+        let mut slow = Burn::lit(&stats, &powers).unwrap();
         assert_eq!(slow.tick(1.2), 2);
     }
 
     #[test]
     fn a_rush_builds_with_kills_and_fades() {
         let stats = with(&[Boon::AsenasFury]);
+        let KutPowers { rush_kills, rush_seconds, .. } = powers();
         let mut rush = Rush::default();
-        rush.rouse(&stats, 2);
+        rush.rouse(&stats, 2, &powers());
         assert!((rush.haste(&stats, &limits()) - 0.16).abs() < 1e-5);
-        rush.rouse(&stats, 10);
-        assert_eq!(rush.kills(), RUSH_KILLS);
-        rush.wear(RUSH_SECONDS - 0.1);
-        assert_eq!(rush.kills(), RUSH_KILLS, "a kill keeps it going");
-        rush.rouse(&stats, 1);
-        rush.wear(RUSH_SECONDS - 0.1);
-        assert_eq!(rush.kills(), RUSH_KILLS);
+        rush.rouse(&stats, 10, &powers());
+        assert_eq!(rush.kills(), rush_kills);
+        rush.wear(rush_seconds - 0.1);
+        assert_eq!(rush.kills(), rush_kills, "a kill keeps it going");
+        rush.rouse(&stats, 1, &powers());
+        rush.wear(rush_seconds - 0.1);
+        assert_eq!(rush.kills(), rush_kills);
         rush.wear(0.2);
         assert_eq!((rush.kills(), rush.haste(&stats, &limits())), (0, 0.0));
     }
@@ -363,7 +461,7 @@ mod tests {
         let mut stats = with(&[Boon::AsenasFury, Boon::AsenasFury, Boon::AsenasFury]);
         let mut rush = Rush::default();
         assert_eq!(rush.cooldown(&stats, &limits), stats.attack_cooldown, "no kills, no hurry");
-        rush.rouse(&stats, RUSH_KILLS);
+        rush.rouse(&stats, powers().rush_kills, &powers());
         // Three stacks at 0.08 a kill, five kills: 1.2, held to the limit.
         assert_eq!(rush.haste(&stats, &limits), limits.rush_haste);
         let base = stats.attack_cooldown;
@@ -408,5 +506,69 @@ mod tests {
         assert!(!ward.stands(&stats));
         ward.tick(0.5);
         assert!(ward.block(&stats));
+    }
+
+    #[test]
+    fn powers_are_data_with_the_old_numbers_as_defaults() {
+        use crate::boons::SHIPPED_BOONS;
+        let shipped = BoonTable::shipped();
+        assert_eq!(shipped.powers, KutPowers::default());
+        assert_eq!(
+            KutPowers::default(),
+            KutPowers {
+                smoulder_seconds: 3.0,
+                smoulder_tick: 0.5,
+                chill_seconds: 1.5,
+                rush_seconds: 3.0,
+                rush_kills: 5,
+                arc_range: 70.0,
+                arc_leaps_per_step: 6,
+                arc_knockback: 40.0,
+                skyfall_delay: 0.2,
+                skyfall_radius: 34.0,
+                skyfall_knockback: 180.0,
+                halo_radius: 20.0,
+                halo_turn: 3.2,
+                halo_touch: 7.0,
+                halo_rehit: 0.6,
+                halo_knockback: 30.0,
+            }
+        );
+        // Without the block, and with a field left out, the same numbers.
+        let start = SHIPPED_BOONS.find("    powers: (").expect("a powers block");
+        let end = SHIPPED_BOONS[start..].find("),\n").expect("its end") + start + 3;
+        let without = format!("{}{}", &SHIPPED_BOONS[..start], &SHIPPED_BOONS[end..]);
+        assert!(!without.contains("powers: ("));
+        assert_eq!(BoonTable::from_ron(&without), Ok(shipped.clone()));
+        let partial = SHIPPED_BOONS.replacen("halo_turn: 3.2,", "", 1);
+        assert!(!partial.contains("halo_turn:"));
+        assert_eq!(BoonTable::from_ron(&partial), Ok(shipped));
+    }
+
+    #[test]
+    fn powers_numbers_are_checked() {
+        use crate::boons::SHIPPED_BOONS;
+        let refused = |from: &str, to: &str| {
+            let text = SHIPPED_BOONS.replacen(from, to, 1);
+            assert_ne!(text, SHIPPED_BOONS, "{from} is in the file");
+            BoonTable::from_ron(&text).expect_err(to).0
+        };
+        assert_eq!(
+            refused("smoulder_tick: 0.5", "smoulder_tick: 0.0"),
+            "powers: smoulder_tick must be above 0, got 0"
+        );
+        assert_eq!(
+            refused("halo_knockback: 30.0", "halo_knockback: -1.0"),
+            "powers: halo_knockback must be 0 or more, got -1"
+        );
+        assert_eq!(
+            refused("rush_kills: 5", "rush_kills: 0"),
+            "powers: rush_kills and arc_leaps_per_step must be at least 1"
+        );
+        assert_eq!(
+            refused("smoulder_tick: 0.5", "smoulder_tick: 4.0"),
+            "powers: smoulder_tick (4) must be at most smoulder_seconds (3)"
+        );
+        assert!(refused("halo_turn: 3.2", "halo_spin: 3.2").contains("halo_spin"));
     }
 }
