@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
 use emberbound::{GameplayPlugins, PresentationPlugins};
-use emberbound_core::{CommandQueue, GameState};
+use emberbound_core::{CommandQueue, GameState, PlayerProfile};
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::profile::{DragonId, HeroId, RealmId};
 
@@ -80,6 +80,11 @@ struct Tour {
     out: std::path::PathBuf,
 }
 
+/// The tour starts past the first-run tutorial, so the fights show the fight.
+fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
+    profile.tutorial_done = true;
+}
+
 fn run_tour(
     mut tour: ResMut<Tour>,
     state: Res<State<GameState>>,
@@ -141,6 +146,7 @@ fn main() {
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
         .insert_resource(Tour { steps: tour(), at: 0, frames: 0, out })
+        .add_systems(PostStartup, skip_tutorial)
         .add_systems(Update, run_tour)
         .run();
 }

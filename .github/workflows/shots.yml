@@ -44,7 +44,8 @@ jobs:
           WINIT_UNIX_BACKEND: x11
         run: |
           timeout 900 xvfb-run -s "-screen 0 1280x720x24" ./target/release/shots shots/landscape 1280x720
-          timeout 900 xvfb-run -s "-screen 0 720x1280x24" ./target/release/shots shots/portrait 720x1280 || true
+          # A phone held sideways (the game plays in landscape).
+          timeout 900 xvfb-run -s "-screen 0 844x390x24" ./target/release/shots shots/phone 844x390 || true
           ls -R shots
       # The pictures, base64 in the log too, for readers that can reach the
       # log but not the artifact store.
