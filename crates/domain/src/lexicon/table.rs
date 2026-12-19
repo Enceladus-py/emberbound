@@ -949,6 +949,14 @@ fn achievement_name(id: Feat) -> [&'static str; 2] {
         Feat::Fellowship => ["Fellowship", "Yoldaşlık"],
         Feat::ForgeMaster => ["Forge Master", "Ocak Ustası"],
         Feat::RealmWalker => ["Realm Walker", "Diyar Gezgini"],
+        Feat::SandWalker => ["Sand Walker", "Kum Yolcusu"],
+        Feat::ReedWalker => ["Reed Walker", "Saz Yolcusu"],
+        Feat::AshWalker => ["Ash Walker", "Kül Yolcusu"],
+        Feat::FiveRealms => ["Khan of Five Realms", "Beş Diyarın Hanı"],
+        Feat::FirstSpoils => ["First Spoils", "İlk Ganimet"],
+        Feat::Heirloom => ["Heirloom", "Ata Yadigarı"],
+        Feat::FullyGirded => ["Fully Girded", "Tam Kuşanmış"],
+        Feat::KurganHoard => ["Kurgan Hoard", "Kurgan Hazinesi"],
     }
 }
 
@@ -975,11 +983,19 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         ],
         Feat::SwiftVictory => ["Win a run within {0} minutes", "Bir turu {0} dakikada kazan"],
         Feat::Taskmaster => ["Complete every objective of a run", "Bir turun bütün görevlerini tamamla"],
-        Feat::FrostWalker => ["Win a run in {0}", "{0} diyarında bir tur kazan"],
+        Feat::FrostWalker | Feat::SandWalker | Feat::ReedWalker | Feat::AshWalker => {
+            ["Win a run in {0}", "{0} diyarında bir tur kazan"]
+        }
         Feat::FullArmory => ["Own every weapon of one hero", "Bir kahramanın bütün silahlarına sahip ol"],
         Feat::Fellowship => ["Own {0} heroes", "{0} kahramana sahip ol"],
         Feat::ForgeMaster => ["Buy {0} Forge ranks", "{0} Ocak kademesi al"],
-        Feat::RealmWalker => ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"],
+        Feat::RealmWalker | Feat::FiveRealms => {
+            ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"]
+        }
+        Feat::FirstSpoils => ["Find your first item of gear", "İlk eşyanı bul"],
+        Feat::Heirloom => ["Find a {0} item of gear", "{0} bir eşya bul"],
+        Feat::FullyGirded => ["Wear an item in all {0} slots", "{0} yuvanın hepsinde bir eşya kuşan"],
+        Feat::KurganHoard => ["Own every item of one slot", "Bir yuvanın bütün eşyalarına sahip ol"],
     }
 }
 

@@ -104,7 +104,7 @@ pub(crate) fn name(lang: Lang, achievement: &Achievement, unlocked: bool) -> Str
     say(lang, Key::AchievementName(achievement.id))
 }
 
-/// What unlocks it, with the number, minutes or realm its condition names
+/// What unlocks it, with the number, minutes, realm or rarity its condition names
 /// filled in; a secret until unlocked.
 fn blurb(lang: Lang, achievement: &Achievement, unlocked: bool) -> String {
     if achievement.hidden && !unlocked {
@@ -113,6 +113,7 @@ fn blurb(lang: Lang, achievement: &Achievement, unlocked: bool) -> String {
     let figure = match achievement.condition.figure() {
         Some(Figure::Number(n) | Figure::Minutes(n)) => n.to_string(),
         Some(Figure::Realm(realm)) => text(lang, Key::Realm(realm)).to_owned(),
+        Some(Figure::Rarity(rarity)) => text(lang, Key::GearRarity(rarity)).to_owned(),
         None => String::new(),
     };
     upper(lang, &fill(lang, Key::AchievementBlurb(achievement.id), &[&figure]))

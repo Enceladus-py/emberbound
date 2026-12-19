@@ -119,7 +119,7 @@ fn track(
     mut analytics: ResMut<AnalyticsSink>,
     mut toasts: MessageWriter<AchievementUnlocked>,
 ) {
-    let table = &tuning.achievements;
+    let (table, gear) = (&tuning.achievements, &tuning.gear);
     let Tracking { tracker, reported } = &mut *tracking;
     let mut outlets = Outlets { port: &mut port, analytics: &mut analytics, toasts: &mut toasts };
     let in_run = *state.get() == GameState::InRun;
@@ -147,30 +147,40 @@ fn track(
     };
     if tracker.run().is_some() && !in_run {
         // The run is over: on its end screen, or left for the menus.
-        let ended = match outcome {
-            Some(outcome) => tracker.end_run(outcome, table, &mut profile),
+        // The run's drops are already in the profile (`drop_gear` runs
+        // first), so what they complete unlocks with the run's end.
+        let mut ended = match outcome {
+            Some(outcome) => tracker.end_run(outcome, table, gear, &mut profile),
             None => {
                 tracker.abandon_run();
                 Vec::new()
             }
         };
-        outlets.unlocked(&ended, true);
-        // What unlocked during the run was held back until now.
-        table.pay(&ended, &mut profile);
-        let found = table.give_gear(&ended, &mut profile, &tuning.gear);
-        profile.achievement_gold = profile.achievement_gold.saturating_add(duplicate_gold(&found));
-        crate::gear_drops::report(&found, outlets.analytics);
-        run_gear.0.extend(found);
+        let mut listed = tracker.this_run().to_vec();
+        while !ended.is_empty() {
+            outlets.unlocked(&ended, true);
+            // What unlocked during the run was held back until now.
+            table.pay(&ended, &mut profile);
+            let found = table.give_gear(&ended, &mut profile, gear);
+            profile.achievement_gold = profile.achievement_gold.saturating_add(duplicate_gold(&found));
+            crate::gear_drops::report(&found, outlets.analytics);
+            run_gear.0.extend(found);
+            // An item a reward gave may complete a collection: it counts
+            // with the run's end too. Nothing unlocks twice, so this ends.
+            ended = tracker.observe(table, gear, &mut profile);
+            listed.extend(&ended);
+        }
         profile.release_achievement_gold();
-        this_run.0 = tracker.this_run().to_vec();
-    } else if !tracker.newly_met(table, &profile).is_empty() {
+        this_run.0 = listed;
+    } else if !tracker.newly_met(table, gear, &profile).is_empty() {
         // Only touched when something unlocks, so the profile isn't saved
-        // every frame.
-        let unlocked = tracker.observe(table, &mut profile);
+        // every frame. Gear found or worn from the menus (equipping, an
+        // item given) is seen here too.
+        let unlocked = tracker.observe(table, gear, &mut profile);
         outlets.unlocked(&unlocked, false);
         // Items are kept (and saved) at once: they only count from the next
         // run on.
-        let found = table.give_gear(&unlocked, &mut profile, &tuning.gear);
+        let found = table.give_gear(&unlocked, &mut profile, gear);
         crate::gear_drops::report(&found, outlets.analytics);
         if tracker.run().is_some() {
             this_run.0 = tracker.this_run().to_vec();
@@ -393,5 +403,147 @@ mod tests {
             PlayerProfile(emberbound_domain::profile::Profile::from_text(&saved));
         app.update();
         assert!(app.world().resource::<PlayerProfile>().owns_gear(GearId::EmberRing));
+    }
+
+    fn unlocks_of(recorder: &Recorder, id: AchievementId) -> usize {
+        recorder.calls().iter().filter(|&&call| call == Call::Unlock(id)).count()
+    }
+
+    fn run_commands(app: &mut App, commands: &[Command]) {
+        app.world_mut().resource_mut::<CommandQueue>().extend(commands.iter().cloned());
+        // Outside a run, one command a frame.
+        for _ in 0..commands.len() + 3 {
+            app.update();
+        }
+    }
+
+    #[test]
+    fn gear_found_or_worn_in_the_menus_unlocks_its_achievements_once() {
+        use emberbound_domain::gear::{GearId, Slot};
+
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        run_commands(&mut app, &[Command::GrantGear { item: GearId::CopperRing }]);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::FirstSpoils), "the first find");
+        assert_eq!(profile.gold, 50, "paid at once in the menus");
+
+        run_commands(&mut app, &[Command::GrantGear { item: GearId::AlazarSignet }]);
+        assert!(app.world().resource::<PlayerProfile>().has_achievement(AchievementId::Heirloom));
+
+        let worn = [
+            (Slot::Ring, GearId::AlazarSignet),
+            (Slot::Amulet, GearId::BoneCharm),
+            (Slot::Boots, GearId::LeatherBoots),
+            (Slot::Bracers, GearId::IronBracers),
+        ];
+        let mut commands = Vec::new();
+        for (slot, item) in worn {
+            commands.push(Command::GrantGear { item });
+            commands.push(Command::Equip { slot, item: Some(item) });
+        }
+        run_commands(&mut app, &commands[..commands.len() - 1]);
+        assert!(!app.world().resource::<PlayerProfile>().has_achievement(AchievementId::FullyGirded));
+        run_commands(&mut app, &commands[commands.len() - 1..]);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::FullyGirded), "a full set worn");
+        assert!(!profile.has_achievement(AchievementId::KurganHoard), "one ring of three");
+        assert_eq!(profile.gold, 50 + 300 + 150);
+
+        app.update();
+        app.update();
+        for id in [AchievementId::FirstSpoils, AchievementId::Heirloom, AchievementId::FullyGirded] {
+            assert_eq!(unlocks_of(&recorder, id), 1, "{id:?} unlocks once");
+        }
+    }
+
+    #[test]
+    fn an_item_found_at_a_run_end_unlocks_with_the_run_end_once() {
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        app.add_plugins(crate::gear_drops::GearDropsPlugin);
+        app.world_mut().resource_mut::<Tuning>().gear.drops.chance = 1.0;
+        start_run(&mut app);
+        {
+            let mut stats = app.world_mut().resource_mut::<RunStats>();
+            stats.elapsed = 400.0;
+            stats.dragons_slain = 1;
+        }
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Hurt { amount: 100_000.0 });
+        for _ in 0..300 {
+            app.update();
+            if *app.world().resource::<State<GameState>>().get() == GameState::GameOver {
+                break;
+            }
+        }
+        assert_eq!(*app.world().resource::<State<GameState>>().get(), GameState::GameOver);
+        app.update();
+        let ended = toasts(&mut app);
+        let found = app.world().resource::<RunGear>().0.clone();
+        assert!(!found.is_empty(), "the run found an item");
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.has_achievement(AchievementId::FirstSpoils));
+        assert_eq!(profile.achievements[&AchievementId::FirstSpoils].at_run, 1);
+        assert!(
+            ended.contains(&AchievementUnlocked { id: AchievementId::FirstSpoils, at_run_end: true }),
+            "weighed with the run's end"
+        );
+        assert!(app.world().resource::<RunAchievements>().0.contains(&AchievementId::FirstSpoils));
+        app.update();
+        app.update();
+        assert_eq!(unlocks_of(&recorder, AchievementId::FirstSpoils), 1);
+        assert_eq!(app.world().resource::<PlayerProfile>().achievement_gold, 0, "all paid");
+    }
+
+    #[test]
+    fn an_item_a_run_end_reward_gives_counts_with_that_end() {
+        use emberbound_domain::profile::RealmId;
+
+        let recorder = Recorder::default();
+        let mut app = app(&recorder);
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            for realm in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
+                profile.realm_progress.entry(realm).or_default().best_time = Some(800.0);
+            }
+            // Already unlocked, so its gold doesn't buy the run a revive.
+            profile.unlock_achievement(AchievementId::RealmWalker, 0);
+        }
+        start_run(&mut app);
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Hurt { amount: 100_000.0 });
+        let mut cleared = false;
+        for _ in 0..300 {
+            app.update();
+            let in_run = *app.world().resource::<State<GameState>>().get() == GameState::InRun;
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            if !cleared && profile.stats.runs == 1 {
+                // As if this run's record cleared Kulzar: seen with its end.
+                assert!(in_run, "the record comes a frame before the end screen");
+                profile.realm_progress.entry(RealmId::Caldera).or_default().best_time = Some(900.0);
+                cleared = true;
+            }
+            if !in_run {
+                break;
+            }
+        }
+        app.update();
+        let listed = app.world().resource::<RunAchievements>().0.clone();
+        for id in [
+            AchievementId::FirstSteps,
+            AchievementId::FiveRealms,
+            AchievementId::FirstSpoils,
+            AchievementId::Heirloom,
+        ] {
+            assert!(listed.contains(&id), "{id:?} in {listed:?}");
+            assert_eq!(unlocks_of(&recorder, id), 1, "{id:?}");
+        }
+        let profile = app.world().resource::<PlayerProfile>();
+        assert!(profile.owns_gear(emberbound_domain::gear::GearId::AlazarSignet), "Five Realms' reward");
+        assert_eq!(profile.achievement_gold, 0);
+        assert_eq!(
+            profile.gold,
+            profile.stats.gold_earned + 50 + 300,
+            "First Spoils and Heirloom, paid with the run"
+        );
     }
 }
