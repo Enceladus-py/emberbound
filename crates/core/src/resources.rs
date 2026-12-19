@@ -273,6 +273,18 @@ impl AnalyticsSink {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct NewBest(pub bool);
 
+/// The day of the daily challenge being played, if the run is one, and
+/// whether the run that just ended set that day's best. Set by the app;
+/// `ui` reads it for the end screens.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DailyRun {
+    pub day: Option<u32>,
+    pub new_best: bool,
+    /// Today's day number by the device's clock (see
+    /// `emberbound_domain::daily::day_of`), kept fresh by the app.
+    pub today: u32,
+}
+
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].
 #[derive(Resource, Debug, Clone, Default)]
 pub struct BoonOffer(pub Vec<Boon>);
@@ -478,6 +490,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<PlayerProfile>()
         .init_resource::<AnalyticsSink>()
         .init_resource::<NewBest>()
+        .init_resource::<DailyRun>()
         .init_resource::<BoonOffer>()
         .init_resource::<Terrain>()
         .init_resource::<ScreenShake>()

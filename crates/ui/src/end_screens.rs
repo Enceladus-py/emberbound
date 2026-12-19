@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile, RunAchievements,
-    RunGear, RunSeed, RunStats, SpriteLibrary, Tuning,
+    ChangeScreen, DailyRun, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile,
+    RunAchievements, RunGear, RunSeed, RunStats, SpriteLibrary, StartDaily, Tuning,
 };
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
@@ -25,6 +25,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunGear>()
         .add_systems(OnEnter(GameState::GameOver), spawn_game_over)
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
+        .add_systems(OnEnter(GameState::GameOver), daily_banner.after(spawn_game_over))
+        .add_systems(OnEnter(GameState::Victory), daily_banner.after(spawn_victory))
         .add_systems(
             Update,
             (choose, list_run_achievements, list_run_gear, reveal_gear, count_up).run_if(
@@ -46,11 +48,18 @@ fn choose(
     intent: Res<MenuInput>,
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&After>,
+    daily: Res<DailyRun>,
     mut screens: MessageWriter<ChangeScreen>,
+    mut again: MessageWriter<StartDaily>,
 ) {
     let mut next = intent.back.then_some(GameState::MainMenu);
     for press in pressed.read() {
         next = match choices.get(press.item) {
+            // A daily is played again as the day's daily: its seed, loadout and boons.
+            Ok(After::PlayAgain) if daily.day.is_some() => {
+                again.write(StartDaily);
+                None
+            }
             Ok(After::PlayAgain) => Some(GameState::InRun),
             Ok(After::MainMenu) => Some(GameState::MainMenu),
             Err(_) => next,
@@ -59,6 +68,30 @@ fn choose(
     if let Some(screen) = next {
         screens.write(ChangeScreen(screen));
     }
+}
+
+/// Over a daily run's end screen that beat the day's best: says so.
+fn daily_banner(
+    mut commands: Commands,
+    daily: Res<DailyRun>,
+    state: Res<State<GameState>>,
+    language: Res<Language>,
+) {
+    if daily.day.is_none() || !daily.new_best {
+        return;
+    }
+    let lang = language.0;
+    commands.spawn((
+        DespawnOnExit(*state.get()),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(16),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(label(say(lang, Key::DailyNewBest), font::TITLE, theme::EMBER), text_shadow(font::TITLE))],
+    ));
 }
 
 fn spawn_game_over(

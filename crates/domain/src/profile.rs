@@ -449,6 +449,8 @@ pub struct Profile {
     /// Runs in a row that found no Epic or Legendary item (see
     /// [`crate::gear::DropRules::pity_runs`]), saved as `gear_pity=`.
     pub gear_pity: u32,
+    /// The daily challenges played: the last day's best and the streak.
+    pub daily: crate::daily::DailyRecord,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -510,6 +512,7 @@ impl Default for Profile {
             achievements: BTreeMap::new(),
             achievement_gold: 0,
             tutorial_done: false,
+            daily: crate::daily::DailyRecord::default(),
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
             gear_pity: 0,
@@ -875,6 +878,7 @@ impl Profile {
         if self.gear_pity > 0 {
             lines.push(format!("gear_pity={}", self.gear_pity));
         }
+        lines.extend(self.daily.to_lines());
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -958,6 +962,11 @@ impl Profile {
             value.split(',').map(str::trim).filter(|slug| !slug.is_empty())
         }
 
+        if let Some(field) = key.strip_prefix("daily.")
+            && self.daily.read(field, value)
+        {
+            return;
+        }
         match key {
             "version" => set(&mut self.version, value),
             "gold" => set(&mut self.gold, value),

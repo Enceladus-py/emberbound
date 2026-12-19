@@ -6,9 +6,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
-    GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest, Owner,
-    Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded,
-    XpCollected,
+    DailyRun, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest,
+    Owner, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning,
+    TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::Boon;
@@ -353,6 +353,7 @@ fn finish_run(
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut new_best: ResMut<NewBest>,
+    mut daily: ResMut<DailyRun>,
     mut aftermath: ResMut<Aftermath>,
     mut next: ResMut<NextState<GameState>>,
     mut phase: ResMut<NextState<RunPhase>>,
@@ -378,6 +379,9 @@ fn finish_run(
             chain: tuning.realms.spec(hero.realm).chain_length(),
         };
         new_best.0 = profile.record_run(run);
+        if let Some(day) = daily.day {
+            daily.new_best = profile.daily.record(day, run);
+        }
         let victory = *outcome == GameState::Victory;
         let objectives_done = stats.objectives.completed();
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);

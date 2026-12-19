@@ -223,6 +223,12 @@ impl GameCue {
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChangeScreen(pub crate::GameState);
 
+/// Written by `ui` when the player picks today's daily challenge from the
+/// main menu. The app sets up the day's loadout, seed and boons and starts
+/// the run ([`crate::DailyRun`]).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartDaily;
+
 /// Written by the app after it replaced [`crate::Tuning`] with edited data
 /// files mid-session (the native hot reload). Owners of state built from the
 /// tuning at the start of a run (the director's pacing, the hero's stats)
@@ -255,6 +261,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<FxRequest>()
         .add_message::<SpawnHorde>()
         .add_message::<ChangeScreen>()
+        .add_message::<StartDaily>()
         .add_message::<GameCue>()
         .add_message::<TuningReloaded>();
 }
