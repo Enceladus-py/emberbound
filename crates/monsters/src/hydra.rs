@@ -30,9 +30,9 @@ use bevy::prelude::*;
 use emberbound_core::{
     Announce, Body, ContactDamage, Dragon, GameCue, GameState, Health, HydraHead, Interpolated, Invulnerable,
     Language, Player, ScreenShake, ShotFlight, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team,
-    Velocity, YSort,
+    Tuning, Velocity, YSort,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, HydraPattern};
+use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, HydraPattern, HydraRules};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -40,19 +40,14 @@ use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
 use crate::spawning::actor_transform;
 
-const SPIT_KNOCKBACK: f32 = 70.0;
-const SPIT_RADIUS: f32 = 4.0;
-const SPIT_LIFETIME: f32 = 3.0;
+// How the heads' spit flies and how far beyond their reach the body stops
+// are data: `boss_rules.hydra` in `assets/data/bestiary.ron`
+// (`emberbound_domain::bestiary::HydraRules`).
+
 const ENRAGE_SHAKE: f32 = 0.5;
 /// How long the body's guard is laid on for: it is lifted by hand when
 /// no head stands, so it never runs out on its own.
 const GUARD_SECONDS: f32 = 1.0e6;
-/// The body stops this much short of where its heads reach the hero.
-const REACH_SLACK: f32 = 4.0;
-/// Each head sways from side to side by this many radians, this many
-/// times a second, out of step with the others.
-const SWAY: f32 = 0.12;
-const SWAY_RATE: f32 = 0.7;
 const HEAD_FPS: f32 = 3.0;
 
 /// What a neck carries now.
@@ -117,11 +112,18 @@ pub(crate) fn guard() -> Invulnerable {
 
 /// Where head `index` of `count` sways, round a body at `body` (at `clock`
 /// seconds since it rose), towards a hero at `hero`.
-fn head_spot(pattern: &HydraPattern, index: u32, body: Vec2, hero: Vec2, clock: f32) -> Vec2 {
+fn head_spot(
+    pattern: &HydraPattern,
+    rules: &HydraRules,
+    index: u32,
+    body: Vec2,
+    hero: Vec2,
+    clock: f32,
+) -> Vec2 {
     let toward = (hero - body).try_normalize().unwrap_or(Vec2::X);
     let count = pattern.heads.max(1);
     let share = if count > 1 { index as f32 / (count - 1) as f32 - 0.5 } else { 0.0 };
-    let sway = SWAY * (clock * SWAY_RATE * std::f32::consts::TAU + index as f32 * 2.1).sin();
+    let sway = rules.sway * (clock * rules.sway_rate * std::f32::consts::TAU + index as f32 * 2.1).sin();
     let angle = toward.to_angle() + pattern.neck_spread_degrees.to_radians() * share + sway;
     body + Vec2::from_angle(angle) * pattern.neck
 }
@@ -148,31 +150,33 @@ pub(crate) fn head(
 
 /// Spawns every head of a hydra that has just risen at `body`, fanned
 /// towards the hero at `hero`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_heads(
     commands: &mut Commands,
     sprites: &SpriteLibrary,
     hydra: Entity,
     spec: &BossSpec,
     pattern: &HydraPattern,
+    rules: &HydraRules,
     body: Vec2,
     hero: Vec2,
 ) {
     for index in 0..pattern.heads {
-        let at = head_spot(pattern, index, body, hero, 0.0);
+        let at = head_spot(pattern, rules, index, body, hero, 0.0);
         commands.spawn(head(sprites, hydra, spec.kind, pattern, index, at));
     }
 }
 
 /// The bolt a head spits at the hero from `origin`.
-fn spit(pattern: &HydraPattern, origin: Vec2, to_hero: Vec2) -> SpawnProjectile {
+fn spit(pattern: &HydraPattern, rules: &HydraRules, origin: Vec2, to_hero: Vec2) -> SpawnProjectile {
     SpawnProjectile {
         team: Team::Horde,
         sprite: SpriteId::VenomSpit,
         position: origin,
         velocity: to_hero * pattern.spit_speed,
-        attack: AttackProfile::flat(pattern.spit_damage, SPIT_KNOCKBACK),
-        radius: SPIT_RADIUS,
-        lifetime: SPIT_LIFETIME,
+        attack: AttackProfile::flat(pattern.spit_damage, rules.spit_knockback),
+        radius: rules.spit_radius,
+        lifetime: rules.spit_lifetime,
         pierce: 0,
         flight: ShotFlight::Straight,
         chill: None,
@@ -202,6 +206,7 @@ type Necks<'w, 's> = Query<
 #[allow(clippy::too_many_arguments)]
 fn grow(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     sprites: Res<SpriteLibrary>,
     bodies: Query<(&Transform, &HydraBrain), With<Dragon>>,
@@ -218,7 +223,8 @@ fn grow(
             continue;
         };
         let pattern = brain.pattern;
-        let spot = head_spot(&pattern, neck.index, body.translation.truncate(), hero_pos, brain.clock);
+        let rules = &tuning.bestiary.boss_rules.hydra;
+        let spot = head_spot(&pattern, rules, neck.index, body.translation.truncate(), hero_pos, brain.clock);
         transform.translation.x = spot.x;
         transform.translation.y = spot.y;
         let flip = hero_pos.x < spot.x;
@@ -239,7 +245,7 @@ fn grow(
                 if neck.spit_in <= 0.0
                     && let Some(to_hero) = (hero_pos - spot).try_normalize()
                 {
-                    projectiles.write(spit(&pattern, spot, to_hero));
+                    projectiles.write(spit(&pattern, &tuning.bestiary.boss_rules.hydra, spot, to_hero));
                     neck.spit_in = pattern.spit_cooldown;
                 }
                 NeckState::Head
@@ -272,6 +278,7 @@ fn grow(
 #[allow(clippy::too_many_arguments)]
 fn act(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     language: Res<Language>,
     necks: Query<(&HydraHead, &Neck)>,
@@ -307,7 +314,8 @@ fn act(
         // With a head standing it keeps where its heads reach the hero;
         // with none, it comes on to crush them under its own bulk.
         let offset = hero_pos - transform.translation.truncate();
-        let reach = if standing { brain.pattern.neck + brain.pattern.head_radius + REACH_SLACK } else { 0.0 };
+        let slack = tuning.bestiary.boss_rules.hydra.reach_slack;
+        let reach = if standing { brain.pattern.neck + brain.pattern.head_radius + slack } else { 0.0 };
         velocity.0 =
             if offset.length() > reach { offset.normalize_or_zero() * brain.spec.speed } else { Vec2::ZERO };
     }
@@ -352,7 +360,7 @@ mod tests {
             .id();
         let heads: Vec<_> = (0..pattern.heads)
             .map(|index| {
-                let at = head_spot(&pattern, index, position, Vec2::ZERO, 0.0);
+                let at = head_spot(&pattern, &HydraRules::default(), index, position, Vec2::ZERO, 0.0);
                 let bundle =
                     head(app.world().resource::<SpriteLibrary>(), body, spec.kind, &pattern, index, at);
                 let head = app.world_mut().spawn(bundle).id();

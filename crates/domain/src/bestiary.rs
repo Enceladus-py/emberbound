@@ -10,7 +10,9 @@ pub use crate::tuning::TuningError;
 use crate::tuning::check_numbers;
 
 mod boss_rules;
-pub use boss_rules::{BossRules, DragonRules};
+pub use boss_rules::{
+    BossRules, BruteRules, BurrowerRules, DragonRules, HydraRules, SentinelRules, SummonerRules,
+};
 
 /// How a lesser monster moves and fights.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

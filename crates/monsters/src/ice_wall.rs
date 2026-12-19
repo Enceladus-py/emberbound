@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Dragon, FxKind, FxRequest, GameState, Health, IceWall, SpriteId, SpriteLibrary, YSort,
+    Dragon, FxKind, FxRequest, GameState, Health, IceWall, SpriteId, SpriteLibrary, Tuning, YSort,
 };
 use emberbound_domain::bestiary::{BossSpec, DragonPhase, IceWalls, SummonerPattern};
 
@@ -21,9 +21,9 @@ use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
 use crate::spawning::actor_transform;
 
-/// No wall rises while the hero is closer to the summoner than this many
-/// gaps between pillars: the hero has already reached it.
-const NEAR_GAPS: f32 = 3.0;
+// How near the summoner the hero stops its walls rising (in gaps between
+// pillars) is data: `boss_rules.summoner.wall_near_gaps` in
+// `assets/data/bestiary.ron` (`emberbound_domain::bestiary::SummonerRules`).
 /// How far round a pillar its dust is scattered as it rises or melts.
 const PILLAR_DUST: f32 = 3.0;
 const GLINT_FPS: f32 = 2.0;
@@ -56,10 +56,10 @@ pub(crate) struct Melting {
 /// The centres of a wall of `walls.pillars` pillars, `walls.gap` apart,
 /// halfway from the hero to the summoner and square to the line between
 /// them; none when the hero is already close.
-fn wall_between(hero: Vec2, summoner: Vec2, walls: &IceWalls) -> Vec<Vec2> {
+fn wall_between(hero: Vec2, summoner: Vec2, walls: &IceWalls, near_gaps: f32) -> Vec<Vec2> {
     let offset = summoner - hero;
     let distance = offset.length();
-    if distance < walls.gap * NEAR_GAPS {
+    if distance < walls.gap * near_gaps {
         return Vec::new();
     }
     let middle = hero + offset * 0.5;
@@ -71,6 +71,7 @@ fn wall_between(hero: Vec2, summoner: Vec2, walls: &IceWalls) -> Vec<Vec2> {
 /// Counts down to each summoner's next wall and raises it.
 fn raise(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     sprites: Res<SpriteLibrary>,
     mut raisers: Query<(&Transform, &Health, &mut WallRaiser), With<Dragon>>,
@@ -88,7 +89,8 @@ fn raise(
         raiser.raise_in = walls.every;
         // The pillar's foot sits at the bottom of the disc that blocks.
         let foot = -0.5 + walls.radius / sprites.size(SpriteId::IcePillar).y;
-        for spot in wall_between(hero_pos, transform.translation.truncate(), &walls) {
+        let near_gaps = tuning.bestiary.boss_rules.summoner.wall_near_gaps;
+        for spot in wall_between(hero_pos, transform.translation.truncate(), &walls, near_gaps) {
             commands.spawn((
                 IceWall { radius: walls.radius },
                 Melting { left: walls.seconds },
@@ -196,7 +198,8 @@ mod tests {
     fn no_wall_rises_once_the_hero_is_close() {
         let mut app = app((melt, raise).chain());
         let walls = shaman().1.ice_walls.unwrap();
-        let shaman = spawn(&mut app, Vec2::new(walls.gap * NEAR_GAPS - 1.0, 0.0));
+        let near_gaps = emberbound_domain::bestiary::SummonerRules::default().wall_near_gaps;
+        let shaman = spawn(&mut app, Vec2::new(walls.gap * near_gaps - 1.0, 0.0));
         app.update();
         assert!(pillars(&mut app).is_empty());
         let raiser = app.world().get::<WallRaiser>(shaman).unwrap();

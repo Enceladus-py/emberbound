@@ -38,9 +38,9 @@ use bevy::sprite::Anchor;
 use emberbound_core::{
     Announce, Body, ContactDamage, DamageRequest, Dragon, FxKind, FxRequest, GameCue, GameState, Health,
     Language, Monster, Player, Raised, ScreenShake, Shielded, ShotFlight, SpawnProjectile, SpriteId,
-    SpriteLibrary, Team, Velocity, layer,
+    SpriteLibrary, Team, Tuning, Velocity, layer,
 };
-use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, DragonPhase, LavaCracks};
+use emberbound_domain::bestiary::{BossKind, BossSpec, BrutePattern, BruteRules, DragonPhase, LavaCracks};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
 
@@ -51,9 +51,10 @@ use crate::hero::{HeroPos, hero_alive};
 use crate::sentinel::beam_touches;
 use crate::spawning::Spawner;
 
-const SHARD_KNOCKBACK: f32 = 90.0;
-const SHARD_RADIUS: f32 = 4.0;
-const SHARD_LIFETIME: f32 = 2.6;
+// How the shards fly, where the called come up and how long a crack glows
+// before it burns are data: `boss_rules.brute` in `assets/data/bestiary.ron`
+// (`emberbound_domain::bestiary::BruteRules`).
+
 const ENRAGE_SHAKE: f32 = 0.5;
 const SLAM_SHAKE: f32 = 0.3;
 /// How far round the brute a slam's dust is scattered.
@@ -70,10 +71,6 @@ const LANE_WIDTH: f32 = 1.0;
 const LANE_FPS: f32 = 8.0;
 /// The size of the [`SpriteId::ChargeLane`] sprite, in pixels.
 const LANE_SPRITE: Vec2 = Vec2::new(32.0, 8.0);
-/// The called come up this far from the brute, or, where no ground fits
-/// there, in the wider ring beyond.
-const CALL_RING: (f32, f32) = (24.0, 60.0);
-const CALL_RING_WIDE: (f32, f32) = (60.0, 140.0);
 /// How far round a calling spot its dust is scattered.
 const CALL_DUST: f32 = 4.0;
 /// A lava crack lies on the ground, under everything standing on it.
@@ -81,9 +78,7 @@ const CRACK_Z: f32 = layer::SHADOW + 0.3;
 const CRACK_FPS: f32 = 6.0;
 /// The size of the [`SpriteId::LavaCrack`] sprite, in pixels.
 const CRACK_SPRITE: Vec2 = Vec2::new(32.0, 8.0);
-/// A crack glows faintly this long before it burns, so a hero caught
-/// beside the slam can step off it.
-const CRACK_OPENING: f32 = 0.4;
+/// How a crack shows while it glows before it burns.
 const CRACK_OPENING_ALPHA: f32 = 0.45;
 /// Alpha steps of a crack's cooling over the last third of its life.
 const CRACK_FADE_STEPS: f32 = 6.0;
@@ -197,13 +192,14 @@ pub(crate) fn brute_shield(pattern: &BrutePattern) -> Option<Shielded> {
 fn ring(
     spec: &BossSpec,
     pattern: &BrutePattern,
+    rules: &BruteRules,
     origin: Vec2,
     angle: f32,
     projectiles: &mut MessageWriter<SpawnProjectile>,
 ) {
     let count = pattern.ring_shards.max(1);
     let step = TAU / count as f32;
-    let attack = AttackProfile::flat(pattern.shard_damage, SHARD_KNOCKBACK);
+    let attack = AttackProfile::flat(pattern.shard_damage, rules.shard_knockback);
     projectiles.write_batch((0..count).map(|i| SpawnProjectile {
         team: Team::Horde,
         sprite: shard_of(spec.kind),
@@ -211,8 +207,8 @@ fn ring(
         position: origin + Vec2::from_angle(angle + step * i as f32) * spec.radius * 0.5,
         velocity: Vec2::from_angle(angle + step * i as f32) * pattern.shard_speed,
         attack,
-        radius: SHARD_RADIUS,
-        lifetime: SHARD_LIFETIME,
+        radius: rules.shard_radius,
+        lifetime: rules.shard_lifetime,
         pierce: 0,
         flight: ShotFlight::Straight,
         chill: None,
@@ -225,6 +221,7 @@ fn ring(
 #[allow(clippy::too_many_arguments)]
 fn act(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     hero: HeroPos,
     language: Res<Language>,
     mut brutes: Query<
@@ -310,7 +307,14 @@ fn act(
             Action::Slam { rings_left, next_in } if next_in <= 0.0 => {
                 velocity.0 = Vec2::ZERO;
                 let angle = brain.ring_angle;
-                ring(&brain.spec, &pattern, position, angle, &mut projectiles);
+                ring(
+                    &brain.spec,
+                    &pattern,
+                    &tuning.bestiary.boss_rules.brute,
+                    position,
+                    angle,
+                    &mut projectiles,
+                );
                 brain.ring_angle = (angle + PI / pattern.ring_shards.max(1) as f32) % TAU;
                 shake.add(SLAM_SHAKE);
                 fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: SLAM_DUST });
@@ -375,10 +379,11 @@ fn trail_and_call(
         let alive = raised.iter().filter(|raised| raised.by == brute).count() as u32;
         let spec = spawner.tuning.bestiary.monster(calls.kind, director.difficulty());
         let walks = !spec.flies;
+        let BruteRules { call_ring, call_ring_wide, .. } = spawner.tuning.bestiary.boss_rules.brute;
         for _ in 0..calls.count.min(calls.cap.saturating_sub(alive)) {
             let spot = spawner
-                .spot_around(at, CALL_RING, spec.radius, walks)
-                .or_else(|| spawner.spot_around(at, CALL_RING_WIDE, spec.radius, walks));
+                .spot_around(at, call_ring, spec.radius, walks)
+                .or_else(|| spawner.spot_around(at, call_ring_wide, spec.radius, walks));
             let Some(spot) = spot else { continue };
             let called = spawner.spawn_monster(&spec, spot);
             spawner.commands.entity(called).insert(Raised { by: brute });
@@ -399,9 +404,9 @@ pub(crate) struct LavaCrack {
 }
 
 impl LavaCrack {
-    /// Whether it burns yet (past its opening glow).
-    fn burns(&self) -> bool {
-        self.age >= CRACK_OPENING
+    /// Whether it burns yet: past its opening glow, `opening` seconds.
+    fn burns(&self, opening: f32) -> bool {
+        self.age >= opening
     }
 }
 
@@ -442,6 +447,7 @@ type CrackHero<'w, 's> = Single<
 /// cools over the last third of its life and closes.
 fn crack(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     sprites: Res<SpriteLibrary>,
     hero: CrackHero,
     mut brutes: Query<&mut BruteBrain, With<Dragon>>,
@@ -457,6 +463,7 @@ fn crack(
     }
     let (hero, hero_at, hero_body) = *hero;
     let feet = hero_at.translation.truncate();
+    let opening = tuning.bestiary.boss_rules.brute.crack_opening;
     let mut burned: Option<(Vec2, f32)> = None;
     for (entity, mut crack, mut sprite) in &mut cracks {
         crack.age += dt;
@@ -465,13 +472,13 @@ fn crack(
             commands.entity(entity).try_despawn();
             continue;
         }
-        if crack.burns()
+        if crack.burns(opening)
             && burned.is_none()
             && beam_touches(crack.origin, crack.angle, length, width, feet, hero_body.radius)
         {
             burned = Some((crack.origin, damage));
         }
-        let alpha = if crack.burns() {
+        let alpha = if crack.burns(opening) {
             let share = (seconds - crack.age) / seconds;
             ((share * 3.0).min(1.0) * CRACK_FADE_STEPS).ceil() / CRACK_FADE_STEPS
         } else {
@@ -665,7 +672,7 @@ mod tests {
         app.update();
         assert_eq!(burns(&mut app), 0, "a crack glows before it burns");
         let mut burned = 0;
-        for _ in 0..((CRACK_OPENING + 0.5) / DT) as usize {
+        for _ in 0..((BruteRules::default().crack_opening + 0.5) / DT) as usize {
             app.update();
             burned += burns(&mut app);
         }

@@ -833,5 +833,59 @@
             summon_ring: (28.0, 56.0),
             summon_pack: (2, 3),
         ),
+        // The brutes: how their rings of shards fly (knockback, width,
+        // seconds), where what they call comes up (a ring round them,
+        // nearest and farthest, or the wider one where no ground fits),
+        // and how long a lava crack glows before it burns.
+        brute: (
+            shard_knockback: 90.0,
+            shard_radius: 4.0,
+            shard_lifetime: 2.6,
+            call_ring: (24.0, 60.0),
+            call_ring_wide: (60.0, 140.0),
+            crack_opening: 0.4,
+        ),
+        // The summoners: how their bolts fly; they back off or drift in
+        // once the hero is `keep_slack` nearer or farther than their
+        // `keep_away`, and in between circle at `circle_pace` of their
+        // speed; where what they raise comes up; the hero this many times
+        // the ring's size from every portal has left them behind; and no
+        // ice wall rises within this many gaps between pillars.
+        summoner: (
+            bolt_knockback: 80.0,
+            bolt_radius: 4.0,
+            bolt_lifetime: 3.0,
+            keep_slack: 16.0,
+            circle_pace: 0.6,
+            raise_ring: (22.0, 60.0),
+            raise_ring_wide: (60.0, 140.0),
+            portal_left_behind: 2.0,
+            wall_near_gaps: 3.0,
+        ),
+        // The sentinels: how far a beam throws the hero back.
+        sentinel: (
+            beam_knockback: 120.0,
+        ),
+        // The hydra: how its heads' spit flies, how far beyond its heads'
+        // reach it stops coming on while a head stands, and how far
+        // (radians) and how often a second its heads sway, out of step:
+        // where a head is, it spits from and is struck.
+        hydra: (
+            spit_knockback: 70.0,
+            spit_radius: 4.0,
+            spit_lifetime: 3.0,
+            reach_slack: 4.0,
+            sway: 0.12,
+            sway_rate: 0.7,
+        ),
+        // The burrowers: how their spit flies; under the sand one breaks
+        // out this near the hero, and above it stops coming on this near.
+        burrower: (
+            spit_knockback: 70.0,
+            spit_radius: 4.0,
+            spit_lifetime: 2.6,
+            strike_distance: 12.0,
+            arrive_distance: 16.0,
+        ),
     ),
 )
