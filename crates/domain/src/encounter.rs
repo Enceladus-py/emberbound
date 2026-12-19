@@ -999,7 +999,8 @@ mod tests {
         let start = SHIPPED_PACING.find("    // Where monsters enter play").expect("a spawning block");
         let text = format!("{})\n", &SHIPPED_PACING[..start]);
         assert!(!text.contains("spawning:") && !text.contains("leash"));
-        assert_eq!(Pacing::from_ron(&text), Ok(pacing.clone()));
+        // (The breather after it goes too, and is off when left out.)
+        assert_eq!(Pacing::from_ron(&text), Ok(Pacing { breather: Breather::default(), ..pacing.clone() }));
 
         // A partial block keeps the shipped numbers it leaves out.
         let partial = SHIPPED_PACING
