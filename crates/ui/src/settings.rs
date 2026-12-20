@@ -244,10 +244,7 @@ fn spawn_settings(
                 height: percent(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                // From the top, clear of the title in the corner: on a phone
-                // the settings fill the height, and the rows matter more
-                // than the last lines of the controls list.
-                justify_content: JustifyContent::FlexStart,
+                justify_content: JustifyContent::Center,
                 row_gap: px(10),
                 padding: UiRect::top(px(TITLE_ROOM)),
                 ..default()
