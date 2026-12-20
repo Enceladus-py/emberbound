@@ -694,11 +694,15 @@ fn frost_look() -> Look {
     }
 }
 
-/// Buzhan in his true form, at home in Buzkar: the Frost Wyrm grown to the
-/// Ashen Tyrant's size, his hide gone the deep blue of glacier shadow, a
+/// Buzhan in his true form, at home in Buzkar: the Frost Wyrm's own shape
+/// (upright, crystal wings) grown to the Ashen Tyrant's size, his hide gone the deep blue of glacier shadow, a
 /// taller crown of ice, longer white horns and eyes as pale as frost.
 pub fn frost_true() -> Vec<Canvas> {
-    flap_cycle(&Look {
+    crystal_cycle(&frost_true_look())
+}
+
+fn frost_true_look() -> Look {
+    Look {
         kind: Kind::Frost,
         size: 64,
         hide: [NAVY, BLUE, SKY],
@@ -713,7 +717,7 @@ pub fn frost_true() -> Vec<Canvas> {
         horn_length: 7.5,
         horn_width: 1.8,
         wing_scale: 1.05,
-    })
+    }
 }
 
 /// The Ashen Tyrant: charcoal hide split by glowing ember cracks.
@@ -866,6 +870,12 @@ mod tests {
     fn the_frost_wyrm_has_a_shape_of_its_own() {
         // #267
         assert_own_shape(&frost(), &flap_cycle(&frost_look()));
+    }
+
+    #[test]
+    fn buzhans_true_form_keeps_the_frost_wyrms_own_shape() {
+        // #267
+        assert_own_shape(&frost_true(), &flap_cycle(&frost_true_look()));
     }
 
     #[test]
