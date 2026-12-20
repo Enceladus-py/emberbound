@@ -66,3 +66,16 @@ Sazkara and Kulzar after #334, 80 runs each:
 
 Sazkara ships the leech-only opening: the kite bot there lasts 115 s, not 79, and slays the Drowned Captain in 0.22 of its runs,
 close to Yarpak's 0.38. Kulzar did worse with either change, so it keeps its opening and stays the hardest realm.
+
+## Then: Kulzar (shipped)
+
+Kulzar's opening mixes made it worse (above), so its lava and first boss were tried instead, 120 runs each:
+
+| change | reached / slain | kite bot: length p50, slain |
+|---|---|---|
+| after #335 | 0.32 / 0.02 | 93 s, 0.03 |
+| lava 2.5 to 1 a blow | 0.41 / 0.03 | 100 s, 0.07 |
+| and a softer Obsidian Colossus (520 to 420 health, armor 2 to 1, its lava cracks 7.5 to 5) | 0.40 / 0.07 | 100 s, 0.10 |
+| and the Colossus after 30 kills, not 40 (shipped) | 0.66 / 0.08 | 98 s, 0.12 |
+
+Kulzar stays the hardest realm, a little behind Sazkara (0.12) and Kumsar (0.10).
