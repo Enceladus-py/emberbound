@@ -301,6 +301,8 @@ pub struct DailyRun {
     /// Today's day number by the device's clock (see
     /// `emberbound_domain::daily::day_of`), kept fresh by the app.
     pub today: u32,
+    /// Seconds until the next day's daily, by the same clock.
+    pub seconds_left: u32,
 }
 
 /// The boons currently on offer while in [`crate::RunPhase::ChoosingBoon`].

@@ -56,15 +56,23 @@ fn start(mut asked: MessageReader<StartDaily>, mut queue: ResMut<CommandQueue>, 
     let today = day_of(now());
     let daily = Daily::of(today);
     queue.extend(commands(&daily));
-    *run = DailyRun { day: Some(daily.day), new_best: false, scales: 0, today };
+    *run = DailyRun { day: Some(daily.day), today, seconds_left: seconds_left(now()), ..default() };
 }
 
 fn keep_today(mut run: ResMut<DailyRun>) {
-    run.today = day_of(now());
+    let now = now();
+    run.today = day_of(now);
+    run.seconds_left = seconds_left(now);
+}
+
+/// Seconds from `unix_seconds` to the next UTC midnight, when the next
+/// daily comes.
+fn seconds_left(unix_seconds: u64) -> u32 {
+    (86_400 - unix_seconds % 86_400) as u32
 }
 
 fn forget(mut run: ResMut<DailyRun>) {
-    *run = DailyRun { today: run.today, ..default() };
+    *run = DailyRun { today: run.today, seconds_left: run.seconds_left, ..default() };
 }
 
 #[cfg(test)]
