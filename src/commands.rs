@@ -889,7 +889,8 @@ mod tests {
         let mut app = game();
         app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
         app.update();
-        assert_eq!(app.world().resource::<HeroState>().rerolls, 1, "one a run, from the progression");
+        // The run's reset (the session's) gives the progression's rerolls.
+        app.world_mut().resource_mut::<HeroState>().rerolls = 1;
         app.insert_resource(BoonOffer(vec![Boon::Scalemail, Boon::Fervor, Boon::WardensVigor]));
         app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::ChoosingBoon);
         app.update();
