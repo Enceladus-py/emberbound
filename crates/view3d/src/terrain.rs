@@ -213,6 +213,51 @@ fn tuft(dark: [u8; 4], light: [u8; 4], bloom: Option<[u8; 4]>) -> Builder {
 #[derive(Resource, Debug, Default)]
 pub(crate) struct Shown(HashMap<(i32, i32), Entity>);
 
+/// A tree, rock or ruin standing on the ground: it sinks low while it
+/// stands in front of the hero, so a forest never hides them (#348).
+#[derive(Component, Debug)]
+pub(crate) struct Prop {
+    /// Where its foot stands, in 3D.
+    foot: Vec3,
+    /// How tall it stands now: 1 in full, down to [`CUT_HEIGHT`].
+    height: f32,
+}
+
+/// How low a prop in front of the hero sinks, as a share of its height.
+const CUT_HEIGHT: f32 = 0.3;
+/// How far either side of the hero, and how far in front of them on the
+/// screen, a prop sinks (world units on the screen).
+const CUT_SIDE: f32 = 14.0;
+const CUT_FRONT: f32 = 36.0;
+/// How quickly a prop sinks and rises again (higher is quicker).
+const CUT_RATE: f32 = 12.0;
+
+/// Sinks the props that stand in front of the hero, between them and the
+/// camera, and raises them again once the hero has passed.
+pub(crate) fn cut_away(
+    time: Res<Time>,
+    hero: Query<&Transform, (With<Player>, Without<Prop>)>,
+    mut props: Query<(&mut Prop, &mut Transform)>,
+) {
+    let Ok(hero) = hero.single() else { return };
+    let feet = to_3d(hero.translation.truncate(), 0.0);
+    let ease = 1.0 - (-CUT_RATE * time.delta_secs()).exp();
+    for (mut prop, mut transform) in &mut props {
+        // In front: nearer the camera, lower on the screen than the hero.
+        let ahead = (prop.foot.z - feet.z) * crate::SIN_PITCH;
+        let beside = (prop.foot.x - feet.x).abs();
+        let goal = if ahead > 0.0 && ahead < CUT_FRONT && beside < CUT_SIDE { CUT_HEIGHT } else { 1.0 };
+        if (prop.height - goal).abs() < 0.002 {
+            continue;
+        }
+        prop.height += (goal - prop.height) * ease;
+        if (prop.height - goal).abs() < 0.002 {
+            prop.height = goal;
+        }
+        transform.scale = upright() * Vec3::new(1.0, prop.height, 1.0);
+    }
+}
+
 /// A tuft or flower that bends away from the hero.
 #[derive(Component, Debug)]
 pub(crate) struct Grass {
@@ -493,6 +538,7 @@ fn dress_tile(
             Mesh3d(mesh),
             MeshMaterial3d(models.lit.clone()),
             Transform::from_translation(foot - origin).with_scale(upright()),
+            Prop { foot, height: 1.0 },
             ChildOf(chunk),
         ));
         return;

@@ -112,6 +112,7 @@ impl Plugin for View3dPlugin {
                         steps::kick_up.run_if(emberbound_core::fighting),
                         steps::drift,
                         terrain::bend_grass,
+                        terrain::cut_away,
                         ambience::drift,
                         lamps::follow_hero,
                         lamps::place,
