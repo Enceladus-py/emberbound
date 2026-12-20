@@ -34,7 +34,12 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// How many times its size an outfit's tile shows the hero standing.
-const OUTFIT_SCALE: f32 = 4.0;
+const OUTFIT_SCALE: f32 = 3.0;
+/// An outfit's tile: three to a row, as wide as the dye rows together,
+/// the hero standing beside the name.
+const OUTFIT_WIDTH: f32 = (PRODUCTS_WIDTH - 2.0 * 10.0) / 3.0;
+const OUTFIT_HEIGHT: f32 = 84.0;
+const OUTFITS_PER_ROW: usize = 3;
 /// A dye's tile.
 const TILE_WIDTH: f32 = 150.0;
 const TILE_HEIGHT: f32 = 118.0;
@@ -161,7 +166,7 @@ fn spawn_shop(
             images.add(first_frame_image(&sheet))
         })
         .collect();
-    let outfit_rows = outfits.len().div_ceil(TILES_PER_ROW);
+    let outfit_rows = outfits.len().div_ceil(OUTFITS_PER_ROW);
     commands
         .spawn((
             DespawnOnExit(GameState::Shop),
@@ -211,10 +216,10 @@ fn spawn_shop(
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {
                     let size = library.size(idle) * OUTFIT_SCALE;
-                    for (row, chunk) in outfits.chunks(TILES_PER_ROW).enumerate() {
+                    for (row, chunk) in outfits.chunks(OUTFITS_PER_ROW).enumerate() {
                         list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
                             for (column, &skin) in chunk.iter().enumerate() {
-                                let index = row * TILES_PER_ROW + column;
+                                let index = row * OUTFITS_PER_ROW + column;
                                 let pick = Pick::Outfit(skin);
                                 let name = match skin {
                                     Some(skin) => say(lang, Key::SkinName(skin)),
@@ -343,6 +348,45 @@ fn tile_button(
             look,
             label(name, font::BODY, theme::PARCHMENT),
             (TileStatus(pick), label(line, font::SMALL, line_color)),
+        ],
+    )
+}
+
+/// An outfit's tile: the hero standing in it on the left, its name and
+/// its last line on the right.
+fn outfit_button(
+    pick: Pick,
+    order: u32,
+    row: u32,
+    still: impl Bundle,
+    name: String,
+    line: String,
+    line_color: Color,
+) -> impl Bundle {
+    (
+        Tile(pick),
+        MenuItem { order, adjustable: false },
+        MenuRow(row),
+        Node {
+            width: px(OUTFIT_WIDTH),
+            height: px(OUTFIT_HEIGHT),
+            padding: UiRect::all(px(8)),
+            border: px(3).all(),
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            still,
+            (
+                Node { flex_direction: FlexDirection::Column, row_gap: px(4), flex_shrink: 1.0, ..default() },
+                children![
+                    label(name, font::SMALL, theme::PARCHMENT),
+                    (TileStatus(pick), label(line, font::SMALL, line_color)),
+                ],
+            ),
         ],
     )
 }
