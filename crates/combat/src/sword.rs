@@ -276,10 +276,25 @@ pub fn swing(
         return;
     }
     if lands_away {
+        // On the enemy aim assist locked onto; else (a deliberate aim) on
+        // the nearest enemy within reach along the aim, so a rod aimed at a
+        // monster close by does not overshoot it.
+        let cone = tuning.progression.aim_assist.cone_degrees.to_radians();
         let locked = aim
             .and_then(|aim| aim.target)
             .and_then(|target| targets.get(target).ok())
-            .map(|(_, transform, ..)| transform.translation.truncate());
+            .map(|(_, transform, ..)| transform.translation.truncate())
+            .or_else(|| {
+                targets
+                    .iter()
+                    .filter(|(_, _, team, _)| **team == Team::Horde)
+                    .map(|(_, transform, ..)| transform.translation.truncate())
+                    .filter(|at| {
+                        let offset = *at - origin;
+                        offset.length() <= reach && facing.angle_to(offset).abs() <= cone
+                    })
+                    .min_by(|a, b| a.distance_squared(origin).total_cmp(&b.distance_squared(origin)))
+            });
         let at = landing(origin, facing, reach, locked);
         // Long Reach widens the impact as much as it lengthens the reach.
         let radius = weapon.spread * weapon.area_scale(reach);
@@ -859,7 +874,8 @@ mod tests {
     fn a_meteor_rod_strikes_nothing_at_once_and_calls_a_meteor_down_ahead() {
         let mut app = app();
         wield(&mut app, WeaponId::MeteorRod);
-        spawn_target(&mut app, Team::Horde, at(0.0, 10.0), SMALL);
+        // Behind the hero, out of the aim: the blow lands at full reach ahead.
+        spawn_target(&mut app, Team::Horde, at(180.0, 10.0), SMALL);
         app.update();
 
         assert!(struck(&mut app).is_empty(), "the blow lands later");
@@ -871,6 +887,24 @@ mod tests {
             .collect();
         let reach = Roster::shipped().weapons[&WeaponId::MeteorRod].reach;
         assert_eq!(marks, vec![Vec2::X * reach]);
+    }
+
+    #[test]
+    fn a_meteor_lands_on_the_nearest_foe_along_the_aim() {
+        let mut app = app();
+        wield(&mut app, WeaponId::MeteorRod);
+        spawn_target(&mut app, Team::Horde, at(0.0, 40.0), SMALL);
+        spawn_target(&mut app, Team::Horde, at(10.0, 25.0), SMALL);
+        app.update();
+
+        let world = app.world_mut();
+        let marks: Vec<Vec2> = world
+            .query_filtered::<&Transform, With<meteor::GroundBlow>>()
+            .iter(world)
+            .map(|transform| transform.translation.truncate())
+            .collect();
+        assert_eq!(marks.len(), 1);
+        assert!(marks[0].distance(at(10.0, 25.0)) < 1e-3, "{marks:?}");
     }
 
     /// Long Reach (+20% reach) widens a meteor's impact and a crossbow
@@ -949,7 +983,8 @@ mod tests {
     fn a_warhammer_slams_down_just_ahead_without_a_mark() {
         let mut app = app();
         wield(&mut app, WeaponId::Warhammer);
-        spawn_target(&mut app, Team::Horde, at(0.0, 10.0), SMALL);
+        // Behind the hero, out of the aim: the blow lands at full reach ahead.
+        spawn_target(&mut app, Team::Horde, at(180.0, 10.0), SMALL);
         app.update();
 
         assert!(struck(&mut app).is_empty(), "the hammer comes down a moment later");
