@@ -895,16 +895,16 @@ mod tests {
 
     #[test]
     fn malformed_lava_is_refused() {
-        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 4.0))", "lava: Some((damage: 0.0))");
+        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 2.5))", "lava: Some((damage: 0.0))");
         assert!(Realms::from_ron(&cold).unwrap_err().0.contains("realms.Caldera.lava: damage"));
         let unknown =
-            SHIPPED_REALMS.replace("lava: Some((damage: 4.0))", "lava: Some((damage: 4.0, heat: 1.0))");
+            SHIPPED_REALMS.replace("lava: Some((damage: 2.5))", "lava: Some((damage: 2.5, heat: 1.0))");
         assert!(Realms::from_ron(&unknown).is_err());
     }
 
     /// Sazkara's chain (#194) is its own and four bosses long: the Drowned
-    /// captain, the Bog witch and the Leech mother, lured by the woods'
-    /// counts, then Yedra, the Hydra, lured by twelve more; none of them is
+    /// captain, the Bog witch and the Leech mother, lured as in the woods
+    /// (the first sooner), then Yedra, the Hydra, lured by twelve more; none of them is
     /// fought anywhere else, and the Hydra's fall wins the run.
     #[test]
     fn sazkara_fights_its_own_bosses() {
@@ -916,7 +916,9 @@ mod tests {
         assert!(marsh.bosses.iter().all(|step| step.with.is_empty()));
         assert_eq!(marsh.final_boss(), Some(Hydra));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
-        assert_eq!(lures(marsh)[..3], lures(woods));
+        // Its first boss comes sooner than the woods' (#72), the rest alike.
+        assert_eq!(lures(marsh)[..3], [40, 60, 75]);
+        assert_eq!(lures(marsh)[1..3], lures(woods)[1..]);
         assert_eq!(marsh.bosses[3].kills_to_lure, 90);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
             assert!(
@@ -939,7 +941,9 @@ mod tests {
         assert_eq!(chain, [ScorpionQueen, TombGuardian, SandSerpent]);
         assert_eq!(dunes.final_boss(), Some(SandSerpent));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
-        assert_eq!(lures(dunes), lures(woods));
+        // Its first boss comes sooner than the woods' (#72), the rest alike.
+        assert_eq!(lures(dunes), [40, 60, 75]);
+        assert_eq!(lures(dunes)[1..], lures(woods)[1..]);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Sunscar) {
             let fought = spec.bosses.iter().flat_map(BossStep::bosses).filter(|boss| chain.contains(boss));
             let rematch = if *realm == RealmId::Caldera { vec![SandSerpent] } else { vec![] };
@@ -979,7 +983,7 @@ mod tests {
         assert!(!rematch_last.wins_on(SandSerpent, 5), "two of the elders still stand");
         assert!(rematch_last.wins_on(SandSerpent, 6));
         let lures: Vec<_> = caldera.bosses.iter().map(|step| step.kills_to_lure).collect();
-        assert_eq!(lures, [50, 60, 75, 90, 105]);
+        assert_eq!(lures, [40, 60, 75, 90, 105]);
         let own = [ObsidianColossus, ImpLord, WraithQueen, AshenTyrantTrue];
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
             assert!(

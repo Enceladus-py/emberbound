@@ -174,7 +174,7 @@
             kind: Scarab,
             max_health: 6.0,
             speed: 62.0,
-            contact_damage: 4.0,
+            contact_damage: 3.0,
             armor: 0.0,
             xp_reward: 1,
             radius: 3.5,
@@ -197,15 +197,15 @@
         // a second for `seconds` (never below 1 health).
         (
             kind: DuneScorpion,
-            max_health: 30.0,
+            max_health: 24.0,
             speed: 36.0,
             contact_damage: 6.0,
-            armor: 1.0,
+            armor: 0.0,
             xp_reward: 5,
             radius: 6.5,
             flies: false,
             behavior: Lunge(windup: 0.45, lunge_speed: 180.0, lunge_time: 0.35),
-            venom: Some((per_second: 1.5, seconds: 4.0)),
+            venom: Some((per_second: 1.0, seconds: 3.0)),
         ),
         // A sand wurm burrows: a mound out of reach of every blow tracks the
         // hero at `burrow_speed`, stops beneath them for `windup` seconds,
@@ -227,7 +227,7 @@
         // hero standing in it, as its touch does.
         (
             kind: BogToad,
-            max_health: 18.0,
+            max_health: 14.0,
             speed: 34.0,
             contact_damage: 5.0,
             armor: 0.0,
@@ -250,7 +250,7 @@
             radius: 4.0,
             flies: false,
             behavior: Chase,
-            venom: Some((per_second: 2.0, seconds: 0.5)),
+            venom: Some((per_second: 1.5, seconds: 0.5)),
             latches: true,
         ),
         // A drowned knight is slow and armoured, and its `shield` blocks
@@ -288,7 +288,7 @@
         // they drop nothing, count as no kill and never split again.
         (
             kind: MagmaSlime,
-            max_health: 24.0,
+            max_health: 20.0,
             speed: 34.0,
             contact_damage: 6.0,
             armor: 0.0,
@@ -333,7 +333,7 @@
             kind: AshWraith,
             max_health: 16.0,
             speed: 46.0,
-            contact_damage: 7.0,
+            contact_damage: 5.0,
             armor: 0.0,
             xp_reward: 4,
             radius: 5.5,
