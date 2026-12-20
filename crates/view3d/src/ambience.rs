@@ -1,4 +1,5 @@
-//! A little life in the air: embers rising through the woods, a light
+//! A little life in the air: embers rising through the woods, where
+//! flecks of sunlight through the leaves shimmer on the ground, a light
 //! snowfall over Buzkar, streaks of sand blown low over Kumsar's dunes
 //! along the wind that shaped them, over Sazkara's
 //! bog the same few embers, all the brighter in the dark, and over Kulzar
@@ -25,6 +26,12 @@ const TOP: f32 = 40.0;
 const SAND: usize = 44;
 const SAND_TOP: f32 = 7.0;
 const SAND_STREAK: f32 = 4.5;
+/// How many flecks of sunlight lie on the woods' floor at once, how wide
+/// one is at most, and how high over the ground (enough not to flicker
+/// into it).
+const FLECKS: usize = 16;
+const FLECK: f32 = 7.0;
+const FLECK_HEIGHT: f32 = 0.3;
 /// Where the wind blows over a realm without one of its own, in degrees.
 const STILL_WIND: f32 = 35.0;
 
@@ -66,6 +73,9 @@ enum Air {
     Embers,
     /// Grey flakes of ash, falling slowly and swaying.
     Ash,
+    /// Flecks of sunlight on the woods' floor, through the leaves,
+    /// shimmering as they sway.
+    Flecks,
 }
 
 impl Air {
@@ -78,6 +88,8 @@ impl Air {
             &[Self::Sand]
         } else if look == GroundLook::CALDERA {
             &[Self::Ash, Self::Embers]
+        } else if look == GroundLook::WOODS {
+            &[Self::Flecks, Self::Embers]
         } else {
             &[Self::Embers]
         }
@@ -90,6 +102,7 @@ impl Air {
             Self::Sand => (Color::srgba(0.96, 0.88, 0.68, 0.45), 0.35),
             Self::Embers => (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6),
             Self::Ash => (Color::srgba(0.64, 0.64, 0.68, 0.75), 0.8),
+            Self::Flecks => (Color::srgba(1.0, 0.9, 0.55, 0.14), FLECK),
         }
     }
 
@@ -99,6 +112,7 @@ impl Air {
         match self {
             Self::Embers => EMBERS,
             Self::Sand => SAND,
+            Self::Flecks => FLECKS,
             _ => COUNT,
         }
     }
@@ -107,15 +121,18 @@ impl Air {
     fn top(self) -> f32 {
         match self {
             Self::Sand => SAND_TOP,
+            Self::Flecks => FLECK_HEIGHT,
             _ => TOP,
         }
     }
 
-    /// Its shape: a speck, or for sand a streak lying along the wind.
-    fn mesh(self, size: f32) -> Cuboid {
+    /// Its shape: a speck, for sand a streak lying along the wind, and for
+    /// a fleck of light a round patch lying on the ground.
+    fn mesh(self, size: f32) -> Mesh {
         match self {
-            Self::Sand => Cuboid::new(SAND_STREAK, size, size),
-            _ => Cuboid::from_length(size),
+            Self::Sand => Cuboid::new(SAND_STREAK, size, size).into(),
+            Self::Flecks => Cylinder::new(size, 0.05).into(),
+            _ => Cuboid::from_length(size).into(),
         }
     }
 
@@ -131,6 +148,8 @@ impl Air {
                 (wind * (45.0 + roll(seed) * 35.0) + Vec2::new(0.0, roll(seed + 1) * 4.0 - 2.0), 0.0)
             }
             Self::Ash => (Vec2::new(roll(seed) * 3.0 - 1.5, -1.0), 2.0 + roll(seed + 1) * 2.0),
+            // Light stays on the ground: it only sways with the leaves.
+            Self::Flecks => (Vec2::ZERO, 0.0),
         }
     }
 }
@@ -154,7 +173,7 @@ pub(crate) fn set_up(
         let material = materials.add(StandardMaterial {
             base_color: color,
             unlit: true,
-            alpha_mode: AlphaMode::Blend,
+            alpha_mode: if air == Air::Flecks { AlphaMode::Add } else { AlphaMode::Blend },
             ..default()
         });
         // Half as many on Low graphics quality.
@@ -168,7 +187,11 @@ pub(crate) fn set_up(
                     at: Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5),
                     // Sand skims the ground; the rest starts high and falls.
                     height: {
-                        let low = if air == Air::Sand { 0.5 } else { 4.0 };
+                        let low = match air {
+                            Air::Sand => 0.5,
+                            Air::Flecks => FLECK_HEIGHT,
+                            _ => 4.0,
+                        };
                         low + roll(seed + 4) * (air.top() - low)
                     },
                     top: air.top(),
@@ -179,7 +202,13 @@ pub(crate) fn set_up(
                 },
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
-                Transform::from_rotation(if air == Air::Sand { wind_turn } else { Quat::IDENTITY }),
+                Transform::from_rotation(if air == Air::Sand { wind_turn } else { Quat::IDENTITY })
+                    // Flecks of light come in many sizes.
+                    .with_scale(if air == Air::Flecks {
+                        Vec3::new(0.5 + roll(seed + 7), 1.0, 0.5 + roll(seed + 7))
+                    } else {
+                        Vec3::ONE
+                    }),
                 NotShadowCaster,
                 NotShadowReceiver,
                 DespawnOnExit(GameState::InRun),
@@ -248,7 +277,7 @@ mod tests {
     fn every_realm_has_its_own_air() {
         assert_eq!(Air::of(GroundLook::SNOW), [Air::Snow]);
         assert_eq!(Air::of(GroundLook::DUNES), [Air::Sand]);
-        assert_eq!(Air::of(GroundLook::WOODS), [Air::Embers]);
+        assert_eq!(Air::of(GroundLook::WOODS), [Air::Flecks, Air::Embers]);
         assert_eq!(Air::of(GroundLook::MARSH), [Air::Embers]);
         assert_eq!(Air::of(GroundLook::CALDERA), [Air::Ash, Air::Embers]);
         let wind = Vec2::new(0.8, 0.6);
