@@ -32,7 +32,7 @@ use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow};
+use crate::widgets::{DeviceText, corner_title, label, say, say_with, set_text, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Realms), open)
@@ -52,7 +52,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// The map on a card: tiles across and down, and each tile's size on screen.
 const MAP_TILES: (i32, i32) = (48, 24);
-const MAP_SCALE: f32 = 6.0;
+const MAP_SCALE: f32 = 5.0;
 /// The world seed each realm's little map is drawn from.
 const MAP_SEED: u64 = 7;
 /// Room kept for a blurb (two lines of small text), so cards never change
@@ -336,6 +336,7 @@ fn open(
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            corner_title(),
         ));
     });
     commands.entity(root).add_child(carousel);

@@ -17,7 +17,9 @@ use emberbound_domain::profile::{
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, device_label, label, panel, say, say_with, set_text, text_shadow};
+use crate::widgets::{
+    DeviceText, corner_title, device_label, label, panel, say, say_with, set_text, text_shadow,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Settings), spawn_settings)
@@ -251,8 +253,9 @@ fn spawn_settings(
         .with_children(|root| {
             root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
-                label(say(lang, Key::SettingsTitle), font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+                label(say(lang, Key::SettingsTitle), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                corner_title(),
             ));
             root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
                 .with_children(|columns| {

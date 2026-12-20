@@ -105,10 +105,10 @@ fn spawn_menu(
                     position_type: PositionType::Absolute,
                     left: percent(6),
                     // The five buttons (about 113 + 4 x 47 design pixels,
-                    // with four 10 pixel gaps) end above Tamrin's
-                    // silhouette, which rises about 160 of the 720 from the
-                    // bottom, and start below the title.
-                    top: percent(29),
+                    // with four 10 pixel gaps) start below the title and its
+                    // line, also on a phone's shorter 600 (#340), and stand
+                    // left of Tamrin's silhouette by the fire.
+                    top: percent(34),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(10),
                     ..default()

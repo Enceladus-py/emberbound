@@ -29,7 +29,7 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, RowEntry};
 use crate::records::{Tab, tabs};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, text_shadow, tinted_sprite_image};
+use crate::widgets::{DeviceText, corner_title, label, say, say_with, text_shadow, tinted_sprite_image};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_message::<AchievementUnlocked>()
@@ -151,8 +151,9 @@ fn spawn_screen(
     commands.entity(root).with_children(|root| {
         root.spawn(backdrop(&fire, MENU_DIM));
         root.spawn((
-            label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
-            TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+            label(say(lang, Key::MenuRecords), font::TITLE, theme::EMBER),
+            TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            corner_title(),
         ));
         root.spawn(tabs()).with_children(|row| {
             for (order, tab) in Tab::ALL.into_iter().enumerate() {

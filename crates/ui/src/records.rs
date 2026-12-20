@@ -14,7 +14,7 @@ use crate::end_screens::best_run;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow, RowEntry, button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, centered_label, label, panel, say, text_shadow};
+use crate::widgets::{DeviceText, centered_label, corner_title, label, panel, say, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Records), spawn_records)
@@ -131,8 +131,9 @@ fn spawn_records(
         .with_children(|root| {
             root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
-                label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+                label(say(lang, Key::MenuRecords), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                corner_title(),
             ));
             root.spawn(tabs()).with_children(|row| {
                 for (order, tab) in Tab::ALL.into_iter().enumerate() {
