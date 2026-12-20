@@ -1517,7 +1517,8 @@ mod tests {
     }
 
     /// A sheet drawn from every side holds the same run of frames for each
-    /// of the eight facings, and Tamrin's are idle 4 (each breath held two frames), walk 4 and strike 3.
+    /// of the eight facings: every hero's is idle 4 (each breath held two
+    /// frames), walk 4 and strike 3.
     #[test]
     fn turning_sheets_hold_one_run_per_facing() {
         use SpriteId::*;
@@ -1542,6 +1543,51 @@ mod tests {
             HeroIdleSpear,
             HeroWalkSpear,
             HeroStrikeSpear,
+            HeroIdleWyrmcaller,
+            HeroWalkWyrmcaller,
+            HeroStrikeWyrmcaller,
+            HeroIdleWyrmcallerWhistle,
+            HeroWalkWyrmcallerWhistle,
+            HeroStrikeWyrmcallerWhistle,
+            HeroIdleWyrmcallerFlail,
+            HeroWalkWyrmcallerFlail,
+            HeroStrikeWyrmcallerFlail,
+            HeroIdleBastion,
+            HeroWalkBastion,
+            HeroStrikeBastion,
+            HeroIdleBastionHammer,
+            HeroWalkBastionHammer,
+            HeroStrikeBastionHammer,
+            HeroIdleBastionHalberd,
+            HeroWalkBastionHalberd,
+            HeroStrikeBastionHalberd,
+            HeroIdleDuelist,
+            HeroWalkDuelist,
+            HeroStrikeDuelist,
+            HeroIdleDuelistKatana,
+            HeroWalkDuelistKatana,
+            HeroStrikeDuelistKatana,
+            HeroIdleDuelistKnives,
+            HeroWalkDuelistKnives,
+            HeroStrikeDuelistKnives,
+            HeroIdleEmberseer,
+            HeroWalkEmberseer,
+            HeroStrikeEmberseer,
+            HeroIdleEmberseerTome,
+            HeroWalkEmberseerTome,
+            HeroStrikeEmberseerTome,
+            HeroIdleEmberseerRod,
+            HeroWalkEmberseerRod,
+            HeroStrikeEmberseerRod,
+            HeroIdleRanger,
+            HeroWalkRanger,
+            HeroStrikeRanger,
+            HeroIdleRangerCrossbow,
+            HeroWalkRangerCrossbow,
+            HeroStrikeRangerCrossbow,
+            HeroIdleRangerGlaive,
+            HeroWalkRangerGlaive,
+            HeroStrikeRangerGlaive,
         ] {
             assert!(turning.contains(&id), "{id:?} should turn");
         }
