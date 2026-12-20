@@ -80,6 +80,7 @@
         // Fifteen seconds in it still stands.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["SandSerpent"]),
         // Its fall wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 7200),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 7200, cleared: true),
     ],
 )

@@ -46,6 +46,7 @@
         // The elders' step falls to one smite: three bosses at once.
         At(tick: 4200, dragons_slain_at_least: 6),
         // The chain, ending with the Ash Lord, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4800),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 4800, cleared: true),
     ],
 )

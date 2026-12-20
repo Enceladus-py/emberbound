@@ -64,6 +64,7 @@
         // The sword reaches him now and then (to 89-98% of his health).
         At(tick: 700, until: 2700, dragon_health_at_most: 0.99),
         // Smitten, he falls: the chain is over and the run is won.
-        Event(name: "run_end", outcome: "victory", by_tick: 3000),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 3000, cleared: true),
     ],
 )

@@ -103,6 +103,7 @@
         // The Warrior lives on into the blizzard, below 30% of his health.
         At(tick: 1200, until: 19800, hero_alive: true, dragon_health_at_most: 0.3),
         // His fall wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 19800),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 19800, cleared: true),
     ],
 )
