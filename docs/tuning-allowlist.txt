@@ -34,6 +34,7 @@ crates/core/src/touch.rs AIM_DEAD_ZONE engine: touch input dead zone
 
 # world
 crates/world/src/camera.rs FALLBACK_ASPECT engine: the view's shape with no window
+crates/world/src/camera.rs PHONE_VIEW_HEIGHT cosmetic: how close the view comes in on a wide phone
 crates/world/src/camera.rs FOLLOW_RATE cosmetic: how the camera eases after the hero
 crates/world/src/camera.rs LOW_QUALITY_SHAKE cosmetic: screen shake
 crates/world/src/camera.rs SHAKE_DECAY cosmetic: screen shake
