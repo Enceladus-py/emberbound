@@ -21,6 +21,7 @@ pub mod encounter;
 pub mod forge;
 pub mod gear;
 pub mod lexicon;
+pub mod looks;
 pub mod objective;
 pub mod ports;
 pub mod powers;

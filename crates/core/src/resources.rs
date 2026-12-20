@@ -285,6 +285,8 @@ pub struct NewBest(pub bool);
 pub struct DailyRun {
     pub day: Option<u32>,
     pub new_best: bool,
+    /// The Dragon Scales the run that just ended earned.
+    pub scales: u64,
     /// Today's day number by the device's clock (see
     /// `emberbound_domain::daily::day_of`), kept fresh by the app.
     pub today: u32,

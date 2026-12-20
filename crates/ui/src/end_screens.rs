@@ -77,20 +77,29 @@ fn daily_banner(
     state: Res<State<GameState>>,
     language: Res<Language>,
 ) {
-    if daily.day.is_none() || !daily.new_best {
+    if daily.day.is_none() || !(daily.new_best || daily.scales > 0) {
         return;
     }
     let lang = language.0;
+    let best = if daily.new_best { say(lang, Key::DailyNewBest) } else { String::new() };
+    let scales = match daily.scales {
+        0 => String::new(),
+        scales => say_with(lang, Key::ScalesEarned, &[&scales]),
+    };
     commands.spawn((
         DespawnOnExit(*state.get()),
         Node {
             position_type: PositionType::Absolute,
             top: px(16),
             width: percent(100),
-            justify_content: JustifyContent::Center,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
             ..default()
         },
-        children![(label(say(lang, Key::DailyNewBest), font::TITLE, theme::EMBER), text_shadow(font::TITLE))],
+        children![
+            (label(best, font::TITLE, theme::EMBER), text_shadow(font::TITLE)),
+            (label(scales, font::BODY, theme::XP), text_shadow(font::BODY)),
+        ],
     ));
 }
 

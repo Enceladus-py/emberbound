@@ -33,6 +33,7 @@ mod realms;
 mod records;
 mod revive;
 mod settings;
+mod shop;
 // Run variety: synergies
 mod synergies;
 mod theme;
@@ -75,6 +76,7 @@ impl Plugin for UiPlugin {
             fx::plugin,
             tutorial::plugin,
             synergies::plugin,
+            shop::plugin,
         ));
     }
 }

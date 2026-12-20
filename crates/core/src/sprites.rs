@@ -135,6 +135,10 @@ struct Entry {
     layout: Handle<TextureAtlasLayout>,
     frames: usize,
     size: Vec2,
+    /// How many times the sprite was redrawn in another dye
+    /// ([`SpriteLibrary::redye`]), so views that built from its pixels
+    /// know to build again.
+    revision: u32,
 }
 
 /// Every sprite of the game, uploaded and ready to spawn. In an app with no
@@ -205,6 +209,36 @@ impl SpriteLibrary {
         self.entry(id).layout.clone()
     }
 
+    /// How many times `id` was redrawn in another dye: views that build
+    /// from [`Self::pixels`] build again when it changes.
+    pub fn revision(&self, id: SpriteId) -> u32 {
+        self.entry(id).revision
+    }
+
+    /// Redraws hero sprite `id` with its cloth in `dye` (light, deep), or
+    /// in its own colours for `None`, in place: everything showing it
+    /// shows the new look. Without image assets (a headless app) only the
+    /// pixels change.
+    pub fn redye(
+        &mut self,
+        id: SpriteId,
+        dye: Option<[pixelart::Rgba; 2]>,
+        images: Option<&mut Assets<Image>>,
+    ) {
+        let sheet = match dye {
+            Some(dye) => pixelart::dyed_sheet(id, dye),
+            None => pixelart::sheet(id),
+        };
+        let Some(entry) = self.entries.get_mut(&id) else { return };
+        if let Some(images) = images
+            && let Some(mut image) = images.get_mut(&entry.image)
+        {
+            *image = strip_image(&sheet);
+        }
+        entry.sheet = sheet;
+        entry.revision = entry.revision.wrapping_add(1);
+    }
+
     /// RGBA8 pixels of one frame (wraps around), row-major from the top
     /// row, [`Self::size`] large. For baking many static sprites into one
     /// image instead of spawning thousands of entities.
@@ -259,18 +293,23 @@ pub fn animate_sprites(
     }
 }
 
+/// A sheet's frames side by side, as an image for the GPU.
+fn strip_image(sheet: &pixelart::SpriteSheet) -> Image {
+    let (width, height, pixels) = sheet.to_strip();
+    Image::new(
+        Extent3d { width, height, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 fn build_library(world: &mut World) -> SpriteLibrary {
     let mut entries = HashMap::new();
     for id in SpriteId::ALL {
         let sheet = pixelart::sheet(id);
-        let (width, height, pixels) = sheet.to_strip();
-        let image = Image::new(
-            Extent3d { width, height, depth_or_array_layers: 1 },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::RENDER_WORLD,
-        );
+        let image = strip_image(&sheet);
         let layout = TextureAtlasLayout::from_grid(
             UVec2::new(sheet.frame_width, sheet.frame_height),
             sheet.frames.len() as u32,
@@ -290,6 +329,7 @@ fn build_library(world: &mut World) -> SpriteLibrary {
             frames: sheet.frames.len(),
             size: Vec2::new(sheet.frame_width as f32, sheet.frame_height as f32),
             sheet,
+            revision: 0,
         };
         entries.insert(id, entry);
     }

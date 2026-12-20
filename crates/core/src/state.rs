@@ -20,6 +20,9 @@ pub enum GameState {
     /// Achievements, the Records screen's other tab: every achievement,
     /// unlocked or not, with its progress.
     Achievements,
+    /// The Shop, reached from the main menu: looks bought with Dragon
+    /// Scales, and the store's products.
+    Shop,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

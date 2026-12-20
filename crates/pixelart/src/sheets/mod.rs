@@ -20,7 +20,15 @@ mod waymarks;
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::{SpriteId, SpriteSheet, palette};
 
+pub use hero::cloth;
+
 pub fn sheet(id: SpriteId) -> SpriteSheet {
+    dyed(id, None)
+}
+
+/// The sheet of `id`, with a hero's cloth in `dye` (light, deep) instead
+/// of their own colours. Sprites that aren't heroes ignore the dye.
+pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
     let frames = match id {
         SpriteId::HeroIdle => hero::idle(),
         SpriteId::HeroWalk => hero::walk(),
@@ -252,6 +260,12 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
+    };
+    let frames = match (dye, hero::cloth(id)) {
+        (Some(to), Some(from)) => {
+            frames.iter().map(|frame| frame.swapped(&[(from[0], to[0]), (from[1], to[1])])).collect()
+        }
+        _ => frames,
     };
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
