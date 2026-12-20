@@ -164,6 +164,8 @@ fn reset_run(
         emberbound_domain::profile::RealmId::Emberwood
     };
     hero.realm = realm;
+    // An Ember Trial only where it is open.
+    hero.trial = profile.trial.min(profile.trials_open(realm, tuning.director.trials.most));
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.
@@ -342,6 +344,12 @@ fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: R
     }
 }
 
+/// The share more gold a run pays, in percent: the Forge's Greed and the
+/// run's Ember Trial.
+fn run_bonus_percent(profile: &PlayerProfile, hero: &HeroState, tuning: &Tuning) -> u64 {
+    profile.forge.greed_percent() + tuning.director.trials.gold_percent_at(hero.trial)
+}
+
 /// Shows the outcome once the aftermath is over, after weighing the run
 /// against the best one so far and paying its gold into the wallet. Counts
 /// gameplay steps, like the rest of the run, so the final stats never depend
@@ -385,7 +393,10 @@ fn finish_run(
         let victory = *outcome == GameState::Victory;
         let objectives_done = stats.objectives.completed();
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
-        let paid = stats.payout(victory, profile.forge.greed_percent());
+        if victory {
+            profile.record_trial(hero.realm, hero.trial);
+        }
+        let paid = stats.payout(victory, run_bonus_percent(&profile, &hero, &tuning));
         profile.earn(paid.total());
         analytics.record(GameEvent::RunEnd {
             outcome: if victory { RunOutcome::Victory } else { RunOutcome::Fallen },
@@ -1225,7 +1236,7 @@ mod tests {
         let progress = app.world().resource::<PlayerProfile>().realm(RealmId::Emberwood);
         assert_eq!(
             progress,
-            RealmProgress { objectives_done: 1, best_time: None },
+            RealmProgress { objectives_done: 1, best_time: None, trials: 0 },
             "a fall sets no best time"
         );
         let end = recorder.events().into_iter().find(|event| event.name() == "run_end");

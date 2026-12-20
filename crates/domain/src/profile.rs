@@ -110,6 +110,8 @@ pub struct RealmProgress {
     pub objectives_done: u32,
     /// Quickest clear of the realm, in seconds.
     pub best_time: Option<f32>,
+    /// The hardest Ember Trial won here (0: none above a plain clear).
+    pub trials: u32,
 }
 
 /// The hero, weapon, dragon and realm picked last.
@@ -449,6 +451,9 @@ pub struct Profile {
     /// Runs in a row that found no Epic or Legendary item (see
     /// [`crate::gear::DropRules::pity_runs`]), saved as `gear_pity=`.
     pub gear_pity: u32,
+    /// The Ember Trial picked for the next run (0: a plain run), saved as
+    /// `selected.trial=`; run setup plays at most the realm's open one.
+    pub trial: u32,
     /// The daily challenges played: the last day's best and the streak.
     pub daily: crate::daily::DailyRecord,
     /// What this build couldn't read, written back unchanged so an older
@@ -516,6 +521,7 @@ impl Default for Profile {
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
             gear_pity: 0,
+            trial: 0,
             unknown: Unknown::default(),
         }
     }
@@ -783,6 +789,30 @@ impl Profile {
         new_best
     }
 
+    /// The hardest Ember Trial open in `realm`, up to `most`: none before
+    /// the realm is cleared, then one past the hardest won.
+    pub fn trials_open(&self, realm: RealmId, most: u32) -> u32 {
+        let progress = self.realm(realm);
+        if progress.best_time.is_some() { (progress.trials + 1).min(most) } else { 0 }
+    }
+
+    /// A won run in `realm` at Ember Trial `trial` opens the next one.
+    pub fn record_trial(&mut self, realm: RealmId, trial: u32) {
+        let progress = self.realm_progress.entry(realm).or_default();
+        progress.trials = progress.trials.max(trial);
+    }
+
+    /// Opens Ember Trials up to `trial` in `realm`, as if won: a test
+    /// fixture's and a replay's setup, not a player's progress.
+    pub fn open_trials(&mut self, realm: RealmId, trial: u32) {
+        if trial == 0 {
+            return;
+        }
+        let progress = self.realm_progress.entry(realm).or_default();
+        progress.best_time.get_or_insert(0.0);
+        progress.trials = progress.trials.max(trial - 1);
+    }
+
     /// Adds a finished run in `realm` to its progress: the objectives done
     /// count up (saturating), and a victory keeps the quicker of the stored
     /// best time and this one. A defeat never sets a best time.
@@ -816,12 +846,18 @@ impl Profile {
             if let Some(time) = progress.best_time {
                 lines.push(format!("realm.{}.best_time={time}", realm.slug()));
             }
+            if progress.trials > 0 {
+                lines.push(format!("realm.{}.trials={}", realm.slug(), progress.trials));
+            }
         }
         let Loadout { hero, weapon, dragon, realm } = self.selected;
         lines.push(format!("selected.hero={}", hero.slug()));
         lines.push(format!("selected.weapon={}", weapon.slug()));
         lines.push(format!("selected.dragon={}", dragon.slug()));
         lines.push(format!("selected.realm={}", realm.slug()));
+        if self.trial > 0 {
+            lines.push(format!("selected.trial={}", self.trial));
+        }
 
         let s = &self.settings;
         let flag = |on: bool| if on { "1" } else { "0" };
@@ -1010,6 +1046,7 @@ impl Profile {
             "selected.weapon" => set_some(&mut self.selected.weapon, WeaponId::from_slug(value)),
             "selected.dragon" => set_some(&mut self.selected.dragon, DragonId::from_slug(value)),
             "selected.realm" => set_some(&mut self.selected.realm, RealmId::from_slug(value)),
+            "selected.trial" => set(&mut self.trial, value),
             "settings.language" => set_some(&mut self.settings.language, Lang::from_tag(value)),
             "settings.screen_shake" => set_flag(&mut self.settings.screen_shake, value),
             "settings.haptics" => set_flag(&mut self.settings.haptics, value),
@@ -1084,6 +1121,11 @@ impl Profile {
                             self.realm_progress.entry(realm).or_default().objectives_done = done;
                         }
                     }
+                    "trials" => {
+                        if let Ok(trials) = value.parse() {
+                            self.realm_progress.entry(realm).or_default().trials = trials;
+                        }
+                    }
                     "best_time" => {
                         if let Ok(time) = value.parse::<f32>()
                             && time.is_finite()
@@ -1148,12 +1190,13 @@ mod tests {
         profile.unlocked_dragons.insert(DragonId::Rime);
         profile.forge.set(ForgeUpgrade::Vitality, 2);
         profile.forge.set(ForgeUpgrade::Greed, 5);
+        profile.realm_progress.insert(
+            RealmId::Emberwood,
+            RealmProgress { objectives_done: 5, best_time: Some(640.5), trials: 0 },
+        );
         profile
             .realm_progress
-            .insert(RealmId::Emberwood, RealmProgress { objectives_done: 5, best_time: Some(640.5) });
-        profile
-            .realm_progress
-            .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None });
+            .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None, trials: 0 });
         profile.unlock_achievement(AchievementId::FirstSteps, 1);
         profile.unlock_achievement(AchievementId::Untouchable, 40);
         profile.owned_gear.extend([GearId::BoneCharm, GearId::SwiftBoots, GearId::FuryBracers]);
@@ -1222,6 +1265,24 @@ mod tests {
         assert_eq!(profile.gold, 5 + rare + common);
         assert_eq!(profile.stats.gold_earned, 0, "not a run's earnings");
         assert_eq!(profile.gear_pity, 3);
+    }
+
+    #[test]
+    fn ember_trials_open_one_by_one_after_a_clear_and_are_saved() {
+        let mut profile = Profile::default();
+        assert_eq!(profile.trials_open(RealmId::Emberwood, 10), 0, "none before a clear");
+        profile.record_realm_run(RealmId::Emberwood, 0, 500.0, true);
+        assert_eq!(profile.trials_open(RealmId::Emberwood, 10), 1);
+        profile.record_trial(RealmId::Emberwood, 1);
+        profile.record_trial(RealmId::Emberwood, 0);
+        assert_eq!(profile.trials_open(RealmId::Emberwood, 10), 2, "a lower win never takes one back");
+        assert_eq!(profile.trials_open(RealmId::Emberwood, 1), 1, "at most the tuning's most");
+        profile.trial = 2;
+        let read = Profile::from_text(&profile.to_text());
+        assert_eq!((read.trial, read.realm(RealmId::Emberwood).trials), (2, 1));
+        let mut fixture = Profile::default();
+        fixture.open_trials(RealmId::Marsh, 3);
+        assert_eq!(fixture.trials_open(RealmId::Marsh, 10), 3);
     }
 
     #[test]
@@ -1468,7 +1529,10 @@ mod tests {
         assert_eq!(profile.stats, LifetimeStats { kills: 12, ..LifetimeStats::default() });
         assert_eq!(
             profile.realm_progress,
-            BTreeMap::from([(RealmId::Emberwood, RealmProgress { objectives_done: 4, best_time: None })])
+            BTreeMap::from([(
+                RealmId::Emberwood,
+                RealmProgress { objectives_done: 4, best_time: None, trials: 0 }
+            )])
         );
         assert_eq!(profile.best_run, None, "a partial best run is no best run");
     }
@@ -1556,7 +1620,9 @@ mod tests {
         assert_eq!(profile.playable_with(later, None, false), later);
         // Once the realm before it has enough objectives, it is kept.
         let mut further = profile.clone();
-        further.realm_progress.insert(RealmId::ALL[0], RealmProgress { objectives_done: 5, best_time: None });
+        further
+            .realm_progress
+            .insert(RealmId::ALL[0], RealmProgress { objectives_done: 5, best_time: None, trials: 0 });
         assert_eq!(further.playable_with(later, Some(5), false), later);
     }
 
@@ -1797,12 +1863,15 @@ mod tests {
     fn objectives_add_up_per_realm_and_only_a_victory_sets_the_best_time() {
         let mut profile = Profile::default();
         profile.record_realm_run(RealmId::Emberwood, 2, 300.0, false);
-        assert_eq!(profile.realm(RealmId::Emberwood), RealmProgress { objectives_done: 2, best_time: None });
+        assert_eq!(
+            profile.realm(RealmId::Emberwood),
+            RealmProgress { objectives_done: 2, best_time: None, trials: 0 }
+        );
         profile.record_realm_run(RealmId::Emberwood, 3, 900.0, true);
         profile.record_realm_run(RealmId::Emberwood, 1, 1_200.0, true);
         assert_eq!(
             profile.realm(RealmId::Emberwood),
-            RealmProgress { objectives_done: 6, best_time: Some(900.0) },
+            RealmProgress { objectives_done: 6, best_time: Some(900.0), trials: 0 },
             "a slower victory keeps the faster time"
         );
         profile.record_realm_run(RealmId::Emberwood, 0, 100.0, false);
@@ -1811,7 +1880,10 @@ mod tests {
         assert_eq!(profile.realm(RealmId::Emberwood).best_time, Some(800.0), "a faster victory does");
 
         profile.record_realm_run(RealmId::Frostfang, 1, 50.0, false);
-        assert_eq!(profile.realm(RealmId::Frostfang), RealmProgress { objectives_done: 1, best_time: None });
+        assert_eq!(
+            profile.realm(RealmId::Frostfang),
+            RealmProgress { objectives_done: 1, best_time: None, trials: 0 }
+        );
         assert_eq!(profile.realm(RealmId::Sunscar), RealmProgress::default(), "realms are kept apart");
 
         profile.realm_progress.get_mut(&RealmId::Frostfang).unwrap().objectives_done = u32::MAX;

@@ -22,6 +22,8 @@ pub(crate) struct RunDirector(pub(crate) Director);
 fn reset_director(tuning: Res<Tuning>, hero: Res<HeroState>, mut director: ResMut<RunDirector>) {
     *director =
         RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary));
+    // An Ember Trial: a harder horde (and tougher bosses, see `spawn_dragon`).
+    director.set_trial(hero.trial);
 }
 
 /// Hands reloaded pacing (and the realm's reloaded mix and chain) to the

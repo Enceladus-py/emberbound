@@ -482,6 +482,10 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
+    // The Ember Trial it was played at, open as it was then.
+    let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+    profile.trial = replay.trial;
+    profile.open_trials(realm, replay.trial);
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });

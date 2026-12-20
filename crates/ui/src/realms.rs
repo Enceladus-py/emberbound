@@ -83,6 +83,8 @@ enum Part {
     Realms,
     Back,
     Begin,
+    /// The Ember Trial to play: each press picks the next open one.
+    Trial,
 }
 
 impl Part {
@@ -91,8 +93,28 @@ impl Part {
             Part::Realms => 0,
             Part::Back => 1,
             Part::Begin => 2,
+            Part::Trial => 3,
         }
     }
+}
+
+/// The Ember Trial the next run is set to: the last one asked for and still
+/// waiting, else the profile's.
+fn trial_waiting(queue: &CommandQueue, profile: &Profile) -> u32 {
+    queue
+        .iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::SetTrial { trial } => Some(*trial),
+            _ => None,
+        })
+        .unwrap_or(profile.trial)
+}
+
+/// The trial after `now` among those open (0 to `open`), round again to
+/// none after the hardest.
+fn next_trial(now: u32, open: u32) -> u32 {
+    if now >= open { 0 } else { now + 1 }
 }
 
 /// What a card was last drawn from (picked, standing, boss chain,
@@ -320,7 +342,7 @@ fn open(
     commands.entity(root).with_children(|screen| {
         screen.spawn((
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
-            children![button(Part::Back), (button(Part::Begin), RowEntry)],
+            children![button(Part::Back), (button(Part::Begin), RowEntry), button(Part::Trial)],
         ));
         screen.spawn((
             label("", font::SMALL, theme::MUTED),
@@ -473,6 +495,13 @@ fn choose(
             // Nothing to begin with: show the realm that would be played.
             Part::Begin => on_show.0 = waiting(&queue, &profile).realm,
             Part::Realms => on_show.0 = step(on_show.0, press.step),
+            Part::Trial => {
+                let open = profile.trials_open(on_show.0, tuning.director.trials.most);
+                let next = next_trial(trial_waiting(&queue, &profile).min(open), open);
+                queue.retain(|command| !matches!(command, Command::SetTrial { .. }));
+                queue.push_back(Command::SetTrial { trial: next });
+                cues.write(GameCue::UiTap);
+            }
             Part::Back => {
                 screens.write(ChangeScreen(GameState::Dragons));
                 return;
@@ -557,6 +586,14 @@ fn refresh(
                 (say(lang, Key::BeginRun), if ready { theme::EMBER } else { theme::MUTED })
             }
             Some(Caption(Part::Back)) => (say(lang, Key::Back), theme::PARCHMENT),
+            Some(Caption(Part::Trial)) => {
+                let open = profile.trials_open(on_show.0, tuning.director.trials.most);
+                match trial_waiting(&queue, &profile).min(open) {
+                    _ if open == 0 => (say(lang, Key::TrialLocked), theme::MUTED),
+                    0 => (say(lang, Key::TrialOff), theme::PARCHMENT),
+                    trial => (say_with(lang, Key::TrialLevel, &[&trial]), theme::EMBER),
+                }
+            }
             Some(Caption(Part::Realms)) => continue,
             None => (say(lang, Key::MenuRealms), theme::EMBER),
         };
@@ -646,6 +683,17 @@ mod tests {
 
     fn queued(app: &App) -> Vec<Command> {
         app.world().resource::<CommandQueue>().iter().copied().collect()
+    }
+
+    #[test]
+    fn the_trial_button_steps_through_the_open_trials_and_round_again() {
+        assert_eq!(next_trial(0, 0), 0, "none open: stays a plain run");
+        assert_eq!((next_trial(0, 2), next_trial(1, 2), next_trial(2, 2)), (1, 2, 0));
+        let profile = Profile { trial: 2, ..Profile::default() };
+        let mut queue = CommandQueue::default();
+        assert_eq!(trial_waiting(&queue, &profile), 2);
+        queue.push_back(Command::SetTrial { trial: 1 });
+        assert_eq!(trial_waiting(&queue, &profile), 1, "the waiting pick wins");
     }
 
     #[test]

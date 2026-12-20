@@ -88,6 +88,12 @@ pub(crate) fn bring_in(
     shake.add(ARRIVAL_SHAKE);
 }
 
+/// How many times its listed health a boss has: more in an Ember Trial.
+fn boss_health(spawner: &Spawner) -> f32 {
+    let trial = spawner.hero.as_ref().map_or(0, |hero| hero.trial);
+    spawner.tuning.director.trials.boss_health_at(trial)
+}
+
 /// Brings a boss in from just off-screen and says how it arrives: a dragon
 /// flies in, a brute stomps in from open ground where it finds some.
 /// Neither is stopped by the terrain (a brute wades through it).
@@ -98,7 +104,7 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, hero: Vec2) -> Key {
     let shadow_drop = spawner.sprites.size(id).y * 0.5;
     let body = (
         Dragon { kind, xp_reward: spec.xp_reward },
-        Health::full(spec.max_health),
+        Health::full(spec.max_health * boss_health(spawner)),
         Armor(spec.armor),
         Team::Horde,
         ContactDamage::new(spec.contact_damage),

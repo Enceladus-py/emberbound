@@ -66,6 +66,8 @@ pub struct RunRecording {
     gear: Equipped,
     /// The Forge ranks the run started with.
     forge: ForgeRanks,
+    /// The Ember Trial picked for the run.
+    trial: u32,
     /// The wallet when the run started (whether a fall offers the revive).
     gold: u64,
     recorder: Recorder,
@@ -82,6 +84,7 @@ impl RunRecording {
             weapon: Some(weapon),
             gear: self.gear.items().collect(),
             forge: self.forge.bought(),
+            trial: self.trial,
             gold: self.gold,
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
@@ -102,7 +105,12 @@ impl RunRecording {
     }
 }
 
-fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recording: ResMut<RunRecording>) {
+fn start_recording(
+    seed: Res<RunSeed>,
+    profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
+    mut recording: ResMut<RunRecording>,
+) {
     // What the run was set up with: run setup wears exactly the profile's
     // gear and Forge ranks, and the wallet decides a fall's revive offer.
     *recording = RunRecording {
@@ -110,6 +118,8 @@ fn start_recording(seed: Res<RunSeed>, profile: Res<PlayerProfile>, mut recordin
         loadout: profile.selected,
         gear: profile.equipped,
         forge: profile.forge,
+        // As run setup plays it: at most the realm's open trial.
+        trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         gold: profile.gold,
         recorder: Recorder::default(),
     };
@@ -217,6 +227,11 @@ pub(crate) fn apply_commands(
             }
             Command::SetLoadout { hero, weapon, dragon, realm } => {
                 set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning);
+                Turn::Next
+            }
+            // Like the loadout: the next run's, never this one's.
+            Command::SetTrial { trial } => {
+                profile.trial = trial;
                 Turn::Next
             }
             // Gear changes the profile, so the next run, never this one.
@@ -369,6 +384,7 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         Command::Revive | Command::GiveUp => phase == Some(RunPhase::Fallen),
         Command::StartRun { .. }
         | Command::SetLoadout { .. }
+        | Command::SetTrial { .. }
         | Command::Equip { .. }
         | Command::GrantGear { .. } => state != GameState::InRun,
         _ => false,
@@ -422,6 +438,7 @@ pub(crate) fn apply_frozen_commands(
         Command::SetLoadout { hero, weapon, dragon, realm } => {
             set_loadout(&mut profile, Loadout::new(hero, weapon, dragon, realm), &tuning)
         }
+        Command::SetTrial { trial } => profile.trial = trial,
         Command::Equip { slot, item } => equip(&mut profile, slot, item),
         Command::GrantGear { item } => _ = profile.grant_gear(item),
         Command::Revive => {
@@ -765,7 +782,7 @@ mod tests {
         // Enough objectives in the realm before it opens it.
         app.world_mut().resource_mut::<PlayerProfile>().realm_progress.insert(
             RealmId::ALL[0],
-            emberbound_domain::profile::RealmProgress { objectives_done: needed, best_time: None },
+            emberbound_domain::profile::RealmProgress { objectives_done: needed, best_time: None, trials: 0 },
         );
         run(&mut app, &[set]);
         assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, realm);
