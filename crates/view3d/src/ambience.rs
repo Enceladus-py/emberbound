@@ -2,13 +2,17 @@
 //! flecks of sunlight through the leaves shimmer on the ground, a light
 //! snowfall over Buzkar, streaks of sand blown low over Kumsar's dunes
 //! along the wind that shaped them, over Sazkara's
-//! bog the same few embers, all the brighter in the dark, and over Kulzar
+//! bog the same few embers, all the brighter in the dark, under banks of low
+//! fog drifting over the water, and over Kulzar
 //! ash falling slowly while embers rise from its lava. A few dozen specks,
 //! one shared mesh and material for each kind, wrapped around the view as
 //! it moves, so they cost almost nothing.
 
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::GroundLook;
 use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile, Terrain};
 use emberbound_domain::realm::Layout;
@@ -32,6 +36,11 @@ const SAND_STREAK: f32 = 4.5;
 const FLECKS: usize = 16;
 const FLECK: f32 = 7.0;
 const FLECK_HEIGHT: f32 = 0.3;
+/// How many banks of fog lie over the bog at once, how wide one is, and
+/// how high over the ground and water it drifts.
+const FOG_BANKS: usize = 7;
+const FOG: f32 = 30.0;
+const FOG_HEIGHT: f32 = 2.0;
 /// Where the wind blows over a realm without one of its own, in degrees.
 const STILL_WIND: f32 = 35.0;
 
@@ -51,6 +60,9 @@ pub(crate) struct Mote {
     phase: f32,
     /// Whether it has been spread over the view yet.
     placed: bool,
+    /// How far past the view it goes before it comes back in on the other
+    /// side: a wide bank of fog goes all the way out, so it never pops.
+    margin: f32,
 }
 
 /// A number in `[0, 1)` from a seed, steady and cheap.
@@ -76,6 +88,8 @@ enum Air {
     /// Flecks of sunlight on the woods' floor, through the leaves,
     /// shimmering as they sway.
     Flecks,
+    /// Low banks of fog drifting over Sazkara's bog.
+    Fog,
 }
 
 impl Air {
@@ -90,6 +104,8 @@ impl Air {
             &[Self::Ash, Self::Embers]
         } else if look == GroundLook::WOODS {
             &[Self::Flecks, Self::Embers]
+        } else if look == GroundLook::MARSH {
+            &[Self::Fog, Self::Embers]
         } else {
             &[Self::Embers]
         }
@@ -102,7 +118,8 @@ impl Air {
             Self::Sand => (Color::srgba(0.96, 0.88, 0.68, 0.45), 0.35),
             Self::Embers => (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6),
             Self::Ash => (Color::srgba(0.64, 0.64, 0.68, 0.75), 0.8),
-            Self::Flecks => (Color::srgba(1.0, 0.9, 0.55, 0.14), FLECK),
+            Self::Flecks => (Color::srgba(1.0, 0.9, 0.55, 0.22), FLECK),
+            Self::Fog => (Color::srgba(0.8, 0.86, 0.82, 0.26), FOG),
         }
     }
 
@@ -113,6 +130,7 @@ impl Air {
             Self::Embers => EMBERS,
             Self::Sand => SAND,
             Self::Flecks => FLECKS,
+            Self::Fog => FOG_BANKS,
             _ => COUNT,
         }
     }
@@ -122,6 +140,7 @@ impl Air {
         match self {
             Self::Sand => SAND_TOP,
             Self::Flecks => FLECK_HEIGHT,
+            Self::Fog => FOG_HEIGHT,
             _ => TOP,
         }
     }
@@ -131,7 +150,8 @@ impl Air {
     fn mesh(self, size: f32) -> Mesh {
         match self {
             Self::Sand => Cuboid::new(SAND_STREAK, size, size).into(),
-            Self::Flecks => Cylinder::new(size, 0.05).into(),
+            // Soft round patches lying flat (see `soft_disc`).
+            Self::Flecks | Self::Fog => Plane3d::default().mesh().size(size * 2.0, size * 2.0).build(),
             _ => Cuboid::from_length(size).into(),
         }
     }
@@ -140,7 +160,8 @@ impl Air {
     /// it rises).
     fn motion(self, seed: u32, wind: Vec2) -> (Vec2, f32) {
         match self {
-            Self::Snow => (Vec2::new(roll(seed) * 6.0 - 1.0, -2.0), 6.0 + roll(seed + 1) * 4.0),
+            // Snow drifts along Buzkar's wind as it falls.
+            Self::Snow => (Vec2::new(8.0 + roll(seed) * 8.0, -3.0), 6.0 + roll(seed + 1) * 4.0),
             Self::Embers => {
                 (Vec2::new(roll(seed) * 4.0 - 1.0, roll(seed + 1) * 2.0 - 1.0), -(2.0 + roll(seed + 6) * 3.0))
             }
@@ -150,8 +171,38 @@ impl Air {
             Self::Ash => (Vec2::new(roll(seed) * 3.0 - 1.5, -1.0), 2.0 + roll(seed + 1) * 2.0),
             // Light stays on the ground: it only sways with the leaves.
             Self::Flecks => (Vec2::ZERO, 0.0),
+            Self::Fog => (Vec2::new(2.0 + roll(seed) * 3.0, roll(seed + 1) - 0.5), 0.0),
         }
     }
+}
+
+/// Whether it is a soft patch lying on the ground rather than a speck.
+fn lies_flat(air: Air) -> bool {
+    matches!(air, Air::Flecks | Air::Fog)
+}
+
+/// A white disc whose edge fades out softly, for patches of light and
+/// banks of fog that must have no hard rim.
+fn soft_disc() -> Image {
+    const SIDE: u32 = 64;
+    let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let at = (Vec2::new(x as f32, y as f32) + 0.5) / SIDE as f32 * 2.0 - 1.0;
+            let fade = (1.0 - at.length()).clamp(0.0, 1.0);
+            let alpha = fade * fade * (3.0 - 2.0 * fade);
+            pixels.extend_from_slice(&[255, 255, 255, (alpha * 255.0) as u8]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    image
 }
 
 /// Fills the air for the run's realm.
@@ -162,8 +213,10 @@ pub(crate) fn set_up(
     profile: Res<PlayerProfile>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let wind = wind_of(&terrain).to_radians();
+    let mut soft = None;
     let wind_dir = Vec2::new(wind.cos(), wind.sin());
     // A sand streak lies along the way it blows, as the ground is drawn.
     let wind_turn = Quat::from_rotation_arc(Vec3::X, ground_direction(wind_dir).normalize());
@@ -174,6 +227,8 @@ pub(crate) fn set_up(
             base_color: color,
             unlit: true,
             alpha_mode: if air == Air::Flecks { AlphaMode::Add } else { AlphaMode::Blend },
+            base_color_texture: lies_flat(air)
+                .then(|| soft.get_or_insert_with(|| images.add(soft_disc())).clone()),
             ..default()
         });
         // Half as many on Low graphics quality.
@@ -190,6 +245,7 @@ pub(crate) fn set_up(
                         let low = match air {
                             Air::Sand => 0.5,
                             Air::Flecks => FLECK_HEIGHT,
+                            Air::Fog => FOG_HEIGHT,
                             _ => 4.0,
                         };
                         low + roll(seed + 4) * (air.top() - low)
@@ -199,15 +255,17 @@ pub(crate) fn set_up(
                     sink,
                     phase: roll(seed + 5) * std::f32::consts::TAU,
                     placed: false,
+                    margin: if air == Air::Fog { FOG * 2.8 } else { 8.0 },
                 },
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 Transform::from_rotation(if air == Air::Sand { wind_turn } else { Quat::IDENTITY })
                     // Flecks of light come in many sizes.
-                    .with_scale(if air == Air::Flecks {
-                        Vec3::new(0.5 + roll(seed + 7), 1.0, 0.5 + roll(seed + 7))
-                    } else {
-                        Vec3::ONE
+                    .with_scale(match air {
+                        Air::Flecks => Vec3::new(0.5 + roll(seed + 7), 1.0, 0.5 + roll(seed + 7)),
+                        // Banks lie long and low across the view.
+                        Air::Fog => Vec3::new(1.6 + roll(seed + 7), 1.0, 0.6 + roll(seed + 8) * 0.4),
+                        _ => Vec3::ONE,
                     }),
                 NotShadowCaster,
                 NotShadowReceiver,
@@ -255,7 +313,7 @@ pub(crate) fn drift(
             mote.height = 0.5;
         }
         // Out of view on one side: back in on the other.
-        let half = view * 0.5 + Vec2::splat(8.0);
+        let half = view * 0.5 + Vec2::splat(mote.margin);
         let from = mote.at - centre;
         if from.x.abs() > half.x {
             mote.at.x = centre.x - from.x.signum() * (half.x - 1.0);
@@ -278,7 +336,7 @@ mod tests {
         assert_eq!(Air::of(GroundLook::SNOW), [Air::Snow]);
         assert_eq!(Air::of(GroundLook::DUNES), [Air::Sand]);
         assert_eq!(Air::of(GroundLook::WOODS), [Air::Flecks, Air::Embers]);
-        assert_eq!(Air::of(GroundLook::MARSH), [Air::Embers]);
+        assert_eq!(Air::of(GroundLook::MARSH), [Air::Fog, Air::Embers]);
         assert_eq!(Air::of(GroundLook::CALDERA), [Air::Ash, Air::Embers]);
         let wind = Vec2::new(0.8, 0.6);
         for seed in [1, 8, 15] {
