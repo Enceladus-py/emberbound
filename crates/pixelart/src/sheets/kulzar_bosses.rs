@@ -7,8 +7,7 @@
 
 use crate::canvas::Canvas;
 use crate::palette::{
-    COAL, CORAL, CREAM, GOLD, MAROON, ORANGE, OUTLINE, PLUM, RED, STONE, STONE_DARK, STONE_LIGHT, VIOLET,
-    WHITE,
+    COAL, CREAM, GOLD, MAROON, ORANGE, PLUM, RED, STONE, STONE_LIGHT, VIOLET, outlined_art,
 };
 
 /// A colour at a given opacity.
@@ -16,51 +15,83 @@ fn alpha(color: [u8; 4], a: u8) -> [u8; 4] {
     [color[0], color[1], color[2], a]
 }
 
-/// Kordag, the Obsidian colossus (32x32), facing right: a hulking giant of
-/// black volcanic glass on short thick legs, its chest and arms split by
-/// glowing veins of lava, a crest of obsidian shards on its back and two
-/// ember eyes. In its second frame it raises both fists to slam and its
-/// veins flare.
+/// Kordag, the Obsidian colossus (32x32), facing the hero: a hulking
+/// giant of black volcanic glass on two thick pillars of legs, its top
+/// planes catching the light, shards of obsidian jutting from its
+/// shoulders, a small head sunk between them with two ember eyes, a molten
+/// core in its chest and veins of lava running from it. Its fists hang at
+/// its sides; in its second frame it raises both over its head to slam and
+/// its veins and core flare.
 pub fn obsidian_colossus() -> Vec<Canvas> {
-    (0..2).map(obsidian_colossus_frame).collect()
-}
-
-fn obsidian_colossus_frame(frame: i32) -> Canvas {
-    let mut canvas = Canvas::new(32, 32);
-    let raise = frame as f32 * 4.0;
-    let vein = if frame == 0 { ORANGE } else { GOLD };
-    // Legs, short and thick, on the ground.
-    canvas.fill_rect(10, 23, 5, 7, COAL);
-    canvas.fill_rect(18, 23, 5, 7, COAL);
-    canvas.fill_rect(9, 29, 7, 2, STONE_DARK);
-    canvas.fill_rect(17, 29, 7, 2, STONE_DARK);
-    // The crest of shards on its back.
-    for (x, h) in [(8.0, 6.0), (11.0, 8.0), (14.0, 7.0)] {
-        canvas.polygon(&[(x - 2.0, 12.0), (x, 12.0 - h), (x + 2.0, 12.0)], STONE_DARK);
-        canvas.set(x as i32, (12.0 - h + 2.0) as i32, STONE_LIGHT);
-    }
-    // The body: a great slab of glass, lit along its top edge.
-    canvas.ellipse(16.0, 18.0, 10.0, 8.0, COAL);
-    canvas.ellipse(15.0, 16.0, 8.0, 5.5, STONE_DARK);
-    canvas.line((9.0, 12.0), (20.0, 11.0), 1.0, STONE);
-    // Veins of lava across the chest.
-    canvas.line((12.0, 15.0), (16.0, 19.0), 1.0, vein);
-    canvas.line((16.0, 19.0), (14.0, 23.0), 1.0, vein);
-    canvas.line((18.0, 14.0), (21.0, 18.0), 1.0, RED);
-    // The head, sunk between the shoulders, and its ember eyes.
-    canvas.ellipse(22.0, 11.0, 4.0, 3.5, COAL);
-    canvas.set(23, 10, vein);
-    canvas.set(25, 10, vein);
-    // The arms: hanging fists, or both raised over the head to slam.
-    for (shoulder, fist) in
-        [((11.0, 15.0), (8.0, 25.0 - raise * 3.0)), ((21.0, 15.0), (26.0, 24.0 - raise * 3.0))]
-    {
-        canvas.line(shoulder, fist, 4.0, COAL);
-        canvas.line(shoulder, fist, 2.0, STONE_DARK);
-        canvas.disc(fist.0, fist.1, 2.8, COAL);
-        canvas.set(fist.0 as i32, fist.1 as i32, vein);
-    }
-    canvas.outlined(OUTLINE)
+    const BRACED: [&str; 32] = [
+        "................................",
+        "................................",
+        ".....2....................2.....",
+        ".....32..................23.....",
+        "....232.3................232....",
+        "....23212..............31232....",
+        "...1222121....2332....1212221...",
+        "...11211.....213312.....11211...",
+        ".............1O11O1.............",
+        "........23322k1111k.............",
+        ".1221.223333223333322.....1221..",
+        ".12221333221111223332....12221..",
+        ".k122132O111kk1111232.OO.1221k..",
+        ".k112121Ok11kpp1k1121.O..1211k..",
+        ".k1121111Okkpyyp11111O...1211k..",
+        ".k1121k11Okpyyyyp11k1O...1211k..",
+        ".k1111k11OOkpOOp111k1O....111k..",
+        "..12211k1O111pp1111k1O....1221..",
+        ".123321kkO1111111kk1.O...123321.",
+        ".1k22k11kOk11OOkkO11..O..1k22k1.",
+        ".1kO1k111kkkkOkkkO1......1k1Ok1.",
+        "..kkkk..11111O111O........kkkk..",
+        ".........1111O111.O.............",
+        "........k1221k...k1221k.........",
+        "........k1111k...k1111k.........",
+        "........k1O11k...k11O1k.........",
+        "........k1111k...k1111k.........",
+        "........k1111k...k1111k.........",
+        "........kkkkkkk..kkkkkkk........",
+        "................................",
+        "................................",
+        "................................",
+    ];
+    const SLAMMING: [&str; 32] = [
+        "................................",
+        "................................",
+        ".....2....................2.....",
+        ".....32..................23.....",
+        ".122132.3................231221.",
+        "123321212..............312123321",
+        "1ky2k12121....2332....12121k2yk1",
+        "1k11k111.....213312.....111k11k1",
+        ".kkkk........1y11y1........kkkk.",
+        ".k1221..23322k1111k.......1221k.",
+        ".k1221223333223333322.....1221k.",
+        ".k1122333221111223332......211k.",
+        ".....232y111kk1111232.yy........",
+        ".....121yk11kpp1k1121.y.........",
+        ".....1111ykkpyyp11111y..........",
+        ".....1k11ykpYYYYp11k1y..........",
+        ".....1k11yykpyyp111k1y..........",
+        ".....11k1y111pp1111k1y..........",
+        "......1kky1111111kk1.y..........",
+        "......11kyk11yykky11..y.........",
+        ".......11kkkkykkky1.............",
+        "........11111y111y..............",
+        ".........1111y111.y.............",
+        "........k1221k...k1221k.........",
+        "........k1111k...k1111k.........",
+        "........k1O11k...k11O1k.........",
+        "........k1111k...k1111k.........",
+        "........k1111k...k1111k.........",
+        "........kkkkkkk..kkkkkkk........",
+        "................................",
+        "................................",
+        "................................",
+    ];
+    vec![outlined_art(&BRACED), outlined_art(&SLAMMING)]
 }
 
 /// A crack of lava split in the ground (32x8), running along +x from where
@@ -86,49 +117,82 @@ pub fn lava_crack() -> Vec<Canvas> {
         .collect()
 }
 
-/// Cinkagan, the Imp lord (32x32), facing right: a great imp, red-skinned
-/// and pot-bellied, on bat wings, with a crown of black horns, a forked
-/// tail and a ball of fire held up in one claw. In his second frame his
-/// wings beat down and the fire flares.
+/// Cinkagan, the Imp lord (32x32), facing the hero: a fat red imp with a
+/// coral pot belly and a gold belt, a wide grin of fangs, great horns
+/// sweeping out from under a crown of fire, bat wings spread behind him, an
+/// arrow-tipped tail and a gold sceptre crowned with a fire orb. In his
+/// second frame he lifts the sceptre, its orb and his crown blaze and his
+/// goat legs step.
 pub fn imp_lord() -> Vec<Canvas> {
-    (0..2).map(imp_lord_frame).collect()
-}
-
-fn imp_lord_frame(frame: i32) -> Canvas {
-    let mut canvas = Canvas::new(32, 32);
-    let beat = frame as f32;
-    // Wings, spread behind the body: up, then beaten down.
-    for side in [-1.0_f32, 1.0] {
-        let root = (16.0 + side * 3.0, 14.0);
-        let tip = (16.0 + side * 14.0, 5.0 + beat * 8.0);
-        let low = (16.0 + side * 10.0, 18.0 + beat * 3.0);
-        canvas.polygon(&[root, tip, low], MAROON);
-        canvas.line(root, tip, 1.0, COAL);
-    }
-    // The tail, forked at its tip.
-    canvas.line((12.0, 24.0), (6.0, 28.0), 1.5, RED);
-    canvas.line((6.0, 28.0), (4.0, 26.0), 1.0, COAL);
-    canvas.line((6.0, 28.0), (4.0, 30.0), 1.0, COAL);
-    // Legs and the pot belly.
-    canvas.line((14.0, 24.0), (13.0, 30.0), 2.0, MAROON);
-    canvas.line((19.0, 24.0), (20.0, 30.0), 2.0, MAROON);
-    canvas.ellipse(16.0, 20.0, 6.0, 6.0, RED);
-    canvas.ellipse(17.0, 21.0, 3.5, 3.5, CORAL);
-    // The head, its horns and gold eyes, a grin.
-    canvas.ellipse(17.0, 11.0, 4.5, 4.0, RED);
-    for (base, tip) in [((14.0, 8.0), (11.0, 3.0)), ((17.0, 7.0), (17.0, 2.0)), ((20.0, 8.0), (23.0, 3.0))] {
-        canvas.line(base, tip, 1.5, COAL);
-    }
-    canvas.set(16, 10, GOLD);
-    canvas.set(19, 10, GOLD);
-    canvas.line((16.0, 13.0), (20.0, 13.0), 1.0, MAROON);
-    // The claw held up with its ball of fire.
-    canvas.line((21.0, 18.0), (25.0, 14.0), 1.5, RED);
-    let flame = 2.5 + beat;
-    canvas.disc(26.0, 11.0, flame, ORANGE);
-    canvas.disc(26.0, 11.5, flame - 1.2, GOLD);
-    canvas.set(26, 11, CREAM);
-    canvas.outlined(OUTLINE)
+    const BECKONING: [&str; 32] = [
+        "................................",
+        "................................",
+        ".....YY......O.O.O.......YY.....",
+        ".....SYY.....OyOyO......YYS.....",
+        "......SYYY..yyyyyyy...YYYrOr....",
+        ".......SSYYm.mmmmmm.mYYSrOyOr...",
+        "k...........mrrrrrrm....OyYyO..k",
+        "mk.........mrrrrrrrrm...rOyOr.km",
+        "rmk...k....mrykrrkyrm....rOr.kmr",
+        "rrmk.km....mrrrrrrrrm....mb.kmrr",
+        "Rrrmkmrk...mrkwkwkwrm...krykmrrR",
+        ".Rrrmrrmk...mrkkkkrm...kmrbmrrR.",
+        ".RrrrmRrmk...mmmmmm...kmrRyrrrR.",
+        "..RrrrmRrm.mrrrrrrrrm.mmmmbrrR..",
+        "..k.RrmmmmmrrrRRRRrrrmmrmfyR.k..",
+        "....k.mrmmrrRRRRRRRRrrmrrmbk....",
+        "......kmrmrRRRRRRRRRRrmRmry.....",
+        "........mmrRRRRRRRRRRrm...b.....",
+        ".........mrRRRRRRRRRRrm...y.....",
+        ".........myyyyyOyyyyyym...b.....",
+        "..........mrrRRRRRRrrm....y.....",
+        "...........mmrrrrrrmm.....b.....",
+        "...r.........mmmmmm.......y.....",
+        "..rmr.....................b.....",
+        "..mmm......mmm...mmm......y.....",
+        "....m......mrm...mrm......b.....",
+        ".....m...mmmmm...mm.......y.....",
+        "......mmmm.mm.....mm......b.....",
+        ".......m...kk.....kk......y.....",
+        "..........................b.....",
+        "................................",
+        "................................",
+    ];
+    const BLAZING: [&str; 32] = [
+        "................................",
+        "................................",
+        ".....YY.....O.y.y.O.....rYO.r...",
+        ".....SYY.....yYyYy......YOyO....",
+        "......SYYY..yyyyyyy...YYOyYYy...",
+        ".......SSYYm.mmmmmm.mYYSSOyO....",
+        "k...........mrrrrrrm....r.O.r..k",
+        "mk.........mrrrrrrrrm.....b...km",
+        "rmk...k....mrykrrkyrm....ky..kmr",
+        "rrmk.km....mrrrrrrrrm....mb.kmrr",
+        "Rrrmkmrk...mrkwkwkwrm...krykmrrR",
+        ".Rrrmrrmk...mrkkkkrm...mmrbmrrR.",
+        ".RrrrmRrmk...mmmmmm...krmfyrrrR.",
+        "..RrrrmRrm.mrrrrrrrrm.mrrmbrrR..",
+        "..k.RrmmmmmrrrRRRRrrrmmRmryR.k..",
+        "....k.mrmmrrRRRRRRRRrrmrrRbk....",
+        "......kmrmrRRRRRRRRRRrmR.ky.....",
+        "........mmrRRRRRRRRRRrm...b.....",
+        ".........mrRRRRRRRRRRrm...y.....",
+        ".........myyyyyOyyyyyym...b.....",
+        "..........mrrRRRRRRrrm....y.....",
+        "...........mmrrrrrrmm.....b.....",
+        "...r.........mmmmmm.......y.....",
+        "..rmr.....................b.....",
+        "..mmm......mmm...mmm......y.....",
+        "....m......mrm...mrm......b.....",
+        ".....m...mmmm.....mm......y.....",
+        "......mmmm..mm...mm.......b.....",
+        ".......m....kk...kk.............",
+        "................................",
+        "................................",
+        "................................",
+    ];
+    vec![outlined_art(&BECKONING), outlined_art(&BLAZING)]
 }
 
 /// A portal of the Imp lord (16x16) lying on the ground: a ring of violet
@@ -162,41 +226,83 @@ pub fn imp_portal() -> Vec<Canvas> {
         .collect()
 }
 
-/// Yeltun, the Ash wraith queen (32x32), facing right: a tall hooded shade
-/// of grey ash, her robe trailing away into wisps at the hem, a crown of
-/// embers on her hood, two pale eyes, and long arms spread to call the
-/// wind. In her second frame her robe streams the other way and her eyes
-/// burn.
+/// Yeltun, the Ash wraith queen (32x32), facing the hero: a tall shade
+/// in a gown of pale ash that darkens and frays to tatters at its hem,
+/// embers drifting up from it, wide ragged sleeves draped from her
+/// shoulders to bony hands, a gold clasp at her throat, and under a crown
+/// of embers a hood with only dark and two burning eyes in it. In her
+/// second frame she raises her arms to call the wind, her hem sways and her
+/// eyes flare.
 pub fn wraith_queen() -> Vec<Canvas> {
-    (0..2).map(wraith_queen_frame).collect()
-}
-
-fn wraith_queen_frame(frame: i32) -> Canvas {
-    let mut canvas = Canvas::new(32, 32);
-    let sway = if frame == 0 { -1.0 } else { 1.0 };
-    // The robe, wide at the hem and trailing into wisps.
-    canvas.polygon(&[(16.0, 8.0), (25.0 + sway, 26.0), (7.0 + sway, 26.0)], STONE_DARK);
-    canvas.polygon(&[(16.0, 10.0), (21.0 + sway, 24.0), (11.0 + sway, 24.0)], STONE);
-    for x in [8.0, 12.0, 16.0, 20.0, 24.0] {
-        canvas.line((x + sway, 26.0), (x + sway * 3.0, 30.0), 1.0, STONE_DARK);
-    }
-    // The arms, spread wide, sleeves fraying into ash.
-    canvas.line((13.0, 13.0), (4.0, 10.0 + sway), 2.0, STONE_DARK);
-    canvas.line((19.0, 13.0), (28.0, 10.0 - sway), 2.0, STONE_DARK);
-    canvas.set(3, (9.0 + sway) as i32, STONE_LIGHT);
-    canvas.set(29, (9.0 - sway) as i32, STONE_LIGHT);
-    // The hood and the dark under it.
-    canvas.ellipse(16.0, 8.0, 4.5, 5.0, STONE_DARK);
-    canvas.ellipse(17.0, 9.0, 2.8, 3.2, COAL);
-    let eye = if frame == 0 { STONE_LIGHT } else { WHITE };
-    canvas.set(16, 9, eye);
-    canvas.set(18, 9, eye);
-    // The crown of embers on the hood.
-    for (x, y) in [(13, 3), (16, 2), (19, 3)] {
-        canvas.set(x, y, if frame == 0 { ORANGE } else { GOLD });
-        canvas.set(x, y + 1, RED);
-    }
-    canvas.outlined(OUTLINE)
+    const HOVERING: [&str; 32] = [
+        "................................",
+        "............O.y.O...............",
+        "...........yOyOyOy..............",
+        "...........yyyyyyy..............",
+        ".............3443...............",
+        "............344443..............",
+        "...........34kkkk43.............",
+        "...........3kykkyk3.............",
+        "...........3kkkkkk3.............",
+        "...........34kOOk43.............",
+        "........344334kk43..3443........",
+        "......3444334344322.334443......",
+        "....3344433.43yy322..3344433....",
+        "..334443332443Oy3232.233344433..",
+        ".3444333221443233232.1223334443.",
+        "34433222.143432332342.1.22233443",
+        "3w32.21.1.43432332342..1.12.23w3",
+        "w3.1..1..4334323323432...1..1.3w",
+        "..1......4334323323432.......1..",
+        "........433343233234322.........",
+        "........43334323323432O.........",
+        ".......43333432332343232........",
+        ".......43O33432332343232........",
+        "......4333334323323432332.......",
+        "......2222224222222422221.......",
+        ".....222222222222222O22221......",
+        ".....2222222O2222222222221......",
+        "....21.11111.11111.11111.11.....",
+        "....21.11.11.11.11.11.11.11.....",
+        ".......1..1..1..1..1..1..1......",
+        "................................",
+        "................................",
+    ];
+    const SWEEPING: [&str; 32] = [
+        "................................",
+        "...........O.y.y.O..............",
+        "...........yOyYyOy..............",
+        "...........yyyyyyy..............",
+        ".............3443...............",
+        "............344443..............",
+        "...........34kkkk43.............",
+        "...........3kYkkYk3.............",
+        "..3........3kkkkkk3..........3..",
+        "..33....34434kOOk43.3443....33..",
+        "..343.34443334kk43..334443.343..",
+        "...3443443..4344322...3443443...",
+        "....3443332243yy322.22333443....",
+        "....3332.21443Oy3232.12.2333....",
+        "....2.2.1..443233232...1.2.2....",
+        "....1..1..43432332342...1..1....",
+        "..........43432332342...........",
+        ".........4334323323432..........",
+        ".........4334323323432..........",
+        "........43334323323432O.........",
+        "........433343233234322.........",
+        ".......43O33432332343232........",
+        ".......43333432332343232........",
+        "......4333334323323432332.......",
+        "......22222242222224O2221.......",
+        ".....2222222O2222222222221......",
+        ".....222222222222222222221......",
+        "....2.11111.11111.11111.111.....",
+        "....2.11.11.11.11.11.11.11......",
+        "......1..1..1..1..1..1..1.......",
+        "................................",
+        "................................",
+    ];
+    vec![outlined_art(&HOVERING), outlined_art(&SWEEPING)]
 }
 
 /// One of the wraith queen's gales (32x8), lying along +x from her: a band
