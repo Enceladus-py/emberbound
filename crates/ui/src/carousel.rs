@@ -54,6 +54,17 @@ impl Carousel {
 /// A card in the carousel, by its index.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarouselCard(pub usize);
+/// A part of a card shown only while the card is on show (its stats and
+/// lines of detail): the cards peeking in from the sides show just who or
+/// what they are, so they stay clean and readable on a small screen.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CardDetail;
+
+/// Whether a card `away` steps from the middle shows its details.
+fn shows_details(away: f32) -> bool {
+    away.abs() < 0.5
+}
+
 /// What a card shows, which its screen fills in.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardBody(pub usize);
@@ -147,6 +158,9 @@ pub fn slide_cards(
     carousel: Option<ResMut<Carousel>>,
     mut cards: Query<(&CarouselCard, &mut StepBy, &mut UiTransform, &mut Visibility, &mut ZIndex)>,
     mut shades: Query<(&CardShade, &mut BackgroundColor)>,
+    mut details: Query<(Entity, &mut Visibility), (With<CardDetail>, Without<CarouselCard>)>,
+    parents: Query<&ChildOf>,
+    indices: Query<&CarouselCard>,
 ) {
     let Some(mut carousel) = carousel else { return };
     let ring = carousel.len as f32;
@@ -181,11 +195,26 @@ pub fn slide_cards(
         let dim = SIDE_SHADE * carousel.distance(shade.0).abs().min(1.0);
         fill.set_if_neq(BackgroundColor(theme::NIGHT.with_alpha(dim)));
     }
+    for (detail, mut visibility) in &mut details {
+        // The card it is in: the nearest card up its ancestors.
+        let Some(card) = parents.iter_ancestors(detail).find_map(|up| indices.get(up).ok()) else { continue };
+        visibility.set_if_neq(if shows_details(carousel.distance(card.0)) {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_card_on_show_shows_its_details() {
+        assert!(shows_details(0.0) && shows_details(-0.3));
+        assert!(!shows_details(1.0) && !shows_details(-0.8));
+    }
 
     #[test]
     fn distances_wrap_the_shortest_way_round() {

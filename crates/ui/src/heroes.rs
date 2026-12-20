@@ -32,7 +32,7 @@ use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{HeroId, Profile, TESTING_UNLOCK_ALL};
 use emberbound_domain::roster::{Roster, WeaponId};
 
-use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::equipment::EquipmentReturn;
 use crate::hearth::{HearthFire, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
@@ -508,19 +508,23 @@ fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang:
                 ],
             ),
             label(say(lang, Key::Hero(hero)), font::TITLE, theme::PARCHMENT),
-            label(say(lang, Key::HeroEpithet(hero)), font::SMALL, theme::MUTED),
-            stat(Key::StatHealth, spec.map(|spec| spec.max_health), FULL_HEALTH, theme::HEALTH),
-            stat(Key::StatSpeed, spec.map(|spec| spec.move_speed), FULL_SPEED, theme::FROST),
-            stat(Key::StatArmor, spec.map(|spec| spec.armor), FULL_ARMOR, theme::MOSS),
-            label(
-                format!("{}: {}", say(lang, Key::SignatureMove), say(lang, Key::Signature(signature))),
-                font::SMALL,
-                theme::EMBER
+            (label(say(lang, Key::HeroEpithet(hero)), font::SMALL, theme::MUTED), CardDetail),
+            (stat(Key::StatHealth, spec.map(|spec| spec.max_health), FULL_HEALTH, theme::HEALTH), CardDetail),
+            (stat(Key::StatSpeed, spec.map(|spec| spec.move_speed), FULL_SPEED, theme::FROST), CardDetail),
+            (stat(Key::StatArmor, spec.map(|spec| spec.armor), FULL_ARMOR, theme::MOSS), CardDetail),
+            (
+                label(
+                    format!("{}: {}", say(lang, Key::SignatureMove), say(lang, Key::Signature(signature))),
+                    font::SMALL,
+                    theme::EMBER
+                ),
+                CardDetail,
             ),
             (
                 label(say(lang, Key::SignatureBlurb(signature)), font::SMALL, theme::MUTED),
                 TextLayout::justify(Justify::Center),
                 Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+                CardDetail,
             ),
             (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
         ],
