@@ -133,6 +133,10 @@ pub struct HeroState {
     /// The realm the run is played in (a playable one, see
     /// `Realms::resolve`). Set by the app when the run starts.
     pub realm: RealmId,
+    /// The run's Ember Trial (0: a plain run; see
+    /// `emberbound_domain::encounter::Trials`). Set by the app when the run
+    /// starts.
+    pub trial: u32,
     /// The gear worn into the run (none for a fresh hero). Set by the app
     /// when the run starts, with [`HeroState::equip`].
     pub gear: Equipped,
@@ -150,6 +154,7 @@ impl HeroState {
             weapon,
             dragon: DragonId::default(),
             realm: RealmId::default(),
+            trial: 0,
             gear: Equipped::default(),
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),

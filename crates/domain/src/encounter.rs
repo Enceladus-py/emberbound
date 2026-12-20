@@ -52,6 +52,42 @@ pub struct Pacing {
     /// never does).
     #[serde(default)]
     pub breather: Breather,
+    /// What each Ember Trial adds to a run (left out: the shipped numbers).
+    #[serde(default)]
+    pub trials: Trials,
+}
+
+/// Ember Trials: harder runs of a realm already cleared, one step at a
+/// time, for players who want more. Each trial adds `difficulty` to the
+/// bestiary's difficulty and `monster_cap` lesser monsters to the cap,
+/// gives every boss `boss_health` more of its health, and pays
+/// `gold_percent` more gold. There are `most` trials.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Trials {
+    pub most: u32,
+    pub difficulty: f32,
+    pub monster_cap: f32,
+    pub boss_health: f32,
+    pub gold_percent: u64,
+}
+
+impl Default for Trials {
+    fn default() -> Self {
+        Self { most: 10, difficulty: 0.3, monster_cap: 2.0, boss_health: 0.2, gold_percent: 20 }
+    }
+}
+
+impl Trials {
+    /// How much more health every boss has at `trial`: 1.0 at none.
+    pub fn boss_health_at(&self, trial: u32) -> f32 {
+        1.0 + self.boss_health * trial as f32
+    }
+
+    /// How much more gold `trial` pays, in percent.
+    pub fn gold_percent_at(&self, trial: u32) -> u64 {
+        self.gold_percent.saturating_mul(u64::from(trial))
+    }
 }
 
 /// A breather for a hero in trouble, to keep a run in flow rather than
@@ -305,6 +341,18 @@ impl Pacing {
             return fail("packs: chance must be between 0.0 and 1.0 and size at least 1".into());
         }
         self.spawning.validate()?;
+        let Trials { most, difficulty, monster_cap, boss_health, gold_percent: _ } = self.trials;
+        check_numbers(
+            "trials",
+            &[
+                ("difficulty", difficulty, false),
+                ("monster_cap", monster_cap, false),
+                ("boss_health", boss_health, false),
+            ],
+        )?;
+        if most == 0 {
+            return fail("trials: most must be at least 1".into());
+        }
         let Breather { below, cap, interval } = self.breather;
         if !(0.0..=1.0).contains(&below)
             || !(0.0..=1.0).contains(&cap)
@@ -377,6 +425,8 @@ fn pack_sizes(bestiary: &Bestiary) -> Vec<(MonsterKind, (u32, u32))> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     pacing: Pacing,
+    /// The run's Ember Trial (0: a plain run).
+    trial: u32,
     /// The hero's health as a share of their most, as last told.
     hero_health: f32,
     /// The run's realm's monster mix, as the run goes on.
@@ -418,6 +468,7 @@ impl Director {
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
             hero_health: 1.0,
+            trial: 0,
             kills_since_dragon: 0,
             dragon_active: false,
             dragons_slain: 0,
@@ -492,7 +543,14 @@ impl Director {
     /// Overall difficulty scalar fed into the bestiary.
     pub fn difficulty(&self) -> f32 {
         let curve = &self.pacing.difficulty;
-        1.0 + self.dragons_slain as f32 * curve.per_dragon + self.elapsed / curve.plus_one_every
+        1.0 + self.dragons_slain as f32 * curve.per_dragon
+            + self.elapsed / curve.plus_one_every
+            + self.trial as f32 * self.pacing.trials.difficulty
+    }
+
+    /// Plays the run at Ember Trial `trial` (0: a plain run).
+    pub fn set_trial(&mut self, trial: u32) {
+        self.trial = trial;
     }
 
     /// Tells the director how hurt the hero is: their health as a share of
@@ -515,7 +573,10 @@ impl Director {
             let most = cap.during_dragon.base.saturating_add(extra) as usize;
             return eased(most, ease);
         }
-        let most = (cap.base + self.dragons_slain as f32 * cap.per_dragon + self.elapsed / cap.plus_one_every)
+        let most = (cap.base
+            + self.dragons_slain as f32 * cap.per_dragon
+            + self.elapsed / cap.plus_one_every
+            + self.trial as f32 * self.pacing.trials.monster_cap)
             .min(cap.max as f32) as usize;
         eased(most, ease)
     }
@@ -661,6 +722,20 @@ mod tests {
             }
         }
         assert!(seen > 5);
+    }
+
+    #[test]
+    fn an_ember_trial_is_harder_and_pays_more() {
+        let realm = Realms::shipped().spec(RealmId::Emberwood).clone();
+        let mut director = Director::new(Pacing::shipped(), &realm, &Bestiary::shipped());
+        let (difficulty, cap) = (director.difficulty(), director.monster_cap());
+        director.set_trial(3);
+        let trials = Pacing::shipped().trials;
+        assert!((director.difficulty() - difficulty - 3.0 * trials.difficulty).abs() < 1e-5);
+        assert!(director.monster_cap() > cap);
+        assert!(trials.boss_health_at(3) > 1.5 && trials.boss_health_at(0) == 1.0);
+        assert_eq!(trials.gold_percent_at(0), 0);
+        assert!(trials.gold_percent_at(3) > 0);
     }
 
     #[test]
@@ -1000,7 +1075,10 @@ mod tests {
         let text = format!("{})\n", &SHIPPED_PACING[..start]);
         assert!(!text.contains("spawning:") && !text.contains("leash"));
         // (The breather after it goes too, and is off when left out.)
-        assert_eq!(Pacing::from_ron(&text), Ok(Pacing { breather: Breather::default(), ..pacing.clone() }));
+        assert_eq!(
+            Pacing::from_ron(&text),
+            Ok(Pacing { breather: Breather::default(), trials: Trials::default(), ..pacing.clone() })
+        );
 
         // A partial block keeps the shipped numbers it leaves out.
         let partial = SHIPPED_PACING

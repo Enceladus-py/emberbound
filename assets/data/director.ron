@@ -45,4 +45,9 @@
     // monsters are let in (the cap times `cap`) and waves come `interval`
     // times further apart, so a hurt hero can catch their breath.
     breather: (below: 0.35, cap: 0.5, interval: 1.8),
+    // Ember Trials, harder runs of a realm already cleared (picked on the
+    // realm screen, one more opens with each win): each adds `difficulty`
+    // and `monster_cap` lesser monsters, gives bosses `boss_health` more of
+    // their health and pays `gold_percent` more gold. There are `most`.
+    trials: (most: 10, difficulty: 0.3, monster_cap: 2.0, boss_health: 0.2, gold_percent: 20),
 )

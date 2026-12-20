@@ -57,6 +57,9 @@ pub struct Replay {
     /// fall offers the revive; none if absent.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gold: u64,
+    /// The Ember Trial picked for the run (0, a plain run, if absent).
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub trial: u32,
     /// Gameplay steps recorded.
     pub steps: u64,
     /// The game's state hash when it was saved, as 16 hex digits.
@@ -66,6 +69,10 @@ pub struct Replay {
 
 fn is_zero(gold: &u64) -> bool {
     *gold == 0
+}
+
+fn is_none(trial: &u32) -> bool {
+    *trial == 0
 }
 
 /// Why a replay could not be read.
@@ -237,6 +244,7 @@ mod tests {
             gear: vec![],
             forge: vec![],
             gold: 0,
+            trial: 0,
             steps,
             hash: Some("00000000deadbeef".into()),
             commands,

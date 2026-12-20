@@ -194,6 +194,14 @@ pub enum Key {
     /// `{2}` that opens it.
     RealmLocked,
 
+    // Ember Trials, on the realm screen.
+    /// No trial picked: a plain run.
+    TrialOff,
+    /// Ember Trial `{0}` picked.
+    TrialLevel,
+    /// The realm on show has no trial open yet: clear it first.
+    TrialLocked,
+
     // The daily challenge.
     /// The main menu's button for today's daily challenge.
     MenuDaily,
@@ -643,6 +651,9 @@ impl Key {
             Key::MenuForge,
             Key::MenuRecords,
             Key::MenuDaily,
+            Key::TrialOff,
+            Key::TrialLevel,
+            Key::TrialLocked,
             Key::DailyStreak,
             Key::DailyNewBest,
             Key::StatRuns,

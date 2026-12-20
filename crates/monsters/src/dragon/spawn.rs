@@ -98,7 +98,7 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, hero: Vec2) -> Key {
     let shadow_drop = spawner.sprites.size(id).y * 0.5;
     let body = (
         Dragon { kind, xp_reward: spec.xp_reward },
-        Health::full(spec.max_health),
+        Health::full(spec.max_health * spawner.boss_health.as_ref().map_or(1.0, |scale| scale.0)),
         Armor(spec.armor),
         Team::Horde,
         ContactDamage::new(spec.contact_damage),

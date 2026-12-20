@@ -69,6 +69,11 @@ pub enum Command {
         dragon: DragonId,
         realm: RealmId,
     },
+    /// Pick the Ember Trial for the next run (0: a plain run). A run plays
+    /// at most the hardest trial open in its realm.
+    SetTrial {
+        trial: u32,
+    },
     /// Wear an owned `item` in `slot` from the next run on, or empty the
     /// slot with `None`. Ignored for an item not owned or worn elsewhere.
     Equip {

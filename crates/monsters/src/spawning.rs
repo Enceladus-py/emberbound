@@ -84,6 +84,8 @@ pub(crate) struct Spawner<'w, 's> {
     pub rng: ResMut<'w, GameRng>,
     pub language: Res<'w, Language>,
     pub tuning: Res<'w, Tuning>,
+    /// Bosses' health, times their listed health (an Ember Trial's).
+    pub boss_health: Option<Res<'w, crate::director::BossHealth>>,
 }
 
 impl Spawner<'_, '_> {

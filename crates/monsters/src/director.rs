@@ -19,9 +19,28 @@ pub(crate) struct RunDirector(pub(crate) Director);
 
 /// Starts the run's pacing from the tuning data in effect when it begins,
 /// with the monster mix and boss chain of the run's realm.
-fn reset_director(tuning: Res<Tuning>, hero: Res<HeroState>, mut director: ResMut<RunDirector>) {
+fn reset_director(
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
+    mut director: ResMut<RunDirector>,
+    mut boss_health: ResMut<BossHealth>,
+) {
     *director =
         RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary));
+    // An Ember Trial: a harder horde and tougher bosses.
+    director.set_trial(hero.trial);
+    boss_health.0 = tuning.director.trials.boss_health_at(hero.trial);
+}
+
+/// How many times its listed health every boss of the run has (more in an
+/// Ember Trial), set when the run starts.
+#[derive(Resource, Debug, Clone, Copy)]
+pub(crate) struct BossHealth(pub(crate) f32);
+
+impl Default for BossHealth {
+    fn default() -> Self {
+        Self(1.0)
+    }
 }
 
 /// Hands reloaded pacing (and the realm's reloaded mix and chain) to the
@@ -101,6 +120,7 @@ fn sync_run_stats(director: Res<RunDirector>, mut stats: ResMut<RunStats>) {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunDirector>()
+        .init_resource::<BossHealth>()
         // After the reset, which picks the run's realm (`HeroState::realm`).
         .add_systems(OnEnter(GameState::InRun), reset_director.after(RunSetup::Reset).before(RunSetup::Spawn))
         .add_systems(Update, adopt_reloaded_pacing.run_if(in_state(GameState::InRun)))
