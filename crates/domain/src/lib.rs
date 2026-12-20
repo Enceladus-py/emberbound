@@ -13,6 +13,7 @@ pub mod boons;
 pub mod bot;
 pub mod chunk;
 pub mod combat;
+pub mod combo;
 pub mod command;
 pub mod companion;
 pub mod daily;

@@ -202,6 +202,8 @@ pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) 
     for cue in cues.read() {
         let id = match cue {
             GameCue::SwordSwing => SoundId::SwordSwing,
+            // A finisher lands with the ring of a critical hit.
+            GameCue::ComboFinisher => SoundId::CriticalHit,
             GameCue::Dash => SoundId::Dash,
             GameCue::FlameNova => SoundId::FlameNova,
             GameCue::Bulwark => SoundId::Bulwark,

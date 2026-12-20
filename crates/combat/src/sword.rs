@@ -18,12 +18,21 @@ use emberbound_core::{
     Primed, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
 };
 use emberbound_domain::combat::AttackProfile;
+use emberbound_domain::combo::ComboChain;
 use emberbound_domain::roster::{Patterns, WeaponId, WeaponPattern, WeaponSpec};
 
 use crate::meteor;
 
 const SLASH_FPS: f32 = 20.0;
 const SLAM_FPS: f32 = 16.0;
+/// A blade's sweep and a thrust's streak (six frames each): a fifth of a
+/// second.
+const BLADE_FPS: f32 = 30.0;
+/// A combo finisher's flash (five frames).
+const FLASH_FPS: f32 = 25.0;
+/// The widest a finisher's flash is drawn, in world units: a blade's is as
+/// wide as its reach, a bow's or a rod's no wider than this.
+const FLASH_MOST: f32 = 32.0;
 
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
@@ -73,17 +82,25 @@ pub(crate) fn shot(
 
 /// Seconds until the next swing is allowed. Kept as a plain countdown because
 /// boons shorten `attack_cooldown` in the middle of a run. Also counts swings
-/// for boons that act on every n-th one.
+/// for boons that act on every n-th one, and the combo's chain of blows
+/// (every few in a row, a finisher; see [`emberbound_domain::combo`]).
 #[derive(Resource, Default)]
 pub struct SwingCooldown {
     remaining: f32,
     swings: u32,
+    chain: ComboChain,
 }
 
 impl SwingCooldown {
     /// Whether the next swing may happen now.
     pub fn is_ready(&self) -> bool {
         self.remaining <= 0.0
+    }
+
+    /// Blows struck in the combo's chain so far.
+    #[cfg(test)]
+    fn combo_blows(&self) -> u32 {
+        self.chain.blows()
     }
 }
 
@@ -209,7 +226,12 @@ pub fn swing(
 ) {
     cooldown.remaining = (cooldown.remaining - time.delta_secs()).max(0.0);
     let (hero_transform, facing, health, aim, hero_body) = *hero;
+    let combo = tuning.roster.patterns.combo;
     if !intent.attack || health.is_dead() || cooldown.remaining > 0.0 {
+        // A weapon left ready with no blow lets the combo's chain go cold.
+        if cooldown.remaining <= 0.0 {
+            cooldown.chain.rest(time.delta_secs(), &combo);
+        }
         return;
     }
     let (hero_id, weapon_id) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
@@ -226,12 +248,20 @@ pub fn swing(
         fury.cooldown(stats, &tuning.boons.limits).min(stats.attack_cooldown_at(health.fraction()));
     cooldown.swings += 1;
     cues.write(GameCue::SwordSwing);
+    // Every few blows in a row, a finisher: harder, further, and brighter.
+    let finisher = cooldown.chain.blow(&combo);
+    if finisher {
+        cues.write(GameCue::ComboFinisher);
+    }
     // After a Shadowstep, the next blow that strikes is a sure critical hit.
     let attack = primed.apply(stats.sword_attack(health.fraction()));
+    let attack = if finisher { combo.finish(attack) } else { attack };
 
     let origin = hero_transform.translation.truncate();
     let facing = aim.as_ref().map_or(facing.0, |aim| aim.direction).normalize_or(Vec2::X);
-    let reach = stats.attack_reach;
+    // A finisher reaches further: a blade's arc, a thrust, a cone, a slam,
+    // a shot's flight and a ground blow's landing and impact.
+    let reach = stats.attack_reach * if finisher { combo.reach } else { 1.0 };
     let (_, weapon) = tuning.roster.specs(hero_id, weapon_id);
     let patterns = &tuning.roster.patterns;
     let shoots = pattern == WeaponPattern::Projectile;
@@ -264,6 +294,18 @@ pub fn swing(
         // A flail's ball strikes on its own as it circles (see
         // `crate::flail`); the blow only counts towards the boons.
         return;
+    }
+    if finisher {
+        // The finisher's flash, a white star where the blow goes: as wide
+        // as a blade's reach, halfway along it.
+        let width = reach.min(FLASH_MOST);
+        let scale = width / library.size(SpriteId::ComboBurst).x;
+        let at = if spins(weapon) { origin } else { origin + facing * width * 0.5 };
+        commands.spawn((
+            library.one_shot(SpriteId::ComboBurst, FLASH_FPS),
+            Transform::from_translation(at.extend(layer::FX)).with_scale(Vec3::new(scale, scale, 1.0)),
+            DespawnOnExit(GameState::InRun),
+        ));
     }
     if shoots {
         // One shot, or a fan of them (the Throwing Knives). A Shadowstep's
@@ -340,7 +382,7 @@ pub fn swing(
         // The streak starts at the hero and its tip lands at the reach.
         let scale = reach / library.size(SpriteId::ThrustStreak).x;
         commands.spawn((
-            library.one_shot(SpriteId::ThrustStreak, SLASH_FPS),
+            library.one_shot(SpriteId::ThrustStreak, BLADE_FPS),
             Transform::from_translation((origin + facing * reach * 0.5).extend(layer::FX))
                 .with_rotation(rotation)
                 .with_scale(Vec3::new(scale, scale, 1.0)),
@@ -360,10 +402,11 @@ pub fn swing(
     } else {
         // The crescent sits near the middle of its frame: drawn the arc's
         // `span` reaches wide and its `offset` reaches out, its outer edge
-        // lands at the reach.
-        let scale = reach * patterns.arc.span / library.size(SpriteId::SlashArc).x;
+        // lands at the reach. A finisher's is wider and white-hot.
+        let sprite = if finisher { SpriteId::ComboArc } else { SpriteId::SlashArc };
+        let scale = reach * patterns.arc.span / library.size(sprite).x;
         commands.spawn((
-            library.one_shot(SpriteId::SlashArc, SLASH_FPS),
+            library.one_shot(sprite, BLADE_FPS),
             Transform::from_translation((origin + facing * reach * patterns.arc.offset).extend(layer::FX))
                 .with_rotation(rotation)
                 .with_scale(Vec3::new(scale, scale, 1.0)),
@@ -633,8 +676,10 @@ mod tests {
             HeroState::new(&tuning, emberbound_domain::profile::HeroId::Duelist, WeaponId::TwinDaggers);
         *app.world_mut().resource_mut::<HeroState>() = duelist;
         let daggers = Roster::shipped().weapons[&WeaponId::TwinDaggers];
-        // Within a spear's reach, past the daggers'.
-        spawn_target(&mut app, Team::Horde, at(0.0, daggers.reach + SMALL + 4.0), SMALL);
+        // Within a spear's reach, past the daggers' (a combo finisher's too).
+        let past = daggers.reach * tuning.roster.patterns.combo.reach + SMALL + 4.0;
+        assert!(past < Roster::shipped().weapons[&WeaponId::Spear].reach);
+        spawn_target(&mut app, Team::Horde, at(0.0, past), SMALL);
         app.world_mut().write_message(emberbound_core::SignatureUsed {
             signature: emberbound_domain::roster::Signature::Shadowstep,
             origin: Vec2::ZERO,
@@ -1037,5 +1082,87 @@ mod tests {
         app.update();
 
         assert_eq!(struck(&mut app), vec![behind]);
+    }
+
+    /// The swings of a held attack, one per update: what each struck, with
+    /// what blow, and whether it was a finisher.
+    fn chain_of_swings(app: &mut App, swings: usize) -> Vec<(Vec<DamageRequest>, bool)> {
+        (0..swings)
+            .map(|_| {
+                app.world_mut().resource_mut::<SwingCooldown>().remaining = 0.0;
+                app.update();
+                let blows = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
+                let finished = app
+                    .world_mut()
+                    .resource_mut::<Messages<GameCue>>()
+                    .drain()
+                    .any(|cue| cue == GameCue::ComboFinisher);
+                (blows, finished)
+            })
+            .collect()
+    }
+
+    /// #349: every third blow in a row is a finisher, harder and further,
+    /// drawn as the white-hot crescent with its flash.
+    #[test]
+    fn every_third_blow_in_a_row_is_a_harder_longer_finisher() {
+        let mut app = app();
+        let combo = app.world().resource::<Tuning>().roster.patterns.combo;
+        assert_eq!(combo.every, 3);
+        let near = spawn_target(&mut app, Team::Horde, at(0.0, 15.0), SMALL);
+        // Past the arc's reach, within a finisher's.
+        let far = spawn_target(&mut app, Team::Horde, at(0.0, REACH * 1.1 + SMALL), SMALL);
+        assert!(REACH * combo.reach > REACH * 1.1);
+
+        let swings = chain_of_swings(&mut app, 6);
+        let finishers: Vec<bool> = swings.iter().map(|(_, finished)| *finished).collect();
+        assert_eq!(finishers, [false, false, true, false, false, true]);
+        let targets = |blows: &Vec<DamageRequest>| blows.iter().map(|blow| blow.target).collect::<Vec<_>>();
+        assert_eq!(targets(&swings[0].0), vec![near]);
+        assert_eq!(targets(&swings[2].0), vec![near, far], "the finisher reaches further");
+        let (plain, finisher) = (swings[0].0[0].attack, swings[2].0[0].attack);
+        assert_eq!(finisher.damage, plain.damage * combo.damage);
+        assert_eq!(finisher.knockback, plain.knockback * combo.knockback);
+
+        let world = app.world_mut();
+        let [combo_arc, burst, slash] = {
+            let library = world.resource::<SpriteLibrary>();
+            [SpriteId::ComboArc, SpriteId::ComboBurst, SpriteId::SlashArc].map(|id| library.image(id).id())
+        };
+        let mut drawn = world.query::<&Sprite>();
+        let images: Vec<_> = drawn.iter(world).map(|sprite| sprite.image.id()).collect();
+        let count = |id| images.iter().filter(|image| **image == id).count();
+        assert_eq!(count(combo_arc), 2, "one white-hot crescent a finisher");
+        assert_eq!(count(burst), 2);
+        assert_eq!(count(slash), 4);
+    }
+
+    /// #349: a pause in attacking, with the weapon ready, starts the chain
+    /// again.
+    #[test]
+    fn a_pause_in_attacking_breaks_the_combo() {
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+
+        let mut app = app();
+        let combo = app.world().resource::<Tuning>().roster.patterns.combo;
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            combo.break_seconds * 0.4,
+        )));
+        // The first update starts the clock: no time has passed in it.
+        app.update();
+        assert_eq!(app.world().resource::<SwingCooldown>().combo_blows(), 1);
+        chain_of_swings(&mut app, 1);
+        assert_eq!(app.world().resource::<SwingCooldown>().combo_blows(), 2);
+        // Ready, but the attack let go for longer than the break.
+        app.world_mut().resource_mut::<PlayerIntent>().attack = false;
+        // Ready again within the cooldown, then idle past the break.
+        for _ in 0..8 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<SwingCooldown>().combo_blows(), 0, "the chain went cold");
+        app.world_mut().resource_mut::<PlayerIntent>().attack = true;
+        let swings = chain_of_swings(&mut app, 3);
+        assert_eq!(swings.iter().map(|(_, finished)| *finished).collect::<Vec<_>>(), [false, false, true]);
     }
 }

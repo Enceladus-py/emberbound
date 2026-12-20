@@ -7,9 +7,11 @@ use crate::palette::{
     STONE, STONE_LIGHT, VENOM, WHITE, art, outlined_art,
 };
 
-/// A crescent bulging to the right. `sweep` is how far the blade has
-/// travelled (the arc grows from the top), `thickness` thins it as it fades.
-fn crescent(sweep: f32, thickness: f32, alpha: u8, seed: u32) -> Canvas {
+/// A crescent bulging to the right, painted from its outer edge inward in
+/// `colors`. `sweep` is how far the blade has travelled (the arc grows from
+/// the top), `thickness` thins it as it fades; the newest stretch of the
+/// blade, its leading edge, burns white.
+fn crescent_in(sweep: f32, thickness: f32, alpha: u8, seed: u32, colors: [crate::Rgba; 4]) -> Canvas {
     let mut frame = Canvas::new(24, 24);
     let (cx, cy, outer) = (5.5_f32, 12.0_f32, 11.0_f32);
     for y in 0..24 {
@@ -24,36 +26,122 @@ fn crescent(sweep: f32, thickness: f32, alpha: u8, seed: u32) -> Canvas {
                 continue;
             }
             let depth = (outer - dist) / width.max(0.01);
-            let color = if depth < 0.34 {
-                WHITE
+            let leading = sweep < 1.0 && sweep - along < 0.12;
+            let color = if depth < 0.34 || leading {
+                colors[0]
             } else if depth < 0.62 {
-                CREAM
+                colors[1]
             } else if depth < 0.85 {
-                GOLD
+                colors[2]
             } else {
-                ORANGE
+                colors[3]
             };
-            // Later frames break up into embers.
+            // Later frames break up into embers. What is left stays over
+            // half opaque, so the 3D view (which drops fainter pixels) keeps
+            // every ember to the last frame.
             if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
                 continue;
             }
-            frame.set(x, y, [color[0], color[1], color[2], alpha.max(120)]);
+            frame.set(x, y, [color[0], color[1], color[2], alpha.max(160)]);
         }
     }
     frame
 }
 
+/// A blade's crescent in the sword's own fire.
+fn crescent(sweep: f32, thickness: f32, alpha: u8, seed: u32) -> Canvas {
+    crescent_in(sweep, thickness, alpha, seed, [WHITE, CREAM, GOLD, ORANGE])
+}
+
+/// A blade's sweep in six frames: it swings out from the top in three,
+/// then thins and breaks into embers in three.
 pub fn slash_arc() -> Vec<Canvas> {
     vec![
-        crescent(0.55, 5.0, 255, 1),
-        crescent(1.0, 5.5, 255, 2),
-        crescent(1.0, 3.6, 200, 3),
-        crescent(1.0, 2.2, 110, 4),
+        crescent(0.35, 4.0, 255, 1),
+        crescent(0.7, 5.0, 255, 2),
+        crescent(1.0, 5.5, 255, 3),
+        crescent(1.0, 4.4, 230, 4),
+        crescent(1.0, 3.2, 170, 5),
+        crescent(1.0, 2.0, 100, 6),
+    ]
+}
+
+/// A combo finisher's crescent: wider, white-hot through most of its depth,
+/// sweeping in six frames like a blade's and leaving sparks behind.
+pub fn combo_arc() -> Vec<Canvas> {
+    let hot = [WHITE, WHITE, CREAM, GOLD];
+    let mut frames = vec![
+        crescent_in(0.4, 6.0, 255, 41, hot),
+        crescent_in(0.8, 7.5, 255, 42, hot),
+        crescent_in(1.0, 8.0, 255, 43, hot),
+        crescent_in(1.0, 6.5, 235, 44, hot),
+        crescent_in(1.0, 4.5, 180, 45, hot),
+        crescent_in(1.0, 2.5, 110, 46, hot),
+    ];
+    // Sparks thrown off past the blade's edge as it fades.
+    for (i, frame) in frames.iter_mut().enumerate().skip(3) {
+        for k in 0..7u32 {
+            let along = (hash(k, i as u32, 47) % 100) as f32 / 100.0;
+            let angle = (along - 0.5) * std::f32::consts::PI;
+            let out = 11.5 + (i - 2) as f32 * 1.5 + (hash(k, i as u32, 48) % 3) as f32 * 0.5;
+            let (x, y) = (5.5 + angle.cos() * out, 12.0 + angle.sin() * out);
+            frame.set(x as i32, y as i32, if k % 2 == 0 { WHITE } else { GOLD });
+        }
+    }
+    frames
+}
+
+/// A combo finisher's flash (24x24): a white star, its four long rays and
+/// four short ones shooting out from a hot heart, then breaking into
+/// sparks.
+pub fn combo_burst() -> Vec<Canvas> {
+    let star = |length: f32, width: f32, heart: f32, alpha: u8, seed: u32| {
+        let mut frame = Canvas::new(24, 24);
+        for y in 0..24 {
+            for x in 0..24 {
+                let (dx, dy) = (x as f32 + 0.5 - 12.0, y as f32 + 0.5 - 12.0);
+                let dist = dx.hypot(dy);
+                let angle = dy.atan2(dx).rem_euclid(std::f32::consts::FRAC_PI_4 * 2.0);
+                // Off the nearest straight ray (long) and the nearest
+                // diagonal one (short): the nearer of the two shapes it.
+                let off = angle.min(std::f32::consts::FRAC_PI_2 - angle);
+                let diagonal_off = (angle - std::f32::consts::FRAC_PI_4).abs();
+                let (ray_off, reach) =
+                    if off <= diagonal_off { (off, length) } else { (diagonal_off, length * 0.6) };
+                let across = dist * ray_off.sin();
+                let in_ray = dist < reach && across < width * (1.0 - dist / reach.max(0.01)) + 0.5;
+                let in_heart = dist < heart;
+                if !in_ray && !in_heart {
+                    continue;
+                }
+                let share = dist / reach.max(0.01);
+                let color = if in_heart || share < 0.35 {
+                    WHITE
+                } else if share < 0.7 {
+                    CREAM
+                } else {
+                    GOLD
+                };
+                if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
+                    continue;
+                }
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(160)]);
+            }
+        }
+        frame
+    };
+    vec![
+        star(5.0, 2.0, 3.0, 255, 51),
+        star(9.0, 2.0, 3.5, 255, 52),
+        star(11.5, 1.5, 2.5, 220, 53),
+        star(11.5, 1.0, 1.5, 150, 54),
+        star(11.5, 0.8, 0.0, 90, 55),
     ]
 }
 
 /// A spear's jab pointing right: a streak of light that shoots out to its
-/// full length (24x8), then thins and breaks up into embers.
+/// full length (24x8) in three frames, then thins and breaks up into
+/// embers in three.
 pub fn thrust_streak() -> Vec<Canvas> {
     let streak = |length: f32, thickness: f32, alpha: u8, seed: u32| {
         let mut frame = Canvas::new(24, 8);
@@ -80,16 +168,18 @@ pub fn thrust_streak() -> Vec<Canvas> {
                 if alpha < 255 && hash(x as u32, y as u32, seed) % 255 > alpha as u32 {
                     continue;
                 }
-                frame.set(x, y, [color[0], color[1], color[2], alpha.max(120)]);
+                frame.set(x, y, [color[0], color[1], color[2], alpha.max(160)]);
             }
         }
         frame
     };
     vec![
-        streak(0.55, 4.0, 255, 11),
-        streak(1.0, 5.0, 255, 12),
-        streak(1.0, 3.0, 190, 13),
-        streak(1.0, 2.0, 100, 14),
+        streak(0.35, 3.5, 255, 11),
+        streak(0.7, 4.5, 255, 12),
+        streak(1.0, 5.0, 255, 13),
+        streak(1.0, 4.0, 220, 14),
+        streak(1.0, 3.0, 160, 15),
+        streak(1.0, 2.0, 100, 16),
     ]
 }
 

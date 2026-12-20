@@ -1,0 +1,29 @@
+// The combo (#349): every third blow struck in a row is a finisher, dealing
+// `patterns.combo.damage` times the blow's damage (1.6 shipped). The Warrior
+// lets an Emberwood horde close in (healed every second), steps 36 units
+// to the west of it, and swings twice to the west at nothing, so the third
+// blow, the finisher, is the first to meet the horde as it comes on from
+// the east. A Longsword's plain blow (12) leaves a slime (18 health)
+// standing; the finisher (19.2) fells it outright. On this seed it fells
+// five at once (tick 294); with the combo off (`every: 0`) that same blow
+// fells only one, and the fifth falls only at tick 320. Over seeds
+// 1-10 the horde never loses fewer by the fourth swing (tick 330) with the
+// combo than without, and on eight seeds more.
+(
+    seed: 3,
+    ticks: 330,
+    weapon: Longsword,
+    commands: [
+        SpawnHorde(count: 24),
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Teleport(pos: (-36.0, 0.0)),
+        // Two blows to the west, at nothing.
+        Hold(intent: (attack: true, aim: (-1.0, 0.0)), ticks: 52),
+        // The third, the finisher, to the east, into the horde.
+        Hold(intent: (attack: true, aim: (1.0, 0.0)), ticks: 38),
+    ],
+    expect: [
+        At(tick: 292, hero_alive: true, kills_at_most: 0),
+        At(tick: 295, kills_at_least: 4),
+    ],
+)

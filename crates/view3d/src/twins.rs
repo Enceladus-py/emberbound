@@ -14,8 +14,10 @@
 //! - heroes, monsters, bosses, dragons and pickups stand up as lit voxel
 //!   models that cast shadows, keeping their dark rim so they read against
 //!   any ground;
-//! - shots fly as flat models a little above the ground, glowing if they
-//!   are fire or magic;
+//! - shots fly standing up, facing the camera at twice their art's size,
+//!   keeping their dark edge, each in a glow with a short trail: warm gold
+//!   round the hero's, a pulsing magenta round the horde's, so on a phone
+//!   both read at a glance and never mix up (#350);
 //! - sweeps of a blade or a flame lie flat at waist height, and marks on
 //!   the ground (a slam, a burning patch, an aiming mark) lie on it,
 //!   glowing, while puddles of venom, moss and ice lie on it lit like the
@@ -35,14 +37,35 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::Affine3A;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use emberbound_core::{GameState, MainCamera, SpriteId, SpriteLibrary};
+use emberbound_core::{GameState, MainCamera, ShotSide, SpriteId, SpriteLibrary, Team, ViewAngle};
 
 use crate::COS_PITCH;
 use crate::life::Gait;
 use crate::voxel::{self, Puff};
 
-/// How high shots fly, in world units.
-const SHOT_HEIGHT: f32 = 6.0;
+/// How high shots fly, in world units: high enough that a shot standing
+/// up at its drawn size clears the ground, its shadow falling under it.
+const SHOT_HEIGHT: f32 = 12.0;
+/// How many times their art's size shots are drawn: on a phone an arrow or
+/// a spit must read at a glance (#350).
+const SHOT_SCALE: f32 = 2.0;
+/// How many times its art's size the glow round a shot is drawn.
+const GLOW_SCALE: f32 = 1.5;
+/// How far behind a shot the middle of its glow is, in the glow's own
+/// pixels: its bright head sits on the shot, its trail behind.
+const GLOW_BEHIND: f32 = 5.0;
+/// How much further from the camera a shot's glow is than the shot, so the
+/// shot is always seen in front of it.
+const GLOW_DEPTH: f32 = 3.0;
+/// The glow round the hero's shots: a warm gold.
+const HERO_GLOW: Color = Color::srgb(1.0, 0.78, 0.32);
+/// The glow round the horde's shots: a hot magenta, unlike any realm's
+/// light and any of the hero's colours.
+const HORDE_GLOW: Color = Color::srgb(1.0, 0.18, 0.62);
+/// How often a second the glow round the horde's shots swells, and by how
+/// much of its size, so they catch the eye.
+const PULSE_HZ: f32 = 3.0;
+const PULSE: f32 = 0.12;
 /// How high sweeps of a blade or a flame are drawn.
 const SWEEP_HEIGHT: f32 = 5.0;
 /// Marks on the ground lie just above it, so they never flicker with it.
@@ -58,9 +81,11 @@ pub(crate) enum Class {
     /// Stands up, lit, casting a shadow: heroes, monsters, bosses, dragons,
     /// pickups.
     Body,
-    /// Flies flat above the ground, lit: stones, arrows, knives.
+    /// Flies above the ground standing up, facing the camera, lit and
+    /// keeping its dark edge: stones, arrows, knives.
     Shot,
-    /// Flies flat above the ground, glowing: fire and magic.
+    /// Flies above the ground standing up, facing the camera, bright
+    /// whatever the light and keeping its dark edge: fire and magic.
     Glowing,
     /// Lies flat at waist height, glowing: a blade's or a flame's sweep.
     Sweep,
@@ -96,12 +121,12 @@ impl Class {
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
-            SlashArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin | BulwarkWard
-            | Lightning | SunBeam | TombBeam | AshGale => Self::Sweep,
+            SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
+            | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | HydraScar
             | AimMark | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing => Self::Mark,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
-            Spark | Puff | WhistleNote | Glow => Self::Mote,
+            Spark | Puff | WhistleNote | Glow | ComboBurst => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
         }
@@ -115,6 +140,27 @@ impl Class {
     /// Whether its twin is lit by the sun, and so takes shadows too.
     fn lit(self) -> bool {
         matches!(self, Self::Body | Self::Shot | Self::Stain)
+    }
+
+    /// How its twin's material shows it.
+    fn finish(self) -> Finish {
+        match self {
+            Self::Body | Self::Shot | Self::Stain => Finish::Lit,
+            Self::Glowing => Finish::Bright,
+            _ => Finish::Glow,
+        }
+    }
+
+    /// Whether it is a shot in flight, drawn standing up in a glow.
+    fn flies(self) -> bool {
+        matches!(self, Self::Shot | Self::Glowing)
+    }
+
+    /// Whether its twin keeps the art's dark outline: heroes and creatures,
+    /// so they read against any ground at a glance (#338), and shots, so
+    /// they read against their own glow (#350).
+    fn keeps_outline(self) -> bool {
+        matches!(self, Self::Body | Self::Shot | Self::Glowing)
     }
 
     /// How its pixels are puffed into voxels.
@@ -135,9 +181,20 @@ pub(crate) struct Sheets(HashMap<AssetId<Image>, SpriteId>);
 /// is built again).
 type ModelKey = (SpriteId, u32, usize, bool);
 
-/// A material: its tint as sRGB bytes, whether it glows, and how much
-/// more light it takes, in hundredths ([`BodyLight`]).
-type MaterialKey = ([u8; 4], bool, u16);
+/// How a material shows a model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Finish {
+    /// Lit by the sun and the sky.
+    Lit,
+    /// Unlit and added onto what is behind it: a glow.
+    Glow,
+    /// Unlit but solid: bright whatever the light, its dark edge kept.
+    Bright,
+}
+
+/// A material: its tint as sRGB bytes, how it shows, and how much more
+/// light it takes, in hundredths ([`BodyLight`]).
+type MaterialKey = ([u8; 4], Finish, u16);
 
 /// How much more light the bodies on the field (heroes, monsters, bosses,
 /// dragons, pickups) take than the ground, so they stand out where the
@@ -173,10 +230,9 @@ impl Library {
             .or_insert_with(|| {
                 let (id, _, frame, flip) = key;
                 let size = sprites.size(id).as_uvec2();
-                // Bodies keep their dark rim, so a hero or a creature reads
-                // against any ground at a glance (#338); everything else is
+                // Bodies and shots keep their dark rim; everything else is
                 // shaped by the light alone.
-                let pixels = if class == Class::Body {
+                let pixels = if class.keeps_outline() {
                     sprites.pixels(id, frame).to_vec()
                 } else {
                     voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)
@@ -190,12 +246,12 @@ impl Library {
     fn material(
         &mut self,
         tint: Color,
-        glows: bool,
+        finish: Finish,
         light: f32,
         materials: &mut Assets<StandardMaterial>,
     ) -> Handle<StandardMaterial> {
-        let light = if glows { 1.0 } else { light };
-        let key = (tint.to_srgba().to_u8_array(), glows, (light * 100.0).round() as u16);
+        let light = if finish == Finish::Lit { light } else { 1.0 };
+        let key = (tint.to_srgba().to_u8_array(), finish, (light * 100.0).round() as u16);
         self.materials
             .entry(key)
             .or_insert_with(|| {
@@ -205,13 +261,13 @@ impl Library {
                     // material only tints them (a hit flash, a chill).
                     // Brighter than white takes more light than the ground.
                     base_color: if key.2 == 100 { tint } else { brighter(tint, light) },
-                    unlit: glows,
+                    unlit: finish != Finish::Lit,
                     perceptual_roughness: 0.9,
                     reflectance: 0.15,
-                    alpha_mode: match (glows, alpha) {
-                        (true, _) => AlphaMode::Add,
-                        (false, 255) => AlphaMode::Opaque,
-                        (false, _) => AlphaMode::Blend,
+                    alpha_mode: match (finish, alpha) {
+                        (Finish::Glow, _) => AlphaMode::Add,
+                        (_, 255) => AlphaMode::Opaque,
+                        (_, _) => AlphaMode::Blend,
                     },
                     ..default()
                 })
@@ -243,6 +299,15 @@ pub(crate) struct Twins {
     /// 2D camera's view.
     hidden: Vec<Entity>,
 }
+
+/// The glow drawn round each shot in flight ([`Class::flies`]), by its
+/// sprite, and the frame it was last kept on.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Glows(HashMap<Entity, (Entity, u32)>);
+
+/// The glow round a shot in flight.
+#[derive(Component, Debug)]
+pub(crate) struct ShotGlowTwin;
 
 #[derive(Debug)]
 struct Shown {
@@ -295,6 +360,9 @@ pub(crate) fn placement(
     let offset = affine.matrix3.x_axis.truncate() * base.x + affine.matrix3.y_axis.truncate() * base.y;
     let depth = (along_x.length() + along_y.length()) * 0.5;
     match class {
+        Class::Shot | Class::Glowing => {
+            standing(&Flight::of(world, anchor, size, flip_y), size.y, SHOT_SCALE, 0.0, 0.0)
+        }
         Class::Body | Class::Mote => {
             // Standing things face the screen however the ground is turned
             // (#339): their own axes and the step down to their feet are
@@ -313,11 +381,7 @@ pub(crate) fn placement(
             )
         }
         _ => {
-            let height = match class {
-                Class::Shot | Class::Glowing => SHOT_HEIGHT,
-                Class::Sweep => SWEEP_HEIGHT,
-                _ => MARK_HEIGHT,
-            };
+            let height = if class == Class::Sweep { SWEEP_HEIGHT } else { MARK_HEIGHT };
             // Lying things lie on the 2D world's ground, turned as it is.
             // Raised `height`, it shows `height cos PITCH` higher: laid that
             // much lower on the screen, it shows where the sprite is.
@@ -328,6 +392,72 @@ pub(crate) fn placement(
                 (Vec3::Y * depth).into(),
                 at.into(),
             )
+        }
+    }
+}
+
+/// A shot in flight as the screen shows it.
+#[derive(Debug, Clone, Copy)]
+struct Flight {
+    /// Where its sprite's middle is in the 2D world.
+    middle: Vec2,
+    /// The way it heads on the screen (its art's right), a unit vector.
+    heading: Vec2,
+    /// How long one pixel of its art is in the 2D world, across its art
+    /// and up it.
+    pixel: Vec2,
+    /// 1, or -1 when its art is mirrored by its transform.
+    hand: f32,
+}
+
+impl Flight {
+    /// The flight of a sprite of `size` at `world`, by `anchor`, drawn
+    /// upside down when `flip_y`.
+    fn of(world: &GlobalTransform, anchor: Vec2, size: Vec2, flip_y: bool) -> Self {
+        let affine = world.affine();
+        let (along_x, along_y) = (affine.matrix3.x_axis.truncate(), affine.matrix3.y_axis.truncate());
+        let middle =
+            affine.translation.truncate() - along_x * anchor.x * size.x - along_y * anchor.y * size.y;
+        // Upside down is a half turn (see `placement`).
+        let turn = if flip_y { -1.0 } else { 1.0 };
+        Self {
+            middle,
+            heading: ViewAngle::get().to_screen(along_x * turn).normalize_or(Vec2::X),
+            pixel: Vec2::new(along_x.length(), along_y.length()),
+            hand: if along_x.perp_dot(along_y) < 0.0 { -1.0 } else { 1.0 },
+        }
+    }
+}
+
+/// Where a model of art `height` pixels tall lands standing up at
+/// `flight`'s place: facing the screen, `scale` times its art's size,
+/// turned to show the shot's heading, its middle `back` of its own pixels
+/// behind the shot along the heading and `deeper` world units further from
+/// the camera, [`SHOT_HEIGHT`] above the ground. However high, it shows
+/// where the flat sprite would.
+fn standing(flight: &Flight, height: f32, scale: f32, back: f32, deeper: f32) -> Affine3A {
+    // A step on the screen as a step up the standing model, as it shows.
+    let upright = |v: Vec2| Vec3::new(v.x, v.y / COS_PITCH, 0.0);
+    let x = upright(flight.heading * flight.pixel.x * scale);
+    let y = upright(flight.heading.perp() * flight.pixel.y * scale * flight.hand);
+    let z = Vec3::Z * (flight.pixel.x + flight.pixel.y) * 0.5 * scale;
+    // Further along the camera's line of sight shows at the same place.
+    let away = crate::facing_camera() * Vec3::NEG_Z;
+    let middle = crate::to_3d(flight.middle, SHOT_HEIGHT)
+        + crate::on_screen(-Vec2::Y * SHOT_HEIGHT * COS_PITCH)
+        + away * deeper
+        - x * back;
+    Affine3A::from_cols(x.into(), y.into(), z.into(), (middle - y * height * 0.5).into())
+}
+
+/// The colour of the glow round a shot of `side`, at `seconds` into the
+/// session, and how many times its size it is drawn: the horde's pulses.
+fn glow_of(side: Team, seconds: f32) -> (Color, f32) {
+    match side {
+        Team::Hero => (HERO_GLOW, GLOW_SCALE),
+        Team::Horde => {
+            let swell = (seconds * PULSE_HZ * std::f32::consts::TAU).sin() * PULSE;
+            (HORDE_GLOW, GLOW_SCALE * (1.0 + swell))
         }
     }
 }
@@ -345,17 +475,28 @@ pub(crate) fn mirror(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut frame: Local<u32>,
-    sources: Query<(Entity, &Sprite, &Anchor, &GlobalTransform, &InheritedVisibility), Without<Twin>>,
+    mut glows: ResMut<Glows>,
+    sources: Query<
+        (Entity, &Sprite, &Anchor, &GlobalTransform, &InheritedVisibility, Option<&ShotSide>),
+        (Without<Twin>, Without<ShotGlowTwin>),
+    >,
     mut shown: Query<
         (&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &mut GlobalTransform, &mut InheritedVisibility),
-        With<Twin>,
+        (With<Twin>, Without<ShotGlowTwin>),
+    >,
+    mut glowing: Query<
+        (&mut MeshMaterial3d<StandardMaterial>, &mut GlobalTransform, &mut InheritedVisibility),
+        (With<ShotGlowTwin>, Without<Twin>),
     >,
 ) {
     *frame = frame.wrapping_add(1);
     let now = *frame;
     let twins = &mut *twins;
     twins.hidden.clear();
-    for (entity, sprite, anchor, world, visible) in &sources {
+    // The glows to keep this frame: by shot, where, in what, and whether shown.
+    let mut keep_glows: Vec<(Entity, GlobalTransform, Handle<StandardMaterial>, InheritedVisibility)> =
+        Vec::new();
+    for (entity, sprite, anchor, world, visible, side) in &sources {
         let Some(&id) = sheets.0.get(&sprite.image.id()) else { continue };
         let class = Class::of(id);
         match class {
@@ -377,8 +518,10 @@ pub(crate) fn mirror(
         ) else {
             continue;
         };
-        let light = if class == Class::Body { body_light.0 } else { 1.0 };
-        let material = library.material(sprite.color, !class.lit(), light, &mut materials);
+        // Bodies and shots take more light than the ground, so they stand
+        // out where it is dark.
+        let light = if matches!(class, Class::Body | Class::Shot) { body_light.0 } else { 1.0 };
+        let material = library.material(sprite.color, class.finish(), light, &mut materials);
         let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
         let place = placement(class, world, anchor.0, size, sprite.flip_y);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
@@ -392,6 +535,14 @@ pub(crate) fn mirror(
         let place = GlobalTransform::from(place);
         let visibility =
             if visible.get() { InheritedVisibility::VISIBLE } else { InheritedVisibility::HIDDEN };
+        if let Some(ShotSide(side)) = side.filter(|_| class.flies()) {
+            let (tint, scale) = glow_of(*side, time.elapsed_secs());
+            let glow_size = sprites.size(SpriteId::ShotGlow);
+            let flight = Flight::of(world, anchor.0, size, sprite.flip_y);
+            let at = standing(&flight, glow_size.y, scale, GLOW_BEHIND, GLOW_DEPTH);
+            let material = library.material(tint, Finish::Glow, 1.0, &mut materials);
+            keep_glows.push((entity, GlobalTransform::from(at), material, visibility));
+        }
 
         // A twin of the right kind already: keep it up to date.
         if let Some(twin) = twins.of.get_mut(&entity)
@@ -442,6 +593,50 @@ pub(crate) fn mirror(
         keep
     });
     twins.hidden.sort_unstable();
+
+    // The glows round shots in flight: one mesh, a material for each side.
+    if !keep_glows.is_empty() {
+        let key = (SpriteId::ShotGlow, sprites.revision(SpriteId::ShotGlow), 0, false);
+        if let Some(mesh) = library.model(key, Class::Mote, &sprites, &mut meshes) {
+            for (shot, place, material, visibility) in keep_glows {
+                if let Some((glow, seen)) = glows.0.get_mut(&shot)
+                    && let Ok((mut material_now, mut transform, mut shows)) = glowing.get_mut(*glow)
+                {
+                    *seen = now;
+                    if material_now.0 != material {
+                        material_now.0 = material;
+                    }
+                    *transform = place;
+                    if *shows != visibility {
+                        *shows = visibility;
+                    }
+                    continue;
+                }
+                // Placed and shown from the next frame on, once it exists.
+                let glow = commands
+                    .spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(material),
+                        Transform::default(),
+                        Visibility::Hidden,
+                        NoFrustumCulling,
+                        NotShadowCaster,
+                        NotShadowReceiver,
+                        ShotGlowTwin,
+                        DespawnOnExit(GameState::InRun),
+                    ))
+                    .id();
+                glows.0.insert(shot, (glow, now));
+            }
+        }
+    }
+    glows.0.retain(|_, (glow, seen)| {
+        let keep = *seen == now;
+        if !keep {
+            commands.entity(*glow).try_despawn();
+        }
+        keep
+    });
 }
 
 /// Keeps the twinned sprites out of the 2D camera's view (sprites are
@@ -455,16 +650,18 @@ pub(crate) fn hide_twinned(twins: Res<Twins>, mut cameras: Query<&mut VisibleEnt
     }
 }
 
-fn forget(mut twins: ResMut<Twins>) {
+fn forget(mut twins: ResMut<Twins>, mut glows: ResMut<Glows>) {
     // The twins went with the previous run's state.
     twins.of.clear();
     twins.hidden.clear();
+    glows.0.clear();
 }
 
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<Sheets>()
         .init_resource::<Library>()
         .init_resource::<Twins>()
+        .init_resource::<Glows>()
         .add_systems(OnEnter(GameState::InRun), (index_sheets, forget));
 }
 
@@ -535,7 +732,7 @@ mod tests {
         let cases = [
             (Class::Body, Vec2::ZERO, 0.0),
             (Class::Body, Vec2::new(0.0, -0.3), 0.0),
-            (Class::Shot, Vec2::ZERO, 0.7),
+            (Class::Sweep, Vec2::ZERO, 0.7),
             (Class::Mark, Vec2::new(-0.5, 0.0), -1.1),
         ];
         for (class, anchor, angle) in cases {
@@ -576,12 +773,86 @@ mod tests {
     /// still look out of it.
     #[test]
     fn twins_keep_their_faces_out() {
-        for class in [Class::Body, Class::Sweep] {
+        for class in [Class::Body, Class::Sweep, Class::Shot] {
             for flip_y in [false, true] {
                 let world = GlobalTransform::from(Transform::from_rotation(Quat::from_rotation_z(2.0)));
                 let place = placement(class, &world, Vec2::ZERO, Vec2::splat(8.0), flip_y);
                 assert!(place.matrix3.determinant() > 0.0, "{class:?} flip_y {flip_y}");
             }
         }
+    }
+
+    /// Where `p` in 3D shows on the screen, from where the ground's origin
+    /// shows.
+    fn seen(p: Vec3) -> Vec2 {
+        let rotation = crate::facing_camera();
+        let (right, up) = (rotation * Vec3::X, rotation * Vec3::Y);
+        let on_screen = |p: Vec3| Vec2::new(p.dot(right), p.dot(up));
+        on_screen(p) - on_screen(crate::to_3d(Vec2::ZERO, 0.0))
+    }
+
+    /// #350: a shot stands up at twice its art's size, its middle where
+    /// the flat sprite's middle shows, pointing the way the 2D camera shows
+    /// it heading, whichever way that is.
+    #[test]
+    fn a_shot_stands_up_where_its_sprite_shows_heading_its_way() {
+        let view = emberbound_core::ViewAngle::get();
+        let size = Vec2::new(8.0, 8.0);
+        let at = Vec2::new(30.0, -12.0);
+        for angle in [0.0, 0.7, 2.5, -1.9] {
+            let world = GlobalTransform::from(
+                Transform::from_translation(at.extend(5.0)).with_rotation(Quat::from_rotation_z(angle)),
+            );
+            let place = placement(Class::Shot, &world, Vec2::ZERO, size, false);
+            let middle = seen(place.transform_point3(Vec3::new(0.0, size.y * 0.5, 0.0)));
+            assert!((middle - view.to_screen(at)).length() < 1e-3, "{angle}: {middle}");
+            let tip = seen(place.transform_point3(Vec3::new(size.x * 0.5, size.y * 0.5, 0.0)));
+            let heading = view.to_screen(Vec2::from_angle(angle)).normalize();
+            let along = tip - middle;
+            assert!((along - heading * size.x * 0.5 * SHOT_SCALE).length() < 1e-3, "{angle}: {along}");
+            let top = seen(place.transform_point3(Vec3::new(0.0, size.y, 0.0)));
+            assert!(((top - middle).length() - size.y * 0.5 * SHOT_SCALE).abs() < 1e-3, "{angle}");
+            // It stands up: none of it lies along the ground's depth.
+            assert!(place.matrix3.y_axis.y.abs() + place.matrix3.x_axis.y.abs() > 0.0);
+            assert!(place.transform_point3(Vec3::ZERO).y > 0.0, "{angle}: above the ground");
+        }
+    }
+
+    /// #350: the glow round a shot is seen with its bright head on the
+    /// shot and its trail behind, further from the camera than the shot.
+    #[test]
+    fn a_shots_glow_has_its_head_on_the_shot_and_lies_behind_it() {
+        let world = GlobalTransform::from(
+            Transform::from_xyz(-14.0, 20.0, 5.0).with_rotation(Quat::from_rotation_z(0.7)),
+        );
+        let size = Vec2::splat(8.0);
+        let shot = placement(Class::Shot, &world, Vec2::ZERO, size, false);
+        let glow_art = Vec2::new(24.0, 12.0);
+        let flight = Flight::of(&world, Vec2::ZERO, size, false);
+        let glow = standing(&flight, glow_art.y, GLOW_SCALE, GLOW_BEHIND, GLOW_DEPTH);
+        let head = glow.transform_point3(Vec3::new(GLOW_BEHIND, glow_art.y * 0.5, 0.0));
+        let middle = shot.transform_point3(Vec3::new(0.0, size.y * 0.5, 0.0));
+        assert!((seen(head) - seen(middle)).length() < 1e-3);
+        let away = crate::facing_camera() * Vec3::NEG_Z;
+        assert!(((head - middle).dot(away) - GLOW_DEPTH).abs() < 1e-3);
+        // The trail runs back along the heading.
+        let tail = glow.transform_point3(Vec3::new(-glow_art.x * 0.5, glow_art.y * 0.5, 0.0));
+        assert!((seen(tail) - seen(middle)).dot(flight.heading) < 0.0);
+    }
+
+    /// #350: the hero's shots and the horde's glow in colours of their own;
+    /// only the horde's pulse.
+    #[test]
+    fn the_hero_and_the_horde_shots_glow_apart() {
+        let (hero, hero_scale) = glow_of(Team::Hero, 0.1);
+        let (horde, _) = glow_of(Team::Horde, 0.1);
+        assert_ne!(hero, horde);
+        assert_eq!(glow_of(Team::Hero, 0.3).1, hero_scale);
+        let sizes: Vec<f32> = (0..20).map(|i| glow_of(Team::Horde, i as f32 * 0.05).1).collect();
+        assert!(sizes.iter().any(|size| *size > GLOW_SCALE) && sizes.iter().any(|size| *size < GLOW_SCALE));
+        assert_eq!(Class::of(SpriteId::ComboArc), Class::Sweep);
+        assert_eq!(Class::of(SpriteId::ComboBurst), Class::Mote);
+        assert!(Class::of(SpriteId::Arrow).flies() && Class::of(SpriteId::FireOrb).flies());
+        assert_eq!(Class::of(SpriteId::Firebolt).finish(), Finish::Bright);
     }
 }

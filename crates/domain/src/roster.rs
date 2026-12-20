@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::combat::AttackProfile;
+use crate::combo::Combo;
 use crate::profile::{HeroId, slug_id};
 use crate::tuning::{TuningError, check_numbers};
 
@@ -407,6 +408,10 @@ pub struct Patterns {
     /// The crescent the Crescent Wave boon sends out every few blows.
     #[serde(default)]
     pub crescent_wave: CrescentWave,
+    /// The combo: every few blows in a row, a finisher (see
+    /// [`crate::combo`]).
+    #[serde(default)]
+    pub combo: Combo,
 }
 
 /// An arc's sweep: anything within `point_blank` world units (plus its own
@@ -851,7 +856,7 @@ impl Roster {
                 ("body_radius", movement.body_radius, true),
             ],
         )?;
-        let Patterns { arc, slam, shot, ground, dash_cut, crescent_wave } = &self.patterns;
+        let Patterns { arc, slam, shot, ground, dash_cut, crescent_wave, combo } = &self.patterns;
         check_numbers(
             "patterns.arc",
             &[
@@ -891,6 +896,15 @@ impl Roster {
                 ("speed", crescent_wave.speed, true),
                 ("radius", crescent_wave.radius, true),
                 ("lifetime", crescent_wave.lifetime, true),
+            ],
+        )?;
+        check_numbers(
+            "patterns.combo",
+            &[
+                ("damage", combo.damage, true),
+                ("knockback", combo.knockback, false),
+                ("reach", combo.reach, true),
+                ("break_seconds", combo.break_seconds, false),
             ],
         )?;
         for (weapon, spec) in &self.weapons {
@@ -1617,6 +1631,7 @@ mod tests {
                     lifetime: 0.75,
                     pierce: 4
                 },
+                combo: Combo { every: 3, damage: 1.6, knockback: 1.5, reach: 1.2, break_seconds: 0.5 },
             }
         );
 
@@ -1625,7 +1640,7 @@ mod tests {
         let end = start + SHIPPED_ROSTER[start..].find("\n    ),\n").expect("its end") + "\n    ),\n".len();
         let text = [&SHIPPED_ROSTER[..start], &SHIPPED_ROSTER[end..]].concat();
         assert!(
-            !["point_blank", "homing_seek", "landing_margin", "crescent_wave"]
+            !["point_blank", "homing_seek", "landing_margin", "crescent_wave", "break_seconds"]
                 .iter()
                 .any(|key| text.contains(key))
         );
@@ -1669,6 +1684,14 @@ mod tests {
         assert_eq!(
             refused(|r| r.patterns.crescent_wave.lifetime = 0.0),
             "patterns.crescent_wave: lifetime must be above 0, got 0"
+        );
+        assert_eq!(
+            refused(|r| r.patterns.combo.damage = 0.0),
+            "patterns.combo: damage must be above 0, got 0"
+        );
+        assert!(
+            refused(|r| r.patterns.combo.break_seconds = f32::NAN)
+                .starts_with("patterns.combo: break_seconds")
         );
         // Unknown fields are refused, as everywhere else.
         let typo = SHIPPED_ROSTER.replacen("landing_margin:", "landing_margn:", 1);

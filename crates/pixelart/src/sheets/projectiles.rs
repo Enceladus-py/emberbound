@@ -1,4 +1,5 @@
-//! Projectiles: 8x8, pointing right, two flicker frames each.
+//! Projectiles: 8x8, pointing right, two flicker frames each, and the glow
+//! drawn round every shot in flight.
 
 use crate::canvas::Canvas;
 use crate::palette::{
@@ -225,4 +226,33 @@ pub fn fire_orb() -> Vec<Canvas> {
             "........", "..rOOr..", ".rOyyOr.", ".OyYYyOr", "rOyYwyO.", ".rOyyOr.", "..rOOr..", "........",
         ]),
     ]
+}
+
+/// The glow round a shot in flight, pointing right (24x12): a soft oval
+/// bright at its head (near the right edge, where the shot is) with a short
+/// trail tapering away behind it. Drawn in greys, opaque, so that tinted
+/// and added onto the scene its brightness alone fades it out to the edge.
+pub fn shot_glow() -> Vec<Canvas> {
+    let mut glow = Canvas::new(24, 12);
+    let (head_x, mid_y) = (17.0_f32, 6.0_f32);
+    for y in 0..12 {
+        for x in 0..24 {
+            let along = x as f32 + 0.5 - head_x;
+            // Short ahead of the head, long behind it, and narrowing toward
+            // the trail's end.
+            let (reach, half_height) =
+                if along >= 0.0 { (6.0, 5.5) } else { (17.0, 5.5 * (1.0 + along / 22.0).max(0.3)) };
+            let across = (y as f32 + 0.5 - mid_y) / half_height;
+            let r = (along / reach).hypot(across);
+            let shade = match r {
+                r if r < 0.25 => 255,
+                r if r < 0.5 => 180,
+                r if r < 0.75 => 100,
+                r if r < 1.0 => 45,
+                _ => continue,
+            };
+            glow.set(x, y, [shade, shade, shade, 255]);
+        }
+    }
+    vec![glow]
 }
