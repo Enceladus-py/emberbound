@@ -31,6 +31,36 @@ pub enum Aspect {
     Embers,
 }
 
+/// A set of boons, such as those a run has banished: one bit for each, by
+/// its place in [`Boon::ALL`]. Small and `Copy`, so run state can hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BoonSet(u64);
+
+impl BoonSet {
+    pub const EMPTY: Self = Self(0);
+
+    fn bit(boon: Boon) -> u64 {
+        let place = Boon::ALL.iter().position(|b| *b == boon).expect("every boon is in Boon::ALL");
+        1 << place
+    }
+
+    pub fn contains(self, boon: Boon) -> bool {
+        self.0 & Self::bit(boon) != 0
+    }
+
+    pub fn with(self, boon: Boon) -> Self {
+        Self(self.0 | Self::bit(boon))
+    }
+
+    pub fn len(self) -> u32 {
+        self.0.count_ones()
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
 /// A permanent upgrade offered on level up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Boon {
@@ -662,10 +692,27 @@ impl BoonTable {
         level: u32,
         rng: &mut dyn RandomSource,
     ) -> Vec<Boon> {
+        self.offer_excluding(count, stats, pattern, level, BoonSet::EMPTY, rng)
+    }
+
+    /// Like [`Self::offer`], never dealing a boon in `excluded` (the run's
+    /// banished boons, and the cards already on the table). With nothing
+    /// excluded it draws exactly as `offer` does.
+    pub fn offer_excluding(
+        &self,
+        count: usize,
+        stats: &HeroStats,
+        pattern: WeaponPattern,
+        level: u32,
+        excluded: BoonSet,
+        rng: &mut dyn RandomSource,
+    ) -> Vec<Boon> {
         let weight = |boon: &Boon| self.rarity_weights.weight(self.rarity(*boon), level);
         let mut pool: Vec<Boon> = Boon::ALL
             .into_iter()
-            .filter(|boon| stats.can_take(*boon, self) && self.helps(*boon, pattern))
+            .filter(|boon| {
+                !excluded.contains(*boon) && stats.can_take(*boon, self) && self.helps(*boon, pattern)
+            })
             .collect();
         let mut offer = Vec::with_capacity(count);
         while offer.len() < count && !pool.is_empty() {
@@ -690,6 +737,24 @@ impl BoonTable {
 mod tests {
     use super::*;
     use crate::ports::testing::TestRng;
+
+    /// A banished boon is never dealt again, and with nothing excluded
+    /// the draw is the plain offer's, card for card.
+    #[test]
+    fn an_excluded_boon_is_never_dealt() {
+        assert!(Boon::ALL.len() <= 64, "a BoonSet holds at most 64 boons");
+        let table = BoonTable::shipped();
+        let stats = HeroStats::default();
+        let plain = table.offer(3, &stats, WeaponPattern::Arc, 5, &mut TestRng(9));
+        let same = table.offer_excluding(3, &stats, WeaponPattern::Arc, 5, BoonSet::EMPTY, &mut TestRng(9));
+        assert_eq!(plain, same);
+        let banished = BoonSet::EMPTY.with(plain[0]).with(plain[1]);
+        assert_eq!(banished.len(), 2);
+        for seed in 0..200 {
+            let offer = table.offer_excluding(3, &stats, WeaponPattern::Arc, 5, banished, &mut TestRng(seed));
+            assert!(offer.iter().all(|boon| !banished.contains(*boon)), "seed {seed}: {offer:?}");
+        }
+    }
 
     fn offer_boons(count: usize, stats: &HeroStats, level: u32, rng: &mut TestRng) -> Vec<Boon> {
         BoonTable::shipped().offer(count, stats, WeaponPattern::Arc, level, rng)

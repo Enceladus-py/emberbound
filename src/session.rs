@@ -268,7 +268,29 @@ fn pattern(hero: &HeroState, tuning: &Tuning) -> WeaponPattern {
 /// A fresh offer of boons for the hero's level, drawn from the run's
 /// random source.
 pub(crate) fn draw_offer(hero: &HeroState, tuning: &Tuning, rng: &mut GameRng) -> Vec<Boon> {
-    tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, pattern(hero, tuning), hero.progress.level(), rng)
+    tuning.boons.offer_excluding(
+        BOONS_PER_OFFER,
+        &hero.stats,
+        pattern(hero, tuning),
+        hero.progress.level(),
+        hero.banished,
+        rng,
+    )
+}
+
+/// A card to deal in place of a banished one: never one already on the
+/// table or banished. `None` when no boon is left to deal.
+pub(crate) fn draw_replacement(
+    hero: &HeroState,
+    tuning: &Tuning,
+    table: &[Boon],
+    rng: &mut GameRng,
+) -> Option<Boon> {
+    let excluded = table.iter().fold(hero.banished, |set, boon| set.with(*boon));
+    tuning
+        .boons
+        .offer_excluding(1, &hero.stats, pattern(hero, tuning), hero.progress.level(), excluded, rng)
+        .pop()
 }
 
 fn offer_next_boon(

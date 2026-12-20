@@ -60,6 +60,12 @@ pub enum Command {
     /// Trade the current offer for a fresh one, if the run has a reroll
     /// left (`Progression::rerolls` a run).
     RerollBoons,
+    /// Strike the boon at `index` (0-based) of the current offer from the
+    /// rest of the run, and deal a fresh card in its place, if the run has
+    /// a banish left (`Progression::banishes` a run).
+    BanishBoon {
+        index: usize,
+    },
     Pause,
     Resume,
     /// Pick the hero, weapon, dragon and realm for the next run. Without a
@@ -179,6 +185,7 @@ mod tests {
             Command::Wait { ticks: 30 },
             Command::ChooseBoon { index: 2 },
             Command::RerollBoons,
+            Command::BanishBoon { index: 1 },
             Command::Pause,
             Command::Resume,
             Command::SetLoadout {

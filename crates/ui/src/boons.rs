@@ -26,15 +26,17 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (choose_by_key, choose_by_tap, reroll_by_tap).in_set(BoonStep::Choose),
+                (choose_by_key, choose_by_tap, reroll_by_tap, banish_by_tap).in_set(BoonStep::Choose),
                 rebuild_cards,
                 animate_cards,
                 show_rerolls,
+                show_banishes,
             )
                 .run_if(in_state(RunPhase::ChoosingBoon)),
         )
         .add_observer(choose_by_click)
         .add_observer(reroll_by_click)
+        .add_observer(banish_by_click)
         .add_observer(hover_card)
         .add_observer(leave_card);
 }
@@ -57,6 +59,13 @@ struct CardRow;
 /// reroll left.
 #[derive(Component)]
 struct RerollButton;
+
+/// The button that arms a banish, while the run has one left: armed, the
+/// next card picked is struck from the run instead of taken.
+#[derive(Component, Default)]
+struct BanishButton {
+    armed: bool,
+}
 
 /// A card offering one boon, and its animation state.
 #[derive(Component)]
@@ -172,9 +181,82 @@ fn spawn_overlay(
                 },
                 cards(&offer, &hero, &tuning.boons, &tuning.synergies, &library, language.0),
             ),
-            reroll_button(hero.rerolls, language.0),
+            (
+                Node { column_gap: px(16), ..default() },
+                children![reroll_button(hero.rerolls, language.0), banish_button(hero.banishes, language.0)],
+            ),
         ],
     ));
+}
+
+/// The banish button, hidden once the run has none left.
+fn banish_button(left: u32, lang: Lang) -> impl Bundle {
+    (
+        BanishButton::default(),
+        Node { margin: px(10).top(), padding: UiRect::axes(px(20), px(8)), border: px(3).all(), ..default() },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        if left > 0 { Visibility::Inherited } else { Visibility::Hidden },
+        children![label(say_with(lang, Key::BanishBoons, &[&left]), font::BODY, theme::PARCHMENT)],
+    )
+}
+
+/// Keeps the banish button's words (its count, or the ask to pick a card
+/// once armed) and frame, and hides it once none are left.
+fn show_banishes(
+    hero: Res<HeroState>,
+    language: Res<Language>,
+    mut buttons: Query<(Ref<BanishButton>, &mut Visibility, &mut BorderColor, &Children)>,
+    mut texts: Query<&mut Text>,
+) {
+    for (button, mut visibility, mut border, children) in &mut buttons {
+        if !hero.is_changed() && !button.is_changed() {
+            continue;
+        }
+        let wanted = if hero.banishes > 0 { Visibility::Inherited } else { Visibility::Hidden };
+        visibility.set_if_neq(wanted);
+        border.set_if_neq(BorderColor::all(if button.armed { theme::FLAME } else { theme::PANEL_BORDER }));
+        let words = if button.armed {
+            say(language.0, Key::BanishPick)
+        } else {
+            say_with(language.0, Key::BanishBoons, &[&hero.banishes])
+        };
+        for child in children.iter() {
+            if let Ok(mut text) = texts.get_mut(child) {
+                crate::widgets::set_text(&mut text, words.clone());
+            }
+        }
+    }
+}
+
+/// Arms the banish, or lays it down again.
+fn toggle_banish(button: &mut BanishButton, hero: &HeroState) {
+    button.armed = hero.banishes > 0 && !button.armed;
+}
+
+/// Fingers arm the banish through [`MenuInput::tap`], as they pick cards.
+fn banish_by_tap(
+    intent: Res<MenuInput>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut buttons: Query<(&mut BanishButton, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
+    hero: Res<HeroState>,
+) {
+    let Some(tap) = intent.tap else { return };
+    let point = tap * window.scale_factor();
+    for (mut button, node, transform, visible) in &mut buttons {
+        if visible.get() && node.contains_point(*transform, point) {
+            toggle_banish(&mut button, &hero);
+        }
+    }
+}
+
+/// Mouse clicks on the banish button; touches go through [`banish_by_tap`].
+fn banish_by_click(click: On<PointerClick>, mut buttons: Query<&mut BanishButton>, hero: Res<HeroState>) {
+    if !click.pointer.id.is_touch()
+        && let Ok(mut button) = buttons.get_mut(click.event_target())
+    {
+        toggle_banish(&mut button, &hero);
+    }
 }
 
 /// The reroll button, hidden once the run has none left.
@@ -481,16 +563,30 @@ fn animate_cards(
 
 /// Sends a pick of the card at `index`, unless one is already waiting: a
 /// key, a tap and a click in the same frame make one pick, not three.
-fn pick(queue: &mut CommandQueue, index: usize) {
-    let command = Command::ChooseBoon { index };
+/// With the banish armed, the card is struck instead, and the banish is
+/// laid down again.
+fn pick(queue: &mut CommandQueue, index: usize, banish: &mut Query<&mut BanishButton>) {
+    let mut armed = false;
+    for mut button in banish.iter_mut() {
+        if button.armed {
+            button.armed = false;
+            armed = true;
+        }
+    }
+    let command = if armed { Command::BanishBoon { index } } else { Command::ChooseBoon { index } };
     if !queue.has_waiting(&command) {
         queue.push_back(command);
     }
 }
 
-fn choose_by_key(intent: Res<MenuInput>, offer: Res<BoonOffer>, mut queue: ResMut<CommandQueue>) {
+fn choose_by_key(
+    intent: Res<MenuInput>,
+    offer: Res<BoonOffer>,
+    mut queue: ResMut<CommandQueue>,
+    mut banish: Query<&mut BanishButton>,
+) {
     if let Some(index) = intent.choice.filter(|index| *index < offer.0.len()) {
-        pick(&mut queue, index);
+        pick(&mut queue, index, &mut banish);
     }
 }
 
@@ -508,6 +604,7 @@ fn choose_by_tap(
     cards: Query<(&BoonCard, &ComputedNode, &UiGlobalTransform)>,
     offer: Res<BoonOffer>,
     mut queue: ResMut<CommandQueue>,
+    mut banish: Query<&mut BanishButton>,
 ) {
     let Some(tap) = intent.tap else { return };
     // Layout is in physical pixels; taps are logical.
@@ -516,7 +613,7 @@ fn choose_by_tap(
         cards.iter().find(|(card, node, transform)| card.age > 0.0 && node.contains_point(**transform, point))
         && let Some(index) = index_of(&offer, card.boon)
     {
-        pick(&mut queue, index);
+        pick(&mut queue, index, &mut banish);
     }
 }
 
@@ -526,6 +623,7 @@ fn choose_by_click(
     cards: Query<&BoonCard>,
     offer: Res<BoonOffer>,
     mut queue: ResMut<CommandQueue>,
+    mut banish: Query<&mut BanishButton>,
 ) {
     if click.pointer.id.is_touch() {
         return;
@@ -533,7 +631,7 @@ fn choose_by_click(
     if let Ok(card) = cards.get(click.event_target())
         && let Some(index) = index_of(&offer, card.boon)
     {
-        pick(&mut queue, index);
+        pick(&mut queue, index, &mut banish);
     }
 }
 

@@ -50,6 +50,10 @@ pub struct Progression {
     /// out, one).
     #[serde(default = "one_reroll")]
     pub rerolls: u32,
+    /// How many boons a run may strike from its offers for good (left out,
+    /// one).
+    #[serde(default = "one_reroll")]
+    pub banishes: u32,
 }
 
 fn one_reroll() -> u32 {

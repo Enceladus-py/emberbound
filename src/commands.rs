@@ -220,6 +220,7 @@ pub(crate) fn apply_commands(
             Command::Resume
             | Command::ChooseBoon { .. }
             | Command::RerollBoons
+            | Command::BanishBoon { .. }
             | Command::StartRun { .. }
             | Command::Revive
             | Command::GiveUp => {
@@ -381,7 +382,9 @@ fn grant(
 fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase>) -> bool {
     match command {
         Command::Resume => phase == Some(RunPhase::Paused),
-        Command::ChooseBoon { .. } | Command::RerollBoons => phase == Some(RunPhase::ChoosingBoon),
+        Command::ChooseBoon { .. } | Command::RerollBoons | Command::BanishBoon { .. } => {
+            phase == Some(RunPhase::ChoosingBoon)
+        }
         Command::Revive | Command::GiveUp => phase == Some(RunPhase::Fallen),
         Command::StartRun { .. }
         | Command::SetLoadout { .. }
@@ -440,6 +443,28 @@ pub(crate) fn apply_frozen_commands(
             recording.recorder.command(command);
         }
         Command::RerollBoons => warn!("ignored {command:?}: no reroll left this run"),
+        Command::BanishBoon { index } if hero.banishes > 0 && index < offer.0.len() => {
+            // The last card on the table stays unless another can take its
+            // place: an offer is never left empty.
+            let struck = offer.0[index];
+            let others: Vec<Boon> = offer.0.iter().copied().filter(|boon| *boon != struck).collect();
+            let mut after = *hero;
+            after.banished = after.banished.with(struck);
+            match crate::session::draw_replacement(&after, &tuning, &others, &mut rng) {
+                Some(fresh) => offer.0[index] = fresh,
+                None if offer.0.len() > 1 => {
+                    offer.0.remove(index);
+                }
+                None => {
+                    warn!("ignored {command:?}: no other boon to deal");
+                    return;
+                }
+            }
+            hero.banished = after.banished;
+            hero.banishes -= 1;
+            recording.recorder.command(command);
+        }
+        Command::BanishBoon { .. } => warn!("ignored {command:?}: no banish left, or no such card"),
         Command::StartRun { seed: requested } => {
             seed.requested = requested;
             next_state.set(GameState::InRun);
@@ -882,6 +907,29 @@ mod tests {
         let queue = app.world().resource::<CommandQueue>();
         assert_eq!(queue.len(), 1, "the rest of the hold waits for the fight");
         assert!(matches!(queue[0], Command::Hold { ticks: 7, .. }), "{queue:?}");
+    }
+
+    #[test]
+    fn a_banish_strikes_a_boon_for_the_rest_of_the_run() {
+        let mut app = game();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        app.world_mut().resource_mut::<HeroState>().banishes = 1;
+        app.insert_resource(BoonOffer(vec![Boon::Scalemail, Boon::Fervor, Boon::WardensVigor]));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::ChoosingBoon);
+        app.update();
+        let queue = [Command::BanishBoon { index: 1 }, Command::BanishBoon { index: 0 }];
+        app.world_mut().resource_mut::<CommandQueue>().extend(queue);
+        app.update();
+        app.update();
+        let hero = *app.world().resource::<HeroState>();
+        assert_eq!(hero.banishes, 0);
+        assert!(hero.banished.contains(Boon::Fervor) && hero.banished.len() == 1);
+        let offer = &app.world().resource::<BoonOffer>().0;
+        assert_eq!(offer.len(), 3, "a fresh card in its place: {offer:?}");
+        assert_eq!((offer[0], offer[2]), (Boon::Scalemail, Boon::WardensVigor), "the others stay");
+        assert!(!offer.contains(&Boon::Fervor));
+        assert!(app.world().resource::<CommandQueue>().is_empty(), "the second ask is dropped");
     }
 
     #[test]
