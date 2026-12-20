@@ -6,3 +6,5 @@ emberbound-best-run.txt
 emberbound-profile.txt
 # Replays saved by debug builds (EMBERBOUND_DEBUG=1); commit the ones worth keeping to scenarios/replays/.
 /replays
+# Wrangler's local cache (tools/stats-worker).
+.wrangler

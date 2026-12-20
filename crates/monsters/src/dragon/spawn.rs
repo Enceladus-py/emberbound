@@ -55,13 +55,13 @@ fn sprite_of(kind: BossKind) -> SpriteId {
         BossKind::ImpLord => SpriteId::ImpLord,
         BossKind::WraithQueen => SpriteId::WraithQueen,
         BossKind::AshenTyrantTrue => SpriteId::DragonAshenTrue,
-        // The encore's own (#359): placeholders of the same build, until
-        // they are drawn.
-        BossKind::GoblinKing => SpriteId::FrostShaman,
-        BossKind::IceSentinel => SpriteId::TombGuardian,
-        BossKind::DuneBreaker => SpriteId::ScorpionQueen,
-        BossKind::ReedWatcher => SpriteId::TombGuardian,
-        BossKind::CinderCaller => SpriteId::BogWitch,
+        // The encore's own (#359), each drawn at the build of the boss
+        // whose pattern it shares (#348).
+        BossKind::GoblinKing => SpriteId::GoblinKing,
+        BossKind::IceSentinel => SpriteId::IceSentinel,
+        BossKind::DuneBreaker => SpriteId::DuneBreaker,
+        BossKind::ReedWatcher => SpriteId::ReedWatcher,
+        BossKind::CinderCaller => SpriteId::CinderCaller,
     }
 }
 

@@ -10,4 +10,4 @@ compatibility_date = "2026-12-01"
 binding = "DB"
 database_name = "alaz-stats"
 # Paste the id that `npx wrangler d1 create alaz-stats` prints.
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "3a9d0a4b-fca9-4ad4-a9d0-ac5f35104c13"
