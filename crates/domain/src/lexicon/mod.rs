@@ -355,6 +355,8 @@ pub enum Key {
     HudKills,
     /// `{0}` slain, `{1}` total.
     HudDragons,
+    /// `{0}` slain, once the realm is cleared and the encore goes on.
+    HudDragonsCleared,
     HintKeyboard,
     HintTouch,
     /// `{0}`: the next dragon's epithet.
@@ -647,6 +649,7 @@ impl Key {
             HudLevel,
             HudKills,
             HudDragons,
+            Key::HudDragonsCleared,
             HintKeyboard,
             HintTouch,
             LureStirs,

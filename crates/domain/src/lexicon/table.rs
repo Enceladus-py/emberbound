@@ -402,6 +402,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudLevel => ["Lv {0}", "Sv {0}"],
         HudKills => ["Kills {0}", "Leş {0}"],
         HudDragons => ["Dragons {0}/{1}", "Ejderha {0}/{1}"],
+        HudDragonsCleared => ["Dragons {0}, cleared", "Ejderha {0}, temiz"],
         HintKeyboard => [
             "Move: WASD / Arrows  -  Attack: Space / J / Click  -  Special: Shift / K  -  Pause: Esc",
             "Yürü: WASD / Oklar  -  Saldır: Boşluk / J / Tık  -  Özel: Shift / K  -  Duraklat: Esc",
