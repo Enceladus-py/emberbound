@@ -8,8 +8,11 @@
 //! one shared mesh and material for each kind, wrapped around the view as
 //! it moves, so they cost almost nothing.
 
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::GroundLook;
 use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile, Terrain};
 use emberbound_domain::realm::Layout;
@@ -115,8 +118,8 @@ impl Air {
             Self::Sand => (Color::srgba(0.96, 0.88, 0.68, 0.45), 0.35),
             Self::Embers => (Color::srgba(1.0, 0.56, 0.22, 0.9), 0.6),
             Self::Ash => (Color::srgba(0.64, 0.64, 0.68, 0.75), 0.8),
-            Self::Flecks => (Color::srgba(1.0, 0.9, 0.55, 0.14), FLECK),
-            Self::Fog => (Color::srgba(0.78, 0.84, 0.8, 0.09), FOG),
+            Self::Flecks => (Color::srgba(1.0, 0.9, 0.55, 0.22), FLECK),
+            Self::Fog => (Color::srgba(0.8, 0.86, 0.82, 0.26), FOG),
         }
     }
 
@@ -147,9 +150,8 @@ impl Air {
     fn mesh(self, size: f32) -> Mesh {
         match self {
             Self::Sand => Cuboid::new(SAND_STREAK, size, size).into(),
-            Self::Flecks => Cylinder::new(size, 0.05).into(),
-            // A low, wide bank: drawn out across the view.
-            Self::Fog => Cylinder::new(size, 0.05).into(),
+            // Soft round patches lying flat (see `soft_disc`).
+            Self::Flecks | Self::Fog => Plane3d::default().mesh().size(size * 2.0, size * 2.0).build(),
             _ => Cuboid::from_length(size).into(),
         }
     }
@@ -174,6 +176,35 @@ impl Air {
     }
 }
 
+/// Whether it is a soft patch lying on the ground rather than a speck.
+fn lies_flat(air: Air) -> bool {
+    matches!(air, Air::Flecks | Air::Fog)
+}
+
+/// A white disc whose edge fades out softly, for patches of light and
+/// banks of fog that must have no hard rim.
+fn soft_disc() -> Image {
+    const SIDE: u32 = 64;
+    let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let at = (Vec2::new(x as f32, y as f32) + 0.5) / SIDE as f32 * 2.0 - 1.0;
+            let fade = (1.0 - at.length()).clamp(0.0, 1.0);
+            let alpha = fade * fade * (3.0 - 2.0 * fade);
+            pixels.extend_from_slice(&[255, 255, 255, (alpha * 255.0) as u8]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    image
+}
+
 /// Fills the air for the run's realm.
 pub(crate) fn set_up(
     mut commands: Commands,
@@ -182,8 +213,10 @@ pub(crate) fn set_up(
     profile: Res<PlayerProfile>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let wind = wind_of(&terrain).to_radians();
+    let mut soft = None;
     let wind_dir = Vec2::new(wind.cos(), wind.sin());
     // A sand streak lies along the way it blows, as the ground is drawn.
     let wind_turn = Quat::from_rotation_arc(Vec3::X, ground_direction(wind_dir).normalize());
@@ -194,6 +227,8 @@ pub(crate) fn set_up(
             base_color: color,
             unlit: true,
             alpha_mode: if air == Air::Flecks { AlphaMode::Add } else { AlphaMode::Blend },
+            base_color_texture: lies_flat(air)
+                .then(|| soft.get_or_insert_with(|| images.add(soft_disc())).clone()),
             ..default()
         });
         // Half as many on Low graphics quality.
