@@ -129,8 +129,10 @@ impl Class {
 #[derive(Resource, Debug, Default)]
 pub(crate) struct Sheets(HashMap<AssetId<Image>, SpriteId>);
 
-/// A voxel model of one frame of one sprite, mirrored or not.
-type ModelKey = (SpriteId, usize, bool);
+/// A voxel model of one frame of one sprite, mirrored or not, as drawn at
+/// one revision ([`SpriteLibrary::revision`]: a hero redrawn in a new dye
+/// is built again).
+type ModelKey = (SpriteId, u32, usize, bool);
 
 /// A material: its tint as sRGB bytes, whether it glows, and how much
 /// more light it takes, in hundredths ([`BodyLight`]).
@@ -168,7 +170,7 @@ impl Library {
         self.models
             .entry(key)
             .or_insert_with(|| {
-                let (id, frame, flip) = key;
+                let (id, _, frame, flip) = key;
                 let size = sprites.size(id).as_uvec2();
                 let pixels = voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y);
                 let model = voxel::model(&pixels, size.x, size.y, flip, class.puff(size));
@@ -356,9 +358,12 @@ pub(crate) fn mirror(
         twins.hidden.push(entity);
         let index = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
         let index = index % sprites.frames(id).max(1);
-        let Some(mesh) =
-            library.model((id, index, sprite.flip_x ^ sprite.flip_y), class, &sprites, &mut meshes)
-        else {
+        let Some(mesh) = library.model(
+            (id, sprites.revision(id), index, sprite.flip_x ^ sprite.flip_y),
+            class,
+            &sprites,
+            &mut meshes,
+        ) else {
             continue;
         };
         let light = if class == Class::Body { body_light.0 } else { 1.0 };

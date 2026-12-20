@@ -56,7 +56,7 @@ fn start(mut asked: MessageReader<StartDaily>, mut queue: ResMut<CommandQueue>, 
     let today = day_of(now());
     let daily = Daily::of(today);
     queue.extend(commands(&daily));
-    *run = DailyRun { day: Some(daily.day), new_best: false, today };
+    *run = DailyRun { day: Some(daily.day), new_best: false, scales: 0, today };
 }
 
 fn keep_today(mut run: ResMut<DailyRun>) {

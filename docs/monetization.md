@@ -60,15 +60,22 @@ Wyrmwarden's Pact owners get each of these rewards without the ad.
 
 - `Store` port with `purchase(product)` and `show_rewarded_ad()`, and
   `NoStore` for the web (`crates/domain/src/ports.rs`).
-- `Profile::scales`, the premium currency, saved with the profile.
+- `Profile::scales`, the premium currency, saved with the profile. The
+  daily challenge pays 5 Scales for the day's first run and 15 more on every
+  seventh day in a row (`crates/domain/src/looks.rs`).
+- Looks: seven dyes for a hero's cloth (20 to 45 Scales), bought once and
+  worn by any hero, each hero wearing their own pick (`Wardrobe` in the
+  profile). The dye redraws the hero's sprites everywhere, the 3D view
+  included.
+- The Shop screen, from the main menu: the dyes, the Scales held, and the
+  real-money products reading "On mobile soon" while the store is `NoStore`.
 - Gold economy, revive for gold, the Forge, gear, the daily challenge.
 
 ## Next steps in code (no accounts needed)
 
-1. A cosmetics catalogue in the domain: hero looks, dragon colours and dash
-   trails with their Scale prices, owned and worn in the profile.
-2. A Shop screen that lists the products and cosmetics with exact contents;
-   on the web every real-money row reads "on mobile soon" (`NoStore`).
+1. More looks: dragon friend colours, dash trails and the Hearth's fire.
+2. Real-money rows in the Shop that call `Store::purchase` once a store
+   adapter exists (#266).
 3. The rewarded-ad offers on the death and end screens, behind the `Store`
    port, hidden where the store says ads are unavailable.
 

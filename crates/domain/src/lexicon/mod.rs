@@ -209,6 +209,38 @@ pub enum Key {
     DailyStreak,
     /// On the end screen of a daily run that beat the day's best.
     DailyNewBest,
+    /// On the end screen of a daily run: `{0}` Dragon Scales earned.
+    ScalesEarned,
+
+    // The Shop: looks bought with Scales, and the store's products.
+    /// The main menu's button for the Shop, and the Shop's title.
+    MenuShop,
+    /// `{0}` Dragon Scales held.
+    ScalesAmount,
+    /// A dye's name.
+    DyeName(crate::looks::Dye),
+    /// The look of a hero who wears no dye.
+    ShopOwnColours,
+    /// Over the dyes: the looks of hero `{0}`.
+    ShopLooksFor,
+    /// A dye's button: buy it for `{0}` Scales.
+    ShopBuyFor,
+    /// A dye's button: `{0}` Scales short of it.
+    ShopNeedScales,
+    /// A dye's button: wear it.
+    ShopWear,
+    /// A dye's button: it is worn.
+    ShopWorn,
+    /// How Scales are earned.
+    ShopEarnHint,
+    /// A real-money product where the store isn't open yet.
+    ShopOnMobile,
+    /// The one-time pact and what it gives.
+    ProductPact,
+    ProductPactBlurb,
+    /// The packs of Scales and what they give.
+    ProductScales,
+    ProductScalesBlurb,
 
     // Records.
     /// Records, on the main menu and over its screen.
@@ -656,6 +688,21 @@ impl Key {
             Key::TrialLocked,
             Key::DailyStreak,
             Key::DailyNewBest,
+            Key::ScalesEarned,
+            Key::MenuShop,
+            Key::ScalesAmount,
+            Key::ShopOwnColours,
+            Key::ShopLooksFor,
+            Key::ShopBuyFor,
+            Key::ShopNeedScales,
+            Key::ShopWear,
+            Key::ShopWorn,
+            Key::ShopEarnHint,
+            Key::ShopOnMobile,
+            Key::ProductPact,
+            Key::ProductPactBlurb,
+            Key::ProductScales,
+            Key::ProductScalesBlurb,
             Key::StatRuns,
             Key::StatVictories,
             Key::StatGoldEarned,
@@ -756,6 +803,7 @@ impl Key {
         keys.extend(Boon::ALL.into_iter().filter(|b| b.is_cursed()).map(BoonCurse));
         keys.extend(GearId::ALL.iter().flat_map(|&item| [Key::GearName(item), Key::GearBlurb(item)]));
         keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
+        keys.extend(crate::looks::Dye::ALL.iter().map(|&dye| Key::DyeName(dye)));
         keys.extend(gear::Rarity::ALL.map(Key::GearRarity));
         keys.extend(Stat::ALL.map(Key::StatName));
         keys.extend([

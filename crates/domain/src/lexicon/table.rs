@@ -8,6 +8,7 @@ use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
+use crate::looks::Dye;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::synergy::Synergy;
@@ -239,6 +240,33 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TrialLocked => ["Trials: clear it first", "Sınav: önce temizle"],
         DailyStreak => ["{0} days in a row", "{0} gün üst üste"],
         DailyNewBest => ["Today's best!", "Günün rekoru!"],
+        ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
+        MenuShop => ["Shop", "Dükkân"],
+        ScalesAmount => ["{0} Scales", "{0} Pul"],
+        DyeName(dye) => match dye {
+            Dye::Ember => ["Ember", "Köz"],
+            Dye::Frost => ["Frost", "Ayaz"],
+            Dye::Royal => ["Royal", "Erguvan"],
+            Dye::Gilded => ["Gilded", "Yaldız"],
+            Dye::Night => ["Night", "Gece"],
+            Dye::Jade => ["Jade", "Yeşim"],
+            Dye::Rose => ["Rose", "Gül"],
+        },
+        ShopOwnColours => ["Own colours", "Kendi renkleri"],
+        ShopLooksFor => ["Looks for {0}", "{0} için görünüm"],
+        ShopBuyFor => ["Buy: {0} Scales", "Al: {0} Pul"],
+        ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],
+        ShopWear => ["Wear", "Giy"],
+        ShopWorn => ["Worn", "Giyili"],
+        ShopEarnHint => ["Play the daily challenge to earn Scales", "Pul kazanmak için günün sınavını oyna"],
+        ShopOnMobile => ["On mobile soon", "Yakında mobilde"],
+        ProductPact => ["Wyrmwarden's Pact", "Ejderbekçi Ahdi"],
+        ProductPactBlurb => [
+            "+25% gold from every run, no ads, a look of its own",
+            "Her turdan %25 fazla altın, reklamsız, özel görünüm",
+        ],
+        ProductScales => ["Dragon Scales packs", "Ejder Pulu paketleri"],
+        ProductScalesBlurb => ["Scales for looks, in three sizes", "Görünümler için Pul, üç boyda"],
         StatRuns => ["Runs played", "Oynanan tur"],
         StatVictories => ["Victories", "Kazanılan zafer"],
         StatGoldEarned => ["Gold earned", "Kazanılan altın"],

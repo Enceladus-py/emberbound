@@ -23,6 +23,66 @@ const HOOD_DEEP: Rgba = rgb(0x1f514d);
 const JADE: Rgba = rgb(0x45b39a);
 const JADE_DEEP: Rgba = rgb(0x2a7a6a);
 
+/// The cloth `id` is drawn in, light then deep, if `id` is one of the
+/// heroes: what a dye recolours (Tamrin's cloak, Tozgun's hood, Odhan's
+/// robe, Yildra's cloak, Taskurt's armour, Evrenya's hood).
+pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
+    use crate::SpriteId::*;
+    match id {
+        HeroIdle | HeroWalk | HeroStrike | HeroIdleGreatsword | HeroWalkGreatsword | HeroStrikeGreatsword
+        | HeroIdleSpear | HeroWalkSpear | HeroStrikeSpear => Some([RED, MAROON]),
+        HeroIdleRanger
+        | HeroWalkRanger
+        | HeroStrikeRanger
+        | HeroTumbleRanger
+        | HeroIdleRangerCrossbow
+        | HeroWalkRangerCrossbow
+        | HeroStrikeRangerCrossbow
+        | HeroTumbleRangerCrossbow
+        | HeroIdleRangerGlaive
+        | HeroWalkRangerGlaive
+        | HeroStrikeRangerGlaive
+        | HeroTumbleRangerGlaive => Some([HOOD, HOOD_DEEP]),
+        HeroIdleEmberseer
+        | HeroWalkEmberseer
+        | HeroStrikeEmberseer
+        | HeroIdleEmberseerTome
+        | HeroWalkEmberseerTome
+        | HeroStrikeEmberseerTome
+        | HeroIdleEmberseerRod
+        | HeroWalkEmberseerRod
+        | HeroStrikeEmberseerRod => Some([VIOLET, PLUM]),
+        HeroIdleDuelist
+        | HeroWalkDuelist
+        | HeroStrikeDuelist
+        | HeroIdleDuelistKatana
+        | HeroWalkDuelistKatana
+        | HeroStrikeDuelistKatana
+        | HeroIdleDuelistKnives
+        | HeroWalkDuelistKnives
+        | HeroStrikeDuelistKnives => Some([BLUE, NAVY]),
+        HeroIdleBastion
+        | HeroWalkBastion
+        | HeroStrikeBastion
+        | HeroIdleBastionHammer
+        | HeroWalkBastionHammer
+        | HeroStrikeBastionHammer
+        | HeroIdleBastionHalberd
+        | HeroWalkBastionHalberd
+        | HeroStrikeBastionHalberd => Some([STONE, STONE_DARK]),
+        HeroIdleWyrmcaller
+        | HeroWalkWyrmcaller
+        | HeroStrikeWyrmcaller
+        | HeroIdleWyrmcallerWhistle
+        | HeroWalkWyrmcallerWhistle
+        | HeroStrikeWyrmcallerWhistle
+        | HeroIdleWyrmcallerFlail
+        | HeroWalkWyrmcallerFlail
+        | HeroStrikeWyrmcallerFlail => Some([JADE, JADE_DEEP]),
+        _ => None,
+    }
+}
+
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
 const UPPER: [&str; 11] = [
     ".....rRR........",

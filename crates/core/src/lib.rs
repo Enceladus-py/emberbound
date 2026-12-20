@@ -35,6 +35,7 @@ mod components;
 mod dragon_charge;
 pub mod ground;
 mod interpolate;
+mod looks;
 mod messages;
 mod resources;
 mod sprites;
@@ -44,6 +45,7 @@ mod touch;
 pub use components::*;
 pub use dragon_charge::DragonCharge;
 pub use interpolate::{FIXED_HZ, Interpolated};
+pub use looks::{dye_colors, hero_sprites};
 pub use messages::*;
 pub use resources::*;
 pub use sprites::*;
@@ -80,6 +82,7 @@ impl Plugin for CorePlugin {
         messages::register(app);
         resources::register(app);
         sprites::register(app);
+        looks::register(app);
         touch::register(app);
     }
 }

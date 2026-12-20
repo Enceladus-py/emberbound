@@ -414,8 +414,8 @@ pub struct Profile {
     pub version: u32,
     pub gold: u64,
     /// Dragon Scales, the premium balance: only ever for cosmetics and
-    /// convenience, never gameplay power. Nothing earns or spends them yet
-    /// (#64, #76).
+    /// convenience, never gameplay power: earned by the daily challenge,
+    /// spent on looks ([`crate::looks`], #64, #76).
     pub scales: u64,
     pub unlocked_heroes: BTreeSet<HeroId>,
     /// Weapons bought on top of each hero's starting weapon, which comes
@@ -456,6 +456,8 @@ pub struct Profile {
     pub trial: u32,
     /// The daily challenges played: the last day's best and the streak.
     pub daily: crate::daily::DailyRecord,
+    /// The looks bought with Scales and the one each hero wears.
+    pub wardrobe: crate::looks::Wardrobe,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -518,6 +520,7 @@ impl Default for Profile {
             achievement_gold: 0,
             tutorial_done: false,
             daily: crate::daily::DailyRecord::default(),
+            wardrobe: crate::looks::Wardrobe::default(),
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
             gear_pity: 0,
@@ -796,6 +799,17 @@ impl Profile {
         if progress.best_time.is_some() { (progress.trials + 1).min(most) } else { 0 }
     }
 
+    /// Records a finished daily run of `day` and pays its Scales
+    /// ([`crate::looks::daily_scales`]). Returns whether it is the day's new
+    /// best and the Scales earned.
+    pub fn record_daily(&mut self, day: u32, run: crate::records::BestRun) -> (bool, u64) {
+        let first_today = self.daily.day != Some(day);
+        let new_best = self.daily.record(day, run);
+        let scales = crate::looks::daily_scales(first_today, self.daily.streak);
+        self.scales = self.scales.saturating_add(scales);
+        (new_best, scales)
+    }
+
     /// A won run in `realm` at Ember Trial `trial` opens the next one.
     pub fn record_trial(&mut self, realm: RealmId, trial: u32) {
         let progress = self.realm_progress.entry(realm).or_default();
@@ -915,6 +929,7 @@ impl Profile {
             lines.push(format!("gear_pity={}", self.gear_pity));
         }
         lines.extend(self.daily.to_lines());
+        lines.extend(self.wardrobe.to_lines());
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -1000,6 +1015,11 @@ impl Profile {
 
         if let Some(field) = key.strip_prefix("daily.")
             && self.daily.read(field, value)
+        {
+            return;
+        }
+        if let Some(field) = key.strip_prefix("looks.")
+            && self.wardrobe.read(field, value)
         {
             return;
         }
@@ -1729,6 +1749,22 @@ mod tests {
         assert!(!profile.unlock_dragon(DragonId::Rime), "bought once");
         assert_eq!(profile.gold, 500);
         assert_eq!(Profile::from_text(&profile.to_text()), profile);
+    }
+
+    #[test]
+    fn the_daily_pays_scales_and_a_look_survives_a_save() {
+        let run = crate::records::BestRun { dragons_slain: 1, level: 4, kills: 30, elapsed: 90.0, chain: 2 };
+        let mut profile = Profile::default();
+        assert_eq!(profile.record_daily(9, run), (true, crate::looks::DAILY_SCALES));
+        assert_eq!(profile.record_daily(9, run).1, 0, "once a day");
+        profile.scales = 50;
+        let mut scales = profile.scales;
+        profile.wardrobe.buy(crate::looks::Dye::Frost, &mut scales).unwrap();
+        profile.scales = scales;
+        profile.wardrobe.wear(HeroId::Ranger, Some(crate::looks::Dye::Frost)).unwrap();
+        let read = Profile::from_text(&profile.to_text());
+        assert_eq!(read.wardrobe, profile.wardrobe);
+        assert_eq!(read.scales, 30);
     }
 
     #[test]

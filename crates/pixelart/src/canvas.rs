@@ -123,6 +123,18 @@ impl Canvas {
         out
     }
 
+    /// A copy with each pixel of a `from` colour in `swaps` replaced by its
+    /// `to`, all in one pass, so a swap never feeds another.
+    pub fn swapped(&self, swaps: &[(Rgba, Rgba)]) -> Canvas {
+        let mut out = self.clone();
+        for px in out.pixels.chunks_mut(4) {
+            if let Some((_, to)) = swaps.iter().find(|(from, _)| px == from) {
+                px.copy_from_slice(to);
+            }
+        }
+        out
+    }
+
     /// Adds a 1px outline of `color` around all opaque pixels.
     pub fn outlined(&self, color: Rgba) -> Canvas {
         let mut out = self.clone();

@@ -40,6 +40,7 @@ enum Choice {
     Records,
     Settings,
     Daily,
+    Shop,
 }
 
 /// Kivo, asleep by the fire.
@@ -138,6 +139,15 @@ fn spawn_menu(
                     (
                         Choice::Daily,
                         daily_button(5, say(lang, Key::MenuDaily), streak_line(&profile, daily.today, lang))
+                    ),
+                    // Looks for Scales, and how many are held.
+                    (
+                        Choice::Shop,
+                        daily_button(
+                            6,
+                            say(lang, Key::MenuShop),
+                            say_with(lang, Key::ScalesAmount, &[&profile.scales])
+                        )
                     ),
                 ],
             ),
@@ -244,6 +254,9 @@ fn choose(
             }
             Ok(Choice::Daily) => {
                 daily.write(StartDaily);
+            }
+            Ok(Choice::Shop) => {
+                screens.write(ChangeScreen(GameState::Shop));
             }
             Err(_) => {}
         }

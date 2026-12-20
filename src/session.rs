@@ -388,7 +388,7 @@ fn finish_run(
         };
         new_best.0 = profile.record_run(run);
         if let Some(day) = daily.day {
-            daily.new_best = profile.daily.record(day, run);
+            (daily.new_best, daily.scales) = profile.record_daily(day, run);
         }
         let victory = *outcome == GameState::Victory;
         let objectives_done = stats.objectives.completed();

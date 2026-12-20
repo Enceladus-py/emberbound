@@ -1102,9 +1102,55 @@ pub fn sheet(id: SpriteId) -> SpriteSheet {
     sheets::sheet(id)
 }
 
+/// Rasterises the sprite for `id` with a hero's cloth dyed `dye` (one of
+/// [`dyes`]). Sprites that aren't heroes come out as [`sheet`] does.
+pub fn dyed_sheet(id: SpriteId, dye: [Rgba; 2]) -> SpriteSheet {
+    sheets::dyed(id, Some(dye))
+}
+
+/// Whether `id` is a hero sprite a dye recolours.
+pub fn takes_dye(id: SpriteId) -> bool {
+    sheets::cloth(id).is_some()
+}
+
+/// The colours of the cloth hero sprite `id` is drawn in, light then deep:
+/// what a dye recolours.
+pub fn own_cloth(id: SpriteId) -> Option<[Rgba; 2]> {
+    sheets::cloth(id)
+}
+
+/// The colours of the dyes a hero's cloth can wear: light, then deep.
+pub mod dyes {
+    use crate::canvas::{Rgba, rgb};
+    use crate::palette;
+
+    pub const EMBER: [Rgba; 2] = [palette::RED, palette::MAROON];
+    pub const FROST: [Rgba; 2] = [rgb(0x6ec3e8), rgb(0x2f6aa8)];
+    pub const ROYAL: [Rgba; 2] = [palette::VIOLET, palette::PLUM];
+    pub const GILDED: [Rgba; 2] = [palette::GOLD, rgb(0xb8862e)];
+    pub const NIGHT: [Rgba; 2] = [rgb(0x3a3f5c), palette::COAL];
+    pub const JADE: [Rgba; 2] = [rgb(0x45b39a), rgb(0x2a7a6a)];
+    pub const ROSE: [Rgba; 2] = [rgb(0xe87aa4), rgb(0xa8406e)];
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dye_recolours_every_hero_and_nothing_else() {
+        for id in SpriteId::ALL {
+            let own = sheet(id);
+            let dyed = dyed_sheet(id, dyes::ROSE);
+            if takes_dye(id) {
+                assert_ne!(own, dyed, "{id:?} shows no cloth to dye");
+            } else {
+                assert_eq!(own, dyed, "{id:?} is not a hero");
+            }
+        }
+        // Tamrin's own cloak is ember red.
+        assert_eq!(sheet(SpriteId::HeroIdle), dyed_sheet(SpriteId::HeroIdle, dyes::EMBER));
+    }
 
     #[test]
     fn every_sprite_rasterises_with_consistent_frames() {
