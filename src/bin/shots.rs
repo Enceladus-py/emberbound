@@ -13,7 +13,8 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
 use emberbound::{GameplayPlugins, PresentationPlugins};
-use emberbound_core::{CommandQueue, GameState, PlayerProfile};
+use emberbound_core::{CommandQueue, GameState, HeroState, PlayerProfile};
+use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::profile::{DragonId, HeroId, RealmId};
 
@@ -30,6 +31,8 @@ enum Step {
     Send(Vec<Command>),
     /// Save a screenshot under a name.
     Shot(String),
+    /// Hand the hero a slain boss's chest.
+    Chest,
 }
 
 /// The tour: every menu screen, then a fight in each realm.
@@ -68,6 +71,18 @@ fn tour() -> Vec<Step> {
             Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
             Step::Wait(30),
         ]);
+        if realm == RealmId::ALL[0] {
+            // A boss chest's offer, with the Longsword's evolution awake.
+            steps.extend([
+                Step::Send(vec![Command::GrantBoon { boon: Boon::SweepingArc }]),
+                Step::Wait(5),
+                Step::Chest,
+                Step::Wait(40),
+                Step::Shot("chest-evolution".into()),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }]),
+                Step::Wait(30),
+            ]);
+        }
     }
     steps
 }
@@ -92,6 +107,7 @@ fn run_tour(
     mut next: ResMut<NextState<GameState>>,
     mut queue: ResMut<CommandQueue>,
     mut commands: Commands,
+    mut hero: ResMut<HeroState>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(step) = tour.steps.get(tour.at).cloned() else {
@@ -108,6 +124,10 @@ fn run_tour(
         Step::Reach(screen) => *state.get() == screen || tour.frames > 600,
         Step::Send(list) => {
             queue.extend(list);
+            true
+        }
+        Step::Chest => {
+            hero.chests += 1;
             true
         }
         Step::Shot(name) => {
