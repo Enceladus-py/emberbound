@@ -73,5 +73,8 @@
         (id: "heirloom", condition: GearOfRarity(rarity: Legendary), reward: Some(Gold(300))),
         (id: "fully_girded", condition: FullSet, reward: Some(Gold(150))),
         (id: "kurgan_hoard", condition: WholeSlot, hidden: true, reward: Some(Gold(400))),
+        // Coming back: the daily challenge played days in a row.
+        (id: "daily_devotee", condition: DailyStreak(days: 3), reward: Some(Gold(300))),
+        (id: "ember_vigil", condition: DailyStreak(days: 7), reward: Some(Gold(800))),
     ],
 )

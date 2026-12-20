@@ -54,6 +54,8 @@ slug_id! {
         Heirloom => "heirloom",
         FullyGirded => "fully_girded",
         KurganHoard => "kurgan_hoard",
+        DailyDevotee => "daily_devotee",
+        EmberVigil => "ember_vigil",
     }
 }
 
@@ -126,6 +128,9 @@ pub enum Condition {
     FullSet,
     /// Own every item of one slot.
     WholeSlot,
+    /// Play the daily challenge `days` days in a row (the longest streak
+    /// counts).
+    DailyStreak { days: u32 },
 }
 
 /// The number or name an achievement's description fills in (`{0}`), so
@@ -174,6 +179,7 @@ impl Condition {
                 profile.owned_gear.iter().any(|&item| gear.rarity(item) >= *rarity)
             }
             Condition::FullSet => slots_worn(profile) >= Slot::ALL.len() as u64,
+            Condition::DailyStreak { days } => profile.daily.longest >= *days,
             Condition::WholeSlot => Slot::ALL.iter().any(|&slot| {
                 GearId::ALL.iter().filter(|item| item.slot() == slot).all(|&item| profile.owns_gear(item))
             }),
@@ -190,6 +196,7 @@ impl Condition {
             Condition::ClearRealms { realms } => (cleared(realms, profile), realms.len() as u64),
             Condition::GearOwned { count } => (gear_owned(profile), u64::from(*count)),
             Condition::FullSet => (slots_worn(profile), Slot::ALL.len() as u64),
+            Condition::DailyStreak { days } => (profile.daily.longest.into(), (*days).into()),
             _ => return None,
         };
         Some((now.min(target), target))
@@ -215,6 +222,7 @@ impl Condition {
             Condition::GearOwned { count } => Figure::Number((*count).into()),
             Condition::GearOfRarity { rarity } => Figure::Rarity(*rarity),
             Condition::FullSet => Figure::Number(Slot::ALL.len() as u64),
+            Condition::DailyStreak { days } => Figure::Number((*days).into()),
             Condition::CursedBoon
             | Condition::AllObjectives
             | Condition::FullArmory
@@ -606,6 +614,29 @@ mod tests {
 
     fn condition(id: AchievementId) -> Condition {
         table().get(id).unwrap().condition.clone()
+    }
+
+    /// Coming back each day is rewarded: three days in a row of the daily,
+    /// then seven, by the longest streak, so a broken streak keeps what it
+    /// earned.
+    #[test]
+    fn daily_streaks_unlock_their_achievements() {
+        let table = AchievementTable::shipped();
+        let gear = GearTable::shipped();
+        let devotee = table.get(AchievementId::DailyDevotee).unwrap();
+        let vigil = table.get(AchievementId::EmberVigil).unwrap();
+        let mut profile = Profile::default();
+        let run = crate::records::BestRun { dragons_slain: 0, level: 3, kills: 10, elapsed: 60.0, chain: 3 };
+        for day in 0..3 {
+            profile.daily.record(day, run);
+        }
+        assert!(devotee.condition.met(None, &profile, &gear));
+        assert!(!vigil.condition.met(None, &profile, &gear));
+        assert_eq!(vigil.condition.progress(&profile), Some((3, 7)));
+        // A day missed, then back: the longest streak still counts.
+        profile.daily.record(5, run);
+        assert!(devotee.condition.met(None, &profile, &gear));
+        assert_eq!(vigil.condition.figure(), Some(Figure::Number(7)));
     }
 
     #[test]

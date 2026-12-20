@@ -994,6 +994,8 @@ fn achievement_name(id: Feat) -> [&'static str; 2] {
         Feat::Heirloom => ["Heirloom", "Ata Yadigarı"],
         Feat::FullyGirded => ["Fully Girded", "Tam Kuşanmış"],
         Feat::KurganHoard => ["Kurgan Hoard", "Kurgan Hazinesi"],
+        Feat::DailyDevotee => ["Daily Devotee", "Her Gün Ocakta"],
+        Feat::EmberVigil => ["Ember Vigil", "Köz Nöbeti"],
     }
 }
 
@@ -1033,6 +1035,9 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         Feat::Heirloom => ["Find a {0} item of gear", "{0} bir eşya bul"],
         Feat::FullyGirded => ["Wear an item in all {0} slots", "{0} yuvanın hepsinde bir eşya kuşan"],
         Feat::KurganHoard => ["Own every item of one slot", "Bir yuvanın bütün eşyalarına sahip ol"],
+        Feat::DailyDevotee | Feat::EmberVigil => {
+            ["Play the daily challenge {0} days in a row", "Günün sınavını {0} gün üst üste oyna"]
+        }
     }
 }
 
