@@ -43,6 +43,12 @@ fn projectile_of(kind: BossKind) -> SpriteId {
         // Kulzar's: their shards, fire and ash are their own (`brute`,
         // `summoner`, `sentinel`).
         BossKind::ObsidianColossus | BossKind::ImpLord | BossKind::WraithQueen => SpriteId::AshFlame,
+        // The encore's own (#359).
+        BossKind::GoblinKing => SpriteId::VenomSpit,
+        BossKind::IceSentinel => SpriteId::FrostShard,
+        BossKind::DuneBreaker => SpriteId::SandSpit,
+        BossKind::ReedWatcher => SpriteId::MireDrop,
+        BossKind::CinderCaller => SpriteId::AshFlame,
     }
 }
 

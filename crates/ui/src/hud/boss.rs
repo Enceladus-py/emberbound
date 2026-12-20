@@ -205,6 +205,11 @@ fn dragon_color(kind: BossKind) -> Color {
         BossKind::ImpLord => theme::HEALTH,
         BossKind::WraithQueen => theme::PARCHMENT,
         BossKind::AshenTyrantTrue => theme::FLAME,
+        BossKind::GoblinKing => theme::EMBER,
+        BossKind::IceSentinel => theme::FROST,
+        BossKind::DuneBreaker => theme::XP,
+        BossKind::ReedWatcher => theme::MOSS,
+        BossKind::CinderCaller => theme::FLAME,
     }
 }
 

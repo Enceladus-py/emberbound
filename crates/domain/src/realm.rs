@@ -145,9 +145,15 @@ pub struct RealmSpec {
     /// The last stage reached (by bosses slain, then by seconds) applies.
     pub stages: Vec<Stage>,
     /// The realm's bosses in the order they are fought, each with the kills
-    /// that lure it out. The run is won when the last one falls. A chain is
-    /// as long as the realm needs.
+    /// that lure it out. The last one's fall clears the realm, and the chain
+    /// starts over as an encore (#358). A chain is as long as the realm
+    /// needs.
     pub bosses: Vec<BossStep>,
+    /// The encore's own bosses (#359): in the encore, each step of the
+    /// chain brings one more boss beside its own, these in turn and then
+    /// the next step's lead (left out, the next step's lead only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub encore: Vec<crate::bestiary::BossKind>,
     /// Whether the banks of its rivers are lava that burns (Kulzar's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lava: Option<Lava>,
@@ -1093,5 +1099,23 @@ mod tests {
             refused(|spec| spec.stages[2].monsters[0].1 = -1.0),
             "realms.Emberwood.stages[2]: Slime weight must be above 0, got -1"
         );
+    }
+
+    /// Every realm has an encore boss of its own (#359), met only in the
+    /// encore: no chain fights it, and no two realms share one.
+    #[test]
+    fn every_realm_has_an_encore_boss_of_its_own() {
+        let realms = Realms::shipped();
+        let mut seen = Vec::new();
+        for (realm, spec) in &realms.realms {
+            assert!(!spec.encore.is_empty(), "{realm:?}");
+            for boss in &spec.encore {
+                assert!(!seen.contains(boss), "{boss:?} twice");
+                seen.push(*boss);
+                for other in realms.realms.values() {
+                    assert!(other.bosses.iter().flat_map(BossStep::bosses).all(|b| b != *boss), "{boss:?}");
+                }
+            }
+        }
     }
 }
