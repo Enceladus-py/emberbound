@@ -1517,7 +1517,7 @@ mod tests {
     }
 
     /// A sheet drawn from every side holds the same run of frames for each
-    /// of the eight facings, and Tamrin's are idle 2, walk 4 and strike 3.
+    /// of the eight facings, and Tamrin's are idle 4 (each breath held two frames), walk 4 and strike 3.
     #[test]
     fn turning_sheets_hold_one_run_per_facing() {
         use SpriteId::*;
@@ -1529,13 +1529,7 @@ mod tests {
             assert_eq!(frames % FACINGS, 0, "{id:?} has {frames} frames");
             let per = frames / FACINGS;
             let name = format!("{id:?}");
-            let expected = if name.starts_with("HeroIdle") {
-                2
-            } else if name.starts_with("HeroWalk") {
-                4
-            } else {
-                3
-            };
+            let expected = if name.starts_with("HeroStrike") { 3 } else { 4 };
             assert_eq!(per, expected, "{id:?}");
         }
         for id in [

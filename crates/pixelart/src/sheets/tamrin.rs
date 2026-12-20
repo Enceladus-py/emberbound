@@ -778,7 +778,7 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
     [Billow { sway: a, ..REST }, trail, Billow { sway: b, ..REST }, trail]
 }
 
-/// Idle, two frames a facing: standing, then breathing out a pixel lower
+/// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the cape stirring.
 pub fn idle(arm: Arm) -> Vec<Canvas> {
     SIDES
@@ -786,10 +786,13 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
         .flat_map(|side| {
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
-            [
+            // Each breath held two frames, so at the walk's 8 fps he
+            // breathes twice a second rather than bobbing.
+            let (rest, breath) = (
                 frame(side, arm, &side.legs[0], UP, REST, held, None),
                 frame(side, arm, &side.legs[0], DOWN, stir, held, None),
-            ]
+            );
+            [rest.clone(), rest, breath.clone(), breath]
         })
         .collect()
 }
