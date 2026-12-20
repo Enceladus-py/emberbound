@@ -151,7 +151,7 @@
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 1.5), (Scarab, 1.0)]),
                 (
                     dragons_slain: 0,
-                    after_seconds: 25.0,
+                    after_seconds: 45.0,
                     monsters: [(DuneScorpion, 4.0), (Scarab, 1.5), (MummyArcher, 3.0)],
                 ),
                 (
@@ -197,7 +197,7 @@
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(Leech, 3.0), (BogToad, 2.0)]),
                 (
                     dragons_slain: 0,
-                    after_seconds: 25.0,
+                    after_seconds: 45.0,
                     monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.0)],
                 ),
                 (
@@ -240,14 +240,14 @@
                 tall_grass: 0.30,
                 dirt: 0.58,
             ),
-            lava: Some((damage: 6.0)),
+            lava: Some((damage: 4.0)),
             // Kulzar's own monsters (#195): magma slimes and ash wraiths
             // first, then imps, and obsidian golems once a boss has fallen.
             stages: [
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0)]),
                 (
                     dragons_slain: 0,
-                    after_seconds: 25.0,
+                    after_seconds: 45.0,
                     monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0)],
                 ),
                 (
