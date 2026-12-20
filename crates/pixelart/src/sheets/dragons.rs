@@ -444,9 +444,105 @@ fn flap_cycle(look: &Look) -> Vec<Canvas> {
         .collect()
 }
 
-/// The Moss Wyrm: forest green, antlered, overgrown.
+/// The Moss Wyrm: a shape of its own (#269), not the elders' winged
+/// anatomy. A great wingless serpent risen from its coils, swaying, with a
+/// mane of moss down its back, bark plates on its belly and antlers;
+/// forest green, antlered, overgrown.
 pub fn moss() -> Vec<Canvas> {
-    flap_cycle(&Look {
+    let look = moss_look();
+    [(0.0, false), (1.6, false), (0.0, true), (-1.6, true)]
+        .into_iter()
+        .map(|(sway, pulse)| wyrm_frame(&look, sway, pulse))
+        .collect()
+}
+
+/// The side of `tangent` the wyrm faces (right, towards the hero it rears
+/// at), as a unit normal.
+fn front(tangent: Point) -> Point {
+    let normal = (tangent.1, -tangent.0);
+    if normal.0 >= 0.0 { normal } else { (-normal.0, -normal.1) }
+}
+
+/// One frame of the Moss Wyrm, its neck swayed `sway` design units.
+fn wyrm_frame(look: &Look, sway: f32, pulse: bool) -> Canvas {
+    let [dark, mid, _] = look.hide;
+    // The coils on the ground, and the tail's tip with a tuft of leaves.
+    let mut coil = Layer::new(look, 0.0);
+    coil.taper([(9.0, 40.0), (3.0, 42.0), (0.5, 37.5), (3.5, 33.5)], 3.4, 1.2, mid);
+    coil.ellipse((22.0, 39.5), 15.5, 6.5, mid);
+    coil.shade(look.hide);
+    coil.ellipse((22.0, 38.0), 8.5, 2.6, dark);
+    coil.disc((3.2, 32.8), 1.8, look.spike);
+    coil.disc((4.8, 31.8), 1.2, look.hide[2]);
+
+    // The body rising from the coils into the neck.
+    let rise = [(27.0, 37.0), (12.0 + sway * 0.5, 31.0), (34.0 + sway, 24.0), (27.0 + sway, 17.0)];
+    let radius = |t: f32| 6.0 - 3.0 * t;
+    let mut body = Layer::new(look, 0.0);
+    for (t, p, _) in samples(rise, 48) {
+        body.disc(p, radius(t), mid);
+    }
+    body.shade(look.hide);
+    // Bark plates down the belly, and moss down the back.
+    for (t, p, d) in samples(rise, 12).into_iter().skip(1) {
+        let n = front(d);
+        let r = radius(t);
+        body.dot((p.0 + n.0 * (r - 1.6), p.1 + n.1 * (r - 1.6)), 1.6, look.belly[0]);
+        body.dot((p.0 + n.0 * (r - 0.6), p.1 + n.1 * (r - 0.6)), 1.0, look.belly[1]);
+        let back = (p.0 - n.0 * (r + 0.4), p.1 - n.1 * (r + 0.4));
+        body.disc(back, 1.3 + 0.6 * (1.0 - t), look.spike);
+        body.dot(back, 1.0, look.hide[2]);
+    }
+
+    // The head, its antlers and a beard of moss.
+    let (hx, hy) = rise[3];
+    let mut head = Layer::new(look, 0.0);
+    let antler = |head: &mut Layer, root: Point, reach: f32, color: Rgba| {
+        // The beam sweeps back, then up; two tines rise from it.
+        let tip = (root.0 - reach * 0.9, root.1 - reach * 0.9);
+        let beam = [root, (root.0 - reach * 0.5, root.1 - reach * 0.2), (tip.0, tip.1 + reach * 0.4), tip];
+        head.taper(beam, 1.2, 0.6, color);
+        for (at, rise) in [(0.35, 0.45), (0.65, 0.4)] {
+            let base = (root.0 - reach * 0.9 * at, root.1 - reach * 0.45 * at - 0.5);
+            let end = (base.0 + 1.0, base.1 - reach * rise);
+            head.taper([base, (base.0 + 0.5, base.1 - 1.0), (end.0, end.1 + 1.0), end], 0.8, 0.5, color);
+        }
+    };
+    antler(&mut head, (hx - 1.0, hy - 3.0), look.horn_length, look.horn[0]);
+    head.ellipse((hx + 1.5, hy - 0.5), 5.5, 4.2, mid);
+    head.polygon(
+        &[(hx + 4.0, hy - 3.5), (hx + 12.5, hy - 1.0), (hx + 12.0, hy + 1.5), (hx + 4.0, hy + 2.0)],
+        mid,
+    );
+    // The jaw, open a little on the breath frames.
+    let gape = if pulse { 1.5 } else { 0.5 };
+    head.polygon(
+        &[
+            (hx + 3.0, hy + 2.0),
+            (hx + 11.0, hy + 1.5 + gape),
+            (hx + 9.5, hy + 3.5 + gape),
+            (hx + 2.5, hy + 4.0),
+        ],
+        dark,
+    );
+    head.shade(look.hide);
+    antler(&mut head, (hx + 2.0, hy - 3.5), look.horn_length * 0.85, look.horn[1]);
+    head.dot((hx + 4.5, hy - 2.0), 1.5, look.eye);
+    head.dot((hx + 11.0, hy - 1.0), 1.0, dark);
+    for i in 0..3 {
+        let x = hx + 3.0 + i as f32 * 2.2;
+        head.disc((x, hy + 5.0 + gape + (i % 2) as f32), 1.2, look.spike);
+    }
+
+    let mut sprite = Canvas::new(look.size, look.size);
+    for part in [coil, body, head] {
+        sprite.blit(&part.canvas.outlined(OUTLINE), 0, 0);
+    }
+    sprite
+}
+
+fn moss_look() -> Look {
+    Look {
         kind: Kind::Moss,
         size: 48,
         hide: [GREEN_DEEP, GREEN, GRASS],
@@ -461,7 +557,7 @@ pub fn moss() -> Vec<Canvas> {
         horn_length: 8.0,
         horn_width: 1.0,
         wing_scale: 0.94,
-    })
+    }
 }
 
 /// The Frost Wyrm: glacier blue with a crown of ice.
@@ -546,4 +642,31 @@ pub fn ashen_true() -> Vec<Canvas> {
         horn_width: 1.9,
         wing_scale: 1.08,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pixels a frame covers.
+    fn shape(canvas: &Canvas) -> Vec<bool> {
+        let (w, h) = (canvas.width() as i32, canvas.height() as i32);
+        (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| canvas.get(x, y)[3] > 0).collect()
+    }
+
+    /// The Moss Wyrm is a shape of its own (#269), not the elders' winged
+    /// template in green: in every frame, a third or more of the pixels it
+    /// or the Frost Wyrm covers is covered by only one.
+    #[test]
+    fn the_moss_wyrm_has_a_shape_of_its_own() {
+        let (moss, frost) = (moss(), frost());
+        assert_eq!(moss.len(), frost.len(), "the same number of frames");
+        for (wyrm, elder) in moss.iter().zip(&frost) {
+            assert_eq!((wyrm.width(), wyrm.height()), (elder.width(), elder.height()));
+            let (ours, theirs) = (shape(wyrm), shape(elder));
+            let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
+            let one = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
+            assert!(one * 3 >= either, "only {one} of {either} pixels differ");
+        }
+    }
 }

@@ -1,7 +1,8 @@
 //! The dragon friends at three ages: Cinder, the ember dragon; Rime, her
 //! frost sister in pale blue with icicle horns; and Volta, the storm
 //! dragon in violet with a glowing crest between her horns; and Mossback,
-//! the forest dragon in moss green, his wings grown into a shell of bark;
+//! the forest dragon, a shape of his own: wingless and four-legged under a
+//! domed shell of mossy bark, with antler-like horns;
 //! and Umbra, the shadow dragon, black with pale horns and ember eyes; and
 //! Aurelion, the sun dragon of Kumsar, a shape of her own: a long neck, a
 //! crown of sun rays behind her head, white feathered wings and a long
@@ -9,8 +10,8 @@
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BARK, BLUE, COAL, CORAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, NAVY, ORANGE,
-    PLUM, RED, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, VENOM, VIOLET, WHITE, outlined_art,
+    BLUE, COAL, CORAL, CREAM, FROST, GOLD, ICE, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, STONE,
+    STONE_DARK, STONE_LIGHT, VENOM, VIOLET, WHITE, outlined_art,
 };
 
 fn cinder<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -65,19 +66,6 @@ fn crest(rows: &mut [Vec<char>]) {
     }
 }
 
-/// Mossback: the wing's veins grown over into one solid shell.
-fn shell(rows: &mut [Vec<char>]) {
-    for row in rows.iter_mut() {
-        for x in 0..row.len() {
-            // A vein beside the wing (not where wing meets body) is shell.
-            let wing = |c: Option<&char>| c == Some(&'O');
-            if row[x] == 'm' && (wing(row.get(x + 1)) || x.checked_sub(1).is_some_and(|l| wing(row.get(l)))) {
-                row[x] = 'O';
-            }
-        }
-    }
-}
-
 /// Umbra: pale horns and claws, and eyes that glow like embers.
 fn ember_eyes(rows: &mut [Vec<char>]) {
     for cell in rows.iter_mut().flat_map(|row| row.iter_mut()) {
@@ -103,18 +91,11 @@ const RIME: [(Rgba, Rgba); 6] =
 const VOLTA: [(Rgba, Rgba); 6] =
     [(MAROON, NAVY), (ORANGE, SKY), (RED, PLUM), (CORAL, VIOLET), (CREAM, STEEL), (GOLD, VENOM)];
 
-const MOSSBACK: [(Rgba, Rgba); 6] =
-    [(MAROON, GREEN_DEEP), (ORANGE, BARK), (RED, GREEN), (CORAL, GRASS), (CREAM, LIME), (GOLD, TAN)];
-
 const UMBRA: [(Rgba, Rgba); 6] =
     [(MAROON, PLUM), (RED, COAL), (CORAL, STONE_DARK), (ORANGE, STONE), (CREAM, STONE_LIGHT), (GOLD, ORANGE)];
 
 fn umbra<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     sibling(frames, ember_eyes, &UMBRA)
-}
-
-fn mossback<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
-    sibling(frames, shell, &MOSSBACK)
 }
 
 fn rime<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -169,7 +150,7 @@ pub fn volta_hatchling() -> Vec<Canvas> {
 }
 
 pub fn mossback_hatchling() -> Vec<Canvas> {
-    mossback(&HATCHLING)
+    cinder(&MOSSBACK_HATCHLING)
 }
 
 pub fn umbra_hatchling() -> Vec<Canvas> {
@@ -232,7 +213,7 @@ pub fn volta_fledgling() -> Vec<Canvas> {
 }
 
 pub fn mossback_fledgling() -> Vec<Canvas> {
-    mossback(&FLEDGLING)
+    cinder(&MOSSBACK_FLEDGLING)
 }
 
 pub fn umbra_fledgling() -> Vec<Canvas> {
@@ -303,7 +284,7 @@ pub fn volta_drake() -> Vec<Canvas> {
 }
 
 pub fn mossback_drake() -> Vec<Canvas> {
-    mossback(&DRAKE)
+    cinder(&MOSSBACK_DRAKE)
 }
 
 pub fn umbra_drake() -> Vec<Canvas> {
@@ -431,6 +412,128 @@ const AURELION_DRAKE: [[&str; 20]; 2] = [
     ],
 ];
 
+/// Mossback, a shape of his own (#269): no wings, a heavy four-legged
+/// forest dragon under a domed shell of bark grown over with moss, with
+/// antler-like horns. Drawn in the ground's greens, which his jade accent
+/// repaints (see `accent` in `sheets`), and plodding: the second frame is
+/// a step.
+const MOSSBACK_HATCHLING: [[&str; 12]; 2] = [
+    [
+        "............",
+        "............",
+        "........b.b.",
+        "...LL...btb.",
+        "..BlLB.GGGG.",
+        ".BBtBBBGoGGt",
+        ".BtBBtBGGGt.",
+        "GbBBBBbGGs..",
+        ".GGGGGGGs...",
+        "..gsssssG...",
+        "..gG.gG.gG..",
+        "..tt.tt.tt..",
+    ],
+    [
+        "............",
+        "............",
+        "........b.b.",
+        "...LL...btb.",
+        "..BlLB.GGGG.",
+        ".BBtBBBGoGGt",
+        ".BtBBtBGGGt.",
+        "GbBBBBbGGs..",
+        ".GGGGGGGs...",
+        "..gsssssG...",
+        ".gG..gG..gG.",
+        ".tt..tt..tt.",
+    ],
+];
+
+const MOSSBACK_FLEDGLING: [[&str; 16]; 2] = [
+    [
+        "................",
+        "..........b..b..",
+        "..........bbbb..",
+        "...........bt...",
+        "....LL....GGGG..",
+        "..LLlLL..GGGGGG.",
+        "..BlBBlB.GGoGGGt",
+        ".BBtBBtBBGGGGGt.",
+        ".BtBBBBtBGGGG...",
+        ".bBBBtBBbGGGs...",
+        "GGbbbbbbGGGs....",
+        ".GgGGGGGGGGs....",
+        "..ggssssssG.....",
+        "..gG.gG..gG.gG..",
+        "..tt.tt..tt.tt..",
+        "................",
+    ],
+    [
+        "................",
+        "..........b..b..",
+        "..........bbbb..",
+        "...........bt...",
+        "....LL....GGGG..",
+        "..LLlLL..GGGGGG.",
+        "..BlBBlB.GGoGGGt",
+        ".BBtBBtBBGGGGGt.",
+        ".BtBBBBtBGGGG...",
+        ".bBBBtBBbGGGs...",
+        "GGbbbbbbGGGs....",
+        ".GgGGGGGGGGs....",
+        "..ggssssssG.....",
+        ".gG...gG.gG...gG",
+        ".tt...tt.tt...tt",
+        "................",
+    ],
+];
+
+const MOSSBACK_DRAKE: [[&str; 20]; 2] = [
+    [
+        "....................",
+        "............b...b...",
+        "............bb.bb...",
+        ".............btb....",
+        "......LL....GGGGG...",
+        "....LLlLLl.GGGGGGG..",
+        "...BLlBBlBBGGGoGGGG.",
+        "..BBBBtBBBBBGGGGGtt.",
+        ".BBtBBBBBtBBbGGGtt..",
+        ".BBBBBtBBBBBbGGG....",
+        ".bBBBBBBBBBbGGGG....",
+        "..bbbbbbbbbbGGGGs...",
+        "GGgGGGGGGGGGGGGs....",
+        ".GggGGGGGGGGGGss....",
+        "..ggGsssssssGGs.....",
+        "...gGG.gGG..GG.GG...",
+        "...gGG.gGG..GG.GG...",
+        "...tt..tt...tt.tt...",
+        "....................",
+        "....................",
+    ],
+    [
+        "....................",
+        "............b...b...",
+        "............bb.bb...",
+        ".............btb....",
+        "......LL....GGGGG...",
+        "....LLlLLl.GGGGGGG..",
+        "...BLlBBlBBGGGoGGGG.",
+        "..BBBBtBBBBBGGGGGtt.",
+        ".BBtBBBBBtBBbGGGtt..",
+        ".BBBBBtBBBBBbGGG....",
+        ".bBBBBBBBBBbGGGG....",
+        "..bbbbbbbbbbGGGGs...",
+        "GGgGGGGGGGGGGGGs....",
+        ".GggGGGGGGGGGGss....",
+        "..ggGsssssssGGs.....",
+        "...gGG.gGG..GG.GG...",
+        "..gGG...gGG.GG...GG.",
+        "..tt.....tt.tt...tt.",
+        "....................",
+        "....................",
+    ],
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,6 +541,39 @@ mod tests {
     /// Aurelion is drawn in a shape of her own, not Cinder's in gold: at
     /// every age and in every frame, a fifth or more of the pixels either of
     /// them covers is covered by only one.
+    /// Mossback is drawn in a shape of his own too (#269), as
+    /// [`aurelion_has_a_shape_of_her_own`] measures it.
+    #[test]
+    fn mossback_has_a_shape_of_his_own() {
+        for (his, cinders) in [
+            (mossback_hatchling(), hatchling()),
+            (mossback_fledgling(), fledgling()),
+            (mossback_drake(), drake()),
+        ] {
+            assert_differ(&his, &cinders);
+        }
+    }
+
+    /// At every age and in every frame, a fifth or more of the pixels
+    /// either sprite covers is covered by only one.
+    fn assert_differ(ours: &[Canvas], cinders: &[Canvas]) {
+        let shape = |canvas: &Canvas| {
+            let (w, h) = (canvas.width() as i32, canvas.height() as i32);
+            (0..h)
+                .flat_map(|y| (0..w).map(move |x| (x, y)))
+                .map(|(x, y)| canvas.get(x, y)[3] > 0)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ours.len(), cinders.len(), "the same wingbeat");
+        for (ours, cinder) in ours.iter().zip(cinders) {
+            assert_eq!((ours.width(), ours.height()), (cinder.width(), cinder.height()));
+            let (ours, cinders) = (shape(ours), shape(cinder));
+            let either = ours.iter().zip(&cinders).filter(|(a, b)| **a || **b).count();
+            let one = ours.iter().zip(&cinders).filter(|(a, b)| a != b).count();
+            assert!(one * 5 >= either, "only {one} of {either} pixels differ");
+        }
+    }
+
     #[test]
     fn aurelion_has_a_shape_of_her_own() {
         let shape = |canvas: &Canvas| {
