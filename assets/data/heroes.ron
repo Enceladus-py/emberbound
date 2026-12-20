@@ -135,17 +135,17 @@
         // Quick stabs with two daggers: a short, narrow thrust, often and
         // with a keen eye for crits.
         TwinDaggers: (
-            attack: (damage: 7.0, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
+            attack: (damage: 8.5, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
             cooldown: 0.24,
-            reach: 22.0,
+            reach: 25.0,
             // For a thrust, half the line's width in world units.
             spread: 6.0,
         ),
         // A dash-cut: the Duelist lunges along the aim as far as the reach,
         // cutting everything on the way.
         Katana: (
-            attack: (damage: 16.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 80.0),
-            cooldown: 0.7,
+            attack: (damage: 20.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 80.0),
+            cooldown: 0.62,
             reach: 36.0,
             // Half the width of the cut's path, in world units.
             spread: 7.0,
@@ -190,9 +190,9 @@
         ),
         // A weak poke with a bone staff: a short thrust in a line.
         BoneStaff: (
-            attack: (damage: 7.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 80.0),
+            attack: (damage: 10.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 80.0),
             cooldown: 0.5,
-            reach: 30.0,
+            reach: 34.0,
             // For a thrust, half the line's width in world units.
             spread: 5.0,
         ),
@@ -213,12 +213,12 @@
         // the reach, striking whatever it meets. Each enemy is struck at
         // most once per cooldown.
         ChainFlail: (
-            attack: (damage: 9.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
+            attack: (damage: 13.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
             cooldown: 0.5,
             // The radius of the ball's circle around her.
             reach: 18.0,
             // For an orbit, the ball's radius in world units.
-            spread: 7.0,
+            spread: 9.0,
             // How fast the ball flies round its circle, in world units per
             // second: about one turn every 0.57 s at this reach.
             speed: 200.0,
@@ -268,9 +268,9 @@
         // A short cone of fire, breathed again and again while held: many
         // small burns close by.
         FlameTome: (
-            attack: (damage: 4.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 20.0),
+            attack: (damage: 5.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 20.0),
             cooldown: 0.15,
-            reach: 30.0,
+            reach: 34.0,
             // For a cone, half its width in degrees.
             spread: 30.0,
         ),
@@ -309,11 +309,11 @@
         // burns everything around the impact.
         MeteorRod: (
             attack: (damage: 28.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 160.0),
-            cooldown: 1.4,
+            cooldown: 1.1,
             // For a ground blow, how far away it can land...
             reach: 70.0,
             // ...and the radius of the impact.
-            spread: 20.0,
+            spread: 24.0,
         ),
     },
 )

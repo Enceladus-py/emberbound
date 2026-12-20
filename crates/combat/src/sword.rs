@@ -276,10 +276,25 @@ pub fn swing(
         return;
     }
     if lands_away {
+        // On the enemy aim assist locked onto; else (a deliberate aim) on
+        // the nearest enemy within reach along the aim, so a rod aimed at a
+        // monster close by does not overshoot it.
+        let cone = tuning.progression.aim_assist.cone_degrees.to_radians();
         let locked = aim
             .and_then(|aim| aim.target)
             .and_then(|target| targets.get(target).ok())
-            .map(|(_, transform, ..)| transform.translation.truncate());
+            .map(|(_, transform, ..)| transform.translation.truncate())
+            .or_else(|| {
+                targets
+                    .iter()
+                    .filter(|(_, _, team, _)| **team == Team::Horde)
+                    .map(|(_, transform, ..)| transform.translation.truncate())
+                    .filter(|at| {
+                        let offset = *at - origin;
+                        offset.length() <= reach && facing.angle_to(offset).abs() <= cone
+                    })
+                    .min_by(|a, b| a.distance_squared(origin).total_cmp(&b.distance_squared(origin)))
+            });
         let at = landing(origin, facing, reach, locked);
         // Long Reach widens the impact as much as it lengthens the reach.
         let radius = weapon.spread * weapon.area_scale(reach);
