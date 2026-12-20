@@ -240,6 +240,7 @@
                 flowers: 0.62,
                 tall_grass: 0.30,
                 dirt: 0.58,
+                layout: Flows(downhill: -70.0, spacing: 14.0, width: 0.42),
             ),
             lava: Some((damage: 4.0)),
             // Kulzar's own monsters (#195): magma slimes and ash wraiths
