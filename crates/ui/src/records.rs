@@ -93,7 +93,7 @@ fn long_clock(seconds: f64) -> String {
 }
 
 /// Each lifetime total: its label and its value.
-fn totals(profile: &Profile) -> [(Key, String); 6] {
+fn totals(profile: &Profile) -> [(Key, String); 7] {
     let stats = &profile.stats;
     [
         (Key::StatRuns, stats.runs.to_string()),
@@ -102,6 +102,7 @@ fn totals(profile: &Profile) -> [(Key, String); 6] {
         (Key::StatDragons, stats.dragons_slain.to_string()),
         (Key::StatGoldEarned, stats.gold_earned.to_string()),
         (Key::StatTimePlayed, long_clock(stats.seconds_played)),
+        (Key::StatDailyStreak, profile.daily.longest.to_string()),
     ]
 }
 
@@ -250,6 +251,7 @@ mod tests {
             profile.stats.dragons_slain = 9;
             profile.stats.gold_earned = 7890;
             profile.stats.seconds_played = 4000.0;
+            profile.daily.longest = 4;
             profile.best_run = Some(BestRun {
                 dragons_slain: 3,
                 level: 17,
@@ -265,6 +267,7 @@ mod tests {
             (Key::StatDragons, "9"),
             (Key::StatGoldEarned, "7890"),
             (Key::StatTimePlayed, "1:06:40"),
+            (Key::StatDailyStreak, "4"),
         ] {
             assert_eq!(total(&mut app, key), expected, "{key:?}");
         }

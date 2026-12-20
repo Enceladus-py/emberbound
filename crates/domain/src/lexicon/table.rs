@@ -281,6 +281,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         StatVictories => ["Victories", "Kazanılan zafer"],
         StatGoldEarned => ["Gold earned", "Kazanılan altın"],
         StatTimePlayed => ["Time played", "Oynama süresi"],
+        StatDailyStreak => ["Longest daily streak", "En uzun günlük seri"],
         NoRunsYet => {
             ["No runs yet: your best run will show here", "Henüz tur yok: en iyi turun burada görünecek"]
         }
