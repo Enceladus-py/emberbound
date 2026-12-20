@@ -18,7 +18,7 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, corner_title, device_label, label, panel, say, say_with, set_text, text_shadow,
+    DeviceText, TITLE_ROOM, corner_title, device_label, label, panel, say, say_with, set_text, text_shadow,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -245,7 +245,9 @@ fn spawn_settings(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: px(18),
+                row_gap: px(10),
+                // Clear of the title in the corner above.
+                padding: UiRect::top(px(TITLE_ROOM)),
                 ..default()
             },
             BackgroundColor(theme::NIGHT),
@@ -289,7 +291,7 @@ fn spawn_settings(
 }
 
 fn column() -> Node {
-    Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() }
+    Node { flex_direction: FlexDirection::Column, row_gap: px(5), ..default() }
 }
 
 fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundle + use<> {
