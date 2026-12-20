@@ -4,8 +4,9 @@
 // 3 s, through her charges, her rings of venom, the pools of venom she
 // leaves and the dune scorpions she calls up round herself. What she calls
 // is raised, like a summoner's: it gives no kill, no embers and lures no
-// boss, so she can't be farmed. Checked to hold for seeds 1-10: she is
-// still standing 15 s in on every seed and falls within 70 s.
+// boss, so she can't be farmed. Checked to hold for seeds 1-10 before
+// #72 softened her: she stood 15 s in on every seed and fell within 70 s.
+// Now she is checked standing eight seconds in.
 (
     seed: 1,
     ticks: 4200,
