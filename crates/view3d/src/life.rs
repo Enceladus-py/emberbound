@@ -2,8 +2,9 @@
 //! dragons hop as they walk, squash as they land, lean into where they are
 //! going and breathe when they stand still.
 //!
-//! The art has two frames for most poses, so this motion does much of the
-//! work of making the characters feel alive. Presentation only: it moves the
+//! The art carries the walk itself (heroes step foot by foot), so the hop
+//! is a gentle bob on top, never a second bounce, and it follows the body's
+//! motion on the screen, however the ground is turned. Presentation only: it moves the
 //! 3D twin, never the sprite, and is driven by how far the sprite moved, so
 //! gameplay never sees it.
 
@@ -13,9 +14,9 @@ use bevy::prelude::*;
 /// World units walked for one hop (two hops a stride).
 const HOP_EVERY: f32 = 9.0;
 /// How high a hop lifts a walker, in world units.
-const HOP_HEIGHT: f32 = 1.4;
+const HOP_HEIGHT: f32 = 0.5;
 /// How much a landing squashes, and how far a walker leans at a run.
-const LAND_SQUASH: f32 = 0.07;
+const LAND_SQUASH: f32 = 0.03;
 const LEAN: f32 = 0.14;
 /// The speed (world units a second) counted as a full walk.
 const FULL_WALK: f32 = 45.0;
@@ -124,7 +125,7 @@ mod tests {
         let top = late.iter().map(|m| m.lift).fold(0.0, f32::max);
         assert!(top > HOP_HEIGHT * 0.8 && top <= HOP_HEIGHT + 1e-4, "{top}");
         assert!(late.iter().any(|m| m.lift < 0.1), "and lands");
-        assert!(late.iter().any(|m| m.stretch.y < 0.95), "squashing as it lands");
+        assert!(late.iter().any(|m| m.stretch.y < 1.0 - LAND_SQUASH * 0.7), "squashing as it lands");
         assert!(late.iter().all(|m| m.lean < -0.1), "the top leans right, where it goes");
         let left = walk(Vec2::new(-60.0, 0.0), 2.0);
         assert!(left[90].lean > 0.1);

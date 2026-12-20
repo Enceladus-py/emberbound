@@ -657,8 +657,13 @@ const UPPER_STRIKE_WYRMCALLER_FLAIL: [&str; 11] = [
 /// Hips (only seen when the body lifts), legs and boots.
 const STAND: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnnn.nnn....", "...m.bbb.bbb...."];
 const STRIDE_A: [&str; 3] = ["..mrrnnnnnn.....", "..mmnnn...nnn...", "..mbbb.....bbb.."];
-const PASS: [&str; 3] = ["..mrrnnnnnn.....", "...mr.nnnnn.....", "..mm..bbbbb....."];
-const STRIDE_B: [&str; 3] = ["..mrrnnnnnn.....", "..mmrnnn..nnn...", "..m.bbb....bbb.."];
+/// The walk: one leg planted ahead as the other lifts behind, the legs
+/// passing with the body a pixel up, then the other leg ahead. Each foot
+/// takes its turn, so the hero walks instead of hopping on both feet (the
+/// old stride spread and closed both legs at once).
+const CONTACT_A: [&str; 3] = ["..mrrnnnnnn.....", "..mbbbnn.nnnn...", "..m.......bbbb.."];
+const PASS: [&str; 3] = ["..mrrnnnnnn.....", "...mrnnnnnn.....", "....bbbb.bbb...."];
+const CONTACT_B: [&str; 3] = ["..mrrnnnnnn.....", "..mmnnnn..bbbb..", "..mbbbb........."];
 
 /// Stacks the upper body (raised by `lift` pixels) on a leg pose.
 fn pose(upper: &[&str; 11], legs: &[&str; 3], lift: i32) -> Canvas {
@@ -679,7 +684,7 @@ fn strike_with(upper: &[&str; 11]) -> Vec<Canvas> {
 }
 
 fn walk_with(upper: &[&str; 11]) -> Vec<Canvas> {
-    vec![pose(upper, &STRIDE_A, 0), pose(upper, &PASS, 1), pose(upper, &STRIDE_B, 0), pose(upper, &PASS, 1)]
+    vec![pose(upper, &CONTACT_A, 0), pose(upper, &PASS, 1), pose(upper, &CONTACT_B, 0), pose(upper, &PASS, 1)]
 }
 
 pub fn idle() -> Vec<Canvas> {

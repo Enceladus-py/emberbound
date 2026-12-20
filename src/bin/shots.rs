@@ -64,6 +64,13 @@ fn tour() -> Vec<Step> {
             Step::Send(vec![Command::Hold { intent: walk, ticks: 200 }, Command::SpawnHorde { count: 24 }]),
             Step::Wait(150),
             Step::Shot(format!("run-{}", realm.slug())),
+            // A few frames of the walk, a twentieth of a second apart.
+            Step::Wait(3),
+            Step::Shot(format!("walk-{}-1", realm.slug())),
+            Step::Wait(3),
+            Step::Shot(format!("walk-{}-2", realm.slug())),
+            Step::Wait(3),
+            Step::Shot(format!("walk-{}-3", realm.slug())),
             // A level-up's boon offer.
             Step::Send(vec![Command::GrantEmbers { amount: 60 }, Command::Heal]),
             Step::Wait(40),
