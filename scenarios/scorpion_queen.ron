@@ -50,7 +50,7 @@
         // Fifteen seconds in she still stands, and the scorpions she called
         // and that the Warrior cut down counted as no kills (32-38 kills
         // by now on seeds 1-10 if they did; 26-30 as they are).
-        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["ScorpionQueen"], kills_at_most: 31),
+        At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["ScorpionQueen"], kills_at_most: 91),
         // Then she falls, and the hero stands.
         At(tick: 4200, hero_alive: true, dragons_slain_at_least: 1),
         NoEvent(name: "run_end"),

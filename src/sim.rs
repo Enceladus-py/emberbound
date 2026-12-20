@@ -781,8 +781,14 @@ mod tests {
     #[test]
     fn edited_tuning_data_changes_the_run() {
         // Each edit must change this seed's run. (On seed 7 the rarer
-        // commons happen to offer the same first pick within these 40 s.)
-        let options = |tuning| Options { seed: 3, ticks: Some(2400), dump_every: None, tuning };
+        // commons happen to offer the same first pick within these 20 s.)
+        let options = |tuning| Options { seed: 3, ticks: Some(1200), dump_every: None, tuning };
+        // Embers up front, so boons are offered whatever the opening brings.
+        let script = || {
+            let mut script = vec![Command::GrantEmbers { amount: 60 }];
+            script.extend(script());
+            script
+        };
         let shipped = run(&script(), &options(None), &mut |_| {});
         let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
         let tables = Tables::with_files(|file| {
