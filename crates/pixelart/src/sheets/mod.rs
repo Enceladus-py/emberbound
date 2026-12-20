@@ -23,6 +23,15 @@ use crate::{SpriteId, SpriteSheet, palette};
 pub use hero::cloth;
 use hero::cloth_parts;
 
+/// The sprites drawn from every side of the isometric view, in
+/// [`crate::FACINGS`] facings.
+const TURNING: &[SpriteId] = &[];
+
+/// How many facings `id` is drawn in (see [`crate::facings`]).
+pub fn facings(id: SpriteId) -> usize {
+    if TURNING.contains(&id) { crate::FACINGS } else { 1 }
+}
+
 pub fn sheet(id: SpriteId) -> SpriteSheet {
     dyed(id, None)
 }

@@ -128,12 +128,22 @@ pub fn breath_sprite(dragon: DragonId) -> SpriteId {
     }
 }
 
+/// The facing (one of [`pixelart::FACINGS`]: south, south-east, east,
+/// north-east, north, north-west, west, south-west) nearest `screen`, a
+/// direction on the screen with y up: south is toward the camera.
+pub fn facing_toward(screen: Vec2) -> usize {
+    let eighths = (screen.x.atan2(-screen.y) / std::f32::consts::FRAC_PI_4).round() as i32;
+    eighths.rem_euclid(pixelart::FACINGS as i32) as usize
+}
+
 struct Entry {
     /// CPU copy of the frames, for baking sprites into bigger images.
     sheet: pixelart::SpriteSheet,
     image: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
     frames: usize,
+    /// How many facings it is drawn in ([`pixelart::facings`]).
+    facings: usize,
     size: Vec2,
     /// How many times the sprite was redrawn in another dye
     /// ([`SpriteLibrary::redye`]), so views that built from its pixels
@@ -188,7 +198,38 @@ impl SpriteLibrary {
         }
         sprite.image = entry.image.clone();
         sprite.texture_atlas = Some(TextureAtlas { layout: entry.layout.clone(), index: 0 });
-        anim.frames = entry.frames;
+        anim.frames = entry.frames / entry.facings;
+        anim.first = 0;
+    }
+
+    /// How many facings `id` is drawn in: [`pixelart::FACINGS`] for a
+    /// figure drawn from every side, else 1.
+    pub fn facings(&self, id: SpriteId) -> usize {
+        self.entry(id).facings
+    }
+
+    /// Turns an animated sprite showing `id` to `facing` (one of
+    /// [`pixelart::FACINGS`], see [`facing_toward`]), keeping its place in
+    /// the cycle, or putting it at `phase` of the cycle if given. Does
+    /// nothing for a sprite drawn in one facing.
+    pub fn face(
+        &self,
+        sprite: &mut Sprite,
+        anim: &mut SpriteAnim,
+        id: SpriteId,
+        facing: usize,
+        phase: Option<usize>,
+    ) {
+        let entry = self.entry(id);
+        if entry.facings <= 1 {
+            return;
+        }
+        let per = (entry.frames / entry.facings).max(1);
+        let Some(atlas) = sprite.texture_atlas.as_mut() else { return };
+        let phase = phase.unwrap_or_else(|| atlas.index.saturating_sub(anim.first) % per).min(per - 1);
+        anim.frames = per;
+        anim.first = (facing % entry.facings) * per;
+        atlas.index = anim.first + phase;
     }
 
     pub fn frames(&self, id: SpriteId) -> usize {
@@ -251,7 +292,11 @@ impl SpriteLibrary {
 /// Steps through the frames of an atlas sprite.
 #[derive(Component, Debug, Clone)]
 pub struct SpriteAnim {
+    /// The frames of the cycle: for a sprite drawn in several facings,
+    /// those of one facing.
     pub frames: usize,
+    /// The first frame of the cycle: where the facing shown starts.
+    pub first: usize,
     pub timer: Timer,
     /// Despawn the entity after the last frame instead of looping.
     pub despawn_when_done: bool,
@@ -261,6 +306,7 @@ impl SpriteAnim {
     pub fn looping(frames: usize, fps: f32) -> Self {
         Self {
             frames,
+            first: 0,
             timer: Timer::from_seconds(1.0 / fps.max(0.1), TimerMode::Repeating),
             despawn_when_done: false,
         }
@@ -283,12 +329,12 @@ pub fn animate_sprites(
             continue;
         }
         let Some(atlas) = sprite.texture_atlas.as_mut() else { continue };
-        if atlas.index + 1 < anim.frames {
+        if atlas.index + 1 < anim.first + anim.frames {
             atlas.index += 1;
         } else if anim.despawn_when_done {
             commands.entity(entity).try_despawn();
         } else {
-            atlas.index = 0;
+            atlas.index = anim.first;
         }
     }
 }
@@ -327,6 +373,7 @@ fn build_library(world: &mut World) -> SpriteLibrary {
                 .map(|mut layouts| layouts.add(layout))
                 .unwrap_or_default(),
             frames: sheet.frames.len(),
+            facings: pixelart::facings(id),
             size: Vec2::new(sheet.frame_width as f32, sheet.frame_height as f32),
             sheet,
             revision: 0,
@@ -371,6 +418,24 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn facings_go_round_the_screen_from_the_camera() {
+        let at = |degrees: f32| {
+            let r = degrees.to_radians();
+            facing_toward(Vec2::new(r.sin(), -r.cos()))
+        };
+        // South (toward the camera), then round through east, north, west.
+        for (i, degrees) in [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0].into_iter().enumerate() {
+            assert_eq!(at(degrees), i, "{degrees}");
+            assert_eq!(at(degrees + 20.0), i, "{degrees} + 20");
+            assert_eq!(at(degrees - 20.0), i, "{degrees} - 20");
+        }
+        assert_eq!(facing_toward(Vec2::NEG_Y), 0);
+        assert_eq!(facing_toward(Vec2::X), 2);
+        assert_eq!(facing_toward(Vec2::Y), 4);
+        assert_eq!(facing_toward(Vec2::NEG_X), 6);
+    }
 
     #[test]
     fn the_hero_holds_the_weapon_picked() {
