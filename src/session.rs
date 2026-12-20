@@ -1236,7 +1236,7 @@ mod tests {
         let progress = app.world().resource::<PlayerProfile>().realm(RealmId::Emberwood);
         assert_eq!(
             progress,
-            RealmProgress { objectives_done: 1, best_time: None },
+            RealmProgress { objectives_done: 1, best_time: None, trials: 0 },
             "a fall sets no best time"
         );
         let end = recorder.events().into_iter().find(|event| event.name() == "run_end");

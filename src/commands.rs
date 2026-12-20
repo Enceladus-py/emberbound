@@ -782,7 +782,7 @@ mod tests {
         // Enough objectives in the realm before it opens it.
         app.world_mut().resource_mut::<PlayerProfile>().realm_progress.insert(
             RealmId::ALL[0],
-            emberbound_domain::profile::RealmProgress { objectives_done: needed, best_time: None },
+            emberbound_domain::profile::RealmProgress { objectives_done: needed, best_time: None, trials: 0 },
         );
         run(&mut app, &[set]);
         assert_eq!(app.world().resource::<PlayerProfile>().selected.realm, realm);
