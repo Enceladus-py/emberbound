@@ -180,16 +180,17 @@
         // kind of tile is drawn in Sazkara's own murky look.
         Marsh: (
             terrain: (
-                water: 0.32,
-                sand: 0.38,
+                water: 0.12,
+                sand: 0.17,
                 forest: 0.64,
                 tree_chance: 0.40,
                 rock_above: 0.80,
-                rock_chance: 0.25,
+                rock_chance: 0.07,
                 ruin_chance: 0.010,
-                flowers: 0.70,
+                flowers: 0.78,
                 tall_grass: 0.44,
-                dirt: 0.64,
+                dirt: 0.92,
+                layout: Channels(spacing: 20.0, width: 0.2, crossing: 28),
             ),
             // Sazkara's own monsters (#194): leeches and bog toads first,
             // then wisps, and drowned knights once a boss has fallen.
