@@ -3,6 +3,7 @@
 mod companion;
 mod dragons;
 mod effects;
+mod encore_bosses;
 mod evrenya;
 mod gear;
 mod glyphs;
@@ -332,6 +333,11 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::DragonAshenTrue => dragons::ashen_true(),
         SpriteId::LavaFlood => kulzar_bosses::lava_flood(),
         SpriteId::SafeRing => kulzar_bosses::safe_ring(),
+        SpriteId::GoblinKing => encore_bosses::goblin_king(),
+        SpriteId::IceSentinel => encore_bosses::ice_sentinel(),
+        SpriteId::DuneBreaker => encore_bosses::dune_breaker(),
+        SpriteId::ReedWatcher => encore_bosses::reed_watcher(),
+        SpriteId::CinderCaller => encore_bosses::cinder_caller(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
@@ -364,13 +370,13 @@ const MAGENTA_HIDE: [Rgba; 5] = [rgb(0x5a2448), rgb(0x8a3a6a), rgb(0x74305a), rg
 /// The hero's side wears a bright jade instead: the Mossback dragons.
 const JADE_SCALES: [Rgba; 5] = [rgb(0x22685a), rgb(0x3f9e86), rgb(0x2f8270), rgb(0x55b89a), rgb(0x9ee0c4)];
 
-/// The accent a green character is drawn in instead: goblins violet, the
-/// wyrmling and its elder, the moss dragon, teal, the bog toad magenta,
-/// and the Mossback companions jade.
+/// The accent a green character is drawn in instead: goblins and their
+/// king violet, the wyrmling and its elder, the moss dragon, teal, the bog
+/// toad magenta, and the Mossback companions jade.
 fn accent(id: SpriteId) -> Option<[Rgba; 5]> {
     use SpriteId::*;
     match id {
-        Goblin => Some(VIOLET_SKIN),
+        Goblin | GoblinKing => Some(VIOLET_SKIN),
         Wyrmling | DragonMoss => Some(TEAL_SCALES),
         BogToad => Some(MAGENTA_HIDE),
         MossbackHatchling | MossbackFledgling | MossbackDrake => Some(JADE_SCALES),
@@ -429,6 +435,11 @@ fn is_character(id: SpriteId) -> bool {
                 | ObsidianColossus
                 | ImpLord
                 | WraithQueen
+                | GoblinKing
+                | IceSentinel
+                | DuneBreaker
+                | ReedWatcher
+                | CinderCaller
         )
 }
 
@@ -534,6 +545,7 @@ mod tests {
             Slime,
             Bat,
             Goblin,
+            GoblinKing,
             Wyrmling,
             FrostSlime,
             IceBat,
