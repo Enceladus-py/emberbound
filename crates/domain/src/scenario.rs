@@ -161,6 +161,8 @@ pub struct Conditions {
     pub kills_at_least: Option<u32>,
     pub kills_at_most: Option<u32>,
     pub dragons_slain_at_least: Option<u32>,
+    /// Whether the realm's whole boss chain has fallen (#358).
+    pub cleared: Option<bool>,
     pub monsters_at_least: Option<usize>,
     pub monsters_at_most: Option<usize>,
     /// Every lesser monster alive is one of these kinds (`"Slime"`, ...).
@@ -216,6 +218,8 @@ pub struct Snapshot {
     pub level: u32,
     pub kills: u32,
     pub dragons_slain: u32,
+    /// The realm's whole boss chain has fallen (#358).
+    pub cleared: bool,
     /// The kind of every lesser monster alive.
     pub monsters: Vec<String>,
     /// How far from the hero each of `monsters` stands, in the same order
@@ -280,6 +284,9 @@ impl Conditions {
         failures.extend(at_least(snapshot.level, self.level_at_least, "level"));
         failures.extend(at_least(snapshot.kills, self.kills_at_least, "kills"));
         failures.extend(at_least(snapshot.dragons_slain, self.dragons_slain_at_least, "dragons slain"));
+        if let Some(cleared) = self.cleared.filter(|cleared| snapshot.cleared != *cleared) {
+            failures.push(format!("cleared is {}, expected {cleared}", snapshot.cleared));
+        }
         if let Some(most) = self.kills_at_most.filter(|most| snapshot.kills > *most) {
             failures.push(format!("kills is {}, expected <= {most}", snapshot.kills));
         }
@@ -410,6 +417,7 @@ mod tests {
             level: 3,
             kills: 12,
             dragons_slain: 0,
+            cleared: false,
             monsters: vec!["Slime".into(), "Slime".into(), "Bat".into()],
             monster_distances: vec![10.0, 30.0, 12.0],
             hero_pace: 1.0,

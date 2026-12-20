@@ -7,6 +7,7 @@ use emberbound_core::{
     RunStats, ScreenShake, Tuning, TuningReloaded,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
+use emberbound_domain::lexicon::{Key, text};
 
 use crate::AiStep;
 use crate::dragon::bring_in;
@@ -81,6 +82,14 @@ pub(crate) fn direct(
         })
         .collect();
     bring_in(&mut spawner, &bosses, hero_pos, &mut announce, &mut shake);
+    // The chain fell: the realm is cleared and the encore begins (#358).
+    if director.take_cleared() {
+        let lang = spawner.language.0;
+        announce.write(Announce {
+            title: text(lang, Key::RealmCleared).into(),
+            subtitle: text(lang, Key::EncoreBegins).into(),
+        });
+    }
     for order in orders {
         match order {
             SpawnOrder::Monster { kind, difficulty } => {
@@ -99,6 +108,7 @@ pub(crate) fn direct(
 fn sync_run_stats(director: Res<RunDirector>, mut stats: ResMut<RunStats>) {
     stats.lure_progress = director.lure_progress();
     stats.next_dragon = director.next_dragon();
+    stats.cleared = director.cleared();
 }
 
 pub(crate) fn plugin(app: &mut App) {

@@ -236,6 +236,10 @@ pub struct RunStats {
     /// The death screen offered its revive this run, taken or not: it comes
     /// at most once a run. Maintained by the app.
     pub revive_offered: bool,
+    /// The realm's whole boss chain has fallen: the run goes on as an
+    /// encore, and ends as a win when the hero falls (#358). Maintained by
+    /// `monsters`.
+    pub cleared: bool,
 }
 
 impl RunStats {

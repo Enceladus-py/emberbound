@@ -355,6 +355,8 @@ pub enum Key {
     HudKills,
     /// `{0}` slain, `{1}` total.
     HudDragons,
+    /// `{0}` slain, once the realm is cleared and the encore goes on.
+    HudDragonsCleared,
     HintKeyboard,
     HintTouch,
     /// `{0}`: the next dragon's epithet.
@@ -551,6 +553,10 @@ pub enum Key {
     AshLordReturns,
     /// The elders' rematch begins: several of them at once.
     EldersReturn,
+    /// The realm's whole boss chain has fallen (#358).
+    RealmCleared,
+    /// The run goes on after the clear: the bosses come back in pairs.
+    EncoreBegins,
     /// A dragon's lava floor begins.
     LavaFloorRises,
     /// `{0}`: the dragon's name, as its lava floor begins.
@@ -643,6 +649,7 @@ impl Key {
             HudLevel,
             HudKills,
             HudDragons,
+            Key::HudDragonsCleared,
             HintKeyboard,
             HintTouch,
             LureStirs,
@@ -804,6 +811,8 @@ impl Key {
             Key::WraithDrifts,
             Key::AshLordReturns,
             Key::EldersReturn,
+            Key::RealmCleared,
+            Key::EncoreBegins,
             Key::LavaFloorRises,
             Key::LavaFloorFlows,
             Key::HudMoreBosses,

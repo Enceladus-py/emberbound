@@ -56,6 +56,7 @@
     expect: [
         At(tick: 60, level_at_least: 20),
         At(tick: 10800, dragons_slain_at_least: 1),
-        Event(name: "run_end", outcome: "victory"),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 21600, cleared: true),
     ],
 )

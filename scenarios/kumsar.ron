@@ -42,6 +42,7 @@
         At(tick: 1799, screen: "InRun", hero_alive: true, kills_at_least: 10, only_monsters: ["DuneScorpion", "Scarab", "MummyArcher"]),
         At(tick: 2400, dragons_slain_at_least: 1),
         // The chain, ending with Sahrak, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4200),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 4200, cleared: true),
     ],
 )

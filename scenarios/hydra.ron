@@ -53,6 +53,7 @@
         // Guarded by its heads, it is still up well into the fight.
         At(tick: 900, hero_alive: true, dragons: 1, only_dragons: ["Hydra"]),
         // Its fall, the last of Sazkara's four, wins the run.
-        Event(name: "run_end", outcome: "victory", by_tick: 4800),
+        // The chain's fall clears the realm; the run goes on (#358).
+        At(tick: 0, until: 4800, cleared: true),
     ],
 )

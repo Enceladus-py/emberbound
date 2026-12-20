@@ -285,7 +285,13 @@ fn update_run_facts(
     set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
     // Counted against the run's realm's own chain (Sazkara's is four long).
     let chain = tuning.realms.spec(hero.realm).chain_length();
-    set_text(&mut dragons, say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &chain]));
+    let line = if stats.cleared {
+        // The encore goes on past the chain (#358).
+        say_with(lang, Key::HudDragonsCleared, &[&stats.dragons_slain])
+    } else {
+        say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &chain])
+    };
+    set_text(&mut dragons, line);
 }
 
 /// The hint stays away while the first-run tutorial teaches the same.
