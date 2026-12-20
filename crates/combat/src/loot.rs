@@ -243,7 +243,7 @@ pub fn fold_far_orbs(
         .iter()
         .filter_map(|(entity, pickup, _)| match pickup.reward {
             Reward::Embers(amount) => Some((entity, pickup.position, amount)),
-            Reward::Heart(_) => None,
+            Reward::Heart(_) | Reward::Chest => None,
         })
         .collect();
     let cap = tuning.progression.loot.max_ember_orbs as usize;
