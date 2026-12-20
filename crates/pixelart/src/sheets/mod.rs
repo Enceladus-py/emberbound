@@ -14,6 +14,7 @@ mod pad;
 mod portrait;
 mod projectiles;
 mod props;
+mod tamrin;
 mod tiles;
 mod waymarks;
 
@@ -25,7 +26,17 @@ use hero::cloth_parts;
 
 /// The sprites drawn from every side of the isometric view, in
 /// [`crate::FACINGS`] facings.
-const TURNING: &[SpriteId] = &[];
+const TURNING: &[SpriteId] = &[
+    SpriteId::HeroIdle,
+    SpriteId::HeroWalk,
+    SpriteId::HeroStrike,
+    SpriteId::HeroIdleGreatsword,
+    SpriteId::HeroWalkGreatsword,
+    SpriteId::HeroStrikeGreatsword,
+    SpriteId::HeroIdleSpear,
+    SpriteId::HeroWalkSpear,
+    SpriteId::HeroStrikeSpear,
+];
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {

@@ -1,4 +1,5 @@
-//! The six heroes, 16x16 and facing right, each told apart at a glance by
+//! The six heroes, 16x16 and facing right (Tamrin is drawn from all eight
+//! sides instead, see [`super::tamrin`]), each told apart at a glance by
 //! the shape of their head and what they hold. Tamrin, the Wyrmwarden: an
 //! open steel helm with a red crest, a red cloak and a blue tunic, with a
 //! sword, a greatsword or a spear. Tozgun, the Ranger: a peaked teal hood
@@ -99,113 +100,6 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
 pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
     cloth_parts(id).map(|parts| [parts[0].0, parts[1].0])
 }
-
-/// Tamrin, without his sword arm: an open steel helm with a nasal guard and
-/// a red crest running back over it, a red cloak, steel pauldron, blue
-/// tunic and gold-buckled belt.
-const KNIGHT: [&str; 11] = [
-    ".....rrrr.......",
-    "...rr2344w......",
-    "...r2233443.....",
-    "....12233332....",
-    "....12fofof.....",
-    "...m11ffff......",
-    "..mrr1uUu23.....",
-    "..mrruUUu32.....",
-    "..mrruuUuu......",
-    "..mmrbbybbb.....",
-    "..mm.uuUuuu.....",
-];
-
-/// His sword held upright before him, a broad blade with a gold guard.
-const SWORD: [&str; 11] = [
-    "...........4....",
-    "...........w3...",
-    "...........w3...",
-    "...........w3...",
-    "...........w3...",
-    "...........w3...",
-    "...........w3...",
-    "..........yyyy..",
-    ".........uff....",
-    "...........y....",
-    "................",
-];
-
-/// Strike: the sword swept forward, level with the belt.
-const SWORD_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "...........y....",
-    ".........ufywwww",
-    "...........y3333",
-    "................",
-];
-
-/// A greatsword held upright, its wide blade above the helm.
-const GREATSWORD: [&str; 11] = [
-    "...........w4...",
-    "..........w443..",
-    "..........w443..",
-    "..........w443..",
-    "..........w443..",
-    "..........w443..",
-    "..........w443..",
-    ".........yyyyyy.",
-    ".........uffb...",
-    "...........fb...",
-    "............y...",
-];
-
-/// Strike: the greatsword brought round in a wide, heavy sweep.
-const GREATSWORD_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    ".............ww.",
-    "...........ww444",
-    "..........w44433",
-    "..........y4433.",
-    ".........uffy3..",
-    "...........b....",
-    "................",
-];
-
-/// A spear held upright: a steel leaf head and a red tassel on the haft.
-const SPEAR: [&str; 11] = [
-    "............w...",
-    "...........w43..",
-    "...........w43..",
-    "............3...",
-    "...........rBr..",
-    "............B...",
-    "............B...",
-    "............B...",
-    ".........uffB...",
-    "............B...",
-    "............b...",
-];
-
-/// Strike: the spear thrust out level, its head past his reach.
-const SPEAR_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..............w.",
-    "..........r..w4.",
-    ".........uffBBw4",
-    "..........r...3.",
-    "................",
-];
 
 /// Tozgun, without his bow arm: a peaked teal hood over a short mantle, a
 /// quiver of red-fletched arrows over the back shoulder, a brown jerkin lit
@@ -887,29 +781,44 @@ macro_rules! look {
     };
 }
 
-/// Tamrin's legs: navy breeches over brown boots, the far leg in shadow.
-const KNIGHT_LOOK: Look = Look {
-    near: 'n',
-    far: 'k',
-    boot: 'b',
-    boot_far: 'k',
-    hem: 'r',
-    hem_deep: 'm',
-    robe: false,
-    recolor: &[],
-};
+// Tamrin is drawn from all eight sides (see [`super::tamrin`]).
+use super::tamrin::{self, Arm};
 
-look!(idle, walk, strike, &KNIGHT_LOOK, &KNIGHT, &SWORD, &SWORD_BLOW);
-look!(
-    idle_greatsword,
-    walk_greatsword,
-    strike_greatsword,
-    &KNIGHT_LOOK,
-    &KNIGHT,
-    &GREATSWORD,
-    &GREATSWORD_BLOW
-);
-look!(idle_spear, walk_spear, strike_spear, &KNIGHT_LOOK, &KNIGHT, &SPEAR, &SPEAR_BLOW);
+pub fn idle() -> Vec<Canvas> {
+    tamrin::idle(Arm::Sword)
+}
+
+pub fn walk() -> Vec<Canvas> {
+    tamrin::walk(Arm::Sword)
+}
+
+pub fn strike() -> Vec<Canvas> {
+    tamrin::strike(Arm::Sword)
+}
+
+pub fn idle_greatsword() -> Vec<Canvas> {
+    tamrin::idle(Arm::Greatsword)
+}
+
+pub fn walk_greatsword() -> Vec<Canvas> {
+    tamrin::walk(Arm::Greatsword)
+}
+
+pub fn strike_greatsword() -> Vec<Canvas> {
+    tamrin::strike(Arm::Greatsword)
+}
+
+pub fn idle_spear() -> Vec<Canvas> {
+    tamrin::idle(Arm::Spear)
+}
+
+pub fn walk_spear() -> Vec<Canvas> {
+    tamrin::walk(Arm::Spear)
+}
+
+pub fn strike_spear() -> Vec<Canvas> {
+    tamrin::strike(Arm::Spear)
+}
 
 /// Tozgun's legs: brown breeches and dark boots; the hood is drawn in the
 /// art's greens and turned teal.
