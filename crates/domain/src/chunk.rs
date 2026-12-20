@@ -235,6 +235,9 @@ struct Channels {
     crossing: i32,
 }
 
+/// How far round the hero's clearing the channels keep away, in tiles.
+const OPEN_START: f32 = 12.0;
+
 /// How far past the water a channel's muddy, reedy bank reaches, in tiles.
 const BANK: f32 = 1.6;
 
@@ -259,7 +262,10 @@ impl Channels {
         let gx = self.field(seed, fx + 0.5, fy) - self.field(seed, fx - 0.5, fy);
         let gy = self.field(seed, fx, fy + 0.5) - self.field(seed, fx, fy - 0.5);
         let slope = (gx * gx + gy * gy).sqrt().max(1.0 / self.spacing / 8.0);
-        (c - 0.5).abs() / slope
+        // The water keeps clear of the hero's clearing, so a run opens on
+        // dry ground with room to fight.
+        let open = (OPEN_START - (fx * fx + fy * fy).sqrt()).max(0.0);
+        (c - 0.5).abs() / slope + open
     }
 
     /// How wide the water runs either side of a channel's middle, in tiles.
