@@ -18,9 +18,9 @@
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
         GrantEmbers(amount: 2000),
-        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 10), SpawnHorde(count: 45), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 10), SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 30), SmiteDragon,
+        SpawnHorde(count: 90), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 100), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 10), SpawnHorde(count: 115), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 30), SmiteDragon,
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,
         Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Hold(intent: (attack: true), ticks: 30), SmiteMonsters, Heal,

@@ -66,9 +66,9 @@
             ],
             // Yosgar, Buzhan, then Kulhan.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 18),
-                (boss: FrostDrake, kills_to_lure: 30),
-                (boss: AshenTyrant, kills_to_lure: 42),
+                (boss: MossWyrm, kills_to_lure: 50),
+                (boss: FrostDrake, kills_to_lure: 60),
+                (boss: AshenTyrant, kills_to_lure: 75),
             ],
         ),
         // Buzkar: snowfields, frozen ponds and dark pines. More of the low
@@ -113,9 +113,9 @@
             // Kamayaz, the Frost shaman; then Buzhan, the elder met in
             // Yarpak Woods, in his true form at home.
             bosses: [
-                (boss: YetiChieftain, kills_to_lure: 18),
-                (boss: FrostShaman, kills_to_lure: 30),
-                (boss: FrostDrakeTrue, kills_to_lure: 42),
+                (boss: YetiChieftain, kills_to_lure: 50),
+                (boss: FrostShaman, kills_to_lure: 60),
+                (boss: FrostDrakeTrue, kills_to_lure: 75),
             ],
         ),
         // Kumsar: long rows of dunes lying across the wind, with lanes of
@@ -169,9 +169,9 @@
             // Sinbek, the Tomb Guardian, and last Sahrak, the Sand Serpent,
             // whose fall wins the run.
             bosses: [
-                (boss: ScorpionQueen, kills_to_lure: 18),
-                (boss: TombGuardian, kills_to_lure: 30),
-                (boss: SandSerpent, kills_to_lure: 42),
+                (boss: ScorpionQueen, kills_to_lure: 50),
+                (boss: TombGuardian, kills_to_lure: 60),
+                (boss: SandSerpent, kills_to_lure: 75),
             ],
         ),
         // Sazkara: dark water, lily pads, reeds and fog. Wide black pools
@@ -216,10 +216,10 @@
             // Leech Mother, and last Yedra, the Hydra, whose fall wins the
             // run.
             bosses: [
-                (boss: DrownedCaptain, kills_to_lure: 18),
-                (boss: BogWitch, kills_to_lure: 30),
-                (boss: LeechMother, kills_to_lure: 42),
-                (boss: Hydra, kills_to_lure: 54),
+                (boss: DrownedCaptain, kills_to_lure: 50),
+                (boss: BogWitch, kills_to_lure: 60),
+                (boss: LeechMother, kills_to_lure: 75),
+                (boss: Hydra, kills_to_lure: 90),
             ],
         ),
         // Kulzar: basalt, lava rivers and falling ash, the last and hardest
@@ -268,11 +268,11 @@
             // last Kulhan in his true form, the Ash Lord, whose fall wins the
             // run and ends the game.
             bosses: [
-                (boss: ObsidianColossus, kills_to_lure: 18),
-                (boss: ImpLord, kills_to_lure: 30),
-                (boss: WraithQueen, kills_to_lure: 42),
-                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 54),
-                (boss: AshenTyrantTrue, kills_to_lure: 66),
+                (boss: ObsidianColossus, kills_to_lure: 50),
+                (boss: ImpLord, kills_to_lure: 60),
+                (boss: WraithQueen, kills_to_lure: 75),
+                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 90),
+                (boss: AshenTyrantTrue, kills_to_lure: 105),
             ],
         ),
     },

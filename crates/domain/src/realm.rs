@@ -300,8 +300,9 @@ mod tests {
         assert_eq!(realms.spec(RealmId::Emberwood).terrain, TerrainMix::default());
     }
 
-    /// Regression: Emberwood's chain is the three elders with today's lure
-    /// counts, so its runs (and every committed replay) play out as before.
+    /// Emberwood's chain is the three elders, each lured later than it was
+    /// before #72 (18, 30 and 42 kills), so a hero meets the first at about
+    /// level five with a few boons, not level three.
     #[test]
     fn emberwood_keeps_todays_bosses_and_stages() {
         let realms = Realms::shipped();
@@ -309,7 +310,7 @@ mod tests {
         let chain: Vec<_> = woods.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
         assert_eq!(
             chain,
-            [(BossKind::MossWyrm, 18), (BossKind::FrostDrake, 30), (BossKind::AshenTyrant, 42)]
+            [(BossKind::MossWyrm, 50), (BossKind::FrostDrake, 60), (BossKind::AshenTyrant, 75)]
         );
         assert_eq!(woods.final_boss(), Some(BossKind::AshenTyrant));
         assert_eq!(woods.stages.len(), 4);
@@ -397,7 +398,7 @@ mod tests {
         let chain: Vec<_> = snow.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
         assert_eq!(
             chain,
-            [(BossKind::YetiChieftain, 18), (BossKind::FrostShaman, 30), (BossKind::FrostDrakeTrue, 42)]
+            [(BossKind::YetiChieftain, 50), (BossKind::FrostShaman, 60), (BossKind::FrostDrakeTrue, 75)]
         );
         assert_eq!(snow.final_boss(), Some(BossKind::FrostDrakeTrue));
         assert!(!woods.bosses.iter().any(|step| chain.iter().any(|(boss, _)| *boss == step.boss)));
@@ -662,7 +663,7 @@ mod tests {
         assert_eq!(marsh.final_boss(), Some(Hydra));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
         assert_eq!(lures(marsh)[..3], lures(woods));
-        assert_eq!(marsh.bosses[3].kills_to_lure, 54);
+        assert_eq!(marsh.bosses[3].kills_to_lure, 90);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
             assert!(
                 spec.bosses.iter().flat_map(BossStep::bosses).all(|boss| !chain.contains(&boss)),
@@ -724,7 +725,7 @@ mod tests {
         assert!(!rematch_last.wins_on(SandSerpent, 5), "two of the elders still stand");
         assert!(rematch_last.wins_on(SandSerpent, 6));
         let lures: Vec<_> = caldera.bosses.iter().map(|step| step.kills_to_lure).collect();
-        assert_eq!(lures, [18, 30, 42, 54, 66]);
+        assert_eq!(lures, [50, 60, 75, 90, 105]);
         let own = [ObsidianColossus, ImpLord, WraithQueen, AshenTyrantTrue];
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
             assert!(

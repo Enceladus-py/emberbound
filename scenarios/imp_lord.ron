@@ -15,9 +15,9 @@
     loadout: (Warrior, Cinder, Caldera),
     commands: [
         GrantEmbers(amount: 2000),
-        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
         Wait(ticks: 10),
-        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters,
+        SpawnHorde(count: 70), Wait(ticks: 2), SmiteMonsters,
         Hold(intent: (attack: true), ticks: 240), Heal, Hold(intent: (attack: true), ticks: 240), Heal, Hold(intent: (attack: true), ticks: 240), Heal, Hold(intent: (attack: true), ticks: 240), Heal,
         SmiteDragon, Wait(ticks: 60),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

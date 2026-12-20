@@ -48,6 +48,30 @@ pub struct Pacing {
     /// numbers).
     #[serde(default)]
     pub spawning: Spawning,
+    /// How the horde eases off while the hero is badly hurt (left out: it
+    /// never does).
+    #[serde(default)]
+    pub breather: Breather,
+}
+
+/// A breather for a hero in trouble, to keep a run in flow rather than
+/// snowballing to a loss: while the hero's health is below `below` (a share
+/// of their most), fewer lesser monsters are let in (the cap times `cap`)
+/// and waves come further apart (the interval times `interval`). Those
+/// already in play stay. Bosses are untouched.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Breather {
+    pub below: f32,
+    pub cap: f32,
+    pub interval: f32,
+}
+
+impl Default for Breather {
+    /// No breather: the horde never eases off.
+    fn default() -> Self {
+        Self { below: 0.0, cap: 1.0, interval: 1.0 }
+    }
 }
 
 /// The difficulty fed into the bestiary: `1.0 + per_dragon * slain +
@@ -281,8 +305,22 @@ impl Pacing {
             return fail("packs: chance must be between 0.0 and 1.0 and size at least 1".into());
         }
         self.spawning.validate()?;
+        let Breather { below, cap, interval } = self.breather;
+        if !(0.0..=1.0).contains(&below)
+            || !(0.0..=1.0).contains(&cap)
+            || !(interval.is_finite() && interval >= 1.0)
+        {
+            return fail(format!(
+                "breather: below and cap must be between 0.0 and 1.0 and interval at least 1.0, got {below}, {cap}, {interval}"
+            ));
+        }
         Ok(())
     }
+}
+
+/// A cap of `most` eased by `ease` (1.0: as it is), never below one.
+fn eased(most: usize, ease: f32) -> usize {
+    if ease >= 1.0 { most } else { ((most as f32 * ease) as usize).max(1) }
 }
 
 /// Checks a realm's monster mix: it starts at the start of the run, stages
@@ -339,6 +377,8 @@ fn pack_sizes(bestiary: &Bestiary) -> Vec<(MonsterKind, (u32, u32))> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     pacing: Pacing,
+    /// The hero's health as a share of their most, as last told.
+    hero_health: f32,
     /// The run's realm's monster mix, as the run goes on.
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
@@ -377,6 +417,7 @@ impl Director {
             pack_sizes: pack_sizes(bestiary),
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
+            hero_health: 1.0,
             kills_since_dragon: 0,
             dragon_active: false,
             dragons_slain: 0,
@@ -454,15 +495,29 @@ impl Director {
         1.0 + self.dragons_slain as f32 * curve.per_dragon + self.elapsed / curve.plus_one_every
     }
 
+    /// Tells the director how hurt the hero is: their health as a share of
+    /// their most. Below the [`Breather`]'s line, the horde eases off.
+    pub fn set_hero_health(&mut self, fraction: f32) {
+        self.hero_health = fraction;
+    }
+
+    /// Whether the hero is hurt enough for the [`Breather`].
+    fn breathing(&self) -> bool {
+        self.hero_health < self.pacing.breather.below
+    }
+
     /// Most lesser monsters allowed alive at once.
     pub fn monster_cap(&self) -> usize {
         let cap = &self.pacing.monster_cap;
+        let ease = if self.breathing() { self.pacing.breather.cap } else { 1.0 };
         if self.dragon_active {
             let extra = self.dragons_slain.saturating_mul(cap.during_dragon.per_dragon);
-            return cap.during_dragon.base.saturating_add(extra) as usize;
+            let most = cap.during_dragon.base.saturating_add(extra) as usize;
+            return eased(most, ease);
         }
-        (cap.base + self.dragons_slain as f32 * cap.per_dragon + self.elapsed / cap.plus_one_every)
-            .min(cap.max as f32) as usize
+        let most = (cap.base + self.dragons_slain as f32 * cap.per_dragon + self.elapsed / cap.plus_one_every)
+            .min(cap.max as f32) as usize;
+        eased(most, ease)
     }
 
     fn kills_needed(&self) -> u32 {
@@ -476,7 +531,8 @@ impl Director {
             - self.dragons_slain as f32 * interval.per_dragon
             - self.elapsed / interval.minus_one_every)
             .max(interval.min);
-        if self.dragon_active { base * interval.during_dragon } else { base }
+        let base = if self.dragon_active { base * interval.during_dragon } else { base };
+        if self.breathing() { base * self.pacing.breather.interval } else { base }
     }
 
     fn pick_monster(&self, rng: &mut dyn RandomSource) -> MonsterKind {
@@ -605,6 +661,22 @@ mod tests {
             }
         }
         assert!(seen > 5);
+    }
+
+    #[test]
+    fn a_badly_hurt_hero_gets_a_breather() {
+        let mut pacing = Pacing::shipped();
+        pacing.breather = Breather { below: 0.3, cap: 0.5, interval: 2.0 };
+        let mut director =
+            Director::new(pacing, Realms::shipped().spec(RealmId::Emberwood), &Bestiary::shipped());
+        let (cap, interval) = (director.monster_cap(), director.spawn_interval());
+        director.set_hero_health(0.31);
+        assert_eq!((director.monster_cap(), director.spawn_interval()), (cap, interval), "not yet");
+        director.set_hero_health(0.2);
+        assert_eq!(director.monster_cap(), cap / 2);
+        assert_eq!(director.spawn_interval(), interval * 2.0);
+        director.set_hero_health(0.9);
+        assert_eq!(director.monster_cap(), cap, "back to the full horde once healed");
     }
 
     #[test]
@@ -927,7 +999,8 @@ mod tests {
         let start = SHIPPED_PACING.find("    // Where monsters enter play").expect("a spawning block");
         let text = format!("{})\n", &SHIPPED_PACING[..start]);
         assert!(!text.contains("spawning:") && !text.contains("leash"));
-        assert_eq!(Pacing::from_ron(&text), Ok(pacing.clone()));
+        // (The breather after it goes too, and is off when left out.)
+        assert_eq!(Pacing::from_ron(&text), Ok(Pacing { breather: Breather::default(), ..pacing.clone() }));
 
         // A partial block keeps the shipped numbers it leaves out.
         let partial = SHIPPED_PACING

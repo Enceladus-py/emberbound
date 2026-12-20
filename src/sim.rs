@@ -783,6 +783,12 @@ mod tests {
         // Each edit must change this seed's run. (On seed 7 the rarer
         // commons happen to offer the same first pick within these 20 s.)
         let options = |tuning| Options { seed: 3, ticks: Some(1200), dump_every: None, tuning };
+        // Embers up front, so boons are offered whatever the opening brings.
+        let script = || {
+            let mut with_embers = vec![Command::GrantEmbers { amount: 60 }];
+            with_embers.extend(script());
+            with_embers
+        };
         let shipped = run(&script(), &options(None), &mut |_| {});
         let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
         let tables = Tables::with_files(|file| {
@@ -791,7 +797,7 @@ mod tests {
         .unwrap();
         assert_eq!(run(&script(), &options(Some(Tables::shipped())), &mut |_| {}), shipped);
         assert_ne!(run(&script(), &options(Some(tables)), &mut |_| {}).hash, shipped.hash);
-        let edited = emberbound_domain::encounter::SHIPPED_PACING.replace("base: 1.1", "base: 0.5");
+        let edited = emberbound_domain::encounter::SHIPPED_PACING.replace("base: 1.4", "base: 0.5");
         let tables = Tables::with_files(|file| {
             (file == emberbound_domain::tuning::DIRECTOR_FILE).then(|| edited.clone())
         })
