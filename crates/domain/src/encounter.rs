@@ -446,6 +446,11 @@ pub struct Director {
     step: usize,
     /// The bosses of the step being fought that still stand.
     standing: u32,
+    /// Times the whole chain has fallen: from the first, the realm is
+    /// cleared and the chain starts over as an encore (#358).
+    encores: u32,
+    /// The chain fell since [`Self::take_cleared`] last asked.
+    just_cleared: bool,
 }
 
 impl Default for Director {
@@ -474,6 +479,8 @@ impl Director {
             dragons_slain: 0,
             step: 0,
             standing: 0,
+            encores: 0,
+            just_cleared: false,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
             pacing,
@@ -520,6 +527,36 @@ impl Director {
     pub fn next_dragon(&self) -> Option<BossKind> {
         self.bosses.get(self.step).map(|step| step.boss)
     }
+    /// The bosses the current step brings: the chain's own, and in an
+    /// encore also the lead of the step after it (the first's, after the
+    /// last), unless it is already among them.
+    pub fn step_bosses(&self) -> Vec<BossKind> {
+        let Some(step) = self.bosses.get(self.step) else { return Vec::new() };
+        let mut bosses: Vec<BossKind> = step.bosses().collect();
+        if self.encores > 0 {
+            let next = self.bosses[(self.step + 1) % self.bosses.len()].boss;
+            if !bosses.contains(&next) {
+                bosses.push(next);
+            }
+        }
+        bosses
+    }
+
+    /// Whether the realm is cleared: its whole chain has fallen at least
+    /// once this run.
+    pub fn cleared(&self) -> bool {
+        self.encores > 0
+    }
+
+    /// Times the whole chain has fallen this run.
+    pub fn encores(&self) -> u32 {
+        self.encores
+    }
+
+    /// Whether the chain fell since the last time this was asked.
+    pub fn take_cleared(&mut self) -> bool {
+        std::mem::take(&mut self.just_cleared)
+    }
 
     /// The bosses of the current step that still stand while it is fought
     /// (none between steps).
@@ -527,7 +564,8 @@ impl Director {
         if self.dragon_active { self.standing } else { 0 }
     }
 
-    /// Every boss of the realm's chain is dead: the run is won.
+    /// The chain lures no boss: it is empty (a realm without bosses, or a
+    /// reload that cut it short).
     pub fn is_complete(&self) -> bool {
         self.step >= self.bosses.len()
     }
@@ -620,11 +658,12 @@ impl Director {
 
         if !self.dragon_active
             && self.kills_since_dragon >= self.kills_needed()
-            && let Some(step) = self.bosses.get(self.step)
+            && self.step < self.bosses.len()
         {
+            let bosses = self.step_bosses();
             self.dragon_active = true;
-            self.standing = step.len();
-            orders.extend(step.bosses().map(SpawnOrder::Dragon));
+            self.standing = bosses.len() as u32;
+            orders.extend(bosses.into_iter().map(SpawnOrder::Dragon));
         }
 
         // The timer carries its overshoot into the next interval, so the
@@ -672,20 +711,28 @@ impl Director {
     }
 
     /// Call when a boss of the step being fought dies. The step is over once
-    /// every boss of it has fallen: the next is lured from then on. Returns
-    /// `true` if that was the chain's last step, i.e. the run is won.
+    /// every boss of it has fallen: the next is lured from then on. After
+    /// the chain's last step the realm is cleared and the chain starts over
+    /// as an encore (#358). Returns `true` if that fall ended the chain.
     pub fn dragon_slain(&mut self) -> bool {
         if !self.dragon_active {
-            return self.is_complete();
+            return false;
         }
         self.dragons_slain += 1;
         self.standing = self.standing.saturating_sub(1);
-        if self.standing == 0 {
-            self.dragon_active = false;
-            self.step += 1;
-            self.kills_since_dragon = 0;
+        if self.standing > 0 {
+            return false;
         }
-        self.is_complete()
+        self.dragon_active = false;
+        self.step += 1;
+        self.kills_since_dragon = 0;
+        if self.step < self.bosses.len() {
+            return false;
+        }
+        self.step = 0;
+        self.encores += 1;
+        self.just_cleared = true;
+        true
     }
 }
 
@@ -765,18 +812,24 @@ mod tests {
         }
     }
 
+    /// A one-boss chain is cleared when that boss falls, and comes again
+    /// as an encore, on the same count of kills (#358).
     #[test]
-    fn a_one_boss_chain_ends_on_that_boss() {
+    fn a_one_boss_chain_clears_on_that_boss_and_comes_again() {
         let mut realm = woods();
         realm.bosses = vec![BossStep::alone(BossKind::FrostDrake, 5)];
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(11));
         assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
         assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
-        assert!(director.dragon_slain(), "the only boss of the chain wins the run");
-        assert!(director.is_complete());
-        assert_eq!(director.next_dragon(), None);
-        assert!(director.tick(1.0, 0, &mut rng).is_empty());
+        assert!(!director.cleared());
+        assert!(director.dragon_slain(), "the only boss of the chain clears the realm");
+        assert!(director.cleared() && director.take_cleared() && !director.take_cleared());
+        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake), "the encore");
+        assert_eq!(director.step_bosses(), [BossKind::FrostDrake], "no second of the same");
+        assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
+        assert!(director.dragon_slain());
+        assert_eq!(director.encores(), 2);
     }
 
     /// A step of several bosses (Kulzar's rematch, #195) brings them all at
@@ -821,11 +874,13 @@ mod tests {
         assert_eq!(director.next_dragon(), Some(AshenTyrantTrue));
         assert_eq!(lure(&mut director, &mut rng), AshenTyrantTrue);
         assert!(director.dragon_slain());
-        assert!(director.is_complete());
+        assert!(director.cleared());
     }
 
+    /// The three elders in order clear the woods; the encore then brings
+    /// each with the next one along, and the horde never stops (#358).
     #[test]
-    fn three_dragons_in_order_then_victory() {
+    fn three_dragons_in_order_then_an_encore_of_pairs() {
         let (mut director, mut rng) = (Director::default(), TestRng(11));
         assert_eq!(lure(&mut director, &mut rng), BossKind::MossWyrm);
         assert!(director.dragon_active());
@@ -840,8 +895,23 @@ mod tests {
         assert!(!director.dragon_slain());
         assert_eq!(lure(&mut director, &mut rng), BossKind::AshenTyrant);
         assert!(director.dragon_slain());
-        assert!(director.is_complete());
-        assert!(director.tick(1.0, 0, &mut rng).is_empty());
+        assert!(director.cleared());
+        assert!(!director.tick(1.0, 0, &mut rng).is_empty(), "the horde keeps coming");
+        for _ in 0..200 {
+            director.monster_killed();
+        }
+        let pair: Vec<_> = director
+            .tick(0.1, 0, &mut rng)
+            .into_iter()
+            .filter_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
+            .collect();
+        assert_eq!(pair, [BossKind::MossWyrm, BossKind::FrostDrake]);
+        assert_eq!(director.bosses_standing(), 2);
+        assert!(!director.dragon_slain());
+        assert!(!director.dragon_slain());
+        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
+        assert_eq!(director.step_bosses(), [BossKind::FrostDrake, BossKind::AshenTyrant]);
+        assert_eq!(director.encores(), 1);
     }
 
     /// Ticks a fresh director for `seconds` at a fixed `dt` with an empty

@@ -588,6 +588,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "{0}: Yarpak'ta karşılaştığın kadim ejder, küllü yurdunda",
         ],
         EldersReturn => ["The elders return, together", "Kadim ejderler birlikte geri döndü"],
+        RealmCleared => ["Realm cleared", "Diyar temizlendi"],
+        EncoreBegins => [
+            "Your win is kept. Fight on: the bosses return in pairs",
+            "Zaferin kayıtlı. Savaşmaya devam et: bosslar ikişer döner",
+        ],
         LavaFloorRises => ["The ground melts", "Toprak eriyor"],
         LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],

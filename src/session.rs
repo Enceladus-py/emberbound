@@ -212,8 +212,10 @@ fn adopt_reloaded_progression(
 
 fn track_run(
     time: Res<Time>,
-    tuning: Res<Tuning>,
-    hero: Res<HeroState>,
+    // Unread since the clear stopped ending the run (#358), but kept, so
+    // the gameplay step's systems keep their order and replays their runs.
+    _tuning: Res<Tuning>,
+    _hero: Res<HeroState>,
     mut stats: ResMut<RunStats>,
     mut deaths: MessageReader<ActorDied>,
     mut aftermath: ResMut<Aftermath>,
@@ -227,16 +229,14 @@ fn track_run(
                 stats.kills += 1;
                 None
             }
-            ActorKind::Dragon(kind) => {
+            // The fall that ends the realm's chain clears it, but the run
+            // goes on as an encore (#358; `monsters` marks it cleared).
+            ActorKind::Dragon(_) => {
                 stats.dragons_slain += 1;
-                // The fall that ends the realm's chain wins the run: its
-                // last boss's, or the last of its last step's several.
-                tuning
-                    .realms
-                    .spec(hero.realm)
-                    .wins_on(kind, stats.dragons_slain)
-                    .then_some(GameState::Victory)
+                None
             }
+            // A hero who cleared the realm falls a winner.
+            ActorKind::Hero if stats.cleared => Some(GameState::Victory),
             ActorKind::Hero => Some(GameState::GameOver),
         };
         if let (Some(outcome), None) = (outcome, &aftermath.0) {
@@ -951,7 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn kills_are_counted_and_the_last_dragon_wins_the_run() {
+    fn kills_are_counted_and_a_hero_who_cleared_the_realm_falls_a_winner() {
         let mut app = app();
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
@@ -971,7 +971,12 @@ mod tests {
         app.update();
         assert_eq!(app.world().resource::<RunStats>().kills, 2);
 
+        // The last boss of the chain clears the realm but does not end the
+        // run (#358); `monsters` marks the clear.
         die(&mut app, ActorKind::Dragon(BossKind::AshenTyrant));
+        app.update();
+        assert_eq!(outcome(&app), None, "the run goes on as an encore");
+        app.world_mut().resource_mut::<RunStats>().cleared = true;
         die(&mut app, ActorKind::Hero);
         app.update();
         die(&mut app, ActorKind::Hero);
