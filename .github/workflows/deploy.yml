@@ -43,6 +43,10 @@ jobs:
             | tar -xz -C "$HOME/.cargo/bin"
       - name: Build
         run: trunk build --release
+        env:
+          # Where opted-in play stats go (tools/stats-worker/); empty, nowhere.
+          # Set as the repository variable STATS_URL.
+          EMBERBOUND_STATS_URL: ${{ vars.STATS_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -16,9 +16,13 @@
 //! is left, the window loses focus or the app closes, or a batch is full.
 //! No batch carries an install, device or player ID. Where a batch goes is
 //! configuration, not code: `?analytics=` on the web, `EMBERBOUND_ANALYTICS`
-//! natively, `log` (the default: the app's log, nothing leaves the device),
-//! `off`, or natively `file:<path>` (one JSON line a batch). A network
-//! backend is a [`BatchUploader`] the owner plugs in here.
+//! natively, `log` (the app's log, nothing leaves the device), `off`, or
+//! natively `file:<path>` (one JSON line a batch). By default a web build
+//! sends each batch to the stats receiver at [`STATS_URL`] (the
+//! `EMBERBOUND_STATS_URL` the build was made with; see
+//! `tools/stats-worker/`), and keeps it in the log while that is empty. The
+//! address is the build's own: a page's query can't point the batches
+//! anywhere else.
 //!
 //! Like achievements, this is presentation only: nothing here runs in the
 //! gameplay step, draws from `GameRng` or registers anything with the
@@ -119,10 +123,54 @@ impl BatchUploader for FileUpload {
     }
 }
 
+/// Where a web build sends the batches of players who share their play
+/// stats: the `EMBERBOUND_STATS_URL` the build was made with (the deploy
+/// workflow passes the repository's `STATS_URL` variable). Empty, nothing is
+/// sent.
+pub const STATS_URL: &str = match option_env!("EMBERBOUND_STATS_URL") {
+    Some(url) => url,
+    None => "",
+};
+
+/// The stats receiver's address, if the build has one that is plain https.
+fn stats_url(built_with: &str) -> Option<&str> {
+    let url = built_with.trim();
+    (url.starts_with("https://") && !url.contains(char::is_whitespace)).then_some(url)
+}
+
+/// Sends each batch to the stats receiver with the browser's beacon, which
+/// still goes out as the tab closes. The body is plain text, so no cookie
+/// or extra header goes with it.
+#[cfg(target_arch = "wasm32")]
+struct BeaconUpload(String);
+
+#[cfg(target_arch = "wasm32")]
+impl BatchUploader for BeaconUpload {
+    fn upload(&mut self, json: &str) {
+        let sent =
+            web_sys::window().map(|window| window.navigator().send_beacon_with_opt_str(&self.0, Some(json)));
+        if !matches!(sent, Some(Ok(true))) {
+            warn!("analytics: the browser did not take the batch");
+        }
+    }
+}
+
+/// The default destination: the stats receiver on the web when the build
+/// has one, else the log.
+fn default_uploader() -> Box<dyn BatchUploader + Send + Sync> {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(url) = stats_url(STATS_URL) {
+        return Box::new(BeaconUpload(url.to_owned()));
+    }
+    let _ = stats_url(STATS_URL);
+    Box::new(LogUpload)
+}
+
 fn uploader_from_config() -> Box<dyn BatchUploader + Send + Sync> {
     let setting = crate::query::setting("analytics", "EMBERBOUND_ANALYTICS");
     match setting.as_deref().map(str::trim) {
-        None | Some("" | "log") => Box::new(LogUpload),
+        None | Some("") => default_uploader(),
+        Some("log") => Box::new(LogUpload),
         Some("off") => Box::new(NoUpload),
         #[cfg(not(target_arch = "wasm32"))]
         Some(file) if file.starts_with("file:") => Box::new(FileUpload(file["file:".len()..].into())),
@@ -428,5 +476,17 @@ mod tests {
         assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"greed","rank":1,"price":120}"#));
         assert!(batch.contains(r#""gold_spent":1620"#), "{batch}");
         assert!(!batch.contains("revive_used"), "nothing was spent in a run");
+    }
+
+    #[test]
+    fn only_a_plain_https_address_receives_stats() {
+        assert_eq!(stats_url(""), None, "no address, nothing sent");
+        assert_eq!(stats_url("  "), None);
+        assert_eq!(stats_url("http://stats.example.dev/v1/batch"), None, "never in the clear");
+        assert_eq!(stats_url("https://stats.example dev/"), None);
+        assert_eq!(
+            stats_url(" https://alaz-stats.example.workers.dev/v1/batch\n"),
+            Some("https://alaz-stats.example.workers.dev/v1/batch")
+        );
     }
 }
