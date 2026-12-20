@@ -25,8 +25,9 @@
 //! ## The look
 //!
 //! - [`voxel`]: every sprite frame of the game is puffed into a small voxel
-//!   model with its dark outline peeled off, so light and shadow shape it
-//!   instead of a black rim.
+//!   model. The world's own (trees, rocks, effects) lose their dark outline,
+//!   so light and shadow shape them; heroes and creatures keep it, so they
+//!   read at a glance against the world.
 //! - [`twins`]: each world sprite gets a 3D twin that copies its frame,
 //!   flip, tint, size, turn and place every frame. The 2D sprite stays,
 //!   untouched, and keeps driving the animation; it is only kept out of
