@@ -25,8 +25,11 @@ pub(crate) fn face_hero(
         }
         let looks = shield.map(|shield| shield.facing).filter(|facing| *facing != Vec2::ZERO);
         let toward = looks.map_or(to_hero, |facing| facing * FLIP_DEAD_ZONE * 2.0);
-        let flip = toward.x < 0.0;
-        if toward.x.abs() > FLIP_DEAD_ZONE && sprite.flip_x != flip {
+        // Drawn facing the hero's side of the screen, however the world is
+        // turned (#339).
+        let across = emberbound_core::ViewAngle::get().to_screen(toward).x;
+        let flip = across < 0.0;
+        if across.abs() > FLIP_DEAD_ZONE && sprite.flip_x != flip {
             sprite.flip_x = flip;
         }
     }

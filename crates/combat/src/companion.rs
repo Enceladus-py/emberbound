@@ -276,12 +276,14 @@ pub fn aim_and_fire(
         .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
 
     let Some(offset) = nearest else {
-        if flight.velocity.x.abs() > TURN_SPEED {
-            sprite.flip_x = flight.velocity.x < 0.0;
+        let across = emberbound_core::ViewAngle::get().to_screen(flight.velocity).x;
+        if across.abs() > TURN_SPEED {
+            sprite.flip_x = across < 0.0;
         }
         return;
     };
-    sprite.flip_x = offset.x < 0.0;
+    // Faces its target's side of the screen, however the world is turned (#339).
+    sprite.flip_x = emberbound_core::ViewAngle::get().to_screen(offset).x < 0.0;
     if flight.cooldown > 0.0 {
         return;
     }
