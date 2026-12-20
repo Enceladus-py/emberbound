@@ -14,7 +14,7 @@
 //! - heroes, monsters, bosses, dragons and pickups stand up as lit voxel
 //!   models that cast shadows, keeping their dark rim so they read against
 //!   any ground;
-//! - shots fly standing up, facing the camera at twice their art's size,
+//! - shots fly standing up, facing the camera at their art's own size,
 //!   keeping their dark edge, each in a glow with a short trail: warm gold
 //!   round the hero's, a pulsing magenta round the horde's, so on a phone
 //!   both read at a glance and never mix up (#350);
@@ -46,11 +46,12 @@ use crate::voxel::{self, Puff};
 /// How high shots fly, in world units: high enough that a shot standing
 /// up at its drawn size clears the ground, its shadow falling under it.
 const SHOT_HEIGHT: f32 = 12.0;
-/// How many times their art's size shots are drawn: on a phone an arrow or
-/// a spit must read at a glance (#350).
-const SHOT_SCALE: f32 = 2.0;
-/// How many times its art's size the glow round a shot is drawn.
-const GLOW_SCALE: f32 = 1.5;
+/// How many times their art's size shots are drawn: at their own size, as
+/// twice was far too big; the coloured glow is what makes them read (#350).
+const SHOT_SCALE: f32 = 1.0;
+/// How many times its art's size the glow round a shot is drawn: a little
+/// wider than the shot, with a short trail.
+const GLOW_SCALE: f32 = 0.75;
 /// How far behind a shot the middle of its glow is, in the glow's own
 /// pixels: its bright head sits on the shot, its trail behind.
 const GLOW_BEHIND: f32 = 5.0;
@@ -793,7 +794,7 @@ mod tests {
         on_screen(p) - on_screen(crate::to_3d(Vec2::ZERO, 0.0))
     }
 
-    /// #350: a shot stands up at twice its art's size, its middle where
+    /// #350: a shot stands up at its art's size, its middle where
     /// the flat sprite's middle shows, pointing the way the 2D camera shows
     /// it heading, whichever way that is.
     #[test]
