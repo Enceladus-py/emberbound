@@ -21,6 +21,7 @@ use crate::canvas::{Canvas, Rgba, rgb};
 use crate::{SpriteId, SpriteSheet, palette};
 
 pub use hero::cloth;
+use hero::cloth_parts;
 
 pub fn sheet(id: SpriteId) -> SpriteSheet {
     dyed(id, None)
@@ -261,9 +262,10 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
     };
-    let frames = match (dye, hero::cloth(id)) {
-        (Some(to), Some(from)) => {
-            frames.iter().map(|frame| frame.swapped(&[(from[0], to[0]), (from[1], to[1])])).collect()
+    let frames = match (dye, cloth_parts(id)) {
+        (Some(to), Some(parts)) => {
+            let swaps: Vec<(Rgba, Rgba)> = parts.iter().map(|&(from, shade)| (from, to[shade])).collect();
+            frames.iter().map(|frame| frame.swapped(&swaps)).collect()
         }
         _ => frames,
     };

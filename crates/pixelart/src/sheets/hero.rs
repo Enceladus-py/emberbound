@@ -11,7 +11,7 @@
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, SAND, STONE,
+    BARK, BARK_DARK, BLUE, COAL, GREEN, GREEN_DEEP, MAROON, NAVY, OUTLINE, PLUM, RED, SAND, SKY, STONE,
     STONE_DARK, VIOLET, art,
 };
 
@@ -23,14 +23,18 @@ const HOOD_DEEP: Rgba = rgb(0x1f514d);
 const JADE: Rgba = rgb(0x45b39a);
 const JADE_DEEP: Rgba = rgb(0x2a7a6a);
 
-/// The cloth `id` is drawn in, light then deep, if `id` is one of the
-/// heroes: what a dye recolours (Tamrin's cloak, Tozgun's hood, Odhan's
-/// robe, Yildra's cloak, Taskurt's armour, Evrenya's hood).
-pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
+/// The colours of `id`'s cloth that a dye recolours, each with the shade of
+/// the dye it takes (0 light, 1 deep), if `id` is one of the heroes:
+/// Tamrin's cloak and tunic, Tozgun's hood, Odhan's robe, Yildra's scarf
+/// and cloak, Taskurt's armour, Evrenya's hood. The first two are the
+/// hero's own colours, light then deep.
+pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
     use crate::SpriteId::*;
     match id {
         HeroIdle | HeroWalk | HeroStrike | HeroIdleGreatsword | HeroWalkGreatsword | HeroStrikeGreatsword
-        | HeroIdleSpear | HeroWalkSpear | HeroStrikeSpear => Some([RED, MAROON]),
+        | HeroIdleSpear | HeroWalkSpear | HeroStrikeSpear => {
+            Some(&[(RED, 0), (MAROON, 1), (SKY, 0), (BLUE, 1)])
+        }
         HeroIdleRanger
         | HeroWalkRanger
         | HeroStrikeRanger
@@ -42,7 +46,7 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
         | HeroIdleRangerGlaive
         | HeroWalkRangerGlaive
         | HeroStrikeRangerGlaive
-        | HeroTumbleRangerGlaive => Some([HOOD, HOOD_DEEP]),
+        | HeroTumbleRangerGlaive => Some(&[(HOOD, 0), (HOOD_DEEP, 1)]),
         HeroIdleEmberseer
         | HeroWalkEmberseer
         | HeroStrikeEmberseer
@@ -51,7 +55,7 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
         | HeroStrikeEmberseerTome
         | HeroIdleEmberseerRod
         | HeroWalkEmberseerRod
-        | HeroStrikeEmberseerRod => Some([VIOLET, PLUM]),
+        | HeroStrikeEmberseerRod => Some(&[(VIOLET, 0), (PLUM, 1)]),
         HeroIdleDuelist
         | HeroWalkDuelist
         | HeroStrikeDuelist
@@ -60,7 +64,7 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
         | HeroStrikeDuelistKatana
         | HeroIdleDuelistKnives
         | HeroWalkDuelistKnives
-        | HeroStrikeDuelistKnives => Some([BLUE, NAVY]),
+        | HeroStrikeDuelistKnives => Some(&[(SKY, 0), (BLUE, 1)]),
         HeroIdleBastion
         | HeroWalkBastion
         | HeroStrikeBastion
@@ -69,7 +73,7 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
         | HeroStrikeBastionHammer
         | HeroIdleBastionHalberd
         | HeroWalkBastionHalberd
-        | HeroStrikeBastionHalberd => Some([STONE, STONE_DARK]),
+        | HeroStrikeBastionHalberd => Some(&[(STONE, 0), (STONE_DARK, 1)]),
         HeroIdleWyrmcaller
         | HeroWalkWyrmcaller
         | HeroStrikeWyrmcaller
@@ -78,9 +82,14 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
         | HeroStrikeWyrmcallerWhistle
         | HeroIdleWyrmcallerFlail
         | HeroWalkWyrmcallerFlail
-        | HeroStrikeWyrmcallerFlail => Some([JADE, JADE_DEEP]),
+        | HeroStrikeWyrmcallerFlail => Some(&[(JADE, 0), (JADE_DEEP, 1)]),
         _ => None,
     }
+}
+
+/// The hero's own cloth colours, light then deep (see [`cloth_parts`]).
+pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
+    cloth_parts(id).map(|parts| [parts[0].0, parts[1].0])
 }
 
 /// Plume, helm, face, cloak, tunic and sword arm, down to the belt.
