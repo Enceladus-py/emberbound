@@ -3,45 +3,47 @@
 use crate::canvas::Canvas;
 use crate::palette::{BLUE, COAL, GOLD, ICE, MAROON, NAVY, ORANGE, RED, SKY, WHITE, outlined_art};
 
+/// The woods' slime: a glossy sky-blue blob with a scowl and a fanged
+/// little maw, rising tall on its first frame and squashing flat on its
+/// second as it hops.
 pub fn slime() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            "......UUUU......",
-            ".....UiiUUU.....",
-            "....UiwUUUUu....",
-            "....UiUUUUUu....",
-            "...UUUoUUoUuu...",
-            "...UUUoUUoUuu...",
-            "...UUUUUUUUuu...",
-            "...UUuUUUUuuu...",
-            "...uUUuuuuuun...",
-            "....uuuuuunn....",
-            "................",
-            "................",
-        ]),
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            "................",
-            "................",
-            ".....UUUUUU.....",
-            "...UUiiUUUUUu...",
-            "..UUiwUUUUUUuu..",
-            "..UUUoUUUoUUuu..",
-            "..UUUoUUUoUUuu..",
-            "..UuUUUUUUUuuu..",
-            "..uuUuuuuuuuun..",
-            "...uuuuuuunnn...",
-            "................",
-            "................",
-        ]),
-    ]
+    const TALL: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".......U........",
+        "......UUu.......",
+        ".....UwiUUu.....",
+        "....UwiUUUUu....",
+        "...UUiUUUUUUu...",
+        "...UkUUUUUkUu...",
+        "...UUkkUUkkUuu..",
+        "...UUUUUUUUUuu..",
+        "..UUUUnnnnUUuun.",
+        "..uUUUnwwnUuunn.",
+        "...uunnnnnnnnn..",
+        "................",
+    ];
+    const SQUASHED: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".......UU.......",
+        "....UUUUUUUu....",
+        "..UUwiUUUUUUUu..",
+        "..UwiUUUUUUUUuu.",
+        ".UUkUUUUUUUkUuu.",
+        ".UUUkkUUUUkkUuun",
+        ".UUUUUnnnnUUUuun",
+        ".uUUUUnwwnUUuunn",
+        "..uunnnnnnnnnnn.",
+        "................",
+    ];
+    vec![outlined_art(&TALL), outlined_art(&SQUASHED)]
 }
 
 pub fn bat() -> Vec<Canvas> {
@@ -90,130 +92,136 @@ fn bat_rows() -> [[&'static str; 16]; 2] {
     ]
 }
 
+/// The woods' goblin, facing right (drawn in greens, worn in violet): a
+/// big head with long ears sticking out to the sides, gold eyes and a
+/// toothy grin, a hide tunic and a spear held upright. Two walking frames:
+/// a stride, then its feet pass as the spear bobs.
 pub fn goblin() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
-            "................",
-            "..........2.....",
-            ".........b......",
-            "....LLLL.b......",
-            ".L.LLLLLLb......",
-            ".LLLLoLoLLL.....",
-            "..GLLLLLLL.b....",
-            "...GLLwwL..b....",
-            "....BttttLLb....",
-            "...LBtttt.......",
-            "...L.Bttt.......",
-            ".....BBBB.......",
-            ".....G..G.......",
-            "....GG..GG......",
-            "................",
-            "................",
-        ]),
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "....LLLL........",
-            ".L.LLLLLL.......",
-            ".LLLLoLoLLL.....",
-            "..GLLLLLLL......",
-            "...GLLwwL.......",
-            "....BttttLL.....",
-            "...LBtttt.Lbbb2.",
-            "...L.Bttt.......",
-            ".....BBBB.......",
-            "....G....G......",
-            "...GG....GG.....",
-            "................",
-            "................",
-        ]),
-    ]
+    const STRIDE: [&str; 16] = [
+        "..............4.",
+        ".............434",
+        "..............3.",
+        "L....GGGG.....b.",
+        "LL..GLLLLG....b.",
+        ".LLGLLLLLLGLL.b.",
+        "..GLLyLLLyLL..b.",
+        "..GLLLLLLLLG..b.",
+        "...GLwkwkLG..fb.",
+        "....GGGGGG..f.b.",
+        "...bBBtBBBbff.b.",
+        "..fbBtBBtBb...b.",
+        "..f.bBtBBb....b.",
+        "....GG..GG....b.",
+        "...GG....GG.....",
+        "..bb......bb....",
+    ];
+    const PASSING: [&str; 16] = [
+        "................",
+        "..............4.",
+        ".............434",
+        "L....GGGG.....3.",
+        "LL..GLLLLG....b.",
+        ".LLGLLLLLLGLL.b.",
+        "..GLLyLLLyLL..b.",
+        "..GLLLLLLLLG..b.",
+        "...GLwkwkLG..fb.",
+        "....GGGGGG..f.b.",
+        "...bBBtBBBbff.b.",
+        "..fbBtBBtBb...b.",
+        "..f.bBtBBb....b.",
+        ".....GGGG.....b.",
+        ".....GGGG.......",
+        "....bb..bb......",
+    ];
+    vec![outlined_art(&STRIDE), outlined_art(&PASSING)]
 }
 
+/// The woods' wyrmling, facing right (drawn in greens, worn in teal): a
+/// young dragon low on its legs, a gold horn, a pale jaw and a little wing
+/// on its back that beats as it trots.
 pub fn wyrmling() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            ".........y.y....",
-            ".L........LLGG..",
-            ".LG......LGwoGG.",
-            ".Gg.y.y.yLGGGGG.",
-            ".GGLLLLLLLGGwYw.",
-            "..GGGGGGGGGYY...",
-            "..gGGGGGGGYYY...",
-            "...gGGggGGGY....",
-            "...gG...gG......",
-            "...yy...yy......",
-            "................",
-            "................",
-        ]),
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            ".........y.y....",
-            "..........LLGG..",
-            ".L.......LGwoGG.",
-            ".LG.y.y.yLGGGGG.",
-            ".gGLLLLLLLGGwYw.",
-            "..GGGGGGGGGYY...",
-            "..gGGGGGGGYYY...",
-            "...gGGggGGGY....",
-            "..gG.....gG.....",
-            "..yy.....yy.....",
-            "................",
-            "................",
-        ]),
-    ]
+    const WING_DOWN: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "......g.........",
+        ".....gLg....y...",
+        "....gLLLg..yGG..",
+        "...gLLlLLgGGGGG.",
+        ".L..ggggGGGwoGGg",
+        ".LG.y.y.GGGGGGGG",
+        ".GGyGGGGGGGGwYwY",
+        "..GGGGGGGGGGYY..",
+        "..gGGGGGGGGYYY..",
+        "...gGGggGGGY....",
+        "...gG....gG.....",
+        "...yy....yy.....",
+        "................",
+    ];
+    const WING_UP: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "....ggg.....y...",
+        "...gLLLgg..yGG..",
+        "..gLLlLLLgGGGGG.",
+        ".L.gggggGGGwoGGg",
+        ".LG.y.y.GGGGGGGG",
+        ".gGyGGGGGGGGwYwY",
+        "..GGGGGGGGGGYY..",
+        "..gGGGGGGGGYYY..",
+        "...gGGggGGGY....",
+        "..gG......gG....",
+        "..yy......yy....",
+        "................",
+    ];
+    vec![outlined_art(&WING_DOWN), outlined_art(&WING_UP)]
 }
 
 // --- Buzkar's monsters (#191) ---
 
-/// A pale slime of packed snow with ice crystals on its crown.
+/// A slime of packed ice, sky blue under a frosted crown, with shards of
+/// ice jutting from its top and back and a sleepy scowl; it hops, tall
+/// then squashed.
 pub fn frost_slime() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            ".......I........",
-            "......IiI..I....",
-            ".....iIIIiiIi...",
-            "....iIwIIIIIiU..",
-            "....iIIIIIIIiU..",
-            "...iIIInIInIiUU.",
-            "...iIIInIInIiUU.",
-            "...iIIIIIIIIiUU.",
-            "...iiUiIIIIiUUU.",
-            "...UiiUUUUUUUUu.",
-            "....UUUUUUUUuu..",
-            "................",
-            "................",
-        ]),
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            "................",
-            ".......I...I....",
-            ".....iiIiiiIi...",
-            "...iiIwIIIIIIiU.",
-            "..iiIIIIIIIIIIUU",
-            "..iIInIIIInIIIUU",
-            "..iIInIIIInIIUUU",
-            "..iUiIIIIIIIiUUU",
-            "..UUiUUUUUUUUUUu",
-            "...UUUUUUUUUuuu.",
-            "................",
-            "................",
-        ]),
-    ]
+    const TALL: [&str; 16] = [
+        "................",
+        "................",
+        ".......w........",
+        "......wI....w...",
+        "......Ii...wI...",
+        "..w...Iu..Iiu...",
+        "..Iw.iiiiiiiU...",
+        "...IiIiiiiiiUU..",
+        "...iiwiiiiiiiUU.",
+        "..UiiniiiiniiUU.",
+        "..UiinniinniUUu.",
+        "..UiiiiiiiiiUUu.",
+        "..UUiiiiiiiUUuu.",
+        "...uUUUUUUUUuun.",
+        "....uunnnnnnnn..",
+        "................",
+    ];
+    const SQUASHED: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".......w....w...",
+        "......wI...wI...",
+        ".w....Ii..Iiu...",
+        ".Iw.iiiuiiiiiU..",
+        "..IiIiiiiiiiiUU.",
+        ".UiiwiiiiiiiiiUU",
+        ".UiinniiiinniiUu",
+        ".UiiiniiiiniiUUu",
+        ".UUiiiiiiiiiUUuu",
+        "..uUUUUUUUUUUuun",
+        "...uunnnnnnnnnn.",
+        "................",
+    ];
+    vec![outlined_art(&TALL), outlined_art(&SQUASHED)]
 }
 
 /// The dusk bat in Buzkar's colours: ice-pale wings, navy eyes.
@@ -234,90 +242,98 @@ pub fn ice_bat() -> Vec<Canvas> {
         .collect()
 }
 
-/// A grey snow wolf trotting right, ice-blue eyed.
+/// A grey snow wolf trotting right, head low: pricked ears, an ice-blue
+/// eye, a pale ruff and belly, a bushy tail held up behind. Its legs
+/// reach out, then pass under it.
 pub fn snow_wolf() -> Vec<Canvas> {
-    vec![
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            "...........2.2..",
-            "...........323..",
-            ".2........3www3.",
-            ".32.......3wUwk.",
-            "..3233333wwwwww.",
-            "...3wwwwwwwwI3..",
-            "...3wwwwwwwww...",
-            "...23w3333w3w...",
-            "...2.3.....3.2..",
-            "..22.k.....k.kk.",
-            "................",
-            "................",
-        ]),
-        outlined_art(&[
-            "................",
-            "................",
-            "................",
-            "................",
-            "...........2.2..",
-            "...........323..",
-            "..........3www3.",
-            ".2........3wUwk.",
-            ".3233333333wwww.",
-            "...3wwwwwwwwI3..",
-            "...3wwwwwwwww...",
-            "...23w3333w3w...",
-            "....3.2...2.3...",
-            "...kk.kk.kk.kk..",
-            "................",
-            "................",
-        ]),
-    ]
+    const REACHING: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "...........1.1..",
+        "..........12121.",
+        "..........123331",
+        ".1.......12wU33k",
+        ".21.....1233wwwk",
+        ".2311222333www..",
+        "..23333333332w..",
+        "...2333333332w..",
+        "...12wwwww222...",
+        "...12.1...12.1..",
+        "...1..1....1..1.",
+        "..kk.kk...kk.kk.",
+        "................",
+    ];
+    const PASSING: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "...........1.1..",
+        "..........12121.",
+        ".1........123331",
+        ".21......12wU33k",
+        ".231....1233wwwk",
+        "..2311223333ww..",
+        "...2333333332w..",
+        "...2333333332w..",
+        "...12wwwww222...",
+        "....2.1...12.2..",
+        "...1...1..1...1.",
+        "..kk...kk.kk..kk",
+        "................",
+    ];
+    vec![outlined_art(&REACHING), outlined_art(&PASSING)]
 }
 
-/// The yeti brute: a hulk of white fur with an ice-blue face, bigger than
-/// the other lesser monsters (20x20).
+/// Buzkar's yeti (20x20): a grey-furred brute with short cream horns, a
+/// pale icy face with a roaring mouth and tusks, long arms ending in
+/// frosted fists. It strides, swinging one arm up as it goes.
 pub fn yeti() -> Vec<Canvas> {
-    const TOP: [&str; 15] = [
+    const STANDING: [&str; 20] = [
         "....................",
+        "......Y......Y......",
+        "......SY....YS......",
+        ".......3wwww3.......",
+        "......3wwwwww3......",
+        ".....3wiiiiiiw3.....",
+        ".....3ikiiiiki3.....",
+        ".....3iiiiiiii3.....",
+        "....33iwkkkkwi33....",
+        "...3ww3iiiiii3ww3...",
+        "..3www33wwww33www3..",
+        "..3w333333333333w3..",
+        ".3w33.33444433.33w3.",
+        ".3w3..34444443..3w3.",
+        ".i3i..34444443..i3i.",
+        ".iii..33444433..iii.",
+        "......3333333.......",
+        "......33...33.......",
+        ".....233...332......",
+        ".....111...111......",
+    ];
+    const STRIDING: [&str; 20] = [
         "....................",
-        ".......3wwwww3......",
-        "......3wIIIIIw3.....",
-        "......wIiiiiiIw.....",
-        "......wiikiikiw.....",
-        "......wiiiiiiiw.....",
-        ".....3wiikkkiiw3....",
-        "....3wwwiYiYiwww3...",
-        "...3wIIIwwwwwIIIw3..",
-        "..3wIIIIIIIIIIIIIw..",
-        "..wII3wIIIIIIIw3IIw.",
-        "..wI3.wIIIIIIIw.3Iw.",
-        "..iii.wIIIIIIIw.iii.",
-        "......wIIIIIIIw.....",
+        "......Y......Y......",
+        "......SY....YS......",
+        ".......3wwww3.......",
+        "......3wwwwww3......",
+        ".....3wiiiiiiw3.....",
+        ".....3ikiiiiki3.....",
+        ".....3iiiiiiii3.....",
+        "....33iwkkkkwi33....",
+        "...3ww3iiiiii3ww3...",
+        "..3www33wwww33www3..",
+        ".3w3333333333333w3..",
+        ".3w3..33444433.33w3.",
+        ".i3i..34444443..3w3.",
+        ".iii..34444443..i3i.",
+        "......33444433..iii.",
+        "......3333333.......",
+        ".....233...33.......",
+        "....111....332......",
+        "...........111......",
     ];
-    let legs: [[&str; 5]; 2] = [
-        [
-            "......3wII3IIw3.....",
-            "......3wI3.3Iw3.....",
-            ".....33ww3.3ww33....",
-            ".....iiii...iiii....",
-            "....................",
-        ],
-        [
-            "......3wII3IIw3.....",
-            ".....3wI3...3Iw3....",
-            "....33ww3...3ww33...",
-            "....iiii.....iiii...",
-            "....................",
-        ],
-    ];
-    legs.iter()
-        .map(|legs| {
-            let rows: Vec<&str> = TOP.iter().chain(legs.iter()).copied().collect();
-            outlined_art(&rows)
-        })
-        .collect()
+    vec![outlined_art(&STANDING), outlined_art(&STRIDING)]
 }
 
 /// Bozbek, the Yeti chieftain (32x32): a hulking, hunched yeti in grey
@@ -715,108 +731,143 @@ pub fn scarab() -> Vec<Canvas> {
     vec![outlined_art(&BODY), outlined_art(&scuttle)]
 }
 
-/// Kumsar's mummy archer: a figure in cream wrappings with glowing gold
-/// eyes and a bow, which it draws in its second frame.
+/// Kumsar's mummy archer: a stiff figure bound in pale wrappings with
+/// dark gaps between them, a navy and gold headdress over glowing eye
+/// sockets, a gold collar, and a bow at its side, which it draws to its
+/// cheek with an arrow nocked in its second frame.
 pub fn mummy_archer() -> Vec<Canvas> {
     const REST: [&str; 16] = [
         "................",
-        "......YYY.......",
-        ".....YwwwY......",
-        ".....wyYyw......",
-        ".....YwwwY......",
-        "......sYs....B..",
-        "....YwYYwYYYYwB.",
-        "...Yw.YwsY...wB.",
-        "...s..wYYw...wB.",
-        "......YsYY...B..",
-        "......wYwY......",
-        "......Ys.Yw.....",
-        ".....Yw..sY.....",
-        ".....ss..ss.....",
+        "......nnn.......",
+        ".....nyyyn......",
+        ".....wbvbvw..B..",
+        ".....SwSwS...wB.",
+        "......BwB....w.B",
+        "....yyyyyyy..w.B",
+        "...wSwBwSwS..w.B",
+        "...S.BwSwBSSSS.B",
+        "...w.wSwBw...w.B",
+        "......SwBS...wB.",
+        "......wB.wS..B..",
+        ".....SB..BS.....",
+        ".....bb..bb.....",
         "................",
         "................",
     ];
-    let drawn = with_rows(
-        &REST,
-        5,
-        &[
-            "......sYs...BB..",
-            "....YwYYwY.w..B.",
-            "...Yw.YwsYYYYwB.",
-            "...s..wYYw.w..B.",
-            "......YsYY..BB..",
-            "......wYwY......",
-            "......Ys.Yw.....",
-            "......Yw.sY.....",
-            "......ss.ss.....",
-        ],
-    );
-    vec![outlined_art(&REST), outlined_art(&drawn)]
+    const DRAWN: [&str; 16] = [
+        "................",
+        "......nnn.......",
+        ".....nyyyn......",
+        ".....wbvbvw..B..",
+        ".....SwSwS....BB",
+        "......BwB...w..B",
+        "....yyyyyyy..w.B",
+        "...wSwBwSwSSS..B",
+        "...S.BwSwB.Ywwww",
+        "...w.wSwBw.S...B",
+        "......SwBS...w.B",
+        "......wB.wS.w.BB",
+        "......SB.BS...B.",
+        "......bb.bb.....",
+        "................",
+        "................",
+    ];
+    vec![outlined_art(&REST), outlined_art(&DRAWN)]
 }
 
-/// Kumsar's dune scorpion: an orange scorpion scuttling right, its tail
-/// arched over its back with a venom-green sting.
+/// Kumsar's dune scorpion: an orange scorpion scuttling right, its thick
+/// tail arched over its back to a venom-green sting and a coral pincer
+/// held forward, which opens as the tail draws back in its second frame.
 pub fn dune_scorpion() -> Vec<Canvas> {
     const POISED: [&str; 16] = [
         "................",
         "................",
-        "......OOO.......",
-        ".....O...Ov.....",
-        ".....O....vv....",
-        ".....O..........",
+        ".....OOOO.......",
+        "....OrrrOO......",
+        "....Or..OvO.....",
+        "....Or...vv.....",
+        "....Or..........",
         ".....OO.........",
-        "......OO........",
-        ".......OOOOO.rr.",
-        "......ORRRRROr..",
-        ".....ORrRrRrROk.",
-        "......OOOOOOOrr.",
+        "......OOOOO..RO.",
+        ".....ORrRrRORRk.",
+        "....ORrRrRrRO...",
+        ".....OOOOOOORRO.",
+        ".....m.m.m.m.R..",
+        "....m.m.m.m.....",
+        "................",
+        "................",
+    ];
+    const STRIKING: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        ".....OOOO.......",
+        "....OrrrOO......",
+        "....Or..OOv.....",
+        "....Or...vv.....",
+        ".....OO.........",
+        "......OOOOO.RO..",
+        ".....ORrRrRORRRk",
+        "....ORrRrRrRO...",
+        ".....OOOOOOORRRO",
         "......m.m.m.m...",
         ".....m.m.m.m....",
         "................",
         "................",
     ];
-    let striking = with_rows(
-        &POISED,
-        2,
-        &["......OOO.......", ".....O...O......", ".....O....Ov....", ".....O.....v...."],
-    );
-    let striking = with_rows(&striking, 12, &[".....m.m.m.m....", "......m.m.m.m..."]);
-    vec![outlined_art(&POISED), outlined_art(&striking)]
+    vec![outlined_art(&POISED), outlined_art(&STRIKING)]
 }
 
-/// Kumsar's sand wurm above ground (20x20): a ringed brown worm reared up
-/// out of a splash of sand, its round maw open and toothed. It sways.
+/// Kumsar's sand wurm above ground (20x20): a red worm armoured in rings
+/// edged with cream, reared up out of a splash of sand, its round maw open
+/// to the sky, ringed with teeth round a red throat. It sways: the upper
+/// body leans one pixel to the right.
 pub fn sand_wurm() -> Vec<Canvas> {
     const REARED: [&str; 20] = [
         "....................",
-        "....................",
-        "......w.w.w.w.......",
-        ".....bmmmmmmmb......",
-        ".....BwmmmmmwB......",
-        ".....tBmmmmmBb......",
-        "......tBBBBBb.......",
-        "......tBBBBBb.......",
-        "......bbbbbbb.......",
-        ".......tBBBBb.......",
-        ".......tBBBBb.......",
-        ".......bbbbbb.......",
-        "......tBBBBBb.......",
-        "......tBBBBBb.......",
-        "......bbbbbbb.......",
-        ".....tBBBBBBBb......",
-        "...ssStBBBBBBbSss...",
+        ".......w.w.w........",
+        "......mwkkkwm.......",
+        ".....mwkrrrkwm......",
+        ".....mkrRRrkkm......",
+        ".....mwkrrrkwm......",
+        "......mwkkkwm.......",
+        "......YmmmmmY.......",
+        "......mrrRrrm.......",
+        "......mrRrrrm.......",
+        ".......YmmmY........",
+        ".......mrRrm........",
+        ".......mRrrm........",
+        "......YmmmmmY.......",
+        "......mrrRrrm.......",
+        ".....mrRrrrrrm......",
+        "...ssSmrrrrrmmSss...",
         "..sSSSSsssssssSSSs..",
         ".sSSsssSSSSSSsssSSs.",
         "....................",
     ];
-    // Swaying: the upper body leans one pixel to the right.
-    let swayed: Vec<String> = REARED
-        .iter()
-        .enumerate()
-        .map(|(y, row)| if y < 12 { format!(".{}", &row[..row.len() - 1]) } else { row.to_string() })
-        .collect();
-    let swayed: Vec<&str> = swayed.iter().map(String::as_str).collect();
-    vec![outlined_art(&REARED), outlined_art(&swayed)]
+    const SWAYED: [&str; 20] = [
+        "....................",
+        "........w.w.w.......",
+        ".......mwkkkwm......",
+        "......mwkrrrkwm.....",
+        "......mkrRRrkkm.....",
+        "......mwkrrrkwm.....",
+        ".......mwkkkwm......",
+        ".......YmmmmmY......",
+        ".......mrrRrrm......",
+        ".......mrRrrrm......",
+        "........YmmmY.......",
+        "........mrRrm.......",
+        ".......mRrrm........",
+        "......YmmmmmY.......",
+        "......mrrRrrm.......",
+        ".....mrRrrrrrm......",
+        "...ssSmrrrrrmmSss...",
+        "..sSSSSsssssssSSSs..",
+        ".sSSsssSSSSSSsssSSs.",
+        "....................",
+    ];
+    vec![outlined_art(&REARED), outlined_art(&SWAYED)]
 }
 
 /// The mound a burrowed sand wurm pushes along under the ground (20x20,
@@ -1033,37 +1084,56 @@ pub fn imp_faded() -> Vec<Canvas> {
     imp().iter().map(|frame| frame.with_alpha(70)).collect()
 }
 
-/// Kulzar's obsidian golem (20x20): a hulk of black volcanic glass with a
-/// violet sheen on its planes, a molten core and burning eyes. It stomps.
+/// Kulzar's obsidian golem (20x20): a hunched hulk of black volcanic
+/// glass, its top planes catching the light, a violet sheen on its knees
+/// and fists, a single burning eye and a molten crack down its chest. It
+/// stomps, and its eye flares as its foot comes down.
 pub fn obsidian_golem() -> Vec<Canvas> {
     const STANDING: [&str; 20] = [
         "....................",
         "....................",
-        "......111111........",
-        ".....1pkkkkpk.......",
-        ".....1kOkkOkk.......",
-        "....11kkkkkkkk......",
-        "..111pkkOOkkpkkk....",
-        ".11pkkkkOykkkpkkk...",
-        ".1pkk.1kOOkk.kkpk...",
-        ".1kk..1kkkkk..kkk...",
-        ".1Ok..1pkkpk..kOk...",
-        "..k...1kkkkk...k....",
-        "......1kk.kkk.......",
-        ".....1kk...1kk......",
-        ".....1Pk...1Pk......",
-        "....11kk...11kk.....",
-        "....................",
-        "....................",
+        ".......233332.......",
+        "......23333332......",
+        "......1k1OO1k1......",
+        "...22.11kyyk11.22...",
+        "..2332211kk1122332..",
+        "..2322111111112232..",
+        ".21112k11O11k11112..",
+        ".2111.k11yO1k.1112..",
+        ".1P11.1k1O11k.11P1..",
+        ".1111.11kkk11.1111..",
+        "..kk..1111111..kk...",
+        "......111..111......",
+        ".....1111..1111.....",
+        ".....1P1....1P1.....",
+        "....11k1....11k1....",
+        "....kkkk....kkkk....",
         "....................",
         "....................",
     ];
-    let stomping = with_rows(
-        &STANDING,
-        12,
-        &["......1kk..kkk......", "......1kk...1kk.....", ".....1Pk.....1Pk....", "....11kk.....11kk..."],
-    );
-    vec![outlined_art(&STANDING), outlined_art(&stomping)]
+    const STOMPING: [&str; 20] = [
+        "....................",
+        "....................",
+        ".......233332.......",
+        "......23333332......",
+        "......1k1yy1k1......",
+        "...22.11kyyk11.22...",
+        "..2332211kk1122332..",
+        "..2322111111112232..",
+        ".21112k11O11k11112..",
+        ".2111.k11yO1k.1112..",
+        ".1P11.1k1O11k.11P1..",
+        ".1111.11kkk11.1111..",
+        "..kk..1111111..kk...",
+        "......111..111......",
+        "......111..1111.....",
+        "......1P1...11P1....",
+        ".....11k1....11k1...",
+        ".....kkkk.....kkkk..",
+        "....................",
+        "....................",
+    ];
+    vec![outlined_art(&STANDING), outlined_art(&STOMPING)]
 }
 
 /// Kulzar's ash wraith: a grey shroud of ash with burning eyes, its
