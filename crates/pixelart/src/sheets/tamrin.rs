@@ -11,10 +11,13 @@
 //! behind him when his right hand is on the far side (west, north-west and
 //! south-west).
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, BLUE, CREAM, GOLD, OUTLINE, SKIN, STEEL, STONE, STONE_LIGHT, TAN, WHITE, art,
+    BARK, BARK_DARK, BLUE, CREAM, GOLD, OUTLINE, SKIN, STEEL, STONE, STONE_LIGHT, TAN, WHITE, art, art_keyed,
 };
+
+mod outfits;
 
 /// What Tamrin holds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -517,6 +520,77 @@ const SOUTH_WEST: Side = Side {
 /// The eight facings in [`crate::FACINGS`] order.
 const SIDES: [&Side; 8] = [&SOUTH, &SOUTH_EAST, &EAST, &NORTH_EAST, &NORTH, &NORTH_WEST, &WEST, &SOUTH_WEST];
 
+/// Cloth that hangs free and moves as he does: a cape, a coat's skirt, a
+/// helm's tassel.
+struct Cloth {
+    /// The cloth alone, from frame row 1 down.
+    rows: &'static [&'static str],
+    /// Drawn over the body (seen from behind) rather than behind it.
+    front: bool,
+    /// Hangs from the helm, so it bobs with the head.
+    head: bool,
+    /// How far the hem follows the billow: 1 for a free cape.
+    give: f32,
+}
+
+/// What he wears seen from one side: the body above the hips (helm, face,
+/// chest, belt and the free arm, frame rows 1 to 11) and the cloth.
+#[derive(Clone, Copy)]
+struct Dress {
+    body: [&'static str; 11],
+    cloths: &'static [Cloth],
+}
+
+/// A whole look: his own, or an outfit (see [`Outfit`]).
+struct Wear {
+    /// Colours the look's art uses beyond the shared palette.
+    key: &'static [(char, Rgba)],
+    /// The look from each facing; `None` for his own (drawn in [`SIDES`]).
+    dresses: Option<[Dress; 8]>,
+    /// The weapon arm's sleeve and hand, and the sword's crossguard.
+    sleeve: Rgba,
+    hand: Rgba,
+    guard: Rgba,
+    /// Recolours for the legs (drawn in navy breeches and brown boots).
+    legs: &'static [(Rgba, Rgba)],
+}
+
+impl Wear {
+    fn dress(&self, side: usize) -> Dress {
+        match &self.dresses {
+            Some(dresses) => dresses[side],
+            None => Dress { body: SIDES[side].body, cloths: std::slice::from_ref(&OWN_CAPES[side]) },
+        }
+    }
+}
+
+const fn own_cape(side: &Side) -> Cloth {
+    Cloth { rows: side.cape, front: side.cape_front, head: false, give: 1.0 }
+}
+
+/// His own red cape from each side.
+static OWN_CAPES: [Cloth; 8] = [
+    own_cape(&SOUTH),
+    own_cape(&SOUTH_EAST),
+    own_cape(&EAST),
+    own_cape(&NORTH_EAST),
+    own_cape(&NORTH),
+    own_cape(&NORTH_WEST),
+    own_cape(&WEST),
+    own_cape(&SOUTH_WEST),
+];
+
+/// His own look.
+const OWN: Wear = Wear { key: &[], dresses: None, sleeve: BLUE, hand: SKIN, guard: GOLD, legs: &[] };
+
+fn wear(outfit: Option<Outfit>) -> &'static Wear {
+    match outfit {
+        None => &OWN,
+        Some(Outfit::Ashsteppe) => &outfits::ASHSTEPPE,
+        Some(Outfit::AshenBastion) => &outfits::ASHEN_BASTION,
+    }
+}
+
 /// How the cape hangs in one frame: its hem moved `sway` pixels sideways,
 /// raised `lift` pixels, and spread `flare` pixels to each side.
 #[derive(Clone, Copy, Default)]
@@ -542,7 +616,9 @@ const JOLT: Bob = Bob { body: 0, head: 1 };
 
 /// The cape bent by `billow`: each row moves in proportion to how far down
 /// the cape it hangs, so the shoulders stay put and the hem moves most.
-fn billowed(cape: &Canvas, billow: Billow) -> Canvas {
+/// `give` scales how far the hem follows (1 for a free cape, less for
+/// cloth held close, like a coat's skirt).
+fn billowed(cape: &Canvas, billow: Billow, give: f32) -> Canvas {
     let rows: Vec<i32> = (0..cape.height() as i32)
         .filter(|&y| (0..cape.width() as i32).any(|x| cape.get(x, y)[3] > 0))
         .collect();
@@ -554,7 +630,7 @@ fn billowed(cape: &Canvas, billow: Billow) -> Canvas {
     let centre = (left + right) as f32 / 2.0;
     let mut out = Canvas::new(cape.width(), cape.height());
     for &y in &rows {
-        let t = (y - top) as f32 / span;
+        let t = (y - top) as f32 / span * give;
         let dx = (billow.sway as f32 * t).round() as i32;
         let dy = -((billow.lift as f32 * t).round() as i32);
         let stretch = 1.0 + 2.0 * billow.flare as f32 * t / (right - left + 1) as f32;
@@ -596,8 +672,9 @@ fn fitted(arm: Arm, grip: Grip) -> Grip {
     grip
 }
 
-/// Draws a weapon held in `grip`, with the arm from `shoulder` to the hand.
-fn draw_arm(canvas: &mut Canvas, arm: Arm, shoulder: (i32, i32), grip: Grip) {
+/// Draws a weapon held in `grip`, with the arm from `shoulder` to the hand,
+/// sleeved, gloved and with the sword's guard in `wear`'s colours.
+fn draw_arm(canvas: &mut Canvas, arm: Arm, shoulder: (i32, i32), grip: Grip, wear: &Wear) {
     let (hx, hy) = grip.hand;
     let (dx, dy) = grip.dir;
     let at = |k: i32| (hx + dx * k, hy + dy * k);
@@ -616,14 +693,14 @@ fn draw_arm(canvas: &mut Canvas, arm: Arm, shoulder: (i32, i32), grip: Grip) {
     };
     match arm {
         Arm::Sword => {
-            guard(canvas, at(1), grip.dir, 1);
+            guard(canvas, at(1), grip.dir, 1, wear.guard);
             blade(canvas, 3, WHITE, STONE_LIGHT);
         }
         Arm::Greatsword => {
             // The long grip shows below the hand: two-handed.
             let (px, py) = at(-1);
             canvas.set(px, py, BARK_DARK);
-            guard(canvas, at(1), grip.dir, 1);
+            guard(canvas, at(1), grip.dir, 1, wear.guard);
             blade(canvas, 6, STEEL, STONE);
         }
         Arm::Spear => {
@@ -647,15 +724,15 @@ fn draw_arm(canvas: &mut Canvas, arm: Arm, shoulder: (i32, i32), grip: Grip) {
             canvas.set(x, y, STEEL);
         }
     }
-    // The arm: a blue sleeve from the shoulder to the hand.
+    // The arm: a sleeve from the shoulder to the hand.
     let (sx, sy) = shoulder;
     let steps = (hx - sx).abs().max((hy - sy).abs());
     for i in 1..steps {
         let x = sx + ((hx - sx) as f32 * i as f32 / steps as f32).round() as i32;
         let y = sy + ((hy - sy) as f32 * i as f32 / steps as f32).round() as i32;
-        canvas.set(x, y, BLUE);
+        canvas.set(x, y, wear.sleeve);
     }
-    canvas.set(hx, hy, SKIN);
+    canvas.set(hx, hy, wear.hand);
 }
 
 /// The pale smear a blade leaves as it swings from `from` to `to`: an arc
@@ -692,17 +769,20 @@ fn smear(canvas: &mut Canvas, arm: Arm, from: Grip, to: Grip) {
 }
 
 /// A crossguard `half` pixels to each side of `at`, square to `dir`.
-fn guard(canvas: &mut Canvas, at: (i32, i32), dir: (i32, i32), half: i32) {
+fn guard(canvas: &mut Canvas, at: (i32, i32), dir: (i32, i32), half: i32, color: Rgba) {
     let across = (-dir.1, dir.0);
     for k in -half..=half {
-        canvas.set(at.0 + across.0 * k, at.1 + across.1 * k, GOLD);
+        canvas.set(at.0 + across.0 * k, at.1 + across.1 * k, color);
     }
 }
 
-/// One frame: the legs, and over them everything above the hips lowered
-/// by `bob`, the cape bent by `billow` and the weapon in `grip`.
+/// One frame of `side` in `wear`: the legs, and over them everything above
+/// the hips lowered by `bob`, the cloth bent by `billow` and the weapon in
+/// `grip`.
+#[allow(clippy::too_many_arguments)]
 fn frame(
-    side: &Side,
+    side: usize,
+    wear: &Wear,
     arm: Arm,
     legs: &[&str; 3],
     bob: Bob,
@@ -710,30 +790,39 @@ fn frame(
     grip: Grip,
     swung_from: Option<Grip>,
 ) -> Canvas {
+    let dress = wear.dress(side);
+    let side = SIDES[side];
     let dip = bob.body;
     let grip = fitted(arm, grip);
-    let mut cape = Canvas::new(16, 16);
-    cape.blit(&art(side.cape), 0, 1);
-    let cape = billowed(&cape, billow);
+    let cloths: Vec<(&Cloth, Canvas)> = dress
+        .cloths
+        .iter()
+        .map(|cloth| {
+            let mut canvas = Canvas::new(16, 16);
+            canvas.blit(&art_keyed(cloth.rows, wear.key), 0, 1);
+            (cloth, billowed(&canvas, billow, cloth.give))
+        })
+        .collect();
     let mut weapon = Canvas::new(16, 16);
-    draw_arm(&mut weapon, arm, side.shoulder, grip);
+    draw_arm(&mut weapon, arm, side.shoulder, grip, wear);
     // The head (frame rows 1 to 7) bobs on its own over the shoulders.
     let mut body = Canvas::new(16, 16);
-    body.blit(&art(&side.body[7..]), 0, 8);
-    body.blit(&art(&side.body[..7]), 0, 1 + bob.head);
+    body.blit(&art_keyed(&dress.body[7..], wear.key), 0, 8);
+    body.blit(&art_keyed(&dress.body[..7], wear.key), 0, 1 + bob.head);
 
     let mut out = Canvas::new(16, 16);
+    let cloth_layer = |out: &mut Canvas, front: bool| {
+        for (cloth, canvas) in cloths.iter().filter(|(cloth, _)| cloth.front == front) {
+            out.blit(canvas, 0, dip + if cloth.head { bob.head } else { 0 });
+        }
+    };
     if !grip.front {
         out.blit(&weapon, 0, dip);
     }
-    if !side.cape_front {
-        out.blit(&cape, 0, dip);
-    }
-    out.blit(&art(legs), 0, 12);
+    cloth_layer(&mut out, false);
+    out.blit(&art(legs).swapped(wear.legs), 0, 12);
     out.blit(&body, 0, dip);
-    if side.cape_front {
-        out.blit(&cape, 0, dip);
-    }
+    cloth_layer(&mut out, true);
     if grip.front {
         out.blit(&weapon, 0, dip);
     }
@@ -780,17 +869,18 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the cape stirring.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
             // Each breath held two frames, so at the walk's 8 fps he
             // breathes twice a second rather than bobbing.
             let (rest, breath) = (
-                frame(side, arm, &side.legs[0], UP, REST, held, None),
-                frame(side, arm, &side.legs[0], DOWN, stir, held, None),
+                frame(i, wear, arm, &side.legs[0], UP, REST, held, None),
+                frame(i, wear, arm, &side.legs[0], DOWN, stir, held, None),
             );
             [rest.clone(), rest, breath.clone(), breath]
         })
@@ -799,19 +889,21 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass, the head jolting down a pixel at each footfall.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let billows = walk_billows(side);
-            (0..4).map(move |i| {
+            (0..4).map(move |step| {
                 frame(
-                    side,
+                    i,
+                    wear,
                     arm,
-                    &side.legs[1 + i],
-                    if i % 2 == 0 { JOLT } else { UP },
-                    billows[i],
+                    &side.legs[1 + step],
+                    if step % 2 == 0 { JOLT } else { UP },
+                    billows[step],
                     held,
                     None,
                 )
@@ -823,10 +915,11 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// Strike, three frames a facing, played once through: the wind-up, the
 /// swing (or the thrust) and the follow-through, over a lunge, the cape
 /// flung back by the blow.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let grips = side.grips[weapon_index(arm)];
             let flung = if side.trail == 0 {
                 Billow { sway: 0, lift: 1, flare: 1 }
@@ -834,9 +927,9 @@ pub fn strike(arm: Arm) -> Vec<Canvas> {
                 Billow { sway: 2 * side.trail, lift: 1, flare: 0 }
             };
             [
-                frame(side, arm, &side.legs[0], UP, REST, grips[1], None),
-                frame(side, arm, &side.legs[5], DOWN, flung, grips[2], Some(grips[1])),
-                frame(side, arm, &side.legs[5], DOWN, Billow { sway: side.trail, ..REST }, grips[3], None),
+                frame(i, wear, arm, &side.legs[0], UP, REST, grips[1], None),
+                frame(i, wear, arm, &side.legs[5], DOWN, flung, grips[2], Some(grips[1])),
+                frame(i, wear, arm, &side.legs[5], DOWN, Billow { sway: side.trail, ..REST }, grips[3], None),
             ]
         })
         .collect()
@@ -851,6 +944,44 @@ mod tests {
         for side in SIDES {
             for row in side.body.iter().chain(side.cape).chain(side.legs.iter().flatten()) {
                 assert_eq!(row.chars().count(), 16, "{row:?}");
+            }
+        }
+        for wear in outfits::ALL {
+            for dress in wear.dresses.expect("an outfit is drawn from every side") {
+                for row in dress.body.iter().chain(dress.cloths.iter().flat_map(|cloth| cloth.rows)) {
+                    assert_eq!(row.chars().count(), 16, "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's art uses only its own colours and the shared palette's:
+    /// no character in it is left unkeyed (and so drawn see-through).
+    #[test]
+    fn outfit_art_is_fully_keyed() {
+        for wear in outfits::ALL {
+            for dress in wear.dresses.unwrap() {
+                for row in dress.body.iter().chain(dress.cloths.iter().flat_map(|cloth| cloth.rows)) {
+                    let canvas = art_keyed(&[row], wear.key);
+                    let drawn = (0..16).filter(|&x| canvas.get(x, 0)[3] > 0).count();
+                    let marked = row.chars().filter(|&c| c != '.').count();
+                    assert_eq!(drawn, marked, "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's cloth moves as he walks, like his own cape.
+    #[test]
+    fn outfit_cloth_sways_on_the_walk() {
+        for outfit in [Outfit::Ashsteppe, Outfit::AshenBastion] {
+            let wear = wear(Some(outfit));
+            for (i, side) in SIDES.iter().enumerate() {
+                let held = side.grips[0][0];
+                let billows = walk_billows(side);
+                let still = frame(i, wear, Arm::Sword, &side.legs[1], UP, REST, held, None);
+                let swayed = frame(i, wear, Arm::Sword, &side.legs[1], UP, billows[1], held, None);
+                assert_ne!(still.into_rgba(), swayed.into_rgba(), "{outfit:?} facing {i} doesn't sway");
             }
         }
     }

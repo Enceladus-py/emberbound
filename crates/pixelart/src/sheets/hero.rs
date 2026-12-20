@@ -252,39 +252,39 @@ fn idle_of(upper: &Canvas, look: &Look) -> Vec<Canvas> {
 use super::tamrin::{self, Arm};
 
 pub fn idle() -> Vec<Canvas> {
-    tamrin::idle(Arm::Sword)
+    tamrin::idle(Arm::Sword, None)
 }
 
 pub fn walk() -> Vec<Canvas> {
-    tamrin::walk(Arm::Sword)
+    tamrin::walk(Arm::Sword, None)
 }
 
 pub fn strike() -> Vec<Canvas> {
-    tamrin::strike(Arm::Sword)
+    tamrin::strike(Arm::Sword, None)
 }
 
 pub fn idle_greatsword() -> Vec<Canvas> {
-    tamrin::idle(Arm::Greatsword)
+    tamrin::idle(Arm::Greatsword, None)
 }
 
 pub fn walk_greatsword() -> Vec<Canvas> {
-    tamrin::walk(Arm::Greatsword)
+    tamrin::walk(Arm::Greatsword, None)
 }
 
 pub fn strike_greatsword() -> Vec<Canvas> {
-    tamrin::strike(Arm::Greatsword)
+    tamrin::strike(Arm::Greatsword, None)
 }
 
 pub fn idle_spear() -> Vec<Canvas> {
-    tamrin::idle(Arm::Spear)
+    tamrin::idle(Arm::Spear, None)
 }
 
 pub fn walk_spear() -> Vec<Canvas> {
-    tamrin::walk(Arm::Spear)
+    tamrin::walk(Arm::Spear, None)
 }
 
 pub fn strike_spear() -> Vec<Canvas> {
-    tamrin::strike(Arm::Spear)
+    tamrin::strike(Arm::Spear, None)
 }
 
 /// Tozgun's legs: brown breeches and dark boots; the hood is drawn in the

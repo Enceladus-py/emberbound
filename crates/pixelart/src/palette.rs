@@ -82,6 +82,20 @@ pub fn art(rows: &[&str]) -> Canvas {
     Canvas::from_art(rows, &KEY)
 }
 
+/// Like [`art`], with `extra` colours keyed by characters the shared key
+/// leaves free (an outfit's own dyes); an `extra` entry wins over the key.
+pub fn art_keyed(rows: &[&str], extra: &[(char, Rgba)]) -> Canvas {
+    if extra.is_empty() {
+        return art(rows);
+    }
+    assert!(
+        rows.iter().all(|row| row.chars().count() == rows[0].chars().count()),
+        "ragged sprite art: {rows:?}"
+    );
+    let key: Vec<(char, Rgba)> = extra.iter().chain(KEY.iter()).copied().collect();
+    Canvas::from_art(rows, &key)
+}
+
 /// Like [`art`], with the plum character outline added around the shape.
 pub fn outlined_art(rows: &[&str]) -> Canvas {
     art(rows).outlined(OUTLINE)

@@ -8,7 +8,7 @@ use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
-use crate::looks::Dye;
+use crate::looks::{Dye, Skin};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::synergy::Synergy;
@@ -274,6 +274,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             Dye::Rose => ["Rose", "Gül"],
         },
         ShopOwnColours => ["Own colours", "Kendi renkleri"],
+        SkinName(skin) => match skin {
+            Skin::Ashsteppe => ["Ashsteppe Rider", "Külbozkır Atlısı"],
+            Skin::AshenBastion => ["Ashen Bastion", "Kül Kalesi"],
+        },
+        ShopOwnLook => ["Own look", "Kendi görünümü"],
         ShopLooksFor => ["Looks for {0}", "{0} için görünüm"],
         ShopBuyFor => ["Buy: {0} Scales", "Al: {0} Pul"],
         ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],

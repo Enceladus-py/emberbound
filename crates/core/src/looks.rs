@@ -1,13 +1,13 @@
-//! Hero looks: each hero shows the dye they wear in the profile's
-//! wardrobe ([`emberbound_domain::looks`]), wherever their sprites are
-//! drawn: on the field, in its 3D twin and on the menus.
+//! Hero looks: each hero shows the skin and dye they wear in the
+//! profile's wardrobe ([`emberbound_domain::looks`]), wherever their
+//! sprites are drawn: on the field, in its 3D twin and on the menus.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
-use emberbound_domain::looks::Dye;
+use emberbound_domain::looks::{Dye, Skin};
 use emberbound_domain::profile::HeroId;
-use emberbound_pixelart::{Rgba, SpriteId, dyes};
+use emberbound_pixelart::{Outfit, Rgba, SpriteId, dyes};
 
 use crate::{PlayerProfile, SpriteLibrary, hero_cycle, hero_strike, hero_tumble};
 
@@ -24,6 +24,14 @@ pub fn dye_colors(dye: Dye) -> [Rgba; 2] {
     }
 }
 
+/// The outfit `skin` is drawn in.
+pub fn skin_outfit(skin: Skin) -> Outfit {
+    match skin {
+        Skin::Ashsteppe => Outfit::Ashsteppe,
+        Skin::AshenBastion => Outfit::AshenBastion,
+    }
+}
+
 /// Every sprite `hero` is drawn with: each weapon's idle, walk, strike and
 /// tumble.
 pub fn hero_sprites(hero: HeroId) -> Vec<SpriteId> {
@@ -37,21 +45,22 @@ pub fn hero_sprites(hero: HeroId) -> Vec<SpriteId> {
         .collect()
 }
 
-/// Redraws a hero's sprites whenever the dye they wear changes.
+/// Redraws a hero's sprites whenever the skin or dye they wear changes.
 fn dress_heroes(
     profile: Res<PlayerProfile>,
     mut library: ResMut<SpriteLibrary>,
     mut images: Option<ResMut<Assets<Image>>>,
-    mut dressed: Local<HashMap<HeroId, Option<Dye>>>,
+    mut dressed: Local<HashMap<HeroId, (Option<Skin>, Option<Dye>)>>,
 ) {
     for &hero in HeroId::ALL {
-        let worn = profile.wardrobe.worn_by(hero);
-        if dressed.get(&hero).copied().flatten() == worn {
+        let worn = (profile.wardrobe.skin_of(hero), profile.wardrobe.worn_by(hero));
+        if dressed.get(&hero).copied().unwrap_or_default() == worn {
             continue;
         }
         dressed.insert(hero, worn);
+        let (skin, dye) = worn;
         for id in hero_sprites(hero) {
-            library.redye(id, worn.map(dye_colors), images.as_deref_mut());
+            library.redye(id, skin.map(skin_outfit), dye.map(dye_colors), images.as_deref_mut());
         }
     }
 }
@@ -63,6 +72,27 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_skin_is_drawn_for_each_of_its_heros_sprites() {
+        for &skin in Skin::ALL {
+            for id in hero_sprites(skin.hero()) {
+                if hero_tumble_of(id) {
+                    continue;
+                }
+                assert!(
+                    emberbound_pixelart::outfit_sheet(id, skin_outfit(skin)).is_some(),
+                    "{skin:?}: {id:?}"
+                );
+            }
+        }
+    }
+
+    /// Whether `id` is a tumble, which skins don't redraw (none of the
+    /// skins' heroes tumble yet).
+    fn hero_tumble_of(id: SpriteId) -> bool {
+        format!("{id:?}").starts_with("HeroTumble")
+    }
 
     #[test]
     fn every_hero_sprite_takes_a_dye() {

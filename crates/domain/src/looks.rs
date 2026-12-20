@@ -2,8 +2,9 @@
 //!
 //! A [`Dye`] recolours the cloth a hero wears: Tamrin's cloak, Tozgun's
 //! hood, Odhan's robe. A dye bought once can be worn by every hero, and each
-//! hero wears their own pick ([`Wardrobe`]). Looks never change how a run
-//! plays.
+//! hero wears their own pick ([`Wardrobe`]). A [`Skin`] dresses one hero
+//! in a whole other outfit, drawn from every side like their own look and
+//! holding the same weapons. Looks never change how a run plays.
 //!
 //! Scales come from the daily challenge (the first run of each day, and
 //! more on every seventh day in a row, see [`daily_scales`]), and later from
@@ -31,6 +32,41 @@ slug_id! {
         Jade => "jade",
         /// Rose pink.
         Rose => "rose",
+    }
+}
+
+slug_id! {
+    /// An outfit one hero can wear instead of their own look.
+    Skin {
+        /// Tamrin as a rider of the ash steppe: a pointed bronze helm with
+        /// an ember tassel, a fur-trimmed teal coat over bronze lamellar.
+        #[default]
+        Ashsteppe => "ashsteppe",
+        /// Tamrin in heavy plate: a great helm with a glowing slit, broad
+        /// gold-rimmed pauldrons, ember seams.
+        AshenBastion => "ashen_bastion",
+    }
+}
+
+impl Skin {
+    /// The hero who wears it.
+    pub fn hero(self) -> HeroId {
+        match self {
+            Skin::Ashsteppe | Skin::AshenBastion => HeroId::Warrior,
+        }
+    }
+
+    /// What it costs in Dragon Scales: a few weeks of daily runs.
+    pub fn price(self) -> u64 {
+        match self {
+            Skin::Ashsteppe => 60,
+            Skin::AshenBastion => 90,
+        }
+    }
+
+    /// The skins `hero` can wear.
+    pub fn of(hero: HeroId) -> impl Iterator<Item = Skin> {
+        Skin::ALL.iter().copied().filter(move |skin| skin.hero() == hero)
     }
 }
 
@@ -67,14 +103,19 @@ pub enum LookError {
     AlreadyOwned,
     NotEnoughScales,
     NotOwned,
+    /// A skin made for another hero.
+    NotTheirs,
 }
 
-/// The dyes owned and the one each hero wears.
+/// The dyes and skins owned, and the ones each hero wears.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Wardrobe {
     pub owned: BTreeSet<Dye>,
     /// A hero missing here wears their own colours.
     pub worn: BTreeMap<HeroId, Dye>,
+    pub skins: BTreeSet<Skin>,
+    /// A hero missing here wears their own look.
+    pub outfit: BTreeMap<HeroId, Skin>,
 }
 
 impl Wardrobe {
@@ -116,6 +157,45 @@ impl Wardrobe {
         }
     }
 
+    pub fn owns_skin(&self, skin: Skin) -> bool {
+        self.skins.contains(&skin)
+    }
+
+    /// The skin `hero` wears, or `None` for their own look.
+    pub fn skin_of(&self, hero: HeroId) -> Option<Skin> {
+        self.outfit.get(&hero).copied()
+    }
+
+    /// Buys `skin` out of `scales`.
+    pub fn buy_skin(&mut self, skin: Skin, scales: &mut u64) -> Result<(), LookError> {
+        if self.owns_skin(skin) {
+            return Err(LookError::AlreadyOwned);
+        }
+        let price = skin.price();
+        if *scales < price {
+            return Err(LookError::NotEnoughScales);
+        }
+        *scales -= price;
+        self.skins.insert(skin);
+        Ok(())
+    }
+
+    /// Dresses `hero` in `skin`, or in their own look for `None`.
+    pub fn wear_skin(&mut self, hero: HeroId, skin: Option<Skin>) -> Result<(), LookError> {
+        match skin {
+            Some(skin) if skin.hero() != hero => Err(LookError::NotTheirs),
+            Some(skin) if !self.owns_skin(skin) => Err(LookError::NotOwned),
+            Some(skin) => {
+                self.outfit.insert(hero, skin);
+                Ok(())
+            }
+            None => {
+                self.outfit.remove(&hero);
+                Ok(())
+            }
+        }
+    }
+
     /// `key=value` lines for the profile, read back by [`Wardrobe::read`].
     pub fn to_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
@@ -126,13 +206,35 @@ impl Wardrobe {
         for (hero, dye) in &self.worn {
             lines.push(format!("looks.{}={}", hero.slug(), dye.slug()));
         }
+        if !self.skins.is_empty() {
+            let owned: Vec<&str> = self.skins.iter().map(|skin| skin.slug()).collect();
+            lines.push(format!("looks.skins={}", owned.join(",")));
+        }
+        for (hero, skin) in &self.outfit {
+            lines.push(format!("looks.outfit.{}={}", hero.slug(), skin.slug()));
+        }
         lines
     }
 
     /// Reads one line [`Wardrobe::to_lines`] wrote (`field` is the key after
     /// `looks.`). Returns whether the field is one of its own. A worn dye
-    /// that isn't owned is dropped.
+    /// or skin that isn't owned is dropped, and so is a skin worn by
+    /// another hero than its own.
     pub fn read(&mut self, field: &str, value: &str) -> bool {
+        if field == "skins" {
+            self.skins.extend(value.split(',').filter_map(Skin::from_slug));
+            self.outfit.retain(|_, skin| self.skins.contains(skin));
+            return true;
+        }
+        if let Some(hero) = field.strip_prefix("outfit.") {
+            if let (Some(hero), Some(skin)) = (HeroId::from_slug(hero), Skin::from_slug(value))
+                && skin.hero() == hero
+                && self.owns_skin(skin)
+            {
+                self.outfit.insert(hero, skin);
+            }
+            return true;
+        }
         if field == "dyes" {
             self.owned.extend(value.split(',').filter_map(Dye::from_slug));
             self.worn.retain(|_, dye| self.owned.contains(dye));
@@ -173,6 +275,45 @@ mod tests {
         wardrobe.wear(HeroId::Warrior, None).unwrap();
         assert_eq!(wardrobe.worn_by(HeroId::Ranger), Some(Dye::Jade));
         assert_eq!(wardrobe.worn_by(HeroId::Warrior), None);
+    }
+
+    #[test]
+    fn a_skin_is_bought_once_and_worn_only_by_its_hero() {
+        let mut wardrobe = Wardrobe::default();
+        let mut scales = 70;
+        assert_eq!(wardrobe.wear_skin(HeroId::Warrior, Some(Skin::Ashsteppe)), Err(LookError::NotOwned));
+        assert_eq!(wardrobe.buy_skin(Skin::AshenBastion, &mut scales), Err(LookError::NotEnoughScales));
+        assert_eq!(wardrobe.buy_skin(Skin::Ashsteppe, &mut scales), Ok(()));
+        assert_eq!(scales, 10);
+        assert_eq!(wardrobe.buy_skin(Skin::Ashsteppe, &mut scales), Err(LookError::AlreadyOwned));
+        assert_eq!(wardrobe.wear_skin(HeroId::Ranger, Some(Skin::Ashsteppe)), Err(LookError::NotTheirs));
+        wardrobe.wear_skin(HeroId::Warrior, Some(Skin::Ashsteppe)).unwrap();
+        assert_eq!(wardrobe.skin_of(HeroId::Warrior), Some(Skin::Ashsteppe));
+        wardrobe.wear_skin(HeroId::Warrior, None).unwrap();
+        assert_eq!(wardrobe.skin_of(HeroId::Warrior), None);
+        assert!(Skin::of(HeroId::Warrior).count() >= 2);
+        assert_eq!(Skin::of(HeroId::Ranger).count(), 0);
+    }
+
+    #[test]
+    fn skins_survive_a_save() {
+        let mut wardrobe = Wardrobe::default();
+        let mut scales = 500;
+        wardrobe.buy_skin(Skin::AshenBastion, &mut scales).unwrap();
+        wardrobe.buy(Dye::Jade, &mut scales).unwrap();
+        wardrobe.wear_skin(HeroId::Warrior, Some(Skin::AshenBastion)).unwrap();
+        wardrobe.wear(HeroId::Warrior, Some(Dye::Jade)).unwrap();
+        let mut read = Wardrobe::default();
+        for line in wardrobe.to_lines() {
+            let (key, value) = line.split_once('=').unwrap();
+            assert!(read.read(key.strip_prefix("looks.").unwrap(), value));
+        }
+        assert_eq!(read, wardrobe);
+        // A skin worn by the wrong hero, or not owned, is dropped.
+        let mut odd = Wardrobe::default();
+        assert!(odd.read("outfit.ranger", "ashen_bastion"));
+        assert!(odd.read("outfit.warrior", "ashsteppe"));
+        assert_eq!(odd.outfit, BTreeMap::new());
     }
 
     #[test]

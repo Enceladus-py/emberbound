@@ -256,19 +256,21 @@ impl SpriteLibrary {
         self.entry(id).revision
     }
 
-    /// Redraws hero sprite `id` with its cloth in `dye` (light, deep), or
-    /// in its own colours for `None`, in place: everything showing it
-    /// shows the new look. Without image assets (a headless app) only the
-    /// pixels change.
+    /// Redraws hero sprite `id` in `outfit` (a skin, which keeps its own
+    /// colours), else with its cloth in `dye` (light, deep), else in its
+    /// own look, in place: everything showing it shows the new look.
+    /// Without image assets (a headless app) only the pixels change.
     pub fn redye(
         &mut self,
         id: SpriteId,
+        outfit: Option<pixelart::Outfit>,
         dye: Option<[pixelart::Rgba; 2]>,
         images: Option<&mut Assets<Image>>,
     ) {
-        let sheet = match dye {
-            Some(dye) => pixelart::dyed_sheet(id, dye),
-            None => pixelart::sheet(id),
+        let sheet = match (outfit.and_then(|outfit| pixelart::outfit_sheet(id, outfit)), dye) {
+            (Some(sheet), _) => sheet,
+            (None, Some(dye)) => pixelart::dyed_sheet(id, dye),
+            (None, None) => pixelart::sheet(id),
         };
         let Some(entry) = self.entries.get_mut(&id) else { return };
         if let Some(images) = images
@@ -337,6 +339,17 @@ pub fn animate_sprites(
             atlas.index = anim.first;
         }
     }
+}
+
+/// The first frame of `sheet` alone, as an image for the GPU: a still
+/// of a look that isn't in the library, such as a skin not worn.
+pub fn first_frame_image(sheet: &pixelart::SpriteSheet) -> Image {
+    let first = pixelart::SpriteSheet {
+        frame_width: sheet.frame_width,
+        frame_height: sheet.frame_height,
+        frames: sheet.frames.iter().take(1).cloned().collect(),
+    };
+    strip_image(&first)
 }
 
 /// A sheet's frames side by side, as an image for the GPU.
