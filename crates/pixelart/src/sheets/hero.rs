@@ -17,13 +17,15 @@
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
-    BLUE, GREEN, GREEN_DEEP, MAROON, OUTLINE, PLUM, RED, SKY, STONE, STONE_DARK, VIOLET, art,
+    BLUE, GREEN, GREEN_DEEP, LIME, MAROON, OUTLINE, PLUM, RED, SKY, STONE, STONE_DARK, VIOLET, art,
 };
 
 /// The Ranger's hood and cloak: a deep forest teal, so the hero never melts
 /// into the grass.
-const HOOD: Rgba = rgb(0x2f7a72);
-const HOOD_DEEP: Rgba = rgb(0x1f514d);
+const HOOD: Rgba = rgb(0x256b78);
+const HOOD_DEEP: Rgba = rgb(0x173f4c);
+/// The sunlit edge of the Ranger's hood, so its peak stands out on grass.
+const HOOD_LIGHT: Rgba = rgb(0x62bdb8);
 /// The Wyrmcaller's hood: a bright dragon jade.
 const JADE: Rgba = rgb(0x45b39a);
 const JADE_DEEP: Rgba = rgb(0x2a7a6a);
@@ -52,7 +54,7 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroIdleRangerGlaive
         | HeroWalkRangerGlaive
         | HeroStrikeRangerGlaive
-        | HeroTumbleRangerGlaive => Some(&[(HOOD, 0), (HOOD_DEEP, 1)]),
+        | HeroTumbleRangerGlaive => Some(&[(HOOD, 0), (HOOD_DEEP, 1), (HOOD_LIGHT, 0)]),
         HeroIdleEmberseer
         | HeroWalkEmberseer
         | HeroStrikeEmberseer
@@ -210,10 +212,10 @@ const SPEAR_BLOW: [&str; 11] = [
 /// tan down the front and a gold-buckled belt. Drawn in the art's greens,
 /// turned teal (see [`RANGER_LOOK`]).
 const RANGER: [&str; 11] = [
-    "......gG........",
-    ".....gGGG.......",
-    "....gGGGGG......",
-    "..Rw.gGGGGG.....",
+    "......gL........",
+    ".....gGGL.......",
+    "....gGGGGL......",
+    "..Rw.gGGGGL.....",
     "..wRgGfofof.....",
     "...BggGffff.....",
     "...BggGGGGG.....",
@@ -775,19 +777,20 @@ const WYRMCALLER: [&str; 11] = [
     "..ssSStSSSss....",
 ];
 
-/// A bone staff held upright, a dragon's skull on its tip.
+/// A bone staff held upright, a dragon's skull on its tip; its shaft is
+/// old, darkened bone, so it stands apart from her pale robe.
 const SKULL_STAFF: [&str; 11] = [
     "...........SSww.",
     "...........Swkww",
     "............ssS.",
-    "............S...",
-    "............S...",
-    "............S...",
-    "............S...",
-    "..........ffS...",
-    "............S...",
-    "............S...",
-    "............s...",
+    "............t...",
+    "............t...",
+    "............t...",
+    "............t...",
+    "..........fft...",
+    "............t...",
+    "............t...",
+    "............B...",
 ];
 
 /// Strike: the bone staff poked out level, its skull at the tip.
@@ -918,7 +921,7 @@ const RANGER_LOOK: Look = Look {
     hem: 'G',
     hem_deep: 'g',
     robe: false,
-    recolor: &[(GREEN, HOOD), (GREEN_DEEP, HOOD_DEEP)],
+    recolor: &[(GREEN, HOOD), (GREEN_DEEP, HOOD_DEEP), (LIME, HOOD_LIGHT)],
 };
 
 look!(idle_ranger, walk_ranger, strike_ranger, &RANGER_LOOK, &RANGER, &LONGBOW, &LONGBOW_BLOW);
