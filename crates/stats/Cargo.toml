@@ -1,0 +1,19 @@
+[package]
+name = "emberbound_stats"
+description = "Nightly totals of the play stats players share (#71), for balancing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "stats"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+emberbound_domain.workspace = true
+
+[lints]
+workspace = true

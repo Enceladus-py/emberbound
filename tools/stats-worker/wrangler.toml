@@ -1,0 +1,13 @@
+# The play stats receiver (#71): a Cloudflare Worker that keeps the batches
+# the game sends for players who share their play stats. Deploy steps are in
+# README.md. Nothing here holds a secret: the export token is set with
+# `npx wrangler secret put EXPORT_TOKEN`.
+name = "alaz-stats"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alaz-stats"
+# Paste the id that `npx wrangler d1 create alaz-stats` prints.
+database_id = "REPLACE_WITH_DATABASE_ID"
