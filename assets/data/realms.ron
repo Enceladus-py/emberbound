@@ -245,7 +245,7 @@
                 dirt: 0.58,
                 layout: Flows(downhill: -70.0, spacing: 14.0, width: 0.42),
             ),
-            lava: Some((damage: 2.5)),
+            lava: Some((damage: 1.0)),
             // Kulzar's own monsters (#195): magma slimes and ash wraiths
             // first, then imps, and obsidian golems once a boss has fallen.
             stages: [
@@ -273,7 +273,7 @@
             // last Kulhan in his true form, the Ash Lord, whose fall wins the
             // run and ends the game.
             bosses: [
-                (boss: ObsidianColossus, kills_to_lure: 40),
+                (boss: ObsidianColossus, kills_to_lure: 30),
                 (boss: ImpLord, kills_to_lure: 60),
                 (boss: WraithQueen, kills_to_lure: 75),
                 (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 90),

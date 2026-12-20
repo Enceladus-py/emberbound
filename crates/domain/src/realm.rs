@@ -897,10 +897,10 @@ mod tests {
 
     #[test]
     fn malformed_lava_is_refused() {
-        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 2.5))", "lava: Some((damage: 0.0))");
+        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 1.0))", "lava: Some((damage: 0.0))");
         assert!(Realms::from_ron(&cold).unwrap_err().0.contains("realms.Caldera.lava: damage"));
         let unknown =
-            SHIPPED_REALMS.replace("lava: Some((damage: 2.5))", "lava: Some((damage: 2.5, heat: 1.0))");
+            SHIPPED_REALMS.replace("lava: Some((damage: 1.0))", "lava: Some((damage: 1.0, heat: 1.0))");
         assert!(Realms::from_ron(&unknown).is_err());
     }
 
@@ -985,7 +985,7 @@ mod tests {
         assert!(!rematch_last.wins_on(SandSerpent, 5), "two of the elders still stand");
         assert!(rematch_last.wins_on(SandSerpent, 6));
         let lures: Vec<_> = caldera.bosses.iter().map(|step| step.kills_to_lure).collect();
-        assert_eq!(lures, [40, 60, 75, 90, 105]);
+        assert_eq!(lures, [30, 60, 75, 90, 105]);
         let own = [ObsidianColossus, ImpLord, WraithQueen, AshenTyrantTrue];
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
             assert!(
