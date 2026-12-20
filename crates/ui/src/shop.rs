@@ -228,7 +228,12 @@ fn spawn_shop(
                                 let (line_text, line_color) = status(pick, &profile, lang);
                                 let still = (
                                     ImageNode::new(stills[index].clone()),
-                                    Node { width: px(size.x), height: px(size.y), ..default() },
+                                    Node {
+                                        width: px(size.x),
+                                        height: px(size.y),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
                                 );
                                 line.spawn(tile_button(
                                     pick,
