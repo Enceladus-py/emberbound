@@ -42,6 +42,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::WraithQueen => "Yeltun",
             // The same elder as the woods' Ashen Tyrant, in his home.
             BossKind::AshenTyrantTrue => "Kulhan",
+            BossKind::GoblinKing => "Tokmak",
+            BossKind::IceSentinel => "Buzgoz",
+            BossKind::DuneBreaker => "Kumkan",
+            BossKind::ReedWatcher => "Sazgoz",
+            BossKind::CinderCaller => "Kozhan",
         }),
         Hero(hero) => match hero {
             HeroId::Warrior => entry(HeroName),
@@ -70,6 +75,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             BossKind::ImpLord => ["the Imp Lord", "Cin Beyi"],
             BossKind::WraithQueen => ["the Ash Wraith Queen", "Hortlak Kraliçesi"],
             BossKind::AshenTyrantTrue => ["the Ash Lord", "Kül Hanı"],
+            BossKind::GoblinKing => ["the Goblin King", "Goblin Kralı"],
+            BossKind::IceSentinel => ["the Ice Watcher", "Buz Gözcüsü"],
+            BossKind::DuneBreaker => ["the Dune Breaker", "Kumul Kırıcı"],
+            BossKind::ReedWatcher => ["the Reed Watcher", "Saz Gözcüsü"],
+            BossKind::CinderCaller => ["the Cinder Caller", "Köz Çağıran"],
         },
         HeroEpithet(hero) => match hero {
             HeroId::Warrior => ["the sword knight", "kılıç şövalyesi"],

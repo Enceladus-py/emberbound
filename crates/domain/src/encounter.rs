@@ -433,6 +433,8 @@ pub struct Director {
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
     bosses: Vec<BossStep>,
+    /// The bosses only the encore brings (#359).
+    encore_bosses: Vec<BossKind>,
     /// The kinds that arrive in groups (packs, swarms), and how many come
     /// in one (at least, at most), from the bestiary.
     pack_sizes: Vec<(MonsterKind, (u32, u32))>,
@@ -483,6 +485,7 @@ impl Director {
             just_cleared: false,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
+            encore_bosses: realm.encore.clone(),
             pacing,
         }
     }
@@ -496,6 +499,7 @@ impl Director {
         self.pack_sizes = pack_sizes(bestiary);
         self.stages = realm.stages.clone();
         self.bosses = realm.bosses.clone();
+        self.encore_bosses = realm.encore.clone();
     }
 
     /// Every kind of lesser monster the realm sends over the whole run, in
@@ -528,15 +532,18 @@ impl Director {
         self.bosses.get(self.step).map(|step| step.boss)
     }
     /// The bosses the current step brings: the chain's own, and in an
-    /// encore also the lead of the step after it (the first's, after the
-    /// last), unless it is already among them.
+    /// encore one more: the realm's encore bosses and the lead of the step
+    /// after this one (the first's, after the last) take turns, step by
+    /// step and encore by encore. One already among them is not doubled.
     pub fn step_bosses(&self) -> Vec<BossKind> {
         let Some(step) = self.bosses.get(self.step) else { return Vec::new() };
         let mut bosses: Vec<BossKind> = step.bosses().collect();
         if self.encores > 0 {
             let next = self.bosses[(self.step + 1) % self.bosses.len()].boss;
-            if !bosses.contains(&next) {
-                bosses.push(next);
+            let turn = (self.step + self.encores as usize - 1) % (self.encore_bosses.len() + 1);
+            let extra = self.encore_bosses.get(turn).copied().unwrap_or(next);
+            if !bosses.contains(&extra) {
+                bosses.push(extra);
             }
         }
         bosses
@@ -818,6 +825,7 @@ mod tests {
     fn a_one_boss_chain_clears_on_that_boss_and_comes_again() {
         let mut realm = woods();
         realm.bosses = vec![BossStep::alone(BossKind::FrostDrake, 5)];
+        realm.encore.clear();
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(11));
         assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
@@ -878,7 +886,8 @@ mod tests {
     }
 
     /// The three elders in order clear the woods; the encore then brings
-    /// each with the next one along, and the horde never stops (#358).
+    /// each with one more, the Goblin King and the next elder in turn
+    /// (#358, #359), and the horde never stops.
     #[test]
     fn three_dragons_in_order_then_an_encore_of_pairs() {
         let (mut director, mut rng) = (Director::default(), TestRng(11));
@@ -905,12 +914,16 @@ mod tests {
             .into_iter()
             .filter_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
             .collect();
-        assert_eq!(pair, [BossKind::MossWyrm, BossKind::FrostDrake]);
+        assert_eq!(pair, [BossKind::MossWyrm, BossKind::GoblinKing], "the encore's own first");
         assert_eq!(director.bosses_standing(), 2);
         assert!(!director.dragon_slain());
         assert!(!director.dragon_slain());
         assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
-        assert_eq!(director.step_bosses(), [BossKind::FrostDrake, BossKind::AshenTyrant]);
+        assert_eq!(
+            director.step_bosses(),
+            [BossKind::FrostDrake, BossKind::AshenTyrant],
+            "then the next elder"
+        );
         assert_eq!(director.encores(), 1);
     }
 

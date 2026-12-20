@@ -331,6 +331,12 @@ pub enum BossKind {
     /// met in Yarpak Woods, fought in his home, Kulzar's last and the end of
     /// the game.
     AshenTyrantTrue,
+    // The encore's own bosses (#359), one a realm, met once it is cleared.
+    GoblinKing,
+    IceSentinel,
+    DuneBreaker,
+    ReedWatcher,
+    CinderCaller,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -775,7 +781,7 @@ pub struct BurrowerPattern {
 impl BossKind {
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
-    pub const ALL: [BossKind; 17] = [
+    pub const ALL: [BossKind; 22] = [
         BossKind::MossWyrm,
         BossKind::FrostDrake,
         BossKind::AshenTyrant,
@@ -793,6 +799,11 @@ impl BossKind {
         BossKind::ImpLord,
         BossKind::WraithQueen,
         BossKind::AshenTyrantTrue,
+        BossKind::GoblinKing,
+        BossKind::IceSentinel,
+        BossKind::DuneBreaker,
+        BossKind::ReedWatcher,
+        BossKind::CinderCaller,
     ];
 
     /// The elder dragons of Yarpak Woods' chain. Buzhan's true form is a

@@ -70,6 +70,8 @@
                 (boss: FrostDrake, kills_to_lure: 60),
                 (boss: AshenTyrant, kills_to_lure: 75),
             ],
+            // The encore's own boss (#359), met once the chain has fallen.
+            encore: [GoblinKing],
         ),
         // Buzkar: snowfields, frozen ponds and dark pines. More of the low
         // ground lies frozen over and the pines grow thicker; flowers and
@@ -118,6 +120,8 @@
                 (boss: FrostShaman, kills_to_lure: 60),
                 (boss: FrostDrakeTrue, kills_to_lure: 75),
             ],
+            // The encore's own boss (#359), met once the chain has fallen.
+            encore: [IceSentinel],
         ),
         // Kumsar: long rows of dunes lying across the wind, with lanes of
         // cracked hardpan between them that widen into pans and pinch
@@ -174,6 +178,8 @@
                 (boss: TombGuardian, kills_to_lure: 60),
                 (boss: SandSerpent, kills_to_lure: 75),
             ],
+            // The encore's own boss (#359), met once the chain has fallen.
+            encore: [DuneBreaker],
         ),
         // Sazkara: dark water, lily pads, reeds and fog. Wide black pools
         // with muddy banks, reed beds everywhere, drowned trees in stands,
@@ -225,6 +231,8 @@
                 (boss: LeechMother, kills_to_lure: 75),
                 (boss: Hydra, kills_to_lure: 90),
             ],
+            // The encore's own boss (#359), met once the chain has fallen.
+            encore: [ReedWatcher],
         ),
         // Kulzar: basalt, lava rivers and falling ash, the last and hardest
         // realm. Black basalt plains under drifting ash, rivers of deep lava
@@ -279,6 +287,8 @@
                 (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 90),
                 (boss: AshenTyrantTrue, kills_to_lure: 105),
             ],
+            // The encore's own boss (#359), met once the chain has fallen.
+            encore: [CinderCaller],
         ),
     },
 )
