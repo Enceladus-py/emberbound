@@ -15,7 +15,7 @@
     ],
     expect: [
         At(tick: 299, hero_health_at_least: 100.0),
-        // Twelve burns of 6 on seed 1: 28 health left.
-        At(tick: 899, hero_alive: true, hero_health_at_most: 40.0),
+        // Twelve burns of 4 on seed 1: 52 health left.
+        At(tick: 899, hero_alive: true, hero_health_at_most: 60.0),
     ],
 )

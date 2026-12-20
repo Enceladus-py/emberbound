@@ -641,10 +641,10 @@ mod tests {
 
     #[test]
     fn malformed_lava_is_refused() {
-        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 6.0))", "lava: Some((damage: 0.0))");
+        let cold = SHIPPED_REALMS.replace("lava: Some((damage: 4.0))", "lava: Some((damage: 0.0))");
         assert!(Realms::from_ron(&cold).unwrap_err().0.contains("realms.Caldera.lava: damage"));
         let unknown =
-            SHIPPED_REALMS.replace("lava: Some((damage: 6.0))", "lava: Some((damage: 6.0, heat: 1.0))");
+            SHIPPED_REALMS.replace("lava: Some((damage: 4.0))", "lava: Some((damage: 4.0, heat: 1.0))");
         assert!(Realms::from_ron(&unknown).is_err());
     }
 
