@@ -1148,8 +1148,8 @@ mod tests {
                 assert_eq!(own, dyed, "{id:?} is not a hero");
             }
         }
-        // Tamrin's own cloak is ember red.
-        assert_eq!(sheet(SpriteId::HeroIdle), dyed_sheet(SpriteId::HeroIdle, dyes::EMBER));
+        // Odhan's own robe is royal violet.
+        assert_eq!(sheet(SpriteId::HeroIdleEmberseer), dyed_sheet(SpriteId::HeroIdleEmberseer, dyes::ROYAL));
     }
 
     #[test]
