@@ -72,7 +72,7 @@ use emberbound_core::{GameState, HeroState, MainCamera, RunSetup, View3d, layer}
 /// enough that models show their bodies, high enough to see the field.
 pub const PITCH: f32 = 0.610_865_24;
 /// `sin PITCH`: how much of a step into the screen shows on it.
-const SIN_PITCH: f32 = 0.573_576_4;
+pub(crate) const SIN_PITCH: f32 = 0.573_576_4;
 /// `cos PITCH`: how much of a height shows on the screen.
 const COS_PITCH: f32 = 0.819_152_04;
 /// How far back from the ground it looks at the 3D camera stands.

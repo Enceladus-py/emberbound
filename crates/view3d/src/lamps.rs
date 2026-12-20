@@ -1,5 +1,7 @@
 //! Lights in the dark realms (#283): the hero's own lantern, and lamp posts
-//! along the way.
+//! along the way. And in every realm, a faint ember ring on the ground under
+//! the hero, so the player finds them at a glance in the thick of a horde on
+//! a small phone screen.
 //!
 //! Sazkara's bog and Kulzar's basalt are dark of themselves, so the sun
 //! alone leaves the hero and the creatures round them hard to see. There the
@@ -43,6 +45,12 @@ const LAMP_RANGE: f32 = 110.0;
 const LAMP_MARGIN: f32 = 40.0;
 /// The lantern's and the lamps' light: warm, like the game's embers.
 const FLAME: Color = Color::srgb(1.0, 0.78, 0.52);
+/// The ring under the hero: its radii on the ground, how far below the
+/// hero's middle their feet are, and its colour.
+const RING_INNER: f32 = 8.5;
+const RING_OUTER: f32 = 11.0;
+const RING_DROP: f32 = 7.0;
+const RING: Color = Color::srgba(1.0, 0.7, 0.35, 0.6);
 
 /// A point light's power, in lumens, that lights `lux` at `distance`.
 fn lumens(lux: f32, distance: f32) -> f32 {
@@ -52,6 +60,10 @@ fn lumens(lux: f32, distance: f32) -> f32 {
 /// The hero's lantern.
 #[derive(Component, Debug)]
 pub(crate) struct Lantern;
+
+/// The ember ring on the ground under the hero.
+#[derive(Component, Debug)]
+pub(crate) struct HeroRing;
 
 /// A lamp post, in the cell of the world it stands in.
 #[derive(Component, Debug)]
@@ -79,6 +91,24 @@ pub(crate) fn set_up(
 ) {
     let mood = Mood::of(hero.realm);
     commands.remove_resource::<Lamps>();
+    // Flat on the ground: the annulus turned from upright to lying down,
+    // and drawn out in depth as the ground is (see `to_3d`).
+    let ring = Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+        .with_scale(Vec3::new(1.0, 1.0 / crate::SIN_PITCH, 1.0));
+    commands.spawn((
+        Mesh3d(meshes.add(Annulus::new(RING_INNER, RING_OUTER))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: RING,
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        })),
+        ring,
+        NotShadowCaster,
+        NotShadowReceiver,
+        HeroRing,
+        DespawnOnExit(GameState::InRun),
+    ));
     if mood.lantern > 0.0 {
         commands.spawn((
             PointLight {
@@ -113,13 +143,21 @@ pub(crate) fn set_up(
     }
 }
 
-/// Keeps the lantern over the hero.
+/// Keeps the lantern over the hero and the ring under their feet.
 pub(crate) fn follow_hero(
-    player: Query<&Transform, (With<Player>, Without<Lantern>)>,
-    mut lantern: Query<&mut Transform, With<Lantern>>,
+    player: Query<&Transform, (With<Player>, Without<Lantern>, Without<HeroRing>)>,
+    mut lantern: Query<&mut Transform, (With<Lantern>, Without<HeroRing>)>,
+    mut ring: Query<&mut Transform, (With<HeroRing>, Without<Lantern>)>,
 ) {
-    let (Ok(hero), Ok(mut lantern)) = (player.single(), lantern.single_mut()) else { return };
-    lantern.translation = to_3d(hero.translation.truncate(), LANTERN_HEIGHT) + Vec3::Z * LANTERN_FORWARD;
+    let Ok(hero) = player.single() else { return };
+    let at = hero.translation.truncate();
+    if let Ok(mut lantern) = lantern.single_mut() {
+        lantern.translation = to_3d(at, LANTERN_HEIGHT) + Vec3::Z * LANTERN_FORWARD;
+    }
+    if let Ok(mut ring) = ring.single_mut() {
+        // A hair above the ground, so it never flickers into it.
+        ring.translation = to_3d(at - Vec2::Y * RING_DROP, 0.2);
+    }
 }
 
 /// Where the lamp of `cell` stands, if it has one: somewhere inside it,
