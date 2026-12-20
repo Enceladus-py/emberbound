@@ -516,10 +516,10 @@
         // his shield: strike him from the side, or once the charge is spent.
         (
             kind: DrownedCaptain,
-            max_health: 504.0,
+            max_health: 380.0,
             speed: 28.0,
             contact_damage: 15.0,
-            armor: 4.0,
+            armor: 2.0,
             xp_reward: 60,
             radius: 10.0,
             enrage_below: 0.45,
@@ -636,10 +636,10 @@
         // dune scorpions up out of the sand round her.
         (
             kind: ScorpionQueen,
-            max_health: 547.2,
+            max_health: 400.0,
             speed: 32.0,
             contact_damage: 13.5,
-            armor: 3.0,
+            armor: 1.0,
             xp_reward: 65,
             radius: 11.0,
             enrage_below: 0.45,
@@ -722,10 +722,10 @@
         // whose slams split cracks of lava in the ground round it.
         (
             kind: ObsidianColossus,
-            max_health: 792.0,
+            max_health: 520.0,
             speed: 26.0,
             contact_damage: 16.5,
-            armor: 5.0,
+            armor: 2.0,
             xp_reward: 90,
             radius: 13.0,
             enrage_below: 0.45,

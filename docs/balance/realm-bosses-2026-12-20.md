@@ -39,3 +39,16 @@ Kulzar's lava hurting less:
 Shipped: the softer openers, the first boss after 40 kills, and Kulzar's lava at 2.5 a blow. Twice as many bot runs now reach
 the first boss in Kumsar, and Kulzar's three times as many, but a bot still slays one in only about one run in twenty in
 Kumsar and almost never in Sazkara and Kulzar. Yarpak's first boss falls in 0.38 of the kite bot's runs.
+
+## Then: softer first bosses, again (shipped)
+
+With more runs reaching the first boss after the gentler openings, softer first bosses were tried again: the Drowned Captain 504
+to 380 health and 4 to 2 armor, the Scorpion Queen 547 to 400 health and 3 to 1 armor, the Obsidian Colossus 792 to 520 health
+and 5 to 2 armor.
+
+| | Kumsar: reached / slain | Sazkara: reached / slain | Kulzar: reached / slain |
+|---|---|---|---|
+| gentler openings (#333) | 0.80 / 0.05 | 0.57 / 0.01 | 0.32 / 0.00 |
+| and softer first bosses | 0.82 / 0.10 | 0.57 / 0.04 | 0.34 / 0.01 |
+
+The kite bot now slays Kumsar's first boss in 0.20 of its runs (Yarpak's: 0.38).
