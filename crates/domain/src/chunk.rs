@@ -110,6 +110,9 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     if let Layout::Channels { spacing, width, crossing } = mix.layout {
         return channels_at(seed, mix, Channels::new(spacing, width, crossing), x, y);
     }
+    if let Layout::Flows { downhill, spacing, width } = mix.layout {
+        return flows_at(seed, mix, Channels::flowing(downhill, spacing, width), x, y);
+    }
     let e = value_noise(seed, layer::ELEVATION, 7, x, y);
     let f = value_noise(seed, layer::FOREST, 5, x, y);
     let m = value_noise(seed, layer::MEADOW, 4, x, y);
@@ -233,22 +236,48 @@ struct Channels {
     spacing: f32,
     width: f32,
     crossing: i32,
+    /// For Kulzar's rivers, the way the lava flows, a unit vector over the
+    /// grid: the rivers run long that way and short across it.
+    flow: Option<(f32, f32)>,
 }
 
 /// How far round the hero's clearing the channels keep away, in tiles.
 const OPEN_START: f32 = 12.0;
+
+/// How often a bridge of cooled basalt crosses Kulzar's lava for sure, in
+/// tiles downhill (other crusts lie where they fall).
+const CRUST_CROSSING: i32 = 18;
+
+/// How much longer a lava river runs downhill than across.
+const FLOW_STRETCH: f32 = 3.5;
 
 /// How far past the water a channel's muddy, reedy bank reaches, in tiles.
 const BANK: f32 = 1.6;
 
 impl Channels {
     fn new(spacing: f32, width: f32, crossing: i32) -> Self {
-        Self { spacing: spacing.max(6.0), width: width.clamp(0.02, 0.6), crossing: crossing.max(6) }
+        Self {
+            spacing: spacing.max(6.0),
+            width: width.clamp(0.02, 0.6),
+            crossing: crossing.max(6),
+            flow: None,
+        }
+    }
+
+    /// Kulzar's lava rivers, running towards `downhill` degrees.
+    fn flowing(downhill: f32, spacing: f32, width: f32) -> Self {
+        let angle = downhill.to_radians();
+        Self { flow: Some((angle.cos(), angle.sin())), ..Self::new(spacing, width, CRUST_CROSSING) }
     }
 
     /// The noise whose middle contour the channels follow, pushed about
     /// by two more layers so that they wind and loop.
     fn field(&self, seed: u64, fx: f32, fy: f32) -> f32 {
+        let (fx, fy) = match self.flow {
+            // Lay the noise out along the flow, squashed that way.
+            Some((ax, ay)) => ((fx * ax + fy * ay) / FLOW_STRETCH, fy * ax - fx * ay),
+            None => (fx, fy),
+        };
         let drift = self.spacing * 1.8;
         let dx = (smooth_noise(seed, layer::DRIFT_X, drift, fx, fy) - 0.5) * self.spacing;
         let dy = (smooth_noise(seed, layer::DRIFT_Y, drift, fx, fy) - 0.5) * self.spacing;
@@ -276,8 +305,15 @@ impl Channels {
     /// Whether a tile lies on one of the boardwalks, two tiles wide, that
     /// bridge the water every `crossing` tiles each way. Both meet at the
     /// hero's clearing.
+    /// On Kulzar's rivers the crossings lie straight across the flow.
     fn on_boardwalk(&self, x: i32, y: i32) -> bool {
-        x.rem_euclid(self.crossing) < 2 || y.rem_euclid(self.crossing) < 2
+        match self.flow {
+            Some((ax, ay)) => {
+                let along = x as f32 * ax + y as f32 * ay;
+                along.rem_euclid(self.crossing as f32) < 2.0
+            }
+            None => x.rem_euclid(self.crossing) < 2 || y.rem_euclid(self.crossing) < 2,
+        }
     }
 
     /// How high the ground stands at a point, in tiles: nothing in the
@@ -345,15 +381,62 @@ fn channels_at(seed: u64, mix: &TerrainMix, channels: Channels, x: i32, y: i32) 
     }
 }
 
+/// How far past the lava Kulzar's molten bank reaches, in tiles.
+const MOLTEN_BANK: f32 = 0.9;
+
+/// How many terraces Kulzar's basalt steps up in between two rivers.
+const TERRACES: f32 = 3.0;
+
+/// Kulzar's ground at one global tile: braided rivers of lava with
+/// narrow molten banks and crusts of cooled basalt across them, between
+/// terraces of basalt with cinder cones, charred trees, burnt shrines,
+/// ash and scrub (see [`Layout::Flows`]).
+fn flows_at(seed: u64, mix: &TerrainMix, rivers: Channels, x: i32, y: i32) -> Tile {
+    let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
+    let d = rivers.distance(seed, x as f32 + 0.5, y as f32 + 0.5);
+    let lava = rivers.half_width();
+    if d < lava {
+        let crust = rivers.on_boardwalk(x, y) || value_noise(seed, layer::DRIFT_X, 6, x, y) > 0.66;
+        return if crust { Tile::Grass } else { Tile::Water };
+    }
+    if d < lava + MOLTEN_BANK {
+        return Tile::Sand;
+    }
+    let cone = value_noise(seed, layer::OUTCROP, 6, x, y);
+    let f = value_noise(seed, layer::FOREST, 5, x, y);
+    let m = value_noise(seed, layer::MEADOW, 4, x, y);
+    if cone > mix.rock_above && chance(layer::ROCK, mix.rock_chance) {
+        Tile::Rock
+    } else if f > mix.forest && chance(layer::TREE, mix.tree_chance) {
+        Tile::Tree
+    } else if chance(layer::RUIN, mix.ruin_chance) {
+        Tile::Ruin
+    } else if m > mix.flowers {
+        Tile::Flowers
+    } else if d < lava + MOLTEN_BANK + 1.5 {
+        Tile::Dirt
+    } else if m < mix.tall_grass {
+        Tile::TallGrass
+    } else {
+        Tile::Grass
+    }
+}
+
 /// How high the ground stands at a point in tile units, in tiles, for a
-/// realm whose land has relief (Kumsar's dunes, Sazkara's hummocks);
-/// `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
+/// realm whose land has relief (Kumsar's dunes, Sazkara's hummocks,
+/// Kulzar's terraces); `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
 pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
     match mix.layout {
         Layout::Patches => None,
         Layout::Dunes { wind, spacing, lane } => Some(Dunes::new(wind, spacing, lane).height(seed, fx, fy)),
         Layout::Channels { spacing, width, crossing } => {
             Some(Channels::new(spacing, width, crossing).height(seed, fx, fy))
+        }
+        Layout::Flows { downhill, spacing, width } => {
+            // The basalt steps up from the rivers in terraces.
+            let rivers = Channels::flowing(downhill, spacing, width);
+            let rise = rivers.height(seed, fx, fy) / (rivers.spacing * 0.08);
+            Some((rise * TERRACES).floor() / TERRACES * rivers.spacing * 0.1)
         }
     }
 }

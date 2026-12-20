@@ -75,6 +75,18 @@ pub enum Layout {
     /// (`rock_above`, `rock_chance`), mist blooms (`flowers`) and bare
     /// mud on the tops (`dirt`, from the channel's middle).
     Channels { spacing: f32, width: f32, crossing: i32 },
+    /// Kulzar's lava rivers: long braided flows running towards
+    /// `downhill` degrees (0 is east, 90 north), about `spacing` tiles
+    /// apart, the lava filling `width` of the way from one river's middle
+    /// to the next. A narrow molten bank (the realm's burning ground) edges
+    /// each river, and crusts of cooled basalt cross it here and there
+    /// (and every 18 tiles downhill for sure, so no land is cut off).
+    /// Between the rivers lie terraces of basalt, scorched near the banks,
+    /// with cinder cones of boulders in clusters (`rock_above`,
+    /// `rock_chance`), the odd charred tree (`forest`, `tree_chance`),
+    /// burnt shrines (`ruin_chance`), drifts of ash (`flowers`) and cinder
+    /// scrub (`tall_grass`). `water`, `sand` and `dirt` are not read.
+    Flows { downhill: f32, spacing: f32, width: f32 },
 }
 
 impl Layout {
@@ -255,6 +267,20 @@ impl Realms {
                 if spacing < 6.0 || width > 0.6 || crossing < 6 {
                     return Err(TuningError(format!(
                         "{channels}: spacing must be at least 6, width at most 0.6 and crossing at least 6"
+                    )));
+                }
+            }
+            if let Layout::Flows { downhill, spacing, width } = mix.layout {
+                let flows = format!("{name}.layout");
+                if !downhill.is_finite() {
+                    return Err(TuningError(format!(
+                        "{flows}: downhill must be a number of degrees, got {downhill}"
+                    )));
+                }
+                check_numbers(&flows, &[("spacing", spacing, true), ("width", width, true)])?;
+                if spacing < 6.0 || width > 0.6 {
+                    return Err(TuningError(format!(
+                        "{flows}: spacing must be at least 6 and width at most 0.6"
                     )));
                 }
             }
@@ -574,6 +600,64 @@ mod tests {
                 .filter(|&(x, y)| world.tile_at(x, y).is_walkable())
                 .count();
             assert!(seen.len() * 10 > walkable * 9, "seed {seed}: {} of {walkable} reachable", seen.len());
+        }
+    }
+
+    /// Kulzar's land is shaped, not only coloured (#268): its lava runs in
+    /// long rivers downhill, so a step downhill from lava stays in lava
+    /// far more often than a step across the flow, and crusts of cooled
+    /// basalt cross the rivers often enough that most of the land is
+    /// reachable on foot from the clearing.
+    #[test]
+    fn kulzar_lava_runs_downhill_in_rivers_the_hero_can_cross() {
+        use crate::chunk::ChunkedWorld;
+        use crate::world::Tile;
+        let realms = Realms::shipped();
+        let caldera = realms.spec(RealmId::Caldera).terrain;
+        let Layout::Flows { downhill, .. } = caldera.layout else { panic!("Kulzar's rivers flow") };
+        let a = downhill.to_radians();
+        let (along, across) = ((a.cos(), a.sin()), (-a.sin(), a.cos()));
+        let (mut lava, mut on_along, mut on_across) = (0.0, 0.0, 0.0);
+        for seed in 1..=3 {
+            let mut world = ChunkedWorld::with_terrain(seed, 64, caldera);
+            for y in (-80..80).step_by(3) {
+                for x in (-80..80).step_by(3) {
+                    if world.tile_at(x, y) != Tile::Water {
+                        continue;
+                    }
+                    lava += 1.0;
+                    let mut step = |(dx, dy): (f32, f32)| {
+                        let to = (x + (dx * 8.0).round() as i32, y + (dy * 8.0).round() as i32);
+                        f32::from(u8::from(world.tile_at(to.0, to.1) == Tile::Water))
+                    };
+                    on_along += step(along);
+                    on_across += step(across);
+                }
+            }
+        }
+        let (along, across) = (on_along / lava, on_across / lava);
+        assert!(along > 0.35 && across < along * 0.4, "downhill {along}, across {across}");
+
+        for seed in 0..12 {
+            let mut world = ChunkedWorld::with_terrain(seed * 7919, 64, caldera);
+            let radius: i32 = 48;
+            let mut seen = std::collections::HashSet::new();
+            let mut stack = vec![(0i32, 0i32)];
+            while let Some((x, y)) = stack.pop() {
+                if x.abs() > radius
+                    || y.abs() > radius
+                    || !world.tile_at(x, y).is_walkable()
+                    || !seen.insert((x, y))
+                {
+                    continue;
+                }
+                stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
+            }
+            let walkable = (-radius..=radius)
+                .flat_map(|y| (-radius..=radius).map(move |x| (x, y)))
+                .filter(|&(x, y)| world.tile_at(x, y).is_walkable())
+                .count();
+            assert!(seen.len() * 10 > walkable * 8, "seed {seed}: {} of {walkable} reachable", seen.len());
         }
     }
 

@@ -1,16 +1,17 @@
 // Kulzar's molten banks burn (#195). Every monster is smitten twice a
 // second, so nothing else can hurt the hero: standing in the starting
 // clearing for five seconds costs nothing. Then, on seed 1, the hero is
-// set down on open ground east of a long bank between two lava rivers
-// (nine tiles south of the start) and walks west along it, burning once
-// every mercy window (about every 52 ticks once on the bank).
+// set down on a molten bank fifteen tiles east of the start, with a river
+// of lava just west of it (#268's rivers), and walks west into the river,
+// which no one on foot crosses: held on the bank, the hero burns once
+// every mercy window (about every 52 ticks).
 (
     seed: 1,
     ticks: 900,
     loadout: (Warrior, Cinder, Caldera),
     commands: [
         Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30), SmiteMonsters,
-        Teleport(pos: (72.0, -136.0)),
+        Teleport(pos: (248.0, 24.0)),
         Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 30), SmiteMonsters,
     ],
     expect: [
