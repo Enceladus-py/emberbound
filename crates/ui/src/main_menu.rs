@@ -343,7 +343,8 @@ mod tests {
                 Choice::Equipment,
                 Choice::Records,
                 Choice::Settings,
-                Choice::Daily
+                Choice::Daily,
+                Choice::Shop,
             ]
         );
 

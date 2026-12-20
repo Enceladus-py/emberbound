@@ -241,7 +241,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DailyStreak => ["{0} days in a row", "{0} gün üst üste"],
         DailyNewBest => ["Today's best!", "Günün rekoru!"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
-        MenuShop => ["Shop", "Dükkân"],
+        MenuShop => ["Shop", "Dükkan"],
         ScalesAmount => ["{0} Scales", "{0} Pul"],
         DyeName(dye) => match dye {
             Dye::Ember => ["Ember", "Köz"],
