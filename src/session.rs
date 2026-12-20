@@ -519,6 +519,25 @@ mod tests {
     /// The run plays the weapon the profile has selected, once the roster
     /// lists it.
     #[test]
+    fn a_boss_chest_deals_the_awake_evolution_first() {
+        let tuning = Tuning::default();
+        let mut hero = HeroState::default();
+        let pattern = pattern(&hero, &tuning);
+        let spec = tuning.boons.boons.iter().find(|spec| spec.evolves.is_some_and(|e| e.pattern == pattern));
+        let spec = spec.expect("every pattern evolves");
+        hero.stats.apply(spec.evolves.unwrap().needs, &tuning.boons);
+        let mut rng = GameRng::new(5);
+
+        let ordinary = draw_offer(&hero, &tuning, &mut rng);
+        assert!(!ordinary.contains(&spec.boon), "a level up never deals an evolution");
+        hero.chests = 1;
+        let chest = draw_offer(&hero, &tuning, &mut rng);
+        assert_eq!(chest.len(), BOONS_PER_OFFER);
+        assert_eq!(chest[0], spec.boon);
+        assert!(chest[1..].iter().all(|boon| tuning.boons.rarity(*boon) != Rarity::Common));
+    }
+
+    #[test]
     fn the_run_plays_the_selected_weapon() {
         use emberbound_domain::profile::HeroId;
         use emberbound_domain::roster::{WeaponId, WeaponSpec};
