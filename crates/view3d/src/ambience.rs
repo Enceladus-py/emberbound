@@ -280,7 +280,7 @@ pub(crate) fn set_up(
 fn wind_of(terrain: &Terrain) -> f32 {
     match terrain {
         Terrain::Endless(world) => match world.terrain().layout {
-            Layout::Dunes { wind, .. } => wind,
+            Layout::Dunes { wind, .. } | Layout::Drifts { wind, .. } => wind,
             Layout::Flows { downhill, .. } => downhill,
             Layout::Patches | Layout::Channels { .. } => STILL_WIND,
         },
