@@ -64,6 +64,17 @@ pub enum Layout {
     /// `sand`) is ringed by blooms (`flowers`, here the chance a bloom
     /// is left out). `dirt` is not read: the lanes are the bare ground.
     Dunes { wind: f32, spacing: f32, lane: f32 },
+    /// Sazkara's marsh: winding channels of dark water between low
+    /// hummocks, about `spacing` tiles apart, the water filling `width` of
+    /// the way from one channel's middle to the next. Muddy banks edge
+    /// each channel, reeds grow on `tall_grass` of them and drowned ruins
+    /// stand there (`ruin_chance`). Boardwalks cross the water every
+    /// `crossing` tiles, so no hummock is cut off. On the hummocks: the
+    /// odd black pool (`water`, ringed by mud to `sand`), stands of dead
+    /// trees (`forest`, `tree_chance`), mossy stones on the highest ground
+    /// (`rock_above`, `rock_chance`), mist blooms (`flowers`) and bare
+    /// mud on the tops (`dirt`, from the channel's middle).
+    Channels { spacing: f32, width: f32, crossing: i32 },
 }
 
 impl Layout {
@@ -235,6 +246,15 @@ impl Realms {
                 if spacing < 4.0 || lane > 0.95 {
                     return Err(TuningError(format!(
                         "{dunes}: spacing must be at least 4 and lane at most 0.95"
+                    )));
+                }
+            }
+            if let Layout::Channels { spacing, width, crossing } = mix.layout {
+                let channels = format!("{name}.layout");
+                check_numbers(&channels, &[("spacing", spacing, true), ("width", width, true)])?;
+                if spacing < 6.0 || width > 0.6 || crossing < 6 {
+                    return Err(TuningError(format!(
+                        "{channels}: spacing must be at least 6, width at most 0.6 and crossing at least 6"
                     )));
                 }
             }
@@ -498,6 +518,76 @@ mod tests {
         let (along, across) = keeps_to_lanes(&realms.spec(RealmId::Sunscar).terrain);
         assert!(along > 0.5 && across < along * 0.6, "along a lane {along}, across it {across}");
         assert_eq!(realms.spec(RealmId::Emberwood).terrain.layout, Layout::Patches);
+    }
+
+    /// Sazkara's land is shaped, not only coloured (#270): its water runs
+    /// in narrow winding channels, so nearly every water tile has dry
+    /// ground within two tiles, where the woods' water lies in round
+    /// pools. And the channels never wall the hero in: from the clearing,
+    /// over the boardwalks and fords, most of the marsh is reachable.
+    #[test]
+    fn sazkara_runs_in_narrow_channels_the_hero_can_cross() {
+        use crate::chunk::ChunkedWorld;
+        use crate::world::Tile;
+        let realms = Realms::shipped();
+        let marsh = realms.spec(RealmId::Marsh).terrain;
+        assert!(matches!(marsh.layout, Layout::Channels { .. }));
+        let near_land = |mix: TerrainMix| -> f32 {
+            let (mut water, mut by_land) = (0.0, 0.0);
+            for seed in 1..=3 {
+                let mut world = ChunkedWorld::with_terrain(seed, 64, mix);
+                for y in (-80..80).step_by(2) {
+                    for x in (-80..80).step_by(2) {
+                        if world.tile_at(x, y) != Tile::Water {
+                            continue;
+                        }
+                        water += 1.0;
+                        let dry = (-2..=2)
+                            .flat_map(|dy| (-2..=2).map(move |dx| (dx, dy)))
+                            .any(|(dx, dy)| world.tile_at(x + dx, y + dy) != Tile::Water);
+                        by_land += f32::from(u8::from(dry));
+                    }
+                }
+            }
+            by_land / water
+        };
+        let (channels, pools) = (near_land(marsh), near_land(TerrainMix::default()));
+        assert!(channels > 0.95 && channels > pools + 0.1, "channels {channels}, pools {pools}");
+
+        for seed in 0..12 {
+            let mut world = ChunkedWorld::with_terrain(seed * 7919, 64, marsh);
+            let radius: i32 = 48;
+            let mut seen = std::collections::HashSet::new();
+            let mut stack = vec![(0i32, 0i32)];
+            while let Some((x, y)) = stack.pop() {
+                if x.abs() > radius
+                    || y.abs() > radius
+                    || !world.tile_at(x, y).is_walkable()
+                    || !seen.insert((x, y))
+                {
+                    continue;
+                }
+                stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
+            }
+            let walkable = (-radius..=radius)
+                .flat_map(|y| (-radius..=radius).map(move |x| (x, y)))
+                .filter(|&(x, y)| world.tile_at(x, y).is_walkable())
+                .count();
+            assert!(seen.len() * 10 > walkable * 9, "seed {seed}: {} of {walkable} reachable", seen.len());
+        }
+    }
+
+    /// A slip in Sazkara's channels is refused like any other.
+    #[test]
+    fn channels_refuse_a_slip() {
+        let shipped = "Channels(spacing: 20.0, width: 0.2, crossing: 28)";
+        assert!(SHIPPED_REALMS.contains(shipped));
+        let with = |channels: &str| Realms::from_ron(&SHIPPED_REALMS.replace(shipped, channels));
+        assert!(with("Channels(spacing: 20.0, width: 0.2, crossing: 28, wdith: 1.0)").is_err());
+        assert!(with("Channels(spacing: 4.0, width: 0.2, crossing: 28)").unwrap_err().0.contains("Marsh"));
+        assert!(with("Channels(spacing: 20.0, width: 0.7, crossing: 28)").is_err());
+        assert!(with("Channels(spacing: 20.0, width: 0.2, crossing: 3)").is_err());
+        assert!(with("Channels(spacing: 20.0, width: 0.0, crossing: 28)").is_err());
     }
 
     /// Kumsar's waves (#193) are its own monsters only: dune scorpions and

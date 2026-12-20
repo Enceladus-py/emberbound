@@ -87,6 +87,10 @@ mod layer {
     pub const LANE: u64 = 8;
     pub const OUTCROP: u64 = 9;
     pub const SCRUB: u64 = 10;
+    /// Sazkara's channels: where they run, and how they wind.
+    pub const CHANNEL: u64 = 11;
+    pub const DRIFT_X: u64 = 12;
+    pub const DRIFT_Y: u64 = 13;
 }
 
 /// The terrain at one global tile, laid out by `mix` (see [`TerrainMix`]).
@@ -102,6 +106,9 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     }
     if let Layout::Dunes { wind, spacing, lane } = mix.layout {
         return dunes_at(seed, mix, Dunes::new(wind, spacing, lane), x, y);
+    }
+    if let Layout::Channels { spacing, width, crossing } = mix.layout {
+        return channels_at(seed, mix, Channels::new(spacing, width, crossing), x, y);
     }
     let e = value_noise(seed, layer::ELEVATION, 7, x, y);
     let f = value_noise(seed, layer::FOREST, 5, x, y);
@@ -220,13 +227,134 @@ fn dunes_at(seed: u64, mix: &TerrainMix, dunes: Dunes, x: i32, y: i32) -> Tile {
     }
 }
 
+/// Sazkara's channels, ready to be read at any point.
+#[derive(Debug, Clone, Copy)]
+struct Channels {
+    spacing: f32,
+    width: f32,
+    crossing: i32,
+}
+
+/// How far round the hero's clearing the channels keep away, in tiles.
+const OPEN_START: f32 = 12.0;
+
+/// How far past the water a channel's muddy, reedy bank reaches, in tiles.
+const BANK: f32 = 1.6;
+
+impl Channels {
+    fn new(spacing: f32, width: f32, crossing: i32) -> Self {
+        Self { spacing: spacing.max(6.0), width: width.clamp(0.02, 0.6), crossing: crossing.max(6) }
+    }
+
+    /// The noise whose middle contour the channels follow, pushed about
+    /// by two more layers so that they wind and loop.
+    fn field(&self, seed: u64, fx: f32, fy: f32) -> f32 {
+        let drift = self.spacing * 1.8;
+        let dx = (smooth_noise(seed, layer::DRIFT_X, drift, fx, fy) - 0.5) * self.spacing;
+        let dy = (smooth_noise(seed, layer::DRIFT_Y, drift, fx, fy) - 0.5) * self.spacing;
+        smooth_noise(seed, layer::CHANNEL, self.spacing, fx + dx, fy + dy)
+    }
+
+    /// How far a point in tile units lies from the middle of the nearest
+    /// channel, in tiles (the contour's distance over its slope).
+    fn distance(&self, seed: u64, fx: f32, fy: f32) -> f32 {
+        let c = self.field(seed, fx, fy);
+        let gx = self.field(seed, fx + 0.5, fy) - self.field(seed, fx - 0.5, fy);
+        let gy = self.field(seed, fx, fy + 0.5) - self.field(seed, fx, fy - 0.5);
+        let slope = (gx * gx + gy * gy).sqrt().max(1.0 / self.spacing / 8.0);
+        // The water keeps clear of the hero's clearing, so a run opens on
+        // dry ground with room to fight.
+        let open = (OPEN_START - (fx * fx + fy * fy).sqrt()).max(0.0);
+        (c - 0.5).abs() / slope + open
+    }
+
+    /// How wide the water runs either side of a channel's middle, in tiles.
+    fn half_width(&self) -> f32 {
+        self.width * self.spacing * 0.5
+    }
+
+    /// Whether a tile lies on one of the boardwalks, two tiles wide, that
+    /// bridge the water every `crossing` tiles each way. Both meet at the
+    /// hero's clearing.
+    fn on_boardwalk(&self, x: i32, y: i32) -> bool {
+        x.rem_euclid(self.crossing) < 2 || y.rem_euclid(self.crossing) < 2
+    }
+
+    /// How high the ground stands at a point, in tiles: nothing in the
+    /// channels, rising over the bank to a low crown on each hummock.
+    fn height(&self, seed: u64, fx: f32, fy: f32) -> f32 {
+        let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+        let reach = self.spacing * 0.35;
+        let rise = ((self.distance(seed, fx, fy) - self.half_width()) / reach).clamp(0.0, 1.0);
+        smooth(rise) * self.spacing * 0.08
+    }
+}
+
+/// Sazkara's ground at one global tile: channels of dark water with
+/// muddy, reedy banks and drowned ruins, crossed by boardwalks and muddy
+/// fords, between hummocks of reeds and grass with pools, dead trees and
+/// mossy stones (see [`Layout::Channels`]).
+fn channels_at(seed: u64, mix: &TerrainMix, channels: Channels, x: i32, y: i32) -> Tile {
+    let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
+    let walk = channels.on_boardwalk(x, y);
+    let d = channels.distance(seed, x as f32 + 0.5, y as f32 + 0.5);
+    let water = channels.half_width();
+    if d < water {
+        let ford = value_noise(seed, layer::SCRUB, 6, x, y) > 0.74;
+        return if walk {
+            Tile::Dirt
+        } else if ford {
+            Tile::Sand
+        } else {
+            Tile::Water
+        };
+    }
+    if d < water + BANK {
+        return if !walk && chance(layer::RUIN, mix.ruin_chance * 3.0) {
+            Tile::Ruin
+        } else if chance(layer::OUTCROP, mix.tall_grass) {
+            Tile::TallGrass
+        } else {
+            Tile::Sand
+        };
+    }
+    let crown = ((d - water - BANK) / (channels.spacing * 0.3)).min(1.0);
+    let e = value_noise(seed, layer::ELEVATION, 9, x, y);
+    if e < mix.water {
+        return if walk { Tile::Dirt } else { Tile::Water };
+    }
+    if e < mix.sand {
+        return Tile::Sand;
+    }
+    let f = value_noise(seed, layer::FOREST, 5, x, y);
+    let m = value_noise(seed, layer::MEADOW, 4, x, y);
+    if f > mix.forest && chance(layer::TREE, mix.tree_chance) {
+        Tile::Tree
+    } else if crown > mix.rock_above && chance(layer::ROCK, mix.rock_chance) {
+        Tile::Rock
+    } else if chance(layer::RUIN, mix.ruin_chance) {
+        Tile::Ruin
+    } else if m > mix.flowers {
+        Tile::Flowers
+    } else if m < mix.tall_grass {
+        Tile::TallGrass
+    } else if crown > mix.dirt {
+        Tile::Dirt
+    } else {
+        Tile::Grass
+    }
+}
+
 /// How high the ground stands at a point in tile units, in tiles, for a
-/// realm whose land has relief (Kumsar's dunes); `None` where the land is
-/// flat. Presentation shades the ground by it, so it never changes a run.
+/// realm whose land has relief (Kumsar's dunes, Sazkara's hummocks);
+/// `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
 pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
     match mix.layout {
         Layout::Patches => None,
         Layout::Dunes { wind, spacing, lane } => Some(Dunes::new(wind, spacing, lane).height(seed, fx, fy)),
+        Layout::Channels { spacing, width, crossing } => {
+            Some(Channels::new(spacing, width, crossing).height(seed, fx, fy))
+        }
     }
 }
 
