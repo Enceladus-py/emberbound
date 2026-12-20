@@ -785,9 +785,9 @@ mod tests {
         let options = |tuning| Options { seed: 3, ticks: Some(1200), dump_every: None, tuning };
         // Embers up front, so boons are offered whatever the opening brings.
         let script = || {
-            let mut script = vec![Command::GrantEmbers { amount: 60 }];
-            script.extend(script());
-            script
+            let mut with_embers = vec![Command::GrantEmbers { amount: 60 }];
+            with_embers.extend(script());
+            with_embers
         };
         let shipped = run(&script(), &options(None), &mut |_| {});
         let edited = emberbound_domain::bestiary::SHIPPED_BESTIARY.replace("speed: 34.0", "speed: 20.0");
