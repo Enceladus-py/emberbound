@@ -1155,6 +1155,19 @@ pub fn takes_dye(id: SpriteId) -> bool {
     sheets::cloth(id).is_some()
 }
 
+/// How many facings a sprite that turns is drawn in: south (toward the
+/// camera), south-east, east, north-east, north (away from it), north-west,
+/// west and south-west, in that order, round the screen.
+pub const FACINGS: usize = 8;
+
+/// How many facings `id` is drawn in: [`FACINGS`] for a figure drawn from
+/// every side of the isometric view, its frames one run per facing in the
+/// order [`FACINGS`] gives, each run as long; 1 for a sprite drawn once and
+/// mirrored to look left.
+pub fn facings(id: SpriteId) -> usize {
+    sheets::facings(id)
+}
+
 /// The colours of the cloth hero sprite `id` is drawn in, light then deep:
 /// what a dye recolours.
 pub fn own_cloth(id: SpriteId) -> Option<[Rgba; 2]> {

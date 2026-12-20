@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health, HeroState,
     Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed,
-    SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, hero_cycle, hero_strike,
-    hero_tumble,
+    SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, facing_toward, hero_cycle,
+    hero_strike, hero_tumble,
 };
 use emberbound_domain::roster::{Signature, WeaponPattern};
 
@@ -280,13 +280,15 @@ fn strike_hold(cooldown: f32) -> f32 {
     }
 }
 
-/// Seconds of strike pose left. Presentation only: gameplay never reads it.
+/// Seconds of strike pose left, and how long the pose was set to last.
+/// Presentation only: gameplay never reads it.
 #[derive(Resource, Default)]
-struct StrikePose(f32);
+struct StrikePose(f32, f32);
 
-/// Mirrors the sprite to look where the hero faces and picks the pose: the
-/// weapon's strike for a moment after each blow (`GameCue::SwordSwing`),
-/// else the idle or walk cycle. Runs in `Update`, outside the gameplay step,
+/// Picks the pose, the weapon's strike for a moment after each blow
+/// (`GameCue::SwordSwing`), else the idle or walk cycle, and turns it to
+/// look where the hero faces: one of eight facings for a look drawn from
+/// every side, else mirrored left or right. Runs in `Update`, outside the gameplay step,
 /// so it never touches a run.
 fn animate_hero(
     time: Res<Time>,
@@ -299,21 +301,17 @@ fn animate_hero(
 ) {
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
-        strike.0 = strike.0.max(strike_hold(hero.stats.attack_cooldown));
-    }
-    let (velocity, facing, dash, sprite, anim) = &mut *player;
-    // Straight up or down the screen keeps the previous side; the side is
-    // the screen's, however the world is turned (#339).
-    let across = emberbound_core::ViewAngle::get().to_screen(facing.0).x;
-    if across.abs() > 1e-4 {
-        let flip = across < 0.0;
-        if sprite.flip_x != flip {
-            sprite.flip_x = flip;
+        let hold = strike_hold(hero.stats.attack_cooldown);
+        if strike.0 < hold {
+            *strike = StrikePose(hold, hold);
         }
     }
+    let (velocity, facing, dash, sprite, anim) = &mut *player;
+    let on_screen = emberbound_core::ViewAngle::get().to_screen(facing.0);
     // Rolling backward (the Volley Roll): a tumble, a quarter turn per
     // quarter of the roll, set by how far the roll has gone.
     if let Some(tumble) = hero_tumble(hero.weapon).filter(|_| dash.remaining > 0.0 && dash.keep_facing) {
+        face_side(sprite, on_screen);
         library.switch(sprite, anim, tumble);
         let turns = ((1.0 - dash.remaining / tuning.roster.movement.dash_seconds) * 4.0) as usize;
         if let Some(atlas) = sprite.texture_atlas.as_mut() {
@@ -323,12 +321,38 @@ fn animate_hero(
         anim.timer.reset();
         return;
     }
-    let pose = if strike.0 > 0.0 {
-        hero_strike(hero.weapon)
-    } else {
-        hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO)
-    };
+    let striking = strike.0 > 0.0;
+    let pose =
+        if striking { hero_strike(hero.weapon) } else { hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO) };
     library.switch(sprite, anim, pose);
+    if library.facings(pose) > 1 {
+        // Drawn from every side: the facing nearest where the hero looks
+        // on the screen, never mirrored. A blow plays through its frames
+        // as the pose is held: wind-up, swing, follow-through.
+        sprite.flip_x = false;
+        let phase = striking.then(|| {
+            let done = 1.0 - strike.0 / strike.1.max(f32::EPSILON);
+            (done * anim.frames as f32) as usize
+        });
+        library.face(sprite, anim, pose, facing_toward(on_screen), phase);
+        if phase.is_some() {
+            anim.timer.reset();
+        }
+    } else {
+        face_side(sprite, on_screen);
+    }
+}
+
+/// Mirrors a sprite drawn facing right to look left when `on_screen`
+/// points left. Straight up or down the screen keeps the previous side;
+/// the side is the screen's, however the world is turned (#339).
+fn face_side(sprite: &mut Sprite, on_screen: Vec2) {
+    if on_screen.x.abs() > 1e-4 {
+        let flip = on_screen.x < 0.0;
+        if sprite.flip_x != flip {
+            sprite.flip_x = flip;
+        }
+    }
 }
 
 /// Where the primed blade's glint shows, from the hero's centre when they
