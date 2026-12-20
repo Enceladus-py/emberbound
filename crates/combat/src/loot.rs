@@ -22,6 +22,8 @@ const BOB_SPEED: f32 = 4.0;
 enum Reward {
     Embers(u32),
     Heart(f32),
+    /// A slain boss's chest: a choice of rare and legendary kut.
+    Chest,
 }
 
 /// Something lying on the ground for the hero to gather. It moves itself
@@ -55,6 +57,7 @@ fn spawn_pickup(
     let sprite = match reward {
         Reward::Embers(_) => SpriteId::EmberOrb,
         Reward::Heart(_) => SpriteId::Heart,
+        Reward::Chest => SpriteId::BossChest,
     };
     commands.spawn((
         library.animated(sprite, PICKUP_FPS),
@@ -142,6 +145,22 @@ pub fn drop_loot(
                     at,
                     loot.shower_speed,
                 );
+            }
+            // The chests stay where the boss fell: no draw from the run's
+            // dice, so the rest of the run rolls as it did before chests.
+            for _ in 0..loot.boss_chests {
+                commands.spawn((
+                    library.animated(SpriteId::BossChest, PICKUP_FPS),
+                    Transform::from_translation(at.extend(layer::PICKUP)),
+                    Pickup {
+                        reward: Reward::Chest,
+                        position: at,
+                        velocity: Vec2::ZERO,
+                        phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                    },
+                    Interpolated::default(),
+                    DespawnOnExit(GameState::InRun),
+                ));
             }
         }
     }
@@ -249,7 +268,7 @@ pub fn fold_far_orbs(
 /// Hands pickups that reached the living hero over to them.
 pub fn collect(
     mut hero: Single<(&Transform, &mut Health), With<Player>>,
-    hero_state: Res<HeroState>,
+    mut hero_state: ResMut<HeroState>,
     tuning: Res<Tuning>,
     pickups: Query<(Entity, &Pickup)>,
     mut commands: Commands,
@@ -270,6 +289,9 @@ pub fn collect(
                 collected.write(XpCollected { amount: hero_state.stats.xp_for(amount) });
             }
             Reward::Heart(amount) => hero_health.heal(amount),
+            // A choice like a level-up's, of rare and legendary kut only
+            // (the app's session deals it).
+            Reward::Chest => hero_state.chests += 1,
         }
         commands.entity(entity).try_despawn();
     }

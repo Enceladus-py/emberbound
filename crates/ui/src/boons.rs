@@ -166,7 +166,12 @@ fn spawn_overlay(
         BackgroundColor(theme::NIGHT.with_alpha(0.82)),
         children![
             (
-                label(say(language.0, Key::LevelUp), font::HEADLINE, theme::XP),
+                // A boss chest's offer, of rare and legendary kut, says so.
+                label(
+                    say(language.0, if hero.chests > 0 { Key::ChestOffer } else { Key::LevelUp }),
+                    font::HEADLINE,
+                    theme::XP
+                ),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) }
             ),
             label(say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]), font::BODY, theme::MUTED),

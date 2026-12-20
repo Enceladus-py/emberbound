@@ -221,6 +221,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::SunBeam => projectiles::sun_beam(),
         SpriteId::EmberOrb => effects::ember_orb(),
         SpriteId::Heart => effects::heart(),
+        SpriteId::BossChest => props::boss_chest(),
         SpriteId::Spark => effects::spark(),
         SpriteId::Puff => effects::puff(),
         SpriteId::Shadow => effects::shadow(),

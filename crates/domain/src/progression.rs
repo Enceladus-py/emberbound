@@ -342,6 +342,10 @@ pub struct Loot {
     pub collect_radius: f32,
     #[serde(default = "Loot::default_max_ember_orbs")]
     pub max_ember_orbs: u32,
+    /// Chests a slain boss leaves where it fell: gathered, each deals a
+    /// level-up's choice of rare and legendary kut only (left out, one).
+    #[serde(default = "Loot::default_boss_chests")]
+    pub boss_chests: u32,
 }
 
 impl Loot {
@@ -375,6 +379,9 @@ impl Loot {
     fn default_max_ember_orbs() -> u32 {
         250
     }
+    fn default_boss_chests() -> u32 {
+        1
+    }
 }
 
 impl Default for Loot {
@@ -390,6 +397,7 @@ impl Default for Loot {
             magnet_rate: Self::default_magnet_rate(),
             collect_radius: Self::default_collect_radius(),
             max_ember_orbs: Self::default_max_ember_orbs(),
+            boss_chests: Self::default_boss_chests(),
         }
     }
 }
@@ -553,6 +561,9 @@ impl Progression {
         }
         if loot.dragon_hearts > 64 {
             return fail(format!("loot: dragon_hearts must be 64 or fewer, got {}", loot.dragon_hearts));
+        }
+        if loot.boss_chests > 4 {
+            return fail(format!("loot: boss_chests must be 4 or fewer, got {}", loot.boss_chests));
         }
         if loot.max_ember_orbs == 0 {
             return fail("loot: max_ember_orbs must be at least 1".into());
@@ -1065,6 +1076,7 @@ mod tests {
                 magnet_rate: 7.0,
                 collect_radius: 7.0,
                 max_ember_orbs: 250,
+                boss_chests: 1,
             }
         );
         assert_eq!(AimAssist::default(), AimAssist { margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0 });
