@@ -40,6 +40,7 @@
 //! - [`finish`]: a light colour grade and vignette over the image.
 //! - [`ambience`]: a few motes of pollen or flakes of snow in the air.
 //! - [`steps`]: the puffs the hero's steps kick up.
+//! - [`life`]: bodies hop as they walk, lean into it and breathe standing.
 //!
 //! Everything is cheap on purpose, for phones: one shadow cascade, no
 //! anti-aliasing, one full-screen pass at the art's own resolution, models
@@ -49,6 +50,7 @@
 mod ambience;
 mod finish;
 mod lamps;
+mod life;
 mod light;
 mod steps;
 mod terrain;
