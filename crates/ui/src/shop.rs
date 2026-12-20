@@ -235,7 +235,7 @@ fn spawn_shop(
                                         ..default()
                                     },
                                 );
-                                line.spawn(tile_button(
+                                line.spawn(outfit_button(
                                     pick,
                                     index as u32,
                                     row as u32,
