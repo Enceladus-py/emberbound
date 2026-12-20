@@ -431,6 +431,11 @@ fn flows_at(seed: u64, mix: &TerrainMix, rivers: Channels, x: i32, y: i32) -> Ti
 /// scoured down to frozen earth.
 const DRIFT_TROUGH: f32 = 0.3;
 
+/// How high Buzkar's drifts stand next to Kumsar's dunes of the same
+/// spacing: low, so their shading reads as soft snow on white ground and
+/// not as dark stains.
+const DRIFT_HEIGHT: f32 = 0.4;
+
 /// How wide the ring of pines round one of Buzkar's lakes is, on the
 /// lake noise's own scale.
 const PINE_RING: f32 = 0.09;
@@ -523,7 +528,7 @@ pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
         Layout::Drifts { wind, spacing } => Some(if lake_noise(seed, fx, fy) < mix.sand {
             0.0
         } else {
-            Dunes::new(wind, spacing, DRIFT_TROUGH).height(seed, fx, fy)
+            Dunes::new(wind, spacing, DRIFT_TROUGH).height(seed, fx, fy) * DRIFT_HEIGHT
         }),
         Layout::Flows { downhill, spacing, width } => {
             // The basalt steps up from the rivers in terraces.
