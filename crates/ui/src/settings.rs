@@ -14,10 +14,12 @@ use emberbound_domain::profile::{
     Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
 };
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, device_label, label, panel, say, say_with, set_text, text_shadow};
+use crate::widgets::{
+    DeviceText, TITLE_ROOM, corner_title, device_label, label, panel, say, say_with, set_text, text_shadow,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Settings), spawn_settings)
@@ -242,17 +244,22 @@ fn spawn_settings(
                 height: percent(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(18),
+                // From the top, clear of the title in the corner: on a phone
+                // the settings fill the height, and the rows matter more
+                // than the last lines of the controls list.
+                justify_content: JustifyContent::FlexStart,
+                row_gap: px(10),
+                padding: UiRect::top(px(TITLE_ROOM)),
                 ..default()
             },
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
-                label(say(lang, Key::SettingsTitle), font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+                label(say(lang, Key::SettingsTitle), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                corner_title(),
             ));
             root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
                 .with_children(|columns| {
@@ -286,7 +293,7 @@ fn spawn_settings(
 }
 
 fn column() -> Node {
-    Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() }
+    Node { flex_direction: FlexDirection::Column, row_gap: px(5), ..default() }
 }
 
 fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundle + use<> {

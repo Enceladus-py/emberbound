@@ -27,12 +27,12 @@ use emberbound_domain::profile::{Loadout, Profile, RealmId, TESTING_UNLOCK_ALL};
 use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
-use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
+use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::dragons::waiting;
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow};
+use crate::widgets::{DeviceText, corner_title, label, say, say_with, set_text, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Realms), open)
@@ -52,7 +52,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// The map on a card: tiles across and down, and each tile's size on screen.
 const MAP_TILES: (i32, i32) = (48, 24);
-const MAP_SCALE: f32 = 6.0;
+const MAP_SCALE: f32 = 5.0;
 /// The world seed each realm's little map is drawn from.
 const MAP_SEED: u64 = 7;
 /// Room kept for a blurb (two lines of small text), so cards never change
@@ -331,11 +331,12 @@ fn open(
         ))
         .id();
     commands.entity(root).with_children(|screen| {
-        screen.spawn(backdrop(&fire, 0.8));
+        screen.spawn(backdrop(&fire, MENU_DIM));
         screen.spawn((
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            corner_title(),
         ));
     });
     commands.entity(root).add_child(carousel);
@@ -433,14 +434,16 @@ fn card(
                 Pickable::IGNORE,
             ),
             label(say(lang, Key::Realm(realm)), font::TITLE, theme::PARCHMENT),
+            // The cards peeking in show just which realm each is (#340).
             (
                 label(say(lang, Key::RealmBlurb(realm)), font::SMALL, theme::MUTED),
                 TextLayout::justify(Justify::Center),
                 Node { max_width: px(CARD_WIDTH - 36.0), min_height: px(BLURB_HEIGHT), ..default() },
+                CardDetail,
             ),
-            label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER),
-            (BossChain, label(ruler, font::BODY, theme::PARCHMENT)),
-            (BossChain, label(chain, font::SMALL, theme::MUTED)),
+            (label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER), CardDetail),
+            (BossChain, label(ruler, font::BODY, theme::PARCHMENT), CardDetail),
+            (BossChain, label(chain, font::SMALL, theme::MUTED), CardDetail),
             (
                 CardStatus,
                 label(status, status_size, status_color),

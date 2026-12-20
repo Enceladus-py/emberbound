@@ -23,12 +23,14 @@ use emberbound_domain::companion::{Element, GrowthStage};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{DragonId, Loadout, Profile};
 
-use crate::carousel::{self, CARD_WIDTH, CardBody, Carousel};
-use crate::hearth::{HearthFire, backdrop};
+use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::heroes::UnlockAll;
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
+use crate::widgets::{
+    DeviceText, corner_title, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
@@ -214,7 +216,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
         ))
         .id();
     commands.entity(root).with_children(|screen| {
-        screen.spawn(backdrop(&fire, 0.8));
+        screen.spawn(backdrop(&fire, MENU_DIM));
         screen.spawn((
             Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
             children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
@@ -223,6 +225,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            corner_title(),
         ));
     });
     commands.entity(root).add_child(carousel);
@@ -329,11 +332,12 @@ fn card(
                 ],
             ),
             label(say(lang, Key::Companion(dragon)), font::TITLE, theme::PARCHMENT),
-            label(say(lang, Key::CompanionEpithet(dragon)), font::SMALL, theme::MUTED),
-            heading(Key::BreathLabel),
-            blurb(Key::BreathBlurb(dragon.breath())),
-            heading(Key::BondLabel),
-            blurb(Key::BondBlurb(dragon.bond_perk())),
+            // The cards peeking in show just who each dragon is (#340).
+            (label(say(lang, Key::CompanionEpithet(dragon)), font::SMALL, theme::MUTED), CardDetail),
+            (heading(Key::BreathLabel), CardDetail),
+            (blurb(Key::BreathBlurb(dragon.breath())), CardDetail),
+            (heading(Key::BondLabel), CardDetail),
+            (blurb(Key::BondBlurb(dragon.bond_perk())), CardDetail),
             (label(status, font::BODY, status_color), Node { min_height: px(STATUS_HEIGHT), ..default() }),
         ],
     )

@@ -32,10 +32,12 @@ use emberbound_domain::profile::Profile;
 use emberbound_pixelart::{GearGlyph, GearIcon};
 
 use crate::end_screens::gear_rarity_color;
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow, button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
+use crate::widgets::{
+    DeviceText, TITLE_ROOM, corner_title, label, panel, say, say_with, set_text, sprite_image, text_shadow,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EquipmentReturn>()
@@ -230,20 +232,23 @@ fn spawn_screen(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 row_gap: px(14),
+                // Clear of the title and the count in the corners above.
+                padding: UiRect::top(px(TITLE_ROOM)),
                 ..default()
             },
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(fire, 0.8));
+            root.spawn(backdrop(fire, MENU_DIM));
             root.spawn((
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 Pickable::IGNORE,
                 children![(FoundCount, label("", font::BODY, theme::PARCHMENT), text_shadow(font::BODY))],
             ));
             root.spawn((
-                label(say(lang, Key::MenuEquipment), font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+                label(say(lang, Key::MenuEquipment), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                corner_title(),
             ));
             root.spawn((
                 Node { column_gap: px(20), align_items: AlignItems::Stretch, ..default() },

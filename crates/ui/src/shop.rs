@@ -20,7 +20,7 @@ use emberbound_domain::looks::{Dye, LookError};
 use emberbound_domain::profile::Profile;
 use emberbound_pixelart::{self as pixelart, Rgba};
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
@@ -120,7 +120,7 @@ fn spawn_shop(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             // The hero in their look, and the Scales.
             root.spawn(Node {
                 flex_direction: FlexDirection::Column,

@@ -78,9 +78,39 @@ fn load_pixel_font(mut fonts: ResMut<Assets<Font>>) {
     fonts.insert(&PIXEL_FONT, Font::from_bytes(pixel_font_ttf())).expect("the font handle is a constant");
 }
 
+/// A window this short or shorter is a phone held sideways: its layouts
+/// are fitted to [`PHONE_DESIGN_HEIGHT`] instead, so their text and
+/// buttons come out larger where the screen is smallest (#340).
+const PHONE_HEIGHT: f32 = 480.0;
+const PHONE_DESIGN_HEIGHT: f32 = 600.0;
+
+/// How much the design pixels are stretched in a `width` by `height` window.
+fn ui_scale(width: f32, height: f32) -> f32 {
+    let design_height = if height <= PHONE_HEIGHT { PHONE_DESIGN_HEIGHT } else { DESIGN_HEIGHT };
+    (height / design_height).min(width / DESIGN_MIN_WIDTH).clamp(0.4, 6.0)
+}
+
 fn fit_ui_to_window(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiScale>) {
-    let fit = (window.height() / DESIGN_HEIGHT).min(window.width() / DESIGN_MIN_WIDTH).clamp(0.4, 6.0);
+    let fit = ui_scale(window.width(), window.height());
     if (scale.0 - fit).abs() > 0.005 {
         scale.0 = fit;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A phone held sideways gets larger text than a straight fit would
+    /// give it, and still at least the 960 design pixels across that every
+    /// layout needs; a desktop window is fitted as before.
+    #[test]
+    fn phones_get_larger_text() {
+        let phone = ui_scale(844.0, 390.0);
+        assert!(phone > 390.0 / DESIGN_HEIGHT + 0.05);
+        assert!(844.0 / phone >= DESIGN_MIN_WIDTH);
+        assert!(390.0 / phone >= PHONE_DESIGN_HEIGHT - 0.01);
+        assert_eq!(ui_scale(1280.0, 720.0), 1.0);
+        assert_eq!(ui_scale(1920.0, 1080.0), 1.5);
     }
 }

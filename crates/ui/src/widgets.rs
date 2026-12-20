@@ -47,6 +47,17 @@ pub fn label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (Text::new(text), theme::text_font(size), TextColor(color), Pickable::IGNORE)
 }
 
+/// Where a screen's title sits: in the top left corner, out of the flow of
+/// the screen's cards and lists, so a phone held sideways has the whole
+/// height for them (#340).
+pub fn corner_title() -> Node {
+    Node { position_type: PositionType::Absolute, top: px(14), left: px(28), ..default() }
+}
+
+/// The room a screen that fills its height leaves at its top for the
+/// [`corner_title`].
+pub const TITLE_ROOM: f32 = 52.0;
+
 /// A [`label`] with a hard drop shadow, for text drawn over the world.
 pub fn shadowed_label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (label(text, size, color), text_shadow(size))

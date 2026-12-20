@@ -13,10 +13,10 @@ use emberbound_domain::forge::{ForgeUpgrade, GREED_PERCENT, MAX_RANK, MIGHT_PERC
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow};
+use crate::widgets::{DeviceText, corner_title, label, panel, say, say_with, set_text, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Forge), spawn_forge)
@@ -103,7 +103,7 @@ fn spawn_forge(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
@@ -113,8 +113,9 @@ fn spawn_forge(
                 )],
             ));
             root.spawn((
-                label(say(lang, Key::MenuForge), font::HEADLINE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
+                label(say(lang, Key::MenuForge), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                corner_title(),
             ));
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {

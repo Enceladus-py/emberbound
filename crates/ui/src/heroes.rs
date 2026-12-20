@@ -34,11 +34,13 @@ use emberbound_domain::roster::{Roster, WeaponId};
 
 use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::equipment::EquipmentReturn;
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image};
+use crate::widgets::{
+    DeviceText, corner_title, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
@@ -341,7 +343,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
         ))
         .id();
     commands.entity(root).with_children(|screen| {
-        screen.spawn(backdrop(&fire, 0.8));
+        screen.spawn(backdrop(&fire, MENU_DIM));
         screen.spawn((
             Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
             children![(Wallet, label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
@@ -350,6 +352,7 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            corner_title(),
         ));
     });
     commands.entity(root).add_child(carousel);
