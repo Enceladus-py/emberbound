@@ -14,7 +14,7 @@ use emberbound_domain::profile::{
     Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
 };
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, device_label, label, panel, say, say_with, set_text, text_shadow};
@@ -249,7 +249,7 @@ fn spawn_settings(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
                 label(say(lang, Key::SettingsTitle), font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },

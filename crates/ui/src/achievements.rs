@@ -25,7 +25,7 @@ use emberbound_domain::achievements::{Achievement, AchievementId, Figure, Reward
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::profile::Profile;
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, RowEntry};
 use crate::records::{Tab, tabs};
 use crate::theme::{self, font};
@@ -149,7 +149,7 @@ fn spawn_screen(
         .id();
     let mut active_tab = None;
     commands.entity(root).with_children(|root| {
-        root.spawn(backdrop(&fire, 0.8));
+        root.spawn(backdrop(&fire, MENU_DIM));
         root.spawn((
             label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },

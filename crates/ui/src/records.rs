@@ -11,7 +11,7 @@ use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
 use crate::end_screens::best_run;
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow, RowEntry, button};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, centered_label, label, panel, say, text_shadow};
@@ -129,7 +129,7 @@ fn spawn_records(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
                 label(say(lang, Key::MenuRecords), font::HEADLINE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },

@@ -32,7 +32,7 @@ use emberbound_domain::profile::Profile;
 use emberbound_pixelart::{GearGlyph, GearIcon};
 
 use crate::end_screens::gear_rarity_color;
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow, button};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
@@ -235,7 +235,7 @@ fn spawn_screen(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(fire, 0.8));
+            root.spawn(backdrop(fire, MENU_DIM));
             root.spawn((
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 Pickable::IGNORE,

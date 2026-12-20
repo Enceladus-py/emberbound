@@ -48,6 +48,11 @@ impl HearthFire {
 #[derive(Component)]
 pub struct HearthBackdrop;
 
+/// How far the fire behind every menu but the main one is darkened: to a
+/// low glow, so the screen's own cards and text are all that catch the eye
+/// (#340).
+pub const MENU_DIM: f32 = 0.93;
+
 /// The fire behind a menu, filling the screen; `dim` darkens it for screens
 /// that need their text to stand out.
 pub fn backdrop(fire: &HearthFire, dim: f32) -> impl Bundle {

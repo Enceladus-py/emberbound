@@ -13,7 +13,7 @@ use emberbound_domain::forge::{ForgeUpgrade, GREED_PERCENT, MAX_RANK, MIGHT_PERC
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, button};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow};
@@ -103,7 +103,7 @@ fn spawn_forge(
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, 0.8));
+            root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
