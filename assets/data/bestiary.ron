@@ -841,8 +841,8 @@
             )),
         ),
         // The encore's own bosses (#359): one a realm, met in the encore
-        // once its chain has fallen, beside the chain's own. Their sprites
-        // are placeholders of the same build until they are drawn.
+        // once its chain has fallen, beside the chain's own. Each is drawn
+        // at the build of the boss whose pattern it shares (#348).
         // Tokmak, the Goblin King: keeps away behind his goblins and slimes
         // and throws fans of thorns.
         (

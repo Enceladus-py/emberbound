@@ -440,6 +440,23 @@ pub enum SpriteId {
     LavaFlood,
     /// A ring of cool stone that stays safe in it (16x16).
     SafeRing,
+    // --- The encore's own bosses (#359), one a realm ---
+    /// Tokmak, the Goblin King: a fat crowned goblin in a cloak of bark and
+    /// autumn leaves, holding up a thorn sceptre (32x32, two frames:
+    /// holding, calling). Drawn in greens, worn in his goblins' violet.
+    GoblinKing,
+    /// Buzgoz, the Ice Watcher: a tall totem of blue ice-stone with one
+    /// great slit eye (32x32, two frames: watching, blazing).
+    IceSentinel,
+    /// Kumkan, the Dune Breaker: a ram-headed brute of sandstone and
+    /// bronze with huge fists (32x32, two frames: fists planted, raised).
+    DuneBreaker,
+    /// Sazgoz, the Reed Watcher: a drowned stone head hung with weed, a
+    /// lantern in its eye (32x32, two frames: glowing, blazing).
+    ReedWatcher,
+    /// Kozhan, the Cinder Caller: a robed fire priest in a horned bone mask,
+    /// fire in both hands (32x32, two frames: chanting, flaring).
+    CinderCaller,
     /// 32x32 hero portraits for the HUD: each [`PortraitBust`] with each
     /// [`PortraitFace`], eyes open and blinking; [`portrait_frame`] finds one.
     HeroPortraits,
@@ -866,7 +883,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 234] = [
+    pub const ALL: [SpriteId; 239] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1098,6 +1115,11 @@ impl SpriteId {
         SpriteId::DragonAshenTrue,
         SpriteId::LavaFlood,
         SpriteId::SafeRing,
+        SpriteId::GoblinKing,
+        SpriteId::IceSentinel,
+        SpriteId::DuneBreaker,
+        SpriteId::ReedWatcher,
+        SpriteId::CinderCaller,
         SpriteId::HeroPortraits,
         SpriteId::CooldownSweep,
         SpriteId::ChargeRing,
@@ -1262,6 +1284,7 @@ mod tests {
             ObsidianColossus | ImpLord | WraithQueen | LavaFlood => (32, 32),
             LavaCrack | AshGale => (32, 8),
             ImpPortal | SafeRing => (16, 16),
+            GoblinKing | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller => (32, 32),
             HeroPortraits | CooldownSweep => (32, 32),
             ChargeRing => (48, 48),
             AimPointer => (7, 7),
@@ -2064,6 +2087,93 @@ mod tests {
         let alpha = |y: usize| beam.frames[0][(y * 32 + 5) * 4 + 3];
         assert!(alpha(3) > alpha(1), "the core outshines the edge");
         assert!(opaque(&sheet(SandSpit).frames[0]) < opaque(&sheet(Scarab).frames[0]) * 2);
+    }
+
+    /// The encore's own bosses (#359) are drawn at the size and frame count
+    /// of the boss whose pattern each shares, so they fit its fighting
+    /// pattern; each moves between its frames, and each has a shape of its
+    /// own, unlike any other boss's or one another's.
+    #[test]
+    fn the_encore_bosses_are_their_own() {
+        use SpriteId::*;
+        let encore = [
+            (GoblinKing, FrostShaman),
+            (IceSentinel, TombGuardian),
+            (DuneBreaker, ScorpionQueen),
+            (ReedWatcher, TombGuardian),
+            (CinderCaller, BogWitch),
+        ];
+        let shape = |frame: &[u8]| frame.chunks(4).map(|px| px[3] > 0).collect::<Vec<_>>();
+        let bosses = [
+            YetiChieftain,
+            FrostShaman,
+            DrownedCaptain,
+            BogWitch,
+            LeechMother,
+            Hydra,
+            ScorpionQueen,
+            TombGuardian,
+            SandSerpent,
+            ObsidianColossus,
+            ImpLord,
+            WraithQueen,
+            GoblinKing,
+            IceSentinel,
+            DuneBreaker,
+            ReedWatcher,
+            CinderCaller,
+        ];
+        for (own, borrowed) in encore {
+            let (own_sheet, borrowed) = (sheet(own), sheet(borrowed));
+            assert_eq!(
+                (own_sheet.frame_width, own_sheet.frame_height, own_sheet.frames.len()),
+                (borrowed.frame_width, borrowed.frame_height, borrowed.frames.len()),
+                "{own:?}"
+            );
+            assert_ne!(own_sheet.frames[0], own_sheet.frames[1], "{own:?} moves");
+            for other in bosses.into_iter().filter(|&other| other != own) {
+                let other_sheet = sheet(other);
+                if (other_sheet.frame_width, other_sheet.frame_height)
+                    == (own_sheet.frame_width, own_sheet.frame_height)
+                {
+                    assert_ne!(
+                        shape(&own_sheet.frames[0]),
+                        shape(&other_sheet.frames[0]),
+                        "{own:?} {other:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Each of the encore's bosses stands out on its realm's ground: under a
+    /// quarter of its pixels are near the ground's own colour.
+    #[test]
+    fn the_encore_bosses_stand_out_on_their_ground() {
+        use SpriteId::*;
+        let grounds: [(SpriteId, [u8; 3]); 5] = [
+            (GoblinKing, [0x4f, 0x7a, 0x3a]),
+            (IceSentinel, [0xdf, 0xe6, 0xee]),
+            (DuneBreaker, [0xc9, 0xa6, 0x6b]),
+            (ReedWatcher, [0x3f, 0x5a, 0x4a]),
+            (CinderCaller, [0x34, 0x31, 0x3c]),
+        ];
+        for (id, ground) in grounds {
+            for frame in sheet(id).frames {
+                let pixels: Vec<&[u8]> = frame.chunks(4).filter(|px| px[3] > 0).collect();
+                let near = pixels
+                    .iter()
+                    .filter(|px| {
+                        (0..3).map(|i| (i32::from(px[i]) - i32::from(ground[i])).abs()).sum::<i32>() < 60
+                    })
+                    .count();
+                assert!(
+                    near * 4 < pixels.len(),
+                    "{id:?}: {near} of {} pixels melt into its ground",
+                    pixels.len()
+                );
+            }
+        }
     }
 
     /// The cooldown shade shrinks frame by frame as the move recharges,
