@@ -392,6 +392,8 @@ pub enum Key {
     LevelUp,
     /// The boon screen's headline for a boss chest's offer.
     ChestOffer,
+    /// The ribbon on a weapon evolution's card, in place of its rarity.
+    Evolution,
     /// `{0}`: level.
     ChooseBoon,
     /// The boon screen's button that trades the offer for a fresh one:
@@ -653,6 +655,7 @@ impl Key {
             Key::EliteName,
             LevelUp,
             Key::ChestOffer,
+            Key::Evolution,
             ChooseBoon,
             Key::RerollBoons,
             Key::BanishBoons,

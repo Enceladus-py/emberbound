@@ -778,10 +778,27 @@ pub enum BoonGlyph {
     FireBreath,
     /// A heart borne up on wings.
     WingedHeart,
+    // Weapon evolutions: each its paired kut's picture, smaller, in rays.
+    /// A sweeping crescent in a ring of dawn light (the Arc's evolution).
+    EvolvedDawnblade,
+    /// A keen eye in a ring of dawn light (the Thrust's evolution).
+    EvolvedSkypiercer,
+    /// A burning blade in a ring of dawn light (the Cone's evolution).
+    EvolvedInfernoMaw,
+    /// A falcon's talon in a ring of dawn light (the Projectile's evolution).
+    EvolvedStormVolley,
+    /// An ember halo in a ring of dawn light (the Orbit's evolution).
+    EvolvedSunWheel,
+    /// An anvil in a ring of dawn light (the Ground's evolution).
+    EvolvedEarthshaker,
+    /// A wing in a ring of dawn light (the Dash-cut's evolution).
+    EvolvedShadowRend,
+    /// A flame heart in a ring of dawn light (the Dragon Whistle's evolution).
+    EvolvedElderBond,
 }
 
 impl BoonGlyph {
-    pub const ALL: [BoonGlyph; 45] = [
+    pub const ALL: [BoonGlyph; 53] = [
         BoonGlyph::Whetstone,
         BoonGlyph::ShieldHeart,
         BoonGlyph::WingedBoot,
@@ -827,6 +844,14 @@ impl BoonGlyph {
         BoonGlyph::DragonEgg,
         BoonGlyph::FireBreath,
         BoonGlyph::WingedHeart,
+        BoonGlyph::EvolvedDawnblade,
+        BoonGlyph::EvolvedSkypiercer,
+        BoonGlyph::EvolvedInfernoMaw,
+        BoonGlyph::EvolvedStormVolley,
+        BoonGlyph::EvolvedSunWheel,
+        BoonGlyph::EvolvedEarthshaker,
+        BoonGlyph::EvolvedShadowRend,
+        BoonGlyph::EvolvedElderBond,
     ];
 }
 

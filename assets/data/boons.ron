@@ -254,6 +254,94 @@
                 (stat: HeartHeal, change: Plus(10.0)),
             ],
         ),
+        // Weapon evolutions. A boss chest deals its weapon pattern's
+        // evolution first, once the hero holds the kut it `needs`; an
+        // ordinary offer never deals one. Each is Legendary, taken once.
+        (
+            boon: Dawnblade,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Arc, needs: SweepingArc)),
+            effects: [
+                (stat: Damage, change: Times(1.4)),
+                (stat: AttackReach, change: Times(1.25)),
+            ],
+        ),
+        (
+            boon: Skypiercer,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Thrust, needs: KeenEye)),
+            effects: [
+                (stat: CritChance, change: Plus(0.15), at_most: Some(1.0)),
+                (stat: CritMultiplier, change: Times(1.5)),
+                (stat: AttackReach, change: Times(1.3)),
+            ],
+        ),
+        (
+            boon: InfernoMaw,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Cone, needs: Smoulder)),
+            effects: [
+                (stat: Damage, change: Times(1.3)),
+                (stat: AttackReach, change: Times(1.2)),
+                (stat: SmoulderDamage, change: Plus(6.0)),
+            ],
+        ),
+        (
+            boon: StormVolley,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Projectile, needs: FalconsTalon)),
+            effects: [
+                (stat: AttackCooldown, change: Times(0.7), at_least: Some(0.12)),
+                (stat: Damage, change: Times(1.2)),
+            ],
+        ),
+        (
+            boon: SunWheel,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Orbit, needs: EmberHalo)),
+            effects: [
+                (stat: Damage, change: Times(1.35)),
+                (stat: AttackReach, change: Times(1.2)),
+                (stat: HaloDamage, change: Plus(8.0)),
+            ],
+        ),
+        (
+            boon: Earthshaker,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Ground, needs: HeavyHand)),
+            effects: [
+                (stat: Damage, change: Times(1.45)),
+                (stat: Knockback, change: Times(1.5)),
+            ],
+        ),
+        (
+            boon: ShadowRend,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: DashCut, needs: Wingbeat)),
+            effects: [
+                (stat: DashCooldown, change: Times(0.7), at_least: Some(0.3)),
+                (stat: Damage, change: Times(1.3)),
+                (stat: DashTrailDamage, change: Plus(10.0)),
+            ],
+        ),
+        (
+            boon: ElderBond,
+            rarity: Legendary,
+            max_stacks: Some(1),
+            evolves: Some((pattern: Companion, needs: EmberHeart)),
+            effects: [
+                (stat: CompanionDamage, change: Times(1.5)),
+                (stat: CompanionCooldown, change: Times(0.75), at_least: Some(0.25)),
+                (stat: CompanionPierce, change: Plus(1.0)),
+            ],
+        ),
     ],
     // Run variety: the most the newer kut's powers may do, however many
     // stack. A swing never recharges quicker than `attack_cooldown_floor`
