@@ -22,6 +22,38 @@ const SHAKE_DECAY: f32 = 1.5;
 const LOW_QUALITY_SHAKE: f32 = 0.4;
 /// Aspect ratio assumed while the window has no usable size.
 const FALLBACK_ASPECT: f32 = 16.0 / 9.0;
+/// The least height the view shows, in world units: on a phone held
+/// sideways (wider than 16:9) the view comes in to keep a 16:9 screen's
+/// width, down to this, so heroes and monsters draw larger where the
+/// screen is smallest.
+const PHONE_VIEW_HEIGHT: f32 = 180.0;
+
+/// How tall a view of `aspect` (width over height) is, in world units:
+/// [`VIEW_HEIGHT`] up to 16:9, then as wide as a 16:9 view, but at least
+/// [`PHONE_VIEW_HEIGHT`] tall.
+fn view_height(aspect: f32) -> f32 {
+    (VIEW_HEIGHT * FALLBACK_ASPECT / aspect).clamp(PHONE_VIEW_HEIGHT, VIEW_HEIGHT)
+}
+
+/// The window's aspect, or the fallback while it has no usable size.
+fn aspect_of(window: Option<&Window>) -> f32 {
+    window
+        .filter(|window| window.width() > 0.0 && window.height() > 0.0)
+        .map_or(FALLBACK_ASPECT, |window| window.width() / window.height())
+}
+
+/// Fits the view to the window's shape (see [`view_height`]).
+fn fit_view(
+    window: Query<&Window, With<PrimaryWindow>>,
+    mut camera: Single<&mut Projection, With<MainCamera>>,
+) {
+    let height = view_height(aspect_of(window.single().ok()));
+    if let Projection::Orthographic(ortho) = camera.as_mut()
+        && !matches!(ortho.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == height)
+    {
+        ortho.scaling_mode = ScalingMode::FixedVertical { viewport_height: height };
+    }
+}
 
 /// Where the camera rests without shake. Kept apart from the camera's
 /// `Transform` so that shake offsets never leak into the follow position.
@@ -45,10 +77,9 @@ fn spawn_camera(mut commands: Commands) {
 
 /// Half of the world area the camera shows, from the window's aspect ratio.
 fn half_view(window: Option<&Window>) -> Vec2 {
-    let aspect = window
-        .filter(|window| window.width() > 0.0 && window.height() > 0.0)
-        .map_or(FALLBACK_ASPECT, |window| window.width() / window.height());
-    Vec2::new(VIEW_HEIGHT * aspect, VIEW_HEIGHT) * 0.5
+    let aspect = aspect_of(window);
+    let height = view_height(aspect);
+    Vec2::new(height * aspect, height) * 0.5
 }
 
 /// Keeps the view inside the map, if it has an edge. On an axis where the
@@ -124,6 +155,24 @@ pub(crate) fn apply_shake(
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<CameraFocus>()
         .add_systems(Startup, spawn_camera)
+        .add_systems(PreUpdate, fit_view)
         .add_systems(OnEnter(GameState::InRun), snap_to_start.in_set(RunSetup::Spawn))
         .add_systems(Update, (follow_hero, apply_shake).chain().run_if(in_state(GameState::InRun)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A phone held sideways sees as wide a field as a 16:9 screen, with
+    /// everything drawn larger; 16:9 and squarer screens see as before.
+    #[test]
+    fn a_wide_phone_comes_in_to_a_16_9_width() {
+        assert_eq!(view_height(16.0 / 9.0), VIEW_HEIGHT);
+        assert_eq!(view_height(4.0 / 3.0), VIEW_HEIGHT);
+        let phone = 844.0 / 390.0;
+        assert!(view_height(phone) < VIEW_HEIGHT && view_height(phone) >= PHONE_VIEW_HEIGHT);
+        assert!(view_height(phone) * phone >= VIEW_HEIGHT * 16.0 / 9.0 - 0.01);
+        assert_eq!(view_height(3.0), PHONE_VIEW_HEIGHT, "never closer than the phone's height");
+    }
 }
