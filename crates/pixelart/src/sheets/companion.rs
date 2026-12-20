@@ -1,5 +1,6 @@
 //! The dragon friends at three ages: Cinder, the ember dragon; Rime, her
-//! frost sister in pale blue with icicle horns; and Volta, the storm
+//! frost sister, a shape of her own: a long ice serpent with frill fins for
+//! wings and a crest of icicles; and Volta, the storm
 //! dragon in violet with a glowing crest between her horns; and Mossback,
 //! the forest dragon, a shape of his own: wingless and four-legged under a
 //! domed shell of mossy bark, with antler-like horns;
@@ -10,8 +11,8 @@
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    BLUE, COAL, CORAL, CREAM, FROST, GOLD, ICE, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, STONE,
-    STONE_DARK, STONE_LIGHT, VENOM, VIOLET, WHITE, outlined_art,
+    COAL, CORAL, CREAM, GOLD, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT,
+    VENOM, VIOLET, outlined_art,
 };
 
 fn cinder<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -41,16 +42,6 @@ fn sibling<const N: usize>(
 /// The horns: the gold of the topmost row that has any.
 fn horn_row(rows: &[Vec<char>]) -> Option<usize> {
     rows.iter().position(|row| row.contains(&'y'))
-}
-
-/// Rime: the horns grown a pixel taller into icicles.
-fn icicle_horns(rows: &mut [Vec<char>]) {
-    let Some(top) = horn_row(rows).filter(|&top| top > 0) else { return };
-    for x in 0..rows[top].len() {
-        if rows[top][x] == 'y' && rows[top - 1][x] == '.' {
-            rows[top - 1][x] = 'y';
-        }
-    }
 }
 
 /// Volta: the gap between the horns filled into one crest.
@@ -85,9 +76,6 @@ fn aurelion<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     cinder(frames)
 }
 
-const RIME: [(Rgba, Rgba); 6] =
-    [(MAROON, NAVY), (ORANGE, BLUE), (RED, SKY), (CORAL, ICE), (CREAM, FROST), (GOLD, WHITE)];
-
 const VOLTA: [(Rgba, Rgba); 6] =
     [(MAROON, NAVY), (ORANGE, SKY), (RED, PLUM), (CORAL, VIOLET), (CREAM, STEEL), (GOLD, VENOM)];
 
@@ -96,10 +84,6 @@ const UMBRA: [(Rgba, Rgba); 6] =
 
 fn umbra<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     sibling(frames, ember_eyes, &UMBRA)
-}
-
-fn rime<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
-    sibling(frames, icicle_horns, &RIME)
 }
 
 fn volta<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -142,7 +126,7 @@ pub fn hatchling() -> Vec<Canvas> {
 }
 
 pub fn rime_hatchling() -> Vec<Canvas> {
-    rime(&HATCHLING)
+    cinder(&RIME_HATCHLING)
 }
 
 pub fn volta_hatchling() -> Vec<Canvas> {
@@ -205,7 +189,7 @@ pub fn fledgling() -> Vec<Canvas> {
 }
 
 pub fn rime_fledgling() -> Vec<Canvas> {
-    rime(&FLEDGLING)
+    cinder(&RIME_FLEDGLING)
 }
 
 pub fn volta_fledgling() -> Vec<Canvas> {
@@ -276,7 +260,7 @@ pub fn drake() -> Vec<Canvas> {
 }
 
 pub fn rime_drake() -> Vec<Canvas> {
-    rime(&DRAKE)
+    cinder(&RIME_DRAKE)
 }
 
 pub fn volta_drake() -> Vec<Canvas> {
@@ -534,6 +518,126 @@ const MOSSBACK_DRAKE: [[&str; 20]; 2] = [
     ],
 ];
 
+/// Rime, a shape of her own (#267): a long, low ice serpent with frill
+/// fins in place of wings and a crest of icicles, swimming through the air
+/// (the second frame bobs).
+const RIME_HATCHLING: [[&str; 12]; 2] = [
+    [
+        "............",
+        ".........w..",
+        ".......wIw..",
+        "......UUUU..",
+        ".....UUUoUU.",
+        "....uUUUUUII",
+        "..i.uUUIw...",
+        ".iIuUUI.....",
+        ".uUUUUI..i..",
+        "uUIIUUUuuUi.",
+        ".u..uUUUUI..",
+        ".....uuuu...",
+    ],
+    [
+        ".........w..",
+        ".......wIw..",
+        "......UUUU..",
+        ".....UUUoUU.",
+        "....uUUUUUII",
+        "..i.uUUIw...",
+        ".iIuUUI.....",
+        ".uUUUUI..i..",
+        "uUIIUUUuuUi.",
+        ".u..uUUUUI..",
+        ".....uuuu...",
+        "............",
+    ],
+];
+
+const RIME_FLEDGLING: [[&str; 16]; 2] = [
+    [
+        "................",
+        ".............w..",
+        "...........wIw..",
+        ".........ii.Iw..",
+        "........iIUUUU..",
+        ".........UUUoUU.",
+        "........uUUUUUII",
+        "...ii...uUUIwIw.",
+        "..iIi..uUUI.....",
+        "..UUUuuUUI......",
+        ".uUUUUUUI.......",
+        "uUIIIIUUI...ii..",
+        "uU....uUUI.iIi..",
+        ".u.....uUUuuUUi.",
+        "........uUUUUI..",
+        ".........uuuu...",
+    ],
+    [
+        ".............w..",
+        "...........wIw..",
+        ".........ii.Iw..",
+        "........iIUUUU..",
+        ".........UUUoUU.",
+        "........uUUUUUII",
+        "...ii...uUUIwIw.",
+        "..iIi..uUUI.....",
+        "..UUUuuUUI......",
+        ".uUUUUUUI.......",
+        "uUIIIIUUI...ii..",
+        "uU....uUUI.iIi..",
+        ".u.....uUUuuUUi.",
+        "........uUUUUI..",
+        ".........uuuu...",
+        "................",
+    ],
+];
+
+const RIME_DRAKE: [[&str; 20]; 2] = [
+    [
+        "....................",
+        "................w...",
+        "..............wIw...",
+        "...........ii..Iw...",
+        "..........iIiUUUU...",
+        "...........UUUUoUU..",
+        "..........uUUUUUUII.",
+        "....ii....uUUIIwIw..",
+        "...iIi...uUUUI......",
+        "..iIIi..uUUUI.......",
+        "..UUUUuuUUUI........",
+        ".uUUUUUUUUI.........",
+        "uUUIIIIUUI.....ii...",
+        "uUI....uUUI...iIi...",
+        ".uI.....uUUuuuUUi...",
+        ".........uUUUUUIi...",
+        "..........uuuuI.....",
+        "....................",
+        "....................",
+        "....................",
+    ],
+    [
+        "....................",
+        "....................",
+        "................w...",
+        "..............wIw...",
+        "...........ii..Iw...",
+        "..........iIiUUUU...",
+        "...........UUUUoUU..",
+        "..........uUUUUUUII.",
+        "....ii....uUUIIwIw..",
+        "...iIi...uUUUI......",
+        "..iUUUuuuUUUI.......",
+        ".uUUUUUUUUUI........",
+        "uUUIIIIUUUI.....i...",
+        "uUI.....uUUI...iI...",
+        ".u.......uUUuuuUUi..",
+        "..........uUUUUUIi..",
+        "...........uuuuI....",
+        "....................",
+        "....................",
+        "....................",
+    ],
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,6 +647,15 @@ mod tests {
     /// them covers is covered by only one.
     /// Mossback is drawn in a shape of his own too (#269), as
     /// [`aurelion_has_a_shape_of_her_own`] measures it.
+    #[test]
+    fn rime_has_a_shape_of_her_own() {
+        for (hers, cinders) in
+            [(rime_hatchling(), hatchling()), (rime_fledgling(), fledgling()), (rime_drake(), drake())]
+        {
+            assert_differ(&hers, &cinders);
+        }
+    }
+
     #[test]
     fn mossback_has_a_shape_of_his_own() {
         for (his, cinders) in [
