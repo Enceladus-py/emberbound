@@ -31,6 +31,8 @@ crates/core/src/lib.rs VIEW_HEIGHT engine: the camera's view height in world uni
 crates/core/src/resources.rs CHUNK_CAPACITY engine: chunks kept in memory
 crates/core/src/resources.rs LOADED_RADIUS engine: chunks kept loaded round the hero
 crates/core/src/touch.rs AIM_DEAD_ZONE engine: touch input dead zone
+crates/core/src/view.rs FLAT cosmetic: the straight-down view's angle
+crates/core/src/view.rs ISOMETRIC cosmetic: the isometric view's angle
 
 # world
 crates/world/src/camera.rs FALLBACK_ASPECT engine: the view's shape with no window
@@ -39,6 +41,8 @@ crates/world/src/camera.rs FOLLOW_RATE cosmetic: how the camera eases after the 
 crates/world/src/camera.rs LOW_QUALITY_SHAKE cosmetic: screen shake
 crates/world/src/camera.rs SHAKE_DECAY cosmetic: screen shake
 crates/world/src/camera.rs SHAKE_STRENGTH cosmetic: screen shake
+crates/world/src/camera.rs TURNED_REACH cosmetic: how far a turned view's corners reach
+crates/world/src/camera.rs TURNED_VIEW_HEIGHT cosmetic: the turned view's least and most height
 crates/world/src/hero.rs ANIMATION_FPS cosmetic: animation rate
 crates/world/src/hero.rs CAST_SECONDS cosmetic: how long the casting pose shows
 crates/world/src/hero.rs GHOST_ALPHA cosmetic: after-image alpha

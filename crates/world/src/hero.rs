@@ -302,9 +302,11 @@ fn animate_hero(
         strike.0 = strike.0.max(strike_hold(hero.stats.attack_cooldown));
     }
     let (velocity, facing, dash, sprite, anim) = &mut *player;
-    // Straight up or down keeps the previous side.
-    if facing.x != 0.0 {
-        let flip = facing.x < 0.0;
+    // Straight up or down the screen keeps the previous side; the side is
+    // the screen's, however the world is turned (#339).
+    let across = emberbound_core::ViewAngle::get().to_screen(facing.0).x;
+    if across.abs() > 1e-4 {
+        let flip = across < 0.0;
         if sprite.flip_x != flip {
             sprite.flip_x = flip;
         }

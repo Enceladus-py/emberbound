@@ -91,15 +91,15 @@ fn point(
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
     mut pointers: Query<(&Pointer, &mut Node, &mut Visibility, &mut BackgroundColor)>,
 ) {
+    // The screen, in the camera's own units, and the way from the world into
+    // them: the camera may be turned and squashed (an isometric view, #339).
     let view = camera.single().ok().and_then(|(transform, projection)| match projection {
-        Projection::Orthographic(ortho) => {
-            let centre = transform.translation.truncate();
-            Some(Rect::from_corners(centre + ortho.area.min, centre + ortho.area.max))
-        }
+        Projection::Orthographic(ortho) => Some((ortho.area, transform.to_matrix().inverse())),
         _ => None,
     });
+    let on_screen = |p: Vec2| view.map(|(_, into)| into.transform_point3(p.extend(0.0)).truncate());
     // While several bosses stand (Kulzar's elders), the nearest one.
-    let centre = view.map_or(Vec2::ZERO, |view| view.center());
+    let centre = camera.single().map_or(Vec2::ZERO, |(transform, _)| transform.translation.truncate());
     let dragon = dragons
         .iter()
         .filter(|(_, health)| !health.is_dead())
@@ -113,7 +113,9 @@ fn point(
             Pointer::Dragon => dragon,
             Pointer::Relic => relic,
         };
-        let at = view.zip(target).and_then(|(view, target)| edge_point(view, target, INSET));
+        let at = view
+            .zip(target.and_then(on_screen))
+            .and_then(|((area, _), target)| edge_point(area, target, INSET));
         let Some(at) = at else {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;

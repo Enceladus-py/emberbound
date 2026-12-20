@@ -312,13 +312,9 @@ fn place_markers(
         // With more monsters than dots, the closest ones matter most.
         nearby.sort_by(|a, b| a.distance_squared(hero).total_cmp(&b.distance_squared(hero)));
     }
-    let view = camera.single().ok().and_then(|(transform, projection)| match projection {
-        Projection::Orthographic(ortho) => {
-            let centre = transform.translation.truncate();
-            Some(Rect::from_corners(centre + ortho.area.min, centre + ortho.area.max))
-        }
-        _ => None,
-    });
+    // The ground the camera shows, boxed, however it is turned (#339).
+    let view =
+        camera.single().ok().map(|camera| emberbound_core::ground::view_area(Some(camera), Vec2::ZERO));
     let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 6.0).sin();
 
     for (marker, mut node, mut visibility, color) in &mut markers {

@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::render::view::{DebandDither, Msaa};
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT,
+    GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT, ViewAngle,
 };
 use emberbound_domain::world::TileSource;
 
@@ -28,11 +28,31 @@ const FALLBACK_ASPECT: f32 = 16.0 / 9.0;
 /// screen is smallest.
 const PHONE_VIEW_HEIGHT: f32 = 180.0;
 
-/// How tall a view of `aspect` (width over height) is, in world units:
-/// [`VIEW_HEIGHT`] up to 16:9, then as wide as a 16:9 view, but at least
-/// [`PHONE_VIEW_HEIGHT`] tall.
+/// How far across the ground the corners of a turned view may reach, in
+/// world units: inside the ring monsters come in on (`director.ron`'s
+/// `spawning.ring`, from 235), with room for a creature's size, so none is
+/// ever seen appearing.
+const TURNED_REACH: f32 = 222.0;
+/// The least and most a turned view shows, in world units tall.
+const TURNED_VIEW_HEIGHT: (f32, f32) = (140.0, 200.0);
+
+/// How tall a view of `aspect` (width over height) is, in world units.
+/// Straight from above: [`VIEW_HEIGHT`] up to 16:9, then as wide as a 16:9
+/// view, but at least [`PHONE_VIEW_HEIGHT`] tall. Turned (isometric, #339):
+/// as tall as keeps its corners within [`TURNED_REACH`], so a wider screen
+/// comes in closer and its heroes and monsters draw larger.
 fn view_height(aspect: f32) -> f32 {
-    (VIEW_HEIGHT * FALLBACK_ASPECT / aspect).clamp(PHONE_VIEW_HEIGHT, VIEW_HEIGHT)
+    view_height_at(ViewAngle::get(), aspect)
+}
+
+/// [`view_height`] at a given angle.
+fn view_height_at(angle: ViewAngle, aspect: f32) -> f32 {
+    if angle.is_flat() {
+        return (VIEW_HEIGHT * FALLBACK_ASPECT / aspect).clamp(PHONE_VIEW_HEIGHT, VIEW_HEIGHT);
+    }
+    // The corner of a view `h` tall reaches `h / 2` times this.
+    let per_height = angle.corner_reach(Vec2::new(aspect, 1.0));
+    (2.0 * TURNED_REACH / per_height).clamp(TURNED_VIEW_HEIGHT.0, TURNED_VIEW_HEIGHT.1)
 }
 
 /// The window's aspect, or the fallback while it has no usable size.
@@ -61,9 +81,12 @@ fn fit_view(
 pub(crate) struct CameraFocus(Vec2);
 
 fn spawn_camera(mut commands: Commands) {
+    // Turned and squashed as the world is shown (#339).
+    let (rotation, scale) = ViewAngle::get().camera();
     commands.spawn((
         Camera2d,
         MainCamera,
+        Transform { rotation, scale, ..default() },
         // Pixel art needs neither anti-aliasing nor dithering, and both add
         // render passes that some mobile WebGL2 drivers get wrong (#47).
         Msaa::Off,
@@ -168,11 +191,25 @@ mod tests {
     /// everything drawn larger; 16:9 and squarer screens see as before.
     #[test]
     fn a_wide_phone_comes_in_to_a_16_9_width() {
+        let view_height = |aspect| view_height_at(ViewAngle::FLAT, aspect);
         assert_eq!(view_height(16.0 / 9.0), VIEW_HEIGHT);
         assert_eq!(view_height(4.0 / 3.0), VIEW_HEIGHT);
         let phone = 844.0 / 390.0;
         assert!(view_height(phone) < VIEW_HEIGHT && view_height(phone) >= PHONE_VIEW_HEIGHT);
         assert!(view_height(phone) * phone >= VIEW_HEIGHT * 16.0 / 9.0 - 0.01);
         assert_eq!(view_height(3.0), PHONE_VIEW_HEIGHT, "never closer than the phone's height");
+    }
+
+    /// Turned, the view's corners stay inside the ring monsters come in on,
+    /// and a phone held sideways comes in closer than a 16:9 screen.
+    #[test]
+    fn a_turned_view_never_shows_monsters_arriving() {
+        let iso = ViewAngle::ISOMETRIC;
+        for aspect in [4.0 / 3.0, 16.0 / 9.0, 844.0 / 390.0, 2.4] {
+            let height = view_height_at(iso, aspect);
+            let reach = iso.corner_reach(Vec2::new(height * aspect, height) * 0.5);
+            assert!(reach <= TURNED_REACH + 0.01, "{aspect}: {reach}");
+        }
+        assert!(view_height_at(iso, 844.0 / 390.0) < view_height_at(iso, 16.0 / 9.0));
     }
 }

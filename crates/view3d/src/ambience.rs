@@ -17,7 +17,7 @@ use emberbound_core::ground::GroundLook;
 use emberbound_core::{GameState, HeroState, MainCamera, PlayerProfile, Terrain};
 use emberbound_domain::realm::Layout;
 
-use crate::{ground_direction, main_view, to_3d};
+use crate::{ground_direction, ground_view, to_3d};
 
 /// How many specks are in the air at once.
 const COUNT: usize = 30;
@@ -296,7 +296,7 @@ pub(crate) fn drift(
     mut motes: Query<(&mut Mote, &mut Transform)>,
 ) {
     let Ok(main) = main.single() else { return };
-    let (centre, view) = main_view(main);
+    let (centre, view) = ground_view(main);
     let (dt, t) = (time.delta_secs(), time.elapsed_secs());
     for (mut mote, mut transform) in &mut motes {
         if !mote.placed {

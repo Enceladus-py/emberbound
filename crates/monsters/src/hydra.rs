@@ -227,7 +227,7 @@ fn grow(
         let spot = head_spot(&pattern, rules, neck.index, body.translation.truncate(), hero_pos, brain.clock);
         transform.translation.x = spot.x;
         transform.translation.y = spot.y;
-        let flip = hero_pos.x < spot.x;
+        let flip = emberbound_core::ViewAngle::get().to_screen(hero_pos - spot).x < 0.0;
         if sprite.flip_x != flip {
             sprite.flip_x = flip;
         }

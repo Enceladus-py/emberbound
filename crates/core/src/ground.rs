@@ -263,13 +263,15 @@ pub fn view_area(camera: Option<(&Transform, &Projection)>, fallback_centre: Vec
     let Some((transform, projection)) = camera else {
         return Rect::from_center_half_size(fallback_centre, FALLBACK_HALF_VIEW);
     };
-    let centre = transform.translation.truncate();
-    match projection {
-        Projection::Orthographic(ortho) if ortho.area.width() > 0.0 => {
-            Rect::from_corners(centre + ortho.area.min, centre + ortho.area.max)
-        }
-        _ => Rect::from_center_half_size(centre, FALLBACK_HALF_VIEW),
-    }
+    let area = match projection {
+        Projection::Orthographic(ortho) if ortho.area.width() > 0.0 => ortho.area,
+        _ => Rect::from_center_half_size(Vec2::ZERO, FALLBACK_HALF_VIEW),
+    };
+    // The camera may be turned and squashed (an isometric view, #339): the
+    // ground it shows is its screen's corners on the ground, boxed.
+    let corners = [area.min, area.max, Vec2::new(area.min.x, area.max.y), Vec2::new(area.max.x, area.min.y)]
+        .map(|corner| transform.transform_point(corner.extend(0.0)).truncate());
+    corners.iter().skip(1).fold(Rect::from_corners(corners[0], corners[0]), |rect, &p| rect.union_point(p))
 }
 
 /// The chunks around `view` (grown by `margin` chunks) that are not drawn

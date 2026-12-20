@@ -70,7 +70,8 @@ pub(crate) fn kick_up(
         return;
     }
     steps.walked -= STRIDE;
-    let feet = transform.translation.truncate() + Vec2::Y * FEET_Y;
+    // The feet show below the middle on the screen, however it is turned.
+    let feet = transform.translation.truncate() + crate::screen_to_ground(Vec2::Y * FEET_Y);
     let (tx, ty) = WorldMap::tile_coords(feet.x, feet.y);
     let (kind, colors) = GroundLook::of(hero.realm).step_puff(terrain.tiles().tile(tx, ty));
     let back = -ground_direction(velocity.0.normalize_or_zero()).normalize_or_zero();

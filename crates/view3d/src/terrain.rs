@@ -30,7 +30,7 @@ use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::light::Mood;
 use crate::voxel::{self, Builder, Puff};
-use crate::{COS_PITCH, FEET_Y, SIN_PITCH, main_view, to_3d};
+use crate::{COS_PITCH, FEET_Y, ground_direction, main_view, to_3d};
 
 /// Chunks drawn beyond the edge of the view, and kept until this far.
 const DRAW_MARGIN: i32 = 1;
@@ -41,7 +41,7 @@ const BEND_REACH: f32 = 14.0;
 const BEND_MOST: f32 = 0.9;
 /// How far below the banks the water lies.
 const WATER_DEPTH: f32 = 1.5;
-/// Half the side of the water plane, in 3D units: wider than any view.
+/// Half the side of the water plane, in world units: wider than any view.
 const WATER_HALF: f32 = 512.0;
 /// Seconds each frame of the water's ripple shows.
 const WATER_FRAME: f32 = 0.3;
@@ -63,12 +63,13 @@ impl FromWorld for ChunkQuad {
     }
 }
 
-/// A flat quad on the ground from `(0, 0)` to `(side_x, -side_z)`, its
-/// texture laid `repeat` times each way.
-fn ground_quad(side_x: f32, side_z: f32, repeat: Vec2) -> Mesh {
-    let positions = vec![[0.0, 0.0, 0.0], [side_x, 0.0, 0.0], [side_x, 0.0, -side_z], [0.0, 0.0, -side_z]];
-    // The image's top row is the far edge.
-    let uvs = vec![[0.0, repeat.y], [repeat.x, repeat.y], [repeat.x, 0.0], [0.0, 0.0]];
+/// A flat patch of 2D ground in 3D: from `corner` along the 2D world's `x`
+/// and `y` by `side`, laid as the ground is (see [`to_3d`]), its texture
+/// laid `repeat` times each way, the image's top row along the far edge.
+fn ground_patch(corner: Vec2, side: f32, repeat: f32) -> Mesh {
+    let at = |x: f32, y: f32| (to_3d(corner, 0.0) + ground_direction(Vec2::new(x, y))).to_array();
+    let positions = vec![at(0.0, 0.0), at(side, 0.0), at(side, side), at(0.0, side)];
+    let uvs = vec![[0.0, repeat], [repeat, repeat], [repeat, 0.0], [0.0, 0.0]];
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; 4])
@@ -76,11 +77,13 @@ fn ground_quad(side_x: f32, side_z: f32, repeat: Vec2) -> Mesh {
         .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
 }
 
-/// One chunk of ground lying flat, stretched into the screen so that, seen
-/// at [`crate::PITCH`], it covers its chunk of the 2D world.
+/// One chunk of ground lying flat, from its bottom-left corner at the
+/// origin, so that, seen at [`crate::PITCH`], it covers its chunk of the 2D
+/// world: stretched into the screen, and turned into a diamond in an
+/// isometric view (#339).
 fn chunk_quad() -> Mesh {
     let side = CHUNK_TILES as f32 * TILE_SIZE;
-    ground_quad(side, side / SIN_PITCH, Vec2::ONE)
+    ground_patch(Vec2::ZERO, side, 1.0)
 }
 
 /// The voxel models of the realm's obstacles and grass, and the material
@@ -480,14 +483,16 @@ fn dress_tile(
 ) {
     let centre = Vec2::from(WorldMap::tile_center(x, y));
     if let Some(id) = look.obstacle(tile) {
-        // Its foot on the bottom edge of its tile, like the flat one, so
-        // it covers the same pixels and blocks where it is drawn.
-        let foot = centre - Vec2::Y * TILE_SIZE * 0.5;
+        // Its foot half a tile down the screen from its tile's middle, as
+        // a hero's or a creature's is from theirs, so it covers the same
+        // pixels as the flat one and blocks where it is drawn, however the
+        // ground is turned (#339).
+        let foot = to_3d(centre, 0.0) + crate::on_screen(-Vec2::Y * TILE_SIZE * 0.5);
         let Some(mesh) = models.obstacle(id, tile_hash(x, y, 1), sprites, meshes) else { return };
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d(models.lit.clone()),
-            Transform::from_translation(to_3d(foot, 0.0) - origin).with_scale(upright()),
+            Transform::from_translation(foot - origin).with_scale(upright()),
             ChildOf(chunk),
         ));
         return;
@@ -540,7 +545,7 @@ pub(crate) fn bend_grass(
 ) {
     let Ok(hero) = hero.single() else { return };
     // The hero's feet, on the 3D ground.
-    let feet = to_3d(hero.translation.truncate() + Vec2::Y * FEET_Y, 0.0);
+    let feet = to_3d(hero.translation.truncate(), 0.0) + crate::on_screen(Vec2::Y * FEET_Y);
     for (blade, mut transform) in &mut grass {
         let away = (blade.at - feet).with_y(0.0);
         let distance = away.length();
@@ -624,12 +629,11 @@ pub(crate) fn set_up_water(
             ..default()
         }
     });
-    // The texture repeats every tile, a tile being `TILE_SIZE / sin PITCH`
-    // deep in 3D.
+    // Centred on the origin, the texture repeating every tile of the 2D
+    // ground, turned as the ground is.
     let side = WATER_HALF * 2.0;
-    let repeat = Vec2::new(side / TILE_SIZE, side * SIN_PITCH / TILE_SIZE);
     commands.spawn((
-        Mesh3d(meshes.add(ground_quad(side, side, repeat))),
+        Mesh3d(meshes.add(ground_patch(-Vec2::splat(WATER_HALF), side, side / TILE_SIZE))),
         MeshMaterial3d(material.clone()),
         Transform::default(),
         NotShadowCaster,
@@ -652,12 +656,11 @@ pub(crate) fn water(
     let Ok(main) = main.single() else { return };
     let (centre, _) = main_view(main);
     if let Ok(mut plane) = plane.single_mut() {
+        // Moved in whole tiles of the 2D ground, so its ripples stay put.
         let snapped = (centre / TILE_SIZE).round() * TILE_SIZE;
-        let corner = to_3d(snapped, -WATER_DEPTH) + Vec3::new(-WATER_HALF, 0.0, WATER_HALF);
-        let tile_depth = TILE_SIZE / SIN_PITCH;
-        let corner = corner.with_z((corner.z / tile_depth).round() * tile_depth);
-        if plane.translation != corner {
-            plane.translation = corner;
+        let at = to_3d(snapped, -WATER_DEPTH);
+        if plane.translation != at {
+            plane.translation = at;
         }
     }
     if water.frames.len() > 1 {
