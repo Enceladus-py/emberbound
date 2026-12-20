@@ -91,6 +91,8 @@ mod layer {
     pub const CHANNEL: u64 = 11;
     pub const DRIFT_X: u64 = 12;
     pub const DRIFT_Y: u64 = 13;
+    /// Buzkar's broad frozen lakes.
+    pub const LAKE: u64 = 14;
 }
 
 /// The terrain at one global tile, laid out by `mix` (see [`TerrainMix`]).
@@ -109,6 +111,9 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     }
     if let Layout::Channels { spacing, width, crossing } = mix.layout {
         return channels_at(seed, mix, Channels::new(spacing, width, crossing), x, y);
+    }
+    if let Layout::Drifts { wind, spacing } = mix.layout {
+        return drifts_at(seed, mix, Dunes::new(wind, spacing, DRIFT_TROUGH), x, y);
     }
     if let Layout::Flows { downhill, spacing, width } = mix.layout {
         return flows_at(seed, mix, Channels::flowing(downhill, spacing, width), x, y);
@@ -422,9 +427,91 @@ fn flows_at(seed: u64, mix: &TerrainMix, rivers: Channels, x: i32, y: i32) -> Ti
     }
 }
 
+/// How much of the way between two of Buzkar's drifts the wind has
+/// scoured down to frozen earth.
+const DRIFT_TROUGH: f32 = 0.3;
+
+/// How wide the ring of pines round one of Buzkar's lakes is, on the
+/// lake noise's own scale.
+const PINE_RING: f32 = 0.09;
+
+/// Buzkar's broad frozen lakes: smooth noise over a wide lattice, read
+/// at a point in tile units. The land rises round the hero's clearing,
+/// so the run never starts on an island.
+fn lake_noise(seed: u64, fx: f32, fy: f32) -> f32 {
+    let from_origin = (fx * fx + fy * fy).sqrt();
+    let rise = (1.0 - from_origin / START_SHORE).max(0.0) * 0.6;
+    smooth_noise(seed, layer::LAKE, 15.0, fx, fy) + rise
+}
+
+/// Whether a point on one of Buzkar's lakes lies on a pressure ridge: a
+/// winding band of snowy ice two tiles wide, along the middle
+/// contour of its own noise, about every `RIDGE_SPACING` tiles.
+fn on_pressure_ridge(seed: u64, fx: f32, fy: f32) -> bool {
+    let at = |fx: f32, fy: f32| smooth_noise(seed, layer::DRIFT_X, RIDGE_SPACING, fx, fy);
+    let c = at(fx, fy);
+    let gx = at(fx + 0.5, fy) - at(fx - 0.5, fy);
+    let gy = at(fx, fy + 0.5) - at(fx, fy - 0.5);
+    let slope = (gx * gx + gy * gy).sqrt().max(1.0 / RIDGE_SPACING / 8.0);
+    (c - 0.5).abs() / slope < 1.1
+}
+
+/// How far apart Buzkar's pressure ridges run over the ice, in tiles.
+const RIDGE_SPACING: f32 = 9.0;
+
+/// How far from the hero's clearing Buzkar's land rises out of its lakes,
+/// in tiles.
+const START_SHORE: f32 = 24.0;
+
+/// Buzkar's ground at one global tile: broad frozen lakes ringed by
+/// pines, and between them snowfields carved by the wind into drifts with
+/// rows of pines on their crests and scoured earth and ice spires in the
+/// troughs (see [`Layout::Drifts`]).
+fn drifts_at(seed: u64, mix: &TerrainMix, drifts: Dunes, x: i32, y: i32) -> Tile {
+    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    // Nothing stands in the way round the hero's clearing: the run opens
+    // on open snow with room to fight.
+    let open = fx * fx + fy * fy < OPEN_START * OPEN_START;
+    let chance = |layer, p| !open && unit(hash(seed, layer, x, y)) < p;
+    let lake = lake_noise(seed, fx, fy);
+    if lake < mix.water {
+        // Snowy pressure ridges wind over the ice, and can be walked.
+        return if on_pressure_ridge(seed, fx, fy) { Tile::Sand } else { Tile::Water };
+    }
+    if lake < mix.sand {
+        return Tile::Sand;
+    }
+    if lake < mix.sand + PINE_RING && chance(layer::TREE, mix.tree_chance) && !on_pressure_ridge(seed, fx, fy)
+    {
+        return Tile::Tree;
+    }
+    let f = value_noise(seed, layer::FOREST, 5, x, y);
+    let m = value_noise(seed, layer::MEADOW, 4, x, y);
+    match drifts.part(seed, fx, fy) {
+        DunePart::Lane => {
+            let spire = value_noise(seed, layer::OUTCROP, 6, x, y);
+            if spire > mix.rock_above && chance(layer::ROCK, mix.rock_chance) {
+                Tile::Rock
+            } else if chance(layer::RUIN, mix.ruin_chance) {
+                Tile::Ruin
+            } else if m < mix.dirt {
+                Tile::Dirt
+            } else {
+                Tile::Grass
+            }
+        }
+        DunePart::Dune { slope } if (0.45..CREST).contains(&slope) && f > 1.0 - mix.forest => {
+            if chance(layer::SCRUB, mix.tree_chance) { Tile::Tree } else { Tile::Grass }
+        }
+        DunePart::Dune { .. } if m > mix.flowers => Tile::Flowers,
+        DunePart::Dune { .. } if m < mix.tall_grass => Tile::TallGrass,
+        DunePart::Dune { .. } => Tile::Grass,
+    }
+}
+
 /// How high the ground stands at a point in tile units, in tiles, for a
 /// realm whose land has relief (Kumsar's dunes, Sazkara's hummocks,
-/// Kulzar's terraces); `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
+/// Kulzar's terraces, Buzkar's drifts); `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
 pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
     match mix.layout {
         Layout::Patches => None,
@@ -432,6 +519,12 @@ pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
         Layout::Channels { spacing, width, crossing } => {
             Some(Channels::new(spacing, width, crossing).height(seed, fx, fy))
         }
+        // The drifts rise everywhere but on the frozen lakes and their shores.
+        Layout::Drifts { wind, spacing } => Some(if lake_noise(seed, fx, fy) < mix.sand {
+            0.0
+        } else {
+            Dunes::new(wind, spacing, DRIFT_TROUGH).height(seed, fx, fy)
+        }),
         Layout::Flows { downhill, spacing, width } => {
             // The basalt steps up from the rivers in terraces.
             let rivers = Channels::flowing(downhill, spacing, width);
@@ -787,5 +880,34 @@ mod tests {
         assert_eq!(world.terrain(), &flooded);
         assert_eq!(world.tile_at(0, 0), Tile::Dirt, "the clearing stays");
         assert_eq!(world.tile_at(100, 100), Tile::Water);
+    }
+
+    /// Buzkar's lakes are ringed by pines (#267): far more of the ground
+    /// just past a lake's shore is pine than of the snowfields between
+    /// the lakes, which hold only the rows along the drifts' crests.
+    #[test]
+    fn buzkar_rings_its_lakes_with_pines() {
+        let realms = crate::realm::Realms::shipped();
+        let mix = realms.spec(crate::profile::RealmId::Frostfang).terrain;
+        let Layout::Drifts { wind, spacing } = mix.layout else { panic!("Buzkar lies in drifts") };
+        let drifts = Dunes::new(wind, spacing, DRIFT_TROUGH);
+        let (mut ring, mut ring_pines, mut field, mut field_pines) = (0.0, 0.0, 0.0, 0.0);
+        for seed in 1..=3 {
+            for y in -90..90 {
+                for x in -90..90 {
+                    let lake = lake_noise(seed, x as f32 + 0.5, y as f32 + 0.5);
+                    let pine = f32::from(u8::from(drifts_at(seed, &mix, drifts, x, y) == Tile::Tree));
+                    if (mix.sand..mix.sand + PINE_RING).contains(&lake) {
+                        ring += 1.0;
+                        ring_pines += pine;
+                    } else if lake > mix.sand + 2.0 * PINE_RING {
+                        field += 1.0;
+                        field_pines += pine;
+                    }
+                }
+            }
+        }
+        let (ring, field) = (ring_pines / ring, field_pines / field);
+        assert!(ring > field * 2.5, "pines round a lake {ring}, out in the snow {field}");
     }
 }

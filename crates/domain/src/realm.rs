@@ -87,6 +87,17 @@ pub enum Layout {
     /// burnt shrines (`ruin_chance`), drifts of ash (`flowers`) and cinder
     /// scrub (`tall_grass`). `water`, `sand` and `dirt` are not read.
     Flows { downhill: f32, spacing: f32, width: f32 },
+    /// Buzkar's snowfields: wind-carved drifts lying across the wind
+    /// (towards `wind` degrees, 0 east and 90 north), a ridge every
+    /// `spacing` tiles with wind-scoured frozen earth between them, and
+    /// broad frozen lakes (`water`, their snowy shores to `sand`), each
+    /// ringed by dark pines (`tree_chance` of the ring). Rows of pines
+    /// stand along the drifts' crests (`forest` of them in a row), ice
+    /// spires rise in clusters on the scoured ground (`rock_above`,
+    /// `rock_chance`), and there are rare snow blooms (`flowers`), frozen
+    /// scrub (`tall_grass`), scoured earth (`dirt` of the troughs) and
+    /// buried ruins (`ruin_chance`).
+    Drifts { wind: f32, spacing: f32 },
 }
 
 impl Layout {
@@ -282,6 +293,18 @@ impl Realms {
                     return Err(TuningError(format!(
                         "{flows}: spacing must be at least 6 and width at most 0.6"
                     )));
+                }
+            }
+            if let Layout::Drifts { wind, spacing } = mix.layout {
+                let drifts = format!("{name}.layout");
+                if !wind.is_finite() {
+                    return Err(TuningError(format!(
+                        "{drifts}: wind must be a number of degrees, got {wind}"
+                    )));
+                }
+                check_numbers(&drifts, &[("spacing", spacing, true)])?;
+                if spacing < 4.0 {
+                    return Err(TuningError(format!("{drifts}: spacing must be at least 4")));
                 }
             }
             if let Some(lava) = spec.lava {
@@ -640,6 +663,63 @@ mod tests {
 
         for seed in 0..12 {
             let mut world = ChunkedWorld::with_terrain(seed * 7919, 64, caldera);
+            let radius: i32 = 48;
+            let mut seen = std::collections::HashSet::new();
+            let mut stack = vec![(0i32, 0i32)];
+            while let Some((x, y)) = stack.pop() {
+                if x.abs() > radius
+                    || y.abs() > radius
+                    || !world.tile_at(x, y).is_walkable()
+                    || !seen.insert((x, y))
+                {
+                    continue;
+                }
+                stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
+            }
+            let walkable = (-radius..=radius)
+                .flat_map(|y| (-radius..=radius).map(move |x| (x, y)))
+                .filter(|&(x, y)| world.tile_at(x, y).is_walkable())
+                .count();
+            assert!(seen.len() * 10 > walkable * 8, "seed {seed}: {} of {walkable} reachable", seen.len());
+        }
+    }
+
+    /// Buzkar's land is shaped, not only coloured (#267): its frozen lakes
+    /// are broad and few, so much more of the ice lies far from any shore
+    /// than in the woods' small ponds; and neither the lakes nor the
+    /// drifts cut the hero off (snowy pressure ridges cross the ice).
+    #[test]
+    fn buzkar_lays_out_broad_lakes_ringed_by_pines_between_drifts() {
+        use crate::chunk::ChunkedWorld;
+        use crate::world::Tile;
+        let realms = Realms::shipped();
+        let snow = realms.spec(RealmId::Frostfang).terrain;
+        assert!(matches!(snow.layout, Layout::Drifts { .. }));
+        // Of the water, how much lies three tiles or more from any shore.
+        let deep = |mix: TerrainMix| -> f32 {
+            let (mut water, mut deep) = (0.0, 0.0);
+            for seed in 1..=3 {
+                let mut world = ChunkedWorld::with_terrain(seed, 64, mix);
+                for y in (-80..80).step_by(2) {
+                    for x in (-80..80).step_by(2) {
+                        if world.tile_at(x, y) != Tile::Water {
+                            continue;
+                        }
+                        water += 1.0;
+                        let open = (-3..=3)
+                            .flat_map(|dy| (-3..=3).map(move |dx| (dx, dy)))
+                            .all(|(dx, dy)| world.tile_at(x + dx, y + dy) == Tile::Water);
+                        deep += f32::from(u8::from(open));
+                    }
+                }
+            }
+            deep / water
+        };
+        let (lakes, ponds) = (deep(snow), deep(TerrainMix::default()));
+        assert!(lakes > ponds * 3.0, "deep ice {lakes} against the woods' {ponds}");
+
+        for seed in 0..12 {
+            let mut world = ChunkedWorld::with_terrain(seed * 7919, 64, snow);
             let radius: i32 = 48;
             let mut seen = std::collections::HashSet::new();
             let mut stack = vec![(0i32, 0i32)];

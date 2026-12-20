@@ -77,8 +77,8 @@
         // of tile is drawn in Buzkar's own snow-and-ice look.
         Frostfang: (
             terrain: (
-                water: 0.27,
-                sand: 0.31,
+                water: 0.32,
+                sand: 0.35,
                 forest: 0.60,
                 tree_chance: 0.60,
                 rock_above: 0.74,
@@ -87,6 +87,7 @@
                 flowers: 0.80,
                 tall_grass: 0.30,
                 dirt: 0.68,
+                layout: Drifts(wind: 160.0, spacing: 13.0),
             ),
             // Buzkar's own monsters (#191): frost slimes first, then ice bats
             // and packs of snow wolves, and yetis once their chieftain has
