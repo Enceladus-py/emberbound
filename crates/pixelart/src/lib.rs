@@ -1508,8 +1508,48 @@ mod tests {
         let idles = SpriteId::ALL.iter().filter(|id| format!("{id:?}").starts_with("HeroIdle")).count();
         assert_eq!(idles, looks.len(), "a hero look without a strike pose");
         for (idle, strike) in looks {
-            assert_eq!(sheet(strike).frames.len(), 1, "{strike:?}");
+            // One strike frame a facing for a look drawn once; a sheet drawn
+            // from every side plays wind-up, swing and follow-through.
+            let per_facing = if facings(strike) > 1 { 3 } else { 1 };
+            assert_eq!(sheet(strike).frames.len(), per_facing * facings(strike), "{strike:?}");
             assert_ne!(sheet(strike).frames[0], sheet(idle).frames[0], "{strike:?} looks idle");
+        }
+    }
+
+    /// A sheet drawn from every side holds the same run of frames for each
+    /// of the eight facings, and Tamrin's are idle 2, walk 4 and strike 3.
+    #[test]
+    fn turning_sheets_hold_one_run_per_facing() {
+        use SpriteId::*;
+        let turning: Vec<SpriteId> = SpriteId::ALL.into_iter().filter(|&id| facings(id) > 1).collect();
+        assert!(!turning.is_empty());
+        for &id in &turning {
+            let frames = sheet(id).frames.len();
+            assert_eq!(facings(id), FACINGS, "{id:?}");
+            assert_eq!(frames % FACINGS, 0, "{id:?} has {frames} frames");
+            let per = frames / FACINGS;
+            let name = format!("{id:?}");
+            let expected = if name.starts_with("HeroIdle") {
+                2
+            } else if name.starts_with("HeroWalk") {
+                4
+            } else {
+                3
+            };
+            assert_eq!(per, expected, "{id:?}");
+        }
+        for id in [
+            HeroIdle,
+            HeroWalk,
+            HeroStrike,
+            HeroIdleGreatsword,
+            HeroWalkGreatsword,
+            HeroStrikeGreatsword,
+            HeroIdleSpear,
+            HeroWalkSpear,
+            HeroStrikeSpear,
+        ] {
+            assert!(turning.contains(&id), "{id:?} should turn");
         }
     }
 
