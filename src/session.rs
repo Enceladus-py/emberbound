@@ -273,14 +273,22 @@ fn pattern(hero: &HeroState, tuning: &Tuning) -> WeaponPattern {
 /// A fresh offer of boons for the hero's level, drawn from the run's
 /// random source.
 pub(crate) fn draw_offer(hero: &HeroState, tuning: &Tuning, rng: &mut GameRng) -> Vec<Boon> {
-    tuning.boons.offer_excluding(
-        BOONS_PER_OFFER,
+    let pattern = pattern(hero, tuning);
+    // A boss chest deals the weapon's evolution first, once it is awake.
+    let evolution = (hero.chests > 0)
+        .then(|| tuning.boons.evolution(&hero.stats, pattern))
+        .flatten()
+        .filter(|boon| !hero.banished.contains(*boon));
+    let mut offer: Vec<Boon> = evolution.into_iter().collect();
+    offer.extend(tuning.boons.offer_excluding(
+        BOONS_PER_OFFER - offer.len(),
         &hero.stats,
-        pattern(hero, tuning),
+        pattern,
         hero.progress.level(),
         excluded(hero, tuning),
         rng,
-    )
+    ));
+    offer
 }
 
 /// What an offer leaves out: the banished boons, and while a boss chest is
@@ -294,11 +302,9 @@ fn excluded(hero: &HeroState, tuning: &Tuning) -> BoonSet {
         .into_iter()
         .filter(|boon| tuning.boons.rarity(*boon) == Rarity::Common)
         .fold(hero.banished, BoonSet::with);
-    let rarer_left = Boon::ALL.into_iter().any(|boon| {
-        !commons.contains(boon)
-            && hero.stats.can_take(boon, &tuning.boons)
-            && tuning.boons.helps(boon, pattern(hero, tuning))
-    });
+    let rarer_left = Boon::ALL
+        .into_iter()
+        .any(|boon| !commons.contains(boon) && tuning.boons.dealt(boon, &hero.stats, pattern(hero, tuning)));
     if rarer_left { commons } else { hero.banished }
 }
 

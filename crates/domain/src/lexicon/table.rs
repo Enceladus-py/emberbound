@@ -841,6 +841,14 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::KinshipOfWyrms => ["Kinship of Wyrms", "Ejder Kardeşliği"],
         Boon::ScorchingBreath => ["Scorching Breath", "Kavurucu Nefes"],
         Boon::UmaysGrace => ["Umay's Grace", "Umay'ın Lütfu"],
+        Boon::Dawnblade => ["Dawnblade", "Şafak Kılıcı"],
+        Boon::Skypiercer => ["Skypiercer", "Gökdelen"],
+        Boon::InfernoMaw => ["Inferno Maw", "Cehennem Ağzı"],
+        Boon::StormVolley => ["Storm Volley", "Fırtına Yağmuru"],
+        Boon::SunWheel => ["Sun Wheel", "Güneş Çarkı"],
+        Boon::Earthshaker => ["Earthshaker", "Yer Sarsan"],
+        Boon::ShadowRend => ["Shadow Rend", "Gölge Yarığı"],
+        Boon::ElderBond => ["Elder Bond", "Kadim Bağ"],
     }
 }
 
@@ -971,6 +979,37 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::UmaysGrace => [
             "+40 max health, regenerate 1.5 health per second, and hearts heal 10 more",
             "+40 azami can, saniyede 1,5 can yenilenir ve kalpler 10 can fazla iyileştirir",
+        ],
+        Boon::Dawnblade => {
+            ["Your sweep evolves: +40% damage, +25% reach", "Savuruşun evrilir: +%40 hasar, +%25 menzil"]
+        }
+        Boon::Skypiercer => [
+            "Your thrust evolves: +15% crit chance, crits hit 50% harder, +30% reach",
+            "Saplaman evrilir: +%15 kritik şansı, kritikler %50 daha sert, +%30 menzil",
+        ],
+        Boon::InfernoMaw => [
+            "Your cone evolves: +30% damage, +20% reach, burns hotter",
+            "Konin evrilir: +%30 hasar, +%20 menzil, daha sıcak yakar",
+        ],
+        Boon::StormVolley => [
+            "Your shots evolve: 30% faster attacks, +20% damage",
+            "Atışların evrilir: %30 daha hızlı saldırı, +%20 hasar",
+        ],
+        Boon::SunWheel => [
+            "Your orbit evolves: +35% damage, +20% reach, a brighter halo",
+            "Yörüngen evrilir: +%35 hasar, +%20 menzil, daha parlak hale",
+        ],
+        Boon::Earthshaker => [
+            "Your impacts evolve: +45% damage, +50% knockback",
+            "Darbelerin evrilir: +%45 hasar, +%50 savurma",
+        ],
+        Boon::ShadowRend => [
+            "Your dash-cut evolves: 30% shorter dash wait, +30% damage, a burning trail",
+            "Atılma kesişin evrilir: %30 daha kısa atılma beklemesi, +%30 hasar, yanan iz",
+        ],
+        Boon::ElderBond => [
+            "Your dragon evolves: +50% damage, 25% faster breath, pierces one more",
+            "Ejderin evrilir: +%50 hasar, %25 daha hızlı nefes, bir fazla deler",
         ],
     }
 }

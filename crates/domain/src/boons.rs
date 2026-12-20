@@ -110,10 +110,28 @@ pub enum Boon {
     KinshipOfWyrms,
     ScorchingBreath,
     UmaysGrace,
+    // Weapon evolutions: dealt only by a boss chest, to a hero whose weapon
+    // strikes in the evolution's pattern and who holds its paired kut.
+    /// The Arc's evolution (with Sweeping Arc).
+    Dawnblade,
+    /// The Thrust's evolution (with Keen Eye).
+    Skypiercer,
+    /// The Cone's evolution (with Smoulder).
+    InfernoMaw,
+    /// The Projectile's evolution (with Falcon's Talon).
+    StormVolley,
+    /// The Orbit's evolution (with Ember Halo).
+    SunWheel,
+    /// The Ground's evolution (with Heavy Hand).
+    Earthshaker,
+    /// The Dash-cut's evolution (with Wingbeat).
+    ShadowRend,
+    /// The Dragon Whistle's evolution (with Ember Heart).
+    ElderBond,
 }
 
 impl Boon {
-    pub const ALL: [Boon; 45] = [
+    pub const ALL: [Boon; 53] = [
         Boon::WhettedEdge,
         Boon::WardensVigor,
         Boon::Fleetfoot,
@@ -159,6 +177,14 @@ impl Boon {
         Boon::KinshipOfWyrms,
         Boon::ScorchingBreath,
         Boon::UmaysGrace,
+        Boon::Dawnblade,
+        Boon::Skypiercer,
+        Boon::InfernoMaw,
+        Boon::StormVolley,
+        Boon::SunWheel,
+        Boon::Earthshaker,
+        Boon::ShadowRend,
+        Boon::ElderBond,
     ];
 
     /// Whether the boon comes at a price (shown with
@@ -183,7 +209,13 @@ impl Boon {
             | Boon::RamsHorn
             | Boon::FalconsTalon
             | Boon::HeavyHand
-            | Boon::BloodPact => Aspect::Blade,
+            | Boon::BloodPact
+            | Boon::Dawnblade
+            | Boon::Skypiercer
+            | Boon::InfernoMaw
+            | Boon::StormVolley
+            | Boon::SunWheel
+            | Boon::Earthshaker => Aspect::Blade,
             Boon::WardensVigor
             | Boon::Scalemail
             | Boon::Kindling
@@ -202,14 +234,16 @@ impl Boon {
             | Boon::TengrisWrath
             | Boon::AsenasFury
             | Boon::WindbornPact
-            | Boon::Tailwind => Aspect::Flight,
+            | Boon::Tailwind
+            | Boon::ShadowRend => Aspect::Flight,
             Boon::EmberHeart
             | Boon::Stokedflame
             | Boon::TwinFlame
             | Boon::Wildfire
             | Boon::Smoulder
             | Boon::KinshipOfWyrms
-            | Boon::ScorchingBreath => Aspect::Cinder,
+            | Boon::ScorchingBreath
+            | Boon::ElderBond => Aspect::Cinder,
             Boon::Lodestone | Boon::EmberTithe | Boon::EmberHalo | Boon::EmberHoard => Aspect::Embers,
         }
     }
@@ -551,6 +585,18 @@ pub struct BoonSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_stacks: Option<u8>,
     pub effects: Vec<Effect>,
+    /// A weapon evolution: never in an ordinary offer, only a boss chest's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evolves: Option<Evolution>,
+}
+
+/// What awakens a weapon evolution: a weapon that strikes in `pattern`, and
+/// at least one stack of the kut it `needs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Evolution {
+    pub pattern: WeaponPattern,
+    pub needs: Boon,
 }
 
 /// A rarity's draw weight at a hero level: `base + per_level * level`.
@@ -647,6 +693,21 @@ impl BoonTable {
             for effect in &spec.effects {
                 effect.validate(&name)?;
             }
+            if let Some(evolution) = spec.evolves {
+                if spec.max_stacks != Some(1) || spec.rarity != Rarity::Legendary {
+                    return fail(format!("{name}: an evolution is Legendary with max_stacks: Some(1)"));
+                }
+                if self.spec(evolution.needs).evolves.is_some() {
+                    return fail(format!("{name}: an evolution needs an ordinary kut"));
+                }
+                let twins = self
+                    .boons
+                    .iter()
+                    .filter(|other| other.evolves.is_some_and(|e| e.pattern == evolution.pattern));
+                if twins.count() != 1 {
+                    return fail(format!("{name}: {:?} has more than one evolution", evolution.pattern));
+                }
+            }
         }
         Ok(())
     }
@@ -658,6 +719,30 @@ impl BoonTable {
 
     pub fn rarity(&self, boon: Boon) -> Rarity {
         self.spec(boon).rarity
+    }
+
+    /// Whether `boon` is a weapon evolution, which only a boss chest deals.
+    pub fn is_evolution(&self, boon: Boon) -> bool {
+        self.spec(boon).evolves.is_some()
+    }
+
+    /// Whether an ordinary offer may deal `boon` to a hero with `stats`
+    /// whose weapon strikes in `pattern`.
+    pub fn dealt(&self, boon: Boon, stats: &HeroStats, pattern: WeaponPattern) -> bool {
+        !self.is_evolution(boon) && stats.can_take(boon, self) && self.helps(boon, pattern)
+    }
+
+    /// The evolution awake for a hero with `stats` whose weapon strikes in
+    /// `pattern`: its pattern's, once the hero holds the kut it needs and
+    /// has not taken it yet.
+    pub fn evolution(&self, stats: &HeroStats, pattern: WeaponPattern) -> Option<Boon> {
+        self.boons.iter().find_map(|spec| {
+            let evolution = spec.evolves?;
+            (evolution.pattern == pattern
+                && stats.stacks(evolution.needs) > 0
+                && stats.can_take(spec.boon, self))
+            .then_some(spec.boon)
+        })
     }
 
     /// How many times `boon` can be taken in one run (`None` = without limit).
@@ -677,6 +762,10 @@ impl BoonTable {
     /// `pattern`: with a companion weapon (the Dragon Whistle), a boon all
     /// of whose effects only drive the hero's own blow does nothing.
     pub fn helps(&self, boon: Boon, pattern: WeaponPattern) -> bool {
+        if let Some(evolution) = self.spec(boon).evolves {
+            // An evolution is its own pattern's alone.
+            return evolution.pattern == pattern;
+        }
         pattern != WeaponPattern::Companion
             || self.spec(boon).effects.iter().any(|effect| !effect.stat.drives_own_blow())
     }
@@ -710,9 +799,7 @@ impl BoonTable {
         let weight = |boon: &Boon| self.rarity_weights.weight(self.rarity(*boon), level);
         let mut pool: Vec<Boon> = Boon::ALL
             .into_iter()
-            .filter(|boon| {
-                !excluded.contains(*boon) && stats.can_take(*boon, self) && self.helps(*boon, pattern)
-            })
+            .filter(|boon| !excluded.contains(*boon) && self.dealt(*boon, stats, pattern))
             .collect();
         let mut offer = Vec::with_capacity(count);
         while offer.len() < count && !pool.is_empty() {
@@ -768,7 +855,8 @@ mod tests {
             assert_eq!(offer.len(), 3);
             assert!(offer[0] != offer[1] && offer[1] != offer[2] && offer[0] != offer[2]);
         }
-        assert_eq!(offer_boons(99, &stats, 5, &mut rng).len(), Boon::ALL.len());
+        let ordinary = Boon::ALL.into_iter().filter(|boon| !BoonTable::shipped().is_evolution(*boon)).count();
+        assert_eq!(offer_boons(99, &stats, 5, &mut rng).len(), ordinary, "never an evolution");
     }
 
     /// Run variety: every boon that quickens the swing keeps to the same
@@ -824,9 +912,11 @@ mod tests {
             Boon::HeavyHand,
             Boon::BloodPact,
         ];
-        for boon in Boon::ALL {
+        for boon in Boon::ALL.into_iter().filter(|boon| !boons.is_evolution(*boon)) {
             assert_eq!(boons.helps(boon, WeaponPattern::Companion), !useless.contains(&boon), "{boon:?}");
         }
+        assert!(boons.helps(Boon::ElderBond, WeaponPattern::Companion));
+        assert!(!boons.helps(Boon::Dawnblade, WeaponPattern::Companion));
         // Molten Heart also strengthens the dragon, so it stays.
         assert!(boons.helps(Boon::MoltenHeart, WeaponPattern::Companion));
         let stats = HeroStats::default();
@@ -853,7 +943,8 @@ mod tests {
             WeaponPattern::DashCut,
         ];
         for pattern in patterns {
-            assert!(Boon::ALL.into_iter().all(|boon| boons.helps(boon, pattern)), "{pattern:?}");
+            let ordinary = Boon::ALL.into_iter().filter(|boon| !boons.is_evolution(*boon));
+            assert!(ordinary.into_iter().all(|boon| boons.helps(boon, pattern)), "{pattern:?}");
             let (mut a, mut b) = (TestRng(31), TestRng(31));
             for level in 1..=20 {
                 assert_eq!(
@@ -1033,5 +1124,41 @@ mod tests {
             refused(|b| spec_of(b, Boon::MoltenHeart).effects[2].at_least = None),
             "MoltenHeart: lowering MaxHealth needs at_least of 1 or more"
         );
+    }
+
+    #[test]
+    fn each_pattern_has_one_evolution_that_needs_its_kut() {
+        let boons = BoonTable::shipped();
+        let patterns = [
+            WeaponPattern::Arc,
+            WeaponPattern::Thrust,
+            WeaponPattern::Cone,
+            WeaponPattern::Projectile,
+            WeaponPattern::Orbit,
+            WeaponPattern::Ground,
+            WeaponPattern::DashCut,
+            WeaponPattern::Companion,
+        ];
+        for pattern in patterns {
+            let mut stats = HeroStats::default();
+            assert_eq!(boons.evolution(&stats, pattern), None, "{pattern:?} needs its kut first");
+            let spec = boons.boons.iter().find(|spec| spec.evolves.is_some_and(|e| e.pattern == pattern));
+            let spec = spec.unwrap_or_else(|| panic!("{pattern:?} has no evolution"));
+            stats.apply(spec.evolves.unwrap().needs, &boons);
+            assert_eq!(boons.evolution(&stats, pattern), Some(spec.boon));
+            assert!(boons.helps(spec.boon, pattern) && !boons.dealt(spec.boon, &stats, pattern));
+            stats.apply(spec.boon, &boons);
+            assert_eq!(boons.evolution(&stats, pattern), None, "an evolution awakens once");
+        }
+    }
+
+    #[test]
+    fn an_evolution_must_be_a_single_legendary() {
+        let text = SHIPPED_BOONS.replace(
+            "boon: Dawnblade,\n            rarity: Legendary,",
+            "boon: Dawnblade,\n            rarity: Rare,",
+        );
+        assert_ne!(text, SHIPPED_BOONS);
+        assert!(BoonTable::from_ron(&text).is_err());
     }
 }

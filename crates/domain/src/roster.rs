@@ -68,7 +68,7 @@ impl Signature {
 }
 
 /// How a weapon strikes. Several weapons share a pattern, with their own numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WeaponPattern {
     /// A sweep around the hero's facing.
     Arc,
