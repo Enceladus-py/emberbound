@@ -234,8 +234,8 @@
             xp_reward: 3,
             radius: 6.0,
             flies: false,
-            behavior: Skirmish(preferred_distance: 84.0, shot_cooldown: 3.0, shot_damage: 4.0, shot_speed: 105.0),
-            venom: Some((per_second: 1.5, seconds: 3.0)),
+            behavior: Skirmish(preferred_distance: 84.0, shot_cooldown: 3.5, shot_damage: 4.0, shot_speed: 105.0),
+            venom: Some((per_second: 1.0, seconds: 2.0)),
         ),
         // A leech `latches` on when it touches the hero: it clings to them
         // and drains them by its venom (never below 1 health) until a dash
@@ -243,7 +243,7 @@
         (
             kind: Leech,
             max_health: 8.0,
-            speed: 54.0,
+            speed: 46.0,
             contact_damage: 3.0,
             armor: 0.0,
             xp_reward: 2,
