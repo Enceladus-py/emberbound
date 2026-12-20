@@ -36,6 +36,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{GameState, MainCamera, SpriteId, SpriteLibrary};
 
+use crate::life::Gait;
 use crate::voxel::{self, Puff};
 use crate::{COS_PITCH, SIN_PITCH};
 
@@ -239,6 +240,8 @@ struct Shown {
     class: Class,
     /// The frame this twin was last kept on.
     seen: u32,
+    /// How a body moves, for its hop, lean and breath.
+    gait: Gait,
 }
 
 /// Builds the map from images to sprites, once the sprites are loaded.
@@ -324,6 +327,7 @@ pub(crate) fn mirror(
     sprites: Res<SpriteLibrary>,
     mut library: ResMut<Library>,
     body_light: Res<BodyLight>,
+    time: Res<Time>,
     mut twins: ResMut<Twins>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -360,7 +364,16 @@ pub(crate) fn mirror(
         let light = if class == Class::Body { body_light.0 } else { 1.0 };
         let material = library.material(sprite.color, !class.lit(), light, &mut materials);
         let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
-        let place = GlobalTransform::from(placement(class, world, anchor.0, size, sprite.flip_y));
+        let place = placement(class, world, anchor.0, size, sprite.flip_y);
+        let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
+        let (place, gait) = match (class, gait) {
+            (Class::Body, Some(gait)) => {
+                let motion = gait.step(world.translation().truncate(), time.delta_secs());
+                (motion.over(place), None)
+            }
+            _ => (place, Some(Gait::new(entity.index_u32()))),
+        };
+        let place = GlobalTransform::from(place);
         let visibility =
             if visible.get() { InheritedVisibility::VISIBLE } else { InheritedVisibility::HIDDEN };
 
@@ -403,7 +416,7 @@ pub(crate) fn mirror(
         if !class.lit() {
             twin.insert(NotShadowReceiver);
         }
-        twins.of.insert(entity, Shown { twin: twin.id(), class, seen: now });
+        twins.of.insert(entity, Shown { twin: twin.id(), class, seen: now, gait: gait.unwrap_or_default() });
     }
     twins.of.retain(|_, shown| {
         let keep = shown.seen == now;
