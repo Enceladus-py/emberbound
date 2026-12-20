@@ -11,7 +11,7 @@ use emberbound_core::{
     TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
-use emberbound_domain::boons::Boon;
+use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
@@ -258,6 +258,11 @@ fn grant_levels(
             leveled.write(LeveledUp { level: hero.progress.level() });
         }
     }
+    // A boss chest gathered: one more offer, of rare and legendary kut.
+    if hero.chests > hero.chests_queued {
+        pending.0 += hero.chests - hero.chests_queued;
+        hero.chests_queued = hero.chests;
+    }
 }
 
 /// How the run's weapon strikes: boon offers leave out what it can't use.
@@ -273,9 +278,28 @@ pub(crate) fn draw_offer(hero: &HeroState, tuning: &Tuning, rng: &mut GameRng) -
         &hero.stats,
         pattern(hero, tuning),
         hero.progress.level(),
-        hero.banished,
+        excluded(hero, tuning),
         rng,
     )
+}
+
+/// What an offer leaves out: the banished boons, and while a boss chest is
+/// open the common ones, so it deals rare and legendary kut only (all of
+/// them, if every rarer one is taken to its limit).
+fn excluded(hero: &HeroState, tuning: &Tuning) -> BoonSet {
+    if hero.chests == 0 {
+        return hero.banished;
+    }
+    let commons = Boon::ALL
+        .into_iter()
+        .filter(|boon| tuning.boons.rarity(*boon) == Rarity::Common)
+        .fold(hero.banished, BoonSet::with);
+    let rarer_left = Boon::ALL.into_iter().any(|boon| {
+        !commons.contains(boon)
+            && hero.stats.can_take(boon, &tuning.boons)
+            && tuning.boons.helps(boon, pattern(hero, tuning))
+    });
+    if rarer_left { commons } else { hero.banished }
 }
 
 /// A card to deal in place of a banished one: never one already on the
@@ -286,7 +310,7 @@ pub(crate) fn draw_replacement(
     table: &[Boon],
     rng: &mut GameRng,
 ) -> Option<Boon> {
-    let excluded = table.iter().fold(hero.banished, |set, boon| set.with(*boon));
+    let excluded = table.iter().fold(excluded(hero, tuning), |set, boon| set.with(*boon));
     tuning
         .boons
         .offer_excluding(1, &hero.stats, pattern(hero, tuning), hero.progress.level(), excluded, rng)
@@ -337,6 +361,11 @@ fn apply_chosen_boon(
         armor.0 = hero.stats.armor;
     }
     pending.0 -= 1;
+    // A chest's offer is answered: the next offer deals as usual.
+    if hero.chests > 0 {
+        hero.chests -= 1;
+        hero.chests_queued -= 1;
+    }
     if pending.0 > 0 {
         offer.0 = draw_offer(&hero, &tuning, &mut rng);
     } else {

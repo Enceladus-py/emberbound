@@ -150,6 +150,11 @@ pub struct HeroState {
     pub banishes: u32,
     /// The boons struck so far; no offer deals them again this run.
     pub banished: BoonSet,
+    /// Boss chests gathered whose offer is still to come: each deals rare
+    /// and legendary kut only. The loot gathers them; the session queues
+    /// their offers (`chests_queued` of them so far).
+    pub chests: u32,
+    pub chests_queued: u32,
 }
 
 impl HeroState {
@@ -169,6 +174,8 @@ impl HeroState {
             rerolls: tuning.progression.rerolls,
             banishes: tuning.progression.banishes,
             banished: BoonSet::EMPTY,
+            chests: 0,
+            chests_queued: 0,
         }
     }
 

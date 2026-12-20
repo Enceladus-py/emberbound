@@ -390,6 +390,8 @@ pub enum Key {
 
     // Boon choice.
     LevelUp,
+    /// The boon screen's headline for a boss chest's offer.
+    ChestOffer,
     /// `{0}`: level.
     ChooseBoon,
     /// The boon screen's button that trades the offer for a fresh one:
@@ -650,6 +652,7 @@ impl Key {
             Key::HomecomingCarry,
             Key::EliteName,
             LevelUp,
+            Key::ChestOffer,
             ChooseBoon,
             Key::RerollBoons,
             Key::BanishBoons,

@@ -22,6 +22,8 @@ const BOB_SPEED: f32 = 4.0;
 enum Reward {
     Embers(u32),
     Heart(f32),
+    /// A slain boss's chest: a choice of rare and legendary kut.
+    Chest,
 }
 
 /// Something lying on the ground for the hero to gather. It moves itself
@@ -55,6 +57,7 @@ fn spawn_pickup(
     let sprite = match reward {
         Reward::Embers(_) => SpriteId::EmberOrb,
         Reward::Heart(_) => SpriteId::Heart,
+        Reward::Chest => SpriteId::BossChest,
     };
     commands.spawn((
         library.animated(sprite, PICKUP_FPS),
@@ -143,6 +146,22 @@ pub fn drop_loot(
                     loot.shower_speed,
                 );
             }
+            // The chests stay where the boss fell: no draw from the run's
+            // dice, so the rest of the run rolls as it did before chests.
+            for _ in 0..loot.boss_chests {
+                commands.spawn((
+                    library.animated(SpriteId::BossChest, PICKUP_FPS),
+                    Transform::from_translation(at.extend(layer::PICKUP)),
+                    Pickup {
+                        reward: Reward::Chest,
+                        position: at,
+                        velocity: Vec2::ZERO,
+                        phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                    },
+                    Interpolated::default(),
+                    DespawnOnExit(GameState::InRun),
+                ));
+            }
         }
     }
 }
@@ -224,7 +243,7 @@ pub fn fold_far_orbs(
         .iter()
         .filter_map(|(entity, pickup, _)| match pickup.reward {
             Reward::Embers(amount) => Some((entity, pickup.position, amount)),
-            Reward::Heart(_) => None,
+            Reward::Heart(_) | Reward::Chest => None,
         })
         .collect();
     let cap = tuning.progression.loot.max_ember_orbs as usize;
@@ -249,7 +268,7 @@ pub fn fold_far_orbs(
 /// Hands pickups that reached the living hero over to them.
 pub fn collect(
     mut hero: Single<(&Transform, &mut Health), With<Player>>,
-    hero_state: Res<HeroState>,
+    mut hero_state: ResMut<HeroState>,
     tuning: Res<Tuning>,
     pickups: Query<(Entity, &Pickup)>,
     mut commands: Commands,
@@ -270,6 +289,9 @@ pub fn collect(
                 collected.write(XpCollected { amount: hero_state.stats.xp_for(amount) });
             }
             Reward::Heart(amount) => hero_health.heal(amount),
+            // A choice like a level-up's, of rare and legendary kut only
+            // (the app's session deals it).
+            Reward::Chest => hero_state.chests += 1,
         }
         commands.entity(entity).try_despawn();
     }
@@ -556,6 +578,36 @@ mod tests {
             orbs.len()
         );
         assert_eq!(orbs.iter().sum::<u32>(), 120);
+    }
+
+    #[test]
+    fn a_slain_dragon_leaves_its_chest_where_it_fell() {
+        let mut app = app();
+        spawn_hero(&mut app);
+        let dragon = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 120 }).id();
+        kill(&mut app, dragon, ActorKind::Dragon(BossKind::MossWyrm));
+        app.update();
+
+        let world = app.world_mut();
+        let chests: Vec<Vec2> = world
+            .query::<&Pickup>()
+            .iter(world)
+            .filter(|pickup| matches!(pickup.reward, Reward::Chest))
+            .map(|pickup| pickup.position)
+            .collect();
+        assert_eq!(chests.len(), loot().boss_chests as usize);
+        assert!(chests.iter().all(|at| *at == Vec2::new(500.0, 500.0)), "chests don't scatter");
+    }
+
+    #[test]
+    fn a_gathered_chest_is_owed_to_the_hero() {
+        let mut app = app();
+        spawn_hero(&mut app);
+        let chest = spawn_pickup_at(&mut app, Reward::Chest, Vec2::ZERO);
+        app.update();
+
+        assert!(app.world().get_entity(chest).is_err(), "a reached chest is gathered");
+        assert_eq!(app.world().resource::<HeroState>().chests, 1);
     }
 
     #[test]

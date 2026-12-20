@@ -551,6 +551,36 @@ pub fn badge() -> Vec<Canvas> {
     ])]
 }
 
+/// The chest a slain boss leaves (12x12, three frames): an iron-bound
+/// chest of dark wood with a gold lock, its lid's seam glowing with embers
+/// that pulse brighter and dimmer.
+pub fn boss_chest() -> Vec<Canvas> {
+    let rows = |seam: &str| -> Vec<String> {
+        vec![
+            "............".to_string(),
+            "............".to_string(),
+            "..bBBBBBBb..".to_string(),
+            ".bBtBBBBtBb.".to_string(),
+            ".b4BBBBBB4b.".to_string(),
+            seam.to_string(),
+            ".b4BByyBB4b.".to_string(),
+            ".bBBBYyBBBb.".to_string(),
+            ".b4BBBBBB4b.".to_string(),
+            ".bbbbbbbbbb.".to_string(),
+            "..1......1..".to_string(),
+            "............".to_string(),
+        ]
+    };
+    [".44OOOOOO44.", ".44OyOOyO44.", ".44yYyyYy44."]
+        .iter()
+        .map(|seam| {
+            let frame = rows(seam);
+            let refs: Vec<&str> = frame.iter().map(String::as_str).collect();
+            outlined_art(&refs)
+        })
+        .collect()
+}
+
 /// The run's relic: an ember crystal on a stone plinth, glinting as it
 /// waits to be taken. Four frames: rest, a glint top-right, the crystal's
 /// heart flaring, a glint lower-left.

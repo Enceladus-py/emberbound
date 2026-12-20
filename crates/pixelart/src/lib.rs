@@ -309,6 +309,9 @@ pub enum SpriteId {
     // --- Pickups (8x8) ---
     EmberOrb,
     Heart,
+    /// 12x12 chest a slain boss leaves: an iron-bound kurgan chest whose
+    /// seam glows (it pulses).
+    BossChest,
     /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
     Relic,
     /// 16x16 ember hearth of a run objective: a shrine's heart, and home for
@@ -828,7 +831,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 230] = [
+    pub const ALL: [SpriteId; 231] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1012,6 +1015,7 @@ impl SpriteId {
         SpriteId::SunBeam,
         SpriteId::EmberOrb,
         SpriteId::Heart,
+        SpriteId::BossChest,
         SpriteId::Relic,
         SpriteId::Hearth,
         SpriteId::EmberCoal,
@@ -1191,7 +1195,7 @@ mod tests {
             | Spark | WhistleNote => (8, 8),
             Shadow => (12, 4),
             Glow => (16, 16),
-            Relic | Badge | BeaconCold | BeaconLit => (12, 12),
+            Relic | BossChest | Badge | BeaconCold | BeaconLit => (12, 12),
             Hearth => (16, 16),
             EmberCoal => (10, 10),
             ShrineStone => (6, 6),
