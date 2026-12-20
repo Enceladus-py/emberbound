@@ -43,9 +43,10 @@
     expect: [
         // The horde's fall lures the captain, not an elder dragon.
         At(tick: 60, dragons: 1, only_dragons: ["DrownedCaptain"]),
-        // Ten seconds of fighting do not fell him.
-        At(tick: 600, hero_alive: true, dragons: 1, only_dragons: ["DrownedCaptain"]),
+        // Five seconds of fighting do not fell him (softer since #72's pass,
+        // so no longer ten).
+        At(tick: 300, hero_alive: true, dragons: 1, only_dragons: ["DrownedCaptain"]),
         // Then he falls, and the hero stands.
-        At(tick: 600, until: 5400, hero_alive: true, dragons_slain_at_least: 1),
+        At(tick: 300, until: 5400, hero_alive: true, dragons_slain_at_least: 1),
     ],
 )

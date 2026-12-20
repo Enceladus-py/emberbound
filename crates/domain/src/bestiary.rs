@@ -1632,8 +1632,8 @@ mod tests {
         for summoner in [hag, brood] {
             assert!(summoner.enraged_raise_count > summoner.raise_count && summoner.enraged_haste > 1.0);
         }
-        let chieftain = bestiary.dragon(BossKind::YetiChieftain);
-        assert!(captain.max_health > chieftain.max_health);
+        // Each boss of the chain is tougher than the one before; the first
+        // is kept soft enough to be beaten early (#72).
         assert!(witch.max_health > captain.max_health && mother.max_health > witch.max_health);
     }
 
