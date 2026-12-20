@@ -101,6 +101,9 @@ crates/combat/src/nova.rs RING_FPS cosmetic: animation rate
 crates/combat/src/poison.rs FLOOR rule: venom never takes the last of the health
 crates/combat/src/projectile.rs IMPACT_SETBACK engine: pushes along a shot's flight, not its strength
 crates/combat/src/projectile.rs PROJECTILE_FPS cosmetic: animation rate
+crates/combat/src/sword.rs BLADE_FPS cosmetic: animation rate
+crates/combat/src/sword.rs FLASH_FPS cosmetic: animation rate
+crates/combat/src/sword.rs FLASH_MOST cosmetic: how wide a combo finisher's flash is drawn
 crates/combat/src/sword.rs SLAM_FPS cosmetic: animation rate
 crates/combat/src/sword.rs SLASH_FPS cosmetic: animation rate
 crates/combat/src/synergy.rs COMET_BURSTS cosmetic: particles

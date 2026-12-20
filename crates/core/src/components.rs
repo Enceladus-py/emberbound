@@ -72,6 +72,13 @@ pub enum Team {
     Horde,
 }
 
+/// Which side a shot in flight is on, for its looks only (the 3D view
+/// colours the glow round the hero's shots and the horde's apart, #350).
+/// `combat` keeps it in step with the shot's own side: a shot turned back
+/// on the horde changes sides.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShotSide(pub Team);
+
 /// Intended velocity in world units per second. Integrated by `world`.
 /// Moving things are drawn smoothly between fixed steps ([`Interpolated`]).
 #[derive(Component, Debug, Clone, Copy, Default, Deref, DerefMut)]

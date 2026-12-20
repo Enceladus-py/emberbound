@@ -191,6 +191,9 @@ impl FxRequest {
 pub enum GameCue {
     /// The hero swung the sword (`combat`).
     SwordSwing,
+    /// The hero's blow was a combo finisher (`combat`), on top of its
+    /// [`GameCue::SwordSwing`].
+    ComboFinisher,
     /// The hero dashed, rolled or stepped through the shadows (`world`).
     Dash,
     /// The Emberseer burst the Flame Nova (`world`).

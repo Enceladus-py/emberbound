@@ -359,6 +359,16 @@ pub enum SpriteId {
     FogVeil,
     /// 16x16 crescent of sword-light flying RIGHT (projectile).
     SlashWave,
+    /// A combo finisher's crescent pointing right (24x24): wider and
+    /// white-hot, sweeping in six frames.
+    ComboArc,
+    /// A combo finisher's flash (24x24): a white star whose rays shoot out
+    /// and break up into sparks.
+    ComboBurst,
+    /// The glow round a shot in flight, pointing RIGHT (24x12): bright at
+    /// its head, a short trail fading behind it. Drawn in greys, tinted by
+    /// the shot's side when drawn.
+    ShotGlow,
     // --- Aiming ---
     /// 7x7 arrowhead pointing RIGHT: where the next swing goes.
     AimPointer,
@@ -856,7 +866,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 231] = [
+    pub const ALL: [SpriteId; 234] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1059,6 +1069,9 @@ impl SpriteId {
         SpriteId::PoisonPuddle,
         SpriteId::FogVeil,
         SpriteId::SlashWave,
+        SpriteId::ComboArc,
+        SpriteId::ComboBurst,
+        SpriteId::ShotGlow,
         SpriteId::AimPointer,
         SpriteId::AimMark,
         SpriteId::BoonGlyphs,
@@ -1199,7 +1212,8 @@ mod tests {
     fn documented_size(id: SpriteId) -> (u32, u32) {
         use SpriteId::*;
         match id {
-            SlashArc | FlameCone | ShieldBash | BulwarkWard => (24, 24),
+            SlashArc | FlameCone | ShieldBash | BulwarkWard | ComboArc | ComboBurst => (24, 24),
+            ShotGlow => (24, 12),
             ThrustStreak => (24, 8),
             GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
             CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling

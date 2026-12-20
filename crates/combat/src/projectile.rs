@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Body, Chilled, DamageRequest, FxKind, FxRequest, GameState, Guarding, Health, Invulnerable, Player,
-    Shielded, ShotFlight, SpawnProjectile, SpriteLibrary, Team, Tuning, Velocity, layer,
+    Shielded, ShotFlight, ShotSide, SpawnProjectile, SpriteLibrary, Team, Tuning, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Chill, Curse};
@@ -54,6 +54,7 @@ pub fn launch(
             Transform::from_translation(request.position.extend(layer::PROJECTILE))
                 .with_rotation(Quat::from_rotation_z(heading.to_angle())),
             Velocity(request.velocity),
+            ShotSide(request.team),
             Projectile {
                 team: request.team,
                 attack: request.attack,
@@ -116,19 +117,21 @@ pub fn home(
 pub fn reflect(
     tuning: Res<Tuning>,
     hero: Query<(&Transform, &Body), (With<Player>, With<Guarding>)>,
-    mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile), Without<Player>>,
+    mut projectiles: Query<(&mut Transform, &mut Velocity, &mut Projectile, &mut ShotSide), Without<Player>>,
     mut fx: MessageWriter<FxRequest>,
 ) {
     let Ok((hero, body)) = hero.single() else { return };
     let hero = hero.translation.truncate();
     let ward_margin = tuning.roster.bulwark().ward_margin;
-    for (mut transform, mut velocity, mut projectile) in &mut projectiles {
+    for (mut transform, mut velocity, mut projectile, mut side) in &mut projectiles {
         let position = transform.translation.truncate();
         let reach = projectile.radius + body.radius + ward_margin;
         if projectile.team != Team::Horde || projectile.spent || position.distance(hero) > reach {
             continue;
         }
         projectile.team = Team::Hero;
+        // Its glow turns the hero's colour with it.
+        side.0 = Team::Hero;
         projectile.already_hit.clear();
         // A homing shot keeps seeking, now the horde.
         velocity.0 = -velocity.0;

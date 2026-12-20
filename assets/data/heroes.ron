@@ -130,6 +130,13 @@
         // passes through. It leaves from halfway along a blade's reach, or
         // a shot's `offset` from the hero.
         crescent_wave: (damage: 0.7, speed: 175.0, radius: 7.0, lifetime: 0.75, pierce: 4),
+        // The combo: every `every`-th blow struck one after another (0:
+        // never) is a finisher, dealing `damage` times the blow's damage,
+        // throwing back `knockback` times as hard and reaching `reach` times
+        // as far (an arc, a thrust, a cone, a ground blow's impact). Once the
+        // weapon has stood ready `break_seconds` without a blow, the chain
+        // starts again.
+        combo: (every: 3, damage: 1.6, knockback: 1.5, reach: 1.2, break_seconds: 0.5),
     ),
     weapons: {
         // Quick stabs with two daggers: a short, narrow thrust, often and
