@@ -265,6 +265,12 @@ fn pattern(hero: &HeroState, tuning: &Tuning) -> WeaponPattern {
     tuning.roster.resolve(hero.hero, hero.weapon).1.pattern()
 }
 
+/// A fresh offer of boons for the hero's level, drawn from the run's
+/// random source.
+pub(crate) fn draw_offer(hero: &HeroState, tuning: &Tuning, rng: &mut GameRng) -> Vec<Boon> {
+    tuning.boons.offer(BOONS_PER_OFFER, &hero.stats, pattern(hero, tuning), hero.progress.level(), rng)
+}
+
 fn offer_next_boon(
     pending: Res<PendingBoons>,
     hero: Res<HeroState>,
@@ -275,13 +281,7 @@ fn offer_next_boon(
     mut phase: ResMut<NextState<RunPhase>>,
 ) {
     if pending.0 > 0 && aftermath.0.is_none() {
-        offer.0 = tuning.boons.offer(
-            BOONS_PER_OFFER,
-            &hero.stats,
-            pattern(&hero, &tuning),
-            hero.progress.level(),
-            &mut *rng,
-        );
+        offer.0 = draw_offer(&hero, &tuning, &mut rng);
         phase.set(RunPhase::ChoosingBoon);
     }
 }
@@ -316,13 +316,7 @@ fn apply_chosen_boon(
     }
     pending.0 -= 1;
     if pending.0 > 0 {
-        offer.0 = tuning.boons.offer(
-            BOONS_PER_OFFER,
-            &hero.stats,
-            pattern(&hero, &tuning),
-            hero.progress.level(),
-            &mut *rng,
-        );
+        offer.0 = draw_offer(&hero, &tuning, &mut rng);
     } else {
         offer.0.clear();
         phase.set(RunPhase::Fighting);

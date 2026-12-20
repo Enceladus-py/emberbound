@@ -363,6 +363,9 @@ pub enum Key {
     LevelUp,
     /// `{0}`: level.
     ChooseBoon,
+    /// The boon screen's button that trades the offer for a fresh one:
+    /// `{0}` rerolls left this run.
+    RerollBoons,
     OncePerRun,
     New,
     /// `{0}`: the most stacks.
@@ -614,6 +617,7 @@ impl Key {
             Key::EliteName,
             LevelUp,
             ChooseBoon,
+            Key::RerollBoons,
             OncePerRun,
             New,
             NewUpTo,

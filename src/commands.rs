@@ -27,9 +27,9 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
-    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameSet,
-    GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent, PlayerProfile,
-    RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
+    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameRng,
+    GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent,
+    PlayerProfile, RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
@@ -219,6 +219,7 @@ pub(crate) fn apply_commands(
             }
             Command::Resume
             | Command::ChooseBoon { .. }
+            | Command::RerollBoons
             | Command::StartRun { .. }
             | Command::Revive
             | Command::GiveUp => {
@@ -380,7 +381,7 @@ fn grant(
 fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase>) -> bool {
     match command {
         Command::Resume => phase == Some(RunPhase::Paused),
-        Command::ChooseBoon { .. } => phase == Some(RunPhase::ChoosingBoon),
+        Command::ChooseBoon { .. } | Command::RerollBoons => phase == Some(RunPhase::ChoosingBoon),
         Command::Revive | Command::GiveUp => phase == Some(RunPhase::Fallen),
         Command::StartRun { .. }
         | Command::SetLoadout { .. }
@@ -397,7 +398,9 @@ pub(crate) fn apply_frozen_commands(
     mut queue: ResMut<CommandQueue>,
     state: Res<State<GameState>>,
     phase: Option<Res<State<RunPhase>>>,
-    offer: Res<BoonOffer>,
+    mut offer: ResMut<BoonOffer>,
+    mut hero: ResMut<HeroState>,
+    mut rng: ResMut<GameRng>,
     mut seed: ResMut<RunSeed>,
     mut profile: ResMut<PlayerProfile>,
     mut next_state: ResMut<NextState<GameState>>,
@@ -431,6 +434,12 @@ pub(crate) fn apply_frozen_commands(
             }
             None => warn!("ignored {command:?}: the offer has {} boons", offer.0.len()),
         },
+        Command::RerollBoons if hero.rerolls > 0 && !offer.0.is_empty() => {
+            hero.rerolls -= 1;
+            offer.0 = crate::session::draw_offer(&hero, &tuning, &mut rng);
+            recording.recorder.command(command);
+        }
+        Command::RerollBoons => warn!("ignored {command:?}: no reroll left this run"),
         Command::StartRun { seed: requested } => {
             seed.requested = requested;
             next_state.set(GameState::InRun);
@@ -873,6 +882,24 @@ mod tests {
         let queue = app.world().resource::<CommandQueue>();
         assert_eq!(queue.len(), 1, "the rest of the hold waits for the fight");
         assert!(matches!(queue[0], Command::Hold { ticks: 7, .. }), "{queue:?}");
+    }
+
+    #[test]
+    fn a_reroll_trades_the_offer_once_a_run() {
+        let mut app = game();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        // The run's reset (the session's) gives the progression's rerolls.
+        app.world_mut().resource_mut::<HeroState>().rerolls = 1;
+        app.insert_resource(BoonOffer(vec![Boon::Scalemail, Boon::Fervor, Boon::WardensVigor]));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::ChoosingBoon);
+        app.update();
+        app.world_mut().resource_mut::<CommandQueue>().extend([Command::RerollBoons, Command::RerollBoons]);
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<HeroState>().rerolls, 0);
+        assert_eq!(app.world().resource::<BoonOffer>().0.len(), 3, "a fresh offer of three");
+        assert!(app.world().resource::<CommandQueue>().is_empty(), "the second ask is dropped");
     }
 
     #[test]

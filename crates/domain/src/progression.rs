@@ -46,6 +46,14 @@ pub struct Progression {
     /// numbers).
     #[serde(default)]
     pub aim_assist: AimAssist,
+    /// How many times a run may trade a boon offer for a fresh one (left
+    /// out, one).
+    #[serde(default = "one_reroll")]
+    pub rerolls: u32,
+}
+
+fn one_reroll() -> u32 {
+    1
 }
 
 /// Experience from level `L` to `L + 1`:
