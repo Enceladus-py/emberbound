@@ -67,7 +67,7 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
-use emberbound_core::{GameState, HeroState, MainCamera, RunSetup, View3d, layer};
+use emberbound_core::{GameState, HeroState, MainCamera, RunSetup, View3d, ViewAngle, layer};
 
 /// How steeply the 3D camera looks down: 35 degrees below the horizon, low
 /// enough that models show their bodies, high enough to see the field.
@@ -150,14 +150,32 @@ fn decide(mut view3d: ResMut<View3d>) {
 }
 
 /// Where a point `p` of the 2D world, `height` above the ground, stands in 3D.
+///
+/// The 2D world shows on the screen turned and squashed by the
+/// [`ViewAngle`] (#339); its 3D ground is laid the same way, so that seen
+/// through the 3D camera every point of it lands where the 2D camera shows
+/// it.
 pub(crate) fn to_3d(p: Vec2, height: f32) -> Vec3 {
-    Vec3::new(p.x, height, -p.y / SIN_PITCH)
+    on_screen(ViewAngle::get().to_screen(p)) + Vec3::Y * height
 }
 
-/// A direction on the 2D screen as a direction on the 3D ground, so that
-/// something pointing along it is seen pointing along `direction`.
+/// A direction on the 2D ground as a direction on the 3D ground, so that
+/// something pointing along it is seen pointing where the 2D camera shows
+/// `direction`.
 pub(crate) fn ground_direction(direction: Vec2) -> Vec3 {
-    Vec3::new(direction.x, 0.0, -direction.y / SIN_PITCH)
+    on_screen(ViewAngle::get().to_screen(direction))
+}
+
+/// A step on the screen (right and up, in world units) as a step across
+/// the 3D ground that shows as that step.
+pub(crate) fn on_screen(step: Vec2) -> Vec3 {
+    Vec3::new(step.x, 0.0, -step.y / SIN_PITCH)
+}
+
+/// A step on the screen as the step across the 2D world's ground that
+/// shows as it.
+pub(crate) fn screen_to_ground(step: Vec2) -> Vec2 {
+    ViewAngle::get().to_ground(step)
 }
 
 /// The camera's turn: looking down at [`PITCH`].
@@ -233,13 +251,21 @@ fn texels(extent: f32) -> u32 {
     needed + needed % 2
 }
 
-/// What the 2D camera shows: its centre and the size of its view.
+/// What the 2D camera shows: its centre and the size of its view, in
+/// screen units (world units across and up the screen).
 pub(crate) fn main_view((transform, projection): (&Transform, &Projection)) -> (Vec2, Vec2) {
     let view = match projection {
         Projection::Orthographic(ortho) if ortho.area.width() > 0.0 => ortho.area.size(),
         _ => FALLBACK_HALF_VIEW * 2.0,
     };
     (transform.translation.truncate(), view)
+}
+
+/// What the 2D camera shows of the 2D world's ground: its centre, and the
+/// size of the box round it that covers the screen.
+pub(crate) fn ground_view(camera: (&Transform, &Projection)) -> (Vec2, Vec2) {
+    let area = emberbound_core::ground::view_area(Some(camera), camera.0.translation.truncate());
+    (camera.0.translation.truncate(), area.size())
 }
 
 /// Points the 3D camera at what the 2D camera shows, snapped to whole world
@@ -260,7 +286,10 @@ fn follow_camera(
         image.resize(Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 });
         stage.size = size;
     }
-    let centre = centre.round();
+    // Snapped to whole texels on the screen, so the art's pixels sit on the
+    // image's grid however the world is turned.
+    let angle = ViewAngle::get();
+    let centre = angle.to_ground(angle.to_screen(centre).round());
     let Ok((mut transform, mut projection)) = camera.single_mut() else { return };
     let rotation = facing_camera();
     transform.rotation = rotation;
@@ -272,8 +301,12 @@ fn follow_camera(
         }
     }
     if let Ok(mut display) = display.single_mut() {
+        // Turned and squashed as the 2D camera is, so it shows square on
+        // the screen.
+        let (turn, squash) = angle.camera();
         display.translation = centre.extend(layer::GROUND);
-        display.scale = stage.size.as_vec2().extend(1.0);
+        display.rotation = turn;
+        display.scale = stage.size.as_vec2().extend(1.0) * squash;
     }
 }
 
@@ -297,16 +330,17 @@ mod tests {
         let centre = Vec2::new(40.0, -25.0);
         let eye = to_3d(centre, 0.0) + rotation * Vec3::Z * CAMERA_DISTANCE;
         let on_screen = |p: Vec3| Vec2::new((p - eye).dot(right), (p - eye).dot(up));
+        let view = ViewAngle::get();
         for p in [Vec2::ZERO, Vec2::new(17.0, 93.0), Vec2::new(-120.0, -64.5)] {
             let seen = on_screen(to_3d(p, 0.0));
-            assert!((seen - (p - centre)).length() < 1e-3, "{p} lands at {seen}");
+            assert!((seen - view.to_screen(p - centre)).length() < 1e-3, "{p} lands at {seen}");
             let raised = on_screen(to_3d(p, 10.0));
             assert!((raised.y - seen.y - 10.0 * COS_PITCH).abs() < 1e-3);
         }
         // A step along a ground direction shows as that direction.
         let step = on_screen(to_3d(Vec2::ZERO, 0.0) + ground_direction(Vec2::new(3.0, 4.0)));
         let origin = on_screen(to_3d(Vec2::ZERO, 0.0));
-        assert!((step - origin - Vec2::new(3.0, 4.0)).length() < 1e-3);
+        assert!((step - origin - view.to_screen(Vec2::new(3.0, 4.0))).length() < 1e-3);
     }
 
     #[test]

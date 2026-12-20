@@ -25,7 +25,7 @@ use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain};
 use emberbound_domain::world::{Tile, WorldMap};
 
 use crate::light::Mood;
-use crate::{main_view, to_3d};
+use crate::{ground_view, to_3d};
 
 /// How high over the hero their lantern hangs, and how far it is held
 /// towards the camera, so it lights the faces the player sees.
@@ -92,9 +92,11 @@ pub(crate) fn set_up(
     let mood = Mood::of(hero.realm);
     commands.remove_resource::<Lamps>();
     // Flat on the ground: the annulus turned from upright to lying down,
-    // and drawn out in depth as the ground is (see `to_3d`).
+    // and drawn out in depth as the ground is (see `to_3d`): a circle on
+    // the ground, which an isometric view squashes (#339).
+    let squash = emberbound_core::ViewAngle::get().squash;
     let ring = Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
-        .with_scale(Vec3::new(1.0, 1.0 / crate::SIN_PITCH, 1.0));
+        .with_scale(Vec3::new(1.0, squash / crate::SIN_PITCH, 1.0));
     commands.spawn((
         Mesh3d(meshes.add(Annulus::new(RING_INNER, RING_OUTER))),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -156,7 +158,7 @@ pub(crate) fn follow_hero(
     }
     if let Ok(mut ring) = ring.single_mut() {
         // A hair above the ground, so it never flickers into it.
-        ring.translation = to_3d(at - Vec2::Y * RING_DROP, 0.2);
+        ring.translation = to_3d(at, 0.2) + crate::on_screen(-Vec2::Y * RING_DROP);
     }
 }
 
@@ -188,7 +190,7 @@ pub(crate) fn place(
 ) {
     let Some(mut lamps) = lamps else { return };
     let Ok(main) = main.single() else { return };
-    let (centre, view) = main_view(main);
+    let (centre, view) = ground_view(main);
     let half = view / 2.0 + Vec2::splat(LAMP_MARGIN);
     let low = ((centre - half) / LAMP_CELL).floor().as_ivec2();
     let high = ((centre + half) / LAMP_CELL).floor().as_ivec2();

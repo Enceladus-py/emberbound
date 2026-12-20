@@ -37,9 +37,9 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{GameState, MainCamera, SpriteId, SpriteLibrary};
 
+use crate::COS_PITCH;
 use crate::life::Gait;
 use crate::voxel::{self, Puff};
-use crate::{COS_PITCH, SIN_PITCH};
 
 /// How high shots fly, in world units.
 const SHOT_HEIGHT: f32 = 6.0;
@@ -289,24 +289,27 @@ pub(crate) fn placement(
     // right too, and both of its axes turned.
     let turn = if flip_y { -1.0 } else { 1.0 };
     let (along_x, along_y) = (along_x * turn, along_y * turn);
-    // Where the model's origin (the middle of its bottom edge) is in the
-    // sprite's own space, then in the 2D world.
+    // Where the model's origin (the middle of its bottom edge) is from the
+    // sprite's middle, in the sprite's own space, then in the 2D world.
     let base = Vec2::new(-anchor.x * size.x, if flip_y { size.y } else { 0.0 } - (anchor.y + 0.5) * size.y);
-    let base = origin + affine.matrix3.x_axis.truncate() * base.x + affine.matrix3.y_axis.truncate() * base.y;
+    let offset = affine.matrix3.x_axis.truncate() * base.x + affine.matrix3.y_axis.truncate() * base.y;
     let depth = (along_x.length() + along_y.length()) * 0.5;
     match class {
         Class::Body | Class::Mote => {
+            // Standing things face the screen however the ground is turned
+            // (#339): their own axes and the step down to their feet are
+            // the screen's, from where their middle shows.
             // A sprite drawn above its own middle (a flyer) hovers: its
             // body stands on the ground under it, its model lifted.
             let hover =
                 if anchor.y < 0.0 && anchor.y > -0.5 { -anchor.y * size.y * along_y.length() } else { 0.0 };
-            let ground = base - Vec2::Y * hover;
             let upright = |v: Vec2| Vec3::new(v.x, v.y / COS_PITCH, 0.0);
+            let feet = crate::to_3d(origin, hover / COS_PITCH) + crate::on_screen(offset - Vec2::Y * hover);
             Affine3A::from_cols(
                 upright(along_x).into(),
                 upright(along_y).into(),
                 (Vec3::Z * depth).into(),
-                (crate::to_3d(ground, hover / COS_PITCH)).into(),
+                feet.into(),
             )
         }
         _ => {
@@ -315,15 +318,15 @@ pub(crate) fn placement(
                 Class::Sweep => SWEEP_HEIGHT,
                 _ => MARK_HEIGHT,
             };
-            let lying = |v: Vec2| Vec3::new(v.x, 0.0, -v.y / SIN_PITCH);
+            // Lying things lie on the 2D world's ground, turned as it is.
             // Raised `height`, it shows `height cos PITCH` higher: laid that
-            // much lower, it shows where the sprite is.
-            let ground = base - Vec2::Y * height * COS_PITCH;
+            // much lower on the screen, it shows where the sprite is.
+            let at = crate::to_3d(origin + offset, height) + crate::on_screen(-Vec2::Y * height * COS_PITCH);
             Affine3A::from_cols(
-                lying(along_x).into(),
-                lying(along_y).into(),
+                crate::ground_direction(along_x).into(),
+                crate::ground_direction(along_y).into(),
                 (Vec3::Y * depth).into(),
-                crate::to_3d(ground, height).into(),
+                at.into(),
             )
         }
     }
@@ -542,10 +545,18 @@ mod tests {
                     .with_scale(Vec3::new(1.5, 1.0, 1.0)),
             );
             let place = placement(class, &world, anchor, size, false);
-            // The sprite's own corners, in its space, then the 2D world.
+            // The sprite's own corners, in its space, then on the screen:
+            // a standing body shows its art square on the screen from where
+            // its middle shows, a lying one lies on the turned ground (#339).
+            let view = emberbound_core::ViewAngle::get();
+            let middle = world.translation().truncate();
             let corner = |x: f32, y: f32| {
                 let local = Vec2::new(x, y) * size - anchor * size;
-                world.transform_point(local.extend(0.0)).truncate()
+                let in_world = world.transform_point(local.extend(0.0)).truncate();
+                match class {
+                    Class::Body => view.to_screen(middle) + in_world - middle,
+                    _ => view.to_screen(in_world),
+                }
             };
             for (model, sprite) in [
                 (Vec3::new(-8.0, 0.0, 0.0), corner(-0.5, -0.5)),

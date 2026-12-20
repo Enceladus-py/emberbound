@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{ActorKind, DamageApplied, FxRng, GameState, PlayerProfile, layer};
+use emberbound_core::{ActorKind, DamageApplied, FxRng, GameState, PlayerProfile, ViewAngle, layer};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::GraphicsQuality;
 
@@ -64,7 +64,8 @@ fn spawn_numbers(
             (_, true) => (format!("{amount:.0}!"), theme::XP, CRITICAL_SCALE),
             (_, false) => (format!("{amount:.0}"), Color::WHITE, SCALE),
         };
-        let origin = hit.position + Vec2::new(rng.range(-JITTER, JITTER), 6.0);
+        // Above the blow on the screen, however the world is turned (#339).
+        let origin = hit.position + ViewAngle::get().to_ground(Vec2::new(rng.range(-JITTER, JITTER), 6.0));
         commands.spawn((
             DespawnOnExit(GameState::InRun),
             DamageNumber { age: 0.0, origin, scale },
@@ -72,9 +73,16 @@ fn spawn_numbers(
             theme::text_font(FONT_SIZE),
             TextColor(color),
             Text2dShadow { offset: Vec2::new(5.0, -5.0), color: Color::BLACK.with_alpha(0.85) },
-            Transform::from_translation(origin.extend(layer::FX + 1.0)).with_scale(Vec3::splat(scale)),
+            upright(origin.extend(layer::FX + 1.0), scale),
         ));
     }
+}
+
+/// A number at `at`, `scale` times its size, standing square on the screen
+/// however the camera turns and squashes the world (#339).
+fn upright(at: Vec3, scale: f32) -> Transform {
+    let (rotation, squash) = ViewAngle::get().camera();
+    Transform { translation: at, rotation, scale: squash * scale }
 }
 
 fn float_numbers(
@@ -93,8 +101,8 @@ fn float_numbers(
         let rise = RISE * (1.0 - (1.0 - t).powi(2));
         let pop = 1.0 + 0.35 * (1.0 - t * 5.0).max(0.0);
         let alpha = (1.0 - (t - 0.5).max(0.0) * 2.0).clamp(0.0, 1.0);
-        transform.translation = (number.origin + Vec2::Y * rise).extend(transform.translation.z);
-        transform.scale = Vec3::splat(number.scale * pop);
+        let at = number.origin + ViewAngle::get().to_ground(Vec2::Y * rise);
+        *transform = upright(at.extend(transform.translation.z), number.scale * pop);
         color.0.set_alpha(alpha);
         shadow.color.set_alpha(0.85 * alpha);
     }

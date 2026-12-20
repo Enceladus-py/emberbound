@@ -41,6 +41,7 @@ mod resources;
 mod sprites;
 mod state;
 mod touch;
+mod view;
 
 pub use components::*;
 pub use dragon_charge::DragonCharge;
@@ -51,6 +52,7 @@ pub use resources::*;
 pub use sprites::*;
 pub use state::*;
 pub use touch::*;
+pub use view::ViewAngle;
 
 pub use emberbound_pixelart::{BoonGlyph, SpriteId};
 

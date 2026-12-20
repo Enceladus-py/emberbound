@@ -69,13 +69,19 @@ fn combine(
     let mouse_aim =
         mouse::aim(&time, &activity, *mode, window.single().ok(), camera.single().ok(), hero.single().ok());
     let movement = if touch.movement != Vec2::ZERO { touch.movement } else { keyboard.movement };
+    // Sticks and keys push across the screen; in a turned view (#339) that
+    // is a turned step across the ground. The mouse aims through the camera,
+    // which already knows the turn.
+    let view = emberbound_core::ViewAngle::get();
+    let movement = view.steer(movement);
+    let touch_aim = touch.aim.map(|aim| view.steer(aim));
     // A dash pressed on a menu must not fire when the fight resumes.
     let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
     queue.set_live(Intent {
         movement: point(movement),
         attack: keyboard.attack || touch.attack,
         dash: fighting && (keyboard.dash || touch.dash),
-        aim: touch.aim.or(mouse_aim).map(point),
+        aim: touch_aim.or(mouse_aim).map(point),
     });
     // Fingers press menu buttons by tapping them (see `tap`).
     *menu = MenuInput { tap: touch.tap, swipe: touch.swipe, ..keyboard_menu };

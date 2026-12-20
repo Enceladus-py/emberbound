@@ -76,6 +76,14 @@ pub struct PresentationPlugins;
 
 impl PluginGroup for PresentationPlugins {
     fn build(self) -> PluginGroupBuilder {
+        // How the world is shown (#339), chosen before anything is drawn:
+        // isometric unless `?view=flat` (`EMBERBOUND_VIEW=flat`) asks for
+        // the old straight-down view.
+        if let Some(angle) =
+            query::setting("view", "EMBERBOUND_VIEW").as_deref().and_then(emberbound_core::ViewAngle::named)
+        {
+            emberbound_core::ViewAngle::choose(angle);
+        }
         let group = PluginGroupBuilder::start::<Self>()
             .add(input::InputPlugin)
             // Before the language, which starts in the profile's.
