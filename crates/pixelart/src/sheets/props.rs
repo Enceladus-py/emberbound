@@ -53,19 +53,44 @@ fn oak() -> Canvas {
     tree
 }
 
-/// A pine: three stacked tiers, each lit on its left flank.
-fn pine() -> Canvas {
-    let mut tree = trunk(24);
-    for (top, bottom, half) in [(13.0, 26.0, 7.0), (7.0, 19.0, 5.6), (1.0, 12.0, 4.2_f32)] {
-        tree.polygon(&[(8.0, top), (8.0 + half, bottom), (8.0 - half, bottom)], NEEDLE_DEEP);
-        tree.polygon(&[(8.0, top + 1.0), (8.5, bottom - 1.0), (9.0 - half, bottom - 1.0)], NEEDLE);
-        tree.line((7.5, top + 2.0), (9.5 - half * 0.8, bottom - 2.0), 1.0, NEEDLE_LIGHT);
+/// A birch: a pale trunk with dark nicks under a tall, airy crown in
+/// spring green, a few leaves already turning gold. With the oak it makes
+/// Yarpak a wood of broad leaves, unlike Buzkar's pines (#269).
+fn birch() -> Canvas {
+    let mut tree = Canvas::new(16, 32);
+    tree.fill_rect(7, 14, 3, 17, STONE_LIGHT);
+    tree.fill_rect(7, 14, 1, 17, WHITE);
+    tree.fill_rect(9, 14, 1, 17, STONE);
+    tree.fill_rect(6, 29, 5, 2, STONE_LIGHT);
+    for (y, x) in [(16, 8), (19, 7), (22, 9), (25, 8), (27, 7)] {
+        tree.set(x, y, COAL);
+    }
+    const CLUMPS: [(f32, f32, f32); 6] = [
+        (8.0, 17.0, 3.2),
+        (5.2, 13.5, 3.4),
+        (10.8, 13.5, 3.4),
+        (8.0, 10.0, 4.6),
+        (6.0, 5.5, 3.4),
+        (10.0, 6.0, 3.0),
+    ];
+    for (x, y, r) in CLUMPS {
+        tree.disc(x, y, r, GREEN);
+        tree.disc(x - 0.3, y - 0.6, r - 0.8, GRASS);
+        tree.disc(x - 0.9, y - 1.4, r - 2.0, MEADOW_LIGHT);
+    }
+    for y in 0..22 {
+        for x in 0..16 {
+            let leaf = tree.get(x, y);
+            if (leaf == GRASS || leaf == MEADOW_LIGHT) && hash(x as u32, y as u32, 11).is_multiple_of(9) {
+                tree.set(x, y, GOLD);
+            }
+        }
     }
     tree
 }
 
 pub fn tree() -> Vec<Canvas> {
-    vec![oak(), pine()]
+    vec![oak(), birch()]
 }
 
 pub fn rock() -> Vec<Canvas> {
