@@ -211,6 +211,22 @@ pub enum Key {
     DailyNewBest,
     /// On the end screen of a daily run: `{0}` Dragon Scales earned.
     ScalesEarned,
+    /// The end screen's button that shares a daily run's result.
+    ShareButton,
+    /// The share button once the result went to the share sheet or the
+    /// clipboard.
+    ShareDone,
+    /// The share button when the device could take the result nowhere.
+    ShareFailed,
+    /// The shared result's first line: `{0}` the day's number, `{1}` its
+    /// realm.
+    ShareDaily,
+    /// `{0}` the time the realm was cleared in.
+    ShareCleared,
+    /// `{0}` the time the hero fell at.
+    ShareFell,
+    /// `{0}` monsters slain, `{1}` of `{2}` bosses.
+    ShareTally,
 
     // The Shop: looks bought with Scales, and the store's products.
     /// The main menu's button for the Shop, and the Shop's title.
@@ -700,6 +716,13 @@ impl Key {
             Key::DailyStreak,
             Key::DailyNewBest,
             Key::ScalesEarned,
+            Key::ShareButton,
+            Key::ShareDone,
+            Key::ShareFailed,
+            Key::ShareDaily,
+            Key::ShareCleared,
+            Key::ShareFell,
+            Key::ShareTally,
             Key::MenuShop,
             Key::ScalesAmount,
             Key::ShopOwnColours,

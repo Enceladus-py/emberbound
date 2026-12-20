@@ -37,24 +37,48 @@ pub(crate) fn plugin(app: &mut App) {
         );
 }
 
-/// Where to go once the run is over.
+/// Where to go once the run is over, or what to do on this screen.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum After {
     PlayAgain,
     MainMenu,
+    /// Share the daily run's result ([`ShareText`]).
+    Share,
 }
+
+/// The row of the end screen's buttons.
+#[derive(Component)]
+struct EndButtons;
+
+/// The words a daily run's share button sends.
+#[derive(Component)]
+struct ShareText(String);
 
 fn choose(
     intent: Res<MenuInput>,
     mut pressed: MessageReader<MenuPressed>,
     choices: Query<&After>,
+    shares: Query<(&ShareText, &Children)>,
+    mut texts: Query<&mut Text>,
     daily: Res<DailyRun>,
+    language: Res<Language>,
     mut screens: MessageWriter<ChangeScreen>,
     mut again: MessageWriter<StartDaily>,
 ) {
     let mut next = intent.back.then_some(GameState::MainMenu);
     for press in pressed.read() {
         next = match choices.get(press.item) {
+            Ok(After::Share) => {
+                if let Ok((share, children)) = shares.get(press.item) {
+                    let key = if crate::share::share(&share.0) { Key::ShareDone } else { Key::ShareFailed };
+                    for child in children.iter() {
+                        if let Ok(mut text) = texts.get_mut(child) {
+                            set_text(&mut text, say(language.0, key));
+                        }
+                    }
+                }
+                next
+            }
             // A daily is played again as the day's daily: its seed, loadout and boons.
             Ok(After::PlayAgain) if daily.day.is_some() => {
                 again.write(StartDaily);
@@ -70,17 +94,48 @@ fn choose(
     }
 }
 
-/// Over a daily run's end screen that beat the day's best: says so.
+/// On a daily run's end screen: a button that shares the result, and over
+/// it, when the run beat the day's best or earned Scales, says so.
 fn daily_banner(
     mut commands: Commands,
     daily: Res<DailyRun>,
     state: Res<State<GameState>>,
     language: Res<Language>,
+    stats: Res<RunStats>,
+    hero: Res<HeroState>,
+    tuning: Res<Tuning>,
+    profile: Res<PlayerProfile>,
+    rows: Query<(Entity, &Children), With<EndButtons>>,
+    mut nodes: Query<&mut Node>,
 ) {
-    if daily.day.is_none() || !(daily.new_best || daily.scales > 0) {
+    let Some(day) = daily.day else { return };
+    let lang = language.0;
+    let run = BestRun {
+        dragons_slain: stats.dragons_slain,
+        level: hero.progress.level(),
+        kills: stats.kills,
+        elapsed: stats.elapsed,
+        chain: tuning.realms.spec(hero.realm).chain_length(),
+    };
+    let cleared = *state.get() == GameState::Victory;
+    let streak = profile.daily.streak_on(day);
+    let text = emberbound_domain::daily::share_text(lang, day, hero.realm, cleared, run, streak);
+    for (row, buttons) in &rows {
+        // Three buttons side by side still fit a phone held sideways.
+        for button in buttons.iter() {
+            if let Ok(mut node) = nodes.get_mut(button) {
+                node.width = px(260);
+            }
+        }
+        commands.entity(row).with_child((
+            After::Share,
+            ShareText(text.clone()),
+            button(2, say(lang, Key::ShareButton), font::TITLE, 240.0),
+        ));
+    }
+    if !(daily.new_best || daily.scales > 0) {
         return;
     }
-    let lang = language.0;
     let best = if daily.new_best { say(lang, Key::DailyNewBest) } else { String::new() };
     let scales = match daily.scales {
         0 => String::new(),
@@ -195,6 +250,7 @@ fn end_screen(
             run_gear(),
             run_achievements(),
             (
+                EndButtons,
                 Node { column_gap: px(20), ..default() },
                 children![
                     (After::PlayAgain, button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)),

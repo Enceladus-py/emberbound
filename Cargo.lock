@@ -2557,6 +2557,9 @@ dependencies = [
  "emberbound_core",
  "emberbound_domain",
  "emberbound_pixelart",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

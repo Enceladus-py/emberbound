@@ -241,6 +241,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DailyStreak => ["{0} days in a row", "{0} gün üst üste"],
         DailyNewBest => ["Today's best!", "Günün rekoru!"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
+        ShareButton => ["Share", "Paylaş"],
+        ShareDone => ["Shared!", "Paylaşıldı!"],
+        ShareFailed => ["Can't share here", "Burada paylaşılamıyor"],
+        ShareDaily => ["Alaz daily #{0} - {1}", "Alaz günün sınavı #{0} - {1}"],
+        ShareCleared => ["Cleared in {0}", "{0} içinde temizlendi"],
+        ShareFell => ["Fell at {0}", "{0} anında düştü"],
+        ShareTally => ["{0} slain, {1}/{2} bosses", "{0} canavar, {1}/{2} boss"],
         MenuShop => ["Shop", "Dükkan"],
         ScalesAmount => ["{0} Scales", "{0} Pul"],
         DyeName(dye) => match dye {

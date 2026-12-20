@@ -33,6 +33,7 @@ mod realms;
 mod records;
 mod revive;
 mod settings;
+mod share;
 mod shop;
 // Run variety: synergies
 mod synergies;

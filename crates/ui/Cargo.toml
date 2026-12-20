@@ -10,5 +10,12 @@ emberbound_domain.workspace = true
 emberbound_core.workspace = true
 emberbound_pixelart.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Already in the tree through Bevy; used to hand a daily result to the
+# browser's share sheet or clipboard (src/share.rs).
+web-sys = { version = "0.3", features = ["Window", "Navigator"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+
 [lints]
 workspace = true
