@@ -286,20 +286,24 @@ mod tests {
         }
     }
 
-    /// Kulzar (#195) has a light of its own, dimmer and redder than the
-    /// others, and only its ground glows.
+    /// Kulzar (#195) has a light of its own: only its ground glows, and
+    /// the rest of it is cool.
     #[test]
     fn kulzar_glows_under_an_ashen_sky() {
         let caldera = Mood::of(RealmId::Caldera);
         assert_eq!(caldera.sun, Mood::CALDERA.sun);
         assert!(caldera.lava > 0.0);
         for realm in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
-            let other = Mood::of(realm);
-            assert_eq!(other.lava, 0.0, "{realm:?}");
-            assert!(caldera.sun < other.sun, "{realm:?}");
-            let (sun, theirs) = (caldera.sun_color.to_srgba(), other.sun_color.to_srgba());
-            assert!(sun.green < theirs.green, "a redder sun than {realm:?}'s");
+            assert_eq!(Mood::of(realm).lava, 0.0, "{realm:?}");
         }
+        // Only the lava burns: the rock, its shade and the sky are cool
+        // slate, so red creatures stand out on it (#337).
+        for step in caldera.ramp {
+            let step = step.to_srgba();
+            assert!(step.blue >= step.red, "a cool palette: {step:?}");
+        }
+        let sky = caldera.sky_color.to_srgba();
+        assert!(sky.blue > sky.red, "a cool sky: {sky:?}");
     }
 
     /// The bright realms keep their light as it was; the dark ones (#283)
