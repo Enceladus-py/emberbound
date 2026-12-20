@@ -560,9 +560,123 @@ fn moss_look() -> Look {
     }
 }
 
-/// The Frost Wyrm: glacier blue with a crown of ice.
+/// Buzhan, the Frost Wyrm, a shape of its own (#267), not the elders'
+/// anatomy: hunched upright on two hind legs, with fans of ice crystals
+/// for wings, a crown of icicles, icicles down its back and a long tail
+/// coiled on the ice; glacier blue.
 pub fn frost() -> Vec<Canvas> {
-    flap_cycle(&Look {
+    crystal_cycle(&frost_look())
+}
+
+/// Wings raised, level, swept down (the body heaves up), level again.
+fn crystal_cycle(look: &Look) -> Vec<Canvas> {
+    [(1.0, 0.0, false), (0.1, 0.0, false), (-0.8, 1.0, true), (0.1, 0.0, true)]
+        .into_iter()
+        .map(|(flap, lift, pulse)| crystal_frame(look, flap, lift, pulse))
+        .collect()
+}
+
+/// A wing of ice shards fanned from `shoulder`, `flap` from raised (1) to
+/// swept down (-1).
+fn shard_wing(look: &Look, lift: f32, shoulder: Point, flap: f32, scale: f32, shades: [Rgba; 3]) -> Canvas {
+    let mut layer = Layer::new(look, lift);
+    let turn = (flap - 1.0) * 0.5 * 40.0;
+    for (i, (angle, reach)) in
+        [(112.0, 15.0), (84.0, 23.0), (56.0, 21.0), (30.0, 14.0)].into_iter().enumerate()
+    {
+        let (sin, cos) = (angle + turn).to_radians().sin_cos();
+        let reach = reach * scale * look.wing_scale;
+        let tip = (shoulder.0 - reach * cos, shoulder.1 - reach * sin);
+        let side = (-sin * 3.8 * scale, cos * 3.8 * scale);
+        layer.polygon(
+            &[(shoulder.0 + side.0, shoulder.1 + side.1), tip, (shoulder.0 - side.0, shoulder.1 - side.1)],
+            shades[1 + i % 2],
+        );
+        // A bright edge down each crystal.
+        layer.line(shoulder, tip, 0.6, shades[2]);
+    }
+    layer.canvas
+}
+
+fn crystal_frame(look: &Look, flap: f32, lift: f32, pulse: bool) -> Canvas {
+    let [dark, mid, light] = look.hide;
+    let far = [dark; 3];
+    let wings = [
+        shard_wing(look, lift, (21.0, 21.0), flap * 0.85 + 0.15, 0.9, [dark, dark, look.membrane[0]]),
+        shard_wing(look, lift, (18.0, 23.0), flap, 1.0, look.membrane),
+    ];
+    // The tail, coiled on the ice behind.
+    let mut tail = Layer::new(look, 0.0);
+    tail.taper([(18.0, 40.0), (8.0, 45.0), (1.0, 41.0), (4.5, 34.5)], 4.2, 1.0, mid);
+    tail.shade(look.hide);
+    tail.spike((4.5, 34.5), (0.2, -1.0), 3.5, 1.1, look.spike);
+    // Two hind legs, the far one in shadow.
+    let leg = |shift: f32, shades: [Rgba; 3]| {
+        let mut layer = Layer::new(look, 0.0);
+        let at = |x: f32, y: f32| (x + shift, y);
+        layer.ellipse(at(20.0, 36.0), 5.2, 5.6, shades[1]);
+        layer.polygon(&[at(18.0, 38.5), at(22.6, 38.5), at(22.4, 44.0), at(18.4, 44.0)], shades[1]);
+        layer.ellipse(at(21.6, 44.0), 3.8, 1.6, shades[1]);
+        layer.shade(shades);
+        for claw in 0..3 {
+            layer.dot(at(19.4 + claw as f32 * 1.6, 44.8), 1.0, look.horn[1]);
+        }
+        layer
+    };
+    let far_leg = leg(5.0, far);
+    let near_leg = leg(0.0, look.hide);
+    // The body, hunched upright, with icicles down its back.
+    let mut body = Layer::new(look, lift);
+    for (i, y) in [18.0, 22.0, 26.0, 30.0, 34.0].into_iter().enumerate() {
+        body.spike(
+            (17.5 - i as f32 * 0.6, y),
+            (-0.85, -0.5),
+            look.spike_reach + 1.0 - i as f32 * 0.4,
+            1.2,
+            look.spike,
+        );
+    }
+    body.ellipse((24.0, 29.0), 7.5, 10.0, mid);
+    body.taper([(25.0, 21.0), (27.5, 17.0), (29.0, 15.0), (31.0, 13.0)], 4.6, 3.4, mid);
+    body.shade(look.hide);
+    for y in [23.0, 26.5, 30.0, 33.5] {
+        body.ellipse((29.0, y), 2.4, 1.4, look.belly[0]);
+        body.dot((28.0, y + 0.6), 1.0, look.belly[1]);
+    }
+    // A short fore arm and its claws at the chest.
+    body.line((28.0, 28.0), (31.5, 32.0), 1.8, light);
+    body.dot((31.5, 32.5), 1.2, look.horn[1]);
+    // The head, its crown of icicles and its breath.
+    let mut head = Layer::new(look, lift);
+    for (base, normal, reach) in [
+        ((29.0, 9.5), (-0.55, -0.85), look.horn_length),
+        ((31.5, 8.5), (-0.2, -1.0), look.horn_length * 0.8),
+        ((27.0, 11.0), (-0.9, -0.45), look.horn_length * 0.7),
+    ] {
+        head.spike(base, normal, reach, look.horn_width, look.horn[0]);
+    }
+    head.ellipse((32.0, 12.0), 4.8, 3.8, mid);
+    head.polygon(&[(34.0, 9.5), (41.5, 12.0), (41.0, 14.0), (34.0, 15.5)], mid);
+    let gape = if pulse { 1.6 } else { 0.4 };
+    head.polygon(&[(33.5, 14.5), (40.0, 14.5 + gape), (39.0, 16.5 + gape), (33.0, 16.5)], dark);
+    head.shade(look.hide);
+    head.dot((34.5, 11.0), 1.4, look.eye);
+    if pulse {
+        head.disc((42.5, 15.0), 1.6, look.belly[1]);
+        head.dot((44.5, 14.5), 1.0, look.spike);
+    }
+    let mut sprite = Canvas::new(look.size, look.size);
+    let [far_wing, near_wing] = wings;
+    for part in [far_wing, near_wing, tail.canvas, far_leg.canvas, body.canvas, near_leg.canvas, head.canvas]
+    {
+        sprite.blit(&part.outlined(OUTLINE), 0, 0);
+    }
+    sprite
+}
+
+/// The Frost Wyrm: glacier blue with a crown of ice.
+fn frost_look() -> Look {
+    Look {
         kind: Kind::Frost,
         size: 48,
         hide: [BLUE, SKY, ICE],
@@ -577,7 +691,7 @@ pub fn frost() -> Vec<Canvas> {
         horn_length: 5.0,
         horn_width: 1.4,
         wing_scale: 1.0,
-    })
+    }
 }
 
 /// Buzhan in his true form, at home in Buzkar: the Frost Wyrm grown to the
@@ -656,12 +770,27 @@ mod tests {
 
     /// The Moss Wyrm is a shape of its own (#269), not the elders' winged
     /// template in green: in every frame, a third or more of the pixels it
-    /// or the Frost Wyrm covers is covered by only one.
+    /// or the template covers is covered by only one.
+    /// So is the Frost Wyrm (#267): against the elders' winged template
+    /// drawn in its own colours.
+    #[test]
+    fn the_frost_wyrm_has_a_shape_of_its_own() {
+        let template = flap_cycle(&frost_look());
+        assert_eq!(frost().len(), template.len(), "the same number of frames");
+        for (wyrm, elder) in frost().iter().zip(&template) {
+            assert_eq!((wyrm.width(), wyrm.height()), (elder.width(), elder.height()));
+            let (ours, theirs) = (shape(wyrm), shape(elder));
+            let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
+            let one = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
+            assert!(one * 3 >= either, "only {one} of {either} pixels differ");
+        }
+    }
+
     #[test]
     fn the_moss_wyrm_has_a_shape_of_its_own() {
-        let (moss, frost) = (moss(), frost());
-        assert_eq!(moss.len(), frost.len(), "the same number of frames");
-        for (wyrm, elder) in moss.iter().zip(&frost) {
+        let (moss, template) = (moss(), flap_cycle(&moss_look()));
+        assert_eq!(moss.len(), template.len(), "the same number of frames");
+        for (wyrm, elder) in moss.iter().zip(&template) {
             assert_eq!((wyrm.width(), wyrm.height()), (elder.width(), elder.height()));
             let (ours, theirs) = (shape(wyrm), shape(elder));
             let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
