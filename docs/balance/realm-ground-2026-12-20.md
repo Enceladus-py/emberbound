@@ -23,3 +23,17 @@ Sazkara (#310), Kulzar (#311) and Buzkar (#312) got layouts of their own. Did th
 | farther apart (spacing 24, width 0.18), every 16 tiles | 77 | 61 |
 
 - So the shipped channels stay. Sazkara's leeches and toads, not its ground, are the next place to look for the kite bot's short runs (#72).
+
+## Then: a gentler Sazkara opening
+
+Sazkara's opening monsters, tried on Sazkara alone (80 runs each):
+
+| change | kite: length p50 (s) | aggressive: length p50 (s) | bosses reached |
+|---|---|---|---|
+| shipped | 58 | 62 | 0.34 |
+| fewer leeches in the first two stages | 59 | 55 | 0.15 |
+| leeches 54 to 46 speed | 72 | 62 | 0.31 |
+| bog toads: venom 1.5/s for 3 s to 1/s for 2 s, a shot every 3.5 s, not 3 | 77 | 64 | 0.44 |
+| both (shipped next) | 85 | 64 | 0.41 |
+
+Fewer leeches made runs shorter (fewer kills, less experience). Slower leeches and softer toads together let the kite bot last half again as long, still short of Yarpak's 143 s, so Sazkara stays a hard realm.
