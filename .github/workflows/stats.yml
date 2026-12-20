@@ -1,0 +1,54 @@
+name: Play stats
+
+# Each night, the totals of the play stats players shared the day before
+# (#71), from the stats receiver (tools/stats-worker/), in the job summary.
+# Does nothing until the repository has the variable STATS_URL and the
+# secret STATS_EXPORT_TOKEN (see tools/stats-worker/README.md).
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day to total (YYYY-MM-DD, UTC); empty for yesterday"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  totals:
+    name: Totals
+    runs-on: ubuntu-latest
+    env:
+      STATS_URL: ${{ vars.STATS_URL }}
+      STATS_EXPORT_TOKEN: ${{ secrets.STATS_EXPORT_TOKEN }}
+      DAY: ${{ github.event.inputs.day }}
+    steps:
+      - name: Check the receiver is set up
+        id: setup
+        run: |
+          if [ -z "$STATS_URL" ] || [ -z "$STATS_EXPORT_TOKEN" ]; then
+            echo "No STATS_URL variable or STATS_EXPORT_TOKEN secret yet: nothing to total." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.setup.outputs.ready == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.setup.outputs.ready == 'true'
+      - name: Fetch the day's batches
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          day="${DAY:-$(date -u -d yesterday +%F)}"
+          base="${STATS_URL%/v1/batch}"
+          curl -sSf -H "Authorization: Bearer $STATS_EXPORT_TOKEN" "$base/v1/day?d=$day" -o batches.ndjson
+          echo "DAY=$day" >> "$GITHUB_ENV"
+      - name: Totals
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          echo "Play stats for $DAY (UTC)" >> "$GITHUB_STEP_SUMMARY"
+          cargo run -q --release -p emberbound_stats -- batches.ndjson | tee -a "$GITHUB_STEP_SUMMARY"
