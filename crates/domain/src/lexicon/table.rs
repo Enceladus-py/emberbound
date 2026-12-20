@@ -418,6 +418,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LevelUp => ["Level up", "Seviye atladın"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
+        BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
+        BanishPick => ["Pick a card to banish", "Kovulacak kartı seç"],
         OncePerRun => ["Once per run", "Turda bir kez"],
         New => ["New", "Yeni"],
         NewUpTo => ["New - up to {0}", "Yeni - en çok {0}"],

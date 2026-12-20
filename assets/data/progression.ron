@@ -89,4 +89,6 @@
     aim_assist: (margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0),
     // Times a run may trade a boon offer for a fresh one.
     rerolls: 1,
+    // Boons a run may strike from its offers for good.
+    banishes: 1,
 )

@@ -366,6 +366,11 @@ pub enum Key {
     /// The boon screen's button that trades the offer for a fresh one:
     /// `{0}` rerolls left this run.
     RerollBoons,
+    /// The boon screen's button that arms a banish: `{0}` banishes left
+    /// this run.
+    BanishBoons,
+    /// The banish button once armed: the next card tapped is struck.
+    BanishPick,
     OncePerRun,
     New,
     /// `{0}`: the most stacks.
@@ -618,6 +623,8 @@ impl Key {
             LevelUp,
             ChooseBoon,
             Key::RerollBoons,
+            Key::BanishBoons,
+            Key::BanishPick,
             OncePerRun,
             New,
             NewUpTo,

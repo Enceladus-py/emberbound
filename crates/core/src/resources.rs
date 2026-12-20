@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::bestiary::BossKind;
-use emberbound_domain::boons::Boon;
+use emberbound_domain::boons::{Boon, BoonSet};
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
@@ -145,6 +145,11 @@ pub struct HeroState {
     /// Boon offers the run may still trade for fresh ones
     /// ([`emberbound_domain::command::Command::RerollBoons`]).
     pub rerolls: u32,
+    /// Boons the run may still strike from its offers for good
+    /// ([`emberbound_domain::command::Command::BanishBoon`]).
+    pub banishes: u32,
+    /// The boons struck so far; no offer deals them again this run.
+    pub banished: BoonSet,
 }
 
 impl HeroState {
@@ -162,6 +167,8 @@ impl HeroState {
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
             rerolls: tuning.progression.rerolls,
+            banishes: tuning.progression.banishes,
+            banished: BoonSet::EMPTY,
         }
     }
 
