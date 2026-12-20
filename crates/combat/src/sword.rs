@@ -32,7 +32,7 @@ const BLADE_FPS: f32 = 30.0;
 const FLASH_FPS: f32 = 25.0;
 /// The widest a finisher's flash is drawn, in world units: a blade's is as
 /// wide as its reach, a bow's or a rod's no wider than this.
-const FLASH_MOST: f32 = 32.0;
+const FLASH_MOST: f32 = 22.0;
 
 /// The hero's shot from a projectile weapon: it flies `reach` along
 /// `direction` at the weapon's speed, as wide as its spread, through as many
