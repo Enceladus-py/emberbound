@@ -19,21 +19,22 @@ use emberbound_domain::realm::Layout;
 
 use crate::{ground_direction, ground_view, to_3d};
 
-/// How many specks are in the air at once.
-const COUNT: usize = 30;
+/// How many specks are in the air at once: a few, so the air stays calm
+/// to look at for a whole run.
+const COUNT: usize = 10;
 /// How many embers are in the air at once.
-const EMBERS: usize = 6;
+const EMBERS: usize = 3;
 /// The highest a speck flies.
 const TOP: f32 = 40.0;
 /// How many streaks of sand are blowing at once, how high they fly at
 /// most and how long each is.
-const SAND: usize = 44;
+const SAND: usize = 12;
 const SAND_TOP: f32 = 7.0;
 const SAND_STREAK: f32 = 4.5;
 /// How many flecks of sunlight lie on the woods' floor at once, how wide
 /// one is at most, and how high over the ground (enough not to flicker
 /// into it).
-const FLECKS: usize = 16;
+const FLECKS: usize = 6;
 const FLECK: f32 = 7.0;
 const FLECK_HEIGHT: f32 = 0.3;
 /// How many banks of fog lie over the bog at once, how wide one is, and

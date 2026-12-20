@@ -250,7 +250,9 @@ const RIPPLE: [i32; 16] = [0, 0, 1, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, -1, 0, 0];
 
 fn grass_tile(ground: &Ground, seed: u32) -> Tile {
     let mut tile = Tile::filled(ground.field);
-    for (x, y, bits) in spots(seed, 4, 30) {
+    // Sparse: open ground is a quiet backdrop to the fight, not a texture
+    // the eye keeps reading.
+    for (x, y, bits) in spots(seed, 4, 16) {
         match bits % 8 {
             0..=2 => {
                 tile.row(x, y, 2, ground.field_shade);

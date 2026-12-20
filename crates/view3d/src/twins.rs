@@ -384,7 +384,9 @@ pub(crate) fn mirror(
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
         let (place, gait) = match (class, gait) {
             (Class::Body, Some(gait)) => {
-                let motion = gait.step(world.translation().truncate(), time.delta_secs());
+                // On the screen, so a body leans the way it is seen to go.
+                let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
+                let motion = gait.step(on_screen, time.delta_secs());
                 (motion.over(place), None)
             }
             _ => (place, Some(Gait::new(entity.index_u32()))),
