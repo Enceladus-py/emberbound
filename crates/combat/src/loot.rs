@@ -581,6 +581,36 @@ mod tests {
     }
 
     #[test]
+    fn a_slain_dragon_leaves_its_chest_where_it_fell() {
+        let mut app = app();
+        spawn_hero(&mut app);
+        let dragon = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 120 }).id();
+        kill(&mut app, dragon, ActorKind::Dragon(BossKind::MossWyrm));
+        app.update();
+
+        let world = app.world_mut();
+        let chests: Vec<Vec2> = world
+            .query::<&Pickup>()
+            .iter(world)
+            .filter(|pickup| matches!(pickup.reward, Reward::Chest))
+            .map(|pickup| pickup.position)
+            .collect();
+        assert_eq!(chests.len(), loot().boss_chests as usize);
+        assert!(chests.iter().all(|at| *at == Vec2::new(500.0, 500.0)), "chests don't scatter");
+    }
+
+    #[test]
+    fn a_gathered_chest_is_owed_to_the_hero() {
+        let mut app = app();
+        spawn_hero(&mut app);
+        let chest = spawn_pickup_at(&mut app, Reward::Chest, Vec2::ZERO);
+        app.update();
+
+        assert!(app.world().get_entity(chest).is_err(), "a reached chest is gathered");
+        assert_eq!(app.world().resource::<HeroState>().chests, 1);
+    }
+
+    #[test]
     fn the_living_hero_collects_embers_within_reach() {
         let mut app = app();
         spawn_hero(&mut app);
