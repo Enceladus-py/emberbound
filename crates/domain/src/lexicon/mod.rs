@@ -209,6 +209,14 @@ pub enum Key {
     DailyStreak,
     /// On the end screen of a daily run that beat the day's best.
     DailyNewBest,
+    /// Under the daily button once today's was played: the next comes in
+    /// `{0}` hours and `{1}` minutes.
+    DailyNextIn,
+    /// Under the daily button when yesterday's was played and today's not
+    /// yet: `{0}` days in a row so far.
+    DailyKeepStreak,
+    /// Under the daily button with no streak going: `{0}` today's realm.
+    DailyToday,
     /// On the end screen of a daily run: `{0}` Dragon Scales earned.
     ScalesEarned,
     /// The end screen's button that shares a daily run's result.
@@ -715,6 +723,9 @@ impl Key {
             Key::TrialLocked,
             Key::DailyStreak,
             Key::DailyNewBest,
+            Key::DailyNextIn,
+            Key::DailyKeepStreak,
+            Key::DailyToday,
             Key::ScalesEarned,
             Key::ShareButton,
             Key::ShareDone,

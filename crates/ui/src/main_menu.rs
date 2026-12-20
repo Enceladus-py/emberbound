@@ -12,7 +12,8 @@ use emberbound_core::{
     ChangeScreen, DailyRun, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
     StartDaily, hero_cycle,
 };
-use emberbound_domain::lexicon::{Key, text};
+use emberbound_domain::daily::status_line;
+use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::roster::WeaponId;
 
 use crate::hearth::{HearthBackdrop, HearthFire, backdrop};
@@ -138,7 +139,11 @@ fn spawn_menu(
                     // Today's daily challenge, and the days in a row played.
                     (
                         Choice::Daily,
-                        daily_button(5, say(lang, Key::MenuDaily), streak_line(&profile, daily.today, lang))
+                        daily_button(
+                            5,
+                            say(lang, Key::MenuDaily),
+                            upper(lang, &status_line(lang, &profile.daily, daily.today, daily.seconds_left))
+                        )
                     ),
                     // Looks for Scales, and how many are held.
                     (
@@ -178,15 +183,6 @@ fn secondary_button(order: u32, caption: String) -> impl Bundle {
         BorderColor::all(theme::PANEL_BORDER),
         children![label(caption, font::BODY, theme::PARCHMENT)],
     )
-}
-
-/// The days in a row a daily was played, as of today, or nothing before
-/// the first.
-fn streak_line(profile: &PlayerProfile, today: u32, lang: emberbound_domain::lexicon::Lang) -> String {
-    match profile.daily.streak_on(today) {
-        0 => String::new(),
-        streak => say_with(lang, Key::DailyStreak, &[&streak]),
-    }
 }
 
 /// The Daily challenge button: a slimmer button with the streak under it.

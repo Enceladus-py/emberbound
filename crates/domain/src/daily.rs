@@ -177,6 +177,24 @@ impl DailyRecord {
     }
 }
 
+/// The line under the main menu's daily button: once today's is played,
+/// when the next comes (`seconds_left`); with yesterday's played, the
+/// streak to keep; else today's realm, to tempt.
+pub fn status_line(lang: Lang, record: &DailyRecord, today: u32, seconds_left: u32) -> String {
+    if record.best_on(today).is_some() {
+        let minutes = seconds_left.div_ceil(60);
+        return fill(lang, Key::DailyNextIn, &[&(minutes / 60), &(minutes % 60)]);
+    }
+    match record.streak_on(today) {
+        0 => fill(
+            lang,
+            Key::DailyToday,
+            &[&crate::lexicon::text(lang, Key::Realm(Daily::of(today).loadout.realm))],
+        ),
+        streak => fill(lang, Key::DailyKeepStreak, &[&streak]),
+    }
+}
+
 /// Where the game is played, for a shared result.
 pub const GAME_ADDRESS: &str = "https://enceladus-py.github.io/emberbound/";
 
@@ -205,6 +223,24 @@ mod tests {
 
     fn run(dragons: u32, level: u32) -> BestRun {
         BestRun { dragons_slain: dragons, level, kills: 10, elapsed: 60.0, chain: 3 }
+    }
+
+    /// The daily button says when the next daily comes once today's is
+    /// played, the streak to keep when only yesterday's is, and else
+    /// today's realm.
+    #[test]
+    fn the_daily_line_fits_the_day() {
+        let run = BestRun { dragons_slain: 1, level: 9, kills: 120, elapsed: 200.0, chain: 3 };
+        let mut record = DailyRecord::default();
+        let fresh = status_line(Lang::En, &record, 10, 3_600);
+        assert_eq!(
+            fresh,
+            format!("Today: {}", crate::lexicon::text(Lang::En, Key::Realm(Daily::of(10).loadout.realm)))
+        );
+        record.record(9, run);
+        record.record(10, run);
+        assert_eq!(status_line(Lang::En, &record, 10, 5 * 3_600 + 12 * 60), "Done! Next in 5h 12m");
+        assert_eq!(status_line(Lang::En, &record, 11, 86_400), "Keep your 2-day streak");
     }
 
     /// A shared result names the day, the realm, the outcome and the tally,
