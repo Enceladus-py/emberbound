@@ -468,8 +468,11 @@ const START_SHORE: f32 = 24.0;
 /// rows of pines on their crests and scoured earth and ice spires in the
 /// troughs (see [`Layout::Drifts`]).
 fn drifts_at(seed: u64, mix: &TerrainMix, drifts: Dunes, x: i32, y: i32) -> Tile {
-    let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
     let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    // Nothing stands in the way round the hero's clearing: the run opens
+    // on open snow with room to fight.
+    let open = fx * fx + fy * fy < OPEN_START * OPEN_START;
+    let chance = |layer, p| !open && unit(hash(seed, layer, x, y)) < p;
     let lake = lake_noise(seed, fx, fy);
     if lake < mix.water {
         // Snowy pressure ridges wind over the ice, and can be walked.
