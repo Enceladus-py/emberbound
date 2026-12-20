@@ -45,7 +45,7 @@ pub(crate) fn commands(daily: &Daily) -> Vec<Command> {
         },
         Command::StartRun { seed: Some(daily.seed) },
     ];
-    list.extend(daily.boons.iter().map(|&boon| Command::GrantBoon { boon }));
+    list.extend(daily.boons.iter().chain(&daily.twist).map(|&boon| Command::GrantBoon { boon }));
     list
 }
 
@@ -89,5 +89,11 @@ mod tests {
             list[2..],
             [Command::GrantBoon { boon: daily.boons[0] }, Command::GrantBoon { boon: daily.boons[1] }]
         );
+        // A day with a twist starts with its pact too.
+        let twisted = (emberbound_domain::daily::TWISTS_FROM..)
+            .map(Daily::of)
+            .find(|daily| daily.twist.is_some())
+            .unwrap();
+        assert_eq!(commands(&twisted).last(), Some(&Command::GrantBoon { boon: twisted.twist.unwrap() }));
     }
 }

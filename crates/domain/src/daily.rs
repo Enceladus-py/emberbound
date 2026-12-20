@@ -51,7 +51,17 @@ pub struct Daily {
     pub seed: u64,
     pub loadout: Loadout,
     pub boons: [Boon; 2],
+    /// Two days in seven, from [`TWISTS_FROM`] on, the day's twist: a
+    /// cursed pact to start with, great power at a price.
+    pub twist: Option<Boon>,
 }
+
+/// The first day with twists (2026-12-21): the days before keep the
+/// challenge they were played with.
+pub const TWISTS_FROM: u32 = 354;
+
+/// The pacts a twist may start a daily with.
+const TWISTS: [Boon; 3] = [Boon::MoltenHeart, Boon::BloodPact, Boon::WindbornPact];
 
 /// A well-mixed number from `day` and `salt`.
 fn mix(day: u32, salt: u64) -> u64 {
@@ -83,6 +93,7 @@ impl Daily {
             seed: mix(day, 7) >> 1,
             loadout: Loadout { hero, weapon, dragon, realm },
             boons: [first, second],
+            twist: (day >= TWISTS_FROM && mix(day, 8) % 7 < 2).then(|| pick(&TWISTS, mix(day, 9))),
         }
     }
 }
@@ -185,12 +196,17 @@ pub fn status_line(lang: Lang, record: &DailyRecord, today: u32, seconds_left: u
         let minutes = seconds_left.div_ceil(60);
         return fill(lang, Key::DailyNextIn, &[&(minutes / 60), &(minutes % 60)]);
     }
+    let daily = Daily::of(today);
+    let realm = crate::lexicon::text(lang, Key::Realm(daily.loadout.realm));
     match record.streak_on(today) {
-        0 => fill(
-            lang,
-            Key::DailyToday,
-            &[&crate::lexicon::text(lang, Key::Realm(Daily::of(today).loadout.realm))],
-        ),
+        0 => match daily.twist {
+            Some(twist) => fill(
+                lang,
+                Key::DailyTodayTwist,
+                &[&realm, &crate::lexicon::text(lang, Key::BoonTitle(twist))],
+            ),
+            None => fill(lang, Key::DailyToday, &[&realm]),
+        },
         streak => fill(lang, Key::DailyKeepStreak, &[&streak]),
     }
 }
@@ -227,6 +243,25 @@ mod tests {
 
     /// The daily button says when the next daily comes once today's is
     /// played, the streak to keep when only yesterday's is, and else
+    /// From the first twist day on, about two days in seven start with a
+    /// cursed pact, always one of the twists, the same for every player;
+    /// the days before keep their challenge.
+    #[test]
+    fn some_days_bring_a_twist() {
+        assert!((0..TWISTS_FROM).all(|day| Daily::of(day).twist.is_none()));
+        let twisted: Vec<Boon> =
+            (TWISTS_FROM..TWISTS_FROM + 700).filter_map(|day| Daily::of(day).twist).collect();
+        assert!((150..250).contains(&twisted.len()), "{} of 700 days", twisted.len());
+        assert!(twisted.iter().all(|boon| boon.is_cursed()));
+        for pact in TWISTS {
+            assert!(twisted.contains(&pact), "{pact:?} never comes");
+        }
+        let day = (TWISTS_FROM..).find(|&day| Daily::of(day).twist.is_some()).unwrap();
+        let line = status_line(Lang::En, &DailyRecord::default(), day, 3_600);
+        let pact = crate::lexicon::text(Lang::En, Key::BoonTitle(Daily::of(day).twist.unwrap()));
+        assert!(line.ends_with(&format!("with {pact}")), "{line}");
+    }
+
     /// today's realm.
     #[test]
     fn the_daily_line_fits_the_day() {
