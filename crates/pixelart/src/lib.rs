@@ -1552,13 +1552,14 @@ mod tests {
     }
 
     /// Regression: Yarpak Woods' ground and obstacles stay pixel for pixel
-    /// as redrawn for the 3D view in the world's colours. A change
+    /// as redrawn for the 3D view in the world's colours, its flowers thinned
+    /// out for a calmer field (#338). A change
     /// to them should be on purpose: update the fingerprint with it.
     #[test]
     fn the_woods_ground_is_unchanged() {
         use SpriteId::*;
         let woods = [TileGrass, TileTallGrass, TileFlowers, TileDirt, TileSand, TileWater, Tree, Rock, Ruin];
-        assert_eq!(fingerprint(&woods), 8_281_580_019_827_118_625);
+        assert_eq!(fingerprint(&woods), 15_218_811_598_078_890_595);
     }
 
     /// Buzkar's monsters (#191) are drawn apart from the woods': the ice

@@ -526,7 +526,8 @@ fn dress_tile(
                 grow(false, spot(24), 26);
             }
         }
-        Tile::Grass if !low && roll(x, y, 28) < 0.3 => grow(false, spot(30), 32),
+        // A tuft here and there on plain grass, no more: the field stays calm (#338).
+        Tile::Grass if !low && roll(x, y, 28) < 0.15 => grow(false, spot(30), 32),
         _ => {}
     }
 }

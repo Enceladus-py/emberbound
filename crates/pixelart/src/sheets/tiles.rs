@@ -127,7 +127,8 @@ const SNOW: Ground = Ground {
     tuft_dark: PEBBLE_DARK,
     tuft: PEBBLE,
     tuft_light: PEBBLE_LIGHT,
-    petals: [SKY, VIOLET, BLUE, CORAL],
+    // Pale frost blooms: colour on the snow belongs to the creatures (#338).
+    petals: [SKY, ICE, DRIFT_DEEP, ICE],
     stem: NEEDLE,
     soil: PEBBLE_LIGHT,
     soil_dark: PEBBLE,
@@ -311,7 +312,8 @@ fn tufts(ground: &Ground) -> Vec<Canvas> {
 fn blooms(ground: &Ground) -> Vec<Canvas> {
     variants(|v| {
         let mut tile = grass_tile(ground, 400 + v);
-        for (x, y, bits) in spots(500 + v, 8, 45) {
+        // Sparse, so a meadow reads as calm ground under the fight (#338).
+        for (x, y, bits) in spots(500 + v, 8, 28) {
             let petal = ground.petals[(bits % 4) as usize];
             let heart = if petal == GOLD { CORAL } else { GOLD };
             tile.put(x, y - 1, petal);
