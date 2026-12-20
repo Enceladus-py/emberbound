@@ -243,6 +243,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DailyNextIn => ["Done! Next in {0}h {1}m", "Tamam! Yenisi {0}s {1}dk sonra"],
         DailyKeepStreak => ["Keep your {0}-day streak", "{0} günlük seriyi sürdür"],
         DailyToday => ["Today: {0}", "Bugün: {0}"],
+        DailyTodayTwist => ["Today: {0}, with {1}", "Bugün: {0}, {1} ile"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
         ShareButton => ["Share", "Paylaş"],
         ShareDone => ["Shared!", "Paylaşıldı!"],

@@ -217,6 +217,9 @@ pub enum Key {
     DailyKeepStreak,
     /// Under the daily button with no streak going: `{0}` today's realm.
     DailyToday,
+    /// The same on a day with a twist: `{0}` the realm, `{1}` the pact the
+    /// daily starts with.
+    DailyTodayTwist,
     /// On the end screen of a daily run: `{0}` Dragon Scales earned.
     ScalesEarned,
     /// The end screen's button that shares a daily run's result.
@@ -728,6 +731,7 @@ impl Key {
             Key::DailyNextIn,
             Key::DailyKeepStreak,
             Key::DailyToday,
+            Key::DailyTodayTwist,
             Key::ScalesEarned,
             Key::ShareButton,
             Key::ShareDone,
