@@ -193,10 +193,12 @@
                 dirt: 0.92,
                 layout: Channels(spacing: 20.0, width: 0.2, crossing: 28),
             ),
-            // Sazkara's own monsters (#194): leeches and bog toads first,
+            // Sazkara's own monsters (#194): leeches alone for 20 s, then
+            // bog toads too,
             // then wisps, and drowned knights once a boss has fallen.
             stages: [
-                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Leech, 3.0), (BogToad, 2.0)]),
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Leech, 1.0)]),
+                (dragons_slain: 0, after_seconds: 20.0, monsters: [(Leech, 3.0), (BogToad, 2.0)]),
                 (
                     dragons_slain: 0,
                     after_seconds: 45.0,

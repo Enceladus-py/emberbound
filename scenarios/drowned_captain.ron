@@ -3,9 +3,9 @@
 // the captain out, then fights him in place, swinging and healed every 5 s,
 // through his shielded charges, his rings of marsh water and his enrage.
 // Since the run-variety kut (45 in all, a first-card Warrior draws fewer
-// boons for the blow), checked to hold for seeds 1-10: the captain is
-// still standing ten seconds in on every seed and falls between 15 and
-// 65 s (after 900 to 3600 ticks, by 3900), the hero standing. He is given
+// boons for the blow), checked to hold for seeds 1-10 before #72 softened
+// him: he stood ten seconds in on every seed and fell between 15 and
+// 65 s, the hero standing. Now he is checked standing five seconds in. He is given
 // 90 s. Fighting on after his fall, the hero falls to the horde on four
 // seeds (52 to 81 s in), so the hero is checked as the captain falls, and
 // the end of the run is not.

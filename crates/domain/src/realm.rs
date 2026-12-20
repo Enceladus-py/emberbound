@@ -826,7 +826,9 @@ mod tests {
             kinds
         };
         let marsh = realms.spec(RealmId::Marsh);
-        assert_eq!(kinds(marsh, 0), [BogToad, Leech]);
+        // Leeches alone for the first moments (#72), then the toads too.
+        assert_eq!(kinds(marsh, 0), [Leech]);
+        assert_eq!(kinds(marsh, 1), [BogToad, Leech]);
         let all = kinds(marsh, marsh.stages.len() - 1);
         assert_eq!(all, [BogToad, DrownedKnight, Leech, Wisp]);
         for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar] {

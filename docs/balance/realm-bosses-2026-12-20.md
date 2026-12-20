@@ -52,3 +52,17 @@ and 5 to 2 armor.
 | and softer first bosses | 0.82 / 0.10 | 0.57 / 0.04 | 0.34 / 0.01 |
 
 The kite bot now slays Kumsar's first boss in 0.20 of its runs (Yarpak's: 0.38).
+
+## Then: Sazkara opens with leeches alone (shipped)
+
+For the first 20 s Sazkara now sends only leeches (quick, frail, worth experience), and the bog toads' spit joins after. Tried on
+Sazkara and Kulzar after #334, 80 runs each:
+
+| change | Sazkara: reached / slain | Kulzar: reached / slain |
+|---|---|---|
+| after #334 | 0.57 / 0.04 | 0.34 / 0.01 |
+| fewer bog toads and ash wraiths at first | 0.74 / 0.10 | 0.19 / 0.00 |
+| leeches alone (Kulzar: magma slimes alone) for 20 s | 0.95 / 0.12 | 0.24 / 0.00 |
+
+Sazkara ships the leech-only opening: the kite bot there lasts 115 s, not 79, and slays the Drowned Captain in 0.22 of its runs,
+close to Yarpak's 0.38. Kulzar did worse with either change, so it keeps its opening and stays the hardest realm.
