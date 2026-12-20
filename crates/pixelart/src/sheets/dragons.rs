@@ -718,7 +718,81 @@ pub fn frost_true() -> Vec<Canvas> {
 
 /// The Ashen Tyrant: charcoal hide split by glowing ember cracks.
 pub fn ashen() -> Vec<Canvas> {
-    flap_cycle(&Look {
+    let look = ashen_look();
+    [(0.0, false), (1.0, false), (0.0, true), (-1.0, true)]
+        .into_iter()
+        .map(|(step, pulse)| armoured_frame(&look, step, pulse))
+        .collect()
+}
+
+/// The Ashen Tyrant, a shape of its own (#268), not the elders' anatomy:
+/// wingless, heavy and armoured, low on four pillar legs, plates of basalt
+/// down its back, a clubbed tail, horns swept forward and lava glowing in
+/// the cracks of its hide (brighter as it breathes). `step` moves its legs.
+fn armoured_frame(look: &Look, step: f32, pulse: bool) -> Canvas {
+    let [dark, mid, light] = look.hide;
+    let crack = if pulse { ORANGE } else { look.belly[1] };
+    let leg = |layer: &mut Layer, x: f32, shades: [Rgba; 3]| {
+        layer.polygon(&[(x - 3.6, 30.0), (x + 3.6, 30.0), (x + 3.8, 43.5), (x - 3.8, 43.5)], shades[1]);
+        layer.ellipse((x, 43.6), 4.2, 1.8, shades[1]);
+    };
+    let mut far = Layer::new(look, 0.0);
+    leg(&mut far, 16.0 - step, [dark; 3]);
+    leg(&mut far, 32.0 + step, [dark; 3]);
+    // The clubbed tail, low behind.
+    let mut tail = Layer::new(look, 0.0);
+    tail.taper([(10.0, 29.0), (5.0, 31.0), (2.0, 28.0), (3.0, 23.0)], 5.0, 2.8, mid);
+    tail.disc((3.0, 22.5), 4.0, mid);
+    tail.shade(look.hide);
+    for normal in [(-0.7, -0.7), (0.0, -1.0), (-1.0, 0.1)] {
+        tail.spike((3.0, 22.5), normal, 5.5, 1.2, look.spike);
+    }
+    // The body, its plates and its cracks.
+    let mut body = Layer::new(look, 0.0);
+    body.ellipse((22.0, 27.5), 15.5, 12.5, mid);
+    body.shade(look.hide);
+    for (i, x) in [10.0, 15.5, 21.0, 26.5, 32.0].into_iter().enumerate() {
+        let y = 17.0 + (i as f32 - 2.0).abs() * 1.4;
+        body.ellipse((x, y), 4.4, 3.6, dark);
+        body.ellipse((x - 0.6, y - 0.9), 2.9, 1.9, light);
+        body.spike((x, y - 2.4), (0.1, -1.0), look.spike_reach + 1.5, 1.3, look.horn[0]);
+    }
+    for path in [
+        [(9.0, 27.0), (13.0, 31.0), (16.0, 28.0)],
+        [(18.0, 34.0), (22.5, 29.5), (27.0, 34.5)],
+        [(28.5, 24.5), (32.5, 28.5), (35.0, 26.0)],
+    ] {
+        body.line(path[0], path[1], 0.9, crack);
+        body.line(path[1], path[2], 0.9, crack);
+    }
+    let mut near = Layer::new(look, 0.0);
+    leg(&mut near, 13.0 + step, look.hide);
+    leg(&mut near, 29.0 - step, look.hide);
+    near.shade(look.hide);
+    for foot in [13.0 + step, 29.0 - step] {
+        for claw in 0..3 {
+            near.dot((foot - 2.8 + claw as f32 * 2.0, 44.5), 1.2, look.horn[1]);
+        }
+    }
+    // The head, low and forward, horns swept ahead.
+    let mut head = Layer::new(look, 0.0);
+    head.spike((40.0, 21.0), (0.55, -0.83), look.horn_length * 1.2, look.horn_width * 1.2, look.horn[0]);
+    head.ellipse((39.0, 27.0), 7.5, 6.5, mid);
+    head.polygon(&[(42.0, 23.0), (47.5, 27.0), (47.0, 31.5), (41.0, 33.5)], mid);
+    head.shade(look.hide);
+    head.spike((36.0, 21.5), (-0.1, -1.0), look.horn_length * 0.8, look.horn_width, look.horn[1]);
+    head.dot((41.5, 24.5), 1.8, look.eye);
+    head.line((41.0, 31.5), (47.0, 30.0), 1.2, if pulse { GOLD } else { crack });
+    let mut sprite = Canvas::new(look.size, look.size);
+    for part in [far, tail, body, near, head] {
+        sprite.blit(&part.canvas.outlined(OUTLINE), 0, 0);
+    }
+    sprite
+}
+
+/// The Ashen Tyrant: charcoal hide split by glowing ember cracks.
+fn ashen_look() -> Look {
+    Look {
         kind: Kind::Ashen,
         size: 64,
         hide: [COAL, STONE_DARK, STONE],
@@ -733,7 +807,7 @@ pub fn ashen() -> Vec<Canvas> {
         horn_length: 9.5,
         horn_width: 1.6,
         wing_scale: 1.0,
-    })
+    }
 }
 
 /// Kulhan's true form, the Ash Lord (#195): the Ashen Tyrant come home to
@@ -768,18 +842,14 @@ mod tests {
         (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| canvas.get(x, y)[3] > 0).collect()
     }
 
-    /// The Moss Wyrm is a shape of its own (#269), not the elders' winged
-    /// template in green: in every frame, a third or more of the pixels it
-    /// or the template covers is covered by only one.
-    /// So is the Frost Wyrm (#267): against the elders' winged template
-    /// drawn in its own colours.
-    #[test]
-    fn the_frost_wyrm_has_a_shape_of_its_own() {
-        let template = flap_cycle(&frost_look());
-        assert_eq!(frost().len(), template.len(), "the same number of frames");
-        for (wyrm, elder) in frost().iter().zip(&template) {
-            assert_eq!((wyrm.width(), wyrm.height()), (elder.width(), elder.height()));
-            let (ours, theirs) = (shape(wyrm), shape(elder));
+    /// `ours` is a shape of its own, not the elders' winged `template` in
+    /// its colours: in every frame, a third or more of the pixels either
+    /// covers is covered by only one.
+    fn assert_own_shape(ours: &[Canvas], template: &[Canvas]) {
+        assert_eq!(ours.len(), template.len(), "the same number of frames");
+        for (ours, elder) in ours.iter().zip(template) {
+            assert_eq!((ours.width(), ours.height()), (elder.width(), elder.height()));
+            let (ours, theirs) = (shape(ours), shape(elder));
             let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
             let one = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
             assert!(one * 3 >= either, "only {one} of {either} pixels differ");
@@ -788,14 +858,19 @@ mod tests {
 
     #[test]
     fn the_moss_wyrm_has_a_shape_of_its_own() {
-        let (moss, template) = (moss(), flap_cycle(&moss_look()));
-        assert_eq!(moss.len(), template.len(), "the same number of frames");
-        for (wyrm, elder) in moss.iter().zip(&template) {
-            assert_eq!((wyrm.width(), wyrm.height()), (elder.width(), elder.height()));
-            let (ours, theirs) = (shape(wyrm), shape(elder));
-            let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
-            let one = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
-            assert!(one * 3 >= either, "only {one} of {either} pixels differ");
-        }
+        // #269
+        assert_own_shape(&moss(), &flap_cycle(&moss_look()));
+    }
+
+    #[test]
+    fn the_frost_wyrm_has_a_shape_of_its_own() {
+        // #267
+        assert_own_shape(&frost(), &flap_cycle(&frost_look()));
+    }
+
+    #[test]
+    fn the_ashen_tyrant_has_a_shape_of_its_own() {
+        // #268
+        assert_own_shape(&ashen(), &flap_cycle(&ashen_look()));
     }
 }
