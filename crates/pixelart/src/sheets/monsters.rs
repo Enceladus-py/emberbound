@@ -898,9 +898,10 @@ pub fn sand_mound() -> Vec<Canvas> {
     ]
 }
 
-/// Sazkara's bog toad: a squat, warty olive toad with a venom-yellow
-/// throat, facing right. In its second frame its throat swells and it
-/// spits.
+/// Sazkara's bog toad (drawn in greens, worn in magenta): a squat, warty
+/// toad facing right, gold eyes bulging on top of its head, a wide dark
+/// mouth and a venom-yellow throat, its haunches drawn up behind. In its
+/// second frame its throat swells and it spits.
 pub fn bog_toad() -> Vec<Canvas> {
     const SITTING: [&str; 16] = [
         "................",
@@ -908,24 +909,37 @@ pub fn bog_toad() -> Vec<Canvas> {
         "................",
         "................",
         "................",
-        "................",
-        "........GGGG....",
-        ".......GLGGkG...",
-        "......GGhGGGGG..",
-        ".....GhGLGGGGGG.",
-        "....gGGGhGGGvvv.",
-        "....gGhGGGLGvvv.",
-        "...ggGGGGGGGvv..",
-        "...gLg.ggg.gGg..",
-        "..gGG.......GG..",
+        ".........gg.gg..",
+        "........gLyggLyg",
+        ".......gGGkGGGkg",
+        ".....ggGhGGGGGGG",
+        "....gGGLGGhGGGGg",
+        "...gGhGGGGGGkkkk",
+        "...gGGGLGhGvvvv.",
+        "..gGhGGGGGGgvvg.",
+        "..ggGg.ggg.GgG..",
+        ".gLLg.....gL.Lg.",
         "................",
     ];
-    let spitting = with_rows(
-        &SITTING,
-        9,
-        &["....gGhGLGGGGGkv", "....gGGGhGGGvvvv", "....gGhGGGLvvvv.", "...ggGGGGGGGvvv."],
-    );
-    vec![outlined_art(&SITTING), outlined_art(&spitting)]
+    const SPITTING: [&str; 16] = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".........gg.gg..",
+        "........gLyggLyg",
+        ".......gGGkGGGkg",
+        ".....ggGhGGGGGGG",
+        "....gGGLGGhGGGkv",
+        "...gGhGGGGGGkkvv",
+        "...gGGGLGhGvvvvv",
+        "..gGhGGGGGvvvvv.",
+        "..ggGg.ggggvvvg.",
+        ".gLLg.....gL.Lg.",
+        "................",
+    ];
+    vec![outlined_art(&SITTING), outlined_art(&SPITTING)]
 }
 
 /// Sazkara's leech: a dark plum worm with a red belly and a round,
