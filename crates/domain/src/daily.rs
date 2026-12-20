@@ -9,6 +9,7 @@
 //! row a daily was played ([`DailyRecord`]).
 
 use crate::boons::Boon;
+use crate::lexicon::{Key, Lang, fill};
 use crate::profile::{DragonId, HeroId, Loadout, RealmId};
 use crate::records::BestRun;
 
@@ -176,12 +177,52 @@ impl DailyRecord {
     }
 }
 
+/// Where the game is played, for a shared result.
+pub const GAME_ADDRESS: &str = "https://enceladus-py.github.io/emberbound/";
+
+/// What a player shares after a daily run, to compare with friends who
+/// played the same day: the day and its realm, how the run ended and when,
+/// what it slew, the streak (from two days on) and where to play. Nothing
+/// about the player.
+pub fn share_text(lang: Lang, day: u32, realm: RealmId, cleared: bool, run: BestRun, streak: u32) -> String {
+    let seconds = run.elapsed.max(0.0) as u32;
+    let time = format!("{:02}:{:02}", seconds / 60, seconds % 60);
+    let mut lines = vec![
+        fill(lang, Key::ShareDaily, &[&(day + 1), &crate::lexicon::text(lang, Key::Realm(realm))]),
+        fill(lang, if cleared { Key::ShareCleared } else { Key::ShareFell }, &[&time]),
+        fill(lang, Key::ShareTally, &[&run.kills, &run.dragons_slain, &run.chain]),
+    ];
+    if streak > 1 {
+        lines.push(fill(lang, Key::DailyStreak, &[&streak]));
+    }
+    lines.push(GAME_ADDRESS.to_string());
+    lines.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn run(dragons: u32, level: u32) -> BestRun {
         BestRun { dragons_slain: dragons, level, kills: 10, elapsed: 60.0, chain: 3 }
+    }
+
+    /// A shared result names the day, the realm, the outcome and the tally,
+    /// the streak once there is one, and where to play.
+    #[test]
+    fn a_shared_result_tells_the_day_and_the_run() {
+        let run = BestRun { dragons_slain: 2, level: 14, kills: 312, elapsed: 371.9, chain: 4 };
+        let text = share_text(Lang::En, 41, RealmId::Marsh, false, run, 3);
+        assert_eq!(
+            text,
+            "Alaz daily #42 - Sazkara\nFell at 06:11\n312 slain, 2/4 bosses\n3 days in a row\nhttps://enceladus-py.github.io/emberbound/"
+        );
+        let first = share_text(Lang::Tr, 0, RealmId::Emberwood, true, run, 1);
+        assert!(
+            first.starts_with("Alaz günün sınavı #1 - Yarpak Ormanı\n06:11 içinde temizlendi"),
+            "{first}"
+        );
+        assert!(!first.contains("gün üst üste"), "no streak on a first day: {first}");
     }
 
     #[test]
