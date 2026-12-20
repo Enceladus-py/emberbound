@@ -248,6 +248,10 @@ pub enum Key {
     DyeName(crate::looks::Dye),
     /// The look of a hero who wears no dye.
     ShopOwnColours,
+    /// A skin's name.
+    SkinName(crate::looks::Skin),
+    /// The outfit of a hero who wears no skin.
+    ShopOwnLook,
     /// Over the dyes: the looks of hero `{0}`.
     ShopLooksFor,
     /// A dye's button: buy it for `{0}` Scales.
@@ -756,6 +760,7 @@ impl Key {
             Key::MenuShop,
             Key::ScalesAmount,
             Key::ShopOwnColours,
+            Key::ShopOwnLook,
             Key::ShopLooksFor,
             Key::ShopBuyFor,
             Key::ShopNeedScales,
@@ -871,6 +876,7 @@ impl Key {
         keys.extend(GearId::ALL.iter().flat_map(|&item| [Key::GearName(item), Key::GearBlurb(item)]));
         keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
         keys.extend(crate::looks::Dye::ALL.iter().map(|&dye| Key::DyeName(dye)));
+        keys.extend(crate::looks::Skin::ALL.iter().map(|&skin| Key::SkinName(skin)));
         keys.extend(gear::Rarity::ALL.map(Key::GearRarity));
         keys.extend(Stat::ALL.map(Key::StatName));
         keys.extend([

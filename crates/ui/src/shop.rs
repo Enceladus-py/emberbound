@@ -2,22 +2,25 @@
 //! Dragon Scales, and the store's real-money products.
 //!
 //! On the left the selected hero stands in the look they wear, over the
-//! Scales held and how to earn more. On the right, a tile for each dye (and
-//! one for the hero's own colours): its two colours, its name, and what
-//! pressing it does: buy it for its price, wear it, or that it is worn.
-//! Buying a dye dresses the hero in it at once; a dye bought once can be
-//! worn by every hero. Under the tiles, the store's products with exactly
+//! Scales held and how to earn more. On the right, for a hero with skins,
+//! a row of outfits (their own look and each skin, shown standing), then
+//! a tile for each dye (and one for the hero's own colours): its two
+//! colours, its name, and what pressing it does: buy it for its price, wear
+//! it, or that it is worn. Buying a look dresses the hero in it at once; a
+//! dye bought once can be worn by every hero, a skin only by its own. A dye
+//! recolours the hero's own look, so wearing one takes a skin off. Under the tiles, the store's products with exactly
 //! what they give; with no store on this platform (`NoStore`, the web
 //! build) they read "On mobile soon" and can't be pressed. Back, or the
 //! back input, returns to the main menu.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, dye_colors, hero_cycle,
+    ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, dye_colors,
+    first_frame_image, hero_cycle, skin_outfit,
 };
 use emberbound_domain::lexicon::{Key, Lang, text};
-use emberbound_domain::looks::{Dye, LookError};
-use emberbound_domain::profile::Profile;
+use emberbound_domain::looks::{Dye, LookError, Skin};
+use emberbound_domain::profile::{HeroId, Profile};
 use emberbound_pixelart::{self as pixelart, Rgba};
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
@@ -30,6 +33,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Shop)));
 }
 
+/// How many times its size an outfit's tile shows the hero standing.
+const OUTFIT_SCALE: f32 = 4.0;
 /// A dye's tile.
 const TILE_WIDTH: f32 = 150.0;
 const TILE_HEIGHT: f32 = 118.0;
@@ -40,13 +45,21 @@ const HERO_SCALE: f32 = 8.0;
 const PRODUCTS_WIDTH: f32 = 4.0 * TILE_WIDTH + 3.0 * 10.0;
 const BACK_WIDTH: f32 = 220.0;
 
-/// What a tile offers: the hero's own colours, or a dye.
+/// What a tile offers: an outfit (the hero's own look, or a skin) or a
+/// colour (the hero's own colours, or a dye).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pick {
+    Outfit(Option<Skin>),
+    Colour(Option<Dye>),
+}
+
+/// A tile, and what it offers.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct Tile(Option<Dye>);
+struct Tile(Pick);
 
 /// A tile's last line: its price, wear, or worn.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct TileStatus(Option<Dye>);
+struct TileStatus(Pick);
 
 /// The Scales held.
 #[derive(Component, Debug, Clone, Copy)]
@@ -56,42 +69,72 @@ struct Balance;
 #[derive(Component, Debug, Clone, Copy)]
 struct Back;
 
-/// Every tile, the hero's own colours first.
+/// Every colour tile, the hero's own colours first.
 fn tiles() -> impl Iterator<Item = Option<Dye>> {
     std::iter::once(None).chain(Dye::ALL.iter().copied().map(Some))
+}
+
+/// The outfit tiles for `hero`: their own look and each of their skins,
+/// or none for a hero with no skins yet.
+fn outfit_tiles(hero: HeroId) -> Vec<Option<Skin>> {
+    let skins: Vec<Option<Skin>> = Skin::of(hero).map(Some).collect();
+    if skins.is_empty() { skins } else { std::iter::once(None).chain(skins).collect() }
+}
+
+/// Whether the selected hero wears `pick`. A dye shows only on the hero's
+/// own look, so no colour is worn while a skin is.
+fn is_worn(pick: Pick, profile: &Profile) -> bool {
+    let wardrobe = &profile.wardrobe;
+    let hero = profile.selected.hero;
+    match pick {
+        Pick::Outfit(skin) => wardrobe.skin_of(hero) == skin,
+        Pick::Colour(dye) => wardrobe.skin_of(hero).is_none() && wardrobe.worn_by(hero) == dye,
+    }
 }
 
 fn color(rgba: Rgba) -> Color {
     Color::srgba_u8(rgba[0], rgba[1], rgba[2], rgba[3])
 }
 
-/// What `tile` reads on its last line, and in what colour.
-fn status(tile: Option<Dye>, profile: &Profile, lang: Lang) -> (String, Color) {
-    let hero = profile.selected.hero;
-    let worn = profile.wardrobe.worn_by(hero);
-    match tile {
-        _ if worn == tile => (say(lang, Key::ShopWorn), theme::MOSS),
+/// What `pick` reads on its last line, and in what colour.
+fn status(pick: Pick, profile: &Profile, lang: Lang) -> (String, Color) {
+    // The price of a look not owned yet; `None` for one owned or free.
+    let price = match pick {
+        Pick::Outfit(Some(skin)) if !profile.wardrobe.owns_skin(skin) => Some(skin.price()),
+        Pick::Colour(Some(dye)) if !profile.wardrobe.owns(dye) => Some(dye.price()),
+        _ => None,
+    };
+    match price {
+        _ if is_worn(pick, profile) => (say(lang, Key::ShopWorn), theme::MOSS),
         None => (say(lang, Key::ShopWear), theme::PARCHMENT),
-        Some(dye) if profile.wardrobe.owns(dye) => (say(lang, Key::ShopWear), theme::PARCHMENT),
-        Some(dye) if profile.scales >= dye.price() => {
-            (say_with(lang, Key::ShopBuyFor, &[&dye.price()]), theme::XP)
-        }
-        Some(dye) => (say_with(lang, Key::ShopNeedScales, &[&(dye.price() - profile.scales)]), theme::MUTED),
+        Some(price) if profile.scales >= price => (say_with(lang, Key::ShopBuyFor, &[&price]), theme::XP),
+        Some(price) => (say_with(lang, Key::ShopNeedScales, &[&(price - profile.scales)]), theme::MUTED),
     }
 }
 
-/// Presses `tile` for the selected hero: wears it, buying it first if it
-/// isn't owned and the Scales are there.
-fn press(tile: Option<Dye>, profile: &mut Profile) -> Result<(), LookError> {
+/// Presses `pick` for the selected hero: wears it, buying it first if it
+/// isn't owned and the Scales are there. A colour dresses the hero's own
+/// look, so it takes off any skin.
+fn press(pick: Pick, profile: &mut Profile) -> Result<(), LookError> {
     let hero = profile.selected.hero;
-    if let Some(dye) = tile
-        && !profile.wardrobe.owns(dye)
-    {
-        let mut scales = profile.scales;
-        profile.wardrobe.buy(dye, &mut scales)?;
-        profile.scales = scales;
-    }
-    profile.wardrobe.wear(hero, tile)
+    let mut scales = profile.scales;
+    let wardrobe = &mut profile.wardrobe;
+    let worn = match pick {
+        Pick::Outfit(skin) => {
+            if let Some(skin) = skin.filter(|&skin| !wardrobe.owns_skin(skin)) {
+                wardrobe.buy_skin(skin, &mut scales)?;
+            }
+            wardrobe.wear_skin(hero, skin)
+        }
+        Pick::Colour(dye) => {
+            if let Some(dye) = dye.filter(|&dye| !wardrobe.owns(dye)) {
+                wardrobe.buy(dye, &mut scales)?;
+            }
+            wardrobe.wear(hero, dye).and_then(|()| wardrobe.wear_skin(hero, None))
+        }
+    };
+    profile.scales = scales;
+    worn
 }
 
 fn spawn_shop(
@@ -100,11 +143,25 @@ fn spawn_shop(
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let lang = language.0;
     let hero = profile.selected.hero;
     let idle = hero_cycle(profile.selected.weapon, false);
     let own = pixelart::own_cloth(idle).unwrap_or(pixelart::dyes::EMBER);
+    let outfits = outfit_tiles(hero);
+    // Each outfit standing, facing the camera: the hero's own look, or the
+    // skin, as it would be worn.
+    let stills: Vec<Handle<Image>> = outfits
+        .iter()
+        .map(|&skin| {
+            let sheet = skin
+                .and_then(|skin| pixelart::outfit_sheet(idle, skin_outfit(skin)))
+                .unwrap_or_else(|| pixelart::sheet(idle));
+            images.add(first_frame_image(&sheet))
+        })
+        .collect();
+    let outfit_rows = outfits.len().div_ceil(TILES_PER_ROW);
     commands
         .spawn((
             DespawnOnExit(GameState::Shop),
@@ -153,19 +210,53 @@ fn spawn_shop(
             // The tiles, the products and Back.
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {
+                    let size = library.size(idle) * OUTFIT_SCALE;
+                    for (row, chunk) in outfits.chunks(TILES_PER_ROW).enumerate() {
+                        list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
+                            for (column, &skin) in chunk.iter().enumerate() {
+                                let index = row * TILES_PER_ROW + column;
+                                let pick = Pick::Outfit(skin);
+                                let name = match skin {
+                                    Some(skin) => say(lang, Key::SkinName(skin)),
+                                    None => say(lang, Key::ShopOwnLook),
+                                };
+                                let (line_text, line_color) = status(pick, &profile, lang);
+                                let still = (
+                                    ImageNode::new(stills[index].clone()),
+                                    Node { width: px(size.x), height: px(size.y), ..default() },
+                                );
+                                line.spawn(tile_button(
+                                    pick,
+                                    index as u32,
+                                    row as u32,
+                                    still,
+                                    name,
+                                    line_text,
+                                    line_color,
+                                ));
+                            }
+                        });
+                    }
                     let all: Vec<Option<Dye>> = tiles().collect();
                     for (row, chunk) in all.chunks(TILES_PER_ROW).enumerate() {
                         list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
                             for (column, &tile) in chunk.iter().enumerate() {
-                                let order = (row * TILES_PER_ROW + column) as u32;
+                                let order = (outfits.len() + row * TILES_PER_ROW + column) as u32;
                                 let colours = tile.map_or(own, dye_colors);
                                 let name = match tile {
                                     Some(dye) => say(lang, Key::DyeName(dye)),
                                     None => say(lang, Key::ShopOwnColours),
                                 };
-                                let (line_text, line_color) = status(tile, &profile, lang);
+                                let pick = Pick::Colour(tile);
+                                let (line_text, line_color) = status(pick, &profile, lang);
                                 line.spawn(tile_button(
-                                    tile, order, row as u32, colours, name, line_text, line_color,
+                                    pick,
+                                    order,
+                                    (outfit_rows + row) as u32,
+                                    swatches(colours),
+                                    name,
+                                    line_text,
+                                    line_color,
                                 ));
                             }
                         });
@@ -194,7 +285,7 @@ fn spawn_shop(
                         bottom.spawn((
                             Back,
                             crate::menu::button(
-                                tiles().count() as u32,
+                                (outfits.len() + tiles().count()) as u32,
                                 say(lang, Key::Back),
                                 font::BODY,
                                 BACK_WIDTH,
@@ -209,16 +300,8 @@ fn spawn_shop(
         });
 }
 
-/// A dye's tile: its two colours side by side, its name and its last line.
-fn tile_button(
-    tile: Option<Dye>,
-    order: u32,
-    row: u32,
-    colours: [Rgba; 2],
-    name: String,
-    line: String,
-    line_color: Color,
-) -> impl Bundle {
+/// A dye's two colours side by side.
+fn swatches(colours: [Rgba; 2]) -> impl Bundle {
     let swatch = |rgba: Rgba| {
         (
             Node { width: px(SWATCH), height: px(SWATCH), border: px(2).all(), ..default() },
@@ -226,8 +309,22 @@ fn tile_button(
             BorderColor::all(theme::NIGHT),
         )
     };
+    (Node { column_gap: px(4), ..default() }, children![swatch(colours[0]), swatch(colours[1])])
+}
+
+/// A look's tile: what it looks like (a dye's colours, an outfit's hero
+/// standing), its name and its last line.
+fn tile_button(
+    pick: Pick,
+    order: u32,
+    row: u32,
+    look: impl Bundle,
+    name: String,
+    line: String,
+    line_color: Color,
+) -> impl Bundle {
     (
-        Tile(tile),
+        Tile(pick),
         MenuItem { order, adjustable: false },
         MenuRow(row),
         Node {
@@ -243,9 +340,9 @@ fn tile_button(
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
         children![
-            (Node { column_gap: px(4), ..default() }, children![swatch(colours[0]), swatch(colours[1])]),
+            look,
             label(name, font::BODY, theme::PARCHMENT),
-            (TileStatus(tile), label(line, font::SMALL, line_color)),
+            (TileStatus(pick), label(line, font::SMALL, line_color)),
         ],
     )
 }
@@ -283,11 +380,11 @@ fn choose(
     for press_of in pressed.read() {
         if back.contains(press_of.item) {
             screens.write(ChangeScreen(GameState::MainMenu));
-        } else if let Ok(&Tile(tile)) = tiles.get(press_of.item) {
+        } else if let Ok(&Tile(pick)) = tiles.get(press_of.item) {
             let profile = &mut profile.0;
-            // A dye short of Scales does nothing: its tile says how many.
-            if profile.wardrobe.worn_by(profile.selected.hero) != tile {
-                let _ = press(tile, profile);
+            // A look short of Scales does nothing: its tile says how many.
+            if !is_worn(pick, profile) {
+                let _ = press(pick, profile);
             }
         }
     }
@@ -334,14 +431,14 @@ mod tests {
     fn pressing_a_dye_buys_it_and_dresses_the_hero() {
         let mut profile = profile(25);
         let hero = profile.selected.hero;
-        assert_eq!(press(Some(Dye::Royal), &mut profile), Err(LookError::NotEnoughScales));
+        assert_eq!(press(Pick::Colour(Some(Dye::Royal)), &mut profile), Err(LookError::NotEnoughScales));
         assert_eq!(profile.scales, 25, "nothing spent");
-        assert_eq!(press(Some(Dye::Frost), &mut profile), Ok(()));
+        assert_eq!(press(Pick::Colour(Some(Dye::Frost)), &mut profile), Ok(()));
         assert_eq!(profile.scales, 25 - Dye::Frost.price());
         assert_eq!(profile.wardrobe.worn_by(hero), Some(Dye::Frost));
         // Wearing it again later costs nothing; the own colours are free.
-        assert_eq!(press(None, &mut profile), Ok(()));
-        assert_eq!(press(Some(Dye::Frost), &mut profile), Ok(()));
+        assert_eq!(press(Pick::Colour(None), &mut profile), Ok(()));
+        assert_eq!(press(Pick::Colour(Some(Dye::Frost)), &mut profile), Ok(()));
         assert_eq!(profile.scales, 25 - Dye::Frost.price());
     }
 
@@ -349,12 +446,32 @@ mod tests {
     fn each_tile_says_what_pressing_it_does() {
         let lang = Lang::En;
         let mut profile = profile(30);
-        assert_eq!(status(None, &profile, lang).0, "WORN");
-        assert_eq!(status(Some(Dye::Royal), &profile, lang).0, "BUY: 30 SCALES");
-        assert_eq!(status(Some(Dye::Night), &profile, lang).0, "15 SCALES SHORT");
-        press(Some(Dye::Royal), &mut profile).unwrap();
-        assert_eq!(status(Some(Dye::Royal), &profile, lang).0, "WORN");
-        assert_eq!(status(None, &profile, lang).0, "WEAR");
+        assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WORN");
+        assert_eq!(status(Pick::Colour(Some(Dye::Royal)), &profile, lang).0, "BUY: 30 SCALES");
+        assert_eq!(status(Pick::Colour(Some(Dye::Night)), &profile, lang).0, "15 SCALES SHORT");
+        press(Pick::Colour(Some(Dye::Royal)), &mut profile).unwrap();
+        assert_eq!(status(Pick::Colour(Some(Dye::Royal)), &profile, lang).0, "WORN");
+        assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WEAR");
+    }
+
+    #[test]
+    fn a_skin_is_bought_and_worn_and_a_dye_takes_it_off() {
+        let lang = Lang::En;
+        let mut profile = profile(100);
+        profile.selected.hero = HeroId::Warrior;
+        let skin = Pick::Outfit(Some(Skin::Ashsteppe));
+        assert_eq!(status(Pick::Outfit(None), &profile, lang).0, "WORN");
+        assert_eq!(status(skin, &profile, lang).0, format!("BUY: {} SCALES", Skin::Ashsteppe.price()));
+        press(skin, &mut profile).unwrap();
+        assert_eq!(profile.scales, 100 - Skin::Ashsteppe.price());
+        assert_eq!(status(skin, &profile, lang).0, "WORN");
+        assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WEAR", "no colour shows on a skin");
+        press(Pick::Colour(None), &mut profile).unwrap();
+        assert_eq!(profile.wardrobe.skin_of(HeroId::Warrior), None);
+        assert_eq!(status(skin, &profile, lang).0, "WEAR", "owned, so free to wear again");
+        // A hero with no skins has no outfit row.
+        assert!(outfit_tiles(HeroId::Ranger).is_empty());
+        assert_eq!(outfit_tiles(HeroId::Warrior)[0], None);
     }
 
     #[test]
