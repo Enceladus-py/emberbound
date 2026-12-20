@@ -181,32 +181,36 @@ impl Mood {
         body: 1.3,
     };
 
-    /// Kulzar: a red sun through a sky heavy with ash, the shade a smoky
-    /// violet, and the lava glowing orange from below. Basalt is nearly
-    /// black, so, as in Sazkara, the sky is strong, the darks are lifted,
-    /// the hero carries a lantern and braziers burn along the way (#283).
+    /// Kulzar: a pale sun through a sky heavy with ash, the rock and the
+    /// shade cool slate, and only the lava glowing orange from below. The
+    /// realm used to lean everything red, sun and shade and palette, until
+    /// the red imps and slimes vanished into it (#337): now the fire is
+    /// the lava's alone, so creatures, lava and ground each read at a
+    /// glance. Basalt is dark, so, as in Sazkara, the sky is strong, the
+    /// darks are lifted, the hero carries a lantern and braziers burn along
+    /// the way (#283).
     pub(crate) const CALDERA: Self = Self {
-        sun: 2_450.0,
-        sun_color: Color::srgb(1.0, 0.66, 0.44),
+        sun: 2_500.0,
+        sun_color: Color::srgb(1.0, 0.86, 0.74),
         travel: Vec3::new(0.7, -0.85, -0.5),
-        sky: 1_800.0,
-        sky_color: Color::srgb(0.62, 0.55, 0.68),
-        void: Color::srgb(0.16, 0.1, 0.09),
-        saturation: 1.05,
-        contrast: 1.04,
+        sky: 1_900.0,
+        sky_color: Color::srgb(0.6, 0.62, 0.74),
+        void: Color::srgb(0.13, 0.12, 0.15),
+        saturation: 1.0,
+        contrast: 1.06,
         vignette: 0.2,
-        lift: 0.24,
-        shade: Vec4::new(0.005, -0.005, 0.025, 1.0),
-        glow: Vec4::new(0.04, 0.012, -0.02, 1.0),
+        lift: 0.22,
+        shade: Vec4::new(0.0, 0.005, 0.03, 1.0),
+        glow: Vec4::new(0.02, 0.012, 0.0, 1.0),
         ramp: [
-            Color::srgb_u8(0x2a, 0x22, 0x29),
-            Color::srgb_u8(0x4a, 0x36, 0x34),
-            Color::srgb_u8(0x88, 0x50, 0x3a),
-            Color::srgb_u8(0xe8, 0x97, 0x5a),
+            Color::srgb_u8(0x1f, 0x1e, 0x27),
+            Color::srgb_u8(0x36, 0x35, 0x42),
+            Color::srgb_u8(0x62, 0x60, 0x6e),
+            Color::srgb_u8(0xb4, 0xb0, 0xb8),
         ],
         lava: 0.5,
-        lantern: 1_400.0,
-        lamps: 900.0,
+        lantern: 1_300.0,
+        lamps: 850.0,
         body: 1.35,
     };
 

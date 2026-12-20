@@ -1771,7 +1771,8 @@ mod tests {
             [0, 1, 2].map(|c| pixels.iter().map(|px| px[c] as f32).sum::<f32>() / n)
         };
         let sum = |rgb: [f32; 3]| rgb.iter().sum::<f32>();
-        assert!(sum(mean(TileBasalt)) < sum(mean(TileGrass)) - 150.0, "the basalt is dark");
+        // Slate, darker than the grass but not black (#337).
+        assert!(sum(mean(TileBasalt)) < sum(mean(TileGrass)) - 80.0, "the basalt is dark");
         let (lava, water, bank) = (mean(TileLava), mean(TileWater), mean(TileMoltenBank));
         assert!(sum(lava) > sum(water) + 50.0 && lava[0] > water[0] + 150.0, "the lava glows: {lava:?}");
         assert!(lava[0] > lava[2] + 150.0 && bank[0] > bank[2] + 100.0, "both burn hot: {lava:?} {bank:?}");
@@ -1906,7 +1907,8 @@ mod tests {
             [channel(0), channel(1), channel(2)]
         };
         let (snow, grass) = (mean(TileSnow), mean(TileGrass));
-        assert!(snow.iter().all(|&c| c > 200.0), "snow should be pale: {snow:?}");
+        // A step below white, so the white creatures stand out (#338).
+        assert!(snow.iter().all(|&c| c > 185.0), "snow should be pale: {snow:?}");
         assert!(snow[2] > snow[0] && snow.iter().sum::<f32>() > grass.iter().sum::<f32>() + 150.0);
         // The frozen pond glints: its frames differ, like the water's ripple.
         let ice = sheet(TileIce);

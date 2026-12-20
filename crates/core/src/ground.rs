@@ -332,10 +332,12 @@ pub fn bake_chunk(
     )
 }
 
-/// How strongly a slope's tilt to or from the sun lights or shades it.
-const RELIEF_STRENGTH: f32 = 0.55;
+/// How strongly a slope's tilt to or from the sun lights or shades it:
+/// gently, so the dunes shape the land without striping the field the
+/// creatures cross (#338).
+const RELIEF_STRENGTH: f32 = 0.35;
 /// The darkest and brightest a slope gets, as a share of its colour.
-const RELIEF_RANGE: (f32, f32) = (0.6, 1.22);
+const RELIEF_RANGE: (f32, f32) = (0.75, 1.15);
 /// How many pixels apart the relief light is worked out (see
 /// [`shade_relief`]); it divides a chunk's side.
 const RELIEF_STEP: usize = 4;

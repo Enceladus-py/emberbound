@@ -13,10 +13,11 @@
 //!
 //! Two choices keep them clean and cheap:
 //!
-//! - The sprite's dark outline is peeled off first ([`peel_outline`]): in 3D
-//!   the light and the shadow draw the edges, so the black rim of the flat
-//!   art would only look heavy. Dark pixels inside the shape (eyes, seams)
-//!   stay.
+//! - The world's sprites (trees, rocks, shots, effects) have their dark
+//!   outline peeled off first ([`peel_outline`]): in 3D the light and the
+//!   shadow draw their edges. Dark pixels inside the shape (eyes, seams)
+//!   stay. Bodies (heroes, creatures, bosses, pickups) keep the rim, so
+//!   they stand out from the world around them (#338).
 //! - Only faces the camera or the sun can ever see are built: the front,
 //!   the tops and the sides. The camera never turns and always looks down,
 //!   and the sun stays in front, so backs and undersides would only cost

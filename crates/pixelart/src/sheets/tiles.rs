@@ -17,8 +17,8 @@ use crate::palette::{
     BARK_DARK, BLUE, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
     FROST, GOLD, ICE, LAGOON, LAGOON_CREST, LAGOON_DEEP, LAGOON_FOAM, LEAF, MAROON, MEADOW, MEADOW_DEEP,
     MEADOW_LIGHT, MEADOW_SHADE, NEEDLE, ORANGE, PATH, PATH_DARK, PATH_LIGHT, PEBBLE, PEBBLE_DARK,
-    PEBBLE_LIGHT, PEBBLE_TOP, RED, SAND_LIGHT, SHORE, SHORE_DARK, SHORE_LIGHT, SKY, STEEL, STONE, STONE_DARK,
-    STONE_LIGHT, TAN, TRUNK, TRUNK_DARK, VIOLET, WHITE,
+    PEBBLE_LIGHT, PEBBLE_TOP, RED, SAND_LIGHT, SHORE, SHORE_DARK, SHORE_LIGHT, SKY, STONE, STONE_DARK, TAN,
+    TRUNK, TRUNK_DARK, VIOLET, WHITE,
 };
 
 const SIZE: i32 = 16;
@@ -116,11 +116,14 @@ const WOODS: Ground = Ground {
 
 /// Buzkar: snowfields with icy dimples, frozen reeds, frost blooms, grey
 /// frozen earth and crusted ice around its ponds.
+///
+/// The open snow is a step below white, in its blue shade, so the white
+/// yetis, wolves and slimes of Buzkar stand out on it (#338).
 const SNOW: Ground = Ground {
-    field: DRIFT,
-    field_shade: DRIFT_SHADE,
+    field: DRIFT_SHADE,
+    field_shade: DRIFT_DEEP,
     sprout: DRIFT_DEEP,
-    sprout_tip: WHITE,
+    sprout_tip: DRIFT,
     tuft_dark: PEBBLE_DARK,
     tuft: PEBBLE,
     tuft_light: PEBBLE_LIGHT,
@@ -181,28 +184,39 @@ const MARSH: Ground = Ground {
     ripples: None,
 };
 
-/// Kulzar: black basalt with ember glints, grey cinder scrub, fire
-/// blooms under falling ash, scorched earth and the molten banks of its
-/// lava rivers.
+/// Kulzar: cool slate basalt under grey ash, cinder scrub, scorched earth
+/// and the molten banks of its lava rivers. The ground itself stays cool
+/// and quiet; only the lava, its banks and the rare crack burn, so the fire
+/// on the ground reads as danger and the red imps and slimes stand out on
+/// grey rock (#337: an all-red Kulzar hid its creatures).
 const CALDERA: Ground = Ground {
-    field: COAL,
-    field_shade: STONE_DARK,
-    sprout: MAROON,
-    sprout_tip: ORANGE,
-    tuft_dark: COAL,
-    tuft: STONE,
-    tuft_light: STONE_LIGHT,
-    petals: [ORANGE, GOLD, CORAL, RED],
-    stem: COAL,
-    soil: BARK_DARK,
-    soil_dark: COAL,
-    soil_light: MAROON,
+    field: BASALT,
+    field_shade: BASALT_SHADE,
+    sprout: BASALT_GLINT,
+    sprout_tip: ASH_PALE,
+    tuft_dark: BASALT_SHADE,
+    tuft: STONE_DARK,
+    tuft_light: ASH_PALE,
+    petals: [ASH_PALE, STONE_DARK, ASH_PALE, STONE],
+    stem: BASALT_SHADE,
+    soil: SCORCH,
+    soil_dark: BASALT_SHADE,
+    soil_light: SCORCH_LIGHT,
     shore: RED,
     shore_light: ORANGE,
     shore_dark: MAROON,
     pebble: COAL,
     ripples: None,
 };
+
+/// Kulzar's own colours: slate basalt a step above black, its shade and
+/// glints, pale ash, and ash-brown scorched earth.
+const BASALT: Rgba = crate::canvas::rgb(0x34313c);
+const BASALT_SHADE: Rgba = crate::canvas::rgb(0x2b2832);
+const BASALT_GLINT: Rgba = crate::canvas::rgb(0x403c48);
+const ASH_PALE: Rgba = crate::canvas::rgb(0x5d5866);
+const SCORCH: Rgba = crate::canvas::rgb(0x3d3434);
+const SCORCH_LIGHT: Rgba = crate::canvas::rgb(0x4b403e);
 
 /// Sazkara's own colours: a deep, still bog of olive and teal, brown mud,
 /// pale fog, and black water. The darkest realm.
@@ -540,26 +554,22 @@ pub fn cinder_scrub() -> Vec<Canvas> {
     tufts(&CALDERA)
 }
 
-/// Fire blooms on the basalt under falling ash, in place of flowers: pale
-/// flakes drift down across the tile, two or three to a column.
+/// Drifts of grey ash on the basalt, in place of flowers: a few soft
+/// patches a tile, a shade lighter than the rock, and no fire (#337).
 pub fn ashfall() -> Vec<Canvas> {
-    blooms(&CALDERA)
-        .into_iter()
-        .enumerate()
-        .map(|(variant, canvas)| {
-            let mut tile = Tile(canvas);
-            for (x, y, bits) in spots(1000 + variant as u32, 4, 75) {
-                tile.put(x, y, if bits % 3 == 0 { STEEL } else { STONE_LIGHT });
-                if bits % 2 == 0 {
-                    tile.put(x + 1, y + 1, STONE);
-                }
-            }
-            tile.0
-        })
-        .collect()
+    variants(|v| {
+        let mut tile = grass_tile(&CALDERA, 400 + v);
+        for (x, y, bits) in spots(1000 + v, 8, 55) {
+            tile.row(x, y, 3, BASALT_GLINT);
+            tile.row(x - 1, y + 1, 4, BASALT_GLINT);
+            tile.put(x + (bits % 2) as i32, y, ASH_PALE);
+        }
+        tile
+    })
 }
 
-/// Scorched earth split by glowing cracks, in place of dirt.
+/// Scorched earth split by dull cracks, a spark here and there, in place
+/// of dirt.
 pub fn scorched() -> Vec<Canvas> {
     const CRACKS: [[(i32, i32); 4]; 2] =
         [[(0, 9), (3, 7), (6, 8), (9, 5)], [(9, 5), (12, 3), (14, 4), (16, 1)]];
@@ -576,7 +586,7 @@ pub fn scorched() -> Vec<Canvas> {
                     for i in 0..=steps {
                         let x = x0 + (x1 - x0) * i / steps.max(1);
                         let y = y0 + (y1 - y0) * i / steps.max(1);
-                        tile.put(x + dx, y + dy, if i % 3 == 0 { ORANGE } else { RED });
+                        tile.put(x + dx, y + dy, if i % 6 == 0 { ORANGE } else { MAROON });
                     }
                 }
             }

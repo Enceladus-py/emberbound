@@ -12,7 +12,8 @@
 //! What a sprite becomes depends on what it is ([`Class`]):
 //!
 //! - heroes, monsters, bosses, dragons and pickups stand up as lit voxel
-//!   models that cast shadows;
+//!   models that cast shadows, keeping their dark rim so they read against
+//!   any ground;
 //! - shots fly as flat models a little above the ground, glowing if they
 //!   are fire or magic;
 //! - sweeps of a blade or a flame lie flat at waist height, and marks on
@@ -172,7 +173,14 @@ impl Library {
             .or_insert_with(|| {
                 let (id, _, frame, flip) = key;
                 let size = sprites.size(id).as_uvec2();
-                let pixels = voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y);
+                // Bodies keep their dark rim, so a hero or a creature reads
+                // against any ground at a glance (#338); everything else is
+                // shaped by the light alone.
+                let pixels = if class == Class::Body {
+                    sprites.pixels(id, frame).to_vec()
+                } else {
+                    voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)
+                };
                 let model = voxel::model(&pixels, size.x, size.y, flip, class.puff(size));
                 (!model.is_empty()).then(|| meshes.add(model.mesh()))
             })
