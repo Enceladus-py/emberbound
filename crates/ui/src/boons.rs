@@ -400,7 +400,14 @@ fn card(
         // Hidden until its turn to enter comes.
         Visibility::Hidden,
         Children::spawn((
-            Spawn(ribbon(rarity, color, lang)),
+            Spawn(ribbon(
+                if boons.is_evolution(boon) {
+                    say(lang, Key::Evolution)
+                } else {
+                    say(lang, Key::Rarity(rarity))
+                },
+                color,
+            )),
             Spawn(medallion(boon, color, library)),
             Spawn(centered_label(say(lang, Key::BoonTitle(boon)), font::BODY, theme::PARCHMENT)),
             Spawn(aspect_tag(boon, lang)),
@@ -416,8 +423,9 @@ fn card(
     )
 }
 
-/// The rarity name on a coloured band across the top of the card.
-fn ribbon(rarity: Rarity, color: Color, lang: Lang) -> impl Bundle {
+/// The rarity name (or "Weapon evolution") on a coloured band across the
+/// top of the card.
+fn ribbon(text: String, color: Color) -> impl Bundle {
     (
         Node {
             // Bleed through the card's side padding to span it edge to edge.
@@ -428,7 +436,7 @@ fn ribbon(rarity: Rarity, color: Color, lang: Lang) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color.with_alpha(0.18)),
-        children![label(say(lang, Key::Rarity(rarity)), font::SMALL, color)],
+        children![label(text, font::SMALL, color)],
     )
 }
 

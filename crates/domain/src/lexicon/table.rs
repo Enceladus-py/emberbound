@@ -429,6 +429,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         LevelUp => ["Level up", "Seviye atladın"],
         ChestOffer => ["Elder's hoard", "Kadim hazinesi"],
+        Evolution => ["Weapon evolution", "Silah evrimi"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
         BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
