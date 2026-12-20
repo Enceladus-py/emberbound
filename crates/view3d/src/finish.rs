@@ -121,7 +121,8 @@ mod tests {
             let finish = Finish::new(Handle::default(), mood);
             assert!((0.95..1.15).contains(&finish.grade.x), "saturation");
             assert!((1.0..1.2).contains(&finish.grade.y), "contrast");
-            assert!((0.15..0.35).contains(&finish.grade.z), "a clear vignette");
+            // A light vignette: dark edges tire the eyes over a run.
+            assert!((0.05..0.2).contains(&finish.grade.z), "a light vignette");
             assert!((0.0..0.3).contains(&finish.grade.w), "no more than a gentle lift");
             assert!(finish.shade.z > finish.shade.x, "cool darks");
             assert!(finish.glow.x > finish.glow.z, "warm lights");
