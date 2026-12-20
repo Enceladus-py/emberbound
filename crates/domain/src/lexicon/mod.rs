@@ -273,6 +273,8 @@ pub enum Key {
     StatVictories,
     StatGoldEarned,
     StatTimePlayed,
+    /// The longest run of days in a row a daily was played.
+    StatDailyStreak,
     /// Where the best run goes, before the first run ends.
     NoRunsYet,
     /// The Records screen's tab of lifetime totals.
@@ -752,6 +754,7 @@ impl Key {
             Key::StatVictories,
             Key::StatGoldEarned,
             Key::StatTimePlayed,
+            Key::StatDailyStreak,
             Key::NoRunsYet,
             Key::TabStats,
             Key::MenuAchievements,
