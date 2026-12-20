@@ -1168,6 +1168,28 @@ pub fn facings(id: SpriteId) -> usize {
     sheets::facings(id)
 }
 
+/// An outfit a hero can wear instead of their own look (a skin): drawn
+/// from every side like the hero's own look, holding the same weapons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Outfit {
+    /// Tamrin as an Ashsteppe Rider: a tall pointed bronze helm trailing an
+    /// ember tassel, a teal hood and fur trim, and bronze lamellar over a
+    /// flared teal coat.
+    Ashsteppe,
+    /// Tamrin as the Ashen Bastion: a blackened great helm with a glowing
+    /// visor slit, great round pauldrons rimmed in gold, ember seams and a
+    /// short red tabard.
+    AshenBastion,
+}
+
+/// The sheet of `id` drawn in `outfit`, finished for the world like the
+/// hero's own look (outfits take no dye), with the same frame size, count
+/// and order as [`sheet`] gives `id`; `None` when `id` isn't one of the
+/// sheets of the hero who wears `outfit`.
+pub fn outfit_sheet(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
+    sheets::outfit(id, outfit)
+}
+
 /// The colours of the cloth hero sprite `id` is drawn in, light then deep:
 /// what a dye recolours.
 pub fn own_cloth(id: SpriteId) -> Option<[Rgba; 2]> {
@@ -1513,6 +1535,92 @@ mod tests {
             let per_facing = if facings(strike) > 1 { 3 } else { 1 };
             assert_eq!(sheet(strike).frames.len(), per_facing * facings(strike), "{strike:?}");
             assert_ne!(sheet(strike).frames[0], sheet(idle).frames[0], "{strike:?} looks idle");
+        }
+    }
+
+    /// Tamrin's sheets, the ones his outfits are drawn for.
+    const TAMRIN: [SpriteId; 9] = [
+        SpriteId::HeroIdle,
+        SpriteId::HeroWalk,
+        SpriteId::HeroStrike,
+        SpriteId::HeroIdleGreatsword,
+        SpriteId::HeroWalkGreatsword,
+        SpriteId::HeroStrikeGreatsword,
+        SpriteId::HeroIdleSpear,
+        SpriteId::HeroWalkSpear,
+        SpriteId::HeroStrikeSpear,
+    ];
+
+    const OUTFITS: [Outfit; 2] = [Outfit::Ashsteppe, Outfit::AshenBastion];
+
+    /// Each outfit is drawn for exactly Tamrin's sheets, frame for frame as
+    /// his own look: the same size, count and so order of facings.
+    #[test]
+    fn outfits_cover_exactly_tamrins_sheets() {
+        for outfit in OUTFITS {
+            for id in SpriteId::ALL {
+                match outfit_sheet(id, outfit) {
+                    Some(dressed) => {
+                        assert!(TAMRIN.contains(&id), "{outfit:?} drawn for {id:?}");
+                        let own = sheet(id);
+                        assert_eq!(
+                            (dressed.frame_width, dressed.frame_height, dressed.frames.len()),
+                            (own.frame_width, own.frame_height, own.frames.len()),
+                            "{outfit:?} {id:?}"
+                        );
+                    }
+                    None => assert!(!TAMRIN.contains(&id), "{outfit:?} missing for {id:?}"),
+                }
+            }
+        }
+    }
+
+    /// Every frame of an outfit looks unlike his own look's frame and the
+    /// other outfit's, from every side and in every move.
+    #[test]
+    fn each_outfit_differs_from_the_own_look() {
+        for id in TAMRIN {
+            let own = sheet(id);
+            let steppe = outfit_sheet(id, Outfit::Ashsteppe).unwrap();
+            let bastion = outfit_sheet(id, Outfit::AshenBastion).unwrap();
+            for (i, frame) in own.frames.iter().enumerate() {
+                assert_ne!(&steppe.frames[i], frame, "{id:?} frame {i}: Ashsteppe looks like his own");
+                assert_ne!(&bastion.frames[i], frame, "{id:?} frame {i}: Ashen Bastion looks like his own");
+                assert_ne!(steppe.frames[i], bastion.frames[i], "{id:?} frame {i}: the outfits look alike");
+            }
+        }
+    }
+
+    /// An outfit takes the world's finish like his own look: no dark outline
+    /// round its shape, and no dye ever changes it.
+    #[test]
+    fn outfits_are_finished_like_the_own_look() {
+        for outfit in OUTFITS {
+            for id in TAMRIN {
+                let dressed = outfit_sheet(id, outfit).unwrap();
+                let (w, h) = (dressed.frame_width as i32, dressed.frame_height as i32);
+                for pixels in &dressed.frames {
+                    let alpha = |x: i32, y: i32| {
+                        if x < 0 || y < 0 || x >= w || y >= h {
+                            0
+                        } else {
+                            pixels[((y * w + x) * 4 + 3) as usize]
+                        }
+                    };
+                    for y in 0..h {
+                        for x in 0..w {
+                            let i = ((y * w + x) * 4) as usize;
+                            let color = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+                            let rim = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                                .iter()
+                                .any(|(dx, dy)| alpha(x + dx, y + dy) == 0);
+                            if color[3] > 0 && rim {
+                                assert_ne!(color, palette::OUTLINE, "{outfit:?} {id:?} at {x},{y}");
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

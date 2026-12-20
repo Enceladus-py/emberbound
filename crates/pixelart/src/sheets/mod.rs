@@ -24,7 +24,7 @@ mod waymarks;
 mod yildra;
 
 use crate::canvas::{Canvas, Rgba, rgb};
-use crate::{SpriteId, SpriteSheet, palette};
+use crate::{Outfit, SpriteId, SpriteSheet, palette};
 
 pub use hero::cloth;
 use hero::cloth_parts;
@@ -343,6 +343,34 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         }
         _ => frames,
     };
+    finished(id, frames)
+}
+
+/// The sheet of `id` drawn in `outfit`, finished as the hero's own look is,
+/// but never dyed; `None` when `id` isn't one of the outfit's hero's
+/// sheets. Both outfits are Tamrin's.
+pub fn outfit(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
+    use SpriteId::*;
+    use tamrin::Arm;
+    type Draw = fn(Arm, Option<Outfit>) -> Vec<Canvas>;
+    let (draw, arm): (Draw, Arm) = match id {
+        HeroIdle => (tamrin::idle, Arm::Sword),
+        HeroWalk => (tamrin::walk, Arm::Sword),
+        HeroStrike => (tamrin::strike, Arm::Sword),
+        HeroIdleGreatsword => (tamrin::idle, Arm::Greatsword),
+        HeroWalkGreatsword => (tamrin::walk, Arm::Greatsword),
+        HeroStrikeGreatsword => (tamrin::strike, Arm::Greatsword),
+        HeroIdleSpear => (tamrin::idle, Arm::Spear),
+        HeroWalkSpear => (tamrin::walk, Arm::Spear),
+        HeroStrikeSpear => (tamrin::strike, Arm::Spear),
+        _ => return None,
+    };
+    Some(finished(id, draw(arm, Some(outfit))))
+}
+
+/// `frames` of `id` given the finish its kind takes in the world: a green
+/// monster's accent, and a character's soft edges.
+fn finished(id: SpriteId, frames: Vec<Canvas>) -> SpriteSheet {
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
         None => frames,
