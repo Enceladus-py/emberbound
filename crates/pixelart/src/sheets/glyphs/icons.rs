@@ -11,8 +11,13 @@ use crate::palette::{art, *};
 use std::f32::consts::PI;
 
 pub fn icon(glyph: BoonGlyph) -> Canvas {
+    centred(&finish(&base(glyph)))
+}
+
+/// A glyph's parts, before the final outline.
+fn base(glyph: BoonGlyph) -> Canvas {
     use BoonGlyph::*;
-    let icon = match glyph {
+    match glyph {
         Whetstone => whetstone(),
         ShieldHeart => shield_heart(),
         WingedBoot => winged_boot(),
@@ -59,8 +64,45 @@ pub fn icon(glyph: BoonGlyph) -> Canvas {
         DragonEgg => kut_icons::dragon_egg(),
         FireBreath => kut_icons::fire_breath(),
         WingedHeart => kut_icons::winged_heart(),
-    };
-    centred(&finish(&icon))
+        EvolvedDawnblade => evolved(base(Crescent)),
+        EvolvedSkypiercer => evolved(base(Eye)),
+        EvolvedInfernoMaw => evolved(base(BurningBlade)),
+        EvolvedStormVolley => evolved(base(Talon)),
+        EvolvedSunWheel => evolved(base(Halo)),
+        EvolvedEarthshaker => evolved(base(Anvil)),
+        EvolvedShadowRend => evolved(base(Wing)),
+        EvolvedElderBond => evolved(base(FlameHeart)),
+    }
+}
+
+/// A weapon evolution: its paired kut's picture, shrunk to three quarters,
+/// in a ring of golden rays with glints above.
+fn evolved(kut: Canvas) -> Canvas {
+    let mut icon = layer(|c| {
+        for k in 0..12 {
+            let angle = k as f32 * PI / 6.0 + PI / 12.0;
+            let (from, to) = if k % 2 == 0 { (7.0, 9.6) } else { (7.5, 8.8) };
+            let (cos, sin) = (angle.cos(), angle.sin());
+            c.line((11.5 + from * cos, 11.5 + from * sin), (11.5 + to * cos, 11.5 + to * sin), 1.2, GOLD);
+        }
+    });
+    let small = shrunk(&centred(&kut));
+    stack(&mut icon, &small);
+    sparkle(&mut icon, 4, 4, 2);
+    icon
+}
+
+/// `icon` at three quarters of its size, centred in the frame.
+fn shrunk(icon: &Canvas) -> Canvas {
+    let mut out = Canvas::new(icon.width(), icon.height());
+    let size = icon.width() as i32;
+    let offset = size / 8;
+    for y in 0..size * 3 / 4 {
+        for x in 0..size * 3 / 4 {
+            out.set(x + offset, y + offset, icon.get(x * 4 / 3, y * 4 / 3));
+        }
+    }
+    out
 }
 
 /// The icon shifted so its bounding box sits in the middle of the frame.

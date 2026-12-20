@@ -136,14 +136,14 @@ pub(crate) fn glyph(boon: Boon) -> BoonGlyph {
         Boon::KinshipOfWyrms => BoonGlyph::DragonEgg,
         Boon::ScorchingBreath => BoonGlyph::FireBreath,
         Boon::UmaysGrace => BoonGlyph::WingedHeart,
-        Boon::Dawnblade => BoonGlyph::Crescent,
-        Boon::Skypiercer => BoonGlyph::Talon,
-        Boon::InfernoMaw => BoonGlyph::FireBreath,
-        Boon::StormVolley => BoonGlyph::Lightning,
-        Boon::SunWheel => BoonGlyph::Halo,
-        Boon::Earthshaker => BoonGlyph::Anvil,
-        Boon::ShadowRend => BoonGlyph::ClawMarks,
-        Boon::ElderBond => BoonGlyph::DragonEgg,
+        Boon::Dawnblade => BoonGlyph::EvolvedDawnblade,
+        Boon::Skypiercer => BoonGlyph::EvolvedSkypiercer,
+        Boon::InfernoMaw => BoonGlyph::EvolvedInfernoMaw,
+        Boon::StormVolley => BoonGlyph::EvolvedStormVolley,
+        Boon::SunWheel => BoonGlyph::EvolvedSunWheel,
+        Boon::Earthshaker => BoonGlyph::EvolvedEarthshaker,
+        Boon::ShadowRend => BoonGlyph::EvolvedShadowRend,
+        Boon::ElderBond => BoonGlyph::EvolvedElderBond,
     }
 }
 
