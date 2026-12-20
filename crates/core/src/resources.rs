@@ -142,6 +142,9 @@ pub struct HeroState {
     pub gear: Equipped,
     pub stats: HeroStats,
     pub progress: Progress,
+    /// Boon offers the run may still trade for fresh ones
+    /// ([`emberbound_domain::command::Command::RerollBoons`]).
+    pub rerolls: u32,
 }
 
 impl HeroState {
@@ -158,6 +161,7 @@ impl HeroState {
             gear: Equipped::default(),
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
+            rerolls: tuning.progression.rerolls,
         }
     }
 

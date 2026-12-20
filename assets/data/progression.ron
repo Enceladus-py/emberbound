@@ -87,4 +87,6 @@
     // standing still, to any, one outside that cone counting as
     // `behind_penalty` further away, so ahead wins near-ties.
     aim_assist: (margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0),
+    // Times a run may trade a boon offer for a fresh one.
+    rerolls: 1,
 )

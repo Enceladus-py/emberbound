@@ -57,6 +57,9 @@ pub enum Command {
     ChooseBoon {
         index: usize,
     },
+    /// Trade the current offer for a fresh one, if the run has a reroll
+    /// left (`Progression::rerolls` a run).
+    RerollBoons,
     Pause,
     Resume,
     /// Pick the hero, weapon, dragon and realm for the next run. Without a
@@ -175,6 +178,7 @@ mod tests {
             Command::Hold { intent, ticks: 90 },
             Command::Wait { ticks: 30 },
             Command::ChooseBoon { index: 2 },
+            Command::RerollBoons,
             Command::Pause,
             Command::Resume,
             Command::SetLoadout {

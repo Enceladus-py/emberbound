@@ -25,10 +25,16 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::ChoosingBoon), spawn_overlay)
         .add_systems(
             Update,
-            ((choose_by_key, choose_by_tap).in_set(BoonStep::Choose), rebuild_cards, animate_cards)
+            (
+                (choose_by_key, choose_by_tap, reroll_by_tap).in_set(BoonStep::Choose),
+                rebuild_cards,
+                animate_cards,
+                show_rerolls,
+            )
                 .run_if(in_state(RunPhase::ChoosingBoon)),
         )
         .add_observer(choose_by_click)
+        .add_observer(reroll_by_click)
         .add_observer(hover_card)
         .add_observer(leave_card);
 }
@@ -46,6 +52,11 @@ const HOVER_LIFT: f32 = 8.0;
 /// The row that holds the cards; its children are rebuilt per offer.
 #[derive(Component)]
 struct CardRow;
+
+/// The button that trades the offer for a fresh one, while the run has a
+/// reroll left.
+#[derive(Component)]
+struct RerollButton;
 
 /// A card offering one boon, and its animation state.
 #[derive(Component)]
@@ -161,8 +172,81 @@ fn spawn_overlay(
                 },
                 cards(&offer, &hero, &tuning.boons, &tuning.synergies, &library, language.0),
             ),
+            reroll_button(hero.rerolls, language.0),
         ],
     ));
+}
+
+/// The reroll button, hidden once the run has none left.
+fn reroll_button(left: u32, lang: Lang) -> impl Bundle {
+    (
+        RerollButton,
+        Node { margin: px(10).top(), padding: UiRect::axes(px(20), px(8)), border: px(3).all(), ..default() },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        if left > 0 { Visibility::Inherited } else { Visibility::Hidden },
+        children![label(say_with(lang, Key::RerollBoons, &[&left]), font::BODY, theme::PARCHMENT)],
+    )
+}
+
+/// Keeps the reroll button's count, and hides it once none are left.
+fn show_rerolls(
+    hero: Res<HeroState>,
+    language: Res<Language>,
+    mut buttons: Query<(&mut Visibility, &Children), With<RerollButton>>,
+    mut texts: Query<&mut Text>,
+) {
+    if !hero.is_changed() {
+        return;
+    }
+    for (mut visibility, children) in &mut buttons {
+        let wanted = if hero.rerolls > 0 { Visibility::Inherited } else { Visibility::Hidden };
+        if *visibility != wanted {
+            *visibility = wanted;
+        }
+        for child in children.iter() {
+            if let Ok(mut text) = texts.get_mut(child) {
+                crate::widgets::set_text(&mut text, say_with(language.0, Key::RerollBoons, &[&hero.rerolls]));
+            }
+        }
+    }
+}
+
+/// Asks for a fresh offer, unless the ask is already waiting.
+fn reroll(queue: &mut CommandQueue, hero: &HeroState) {
+    if hero.rerolls > 0 && !queue.has_waiting(&Command::RerollBoons) {
+        queue.push_back(Command::RerollBoons);
+    }
+}
+
+/// Fingers reroll through [`MenuInput::tap`], as they pick cards.
+fn reroll_by_tap(
+    intent: Res<MenuInput>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    buttons: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<RerollButton>>,
+    hero: Res<HeroState>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    let Some(tap) = intent.tap else { return };
+    let point = tap * window.scale_factor();
+    if buttons
+        .iter()
+        .any(|(node, transform, visible)| visible.get() && node.contains_point(*transform, point))
+    {
+        reroll(&mut queue, &hero);
+    }
+}
+
+/// Mouse clicks on the reroll button; touches go through [`reroll_by_tap`].
+fn reroll_by_click(
+    click: On<PointerClick>,
+    buttons: Query<(), With<RerollButton>>,
+    hero: Res<HeroState>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    if !click.pointer.id.is_touch() && buttons.contains(click.event_target()) {
+        reroll(&mut queue, &hero);
+    }
 }
 
 fn cards(
