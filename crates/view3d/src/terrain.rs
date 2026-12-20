@@ -483,19 +483,16 @@ fn dress_tile(
 ) {
     let centre = Vec2::from(WorldMap::tile_center(x, y));
     if let Some(id) = look.obstacle(tile) {
-        // Its foot on the bottom edge of its tile, like the flat one, so
-        // it covers the same pixels and blocks where it is drawn. Turned
-        // isometric (#339), the tile is a diamond and its foot its middle.
-        let foot = if emberbound_core::ViewAngle::get().is_flat() {
-            centre - Vec2::Y * TILE_SIZE * 0.5
-        } else {
-            centre
-        };
+        // Its foot half a tile down the screen from its tile's middle, as
+        // a hero's or a creature's is from theirs, so it covers the same
+        // pixels as the flat one and blocks where it is drawn, however the
+        // ground is turned (#339).
+        let foot = to_3d(centre, 0.0) + crate::on_screen(-Vec2::Y * TILE_SIZE * 0.5);
         let Some(mesh) = models.obstacle(id, tile_hash(x, y, 1), sprites, meshes) else { return };
         commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d(models.lit.clone()),
-            Transform::from_translation(to_3d(foot, 0.0) - origin).with_scale(upright()),
+            Transform::from_translation(foot - origin).with_scale(upright()),
             ChildOf(chunk),
         ));
         return;
