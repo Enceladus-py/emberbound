@@ -1,5 +1,7 @@
-//! The six heroes, 16x16 and facing right (Tamrin is drawn from all eight
-//! sides instead, see [`super::tamrin`]), each told apart at a glance by
+//! The six heroes, 16x16, each drawn from all eight sides of the
+//! isometric view in a file of their own ([`super::tamrin`],
+//! [`super::tozgun`], [`super::odhan`], [`super::yildra`],
+//! [`super::taskurt`], [`super::evrenya`]), told apart at a glance by
 //! the shape of their head and what they hold. Tamrin, the Wyrmwarden: an
 //! open steel helm with a red crest, a red cloak and a blue tunic, with a
 //! sword, a greatsword or a spear. Tozgun, the Ranger: a peaked teal hood
@@ -23,13 +25,13 @@ use crate::palette::{
 
 /// The Ranger's hood and cloak: a deep forest teal, so the hero never melts
 /// into the grass.
-const HOOD: Rgba = rgb(0x256b78);
-const HOOD_DEEP: Rgba = rgb(0x173f4c);
+pub(super) const HOOD: Rgba = rgb(0x256b78);
+pub(super) const HOOD_DEEP: Rgba = rgb(0x173f4c);
 /// The sunlit edge of the Ranger's hood, so its peak stands out on grass.
-const HOOD_LIGHT: Rgba = rgb(0x62bdb8);
+pub(super) const HOOD_LIGHT: Rgba = rgb(0x62bdb8);
 /// The Wyrmcaller's hood: a bright dragon jade.
-const JADE: Rgba = rgb(0x45b39a);
-const JADE_DEEP: Rgba = rgb(0x2a7a6a);
+pub(super) const JADE: Rgba = rgb(0x45b39a);
+pub(super) const JADE_DEEP: Rgba = rgb(0x2a7a6a);
 
 /// The colours of `id`'s cloth that a dye recolours, each with the shade of
 /// the dye it takes (0 light, 1 deep), if `id` is one of the heroes:
@@ -101,7 +103,8 @@ pub fn cloth(id: crate::SpriteId) -> Option<[Rgba; 2]> {
     cloth_parts(id).map(|parts| [parts[0].0, parts[1].0])
 }
 
-/// Tozgun, without his bow arm: a peaked teal hood over a short mantle, a
+/// Tozgun as drawn once, facing right, for the Volley Roll's tumble,
+/// without his bow arm: a peaked teal hood over a short mantle, a
 /// quiver of red-fletched arrows over the back shoulder, a brown jerkin lit
 /// tan down the front and a gold-buckled belt. Drawn in the art's greens,
 /// turned teal (see [`RANGER_LOOK`]).
@@ -134,22 +137,6 @@ const LONGBOW: [&str; 11] = [
     "...........B....",
 ];
 
-/// Strike: the bow at full draw, the string pulled back to the cheek and an
-/// arrow nocked.
-const LONGBOW_BLOW: [&str; 11] = [
-    "............B...",
-    "...........t.B..",
-    "..........t...B.",
-    ".........t....B.",
-    "........t.....B.",
-    "........fftttfb4",
-    "........t.....B.",
-    ".........t....B.",
-    "..........t...B.",
-    "...........t.B..",
-    "............B...",
-];
-
 /// A crossbow levelled at the hip: a dark stock, a steel prod standing
 /// upright at its front and a bolt laid on top.
 const CROSSBOW: [&str; 11] = [
@@ -163,21 +150,6 @@ const CROSSBOW: [&str; 11] = [
     "........fBBBBB4.",
     ".........fb..3..",
     ".............2..",
-    "................",
-];
-
-/// Strike: the crossbow kicking up as it looses, a flash at the prod.
-const CROSSBOW_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "..............Y.",
-    ".............4YY",
-    "............BYwY",
-    "..........BBB3Y.",
-    "........fBb..2..",
-    ".........f......",
-    "................",
     "................",
 ];
 
@@ -197,371 +169,15 @@ const GLAIVE: [&str; 11] = [
     "................",
 ];
 
-/// Strike: the arm flung forward, the glaive just thrown.
-const GLAIVE_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..........ffff..",
-    "................",
-    "................",
-    "................",
-    "................",
-];
-
-/// Odhan, without his staff arm: a tall violet hat whose tip flops back
-/// over a wide brim and a gold band, a white beard over a violet robe
-/// that widens to a bell, and a gold sash. The robe falls to his
-/// feet (see [`EMBERSEER_LOOK`]).
-const EMBERSEER: [&str; 11] = [
-    "...pp...........",
-    "....pP..........",
-    "....pPP.........",
-    "...ppyyy........",
-    "..pppPPPPPP.....",
-    "....wwfofof.....",
-    "...pPwwwwww.....",
-    "..pPPPPwwwP.....",
-    "..pPPPPPwPP.....",
-    "..ppPyyyyyPP....",
-    "..ppPPPPyPPP....",
-];
-
-/// A tall staff held out in front, an ember burning in its crook.
-const EMBER_STAFF: [&str; 11] = [
-    "...........yO...",
-    "..........OYyO..",
-    "...........Oy...",
-    "...........bB...",
-    "............B...",
-    "............B...",
-    "............B...",
-    "..........ffB...",
-    "............B...",
-    "............B...",
-    "............b...",
-];
-
-/// Strike: the staff thrust forward, its ember flaring.
-const EMBER_STAFF_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "..............O.",
-    ".............yYO",
-    "............OYYy",
-    "..........ffBbYO",
-    ".............Oy.",
-    "................",
-    "................",
-];
-
-/// An open red tome held out in front, a flame dancing over its pages.
-const TOME: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "............O...",
-    "...........OyO..",
-    "...........yYO..",
-    "..........mSSSm.",
-    "..........mrrrm.",
-    ".........ff.....",
-    "................",
-    "................",
-];
-
-/// Strike: the tome's flame roaring out of its pages.
-const TOME_BLOW: [&str; 11] = [
-    "................",
-    "...........O.O..",
-    "...........yOyO.",
-    "..........OYyYO.",
-    "...........yYYyO",
-    "...........OyYO.",
-    "..........mSSSm.",
-    "..........mrrrm.",
-    ".........ff.....",
-    "................",
-    "................",
-];
-
-/// A meteor rod held up: a staff crowned with a cracked, glowing rock.
-const METEOR_ROD: [&str; 11] = [
-    "...........12...",
-    "..........1O21..",
-    "..........2yO1..",
-    "...........12...",
-    "............B...",
-    "............B...",
-    "............B...",
-    "..........ffB...",
-    "............B...",
-    "............B...",
-    "............b...",
-];
-
-/// Strike: the meteor rod brought down level, the glowing rock in front.
-const METEOR_ROD_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    ".............12.",
-    "............1yO1",
-    ".........ffBBOY2",
-    "............1O21",
-    ".............1..",
-    "................",
-];
-
-/// Yildra, without her blade arm: a snug charcoal hood lit grey on the
-/// crown, a sky-blue scarf pulled up over the chin, its two tails streaming
-/// out behind, a dark leather jerkin and a blue sash.
-const DUELIST: [&str; 11] = [
-    ".....k12........",
-    "....k11222......",
-    "...k11112223....",
-    "...k11fffff2....",
-    "...k11fofof.....",
-    "UUuUUUUUUUu.....",
-    ".Uu.kuUUuB......",
-    "....kbBBBb......",
-    "....kbBtBBb.....",
-    "....kuUUuuk.....",
-    "....kbBBBbb.....",
-];
-
-/// One dagger raised in the front hand, its twin worn at the hip.
-const DAGGERS: [&str; 11] = [
-    "................",
-    "................",
-    "............w...",
-    "............w3..",
-    "............w3..",
-    "............w3..",
-    "...........yyy..",
-    "..........fff...",
-    "................",
-    "..........3.....",
-    "..........w.....",
-];
-
-/// Strike: a lunge, the dagger stabbed out level.
-const DAGGERS_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "............y...",
-    "..........ffyww4",
-    "............y33.",
-    "..........3.....",
-    "..........w.....",
-];
-
-/// A katana held high across the body, its black scabbard at the hip.
-const KATANA: [&str; 11] = [
-    "..............w.",
-    ".............w3.",
-    "............w3..",
-    "...........w3...",
-    "..........w3....",
-    ".........w3.....",
-    "........yy......",
-    ".........ff.....",
-    "..........k.....",
-    "..........k.....",
-    "..........k.....",
-];
-
-/// Strike: the katana cut through level, a streak of frost behind it.
-const KATANA_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "...........IIII.",
-    "............IIII",
-    "..........ffywww",
-    "............y333",
-    "..........k.....",
-    "..........k.....",
-];
-
-/// Three throwing knives fanned out in the front hand.
-const KNIVES: [&str; 11] = [
-    "................",
-    "................",
-    "...........w.w..",
-    "..........w.w.w.",
-    "...........4w4..",
-    "...........yyy..",
-    "..........fff...",
-    "................",
-    "................",
-    "..........3.....",
-    "..........w.....",
-];
-
-/// Strike: the arm flung out level, the knives just thrown.
-const KNIVES_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..........ffff..",
-    "................",
-    "..........3.....",
-    "..........w.....",
-];
-
-/// Taskurt, without his weapon arm: a flat-topped steel great helm with an
-/// eye slit, a gold ridge down its face and a gold fin on top, broad steel pauldrons, a gold tabard and a
-/// stone-grey cloak (the stone greys are what a dye recolours).
-const BASTION: [&str; 11] = [
-    "......yy........",
-    "....3334w3......",
-    "...333444w......",
-    "...33kkkkk......",
-    "...3334y43......",
-    "..1.333y333.....",
-    "..1243yyy34.....",
-    "..121yYyyyt.....",
-    "..121yYyyt......",
-    "..121bbybb......",
-    "..12.yYyty......",
-];
-
-/// A big round shield held in front, steel-rimmed with a gold boss, and a
-/// flanged mace raised above it.
-const MACE_SHIELD: [&str; 11] = [
-    ".............3..",
-    "............343.",
-    ".............3..",
-    ".............B..",
-    ".............B..",
-    "..........4433..",
-    ".........422223.",
-    ".........42yy23.",
-    ".........32yy23.",
-    ".........322223.",
-    "..........3333..",
-];
-
-/// Strike: the shield driven out in a bash, the mace drawn back.
-const MACE_SHIELD_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "...........4433.",
-    "..........422223",
-    ".........f42yy23",
-    ".........f32yy23",
-    "..........322223",
-    "...........3333.",
-];
-
-/// A two-handed warhammer held upright beside him, its steel head above
-/// his shoulder.
-const WARHAMMER: [&str; 11] = [
-    "...........3444.",
-    "...........3kk4.",
-    "...........3334.",
-    ".............B..",
-    ".............B..",
-    ".............B..",
-    ".............B..",
-    "...........ffB..",
-    ".............B..",
-    ".............B..",
-    ".............b..",
-];
-
-/// Strike: the warhammer brought down in front of him, its head on the
-/// ground.
-const WARHAMMER_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..........ff....",
-    "...........fB...",
-    "............B444",
-    "............3kk4",
-    "............3334",
-];
-
-/// A halberd held upright beside him: an axe blade and a spike above his
-/// helm on a long haft.
-const HALBERD: [&str; 11] = [
-    ".............4..",
-    ".............4w3",
-    ".............B43",
-    ".............B3.",
-    ".............B..",
-    ".............B..",
-    ".............B..",
-    "...........ffB..",
-    ".............B..",
-    ".............B..",
-    ".............b..",
-];
-
-/// Strike: the halberd swept out level at his side, mid-spin.
-const HALBERD_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..............34",
-    "...........ffBBw",
-    "..............34",
-    "..............3.",
-    "................",
-    "................",
-];
-
 /// The legs, drawn under the body in each hero's own colours: `A` is the
 /// near leg and `Z` the far one (a shade darker, so the feet can be told
 /// apart as they take turns), `X` and `Q` their boots, and `H` and `J` the
 /// light and deep cloth of a robe or cloak hanging over them. The top row is
 /// the hips, only seen when the body lifts.
 const STAND: [&str; 3] = ["....ZZZAAAA.....", ".....ZZ..AA.....", ".....QQQ.XXX...."];
-/// The strike's lunge: the near foot thrust far ahead, the far foot braced
-/// behind.
-const STRIDE_A: [&str; 3] = ["....ZZZAAAA.....", "...ZZ......AA...", "..QQ.......XXX.."];
-/// The walk: the near foot planted ahead as the far foot pushes off behind,
-/// the legs passing under the body with it a pixel up, then the far foot
-/// ahead. The two legs are told apart by their shade, so each foot takes
-/// its turn and the hero walks instead of hopping on both feet.
-const CONTACT_A: [&str; 3] = ["....ZZZAAAA.....", "....ZZ...AA.....", "...QQ....XXX...."];
-const PASS: [&str; 3] = ["....ZZZAAAA.....", ".....ZZAA.......", ".....QQXXX......"];
-const CONTACT_B: [&str; 3] = ["....ZZZAAAA.....", "....AA...ZZ.....", "...XX....QQQ...."];
 
-/// The same steps under a long robe: the hem sways a pixel forward and back
-/// as the feet peek out from under it in turn.
+/// The same stance under a long robe.
 const ROBE_STAND: [&str; 3] = ["...JJHHHHHH.....", "...JJHHHHHHH....", "....QQQ.XXX....."];
-const ROBE_STRIDE_A: [&str; 3] = ["...JJHHHHHH.....", "..JJHHHHHHHHH...", "..QQ.......XXX.."];
-const ROBE_CONTACT_A: [&str; 3] = ["...JJHHHHHH.....", "...JJHHHHHHHH...", "...QQ.....XXX..."];
-const ROBE_PASS: [&str; 3] = ["...JJHHHHHH.....", "....JJHHHHHH....", ".....QQXXX......"];
-const ROBE_CONTACT_B: [&str; 3] = ["...JJHHHHHH.....", "..JJHHHHHHH.....", "...XX.....QQQ..."];
 
 /// How a hero wears the legs: the palette letters the leg templates are
 /// painted in, whether a robe hangs over them, and the colours the whole
@@ -602,18 +218,6 @@ impl Look {
     fn stand(&self) -> &'static [&'static str; 3] {
         if self.robe { &ROBE_STAND } else { &STAND }
     }
-
-    fn stride(&self) -> &'static [&'static str; 3] {
-        if self.robe { &ROBE_STRIDE_A } else { &STRIDE_A }
-    }
-
-    fn steps(&self) -> [&'static [&'static str; 3]; 4] {
-        if self.robe {
-            [&ROBE_CONTACT_A, &ROBE_PASS, &ROBE_CONTACT_B, &ROBE_PASS]
-        } else {
-            [&CONTACT_A, &PASS, &CONTACT_B, &PASS]
-        }
-    }
 }
 
 /// A body with a weapon (and the arm that holds it) painted over it: the
@@ -642,143 +246,6 @@ fn pose(upper: &Canvas, look: &Look, legs: &[&str; 3], lift: i32) -> Canvas {
 
 fn idle_of(upper: &Canvas, look: &Look) -> Vec<Canvas> {
     vec![pose(upper, look, look.stand(), 0), pose(upper, look, look.stand(), 1)]
-}
-
-/// The strike pose a weapon is held in for a moment after each blow: the
-/// upper body mid-blow over a lunging stride.
-fn strike_of(upper: &Canvas, look: &Look) -> Vec<Canvas> {
-    vec![pose(upper, look, look.stride(), 0)]
-}
-
-fn walk_of(upper: &Canvas, look: &Look) -> Vec<Canvas> {
-    look.steps().iter().enumerate().map(|(i, legs)| pose(upper, look, legs, i as i32 % 2)).collect()
-}
-
-/// Evrenya, without her staff arm: a jade hood with two pale horns sweeping
-/// back from it, a jade mantle, a long sand robe with a gold-clasped belt.
-/// Drawn in the art's greens, turned jade (see [`WYRMCALLER_LOOK`]).
-const WYRMCALLER: [&str; 11] = [
-    "SY....SY........",
-    ".SSY...SSY......",
-    "...SgGGGGS......",
-    "...gGGGGGGG.....",
-    "...ggGfofof.....",
-    "...gGGffff......",
-    "..gGGGGGGGG.....",
-    "..ggSSStSSs.....",
-    "..gsSSStSSss....",
-    "..ssbbybbbss....",
-    "..ssSStSSSss....",
-];
-
-/// A bone staff held upright, a dragon's skull on its tip; its shaft is
-/// old, darkened bone, so it stands apart from her pale robe.
-const SKULL_STAFF: [&str; 11] = [
-    "...........SSww.",
-    "...........Swkww",
-    "............ssS.",
-    "............t...",
-    "............t...",
-    "............t...",
-    "............t...",
-    "..........fft...",
-    "............t...",
-    "............t...",
-    "............B...",
-];
-
-/// Strike: the bone staff poked out level, its skull at the tip.
-const SKULL_STAFF_BLOW: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "............SSww",
-    "..........ffSkww",
-    "............sSs.",
-    "................",
-    "................",
-];
-
-/// A dragon whistle: a small bone whistle held up in her front hand.
-const WHISTLE: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..........ff....",
-    "...........fwS..",
-    "................",
-    "................",
-    "................",
-];
-
-/// Strike: the whistle at her lips, notes rising from it.
-const WHISTLE_BLOW: [&str; 11] = [
-    "............Y...",
-    ".............Y..",
-    "............Y.Y.",
-    "..............Y.",
-    "..........wS....",
-    "..........ff....",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-];
-
-/// A chain flail: a short haft in her front hand, its chain trailing up
-/// and away (the ball itself circles her on its own).
-const FLAIL: [&str; 11] = [
-    "................",
-    "................",
-    "................",
-    "..............3.",
-    ".............3..",
-    "............3...",
-    "...........b....",
-    "..........fb....",
-    "................",
-    "................",
-    "................",
-];
-
-/// Strike: the haft raised high, the chain whirling overhead.
-const FLAIL_BLOW: [&str; 11] = [
-    "...........3.3..",
-    "..........3...3.",
-    "...............3",
-    "............b.3.",
-    "............b...",
-    "...........f....",
-    "..........f.....",
-    "................",
-    "................",
-    "................",
-    "................",
-];
-
-/// A hero look's three sheets: idle, walk and strike, the body holding
-/// `held` at rest and `blow` mid-strike.
-macro_rules! look {
-    ($idle:ident, $walk:ident, $strike:ident, $look:expr, $body:expr, $held:expr, $blow:expr) => {
-        pub fn $idle() -> Vec<Canvas> {
-            idle_of(&armed($body, $held), $look)
-        }
-
-        pub fn $walk() -> Vec<Canvas> {
-            walk_of(&armed($body, $held), $look)
-        }
-
-        pub fn $strike() -> Vec<Canvas> {
-            strike_of(&armed($body, $blow), $look)
-        }
-    };
 }
 
 // Tamrin is drawn from all eight sides (see [`super::tamrin`]).
@@ -833,162 +300,206 @@ const RANGER_LOOK: Look = Look {
     recolor: &[(GREEN, HOOD), (GREEN_DEEP, HOOD_DEEP), (LIME, HOOD_LIGHT)],
 };
 
-look!(idle_ranger, walk_ranger, strike_ranger, &RANGER_LOOK, &RANGER, &LONGBOW, &LONGBOW_BLOW);
-look!(
-    idle_ranger_crossbow,
-    walk_ranger_crossbow,
-    strike_ranger_crossbow,
-    &RANGER_LOOK,
-    &RANGER,
-    &CROSSBOW,
-    &CROSSBOW_BLOW
-);
-look!(
-    idle_ranger_glaive,
-    walk_ranger_glaive,
-    strike_ranger_glaive,
-    &RANGER_LOOK,
-    &RANGER,
-    &GLAIVE,
-    &GLAIVE_BLOW
-);
+// Tozgun is drawn from all eight sides (see [`super::tozgun`]).
+use super::tozgun::{self, Arm as RangerArm};
 
-/// Odhan's robe falls to his feet.
-const EMBERSEER_LOOK: Look =
-    Look { near: 'b', far: 'k', boot: 'b', boot_far: 'k', hem: 'P', hem_deep: 'p', robe: true, recolor: &[] };
+pub fn idle_ranger() -> Vec<Canvas> {
+    tozgun::idle(RangerArm::Longbow)
+}
 
-look!(
-    idle_emberseer,
-    walk_emberseer,
-    strike_emberseer,
-    &EMBERSEER_LOOK,
-    &EMBERSEER,
-    &EMBER_STAFF,
-    &EMBER_STAFF_BLOW
-);
-look!(
-    idle_emberseer_tome,
-    walk_emberseer_tome,
-    strike_emberseer_tome,
-    &EMBERSEER_LOOK,
-    &EMBERSEER,
-    &TOME,
-    &TOME_BLOW
-);
-look!(
-    idle_emberseer_rod,
-    walk_emberseer_rod,
-    strike_emberseer_rod,
-    &EMBERSEER_LOOK,
-    &EMBERSEER,
-    &METEOR_ROD,
-    &METEOR_ROD_BLOW
-);
+pub fn walk_ranger() -> Vec<Canvas> {
+    tozgun::walk(RangerArm::Longbow)
+}
 
-/// Yildra's legs: charcoal breeches and soft dark boots.
-const DUELIST_LOOK: Look = Look {
-    near: '1',
-    far: 'k',
-    boot: 'b',
-    boot_far: 'k',
-    hem: 'U',
-    hem_deep: 'u',
-    robe: false,
-    recolor: &[],
-};
+pub fn strike_ranger() -> Vec<Canvas> {
+    tozgun::strike(RangerArm::Longbow)
+}
 
-look!(idle_duelist, walk_duelist, strike_duelist, &DUELIST_LOOK, &DUELIST, &DAGGERS, &DAGGERS_BLOW);
-look!(
-    idle_duelist_katana,
-    walk_duelist_katana,
-    strike_duelist_katana,
-    &DUELIST_LOOK,
-    &DUELIST,
-    &KATANA,
-    &KATANA_BLOW
-);
-look!(
-    idle_duelist_knives,
-    walk_duelist_knives,
-    strike_duelist_knives,
-    &DUELIST_LOOK,
-    &DUELIST,
-    &KNIVES,
-    &KNIVES_BLOW
-);
+pub fn idle_ranger_crossbow() -> Vec<Canvas> {
+    tozgun::idle(RangerArm::Crossbow)
+}
 
-/// Taskurt's legs: leather breeches and steel-capped boots.
-const BASTION_LOOK: Look = Look {
-    near: 'b',
-    far: 'k',
-    boot: '3',
-    boot_far: 'k',
-    hem: '2',
-    hem_deep: '1',
-    robe: false,
-    recolor: &[],
-};
+pub fn walk_ranger_crossbow() -> Vec<Canvas> {
+    tozgun::walk(RangerArm::Crossbow)
+}
 
-look!(idle_bastion, walk_bastion, strike_bastion, &BASTION_LOOK, &BASTION, &MACE_SHIELD, &MACE_SHIELD_BLOW);
-look!(
-    idle_bastion_hammer,
-    walk_bastion_hammer,
-    strike_bastion_hammer,
-    &BASTION_LOOK,
-    &BASTION,
-    &WARHAMMER,
-    &WARHAMMER_BLOW
-);
-look!(
-    idle_bastion_halberd,
-    walk_bastion_halberd,
-    strike_bastion_halberd,
-    &BASTION_LOOK,
-    &BASTION,
-    &HALBERD,
-    &HALBERD_BLOW
-);
+pub fn strike_ranger_crossbow() -> Vec<Canvas> {
+    tozgun::strike(RangerArm::Crossbow)
+}
 
-/// Evrenya's sand robe falls to her feet; the hood is drawn in the art's
-/// greens and turned jade.
-const WYRMCALLER_LOOK: Look = Look {
-    near: 'b',
-    far: 'k',
-    boot: 'b',
-    boot_far: 'k',
-    hem: 'S',
-    hem_deep: 's',
-    robe: true,
-    recolor: &[(GREEN, JADE), (GREEN_DEEP, JADE_DEEP)],
-};
+pub fn idle_ranger_glaive() -> Vec<Canvas> {
+    tozgun::idle(RangerArm::Glaive)
+}
 
-look!(
-    idle_wyrmcaller,
-    walk_wyrmcaller,
-    strike_wyrmcaller,
-    &WYRMCALLER_LOOK,
-    &WYRMCALLER,
-    &SKULL_STAFF,
-    &SKULL_STAFF_BLOW
-);
-look!(
-    idle_wyrmcaller_whistle,
-    walk_wyrmcaller_whistle,
-    strike_wyrmcaller_whistle,
-    &WYRMCALLER_LOOK,
-    &WYRMCALLER,
-    &WHISTLE,
-    &WHISTLE_BLOW
-);
-look!(
-    idle_wyrmcaller_flail,
-    walk_wyrmcaller_flail,
-    strike_wyrmcaller_flail,
-    &WYRMCALLER_LOOK,
-    &WYRMCALLER,
-    &FLAIL,
-    &FLAIL_BLOW
-);
+pub fn walk_ranger_glaive() -> Vec<Canvas> {
+    tozgun::walk(RangerArm::Glaive)
+}
+
+pub fn strike_ranger_glaive() -> Vec<Canvas> {
+    tozgun::strike(RangerArm::Glaive)
+}
+
+/// Tozgun as drawn once, facing right, for the Volley Roll's tumble (which
+/// the game mirrors to roll left).
+fn side_on_ranger(held: &[&str; 11]) -> Vec<Canvas> {
+    idle_of(&armed(&RANGER, held), &RANGER_LOOK)
+}
+
+// Odhan is drawn from all eight sides (see [`super::odhan`]).
+use super::odhan::{self, Arm as Focus};
+
+pub fn idle_emberseer() -> Vec<Canvas> {
+    odhan::idle(Focus::Staff)
+}
+
+pub fn walk_emberseer() -> Vec<Canvas> {
+    odhan::walk(Focus::Staff)
+}
+
+pub fn strike_emberseer() -> Vec<Canvas> {
+    odhan::strike(Focus::Staff)
+}
+
+pub fn idle_emberseer_tome() -> Vec<Canvas> {
+    odhan::idle(Focus::Tome)
+}
+
+pub fn walk_emberseer_tome() -> Vec<Canvas> {
+    odhan::walk(Focus::Tome)
+}
+
+pub fn strike_emberseer_tome() -> Vec<Canvas> {
+    odhan::strike(Focus::Tome)
+}
+
+pub fn idle_emberseer_rod() -> Vec<Canvas> {
+    odhan::idle(Focus::Rod)
+}
+
+pub fn walk_emberseer_rod() -> Vec<Canvas> {
+    odhan::walk(Focus::Rod)
+}
+
+pub fn strike_emberseer_rod() -> Vec<Canvas> {
+    odhan::strike(Focus::Rod)
+}
+
+// Yildra is drawn from all eight sides (see [`super::yildra`]).
+use super::yildra::{self, Arms};
+
+pub fn idle_duelist() -> Vec<Canvas> {
+    yildra::idle(Arms::Daggers)
+}
+
+pub fn walk_duelist() -> Vec<Canvas> {
+    yildra::walk(Arms::Daggers)
+}
+
+pub fn strike_duelist() -> Vec<Canvas> {
+    yildra::strike(Arms::Daggers)
+}
+
+pub fn idle_duelist_katana() -> Vec<Canvas> {
+    yildra::idle(Arms::Katana)
+}
+
+pub fn walk_duelist_katana() -> Vec<Canvas> {
+    yildra::walk(Arms::Katana)
+}
+
+pub fn strike_duelist_katana() -> Vec<Canvas> {
+    yildra::strike(Arms::Katana)
+}
+
+pub fn idle_duelist_knives() -> Vec<Canvas> {
+    yildra::idle(Arms::Knives)
+}
+
+pub fn walk_duelist_knives() -> Vec<Canvas> {
+    yildra::walk(Arms::Knives)
+}
+
+pub fn strike_duelist_knives() -> Vec<Canvas> {
+    yildra::strike(Arms::Knives)
+}
+
+// Taskurt is drawn from all eight sides (see [`super::taskurt`]).
+use super::taskurt::{self, Arm as Bastion};
+
+pub fn idle_bastion() -> Vec<Canvas> {
+    taskurt::idle(Bastion::Mace)
+}
+
+pub fn walk_bastion() -> Vec<Canvas> {
+    taskurt::walk(Bastion::Mace)
+}
+
+pub fn strike_bastion() -> Vec<Canvas> {
+    taskurt::strike(Bastion::Mace)
+}
+
+pub fn idle_bastion_hammer() -> Vec<Canvas> {
+    taskurt::idle(Bastion::Hammer)
+}
+
+pub fn walk_bastion_hammer() -> Vec<Canvas> {
+    taskurt::walk(Bastion::Hammer)
+}
+
+pub fn strike_bastion_hammer() -> Vec<Canvas> {
+    taskurt::strike(Bastion::Hammer)
+}
+
+pub fn idle_bastion_halberd() -> Vec<Canvas> {
+    taskurt::idle(Bastion::Halberd)
+}
+
+pub fn walk_bastion_halberd() -> Vec<Canvas> {
+    taskurt::walk(Bastion::Halberd)
+}
+
+pub fn strike_bastion_halberd() -> Vec<Canvas> {
+    taskurt::strike(Bastion::Halberd)
+}
+
+// Evrenya is drawn from all eight sides (see [`super::evrenya`]).
+use super::evrenya::{self, Arm as Wyrm};
+
+pub fn idle_wyrmcaller() -> Vec<Canvas> {
+    evrenya::idle(Wyrm::Staff)
+}
+
+pub fn walk_wyrmcaller() -> Vec<Canvas> {
+    evrenya::walk(Wyrm::Staff)
+}
+
+pub fn strike_wyrmcaller() -> Vec<Canvas> {
+    evrenya::strike(Wyrm::Staff)
+}
+
+pub fn idle_wyrmcaller_whistle() -> Vec<Canvas> {
+    evrenya::idle(Wyrm::Whistle)
+}
+
+pub fn walk_wyrmcaller_whistle() -> Vec<Canvas> {
+    evrenya::walk(Wyrm::Whistle)
+}
+
+pub fn strike_wyrmcaller_whistle() -> Vec<Canvas> {
+    evrenya::strike(Wyrm::Whistle)
+}
+
+pub fn idle_wyrmcaller_flail() -> Vec<Canvas> {
+    evrenya::idle(Wyrm::Flail)
+}
+
+pub fn walk_wyrmcaller_flail() -> Vec<Canvas> {
+    evrenya::walk(Wyrm::Flail)
+}
+
+pub fn strike_wyrmcaller_flail() -> Vec<Canvas> {
+    evrenya::strike(Wyrm::Flail)
+}
 
 /// A tumble: the look's standing frame turned a quarter turn left each
 /// frame, head first backward, for the Volley Roll.
@@ -1004,15 +515,15 @@ fn tumble(frames: Vec<Canvas>) -> Vec<Canvas> {
 }
 
 pub fn tumble_ranger() -> Vec<Canvas> {
-    tumble(idle_ranger())
+    tumble(side_on_ranger(&LONGBOW))
 }
 
 pub fn tumble_ranger_crossbow() -> Vec<Canvas> {
-    tumble(idle_ranger_crossbow())
+    tumble(side_on_ranger(&CROSSBOW))
 }
 
 pub fn tumble_ranger_glaive() -> Vec<Canvas> {
-    tumble(idle_ranger_glaive())
+    tumble(side_on_ranger(&GLAIVE))
 }
 
 #[cfg(test)]
@@ -1023,9 +534,9 @@ mod tests {
     #[test]
     fn a_tumble_is_four_quarter_turns_of_the_look() {
         for (idle, tumble) in [
-            (idle_ranger(), tumble_ranger()),
-            (idle_ranger_crossbow(), tumble_ranger_crossbow()),
-            (idle_ranger_glaive(), tumble_ranger_glaive()),
+            (side_on_ranger(&LONGBOW), tumble_ranger()),
+            (side_on_ranger(&CROSSBOW), tumble_ranger_crossbow()),
+            (side_on_ranger(&GLAIVE), tumble_ranger_glaive()),
         ] {
             assert_eq!(tumble.len(), 4);
             assert_eq!(tumble[0], idle[0]);

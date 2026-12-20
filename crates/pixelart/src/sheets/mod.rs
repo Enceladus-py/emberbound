@@ -3,6 +3,7 @@
 mod companion;
 mod dragons;
 mod effects;
+mod evrenya;
 mod gear;
 mod glyphs;
 mod hero;
@@ -10,13 +11,17 @@ mod hydra;
 mod kulzar_bosses;
 mod kumsar_bosses;
 mod monsters;
+mod odhan;
 mod pad;
 mod portrait;
 mod projectiles;
 mod props;
 mod tamrin;
+mod taskurt;
 mod tiles;
+mod tozgun;
 mod waymarks;
+mod yildra;
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::{SpriteId, SpriteSheet, palette};
@@ -32,10 +37,55 @@ const TURNING: &[SpriteId] = &[
     SpriteId::HeroStrike,
     SpriteId::HeroIdleGreatsword,
     SpriteId::HeroWalkGreatsword,
+    SpriteId::HeroIdleWyrmcaller,
+    SpriteId::HeroWalkWyrmcaller,
+    SpriteId::HeroStrikeWyrmcaller,
+    SpriteId::HeroIdleWyrmcallerWhistle,
+    SpriteId::HeroWalkWyrmcallerWhistle,
+    SpriteId::HeroStrikeWyrmcallerWhistle,
+    SpriteId::HeroIdleWyrmcallerFlail,
+    SpriteId::HeroWalkWyrmcallerFlail,
+    SpriteId::HeroStrikeWyrmcallerFlail,
     SpriteId::HeroStrikeGreatsword,
     SpriteId::HeroIdleSpear,
+    SpriteId::HeroIdleBastion,
+    SpriteId::HeroWalkBastion,
+    SpriteId::HeroStrikeBastion,
+    SpriteId::HeroIdleBastionHammer,
+    SpriteId::HeroWalkBastionHammer,
+    SpriteId::HeroStrikeBastionHammer,
+    SpriteId::HeroIdleBastionHalberd,
+    SpriteId::HeroWalkBastionHalberd,
+    SpriteId::HeroStrikeBastionHalberd,
     SpriteId::HeroWalkSpear,
+    SpriteId::HeroIdleEmberseer,
+    SpriteId::HeroIdleDuelist,
+    SpriteId::HeroWalkDuelist,
+    SpriteId::HeroStrikeDuelist,
+    SpriteId::HeroIdleDuelistKatana,
+    SpriteId::HeroWalkDuelistKatana,
+    SpriteId::HeroStrikeDuelistKatana,
+    SpriteId::HeroIdleDuelistKnives,
+    SpriteId::HeroWalkDuelistKnives,
+    SpriteId::HeroStrikeDuelistKnives,
+    SpriteId::HeroWalkEmberseer,
+    SpriteId::HeroStrikeEmberseer,
+    SpriteId::HeroIdleEmberseerTome,
+    SpriteId::HeroWalkEmberseerTome,
+    SpriteId::HeroStrikeEmberseerTome,
+    SpriteId::HeroIdleEmberseerRod,
+    SpriteId::HeroWalkEmberseerRod,
+    SpriteId::HeroStrikeEmberseerRod,
     SpriteId::HeroStrikeSpear,
+    SpriteId::HeroIdleRanger,
+    SpriteId::HeroWalkRanger,
+    SpriteId::HeroStrikeRanger,
+    SpriteId::HeroIdleRangerCrossbow,
+    SpriteId::HeroWalkRangerCrossbow,
+    SpriteId::HeroStrikeRangerCrossbow,
+    SpriteId::HeroIdleRangerGlaive,
+    SpriteId::HeroWalkRangerGlaive,
+    SpriteId::HeroStrikeRangerGlaive,
 ];
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
