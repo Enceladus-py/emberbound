@@ -4,15 +4,15 @@
 //! dragon in violet with a glowing crest between her horns; and Mossback,
 //! the forest dragon, a shape of his own: wingless and four-legged under a
 //! domed shell of mossy bark, with antler-like horns;
-//! and Umbra, the shadow dragon, black with pale horns and ember eyes; and
+//! and Umbra, the shadow dragon, a shape of her own: thin, long-necked and
+//! wading, with ragged wings of shadow, pale horns and ember eyes; and
 //! Aurelion, the sun dragon of Kumsar, a shape of her own: a long neck, a
 //! crown of sun rays behind her head, white feathered wings and a long
 //! tail ending in a flame.
 
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
-    COAL, CORAL, CREAM, GOLD, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT,
-    VENOM, VIOLET, outlined_art,
+    CORAL, CREAM, GOLD, MAROON, NAVY, ORANGE, PLUM, RED, SKY, STEEL, VENOM, VIOLET, outlined_art,
 };
 
 fn cinder<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
@@ -57,17 +57,6 @@ fn crest(rows: &mut [Vec<char>]) {
     }
 }
 
-/// Umbra: pale horns and claws, and eyes that glow like embers.
-fn ember_eyes(rows: &mut [Vec<char>]) {
-    for cell in rows.iter_mut().flat_map(|row| row.iter_mut()) {
-        *cell = match *cell {
-            'y' => '3',
-            'w' => 'y',
-            other => other,
-        };
-    }
-}
-
 /// Aurelion, the sun dragon of Kumsar, is drawn in her own shape rather
 /// than as Cinder recoloured: a crown of sun rays behind her head, a long
 /// neck, white feathered wings (raised, then swept down) and a long tail
@@ -78,13 +67,6 @@ fn aurelion<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
 
 const VOLTA: [(Rgba, Rgba); 6] =
     [(MAROON, NAVY), (ORANGE, SKY), (RED, PLUM), (CORAL, VIOLET), (CREAM, STEEL), (GOLD, VENOM)];
-
-const UMBRA: [(Rgba, Rgba); 6] =
-    [(MAROON, PLUM), (RED, COAL), (CORAL, STONE_DARK), (ORANGE, STONE), (CREAM, STONE_LIGHT), (GOLD, ORANGE)];
-
-fn umbra<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
-    sibling(frames, ember_eyes, &UMBRA)
-}
 
 fn volta<const N: usize>(frames: &[[&str; N]]) -> Vec<Canvas> {
     sibling(frames, crest, &VOLTA)
@@ -138,7 +120,7 @@ pub fn mossback_hatchling() -> Vec<Canvas> {
 }
 
 pub fn umbra_hatchling() -> Vec<Canvas> {
-    umbra(&HATCHLING)
+    cinder(&UMBRA_HATCHLING)
 }
 
 pub fn aurelion_hatchling() -> Vec<Canvas> {
@@ -201,7 +183,7 @@ pub fn mossback_fledgling() -> Vec<Canvas> {
 }
 
 pub fn umbra_fledgling() -> Vec<Canvas> {
-    umbra(&FLEDGLING)
+    cinder(&UMBRA_FLEDGLING)
 }
 
 pub fn aurelion_fledgling() -> Vec<Canvas> {
@@ -272,7 +254,7 @@ pub fn mossback_drake() -> Vec<Canvas> {
 }
 
 pub fn umbra_drake() -> Vec<Canvas> {
-    umbra(&DRAKE)
+    cinder(&UMBRA_DRAKE)
 }
 
 pub fn aurelion_drake() -> Vec<Canvas> {
@@ -638,6 +620,126 @@ const RIME_DRAKE: [[&str; 20]; 2] = [
     ],
 ];
 
+/// Umbra, a shape of her own (#270): thin, long-necked and wading on
+/// long legs, with ragged wings of shadow and ember eyes; the second frame
+/// lifts the wings and takes a step.
+const UMBRA_HATCHLING: [[&str; 12]; 2] = [
+    [
+        "............",
+        "........3.3.",
+        ".......3kO..",
+        ".......kkk11",
+        ".......k1...",
+        ".pp...kk1...",
+        "pPpp.kkk1...",
+        ".pPpkkkk1...",
+        "..p.kkkk1...",
+        ".....k11k...",
+        ".....k..k...",
+        ".....1..1...",
+    ],
+    [
+        "............",
+        "........3.3.",
+        ".......3kO..",
+        ".......kkk11",
+        ".pp....k1...",
+        "pPpp..kk1...",
+        ".pPp.kkk1...",
+        "..p.kkkk1...",
+        "....kkkk1...",
+        ".....k11k...",
+        ".....k..k...",
+        ".....1..1...",
+    ],
+];
+
+const UMBRA_FLEDGLING: [[&str; 16]; 2] = [
+    [
+        "................",
+        "...........3.3..",
+        "..........3kkO..",
+        "..........kkkk11",
+        "..........k1....",
+        "..pp......k1....",
+        ".pPpp....kk1....",
+        "pPpPpp..kkk1....",
+        ".ppPpPpkkkk1....",
+        "..p.pPkkkkk1....",
+        ".....kkkkkk1....",
+        "......k111k.....",
+        "......k...k.....",
+        "......k...k.....",
+        "......1...1.....",
+        "................",
+    ],
+    [
+        "................",
+        "...........3.3..",
+        "..........3kkO..",
+        "..........kkkk11",
+        "..pp......k1....",
+        ".pPpp.....k1....",
+        "pPpPpp...kk1....",
+        ".ppPpPp.kkk1....",
+        "..p.pP.kkkk1....",
+        "......kkkkk1....",
+        ".....kkkkkk1....",
+        "......k111k.....",
+        "......k...k.....",
+        "......k...k.....",
+        "......1...1.....",
+        "................",
+    ],
+];
+
+const UMBRA_DRAKE: [[&str; 20]; 2] = [
+    [
+        "....................",
+        "..............3.3...",
+        ".............3kk3...",
+        "............kkkkO...",
+        "...........kkkkkk11.",
+        "...........k1..1....",
+        "..pp.......k1.......",
+        ".pPpp......k1.......",
+        "pPpPpp....kk1.......",
+        ".ppPpPp..kkk1.......",
+        "..p.pPpkkkkk11......",
+        "...p.ppkkkkkk1......",
+        ".....kkkkkkkk1......",
+        "......k11111k.......",
+        ".......k...k........",
+        ".......k...k........",
+        ".......k...k........",
+        "......11..11........",
+        "....................",
+        "....................",
+    ],
+    [
+        "....................",
+        "..............3.3...",
+        ".............3kk3...",
+        "............kkkkO...",
+        "..pp.......kkkkkk11.",
+        ".pPpp......k1..1....",
+        "pPpPpp.....k1.......",
+        ".ppPpPp....k1.......",
+        "..p.pPp...kk1.......",
+        "...p.pp..kkk1.......",
+        ".......kkkkk11......",
+        ".......kkkkkk1......",
+        ".....kkkkkkkk1......",
+        "......k11111k.......",
+        ".......k....k.......",
+        "......k.....k.......",
+        "......k......k......",
+        ".....11......11.....",
+        "....................",
+        "....................",
+    ],
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -651,6 +753,15 @@ mod tests {
     fn rime_has_a_shape_of_her_own() {
         for (hers, cinders) in
             [(rime_hatchling(), hatchling()), (rime_fledgling(), fledgling()), (rime_drake(), drake())]
+        {
+            assert_differ(&hers, &cinders);
+        }
+    }
+
+    #[test]
+    fn umbra_has_a_shape_of_her_own() {
+        for (hers, cinders) in
+            [(umbra_hatchling(), hatchling()), (umbra_fledgling(), fledgling()), (umbra_drake(), drake())]
         {
             assert_differ(&hers, &cinders);
         }
