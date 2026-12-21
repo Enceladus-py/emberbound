@@ -447,12 +447,15 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
 /// expectations. Rounded so that only a visible difference changes it.
 pub fn outcome(snapshot: &Snapshot) -> String {
     let hero = snapshot.hero_health.map_or_else(|| "-".to_owned(), |(now, max)| format!("{now:.0}/{max:.0}"));
-    let dragons: Vec<String> = snapshot
+    // Sorted: the order a query meets the bosses in is ECS storage order,
+    // which an unrelated change (such as a new resource) can reshuffle.
+    let mut dragons: Vec<String> = snapshot
         .dragons
         .iter()
         .zip(&snapshot.dragon_health)
         .map(|(kind, health)| format!("{kind}@{:.0}%", health * 100.0))
         .collect();
+    dragons.sort();
     format!(
         "{} hero={hero} lv={} kills={} slain={}{} monsters={} bosses=[{}] objectives={}",
         snapshot.screen,
