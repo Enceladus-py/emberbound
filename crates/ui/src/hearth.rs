@@ -49,9 +49,10 @@ impl HearthFire {
 pub struct HearthBackdrop;
 
 /// How far the fire behind every menu but the main one is darkened: to a
-/// low glow, so the screen's own cards and text are all that catch the eye
-/// (#340).
-pub const MENU_DIM: f32 = 0.86;
+/// faint glow, so the screen's own cards and text are all that catch the
+/// eye (#340); the warm wash at the bottom of every backdrop keeps the
+/// hearth's mood.
+pub const MENU_DIM: f32 = 0.94;
 
 /// The fire behind a menu, filling the screen; `dim` darkens it for screens
 /// that need their text to stand out.
@@ -66,6 +67,10 @@ pub fn backdrop(fire: &HearthFire, dim: f32) -> impl Bundle {
             height: percent(100),
             ..default()
         },
+        BackgroundGradient::from(LinearGradient::to_bottom(vec![
+            ColorStop::new(Color::NONE, percent(55)),
+            ColorStop::new(crate::theme::FLAME.with_alpha(0.07), percent(100)),
+        ])),
     )
 }
 
