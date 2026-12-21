@@ -1207,68 +1207,6 @@ mod tests {
         format!("{:016x}\n{}", state_hash(world), dump(world))
     }
 
-    /// TEMPORARY diagnostic (#396): steps the plain and shuffled runs side by
-    /// side and prints where they first part.
-    #[test]
-    fn zz_diag_where_table_order_parts() {
-        fn setup(shuffle: bool) -> App {
-            let mut app = crate::headless_app(11);
-            if shuffle {
-                app.add_systems(Update, reshuffle);
-            }
-            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
-            for i in 0..20 {
-                let side = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][i % 4];
-                queue.push_back(Command::Heal);
-                queue.push_back(Command::Hold {
-                    intent: Intent { movement: side, attack: true, ..Default::default() },
-                    ticks: 120,
-                });
-            }
-            queue.extend((0..20).map(|_| Command::ChooseBoon { index: 0 }));
-            app
-        }
-        fn snapshot(world: &mut World) -> (String, Vec<String>) {
-            let rng = format!("{:?}", world.resource::<GameRng>());
-            let mut actors: Vec<String> = world
-                .query::<(
-                    Entity,
-                    &Transform,
-                    &Health,
-                    Option<&Monster>,
-                    Option<&emberbound_core::Velocity>,
-                    Has<Player>,
-                )>()
-                .iter(world)
-                .map(|(_entity, t, h, m, v, p)| {
-                    format!(
-                        "{:?} {p} {:?} v={:?} hp={}",
-                        m.map(|m| m.kind),
-                        t.translation.truncate(),
-                        v.map(|v| v.0),
-                        h.current()
-                    )
-                })
-                .collect();
-            actors.sort();
-            (rng, actors)
-        }
-        let (mut a, mut b) = (setup(false), setup(true));
-        for tick in 0..2400 {
-            a.update();
-            b.update();
-            let (ra, xa) = snapshot(a.world_mut());
-            let (rb, xb) = snapshot(b.world_mut());
-            if ra != rb || xa != xb {
-                let only_a: Vec<_> = xa.iter().filter(|x| !xb.contains(x)).collect();
-                let only_b: Vec<_> = xb.iter().filter(|x| !xa.contains(x)).collect();
-                panic!(
-                    "parted at update {tick}: rng {ra} vs {rb}\nplain only: {only_a:#?}\nshuffled only: {only_b:#?}"
-                );
-            }
-        }
-    }
-
     /// Presentation adds and removes its own components on gameplay
     /// entities, which moves them between tables and changes the order
     /// queries visit them in. A run must not depend on that order, or the
