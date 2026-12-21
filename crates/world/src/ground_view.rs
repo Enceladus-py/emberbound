@@ -26,9 +26,7 @@ use bevy::sprite::Anchor;
 use emberbound_core::ground::{
     self, CHUNK_TILES, GroundLook, bake_chunk, chunks_over, shade_relief, tile_hash, view_area,
 };
-use emberbound_core::{
-    GameSet, GameState, HeroState, MainCamera, Player, RunSetup, SpriteLibrary, Terrain, View3d, layer,
-};
+use emberbound_core::{GameState, HeroState, MainCamera, RunSetup, SpriteLibrary, Terrain, View3d, layer};
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::camera;
