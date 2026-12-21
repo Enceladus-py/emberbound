@@ -117,5 +117,8 @@
         Hold(intent: (movement: (0.0, 0.0), attack: false, dash: false, aim: None), ticks: 12),
         Hold(intent: (movement: (-1.0, 0.0), attack: false, dash: false, aim: None), ticks: 11),
         Hold(intent: (movement: (0.0, 0.0), attack: false, dash: false, aim: None), ticks: 87),
+        // The corner assist (#369) eases the hero round a corner this run
+        // pushed into, so a level-up comes that the recorded run never had.
+        ChooseBoon(index: 0),
     ],
 )

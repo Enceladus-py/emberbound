@@ -58,7 +58,6 @@ crates/world/src/hero.rs STRIKE_SECONDS cosmetic: how long the strike pose shows
 crates/world/src/hero.rs STRIKE_SHARE cosmetic: how long the strike pose shows
 crates/world/src/hero.rs WARD_FPS cosmetic: animation rate
 crates/world/src/movement.rs KNOCKBACK_REST_SPEED engine: knockback this slow is dropped
-crates/world/src/movement.rs MAX_STEP engine: collision substep, half a tile
 crates/world/src/steps.rs FEET_Y cosmetic: where footstep puffs rise
 crates/world/src/steps.rs MIN_SPEED cosmetic: when footstep puffs rise
 crates/world/src/steps.rs PUFF_Z cosmetic: z layer
