@@ -273,7 +273,9 @@ fn act(
             }
             Action::ChargeWindup { left, direction } if left <= dt => {
                 velocity.0 = direction * pattern.charge_speed;
-                Action::Charge { left: pattern.charge_distance / pattern.charge_speed, direction }
+                // Paced to the view, it ends at the lane's end whichever way it goes.
+                let speed = pattern.charge_speed * emberbound_core::ViewAngle::get().stretch(direction);
+                Action::Charge { left: pattern.charge_distance / speed, direction }
             }
             Action::ChargeWindup { left, direction } => {
                 velocity.0 = Vec2::ZERO;
@@ -739,7 +741,8 @@ mod tests {
             rushed += 1;
             assert!(rushed < 200, "the charge never ends");
         }
-        let seconds = pattern.charge_distance / pattern.charge_speed;
+        let stretch = emberbound_core::ViewAngle::get().stretch(direction);
+        let seconds = pattern.charge_distance / (pattern.charge_speed * stretch);
         assert!((rushed as f32 * DT - seconds).abs() <= DT * 2.0, "rushed {rushed} frames");
         assert_eq!(shove(&app, brute), None, "the shove ends with the charge");
         assert!((brain(&app, brute).attack_in - pattern.attack_cooldown).abs() < 1e-5, "and it rests");

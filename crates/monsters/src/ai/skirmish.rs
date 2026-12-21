@@ -106,7 +106,9 @@ pub(super) fn skirmish(
         if sling.cooldown <= 0.0 && distance <= preferred_distance * ai.shot_range {
             sling.cooldown = shot_cooldown;
             if let Some(mut spitter) = spitter {
-                spitter.spat(hero_pos, distance / shot_speed);
+                // The shot is paced to the view, so its flight is too.
+                let stretch = emberbound_core::ViewAngle::get().stretch(to_hero);
+                spitter.spat(hero_pos, distance / (shot_speed * stretch));
             }
             projectiles.write(SpawnProjectile {
                 team: Team::Horde,

@@ -72,7 +72,9 @@ pub(crate) fn shot(
         velocity: direction * weapon.speed,
         attack,
         radius: weapon.spread,
-        lifetime: legs * reach / weapon.speed,
+        // Paced to the view, a shot up or down the screen crosses more ground
+        // a second; its reach stays the same on the ground.
+        lifetime: legs * reach / (weapon.speed * emberbound_core::ViewAngle::get().stretch(direction)),
         pierce: weapon.pierce,
         flight,
         chill: None,

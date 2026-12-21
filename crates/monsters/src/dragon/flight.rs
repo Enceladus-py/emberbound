@@ -89,7 +89,9 @@ pub(super) fn fly(
             }
             Action::ChargeWindup { left } if left <= dt => {
                 // Aimed at where the hero stands now: moving aside dodges it.
-                let speed = rules.charge_speed(brain.spec.speed);
+                // Paced to the view: up or down the screen it crosses more ground a second.
+                let speed =
+                    rules.charge_speed(brain.spec.speed) * emberbound_core::ViewAngle::get().stretch(to_hero);
                 let seconds = ((distance + rules.charge_overshoot) / speed).min(rules.charge_max_seconds);
                 Action::Charge { left: seconds, direction: to_hero }
             }

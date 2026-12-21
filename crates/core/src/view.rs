@@ -107,6 +107,18 @@ impl ViewAngle {
         if shown == 0.0 { step } else { step * (step.length() / shown) }
     }
 
+    /// How much farther across the plane a paced mover heading `direction`
+    /// goes than its speed says ([`ViewAngle::pace`]): 1 across the
+    /// screen, up to `1 / squash` up or down it. Whatever is timed as a
+    /// distance over a speed (a charge, a lunge, a shot's reach) divides
+    /// by it too, so it still ends where it was meant to.
+    pub fn stretch(self, direction: Vec2) -> f32 {
+        match direction.try_normalize() {
+            Some(way) => self.pace(way).length(),
+            None => 1.0,
+        }
+    }
+
     /// The 2D camera's turn and squash, as its transform's rotation and
     /// scale: the camera sees the plane through their inverse.
     pub fn camera(self) -> (Quat, Vec3) {
@@ -211,6 +223,13 @@ mod tests {
         let down = iso.to_screen(iso.steer(Vec2::NEG_Y) * speed).length();
         assert!((right - 2.0 * down).abs() < 1e-3);
         assert_eq!(iso.pace(Vec2::ZERO), Vec2::ZERO);
+        // Timed over its stretch, a paced move covers just its distance.
+        for stick in ways {
+            let way = iso.steer(stick);
+            let seconds = 40.0 / (speed * iso.stretch(way));
+            assert!((iso.pace(way * speed * seconds).length() - 40.0).abs() < 1e-3);
+        }
+        assert_eq!(iso.stretch(Vec2::ZERO), 1.0);
         assert_eq!(ViewAngle::FLAT.pace(Vec2::new(3.0, -4.0)), Vec2::new(3.0, -4.0));
     }
 
