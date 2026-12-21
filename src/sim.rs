@@ -17,8 +17,9 @@ use bevy::prelude::*;
 use std::time::Instant;
 
 use emberbound_core::{
-    AnalyticsSink, Chilled, CommandQueue, Dragon, GameRng, GameSet, GameState, Health, HeroState, IceWall,
-    Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Tuning, fighting,
+    AnalyticsSink, Chilled, CommandQueue, DailyRun, Dragon, GameRng, GameSet, GameState, Health, HeroState,
+    IceWall, Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Tuning,
+    fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -487,6 +488,8 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
     profile.trial = replay.trial;
     profile.open_trials(realm, replay.trial);
+    // A daily's day: one with orders plays them as its objectives.
+    app.world_mut().resource_mut::<DailyRun>().day = replay.daily;
     // Queued with the start, so the run's very first step is a recorded one.
     let mut queue = app.world_mut().resource_mut::<CommandQueue>();
     queue.push_back(Command::StartRun { seed: Some(replay.seed) });

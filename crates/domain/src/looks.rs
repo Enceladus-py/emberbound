@@ -148,6 +148,8 @@ impl Dye {
 pub const DAILY_SCALES: u64 = 5;
 /// More Scales on every seventh day in a row.
 pub const WEEKLY_STREAK_SCALES: u64 = 15;
+/// Scales for each of a day's orders done, once a day.
+pub const ORDER_SCALES: u64 = 2;
 
 /// The Scales a daily run earns: [`DAILY_SCALES`] for the day's first run
 /// (`first_today`), and [`WEEKLY_STREAK_SCALES`] more when that run makes a

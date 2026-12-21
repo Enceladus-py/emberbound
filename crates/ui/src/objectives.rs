@@ -17,7 +17,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Elite, GameState, Language, Monster, RunStats, SpriteId, SpriteLibrary, layer,
+    Announce, DailyRun, Elite, GameState, Language, Monster, RunStats, SpriteId, SpriteLibrary, layer,
 };
 use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::objective::{ObjectiveState, Place, elite_name};
@@ -102,6 +102,7 @@ fn newly_failed(before: &[ObjectiveState], now: &[ObjectiveState]) -> Vec<usize>
 fn spawn_tracker(
     mut commands: Commands,
     stats: Res<RunStats>,
+    daily: Res<DailyRun>,
     language: Res<Language>,
     slot: Query<Entity, Added<ObjectivesSlot>>,
 ) {
@@ -127,11 +128,10 @@ fn spawn_tracker(
         ))
         .id();
     let wrapped = || TextLayout::justify(Justify::Right);
-    commands.spawn((
-        label(say(lang, Key::ObjectivesTitle), font::SMALL, theme::EMBER),
-        wrapped(),
-        ChildOf(tracker),
-    ));
+    // A daily with orders plays them as its objectives.
+    let orders = daily.day.is_some_and(|day| emberbound_domain::daily::Daily::of(day).orders.is_some());
+    let title = if orders { Key::DailyOrdersTitle } else { Key::ObjectivesTitle };
+    commands.spawn((label(say(lang, title), font::SMALL, theme::EMBER), wrapped(), ChildOf(tracker)));
     for index in 0..stats.objectives.0.len() {
         commands.spawn((
             label("", font::SMALL, theme::PARCHMENT),

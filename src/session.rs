@@ -13,6 +13,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
+use emberbound_domain::daily::Daily;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
@@ -438,11 +439,13 @@ fn finish_run(
             chain: tuning.realms.spec(hero.realm).chain_length(),
         };
         new_best.0 = profile.record_run(run);
+        let objectives_done = stats.objectives.completed();
         if let Some(day) = daily.day {
-            (daily.new_best, daily.scales) = profile.record_daily(day, run);
+            // On a day with orders, the run's objectives are its orders.
+            let orders = if Daily::of(day).orders.is_some() { objectives_done } else { 0 };
+            (daily.new_best, daily.scales) = profile.record_daily(day, run, orders);
         }
         let victory = *outcome == GameState::Victory;
-        let objectives_done = stats.objectives.completed();
         profile.record_realm_run(hero.realm, objectives_done, run.elapsed, victory);
         if victory {
             profile.record_trial(hero.realm, hero.trial);

@@ -60,6 +60,10 @@ pub struct Replay {
     /// The Ember Trial picked for the run (0, a plain run, if absent).
     #[serde(default, skip_serializing_if = "is_none")]
     pub trial: u32,
+    /// The day of the daily challenge the run was, if it was one: a day
+    /// with orders plays them as its objectives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily: Option<u32>,
     /// Gameplay steps recorded.
     pub steps: u64,
     /// The game's state hash when it was saved, as 16 hex digits.
@@ -245,6 +249,7 @@ mod tests {
             forge: vec![],
             gold: 0,
             trial: 0,
+            daily: None,
             steps,
             hash: Some("00000000deadbeef".into()),
             commands,

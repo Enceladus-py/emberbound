@@ -799,13 +799,16 @@ impl Profile {
         if progress.best_time.is_some() { (progress.trials + 1).min(most) } else { 0 }
     }
 
-    /// Records a finished daily run of `day` and pays its Scales
-    /// ([`crate::looks::daily_scales`]). Returns whether it is the day's new
-    /// best and the Scales earned.
-    pub fn record_daily(&mut self, day: u32, run: crate::records::BestRun) -> (bool, u64) {
+    /// Records a finished daily run of `day` that did `orders` of the day's
+    /// orders and pays its Scales ([`crate::looks::daily_scales`], and
+    /// [`crate::looks::ORDER_SCALES`] for each order done beyond the day's
+    /// most so far). Returns whether it is the day's new best and the Scales
+    /// earned.
+    pub fn record_daily(&mut self, day: u32, run: crate::records::BestRun, orders: u32) -> (bool, u64) {
         let first_today = self.daily.day != Some(day);
         let new_best = self.daily.record(day, run);
-        let scales = crate::looks::daily_scales(first_today, self.daily.streak);
+        let scales = crate::looks::daily_scales(first_today, self.daily.streak)
+            + u64::from(self.daily.record_orders(day, orders)) * crate::looks::ORDER_SCALES;
         self.scales = self.scales.saturating_add(scales);
         (new_best, scales)
     }
@@ -1755,8 +1758,11 @@ mod tests {
     fn the_daily_pays_scales_and_a_look_survives_a_save() {
         let run = crate::records::BestRun { dragons_slain: 1, level: 4, kills: 30, elapsed: 90.0, chain: 2 };
         let mut profile = Profile::default();
-        assert_eq!(profile.record_daily(9, run), (true, crate::looks::DAILY_SCALES));
-        assert_eq!(profile.record_daily(9, run).1, 0, "once a day");
+        assert_eq!(profile.record_daily(9, run, 0), (true, crate::looks::DAILY_SCALES));
+        assert_eq!(profile.record_daily(9, run, 0).1, 0, "once a day");
+        // Orders done earn once a day too, each beyond the day's most.
+        assert_eq!(profile.record_daily(9, run, 2).1, 2 * crate::looks::ORDER_SCALES);
+        assert_eq!(profile.record_daily(9, run, 2).1, 0);
         profile.scales = 50;
         let mut scales = profile.scales;
         profile.wardrobe.buy(crate::looks::Dye::Frost, &mut scales).unwrap();
