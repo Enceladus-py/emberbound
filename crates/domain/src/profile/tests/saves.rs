@@ -1,0 +1,348 @@
+//! Saving a profile and reading it back, old and new saves included.
+
+use super::*;
+
+#[test]
+fn gear_is_saved_by_slug_and_read_back() {
+    let profile = rich_profile();
+    let text = profile.to_text();
+    assert!(text.contains("gear=bone_charm,swift_boots,fury_bracers\n"), "{text}");
+    assert!(text.contains("equipped.boots=swift_boots\n"), "{text}");
+    assert!(text.contains("equipped.bracers=fury_bracers\n"), "{text}");
+    assert!(!text.contains("equipped.ring"), "an empty slot isn't saved: {text}");
+    let loaded = Profile::from_text(&text);
+    assert_eq!(loaded.owned_gear, profile.owned_gear);
+    assert_eq!(loaded.equipped, profile.equipped);
+}
+
+#[test]
+fn unowned_or_misplaced_gear_is_not_worn_on_load() {
+    let text = "gear=copper_ring,swift_boots\nequipped.ring=copper_ring\nequipped.amulet=bone_charm\n\
+                equipped.bracers=swift_boots\nequipped.boots=swift_boots\n";
+    let profile = Profile::from_text(text);
+    assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing, GearId::SwiftBoots]));
+    assert_eq!(profile.equipped, Equipped::of([GearId::CopperRing, GearId::SwiftBoots]));
+    let saved = profile.to_text();
+    assert!(!saved.contains("bone_charm") && !saved.contains("equipped.bracers"), "{saved}");
+}
+
+#[test]
+fn the_gear_pity_is_saved_and_read_back() {
+    let profile = Profile { gear_pity: 6, ..Profile::default() };
+    let text = profile.to_text();
+    assert!(text.contains("gear_pity=6\n"), "{text}");
+    assert_eq!(Profile::from_text(&text).gear_pity, 6);
+    assert!(!Profile::default().to_text().contains("gear_pity"), "nothing counted, nothing saved");
+    assert_eq!(Profile::from_text("gear_pity=lots\n").gear_pity, 0, "garbage is skipped");
+}
+
+#[test]
+fn an_old_save_loads_with_no_gear() {
+    let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\nselected.hero=warrior\n";
+    let profile = Profile::from_text(old);
+    assert_eq!(profile.gold, 120);
+    assert!(profile.owned_gear.is_empty());
+    assert!(profile.equipped.is_empty());
+    assert_eq!(profile.gear_pity, 0);
+    let saved = profile.to_text();
+    assert!(!saved.contains("gear=") && !saved.contains("equipped."), "nothing to save yet: {saved}");
+}
+
+#[test]
+fn a_newer_builds_gear_is_kept_until_replaced() {
+    let text = "gear=copper_ring,mithril_ring\nequipped.ring=mithril_ring\nequipped.belt=rope\n";
+    let mut profile = Profile::from_text(text);
+    assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing]));
+    assert!(profile.equipped.is_empty());
+    let saved = profile.to_text();
+    assert!(saved.contains("gear=copper_ring,mithril_ring\n"), "{saved}");
+    assert!(saved.contains("equipped.ring=mithril_ring\n") && saved.contains("equipped.belt=rope\n"));
+    assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
+    let saved = profile.to_text();
+    assert!(saved.contains("equipped.ring=copper_ring\n") && !saved.contains("=mithril_ring\n"));
+    assert!(saved.contains("equipped.belt=rope\n"), "another slot is kept");
+}
+
+#[test]
+fn achievements_are_saved_by_slug_and_the_first_unlock_stays() {
+    let mut profile = Profile::default();
+    assert!(profile.unlock_achievement(AchievementId::MonsterBane, 3));
+    assert!(!profile.unlock_achievement(AchievementId::MonsterBane, 9), "nothing unlocks twice");
+    assert_eq!(profile.achievements[&AchievementId::MonsterBane], Unlocked { at_run: 3 });
+    let text = profile.to_text();
+    assert!(text.contains("achievement.monster_bane=3\n"), "{text}");
+    assert_eq!(Profile::from_text(&text), profile);
+}
+
+#[test]
+fn sharing_play_stats_is_off_until_turned_on_and_saved() {
+    let fresh = Profile::default();
+    assert!(!fresh.settings.analytics, "nobody shares stats without saying so");
+    assert!(fresh.to_text().contains("settings.analytics=0\n"));
+    // A save from before the setting shares nothing either.
+    assert!(!Profile::from_text("version=1\ngold=5\n").settings.analytics);
+    let sharing =
+        Profile { settings: Settings { analytics: true, ..Settings::default() }, ..Profile::default() };
+    assert!(sharing.to_text().contains("settings.analytics=1\n"));
+    assert!(Profile::from_text(&sharing.to_text()).settings.analytics);
+}
+
+#[test]
+fn the_tutorial_is_for_new_players_and_its_flag_is_saved() {
+    let fresh = Profile::default();
+    assert!(!fresh.tutorial_done, "a new player gets the tutorial");
+    assert!(fresh.to_text().contains("tutorial_done=0\n"));
+    assert!(!Profile::from_text(&fresh.to_text()).tutorial_done);
+
+    let done = Profile { tutorial_done: true, ..Profile::default() };
+    assert!(done.to_text().contains("tutorial_done=1\n"));
+    assert_eq!(Profile::from_text(&done.to_text()), done);
+
+    // Turned back on from Settings by a player with runs behind them.
+    let again = Profile {
+        tutorial_done: false,
+        stats: LifetimeStats { runs: 9, ..LifetimeStats::default() },
+        ..Profile::default()
+    };
+    assert!(!Profile::from_text(&again.to_text()).tutorial_done, "a saved flag wins over the runs");
+}
+
+#[test]
+fn a_save_from_before_the_tutorial_skips_it_once_a_run_was_played() {
+    let returning = Profile::from_text("version=1\ngold=120\nheroes=warrior\nstats.runs=4\n");
+    assert!(returning.tutorial_done, "returning players go straight into the fight");
+    let never_played = Profile::from_text("version=1\ngold=0\nheroes=warrior\nstats.runs=0\n");
+    assert!(!never_played.tutorial_done);
+    assert!(!Profile::from_text("tutorial_done=maybe\n").tutorial_done, "a damaged flag keeps the default");
+    let old = BestRun { dragons_slain: 0, level: 4, kills: 30, elapsed: 90.0, chain: BestRun::USUAL_CHAIN };
+    assert!(Profile::load(None, Some(&old.to_text())).tutorial_done, "the oldest builds kept only a record");
+    assert!(!Profile::load(None, None).tutorial_done);
+}
+
+#[test]
+fn the_hud_size_survives_a_save_and_an_old_save_loads_as_medium() {
+    for size in HudSize::ALL {
+        let mut profile = Profile::default();
+        profile.settings.hud_size = size;
+        let text = profile.to_text();
+        assert!(text.contains(&format!("settings.hud_size={}\n", size.slug())));
+        assert_eq!(Profile::from_text(&text).settings.hud_size, size);
+    }
+    let old = Profile::from_text("version=1\ngold=120\nsettings.stick_size=l\n");
+    assert_eq!(old.settings.hud_size, HudSize::Medium);
+    let damaged = Profile::from_text("settings.hud_size=huge\n");
+    assert_eq!(damaged.settings.hud_size, HudSize::Medium, "a damaged value keeps the default");
+    let scales = HudSize::ALL.map(HudSize::scale);
+    assert!(scales[0] < 1.0 && scales[1] == 1.0 && scales[2] > 1.0, "small, as designed, large");
+}
+
+#[test]
+fn a_save_from_before_the_quality_setting_loads_as_high_and_unset() {
+    let profile = Profile::from_text("version=1\ngold=120\nsettings.screen_shake=0\n");
+    assert_eq!(profile.settings.graphics, GraphicsQuality::High);
+    assert!(profile.settings.graphics_unset(), "the game may still pick Low once");
+    let text = profile.to_text();
+    assert!(text.contains("settings.graphics=high\n") && text.contains("settings.graphics_by=default\n"));
+    let damaged = Profile::from_text("settings.graphics=ultra\nsettings.graphics_by=nobody\n");
+    assert_eq!(damaged.settings, Settings::default(), "a damaged value keeps the default");
+}
+
+#[test]
+fn an_old_save_loads_with_no_achievements() {
+    let old = "version=1\ngold=120\nheroes=warrior\nstats.runs=4\n";
+    let profile = Profile::from_text(old);
+    assert_eq!(profile.gold, 120);
+    assert!(profile.achievements.is_empty());
+    assert!(!profile.to_text().contains("achievement."), "nothing to save yet");
+}
+
+#[test]
+fn a_newer_builds_achievement_is_kept_and_a_damaged_one_skipped() {
+    let text = "achievement.first_steps=2\nachievement.dragon_tamer=7\nachievement.cleaver=lots\n";
+    let profile = Profile::from_text(text);
+    assert_eq!(profile.achievements.len(), 1);
+    assert_eq!(profile.achievements[&AchievementId::FirstSteps].at_run, 2);
+    assert!(profile.to_text().contains("achievement.dragon_tamer=7"), "kept for the newer build");
+    assert!(!profile.has_achievement(AchievementId::Cleaver));
+}
+
+#[test]
+fn a_profile_survives_a_round_trip_through_text() {
+    for profile in [Profile::default(), rich_profile()] {
+        assert_eq!(Profile::from_text(&profile.to_text()), profile);
+    }
+}
+
+#[test]
+fn ids_keep_their_slugs() {
+    for &id in HeroId::ALL {
+        assert_eq!(HeroId::from_slug(id.slug()), Some(id));
+    }
+    for &id in DragonId::ALL {
+        assert_eq!(DragonId::from_slug(id.slug()), Some(id));
+    }
+    for &id in RealmId::ALL {
+        assert_eq!(RealmId::from_slug(id.slug()), Some(id));
+    }
+    // Saves depend on these exact strings.
+    assert_eq!(
+        (HeroId::Warrior.slug(), DragonId::Cinder.slug(), RealmId::Emberwood.slug()),
+        ("warrior", "cinder", "emberwood")
+    );
+}
+
+#[test]
+fn the_old_best_run_is_migrated_into_a_new_profile() {
+    let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
+    let profile = Profile::load(None, Some(&old.to_text()));
+    assert_eq!(profile.best_run, Some(old));
+    assert!(profile.tutorial_done, "someone played before");
+    assert_eq!(Profile { best_run: None, tutorial_done: false, ..profile }, Profile::default());
+}
+
+#[test]
+fn a_saved_profile_wins_over_the_old_record() {
+    let old = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
+    let saved = rich_profile();
+    assert_eq!(Profile::load(Some(&saved.to_text()), Some(&old.to_text())), saved);
+}
+
+#[test]
+fn nothing_saved_is_a_fresh_profile() {
+    assert_eq!(Profile::load(None, None), Profile::default());
+    assert_eq!(Profile::load(None, Some("garbage")), Profile::default());
+}
+
+#[test]
+fn corrupt_input_keeps_what_can_be_read() {
+    let text = "version=1\ngold=lots\nnonsense\nheroes=ranger,wizard,,\nselected.hero=wizard\n\
+                dragons=rime\nselected.dragon=rime\nselected.weapon=lightsaber\nweapons=spear,lightsaber\nsettings.screen_shake=maybe\nsettings.language=xx\n\
+                settings.volume.master=11\nsettings.volume.sfx=x\nsettings.volume.drums=4\n\
+                stats.runs=-4\nstats.kills=12\nstats.seconds_played=NaN\nrealm.atlantis.objectives=3\n\
+                realm.emberwood.objectives=4\nrealm.emberwood.best_time=-1\nbest_run.level=3\n\u{0}=\u{0}";
+    let profile = Profile::from_text(text);
+    assert_eq!(profile.gold, 0);
+    assert_eq!(profile.unlocked_heroes, BTreeSet::from([HeroId::Warrior, HeroId::Ranger]));
+    assert_eq!(profile.unlocked_weapons, BTreeSet::from([WeaponId::Spear]));
+    assert_eq!(profile.selected, Loadout { dragon: DragonId::Rime, ..Loadout::default() });
+    assert_eq!(profile.settings, Settings::default());
+    assert_eq!(profile.stats, LifetimeStats { kills: 12, ..LifetimeStats::default() });
+    assert_eq!(
+        profile.realm_progress,
+        BTreeMap::from([(
+            RealmId::Emberwood,
+            RealmProgress { objectives_done: 4, best_time: None, trials: 0 }
+        )])
+    );
+    assert_eq!(profile.best_run, None, "a partial best run is no best run");
+}
+
+#[test]
+fn garbage_is_a_fresh_profile() {
+    for garbage in ["", "garbage", "=\n==\n\n", "\u{feff}☃=☃"] {
+        assert_eq!(Profile::from_text(garbage), Profile::default());
+    }
+}
+
+#[test]
+fn the_daily_pays_scales_and_a_look_survives_a_save() {
+    let run = crate::records::BestRun { dragons_slain: 1, level: 4, kills: 30, elapsed: 90.0, chain: 2 };
+    let mut profile = Profile::default();
+    assert_eq!(profile.record_daily(9, run, 0), (true, crate::looks::DAILY_SCALES));
+    assert_eq!(profile.record_daily(9, run, 0).1, 0, "once a day");
+    // Orders done earn once a day too, each beyond the day's most.
+    assert_eq!(profile.record_daily(9, run, 2).1, 2 * crate::looks::ORDER_SCALES);
+    assert_eq!(profile.record_daily(9, run, 2).1, 0);
+    profile.scales = 50;
+    let mut scales = profile.scales;
+    profile.wardrobe.buy(crate::looks::Dye::Frost, &mut scales).unwrap();
+    profile.scales = scales;
+    profile.wardrobe.wear(HeroId::Ranger, Some(crate::looks::Dye::Frost)).unwrap();
+    let read = Profile::from_text(&profile.to_text());
+    assert_eq!(read.wardrobe, profile.wardrobe);
+    assert_eq!(read.scales, 30);
+}
+
+#[test]
+fn a_save_without_scales_writes_no_scales_line() {
+    assert!(!Profile::default().to_text().contains("scales"));
+}
+
+#[test]
+fn a_newer_format_still_loads() {
+    let text =
+        format!("version=99\nwallet.shards=5\n{}", rich_profile().to_text().replace("version=1\n", ""));
+    let profile = Profile::from_text(&text);
+    assert_eq!(profile.version, 99);
+    let kept = Unknown { lines: vec![("wallet.shards".into(), "5".into())], ..Unknown::default() };
+    assert_eq!(
+        Profile { version: Profile::VERSION, unknown: Unknown::default(), ..profile.clone() },
+        rich_profile()
+    );
+    assert_eq!(profile.unknown, kept);
+    let saved = profile.to_text();
+    assert!(saved.starts_with("version=99\n"), "a newer build's number is kept: {saved}");
+    assert!(saved.contains("\nwallet.shards=5\n"));
+    assert_eq!(Profile::from_text(&saved), profile);
+}
+
+#[test]
+fn an_older_build_keeps_what_a_newer_one_saved() {
+    let text = "version=1\nheroes=warrior,someone_new\nweapons=spear,ember_whip\ndragons=cinder,gale\n\
+                gear.ring=ember_band\nrealm.atlantis.objectives=3\nrealm.emberwood.stars=2\n\
+                settings.volume.voice=7\nachievements=first_blood,no_hit\ngear.ring=ash_band\n";
+    let profile = Profile::from_text(text);
+    assert_eq!(profile.unlocked_heroes, BTreeSet::from([HeroId::Warrior]));
+    assert_eq!(
+        profile.unknown,
+        Unknown {
+            lines: vec![
+                ("gear.ring".into(), "ash_band".into()),
+                ("realm.atlantis.objectives".into(), "3".into()),
+                ("realm.emberwood.stars".into(), "2".into()),
+                ("settings.volume.voice".into(), "7".into()),
+                ("achievements".into(), "first_blood,no_hit".into()),
+            ],
+            heroes: vec!["someone_new".into()],
+            weapons: vec!["ember_whip".into()],
+            dragons: vec!["gale".into()],
+            gear: vec![],
+        }
+    );
+    let saved = profile.to_text();
+    for line in [
+        "heroes=warrior,someone_new",
+        "weapons=spear,ember_whip",
+        "dragons=cinder,gale",
+        "gear.ring=ash_band",
+        "realm.atlantis.objectives=3",
+        "achievements=first_blood,no_hit",
+    ] {
+        assert!(saved.lines().any(|saved| saved == line), "{line} is written back:\n{saved}");
+    }
+    assert_eq!(Profile::from_text(&saved), profile, "and survives another round");
+}
+
+#[test]
+fn a_newer_builds_detail_on_the_best_run_stays_with_it() {
+    let best = BestRun { dragons_slain: 1, level: 9, kills: 77, elapsed: 61.5, chain: BestRun::USUAL_CHAIN };
+    let text =
+        format!("best_run.hero=ranger\n{}", Profile { best_run: Some(best), ..Profile::default() }.to_text());
+    let mut profile = Profile::from_text(&text);
+    assert_eq!(profile.best_run, Some(best), "an unknown field doesn't cost the record");
+    assert!(profile.to_text().lines().any(|line| line == "best_run.hero=ranger"));
+    assert!(!profile.record_run(BestRun { kills: 1, ..best }), "not a new best");
+    assert!(profile.to_text().contains("best_run.hero=ranger"));
+    assert!(profile.record_run(BestRun { dragons_slain: 2, ..best }));
+    assert!(!profile.to_text().contains("best_run.hero"), "a new record drops the old one's detail");
+
+    let broken = Profile::from_text("best_run.level=x\nbest_run.hero=ranger\n");
+    assert_eq!(broken, Profile::default(), "no record, so nothing to keep with it");
+}
+
+#[test]
+fn damage_is_not_kept_as_unknown_data() {
+    let profile =
+        Profile::from_text("nonsense\n=5\n\u{0}=\u{0}\n☃=☃\nheroes=wiz ard,,\u{7}\nnew.key=a\u{1b}b\n");
+    assert_eq!(profile, Profile::default());
+}
