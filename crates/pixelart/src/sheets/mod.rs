@@ -22,6 +22,7 @@ mod tamrin;
 mod taskurt;
 mod tiles;
 mod tozgun;
+mod ui_icons;
 mod waymarks;
 mod yildra;
 
@@ -321,6 +322,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::PadGlyphs => pad::icons(),
         SpriteId::GearGlyphs => gear::icons(),
         SpriteId::GearIcons => gear::items(),
+        SpriteId::UiIcons => ui_icons::icons(),
         SpriteId::Hydra => hydra::body(),
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),
