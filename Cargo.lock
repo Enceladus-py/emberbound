@@ -2529,6 +2529,7 @@ dependencies = [
 name = "emberbound_domain"
 version = "0.1.1"
 dependencies = [
+ "libm",
  "ron",
  "serde",
 ]

@@ -11,6 +11,9 @@
 //! for four channels, named by [`TrackId`] and written in [`songs`], and
 //! rendered to seamless loops.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 mod catalogue;
 pub mod music;
 mod songs;

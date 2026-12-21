@@ -20,6 +20,8 @@
 
 use std::sync::OnceLock;
 
+use emberbound_domain::math;
+
 use bevy::prelude::*;
 
 /// How the world's plane is turned and squashed on the screen.
@@ -129,7 +131,7 @@ impl ViewAngle {
     /// screen units, half wide and half tall) shows, along the plane's own
     /// axes: what has to be drawn to cover the screen.
     pub fn reach(self, half_view: Vec2) -> Vec2 {
-        let (sin, cos) = self.turn.sin_cos();
+        let (sin, cos) = math::sin_cos(self.turn);
         let up = half_view.y / self.squash;
         Vec2::new(cos.abs() * half_view.x + sin.abs() * up, sin.abs() * half_view.x + cos.abs() * up)
     }

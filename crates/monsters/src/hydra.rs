@@ -35,6 +35,7 @@ use emberbound_core::{
 use emberbound_domain::bestiary::{BossKind, BossSpec, DragonPhase, HydraPattern, HydraRules};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::math;
 
 use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
@@ -123,7 +124,7 @@ fn head_spot(
     let toward = (hero - body).try_normalize().unwrap_or(Vec2::X);
     let count = pattern.heads.max(1);
     let share = if count > 1 { index as f32 / (count - 1) as f32 - 0.5 } else { 0.0 };
-    let sway = rules.sway * (clock * rules.sway_rate * std::f32::consts::TAU + index as f32 * 2.1).sin();
+    let sway = rules.sway * math::sin(clock * rules.sway_rate * std::f32::consts::TAU + index as f32 * 2.1);
     let angle = toward.to_angle() + pattern.neck_spread_degrees.to_radians() * share + sway;
     body + Vec2::from_angle(angle) * pattern.neck
 }

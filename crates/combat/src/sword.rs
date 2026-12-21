@@ -19,6 +19,7 @@ use emberbound_core::{
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::combo::ComboChain;
+use emberbound_domain::math;
 use emberbound_domain::roster::{Patterns, WeaponId, WeaponPattern, WeaponSpec};
 
 use crate::meteor;
@@ -124,8 +125,8 @@ fn in_arc(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32, 
     if distance < point_blank + radius {
         return true;
     }
-    let angle = (offset.dot(facing) / distance).clamp(-1.0, 1.0).acos();
-    let subtended = (radius / distance).min(1.0).asin();
+    let angle = math::acos((offset.dot(facing) / distance).clamp(-1.0, 1.0));
+    let subtended = math::asin((radius / distance).min(1.0));
     angle <= half_angle.to_radians() + subtended
 }
 
@@ -150,8 +151,8 @@ fn in_cone(offset: Vec2, facing: Vec2, reach: f32, half_angle: f32, radius: f32)
     if distance <= radius {
         return true;
     }
-    let angle = (offset.dot(facing) / distance).clamp(-1.0, 1.0).acos();
-    let subtended = (radius / distance).min(1.0).asin();
+    let angle = math::acos((offset.dot(facing) / distance).clamp(-1.0, 1.0));
+    let subtended = math::asin((radius / distance).min(1.0));
     angle <= half_angle.to_radians() + subtended
 }
 

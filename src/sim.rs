@@ -865,6 +865,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use emberbound_domain::command::Intent;
+    use emberbound_domain::math;
     use emberbound_domain::scenario::Scenario;
 
     use super::*;
@@ -1163,10 +1164,10 @@ mod tests {
             let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
             let mut queue = app.world_mut().resource_mut::<CommandQueue>();
             queue.set_live(Intent {
-                movement: (angle.cos(), angle.sin()),
+                movement: (math::cos(angle), math::sin(angle)),
                 attack: frame % 7 != 0,
                 dash: frame % 97 == 0,
-                aim: (frame % 3 == 0).then_some((angle.sin(), angle.cos())),
+                aim: (frame % 3 == 0).then_some((math::sin(angle), math::cos(angle))),
             });
             if frame % 400 == 10 {
                 queue.push_back(Command::SpawnHorde { count: 15 });
@@ -1270,7 +1271,7 @@ mod tests {
         for step in 0..36_000u32 {
             let angle = step as f32 * 0.01;
             recorder.step(Intent {
-                movement: (angle.cos(), angle.sin()),
+                movement: (math::cos(angle), math::sin(angle)),
                 attack: step % 5 != 0,
                 ..Default::default()
             });

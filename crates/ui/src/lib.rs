@@ -9,6 +9,9 @@
 //! The UI never touches devices: it reads [`emberbound_core::MenuInput`]
 //! and observes the game through core's components, resources and messages.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 mod achievements;
 mod announce;
 mod boon_strip;

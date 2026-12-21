@@ -1,5 +1,6 @@
 //! `Behavior::Swoop`: fly at the hero while weaving from side to side.
 
+use emberbound_domain::math;
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
@@ -38,7 +39,7 @@ pub(super) fn swoop(
         let Behavior::Swoop = brain.behavior else { continue };
         weave.phase = (weave.phase + weave_ai.weave_rate * time.delta_secs()) % TAU;
         let to_hero = (hero_pos - transform.translation.truncate()).normalize_or_zero();
-        let heading = Vec2::from_angle(weave.phase.sin() * weave_ai.weave_angle).rotate(to_hero);
+        let heading = Vec2::from_angle(math::sin(weave.phase) * weave_ai.weave_angle).rotate(to_hero);
         velocity.0 = heading * brain.speed;
     }
 }

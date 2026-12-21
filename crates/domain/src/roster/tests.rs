@@ -1,6 +1,7 @@
 use super::*;
 use crate::combat::AttackProfile;
 use crate::combo::Combo;
+use crate::math;
 
 #[test]
 fn every_weapon_is_in_exactly_one_armory() {
@@ -157,7 +158,7 @@ fn the_duelists_katana_cuts_far_and_her_knives_fan_out() {
     let fan = knives.headings((1.0, 0.0));
     assert_eq!(fan.len(), 3);
     assert!((fan[1].0 - 1.0).abs() < 1e-6 && fan[1].1.abs() < 1e-6, "the middle knife flies along the aim");
-    let spread = fan[0].1.atan2(fan[0].0).to_degrees();
+    let spread = math::atan2(fan[0].1, fan[0].0).to_degrees();
     assert!((spread + knives.fan).abs() < 1e-3, "{spread}");
     // A single-shot weapon looses along the aim.
     assert_eq!(daggers.headings((0.0, 1.0)), vec![(0.0, 1.0)]);

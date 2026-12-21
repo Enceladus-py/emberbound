@@ -14,6 +14,7 @@ use emberbound_core::{
     Body, ContactDamage, Elite, Invulnerable, Monster, SpriteAnim, SpriteId, SpriteLibrary, Tuning, Velocity,
 };
 use emberbound_domain::bestiary::Behavior;
+use emberbound_domain::math;
 
 use super::Brain;
 use super::steering::Detour;
@@ -153,7 +154,7 @@ pub(super) fn burrow(
                 Phase::Surfaced { left: surface_time }
             }
             Phase::Windup { left } => {
-                tremble = (left * TREMBLE_RATE).sin() * TREMBLE;
+                tremble = math::sin(left * TREMBLE_RATE) * TREMBLE;
                 velocity.0 = Vec2::ZERO;
                 Phase::Windup { left: left - dt }
             }

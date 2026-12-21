@@ -28,6 +28,7 @@
 //! [`BossSpec`] and its [`SummonerPattern`]; this module only adds
 //! presentation.
 
+use emberbound_domain::math;
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
@@ -424,7 +425,8 @@ fn telegraph(mut summoners: Query<(&SummonerBrain, &mut Transform), With<Dragon>
     for (brain, mut transform) in &mut summoners {
         let scale = match brain.action {
             Action::Chant { .. } => {
-                let swell = 1.0 + CHANT_SWELL * (brain.chanted * CHANT_PULSE * std::f32::consts::TAU).sin();
+                let swell =
+                    1.0 + CHANT_SWELL * math::sin(brain.chanted * CHANT_PULSE * std::f32::consts::TAU);
                 Vec3::new(swell, swell, 1.0)
             }
             Action::Drift => Vec3::ONE,

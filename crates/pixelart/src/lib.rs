@@ -10,6 +10,9 @@
 //! one sprite all share the same size, and pixels are RGBA8, row-major,
 //! top row first.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 mod canvas;
 mod fire;
 mod font;

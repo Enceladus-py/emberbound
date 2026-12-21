@@ -3,6 +3,9 @@
 //! numbers that tune the game, for each game version. Batches carry no
 //! player ID, so every number is over runs and deaths, never over players.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 

@@ -6,6 +6,7 @@
 use crate::analytics::boon_slug;
 use crate::boons::Boon;
 use crate::command::{Intent, Point};
+use crate::math;
 
 /// How a bot moves and fights.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -58,7 +59,7 @@ impl Policy {
                 let mut away = (0.0, 0.0);
                 for &(x, y) in &sight.threats {
                     let (dx, dy) = (sight.hero.0 - x, sight.hero.1 - y);
-                    let d = dx.hypot(dy).max(1.0);
+                    let d = math::hypot(dx, dy).max(1.0);
                     if d < KITE_RANGE {
                         let weight = (KITE_RANGE - d) / (KITE_RANGE * d);
                         away = (away.0 + dx * weight, away.1 + dy * weight);
@@ -67,7 +68,7 @@ impl Policy {
                 let around = (toward.1, -toward.0);
                 let movement = if distance > KITE_RANGE {
                     toward
-                } else if away.0.hypot(away.1) > 1e-3 {
+                } else if math::hypot(away.0, away.1) > 1e-3 {
                     let away = unit(away);
                     unit((away.0 * 2.0 + around.0, away.1 * 2.0 + around.1))
                 } else {
@@ -111,9 +112,9 @@ impl Pilot {
     /// What to do this tick.
     pub fn intent(&mut self, sight: &Sight) -> Intent {
         let mut intent = self.policy.intent(sight);
-        let moved = self.last.map_or(f32::MAX, |(x, y)| (sight.hero.0 - x).hypot(sight.hero.1 - y));
+        let moved = self.last.map_or(f32::MAX, |(x, y)| math::hypot(sight.hero.0 - x, sight.hero.1 - y));
         self.last = Some(sight.hero);
-        let wants = intent.movement.0.hypot(intent.movement.1) > 0.5;
+        let wants = math::hypot(intent.movement.0, intent.movement.1) > 0.5;
         self.stuck = if wants && moved < 0.2 { self.stuck + 1 } else { 0 };
         if self.stuck >= STUCK_AFTER && self.detour.is_none() {
             let (x, y) = intent.movement;
@@ -197,14 +198,14 @@ impl Sight {
     fn nearest(&self) -> Option<(Point, f32)> {
         self.threats
             .iter()
-            .map(|&threat| (threat, (threat.0 - self.hero.0).hypot(threat.1 - self.hero.1)))
+            .map(|&threat| (threat, math::hypot(threat.0 - self.hero.0, threat.1 - self.hero.1)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
 
 /// `v` scaled to length 1 (or zero if it has none).
 fn unit(v: Point) -> Point {
-    let length = v.0.hypot(v.1);
+    let length = math::hypot(v.0, v.1);
     if length > 1e-6 { (v.0 / length, v.1 / length) } else { (0.0, 0.0) }
 }
 

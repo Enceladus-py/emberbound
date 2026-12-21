@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use emberbound_domain::bestiary::{BossKind, MonsterKind, Venom};
 use emberbound_domain::combat;
+use emberbound_domain::math;
 use emberbound_domain::objective::EliteTrait;
 
 /// The hero. Exactly one exists during a run. Spawned by `world` with at
@@ -211,7 +212,7 @@ impl Shielded {
         let offset = origin - at;
         self.facing != Vec2::ZERO
             && offset.length() >= Self::SIDELESS
-            && offset.normalize().dot(self.facing) >= self.arc.cos()
+            && offset.normalize().dot(self.facing) >= math::cos(self.arc)
     }
 }
 

@@ -48,6 +48,9 @@
 //! that share meshes and materials (a horde of slimes draws in a few
 //! batches), and only the faces the camera or the sun can see.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 mod ambience;
 mod finish;
 mod lamps;

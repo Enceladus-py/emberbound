@@ -1,6 +1,7 @@
 //! How weapons strike: the patterns every weapon of a kind shares, and
 //! each weapon's own blow.
 
+use crate::math;
 use serde::{Deserialize, Serialize};
 
 use super::{MAX_ORBIT_STEP, STEP_SECONDS};
@@ -319,7 +320,7 @@ impl WeaponSpec {
         (0..shots)
             .map(|i| {
                 let turn = (i as f32 - (shots - 1) as f32 * 0.5) * self.fan.to_radians();
-                let (sin, cos) = turn.sin_cos();
+                let (sin, cos) = math::sin_cos(turn);
                 (aim.0 * cos - aim.1 * sin, aim.0 * sin + aim.1 * cos)
             })
             .collect()
