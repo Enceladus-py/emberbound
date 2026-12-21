@@ -345,6 +345,11 @@ pub struct Movement {
     /// horde, and what blows must reach to hurt them.
     #[serde(default = "Movement::default_body_radius")]
     pub body_radius: f32,
+    /// How far (world units) the hero is eased sideways towards an opening
+    /// it pushes past, so a one-tile gap (a sand tile between water) can be
+    /// entered without lining up to the pixel; 0 for none.
+    #[serde(default = "Movement::default_corner_assist")]
+    pub corner_assist: f32,
 }
 
 impl Movement {
@@ -369,6 +374,9 @@ impl Movement {
     fn default_body_radius() -> f32 {
         5.0
     }
+    fn default_corner_assist() -> f32 {
+        8.0
+    }
 }
 
 impl Default for Movement {
@@ -381,6 +389,7 @@ impl Default for Movement {
             lunge_cover_seconds: Self::default_lunge_cover_seconds(),
             knockback_half_life: Self::default_knockback_half_life(),
             body_radius: Self::default_body_radius(),
+            corner_assist: Self::default_corner_assist(),
         }
     }
 }
@@ -854,6 +863,7 @@ impl Roster {
                 ("lunge_cover_seconds", movement.lunge_cover_seconds, false),
                 ("knockback_half_life", movement.knockback_half_life, true),
                 ("body_radius", movement.body_radius, true),
+                ("corner_assist", movement.corner_assist, false),
             ],
         )?;
         let Patterns { arc, slam, shot, ground, dash_cut, crescent_wave, combo } = &self.patterns;
@@ -1536,6 +1546,7 @@ mod tests {
                 lunge_cover_seconds: 0.125,
                 knockback_half_life: 0.08,
                 body_radius: 5.0,
+                corner_assist: 8.0,
             }
         );
 

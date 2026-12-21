@@ -4,56 +4,51 @@
 
 use bevy::prelude::*;
 use emberbound_core::{Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity};
-use emberbound_domain::world::{TILE_SIZE, TileSource};
+use emberbound_domain::world::{TileSource, slide};
 
 /// Knockback slower than this (units per second) is dropped.
 const KNOCKBACK_REST_SPEED: f32 = 1.0;
-/// Longest distance a walker moves between two collision checks. Half a
-/// tile can never skip over an obstacle.
-const MAX_STEP: f32 = TILE_SIZE * 0.5;
-
-/// Moves a walker by `delta`, one axis at a time so it slides along
-/// obstacles instead of sticking to them, in steps short enough not to
-/// tunnel. A walker that already overlaps an obstacle (e.g. it was spawned
-/// or shoved there, or an ice wall rose round it) moves freely until it is
-/// out again. `walls` are the ice pillars standing: (centre, radius).
-fn walk(map: &dyn TileSource, walls: &[(Vec2, f32)], mut position: Vec2, delta: Vec2, radius: f32) -> Vec2 {
+/// Moves a walker by `delta` ([`slide`]: one axis at a time, in steps
+/// short enough not to tunnel, moving freely out of an obstacle it
+/// overlaps), kept out of the terrain and the ice pillars standing (`walls`:
+/// centre, radius). `assist` eases it towards an opening it pushes past (the
+/// hero's corner assist).
+fn walk(
+    map: &dyn TileSource,
+    walls: &[(Vec2, f32)],
+    position: Vec2,
+    delta: Vec2,
+    radius: f32,
+    assist: f32,
+) -> Vec2 {
     let open = |x: f32, y: f32| {
         map.is_walkable_at(x, y, radius)
             && walls.iter().all(|&(centre, reach)| {
                 centre.distance_squared(Vec2::new(x, y)) >= (reach + radius) * (reach + radius)
             })
     };
-    let steps = (delta.abs().max_element() / MAX_STEP).ceil().max(1.0);
-    let step = delta / steps;
-    for _ in 0..steps as u32 {
-        let stuck = !open(position.x, position.y);
-        if stuck || open(position.x + step.x, position.y) {
-            position.x += step.x;
-        }
-        if stuck || open(position.x, position.y + step.y) {
-            position.y += step.y;
-        }
-    }
-    position
+    Vec2::from(slide(open, position.into(), delta.into(), assist))
 }
 
 /// Applies `(velocity + knockback) * dt` to everything that has a velocity,
 /// the velocity slowed while [`Chilled`] (knockback is not). Only bodies
-/// on foot collide with the terrain and with ice walls.
+/// on foot collide with the terrain and with ice walls; the hero alone is
+/// eased into gaps (the roster's `corner_assist`).
 fn integrate_velocities(
     time: Res<Time>,
     terrain: Res<Terrain>,
+    tuning: Res<Tuning>,
     walls: Query<(&Transform, &IceWall)>,
     mut movers: Query<
-        (&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>),
+        (&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>, Has<Player>),
         Without<IceWall>,
     >,
 ) {
     let dt = time.delta_secs();
     let walls: Vec<(Vec2, f32)> =
         walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
-    for (mut transform, velocity, knockback, body, chilled) in &mut movers {
+    let corner_assist = tuning.roster.movement.corner_assist;
+    for (mut transform, velocity, knockback, body, chilled, hero) in &mut movers {
         let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
         let delta = (velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt;
         if delta == Vec2::ZERO {
@@ -61,7 +56,10 @@ fn integrate_velocities(
         }
         let position = transform.translation.truncate();
         let moved = match body {
-            Some(body) if body.walks => walk(terrain.tiles(), &walls, position, delta, body.radius),
+            Some(body) if body.walks => {
+                let assist = if hero { corner_assist } else { 0.0 };
+                walk(terrain.tiles(), &walls, position, delta, body.radius, assist)
+            }
             _ => position + delta,
         };
         if moved != position {
@@ -111,7 +109,7 @@ mod tests {
     use std::time::Duration;
 
     use bevy::time::TimeUpdateStrategy;
-    use emberbound_domain::world::{Tile, WorldMap};
+    use emberbound_domain::world::{TILE_SIZE, Tile, WorldMap};
 
     use super::*;
 
@@ -144,14 +142,14 @@ mod tests {
         let map = map(OPEN);
         let start = at(2, 2);
         let delta = Vec2::new(13.0, -9.5);
-        assert_eq!(walk(&map, &[], start, delta, RADIUS), start + delta);
+        assert_eq!(walk(&map, &[], start, delta, RADIUS, 0.0), start + delta);
     }
 
     #[test]
     fn walking_diagonally_into_a_wall_slides_along_it() {
         let map = map(WALL);
         let start = at(2, 3);
-        let moved = walk(&map, &[], start, Vec2::new(20.0, 20.0), RADIUS);
+        let moved = walk(&map, &[], start, Vec2::new(20.0, 20.0), RADIUS, 0.0);
         assert!(moved.x < 3.0 * TILE_SIZE - RADIUS + 0.01, "x stops at the wall: {moved}");
         assert_eq!(moved.y, start.y + 20.0, "the free axis keeps moving");
         assert!(map.is_walkable_at(moved.x, moved.y, RADIUS));
@@ -162,7 +160,7 @@ mod tests {
         let map = map(WALL);
         let start = at(1, 3);
         for distance in [TILE_SIZE, 3.0 * TILE_SIZE, 6.0 * TILE_SIZE, 40.0 * TILE_SIZE] {
-            let moved = walk(&map, &[], start, Vec2::new(distance, 0.0), RADIUS);
+            let moved = walk(&map, &[], start, Vec2::new(distance, 0.0), RADIUS, 0.0);
             assert!(moved.x < 3.0 * TILE_SIZE, "{distance} units went through the wall to {moved}");
             assert_eq!(moved.y, start.y);
         }
@@ -177,7 +175,7 @@ mod tests {
         let edge = 2.0 * CHUNK_SIZE as f32 * TILE_SIZE;
         for angle in 0..16 {
             let delta = Vec2::from_angle(angle as f32 * std::f32::consts::TAU / 16.0) * 4.0 * edge;
-            let moved = walk(&world, &[], start, delta, RADIUS);
+            let moved = walk(&world, &[], start, delta, RADIUS, 0.0);
             assert!(world.is_walkable_at(moved.x, moved.y, RADIUS), "ended on blocked ground at {moved}");
             assert!(moved.abs().max_element() < edge, "walked off the loaded chunks to {moved}");
         }
@@ -188,7 +186,7 @@ mod tests {
         let map = map(WALL);
         let start = at(3, 3);
         assert!(!map.is_walkable_at(start.x, start.y, RADIUS));
-        let moved = walk(&map, &[], start, Vec2::new(2.0 * TILE_SIZE, 0.0), RADIUS);
+        let moved = walk(&map, &[], start, Vec2::new(2.0 * TILE_SIZE, 0.0), RADIUS, 0.0);
         assert_eq!(moved, start + Vec2::new(2.0 * TILE_SIZE, 0.0));
         assert!(map.is_walkable_at(moved.x, moved.y, RADIUS));
     }
@@ -265,6 +263,33 @@ mod tests {
         assert!(position(&app, caught).x > pillar.x + 6.0 + RADIUS, "the caught walker walks out");
         let pillar_moved = app.world_mut().query::<(&Transform, &IceWall)>().single(app.world()).unwrap().0;
         assert_eq!(pillar_moved.translation.truncate(), pillar, "a pillar stands still");
+    }
+
+    /// A one-tile gap in a wall (#369: a sand tile between water): the hero,
+    /// a few units off its centre, is eased in and walks through; a
+    /// monster as far off is not, and stays on its side.
+    #[test]
+    fn the_hero_is_eased_into_a_one_tile_gap_and_a_monster_is_not() {
+        let mut app = app(&["...#.#...", "...#.#...", ".........", "........."]);
+        let start = at(4, 0) + Vec2::new(6.0, 0.0);
+        let mover = || {
+            (
+                Transform::from_translation(start.extend(0.0)),
+                Velocity(Vec2::Y * 70.0),
+                Body { radius: RADIUS, walks: true },
+            )
+        };
+        let hero = app.world_mut().spawn((Player, mover())).id();
+        let monster = app.world_mut().spawn(mover()).id();
+        for _ in 0..150 {
+            app.update();
+        }
+        assert!(position(&app, hero).y > 3.0 * TILE_SIZE, "the hero went through: {}", position(&app, hero));
+        assert!(
+            position(&app, monster).y < 2.0 * TILE_SIZE,
+            "the monster stayed: {}",
+            position(&app, monster)
+        );
     }
 
     #[test]
