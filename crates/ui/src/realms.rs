@@ -91,9 +91,10 @@ impl Part {
     fn order(self) -> u32 {
         match self {
             Part::Realms => 0,
-            Part::Back => 1,
             Part::Begin => 2,
             Part::Trial => 3,
+            // The corner pill comes last, after the buttons.
+            Part::Back => 4,
         }
     }
 }

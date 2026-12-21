@@ -39,7 +39,8 @@ use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy, b
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image, title_beside_back,
+    DeviceText, TITLE_ROOM, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+    title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -106,15 +107,17 @@ enum Row {
 
 impl Row {
     /// Where the part sits in the menu's order, top to bottom and left to
-    /// right; Unlock comes and goes between Back and Gear.
+    /// right; Unlock comes and goes before Gear, and Back, in the corner,
+    /// comes last.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
-            Row::Back => 2,
             Row::Unlock => 3,
             Row::Gear => 4,
             Row::Next => 5,
+            // The corner pill comes last, after the buttons.
+            Row::Back => 6,
         }
     }
 }
@@ -342,6 +345,8 @@ fn open(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 row_gap: px(14),
+                // Room for Back and the title in the corner above the cards.
+                padding: UiRect::top(px(TITLE_ROOM)),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -378,7 +383,7 @@ fn open(
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![
                 button(Row::Gear, String::new(), theme::PARCHMENT),
-                // Up/down from the tiles lands here, never on Back.
+                // Up/down from the tiles lands here, not on Gear.
                 (button(Row::Next, String::new(), theme::EMBER), RowEntry)
             ],
         ));
@@ -749,7 +754,7 @@ fn refresh(
             focus.0 = Some(begin);
         }
     }
-    // The Unlock button, between Back and Next, while there is something to buy.
+    // The Unlock button, first in the button row, while there is something to buy.
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
             let (text, color) = caption(Row::Unlock, *browse, &shop, lang);

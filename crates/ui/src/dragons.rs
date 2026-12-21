@@ -77,13 +77,14 @@ enum Part {
 
 impl Part {
     /// Where the part sits in the menu's order; Unlock comes and goes
-    /// between Back and Next.
+    /// before Next, and Back, in the corner, comes last.
     fn order(self) -> u32 {
         match self {
             Part::Dragons => 0,
-            Part::Back => 1,
             Part::Unlock => 2,
             Part::Next => 3,
+            // The corner pill comes last, after the buttons.
+            Part::Back => 4,
         }
     }
 }
@@ -494,7 +495,7 @@ fn refresh(
     {
         focus.0 = Some(begin);
     }
-    // The Unlock button, between Back and Next, while there is something to buy.
+    // The Unlock button, first in the button row, while there is something to buy.
     let locked = matches!(standing(on_show.0, &profile, &tuning, unlock_all), Standing::Locked(_));
     match (locked, find(Part::Unlock), list.single()) {
         (true, None, Ok(list)) => {
