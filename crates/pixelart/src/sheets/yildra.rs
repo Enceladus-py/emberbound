@@ -11,10 +11,18 @@
 //! stream), the legs in each step, and both arms, each placed by a grip
 //! (where the hand is and where its blade points). Her blows leave a
 //! crackling ice-white arc: she fights with lightning.
+//!
+//! Her outfits (see [`crate::Outfit`]) redraw the body and the streaming
+//! cloth from every side over her own legs, grips and moves, so a skin
+//! turns, walks and strikes exactly as she does.
+
+mod outfits;
 
 use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
-use crate::palette::{COAL, FROST, GOLD, ICE, OUTLINE, SKIN, STEEL, STONE, STONE_LIGHT, WHITE, art};
+use crate::palette::{
+    COAL, FROST, GOLD, ICE, OUTLINE, SKIN, STEEL, STONE, STONE_LIGHT, WHITE, art, art_keyed,
+};
 
 /// What Yildra fights with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -517,6 +525,73 @@ const SOUTH_WEST: Side = Side {
 /// The eight facings in [`crate::FACINGS`] order.
 const SIDES: [&Side; 8] = [&SOUTH, &SOUTH_EAST, &EAST, &NORTH_EAST, &NORTH, &NORTH_WEST, &WEST, &SOUTH_WEST];
 
+/// Cloth that streams as she moves (a scarf's tails, a ponytail), drawn by
+/// hand in the four states of her own tails: hanging, stirring, then two
+/// flutters as it streams behind her.
+struct Streamer {
+    states: [Tails; 4],
+    /// Drawn over the body (seen from behind) rather than behind it.
+    front: bool,
+}
+
+/// What she wears seen from one side: the body above the hips (frame rows
+/// 1 to 11) and the cloth that streams from it.
+#[derive(Clone, Copy)]
+struct Dress {
+    body: [&'static str; 11],
+    streamers: &'static [Streamer],
+}
+
+/// A whole look: her own, or an outfit (see [`Outfit`]).
+struct Wear {
+    /// Colours the look's art uses beyond the shared palette.
+    key: &'static [(char, Rgba)],
+    /// The look from each facing; `None` for her own (drawn in [`SIDES`]).
+    dresses: Option<[Dress; 8]>,
+    /// The arms' sleeves and hands.
+    sleeve: Rgba,
+    hand: Rgba,
+    /// Recolours for the legs (drawn in charcoal breeches and brown boots).
+    legs: &'static [(Rgba, Rgba)],
+}
+
+impl Wear {
+    fn dress(&self, side: usize) -> Dress {
+        match &self.dresses {
+            Some(dresses) => dresses[side],
+            None => Dress { body: SIDES[side].body, streamers: std::slice::from_ref(&OWN_TAILS[side]) },
+        }
+    }
+}
+
+const fn own_tails(side: &Side) -> Streamer {
+    Streamer { states: side.tails, front: side.tails_front }
+}
+
+/// Her own sky-blue scarf's tails from each side.
+static OWN_TAILS: [Streamer; 8] = [
+    own_tails(&SOUTH),
+    own_tails(&SOUTH_EAST),
+    own_tails(&EAST),
+    own_tails(&NORTH_EAST),
+    own_tails(&NORTH),
+    own_tails(&NORTH_WEST),
+    own_tails(&WEST),
+    own_tails(&SOUTH_WEST),
+];
+
+/// Her own look.
+const OWN: Wear = Wear { key: &[], dresses: None, sleeve: STONE, hand: SKIN, legs: &[] };
+
+fn wear(outfit: Option<Outfit>) -> &'static Wear {
+    match outfit {
+        None => &OWN,
+        Some(Outfit::CrimsonFox) => &outfits::CRIMSON_FOX,
+        Some(Outfit::Moonblade) => &outfits::MOONBLADE,
+        Some(other) => unreachable!("{other:?} is not Yildra's"),
+    }
+}
+
 /// How far a frame sinks: everything above the hips, and the head again
 /// on its own (a footfall jolts it down into the shoulders).
 #[derive(Clone, Copy)]
@@ -607,7 +682,7 @@ fn turned(dir: (i32, i32), turns: i32) -> (i32, i32) {
 }
 
 /// Draws `item` held in `hand`, with the arm from `shoulder` to the hand.
-fn draw_hand(canvas: &mut Canvas, item: Item, shoulder: (i32, i32), hand: Hand) {
+fn draw_hand(canvas: &mut Canvas, item: Item, shoulder: (i32, i32), hand: Hand, wear: &Wear) {
     let (hx, hy) = hand.at;
     let (dx, dy) = hand.dir;
     let at = |k: i32| (hx + dx * k, hy + dy * k);
@@ -668,15 +743,16 @@ fn draw_hand(canvas: &mut Canvas, item: Item, shoulder: (i32, i32), hand: Hand) 
         }
         Item::Open => {}
     }
-    // The arm: a charcoal sleeve from the shoulder to the hand.
+    // The arm: a sleeve (charcoal in her own look) from the shoulder to
+    // the hand.
     let (sx, sy) = shoulder;
     let steps = (hx - sx).abs().max((hy - sy).abs());
     for i in 1..steps {
         let x = sx + ((hx - sx) as f32 * i as f32 / steps as f32).round() as i32;
         let y = sy + ((hy - sy) as f32 * i as f32 / steps as f32).round() as i32;
-        canvas.set(x, y, STONE);
+        canvas.set(x, y, wear.sleeve);
     }
-    canvas.set(hx, hy, SKIN);
+    canvas.set(hx, hy, wear.hand);
 }
 
 /// The colour of a spark `t` of the way along its path (0 where the blade
@@ -734,11 +810,14 @@ fn streak(canvas: &mut Canvas, item: Item, from: Hand, to: Hand) {
     }
 }
 
-/// One frame: the legs, and over them everything above the hips lowered
-/// by `bob`, the tails in state `tails`, and each hand as `moment` holds
-/// it (with the arc of the blow if `swung_from` is the moment before).
+/// One frame of facing `side` in `wear`: the legs, and over them
+/// everything above the hips lowered by `bob`, the streaming cloth in state
+/// `tails`, and each hand as `moment` holds it (with the arc of the blow if
+/// `swung_from` is the moment before).
+#[allow(clippy::too_many_arguments)]
 fn frame(
-    side: &Side,
+    side: usize,
+    wear: &Wear,
     arms: Arms,
     legs: &[&str; 3],
     bob: Bob,
@@ -746,6 +825,8 @@ fn frame(
     moment: usize,
     swung_from: Option<usize>,
 ) -> Canvas {
+    let dress = wear.dress(side);
+    let side = SIDES[side];
     let dip = bob.body;
     let held = side.hands[index(arms)];
     let mut behind = Canvas::new(16, 16);
@@ -756,26 +837,34 @@ fn frame(
         let hand = fitted(item, held[moment][which]);
         placed[which] = hand;
         let layer = if hand.front { &mut before } else { &mut behind };
-        draw_hand(layer, item, side.shoulders[which], hand);
+        draw_hand(layer, item, side.shoulders[which], hand, wear);
     }
-    let (top, rows) = side.tails[tails];
-    let mut scarf = Canvas::new(16, 16);
-    scarf.blit(&art(rows), 0, top);
+    let streamers: Vec<(bool, Canvas)> = dress
+        .streamers
+        .iter()
+        .map(|streamer| {
+            let (top, rows) = streamer.states[tails];
+            let mut canvas = Canvas::new(16, 16);
+            canvas.blit(&art_keyed(rows, wear.key), 0, top);
+            (streamer.front, canvas)
+        })
+        .collect();
     // The head (frame rows 1 to 7) bobs on its own over the shoulders.
     let mut body = Canvas::new(16, 16);
-    body.blit(&art(&side.body[7..]), 0, 8);
-    body.blit(&art(&side.body[..7]), 0, 1 + bob.head);
+    body.blit(&art_keyed(&dress.body[7..], wear.key), 0, 8);
+    body.blit(&art_keyed(&dress.body[..7], wear.key), 0, 1 + bob.head);
 
     let mut out = Canvas::new(16, 16);
+    let streamer_layer = |out: &mut Canvas, front: bool| {
+        for (_, canvas) in streamers.iter().filter(|(over, _)| *over == front) {
+            out.blit(canvas, 0, dip + bob.head);
+        }
+    };
     out.blit(&behind, 0, dip);
-    if !side.tails_front {
-        out.blit(&scarf, 0, dip + bob.head);
-    }
-    out.blit(&art(legs), 0, 12);
+    streamer_layer(&mut out, false);
+    out.blit(&art(legs).swapped(wear.legs), 0, 12);
     out.blit(&body, 0, dip);
-    if side.tails_front {
-        out.blit(&scarf, 0, dip + bob.head);
-    }
+    streamer_layer(&mut out, true);
     out.blit(&before, 0, dip);
     for x in 0..16 {
         out.set(x, 15, CLEAR);
@@ -824,12 +913,12 @@ fn frame(
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the scarf's tails stirring, each breath held two frames.
 pub fn idle(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
-    let _ = outfit;
-    SIDES
-        .iter()
-        .flat_map(|side| {
-            let rest = frame(side, arms, &side.legs[0], UP, HANG, 0, None);
-            let breath = frame(side, arms, &side.legs[0], DOWN, STIR, 0, None);
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
+            let rest = frame(i, wear, arms, &side.legs[0], UP, HANG, 0, None);
+            let breath = frame(i, wear, arms, &side.legs[0], DOWN, STIR, 0, None);
             [rest.clone(), rest, breath.clone(), breath]
         })
         .collect()
@@ -839,13 +928,13 @@ pub fn idle(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
 /// foot, pass, the head jolting down a pixel at each footfall and the
 /// scarf's tails fluttering out behind her.
 pub fn walk(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
-    let _ = outfit;
-    SIDES
-        .iter()
-        .flat_map(|side| {
-            (0..4).map(move |i| {
-                let (bob, tails) = if i % 2 == 0 { (JOLT, FLUTTER_A) } else { (UP, FLUTTER_B) };
-                frame(side, arms, &side.legs[1 + i], bob, tails, 0, None)
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
+            (0..4).map(move |step| {
+                let (bob, tails) = if step % 2 == 0 { (JOLT, FLUTTER_A) } else { (UP, FLUTTER_B) };
+                frame(i, wear, arms, &side.legs[1 + step], bob, tails, 0, None)
             })
         })
         .collect()
@@ -856,14 +945,14 @@ pub fn walk(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
 /// flick of the knives) with its crackling arc, and the follow-through
 /// over a lunge, the tails flung out behind.
 pub fn strike(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
-    let _ = outfit;
-    SIDES
-        .iter()
-        .flat_map(|side| {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             [
-                frame(side, arms, &side.legs[0], UP, STIR, 1, None),
-                frame(side, arms, &side.legs[5], DOWN, FLUTTER_B, 2, Some(1)),
-                frame(side, arms, &side.legs[5], DOWN, FLUTTER_A, 3, None),
+                frame(i, wear, arms, &side.legs[0], UP, STIR, 1, None),
+                frame(i, wear, arms, &side.legs[5], DOWN, FLUTTER_B, 2, Some(1)),
+                frame(i, wear, arms, &side.legs[5], DOWN, FLUTTER_A, 3, None),
             ]
         })
         .collect()
@@ -879,6 +968,65 @@ mod tests {
             let tails = side.tails.iter().flat_map(|(_, rows)| rows.iter());
             for row in side.body.iter().chain(tails).chain(side.legs.iter().flatten()) {
                 assert_eq!(row.chars().count(), 16, "{row:?}");
+            }
+        }
+        for wear in outfits::ALL {
+            for dress in wear.dresses.expect("an outfit is drawn from every side") {
+                let streamers = dress.streamers.iter().flat_map(|streamer| streamer.states.iter());
+                for row in dress.body.iter().chain(streamers.flat_map(|(_, rows)| rows.iter())) {
+                    assert_eq!(row.chars().count(), 16, "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's art uses only its own colours and the shared palette's:
+    /// no character in it is left unkeyed (and so drawn see-through).
+    #[test]
+    fn outfit_art_is_fully_keyed() {
+        for wear in outfits::ALL {
+            for dress in wear.dresses.unwrap() {
+                let streamers = dress.streamers.iter().flat_map(|streamer| streamer.states.iter());
+                for row in dress.body.iter().chain(streamers.flat_map(|(_, rows)| rows.iter())) {
+                    let canvas = art_keyed(&[row], wear.key);
+                    let drawn = (0..16).filter(|&x| canvas.get(x, 0)[3] > 0).count();
+                    let marked = row.chars().filter(|&c| c != '.').count();
+                    assert_eq!(drawn, marked, "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's streaming cloth moves as she walks and strikes, like her
+    /// own scarf's tails: every state of it differs from the others.
+    #[test]
+    fn outfit_cloth_streams_on_the_walk() {
+        for outfit in [Outfit::CrimsonFox, Outfit::Moonblade] {
+            let wear = wear(Some(outfit));
+            for (i, side) in SIDES.iter().enumerate() {
+                let drawn: Vec<Vec<u8>> = [HANG, STIR, FLUTTER_A, FLUTTER_B]
+                    .into_iter()
+                    .map(|tails| frame(i, wear, Arms::Daggers, &side.legs[1], UP, tails, 0, None).into_rgba())
+                    .collect();
+                for a in 0..drawn.len() {
+                    for b in a + 1..drawn.len() {
+                        assert_ne!(
+                            drawn[a], drawn[b],
+                            "{outfit:?} facing {i}: tail states {a} and {b} look alike"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// No outfit leaves her own look's scarf or hood in sight: its body is
+    /// redrawn from every side.
+    #[test]
+    fn outfits_redraw_the_body_from_every_side() {
+        for wear in outfits::ALL {
+            for (i, dress) in wear.dresses.unwrap().iter().enumerate() {
+                assert_ne!(dress.body, SIDES[i].body, "facing {i}");
             }
         }
     }
