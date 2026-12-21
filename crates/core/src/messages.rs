@@ -160,6 +160,14 @@ pub enum FxKind {
     DeathPuff,
     /// Burst of embers (dragon death, level up).
     EmberBurst,
+    /// A jagged lightning arc from `position` to the request's `to`
+    /// (Stormcall's leap).
+    ChainArc,
+    /// A bolt of lightning striking down onto `position` (Thunderhead).
+    SkyBolt,
+    /// A thin ring of frost spreading out from `position` until it reaches
+    /// the request's `to` (Frost Nova).
+    FrostRing,
 }
 
 /// Ask `ui` to play an effect at a world position. Anyone may write this.
@@ -171,17 +179,25 @@ pub struct FxRequest {
     /// `position`. The scatter is drawn by `ui` from its own rng, so
     /// gameplay never spends `GameRng` on looks.
     pub spread: f32,
+    /// Where an effect that spans a distance reaches: an arc's other end, a
+    /// ring's edge. `None` for an effect at one spot.
+    pub to: Option<Vec2>,
 }
 
 impl FxRequest {
     /// `kind` exactly at `position`.
     pub fn at(kind: FxKind, position: Vec2) -> Self {
-        Self { kind, position, spread: 0.0 }
+        Self { kind, position, spread: 0.0, to: None }
     }
 
     /// `kind` somewhere within `spread` world units of `position`.
     pub fn scattered(kind: FxKind, position: Vec2, spread: f32) -> Self {
-        Self { kind, position, spread }
+        Self { kind, position, spread, to: None }
+    }
+
+    /// `kind` spanning from `from` to `to` (an arc, a ring's edge).
+    pub fn between(kind: FxKind, from: Vec2, to: Vec2) -> Self {
+        Self { kind, position: from, spread: 0.0, to: Some(to) }
     }
 }
 

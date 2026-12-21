@@ -3,7 +3,9 @@
 // the Bog witch, then lures the mother. She breeds leeches a few seconds in,
 // and with the Warrior standing still they latch on and poison him (she
 // heals on up to three that cling); smitten at last, she falls, and the run
-// goes on, for the Hydra is still to come. Checked to hold for seeds 1-10.
+// goes on, for the Hydra is still to come. Checked to hold for seeds 1-10
+// (the level-up picks take the third card, which holds there since the
+// Thunderhead and Frost Nova joined the draw, #373, #374).
 (
     seed: 1,
     ticks: 1100,
@@ -15,9 +17,9 @@
         Wait(ticks: 10), SpawnHorde(count: 85), Wait(ticks: 2), SmiteMonsters,
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 280), Heal,
         SmiteDragon, Wait(ticks: 200),
-        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
-        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
-        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2),
+        ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2),
+        ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2),
     ],
     expect: [
         // The third horde's fall lures the mother.

@@ -17,6 +17,7 @@ mod pad;
 mod portrait;
 mod projectiles;
 mod props;
+mod storm;
 mod tamrin;
 mod taskurt;
 mod tiles;
@@ -307,6 +308,9 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::ComboArc => effects::combo_arc(),
         SpriteId::ComboBurst => effects::combo_burst(),
         SpriteId::ShotGlow => projectiles::shot_glow(),
+        SpriteId::ChainArc => storm::chain_arc(),
+        SpriteId::SkyBolt => storm::sky_bolt(),
+        SpriteId::FrostRing => storm::frost_ring(),
         SpriteId::AimPointer => effects::aim_pointer(),
         SpriteId::AimMark => effects::aim_mark(),
         SpriteId::BoonGlyphs => glyphs::boon_glyphs(),

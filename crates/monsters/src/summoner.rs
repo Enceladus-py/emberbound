@@ -281,7 +281,7 @@ fn raise(
             let Some(spot) = spot else { continue };
             let raised = spawner.spawn_monster(&spec, spot);
             spawner.commands.entity(raised).insert(Raised { by: summoner });
-            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: RAISE_DUST });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: RAISE_DUST, to: None });
             if spec.behavior.pack_size().is_some() {
                 match packs.iter_mut().find(|(pack, _)| pack.kind == kind) {
                     Some((_, members)) => members.push(raised),
@@ -411,8 +411,8 @@ fn portals(
         else {
             continue;
         };
-        fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: PORTAL_SMOKE });
-        fx.write(FxRequest { kind: FxKind::DeathPuff, position: to, spread: PORTAL_SMOKE });
+        fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: PORTAL_SMOKE, to: None });
+        fx.write(FxRequest { kind: FxKind::DeathPuff, position: to, spread: PORTAL_SMOKE, to: None });
         transform.translation.x = to.x;
         transform.translation.y = to.y;
     }

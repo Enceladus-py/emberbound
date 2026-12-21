@@ -208,7 +208,7 @@ fn act(
                 commands.entity(entity).remove::<Invulnerable>().insert(brain.bite());
                 show = Some(SpriteId::SandSerpent);
                 shake.add(BREACH_SHAKE);
-                fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: BREACH_DUST });
+                fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: BREACH_DUST, to: None });
                 let direction = brain.heading;
                 velocity.0 = direction * pattern.arc_distance / pattern.arc_seconds;
                 Phase::Arc { left: pattern.arc_seconds, direction, spat: false }

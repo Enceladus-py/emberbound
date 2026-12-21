@@ -100,7 +100,7 @@ fn raise(
                 YSort,
                 DespawnOnExit(GameState::InRun),
             ));
-            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: PILLAR_DUST });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: PILLAR_DUST, to: None });
         }
     }
 }
@@ -117,7 +117,7 @@ fn melt(
         if melting.left <= 0.0 {
             commands.entity(pillar).despawn();
             let position = transform.translation.truncate();
-            fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: PILLAR_DUST });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: PILLAR_DUST, to: None });
         }
     }
 }

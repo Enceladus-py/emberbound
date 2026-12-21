@@ -9,6 +9,7 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use emberbound_core::{
     FxKind, FxRequest, FxRng, GameState, LeveledUp, Player, PlayerProfile, SpriteId, SpriteLibrary, layer,
 };
@@ -23,6 +24,14 @@ const EMBER_LIFETIME: f32 = 0.7;
 /// Downward pull on burst embers, world units per second squared.
 const EMBER_GRAVITY: f32 = 90.0;
 const RING_SPEED: f32 = 74.0;
+/// Lightning flickers fast; the frost ring spreads a little slower.
+const ARC_FPS: f32 = 16.0;
+const BOLT_FPS: f32 = 14.0;
+const FROST_FPS: f32 = 16.0;
+/// The chain arc's sheet is this long; it is stretched to the gap it spans.
+const ARC_LENGTH: f32 = 32.0;
+/// The frost ring's last frame reaches this far from the sheet's middle.
+const FROST_REACH: f32 = 22.0;
 
 /// How many effects may be alive at once, and how many make one.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,6 +124,23 @@ fn play_requests(
                 };
                 commands.spawn((DespawnOnExit(GameState::InRun), Flare, library.one_shot(sprite, fps), at));
             }
+            FxKind::ChainArc | FxKind::SkyBolt | FxKind::FrostRing => {
+                if live_flares >= budget.flares {
+                    continue;
+                }
+                live_flares += 1;
+                let (sprite, fps, transform) = span(request.kind, position, request.to);
+                // The sky bolt stands on the spot it strikes, the others
+                // lie round their middle.
+                let anchor = if sprite == SpriteId::SkyBolt { Anchor::BOTTOM_CENTER } else { Anchor::CENTER };
+                commands.spawn((
+                    DespawnOnExit(GameState::InRun),
+                    Flare,
+                    library.one_shot(sprite, fps),
+                    anchor,
+                    transform,
+                ));
+            }
             FxKind::EmberBurst => {
                 let wanted = rng.range(budget.burst.0, budget.burst.1) as usize;
                 let count = wanted.min(budget.embers.saturating_sub(live_embers));
@@ -126,6 +152,30 @@ fn play_requests(
                 }
             }
         }
+    }
+}
+
+/// Where an effect that spans a distance is drawn: a chain arc stretched
+/// and turned from `from` to `to`, a sky bolt standing on its spot, a frost
+/// ring grown to reach `to`. The sky bolt is anchored at its foot.
+fn span(kind: FxKind, from: Vec2, to: Option<Vec2>) -> (SpriteId, f32, Transform) {
+    let to = to.unwrap_or(from);
+    match kind {
+        FxKind::ChainArc => {
+            let gap = to - from;
+            let middle = (from + to) / 2.0;
+            let transform = Transform::from_translation(middle.extend(layer::FX))
+                .with_rotation(Quat::from_rotation_z(gap.to_angle()))
+                .with_scale(Vec3::new((gap.length() / ARC_LENGTH).max(0.25), 1.0, 1.0));
+            (SpriteId::ChainArc, ARC_FPS, transform)
+        }
+        FxKind::FrostRing => {
+            let reach = (to.distance(from) / FROST_REACH).max(0.25);
+            let transform =
+                Transform::from_translation(from.extend(layer::FX)).with_scale(Vec3::splat(reach));
+            (SpriteId::FrostRing, FROST_FPS, transform)
+        }
+        _ => (SpriteId::SkyBolt, BOLT_FPS, Transform::from_translation(from.extend(layer::FX))),
     }
 }
 
@@ -225,5 +275,24 @@ mod tests {
         let (low, _) = flood(&mut app(GraphicsQuality::Low), 1);
         let (high, _) = flood(&mut app(GraphicsQuality::High), 1);
         assert!((4..=5).contains(&low) && (10..=14).contains(&high), "low {low}, high {high}");
+    }
+
+    /// A chain arc spans the gap between its ends, a frost ring reaches
+    /// its edge, and a sky bolt stands where it strikes.
+    #[test]
+    fn spanning_effects_cover_their_distance() {
+        let (sprite, _, arc) = span(FxKind::ChainArc, Vec2::ZERO, Some(Vec2::new(0.0, 64.0)));
+        assert_eq!(sprite, SpriteId::ChainArc);
+        assert!((arc.translation.truncate() - Vec2::new(0.0, 32.0)).length() < 1e-4);
+        assert!((arc.scale.x - 2.0).abs() < 1e-4, "64 long over a 32-long sheet");
+        assert!((arc.rotation.to_euler(EulerRot::XYZ).2 - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+
+        let (sprite, _, ring) = span(FxKind::FrostRing, Vec2::ZERO, Some(Vec2::new(44.0, 0.0)));
+        assert_eq!(sprite, SpriteId::FrostRing);
+        assert!((ring.scale.x - 2.0).abs() < 1e-4);
+
+        let (sprite, _, bolt) = span(FxKind::SkyBolt, Vec2::new(5.0, 7.0), None);
+        assert_eq!(sprite, SpriteId::SkyBolt);
+        assert_eq!(bolt.translation.truncate(), Vec2::new(5.0, 7.0));
     }
 }

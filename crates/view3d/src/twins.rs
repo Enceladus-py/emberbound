@@ -124,11 +124,11 @@ impl Class {
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
-            | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale => Self::Sweep,
+            | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | HydraScar
-            | AimMark | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing => Self::Mark,
+            | AimMark | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
-            Spark | Puff | WhistleNote | Glow | ComboBurst => Self::Mote,
+            Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
         }

@@ -1,0 +1,26 @@
+// Frost Nova (#374): three stacks burst a ring of frost from the hero for 30
+// every 5 s, throwing back and chilling what it reaches. Standing still in
+// a 40-monster horde without ever swinging (healed every 2 s for 11 s), two
+// rings fell part of the crowd round the hero; without them the companion's
+// bolts fell next to nothing (see `ember_wake_ring.ron`). 13-18 kills on
+// seeds 1-10.
+(
+    seed: 1,
+    ticks: 660,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    commands: [
+        GrantBoon(boon: FrostNova), GrantBoon(boon: FrostNova), GrantBoon(boon: FrostNova),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (), ticks: 120),
+        Heal, Hold(intent: (), ticks: 120),
+        Heal, Hold(intent: (), ticks: 120),
+        Heal, Hold(intent: (), ticks: 120),
+        Heal, Hold(intent: (), ticks: 120),
+        Heal, Hold(intent: (), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 659, hero_alive: true, kills_at_least: 10),
+    ],
+)

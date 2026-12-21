@@ -317,7 +317,7 @@ fn act(
                 );
                 brain.ring_angle = (angle + PI / pattern.ring_shards.max(1) as f32) % TAU;
                 shake.add(SLAM_SHAKE);
-                fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: SLAM_DUST });
+                fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: SLAM_DUST, to: None });
                 Action::Slam { rings_left: rings_left - 1, next_in: pattern.ring_every }
             }
             Action::Slam { rings_left, next_in } => {
@@ -387,7 +387,7 @@ fn trail_and_call(
             let Some(spot) = spot else { continue };
             let called = spawner.spawn_monster(&spec, spot);
             spawner.commands.entity(called).insert(Raised { by: brute });
-            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: CALL_DUST });
+            fx.write(FxRequest { kind: FxKind::DeathPuff, position: spot, spread: CALL_DUST, to: None });
         }
     }
 }

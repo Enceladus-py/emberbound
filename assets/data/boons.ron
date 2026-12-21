@@ -254,6 +254,12 @@
                 (stat: HeartHeal, change: Plus(10.0)),
             ],
         ),
+        // More animated kut: a bolt from the sky (#373) and a ring of frost
+        // (#374), each every few seconds. ThunderDamage and FrostNovaDamage
+        // are their damage; how often, how far and the frost's chill are the
+        // `thunder_*` and `frost_*` fields of `powers` below.
+        (boon: Thunderhead, rarity: Rare, max_stacks: Some(3), effects: [(stat: ThunderDamage, change: Plus(16.0))]),
+        (boon: FrostNova, rarity: Rare, max_stacks: Some(3), effects: [(stat: FrostNovaDamage, change: Plus(10.0))]),
         // Weapon evolutions. A boss chest deals its weapon pattern's
         // evolution first, once the hero holds the kut it `needs`; an
         // ordinary offer never deals one. Each is Legendary, taken once.
@@ -370,6 +376,10 @@
     //   halo_*: the Ember Halo's circle, its turn (radians a second), how
     //     near an ember touches, the seconds before it burns the same foe
     //     again, and its knockback.
+    //   thunder_*: Thunderhead's seconds between bolts, how far from the
+    //     hero one may strike, and its knockback.
+    //   frost_*: the Frost Nova's seconds between rings, how far a ring
+    //     spreads, its knockback, and the chill it leaves (slow, seconds).
     // Left out, a field keeps these numbers.
     powers: (
         smoulder_seconds: 3.0,
@@ -388,5 +398,13 @@
         halo_touch: 7.0,
         halo_rehit: 0.6,
         halo_knockback: 30.0,
+        thunder_every: 2.4,
+        thunder_range: 120.0,
+        thunder_knockback: 60.0,
+        frost_every: 5.0,
+        frost_radius: 56.0,
+        frost_knockback: 110.0,
+        frost_slow: 0.35,
+        frost_chill_seconds: 2.0,
     ),
 )

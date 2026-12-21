@@ -128,10 +128,15 @@ pub enum Boon {
     ShadowRend,
     /// The Dragon Whistle's evolution (with Ember Heart).
     ElderBond,
+    // More animated kut (#373, #374).
+    /// Lightning strikes a monster near the hero every few seconds.
+    Thunderhead,
+    /// A ring of frost bursts from the hero every few seconds.
+    FrostNova,
 }
 
 impl Boon {
-    pub const ALL: [Boon; 53] = [
+    pub const ALL: [Boon; 55] = [
         Boon::WhettedEdge,
         Boon::WardensVigor,
         Boon::Fleetfoot,
@@ -185,6 +190,8 @@ impl Boon {
         Boon::Earthshaker,
         Boon::ShadowRend,
         Boon::ElderBond,
+        Boon::Thunderhead,
+        Boon::FrostNova,
     ];
 
     /// Whether the boon comes at a price (shown with
@@ -215,7 +222,8 @@ impl Boon {
             | Boon::InfernoMaw
             | Boon::StormVolley
             | Boon::SunWheel
-            | Boon::Earthshaker => Aspect::Blade,
+            | Boon::Earthshaker
+            | Boon::Thunderhead => Aspect::Blade,
             Boon::WardensVigor
             | Boon::Scalemail
             | Boon::Kindling
@@ -227,7 +235,8 @@ impl Boon {
             | Boon::EmberWard
             | Boon::SecondWind
             | Boon::DeepRoots
-            | Boon::UmaysGrace => Aspect::Vigor,
+            | Boon::UmaysGrace
+            | Boon::FrostNova => Aspect::Vigor,
             Boon::Fleetfoot
             | Boon::Wingbeat
             | Boon::EmberWake
@@ -295,10 +304,13 @@ pub enum Stat {
     CritArc,
     ThornBurst,
     LastLight,
+    // More animated kut (#373, #374).
+    ThunderDamage,
+    FrostNovaDamage,
 }
 
 impl Stat {
-    pub const ALL: [Stat; 41] = [
+    pub const ALL: [Stat; 43] = [
         Stat::MaxHealth,
         Stat::MoveSpeed,
         Stat::Damage,
@@ -342,6 +354,8 @@ impl Stat {
         Stat::CritArc,
         Stat::ThornBurst,
         Stat::LastLight,
+        Stat::ThunderDamage,
+        Stat::FrostNovaDamage,
     ];
 
     /// Whole-number stats (and the Last Stand switch) only take whole numbers.
@@ -447,6 +461,8 @@ impl Stat {
             Stat::CritArc => stats.crit_arc,
             Stat::ThornBurst => stats.thorn_burst,
             Stat::LastLight => stats.last_light,
+            Stat::ThunderDamage => stats.thunder_damage,
+            Stat::FrostNovaDamage => stats.frost_nova_damage,
         }
     }
 
@@ -496,6 +512,8 @@ impl Stat {
             Stat::CritArc => stats.crit_arc = value,
             Stat::ThornBurst => stats.thorn_burst = value,
             Stat::LastLight => stats.last_light = value,
+            Stat::ThunderDamage => stats.thunder_damage = value,
+            Stat::FrostNovaDamage => stats.frost_nova_damage = value,
         }
     }
 }

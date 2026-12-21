@@ -6,7 +6,7 @@
 //!
 //! Frame order inside this crate:
 //! `aim -> shadowstep -> Asena's Fury -> sword -> volley -> nova -> companion (growth, the Rally, flight, volleys) -> pickup motion ->
-//! owed kut blows, smoulder -> projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> a comet (Comet Trail) -> Tengri's Wrath -> meteors -> the flail's ball -> the ember halo ->
+//! owed kut blows, smoulder -> projectiles (launch, homing, the Bulwark's reflection, strikes), a radiant breath's sweep / contact / lava -> a comet (Comet Trail) -> Tengri's Wrath -> meteors -> the flail's ball -> the ember halo -> Thunderhead, the Frost Nova ->
 //! invulnerability, the ember ward, damage, a crit's arc (Blood Moon), a thorn burst (Bramble Fortress), the kut that answer the hero's blows (lifesteal, execution, lightning, chill, smoulder), a dune scorpion's sting, loot, kills for Asena's Fury, collection, folding far loot,
 //! healing moss, regeneration, Second Wind -> burial`.
 //! Within resolution, a frost breath's chill, a dune scorpion's poison and a
@@ -47,6 +47,7 @@ mod rush;
 mod second_wind;
 mod skyfall;
 mod smoulder;
+mod storm;
 mod stormcall;
 mod ward;
 
@@ -144,6 +145,8 @@ impl Plugin for CombatPlugin {
                         meteor::land,
                         flail::whirl,
                         halo::whirl,
+                        storm::thunder,
+                        storm::frost_nova,
                     )
                         .chain()
                         .in_set(GameSet::Combat.of(Owner::Combat)),

@@ -498,6 +498,69 @@ pub(super) fn winged_heart() -> Canvas {
     icon
 }
 
+/// A dark storm cloud, a forked bolt of pale lightning striking below it.
+pub(super) fn thunderhead() -> Canvas {
+    let mut icon = Canvas::new(24, 24);
+    let bolt = layer(|c| {
+        c.polygon(
+            &[(13.5, 8.0), (7.5, 16.5), (11.0, 16.5), (9.0, 21.0), (17.0, 14.5), (13.0, 14.5), (16.0, 8.0)],
+            FROST,
+        );
+    })
+    .bevel(FROST, WHITE, SKY, 1, 1);
+    stack(&mut icon, &bolt);
+    let fork = layer(|c| {
+        c.line((15.0, 15.5), (19.0, 18.0), 1.0, ICE);
+        c.line((19.0, 18.0), (18.5, 20.5), 1.0, ICE);
+    });
+    icon.blit(&fork, 0, 0);
+    let cloud = layer(|c| {
+        c.ellipse(12.0, 8.0, 9.5, 2.6, STONE);
+        c.disc(7.5, 6.5, 3.2, STONE);
+        c.disc(12.5, 5.5, 3.6, STONE);
+        c.disc(17.0, 6.8, 2.8, STONE);
+    })
+    .bevel(STONE, STONE_LIGHT, STONE_DARK, 1, 2);
+    stack(&mut icon, &cloud);
+    let shade = layer(|c| {
+        c.fill_rect(5, 9, 14, 1, NAVY);
+        c.set(9, 8, STONE_DARK);
+        c.set(15, 8, STONE_DARK);
+    });
+    icon.blit(&shade, 0, 0);
+    icon
+}
+
+/// A small six-pointed star of ice in a ring of frost, with shards on the
+/// ring.
+pub(super) fn frost_nova() -> Canvas {
+    let mut icon = Canvas::new(24, 24);
+    let ring =
+        layer(|c| arc(c, 12.0, 12.0, 10.0, 2.0, 0.0, TAU - 0.01, &[ICE], 1.0)).bevel(ICE, FROST, SKY, 1, 1);
+    stack(&mut icon, &ring);
+    let shards = layer(|c| {
+        for k in 0..4 {
+            let angle = PI / 4.0 + k as f32 * PI / 2.0;
+            let (cos, sin) = (angle.cos(), angle.sin());
+            c.line((12.0 + 8.5 * cos, 12.0 + 8.5 * sin), (12.0 + 11.0 * cos, 12.0 + 11.0 * sin), 1.6, FROST);
+        }
+    });
+    icon.blit(&shards, 0, 0);
+    let star = layer(|c| {
+        for k in 0..3 {
+            let angle = PI / 2.0 + k as f32 * PI / 3.0;
+            let (cos, sin) = (angle.cos() * 5.0, angle.sin() * 5.0);
+            c.line((12.0 - cos, 12.0 - sin), (12.0 + cos, 12.0 + sin), 1.6, ICE);
+        }
+        c.disc(12.0, 12.0, 1.6, ICE);
+    })
+    .bevel(ICE, FROST, SKY, 1, 1);
+    stack(&mut icon, &star);
+    icon.set(11, 11, WHITE);
+    icon.set(12, 7, WHITE);
+    icon
+}
+
 /// `color` at a given opacity.
 fn alpha_of(color: crate::canvas::Rgba, a: u8) -> crate::canvas::Rgba {
     [color[0], color[1], color[2], a]

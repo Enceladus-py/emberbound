@@ -659,6 +659,8 @@ impl Progression {
             crit_arc: 0.0,
             thorn_burst: 0.0,
             last_light: 0.0,
+            thunder_damage: 0.0,
+            frost_nova_damage: 0.0,
         }
     }
 
@@ -821,6 +823,11 @@ pub struct HeroStats {
     /// Share by which the wait between attacks is shorter in Last Stand
     /// (0 = none).
     pub last_light: f32,
+    // More animated kut (#373, #374).
+    /// Damage of Thunderhead's bolt from the sky (0 = none).
+    pub thunder_damage: f32,
+    /// Damage of the Frost Nova's ring (0 = none).
+    pub frost_nova_damage: f32,
 }
 
 impl Default for HeroStats {

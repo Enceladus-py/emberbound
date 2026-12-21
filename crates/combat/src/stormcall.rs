@@ -49,6 +49,7 @@ pub fn arc(
             .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
         if let Some((target, at, _)) = nearest {
             follow_ups.owe(target, AttackProfile::flat(leap, shape.arc_knockback), from);
+            fx.write(FxRequest::between(FxKind::ChainArc, from, at));
             fx.write(FxRequest::at(FxKind::HitSpark, at));
         }
     }

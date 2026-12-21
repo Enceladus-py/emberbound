@@ -369,6 +369,19 @@ pub enum SpriteId {
     /// its head, a short trail fading behind it. Drawn in greys, tinted by
     /// the shot's side when drawn.
     ShotGlow,
+    // --- Storm and frost boons (#372, #373, #374) ---
+    /// A jagged arc of lightning from the middle of its left edge to the
+    /// middle of its right one (32x8, three frames: a new jag each frame,
+    /// the last breaking up), stretched and turned to span two monsters.
+    ChainArc,
+    /// A bolt of lightning striking from the sky (16x48, four frames:
+    /// reaching down, landing with a small flash, thinning into sparks, a
+    /// fading flicker), landing at the bottom centre (`8, 47`).
+    SkyBolt,
+    /// A thin ring of ice spreading over the ground from a clear centre
+    /// (48x48, five frames: from about 6 pixels out to about 22, the last
+    /// breaking up), drawn flat and scaled to the power's reach.
+    FrostRing,
     // --- Aiming ---
     /// 7x7 arrowhead pointing RIGHT: where the next swing goes.
     AimPointer,
@@ -822,10 +835,15 @@ pub enum BoonGlyph {
     EvolvedShadowRend,
     /// A flame heart in a ring of dawn light (the Dragon Whistle's evolution).
     EvolvedElderBond,
+    // The storm and frost kut's icons.
+    /// A dark storm cloud with a forked bolt striking below it.
+    Thunderhead,
+    /// A small star of ice in a ring of frost.
+    FrostNova,
 }
 
 impl BoonGlyph {
-    pub const ALL: [BoonGlyph; 53] = [
+    pub const ALL: [BoonGlyph; 55] = [
         BoonGlyph::Whetstone,
         BoonGlyph::ShieldHeart,
         BoonGlyph::WingedBoot,
@@ -879,11 +897,13 @@ impl BoonGlyph {
         BoonGlyph::EvolvedEarthshaker,
         BoonGlyph::EvolvedShadowRend,
         BoonGlyph::EvolvedElderBond,
+        BoonGlyph::Thunderhead,
+        BoonGlyph::FrostNova,
     ];
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 239] = [
+    pub const ALL: [SpriteId; 242] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1089,6 +1109,9 @@ impl SpriteId {
         SpriteId::ComboArc,
         SpriteId::ComboBurst,
         SpriteId::ShotGlow,
+        SpriteId::ChainArc,
+        SpriteId::SkyBolt,
+        SpriteId::FrostRing,
         SpriteId::AimPointer,
         SpriteId::AimMark,
         SpriteId::BoonGlyphs,
@@ -1370,7 +1393,9 @@ mod tests {
             ImpPortal | SafeRing => (16, 16),
             GoblinKing | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller => (32, 32),
             HeroPortraits | CooldownSweep => (32, 32),
-            ChargeRing => (48, 48),
+            ChargeRing | FrostRing => (48, 48),
+            ChainArc => (32, 8),
+            SkyBolt => (16, 48),
             AimPointer => (7, 7),
             AimMark => (9, 9),
             HeroIdle
