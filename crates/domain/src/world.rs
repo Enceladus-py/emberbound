@@ -310,6 +310,81 @@ impl ValueNoise {
     }
 }
 
+/// Longest distance a walker moves between two collision checks. Half a
+/// tile can never skip over an obstacle.
+const MAX_STEP: f32 = TILE_SIZE * 0.5;
+
+/// Moves a walker from `position` by `delta`, where `open(x, y)` says
+/// whether it fits at a point: one axis at a time, so it slides along
+/// obstacles instead of sticking to them, in steps short enough not to
+/// tunnel. A walker that already overlaps an obstacle (spawned or shoved
+/// there) moves freely until it is out again.
+///
+/// With `assist` above 0 (the hero's corner assist), a walker pushing
+/// mostly along one axis into an obstacle, with an opening at most
+/// `assist` units to its side, is eased sideways towards the opening as
+/// fast as it pushes: so a one-tile gap (a sand tile between water) can be
+/// entered without lining up to the pixel.
+pub fn slide(
+    open: impl Fn(f32, f32) -> bool,
+    position: (f32, f32),
+    delta: (f32, f32),
+    assist: f32,
+) -> (f32, f32) {
+    let (mut x, mut y) = position;
+    let steps = (delta.0.abs().max(delta.1.abs()) / MAX_STEP).ceil().max(1.0);
+    let (sx, sy) = (delta.0 / steps, delta.1 / steps);
+    for _ in 0..steps as u32 {
+        let stuck = !open(x, y);
+        if stuck || open(x + sx, y) {
+            x += sx;
+        } else if sx.abs() > sy.abs()
+            && let Some(side) = opening(&open, (x, y), (sx, 0.0), assist)
+        {
+            y += side.signum() * side.abs().min(sx.abs());
+        }
+        if stuck || open(x, y + sy) {
+            y += sy;
+        } else if sy.abs() > sx.abs()
+            && let Some(side) = opening(&open, (x, y), (0.0, sy), assist)
+        {
+            x += side.signum() * side.abs().min(sy.abs());
+        }
+    }
+    (x, y)
+}
+
+/// The nearest sideways offset, at most `reach` units across `push`, from
+/// which a walker at `at` could take the step `push`, with open ground all
+/// the way there; `None` when there is none.
+fn opening(open: &impl Fn(f32, f32) -> bool, at: (f32, f32), push: (f32, f32), reach: f32) -> Option<f32> {
+    if reach <= 0.0 {
+        return None;
+    }
+    // Across the push: y for a push along x, x for one along y.
+    let across = |offset: f32| if push.0 != 0.0 { (at.0, at.1 + offset) } else { (at.0 + offset, at.1) };
+    let mut blocked = [false, false];
+    let mut offset = 1.0;
+    while offset <= reach {
+        for (index, sign) in [1.0f32, -1.0].into_iter().enumerate() {
+            if blocked[index] {
+                continue;
+            }
+            let (ax, ay) = across(sign * offset);
+            if !open(ax, ay) {
+                blocked[index] = true;
+            } else if open(ax + push.0, ay + push.1) {
+                return Some(sign * offset);
+            }
+        }
+        if blocked == [true, true] {
+            return None;
+        }
+        offset += 1.0;
+    }
+    None
+}
+
 /// Generates a valley: meadows, ponds, copses and ruins, walled in by forest
 /// with a guaranteed clearing in the middle.
 pub fn generate(width: u32, height: u32, rng: &mut dyn RandomSource) -> WorldMap {
@@ -542,5 +617,84 @@ mod tests {
             }
         }
         assert!(routed > (2 * radius + 1).pow(2) as usize / 3, "only {routed} tiles routed");
+    }
+
+    /// A map drawn in text, top row first: `~` water, `s` sand, `#` rock,
+    /// anything else grass.
+    fn drawn(rows: &[&str]) -> WorldMap {
+        let tiles = rows
+            .iter()
+            .rev()
+            .flat_map(|row| {
+                row.chars().map(|c| match c {
+                    '~' => Tile::Water,
+                    's' => Tile::Sand,
+                    '#' => Tile::Rock,
+                    _ => Tile::Grass,
+                })
+            })
+            .collect();
+        WorldMap::from_tiles(rows[0].len() as u32, rows.len() as u32, tiles)
+    }
+
+    /// Water, sand, water across the map (#369): the sand is the only way
+    /// north.
+    const FORD: &[&str] = &[".......", ".......", "~~~s~~~", ".......", "......."];
+    const BODY: f32 = 5.0;
+    const ASSIST: f32 = 8.0;
+
+    /// Walks north from `(x, centre of row 0)` for `seconds` at 60 steps a
+    /// second and the hero's pace, and returns where the walker ends.
+    fn walk_north(map: &WorldMap, x: f32, assist: f32, drift: f32) -> (f32, f32) {
+        let open = |wx: f32, wy: f32| map.is_walkable_at(wx, wy, BODY);
+        let mut at = (x, WorldMap::tile_center(0, 0).1);
+        for _ in 0..120 {
+            at = slide(open, at, (drift / 60.0, 70.0 / 60.0), assist);
+        }
+        at
+    }
+
+    #[test]
+    fn a_sand_tile_between_water_tiles_lets_the_hero_through_off_centre() {
+        let map = drawn(FORD);
+        let centre = WorldMap::tile_center(3, 0).0;
+        // Anywhere over the sand tile, pushing straight on or with a thumb's
+        // drift either way.
+        for off in [-7.5, -6.0, -4.0, 0.0, 4.0, 6.0, 7.5] {
+            for drift in [0.0, 10.0, -10.0] {
+                let (x, y) = walk_north(&map, centre + off, ASSIST, drift);
+                assert!(y > 3.0 * TILE_SIZE, "from {off} off centre, drifting {drift}: stuck at ({x}, {y})");
+                assert!(map.is_walkable_at(x, y, BODY));
+            }
+        }
+        // Without the assist the hero only gets through when lined up to
+        // within a few units: the bug.
+        let (_, y) = walk_north(&map, centre + 6.0, 0.0, 0.0);
+        assert!(y < 2.0 * TILE_SIZE, "no assist, no way through: {y}");
+    }
+
+    #[test]
+    fn the_assist_only_eases_towards_an_opening_it_can_reach() {
+        let map = drawn(FORD);
+        // Two tiles off, the gap is too far: the hero stays at the shore.
+        let far = WorldMap::tile_center(1, 0).0;
+        let (x, y) = walk_north(&map, far, ASSIST, 0.0);
+        assert!(y < 2.0 * TILE_SIZE && (x - far).abs() < 0.01, "eased from afar to ({x}, {y})");
+        // A wall with no gap at all: nothing to ease towards.
+        let wall = drawn(&[".......", "#######", "......."]);
+        let open = |wx: f32, wy: f32| wall.is_walkable_at(wx, wy, BODY);
+        let start = WorldMap::tile_center(3, 0);
+        let moved = (0..60).fold(start, |at, _| slide(open, at, (0.0, 2.0), ASSIST));
+        assert_eq!(moved.0, start.0);
+        assert!(moved.1 < TILE_SIZE);
+    }
+
+    #[test]
+    fn sliding_on_open_ground_moves_by_the_full_delta() {
+        let map = drawn(&["......", "......", "......", "......"]);
+        let open = |wx: f32, wy: f32| map.is_walkable_at(wx, wy, BODY);
+        let start = WorldMap::tile_center(2, 2);
+        let moved = slide(open, start, (13.0, -9.5), ASSIST);
+        assert!((moved.0 - start.0 - 13.0).abs() < 1e-4 && (moved.1 - start.1 + 9.5).abs() < 1e-4);
     }
 }
