@@ -285,6 +285,7 @@ fn check(args: &[String]) -> ExitCode {
             if !changes.is_empty() {
                 println!("blessed {} changed outcome(s) in {}", changes.len(), outcomes.display());
             }
+            changed += changes.len();
         } else {
             // Twenty are enough to see a pattern; `--verbose` shows them all.
             let shown = if verbose { changes.len() } else { changes.len().min(20) };
@@ -298,13 +299,14 @@ fn check(args: &[String]) -> ExitCode {
         }
     }
     println!(
-        "{} scenario(s), {failed} failed, {changed} outcome(s) changed{} ({:.1} s)",
+        "{} scenario(s), {failed} failed, {changed} outcome(s) changed{}{} ({:.1} s)",
         files.len(),
+        if bless { " and blessed" } else { "" },
         if data.is_some() { " with --data" } else { "" },
         started_all.elapsed().as_secs_f64()
     );
     if changed > 0 && !bless {
-        println!("outcomes differ from scenarios/outcomes.txt: if meant, rerun with --bless and commit it");
+        println!("outcomes differ from the kept outcomes.txt: if meant, rerun with --bless and commit it");
     }
     if failed == 0 && (changed == 0 || bless) { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }

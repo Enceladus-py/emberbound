@@ -49,7 +49,8 @@ jobs:
       - name: No presentation crates in the gameplay build
         run: |
           set -o pipefail
-          found=$(cargo tree -p emberbound --no-default-features -e normal --prefix none \
+          tree=$(cargo tree -p emberbound --no-default-features -e normal --prefix none)
+          found=$(echo "$tree" \
             | grep -Eo '^(alsa-sys|cpal|winit|gilrs|wgpu|libudev-sys|wayland-sys|bevy_render|emberbound_ui|emberbound_audio|emberbound_view3d) ' | sort -u || true)
           if [ -n "$found" ]; then
             echo "The lean gameplay build pulls in presentation crates:"; echo "$found"

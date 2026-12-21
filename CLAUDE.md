@@ -61,9 +61,11 @@ scripts/sim.sh --check --bless        # accept meant outcome changes into scenar
 CI (`.github/workflows/ci.yml`, latest stable Rust) runs `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets --all-features -- -D warnings` and
 `cargo test --workspace --all-features`, plus the lean sim job; `deploy.yml` adds
-"Domain tests" and "Build WebAssembly" (`trunk build --release`). A full native build needs
+"Domain tests" and "Build WebAssembly" (`trunk build --release`); only merges to `main`
+deploy to GitHub Pages. A full native build needs
 `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev` and several
-minutes: leave it to CI unless the change is presentation. Bevy 0.20.1 needs rustc ≥ 1.97.1.
+minutes: leave it to CI unless the change is presentation. Bevy 0.20.1 needs rustc ≥ 1.97.1
+(an older local rustc: `--ignore-rust-version`); CI's newer clippy may flag more.
 Formatting follows `rustfmt.toml` (`max_width = 110`).
 
 Cloud agents: share one `CARGO_TARGET_DIR` between helpers and keep it between runs; don't
@@ -73,7 +75,7 @@ rebuild the whole game per change.
 
 - Branch from an up-to-date `main` as `agent/<issue>-<short-slug>`; several issues per branch are fine.
 - Conventional Commits with a scope (`feat(harness): …`, `fix(encounter): …`); add `(part of #N)` for a slice of a larger issue.
-- PR body: `Closes #N` (or `Part of #N` with what is left), a summary and test evidence.
+- PR body: `Closes #N` (or `Part of #N` with what is left), a summary and test evidence (commands and test counts).
 - Squash-merged after an independent review and green CI; close the issues it settles. Never force-push `main`.
 - Labels: `agent-ready`, `P0`–`P3`, `epic`, `blocked`, `needs-human`.
 
