@@ -45,6 +45,33 @@ slug_id! {
         /// Tamrin in heavy plate: a great helm with a glowing slit, broad
         /// gold-rimmed pauldrons, ember seams.
         AshenBastion => "ashen_bastion",
+        /// Tamrin under a grey wolf's head and pelt, the tail swinging.
+        SkyWolf => "sky_wolf",
+        /// Tozgun in white furs and a pale veil, for the snows.
+        Snowveil => "snowveil",
+        /// Tozgun in a sand turban and a rust-striped mantle, a falcon's
+        /// feather in the wrap.
+        DuneFalconer => "dune_falconer",
+        /// Odhan as a storm shaman: antlers and feathers, a fringed
+        /// deer-hide robe hung with bells.
+        StormKam => "storm_kam",
+        /// Odhan in a night-blue robe of stars under a crescent-crowned hat.
+        Starweaver => "starweaver",
+        /// Yildra in a red fox hood with tall ears and a fox-tipped white
+        /// scarf.
+        CrimsonFox => "crimson_fox",
+        /// Yildra with silver hair, a violet mask scarf and a crescent clasp.
+        Moonblade => "moonblade",
+        /// Taskurt under a bear's head and a heavy fur cloak.
+        CaveBear => "cave_bear",
+        /// Taskurt in rimed ice-blue armour with icicle horns.
+        FrostWarden => "frost_warden",
+        /// Evrenya in a crimson hood crowned with embers, black horns and
+        /// robe.
+        EmberPriestess => "ember_priestess",
+        /// Evrenya in a pale silver hood with pearl horns and a night-blue
+        /// mantle of scales.
+        MoonWyrm => "moon_wyrm",
     }
 }
 
@@ -52,15 +79,39 @@ impl Skin {
     /// The hero who wears it.
     pub fn hero(self) -> HeroId {
         match self {
-            Skin::Ashsteppe | Skin::AshenBastion => HeroId::Warrior,
+            Skin::Ashsteppe | Skin::AshenBastion | Skin::SkyWolf => HeroId::Warrior,
+            Skin::Snowveil | Skin::DuneFalconer => HeroId::Ranger,
+            Skin::StormKam | Skin::Starweaver => HeroId::Emberseer,
+            Skin::CrimsonFox | Skin::Moonblade => HeroId::Duelist,
+            Skin::CaveBear | Skin::FrostWarden => HeroId::Bastion,
+            Skin::EmberPriestess | Skin::MoonWyrm => HeroId::Wyrmcaller,
+        }
+    }
+
+    /// How rare it is, which sets its price.
+    pub fn tier(self) -> SkinTier {
+        match self {
+            Skin::Ashsteppe
+            | Skin::Snowveil
+            | Skin::Starweaver
+            | Skin::CrimsonFox
+            | Skin::CaveBear
+            | Skin::EmberPriestess => SkinTier::Rare,
+            Skin::AshenBastion
+            | Skin::DuneFalconer
+            | Skin::Moonblade
+            | Skin::FrostWarden
+            | Skin::MoonWyrm => SkinTier::Epic,
+            Skin::SkyWolf | Skin::StormKam => SkinTier::Legendary,
         }
     }
 
     /// What it costs in Dragon Scales: a few weeks of daily runs.
     pub fn price(self) -> u64 {
-        match self {
-            Skin::Ashsteppe => 60,
-            Skin::AshenBastion => 90,
+        match self.tier() {
+            SkinTier::Rare => 60,
+            SkinTier::Epic => 90,
+            SkinTier::Legendary => 120,
         }
     }
 
@@ -68,6 +119,14 @@ impl Skin {
     pub fn of(hero: HeroId) -> impl Iterator<Item = Skin> {
         Skin::ALL.iter().copied().filter(move |skin| skin.hero() == hero)
     }
+}
+
+/// How rare a skin is: the more work in it, the rarer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SkinTier {
+    Rare,
+    Epic,
+    Legendary,
 }
 
 impl Dye {
@@ -292,7 +351,19 @@ mod tests {
         wardrobe.wear_skin(HeroId::Warrior, None).unwrap();
         assert_eq!(wardrobe.skin_of(HeroId::Warrior), None);
         assert!(Skin::of(HeroId::Warrior).count() >= 2);
-        assert_eq!(Skin::of(HeroId::Ranger).count(), 0);
+    }
+
+    #[test]
+    fn every_hero_has_skins_to_earn() {
+        for &hero in HeroId::ALL {
+            let skins: Vec<Skin> = Skin::of(hero).collect();
+            assert!(skins.len() >= 2, "{hero:?}");
+            // The cheapest within reach of a couple of months of dailies.
+            assert!(skins.iter().map(|skin| skin.price()).min().unwrap() <= 60, "{hero:?}");
+        }
+        for &skin in Skin::ALL {
+            assert_eq!(Skin::from_slug(skin.slug()), Some(skin));
+        }
     }
 
     #[test]

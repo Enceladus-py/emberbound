@@ -518,8 +518,9 @@ mod tests {
         press(Pick::Colour(None), &mut profile).unwrap();
         assert_eq!(profile.wardrobe.skin_of(HeroId::Warrior), None);
         assert_eq!(status(skin, &profile, lang).0, "WEAR", "owned, so free to wear again");
-        // A hero with no skins has no outfit row.
-        assert!(outfit_tiles(HeroId::Ranger).is_empty());
+        // Every hero has their own look and skins in the outfit row.
+        assert_eq!(outfit_tiles(HeroId::Ranger)[0], None);
+        assert!(outfit_tiles(HeroId::Ranger).len() >= 3);
         assert_eq!(outfit_tiles(HeroId::Warrior)[0], None);
     }
 

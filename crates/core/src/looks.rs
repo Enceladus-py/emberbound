@@ -29,6 +29,17 @@ pub fn skin_outfit(skin: Skin) -> Outfit {
     match skin {
         Skin::Ashsteppe => Outfit::Ashsteppe,
         Skin::AshenBastion => Outfit::AshenBastion,
+        Skin::SkyWolf => Outfit::SkyWolf,
+        Skin::Snowveil => Outfit::Snowveil,
+        Skin::DuneFalconer => Outfit::DuneFalconer,
+        Skin::StormKam => Outfit::StormKam,
+        Skin::Starweaver => Outfit::Starweaver,
+        Skin::CrimsonFox => Outfit::CrimsonFox,
+        Skin::Moonblade => Outfit::Moonblade,
+        Skin::CaveBear => Outfit::CaveBear,
+        Skin::FrostWarden => Outfit::FrostWarden,
+        Skin::EmberPriestess => Outfit::EmberPriestess,
+        Skin::MoonWyrm => Outfit::MoonWyrm,
     }
 }
 
@@ -77,21 +88,12 @@ mod tests {
     fn every_skin_is_drawn_for_each_of_its_heros_sprites() {
         for &skin in Skin::ALL {
             for id in hero_sprites(skin.hero()) {
-                if hero_tumble_of(id) {
-                    continue;
-                }
                 assert!(
                     emberbound_pixelart::outfit_sheet(id, skin_outfit(skin)).is_some(),
                     "{skin:?}: {id:?}"
                 );
             }
         }
-    }
-
-    /// Whether `id` is a tumble, which skins don't redraw (none of the
-    /// skins' heroes tumble yet).
-    fn hero_tumble_of(id: SpriteId) -> bool {
-        format!("{id:?}").starts_with("HeroTumble")
     }
 
     #[test]
