@@ -390,7 +390,7 @@ pub enum Key {
     HudBodyOpen,
     /// Over the run's objectives.
     ObjectivesTitle,
-    // --- Run objectives (side quests): a dozen kinds, each drawn under one
+    // --- Run objectives (side quests): sixteen kinds, each drawn under one
     // of a few titles. ---
     /// One of a kind's titles (`0..kind.titles()`), with its numbers. Every
     /// title of a kind fills the same blanks: Relic none; Elite `{0}` the
@@ -400,7 +400,10 @@ pub enum Key {
     /// for; Homecoming `{0}` the stage ([`Key::HomecomingFind`] or
     /// [`Key::HomecomingCarry`]); Frenzy `{0}` the chain so far, `{1}` asked
     /// for, `{2}` the longest gap in seconds; Reckoning `{0}` minutes;
-    /// Ascent `{0}` the level, `{1}` minutes.
+    /// Ascent `{0}` the level, `{1}` minutes; Cull `{0}` slain in the ring
+    /// so far, `{1}` asked for; Sprint `{0}` minutes; Purge `{0}` the
+    /// monster, `{1}` slain so far, `{2}` asked for, `{3}` minutes; Wander
+    /// `{0}` tiles covered so far, `{1}` asked for.
     ObjectiveTitle(ObjectiveKind, u8),
     /// A Homecoming's stage while the ember still lies where it was placed.
     HomecomingFind,

@@ -1,9 +1,11 @@
 //! Run objectives: three short side goals drawn at random when a run
-//! starts, from a dozen kinds (recover a relic, slay an elite, hunt a kind
+//! starts, from sixteen kinds (recover a relic, slay an elite, hunt a kind
 //! of monster, kindle a shrine, light beacons, carry an ember home, stay
 //! unhurt, keep a killing frenzy going, land critical hits, slay an elder
-//! dragon in time, gather embers, rise in level in time), each with numbers
-//! of its own and one of a few titles, and how a run's events move them on.
+//! dragon in time, gather embers, rise in level in time, slay monsters in a
+//! marked ring, reach a far stone in time, purge a kind of monster in time,
+//! cover ground on foot), each with numbers of its own and one of a few
+//! titles, and how a run's events move them on.
 //!
 //! The numbers are data: [`ObjectiveRules`] is read from
 //! `assets/data/objectives.ron`, which every build embeds. The draw is pure
@@ -19,14 +21,15 @@ mod rules;
 pub use line::{elite_name, line};
 pub use planner::ObjectivePlanner;
 pub use rules::{
-    AscentRules, BeaconRules, EliteRules, FrenzyRules, HomecomingRules, KindWeight, MAX_SPLITS,
-    ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, SHIPPED_OBJECTIVES, ShrineRules,
+    AscentRules, BeaconRules, CullRules, EliteRules, FrenzyRules, HomecomingRules, KindWeight, MAX_SPLITS,
+    ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, PurgeRules, SHIPPED_OBJECTIVES, ShrineRules,
+    SprintRules, WanderRules,
 };
 
 use serde::{Deserialize, Serialize};
 
 use crate::bestiary::MonsterKind;
-use crate::world::WorldMap;
+use crate::world::{TILE_SIZE, WorldMap};
 
 /// The kinds of objective a run can draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -55,10 +58,20 @@ pub enum ObjectiveKind {
     Embers,
     /// Reach a level before some minutes of the run are up.
     Ascent,
+    /// Slay a number of monsters while standing inside a marked ring some
+    /// way from the start.
+    Cull,
+    /// Reach a far stone before some minutes of the run are up.
+    Sprint,
+    /// Slay a number of one kind of monster before some minutes of the run
+    /// are up.
+    Purge,
+    /// Cover some distance on foot, in all.
+    Wander,
 }
 
 impl ObjectiveKind {
-    pub const ALL: [ObjectiveKind; 12] = [
+    pub const ALL: [ObjectiveKind; 16] = [
         ObjectiveKind::Relic,
         ObjectiveKind::Elite,
         ObjectiveKind::Hunter,
@@ -71,6 +84,10 @@ impl ObjectiveKind {
         ObjectiveKind::Reckoning,
         ObjectiveKind::Embers,
         ObjectiveKind::Ascent,
+        ObjectiveKind::Cull,
+        ObjectiveKind::Sprint,
+        ObjectiveKind::Purge,
+        ObjectiveKind::Wander,
     ];
 
     /// How many titles the lexicon has for this kind (`Key::ObjectiveTitle`);
@@ -85,7 +102,10 @@ impl ObjectiveKind {
     /// Whether an objective of this kind can be missed for good (its time
     /// runs out), not only left unfinished.
     pub fn can_fail(self) -> bool {
-        matches!(self, ObjectiveKind::Reckoning | ObjectiveKind::Ascent)
+        matches!(
+            self,
+            ObjectiveKind::Reckoning | ObjectiveKind::Ascent | ObjectiveKind::Sprint | ObjectiveKind::Purge
+        )
     }
 }
 
@@ -108,8 +128,13 @@ impl EliteTrait {
 pub const MAX_BEACONS: usize = 4;
 
 /// How close (in world units) the hero must come to a tile's centre to take
-/// what lies there (a relic, a beacon, the ember).
+/// what lies there (a relic, a beacon, the ember, the far stone).
 pub const REACH: f32 = 12.0;
+
+/// Faster than any hero goes, dashing and hastened (world units a second):
+/// a step that moves the hero farther than this is a teleport, and a
+/// Wander counts none of it. A fixed rule, not a tuning number.
+pub const MAX_PACE: f32 = 1200.0;
 
 /// One objective, as drawn for a run. Places are tiles (grid coordinates).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -142,6 +167,15 @@ pub enum Objective {
     Embers { amount: u32 },
     /// Level `level` reached before `minutes` of the run are up.
     Ascent { level: u32, minutes: u32 },
+    /// `count` monsters slain while the hero stands within `radius` world
+    /// units of the ring's centre on `at`.
+    Cull { at: (i32, i32), radius: f32, count: u32 },
+    /// The far stone on `at` reached before `minutes` of the run are up.
+    Sprint { at: (i32, i32), minutes: u32 },
+    /// `count` monsters of `kind` slain before `minutes` of the run are up.
+    Purge { kind: MonsterKind, count: u32, minutes: u32 },
+    /// `tiles` tiles of ground covered on foot, in all (teleports aside).
+    Wander { tiles: u32 },
 }
 
 impl Objective {
@@ -159,6 +193,10 @@ impl Objective {
             Objective::Reckoning { .. } => ObjectiveKind::Reckoning,
             Objective::Embers { .. } => ObjectiveKind::Embers,
             Objective::Ascent { .. } => ObjectiveKind::Ascent,
+            Objective::Cull { .. } => ObjectiveKind::Cull,
+            Objective::Sprint { .. } => ObjectiveKind::Sprint,
+            Objective::Purge { .. } => ObjectiveKind::Purge,
+            Objective::Wander { .. } => ObjectiveKind::Wander,
         }
     }
 
@@ -168,7 +206,10 @@ impl Objective {
             Objective::Hunter { count, .. }
             | Objective::Beacons { count, .. }
             | Objective::Frenzy { count, .. }
-            | Objective::Keen { count } => count,
+            | Objective::Keen { count }
+            | Objective::Cull { count, .. }
+            | Objective::Purge { count, .. } => count,
+            Objective::Wander { tiles } => tiles,
             Objective::Shrine { seconds, .. } | Objective::Untouched { seconds } => seconds,
             Objective::Embers { amount } => amount,
             // Picked up, then home.
@@ -176,7 +217,8 @@ impl Objective {
             Objective::Relic { .. }
             | Objective::Elite { .. }
             | Objective::Reckoning { .. }
-            | Objective::Ascent { .. } => 1,
+            | Objective::Ascent { .. }
+            | Objective::Sprint { .. } => 1,
         }
     }
 
@@ -194,11 +236,14 @@ impl Objective {
                 refuse(&format!("at most {MAX_BEACONS} beacons"))
             }
             Objective::Frenzy { gap: 0, .. } => refuse("the gap must be above 0 seconds"),
-            Objective::Reckoning { minutes: 0 } | Objective::Ascent { minutes: 0, .. } => {
-                refuse("the minutes must be above 0")
-            }
+            Objective::Reckoning { minutes: 0 }
+            | Objective::Ascent { minutes: 0, .. }
+            | Objective::Sprint { minutes: 0, .. }
+            | Objective::Purge { minutes: 0, .. } => refuse("the minutes must be above 0"),
             Objective::Ascent { level: 0 | 1, .. } => refuse("the level must be above 1"),
-            Objective::Shrine { radius, .. } | Objective::Homecoming { radius, .. }
+            Objective::Shrine { radius, .. }
+            | Objective::Homecoming { radius, .. }
+            | Objective::Cull { radius, .. }
                 if !(radius.is_finite() && radius > 0.0) =>
             {
                 refuse("the radius must be above 0")
@@ -244,7 +289,8 @@ pub struct ObjectiveState {
     #[serde(default)]
     pub title: u8,
     /// Seconds counted towards it: time in a shrine's ring, the unhurt
-    /// streak, the time since a frenzy's last kill.
+    /// streak, the time since a frenzy's last kill; for a Wander, the world
+    /// units covered.
     #[serde(default)]
     pub clock: f32,
     /// The beacons lit, one bit each.
@@ -253,11 +299,17 @@ pub struct ObjectiveState {
     /// Its time ran out before it was done: it is missed for good.
     #[serde(default)]
     pub failed: bool,
+    /// Where the hero stood at the last step (world units), for the kinds
+    /// that need it: a Cull counts a kill when the hero stood in its ring,
+    /// a Wander the ground covered since. `None` before the first step and
+    /// while there is no hero.
+    #[serde(default)]
+    pub last: Option<(f32, f32)>,
 }
 
 impl ObjectiveState {
     pub fn new(objective: Objective) -> Self {
-        Self { objective, progress: 0, title: 0, clock: 0.0, lit: 0, failed: false }
+        Self { objective, progress: 0, title: 0, clock: 0.0, lit: 0, failed: false, last: None }
     }
 
     pub fn is_done(&self) -> bool {
@@ -345,6 +397,39 @@ impl ObjectiveState {
                     self.progress = 1;
                 }
             }
+            (Objective::Cull { at, radius, .. }, ObjectiveEvent::Slain { .. }) => {
+                // Where the hero stood at the last step: this step's comes
+                // after its kills.
+                if near(self.last, at, radius) {
+                    self.progress += 1;
+                }
+            }
+            (Objective::Cull { .. }, ObjectiveEvent::Step { hero, .. }) => self.last = hero,
+            (Objective::Sprint { at, minutes }, ObjectiveEvent::Step { hero, elapsed, .. }) => {
+                if elapsed >= minutes as f32 * 60.0 {
+                    self.failed = true;
+                } else if near(hero, at, REACH) {
+                    self.progress = 1;
+                }
+            }
+            (Objective::Purge { kind, .. }, ObjectiveEvent::Slain { kind: slain, .. }) => {
+                if kind == slain {
+                    self.progress += 1;
+                }
+            }
+            (Objective::Purge { minutes, .. }, ObjectiveEvent::Step { elapsed, .. }) => {
+                self.failed = elapsed >= minutes as f32 * 60.0;
+            }
+            (Objective::Wander { .. }, ObjectiveEvent::Step { seconds, hero, .. }) => {
+                if let (Some((fx, fy)), Some((tx, ty))) = (self.last, hero) {
+                    let stride = ((tx - fx).powi(2) + (ty - fy).powi(2)).sqrt();
+                    if stride.is_finite() && stride <= MAX_PACE * seconds.max(0.0) {
+                        self.clock += stride;
+                        self.progress = ((self.clock / TILE_SIZE).floor() as u32).min(goal);
+                    }
+                }
+                self.last = hero;
+            }
             _ => {}
         }
         self.is_done()
@@ -366,6 +451,11 @@ pub enum Place {
     Ember { at: (i32, i32) },
     /// Where the ember goes (once it is carried), and how near counts.
     Home { at: (i32, i32), radius: f32 },
+    /// A Cull's marked ring (`radius` world units) round its banner;
+    /// `slain` is how far along it is, `0.0..=1.0`.
+    Cull { at: (i32, i32), radius: f32, slain: f32 },
+    /// The far stone a Sprint races to.
+    Stone { at: (i32, i32) },
 }
 
 impl Place {
@@ -376,7 +466,9 @@ impl Place {
             | Place::Shrine { at, .. }
             | Place::Beacon { at, .. }
             | Place::Ember { at }
-            | Place::Home { at, .. } => at,
+            | Place::Home { at, .. }
+            | Place::Cull { at, .. }
+            | Place::Stone { at } => at,
         }
     }
 
@@ -408,7 +500,7 @@ impl RunObjectives {
 
     /// What the open objectives have lying in the world, in the order they
     /// were drawn (a shrine's ring, every beacon, lit or not, the ember or,
-    /// once it is carried, its home).
+    /// once it is carried, its home, a Cull's ring, a Sprint's stone).
     pub fn places(&self) -> Vec<Place> {
         let mut places = Vec::new();
         for state in self.0.iter().filter(|state| !state.is_done() && !state.failed) {
@@ -432,6 +524,12 @@ impl RunObjectives {
                 } else {
                     Place::Home { at: home, radius }
                 }),
+                Objective::Cull { at, radius, count } => places.push(Place::Cull {
+                    at,
+                    radius,
+                    slain: (state.progress as f32 / count.max(1) as f32).clamp(0.0, 1.0),
+                }),
+                Objective::Sprint { at, .. } => places.push(Place::Stone { at }),
                 _ => {}
             }
         }
@@ -475,6 +573,10 @@ mod tests {
             Objective::Shrine { at: (3, 4), seconds: 1, radius: 40.0 },
             Objective::Ascent { level: 2, minutes: 1 },
             Objective::Frenzy { count: 2, gap: 1 },
+            Objective::Cull { at: (3, 4), radius: 64.0, count: 1 },
+            Objective::Sprint { at: (30, 0), minutes: 1 },
+            Objective::Purge { kind: MonsterKind::Bat, count: 1, minutes: 1 },
+            Objective::Wander { tiles: 1 },
         ];
         for objective in fine {
             assert_eq!(objective.check(), Ok(()), "{objective:?}");
@@ -495,6 +597,13 @@ mod tests {
         assert!(
             refused(Objective::Homecoming { ember: (1, 1), home: (0, 0), radius: 0.0 }).contains("radius")
         );
+        assert!(refused(Objective::Cull { at: (1, 1), radius: 64.0, count: 0 }).contains("goal is 0"));
+        assert!(refused(Objective::Cull { at: (1, 1), radius: f32::NAN, count: 5 }).contains("radius"));
+        assert!(refused(Objective::Sprint { at: (1, 1), minutes: 0 }).contains("minutes"));
+        assert!(
+            refused(Objective::Purge { kind: MonsterKind::Bat, count: 5, minutes: 0 }).contains("minutes")
+        );
+        assert!(refused(Objective::Wander { tiles: 0 }).contains("goal is 0"));
     }
 
     #[test]
@@ -664,6 +773,104 @@ mod tests {
         let run = RunObjectives(vec![slow]);
         assert_eq!(run.completed(), 0);
         assert!(!run.all_done());
+    }
+
+    #[test]
+    fn a_cull_counts_only_the_kills_made_while_standing_in_its_ring() {
+        let mut cull =
+            RunObjectives(vec![ObjectiveState::new(Objective::Cull { at: (20, 0), radius: 64.0, count: 3 })]);
+        let kill = ObjectiveEvent::Slain { kind: MonsterKind::Slime, elite: false };
+        let (cx, cy) = WorldMap::tile_center(20, 0);
+        let (inside, outside) = (Some((cx, cy + 63.0)), Some((cx + 65.0, cy)));
+        assert!(cull.record(kill).is_empty(), "before any step the hero stood nowhere");
+        assert_eq!(cull.0[0].progress, 0);
+        cull.record(step(outside));
+        cull.record(kill);
+        assert_eq!(cull.0[0].progress, 0, "a kill made outside the ring counts for nothing");
+        assert_eq!(cull.places(), [Place::Cull { at: (20, 0), radius: 64.0, slain: 0.0 }]);
+        cull.record(step(inside));
+        cull.record(kill);
+        cull.record(ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: true });
+        assert_eq!(cull.0[0].progress, 2, "any kind counts, an elite too");
+        let Place::Cull { slain, .. } = cull.places()[0] else { panic!() };
+        assert!((slain - 2.0 / 3.0).abs() < 1e-6);
+        cull.record(step(None));
+        cull.record(kill);
+        assert_eq!(cull.0[0].progress, 2, "no hero, no kill of theirs in the ring");
+        cull.record(step(inside));
+        assert_eq!(cull.record(kill), [0]);
+        assert!(cull.places().is_empty(), "a finished ring leaves the world");
+        assert_eq!(cull.nearest_place((0.0, 0.0)), None);
+    }
+
+    #[test]
+    fn a_sprint_is_won_at_the_stone_in_time_or_missed_for_good() {
+        let at = |hero: Option<(f32, f32)>, elapsed: f32| ObjectiveEvent::Step {
+            seconds: 1.0 / 60.0,
+            hero,
+            elapsed,
+            level: 1,
+        };
+        let sprint = Objective::Sprint { at: (40, 0), minutes: 2 };
+        let mut fast = RunObjectives(vec![ObjectiveState::new(sprint)]);
+        assert_eq!(fast.places(), [Place::Stone { at: (40, 0) }]);
+        assert_eq!(fast.nearest_place((0.0, 0.0)), Some(WorldMap::tile_center(40, 0)));
+        assert!(fast.record(at(on((38, 0)), 60.0)).is_empty(), "two tiles short");
+        assert_eq!(fast.record(at(on((40, 0)), 119.0)), [0]);
+        assert!(fast.places().is_empty());
+        let mut slow = ObjectiveState::new(sprint);
+        slow.record(at(on((10, 0)), 100.0));
+        assert!(!slow.record(at(on((40, 0)), 120.0)), "the time ran out as the hero got there");
+        assert!(slow.is_failed());
+        assert!(!slow.record(at(on((40, 0)), 121.0)));
+        assert!(RunObjectives(vec![slow]).places().is_empty(), "a missed race leaves no stone");
+    }
+
+    #[test]
+    fn a_purge_counts_its_kind_in_time_or_is_missed_for_good() {
+        let bat = ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: false };
+        let slime = ObjectiveEvent::Slain { kind: MonsterKind::Slime, elite: false };
+        let at = |elapsed: f32| ObjectiveEvent::Step { seconds: 1.0 / 60.0, hero: None, elapsed, level: 1 };
+        let purge = Objective::Purge { kind: MonsterKind::Bat, count: 2, minutes: 3 };
+        let mut quick = ObjectiveState::new(purge);
+        quick.record(slime);
+        quick.record(bat);
+        quick.record(at(100.0));
+        assert_eq!(quick.progress, 1, "only its kind counts");
+        quick.record(ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: true });
+        assert!(quick.is_done(), "its elite counts too");
+        let mut late = ObjectiveState::new(purge);
+        late.record(bat);
+        late.record(at(180.0));
+        assert!(late.is_failed());
+        assert!(!late.record(bat), "too late");
+        assert!(!late.is_done());
+    }
+
+    #[test]
+    fn a_wander_counts_the_ground_covered_on_foot_but_not_teleports() {
+        let mut wander = ObjectiveState::new(Objective::Wander { tiles: 10 });
+        let walk = |x: f32| step(Some((x, 0.0)));
+        wander.record(walk(0.0));
+        assert_eq!(wander.progress, 0, "the first step only marks where the hero stands");
+        // 80 world units a second, a tile every 0.2 s.
+        for frame in 1..=60 {
+            wander.record(walk(frame as f32 * 80.0 / 60.0));
+        }
+        assert_eq!(wander.progress, 5, "80 world units are five tiles");
+        // Walking back counts as much as walking on.
+        for frame in (10..60).rev() {
+            wander.record(walk(frame as f32 * 80.0 / 60.0));
+        }
+        assert_eq!(wander.progress, 9, "most of the way back, over nine tiles: {}", wander.clock);
+        wander.record(walk(5_000.0));
+        assert_eq!(wander.progress, 9, "a teleport covers no ground");
+        wander.record(step(None));
+        wander.record(walk(0.0));
+        assert_eq!(wander.progress, 9, "nor does coming back after there was no hero");
+        let done = (1..=30).filter(|&frame| wander.record(walk(frame as f32 * 2.0))).count();
+        assert_eq!(done, 1);
+        assert_eq!(wander.progress, 10, "capped at the goal");
     }
 
     #[test]

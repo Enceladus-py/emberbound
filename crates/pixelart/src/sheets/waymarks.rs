@@ -1,9 +1,11 @@
 //! Waymarks of the run's side objectives, lying on the ground where the
 //! hero must go: the ember hearth (a shrine's heart, and home for a carried
 //! ember), the ember itself (a glowing coal, waiting to be carried), the
-//! beacons (a balbal stone with a brazier, cold or burning) and
-//! the shrine's ring stones (cold, or glowing as it is kindled). Like the
-//! relic, they are outlined so they read against any ground.
+//! beacons (a balbal stone with a brazier, cold or burning), the shrine's
+//! ring stones (cold, or glowing as it is kindled), the tug (horse-tail
+//! standard) at the heart of a Cull's ring and the tamga stone a Sprint
+//! races to. Like the relic, they are outlined so they read against any
+//! ground.
 
 use crate::canvas::Canvas;
 use crate::palette::outlined_art;
@@ -153,4 +155,69 @@ pub fn shrine_stone() -> Vec<Canvas> {
     let cold = ["......", "..32..", ".3221.", ".3221.", ".1111.", "......"];
     let lit = ["......", "..32..", ".3yO1.", ".3Or1.", ".1111.", "......"];
     vec![outlined_art(&cold), outlined_art(&lit)]
+}
+
+/// The tug's pole, finial and ring above its tails (rows 0-5).
+const TUG_TOP: [&str; 6] =
+    ["......y.....", ".....yYy....", ".....yYy....", ".....rrr....", "....kmBmk...", "...kmkBkmk.."];
+
+/// The tug's pole below its tails, on a cairn of stones (rows 9-15).
+const TUG_FOOT: [&str; 7] = [
+    "......B.....",
+    "......B.....",
+    "......b.....",
+    "......b.....",
+    ".....1b1....",
+    "....12221...",
+    "............",
+];
+
+/// 12x16 tug (tuğ), a Cull objective's mark: a gilded spearhead over a red
+/// ring, black horse-hair tails falling round the pole, set in a cairn. The
+/// ring to fight in lies round it. Three frames: the tails sway.
+pub fn war_banner() -> Vec<Canvas> {
+    let tails: [[&str; 3]; 3] = [
+        ["...km.B.mk..", "..km..B..mk.", "..k...B...k."],
+        ["....kmB.mk..", "...km.B..mk.", "...k..B...k."],
+        ["...km.Bmk...", "..km..B.mk..", "..k...B..k.."],
+    ];
+    tails
+        .iter()
+        .map(|tail| {
+            let rows: Vec<&str> = TUG_TOP.iter().chain(tail.iter()).chain(TUG_FOOT.iter()).copied().collect();
+            outlined_art(&rows)
+        })
+        .collect()
+}
+
+/// 12x16 tamga stone, a Sprint objective's goal: a tall, rough standing
+/// stone, lit on one side, carved with a sun seal (a ring) that glows. Three
+/// frames: the seal pulses from gold to ember to cream.
+pub fn tamga_stone() -> Vec<Canvas> {
+    let stone = [
+        "............",
+        "......33....",
+        ".....3322...",
+        "....33222...",
+        "....322221..",
+        "...322y221..",
+        "...32y2y21..",
+        "...3y222y1..",
+        "...32y2y21..",
+        "...322y221..",
+        "...3222211..",
+        "..33222211..",
+        "..32222111..",
+        "..12221111..",
+        ".1111111111.",
+        "............",
+    ];
+    ['y', 'O', 'Y']
+        .iter()
+        .map(|&glow| {
+            let rows: Vec<String> = stone.iter().map(|row| row.replace('y', &glow.to_string())).collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            outlined_art(&rows)
+        })
+        .collect()
 }

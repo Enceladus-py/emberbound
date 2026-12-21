@@ -273,6 +273,8 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::BeaconCold => waymarks::beacon_cold(),
         SpriteId::BeaconLit => waymarks::beacon_lit(),
         SpriteId::ShrineStone => waymarks::shrine_stone(),
+        SpriteId::WarBanner => waymarks::war_banner(),
+        SpriteId::TamgaStone => waymarks::tamga_stone(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),

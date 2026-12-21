@@ -85,14 +85,16 @@ impl Scenario {
     }
 
     /// Checks the objectives it sets can be played: each one on its own
-    /// ([`Objective::check`]), and an elite or a hunt names a kind of
-    /// monster its realm's waves bring.
+    /// ([`Objective::check`]), and an elite, a hunt or a purge names a kind
+    /// of monster its realm's waves bring.
     pub fn check(&self, realms: &Realms) -> Result<(), String> {
         let realm = realms.resolve(self.realm());
         let monsters = realms.spec(realm).monsters(false);
         for objective in self.objectives.iter().flatten() {
             objective.check().map_err(|error| format!("objectives: {error}"))?;
-            if let Objective::Elite { kind, .. } | Objective::Hunter { kind, .. } = *objective
+            if let Objective::Elite { kind, .. }
+            | Objective::Hunter { kind, .. }
+            | Objective::Purge { kind, .. } = *objective
                 && !monsters.contains(&kind)
             {
                 return Err(format!(
@@ -658,6 +660,9 @@ mod tests {
             refused("Elite(kind: Slime, quirk: Swift)", "loadout: (Warrior, Cinder, Marsh),")
                 .contains("Marsh")
         );
+        assert!(refused("Purge(kind: Leech, count: 3, minutes: 4)", "").contains("Leech"));
+        assert!(refused("Purge(kind: Slime, count: 3, minutes: 0)", "").contains("minutes"));
+        assert!(refused("Cull(at: (9, 0), radius: 0.0, count: 3)", "").contains("radius"));
         // The same kinds are fine where the realm sends them.
         let marsh = "(seed: 1, ticks: 1, loadout: (Warrior, Cinder, Marsh), objectives: [Hunter(kind: Leech, count: 3)])";
         assert!(Scenario::from_ron(marsh).is_ok());

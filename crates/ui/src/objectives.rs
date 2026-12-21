@@ -5,7 +5,9 @@
 //! What an open objective has lying in the world is drawn where it waits:
 //! the glinting relic, the glowing ember to bring home, an ember shrine with
 //! its ring of stones lighting up as it is kindled, beacons cold or
-//! burning, and the hearth at home with its ring once the ember is carried.
+//! burning, the hearth at home with its ring once the ember is carried, a
+//! Cull's tug (horse-tail standard) in its wider ring of stones, lighting
+//! up kill by kill, and the tamga stone a Sprint races to.
 //!
 //! Presentation only: it reads [`RunStats::objectives`] and the [`Elite`]
 //! marker, and finds completions by comparing with what it showed last
@@ -46,8 +48,17 @@ const RELIC_FPS: f32 = 5.0;
 /// How fast the hearth and the burning beacons flicker.
 const FIRE_FPS: f32 = 6.0;
 
-/// Stones around a shrine's (or home's) ring.
+/// Stones around a shrine's (or home's) ring, and the fewest round any.
 const RING_STONES: usize = 10;
+
+/// About how far apart (world units) a ring's stones stand: a wider ring,
+/// such as a Cull's, has more of them.
+const RING_SPACING: f32 = 25.0;
+
+/// How many stones stand round a ring of `radius` world units.
+fn ring_stones(radius: f32) -> usize {
+    ((TAU * radius / RING_SPACING).round() as usize).max(RING_STONES)
+}
 
 /// The tracker's line for the run's objective at this index.
 #[derive(Component)]
@@ -209,11 +220,11 @@ fn announce_elite(
     }
 }
 
-/// A ring of stones around `centre`, `radius` world units out; the first
-/// `lit` of them glow.
-fn ring(centre: Vec2, radius: f32, lit: usize, marks: &mut Vec<Waymark>) {
-    for stone in 0..RING_STONES {
-        let angle = TAU * stone as f32 / RING_STONES as f32;
+/// A ring of `stones` stones around `centre`, `radius` world units out;
+/// the first `lit` of them glow.
+fn ring(centre: Vec2, radius: f32, stones: usize, lit: usize, marks: &mut Vec<Waymark>) {
+    for stone in 0..stones {
+        let angle = TAU * stone as f32 / stones as f32;
         marks.push(Waymark {
             sprite: SpriteId::ShrineStone,
             at: centre + Vec2::from_angle(angle) * radius,
@@ -233,8 +244,9 @@ fn waymarks(places: &[Place]) -> Vec<Waymark> {
             Place::Ember { .. } => marks.push(Waymark { sprite: SpriteId::EmberCoal, at, frame: None }),
             Place::Shrine { radius, kindled, .. } => {
                 marks.push(Waymark { sprite: SpriteId::Hearth, at, frame: None });
-                let lit = (kindled * RING_STONES as f32).floor() as usize;
-                ring(at, radius, lit.min(RING_STONES), &mut marks);
+                let stones = ring_stones(radius);
+                let lit = (kindled * stones as f32).floor() as usize;
+                ring(at, radius, stones, lit.min(stones), &mut marks);
             }
             Place::Beacon { lit: true, .. } => {
                 marks.push(Waymark { sprite: SpriteId::BeaconLit, at, frame: None });
@@ -244,8 +256,16 @@ fn waymarks(places: &[Place]) -> Vec<Waymark> {
             }
             Place::Home { radius, .. } => {
                 marks.push(Waymark { sprite: SpriteId::Hearth, at, frame: None });
-                ring(at, radius, RING_STONES, &mut marks);
+                let stones = ring_stones(radius);
+                ring(at, radius, stones, stones, &mut marks);
             }
+            Place::Cull { radius, slain, .. } => {
+                marks.push(Waymark { sprite: SpriteId::WarBanner, at, frame: None });
+                let stones = ring_stones(radius);
+                let lit = (slain * stones as f32).floor() as usize;
+                ring(at, radius, stones, lit.min(stones), &mut marks);
+            }
+            Place::Stone { .. } => marks.push(Waymark { sprite: SpriteId::TamgaStone, at, frame: None }),
         }
     }
     marks
@@ -378,6 +398,40 @@ mod tests {
         let home = waymarks(&[Place::Home { at: (3, 3), radius: 32.0 }]);
         assert_eq!(home[0].sprite, SpriteId::Hearth);
         assert_eq!(lit(&home), RING_STONES, "home's ring glows to guide the ember back");
+    }
+
+    #[test]
+    fn a_cull_ring_is_wider_lights_kill_by_kill_and_a_sprint_shows_its_stone() {
+        let cull = |slain| Place::Cull { at: (5, 5), radius: 64.0, slain };
+        let stones = |marks: &[Waymark]| marks.iter().filter(|m| m.sprite == SpriteId::ShrineStone).count();
+        let lit = |marks: &[Waymark]| {
+            marks.iter().filter(|mark| mark.sprite == SpriteId::ShrineStone && mark.frame == Some(1)).count()
+        };
+        let cold = waymarks(&[cull(0.0)]);
+        assert_eq!(cold[0].sprite, SpriteId::WarBanner, "the tug stands at its heart");
+        assert_eq!(stones(&cold), 16, "a wider ring has more stones than a shrine's");
+        assert_eq!(lit(&cold), 0);
+        assert_eq!(lit(&waymarks(&[cull(0.5)])), 8);
+        assert_eq!(lit(&waymarks(&[cull(1.0)])), 16);
+        let centre = Vec2::from(WorldMap::tile_center(5, 5));
+        assert!(
+            cold.iter().filter(|mark| mark.sprite == SpriteId::ShrineStone).all(|mark| (mark
+                .at
+                .distance(centre)
+                - 64.0)
+                .abs()
+                < 0.01),
+            "the stones stand on the ring"
+        );
+        let stone = waymarks(&[Place::Stone { at: (40, 0) }]);
+        assert_eq!(
+            stone,
+            [Waymark {
+                sprite: SpriteId::TamgaStone,
+                at: Vec2::from(WorldMap::tile_center(40, 0)),
+                frame: None
+            }]
+        );
     }
 
     #[test]

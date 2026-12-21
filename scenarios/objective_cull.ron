@@ -1,0 +1,26 @@
+// Run objectives (#371): a Cull counts only the kills made while the hero
+// stands in its marked ring. The ring is round tile (-26, -16) of seed 1's
+// ground, whose centre is (-408, -248), 64 world units wide, and wants 25
+// kills; a hunt the run cannot finish keeps the chest shut. A horde of 40
+// smitten at the start, far outside the ring, counts for nothing; the hero
+// then steps into the ring, and the next horde smitten there finishes it.
+(
+    seed: 1,
+    ticks: 240,
+    objectives: [Cull(at: (-26, -16), radius: 64.0, count: 25), Hunter(kind: Slime, count: 400)],
+    commands: [
+        Wait(ticks: 10),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 30),
+        SmiteMonsters, Heal, Wait(ticks: 30),
+        Teleport(pos: (-408.0, -248.0)), Heal, Wait(ticks: 20),
+        SpawnHorde(count: 40), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 30),
+        SmiteMonsters, Heal, Wait(ticks: 30), Heal, Wait(ticks: 30),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 80, hero_alive: true, kills_at_least: 30, objectives_done_at_most: 0),
+        At(tick: 230, hero_alive: true, kills_at_least: 60, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

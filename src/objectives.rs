@@ -178,7 +178,10 @@ mod tests {
         let draws: Vec<RunObjectives> = (1..30).map(|seed| goals(&crate::headless_app(seed))).collect();
         for draw in &draws {
             for state in &draw.0 {
-                if let Objective::Hunter { kind, .. } | Objective::Elite { kind, .. } = state.objective {
+                if let Objective::Hunter { kind, .. }
+                | Objective::Elite { kind, .. }
+                | Objective::Purge { kind, .. } = state.objective
+                {
                     assert!(roster.contains(&kind), "{kind:?} is not of the realm");
                 }
             }
@@ -200,7 +203,9 @@ mod tests {
                 let (x, y) = place.tile();
                 let at = Vec2::from(WorldMap::tile_center(x, y));
                 let distance = at.distance(start) / emberbound_domain::world::TILE_SIZE;
-                assert!((9.0..=41.0).contains(&distance), "seed {seed}: {place:?} {distance} tiles out");
+                // The nearest lie 12 tiles out (a shrine, beacons), the
+                // farthest 52 (a Sprint's stone), give or take a tile.
+                assert!((9.0..=53.0).contains(&distance), "seed {seed}: {place:?} {distance} tiles out");
                 assert!(ground.tile_at(x, y).is_walkable(), "seed {seed}: {place:?}");
                 placed += 1;
             }
