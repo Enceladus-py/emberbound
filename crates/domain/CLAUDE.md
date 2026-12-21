@@ -1,0 +1,12 @@
+# emberbound_domain
+
+Pure game rules, **no engine** (only `serde`, `ron`). Most logic worth unit-testing lives here.
+Check: `scripts/check.sh domain` (seconds).
+
+- Tuning tables: `tuning.rs` (`Tables`, the file names) reads `assets/data/*.ron` into `bestiary`, `encounter` (`Pacing`), `progression`, `roster`, `boons`, `companion`, `realm`, `objective/rules.rs`. Each validates its file (`*/validate.rs`). See `docs/tuning-data.md`.
+- Run rules: `combat.rs`, `progression.rs` (XP, levels, `HeroStats`), `boons.rs`, `powers.rs` (kut powers), `synergy.rs`, `combo.rs`, `encounter.rs` (the director), `chunk.rs`/`world.rs` (terrain gen), `objective/` (side goals), `daily.rs`.
+- Between runs: `profile.rs` (+ `profile/save.rs` key=value save format, `profile/settings.rs`), `economy.rs`, `forge.rs`, `gear.rs`, `looks.rs` (skins, dyes), `records.rs`, `achievements.rs`, `tutorial.rs`.
+- Harness: `command.rs` (every input as a `Command`, RON), `scenario.rs` (expectations, `Snapshot`), `replay.rs`, `bot.rs` (balance bots).
+- Text: `lexicon/` (`mod.rs` keys, `table.rs` EN/TR entries). Every player-facing line goes here.
+- Bestiary: `bestiary.rs` + `bestiary/` (`monsters.rs`, `bosses.rs`, `ai.rs`, `boss_rules.rs`). Roster: `roster.rs` + `roster/` (`heroes.rs`, `weapons.rs`).
+- `analytics.rs` + `analytics/`: game events and the opt-in batch (#71).

@@ -5,11 +5,11 @@ use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::profile::DragonId;
 use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, SpriteId};
+use wgpu_types::{Extent3d, TextureDimension, TextureFormat};
 
 /// The hero's idle or walk cycle, holding `weapon`. Weapons without a sprite
 /// of their own yet show the sword.

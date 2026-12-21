@@ -317,9 +317,26 @@ fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[(Forg
 /// Plays `scenario` from the moment its run starts (tick 0) and checks its
 /// expectations. Returns every failure, in the order they happened.
 pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
+    play_scenario(scenario, None).failures
+}
+
+/// A scenario played: its failures and the one-line [`outcome`] it came to.
+#[derive(Debug, Clone)]
+pub struct ScenarioRun {
+    pub failures: Vec<Failure>,
+    pub outcome: String,
+}
+
+/// Plays `scenario` like [`run_scenario`], with `tuning` in place of the
+/// shipped tables if given (`sim --check --data DIR`: no rebuild needed),
+/// and also returns how the run ended, as [`outcome`] puts it.
+pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRun {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
     app.insert_resource(AnalyticsSink(Box::new(recorder.clone())));
+    if let Some(tables) = tuning {
+        app.insert_resource(Tuning(tables.clone()));
+    }
     let (hero, dragon, realm) = scenario.loadout.unwrap_or_else(|| {
         let Loadout { hero, dragon, realm, .. } = Loadout::default();
         (hero, dragon, realm)
@@ -418,7 +435,118 @@ pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
             });
         }
     }
-    failures
+    let outcome = outcome(&snapshot(world, end));
+    ScenarioRun { failures, outcome }
+}
+
+/// How a run stands, in one short line of what a player would see: the
+/// screen, the hero's health, level, kills, bosses slain, whether the realm
+/// was cleared, monsters alive and the bosses alive with their health.
+/// `scenarios/outcomes.txt` keeps each scenario's, so a change to gameplay
+/// shows up as a plain diff of results (`sim --check`), not only as failed
+/// expectations. Rounded so that only a visible difference changes it.
+pub fn outcome(snapshot: &Snapshot) -> String {
+    let hero = snapshot.hero_health.map_or_else(|| "-".to_owned(), |(now, max)| format!("{now:.0}/{max:.0}"));
+    let dragons: Vec<String> = snapshot
+        .dragons
+        .iter()
+        .zip(&snapshot.dragon_health)
+        .map(|(kind, health)| format!("{kind}@{:.0}%", health * 100.0))
+        .collect();
+    format!(
+        "{} hero={hero} lv={} kills={} slain={}{} monsters={} bosses=[{}] objectives={}",
+        snapshot.screen,
+        snapshot.level,
+        snapshot.kills,
+        snapshot.dragons_slain,
+        if snapshot.cleared { " cleared" } else { "" },
+        snapshot.monsters.len(),
+        dragons.join(","),
+        snapshot.objectives_done,
+    )
+}
+
+/// Where each scenario's [`outcome`] is kept, next to the scenarios.
+pub const OUTCOMES_FILE: &str = "outcomes.txt";
+
+/// Reads an outcomes file: `name.ron: outcome` a line; `#` lines are notes.
+/// A name marked `~` (`~name.ron: ...`) is kept under that marked name.
+pub fn read_outcomes(text: &str) -> std::collections::BTreeMap<String, String> {
+    text.lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .filter_map(|line| line.split_once(": "))
+        .map(|(name, outcome)| (name.trim().to_owned(), outcome.trim().to_owned()))
+        .collect()
+}
+
+/// Marks a kept outcome as machine-sensitive: shown, never enforced. Long,
+/// chaotic fights can end differently on another CPU, because the system's
+/// `sin`, `cos`, `exp` and friends may differ there in the last bit.
+pub const LOOSE: &str = "~";
+
+/// Writes an outcomes file from `name -> outcome`, sorted by name.
+pub fn write_outcomes(outcomes: &std::collections::BTreeMap<String, String>) -> String {
+    let mut text = String::from(
+        "# How each scenario ends (`sim::outcome`). A gameplay change that moves one shows as a\n\
+         # diff here. Check it makes sense, then refresh with `scripts/sim.sh --check --bless`.\n\
+         # `~name`: may end differently on another machine (CPU maths); shown, not enforced.\n",
+    );
+    for (name, outcome) in outcomes {
+        let _ = writeln!(text, "{name}: {outcome}");
+    }
+    text
+}
+
+/// The kept outcome of `name`, and whether it is marked [`LOOSE`].
+fn kept_outcome<'a>(
+    kept: &'a std::collections::BTreeMap<String, String>,
+    name: &str,
+) -> Option<(&'a String, bool)> {
+    kept.get(name)
+        .map(|outcome| (outcome, false))
+        .or_else(|| kept.get(&format!("{LOOSE}{name}")).map(|outcome| (outcome, true)))
+}
+
+/// The differences between the kept outcomes and the ones just played, one
+/// line each (`name: kept -> now`), for the names in `played` only: those
+/// that count, then those of scenarios marked [`LOOSE`].
+pub fn outcome_changes(
+    kept: &std::collections::BTreeMap<String, String>,
+    played: &std::collections::BTreeMap<String, String>,
+) -> (Vec<String>, Vec<String>) {
+    let (mut changes, mut loose) = (Vec::new(), Vec::new());
+    for (name, now) in played {
+        match kept_outcome(kept, name) {
+            Some((before, _)) if before == now => {}
+            Some((before, is_loose)) => {
+                let line = format!("{name}: {before}\n  -> {now}");
+                if is_loose { loose.push(line) } else { changes.push(line) }
+            }
+            None => changes.push(format!("{name}: (not kept yet)\n  -> {now}")),
+        }
+    }
+    (changes, loose)
+}
+
+/// `kept` with the outcomes just `played` written in, keeping `~` marks.
+/// With `whole` (a whole directory was played), scenarios that are gone go.
+pub fn bless(
+    kept: &std::collections::BTreeMap<String, String>,
+    played: &std::collections::BTreeMap<String, String>,
+    whole: bool,
+) -> std::collections::BTreeMap<String, String> {
+    let mut merged = kept.clone();
+    for (name, now) in played {
+        let key = match kept_outcome(kept, name) {
+            Some((_, true)) => format!("{LOOSE}{name}"),
+            _ => name.clone(),
+        };
+        merged.insert(key, now.clone());
+    }
+    if whole {
+        merged.retain(|name, _| played.contains_key(name.trim_start_matches(LOOSE)));
+    }
+    merged
 }
 
 /// The game at `tick`, as scenario expectations see it.
@@ -849,15 +977,33 @@ mod tests {
         files.sort();
         assert!(files.len() >= 3, "{files:?}");
         let mut report = String::new();
+        let mut played = std::collections::BTreeMap::new();
         for file in &files {
             let text = std::fs::read_to_string(file).unwrap();
             let scenario =
                 Scenario::from_ron(&text).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
-            for failure in run_scenario(&scenario) {
+            let run = play_scenario(&scenario, None);
+            for failure in run.failures {
                 report.push_str(&format!("{}\n{failure}\n", file.display()));
             }
+            played.insert(file.file_name().unwrap().to_string_lossy().into_owned(), run.outcome);
         }
         assert!(report.is_empty(), "scenarios failed:\n{report}");
+
+        // The black-box check: every scenario still ends as kept.
+        let kept = read_outcomes(&std::fs::read_to_string(dir.join(OUTCOMES_FILE)).unwrap_or_default());
+        let (mut changes, _machine_sensitive) = outcome_changes(&kept, &played);
+        changes.extend(
+            kept.keys()
+                .filter(|name| !played.contains_key(name.trim_start_matches(LOOSE)))
+                .map(|name| format!("{name}: no such scenario any more")),
+        );
+        assert!(
+            changes.is_empty(),
+            "scenario outcomes changed. If the change is meant, check each makes sense, run \
+             `scripts/sim.sh --check --bless` and commit scenarios/{OUTCOMES_FILE}:\n{}",
+            changes.join("\n")
+        );
     }
 
     /// The weapons and signatures that no scenario covers. A scenario

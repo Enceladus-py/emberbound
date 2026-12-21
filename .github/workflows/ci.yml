@@ -34,6 +34,33 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
 
+  # The headless sim must build with gameplay only: no renderer, window,
+  # gamepad or audio backend, so agents can play scenarios without the
+  # system libraries or a full game build. No system libraries here, on purpose.
+  lean-sim:
+    name: Lean sim (no system libraries)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: No presentation crates in the gameplay build
+        run: |
+          set -o pipefail
+          tree=$(cargo tree -p emberbound --no-default-features -e normal --prefix none)
+          found=$(echo "$tree" \
+            | grep -Eo '^(alsa-sys|cpal|winit|gilrs|wgpu|libudev-sys|wayland-sys|bevy_render|emberbound_ui|emberbound_audio|emberbound_view3d) ' | sort -u || true)
+          if [ -n "$found" ]; then
+            echo "The lean gameplay build pulls in presentation crates:"; echo "$found"
+            echo "Keep gameplay crates on Bevy's API features; put drawing behind a feature (see crates/world 'view')."
+            exit 1
+          fi
+      - run: cargo clippy -p emberbound --no-default-features --all-targets -- -D warnings
+      - run: cargo build --profile sim -p emberbound --no-default-features --bin sim
+      - run: ./target/sim/sim --check
+
   # Tick-time numbers for the reference load, shown in the job summary.
   # CI hardware is noisy, so this only informs: it never fails the build.
   tick-time:
@@ -44,11 +71,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Install system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
-      - run: cargo build --release --bin sim
+      - run: cargo build --release -p emberbound --no-default-features --bin sim
       - name: Time scenarios/stress.ron
         run: |
           set -o pipefail

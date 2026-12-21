@@ -1,0 +1,8 @@
+# emberbound_view3d
+
+The 3D view, on in every run: every world sprite drawn as a voxel twin, the ground and water in
+3D, one sun per realm and a finish pass. Presentation only: it never touches gameplay entities;
+twinned sprites are only taken out of the 2D camera's list. Needs the renderer.
+
+- `twins.rs` (voxel twins of sprites), `voxel.rs` (pixel art to voxel meshes), `terrain.rs` (3D ground, water, trees, rocks), `light.rs` (each realm's sun and grade), `lamps.rs` (lights in dark realms), `finish.rs` (finish pass), `life.rs` (gait, breathing), `steps.rs`, `ambience.rs`.
+- Look direction: `docs/art.md`.

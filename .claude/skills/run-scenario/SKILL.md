@@ -5,28 +5,30 @@ description: Run Emberbound's headless scenario tests (scenarios/*.ron) with the
 
 # Run a scenario
 
-Scenarios are fixed situations with expected results (see the Harness section of
-`CLAUDE.md`). Run them with the release `sim` binary, read what failed, and report back
+Scenarios are fixed situations with expected results (see
+`docs/harness.md`). Run them with the lean `sim` (`scripts/sim.sh`), read what failed, and report back
 in a few lines.
 
-## 1. Build `sim` once
+## 1. Run
+
+`scripts/sim.sh` builds the lean sim (gameplay only: no window, renderer, sound or system
+libraries; `--profile sim`) and runs it. The first build takes a few minutes; after a
+gameplay change it takes seconds, and a tuning change needs no build at all (`--data`).
 
 ```bash
-cargo build --release --bin sim    # add --ignore-rust-version if the local rustc is older
+scripts/sim.sh --check                       # every file in scenarios/
+scripts/sim.sh --check scenarios/stress.ron  # one or more files or directories
+scripts/sim.sh --check --data /tmp/data      # with edited copies of assets/data/*.ron
+scripts/sim.sh --check --bless               # accept changed outcomes (see below)
 ```
 
-The first build takes several minutes; later ones are quick. Use `./target/release/sim`
-afterwards rather than `cargo run`, so nothing is rebuilt between runs.
-
-## 2. Run
-
-```bash
-./target/release/sim --check                       # every file in scenarios/
-./target/release/sim --check scenarios/stress.ron  # one or more files or directories
-```
-
-Each scenario prints `ok   <file> (<ticks> ticks, <s> s)` or `FAIL <file>`. A failure prints
-one block per broken expectation:
+It prints only what needs a look (`--verbose` lists every scenario): `FAIL <file>` for broken
+expectations, and `CHANGED <file>: <before>\n  -> <now>` for each scenario whose end differs
+from the one kept in `scenarios/outcomes.txt` (screen, hero health, level, kills, bosses
+slain, monsters and bosses alive, objectives). Changed outcomes are the black-box diff of a
+gameplay change: check each makes sense, then `--bless` and commit `outcomes.txt` with the
+change (CI fails on outcomes that differ from the file). A failure prints one block per
+broken expectation:
 
 ```text
 at tick 600: At(Conditions { tick: 600, ..., dragons_slain_at_least: Some(9), ... })
@@ -42,13 +44,13 @@ at tick 600: At(Conditions { tick: 600, ..., dragons_slain_at_least: Some(9), ..
 - A file that doesn't parse (or doesn't exist) is one line, `FAIL <file>: <error>`: fix
   the RON first.
 
-The last line counts the scenarios and failures. The exit code is 1 if any failed.
+The last line counts the scenarios, failures and changed outcomes. The exit code is 1 if any failed or changed.
 
 `cargo test --workspace --all-features` runs the same scenarios
 (`sim::tests::every_scenario_passes`) and the committed replays
 (`every_committed_replay_reproduces_its_run`). Run it before saying a change is safe.
 
-## 3. Summarise
+## 2. Summarise
 
 Report:
 - how many scenarios ran and how many failed;
@@ -66,7 +68,7 @@ Don't paste whole dumps unless asked.
   count from the first frame, about 2 before the run starts, so a dump's tick is about 2
   ahead of the same moment in `--check`.
   ```bash
-  ./target/release/sim scenarios/first_minute.ron --dump every:300 | grep '"dump"'
+  scripts/sim.sh scenarios/first_minute.ron --dump every:300 | grep '"dump"'
   ```
   Each `{"tick":T,"event":...}` line is an analytics event (`run_end`, `boon_picked`, ...).
   The last lines give the state hash and the tick time.
@@ -74,7 +76,7 @@ Don't paste whole dumps unless asked.
 - **Other tuning numbers without a rebuild:** copy `assets/data/` to a directory, edit it,
   and add `--data <dir>`.
 - **A replay** (`scenarios/replays/*.ron` or a saved `replays/*.ron`):
-  `./target/release/sim --replay <file> [--until STEP]`.
+  `scripts/sim.sh --replay <file> [--until STEP]`.
 
 ## Writing a new scenario
 
@@ -95,7 +97,7 @@ Don't paste whole dumps unless asked.
        ],
    )
    ```
-   `CLAUDE.md` lists the conditions: `screen`, `phase`, `hero_alive`,
+   `docs/harness.md` lists the conditions: `screen`, `phase`, `hero_alive`,
    `hero_health_at_least/at_most`, `level_at_least`, `kills_at_least/at_most`,
    `dragons_slain_at_least`, `monsters_at_least/at_most`, `only_monsters`, `dragons`,
    `Event(name, outcome, by_tick)` and `NoEvent(name)`.
@@ -107,7 +109,7 @@ Don't paste whole dumps unless asked.
    seeds=$(mktemp -d) && for n in $(seq 1 10); do
      sed "s/^    seed: [0-9][0-9]*/    seed: $n/" scenarios/<name>.ron > "$seeds/<name>-$n.ron"
    done
-   ./target/release/sim --check "$seeds"; rm -r "$seeds"
+   scripts/sim.sh --check "$seeds"; rm -r "$seeds"
    ```
    Loosen the expectations until all ten pass, then say "Checked to hold for seeds 1-10"
    in the file's comment.
@@ -116,7 +118,7 @@ Don't paste whole dumps unless asked.
 
 ## Related tools
 
-- `./target/release/sim balance --data <edited> --baseline assets/data --runs 200`:
+- `scripts/sim.sh balance --data <edited> --baseline assets/data --runs 200`:
   bots play seeded runs to compare tuning data.
-- `./target/release/sim --profile scenarios/stress.ron --per-set`: what each gameplay step
+- `scripts/sim.sh --profile scenarios/stress.ron --per-set`: what each gameplay step
   costs, per `GameSet`.

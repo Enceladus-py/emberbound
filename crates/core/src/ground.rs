@@ -12,9 +12,9 @@
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource};
+use wgpu_types::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::{SpriteId, SpriteLibrary, Terrain, VIEW_HEIGHT};
 

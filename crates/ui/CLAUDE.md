@@ -1,0 +1,9 @@
+# emberbound_ui
+
+HUD, menus, end screens and world effects. Presentation (needs the renderer and system libraries;
+CI builds it). Mobile first: check phone sizes (the `shots` tour, `.github/workflows/shots.yml`).
+
+- Shared: `theme.rs` (palette, font sizes), `widgets.rs` (labels, coin `¤` lines), `menu.rs` (keys, mouse and touch alike), `carousel.rs`.
+- In run: `hud.rs` + `hud/` (`vitals.rs`, `xp.rs`, `boss.rs`, `badge.rs`, `cooldown.rs`, `combo.rs`, `pointers.rs`, `size.rs`), `minimap.rs`, `objectives.rs`, `boons.rs` (level-up choice), `boon_strip.rs`, `pause.rs`, `revive.rs`, `announce.rs`, `synergies.rs`, `tutorial.rs`, `pad.rs` (touch controls), `fx/` (particles, damage numbers, flashes, fog).
+- Screens: `main_menu.rs`, `heroes.rs`, `dragons.rs`, `realms.rs` (loadout steps), `end_screens.rs`, `shop.rs`, `skins.rs`, `forge.rs`, `equipment.rs`, `records.rs`, `achievements.rs`, `settings.rs`, `share.rs`, `hearth.rs`.
+- All text through the lexicon (`domain/src/lexicon`), EN and TR.

@@ -9,5 +9,10 @@ bevy.workspace = true
 emberbound_domain.workspace = true
 emberbound_core.workspace = true
 
+[features]
+# How the world is drawn (`WorldViewPlugin`): the camera, the baked ground and y-sorting. Needs
+# Bevy's renderer; gameplay alone (`WorldPlugin`, the headless sim) builds without it.
+view = ["bevy/2d"]
+
 [lints]
 workspace = true

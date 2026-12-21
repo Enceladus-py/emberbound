@@ -1,0 +1,9 @@
+# emberbound_pixelart
+
+Every sprite and the pixel font, drawn in code (no deps, engine-free). Check: `scripts/check.sh pixelart`.
+
+- `sprite_id.rs`: `SpriteId`, the name of every sprite, and `SpriteId::ALL`. A new sprite adds a variant here and its drawing in `sheets/`.
+- `lib.rs`: `SpriteSheet`, `sheet(id)`, dyes and outfits (`dyed_sheet`, `outfit_sheet`). `icons.rs`: gear, UI, pad and boon glyph enums. `hud.rs`: portraits, cooldown sweep, charge ring.
+- `sheets/`: one file per subject. Heroes (8 directions each): `tamrin.rs`, `evrenya.rs`, `odhan.rs`, `taskurt.rs`, `tozgun.rs`, `yildra.rs`, each with `<hero>/outfits.rs` (skins); `hero.rs` maps looks. Also `monsters.rs`, `dragons.rs`, `companion.rs`, realm boss files, `tiles.rs`, `props.rs`, `effects.rs`, `projectiles.rs`, `glyphs/`, `ui_icons.rs`, `pad.rs`, `portrait.rs`.
+- `canvas.rs` (RGBA surface, ASCII-art loader), `palette.rs` (the 32 shared colours: use these), `font.rs`, `fire.rs` (menu bonfire).
+- Tests (`tests.rs`, `tests/`): frames not empty, outlines, every look distinct. Art direction: `docs/art.md`.

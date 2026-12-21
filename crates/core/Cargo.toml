@@ -6,6 +6,9 @@ license.workspace = true
 
 [dependencies]
 bevy.workspace = true
+# The texture enums Bevy's images use, without pulling in its renderer (so the headless sim builds
+# with no system libraries); the same crate and version Bevy uses.
+wgpu-types = { version = "30", default-features = false }
 emberbound_domain.workspace = true
 emberbound_pixelart.workspace = true
 

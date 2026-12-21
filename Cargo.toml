@@ -13,7 +13,10 @@ too_many_arguments = "allow"
 type_complexity = "allow"
 
 [workspace.dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
+# Gameplay crates (core, world, combat, monsters) get only Bevy's API types: no renderer, window,
+# gamepad or audio backend, so the headless sim builds without system libraries. The presentation
+# crates (ui, audio, view3d) and the game binary add `PRESENTATION` features on top.
+bevy = { version = "0.20.1", default-features = false, features = ["2d_api", "default_app", "std"] }
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
 emberbound_domain = { path = "crates/domain" }
@@ -43,12 +46,26 @@ emberbound_core.workspace = true
 emberbound_world.workspace = true
 emberbound_combat.workspace = true
 emberbound_monsters.workspace = true
-emberbound_ui.workspace = true
-emberbound_audio.workspace = true
-emberbound_view3d.workspace = true
+emberbound_ui = { workspace = true, optional = true }
+emberbound_audio = { workspace = true, optional = true }
+emberbound_view3d = { workspace = true, optional = true }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "emberbound"
+path = "src/main.rs"
+required-features = ["presentation"]
+
+[[bin]]
+name = "shots"
+path = "src/bin/shots.rs"
+required-features = ["presentation"]
+
+[[bin]]
+name = "sim"
+path = "src/bin/sim.rs"
 
 [dev-dependencies]
 # System and resource names in test failures (e.g. the schedule ambiguity check).
@@ -65,8 +82,16 @@ js-sys = "0.3"
 wasm-bindgen = "0.2"
 
 [features]
+default = ["presentation"]
+# Everything a player sees, hears and touches: the window, renderer, UI, sound and devices.
+# Without it (`--no-default-features`) only the headless gameplay and the `sim` tool build,
+# with no system libraries (alsa, udev, wayland) and in a fraction of the time.
+presentation = [
+    "bevy/2d", "bevy/ui", "bevy/bevy_audio", "bevy/wav",
+    "dep:emberbound_ui", "dep:emberbound_audio", "dep:emberbound_view3d", "emberbound_world/view",
+]
 # Debug keys for play-testing (see src/cheats.rs). Never enabled in releases.
-cheats = []
+cheats = ["presentation"]
 
 # Fast iteration: optimise dependencies even in dev builds.
 [profile.dev]
@@ -75,6 +100,17 @@ debug = false
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# The `sim` tool and other harness runs (`cargo build --profile sim`): as fast as release at
+# running, but builds in a fraction of the time (no LTO, parallel codegen, incremental).
+[profile.sim]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+panic = "unwind"
 
 # Small, fast WebAssembly release build.
 [profile.release]

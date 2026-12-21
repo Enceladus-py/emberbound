@@ -58,6 +58,8 @@ impl Plugin for CommandsPlugin {
 /// The current run as a replay in the making: its seed, loadout and every
 /// step's commands, as the handler carried them out. Saved by the app's
 /// presentation side (see `replays`); played back by `sim --replay`.
+// Only the presentation side saves recordings.
+#[cfg_attr(not(feature = "presentation"), allow(dead_code))]
 #[derive(Resource, Debug, Clone, Default)]
 pub struct RunRecording {
     seed: u64,
@@ -75,6 +77,7 @@ pub struct RunRecording {
     recorder: Recorder,
 }
 
+#[cfg_attr(not(feature = "presentation"), allow(dead_code))]
 impl RunRecording {
     /// The run so far as a replay, with the game's state hash now.
     pub fn replay(&self, hash: Option<u64>) -> Replay {
