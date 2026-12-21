@@ -108,7 +108,22 @@ pub fn resolve(
     let free_revive = tuning.companions.spec(hero_state.dragon).free_revive;
     let (hurt, rebirth) = (tuning.progression.hurt, tuning.progression.rebirth);
 
-    for request in requests.read() {
+    // Blows are resolved in order of place (the victim's, then where the
+    // blow came from), not the order they were written in: that follows the
+    // query order of whoever struck, which changes as presentation moves
+    // entities between tables, and each blow draws from the run's rng (#396).
+    let mut pending: Vec<(Vec2, &DamageRequest)> = requests
+        .read()
+        .map(|request| {
+            let at = victims.get(request.target).map_or(Vec2::NAN, |victim| victim.0.translation.truncate());
+            (at, request)
+        })
+        .collect();
+    pending.sort_by(|(a, first), (b, second)| {
+        let place = |p: Vec2, q: Vec2| p.x.total_cmp(&q.x).then(p.y.total_cmp(&q.y));
+        place(*a, *b).then(place(first.origin, second.origin))
+    });
+    for (_, request) in pending {
         let Ok((
             transform,
             mut health,

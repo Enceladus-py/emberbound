@@ -827,8 +827,10 @@ mod tests {
         let arrow = shots[0];
         assert_eq!((arrow.team, arrow.sprite, arrow.pierce), (Team::Hero, SpriteId::Arrow, 1));
         assert_eq!(arrow.velocity, Vec2::X * longbow.speed);
+        // Paced to the view (#396), it covers its reach on the ground.
+        let stretch = emberbound_core::ViewAngle::get().stretch(Vec2::X);
         assert!(
-            (arrow.lifetime * longbow.speed - longbow.reach).abs() < 1e-3,
+            (arrow.lifetime * longbow.speed * stretch - longbow.reach).abs() < 1e-3,
             "it flies as far as the bow reaches"
         );
         assert_eq!(arrow.attack.damage, longbow.attack.damage);
@@ -841,7 +843,9 @@ mod tests {
         let fly = |weapon: WeaponId| {
             let spec = roster.weapons[&weapon];
             let shot = shot(Vec2::ZERO, Vec2::X, attack, (weapon, &spec), spec.reach, &Patterns::default());
-            (shot.sprite, shot.flight, shot.lifetime * spec.speed / spec.reach, shot.pierce)
+            // Paced to the view (#396): its reach is on the ground.
+            let stretch = emberbound_core::ViewAngle::get().stretch(Vec2::X);
+            (shot.sprite, shot.flight, shot.lifetime * spec.speed * stretch / spec.reach, shot.pierce)
         };
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
 
