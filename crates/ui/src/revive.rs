@@ -10,9 +10,9 @@ use emberbound_domain::command::Command;
 use emberbound_domain::economy::revive_price;
 use emberbound_domain::lexicon::Key;
 
-use crate::menu::{MenuPressed, button, primary_button};
+use crate::menu::{MenuPressed, button, primary_button_sized};
 use crate::theme::{self, font};
-use crate::widgets::{label, say, say_with, text_shadow};
+use crate::widgets::{FitScreen, fit_content, label, say, say_with, text_shadow};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::Fallen), spawn_overlay)
@@ -59,6 +59,7 @@ fn spawn_overlay(
         DespawnOnExit(GameState::InRun),
         ArmsAt(time.elapsed() + Duration::from_secs_f32(ARM_SECONDS)),
         GlobalZIndex(theme::z::BOONS),
+        FitScreen,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -66,20 +67,27 @@ fn spawn_overlay(
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            row_gap: px(18),
+            padding: UiRect::all(px(12)),
             ..default()
         },
         BackgroundColor(theme::NIGHT.with_alpha(0.78)),
-        children![
-            (
-                label(say(lang, Key::ReviveHeadline), font::HEADLINE, theme::HEALTH),
-                TextShadow { color: theme::NIGHT, ..text_shadow(font::HEADLINE) }
-            ),
-            label(say_with(lang, Key::ReviveOffer, &[&price]), font::BODY, theme::PARCHMENT),
-            label(say_with(lang, Key::WalletHolds, &[&profile.gold]), font::BODY, theme::XP),
-            (Answer::Revive, primary_button(0, say_with(lang, Key::ReviveFor, &[&price]), 460.0)),
-            (Answer::GiveUp, button(1, say(lang, Key::GiveUp), font::TITLE, 460.0)),
-        ],
+        // A calm card over the fight, not a wall of words (#376).
+        children![(
+            fit_content(10.0),
+            children![
+                (
+                    label(say(lang, Key::ReviveHeadline), font::TITLE, theme::HEALTH),
+                    TextShadow { color: theme::NIGHT, ..text_shadow(font::TITLE) }
+                ),
+                label(say_with(lang, Key::ReviveOffer, &[&price]), font::SMALL, theme::PARCHMENT),
+                label(say_with(lang, Key::WalletHolds, &[&profile.gold]), font::SMALL, theme::XP),
+                (
+                    Answer::Revive,
+                    primary_button_sized(0, say_with(lang, Key::ReviveFor, &[&price]), font::TITLE, 320.0)
+                ),
+                (Answer::GiveUp, button(1, say(lang, Key::GiveUp), font::BODY, 320.0)),
+            ],
+        )],
     ));
 }
 

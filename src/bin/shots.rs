@@ -13,9 +13,10 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
 use emberbound::{GameplayPlugins, PresentationPlugins};
-use emberbound_core::{CommandQueue, GameState, HeroState, PlayerProfile};
+use emberbound_core::{CommandQueue, GameState, HeroState, PlayerProfile, RunGear};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::profile::{DragonId, HeroId, RealmId};
 
 /// One step of the tour.
@@ -33,6 +34,8 @@ enum Step {
     Shot(String),
     /// Hand the hero a slain boss's chest.
     Chest,
+    /// Put a long run's finds on the end screen: gear found new and owned.
+    Finds,
 }
 
 /// The tour: every menu screen, then a fight in each realm.
@@ -91,7 +94,68 @@ fn tour() -> Vec<Step> {
             ]);
         }
     }
+    steps.extend(long_run_end());
     steps
+}
+
+/// The end of a long run, where screens are fullest: the pause screen, the
+/// revive offer, the death screen and the victory summary with two rows of
+/// boons, objectives and gear found (#375).
+fn long_run_end() -> Vec<Step> {
+    let boons = [
+        Boon::WhettedEdge,
+        Boon::WardensVigor,
+        Boon::Fleetfoot,
+        Boon::KeenEye,
+        Boon::EmberHeart,
+        Boon::Wingbeat,
+        Boon::Lodestone,
+        Boon::Scalemail,
+        Boon::SweepingArc,
+        Boon::Kindling,
+        Boon::Fervor,
+        Boon::Stokedflame,
+        Boon::EmberWake,
+        Boon::Thornhide,
+        Boon::CrescentWave,
+    ];
+    let mut grants: Vec<Command> = boons.into_iter().map(|boon| Command::GrantBoon { boon }).collect();
+    grants.push(Command::GrantGold { amount: 1_000 });
+    let walk = Intent { movement: (0.6, -0.4), attack: true, ..default() };
+    grants.push(Command::Hold { intent: walk, ticks: 120 });
+    vec![
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Send(vec![
+            Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::ALL[0],
+            },
+            Command::StartRun { seed: Some(11) },
+        ]),
+        Step::Reach(GameState::InRun),
+        Step::Send(grants),
+        Step::Wait(150),
+        Step::Send(vec![Command::Pause]),
+        Step::Wait(30),
+        Step::Shot("pause".into()),
+        Step::Send(vec![Command::Resume]),
+        Step::Wait(10),
+        Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
+        Step::Wait(60),
+        Step::Shot("revive".into()),
+        Step::Send(vec![Command::GiveUp]),
+        Step::Reach(GameState::GameOver),
+        Step::Wait(90),
+        Step::Shot("game-over".into()),
+        Step::Go(GameState::Victory),
+        Step::Wait(10),
+        Step::Finds,
+        Step::Wait(100),
+        Step::Shot("victory".into()),
+    ]
 }
 
 /// Where the tour is.
@@ -135,6 +199,15 @@ fn run_tour(
         }
         Step::Chest => {
             hero.chests += 1;
+            true
+        }
+        Step::Finds => {
+            let found = |item, rarity, duplicate_gold| Found { item, rarity, duplicate_gold };
+            commands.insert_resource(RunGear(vec![
+                found(GearId::ThornguardBracers, Rarity::Epic, Some(80)),
+                found(GearId::EmberRing, Rarity::Rare, Some(40)),
+                found(GearId::SwiftBoots, Rarity::Common, None),
+            ]));
             true
         }
         Step::Shot(name) => {

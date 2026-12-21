@@ -13,7 +13,9 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Update, (animate_bars, pulse_text, animate_sprite_images, speak_to_device))
         // After every screen has written its lines for the frame, before
         // they are measured and laid out.
-        .add_systems(PostUpdate, (paint_coins, colour_coins).chain().before(UiSystems::Prepare));
+        .add_systems(PostUpdate, (paint_coins, colour_coins).chain().before(UiSystems::Prepare))
+        // Once the frame's layout is known: the shrink shows from the next.
+        .add_systems(PostUpdate, fit_to_screen.after(UiSystems::Layout));
 }
 
 /// The lexicon's text for `key`, in capitals as the pixel font draws it.
@@ -78,9 +80,11 @@ pub fn centered_label(text: impl Into<String>, size: f32, color: Color) -> impl 
 }
 
 /// Opaque full-screen column that centres its children: the base of the
-/// title and end screens.
+/// title and end screens. Its one child should be a [`fit_content`]
+/// column, which shrinks as a whole when it would run past the window.
 pub fn screen_root() -> impl Bundle {
     (
+        FitScreen,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
@@ -88,14 +92,96 @@ pub fn screen_root() -> impl Bundle {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            // Tight enough for the end screens' objectives to fit in the
-            // 720 design pixels of height with two rows of boons.
-            row_gap: px(10),
-            padding: UiRect::axes(px(24), px(16)),
+            padding: UiRect::axes(px(16), px(12)),
             ..default()
         },
         BackgroundColor(theme::NIGHT),
     )
+}
+
+/// A screen (or overlay) whose [`FitContent`] child shrinks to fit inside
+/// it, padding aside, when it would run past it: a phone held sideways is
+/// short, and a long run's summary or a big font must never cut off the
+/// title or the buttons (#375).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct FitScreen;
+
+/// The content of a [`FitScreen`], shrunk as a whole about its centre.
+#[derive(Component, Debug, Clone, Copy, Default)]
+#[require(UiTransform)]
+pub struct FitContent;
+
+/// A centred column of `row_gap` that keeps its natural size, so a
+/// [`FitScreen`] around it can see how much room it would need.
+pub fn fit_content(row_gap: f32) -> impl Bundle {
+    (
+        FitContent,
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(row_gap),
+            flex_shrink: 0.0,
+            max_width: percent(100),
+            ..default()
+        },
+    )
+}
+
+/// The least a screen is shrunk: below this its text is too small to read,
+/// and running past the edge is the lesser harm.
+const FIT_SMALLEST: f32 = 0.5;
+
+/// How much content of `content` size is shrunk to fit in `room`: not at
+/// all when it fits.
+pub fn fit_scale(room: Vec2, content: Vec2) -> f32 {
+    if content.x <= 0.0 || content.y <= 0.0 || room.x <= 0.0 || room.y <= 0.0 {
+        return 1.0;
+    }
+    (room.x / content.x).min(room.y / content.y).clamp(FIT_SMALLEST, 1.0)
+}
+
+fn fit_to_screen(
+    screens: Query<(&ComputedNode, &Children), With<FitScreen>>,
+    mut contents: Query<(&ComputedNode, &mut UiTransform), With<FitContent>>,
+) {
+    for (screen, children) in &screens {
+        let padding = screen.padding.min_inset + screen.padding.max_inset;
+        let room = screen.size() - padding;
+        for &child in children {
+            let Ok((content, mut transform)) = contents.get_mut(child) else { continue };
+            // Quantised, so a sub-pixel wobble in the layout never re-renders.
+            let scale = (fit_scale(room, content.size()) * 200.0).floor() / 200.0;
+            if (transform.scale.x - scale).abs() > f32::EPSILON
+                || (transform.scale.y - scale).abs() > f32::EPSILON
+            {
+                transform.scale = Vec2::splat(scale);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn content_that_fits_keeps_its_size() {
+        assert_eq!(fit_scale(Vec2::new(1280.0, 720.0), Vec2::new(900.0, 700.0)), 1.0);
+    }
+
+    #[test]
+    fn content_too_tall_or_wide_shrinks_by_the_tighter_side() {
+        let scale = fit_scale(Vec2::new(1000.0, 600.0), Vec2::new(800.0, 800.0));
+        assert!((scale - 0.75).abs() < 1e-6);
+        let scale = fit_scale(Vec2::new(500.0, 600.0), Vec2::new(800.0, 300.0));
+        assert!((scale - 0.625).abs() < 1e-6);
+    }
+
+    #[test]
+    fn content_never_shrinks_past_readable() {
+        assert_eq!(fit_scale(Vec2::new(100.0, 100.0), Vec2::new(1000.0, 1000.0)), FIT_SMALLEST);
+        assert_eq!(fit_scale(Vec2::ZERO, Vec2::new(10.0, 10.0)), 1.0);
+    }
 }
 
 /// Chunky bordered box. `node` supplies the layout; border width and
