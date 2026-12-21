@@ -24,7 +24,7 @@ use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, FACINGS, SpriteId};
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
 use crate::widgets::{
     DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image, title_beside_back,
@@ -33,7 +33,7 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Skins), open).add_systems(
         Update,
-        (rebuild, choose, follow_focus, go_back, show_preview, spin_preview, refresh)
+        (rebuild, focus_viewed_tab, choose, follow_focus, go_back, show_preview, spin_preview, refresh)
             .chain()
             .run_if(in_state(GameState::Skins)),
     );
@@ -263,7 +263,7 @@ fn rebuild(
                         let standing = hero_cycle(weapon_of(each, &profile), false);
                         let shown =
                             if each == hero { Color::WHITE } else { Color::srgba(1.0, 1.0, 1.0, 0.55) };
-                        line.spawn((
+                        let mut tab = line.spawn((
                             HeroTab(each),
                             MenuItem { order: index as u32, adjustable: false },
                             MenuRow(0),
@@ -280,6 +280,9 @@ fn rebuild(
                             Outline::new(px(3), px(2), if each == hero { theme::EMBER } else { Color::NONE }),
                             children![tinted_sprite_image(&library, standing, TAB_SCALE, 4.0, shown)],
                         ));
+                        if each == hero {
+                            tab.insert(RowEntry);
+                        }
                     }
                 });
                 left.spawn((
@@ -414,6 +417,19 @@ fn card(
             ),
         ],
     )
+}
+
+/// When the screen is built, the focus goes to the viewed hero's tab, not
+/// to the first tab (Tamrin's), which the menu would focus otherwise: the
+/// focus ring would make Tamrin look picked beside the viewed hero.
+fn focus_viewed_tab(
+    tabs: Query<(Entity, &HeroTab), Added<HeroTab>>,
+    viewed: Res<Viewed>,
+    mut focus: ResMut<MenuFocus>,
+) {
+    if let Some((tab, _)) = tabs.iter().find(|(_, tab)| tab.0 == viewed.0) {
+        focus.0 = Some(tab);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -590,6 +606,44 @@ fn refresh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The screen opens with the focus on the viewed hero's tab, so only
+    /// that tab looks picked, and again after another tab is pressed.
+    #[test]
+    fn only_the_viewed_heros_tab_is_focused() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<MenuFocus>()
+            .insert_resource(Viewed(HeroId::Duelist))
+            .add_systems(Update, focus_viewed_tab);
+        let spawn_tabs = |app: &mut App| -> Vec<(HeroId, Entity)> {
+            HeroId::ALL
+                .iter()
+                .enumerate()
+                .map(|(order, &hero)| {
+                    let tab = app
+                        .world_mut()
+                        .spawn((HeroTab(hero), MenuItem { order: order as u32, adjustable: false }))
+                        .id();
+                    (hero, tab)
+                })
+                .collect()
+        };
+        let focused = |app: &App| app.world().resource::<MenuFocus>().0;
+        let tabs = spawn_tabs(&mut app);
+        app.update();
+        let yildra = tabs.iter().find(|(hero, _)| *hero == HeroId::Duelist).unwrap().1;
+        assert_eq!(focused(&app), Some(yildra), "not Tamrin's, the first tab");
+        // Pressing Taskurt's tab builds the screen anew with his tabs.
+        for (_, tab) in tabs {
+            app.world_mut().despawn(tab);
+        }
+        app.world_mut().resource_mut::<Viewed>().0 = HeroId::Bastion;
+        let tabs = spawn_tabs(&mut app);
+        app.update();
+        let taskurt = tabs.iter().find(|(hero, _)| *hero == HeroId::Bastion).unwrap().1;
+        assert_eq!(focused(&app), Some(taskurt));
+    }
 
     /// A preview spawned as the screen builds it: empty, with its labels.
     fn spawn_preview(app: &mut App) -> Entity {
