@@ -278,6 +278,11 @@ pub fn button(order: u32, caption: String, size: f32, width: f32) -> impl Bundle
 
 /// The primary button: bigger, ember caption.
 pub fn primary_button(order: u32, caption: String, width: f32) -> impl Bundle {
+    primary_button_sized(order, caption, font::HEADLINE, width)
+}
+
+/// A [`primary_button`] whose caption is `size`.
+pub fn primary_button_sized(order: u32, caption: String, size: f32, width: f32) -> impl Bundle {
     (
         MenuItem { order, adjustable: false },
         Node {
@@ -289,7 +294,7 @@ pub fn primary_button(order: u32, caption: String, width: f32) -> impl Bundle {
         },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![label(caption, font::HEADLINE, theme::EMBER)],
+        children![label(caption, size, theme::EMBER)],
     )
 }
 

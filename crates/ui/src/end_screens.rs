@@ -18,7 +18,7 @@ use crate::menu::{MenuPressed, button};
 use crate::objectives::line;
 use crate::theme::{self, font};
 use crate::widgets::{
-    centered_label, clock, label, panel, say, say_with, screen_root, set_text, text_shadow,
+    centered_label, clock, fit_content, label, panel, say, say_with, screen_root, set_text, text_shadow,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -237,31 +237,74 @@ fn end_screen(
 ) -> impl Bundle {
     (
         screen_root(),
-        children![
-            (
-                centered_label(headline, font::HEADLINE * 1.25, accent),
-                TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
-            ),
-            centered_label(verdict, font::BODY, theme::MUTED),
-            summary(stats, hero, chain, paid, lang),
-            objectives(&stats.objectives, lang),
-            best_run(best, new_best, lang),
-            taken_boons(),
-            run_gear(),
-            run_achievements(),
-            (
-                EndButtons,
-                Node { column_gap: px(20), ..default() },
-                children![
-                    (After::PlayAgain, button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)),
-                    (After::MainMenu, button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)),
-                ],
-            ),
-            // So a bug report names the run, and it can be played again.
-            centered_label(say_with(lang, Key::RunSeed, &[&seed]), font::SMALL, theme::MUTED),
-        ],
+        children![(
+            fit_content(8.0),
+            children![
+                (
+                    centered_label(headline, font::HEADLINE, accent),
+                    TextShadow { color: accent.darker(0.35), ..text_shadow(font::HEADLINE) },
+                ),
+                centered_label(verdict, font::BODY, theme::MUTED),
+                // Side by side, so a phone held sideways has the height for
+                // the buttons (#375): what the run did on the left, what it
+                // won on the right. A narrow window shrinks the whole screen.
+                (
+                    Node {
+                        column_gap: px(COLUMN_GAP),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::FlexStart,
+                        ..default()
+                    },
+                    children![
+                        (
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                row_gap: px(10),
+                                ..default()
+                            },
+                            children![
+                                summary(stats, hero, chain, paid, lang),
+                                objectives(&stats.objectives, lang)
+                            ],
+                        ),
+                        (
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                row_gap: px(10),
+                                width: px(WON_COLUMN),
+                                ..default()
+                            },
+                            children![
+                                best_run(best, new_best, lang),
+                                taken_boons(),
+                                run_gear(),
+                                run_achievements()
+                            ],
+                        ),
+                    ],
+                ),
+                (
+                    EndButtons,
+                    Node { column_gap: px(20), margin: UiRect::top(px(6)), ..default() },
+                    children![
+                        (After::PlayAgain, button(0, say(lang, Key::PlayAgain), font::TITLE, 320.0)),
+                        (After::MainMenu, button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)),
+                    ],
+                ),
+                // So a bug report names the run, and it can be played again.
+                centered_label(say_with(lang, Key::RunSeed, &[&seed]), font::SMALL, theme::MUTED),
+            ],
+        )],
     )
 }
+
+/// The gap between the end screen's two columns.
+const COLUMN_GAP: f32 = 32.0;
+/// The width of the end screen's right column (the run's best, boons, gear
+/// and achievements): twelve boons to a row.
+const WON_COLUMN: f32 = 12.0 * (ICON_SIZE + 6.0);
 
 /// "NEW BEST!" when the finished run set the record, otherwise the record
 /// to beat.
@@ -290,7 +333,7 @@ struct RunUnlocks;
 fn run_achievements() -> impl Bundle {
     (
         RunUnlocks,
-        Node { display: Display::None, max_width: px(900), ..default() },
+        Node { display: Display::None, max_width: px(WON_COLUMN), ..default() },
         centered_label("", font::SMALL, theme::XP),
     )
 }
@@ -341,7 +384,7 @@ fn run_gear() -> impl Bundle {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: px(2),
-            max_width: px(900),
+            max_width: px(WON_COLUMN),
             ..default()
         },
     )
@@ -548,7 +591,7 @@ fn taken_boons() -> impl Bundle {
     (
         BoonStrip,
         Node {
-            max_width: px(12.0 * (ICON_SIZE + 6.0)),
+            max_width: px(WON_COLUMN),
             flex_wrap: FlexWrap::Wrap,
             justify_content: JustifyContent::Center,
             column_gap: px(6),
@@ -570,8 +613,8 @@ fn summary(stats: &RunStats, hero: &HeroState, chain: u32, paid: Payout, lang: L
     ];
     (
         panel(Node {
-            column_gap: px(36),
-            padding: UiRect::axes(px(36), px(16)),
+            column_gap: px(28),
+            padding: UiRect::axes(px(24), px(12)),
             min_width: px(420),
             ..default()
         }),
@@ -582,7 +625,7 @@ fn summary(stats: &RunStats, hero: &HeroState, chain: u32, paid: Payout, lang: L
                     (
                         Node {
                             justify_content: JustifyContent::SpaceBetween,
-                            column_gap: px(48),
+                            column_gap: px(28),
                             ..default()
                         },
                         children![
@@ -664,7 +707,7 @@ fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
 fn gold(paid: Payout, lang: Lang) -> impl Bundle {
     (
         GoldBlock,
-        Node { flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(240), ..default() },
+        Node { flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(220), ..default() },
         Children::spawn((
             Spawn((
                 label(say_with(lang, Key::GoldEarned, &[&paid.total()]), font::SMALL, theme::XP),
