@@ -292,23 +292,23 @@ mod tests {
     fn each_upgrade_says_what_a_rank_gives() {
         assert_eq!(effect(ForgeUpgrade::Vitality, Lang::En), "+5 MAX HEALTH A RANK");
         assert_eq!(effect(ForgeUpgrade::Might, Lang::En), "+3% ATTACK DAMAGE A RANK");
-        assert_eq!(effect(ForgeUpgrade::Greed, Lang::Tr), "KADEME BAŞINA +%5 TUR ALTINI");
+        assert_eq!(effect(ForgeUpgrade::Greed, Lang::Tr), "KADEME BAŞINA TURLARDAN +%5 ¤");
     }
 
     #[test]
     fn buying_a_rank_spends_gold_and_raises_the_rank() {
         let mut app = app(250);
-        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY FOR 100 GOLD");
+        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY ¤100");
         assert_eq!(ranks(&mut app, ForgeUpgrade::Vitality), "RANK 0/5");
-        assert_eq!(wallet(&mut app), "250 GOLD");
+        assert_eq!(wallet(&mut app), "¤250");
 
         press(&mut app, Item::Buy(ForgeUpgrade::Vitality));
         let bought = profile(&app);
         assert_eq!((bought.gold, bought.forge.rank(ForgeUpgrade::Vitality)), (150, 1));
         assert_eq!(bought.forge.rank(ForgeUpgrade::Might), 0, "the other upgrades are untouched");
-        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY FOR 300 GOLD");
+        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY ¤300");
         assert_eq!(ranks(&mut app, ForgeUpgrade::Vitality), "RANK 1/5");
-        assert_eq!(wallet(&mut app), "150 GOLD");
+        assert_eq!(wallet(&mut app), "¤150");
     }
 
     #[test]
@@ -317,7 +317,7 @@ mod tests {
         let before = profile(&app);
         press(&mut app, Item::Buy(ForgeUpgrade::Might));
         assert_eq!(profile(&app), before, "the Might rank costs 150");
-        assert_eq!(caption(&mut app, ForgeUpgrade::Might), "BUY FOR 150 GOLD");
+        assert_eq!(caption(&mut app, ForgeUpgrade::Might), "BUY ¤150");
 
         app.world_mut().resource_mut::<PlayerProfile>().forge.set(ForgeUpgrade::Greed, MAX_RANK);
         app.world_mut().resource_mut::<PlayerProfile>().gold = 10_000;

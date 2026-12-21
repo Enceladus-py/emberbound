@@ -941,7 +941,7 @@ mod tests {
         assert_eq!(ranger.to_unlock(&locked), Some((Unlock::Hero(HeroId::Ranger), 2_500)));
         assert_eq!(spear.to_unlock(&locked), Some((Unlock::Weapon(WeaponId::Spear), 1_200)));
         assert_eq!(soon.to_unlock(&locked), None, "nothing to buy that cannot be played");
-        assert_eq!(ranger.status(&locked, Lang::En).0, "UNLOCK FOR 2500 GOLD");
+        assert_eq!(ranger.status(&locked, Lang::En).0, "UNLOCK ¤2500");
         assert_eq!(soon.status(&locked, Lang::En).0, "COMING SOON");
         assert_eq!(Browse::selected(&profile).status(&locked, Lang::En), ("SELECTED".into(), theme::MOSS));
         let everything = Shop { unlock_all: true, ..locked };
@@ -1133,13 +1133,13 @@ mod tests {
         let mut app = app();
         press(&mut app, Row::Hero, 3);
         assert_eq!(browse(&app).hero, HeroId::Ranger);
-        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK ¤2500"));
         assert!(app.world().resource::<CommandQueue>().is_empty(), "a locked hero is not picked");
 
         press(&mut app, Row::Unlock, 1);
         let profile = app.world().resource::<PlayerProfile>();
         assert!(!profile.owns_hero(HeroId::Ranger) && profile.gold == 0, "too little gold: nothing happens");
-        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK FOR 2500 GOLD"));
+        assert_eq!(caption_of(&mut app, Row::Unlock).as_deref(), Some("UNLOCK ¤2500"));
 
         app.world_mut().resource_mut::<PlayerProfile>().gold = 2_500;
         app.update();

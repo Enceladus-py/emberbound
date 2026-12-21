@@ -704,7 +704,7 @@ mod tests {
         assert_eq!(on_show(&app), DragonId::Rime);
         app.update();
         assert!(app.world().resource::<CommandQueue>().is_empty(), "Rime is locked");
-        assert_eq!(caption_of(&mut app, Part::Unlock).as_deref(), Some("UNLOCK FOR 1500 GOLD"));
+        assert_eq!(caption_of(&mut app, Part::Unlock).as_deref(), Some("UNLOCK ¤1500"));
 
         // Next on a locked dragon brings back the selected one.
         press(&mut app, Part::Next, 1);

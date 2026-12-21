@@ -12,6 +12,10 @@
 //! shorter than the other capitals (as 5x8 LCD fonts do), so lines keep their
 //! height; Ç and Ş hang their cedilla below the baseline. Dotless ı shares I.
 
+/// The gold coin, drawn wherever a line names an amount of gold (`¤120`).
+/// The UI paints it in the gold colour whatever its line's colour.
+pub const COIN: char = '¤';
+
 /// Font pixels per em: a font size of `8 * n` draws each font pixel as an
 /// `n` x `n` square.
 pub const EM_PIXELS: u16 = 8;
@@ -115,6 +119,9 @@ const GLYPHS: &[Glyph] = &[
     g("<", "...#/..#./.#../#.../.#../..#./...#"),
     g(">", "#.../.#../..#./...#/..#./.#../#..."),
     g("&", ".##../#..#./#.#../.#.../#.#.#/#..#./.##.#"),
+    // The gold coin: a solid round coin with a stamped stroke, so it never
+    // reads as an O or a zero.
+    g("¤", "..###../.#####./###.###/###.###/###.###/.#####./..###.."),
 ];
 
 /// Shown for any character the font lacks: a hollow box.
@@ -426,6 +433,18 @@ mod tests {
         for c in ['Ç', 'Ş'] {
             assert!(bottom(get(c).rows, get(c).rise) < 0, "{c}: cedilla below the baseline");
         }
+    }
+
+    #[test]
+    fn the_coin_is_a_solid_round_coin_as_tall_as_the_capitals() {
+        assert!(draws(COIN));
+        let coin = GLYPHS.iter().find(|g| g.chars.contains(COIN)).unwrap();
+        let rows: Vec<&str> = coin.rows.split('/').collect();
+        assert_eq!((rows.len(), coin.rise), (CAP_HEIGHT as usize, 0), "stands on the baseline");
+        // Mostly ink, unlike the hollow O and zero, with a stamp in the middle.
+        let ink = coin.rows.matches('#').count();
+        assert!(ink * 3 > rows.len() * rows[0].len() * 2, "solid: {ink}");
+        assert_eq!(rows[3].as_bytes()[rows[3].len() / 2], b'.', "stamped in the middle");
     }
 
     #[test]

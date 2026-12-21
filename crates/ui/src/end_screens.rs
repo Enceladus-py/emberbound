@@ -824,7 +824,7 @@ mod tests {
                 vec![
                     ("ITEM FOUND!".to_owned(), None),
                     ("WINDSTRIDER BOOTS".to_owned(), Some(theme::XP)),
-                    ("COPPER RING (ALREADY OWNED: +20 GOLD)".to_owned(), Some(theme::PARCHMENT)),
+                    ("COPPER RING (ALREADY OWNED: +¤20)".to_owned(), Some(theme::PARCHMENT)),
                 ],
                 Display::Flex
             )
@@ -931,7 +931,7 @@ mod tests {
         // 12 kills, two full minutes and one objective; no dragons, no clear.
         assert_eq!(
             gold_texts(&mut app),
-            ["GOLD EARNED +107", "MONSTERS", "+12", "MINUTES", "+20", "OBJECTIVES", "+75"]
+            ["EARNED +¤107", "MONSTERS", "+12", "MINUTES", "+20", "OBJECTIVES", "+75"]
         );
     }
 
@@ -958,11 +958,11 @@ mod tests {
         app.update();
         let counting = gold_texts(&mut app);
         assert_eq!(counting[1], "MONSTERS");
-        assert!(counting[0] != "GOLD EARNED +12" && counting[2] != "+12", "{counting:?}");
+        assert!(counting[0] != "EARNED +¤12" && counting[2] != "+12", "{counting:?}");
         for _ in 0..20 {
             app.update();
         }
-        assert_eq!(gold_texts(&mut app), ["GOLD EARNED +12", "MONSTERS", "+12"]);
+        assert_eq!(gold_texts(&mut app), ["EARNED +¤12", "MONSTERS", "+12"]);
         assert!(app.world_mut().query::<&CountUp>().iter(app.world()).next().is_none(), "the count is over");
     }
 }

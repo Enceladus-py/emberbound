@@ -494,7 +494,7 @@ mod tests {
             app.world_mut().query::<&ProgressFill>().iter(app.world()).map(|fill| fill.0).collect();
         assert!(fills.contains(&0.734), "{fills:?}");
         assert!(texts.contains(&"UNTOUCHABLE".to_owned()), "an unlocked secret shows: {texts:?}");
-        assert!(texts.contains(&"+500 GOLD".to_owned()), "its reward: {texts:?}");
+        assert!(texts.contains(&"+¤500".to_owned()), "its reward: {texts:?}");
     }
 
     #[test]
