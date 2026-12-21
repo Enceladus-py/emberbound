@@ -17,7 +17,7 @@ chain_flail_fervor.ron: InRun hero=68/100 lv=3 kills=22 slain=0 monsters=18 boss
 combo_finisher.ron: InRun hero=100/100 lv=1 kills=5 slain=0 monsters=19 bosses=[] objectives=0
 crossbow.ron: InRun hero=59/80 lv=3 kills=19 slain=0 monsters=21 bosses=[] objectives=0
 crossbow_reach.ron: InRun hero=80/80 lv=5 kills=43 slain=0 monsters=37 bosses=[] objectives=0
-dragon_fight.ron: InRun hero=108/128 lv=32 kills=1276 slain=7 cleared monsters=14 bosses=[GoblinKing@56%,AshenTyrant@57%] objectives=0
+dragon_fight.ron: InRun hero=108/128 lv=32 kills=1276 slain=7 cleared monsters=14 bosses=[AshenTyrant@57%,GoblinKing@56%] objectives=0
 dragon_whistle.ron: InRun hero=59/85 lv=2 kills=14 slain=0 monsters=25 bosses=[] objectives=0
 dragon_whistle_boons.ron: InRun hero=73/93 lv=9 kills=24 slain=0 monsters=16 bosses=[] objectives=0
 drowned_captain.ron: InRun hero=21/100 lv=18 kills=130 slain=1 monsters=15 bosses=[BogWitch@100%] objectives=0
