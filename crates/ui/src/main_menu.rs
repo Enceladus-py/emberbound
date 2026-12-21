@@ -264,7 +264,7 @@ fn side_card(
     (
         MenuItem { order, adjustable: false },
         Node {
-            width: px(270),
+            width: px(330),
             padding: UiRect::axes(px(12), px(8)),
             border: px(2).all(),
             border_radius: BorderRadius::all(px(8)),
