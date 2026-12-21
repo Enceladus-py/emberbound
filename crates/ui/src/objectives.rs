@@ -1,6 +1,9 @@
 //! The run's side objectives on screen: a small tracker under the run facts
 //! (one line each, with progress), a banner when one is done or missed (or
-//! all of them done), and one when the run's elite comes.
+//! all of them done), and one when the run's elite comes. While a boss is
+//! out the tracker folds to its title line, with how many are done, so the
+//! fight has the screen; a tap or click on it opens or folds it whenever
+//! the player likes, and that choice holds for the rest of the run (#406).
 //!
 //! What an open objective has lying in the world is drawn where it waits:
 //! the glinting relic, the glowing ember to bring home, an ember shrine with
@@ -16,8 +19,10 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    Announce, DailyRun, Elite, GameState, Language, Monster, RunStats, SpriteId, SpriteLibrary, layer,
+    Announce, DailyRun, Dragon, Elite, GameState, Language, Monster, ObjectivesButton, RunStats, SpriteId,
+    SpriteLibrary, ToggleObjectives, layer,
 };
 use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::objective::{ObjectiveState, Place, elite_name};
@@ -64,13 +69,54 @@ fn ring_stones(radius: f32) -> usize {
 #[derive(Component)]
 struct ObjectiveLine(usize);
 
+/// The tracker's panel: a tap or click on it folds or opens it.
+#[derive(Component)]
+struct Tracker;
+
+/// The title line's count of objectives done, such as "1/3".
+#[derive(Component)]
+struct DoneCount;
+
+/// The title line's mark: "+" while folded (a tap opens it), "-" while open.
+#[derive(Component)]
+struct FoldMark;
+
+/// Whether the player has folded or opened the tracker themselves this run:
+/// `None` until they do, and then their choice, which holds over the
+/// fold that comes with a boss.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Fold {
+    chosen: Option<bool>,
+}
+
+impl Fold {
+    /// Whether the tracker shows only its title line: the player's choice,
+    /// else while a boss is out.
+    fn folded(self, boss_out: bool) -> bool {
+        self.chosen.unwrap_or(boss_out)
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(
-        Update,
-        (spawn_tracker, update_tracker, announce_changes, announce_elite, show_waymarks)
-            .chain()
-            .run_if(in_state(GameState::InRun)),
-    );
+    app.init_resource::<Fold>()
+        .add_systems(OnEnter(GameState::InRun), |mut fold: ResMut<Fold>| *fold = Fold::default())
+        .add_systems(OnExit(GameState::InRun), |mut button: ResMut<ObjectivesButton>| button.0 = None)
+        .add_systems(
+            Update,
+            (
+                spawn_tracker,
+                toggle_fold,
+                update_tracker,
+                fold_tracker,
+                place_tracker,
+                announce_changes,
+                announce_elite,
+                show_waymarks,
+            )
+                .chain()
+                .run_if(in_state(GameState::InRun)),
+        )
+        .add_observer(toggle_by_click);
 }
 
 /// Whether two lists are the same draw (and so can be compared line by
@@ -113,6 +159,7 @@ fn spawn_tracker(
     let lang = language.0;
     let tracker = commands
         .spawn((
+            Tracker,
             scrim(Node {
                 // As wide as the run facts above it: a long objective wraps
                 // instead of pushing the column off the screen.
@@ -123,7 +170,8 @@ fn spawn_tracker(
                 row_gap: px(6),
                 ..default()
             }),
-            Pickable::IGNORE,
+            // A tap or click folds or opens it.
+            Pickable::default(),
             ChildOf(slot),
         ))
         .id();
@@ -131,7 +179,17 @@ fn spawn_tracker(
     // A daily with orders plays them as its objectives.
     let orders = daily.day.is_some_and(|day| emberbound_domain::daily::Daily::of(day).orders.is_some());
     let title = if orders { Key::DailyOrdersTitle } else { Key::ObjectivesTitle };
-    commands.spawn((label(say(lang, title), font::SMALL, theme::EMBER), wrapped(), ChildOf(tracker)));
+    // The title line: the title, how many are done, and the fold mark.
+    commands.spawn((
+        Node { width: percent(100), align_items: AlignItems::Center, column_gap: px(8), ..default() },
+        Pickable::IGNORE,
+        ChildOf(tracker),
+        children![
+            (label(say(lang, title), font::SMALL, theme::EMBER), Node { flex_grow: 1.0, ..default() }),
+            (DoneCount, label("", font::SMALL, theme::PARCHMENT)),
+            (FoldMark, label("-", font::SMALL, theme::MUTED)),
+        ],
+    ));
     for index in 0..stats.objectives.0.len() {
         commands.spawn((
             label("", font::SMALL, theme::PARCHMENT),
@@ -166,6 +224,75 @@ fn update_tracker(
         if color.0 != wanted {
             color.0 = wanted;
         }
+    }
+}
+
+/// A tap on the tracker (through the input adapter) or a mouse click folds
+/// it if it shows its lines, and opens it if it is folded.
+fn toggle_fold(
+    mut toggles: MessageReader<ToggleObjectives>,
+    mut fold: ResMut<Fold>,
+    dragons: Query<(), With<Dragon>>,
+) {
+    // Two presses in one frame (a finger and a click) are still one.
+    if toggles.read().count() > 0 {
+        fold.chosen = Some(!fold.folded(!dragons.is_empty()));
+    }
+}
+
+/// A mouse click on the tracker folds or opens it; fingers go through the
+/// input adapter, which knows where the tracker is from [`place_tracker`].
+fn toggle_by_click(
+    click: On<PointerClick>,
+    trackers: Query<(), With<Tracker>>,
+    mut toggles: MessageWriter<ToggleObjectives>,
+) {
+    if !click.pointer.id.is_touch() && trackers.contains(click.event_target()) {
+        toggles.write(ToggleObjectives);
+    }
+}
+
+/// Shows the tracker's lines, or folds it to its title line: while a boss
+/// is out, unless the player chose otherwise. The title line counts the
+/// objectives done.
+fn fold_tracker(
+    fold: Res<Fold>,
+    stats: Res<RunStats>,
+    dragons: Query<(), With<Dragon>>,
+    mut lines: Query<&mut Node, With<ObjectiveLine>>,
+    mut counts: Query<&mut Text, (With<DoneCount>, Without<FoldMark>)>,
+    mut marks: Query<&mut Text, (With<FoldMark>, Without<DoneCount>)>,
+) {
+    let folded = fold.folded(!dragons.is_empty());
+    let display = if folded { Display::None } else { Display::Flex };
+    for mut node in &mut lines {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    let objectives = &stats.objectives.0;
+    let done = objectives.iter().filter(|state| state.is_done()).count();
+    for mut count in &mut counts {
+        set_text(&mut count, format!("{done}/{}", objectives.len()));
+    }
+    for mut mark in &mut marks {
+        set_text(&mut mark, if folded { "+" } else { "-" }.to_string());
+    }
+}
+
+/// Tells the input adapter where the tracker is, in logical pixels, so a
+/// finger on it folds or opens it rather than swinging the sword.
+fn place_tracker(
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    trackers: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Tracker>>,
+    mut shown: ResMut<ObjectivesButton>,
+) {
+    let scale = window.map_or(1.0, |window| window.scale_factor());
+    let rect = trackers.iter().find(|(.., visible)| visible.get()).map(|(node, transform, _)| {
+        Rect::from_center_size(transform.translation / scale, node.size() / scale)
+    });
+    if shown.0 != rect {
+        shown.0 = rect;
     }
 }
 
@@ -448,6 +575,17 @@ mod tests {
         assert!(newly_done(&[hunt(3), relic(1)], &[hunt(3), relic(1)]).is_empty(), "done once");
         assert!(newly_done(&[], &[hunt(3), relic(1)]).is_empty(), "a new run");
         assert!(newly_done(&[relic(0), hunt(0)], &[hunt(3), relic(1)]).is_empty(), "another draw");
+    }
+
+    #[test]
+    fn the_tracker_folds_while_a_boss_is_out_unless_the_player_chose() {
+        let untouched = Fold::default();
+        assert!(!untouched.folded(false), "open between fights");
+        assert!(untouched.folded(true), "one line while a boss is out");
+        let opened = Fold { chosen: Some(false) };
+        assert!(!opened.folded(true), "opened by the player, it stays open in a fight");
+        let folded = Fold { chosen: Some(true) };
+        assert!(folded.folded(false), "folded by the player, it stays folded");
     }
 
     #[test]

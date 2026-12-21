@@ -35,11 +35,12 @@ use emberbound_domain::roster::{Roster, WeaponId};
 use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::equipment::EquipmentReturn;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, StepBy, back_button};
 use crate::pad::attack_glyph;
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, corner_title, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+    DeviceText, TITLE_ROOM, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+    title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -106,15 +107,17 @@ enum Row {
 
 impl Row {
     /// Where the part sits in the menu's order, top to bottom and left to
-    /// right; Unlock comes and goes between Back and Gear.
+    /// right; Unlock comes and goes before Gear, and Back, in the corner,
+    /// comes last.
     fn order(self) -> u32 {
         match self {
             Row::Hero => 0,
             Row::Weapon => 1,
-            Row::Back => 2,
             Row::Unlock => 3,
             Row::Gear => 4,
             Row::Next => 5,
+            // The corner pill comes last, after the buttons.
+            Row::Back => 6,
         }
     }
 }
@@ -314,7 +317,13 @@ fn hero_index(hero: HeroId) -> usize {
 
 /// Builds the screen's frame; [`refresh`] fills it in and
 /// [`carousel::slide_cards`] places the cards.
-fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfile>) {
+fn open(
+    mut commands: Commands,
+    fire: Res<HearthFire>,
+    profile: Res<PlayerProfile>,
+    language: Res<Language>,
+    library: Res<SpriteLibrary>,
+) {
     let browse = Browse::selected(&profile);
     commands.insert_resource(browse);
     let carousel = carousel::spawn(
@@ -336,6 +345,8 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 row_gap: px(14),
+                // Room for Back and the title in the corner above the cards.
+                padding: UiRect::top(px(TITLE_ROOM)),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -352,8 +363,10 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-            corner_title(),
+            title_beside_back(),
         ));
+        // Back waits in the top-left corner, where a thumb looks for it.
+        screen.spawn((Row::Back, back_button(Row::Back.order(), say(language.0, Key::Back), &library)));
     });
     commands.entity(root).add_child(carousel);
     commands.entity(root).with_children(|screen| {
@@ -369,9 +382,8 @@ fn open(mut commands: Commands, fire: Res<HearthFire>, profile: Res<PlayerProfil
             ButtonList,
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![
-                button(Row::Back, String::new(), theme::PARCHMENT),
                 button(Row::Gear, String::new(), theme::PARCHMENT),
-                // Up/down from the tiles lands here, never on Back.
+                // Up/down from the tiles lands here, not on Gear.
                 (button(Row::Next, String::new(), theme::EMBER), RowEntry)
             ],
         ));
@@ -475,6 +487,8 @@ fn card(shown: Browse, lively: bool, library: &SpriteLibrary, shop: &Shop, lang:
             height: percent(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
+            // A side card shows just its top lines: they sit in the middle.
+            justify_content: JustifyContent::Center,
             row_gap: px(6),
             padding: UiRect::axes(px(14), px(10)),
             ..default()
@@ -740,12 +754,12 @@ fn refresh(
             focus.0 = Some(begin);
         }
     }
-    // The Unlock button, between Back and Next, while there is something to buy.
+    // The Unlock button, first in the button row, while there is something to buy.
     match (browse.to_unlock(&shop), find(Row::Unlock), list.single()) {
         (Some(_), None, Ok(list)) => {
             let (text, color) = caption(Row::Unlock, *browse, &shop, lang);
             let unlock = commands.spawn(button(Row::Unlock, text, color)).id();
-            commands.entity(list).insert_children(1, &[unlock]);
+            commands.entity(list).insert_children(0, &[unlock]);
         }
         (None, Some(unlock), _) => {
             if focus.0 == Some(unlock) {

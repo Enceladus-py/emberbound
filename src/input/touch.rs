@@ -5,7 +5,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, GameState, PadLayout, PauseButton, PlayerProfile, RunPhase, Stick, TouchPad,
+    AIM_DEAD_ZONE, GameState, ObjectivesButton, PadLayout, PauseButton, PlayerProfile, RunPhase, Stick,
+    ToggleObjectives, TouchPad,
 };
 
 use super::TouchIntent;
@@ -69,8 +70,10 @@ pub(super) fn read_touches(
     phase: Option<Res<State<RunPhase>>>,
     profile: Res<PlayerProfile>,
     pause_button: Res<PauseButton>,
+    objectives_button: Res<ObjectivesButton>,
     mut fingers: ResMut<Fingers>,
     mut pad: ResMut<TouchPad>,
+    mut toggles: MessageWriter<ToggleObjectives>,
 ) {
     let layout = PadLayout::for_window_with(window.size(), &profile.settings);
     let screen = Screen(*state.get(), phase.map(|phase| *phase.get()));
@@ -87,6 +90,9 @@ pub(super) fn read_touches(
         if !screen.is_menu() && pause_button.hits(position) {
             // Neither a stick nor a swing: the fight pauses.
             intent.pause = true;
+        } else if !screen.is_menu() && objectives_button.hits(position) {
+            // The objectives fold or open; the sword stays still.
+            toggles.write(ToggleObjectives);
         } else if layout.in_stick_zone(position) {
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
@@ -255,6 +261,8 @@ mod tests {
                 .init_resource::<Fingers>()
                 .init_resource::<TouchPad>()
                 .init_resource::<PauseButton>()
+                .init_resource::<ObjectivesButton>()
+                .add_message::<ToggleObjectives>()
                 .init_resource::<PlayerProfile>()
                 // Ordered as in `InputPlugin`.
                 .add_systems(PreUpdate, read_touches.after(bevy::input::InputSystems));

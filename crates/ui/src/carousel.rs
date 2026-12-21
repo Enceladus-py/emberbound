@@ -1,7 +1,8 @@
 //! A carousel of cards, shared by the loadout screens (heroes, dragons):
 //! the card on show big in the middle under a frame that glows while the
-//! carousel has focus, its neighbours peeking in either side, smaller and
-//! dimmed, and the rest hidden. The cards slide, wrapping round, when the
+//! carousel has focus, its neighbours either side, a little smaller and
+//! softly dimmed, showing just who or what they are in the middle of the
+//! card so they read and take a thumb easily, and the rest hidden. The cards slide, wrapping round, when the
 //! screen puts another one on show ([`Carousel::on_show`]).
 //!
 //! The carousel is one adjustable [`MenuItem`]: left/right steps it, and a
@@ -18,12 +19,13 @@ use crate::theme;
 pub const CARD_WIDTH: f32 = 340.0;
 pub const CARD_HEIGHT: f32 = 404.0;
 /// How far apart the cards' centres sit, in design pixels: the side cards
-/// clear the one on show and peek in from the 960 pixel minimum width's
-/// edges.
-const CARD_SPACING: f32 = 330.0;
-/// How small and how dim a card one step from the middle is.
-pub const SIDE_SCALE: f32 = 0.8;
-const SIDE_SHADE: f32 = 0.6;
+/// clear the one on show with a gap and peek in from the 960 pixel minimum
+/// width's edges; a phone held sideways, wider than that, shows them whole.
+const CARD_SPACING: f32 = 362.0;
+/// How small and how dim a card one step from the middle is: nearly full
+/// size and lightly shaded, so it is a big, readable target (#404).
+pub const SIDE_SCALE: f32 = 0.92;
+const SIDE_SHADE: f32 = 0.35;
 /// Cards further than this many steps from the middle are hidden.
 const SHOWN_STEPS: f32 = 1.7;
 /// How quickly the carousel catches up with the card on show (higher is
@@ -55,8 +57,10 @@ impl Carousel {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarouselCard(pub usize);
 /// A part of a card shown only while the card is on show (its stats and
-/// lines of detail): the cards peeking in from the sides show just who or
-/// what they are, so they stay clean and readable on a small screen.
+/// lines of detail): the cards at the sides leave it out of their layout,
+/// so who or what they are sits in the middle of the card, clean and
+/// readable on a small screen. A screen's card lays its parts out centred
+/// top to bottom for this.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CardDetail;
 
@@ -158,7 +162,7 @@ pub fn slide_cards(
     carousel: Option<ResMut<Carousel>>,
     mut cards: Query<(&CarouselCard, &mut StepBy, &mut UiTransform, &mut Visibility, &mut ZIndex)>,
     mut shades: Query<(&CardShade, &mut BackgroundColor)>,
-    mut details: Query<(Entity, &mut Visibility), (With<CardDetail>, Without<CarouselCard>)>,
+    mut details: Query<(Entity, &mut Node), (With<CardDetail>, Without<CarouselCard>)>,
     parents: Query<&ChildOf>,
     indices: Query<&CarouselCard>,
 ) {
@@ -195,14 +199,13 @@ pub fn slide_cards(
         let dim = SIDE_SHADE * carousel.distance(shade.0).abs().min(1.0);
         fill.set_if_neq(BackgroundColor(theme::NIGHT.with_alpha(dim)));
     }
-    for (detail, mut visibility) in &mut details {
+    for (detail, mut node) in &mut details {
         // The card it is in: the nearest card up its ancestors.
         let Some(card) = parents.iter_ancestors(detail).find_map(|up| indices.get(up).ok()) else { continue };
-        visibility.set_if_neq(if shows_details(carousel.distance(card.0)) {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        let display = if shows_details(carousel.distance(card.0)) { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
     }
 }
 
