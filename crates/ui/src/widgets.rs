@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use emberbound_core::{InputMode, Language, SpriteId, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
-use emberbound_pixelart::{COIN, EM_PIXELS};
+use emberbound_pixelart::{COIN, EM_PIXELS, UiIcon};
 
 use crate::theme;
 
@@ -418,16 +418,17 @@ pub struct Bar {
 /// How quickly bars catch up with their target (higher = snappier).
 pub(crate) const BAR_EASE_RATE: f32 = 10.0;
 
-/// A bordered bar whose fill is found through `marker` (query
+/// A slim rounded trough whose fill is found through `marker` (query
 /// `(&mut Bar, &mut BackgroundColor)` with it).
 pub fn bar(marker: impl Component, width: Val, height: Val, color: Color) -> impl Bundle {
     (
-        Node { width, height, border: px(2).all(), ..default() },
+        Pickable::IGNORE,
+        Node { width, height, border_radius: BorderRadius::MAX, overflow: Overflow::clip(), ..default() },
         BackgroundColor(theme::NIGHT.with_alpha(0.85)),
-        BorderColor::all(theme::PANEL_BORDER),
         children![(
             marker,
             Bar::default(),
+            Pickable::IGNORE,
             Node { width: percent(0), height: percent(100), ..default() },
             BackgroundColor(color),
         )],
@@ -504,6 +505,21 @@ fn animate_sprite_images(time: Res<Time>, mut images: Query<(&mut ImageNode, &mu
             atlas.index = (atlas.index + 1) % anim.frames;
         }
     }
+}
+
+/// One of the [`UiIcon`]s, magnified `scale` times and tinted `tint` (they
+/// are drawn in white and greys, so the tint is their colour).
+pub fn ui_icon(library: &SpriteLibrary, icon: UiIcon, scale: f32, tint: Color) -> impl Bundle + use<> {
+    let size = library.size(SpriteId::UiIcons) * scale;
+    (
+        ImageNode::from_atlas_image(
+            library.image(SpriteId::UiIcons),
+            TextureAtlas { layout: library.layout(SpriteId::UiIcons), index: icon as usize },
+        )
+        .with_color(tint),
+        Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() },
+        Pickable::IGNORE,
+    )
 }
 
 /// `mm:ss` for a duration in seconds.

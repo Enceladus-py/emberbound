@@ -58,9 +58,15 @@ pub(crate) fn ember_at(index: usize, seconds: f32) -> (f32, f32, f32) {
 pub(super) fn xp_trail(width: Val, height: Val) -> impl Bundle {
     (
         Pickable::IGNORE,
-        Node { width, height, border: px(2).all(), flex_shrink: 0.0, ..default() },
+        Node {
+            width,
+            height,
+            border_radius: BorderRadius::MAX,
+            overflow: Overflow::clip(),
+            flex_shrink: 0.0,
+            ..default()
+        },
         BackgroundColor(theme::NIGHT.with_alpha(0.85)),
-        BorderColor::all(theme::PANEL_BORDER),
         children![(
             XpTrail { flash: 0.0 },
             Bar::default(),

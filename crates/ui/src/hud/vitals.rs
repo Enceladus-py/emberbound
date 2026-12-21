@@ -289,6 +289,8 @@ pub(super) fn ember_bar() -> impl Bundle {
             width: px(EMBER_BAR_WIDTH),
             height: px(EMBER_BAR_HEIGHT),
             border: px(2).all(),
+            border_radius: BorderRadius::all(px(6)),
+            overflow: Overflow::clip(),
             flex_shrink: 0.0,
             ..default()
         },
