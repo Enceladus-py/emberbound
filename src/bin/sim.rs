@@ -259,7 +259,7 @@ fn check(args: &[String]) -> ExitCode {
                 .insert(file_name.to_string_lossy().into_owned(), run.outcome);
         }
     }
-    let mut changed = 0;
+    let (mut changed, mut drift) = (0, 0);
     for (outcomes, here) in &played {
         // A directory with no outcomes file (scratch copies) is not compared.
         let Ok(text) = std::fs::read_to_string(outcomes)
@@ -268,16 +268,18 @@ fn check(args: &[String]) -> ExitCode {
             continue;
         };
         let kept = sim::read_outcomes(&text);
-        let changes = sim::outcome_changes(&kept, here);
+        let (changes, machine) = sim::outcome_changes(&kept, here);
+        drift += machine.len();
+        if verbose {
+            for line in &machine {
+                println!("DRIFT {line}");
+            }
+        }
         if bless {
-            let mut merged = kept.clone();
-            merged.extend(here.clone());
             // Checking a whole directory also drops scenarios that are gone.
             let whole = paths.is_empty()
                 || paths.iter().any(|path| std::path::Path::new(path).join(sim::OUTCOMES_FILE) == *outcomes);
-            if whole {
-                merged.retain(|name, _| here.contains_key(name));
-            }
+            let merged = sim::bless(&kept, here, whole);
             if let Err(error) = std::fs::write(outcomes, sim::write_outcomes(&merged)) {
                 eprintln!("{}: {error}", outcomes.display());
                 return ExitCode::from(2);
@@ -305,6 +307,9 @@ fn check(args: &[String]) -> ExitCode {
         if data.is_some() { " with --data" } else { "" },
         started_all.elapsed().as_secs_f64()
     );
+    if drift > 0 {
+        println!("{drift} machine-sensitive (~) outcome(s) differ here, not counted (--verbose shows them)");
+    }
     if changed > 0 && !bless {
         println!("outcomes differ from the kept outcomes.txt: if meant, rerun with --bless and commit it");
     }

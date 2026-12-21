@@ -19,6 +19,11 @@ the game's systems are described in [systems.md](systems.md).
    `scenarios/outcomes.txt` (`CHANGED name: before -> now`: screen, hero health, level,
    kills, bosses slain, monsters and bosses alive, objectives). If the changes are meant,
    `--bless` rewrites the file; commit it with the change. CI fails on a stale file.
+   Runs are bit-exact on one machine, but the system's `sin`, `cos`, `exp`, … may differ
+   in the last bit on another CPU, and a long chaotic fight can then end differently.
+   Such scenarios are marked `~name.ron` in the file: shown with `--verbose` as `DRIFT`,
+   never enforced. CI's runner is the reference; mark a scenario `~` only when CI and a
+   local run of unchanged `main` disagree on it.
 4. **Check one crate.** `scripts/check.sh <crate>...` runs rustfmt, clippy `-D warnings`
    and the tests of each crate and prints one line each, or only what failed. `sim` is the
    app's gameplay lib (scenarios, replays, determinism); `game` is the full app.

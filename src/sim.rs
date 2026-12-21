@@ -470,6 +470,7 @@ pub fn outcome(snapshot: &Snapshot) -> String {
 pub const OUTCOMES_FILE: &str = "outcomes.txt";
 
 /// Reads an outcomes file: `name.ron: outcome` a line; `#` lines are notes.
+/// A name marked `~` (`~name.ron: ...`) is kept under that marked name.
 pub fn read_outcomes(text: &str) -> std::collections::BTreeMap<String, String> {
     text.lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
@@ -478,11 +479,17 @@ pub fn read_outcomes(text: &str) -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
+/// Marks a kept outcome as machine-sensitive: shown, never enforced. Long,
+/// chaotic fights can end differently on another CPU, because the system's
+/// `sin`, `cos`, `exp` and friends may differ there in the last bit.
+pub const LOOSE: &str = "~";
+
 /// Writes an outcomes file from `name -> outcome`, sorted by name.
 pub fn write_outcomes(outcomes: &std::collections::BTreeMap<String, String>) -> String {
     let mut text = String::from(
         "# How each scenario ends (`sim::outcome`). A gameplay change that moves one shows as a\n\
-         # diff here. Check it makes sense, then refresh with `scripts/sim.sh --check --bless`.\n",
+         # diff here. Check it makes sense, then refresh with `scripts/sim.sh --check --bless`.\n\
+         # `~name`: may end differently on another machine (CPU maths); shown, not enforced.\n",
     );
     for (name, outcome) in outcomes {
         let _ = writeln!(text, "{name}: {outcome}");
@@ -490,20 +497,56 @@ pub fn write_outcomes(outcomes: &std::collections::BTreeMap<String, String>) -> 
     text
 }
 
+/// The kept outcome of `name`, and whether it is marked [`LOOSE`].
+fn kept_outcome<'a>(
+    kept: &'a std::collections::BTreeMap<String, String>,
+    name: &str,
+) -> Option<(&'a String, bool)> {
+    kept.get(name)
+        .map(|outcome| (outcome, false))
+        .or_else(|| kept.get(&format!("{LOOSE}{name}")).map(|outcome| (outcome, true)))
+}
+
 /// The differences between the kept outcomes and the ones just played, one
-/// line each (`name: kept -> now`), for the names in `played` only.
+/// line each (`name: kept -> now`), for the names in `played` only: those
+/// that count, then those of scenarios marked [`LOOSE`].
 pub fn outcome_changes(
     kept: &std::collections::BTreeMap<String, String>,
     played: &std::collections::BTreeMap<String, String>,
-) -> Vec<String> {
-    played
-        .iter()
-        .filter_map(|(name, now)| match kept.get(name) {
-            Some(before) if before == now => None,
-            Some(before) => Some(format!("{name}: {before}\n  -> {now}")),
-            None => Some(format!("{name}: (not kept yet)\n  -> {now}")),
-        })
-        .collect()
+) -> (Vec<String>, Vec<String>) {
+    let (mut changes, mut loose) = (Vec::new(), Vec::new());
+    for (name, now) in played {
+        match kept_outcome(kept, name) {
+            Some((before, _)) if before == now => {}
+            Some((before, is_loose)) => {
+                let line = format!("{name}: {before}\n  -> {now}");
+                if is_loose { loose.push(line) } else { changes.push(line) }
+            }
+            None => changes.push(format!("{name}: (not kept yet)\n  -> {now}")),
+        }
+    }
+    (changes, loose)
+}
+
+/// `kept` with the outcomes just `played` written in, keeping `~` marks.
+/// With `whole` (a whole directory was played), scenarios that are gone go.
+pub fn bless(
+    kept: &std::collections::BTreeMap<String, String>,
+    played: &std::collections::BTreeMap<String, String>,
+    whole: bool,
+) -> std::collections::BTreeMap<String, String> {
+    let mut merged = kept.clone();
+    for (name, now) in played {
+        let key = match kept_outcome(kept, name) {
+            Some((_, true)) => format!("{LOOSE}{name}"),
+            _ => name.clone(),
+        };
+        merged.insert(key, now.clone());
+    }
+    if whole {
+        merged.retain(|name, _| played.contains_key(name.trim_start_matches(LOOSE)));
+    }
+    merged
 }
 
 /// The game at `tick`, as scenario expectations see it.
@@ -949,10 +992,10 @@ mod tests {
 
         // The black-box check: every scenario still ends as kept.
         let kept = read_outcomes(&std::fs::read_to_string(dir.join(OUTCOMES_FILE)).unwrap_or_default());
-        let mut changes = outcome_changes(&kept, &played);
+        let (mut changes, _machine_sensitive) = outcome_changes(&kept, &played);
         changes.extend(
             kept.keys()
-                .filter(|name| !played.contains_key(*name))
+                .filter(|name| !played.contains_key(name.trim_start_matches(LOOSE)))
                 .map(|name| format!("{name}: no such scenario any more")),
         );
         assert!(
