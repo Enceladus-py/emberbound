@@ -44,6 +44,8 @@ struct TouchIntent {
     tap: Option<Vec2>,
     swipe: i32,
     aim: Option<Vec2>,
+    /// A finger came down on the HUD's pause button.
+    pause: bool,
 }
 
 /// A vector as a command [`emberbound_domain::command::Point`].
@@ -84,7 +86,13 @@ fn combine(
         aim: touch_aim.or(mouse_aim).map(point),
     });
     // Fingers press menu buttons by tapping them (see `tap`).
-    *menu = MenuInput { tap: touch.tap, swipe: touch.swipe, ..keyboard_menu };
+    // ... and pause a fight on the HUD's pause button.
+    *menu = MenuInput {
+        tap: touch.tap,
+        swipe: touch.swipe,
+        pause: keyboard_menu.pause || touch.pause,
+        ..keyboard_menu
+    };
 }
 
 /// Notes when the window loses focus or is hidden, so a fight pauses.

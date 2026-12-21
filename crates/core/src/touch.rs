@@ -44,6 +44,24 @@ pub struct TouchPad {
     pub dash_held: bool,
 }
 
+/// Where the HUD's pause button is drawn this frame, in logical window
+/// pixels: the UI writes it, and the input adapter takes a finger that lands
+/// on it as a pause rather than a sword or a stick. `None` while no button
+/// shows.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct PauseButton(pub Option<Rect>);
+
+impl PauseButton {
+    /// How far round the button a finger still hits it, in logical pixels:
+    /// a thumb is wider than the icon.
+    pub const SLOP: f32 = 10.0;
+
+    /// Whether a finger landing at `position` presses the button.
+    pub fn hits(&self, position: Vec2) -> bool {
+        self.0.is_some_and(|rect| rect.inflate(Self::SLOP).contains(position))
+    }
+}
+
 /// Where the on-screen controls sit for a given window size. The stick
 /// appears wherever a thumb lands on the left part of the screen and stays
 /// there until it lifts, so [`PadLayout::stick_home`] is only where its hint
@@ -117,7 +135,21 @@ impl PadLayout {
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.init_resource::<InputMode>().init_resource::<TouchPad>();
+    app.init_resource::<InputMode>().init_resource::<TouchPad>().init_resource::<PauseButton>();
+}
+
+#[cfg(test)]
+mod pause_tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_button_takes_a_finger_on_it_or_just_beside_it() {
+        let button = PauseButton(Some(Rect::new(700.0, 10.0, 730.0, 40.0)));
+        assert!(button.hits(Vec2::new(715.0, 25.0)));
+        assert!(button.hits(Vec2::new(695.0, 45.0)), "a thumb's width beside it");
+        assert!(!button.hits(Vec2::new(650.0, 25.0)));
+        assert!(!PauseButton(None).hits(Vec2::new(715.0, 25.0)), "no button, no pause");
+    }
 }
 
 #[cfg(test)]

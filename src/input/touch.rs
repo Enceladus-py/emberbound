@@ -4,7 +4,9 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{AIM_DEAD_ZONE, GameState, PadLayout, PlayerProfile, RunPhase, Stick, TouchPad};
+use emberbound_core::{
+    AIM_DEAD_ZONE, GameState, PadLayout, PauseButton, PlayerProfile, RunPhase, Stick, TouchPad,
+};
 
 use super::TouchIntent;
 
@@ -66,6 +68,7 @@ pub(super) fn read_touches(
     state: Res<State<GameState>>,
     phase: Option<Res<State<RunPhase>>>,
     profile: Res<PlayerProfile>,
+    pause_button: Res<PauseButton>,
     mut fingers: ResMut<Fingers>,
     mut pad: ResMut<TouchPad>,
 ) {
@@ -81,7 +84,10 @@ pub(super) fn read_touches(
         if screen.is_menu() {
             fingers.taps.push((id, screen));
         }
-        if layout.in_stick_zone(position) {
+        if !screen.is_menu() && pause_button.hits(position) {
+            // Neither a stick nor a swing: the fight pauses.
+            intent.pause = true;
+        } else if layout.in_stick_zone(position) {
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
             }
@@ -248,6 +254,7 @@ mod tests {
                 .init_state::<GameState>()
                 .init_resource::<Fingers>()
                 .init_resource::<TouchPad>()
+                .init_resource::<PauseButton>()
                 .init_resource::<PlayerProfile>()
                 // Ordered as in `InputPlugin`.
                 .add_systems(PreUpdate, read_touches.after(bevy::input::InputSystems));
