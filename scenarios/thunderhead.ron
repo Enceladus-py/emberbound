@@ -2,7 +2,7 @@
 // for 48 every 2.4 s. Standing still in a 40-monster horde without ever
 // swinging (healed every 2 s for 11 s), the bolts alone fell a few of what
 // crowds in; without them the companion's bolts fell next to nothing (see
-// `ember_wake_ring.ron`).
+// `ember_wake_ring.ron`). 3-4 kills on seeds 1-10.
 (
     seed: 1,
     ticks: 660,
