@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo run --release --bin sim -- <script.ron> [--seed N] [--ticks N] [--dump every:N] [--data DIR]
-//! cargo run --release --bin sim -- --check [scenarios/ | file.ron ...]
+//! cargo run --release --bin sim -- --check [--data DIR] [--bless] [--verbose] [scenarios/ | file.ron ...]
 //! cargo run --release --bin sim -- --replay <replay.ron> [--until STEP]
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
 //!     [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...]
@@ -45,7 +45,10 @@
 //! the replay cannot be played or does not match.
 //!
 //! `--check` plays scenarios (`emberbound_domain::scenario`) and checks their
-//! expectations instead; it exits with 1 if any fails.
+//! expectations instead, and compares how each ended with the outcomes kept
+//! in `scenarios/outcomes.txt` (`--bless` rewrites them). It prints only
+//! failures and changed outcomes (`--verbose` lists every scenario) and
+//! exits with 1 if any fails or changed; `--data DIR` plays edited tuning.
 //!
 //! The script is a RON list of commands (`-` reads it from stdin). The run
 //! starts from `--seed` (0 by default) before the script's first command.
@@ -66,7 +69,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -172,16 +175,56 @@ fn scenario_files(paths: &[String]) -> Result<Vec<std::path::PathBuf>, String> {
     Ok(files)
 }
 
-/// `sim --check`: plays every scenario and reports each one.
-fn check(paths: &[String]) -> ExitCode {
-    let files = match scenario_files(paths) {
+/// `sim --check [--data DIR] [--bless] [--verbose] [paths]`: plays every
+/// scenario and prints only what needs a look: failed expectations, and
+/// outcomes that differ from `scenarios/outcomes.txt` (the black-box diff).
+/// `--data DIR` plays with edited tuning files, no rebuild needed;
+/// `--bless` writes the outcomes just played into the file.
+fn check(args: &[String]) -> ExitCode {
+    let (mut data, mut bless, mut verbose, mut paths) = (None, false, false, Vec::new());
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--data" => match args.next() {
+                Some(dir) => data = Some(dir.clone()),
+                None => {
+                    eprintln!("--data takes a directory");
+                    return ExitCode::from(2);
+                }
+            },
+            "--bless" => bless = true,
+            "--verbose" => verbose = true,
+            _ => paths.push(arg.clone()),
+        }
+    }
+    if bless && data.is_some() {
+        eprintln!("--bless keeps the shipped tuning's outcomes; leave out --data");
+        return ExitCode::from(2);
+    }
+    let tuning = match &data {
+        Some(dir) => match emberbound::data_dir::read_tables(std::path::Path::new(dir)) {
+            Ok(tables) => Some(tables),
+            Err(error) => {
+                eprintln!("--data {error}");
+                return ExitCode::from(2);
+            }
+        },
+        None => None,
+    };
+    let files = match scenario_files(&paths) {
         Ok(files) => files,
         Err(message) => {
             eprintln!("{message}");
             return ExitCode::from(2);
         }
     };
+    let started_all = Instant::now();
     let mut failed = 0;
+    // Outcomes are kept per directory, in its `outcomes.txt`.
+    let mut played: std::collections::BTreeMap<
+        std::path::PathBuf,
+        std::collections::BTreeMap<String, String>,
+    > = std::collections::BTreeMap::new();
     for file in &files {
         let name = file.display();
         let scenario = match std::fs::read_to_string(file)
@@ -196,20 +239,74 @@ fn check(paths: &[String]) -> ExitCode {
             }
         };
         let started = Instant::now();
-        let failures = sim::run_scenario(&scenario);
+        let run = sim::play_scenario(&scenario, tuning.as_ref());
         let seconds = started.elapsed().as_secs_f64();
-        if failures.is_empty() {
-            println!("ok   {name} ({} ticks, {seconds:.2} s)", scenario.ticks);
+        if run.failures.is_empty() {
+            if verbose {
+                println!("ok   {name} ({} ticks, {seconds:.2} s) {}", scenario.ticks, run.outcome);
+            }
         } else {
             failed += 1;
             println!("FAIL {name}");
-            for failure in failures {
+            for failure in run.failures {
                 println!("{failure}");
             }
         }
+        if let (Some(dir), Some(file_name)) = (file.parent(), file.file_name()) {
+            played
+                .entry(dir.join(sim::OUTCOMES_FILE))
+                .or_default()
+                .insert(file_name.to_string_lossy().into_owned(), run.outcome);
+        }
     }
-    println!("{} scenario(s), {failed} failed", files.len());
-    if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+    let mut changed = 0;
+    for (outcomes, here) in &played {
+        // A directory with no outcomes file (scratch copies) is not compared.
+        let Ok(text) = std::fs::read_to_string(outcomes)
+            .or_else(|error| if bless { Ok(String::new()) } else { Err(error) })
+        else {
+            continue;
+        };
+        let kept = sim::read_outcomes(&text);
+        let changes = sim::outcome_changes(&kept, here);
+        if bless {
+            let mut merged = kept.clone();
+            merged.extend(here.clone());
+            // Checking a whole directory also drops scenarios that are gone.
+            let whole = paths.is_empty()
+                || paths.iter().any(|path| std::path::Path::new(path).join(sim::OUTCOMES_FILE) == *outcomes);
+            if whole {
+                merged.retain(|name, _| here.contains_key(name));
+            }
+            if let Err(error) = std::fs::write(outcomes, sim::write_outcomes(&merged)) {
+                eprintln!("{}: {error}", outcomes.display());
+                return ExitCode::from(2);
+            }
+            if !changes.is_empty() {
+                println!("blessed {} changed outcome(s) in {}", changes.len(), outcomes.display());
+            }
+        } else {
+            // Twenty are enough to see a pattern; `--verbose` shows them all.
+            let shown = if verbose { changes.len() } else { changes.len().min(20) };
+            for change in &changes[..shown] {
+                println!("CHANGED {change}");
+            }
+            if shown < changes.len() {
+                println!("... and {} more changed (--verbose lists them all)", changes.len() - shown);
+            }
+            changed += changes.len();
+        }
+    }
+    println!(
+        "{} scenario(s), {failed} failed, {changed} outcome(s) changed{} ({:.1} s)",
+        files.len(),
+        if data.is_some() { " with --data" } else { "" },
+        started_all.elapsed().as_secs_f64()
+    );
+    if changed > 0 && !bless {
+        println!("outcomes differ from scenarios/outcomes.txt: if meant, rerun with --bless and commit it");
+    }
+    if failed == 0 && (changed == 0 || bless) { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
 /// `sim --replay`: plays a saved replay and compares the end state.

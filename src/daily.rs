@@ -2,6 +2,9 @@
 //! button ([`StartDaily`]) plays today's run, the same for every player,
 //! and its end is recorded as that day's in the profile (by `session`).
 
+// The plugin is presentation (the menu asks for a daily); the headless sim uses only `commands`.
+#![cfg_attr(not(feature = "presentation"), allow(dead_code))]
+
 use bevy::prelude::*;
 use emberbound_core::{CommandQueue, DailyRun, GameState, StartDaily};
 use emberbound_domain::command::Command;

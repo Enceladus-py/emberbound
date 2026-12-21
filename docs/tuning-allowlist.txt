@@ -63,10 +63,10 @@ crates/world/src/steps.rs FEET_Y cosmetic: where footstep puffs rise
 crates/world/src/steps.rs MIN_SPEED cosmetic: when footstep puffs rise
 crates/world/src/steps.rs PUFF_Z cosmetic: z layer
 crates/world/src/steps.rs STRIDE cosmetic: distance between footstep puffs
-crates/world/src/tilemap.rs DRAW_MARGIN engine: chunks drawn past the view
-crates/world/src/tilemap.rs KEEP_MARGIN engine: chunks kept drawn past the view
-crates/world/src/tilemap.rs WATER_FPS cosmetic: animation rate
-crates/world/src/tilemap.rs WATER_Z cosmetic: z layer
+crates/world/src/ground_view.rs DRAW_MARGIN engine: chunks drawn past the view
+crates/world/src/ground_view.rs KEEP_MARGIN engine: chunks kept drawn past the view
+crates/world/src/ground_view.rs WATER_FPS cosmetic: animation rate
+crates/world/src/ground_view.rs WATER_Z cosmetic: z layer
 crates/world/src/ysort.rs RECENTRE_DISTANCE engine: y-sort precision
 crates/world/src/ysort.rs Z_PER_UNIT engine: y-sort depth
 

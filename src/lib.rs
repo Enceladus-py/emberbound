@@ -16,7 +16,9 @@
 //! The game adds both on top of Bevy's `DefaultPlugins` (see `main.rs`);
 //! [`headless_app`] runs the gameplay alone, as fast as it is stepped.
 
+#[cfg(feature = "presentation")]
 pub mod achievements;
+#[cfg(feature = "presentation")]
 pub mod analytics;
 pub mod balance;
 #[cfg(feature = "cheats")]
@@ -25,16 +27,23 @@ mod checks;
 mod commands;
 mod daily;
 pub mod data_dir;
+#[cfg(feature = "presentation")]
 mod diagnostics;
+#[cfg(feature = "presentation")]
 mod gear_drops;
+#[cfg(feature = "presentation")]
 mod haptics;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "presentation", not(target_arch = "wasm32")))]
 mod hot_reload;
+#[cfg(feature = "presentation")]
 mod input;
+#[cfg(feature = "presentation")]
 mod language;
 mod objectives;
+#[cfg(feature = "presentation")]
 mod profile;
 mod query;
+#[cfg(feature = "presentation")]
 mod replays;
 mod session;
 pub mod sim;
@@ -71,9 +80,11 @@ impl PluginGroup for GameplayPlugins {
 }
 
 /// What the player sees, hears and touches. Add after [`GameplayPlugins`],
-/// on top of Bevy's `DefaultPlugins`.
+/// on top of Bevy's `DefaultPlugins`. Needs the `presentation` feature (on by default).
+#[cfg(feature = "presentation")]
 pub struct PresentationPlugins;
 
+#[cfg(feature = "presentation")]
 impl PluginGroup for PresentationPlugins {
     fn build(self) -> PluginGroupBuilder {
         // How the world is shown (#339), chosen before anything is drawn:
