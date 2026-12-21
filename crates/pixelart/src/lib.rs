@@ -1211,9 +1211,9 @@ pub enum Outfit {
     /// ruff and a pale veil over the lower face, a snow-white mantle, a
     /// grey quiver of white-fletched arrows, frost-blue leathers.
     Snowveil,
-    /// Tozgun as the Dune Falconer: a sand-coloured wrapped turban with a
-    /// rust veil and a falcon feather, a rust and ochre striped mantle,
-    /// a leather gauntlet, baggy sand trousers.
+    /// Tozgun as the Dune Falconer: a wide ivory turban with a rust band
+    /// and a falcon feather, its loose end flying, a rust veil, a rust
+    /// mantle striped in ochre over an indigo coat, a leather gauntlet.
     DuneFalconer,
     /// Odhan as the Storm Kam: a shaman's headdress of antlers and storm-
     /// blue feathers over a fringed veil, a deer-hide robe hung with bells
