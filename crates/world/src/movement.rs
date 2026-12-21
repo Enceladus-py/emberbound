@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity, ViewAngle,
 };
+use emberbound_domain::math;
 use emberbound_domain::world::{TileSource, slide};
 
 /// Knockback slower than this (units per second) is dropped.
@@ -76,7 +77,7 @@ fn integrate_velocities(
 /// Lets knockback die away exponentially, independent of the frame rate,
 /// halving every `knockback_half_life` (the roster's movement).
 fn decay_knockback(time: Res<Time>, tuning: Res<Tuning>, mut knockbacks: Query<&mut Knockback>) {
-    let keep = 0.5f32.powf(time.delta_secs() / tuning.roster.movement.knockback_half_life);
+    let keep = math::powf(0.5f32, time.delta_secs() / tuning.roster.movement.knockback_half_life);
     for mut knockback in &mut knockbacks {
         if knockback.0 == Vec2::ZERO {
             continue;

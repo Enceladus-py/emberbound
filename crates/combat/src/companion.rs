@@ -14,6 +14,7 @@ use emberbound_core::{
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::math;
 use emberbound_domain::roster::Signature;
 
 use crate::beam::Sweep;
@@ -198,7 +199,7 @@ pub fn follow(
     // Stay behind the hero's back; a figure-eight (x at half the frequency
     // of y) keeps it from ever sitting still.
     let side = if facing.x >= 0.0 { -1.0 } else { 1.0 };
-    let wander = Vec2::new((t * path.wander_speed).sin(), (t * path.wander_speed * 2.0).sin())
+    let wander = Vec2::new(math::sin(t * path.wander_speed), math::sin(t * path.wander_speed * 2.0))
         * Vec2::from(path.wander);
     let goal = hero_transform.translation.truncate()
         + Vec2::new(side * path.side_distance, path.side_height)
@@ -209,7 +210,7 @@ pub fn follow(
     let step = flight.velocity * dt;
     flight.ground += step;
 
-    let hover = path.hover_height + (t * path.hover_bob_speed).sin() * path.hover_bob;
+    let hover = path.hover_height + math::sin(t * path.hover_bob_speed) * path.hover_bob;
     transform.translation = (flight.ground + Vec2::Y * hover).extend(COMPANION_Z);
     let (shadow_transform, offset) = &mut *shadow;
     offset.previous = offset.current;

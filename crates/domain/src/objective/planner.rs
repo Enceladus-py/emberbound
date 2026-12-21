@@ -4,6 +4,7 @@ use super::{
     EliteTrait, MAX_BEACONS, Objective, ObjectiveKind, ObjectiveRules, ObjectiveState, RunObjectives,
 };
 use crate::bestiary::MonsterKind;
+use crate::math;
 use crate::ports::RandomSource;
 use crate::world::{TileSource, WorldMap};
 
@@ -178,8 +179,10 @@ impl ObjectivePlanner {
         (0..rules.relic_tries).find_map(|_| {
             let angle = rng.range(from, to);
             let distance = rng.range(near, far);
-            let at =
-                (sx + (angle.cos() * distance).round() as i32, sy + (angle.sin() * distance).round() as i32);
+            let at = (
+                sx + (math::cos(angle) * distance).round() as i32,
+                sy + (math::sin(angle) * distance).round() as i32,
+            );
             ground.tile(at.0, at.1).is_walkable().then_some(at)
         })
     }
@@ -347,7 +350,7 @@ mod tests {
             let draw = ObjectivePlanner::roll(&rules, &MONSTERS, &map, &mut rng(seed));
             let Objective::Beacons { at, count: 4 } = draw.0[0].objective else { panic!("{draw:?}") };
             let mut angles: Vec<f32> =
-                at.iter().map(|&(x, y)| ((y - sy) as f32).atan2((x - sx) as f32)).collect();
+                at.iter().map(|&(x, y)| math::atan2((y - sy) as f32, (x - sx) as f32)).collect();
             angles.sort_by(f32::total_cmp);
             let gaps = angles.windows(2).map(|pair| pair[1] - pair[0]);
             let wrap = angles[0] + std::f32::consts::TAU - angles[3];

@@ -19,6 +19,7 @@
 //! [`BossSpec`] and its [`BurrowerPattern`]; this module only adds
 //! presentation.
 
+use emberbound_domain::math;
 use std::f32::consts::PI;
 
 use bevy::prelude::*;
@@ -274,12 +275,12 @@ fn telegraph(mut burrowers: Query<(&BurrowerBrain, &mut Transform), With<Dragon>
         let scale = match brain.phase {
             Phase::Under { .. } => Vec3::new(MOUND_SCALE, MOUND_SCALE, 1.0),
             Phase::Windup { left } => {
-                let tremble = (left * TREMBLE_RATE).sin() * TREMBLE;
+                let tremble = math::sin(left * TREMBLE_RATE) * TREMBLE;
                 Vec3::new(MOUND_SCALE * (1.0 + tremble), MOUND_SCALE * (1.0 - tremble * 0.5), 1.0)
             }
             Phase::Arc { left, .. } => {
                 let progress = (1.0 - left / brain.pattern.arc_seconds.max(f32::EPSILON)).clamp(0.0, 1.0);
-                let rise = 1.0 + ARC_RISE * (progress * PI).sin();
+                let rise = 1.0 + ARC_RISE * math::sin(progress * PI);
                 Vec3::new(rise, rise, 1.0)
             }
             Phase::Surfaced { .. } => Vec3::ONE,

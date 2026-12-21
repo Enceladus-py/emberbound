@@ -1,5 +1,6 @@
 //! Dragon movement and the breath / charge state machine.
 
+use emberbound_domain::math;
 use std::f32::consts::PI;
 
 use bevy::prelude::*;
@@ -124,11 +125,11 @@ pub(super) fn telegraph(
             Action::Orbit => Vec3::ONE,
             Action::BreathWindup { left } => {
                 let progress = 1.0 - left / rules.breath_telegraph;
-                Vec2::splat(1.0 + BREATH_SWELL * (progress * PI).sin()).extend(1.0)
+                Vec2::splat(1.0 + BREATH_SWELL * math::sin(progress * PI)).extend(1.0)
             }
             Action::ChargeWindup { left } => {
                 let progress = 1.0 - left / rules.charge_telegraph;
-                let tremble = (left * CHARGE_TREMBLE_RATE).sin() * CHARGE_TREMBLE;
+                let tremble = math::sin(left * CHARGE_TREMBLE_RATE) * CHARGE_TREMBLE;
                 Vec3::new(1.0 - CHARGE_COIL * progress + tremble, 1.0 + CHARGE_COIL * progress * 0.7, 1.0)
             }
             Action::Charge { .. } => CHARGE_STRETCH,

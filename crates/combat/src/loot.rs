@@ -5,6 +5,7 @@ use emberbound_core::{
     ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, RunStats,
     SpriteId, SpriteLibrary, Tuning, XpCollected, layer,
 };
+use emberbound_domain::math;
 use emberbound_domain::ports::RandomSource;
 
 // How many orbs drop, how they pop out and fly to the hero, and how many
@@ -190,15 +191,15 @@ pub fn drift(
         let to_hero = hero_position - pickup.position;
         if to_hero.length() < magnet_radius {
             let pull = to_hero.normalize_or_zero() * loot.magnet_speed;
-            pickup.velocity = pickup.velocity.lerp(pull, 1.0 - (-loot.magnet_rate * dt).exp());
+            pickup.velocity = pickup.velocity.lerp(pull, 1.0 - math::exp(-loot.magnet_rate * dt));
         } else {
-            pickup.velocity *= (-loot.settle_rate * dt).exp();
+            pickup.velocity *= math::exp(-loot.settle_rate * dt);
         }
         // Paced like every other mover, so the magnet keeps up with a hero
         // walking up or down the screen.
         let step = emberbound_core::ViewAngle::get().pace(pickup.velocity * dt);
         pickup.position += step;
-        let bob = (run.elapsed * BOB_SPEED + pickup.phase).sin() * BOB_HEIGHT;
+        let bob = math::sin(run.elapsed * BOB_SPEED + pickup.phase) * BOB_HEIGHT;
         transform.translation = (pickup.position + Vec2::Y * bob).extend(layer::PICKUP);
     }
 }

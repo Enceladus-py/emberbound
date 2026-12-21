@@ -355,6 +355,8 @@ impl Realms {
 
 #[cfg(test)]
 mod tests {
+    use crate::math;
+
     use super::*;
 
     use crate::bestiary::{BossKind, MonsterKind};
@@ -546,7 +548,7 @@ mod tests {
             let (along, across) = {
                 let a = wind.to_radians();
                 // One tile along a row (across the wind) and one with it.
-                ((-a.sin(), a.cos()), (a.cos(), a.sin()))
+                ((-math::sin(a), math::cos(a)), (math::cos(a), math::sin(a)))
             };
             let (mut on_along, mut on_across, mut lanes) = (0.0, 0.0, 0.0);
             for seed in 1..=3 {
@@ -645,7 +647,7 @@ mod tests {
         let caldera = realms.spec(RealmId::Caldera).terrain;
         let Layout::Flows { downhill, .. } = caldera.layout else { panic!("Kulzar's rivers flow") };
         let a = downhill.to_radians();
-        let (along, across) = ((a.cos(), a.sin()), (-a.sin(), a.cos()));
+        let (along, across) = ((math::cos(a), math::sin(a)), (-math::sin(a), math::cos(a)));
         let (mut lava, mut on_along, mut on_across) = (0.0, 0.0, 0.0);
         for seed in 1..=3 {
             let mut world = ChunkedWorld::with_terrain(seed, 64, caldera);

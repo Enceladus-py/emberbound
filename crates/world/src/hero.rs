@@ -11,6 +11,7 @@ use emberbound_core::{
     SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, facing_toward, hero_cycle,
     hero_strike, hero_tumble,
 };
+use emberbound_domain::math;
 use emberbound_domain::roster::{Signature, WeaponPattern};
 
 /// Frames per second of the idle and walk cycles.
@@ -383,7 +384,7 @@ fn show_glint(
     // unit of y-sorting, twinkling.
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
     let at = hero.translation.truncate() + GLINT_OFFSET * Vec2::new(side, 1.0);
-    let twinkle = 0.45 + 0.35 * (time.elapsed_secs() * GLINT_TWINKLE).sin().abs();
+    let twinkle = 0.45 + 0.35 * math::sin(time.elapsed_secs() * GLINT_TWINKLE).abs();
     let placed = Transform::from_translation(at.extend(hero.translation.z + 0.0002))
         .with_scale(Vec3::new(twinkle, twinkle, 1.0));
     match (wanted, glints.single_mut()) {

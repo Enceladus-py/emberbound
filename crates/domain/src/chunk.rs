@@ -8,6 +8,7 @@
 //! ground. A realm's [`TerrainMix`] sets how the ground is laid out
 //! (Emberwood's by default). The hero starts in a clearing around tile `(0, 0)`.
 
+use crate::math;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -169,7 +170,11 @@ const CREST: f32 = 0.78;
 impl Dunes {
     fn new(wind_degrees: f32, spacing: f32, lane: f32) -> Self {
         let angle = wind_degrees.to_radians();
-        Self { wind: (angle.cos(), angle.sin()), spacing: spacing.max(4.0), lane: lane.clamp(0.0, 0.95) }
+        Self {
+            wind: (math::cos(angle), math::sin(angle)),
+            spacing: spacing.max(4.0),
+            lane: lane.clamp(0.0, 0.95),
+        }
     }
 
     /// The part of its row a point in tile units (a tile's centre is half
@@ -272,7 +277,7 @@ impl Channels {
     /// Kulzar's lava rivers, running towards `downhill` degrees.
     fn flowing(downhill: f32, spacing: f32, width: f32) -> Self {
         let angle = downhill.to_radians();
-        Self { flow: Some((angle.cos(), angle.sin())), ..Self::new(spacing, width, CRUST_CROSSING) }
+        Self { flow: Some((math::cos(angle), math::sin(angle))), ..Self::new(spacing, width, CRUST_CROSSING) }
     }
 
     /// The noise whose middle contour the channels follow, pushed about

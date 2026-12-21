@@ -8,6 +8,7 @@ use bevy::window::PrimaryWindow;
 use emberbound_core::{
     GameState, MainCamera, Player, PlayerProfile, RunSetup, ScreenShake, Terrain, VIEW_HEIGHT, ViewAngle,
 };
+use emberbound_domain::math;
 use emberbound_domain::world::TileSource;
 
 /// How quickly the camera closes the gap to the hero (1/s); the gap shrinks
@@ -140,7 +141,7 @@ fn follow_hero(
     mut focus: ResMut<CameraFocus>,
 ) {
     let target = clamp_to_map(hero.translation.truncate(), terrain.tiles(), half_view(window.single().ok()));
-    let blend = 1.0 - (-FOLLOW_RATE * time.delta_secs()).exp();
+    let blend = 1.0 - math::exp(-FOLLOW_RATE * time.delta_secs());
     focus.0 = focus.0.lerp(target, blend);
 }
 
@@ -160,8 +161,8 @@ pub(crate) fn apply_shake(
         // Two incommensurate sine pairs: smooth, never repeating visibly.
         let t = time.elapsed_secs();
         let noise = Vec2::new(
-            (t * 47.0).sin() * 0.6 + (t * 83.0 + 1.7).sin() * 0.4,
-            (t * 59.0 + 4.1).sin() * 0.6 + (t * 71.0 + 2.3).sin() * 0.4,
+            math::sin(t * 47.0) * 0.6 + math::sin(t * 83.0 + 1.7) * 0.4,
+            math::sin(t * 59.0 + 4.1) * 0.6 + math::sin(t * 71.0 + 2.3) * 0.4,
         );
         if profile.settings.screen_shake {
             let share = if profile.settings.graphics.is_low() { LOW_QUALITY_SHAKE } else { 1.0 };

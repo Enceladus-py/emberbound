@@ -1,6 +1,7 @@
 //! Adapter from the engine-free pixel art crate to GPU sprites, plus a
 //! minimal frame animator.
 
+use emberbound_domain::math;
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
@@ -132,7 +133,7 @@ pub fn breath_sprite(dragon: DragonId) -> SpriteId {
 /// north-east, north, north-west, west, south-west) nearest `screen`, a
 /// direction on the screen with y up: south is toward the camera.
 pub fn facing_toward(screen: Vec2) -> usize {
-    let eighths = (screen.x.atan2(-screen.y) / std::f32::consts::FRAC_PI_4).round() as i32;
+    let eighths = (math::atan2(screen.x, -screen.y) / std::f32::consts::FRAC_PI_4).round() as i32;
     eighths.rem_euclid(pixelart::FACINGS as i32) as usize
 }
 
@@ -449,7 +450,7 @@ mod tests {
     fn facings_go_round_the_screen_from_the_camera() {
         let at = |degrees: f32| {
             let r = degrees.to_radians();
-            facing_toward(Vec2::new(r.sin(), -r.cos()))
+            facing_toward(Vec2::new(math::sin(r), -math::cos(r)))
         };
         // South (toward the camera), then round through east, north, west.
         for (i, degrees) in [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0].into_iter().enumerate() {

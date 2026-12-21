@@ -23,6 +23,7 @@ pub mod forge;
 pub mod gear;
 pub mod lexicon;
 pub mod looks;
+pub mod math;
 pub mod objective;
 pub mod ports;
 pub mod powers;

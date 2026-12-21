@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use emberbound_core::{ContactDamage, Elite, Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
+use emberbound_domain::math;
 
 use super::Brain;
 use super::steering::Detour;
@@ -83,7 +84,7 @@ pub(super) fn lunge(
             }
             LungeState::Windup { left } => {
                 let progress = 1.0 - left / windup.max(f32::EPSILON);
-                let tremble = (left * TREMBLE_RATE).sin() * TREMBLE;
+                let tremble = math::sin(left * TREMBLE_RATE) * TREMBLE;
                 scale = Vec3::new(1.0 + SQUASH * progress + tremble, 1.0 - SQUASH * progress * 0.8, 1.0);
                 velocity.0 = Vec2::ZERO;
                 LungeState::Windup { left: left - dt }

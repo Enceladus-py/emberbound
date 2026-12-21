@@ -7,6 +7,9 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 ron.workspace = true
+# Exact maths for gameplay (`math`): the same bits on every device (#410).
+# Pinned exactly: a libm release with accuracy fixes would change every seeded run.
+libm = "=0.2.16"
 
 [lints]
 workspace = true

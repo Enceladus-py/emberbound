@@ -11,6 +11,9 @@
 //! Sounds are mixed on the profile's buses ([`Bus`]) on top of the master
 //! volume, and fall silent while the game is hidden.
 
+// Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
+#![allow(clippy::disallowed_methods)]
+
 mod cues;
 mod music;
 

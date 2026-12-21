@@ -19,11 +19,12 @@ the game's systems are described in [systems.md](systems.md).
    `scenarios/outcomes.txt` (`CHANGED name: before -> now`: screen, hero health, level,
    kills, bosses slain, monsters and bosses alive, objectives). If the changes are meant,
    `--bless` rewrites the file; commit it with the change. CI fails on a stale file.
-   Runs are bit-exact on one machine, but the system's `sin`, `cos`, `exp`, … may differ
-   in the last bit on another CPU, and a long chaotic fight can then end differently.
-   Such scenarios are marked `~name.ron` in the file: shown with `--verbose` as `DRIFT`,
-   never enforced. CI's runner is the reference; mark a scenario `~` only when CI and a
-   local run of unchanged `main` disagree on it.
+   Runs are bit-exact on every machine: gameplay maths goes through
+   `emberbound_domain::math` (pure-Rust `libm`) and glam uses `libm` too (Bevy's `libm`
+   feature), because the platform's `atan2`, `asin`, … round differently on other systems
+   (#410). Clippy refuses `f32::sin` and friends outside presentation crates. A scenario
+   marked `~name.ron` in the file is shown as `DRIFT` with `--verbose` and not enforced;
+   none should need it.
 4. **Check one crate.** `scripts/check.sh <crate>...` runs rustfmt, clippy `-D warnings`
    and the tests of each crate and prints one line each, or only what failed. `sim` is the
    app's gameplay lib (scenarios, replays, determinism); `game` is the full app.
