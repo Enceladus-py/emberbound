@@ -93,28 +93,23 @@ fn tour() -> Vec<Step> {
                 Step::Send(vec![Command::ChooseBoon { index: 0 }]),
                 Step::Wait(30),
                 // The lure towards the first elder dragon, then its boss bar:
-                // enough kills to call it out.
-                Step::Send(
+                // enough kills to call it out. Picks are sent once the
+                // kills' level-ups have frozen the fight, which they answer.
+                Step::Send(vec![
                     // Back on her feet first, if the walk felled her.
-                    [
-                        Command::Revive,
-                        Command::SpawnHorde { count: 30 },
-                        Command::SmiteMonsters,
-                        Command::Heal,
-                    ]
-                    .into_iter()
-                    .chain(std::iter::repeat_n(Command::ChooseBoon { index: 0 }, 6))
-                    .collect(),
-                ),
+                    Command::Revive,
+                    Command::SpawnHorde { count: 30 },
+                    Command::SmiteMonsters,
+                    Command::Heal,
+                ]),
                 Step::Wait(90),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
+                Step::Wait(20),
                 Step::Shot("lure".into()),
-                Step::Send(
-                    [Command::SpawnHorde { count: 40 }, Command::SmiteMonsters, Command::Heal]
-                        .into_iter()
-                        .chain(std::iter::repeat_n(Command::ChooseBoon { index: 0 }, 8))
-                        .collect(),
-                ),
+                Step::Send(vec![Command::SpawnHorde { count: 40 }, Command::SmiteMonsters, Command::Heal]),
                 Step::Wait(240),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
+                Step::Wait(20),
                 Step::Send(vec![Command::Heal]),
                 Step::Wait(5),
                 Step::Shot("boss".into()),
