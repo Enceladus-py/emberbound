@@ -92,6 +92,25 @@ fn tour() -> Vec<Step> {
                 Step::Shot("chest-evolution".into()),
                 Step::Send(vec![Command::ChooseBoon { index: 0 }]),
                 Step::Wait(30),
+                // The lure towards the first elder dragon, then its boss bar:
+                // enough kills to call it out.
+                Step::Send(vec![Command::SpawnHorde { count: 30 }, Command::SmiteMonsters, Command::Heal]),
+                Step::Wait(20),
+                Step::Shot("lure".into()),
+                Step::Send(vec![
+                    Command::SpawnHorde { count: 40 },
+                    Command::SmiteMonsters,
+                    Command::Heal,
+                    Command::ChooseBoon { index: 0 },
+                    Command::ChooseBoon { index: 0 },
+                    Command::ChooseBoon { index: 0 },
+                ]),
+                Step::Wait(240),
+                Step::Send(vec![Command::Heal]),
+                Step::Wait(5),
+                Step::Shot("boss".into()),
+                Step::Send(vec![Command::SmiteDragon, Command::Heal]),
+                Step::Wait(30),
             ]);
         }
     }

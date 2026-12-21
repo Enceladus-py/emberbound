@@ -119,15 +119,15 @@ fn spawn_tracker(
                 width: px(crate::hud::HUD_PANEL_WIDTH),
                 padding: px(10).all(),
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
-                row_gap: px(4),
+                align_items: AlignItems::FlexStart,
+                row_gap: px(6),
                 ..default()
             }),
             Pickable::IGNORE,
             ChildOf(slot),
         ))
         .id();
-    let wrapped = || TextLayout::justify(Justify::Right);
+    let wrapped = || TextLayout::justify(Justify::Left);
     // A daily with orders plays them as its objectives.
     let orders = daily.day.is_some_and(|day| emberbound_domain::daily::Daily::of(day).orders.is_some());
     let title = if orders { Key::DailyOrdersTitle } else { Key::ObjectivesTitle };
