@@ -455,6 +455,8 @@ pub enum Key {
     Paused,
     ResumeKeys,
     ResumeTouch,
+    /// The pause screen's button back into the fight.
+    Resume,
 
     // End screens.
     GameOverHeadline,
@@ -708,6 +710,7 @@ impl Key {
             Paused,
             ResumeKeys,
             ResumeTouch,
+            Key::Resume,
             GameOverHeadline,
             GameOverVerdict,
             VictoryVerdict,

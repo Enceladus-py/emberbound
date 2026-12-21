@@ -33,10 +33,11 @@ use emberbound_pixelart::{GearGlyph, GearIcon};
 
 use crate::end_screens::gear_rarity_color;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, MenuRow, button};
+use crate::menu::{MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, TITLE_ROOM, corner_title, label, panel, say, say_with, set_text, sprite_image, text_shadow,
+    DeviceText, TITLE_ROOM, label, panel, say, say_with, set_text, sprite_image, text_shadow,
+    title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -78,7 +79,6 @@ const HERO_SCALE: f32 = 5.0;
 const ITEMS_WIDTH: f32 = 480.0;
 const DETAILS_HEIGHT: f32 = 170.0;
 const EQUIP_WIDTH: f32 = 280.0;
-const BACK_WIDTH: f32 = 220.0;
 
 /// The slots, as they stand around the hero: the left column, then the right.
 const LEFT: [Slot; 2] = [Slot::Ring, Slot::Bracers];
@@ -248,7 +248,7 @@ fn spawn_screen(
             root.spawn((
                 label(say(lang, Key::MenuEquipment), font::TITLE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                corner_title(),
+                title_beside_back(),
             ));
             root.spawn((
                 Node { column_gap: px(20), align_items: AlignItems::Stretch, ..default() },
@@ -334,7 +334,7 @@ fn spawn_screen(
                     ));
                 });
             });
-            root.spawn((Item::Back, button(21, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+            root.spawn((Item::Back, crate::menu::back_button(21, say(lang, Key::Back), library)));
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
                 DeviceText { keyboard: Key::MenuKeys, touch: None },

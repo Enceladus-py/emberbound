@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use emberbound_core::{InputMode, Language, SpriteId, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
-use emberbound_pixelart::{COIN, EM_PIXELS};
+use emberbound_pixelart::{COIN, EM_PIXELS, UiIcon};
 
 use crate::theme;
 
@@ -58,6 +58,17 @@ pub fn label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
 /// height for them (#340).
 pub fn corner_title() -> Node {
     Node { position_type: PositionType::Absolute, top: px(14), left: px(28), ..default() }
+}
+
+/// A [`corner_title`] for a screen with a [`crate::menu::back_button`] in
+/// its corner: beside the button.
+pub fn title_beside_back() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        top: px(18),
+        left: px(20.0 + crate::menu::BACK_CHIP_WIDTH + 16.0),
+        ..default()
+    }
 }
 
 /// The room a screen that fills its height leaves at its top for the
@@ -203,7 +214,7 @@ mod fit_tests {
 /// colours come from the theme.
 pub fn panel(node: Node) -> impl Bundle {
     (
-        Node { border: px(3).all(), ..node },
+        Node { border: px(2).all(), border_radius: BorderRadius::all(px(8)), ..node },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
     )
@@ -418,16 +429,17 @@ pub struct Bar {
 /// How quickly bars catch up with their target (higher = snappier).
 pub(crate) const BAR_EASE_RATE: f32 = 10.0;
 
-/// A bordered bar whose fill is found through `marker` (query
+/// A slim rounded trough whose fill is found through `marker` (query
 /// `(&mut Bar, &mut BackgroundColor)` with it).
 pub fn bar(marker: impl Component, width: Val, height: Val, color: Color) -> impl Bundle {
     (
-        Node { width, height, border: px(2).all(), ..default() },
+        Pickable::IGNORE,
+        Node { width, height, border_radius: BorderRadius::MAX, overflow: Overflow::clip(), ..default() },
         BackgroundColor(theme::NIGHT.with_alpha(0.85)),
-        BorderColor::all(theme::PANEL_BORDER),
         children![(
             marker,
             Bar::default(),
+            Pickable::IGNORE,
             Node { width: percent(0), height: percent(100), ..default() },
             BackgroundColor(color),
         )],
@@ -504,6 +516,21 @@ fn animate_sprite_images(time: Res<Time>, mut images: Query<(&mut ImageNode, &mu
             atlas.index = (atlas.index + 1) % anim.frames;
         }
     }
+}
+
+/// One of the [`UiIcon`]s, magnified `scale` times and tinted `tint` (they
+/// are drawn in white and greys, so the tint is their colour).
+pub fn ui_icon(library: &SpriteLibrary, icon: UiIcon, scale: f32, tint: Color) -> impl Bundle + use<> {
+    let size = library.size(SpriteId::UiIcons) * scale;
+    (
+        ImageNode::from_atlas_image(
+            library.image(SpriteId::UiIcons),
+            TextureAtlas { layout: library.layout(SpriteId::UiIcons), index: icon as usize },
+        )
+        .with_color(tint),
+        Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() },
+        Pickable::IGNORE,
+    )
 }
 
 /// `mm:ss` for a duration in seconds.

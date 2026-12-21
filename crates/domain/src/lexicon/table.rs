@@ -487,6 +487,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Paused => ["Paused", "Duraklatıldı"],
         ResumeKeys => ["Press Esc or Enter to resume", "Devam için Esc ya da Enter'a bas"],
         ResumeTouch => ["Tap to resume", "Devam için dokun"],
+        Resume => ["Resume", "Devam et"],
 
         GameOverHeadline => ["The ember fades", "Köz söndü"],
         GameOverVerdict => [

@@ -17,9 +17,10 @@ use emberbound_domain::boons::{Boon, BoonTable, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::synergy::SynergyTable;
+use emberbound_pixelart::UiIcon;
 
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, centered_label, label, say, say_with, text_shadow};
+use crate::widgets::{DeviceText, label, say, say_with, text_shadow, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(RunPhase::ChoosingBoon), spawn_overlay)
@@ -41,9 +42,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(leave_card);
 }
 
-const CARD_WIDTH: f32 = 260.0;
-const CARD_PADDING: f32 = 14.0;
-const ICON_SCALE: f32 = 3.0;
+const CARD_WIDTH: f32 = 300.0;
+const CARD_PADDING: f32 = 16.0;
+const ICON_SCALE: f32 = 2.0;
+/// The most stacks shown as pips under a card; more read as words.
+const MAX_PIPS: u32 = 6;
 /// Seconds between the entrances of neighbouring cards, and of one entrance.
 const STAGGER: f32 = 0.09;
 const ENTRANCE: f32 = 0.32;
@@ -169,50 +172,75 @@ fn spawn_overlay(
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            row_gap: px(10),
+            row_gap: px(4),
             padding: px(20).all(),
             ..default()
         },
-        BackgroundColor(theme::NIGHT.with_alpha(0.82)),
+        BackgroundColor(theme::NIGHT.with_alpha(0.86)),
         children![
             (
                 // A boss chest's offer, of rare and legendary kut, says so.
                 label(
                     say(language.0, if hero.chests > 0 { Key::ChestOffer } else { Key::LevelUp }),
-                    font::HEADLINE,
+                    HEADER_SIZE,
                     theme::XP
                 ),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) }
+                TextShadow { color: theme::FLAME.with_alpha(0.7), ..text_shadow(HEADER_SIZE) }
             ),
-            label(say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]), font::BODY, theme::MUTED),
+            label(
+                say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]),
+                font::SMALL,
+                theme::MUTED
+            ),
             (
                 CardRow,
                 Node {
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Stretch,
-                    column_gap: px(20),
-                    margin: px(12).top(),
+                    column_gap: px(24),
+                    margin: UiRect::vertical(px(14)),
                     ..default()
                 },
                 cards(&offer, &hero, &tuning.boons, &tuning.synergies, &library, language.0),
             ),
             (
                 Node { column_gap: px(16), ..default() },
-                children![reroll_button(hero.rerolls, language.0), banish_button(hero.banishes, language.0)],
+                children![
+                    reroll_button(hero.rerolls, language.0, &library),
+                    banish_button(hero.banishes, language.0, &library)
+                ],
             ),
         ],
     ));
 }
 
+/// A quiet pill under the cards: an icon and its words.
+fn pill(icon: UiIcon, words: String, library: &SpriteLibrary) -> impl Bundle + use<> {
+    (
+        pill_node(),
+        BackgroundColor(theme::PANEL.with_alpha(0.9)),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![ui_icon(library, icon, 2.0, theme::MUTED), label(words, font::SMALL, theme::PARCHMENT)],
+    )
+}
+
+fn pill_node() -> Node {
+    Node {
+        align_items: AlignItems::Center,
+        column_gap: px(8),
+        padding: UiRect::new(px(12), px(18), px(6), px(6)),
+        border: px(2).all(),
+        border_radius: BorderRadius::MAX,
+        ..default()
+    }
+}
+
 /// The banish button, hidden once the run has none left.
-fn banish_button(left: u32, lang: Lang) -> impl Bundle {
+fn banish_button(left: u32, lang: Lang, library: &SpriteLibrary) -> impl Bundle + use<> {
     (
         BanishButton::default(),
-        Node { margin: px(10).top(), padding: UiRect::axes(px(20), px(8)), border: px(3).all(), ..default() },
-        BackgroundColor(theme::PANEL),
-        BorderColor::all(theme::PANEL_BORDER),
         if left > 0 { Visibility::Inherited } else { Visibility::Hidden },
-        children![label(say_with(lang, Key::BanishBoons, &[&left]), font::BODY, theme::PARCHMENT)],
+        pill(UiIcon::Banish, say_with(lang, Key::BanishBoons, &[&left]), library),
     )
 }
 
@@ -275,14 +303,11 @@ fn banish_by_click(click: On<PointerClick>, mut buttons: Query<&mut BanishButton
 }
 
 /// The reroll button, hidden once the run has none left.
-fn reroll_button(left: u32, lang: Lang) -> impl Bundle {
+fn reroll_button(left: u32, lang: Lang, library: &SpriteLibrary) -> impl Bundle + use<> {
     (
         RerollButton,
-        Node { margin: px(10).top(), padding: UiRect::axes(px(20), px(8)), border: px(3).all(), ..default() },
-        BackgroundColor(theme::PANEL),
-        BorderColor::all(theme::PANEL_BORDER),
         if left > 0 { Visibility::Inherited } else { Visibility::Hidden },
-        children![label(say_with(lang, Key::RerollBoons, &[&left]), font::BODY, theme::PARCHMENT)],
+        pill(UiIcon::Reroll, say_with(lang, Key::RerollBoons, &[&left]), library),
     )
 }
 
@@ -374,85 +399,87 @@ fn card(
 ) -> impl Bundle + use<> {
     let rarity = boons.rarity(boon);
     let color = rarity_color(rarity);
-    let border = if rarity == Rarity::Legendary { 4.0 } else { 3.0 };
     let owned = hero.stats.stacks(boon);
-    let stacks = match (boons.max_stacks(boon), owned) {
-        (Some(1), _) => say(lang, Key::OncePerRun),
-        (Some(max), 0) => say_with(lang, Key::NewUpTo, &[&max]),
-        (Some(max), _) => say_with(lang, Key::OwnedOf, &[&owned, &max]),
-        (None, 0) => say(lang, Key::New),
-        (None, _) => say_with(lang, Key::Owned, &[&owned]),
-    };
+    let kind =
+        if boons.is_evolution(boon) { say(lang, Key::Evolution) } else { say(lang, Key::Rarity(rarity)) };
     (
         BoonCard { boon, rarity, age: -(index as f32) * STAGGER, hovered: false, lift: 0.0 },
         Node {
             width: px(CARD_WIDTH),
-            min_height: px(300),
             flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(8),
-            padding: UiRect::new(px(CARD_PADDING), px(CARD_PADDING), px(0), px(12)),
-            border: px(border).all(),
-            border_radius: BorderRadius::all(px(6)),
+            row_gap: px(10),
+            padding: px(CARD_PADDING).all(),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(10)),
             ..default()
         },
+        // A wash of the rarity's colour from the top, so the kind of card
+        // reads at a glance without a band across it.
         BackgroundColor(theme::PANEL),
+        BackgroundGradient::from(LinearGradient::to_bottom(vec![
+            ColorStop::new(color.with_alpha(0.16), percent(0)),
+            ColorStop::new(color.with_alpha(0.0), percent(45)),
+        ])),
         BorderColor::all(color),
         UiTransform::from_translation(Val2::px(0.0, RISE)),
         // Hidden until its turn to enter comes.
         Visibility::Hidden,
         Children::spawn((
-            Spawn(ribbon(
-                if boons.is_evolution(boon) {
-                    say(lang, Key::Evolution)
-                } else {
-                    say(lang, Key::Rarity(rarity))
-                },
-                color,
-            )),
-            Spawn(medallion(boon, color, library)),
-            Spawn(centered_label(say(lang, Key::BoonTitle(boon)), font::BODY, theme::PARCHMENT)),
-            Spawn(aspect_tag(boon, lang)),
-            Spawn(centered_label(
-                say(lang, Key::BoonDescription(boon)),
-                font::SMALL,
-                theme::PARCHMENT.with_alpha(0.8),
-            )),
+            Spawn(heading(boon, kind, color, library, lang)),
+            Spawn(rule()),
+            Spawn(label(say(lang, Key::BoonDescription(boon)), font::BODY, theme::PARCHMENT)),
             Spawn(curse(boon, lang)),
             Spawn(synergy_line(boon, hero, synergies, lang)),
-            Spawn(footer(index, stacks)),
+            Spawn(footer(index, u32::from(owned), boons.max_stacks(boon).map(u32::from), lang)),
         )),
     )
 }
 
-/// The rarity name (or "Weapon evolution") on a coloured band across the
-/// top of the card.
-fn ribbon(text: String, color: Color) -> impl Bundle {
+/// The size of the overlay's "Level up": a step under a headline, so the
+/// cards keep the room.
+const HEADER_SIZE: f32 = 48.0;
+
+/// The card's top: the kut's icon beside its name, and under the name its
+/// kind (rarity or evolution) and aspect.
+fn heading(
+    boon: Boon,
+    kind: String,
+    color: Color,
+    library: &SpriteLibrary,
+    lang: Lang,
+) -> impl Bundle + use<> {
+    let tags = format!("{kind}  -  {}", say(lang, Key::Aspect(boon.aspect())));
     (
-        Node {
-            // Bleed through the card's side padding to span it edge to edge.
-            align_self: AlignSelf::Stretch,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::vertical(px(5)),
-            margin: UiRect::new(px(-CARD_PADDING), px(-CARD_PADDING), px(0), px(4)),
-            ..default()
-        },
-        BackgroundColor(color.with_alpha(0.18)),
-        children![label(text, font::SMALL, color)],
+        Node { align_items: AlignItems::Center, column_gap: px(12), ..default() },
+        children![
+            medallion(boon, color, library),
+            (
+                Node { flex_direction: FlexDirection::Column, row_gap: px(4), flex_grow: 1.0, ..default() },
+                children![
+                    label(say(lang, Key::BoonTitle(boon)), font::BODY, theme::PARCHMENT),
+                    label(tags, font::SMALL, color),
+                ],
+            ),
+        ],
     )
 }
 
-/// The boon's icon on a round plate ringed in the rarity colour.
+/// A faint line between the card's heading and its words.
+fn rule() -> impl Bundle {
+    (Node { height: px(2), ..default() }, BackgroundColor(theme::PANEL_BORDER.with_alpha(0.8)))
+}
+
+/// The kut's icon on a round plate ringed in the rarity colour.
 fn medallion(boon: Boon, color: Color, library: &SpriteLibrary) -> impl Bundle + use<> {
     let icon = library.size(SpriteId::BoonGlyphs) * ICON_SCALE;
-    let plate = icon.x + 22.0;
+    let plate = icon.x + 16.0;
     (
         Node {
             width: px(plate),
             height: px(plate),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: px(3).all(),
+            border: px(2).all(),
             border_radius: BorderRadius::MAX,
             flex_shrink: 0.0,
             ..default()
@@ -472,19 +499,6 @@ fn medallion(boon: Boon, color: Color, library: &SpriteLibrary) -> impl Bundle +
     )
 }
 
-fn aspect_tag(boon: Boon, lang: Lang) -> impl Bundle {
-    (
-        Node {
-            padding: UiRect::axes(px(8), px(2)),
-            border: px(1).all(),
-            border_radius: BorderRadius::all(px(3)),
-            ..default()
-        },
-        BorderColor::all(theme::PANEL_BORDER),
-        children![label(say(lang, Key::Aspect(boon.aspect())), font::SMALL, theme::EMBER)],
-    )
-}
-
 /// A cursed boon's price, or nothing.
 fn curse(boon: Boon, lang: Lang) -> impl Bundle {
     let text = if boon.is_cursed() {
@@ -492,7 +506,12 @@ fn curse(boon: Boon, lang: Lang) -> impl Bundle {
     } else {
         String::new()
     };
-    centered_label(text, font::SMALL, theme::FLAME)
+    (label(text, font::SMALL, theme::FLAME), shown_if(boon.is_cursed()))
+}
+
+/// Takes a node out of the layout when it has nothing to show.
+fn shown_if(shown: bool) -> Node {
+    Node { display: if shown { Display::Flex } else { Display::None }, ..default() }
 }
 
 /// Run variety: the synergy taking it would awaken (in gold), or those it
@@ -500,25 +519,84 @@ fn curse(boon: Boon, lang: Lang) -> impl Bundle {
 fn synergy_line(boon: Boon, hero: &HeroState, synergies: &SynergyTable, lang: Lang) -> impl Bundle + use<> {
     let (line, completes) = crate::synergies::card_line(boon, &hero.stats, synergies, lang);
     let color = if completes { theme::XP } else { theme::EMBER.with_alpha(0.85) };
-    centered_label(line, font::SMALL, color)
+    let shown = !line.is_empty();
+    (label(line, font::SMALL, color), shown_if(shown))
+}
+
+/// How the card's stacks read: as pips, one lit per stack taken and the
+/// one this pick would add glowing, when the kut has a small cap; as words
+/// otherwise.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stacks {
+    Pips { owned: u32, max: u32 },
+    Words(Key),
+}
+
+fn stacks(owned: u32, max: Option<u32>) -> Stacks {
+    match max {
+        Some(1) => Stacks::Words(Key::OncePerRun),
+        Some(max) if max <= MAX_PIPS => Stacks::Pips { owned: owned.min(max), max },
+        Some(_) | None if owned == 0 => Stacks::Words(Key::New),
+        _ => Stacks::Words(Key::Owned),
+    }
 }
 
 /// How often it has been taken, and the key that picks it (touch players
 /// tap the card instead).
-fn footer(index: usize, stacks: String) -> impl Bundle {
+fn footer(index: usize, owned: u32, max: Option<u32>, lang: Lang) -> impl Bundle + use<> {
     let key = Key::CardHotkey(index.min(2) as u8);
+    let (pips, words) = match stacks(owned, max) {
+        // A kut not yet taken says so beside its pips.
+        Stacks::Pips { owned, max } => (
+            (0..max).map(|pip| pip_node(pip, owned)).collect(),
+            if owned == 0 { say(lang, Key::New) } else { String::new() },
+        ),
+        Stacks::Words(Key::Owned) => (Vec::new(), say_with(lang, Key::Owned, &[&owned])),
+        Stacks::Words(words) => (Vec::new(), say(lang, words)),
+    };
     (
         Node {
             width: percent(100),
             margin: UiRect::top(Val::Auto),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
+            column_gap: px(8),
             ..default()
         },
-        children![
-            label(stacks, font::SMALL, theme::MUTED),
-            (label("", font::BODY, theme::EMBER), DeviceText { keyboard: key, touch: None }),
-        ],
+        Children::spawn((
+            Spawn((
+                Node { column_gap: px(6), align_items: AlignItems::Center, ..default() },
+                Children::spawn(SpawnIter(pips.into_iter())),
+            )),
+            Spawn((
+                label(words, font::SMALL, theme::EMBER),
+                Node { margin: UiRect::right(Val::Auto), ..default() },
+            )),
+            Spawn((label("", font::BODY, theme::EMBER), DeviceText { keyboard: key, touch: None })),
+        )),
+    )
+}
+
+/// The `pip`th of a kut's stacks, `owned` of them taken: lit when taken,
+/// glowing when it is the one this card adds, hollow after.
+fn pip_node(pip: u32, owned: u32) -> (Node, BackgroundColor, BorderColor) {
+    let (fill, border) = if pip < owned {
+        (theme::EMBER, theme::EMBER)
+    } else if pip == owned {
+        (theme::XP.with_alpha(0.35), theme::XP)
+    } else {
+        (Color::NONE, theme::PANEL_BORDER)
+    };
+    (
+        Node {
+            width: px(12),
+            height: px(12),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(3)),
+            ..default()
+        },
+        BackgroundColor(fill),
+        BorderColor::all(border),
     )
 }
 
@@ -673,6 +751,15 @@ fn leave_card(out: On<PointerOut>, mut cards: Query<&mut BoonCard>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_caps_read_as_pips_and_the_rest_as_words() {
+        assert_eq!(stacks(0, Some(1)), Stacks::Words(Key::OncePerRun));
+        assert_eq!(stacks(2, Some(5)), Stacks::Pips { owned: 2, max: 5 });
+        assert_eq!(stacks(0, None), Stacks::Words(Key::New));
+        assert_eq!(stacks(3, None), Stacks::Words(Key::Owned));
+        assert_eq!(stacks(0, Some(20)), Stacks::Words(Key::New));
+    }
 
     /// Every kut wears a picture of its own, and every picture is worn.
     #[test]

@@ -183,7 +183,7 @@ fn spawn_game_over(
         DespawnOnExit(GameState::GameOver),
         end_screen(
             say(lang, Key::GameOverHeadline),
-            say_with(lang, Key::GameOverVerdict, &[&text(lang, Key::HeroName)]),
+            say_with(lang, Key::GameOverVerdict, &[&text(lang, Key::Hero(hero.hero))]),
             theme::HEALTH,
             &stats,
             &hero,
@@ -214,7 +214,7 @@ fn spawn_victory(
     commands.spawn((
         DespawnOnExit(GameState::Victory),
         end_screen(
-            say(lang, Key::HeroName),
+            say(lang, Key::Hero(hero.hero)),
             say(lang, Key::VictoryVerdict),
             theme::XP,
             &stats,

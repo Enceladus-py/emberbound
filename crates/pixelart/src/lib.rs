@@ -407,6 +407,9 @@ pub enum SpriteId {
     /// 16x16 item icons, one frame per [`GearIcon`], in its order, drawn in
     /// white and greys like [`SpriteId::GearGlyphs`] so the UI can tint them.
     GearIcons,
+    /// 16x16 interface icons for menus and the HUD, one frame per [`UiIcon`],
+    /// in its order, drawn in white and greys so the UI can tint them.
+    UiIcons,
     // --- Sazkara's last boss (#194) ---
     /// Yedra, the Hydra: its scaled body heaving in black water, neck roots
     /// on its back (32x32, two frames).
@@ -647,6 +650,84 @@ impl GearIcon {
         GearIcon::RivetedBracer,
         GearIcon::ThornBracer,
         GearIcon::BoltBracer,
+    ];
+}
+
+/// Pictures for menu buttons, tabs and the HUD. Frame `icon as usize` of
+/// [`SpriteId::UiIcons`] shows it. The art crate knows nothing about menus;
+/// the UI picks the icon that fits each button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UiIcon {
+    /// A chevron pointing left.
+    Back,
+    /// A cog.
+    Settings,
+    /// A trophy cup.
+    Records,
+    /// An anvil with a hammer over it.
+    Forge,
+    /// A knight's great helm.
+    Equipment,
+    /// A tied pouch.
+    Shop,
+    /// A sun with rays.
+    Daily,
+    /// A solid triangle pointing right.
+    Play,
+    /// Two bars.
+    Pause,
+    /// A small skull.
+    Kills,
+    /// A round clock face with its hands.
+    Clock,
+    /// A dragon's head in profile, facing right.
+    Dragon,
+    /// A single dragon scale.
+    Scales,
+    /// A padlock.
+    Lock,
+    /// A tick.
+    Check,
+    /// Two arrows chasing each other round a circle.
+    Reroll,
+    /// A bold cross.
+    Banish,
+    /// A sword standing upright.
+    Heroes,
+    /// Two mountain peaks under snow.
+    Realms,
+    /// A small thin cross.
+    Close,
+    /// A five-pointed star.
+    Star,
+    /// A heart.
+    Heart,
+}
+
+impl UiIcon {
+    pub const ALL: [UiIcon; 22] = [
+        UiIcon::Back,
+        UiIcon::Settings,
+        UiIcon::Records,
+        UiIcon::Forge,
+        UiIcon::Equipment,
+        UiIcon::Shop,
+        UiIcon::Daily,
+        UiIcon::Play,
+        UiIcon::Pause,
+        UiIcon::Kills,
+        UiIcon::Clock,
+        UiIcon::Dragon,
+        UiIcon::Scales,
+        UiIcon::Lock,
+        UiIcon::Check,
+        UiIcon::Reroll,
+        UiIcon::Banish,
+        UiIcon::Heroes,
+        UiIcon::Realms,
+        UiIcon::Close,
+        UiIcon::Star,
+        UiIcon::Heart,
     ];
 }
 
@@ -909,7 +990,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 244] = [
+    pub const ALL: [SpriteId; 245] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1128,6 +1209,7 @@ impl SpriteId {
         SpriteId::PadGlyphs,
         SpriteId::GearGlyphs,
         SpriteId::GearIcons,
+        SpriteId::UiIcons,
         SpriteId::Hydra,
         SpriteId::HydraHead,
         SpriteId::HydraStump,
@@ -1391,7 +1473,7 @@ mod tests {
             WarBanner | TamgaStone => (12, 16),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
-            PadKnob | PadGlyphs | GearGlyphs | GearIcons => (16, 16),
+            PadKnob | PadGlyphs | GearGlyphs | GearIcons | UiIcons => (16, 16),
             Hydra => (32, 32),
             HydraHead | HydraStump | HydraScar => (16, 16),
             ScorpionQueen | TombGuardian | SandSerpent => (32, 32),
@@ -1569,6 +1651,21 @@ mod tests {
         }
         for (frame, icon) in items.frames.iter().zip(GearIcon::ALL) {
             assert!(!slots.frames.contains(frame), "{icon:?} is only its slot's glyph");
+        }
+    }
+
+    #[test]
+    fn there_is_one_ui_icon_per_picture_and_each_is_its_own() {
+        let sheet = sheet(SpriteId::UiIcons);
+        assert_eq!((sheet.frame_width, sheet.frame_height), (16, 16));
+        assert_eq!(sheet.frames.len(), UiIcon::ALL.len());
+        assert!(UiIcon::ALL.iter().enumerate().all(|(i, icon)| *icon as usize == i));
+        for (i, (frame, icon)) in sheet.frames.iter().zip(UiIcon::ALL).enumerate() {
+            assert_eq!(frame.len(), 16 * 16 * 4, "{icon:?} is not 16x16");
+            assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{icon:?} is nearly empty");
+            for (other, icon2) in sheet.frames.iter().zip(UiIcon::ALL).skip(i + 1) {
+                assert_ne!(frame, other, "{icon:?} looks the same as {icon2:?}");
+            }
         }
     }
 

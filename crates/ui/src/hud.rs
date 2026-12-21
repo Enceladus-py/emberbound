@@ -32,15 +32,15 @@ use bevy::prelude::*;
 use emberbound_core::{
     GameState, Health, HeroState, Language, Player, PlayerProfile, RunSetup, RunStats, Tuning,
 };
-use emberbound_domain::lexicon::{Key, Lang};
-use emberbound_domain::roster::Signature;
+use emberbound_domain::lexicon::Key;
+use emberbound_pixelart::UiIcon;
 
 use crate::boon_strip::BoonStrip;
 use crate::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::tutorial::TutorialRun;
-use crate::widgets::{clock, device_label, label, say, say_with, scrim, set_text, text_shadow};
+use crate::widgets::{clock, device_label, label, say_with, scrim, set_text, text_shadow, ui_icon};
 
 /// Seconds of run time after which the controls hint starts to fade.
 const HINT_VISIBLE_SECONDS: f32 = 12.0;
@@ -74,9 +74,6 @@ pub(crate) fn plugin(app: &mut App) {
 
 #[derive(Component)]
 struct LevelText;
-/// The name of the hero's signature move, beside its recharge bar.
-#[derive(Component)]
-struct SignatureName;
 #[derive(Component)]
 struct TimeText;
 #[derive(Component)]
@@ -95,12 +92,10 @@ struct Vignette {
 
 fn spawn_hud(
     mut commands: Commands,
-    language: Res<Language>,
     hero: Res<HeroState>,
     tuning: Res<emberbound_core::Tuning>,
     library: Res<emberbound_core::SpriteLibrary>,
 ) {
-    let lang = language.0;
     let growth = &tuning.companions.growth;
     commands.spawn((
         DespawnOnExit(GameState::InRun),
@@ -125,9 +120,9 @@ fn spawn_hud(
             // pushed past its edges.
             (
                 Node { flex_shrink: 0.0, ..column(8.0) },
-                children![vitals(lang, &hero, growth, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
+                children![vitals(&hero, growth, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
-            boss::dragon_bars(),
+            boss::dragon_bars(&library),
             (
                 Node {
                     width: px(HUD_PANEL_WIDTH),
@@ -135,7 +130,11 @@ fn spawn_hud(
                     align_items: AlignItems::FlexEnd,
                     ..column(8.0)
                 },
-                children![run_facts(), (ObjectivesSlot, Node::default()), (MinimapSlot, Node::default())]
+                children![
+                    run_facts(&library),
+                    (ObjectivesSlot, Node::default()),
+                    (MinimapSlot, Node::default())
+                ]
             ),
             combo::combo(),
             pointers::pointers(),
@@ -159,46 +158,30 @@ fn boon_strip_node(width: f32) -> Node {
     Node { width: px(width), flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }
 }
 
-/// The portrait beside the ember bar, with the ember trail of experience
-/// and the signature move's round cooldown icon under the bar.
+/// The portrait beside the ember bar and the signature move's round
+/// cooldown icon, with the ember trail of experience and the level under
+/// the bar.
 fn vitals(
-    lang: Lang,
     hero: &HeroState,
     growth: &emberbound_domain::companion::Growth,
     library: &emberbound_core::SpriteLibrary,
 ) -> impl Bundle + use<> {
-    let signature: Signature = hero.hero.signature();
     (
-        scrim(Node {
-            padding: px(10).all(),
-            width: px(VITALS_WIDTH),
-            align_items: AlignItems::FlexStart,
-            ..row(10.0)
-        }),
+        scrim(Node { padding: px(8).all(), align_items: AlignItems::FlexStart, ..row(10.0) }),
         children![
             (
                 Node { align_items: AlignItems::Center, ..column(6.0) },
                 children![vitals::portrait(library, hero.hero), badge::badge(library, hero, growth)],
             ),
             (
-                column(7.0),
+                column(8.0),
                 children![
-                    vitals::ember_bar(),
+                    (row(8.0), children![vitals::ember_bar(), cooldown::dial(library)]),
                     (
                         row(8.0),
                         children![
-                            xp::xp_trail(px(vitals::EMBER_BAR_WIDTH - 72.0), px(10)),
+                            xp::xp_trail(px(vitals::EMBER_BAR_WIDTH - 40.0), px(8)),
                             (label("", font::SMALL, theme::XP), LevelText),
-                        ],
-                    ),
-                    (
-                        row(8.0),
-                        children![
-                            cooldown::dial(library),
-                            (
-                                SignatureName,
-                                label(say(lang, Key::Signature(signature)), font::SMALL, theme::MUTED)
-                            ),
                         ],
                     ),
                 ],
@@ -207,18 +190,23 @@ fn vitals(
     )
 }
 
-fn run_facts() -> impl Bundle {
+/// The run's clock, and under it its kills and dragons slain, each by its
+/// icon.
+fn run_facts(library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
     (
-        scrim(Node {
-            padding: px(10).all(),
-            width: px(HUD_PANEL_WIDTH),
-            align_items: AlignItems::FlexEnd,
-            ..column(4.0)
-        }),
+        scrim(Node { padding: UiRect::axes(px(12), px(8)), align_items: AlignItems::FlexEnd, ..column(4.0) }),
         children![
             (label("00:00", font::TITLE, theme::PARCHMENT), TimeText),
-            (label("", font::SMALL, theme::MUTED), KillsText),
-            (label("", font::SMALL, theme::EMBER), DragonsText),
+            (
+                row(6.0),
+                children![
+                    ui_icon(library, UiIcon::Kills, 1.0, theme::MUTED),
+                    (label("", font::SMALL, theme::PARCHMENT), KillsText),
+                    Node { width: px(8), ..default() },
+                    ui_icon(library, UiIcon::Dragon, 1.0, theme::EMBER),
+                    (label("", font::SMALL, theme::EMBER), DragonsText),
+                ],
+            ),
         ],
     )
 }
@@ -263,33 +251,28 @@ fn vignette(width: f32, strength: f32, soft: bool) -> impl Bundle {
 fn update_vitals(
     hero: Res<HeroState>,
     language: Res<Language>,
-    mut level_text: Single<&mut Text, (With<LevelText>, Without<SignatureName>)>,
-    mut signature_text: Single<&mut Text, (With<SignatureName>, Without<LevelText>)>,
+    mut level_text: Single<&mut Text, With<LevelText>>,
 ) {
-    let lang = language.0;
-    set_text(&mut level_text, say_with(lang, Key::HudLevel, &[&hero.progress.level()]));
-    set_text(&mut signature_text, say(lang, Key::Signature(hero.hero.signature())));
+    set_text(&mut level_text, say_with(language.0, Key::HudLevel, &[&hero.progress.level()]));
 }
 
 fn update_run_facts(
     stats: Res<RunStats>,
     hero: Res<HeroState>,
     tuning: Res<Tuning>,
-    language: Res<Language>,
     mut time: Single<&mut Text, (With<TimeText>, Without<KillsText>, Without<DragonsText>)>,
     mut kills: Single<&mut Text, (With<KillsText>, Without<TimeText>, Without<DragonsText>)>,
     mut dragons: Single<&mut Text, (With<DragonsText>, Without<TimeText>, Without<KillsText>)>,
 ) {
     set_text(&mut time, clock(stats.elapsed));
-    let lang = language.0;
-    set_text(&mut kills, say_with(lang, Key::HudKills, &[&stats.kills]));
+    set_text(&mut kills, stats.kills.to_string());
     // Counted against the run's realm's own chain (Sazkara's is four long).
     let chain = tuning.realms.spec(hero.realm).chain_length();
     let line = if stats.cleared {
         // The encore goes on past the chain (#358).
-        say_with(lang, Key::HudDragonsCleared, &[&stats.dragons_slain])
+        stats.dragons_slain.to_string()
     } else {
-        say_with(lang, Key::HudDragons, &[&stats.dragons_slain, &chain])
+        format!("{}/{}", stats.dragons_slain, chain)
     };
     set_text(&mut dragons, line);
 }

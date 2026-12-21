@@ -11,12 +11,16 @@
 //! [`Health`] and the hydra's heads, and change nothing in the run.
 
 use bevy::prelude::*;
-use emberbound_core::{ContactDamage, Dragon, GameState, Health, HydraHead, Language, RunStats, Tuning};
+use emberbound_core::{
+    ContactDamage, Dragon, GameState, Health, HydraHead, Language, RunStats, SpriteLibrary, Tuning,
+};
 use emberbound_domain::bestiary::{BossKind, BossPattern, BossSpec, DragonPhase};
 use emberbound_domain::lexicon::{Key, Lang, text};
 
 use crate::theme::{self, font};
-use crate::widgets::{Bar, bar, say, say_with, set_text, shadowed_label};
+use emberbound_pixelart::UiIcon;
+
+use crate::widgets::{Bar, bar, say, say_with, scrim, set_text, shadowed_label, ui_icon};
 
 /// Seconds the flash of a new phase lasts.
 const PHASE_FLASH_SECONDS: f32 = 0.45;
@@ -110,7 +114,7 @@ pub(crate) fn heads_line(lang: Lang, standing: u32, necks: u32) -> String {
     }
 }
 
-pub(super) fn dragon_bars() -> impl Bundle {
+pub(super) fn dragon_bars(library: &SpriteLibrary) -> impl Bundle + use<> {
     let mark = |index: usize| {
         (
             PhaseMark(index),
@@ -131,19 +135,33 @@ pub(super) fn dragon_bars() -> impl Bundle {
         Node {
             flex_grow: 1.0,
             min_width: px(0),
-            max_width: px(520),
+            max_width: px(BOSS_BAR_WIDTH),
             align_items: AlignItems::Center,
             ..column(0.0)
         },
         children![
+            // The dragon that comes next: a small pill with its name and how
+            // near it is, out of the way until it rises.
             (
                 LureBox,
-                Node { width: percent(70), align_items: AlignItems::Center, ..column(4.0) },
+                scrim(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    padding: UiRect::new(px(10), px(14), px(6), px(8)),
+                    ..default()
+                }),
                 children![
-                    (shadowed_label("", font::SMALL, theme::PARCHMENT), LureText),
-                    bar(LureFill, percent(100), px(8), theme::EMBER),
+                    ui_icon(library, UiIcon::Dragon, 2.0, theme::EMBER),
+                    (
+                        Node { width: px(220), ..column(5.0) },
+                        children![
+                            (shadowed_label("", font::SMALL, theme::PARCHMENT), LureText),
+                            bar(LureFill, percent(100), px(6), theme::EMBER),
+                        ],
+                    ),
                 ],
             ),
+            // The boss: one bar with its name written across it.
             (
                 BossBox::default(),
                 Node {
@@ -153,12 +171,18 @@ pub(super) fn dragon_bars() -> impl Bundle {
                     ..column(4.0)
                 },
                 children![
-                    (shadowed_label("", font::TITLE, theme::PARCHMENT), BossName),
                     (
                         Pickable::IGNORE,
-                        Node { width: percent(100), height: px(20), border: px(2).all(), ..default() },
+                        Node {
+                            width: percent(100),
+                            height: px(BOSS_BAR_HEIGHT),
+                            border: px(2).all(),
+                            border_radius: BorderRadius::all(px(8)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
                         BackgroundColor(theme::NIGHT.with_alpha(0.85)),
-                        BorderColor::all(theme::PANEL_BORDER),
+                        BorderColor::all(theme::PANEL_BORDER.mix(&theme::PARCHMENT, 0.15)),
                         children![
                             (
                                 BossFill,
@@ -169,9 +193,25 @@ pub(super) fn dragon_bars() -> impl Bundle {
                             ),
                             mark(0),
                             mark(1),
+                            (
+                                Pickable::IGNORE,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    width: percent(100),
+                                    height: percent(100),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                children![(shadowed_label("", font::BODY, theme::PARCHMENT), BossName)],
+                            ),
                         ],
                     ),
-                    (shadowed_label("", font::SMALL, theme::MUTED), BossEpithet),
+                    (
+                        shadowed_label("", font::SMALL, theme::FLAME),
+                        BossEpithet,
+                        Node { display: Display::None, ..default() },
+                    ),
                     (
                         shadowed_label("", font::SMALL, theme::MOSS),
                         HeadsText::default(),
@@ -182,6 +222,10 @@ pub(super) fn dragon_bars() -> impl Bundle {
         ],
     )
 }
+
+/// The boss bar's longest width and its height, in design pixels.
+const BOSS_BAR_WIDTH: f32 = 460.0;
+const BOSS_BAR_HEIGHT: f32 = 32.0;
 
 fn column(gap: f32) -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(gap), ..default() }
@@ -251,8 +295,8 @@ fn update_dragon_bars(
     mut lure_text: Single<&mut Text, (With<LureText>, Without<BossName>, Without<BossEpithet>)>,
     mut boss_name: Single<&mut Text, (With<BossName>, Without<LureText>, Without<BossEpithet>)>,
     mut boss_epithet: Single<
-        (&mut Text, &mut TextColor),
-        (With<BossEpithet>, Without<LureText>, Without<BossName>),
+        (&mut Text, &mut Node),
+        (With<BossEpithet>, Without<LureText>, Without<BossName>, Without<LureBox>, Without<BossBox>),
     >,
 ) {
     let shown = shown_boss(dragons.iter());
@@ -290,17 +334,20 @@ fn update_dragon_bars(
     let name =
         if standing > 1 { say_with(language.0, Key::HudMoreBosses, &[&name, &(standing - 1)]) } else { name };
     set_text(&mut boss_name, name);
-    let epithet = text(language.0, Key::DragonEpithet(dragon.kind));
-
     let base = dragon_color(dragon.kind);
-    let (mut color, epithet, epithet_color) = if enraged {
-        // An enraged dragon's bar burns hotter and throbs.
+    let mut color = if enraged {
+        // An enraged dragon's bar burns hotter and throbs, and says so
+        // under it; a calm one's bar says only its name.
         let throb = 0.5 + 0.5 * (time.elapsed_secs() * 9.0).sin();
-        let hot = base.mix(&theme::FLAME, 0.45).lighter(0.05 + 0.12 * throb);
-        (hot, say_with(language.0, Key::BossEnraged, &[&epithet]), theme::FLAME)
+        base.mix(&theme::FLAME, 0.45).lighter(0.05 + 0.12 * throb)
     } else {
-        (base, say(language.0, Key::DragonEpithet(dragon.kind)), theme::MUTED)
+        base
     };
+    show(&mut boss_epithet.1, enraged);
+    if enraged {
+        let epithet = text(language.0, Key::DragonEpithet(dragon.kind));
+        set_text(&mut boss_epithet.0, say_with(language.0, Key::BossEnraged, &[&epithet]));
+    }
     // A hydra's body, guarded while a head stands, shows its fill in grey.
     if necks(&spec).is_some() && standing_heads(entity, &heads) > 0 {
         color = color.mix(&theme::MUTED, GUARDED_GREY);
@@ -308,10 +355,6 @@ fn update_dragon_bars(
     let color = color.mix(&theme::PARCHMENT, memo.flash / PHASE_FLASH_SECONDS);
     if boss_fill.1.0 != color {
         boss_fill.1.0 = color;
-    }
-    set_text(&mut boss_epithet.0, epithet);
-    if boss_epithet.1.0 != epithet_color {
-        boss_epithet.1.0 = epithet_color;
     }
 }
 
@@ -397,7 +440,8 @@ mod tests {
                 .init_resource::<Assets<TextureAtlasLayout>>()
                 .add_plugins((CorePlugin, plugin));
             app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
-            app.world_mut().spawn(dragon_bars());
+            let bars = dragon_bars(app.world().resource::<SpriteLibrary>());
+            app.world_mut().spawn(bars);
             let max = app.world().resource::<Tuning>().bestiary.dragon(kind).max_health;
             let boss = app.world_mut().spawn((Dragon { kind, xp_reward: 0 }, Health::full(max))).id();
             app.update();
