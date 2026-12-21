@@ -17,7 +17,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, Tuning,
+    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
 };
 use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::chunk::{CHUNK_SIZE, generate_realm_chunk};
@@ -30,9 +30,9 @@ use emberbound_domain::world::Tile;
 use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, corner_title, label, say, say_with, set_text, text_shadow};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, title_beside_back};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Realms), open)
@@ -301,6 +301,8 @@ fn open(
     fire: Res<HearthFire>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
+    language: Res<Language>,
+    library: Res<SpriteLibrary>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let on_show = OnShow(profile.selected.realm);
@@ -336,14 +338,16 @@ fn open(
             Title,
             label("", font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-            corner_title(),
+            title_beside_back(),
         ));
+        // Back waits in the top-left corner, where a thumb looks for it.
+        screen.spawn((Part::Back, back_button(Part::Back.order(), say(language.0, Key::Back), &library)));
     });
     commands.entity(root).add_child(carousel);
     commands.entity(root).with_children(|screen| {
         screen.spawn((
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
-            children![button(Part::Back), (button(Part::Begin), RowEntry), button(Part::Trial)],
+            children![(button(Part::Begin), RowEntry), button(Part::Trial)],
         ));
         screen.spawn((
             label("", font::SMALL, theme::MUTED),
@@ -415,6 +419,8 @@ fn card(
             height: percent(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
+            // A side card shows just its top lines: they sit in the middle.
+            justify_content: JustifyContent::Center,
             row_gap: px(6),
             padding: UiRect::axes(px(14), px(12)),
             ..default()

@@ -1,5 +1,7 @@
-//! Announcement banners: big centred titles for dragon arrivals and the
-//! like. Simultaneous announcements queue up and play one after another.
+//! Announcement banners: centred titles for dragon arrivals and the like,
+//! on a compact rounded panel a third of the way down the screen, well
+//! under the boss bar (#405). Simultaneous announcements queue up and play
+//! one after another.
 
 use std::collections::VecDeque;
 
@@ -13,8 +15,14 @@ use crate::widgets::{centered_label, text_shadow};
 const FADE_IN: f32 = 0.35;
 const HOLD: f32 = 2.2;
 const FADE_OUT: f32 = 0.5;
-/// Design pixels the banner slides down while fading in.
-const SLIDE: f32 = 26.0;
+/// Design pixels the banner rises while fading in: from below, so it never
+/// passes over the boss bar.
+const SLIDE: f32 = 14.0;
+/// How far down the screen the banner's top sits: under the boss bar, its
+/// name and its phase marks, and above the hero in the middle.
+const TOP: f32 = 26.0;
+/// How round the panel's corners are.
+const RADIUS: f32 = 12.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Pending>()
@@ -47,6 +55,10 @@ struct Banner {
     age: f32,
 }
 
+/// The banner's panel, which fades in and out with its text.
+#[derive(Component)]
+struct BannerPanel;
+
 /// A text of the banner and its colour at full opacity.
 #[derive(Component)]
 struct BannerText(Color);
@@ -70,6 +82,7 @@ fn show_next(
         return;
     }
     let Some(announce) = pending.0.pop_front() else { return };
+    let subtitle = upper(language.0, &announce.subtitle);
     commands.spawn((
         DespawnOnExit(GameState::InRun),
         Banner { age: 0.0 },
@@ -77,23 +90,38 @@ fn show_next(
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
-            top: percent(17),
+            top: percent(TOP),
             left: px(0),
             width: percent(100),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(6),
-            padding: UiRect::axes(px(24), px(14)),
-            border: px(3).vertical(),
+            justify_content: JustifyContent::Center,
             ..default()
         },
-        BackgroundColor(Color::NONE),
-        BorderColor::all(Color::NONE),
         UiTransform::IDENTITY,
-        children![
-            banner_text(upper(language.0, &announce.title), font::HEADLINE, theme::EMBER),
-            banner_text(upper(language.0, &announce.subtitle), font::BODY, theme::PARCHMENT),
-        ],
+        children![(
+            BannerPanel,
+            Pickable::IGNORE,
+            Node {
+                max_width: percent(54),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(4),
+                padding: UiRect::axes(px(22), px(8)),
+                border: px(2).all(),
+                border_radius: BorderRadius::all(px(RADIUS)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(Color::NONE),
+            Children::spawn((
+                Spawn(banner_text(upper(language.0, &announce.title), font::TITLE, theme::EMBER)),
+                // A banner with nothing more to say keeps to its title.
+                SpawnIter(
+                    (!subtitle.is_empty())
+                        .then(|| banner_text(subtitle, font::SMALL, theme::PARCHMENT))
+                        .into_iter()
+                ),
+            )),
+        )],
     ));
 }
 
@@ -104,10 +132,11 @@ fn banner_text(text: String, size: f32, color: Color) -> impl Bundle {
 fn animate(
     time: Res<Time>,
     mut commands: Commands,
-    mut banners: Query<(Entity, &mut Banner, &mut UiTransform, &mut BackgroundColor, &mut BorderColor)>,
+    mut banners: Query<(Entity, &mut Banner, &mut UiTransform)>,
+    mut panels: Query<(&mut BackgroundColor, &mut BorderColor), With<BannerPanel>>,
     mut texts: Query<(&BannerText, &mut TextColor, &mut TextShadow)>,
 ) {
-    let Ok((entity, mut banner, mut transform, mut background, mut border)) = banners.single_mut() else {
+    let Ok((entity, mut banner, mut transform)) = banners.single_mut() else {
         return;
     };
     banner.age += time.delta_secs();
@@ -121,9 +150,11 @@ fn animate(
     let alpha = fade_in.min(fade_out);
     // Ease out: fast at first, settling into place.
     let settle = 1.0 - (1.0 - fade_in).powi(3);
-    transform.translation.y = px(-SLIDE * (1.0 - settle));
-    background.0 = theme::NIGHT.with_alpha(0.6 * alpha);
-    border.set_all(theme::EMBER.with_alpha(0.7 * alpha));
+    transform.translation.y = px(SLIDE * (1.0 - settle));
+    for (mut background, mut border) in &mut panels {
+        background.0 = theme::NIGHT.with_alpha(0.7 * alpha);
+        border.set_all(theme::EMBER.with_alpha(0.6 * alpha));
+    }
     for (base, mut color, mut shadow) in &mut texts {
         color.0 = base.0.with_alpha(alpha);
         shadow.color.set_alpha(0.8 * alpha);

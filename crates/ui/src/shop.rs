@@ -25,7 +25,9 @@ use emberbound_pixelart::{self as pixelart, Rgba};
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
+use crate::widgets::{
+    DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow, title_beside_back,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Shop), spawn_shop)
@@ -42,7 +44,6 @@ const TILES_PER_ROW: usize = 4;
 const SWATCH: f32 = 26.0;
 const HERO_SCALE: f32 = 8.0;
 const PRODUCTS_WIDTH: f32 = 4.0 * TILE_WIDTH + 3.0 * 10.0;
-const BACK_WIDTH: f32 = 220.0;
 
 /// What a tile offers: a colour (the hero's own colours, or a dye).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +154,16 @@ fn spawn_shop(
         ))
         .with_children(|root| {
             root.spawn(backdrop(&fire, MENU_DIM));
+            // Back in the top-left corner, as on every screen, the title beside it.
+            root.spawn((
+                label(say(lang, Key::MenuShop), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                title_beside_back(),
+            ));
+            root.spawn((
+                Back,
+                crate::menu::back_button((1 + tiles().count()) as u32, say(lang, Key::Back), &library),
+            ));
             // The hero in their look, and the Scales.
             root.spawn(Node {
                 flex_direction: FlexDirection::Column,
@@ -162,10 +173,6 @@ fn spawn_shop(
                 ..default()
             })
             .with_children(|side| {
-                side.spawn((
-                    label(say(lang, Key::MenuShop), font::HEADLINE, theme::EMBER),
-                    TextShadow { color: theme::FLAME, ..text_shadow(font::HEADLINE) },
-                ));
                 side.spawn(sprite_image(&library, idle, HERO_SCALE, 2.0));
                 side.spawn(label(
                     say_with(lang, Key::ShopLooksFor, &[&text(lang, Key::Hero(hero))]),
@@ -234,15 +241,6 @@ fn spawn_shop(
                         ..default()
                     })
                     .with_children(|bottom| {
-                        bottom.spawn((
-                            Back,
-                            crate::menu::button(
-                                (1 + tiles().count()) as u32,
-                                say(lang, Key::Back),
-                                font::BODY,
-                                BACK_WIDTH,
-                            ),
-                        ));
                         bottom.spawn((
                             label("", font::SMALL, theme::MUTED),
                             DeviceText { keyboard: Key::MenuKeys, touch: None },

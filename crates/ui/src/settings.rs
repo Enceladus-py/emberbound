@@ -8,17 +8,20 @@
 //! left out.
 
 use bevy::prelude::*;
-use emberbound_core::{ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile};
+use emberbound_core::{
+    ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile, SpriteLibrary,
+};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{
     Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
 };
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed};
+use crate::menu::{MenuItem, MenuPressed, back_button};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, TITLE_ROOM, corner_title, device_label, label, panel, say, say_with, set_text, text_shadow,
+    DeviceText, TITLE_ROOM, device_label, label, panel, say, say_with, set_text, text_shadow,
+    title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -227,11 +230,16 @@ fn spawn_settings(
     mode: Res<InputMode>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
+    library: Res<SpriteLibrary>,
 ) {
     let lang = language.0;
-    let (sound, general): (Vec<_>, Vec<_>) = Row::shown(*mode)
+    let shown = Row::shown(*mode);
+    // Back is the corner pill, not a row: every screen keeps it there.
+    let back = shown.iter().position(|&row| row == Row::Back).unwrap_or(shown.len()) as u32;
+    let (sound, general): (Vec<_>, Vec<_>) = shown
         .into_iter()
         .enumerate()
+        .filter(|&(_, row)| row != Row::Back)
         .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
         .partition(|(is_sound, _)| *is_sound);
     commands
@@ -256,8 +264,9 @@ fn spawn_settings(
             root.spawn((
                 label(say(lang, Key::SettingsTitle), font::TITLE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                corner_title(),
+                title_beside_back(),
             ));
+            root.spawn((Row::Back, back_button(back, say(lang, Key::Back), &library)));
             root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
                 .with_children(|columns| {
                     columns.spawn(column()).with_children(|list| {
@@ -430,6 +439,7 @@ fn respawn_on_language(
     fire: Res<HearthFire>,
     mode: Res<InputMode>,
     profile: Res<PlayerProfile>,
+    library: Res<SpriteLibrary>,
 ) {
     if !language.is_changed() || language.is_added() {
         return;
@@ -437,7 +447,7 @@ fn respawn_on_language(
     for root in &roots {
         commands.entity(root).despawn();
     }
-    spawn_settings(commands, fire, mode, profile, language);
+    spawn_settings(commands, fire, mode, profile, language, library);
 }
 
 #[cfg(test)]

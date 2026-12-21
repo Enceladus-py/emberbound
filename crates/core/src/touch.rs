@@ -62,6 +62,26 @@ impl PauseButton {
     }
 }
 
+/// Where the HUD's objectives tracker is drawn this frame, in logical
+/// window pixels: a finger that lands on it folds or opens the list
+/// ([`ToggleObjectives`]) rather than swinging the sword (#406). `None`
+/// while no tracker shows.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct ObjectivesButton(pub Option<Rect>);
+
+impl ObjectivesButton {
+    /// Whether a finger landing at `position` presses the tracker: on it,
+    /// or a little beside it, as the pause button.
+    pub fn hits(&self, position: Vec2) -> bool {
+        self.0.is_some_and(|rect| rect.inflate(PauseButton::SLOP).contains(position))
+    }
+}
+
+/// The player asked to fold or open the objectives tracker: a tap or a
+/// click on it. Presentation only.
+#[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ToggleObjectives;
+
 /// Where the on-screen controls sit for a given window size. The stick
 /// appears wherever a thumb lands on the left part of the screen and stays
 /// there until it lifts, so [`PadLayout::stick_home`] is only where its hint
@@ -135,7 +155,11 @@ impl PadLayout {
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.init_resource::<InputMode>().init_resource::<TouchPad>().init_resource::<PauseButton>();
+    app.init_resource::<InputMode>()
+        .init_resource::<TouchPad>()
+        .init_resource::<PauseButton>()
+        .init_resource::<ObjectivesButton>()
+        .add_message::<ToggleObjectives>();
 }
 
 #[cfg(test)]
@@ -149,6 +173,15 @@ mod pause_tests {
         assert!(button.hits(Vec2::new(695.0, 45.0)), "a thumb's width beside it");
         assert!(!button.hits(Vec2::new(650.0, 25.0)));
         assert!(!PauseButton(None).hits(Vec2::new(715.0, 25.0)), "no button, no pause");
+    }
+
+    #[test]
+    fn the_objectives_tracker_takes_a_finger_on_it_only_while_it_shows() {
+        let tracker = ObjectivesButton(Some(Rect::new(600.0, 80.0, 780.0, 110.0)));
+        assert!(tracker.hits(Vec2::new(700.0, 95.0)));
+        assert!(tracker.hits(Vec2::new(595.0, 115.0)), "a thumb's width beside it");
+        assert!(!tracker.hits(Vec2::new(700.0, 200.0)));
+        assert!(!ObjectivesButton(None).hits(Vec2::new(700.0, 95.0)));
     }
 }
 

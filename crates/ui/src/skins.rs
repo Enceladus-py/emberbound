@@ -27,7 +27,7 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, corner_title, label, say, say_with, set_text, text_shadow, tinted_sprite_image,
+    DeviceText, label, say, say_with, set_text, text_shadow, tinted_sprite_image, title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -55,7 +55,6 @@ const CARD_HEIGHT: f32 = 116.0;
 const CARD_SCALE: f32 = 5.0;
 const CARDS_PER_ROW: usize = 2;
 const CARD_GAP: f32 = 12.0;
-const BACK_WIDTH: f32 = 220.0;
 /// The walk's pace in the preview, and how many steps it takes on one side
 /// before turning to the next.
 const PREVIEW_FPS: f32 = 8.0;
@@ -238,11 +237,17 @@ fn rebuild(
         .with_children(|root| {
             root.spawn(backdrop(&fire, MENU_DIM));
             root.spawn((
-                corner_title(),
+                title_beside_back(),
                 children![(
                     label(say(lang, Key::MenuSkins), font::TITLE, theme::EMBER),
                     TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
                 )],
+            ));
+            // Back in the top-left corner, as on every screen.
+            root.spawn((
+                Back,
+                crate::menu::back_button(tabs + looks.len() as u32, say(lang, Key::Back), &library),
+                MenuRow(1 + rows),
             ));
             // The tabs, and the hero walking in the previewed look.
             root.spawn(Node {
@@ -356,16 +361,6 @@ fn rebuild(
                         ..default()
                     })
                     .with_children(|bottom| {
-                        bottom.spawn((
-                            Back,
-                            crate::menu::button(
-                                tabs + looks.len() as u32,
-                                say(lang, Key::Back),
-                                font::BODY,
-                                BACK_WIDTH,
-                            ),
-                            MenuRow(1 + rows),
-                        ));
                         bottom.spawn((
                             label("", font::SMALL, theme::MUTED),
                             DeviceText { keyboard: Key::MenuKeys, touch: None },
