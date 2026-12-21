@@ -781,6 +781,8 @@ fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
         Stat::CritArc => ["of a critical hit arcing on", "kritik vuruşun sıçrayan payı"],
         Stat::ThornBurst => ["thorn burst when you are hit", "vurulunca diken patlaması"],
         Stat::LastLight => ["faster attacks in Last Stand", "Son Direniş'te daha hızlı saldırı"],
+        Stat::ThunderDamage => ["thunderhead damage", "kara bulut hasarı"],
+        Stat::FrostNovaDamage => ["frost nova damage", "ayaz halkası hasarı"],
     }
 }
 
@@ -871,6 +873,8 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::Earthshaker => ["Earthshaker", "Yer Sarsan"],
         Boon::ShadowRend => ["Shadow Rend", "Gölge Yarığı"],
         Boon::ElderBond => ["Elder Bond", "Kadim Bağ"],
+        Boon::Thunderhead => ["Thunderhead", "Kara Bulut"],
+        Boon::FrostNova => ["Frost Nova", "Ayaz Halkası"],
     }
 }
 
@@ -1032,6 +1036,14 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         Boon::ElderBond => [
             "Your dragon evolves: +50% damage, 25% faster breath, pierces one more",
             "Ejderin evrilir: +%50 hasar, %25 daha hızlı nefes, bir fazla deler",
+        ],
+        Boon::Thunderhead => [
+            "Every 2.4 seconds lightning strikes a monster near you for 16 damage",
+            "Her 2,4 saniyede yakınındaki bir canavara yıldırım düşer: 16 hasar",
+        ],
+        Boon::FrostNova => [
+            "Every 5 seconds a ring of frost bursts from you: 10 damage, and it slows monsters 35%",
+            "Her 5 saniyede senden bir ayaz halkası yayılır: 10 hasar ve canavarları %35 yavaşlatır",
         ],
     }
 }

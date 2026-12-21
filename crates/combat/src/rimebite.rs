@@ -14,6 +14,11 @@ use crate::blows::BlowLanded;
 pub struct Frost(Vec<(Entity, Chilled)>);
 
 impl Frost {
+    /// Owes `target` a chill, laid on at the start of the next resolution.
+    pub(crate) fn owe(&mut self, target: Entity, chill: Chilled) {
+        self.0.push((target, chill));
+    }
+
     /// Takes every owed chill, oldest first.
     pub(crate) fn take(&mut self) -> Vec<(Entity, Chilled)> {
         std::mem::take(&mut self.0)

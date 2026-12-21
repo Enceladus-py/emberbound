@@ -144,6 +144,8 @@ pub(crate) fn glyph(boon: Boon) -> BoonGlyph {
         Boon::Earthshaker => BoonGlyph::EvolvedEarthshaker,
         Boon::ShadowRend => BoonGlyph::EvolvedShadowRend,
         Boon::ElderBond => BoonGlyph::EvolvedElderBond,
+        Boon::Thunderhead => BoonGlyph::Thunderhead,
+        Boon::FrostNova => BoonGlyph::FrostNova,
     }
 }
 

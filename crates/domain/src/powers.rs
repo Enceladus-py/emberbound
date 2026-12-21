@@ -51,6 +51,19 @@ pub struct KutPowers {
     pub halo_touch: f32,
     pub halo_rehit: f32,
     pub halo_knockback: f32,
+    /// Thunderhead: the seconds between bolts, how far from the hero (past
+    /// a monster's body radius) a bolt may strike, and its knockback.
+    pub thunder_every: f32,
+    pub thunder_range: f32,
+    pub thunder_knockback: f32,
+    /// Frost Nova: the seconds between rings, how far a ring spreads (past
+    /// a monster's body radius), its knockback, and the chill it leaves:
+    /// how much it slows and for how long.
+    pub frost_every: f32,
+    pub frost_radius: f32,
+    pub frost_knockback: f32,
+    pub frost_slow: f32,
+    pub frost_chill_seconds: f32,
 }
 
 impl Default for KutPowers {
@@ -72,6 +85,14 @@ impl Default for KutPowers {
             halo_touch: 7.0,
             halo_rehit: 0.6,
             halo_knockback: 30.0,
+            thunder_every: 2.4,
+            thunder_range: 120.0,
+            thunder_knockback: 60.0,
+            frost_every: 5.0,
+            frost_radius: 56.0,
+            frost_knockback: 110.0,
+            frost_slow: 0.35,
+            frost_chill_seconds: 2.0,
         }
     }
 }
@@ -95,6 +116,14 @@ impl KutPowers {
             halo_touch,
             halo_rehit,
             halo_knockback,
+            thunder_every,
+            thunder_range,
+            thunder_knockback,
+            frost_every,
+            frost_radius,
+            frost_knockback,
+            frost_slow,
+            frost_chill_seconds,
         } = *self;
         check_numbers(
             "powers",
@@ -113,6 +142,14 @@ impl KutPowers {
                 ("halo_touch", halo_touch, false),
                 ("halo_rehit", halo_rehit, true),
                 ("halo_knockback", halo_knockback, false),
+                ("thunder_every", thunder_every, true),
+                ("thunder_range", thunder_range, true),
+                ("thunder_knockback", thunder_knockback, false),
+                ("frost_every", frost_every, true),
+                ("frost_radius", frost_radius, true),
+                ("frost_knockback", frost_knockback, false),
+                ("frost_slow", frost_slow, false),
+                ("frost_chill_seconds", frost_chill_seconds, false),
             ],
         )?;
         if rush_kills == 0 || arc_leaps_per_step == 0 {
@@ -334,6 +371,31 @@ impl Ward {
     }
 }
 
+/// A power that goes off every few seconds while its kut is held
+/// (Thunderhead, Frost Nova): the first time one full wait after the kut is
+/// taken, then once a wait. Without the kut it waits from the start again.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Pulse {
+    waited: f32,
+}
+
+impl Pulse {
+    /// Lets `dt` seconds pass; whether the power goes off now.
+    pub fn beat(&mut self, held: bool, dt: f32, every: f32) -> bool {
+        if !held {
+            self.waited = 0.0;
+            return false;
+        }
+        self.waited += dt;
+        if self.waited < every {
+            return false;
+        }
+        // Keep what is left over, so a beat never drifts with the step.
+        self.waited = (self.waited - every).min(every);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,6 +594,14 @@ mod tests {
                 halo_touch: 7.0,
                 halo_rehit: 0.6,
                 halo_knockback: 30.0,
+                thunder_every: 2.4,
+                thunder_range: 120.0,
+                thunder_knockback: 60.0,
+                frost_every: 5.0,
+                frost_radius: 56.0,
+                frost_knockback: 110.0,
+                frost_slow: 0.35,
+                frost_chill_seconds: 2.0,
             }
         );
         // Without the block, and with a field left out, the same numbers.
@@ -570,5 +640,15 @@ mod tests {
             "powers: smoulder_tick (4) must be at most smoulder_seconds (3)"
         );
         assert!(refused("halo_turn: 3.2", "halo_spin: 3.2").contains("halo_spin"));
+    }
+
+    #[test]
+    fn a_pulse_goes_off_once_a_wait_while_its_kut_is_held() {
+        let mut pulse = Pulse::default();
+        let beats = (0..20).filter(|_| pulse.beat(true, 0.25, 2.5)).count();
+        assert_eq!(beats, 2, "five seconds at 2.5 a beat");
+        assert!(!pulse.beat(false, 10.0, 2.5), "never without the kut");
+        let first = (1..=140).find(|_| pulse.beat(true, 1.0 / 60.0, 2.5));
+        assert_eq!(first, None, "it waits a full beat again once taken");
     }
 }
