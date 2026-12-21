@@ -1150,7 +1150,8 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
 /// `kind` (past its last title, the last). Turkic touches follow
 /// `docs/naming.md`: the kurgan (burial mound), the tamga (clan seal), the
 /// ocak (hearth), the kam (shaman), balbal stones, the yurt, Bozkurt (the
-/// grey wolf) and kut (heaven's blessing).
+/// grey wolf), kut (heaven's blessing), the tug (horse-tail standard), the
+/// ulak (the khan's courier), the akın (raid) and the göçer (nomad).
 fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 2] {
     use objective::ObjectiveKind::*;
     match (kind, title) {
@@ -1197,5 +1198,17 @@ fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 
             ["Rise of the Alazar: level {0} in {1} min", "Alazar yükselişi: {1} dakikada {0}. seviye"]
         }
         (Ascent, _) => ["Swift ascent: level {0} in {1} min", "Hızlı yükseliş: {1} dakikada {0}. seviye"],
+        (Cull, 0) => ["Slay in the marked ring: {0}/{1}", "İşaretli halkada öldür: {0}/{1}"],
+        (Cull, 1) => ["Hold the kurgan: {0}/{1} slain there", "Kurganı tut: orada {0}/{1} leş"],
+        (Cull, _) => ["Guard the tug banner: {0}/{1} slain", "Tuğu koru: başında {0}/{1} leş"],
+        (Sprint, 0) => ["Reach the far stone within {0} min", "{0} dakika içinde uzak taşa ulaş"],
+        (Sprint, 1) => ["Run to the balbal: {0} min", "Balbala koş: {0} dakika"],
+        (Sprint, _) => ["The khan's courier: {0} min", "Hanın ulağı: {0} dakika"],
+        (Purge, 0) => ["Purge {0}: {1}/{2} within {3} min", "{3} dakikada {0} temizle: {1}/{2}"],
+        (Purge, 1) => ["Thin the horde: {0} {1}/{2}, {3} min", "Sürüyü seyrelt: {0} {1}/{2}, {3} dk"],
+        (Purge, _) => ["Steppe raid: {0} {1}/{2}, {3} min", "Akın: {0} {1}/{2}, {3} dk"],
+        (Wander, 0) => ["Roam the land: {0}/{1} steps", "Diyarı dolaş: {0}/{1} adım"],
+        (Wander, 1) => ["Nomad's road: {0}/{1} steps", "Göçer yolu: {0}/{1} adım"],
+        (Wander, _) => ["The caravan road: {0}/{1} steps", "Kervan yolu: {0}/{1} adım"],
     }
 }

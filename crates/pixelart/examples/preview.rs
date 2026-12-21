@@ -418,6 +418,8 @@ fn main() -> std::io::Result<()> {
                 BeaconCold,
                 BeaconLit,
                 ShrineStone,
+                WarBanner,
+                TamgaStone,
                 Spark,
                 Puff,
                 Shadow,

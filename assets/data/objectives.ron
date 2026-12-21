@@ -29,6 +29,20 @@
 //   Embers:     gather `embers` embers.
 //   Ascent:     reach level `ascent.level` within `ascent.minutes` minutes
 //               of the run (missed for good once the time is up).
+//   Cull:       slay `cull.count` monsters (any kind) while standing within
+//               `cull.radius` world units of a marked ring's centre
+//               `cull.distance` tiles away; a kill counts where the hero
+//               stood as it fell.
+//   Sprint:     reach a far stone `sprint.distance` tiles away within
+//               `sprint.minutes` minutes of the run (missed for good once
+//               the time is up).
+//   Purge:      slay `purge.count` monsters of one kind of the realm within
+//               `purge.minutes` minutes of the run (missed for good once the
+//               time is up).
+//   Wander:     cover `wander.tiles` tiles of ground on foot, in all (a
+//               teleport covers none).
+// The four blocks `cull`, `sprint`, `purge` and `wander` may be left out:
+// they then keep the shipped numbers.
 //
 // `reward`: each objective done gives at once this share of the embers the
 // hero's next level needs (0 for none). Finishing every one also opens the
@@ -53,6 +67,10 @@
         (kind: Reckoning, weight: 1),
         (kind: Embers, weight: 2),
         (kind: Ascent, weight: 1),
+        (kind: Cull, weight: 2),
+        (kind: Sprint, weight: 2),
+        (kind: Purge, weight: 2),
+        (kind: Wander, weight: 2),
     ],
     per_run: 3,
     relic_distance: (25.0, 40.0),
@@ -67,6 +85,10 @@
     reckoning_minutes: (5, 8),
     embers: (200, 400),
     ascent: (level: (7, 10), minutes: (5, 7)),
+    cull: (distance: (14.0, 26.0), radius: 64.0, count: (15, 25)),
+    sprint: (distance: (32.0, 52.0), minutes: (1, 2)),
+    purge: (count: (10, 18), minutes: (5, 8)),
+    wander: (tiles: (300, 500)),
     reward: 0.25,
     elite: (
         arrives_after: 30.0,

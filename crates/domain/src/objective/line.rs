@@ -26,7 +26,9 @@ pub fn line(lang: Lang, state: &ObjectiveState) -> String {
         }
         Objective::Beacons { count: goal, .. }
         | Objective::Keen { count: goal }
-        | Objective::Embers { amount: goal } => fill(lang, key, &[&so_far, &goal]),
+        | Objective::Embers { amount: goal }
+        | Objective::Cull { count: goal, .. }
+        | Objective::Wander { tiles: goal } => fill(lang, key, &[&so_far, &goal]),
         Objective::Homecoming { .. } => {
             let stage = if state.progress == 0 { Key::HomecomingFind } else { Key::HomecomingCarry };
             fill(lang, key, &[&text(lang, stage)])
@@ -34,6 +36,10 @@ pub fn line(lang: Lang, state: &ObjectiveState) -> String {
         Objective::Frenzy { count, gap } => fill(lang, key, &[&so_far, &count, &gap]),
         Objective::Reckoning { minutes } => fill(lang, key, &[&minutes]),
         Objective::Ascent { level, minutes } => fill(lang, key, &[&level, &minutes]),
+        Objective::Sprint { minutes, .. } => fill(lang, key, &[&minutes]),
+        Objective::Purge { kind, count, minutes } => {
+            fill(lang, key, &[&text(lang, Key::Monster(kind)), &so_far, &count, &minutes])
+        }
     }
 }
 
@@ -62,6 +68,10 @@ mod tests {
             ObjectiveKind::Reckoning => Objective::Reckoning { minutes: 6 },
             ObjectiveKind::Embers => Objective::Embers { amount: 300 },
             ObjectiveKind::Ascent => Objective::Ascent { level: 8, minutes: 5 },
+            ObjectiveKind::Cull => Objective::Cull { at: (20, 4), radius: 64.0, count: 20 },
+            ObjectiveKind::Sprint => Objective::Sprint { at: (40, 0), minutes: 2 },
+            ObjectiveKind::Purge => Objective::Purge { kind: MonsterKind::Bat, count: 15, minutes: 6 },
+            ObjectiveKind::Wander => Objective::Wander { tiles: 400 },
         }
     }
 
@@ -96,6 +106,25 @@ mod tests {
             line(Lang::Tr, &with(sample(ObjectiveKind::Ascent), 0, 0)),
             "5 dakika içinde 8. seviyeye ulaş"
         );
+        let cull = with(sample(ObjectiveKind::Cull), 7, 0);
+        assert_eq!(line(Lang::En, &cull), "Slay in the marked ring: 7/20");
+        assert_eq!(line(Lang::Tr, &cull), "İşaretli halkada öldür: 7/20");
+        assert_eq!(
+            line(Lang::En, &with(sample(ObjectiveKind::Sprint), 0, 0)),
+            "Reach the far stone within 2 min"
+        );
+        assert_eq!(
+            line(Lang::Tr, &with(sample(ObjectiveKind::Sprint), 0, 0)),
+            "2 dakika içinde uzak taşa ulaş"
+        );
+        let purge = with(sample(ObjectiveKind::Purge), 4, 0);
+        assert_eq!(line(Lang::En, &purge), "Purge Dusk Bat: 4/15 within 6 min");
+        assert_eq!(line(Lang::Tr, &purge), "6 dakikada Akşam Yarasası temizle: 4/15");
+        assert_eq!(
+            line(Lang::En, &with(sample(ObjectiveKind::Wander), 120, 0)),
+            "Roam the land: 120/400 steps"
+        );
+        assert_eq!(line(Lang::Tr, &with(sample(ObjectiveKind::Wander), 120, 1)), "Göçer yolu: 120/400 adım");
     }
 
     #[test]

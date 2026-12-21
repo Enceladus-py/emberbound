@@ -42,6 +42,18 @@ pub struct ObjectiveRules {
     pub embers: (u32, u32),
     /// The level to reach in time.
     pub ascent: AscentRules,
+    /// The marked ring to slay monsters in (left out: the shipped numbers).
+    #[serde(default)]
+    pub cull: CullRules,
+    /// The far stone to reach in time (left out: the shipped numbers).
+    #[serde(default)]
+    pub sprint: SprintRules,
+    /// One kind of monster to slay in time (left out: the shipped numbers).
+    #[serde(default)]
+    pub purge: PurgeRules,
+    /// The ground to cover on foot (left out: the shipped numbers).
+    #[serde(default)]
+    pub wander: WanderRules,
     /// Each objective done gives this share of the embers the hero's next
     /// level needs, at once.
     pub reward: f32,
@@ -109,6 +121,70 @@ pub struct AscentRules {
     pub level: (u32, u32),
     /// Minutes of the run to reach it in: least and most.
     pub minutes: (u32, u32),
+}
+
+/// The marked ring to slay monsters in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CullRules {
+    /// How far from the start its centre lies, in tiles: least and most.
+    pub distance: (f32, f32),
+    /// The ring's radius, in world units.
+    pub radius: f32,
+    /// Monsters to slay inside it: least and most.
+    pub count: (u32, u32),
+}
+
+impl Default for CullRules {
+    fn default() -> Self {
+        Self { distance: (14.0, 26.0), radius: 64.0, count: (15, 25) }
+    }
+}
+
+/// The far stone to reach in time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SprintRules {
+    /// How far from the start it stands, in tiles: least and most.
+    pub distance: (f32, f32),
+    /// Minutes of the run to reach it in: least and most.
+    pub minutes: (u32, u32),
+}
+
+impl Default for SprintRules {
+    fn default() -> Self {
+        Self { distance: (32.0, 52.0), minutes: (1, 2) }
+    }
+}
+
+/// One kind of monster to slay in time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PurgeRules {
+    /// How many: least and most.
+    pub count: (u32, u32),
+    /// Minutes of the run to slay them in: least and most.
+    pub minutes: (u32, u32),
+}
+
+impl Default for PurgeRules {
+    fn default() -> Self {
+        Self { count: (10, 18), minutes: (5, 8) }
+    }
+}
+
+/// The ground to cover on foot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WanderRules {
+    /// Tiles of distance, in all: least and most.
+    pub tiles: (u32, u32),
+}
+
+impl Default for WanderRules {
+    fn default() -> Self {
+        Self { tiles: (300, 500) }
+    }
 }
 
 /// The most common monsters a Splitting elite may break into.
@@ -287,6 +363,14 @@ impl ObjectiveRules {
         counts("objectives: embers", self.embers, 1)?;
         counts("objectives: ascent.level", self.ascent.level, 2)?;
         counts("objectives: ascent.minutes", self.ascent.minutes, 1)?;
+        distances("objectives: cull.distance", self.cull.distance)?;
+        check_numbers("objectives.cull", &[("radius", self.cull.radius, true)])?;
+        counts("objectives: cull.count", self.cull.count, 1)?;
+        distances("objectives: sprint.distance", self.sprint.distance)?;
+        counts("objectives: sprint.minutes", self.sprint.minutes, 1)?;
+        counts("objectives: purge.count", self.purge.count, 1)?;
+        counts("objectives: purge.minutes", self.purge.minutes, 1)?;
+        counts("objectives: wander.tiles", self.wander.tiles, 1)?;
         check_numbers("objectives", &[("reward", self.reward, false)])?;
         if self.reward > 10.0 {
             return Err(TuningError(format!("objectives: reward must be at most 10, got {}", self.reward)));
@@ -345,7 +429,7 @@ mod tests {
             ObjectiveRules::from_ron(&text).unwrap_err().0
         };
         assert!(refused("(kind: Hunter,", "(kind: Relic,").contains("repeat"));
-        assert!(refused("per_run: 3", "per_run: 13").contains("per_run"));
+        assert!(refused("per_run: 3", "per_run: 17").contains("per_run"));
         assert!(
             refused("relic_distance: (25.0, 40.0)", "relic_distance: (50.0, 40.0)")
                 .contains("relic_distance")
@@ -390,6 +474,41 @@ mod tests {
         assert!(refused("arrives_after: 30.0", "arrives_after: -1.0").contains("arrives_after"));
         assert!(refused("swift_speed: 1.6", "swift_speed: inf").contains("swift_speed"));
         assert!(refused("splits_into: 3", "splits_into: 33").contains("splits_into"));
+        assert!(refused("distance: (14.0, 26.0)", "distance: (26.0, 14.0)").contains("cull.distance"));
+        assert!(refused("radius: 64.0", "radius: 0.0").contains("cull"));
+        assert!(refused("count: (15, 25)", "count: (0, 25)").contains("cull.count"));
+        assert!(refused("distance: (32.0, 52.0)", "distance: (32.0, 80.0)").contains("sprint.distance"));
+        assert!(refused("minutes: (1, 2)", "minutes: (0, 2)").contains("sprint.minutes"));
+        assert!(refused("count: (10, 18)", "count: (18, 10)").contains("purge.count"));
+        assert!(refused("(10, 18), minutes: (5, 8)", "(10, 18), minutes: (0, 8)").contains("purge.minutes"));
+        assert!(refused("tiles: (300, 500)", "tiles: (0, 500)").contains("wander.tiles"));
+    }
+
+    /// A file from before the Cull, Sprint, Purge and Wander kinds (#371)
+    /// still loads: their blocks take the shipped numbers, and with no
+    /// weight they are never drawn.
+    #[test]
+    fn an_older_file_without_the_newer_kinds_still_loads() {
+        let start = SHIPPED_OBJECTIVES.find("    cull:").expect("the cull block");
+        let end = SHIPPED_OBJECTIVES.find("    reward:").expect("the reward");
+        let mut older = SHIPPED_OBJECTIVES[..start].to_owned() + &SHIPPED_OBJECTIVES[end..];
+        for kind in ["Cull", "Sprint", "Purge", "Wander"] {
+            let entry = SHIPPED_OBJECTIVES
+                .lines()
+                .find(|line| line.contains(&format!("(kind: {kind},")))
+                .expect("its weight");
+            older = older.replace(&format!("{entry}\n"), "");
+        }
+        let rules = ObjectiveRules::from_ron(&older).unwrap();
+        let shipped = ObjectiveRules::shipped();
+        assert_eq!(rules.cull, CullRules::default());
+        assert_eq!(rules.purge, PurgeRules::default());
+        assert_eq!(rules.pool().len(), 12);
+        assert_eq!(
+            (&shipped.cull, &shipped.sprint, &shipped.purge, &shipped.wander),
+            (&rules.cull, &rules.sprint, &rules.purge, &rules.wander),
+            "the shipped numbers are the defaults"
+        );
     }
 
     #[test]

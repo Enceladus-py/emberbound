@@ -327,6 +327,12 @@ pub enum SpriteId {
     BeaconLit,
     /// 6x6 standing stone of a shrine's ring: cold, then glowing (two frames).
     ShrineStone,
+    /// 12x16 tug of a Cull objective: a horse-tail standard on a pole at the
+    /// heart of the ring to fight in (its tails sway).
+    WarBanner,
+    /// 12x16 far stone of a Sprint objective: a tall standing stone carved
+    /// with a glowing tamga (it pulses).
+    TamgaStone,
     // --- Interface ---
     /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
     /// while the achievement is locked).
@@ -903,7 +909,7 @@ impl BoonGlyph {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 242] = [
+    pub const ALL: [SpriteId; 244] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -1094,6 +1100,8 @@ impl SpriteId {
         SpriteId::BeaconCold,
         SpriteId::BeaconLit,
         SpriteId::ShrineStone,
+        SpriteId::WarBanner,
+        SpriteId::TamgaStone,
         SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,
@@ -1380,6 +1388,7 @@ mod tests {
             Hearth => (16, 16),
             EmberCoal => (10, 10),
             ShrineStone => (6, 6),
+            WarBanner | TamgaStone => (12, 16),
             BoonGlyphs => (24, 24),
             PadRing => (32, 32),
             PadKnob | PadGlyphs | GearGlyphs | GearIcons => (16, 16),

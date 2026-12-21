@@ -636,6 +636,16 @@ pub fn dump(world: &mut World) -> String {
                 Objective::Frenzy { gap, .. } => format!("\"gap\":{gap},\"clock\":{}", num(state.clock)),
                 Objective::Reckoning { minutes } => format!("\"minutes\":{minutes}"),
                 Objective::Ascent { level, minutes } => format!("\"level\":{level},\"minutes\":{minutes}"),
+                Objective::Cull { at, radius, .. } => {
+                    format!("\"at\":{},\"radius\":{}", tile(at), num(radius))
+                }
+                Objective::Sprint { at, minutes } => format!("\"at\":{},\"minutes\":{minutes}", tile(at)),
+                Objective::Purge { kind, minutes, .. } => {
+                    format!("\"monster\":\"{kind:?}\",\"minutes\":{minutes}")
+                }
+                Objective::Wander { .. } => {
+                    format!("\"walked\":{}", num(state.clock / emberbound_domain::world::TILE_SIZE))
+                }
                 Objective::Keen { .. } | Objective::Embers { .. } => String::new(),
             };
             let what = if what.is_empty() { what } else { format!(",{what}") };

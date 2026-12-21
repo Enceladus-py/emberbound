@@ -1,0 +1,36 @@
+// Run objectives (#371): a Sprint is done at its far stone, in time, and a
+// Wander counts only ground covered on foot, never a teleport. The stone
+// stands on tile (-26, -16) of seed 1's ground, whose centre is (-408, -248),
+// to be reached within a minute; the Wander wants 15 tiles; a hunt the run
+// cannot finish keeps the chest shut. The hero teleports to the stone (the
+// Sprint is done) and back and forth four times, some 120 tiles in all,
+// which the Wander does not count; then walks right and left round the start
+// for eight seconds, some 38 tiles, which finishes it.
+(
+    seed: 1,
+    ticks: 760,
+    objectives: [Wander(tiles: 15), Sprint(at: (-26, -16), minutes: 1), Hunter(kind: Slime, count: 400)],
+    commands: [
+        Wait(ticks: 20),
+        Teleport(pos: (-408.0, -248.0)), Heal, Wait(ticks: 30),
+        Teleport(pos: (8.0, 8.0)), Heal, Wait(ticks: 30),
+        Teleport(pos: (-408.0, -248.0)), Heal, Wait(ticks: 30),
+        Teleport(pos: (8.0, 8.0)), Heal, SmiteMonsters, Wait(ticks: 30),
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 60), Heal, SmiteMonsters,
+        Wait(ticks: 60),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 60, objectives_done_at_least: 1, objectives_done_at_most: 1),
+        At(tick: 160, hero_alive: true, objectives_done_at_most: 1),
+        At(tick: 740, hero_alive: true, objectives_done_at_least: 2, objectives_done_at_most: 2),
+    ],
+)
