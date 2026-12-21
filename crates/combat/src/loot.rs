@@ -190,7 +190,9 @@ pub fn drift(
         } else {
             pickup.velocity *= (-loot.settle_rate * dt).exp();
         }
-        let step = pickup.velocity * dt;
+        // Paced like every other mover, so the magnet keeps up with a hero
+        // walking up or down the screen.
+        let step = emberbound_core::ViewAngle::get().pace(pickup.velocity * dt);
         pickup.position += step;
         let bob = (run.elapsed * BOB_SPEED + pickup.phase).sin() * BOB_HEIGHT;
         transform.translation = (pickup.position + Vec2::Y * bob).extend(layer::PICKUP);
