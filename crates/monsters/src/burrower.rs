@@ -153,6 +153,13 @@ type Burrower<'a> = (
 /// Enrages, tunnels, trembles, bursts up, leaps, lies above the sand and
 /// spits, and dives again. Sets velocity only; `world` moves the burrower.
 #[allow(clippy::too_many_arguments)]
+/// The leap's velocity: its arc in its seconds, slowed by the view's
+/// stretch so that, paced to the view, it still lands `arc_distance` away.
+fn arc_velocity(direction: Vec2, pattern: &BurrowerPattern) -> Vec2 {
+    let stretch = emberbound_core::ViewAngle::get().stretch(direction);
+    direction * pattern.arc_distance / pattern.arc_seconds / stretch
+}
+
 fn act(
     time: Res<Time>,
     tuning: Res<Tuning>,
@@ -210,7 +217,7 @@ fn act(
                 shake.add(BREACH_SHAKE);
                 fx.write(FxRequest { kind: FxKind::DeathPuff, position, spread: BREACH_DUST, to: None });
                 let direction = brain.heading;
-                velocity.0 = direction * pattern.arc_distance / pattern.arc_seconds;
+                velocity.0 = arc_velocity(direction, &pattern);
                 Phase::Arc { left: pattern.arc_seconds, direction, spat: false }
             }
             Phase::Windup { left } => {
@@ -226,7 +233,7 @@ fn act(
                 if top && !spat && to_hero != Vec2::ZERO {
                     spit(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                 }
-                velocity.0 = direction * pattern.arc_distance / pattern.arc_seconds;
+                velocity.0 = arc_velocity(direction, &pattern);
                 Phase::Arc { left: left - dt, direction, spat: spat || top }
             }
             Phase::Surfaced { left, .. } if left <= 0.0 => {

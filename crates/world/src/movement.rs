@@ -3,7 +3,9 @@
 //! wall ([`IceWall`]).
 
 use bevy::prelude::*;
-use emberbound_core::{Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity};
+use emberbound_core::{
+    Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity, ViewAngle,
+};
 use emberbound_domain::world::{TileSource, slide};
 
 /// Knockback slower than this (units per second) is dropped.
@@ -31,7 +33,9 @@ fn walk(
 }
 
 /// Applies `(velocity + knockback) * dt` to everything that has a velocity,
-/// the velocity slowed while [`Chilled`] (knockback is not). Only bodies
+/// the velocity slowed while [`Chilled`] (knockback is not), each step
+/// paced to the view ([`ViewAngle::pace`]) so that a speed looks the same
+/// on the screen whichever way it goes. Only bodies
 /// on foot collide with the terrain and with ice walls; the hero alone is
 /// eased into gaps (the roster's `corner_assist`).
 fn integrate_velocities(
@@ -48,9 +52,10 @@ fn integrate_velocities(
     let walls: Vec<(Vec2, f32)> =
         walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
     let corner_assist = tuning.roster.movement.corner_assist;
+    let view = ViewAngle::get();
     for (mut transform, velocity, knockback, body, chilled, hero) in &mut movers {
         let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
-        let delta = (velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt;
+        let delta = view.pace((velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt);
         if delta == Vec2::ZERO {
             continue;
         }
@@ -309,9 +314,37 @@ mod tests {
         let shoved = walker(true, Vec2::ZERO, Vec2::Y * 50.0);
         app.update();
         let walked = |entity| position(&app, entity) - start;
-        assert!((walked(plain).x - 1.0).abs() < 1e-4, "{}", walked(plain));
-        assert!((walked(chilled).x - 0.7).abs() < 1e-4, "30% slower: {}", walked(chilled));
-        assert!((walked(shoved).y - 1.0).abs() < 1e-4, "knockback is not slowed: {}", walked(shoved));
+        // Each step is paced to the view: one unit across the plane, as long on the screen.
+        let paced = |way: Vec2| ViewAngle::get().pace(way).length();
+        let (across, up) = (paced(Vec2::X), paced(Vec2::Y));
+        assert!((walked(plain).x - across).abs() < 1e-4, "{}", walked(plain));
+        assert!((walked(chilled).x - 0.7 * across).abs() < 1e-4, "30% slower: {}", walked(chilled));
+        assert!((walked(shoved).y - up).abs() < 1e-4, "knockback is not slowed: {}", walked(shoved));
+    }
+
+    /// Walking right and walking down the screen at one speed cover the
+    /// same distance on the screen, and so does every way between: the
+    /// view squashes steps up and down the screen, and the pace undoes it.
+    #[test]
+    fn a_speed_looks_the_same_on_the_screen_every_way() {
+        let mut app = app(OPEN);
+        let view = ViewAngle::get();
+        let start = at(3, 3);
+        let ways: Vec<Vec2> =
+            (0..8).map(|n| Vec2::from_angle(n as f32 * std::f32::consts::FRAC_PI_4)).collect();
+        let walkers: Vec<Entity> = ways
+            .iter()
+            .map(|&stick| {
+                let transform = Transform::from_translation(start.extend(0.0));
+                app.world_mut().spawn((transform, Velocity(view.steer(stick) * 50.0))).id()
+            })
+            .collect();
+        app.update();
+        for (stick, walker) in ways.iter().zip(walkers) {
+            let shown = view.to_screen(position(&app, walker) - start);
+            assert!((shown.length() - 1.0).abs() < 1e-3, "{stick} went {} on the screen", shown.length());
+            assert!(shown.normalize().dot(*stick) > 0.999, "{stick} went {shown}");
+        }
     }
 
     #[test]

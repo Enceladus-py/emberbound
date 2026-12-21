@@ -168,7 +168,13 @@ mod tests {
         use emberbound_domain::profile::{DragonId, HeroId, RealmId};
         use emberbound_domain::roster::{Roster, WeaponId};
 
-        let reach = Roster::shipped().weapons[&WeaponId::Katana].reach;
+        let roster = Roster::shipped();
+        let reach = roster.weapons[&WeaponId::Katana].reach;
+        // The lunge covers whole steps of dash speed, paced to the view
+        // (#396), so it falls short of the reach by less than one.
+        let stretch = emberbound_core::ViewAngle::get().stretch(Vec2::X);
+        let dash_step =
+            roster.heroes[&HeroId::Duelist].move_speed * roster.movement.dash_speed_factor * stretch / 60.0;
         for pause in [false, true] {
             let mut app = crate::headless_gameplay();
             let mut commands = vec![
@@ -200,7 +206,10 @@ mod tests {
                 }
             }
             let moved = hero_x(&mut app).unwrap() - start.unwrap();
-            assert!((moved - reach).abs() <= 4.0, "pause {pause}: moved {moved} for a reach of {reach}");
+            assert!(
+                moved <= reach + 0.5 && moved >= reach - dash_step - 0.5,
+                "pause {pause}: moved {moved} for a reach of {reach} (steps of {dash_step})"
+            );
         }
     }
 

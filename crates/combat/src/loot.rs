@@ -94,7 +94,11 @@ pub fn drop_loot(
     let double_embers = tuning.companions.spec(hero_state.dragon).double_embers;
     // A monster a summoner raised drops nothing (no embers, no heart), so
     // its fight can't be stalled to farm.
-    for death in deaths.read().filter(|death| !death.raised) {
+    // In order of place, not of writing: deaths are written in the order
+    // blows were struck, and each draws from the run's rng (#396).
+    let mut fallen: Vec<&ActorDied> = deaths.read().filter(|death| !death.raised).collect();
+    fallen.sort_by(|a, b| a.position.x.total_cmp(&b.position.x).then(a.position.y.total_cmp(&b.position.y)));
+    for death in fallen {
         let at = death.position;
         if let Ok(monster) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(loot.monster_orbs_max as usize) as u32;
@@ -190,7 +194,9 @@ pub fn drift(
         } else {
             pickup.velocity *= (-loot.settle_rate * dt).exp();
         }
-        let step = pickup.velocity * dt;
+        // Paced like every other mover, so the magnet keeps up with a hero
+        // walking up or down the screen.
+        let step = emberbound_core::ViewAngle::get().pace(pickup.velocity * dt);
         pickup.position += step;
         let bob = (run.elapsed * BOB_SPEED + pickup.phase).sin() * BOB_HEIGHT;
         transform.translation = (pickup.position + Vec2::Y * bob).extend(layer::PICKUP);

@@ -88,6 +88,37 @@ impl ViewAngle {
         self.to_ground(screen).normalize_or_zero() * length
     }
 
+    /// A step across the plane, lengthened so that it shows on the screen
+    /// as long as it is: moving at a speed looks that fast whichever way
+    /// it goes.
+    ///
+    /// A squashed view shows a step up the screen shorter than a step
+    /// across it (isometric: half as long), so without this a hero walking
+    /// down the screen looks half as fast as one walking right. Everything
+    /// that moves under its own power goes through this (`world`'s
+    /// movement, the loot's magnet), so the hero, monsters, dashes, shots
+    /// and knockback all keep the same pace on the screen. Straight from
+    /// above it changes nothing.
+    pub fn pace(self, step: Vec2) -> Vec2 {
+        if self.is_flat() {
+            return step;
+        }
+        let shown = self.to_screen(step).length();
+        if shown == 0.0 { step } else { step * (step.length() / shown) }
+    }
+
+    /// How much farther across the plane a paced mover heading `direction`
+    /// goes than its speed says ([`ViewAngle::pace`]): 1 across the
+    /// screen, up to `1 / squash` up or down it. Whatever is timed as a
+    /// distance over a speed (a charge, a lunge, a shot's reach) divides
+    /// by it too, so it still ends where it was meant to.
+    pub fn stretch(self, direction: Vec2) -> f32 {
+        match direction.try_normalize() {
+            Some(way) => self.pace(way).length(),
+            None => 1.0,
+        }
+    }
+
     /// The 2D camera's turn and squash, as its transform's rotation and
     /// scale: the camera sees the plane through their inverse.
     pub fn camera(self) -> (Quat, Vec3) {
@@ -163,6 +194,43 @@ mod tests {
             assert!(shown.normalize().dot(stick.normalize()) > 0.9999, "{stick} shows as {shown}");
         }
         assert_eq!(iso.steer(Vec2::ZERO), Vec2::ZERO);
+    }
+
+    /// Walking right and walking down look equally fast: a stick pushed
+    /// any of the eight ways moves the hero as far across the screen.
+    #[test]
+    fn paced_steps_look_equally_fast_every_way() {
+        let iso = ViewAngle::ISOMETRIC;
+        let speed = 80.0;
+        let ways = [
+            Vec2::X,
+            Vec2::NEG_X,
+            Vec2::Y,
+            Vec2::NEG_Y,
+            Vec2::ONE.normalize(),
+            Vec2::NEG_ONE.normalize(),
+            Vec2::new(1.0, -1.0).normalize(),
+            Vec2::new(-1.0, 1.0).normalize(),
+        ];
+        for stick in ways {
+            let step = iso.pace(iso.steer(stick) * speed);
+            let shown = iso.to_screen(step);
+            assert!((shown.length() - speed).abs() < 1e-3, "{stick} shows {} long", shown.length());
+            assert!(shown.normalize().dot(stick) > 0.9999, "{stick} shows as {shown}");
+        }
+        // Unpaced, down the screen looked half as fast as right (#396).
+        let right = iso.to_screen(iso.steer(Vec2::X) * speed).length();
+        let down = iso.to_screen(iso.steer(Vec2::NEG_Y) * speed).length();
+        assert!((right - 2.0 * down).abs() < 1e-3);
+        assert_eq!(iso.pace(Vec2::ZERO), Vec2::ZERO);
+        // Timed over its stretch, a paced move covers just its distance.
+        for stick in ways {
+            let way = iso.steer(stick);
+            let seconds = 40.0 / (speed * iso.stretch(way));
+            assert!((iso.pace(way * speed * seconds).length() - 40.0).abs() < 1e-3);
+        }
+        assert_eq!(iso.stretch(Vec2::ZERO), 1.0);
+        assert_eq!(ViewAngle::FLAT.pace(Vec2::new(3.0, -4.0)), Vec2::new(3.0, -4.0));
     }
 
     /// The camera's transform sees the plane as `to_screen` does.

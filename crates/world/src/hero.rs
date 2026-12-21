@@ -66,6 +66,9 @@ fn take_lunge(
     // cut lands clear by a margin that a rounded-up step could eat), at
     // most `lunge_max_seconds`. The next step's `update_dash` takes a step
     // off first; the extra half step keeps exactly `steps` of motion.
+    // Paced to the view, a lunge up or down the screen crosses more ground a
+    // step ([`ViewAngle::pace`]).
+    let speed = speed * emberbound_core::ViewAngle::get().stretch(lunge.direction);
     let steps = (lunge.distance / speed / step)
         .floor()
         .clamp(1.0, (movement.lunge_max_seconds / step).floor().max(1.0));

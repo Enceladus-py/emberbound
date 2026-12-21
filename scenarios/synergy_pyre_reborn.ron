@@ -1,15 +1,16 @@
 // Pyre Reborn (run variety: synergies): Phoenix Feather and Kindling
 // together grant one more rebirth. The hero survives two lethal `Hurt`s
 // (spaced past the rebirth's 2 s shield) where `phoenix_feather.ron` falls
-// to the second, and falls to the third.
+// to the second, and falls to the third. The horde is struck down a while
+// before each later `Hurt`, so no bite's mercy window swallows it.
 (
     seed: 1,
     ticks: 780,
     commands: [
         GrantBoon(boon: PhoenixFeather), GrantBoon(boon: Kindling),
         Wait(ticks: 30), Hurt(amount: 9999.0),
-        Wait(ticks: 240), Hurt(amount: 9999.0),
-        Wait(ticks: 240), Hurt(amount: 9999.0),
+        Wait(ticks: 150), SmiteMonsters, Wait(ticks: 90), Hurt(amount: 9999.0),
+        Wait(ticks: 150), SmiteMonsters, Wait(ticks: 90), Hurt(amount: 9999.0),
         Wait(ticks: 780),
     ],
     expect: [

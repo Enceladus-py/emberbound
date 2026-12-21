@@ -14,13 +14,15 @@ const GRID_FROM: usize = 32;
 const GRID_REACH: f32 = 1.0e6;
 
 /// Soft separation: overlapping monsters nudge each other apart. Pushes are
-/// summed in entity order, not query order: float sums depend on their
-/// order, and the query's changes as presentation moves monsters between
-/// tables.
+/// summed in order of place (x, then y, then size), not query order: float
+/// sums depend on their order, and the query's changes as presentation
+/// moves monsters between tables. Not entity order either: which entity
+/// numbers monsters get depends on the order earlier ones were despawned
+/// in, which follows query order too (#396).
 ///
 /// A crowd of hundreds (#70) is sorted into a grid of cells wider than any
 /// two monsters can reach, so each monster looks only at the 3 x 3 cells
-/// around it, keeps the few in reach and sums their pushes in entity order.
+/// around it, keeps the few in reach and sums their pushes in order of place.
 /// A monster out of reach adds nothing to a push, so the pushes are the very
 /// same floats as checking every pair (`the_grid_pushes_exactly_as_every_pair_does`).
 pub(super) fn keep_apart(
@@ -28,16 +30,22 @@ pub(super) fn keep_apart(
     mut monsters: Query<(Entity, &Transform, &Body, &mut Velocity), With<Monster>>,
     mut crowd: Local<Crowd>,
 ) {
-    let Crowd { bodies, cells, near } = &mut *crowd;
+    let Crowd { bodies, lookup, cells, near } = &mut *crowd;
     let crowd_ai = &tuning.bestiary.ai.crowd;
     let space = crowd_ai.personal_space;
     bodies.clear();
     bodies
         .extend(monsters.iter().map(|(entity, t, body, _)| (entity, t.translation.truncate(), body.radius)));
-    bodies.sort_unstable_by_key(|&(entity, ..)| entity);
+    bodies.sort_unstable_by(|a, b| {
+        (a.1.x.total_cmp(&b.1.x)).then(a.1.y.total_cmp(&b.1.y)).then(a.2.total_cmp(&b.2)).then(a.0.cmp(&b.0))
+    });
+    lookup.clear();
+    lookup.extend(bodies.iter().enumerate().map(|(index, &(entity, ..))| (entity, index)));
+    lookup.sort_unstable_by_key(|&(entity, _)| entity);
     let grid = Grid::of(bodies, cells, space);
     for (entity, _, _, mut velocity) in &mut monsters {
-        let Ok(index) = bodies.binary_search_by_key(&entity, |&(entity, ..)| entity) else { continue };
+        let Ok(found) = lookup.binary_search_by_key(&entity, |&(entity, _)| entity) else { continue };
+        let index = lookup[found].1;
         let push = match grid {
             Some(grid) => {
                 grid.in_reach(index, bodies, cells, near, space);
@@ -51,8 +59,8 @@ pub(super) fn keep_apart(
     }
 }
 
-/// The push on body `index` from the bodies at `others` (indices in entity
-/// order, ascending; any not in reach add nothing), keeping `space` beyond
+/// The push on body `index` from the bodies at `others` (indices in order
+/// of place, ascending; any not in reach add nothing), keeping `space` beyond
 /// the two radii.
 fn push_on(
     index: usize,
@@ -88,11 +96,13 @@ fn gap(bodies: &[(Entity, Vec2, f32)], index: usize, other: usize, space: f32) -
 /// What [`keep_apart`] keeps between steps, so a step allocates nothing.
 #[derive(Default)]
 pub(super) struct Crowd {
-    /// Every monster: entity, position, radius; sorted by entity.
+    /// Every monster: entity, position, radius; sorted by place.
     bodies: Vec<(Entity, Vec2, f32)>,
+    /// Each monster's index in `bodies`, sorted by entity.
+    lookup: Vec<(Entity, usize)>,
     /// Each body's cell and its index in `bodies`, sorted by cell.
     cells: Vec<(i64, u32)>,
-    /// The bodies in reach of one body, in entity order.
+    /// The bodies in reach of one body, in order of place.
     near: Vec<u32>,
 }
 
@@ -135,7 +145,7 @@ impl Grid {
     }
 
     /// The bodies in reach of body `index` (by the same test as
-    /// [`push_on`]), in entity order. Only the 3 x 3 cells around it can
+    /// [`push_on`]), in order of place. Only the 3 x 3 cells around it can
     /// hold one.
     fn in_reach(
         self,

@@ -2,9 +2,10 @@
 // touch. Standing idle in a 20-monster horde for 30 s, healed every second,
 // the Warrior bonded to her is left on 90 by a single touch since the last
 // heal (11, warded to 10), where bonded to Kivo it takes the full 11 (89
-// left). Some second of the last ten shows it: on most seeds the horde's
+// left). Some second from the fifth on shows it: on most seeds the horde's
 // harder blows (23 a time) leave 77, 67 or 54 at the very end (probed on
-// seeds 1-10 for the run-variety kut). Her chilling shards are covered by
+// seeds 1-10 for the run-variety kut, and again for the paced movement of
+// #396, which brings the horde in thicker, so the window opens at 5 s). Her chilling shards are covered by
 // the combat and movement unit tests.
 (
     seed: 1,
@@ -20,6 +21,6 @@
         Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60),
     ],
     expect: [
-        At(tick: 1200, until: 1799, hero_alive: true, hero_health_at_least: 90.0, hero_health_at_most: 90.5),
+        At(tick: 300, until: 1799, hero_alive: true, hero_health_at_least: 90.0, hero_health_at_most: 90.5),
     ],
 )
