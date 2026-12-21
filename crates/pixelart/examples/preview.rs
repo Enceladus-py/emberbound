@@ -2,9 +2,9 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|world|scene|glyphs]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|world|scene|glyphs|storm]`
 
-use emberbound_pixelart::{SpriteId, SpriteSheet, sheet};
+use emberbound_pixelart::{BoonGlyph, SpriteId, SpriteSheet, sheet};
 use std::io::Write;
 
 const GRASS: [u8; 3] = [0x5a, 0xa8, 0x4e];
@@ -18,7 +18,11 @@ struct Picture {
 
 impl Picture {
     fn new(width: usize, height: usize) -> Self {
-        Self { width, height, rgb: GRASS.iter().copied().cycle().take(width * height * 3).collect() }
+        Self::filled(width, height, GRASS)
+    }
+
+    fn filled(width: usize, height: usize, color: [u8; 3]) -> Self {
+        Self { width, height, rgb: color.iter().copied().cycle().take(width * height * 3).collect() }
     }
 
     /// Draws one frame with its top-left corner at `(x, y)`, magnified `scale` times.
@@ -141,6 +145,40 @@ fn boon_cards(scale: i32) -> Picture {
     picture
 }
 
+/// The storm and frost boons' effects, every frame side by side on dark
+/// slate, and their card icons beside the older lightning one.
+fn storm_sheet(scale: i32) -> Picture {
+    const SLATE: [u8; 3] = [34, 40, 52];
+    const CARD: [u8; 3] = [0x1f, 0x1b, 0x2e];
+    const GAP: i32 = 12;
+    let rows = [SpriteId::ChainArc, SpriteId::SkyBolt, SpriteId::FrostRing].map(sheet);
+    let width = rows
+        .iter()
+        .map(|s| s.frame_width as i32 * scale * s.frames.len() as i32 + GAP * (s.frames.len() as i32 + 1))
+        .max()
+        .unwrap_or(0);
+    let icons = sheet(SpriteId::BoonGlyphs);
+    let tile = 24 * scale + 16;
+    let height = rows.iter().map(|s| s.frame_height as i32 * scale + GAP).sum::<i32>() + tile + GAP * 2;
+    let mut picture = Picture::filled(width as usize, height as usize, SLATE);
+    let mut y = GAP;
+    for sprite in &rows {
+        for frame in 0..sprite.frames.len() {
+            let x = GAP + frame as i32 * (sprite.frame_width as i32 * scale + GAP);
+            picture.draw(sprite, frame, x, y, scale);
+        }
+        y += sprite.frame_height as i32 * scale + GAP;
+    }
+    for (i, glyph) in
+        [BoonGlyph::Lightning, BoonGlyph::Thunderhead, BoonGlyph::FrostNova].into_iter().enumerate()
+    {
+        let x = GAP + i as i32 * (tile + GAP);
+        picture.fill(x as usize, y as usize, tile as usize, tile as usize, CARD);
+        picture.draw(&icons, glyph as usize, x + 8, y + 8, scale);
+    }
+    picture
+}
+
 /// A cheap deterministic scatter for choosing tile variants.
 fn scatter(x: i32, y: i32) -> usize {
     ((x * 7 + y * 13 + (x * y) % 5 + (x ^ y) * 3) & 0xffff) as usize
@@ -229,7 +267,7 @@ fn scene(scale: i32) -> Picture {
 fn main() -> std::io::Result<()> {
     use SpriteId::*;
     let mut args = std::env::args().skip(1);
-    let path = args.next().expect("usage: preview <out.bmp> [all|actors|dragons|world|scene|glyphs]");
+    let path = args.next().expect("usage: preview <out.bmp> [all|actors|dragons|world|scene|glyphs|storm]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -369,6 +407,9 @@ fn main() -> std::io::Result<()> {
                 Spore,
                 CurseBolt,
                 SunBeam,
+                ChainArc,
+                SkyBolt,
+                FrostRing,
                 EmberOrb,
                 Heart,
                 Relic,
@@ -498,6 +539,9 @@ fn main() -> std::io::Result<()> {
         picture.append(boon_cards(4));
         picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
         picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs, GearIcons], 5, 1120));
+    }
+    if wants("storm") {
+        picture.append(storm_sheet(6));
     }
     picture.write_bmp(&path)
 }

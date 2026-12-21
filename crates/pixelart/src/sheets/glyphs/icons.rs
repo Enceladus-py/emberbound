@@ -72,6 +72,8 @@ fn base(glyph: BoonGlyph) -> Canvas {
         EvolvedEarthshaker => evolved(base(Anvil)),
         EvolvedShadowRend => evolved(base(Wing)),
         EvolvedElderBond => evolved(base(FlameHeart)),
+        Thunderhead => kut_icons::thunderhead(),
+        FrostNova => kut_icons::frost_nova(),
     }
 }
 
