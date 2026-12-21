@@ -86,7 +86,6 @@ impl Plugin for CombatPlugin {
             .init_resource::<skyfall::Skyfall>()
             .init_resource::<halo::Halo>()
             .init_resource::<rimebite::Frost>()
-            .init_resource::<storm::Storms>()
             .init_resource::<smoulder::Smouldering>()
             .init_resource::<skyfall::Stars>()
             .init_resource::<lifesteal::Thirst>()
@@ -109,7 +108,6 @@ impl Plugin for CombatPlugin {
                         second_wind::reset,
                         skyfall::reset,
                         halo::reset,
-                        storm::reset,
                         rimebite::reset,
                         smoulder::reset,
                         lifesteal::reset,

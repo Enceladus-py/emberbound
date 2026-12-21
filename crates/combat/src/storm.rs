@@ -4,25 +4,38 @@
 //! out from the hero that hurts and chills what it reaches. Their chills
 //! wait in [`Frost`] like Rimebite's, so this module needs no `Commands`;
 //! their looks are [`FxRequest`]s.
+//!
+//! Each power keeps its clock in its own system's [`Local`], not in a new
+//! resource: a new resource shifts the order entities are spawned in, and
+//! with it every run that came before. A clock starts over when the run's
+//! clock does (a new run), and whenever the kut is not held.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, Chilled, DamageRequest, FxKind, FxRequest, Health, HeroState, Player, Team, Tuning,
+    Body, Chilled, DamageRequest, FxKind, FxRequest, Health, HeroState, Player, RunStats, Team, Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers::Pulse;
 
 use crate::rimebite::Frost;
 
-/// When each power goes off next.
-#[derive(Resource, Default, Debug)]
-pub struct Storms {
-    thunder: Pulse,
-    frost: Pulse,
+/// One power's clock, and the run's time it last saw.
+#[derive(Default, Debug)]
+pub struct Clock {
+    pulse: Pulse,
+    seen: f32,
 }
 
-pub fn reset(mut storms: ResMut<Storms>) {
-    *storms = Storms::default();
+impl Clock {
+    /// Lets `dt` pass at the run's time `elapsed`; whether the power goes off.
+    fn beat(&mut self, elapsed: f32, held: bool, dt: f32, every: f32) -> bool {
+        if elapsed < self.seen {
+            // A new run.
+            self.pulse = Pulse::default();
+        }
+        self.seen = elapsed;
+        self.pulse.beat(held, dt, every)
+    }
 }
 
 /// Who a power may reach: every standing monster of the horde, with where
@@ -43,7 +56,8 @@ pub fn thunder(
     time: Res<Time>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
-    mut storms: ResMut<Storms>,
+    stats: Res<RunStats>,
+    mut clock: Local<Clock>,
     hero: Single<(&Transform, &Health), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
     mut damage: MessageWriter<DamageRequest>,
@@ -53,7 +67,7 @@ pub fn thunder(
     let strength = hero_state.stats.thunder_damage;
     let (hero_transform, health) = *hero;
     let held = strength > 0.0 && !health.is_dead();
-    if !storms.thunder.beat(held, time.delta_secs(), shape.thunder_every) {
+    if !clock.beat(stats.elapsed, held, time.delta_secs(), shape.thunder_every) {
         return;
     }
     let origin = hero_transform.translation.truncate();
@@ -79,7 +93,8 @@ pub fn frost_nova(
     time: Res<Time>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
-    mut storms: ResMut<Storms>,
+    stats: Res<RunStats>,
+    mut clock: Local<Clock>,
     hero: Single<(&Transform, &Health), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
     mut frost: ResMut<Frost>,
@@ -90,7 +105,7 @@ pub fn frost_nova(
     let strength = hero_state.stats.frost_nova_damage;
     let (hero_transform, health) = *hero;
     let held = strength > 0.0 && !health.is_dead();
-    if !storms.frost.beat(held, time.delta_secs(), shape.frost_every) {
+    if !clock.beat(stats.elapsed, held, time.delta_secs(), shape.frost_every) {
         return;
     }
     let origin = hero_transform.translation.truncate();
@@ -126,7 +141,7 @@ mod tests {
             .add_message::<FxRequest>()
             .init_resource::<Tuning>()
             .init_resource::<HeroState>()
-            .init_resource::<Storms>()
+            .init_resource::<RunStats>()
             .init_resource::<Frost>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .add_systems(Update, (thunder, frost_nova).chain());
@@ -197,5 +212,15 @@ mod tests {
         spawn(&mut app, Team::Horde, 20.0);
         let (blows, looks) = play(&mut app, 12.0);
         assert!(blows.is_empty() && looks.is_empty());
+    }
+
+    /// A clock starts over with a new run, so a run that begins with the
+    /// kut (a daily's) never inherits the last run's wait.
+    #[test]
+    fn a_clock_starts_over_with_a_new_run() {
+        let mut clock = Clock::default();
+        assert!(!clock.beat(10.0, true, 2.0, 2.5));
+        assert!(!clock.beat(0.1, true, 2.0, 2.5), "a new run waits a full beat");
+        assert!(clock.beat(2.1, true, 0.5, 2.5));
     }
 }
