@@ -158,7 +158,7 @@ mod tests {
     fn the_offer_names_the_price_and_the_wallet() {
         let mut app = app(340, 1);
         let texts = texts(&mut app);
-        for expected in ["YOU FELL", "REVIVE FOR 200 GOLD", "YOU HAVE 340 GOLD", "GIVE UP"] {
+        for expected in ["YOU FELL", "REVIVE ¤200", "YOU HAVE ¤340", "GIVE UP"] {
             assert!(texts.iter().any(|text| text == expected), "{expected:?} in {texts:?}");
         }
     }

@@ -304,39 +304,39 @@ const RANGER_LOOK: Look = Look {
 use super::tozgun::{self, Arm as RangerArm};
 
 pub fn idle_ranger() -> Vec<Canvas> {
-    tozgun::idle(RangerArm::Longbow)
+    tozgun::idle(RangerArm::Longbow, None)
 }
 
 pub fn walk_ranger() -> Vec<Canvas> {
-    tozgun::walk(RangerArm::Longbow)
+    tozgun::walk(RangerArm::Longbow, None)
 }
 
 pub fn strike_ranger() -> Vec<Canvas> {
-    tozgun::strike(RangerArm::Longbow)
+    tozgun::strike(RangerArm::Longbow, None)
 }
 
 pub fn idle_ranger_crossbow() -> Vec<Canvas> {
-    tozgun::idle(RangerArm::Crossbow)
+    tozgun::idle(RangerArm::Crossbow, None)
 }
 
 pub fn walk_ranger_crossbow() -> Vec<Canvas> {
-    tozgun::walk(RangerArm::Crossbow)
+    tozgun::walk(RangerArm::Crossbow, None)
 }
 
 pub fn strike_ranger_crossbow() -> Vec<Canvas> {
-    tozgun::strike(RangerArm::Crossbow)
+    tozgun::strike(RangerArm::Crossbow, None)
 }
 
 pub fn idle_ranger_glaive() -> Vec<Canvas> {
-    tozgun::idle(RangerArm::Glaive)
+    tozgun::idle(RangerArm::Glaive, None)
 }
 
 pub fn walk_ranger_glaive() -> Vec<Canvas> {
-    tozgun::walk(RangerArm::Glaive)
+    tozgun::walk(RangerArm::Glaive, None)
 }
 
 pub fn strike_ranger_glaive() -> Vec<Canvas> {
-    tozgun::strike(RangerArm::Glaive)
+    tozgun::strike(RangerArm::Glaive, None)
 }
 
 /// Tozgun as drawn once, facing right, for the Volley Roll's tumble (which
@@ -349,156 +349,156 @@ fn side_on_ranger(held: &[&str; 11]) -> Vec<Canvas> {
 use super::odhan::{self, Arm as Focus};
 
 pub fn idle_emberseer() -> Vec<Canvas> {
-    odhan::idle(Focus::Staff)
+    odhan::idle(Focus::Staff, None)
 }
 
 pub fn walk_emberseer() -> Vec<Canvas> {
-    odhan::walk(Focus::Staff)
+    odhan::walk(Focus::Staff, None)
 }
 
 pub fn strike_emberseer() -> Vec<Canvas> {
-    odhan::strike(Focus::Staff)
+    odhan::strike(Focus::Staff, None)
 }
 
 pub fn idle_emberseer_tome() -> Vec<Canvas> {
-    odhan::idle(Focus::Tome)
+    odhan::idle(Focus::Tome, None)
 }
 
 pub fn walk_emberseer_tome() -> Vec<Canvas> {
-    odhan::walk(Focus::Tome)
+    odhan::walk(Focus::Tome, None)
 }
 
 pub fn strike_emberseer_tome() -> Vec<Canvas> {
-    odhan::strike(Focus::Tome)
+    odhan::strike(Focus::Tome, None)
 }
 
 pub fn idle_emberseer_rod() -> Vec<Canvas> {
-    odhan::idle(Focus::Rod)
+    odhan::idle(Focus::Rod, None)
 }
 
 pub fn walk_emberseer_rod() -> Vec<Canvas> {
-    odhan::walk(Focus::Rod)
+    odhan::walk(Focus::Rod, None)
 }
 
 pub fn strike_emberseer_rod() -> Vec<Canvas> {
-    odhan::strike(Focus::Rod)
+    odhan::strike(Focus::Rod, None)
 }
 
 // Yildra is drawn from all eight sides (see [`super::yildra`]).
 use super::yildra::{self, Arms};
 
 pub fn idle_duelist() -> Vec<Canvas> {
-    yildra::idle(Arms::Daggers)
+    yildra::idle(Arms::Daggers, None)
 }
 
 pub fn walk_duelist() -> Vec<Canvas> {
-    yildra::walk(Arms::Daggers)
+    yildra::walk(Arms::Daggers, None)
 }
 
 pub fn strike_duelist() -> Vec<Canvas> {
-    yildra::strike(Arms::Daggers)
+    yildra::strike(Arms::Daggers, None)
 }
 
 pub fn idle_duelist_katana() -> Vec<Canvas> {
-    yildra::idle(Arms::Katana)
+    yildra::idle(Arms::Katana, None)
 }
 
 pub fn walk_duelist_katana() -> Vec<Canvas> {
-    yildra::walk(Arms::Katana)
+    yildra::walk(Arms::Katana, None)
 }
 
 pub fn strike_duelist_katana() -> Vec<Canvas> {
-    yildra::strike(Arms::Katana)
+    yildra::strike(Arms::Katana, None)
 }
 
 pub fn idle_duelist_knives() -> Vec<Canvas> {
-    yildra::idle(Arms::Knives)
+    yildra::idle(Arms::Knives, None)
 }
 
 pub fn walk_duelist_knives() -> Vec<Canvas> {
-    yildra::walk(Arms::Knives)
+    yildra::walk(Arms::Knives, None)
 }
 
 pub fn strike_duelist_knives() -> Vec<Canvas> {
-    yildra::strike(Arms::Knives)
+    yildra::strike(Arms::Knives, None)
 }
 
 // Taskurt is drawn from all eight sides (see [`super::taskurt`]).
 use super::taskurt::{self, Arm as Bastion};
 
 pub fn idle_bastion() -> Vec<Canvas> {
-    taskurt::idle(Bastion::Mace)
+    taskurt::idle(Bastion::Mace, None)
 }
 
 pub fn walk_bastion() -> Vec<Canvas> {
-    taskurt::walk(Bastion::Mace)
+    taskurt::walk(Bastion::Mace, None)
 }
 
 pub fn strike_bastion() -> Vec<Canvas> {
-    taskurt::strike(Bastion::Mace)
+    taskurt::strike(Bastion::Mace, None)
 }
 
 pub fn idle_bastion_hammer() -> Vec<Canvas> {
-    taskurt::idle(Bastion::Hammer)
+    taskurt::idle(Bastion::Hammer, None)
 }
 
 pub fn walk_bastion_hammer() -> Vec<Canvas> {
-    taskurt::walk(Bastion::Hammer)
+    taskurt::walk(Bastion::Hammer, None)
 }
 
 pub fn strike_bastion_hammer() -> Vec<Canvas> {
-    taskurt::strike(Bastion::Hammer)
+    taskurt::strike(Bastion::Hammer, None)
 }
 
 pub fn idle_bastion_halberd() -> Vec<Canvas> {
-    taskurt::idle(Bastion::Halberd)
+    taskurt::idle(Bastion::Halberd, None)
 }
 
 pub fn walk_bastion_halberd() -> Vec<Canvas> {
-    taskurt::walk(Bastion::Halberd)
+    taskurt::walk(Bastion::Halberd, None)
 }
 
 pub fn strike_bastion_halberd() -> Vec<Canvas> {
-    taskurt::strike(Bastion::Halberd)
+    taskurt::strike(Bastion::Halberd, None)
 }
 
 // Evrenya is drawn from all eight sides (see [`super::evrenya`]).
 use super::evrenya::{self, Arm as Wyrm};
 
 pub fn idle_wyrmcaller() -> Vec<Canvas> {
-    evrenya::idle(Wyrm::Staff)
+    evrenya::idle(Wyrm::Staff, None)
 }
 
 pub fn walk_wyrmcaller() -> Vec<Canvas> {
-    evrenya::walk(Wyrm::Staff)
+    evrenya::walk(Wyrm::Staff, None)
 }
 
 pub fn strike_wyrmcaller() -> Vec<Canvas> {
-    evrenya::strike(Wyrm::Staff)
+    evrenya::strike(Wyrm::Staff, None)
 }
 
 pub fn idle_wyrmcaller_whistle() -> Vec<Canvas> {
-    evrenya::idle(Wyrm::Whistle)
+    evrenya::idle(Wyrm::Whistle, None)
 }
 
 pub fn walk_wyrmcaller_whistle() -> Vec<Canvas> {
-    evrenya::walk(Wyrm::Whistle)
+    evrenya::walk(Wyrm::Whistle, None)
 }
 
 pub fn strike_wyrmcaller_whistle() -> Vec<Canvas> {
-    evrenya::strike(Wyrm::Whistle)
+    evrenya::strike(Wyrm::Whistle, None)
 }
 
 pub fn idle_wyrmcaller_flail() -> Vec<Canvas> {
-    evrenya::idle(Wyrm::Flail)
+    evrenya::idle(Wyrm::Flail, None)
 }
 
 pub fn walk_wyrmcaller_flail() -> Vec<Canvas> {
-    evrenya::walk(Wyrm::Flail)
+    evrenya::walk(Wyrm::Flail, None)
 }
 
 pub fn strike_wyrmcaller_flail() -> Vec<Canvas> {
-    evrenya::strike(Wyrm::Flail)
+    evrenya::strike(Wyrm::Flail, None)
 }
 
 /// A tumble: the look's standing frame turned a quarter turn left each
@@ -512,6 +512,13 @@ fn tumble(frames: Vec<Canvas>) -> Vec<Canvas> {
             frame
         })
         .collect()
+}
+
+/// A tumble for an outfit: its standing frame side on (facing east, the
+/// third facing) turned a quarter turn a frame, like [`tumble`].
+pub(crate) fn tumble_of(idle: Vec<Canvas>) -> Vec<Canvas> {
+    let per_facing = idle.len() / crate::FACINGS;
+    tumble(vec![idle[2 * per_facing].clone()])
 }
 
 pub fn tumble_ranger() -> Vec<Canvas> {

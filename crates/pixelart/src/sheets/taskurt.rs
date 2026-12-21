@@ -15,10 +15,13 @@
 //! the shield's face are drawn in the stone greys a dye recolours: his
 //! armour is shaded in a cooler iron.
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba, rgb};
 use crate::palette::{
-    BARK, BARK_DARK, CREAM, GOLD, OUTLINE, PLUM, STEEL, STONE_LIGHT, TAN, VIOLET, WHITE, art,
+    BARK, BARK_DARK, CREAM, GOLD, OUTLINE, PLUM, STEEL, STONE_LIGHT, TAN, VIOLET, WHITE, art, art_keyed,
 };
+
+mod outfits;
 
 /// The shade of his armour, drawn as `P` (and turned from violet): a cool
 /// slate, apart from the stone grey of his cloak, so a dye leaves it be.
@@ -59,18 +62,39 @@ enum Layer {
     Front,
 }
 
-/// The shield in one facing: its art, its top-left corner in the frame,
-/// and its layer.
+/// Which way the shield is turned to the camera: its face, its edge or
+/// its back, square on or turned to a side.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum View {
+    Face,
+    FaceLeft,
+    FaceRight,
+    EdgeRight,
+    EdgeLeft,
+    Back,
+    BackLeft,
+    BackRight,
+}
+
+/// The shield in one facing: how it is turned, its top-left corner in the
+/// frame, and its layer.
 #[derive(Clone, Copy)]
 struct Shield {
-    art: &'static [&'static str],
+    view: View,
     at: (i32, i32),
     layer: Layer,
 }
 
-const fn shield(art: &'static [&'static str], x: i32, y: i32, layer: Layer) -> Shield {
-    Shield { art, at: (x, y), layer }
+const fn shield(view: View, x: i32, y: i32, layer: Layer) -> Shield {
+    Shield { view, at: (x, y), layer }
 }
+
+/// A shield's art seen each way, in [`View`] order.
+type Shields = [&'static [&'static str]; 8];
+
+/// His own round steel-rimmed shield.
+const OWN_SHIELDS: Shields =
+    [FACE, FACE_LEFT, FACE_RIGHT, EDGE_RIGHT, EDGE_LEFT, BACK, BACK_LEFT, BACK_RIGHT];
 
 // The shield, seen from each side: its face (stone grey, a dye's colours,
 // with a gold boss) inside a steel rim, or its wooden back, his gauntlet
@@ -152,9 +176,9 @@ const SOUTH: Side = Side {
     trail: 0,
     legs: [FRONT_STAND, FRONT_STEP_A, FRONT_STAND, FRONT_STEP_B, FRONT_STAND, FRONT_BRACE],
     shoulder: (2, 8),
-    shield: shield(FACE, 9, 8, Layer::Front),
+    shield: shield(View::Face, 9, 8, Layer::Front),
     guard: [(0, -2), (0, -2), (0, -1)],
-    slung: shield(FACE, 8, 4, Layer::Back),
+    slung: shield(View::Face, 8, 4, Layer::Back),
     grips: [
         [grip(2, 9, 0, -1, true), grip(2, 7, 0, -1, true), grip(3, 9, 0, 1, true), grip(3, 10, 0, 1, true)],
         [grip(1, 8, 0, -1, true), grip(2, 7, 0, -1, true), grip(5, 8, 1, 1, true), grip(5, 9, 1, 1, true)],
@@ -197,9 +221,9 @@ const SOUTH_EAST: Side = Side {
         [".....pp..pp.....", "....43.....3P...", "....443....43P.."],
     ],
     shoulder: (3, 8),
-    shield: shield(FACE_RIGHT, 10, 8, Layer::Front),
+    shield: shield(View::FaceRight, 10, 8, Layer::Front),
     guard: [(0, -2), (1, -2), (0, -1)],
-    slung: shield(FACE_LEFT, 2, 4, Layer::Back),
+    slung: shield(View::FaceLeft, 2, 4, Layer::Back),
     grips: [
         [grip(2, 9, 0, -1, true), grip(2, 7, 0, -1, true), grip(6, 10, 1, 1, true), grip(6, 11, 1, 0, true)],
         [grip(1, 8, 0, -1, true), grip(3, 7, 0, -1, true), grip(6, 8, 1, 1, true), grip(6, 9, 1, 1, true)],
@@ -243,9 +267,9 @@ const EAST: Side = Side {
         [".....ppPP.......", "....pP...P3.....", "..Pp......443..."],
     ],
     shoulder: (6, 8),
-    shield: shield(EDGE_RIGHT, 10, 7, Layer::Back),
+    shield: shield(View::EdgeRight, 10, 7, Layer::Back),
     guard: [(0, -1), (1, -2), (1, -1)],
-    slung: shield(EDGE_LEFT, 2, 6, Layer::Mid),
+    slung: shield(View::EdgeLeft, 2, 6, Layer::Mid),
     grips: [
         [grip(8, 10, 1, -1, true), grip(6, 7, -1, -1, true), grip(8, 9, 1, 0, true), grip(8, 10, 1, 1, true)],
         [grip(9, 11, 1, -1, true), grip(6, 7, -1, -1, true), grip(8, 8, 1, 1, true), grip(8, 9, 1, 1, true)],
@@ -288,9 +312,9 @@ const NORTH_EAST: Side = Side {
         [".....pp..pp.....", "....Pp....3P....", "....Pp.....3P..."],
     ],
     shoulder: (12, 8),
-    shield: shield(BACK_LEFT, 1, 7, Layer::Back),
+    shield: shield(View::BackLeft, 1, 7, Layer::Back),
     guard: [(0, -1), (0, -2), (0, -1)],
-    slung: shield(FACE_RIGHT, 5, 7, Layer::Front),
+    slung: shield(View::FaceRight, 5, 7, Layer::Front),
     grips: [
         [
             grip(12, 9, 0, -1, true),
@@ -341,9 +365,9 @@ const NORTH: Side = Side {
     trail: 0,
     legs: [BACK_STAND, BACK_STEP_A, BACK_STAND, BACK_STEP_B, BACK_STAND, BACK_BRACE],
     shoulder: (12, 8),
-    shield: shield(BACK, 1, 7, Layer::Front),
+    shield: shield(View::Back, 1, 7, Layer::Front),
     guard: [(0, -1), (0, -2), (0, -1)],
-    slung: shield(FACE, 5, 7, Layer::Front),
+    slung: shield(View::Face, 5, 7, Layer::Front),
     grips: [
         [
             grip(12, 9, 0, -1, true),
@@ -401,9 +425,9 @@ const NORTH_WEST: Side = Side {
         [".....pp..pp.....", "....3P....Pp....", "...3P.....Pp...."],
     ],
     shoulder: (11, 8),
-    shield: shield(BACK_RIGHT, 1, 8, Layer::Front),
+    shield: shield(View::BackRight, 1, 8, Layer::Front),
     guard: [(0, -1), (-1, -2), (0, -1)],
-    slung: shield(FACE_LEFT, 7, 7, Layer::Front),
+    slung: shield(View::FaceLeft, 7, 7, Layer::Front),
     grips: [
         [
             grip(12, 9, 0, -1, false),
@@ -462,9 +486,9 @@ const WEST: Side = Side {
         [".......PPpp.....", ".....3P...Pp....", "...344......pP.."],
     ],
     shoulder: (9, 8),
-    shield: shield(FACE_LEFT, 3, 8, Layer::Front),
+    shield: shield(View::FaceLeft, 3, 8, Layer::Front),
     guard: [(0, -1), (-1, -2), (-1, -1)],
-    slung: shield(EDGE_RIGHT, 12, 6, Layer::Mid),
+    slung: shield(View::EdgeRight, 12, 6, Layer::Mid),
     grips: [
         [
             grip(9, 10, 1, -1, false),
@@ -522,9 +546,9 @@ const SOUTH_WEST: Side = Side {
         [".....pp..pp.....", "...43.....3P....", "..443.....43P..."],
     ],
     shoulder: (3, 8),
-    shield: shield(FACE, 8, 8, Layer::Front),
+    shield: shield(View::Face, 8, 8, Layer::Front),
     guard: [(0, -2), (-1, -2), (0, -1)],
-    slung: shield(FACE_RIGHT, 10, 4, Layer::Back),
+    slung: shield(View::FaceRight, 10, 4, Layer::Back),
     grips: [
         [
             grip(2, 9, 0, -1, false),
@@ -550,6 +574,79 @@ const SOUTH_WEST: Side = Side {
 /// The eight facings in [`crate::FACINGS`] order.
 const SIDES: [&Side; 8] = [&SOUTH, &SOUTH_EAST, &EAST, &NORTH_EAST, &NORTH, &NORTH_WEST, &WEST, &SOUTH_WEST];
 
+/// Cloth that hangs free and moves as he does: a cloak, a pelt, a hem.
+struct Cloth {
+    /// The cloth alone, from frame row `top` down.
+    rows: &'static [&'static str],
+    top: i32,
+    /// Drawn over the body (seen from behind) rather than behind it.
+    front: bool,
+    /// How far the hem follows the billow: 1 for a free cloak.
+    give: f32,
+}
+
+/// What he wears seen from one side: the body above the hips (helm,
+/// pauldrons, chest, belt and the left arm, frame rows 1 to 11) and the
+/// cloth.
+#[derive(Clone, Copy)]
+struct Dress {
+    body: [&'static str; 11],
+    cloths: &'static [Cloth],
+}
+
+/// A whole look: his own, or an outfit (see [`Outfit`]).
+struct Wear {
+    /// Colours the look's art uses beyond the shared palette.
+    key: &'static [(char, Rgba)],
+    /// The look from each facing; `None` for his own (drawn in [`SIDES`]).
+    dresses: Option<[Dress; 8]>,
+    /// The shield, seen each way.
+    shields: Shields,
+    /// The weapon arm's vambrace and gauntlets.
+    sleeve: Rgba,
+    hand: Rgba,
+    /// Recolours for the legs (drawn in steel greaves over dark mail).
+    legs: &'static [(Rgba, Rgba)],
+}
+
+impl Wear {
+    fn dress(&self, side: usize) -> Dress {
+        match &self.dresses {
+            Some(dresses) => dresses[side],
+            None => Dress { body: SIDES[side].body, cloths: std::slice::from_ref(&OWN_CLOAKS[side]) },
+        }
+    }
+}
+
+const fn own_cloak(side: &Side) -> Cloth {
+    Cloth { rows: side.cloak, top: 8, front: side.cloak_front, give: 1.0 }
+}
+
+/// His own stone-grey cloak from each side.
+static OWN_CLOAKS: [Cloth; 8] = [
+    own_cloak(&SOUTH),
+    own_cloak(&SOUTH_EAST),
+    own_cloak(&EAST),
+    own_cloak(&NORTH_EAST),
+    own_cloak(&NORTH),
+    own_cloak(&NORTH_WEST),
+    own_cloak(&WEST),
+    own_cloak(&SOUTH_WEST),
+];
+
+/// His own look.
+const OWN: Wear =
+    Wear { key: &[], dresses: None, shields: OWN_SHIELDS, sleeve: STONE_LIGHT, hand: STEEL, legs: &[] };
+
+fn wear(outfit: Option<Outfit>) -> &'static Wear {
+    match outfit {
+        None => &OWN,
+        Some(Outfit::CaveBear) => &outfits::CAVE_BEAR,
+        Some(Outfit::FrostWarden) => &outfits::FROST_WARDEN,
+        Some(other) => unreachable!("{other:?} is not Taskurt's"),
+    }
+}
+
 /// How the cloak hangs in one frame: its hem moved `sway` pixels sideways,
 /// raised `lift` pixels, and spread `flare` pixels to each side.
 #[derive(Clone, Copy, Default)]
@@ -563,8 +660,9 @@ const REST: Billow = Billow { sway: 0, lift: 0, flare: 0 };
 
 /// The cloak bent by `billow`: each row moves in proportion to how far
 /// down the cloak it hangs, so the shoulders stay put and the hem moves
-/// most.
-fn billowed(cloak: &Canvas, billow: Billow) -> Canvas {
+/// most. `give` scales how far the hem follows (1 for a free cloak, less
+/// for cloth held close).
+fn billowed(cloak: &Canvas, billow: Billow, give: f32) -> Canvas {
     let rows: Vec<i32> = (0..cloak.height() as i32)
         .filter(|&y| (0..cloak.width() as i32).any(|x| cloak.get(x, y)[3] > 0))
         .collect();
@@ -576,7 +674,7 @@ fn billowed(cloak: &Canvas, billow: Billow) -> Canvas {
     let centre = (left + right) as f32 / 2.0;
     let mut out = Canvas::new(cloak.width(), cloak.height());
     for &y in &rows {
-        let t = (y - top) as f32 / span;
+        let t = (y - top) as f32 / span * give;
         let dx = (billow.sway as f32 * t).round() as i32;
         let dy = -((billow.lift as f32 * t).round() as i32);
         let stretch = 1.0 + 2.0 * billow.flare as f32 * t / (right - left + 1) as f32;
@@ -620,9 +718,9 @@ fn fitted(arm: Arm, grip: Grip) -> Grip {
 
 /// Draws a weapon held in `grip`, with the arm from `shoulder` to the
 /// hand: its head (the mace's flanges, the hammer's head, the halberd's
-/// blade) and, apart, the haft and the arm. A two-handed weapon shows his
-/// other gauntlet low on the haft.
-fn draw_arm(arm: Arm, shoulder: (i32, i32), grip: Grip) -> (Canvas, Canvas) {
+/// blade) and, apart, the haft and the arm, in `wear`'s vambrace and
+/// gauntlets. A two-handed weapon shows his other gauntlet low on the haft.
+fn draw_arm(arm: Arm, shoulder: (i32, i32), grip: Grip, wear: &Wear) -> (Canvas, Canvas) {
     let (mut head, mut rest) = (Canvas::new(16, 16), Canvas::new(16, 16));
     let (hx, hy) = grip.hand;
     let (dx, dy) = grip.dir;
@@ -657,7 +755,7 @@ fn draw_arm(arm: Arm, shoulder: (i32, i32), grip: Grip) -> (Canvas, Canvas) {
             for k in -2..=2 {
                 put(&mut rest, at(k), if k < 0 { BARK_DARK } else { BARK });
             }
-            put(&mut rest, at(-2), STEEL);
+            put(&mut rest, at(-2), wear.hand);
             put(&mut rest, at(3), GOLD);
             // A broad head square to the haft, lit steel toward the light
             // (up and to the left) and dark iron away from it.
@@ -682,7 +780,7 @@ fn draw_arm(arm: Arm, shoulder: (i32, i32), grip: Grip) -> (Canvas, Canvas) {
             for k in -2..=4 {
                 put(&mut rest, at(k), if k < 0 { BARK_DARK } else { BARK });
             }
-            put(&mut rest, at(-2), STEEL);
+            put(&mut rest, at(-2), wear.hand);
             // An axe blade on one side, a hook on the other, a gold socket
             // and a spike on top.
             put(&mut head, off(at(3), 1), STONE_LIGHT);
@@ -718,9 +816,9 @@ fn draw_arm(arm: Arm, shoulder: (i32, i32), grip: Grip) -> (Canvas, Canvas) {
     for i in 1..steps {
         let x = sx + ((hx - sx) as f32 * i as f32 / steps as f32).round() as i32;
         let y = sy + ((hy - sy) as f32 * i as f32 / steps as f32).round() as i32;
-        rest.set(x, y, STONE_LIGHT);
+        rest.set(x, y, wear.sleeve);
     }
-    rest.set(hx, hy, STEEL);
+    rest.set(hx, hy, wear.hand);
     (head, rest)
 }
 
@@ -761,12 +859,13 @@ fn smear(canvas: &mut Canvas, arm: Arm, from: Grip, to: Grip) {
     }
 }
 
-/// One frame: the legs, and over them everything above the hips lowered
-/// by `dip`, the cloak bent by `billow`, the shield (raised by `guard`
-/// beside the mace) and the weapon in `grip`.
+/// One frame of `side` in `wear`: the legs, and over them everything above
+/// the hips lowered by `dip`, the cloth bent by `billow`, the shield (raised
+/// by `guard` beside the mace) and the weapon in `grip`.
 #[allow(clippy::too_many_arguments)]
 fn frame(
-    side: &Side,
+    side: usize,
+    wear: &Wear,
     arm: Arm,
     legs: &[&str; 3],
     dip: i32,
@@ -775,18 +874,31 @@ fn frame(
     swung_from: Option<Grip>,
     guard: (i32, i32),
 ) -> Canvas {
+    let dress = wear.dress(side);
+    let side = SIDES[side];
     let grip = fitted(arm, grip);
-    let mut cloak = Canvas::new(16, 16);
-    cloak.blit(&art(side.cloak), 0, 8);
-    let cloak = billowed(&cloak, billow);
-    let (head, haft) = draw_arm(arm, side.shoulder, grip);
+    let cloths: Vec<(&Cloth, Canvas)> = dress
+        .cloths
+        .iter()
+        .map(|cloth| {
+            let mut canvas = Canvas::new(16, 16);
+            canvas.blit(&art_keyed(cloth.rows, wear.key), 0, cloth.top);
+            (cloth, billowed(&canvas, billow, cloth.give))
+        })
+        .collect();
+    let cloth_layer = |out: &mut Canvas, front: bool| {
+        for (_, canvas) in cloths.iter().filter(|(cloth, _)| cloth.front == front) {
+            out.blit(canvas, 0, dip);
+        }
+    };
+    let (head, haft) = draw_arm(arm, side.shoulder, grip, wear);
     let shield = if arm == Arm::Mace {
         Shield { at: (side.shield.at.0 + guard.0, side.shield.at.1 + guard.1), ..side.shield }
     } else {
         side.slung
     };
     let mut disc = Canvas::new(16, 16);
-    disc.blit(&art(shield.art), shield.at.0, shield.at.1);
+    disc.blit(&art_keyed(wear.shields[shield.view as usize], wear.key), shield.at.0, shield.at.1);
     // A shield held in front of him keeps its own dark rim, so it stands
     // apart from the armour behind it.
     let disc = if shield.layer == Layer::Front { disc.outlined(OUTLINE) } else { disc };
@@ -800,17 +912,13 @@ fn frame(
     if shield.layer == Layer::Back {
         out.blit(&disc, 0, dip);
     }
-    if !side.cloak_front {
-        out.blit(&cloak, 0, dip);
-    }
-    out.blit(&art(legs), 0, 12);
-    out.blit(&art(&side.body), 0, 1 + dip);
+    cloth_layer(&mut out, false);
+    out.blit(&art(legs).swapped(wear.legs), 0, 12);
+    out.blit(&art_keyed(&dress.body, wear.key), 0, 1 + dip);
     if shield.layer == Layer::Mid {
         out.blit(&disc, 0, dip);
     }
-    if side.cloak_front {
-        out.blit(&cloak, 0, dip);
-    }
+    cloth_layer(&mut out, true);
     if shield.layer == Layer::Front {
         out.blit(&disc, 0, dip);
     }
@@ -860,15 +968,16 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the cloak stirring, each held two frames.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
             let (rest, breath) = (
-                frame(side, arm, &side.legs[0], 0, REST, held, None, (0, 0)),
-                frame(side, arm, &side.legs[0], 1, stir, held, None, (0, 0)),
+                frame(i, wear, arm, &side.legs[0], 0, REST, held, None, (0, 0)),
+                frame(i, wear, arm, &side.legs[0], 1, stir, held, None, (0, 0)),
             );
             [rest.clone(), rest, breath.clone(), breath]
         })
@@ -878,19 +987,21 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass. He is heavy: his whole body sinks a pixel onto each
 /// footfall and rises as his legs pass.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let billows = walk_billows(side);
-            (0..4).map(move |i| {
+            (0..4).map(move |step| {
                 frame(
-                    side,
+                    i,
+                    wear,
                     arm,
-                    &side.legs[1 + i],
-                    if i % 2 == 0 { 1 } else { 0 },
-                    billows[i],
+                    &side.legs[1 + step],
+                    if step % 2 == 0 { 1 } else { 0 },
+                    billows[step],
                     held,
                     None,
                     (0, 0),
@@ -903,10 +1014,11 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// Strike, three frames a facing, played once through: the wind-up, the
 /// blow and the follow-through, over a braced stance, the cloak flung back
 /// by the blow. With the mace his shield comes up as he swings.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
-    SIDES
-        .iter()
-        .flat_map(|side| {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    (0..SIDES.len())
+        .flat_map(|i| {
+            let side = SIDES[i];
             let grips = side.grips[weapon_index(arm)];
             let flung = if side.trail == 0 {
                 Billow { sway: 0, lift: 1, flare: 1 }
@@ -914,10 +1026,11 @@ pub fn strike(arm: Arm) -> Vec<Canvas> {
                 Billow { sway: 2 * side.trail, lift: 1, flare: 0 }
             };
             [
-                frame(side, arm, &side.legs[0], 0, REST, grips[1], None, side.guard[0]),
-                frame(side, arm, &side.legs[5], 1, flung, grips[2], Some(grips[1]), side.guard[1]),
+                frame(i, wear, arm, &side.legs[0], 0, REST, grips[1], None, side.guard[0]),
+                frame(i, wear, arm, &side.legs[5], 1, flung, grips[2], Some(grips[1]), side.guard[1]),
                 frame(
-                    side,
+                    i,
+                    wear,
                     arm,
                     &side.legs[5],
                     1,
@@ -947,7 +1060,7 @@ mod tests {
         for arm in [Arm::Mace, Arm::Hammer, Arm::Halberd] {
             for side in SIDES {
                 for grip in side.grips[weapon_index(arm)] {
-                    let (head, haft) = draw_arm(arm, side.shoulder, fitted(arm, grip));
+                    let (head, haft) = draw_arm(arm, side.shoulder, fitted(arm, grip), &OWN);
                     for canvas in [head, haft] {
                         for y in 0..16 {
                             for x in 0..16 {
@@ -971,7 +1084,7 @@ mod tests {
         // facing away, on the left.
         assert!(SOUTH.shield.at.0 > 7 && SOUTH_EAST.shield.at.0 > 7 && SOUTH_WEST.shield.at.0 > 7);
         assert!(NORTH.shield.at.0 < 8 && NORTH_WEST.shield.at.0 < 8 && WEST.shield.at.0 < 8);
-        assert!(SIDES.iter().all(|side| side.slung.art.len() == 6));
+        assert!(SIDES.iter().all(|side| OWN_SHIELDS[side.slung.view as usize].len() == 6));
     }
 
     #[test]
@@ -979,6 +1092,79 @@ mod tests {
         for side in SIDES {
             for row in side.body.iter().chain(side.cloak).chain(side.legs.iter().flatten()) {
                 assert_eq!(row.chars().count(), 16, "{row:?}");
+            }
+        }
+        for wear in outfits::ALL {
+            for dress in wear.dresses.expect("an outfit is drawn from every side") {
+                for row in dress.body.iter().chain(dress.cloths.iter().flat_map(|cloth| cloth.rows)) {
+                    assert_eq!(row.chars().count(), 16, "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's shield is the size of his own seen the same way, so it
+    /// sits on his arm and his back where his own does.
+    #[test]
+    fn outfit_shields_fit_where_his_own_does() {
+        for wear in outfits::ALL {
+            for (theirs, own) in wear.shields.iter().zip(OWN_SHIELDS) {
+                assert_eq!(theirs.len(), own.len());
+                for (row, own_row) in theirs.iter().zip(own) {
+                    assert_eq!(row.chars().count(), own_row.chars().count(), "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// An outfit's art uses only its own colours and the shared palette's:
+    /// no character in it is left unkeyed (and so drawn see-through).
+    #[test]
+    fn outfit_art_is_fully_keyed() {
+        for wear in outfits::ALL {
+            let dresses = wear.dresses.unwrap();
+            let rows = dresses
+                .iter()
+                .flat_map(|dress| dress.body.iter().chain(dress.cloths.iter().flat_map(|cloth| cloth.rows)))
+                .chain(wear.shields.iter().flat_map(|shield| shield.iter()));
+            for row in rows {
+                let canvas = art_keyed(&[row], wear.key);
+                let width = row.chars().count() as i32;
+                let drawn = (0..width).filter(|&x| canvas.get(x, 0)[3] > 0).count();
+                let marked = row.chars().filter(|&c| c != '.').count();
+                assert_eq!(drawn, marked, "{row:?}");
+            }
+        }
+    }
+
+    /// An outfit's cloth moves as he walks and strikes, like his own cloak.
+    #[test]
+    fn outfit_cloth_sways_on_the_walk() {
+        for outfit in [Outfit::CaveBear, Outfit::FrostWarden] {
+            let wear = wear(Some(outfit));
+            for (i, side) in SIDES.iter().enumerate() {
+                let held = side.grips[0][0];
+                let billows = walk_billows(side);
+                let still = frame(i, wear, Arm::Mace, &side.legs[1], 0, REST, held, None, (0, 0));
+                let swayed = frame(i, wear, Arm::Mace, &side.legs[1], 0, billows[1], held, None, (0, 0));
+                assert_ne!(still.into_rgba(), swayed.into_rgba(), "{outfit:?} facing {i} doesn't sway");
+            }
+        }
+    }
+
+    /// No outfit is drawn in the ground's greens, which melt into the grass.
+    #[test]
+    fn outfits_keep_off_the_ground_greens() {
+        use crate::palette::{GRASS, GRASS_SHADE, GREEN, GREEN_DEEP, LIME};
+        for wear in outfits::ALL {
+            for (c, color) in wear.key {
+                assert!(![GREEN_DEEP, GREEN, GRASS_SHADE, GRASS, LIME].contains(color), "{c:?}");
+            }
+            let dresses = wear.dresses.unwrap();
+            for dress in dresses {
+                for row in dress.body.iter().chain(dress.cloths.iter().flat_map(|cloth| cloth.rows)) {
+                    assert!(!row.contains(['g', 'G', 'h', 'l', 'L', 'o']), "{row:?}");
+                }
             }
         }
     }

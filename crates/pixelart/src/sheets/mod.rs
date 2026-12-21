@@ -357,25 +357,130 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
 }
 
 /// The sheet of `id` drawn in `outfit`, finished as the hero's own look is,
-/// but never dyed; `None` when `id` isn't one of the outfit's hero's
-/// sheets. Both outfits are Tamrin's.
+/// but never dyed; `None` when `id` isn't one of the sheets of the hero
+/// who wears `outfit`.
 pub fn outfit(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
-    use SpriteId::*;
-    use tamrin::Arm;
-    type Draw = fn(Arm, Option<Outfit>) -> Vec<Canvas>;
-    let (draw, arm): (Draw, Arm) = match id {
-        HeroIdle => (tamrin::idle, Arm::Sword),
-        HeroWalk => (tamrin::walk, Arm::Sword),
-        HeroStrike => (tamrin::strike, Arm::Sword),
-        HeroIdleGreatsword => (tamrin::idle, Arm::Greatsword),
-        HeroWalkGreatsword => (tamrin::walk, Arm::Greatsword),
-        HeroStrikeGreatsword => (tamrin::strike, Arm::Greatsword),
-        HeroIdleSpear => (tamrin::idle, Arm::Spear),
-        HeroWalkSpear => (tamrin::walk, Arm::Spear),
-        HeroStrikeSpear => (tamrin::strike, Arm::Spear),
-        _ => return None,
+    let frames = match (id, wearer(outfit)) {
+        (HeroTumbleRanger, Wearer::Tozgun) => {
+            hero::tumble_of(tozgun::idle(tozgun::Arm::Longbow, Some(outfit)))
+        }
+        (HeroTumbleRangerCrossbow, Wearer::Tozgun) => {
+            hero::tumble_of(tozgun::idle(tozgun::Arm::Crossbow, Some(outfit)))
+        }
+        (HeroTumbleRangerGlaive, Wearer::Tozgun) => {
+            hero::tumble_of(tozgun::idle(tozgun::Arm::Glaive, Some(outfit)))
+        }
+        (id, wearer) => {
+            let (draw, wears) = drawn_by(id)?;
+            if wears != wearer {
+                return None;
+            }
+            draw(Some(outfit))
+        }
     };
-    Some(finished(id, draw(arm, Some(outfit))))
+    Some(finished(id, frames))
+}
+
+use SpriteId::*;
+
+/// The hero an outfit is drawn for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Wearer {
+    Tamrin,
+    Tozgun,
+    Odhan,
+    Yildra,
+    Taskurt,
+    Evrenya,
+}
+
+/// Who wears `outfit`.
+pub(crate) fn wearer(outfit: Outfit) -> Wearer {
+    use Outfit::*;
+    match outfit {
+        Ashsteppe | AshenBastion | SkyWolf => Wearer::Tamrin,
+        Snowveil | DuneFalconer => Wearer::Tozgun,
+        StormKam | Starweaver => Wearer::Odhan,
+        CrimsonFox | Moonblade => Wearer::Yildra,
+        CaveBear | FrostWarden => Wearer::Taskurt,
+        EmberPriestess | MoonWyrm => Wearer::Evrenya,
+    }
+}
+
+/// Draws one hero sheet in an outfit (or the hero's own look for `None`).
+type Dressed = Box<dyn Fn(Option<Outfit>) -> Vec<Canvas>>;
+
+/// How hero sheet `id` is drawn in any outfit, and whose it is; `None` for
+/// a sheet no outfit redraws.
+pub(crate) fn drawn_by(id: SpriteId) -> Option<(Dressed, Wearer)> {
+    macro_rules! by {
+        ($hero:ident, $wearer:ident, $move:ident, $arm:expr) => {
+            (Box::new(move |outfit| $hero::$move($arm, outfit)) as Dressed, Wearer::$wearer)
+        };
+    }
+    use evrenya::Arm as Wyrm;
+    use odhan::Arm as Focus;
+    use tamrin::Arm as Warden;
+    use taskurt::Arm as Bastion;
+    use tozgun::Arm as Ranger;
+    use yildra::Arms as Duel;
+    Some(match id {
+        HeroIdle => by!(tamrin, Tamrin, idle, Warden::Sword),
+        HeroWalk => by!(tamrin, Tamrin, walk, Warden::Sword),
+        HeroStrike => by!(tamrin, Tamrin, strike, Warden::Sword),
+        HeroIdleGreatsword => by!(tamrin, Tamrin, idle, Warden::Greatsword),
+        HeroWalkGreatsword => by!(tamrin, Tamrin, walk, Warden::Greatsword),
+        HeroStrikeGreatsword => by!(tamrin, Tamrin, strike, Warden::Greatsword),
+        HeroIdleSpear => by!(tamrin, Tamrin, idle, Warden::Spear),
+        HeroWalkSpear => by!(tamrin, Tamrin, walk, Warden::Spear),
+        HeroStrikeSpear => by!(tamrin, Tamrin, strike, Warden::Spear),
+        HeroIdleRanger => by!(tozgun, Tozgun, idle, Ranger::Longbow),
+        HeroWalkRanger => by!(tozgun, Tozgun, walk, Ranger::Longbow),
+        HeroStrikeRanger => by!(tozgun, Tozgun, strike, Ranger::Longbow),
+        HeroIdleRangerCrossbow => by!(tozgun, Tozgun, idle, Ranger::Crossbow),
+        HeroWalkRangerCrossbow => by!(tozgun, Tozgun, walk, Ranger::Crossbow),
+        HeroStrikeRangerCrossbow => by!(tozgun, Tozgun, strike, Ranger::Crossbow),
+        HeroIdleRangerGlaive => by!(tozgun, Tozgun, idle, Ranger::Glaive),
+        HeroWalkRangerGlaive => by!(tozgun, Tozgun, walk, Ranger::Glaive),
+        HeroStrikeRangerGlaive => by!(tozgun, Tozgun, strike, Ranger::Glaive),
+        HeroIdleEmberseer => by!(odhan, Odhan, idle, Focus::Staff),
+        HeroWalkEmberseer => by!(odhan, Odhan, walk, Focus::Staff),
+        HeroStrikeEmberseer => by!(odhan, Odhan, strike, Focus::Staff),
+        HeroIdleEmberseerTome => by!(odhan, Odhan, idle, Focus::Tome),
+        HeroWalkEmberseerTome => by!(odhan, Odhan, walk, Focus::Tome),
+        HeroStrikeEmberseerTome => by!(odhan, Odhan, strike, Focus::Tome),
+        HeroIdleEmberseerRod => by!(odhan, Odhan, idle, Focus::Rod),
+        HeroWalkEmberseerRod => by!(odhan, Odhan, walk, Focus::Rod),
+        HeroStrikeEmberseerRod => by!(odhan, Odhan, strike, Focus::Rod),
+        HeroIdleDuelist => by!(yildra, Yildra, idle, Duel::Daggers),
+        HeroWalkDuelist => by!(yildra, Yildra, walk, Duel::Daggers),
+        HeroStrikeDuelist => by!(yildra, Yildra, strike, Duel::Daggers),
+        HeroIdleDuelistKatana => by!(yildra, Yildra, idle, Duel::Katana),
+        HeroWalkDuelistKatana => by!(yildra, Yildra, walk, Duel::Katana),
+        HeroStrikeDuelistKatana => by!(yildra, Yildra, strike, Duel::Katana),
+        HeroIdleDuelistKnives => by!(yildra, Yildra, idle, Duel::Knives),
+        HeroWalkDuelistKnives => by!(yildra, Yildra, walk, Duel::Knives),
+        HeroStrikeDuelistKnives => by!(yildra, Yildra, strike, Duel::Knives),
+        HeroIdleBastion => by!(taskurt, Taskurt, idle, Bastion::Mace),
+        HeroWalkBastion => by!(taskurt, Taskurt, walk, Bastion::Mace),
+        HeroStrikeBastion => by!(taskurt, Taskurt, strike, Bastion::Mace),
+        HeroIdleBastionHammer => by!(taskurt, Taskurt, idle, Bastion::Hammer),
+        HeroWalkBastionHammer => by!(taskurt, Taskurt, walk, Bastion::Hammer),
+        HeroStrikeBastionHammer => by!(taskurt, Taskurt, strike, Bastion::Hammer),
+        HeroIdleBastionHalberd => by!(taskurt, Taskurt, idle, Bastion::Halberd),
+        HeroWalkBastionHalberd => by!(taskurt, Taskurt, walk, Bastion::Halberd),
+        HeroStrikeBastionHalberd => by!(taskurt, Taskurt, strike, Bastion::Halberd),
+        HeroIdleWyrmcaller => by!(evrenya, Evrenya, idle, Wyrm::Staff),
+        HeroWalkWyrmcaller => by!(evrenya, Evrenya, walk, Wyrm::Staff),
+        HeroStrikeWyrmcaller => by!(evrenya, Evrenya, strike, Wyrm::Staff),
+        HeroIdleWyrmcallerWhistle => by!(evrenya, Evrenya, idle, Wyrm::Whistle),
+        HeroWalkWyrmcallerWhistle => by!(evrenya, Evrenya, walk, Wyrm::Whistle),
+        HeroStrikeWyrmcallerWhistle => by!(evrenya, Evrenya, strike, Wyrm::Whistle),
+        HeroIdleWyrmcallerFlail => by!(evrenya, Evrenya, idle, Wyrm::Flail),
+        HeroWalkWyrmcallerFlail => by!(evrenya, Evrenya, walk, Wyrm::Flail),
+        HeroStrikeWyrmcallerFlail => by!(evrenya, Evrenya, strike, Wyrm::Flail),
+        _ => return None,
+    })
 }
 
 /// `frames` of `id` given the finish its kind takes in the world: a green

@@ -2,14 +2,18 @@
 //! generic animations (smooth bars, pulsing text, animated sprite images).
 
 use bevy::prelude::*;
+use bevy::ui::UiSystems;
 use emberbound_core::{InputMode, Language, SpriteId, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
-use emberbound_pixelart::EM_PIXELS;
+use emberbound_pixelart::{COIN, EM_PIXELS};
 
 use crate::theme;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, (animate_bars, pulse_text, animate_sprite_images, speak_to_device));
+    app.add_systems(Update, (animate_bars, pulse_text, animate_sprite_images, speak_to_device))
+        // After every screen has written its lines for the frame, before
+        // they are measured and laid out.
+        .add_systems(PostUpdate, (paint_coins, colour_coins).chain().before(UiSystems::Prepare));
 }
 
 /// The lexicon's text for `key`, in capitals as the pixel font draws it.
@@ -153,6 +157,155 @@ pub fn set_text(text: &mut Mut<Text>, value: String) {
     }
 }
 
+/// On a label whose line holds the gold [`COIN`]: the line is drawn by
+/// [`CoinRun`] spans under it, so the coin can be gold whatever colour the
+/// line is. The label's own [`Text`] keeps the whole line, so [`set_text`],
+/// and anything else that reads or writes it, works as for any label; it
+/// is only set to font size 0, which Bevy leaves out of the layout (and
+/// warns about once). Its [`TextColor`] stays the line's colour, which the
+/// runs follow. Any label gets this on its own, when its line has a coin.
+#[derive(Component, Debug)]
+pub struct CoinLine {
+    /// The line the runs show.
+    shown: String,
+    /// The label's real font, which the runs are drawn in.
+    font: TextFont,
+}
+
+/// One span of a [`CoinLine`]: a run of its text, or its coins.
+#[derive(Component, Debug)]
+struct CoinRun {
+    coin: bool,
+}
+
+/// The colour a coin is drawn in on a line of `line`'s colour: always
+/// gold, but as see-through as the line, so it fades in and out with it.
+pub fn coin_color(line: Color) -> Color {
+    theme::XP.with_alpha(line.alpha())
+}
+
+/// `line` cut into runs of text and runs of coins, in order, each with
+/// whether it is coins.
+fn coin_runs(line: &str) -> Vec<(&str, bool)> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    let mut chars = line.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        let coin = c == COIN;
+        let next = chars.peek().copied();
+        if next.is_none_or(|(_, next)| (next == COIN) != coin) {
+            let end = next.map_or(line.len(), |(at, _)| at);
+            runs.push((&line[start..end], coin));
+            start = end;
+        }
+    }
+    runs
+}
+
+/// Whether a font is the hidden size a [`CoinLine`]'s label is set to.
+fn hidden(font: &TextFont) -> bool {
+    matches!(font.font_size, FontSize::Px(size) if size == 0.0)
+}
+
+/// Splits each label whose line has come to hold a coin into [`CoinRun`]s,
+/// keeps the runs in step when the line or its font changes, and puts a
+/// label back as it was when its line no longer holds a coin. Runs are
+/// rewritten in place while the line keeps its shape (a count ticking up),
+/// and only respawned when it changes.
+#[allow(clippy::type_complexity)]
+fn paint_coins(
+    mut commands: Commands,
+    mut labels: Query<
+        (Entity, &Text, &mut TextFont, &TextColor, Option<&mut CoinLine>, Option<&Children>),
+        (Or<(Changed<Text>, Changed<TextFont>)>, Without<CoinRun>),
+    >,
+    mut runs: Query<(&mut TextSpan, &mut TextFont, &mut CoinRun), Without<CoinLine>>,
+) {
+    for (label, text, mut font, color, line, children) in &mut labels {
+        let old: Vec<Entity> =
+            children.into_iter().flatten().copied().filter(|&child| runs.contains(child)).collect();
+        if !text.0.contains(COIN) {
+            if let Some(line) = line {
+                *font = line.font.clone();
+                commands.entity(label).remove::<CoinLine>();
+                old.into_iter().for_each(|run| commands.entity(run).despawn());
+            }
+            continue;
+        }
+        // A real size written over the hidden one (a new label, or a
+        // screen resizing its text) becomes the runs' font.
+        let real = (!hidden(&font)).then(|| font.clone());
+        if real.is_some() {
+            font.font_size = FontSize::Px(0.0);
+        }
+        let real = match (real, &line) {
+            (Some(real), _) => real,
+            (None, Some(line)) if line.shown == text.0 => continue,
+            (None, Some(line)) => line.font.clone(),
+            // Hidden without a line: nothing to draw it in.
+            (None, None) => continue,
+        };
+        let pieces = coin_runs(&text.0);
+        if pieces.len() == old.len() {
+            for (&run, &(piece, coin)) in old.iter().zip(&pieces) {
+                let Ok((mut span, mut span_font, mut kind)) = runs.get_mut(run) else { continue };
+                if span.0 != piece {
+                    span.0 = piece.to_owned();
+                }
+                if *span_font != real {
+                    *span_font = real.clone();
+                }
+                if kind.coin != coin {
+                    kind.coin = coin;
+                }
+            }
+        } else {
+            old.into_iter().for_each(|run| commands.entity(run).despawn());
+            for &(piece, coin) in &pieces {
+                let tint = if coin { coin_color(color.0) } else { color.0 };
+                commands.spawn((
+                    TextSpan::new(piece),
+                    real.clone(),
+                    TextColor(tint),
+                    CoinRun { coin },
+                    ChildOf(label),
+                ));
+            }
+        }
+        match line {
+            Some(mut line) => {
+                line.shown = text.0.clone();
+                line.font = real;
+            }
+            None => {
+                commands.entity(label).insert(CoinLine { shown: text.0.clone(), font: real });
+            }
+        }
+    }
+}
+
+/// Colours each [`CoinLine`]'s runs from its label's colour: the text runs
+/// in it, the coins in gold at its alpha.
+#[allow(clippy::type_complexity)]
+fn colour_coins(
+    labels: Query<
+        (&TextColor, &Children),
+        (With<CoinLine>, Or<(Changed<TextColor>, Changed<CoinLine>, Changed<Children>)>),
+    >,
+    mut runs: Query<(&CoinRun, &mut TextColor), Without<CoinLine>>,
+) {
+    for (color, children) in &labels {
+        for &child in children {
+            if let Ok((run, mut tint)) = runs.get_mut(child) {
+                let wanted = if run.coin { coin_color(color.0) } else { color.0 };
+                if tint.0 != wanted {
+                    tint.0 = wanted;
+                }
+            }
+        }
+    }
+}
+
 /// The filled part of a [`bar`]. Set `target`; the shown width eases to it.
 #[derive(Component, Debug, Default)]
 pub struct Bar {
@@ -256,4 +409,146 @@ fn animate_sprite_images(time: Res<Time>, mut images: Query<(&mut ImageNode, &mu
 pub fn clock(seconds: f32) -> String {
     let total = seconds.max(0.0) as u32;
     format!("{:02}:{:02}", total / 60, total % 60)
+}
+
+#[cfg(test)]
+mod coin_tests {
+    use bevy::prelude::*;
+    use emberbound_pixelart::COIN;
+
+    use super::{
+        CoinLine, CoinRun, coin_color, coin_runs, colour_coins, hidden, label, paint_coins, set_text,
+    };
+    use crate::theme;
+
+    #[test]
+    fn a_line_is_cut_at_its_coins() {
+        assert_eq!(coin_runs("UNLOCK ¤2500"), [("UNLOCK ", false), ("¤", true), ("2500", false)]);
+        assert_eq!(coin_runs("¤250"), [("¤", true), ("250", false)]);
+        assert_eq!(coin_runs("+¤20 AND ¤¤"), [("+", false), ("¤", true), ("20 AND ", false), ("¤¤", true)]);
+        assert_eq!(coin_runs("NO COIN"), [("NO COIN", false)]);
+        assert!(coin_runs("").is_empty());
+        assert_eq!(COIN, emberbound_domain::lexicon::COIN, "the lexicon writes the coin the font draws");
+    }
+
+    #[test]
+    fn the_coin_is_gold_and_fades_with_its_line() {
+        assert_eq!(coin_color(theme::MUTED), theme::XP);
+        assert_eq!(coin_color(theme::PARCHMENT.with_alpha(0.25)), theme::XP.with_alpha(0.25));
+    }
+
+    /// The line to show, written with `set_text` every frame as screens do.
+    #[derive(Resource)]
+    struct Line(String);
+
+    #[derive(Component)]
+    struct Shown;
+
+    fn write_line(line: Res<Line>, mut texts: Query<&mut Text, With<Shown>>) {
+        for mut text in &mut texts {
+            set_text(&mut text, line.0.clone());
+        }
+    }
+
+    fn app(line: &str, color: Color) -> (App, Entity) {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(Line(line.to_owned()))
+            .add_systems(Update, (write_line, (paint_coins, colour_coins).chain()).chain());
+        let label = app.world_mut().spawn((label(line, 16.0, color), Shown)).id();
+        app.update();
+        (app, label)
+    }
+
+    /// The label's runs: their text, colour and entity.
+    fn runs(app: &mut App, label: Entity) -> Vec<(String, Color, Entity)> {
+        let children: Vec<Entity> =
+            app.world().get::<Children>(label).map(|c| c.iter().collect()).unwrap_or_default();
+        children
+            .into_iter()
+            .filter_map(|run| {
+                let span = app.world().get::<TextSpan>(run)?;
+                Some((span.0.clone(), app.world().get::<TextColor>(run)?.0, run))
+            })
+            .collect()
+    }
+
+    fn shown(runs: &[(String, Color, Entity)]) -> Vec<(&str, Color)> {
+        runs.iter().map(|(text, color, _)| (text.as_str(), *color)).collect()
+    }
+
+    #[test]
+    fn a_line_with_a_coin_draws_the_coin_gold_and_keeps_its_text_whole() {
+        let (mut app, label) = app("UNLOCK ¤2500", theme::MUTED);
+        let painted = runs(&mut app, label);
+        assert_eq!(
+            shown(&painted),
+            [("UNLOCK ", theme::MUTED), ("¤", theme::XP), ("2500", theme::MUTED)],
+            "the coin gold, the rest in the line's colour"
+        );
+        assert_eq!(app.world().get::<Text>(label).unwrap().0, "UNLOCK ¤2500", "the label keeps its line");
+        assert!(hidden(app.world().get::<TextFont>(label).unwrap()), "drawn by the runs alone");
+        let font = app.world().get::<TextFont>(painted[0].2).unwrap();
+        assert_eq!(font, &theme::text_font(16.0), "the runs in the label's own font");
+
+        // The same line written again every frame: nothing is touched.
+        app.update();
+        app.update();
+        let mut changed = app.world_mut().query_filtered::<(), Or<(Changed<TextSpan>, Changed<TextFont>)>>();
+        assert_eq!(changed.iter(app.world()).count(), 0, "no re-layout while the line holds");
+        assert_eq!(runs(&mut app, label), painted, "nor respawned");
+    }
+
+    #[test]
+    fn a_changing_count_rewrites_the_runs_in_place() {
+        let (mut app, label) = app("YOU HAVE ¤340", theme::XP);
+        let before: Vec<Entity> = runs(&mut app, label).into_iter().map(|run| run.2).collect();
+        app.world_mut().resource_mut::<Line>().0 = "YOU HAVE ¤140".to_owned();
+        app.update();
+        let after = runs(&mut app, label);
+        assert_eq!(after.iter().map(|run| run.0.as_str()).collect::<Vec<_>>(), ["YOU HAVE ", "¤", "140"]);
+        assert_eq!(after.iter().map(|run| run.2).collect::<Vec<_>>(), before, "the same spans");
+
+        app.world_mut().resource_mut::<Line>().0 = "+¤5 AND +¤6".to_owned();
+        app.update();
+        let reshaped: Vec<String> = runs(&mut app, label).into_iter().map(|run| run.0).collect();
+        assert_eq!(reshaped, ["+", "¤", "5 AND +", "¤", "6"]);
+    }
+
+    #[test]
+    fn the_runs_follow_the_line_colour_and_its_fade() {
+        let (mut app, label) = app("REVIVE ¤200", theme::PARCHMENT);
+        app.world_mut().get_mut::<TextColor>(label).unwrap().0 = theme::MOSS.with_alpha(0.4);
+        app.update();
+        assert_eq!(
+            shown(&runs(&mut app, label)),
+            [
+                ("REVIVE ", theme::MOSS.with_alpha(0.4)),
+                ("¤", theme::XP.with_alpha(0.4)),
+                ("200", theme::MOSS.with_alpha(0.4))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_that_loses_its_coin_is_a_plain_label_again() {
+        let (mut app, label) = app("¤250", theme::XP);
+        app.world_mut().resource_mut::<Line>().0 = "MAXED".to_owned();
+        app.update();
+        assert!(runs(&mut app, label).is_empty());
+        assert!(app.world().get::<CoinLine>(label).is_none());
+        assert_eq!(app.world().get::<TextFont>(label).unwrap(), &theme::text_font(16.0));
+        let mut runs = app.world_mut().query::<&CoinRun>();
+        assert_eq!(runs.iter(app.world()).count(), 0, "its runs are gone");
+    }
+
+    #[test]
+    fn a_new_size_for_the_label_is_taken_by_its_runs() {
+        let (mut app, label) = app("¤250", theme::XP);
+        *app.world_mut().get_mut::<TextFont>(label).unwrap() = theme::text_font(32.0);
+        app.update();
+        let painted = runs(&mut app, label);
+        assert_eq!(app.world().get::<TextFont>(painted[1].2).unwrap(), &theme::text_font(32.0));
+        assert!(hidden(app.world().get::<TextFont>(label).unwrap()));
+    }
 }

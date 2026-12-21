@@ -18,7 +18,7 @@ mod sheets;
 
 pub use canvas::{Canvas, Rgba};
 pub use fire::{Hearth, MAX_HEAT};
-pub use font::{CAP_HEIGHT, EM_PIXELS, draws, pixel_font_ttf};
+pub use font::{CAP_HEIGHT, COIN, EM_PIXELS, draws, pixel_font_ttf};
 
 /// The radius, in pixels, of the clear hole in the middle of
 /// [`SpriteId::FogVeil`].
@@ -1225,6 +1225,68 @@ pub enum Outfit {
     /// visor slit, great round pauldrons rimmed in gold, ember seams and a
     /// short red tabard.
     AshenBastion,
+    /// Tamrin as the Sky Wolf: a grey wolf's head worn as a hood over an
+    /// open helm, its ears up and its muzzle over the brow, a wolf pelt for
+    /// a cape with the tail swinging behind, a sky-blue tunic and silver
+    /// studs.
+    SkyWolf,
+    /// Tozgun as the Snowveil Stalker: a white fur hood with a wolf-white
+    /// ruff and a pale veil over the lower face, a snow-white mantle, a
+    /// grey quiver of white-fletched arrows, frost-blue leathers.
+    Snowveil,
+    /// Tozgun as the Dune Falconer: a wide ivory turban with a rust band
+    /// and a falcon feather, its loose end flying, a rust veil, a rust
+    /// mantle striped in ochre over an indigo coat, a leather gauntlet.
+    DuneFalconer,
+    /// Odhan as the Storm Kam: a shaman's headdress of antlers and storm-
+    /// blue feathers over a fringed veil, a deer-hide robe hung with bells
+    /// and ribbons, bone beads instead of the gold sash.
+    StormKam,
+    /// Odhan as the Starweaver: a midnight-blue hat crowned with a silver
+    /// crescent, a robe of night scattered with stars, a silver sash and a
+    /// long silver beard.
+    Starweaver,
+    /// Yildra as the Crimson Fox: a red fox hood with tall black-tipped
+    /// ears, a white scarf whose tails end in fox-tail tips, a russet
+    /// jerkin and a black sash.
+    CrimsonFox,
+    /// Yildra as the Moonblade: silver hair in a high tail, a dark violet
+    /// mask scarf, a black jerkin edged in silver and a crescent clasp.
+    Moonblade,
+    /// Taskurt as the Cave Bear: a brown bear's head worn over his helm,
+    /// a heavy fur cloak, bronze armour and a shield painted with a claw.
+    CaveBear,
+    /// Taskurt as the Frost Warden: an ice-blue crystal helm with icicle
+    /// horns, pale steel armour rimed white, a white cloak and a shield of
+    /// ice.
+    FrostWarden,
+    /// Evrenya as the Ember Priestess: a crimson hood crowned with a ring
+    /// of ember flames, black horns, a black robe with ember embroidery
+    /// and a glowing ember clasp.
+    EmberPriestess,
+    /// Evrenya as the Moon Wyrm: a pale silver hood with long branching
+    /// pearl horns, a night-blue mantle sewn with pale scales and a pale
+    /// robe trimmed in silver.
+    MoonWyrm,
+}
+
+impl Outfit {
+    /// Every outfit, each hero's together.
+    pub const ALL: [Outfit; 13] = [
+        Outfit::Ashsteppe,
+        Outfit::AshenBastion,
+        Outfit::SkyWolf,
+        Outfit::Snowveil,
+        Outfit::DuneFalconer,
+        Outfit::StormKam,
+        Outfit::Starweaver,
+        Outfit::CrimsonFox,
+        Outfit::Moonblade,
+        Outfit::CaveBear,
+        Outfit::FrostWarden,
+        Outfit::EmberPriestess,
+        Outfit::MoonWyrm,
+    ];
 }
 
 /// The sheet of `id` drawn in `outfit`, finished for the world like the
@@ -1586,30 +1648,38 @@ mod tests {
         }
     }
 
-    /// Tamrin's sheets, the ones his outfits are drawn for.
-    const TAMRIN: [SpriteId; 9] = [
-        SpriteId::HeroIdle,
-        SpriteId::HeroWalk,
-        SpriteId::HeroStrike,
-        SpriteId::HeroIdleGreatsword,
-        SpriteId::HeroWalkGreatsword,
-        SpriteId::HeroStrikeGreatsword,
-        SpriteId::HeroIdleSpear,
-        SpriteId::HeroWalkSpear,
-        SpriteId::HeroStrikeSpear,
-    ];
+    /// The sheets the hero who wears `outfit` is drawn in: every sheet
+    /// an outfit can redraw that is theirs.
+    fn wearers_sheets(outfit: Outfit) -> Vec<SpriteId> {
+        let wearer = sheets::wearer(outfit);
+        SpriteId::ALL
+            .into_iter()
+            .filter(|&id| sheets::drawn_by(id).is_some_and(|(_, who)| who == wearer))
+            .chain(
+                (wearer == sheets::Wearer::Tozgun)
+                    .then_some([
+                        SpriteId::HeroTumbleRanger,
+                        SpriteId::HeroTumbleRangerCrossbow,
+                        SpriteId::HeroTumbleRangerGlaive,
+                    ])
+                    .into_iter()
+                    .flatten(),
+            )
+            .collect()
+    }
 
-    const OUTFITS: [Outfit; 2] = [Outfit::Ashsteppe, Outfit::AshenBastion];
-
-    /// Each outfit is drawn for exactly Tamrin's sheets, frame for frame as
-    /// his own look: the same size, count and so order of facings.
+    /// Each outfit is drawn for exactly its hero's sheets, frame for frame
+    /// as the hero's own look: the same size, count and so order of
+    /// facings.
     #[test]
-    fn outfits_cover_exactly_tamrins_sheets() {
-        for outfit in OUTFITS {
+    fn outfits_cover_exactly_their_heros_sheets() {
+        for outfit in Outfit::ALL {
+            let theirs = wearers_sheets(outfit);
+            assert!(theirs.len() >= 9, "{outfit:?}");
             for id in SpriteId::ALL {
                 match outfit_sheet(id, outfit) {
                     Some(dressed) => {
-                        assert!(TAMRIN.contains(&id), "{outfit:?} drawn for {id:?}");
+                        assert!(theirs.contains(&id), "{outfit:?} drawn for {id:?}");
                         let own = sheet(id);
                         assert_eq!(
                             (dressed.frame_width, dressed.frame_height, dressed.frames.len()),
@@ -1617,24 +1687,37 @@ mod tests {
                             "{outfit:?} {id:?}"
                         );
                     }
-                    None => assert!(!TAMRIN.contains(&id), "{outfit:?} missing for {id:?}"),
+                    None => assert!(!theirs.contains(&id), "{outfit:?} missing for {id:?}"),
                 }
             }
         }
     }
 
-    /// Every frame of an outfit looks unlike his own look's frame and the
-    /// other outfit's, from every side and in every move.
+    /// Every frame of an outfit looks unlike the hero's own look's frame
+    /// and their other outfits', from every side and in every move.
     #[test]
-    fn each_outfit_differs_from_the_own_look() {
-        for id in TAMRIN {
-            let own = sheet(id);
-            let steppe = outfit_sheet(id, Outfit::Ashsteppe).unwrap();
-            let bastion = outfit_sheet(id, Outfit::AshenBastion).unwrap();
-            for (i, frame) in own.frames.iter().enumerate() {
-                assert_ne!(&steppe.frames[i], frame, "{id:?} frame {i}: Ashsteppe looks like his own");
-                assert_ne!(&bastion.frames[i], frame, "{id:?} frame {i}: Ashen Bastion looks like his own");
-                assert_ne!(steppe.frames[i], bastion.frames[i], "{id:?} frame {i}: the outfits look alike");
+    fn each_outfit_differs_from_the_own_look_and_the_others() {
+        for outfit in Outfit::ALL {
+            for id in wearers_sheets(outfit) {
+                let own = sheet(id);
+                let dressed = outfit_sheet(id, outfit).unwrap();
+                let siblings: Vec<(Outfit, SpriteSheet)> = Outfit::ALL
+                    .into_iter()
+                    .filter(|&other| other != outfit && sheets::wearer(other) == sheets::wearer(outfit))
+                    .map(|other| (other, outfit_sheet(id, other).unwrap()))
+                    .collect();
+                for (i, frame) in own.frames.iter().enumerate() {
+                    assert_ne!(
+                        &dressed.frames[i], frame,
+                        "{outfit:?} {id:?} frame {i} looks like the own look"
+                    );
+                    for (other, theirs) in &siblings {
+                        assert_ne!(
+                            dressed.frames[i], theirs.frames[i],
+                            "{outfit:?} {id:?} frame {i} looks like {other:?}"
+                        );
+                    }
+                }
             }
         }
     }
@@ -1643,8 +1726,8 @@ mod tests {
     /// round its shape, and no dye ever changes it.
     #[test]
     fn outfits_are_finished_like_the_own_look() {
-        for outfit in OUTFITS {
-            for id in TAMRIN {
+        for outfit in Outfit::ALL {
+            for id in wearers_sheets(outfit) {
                 let dressed = outfit_sheet(id, outfit).unwrap();
                 let (w, h) = (dressed.frame_width as i32, dressed.frame_height as i32);
                 for pixels in &dressed.frames {
