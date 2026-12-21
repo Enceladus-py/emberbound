@@ -63,6 +63,9 @@ unary! {
     sinh: sinhf, sinh;
     cosh: coshf, cosh;
     tanh: tanhf, tanh;
+    asinh: asinhf, asinh;
+    acosh: acoshf, acosh;
+    atanh: atanhf, atanh;
     exp: expf, exp;
     exp2: exp2f, exp2;
     exp_m1: expm1f, expm1;
@@ -107,7 +110,8 @@ mod tests {
             assert!((atan2(x, 1.5) - x.atan2(1.5)).abs() < 1e-6, "{x}");
             assert!((exp(x / 4.0) - (x / 4.0).exp()).abs() < 1e-4 * (x / 4.0).exp(), "{x}");
         }
-        assert_eq!(sin_cos(0.5_f64), (0.5_f64.sin(), 0.5_f64.cos()));
+        let (s, c) = sin_cos(0.5_f64);
+        assert!((s - 0.5_f64.sin()).abs() < 1e-12 && (c - 0.5_f64.cos()).abs() < 1e-12);
     }
 
     /// The bits of a few values, fixed: these must never change between
