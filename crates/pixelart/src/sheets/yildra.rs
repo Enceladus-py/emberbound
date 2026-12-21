@@ -12,6 +12,7 @@
 //! (where the hand is and where its blade points). Her blows leave a
 //! crackling ice-white arc: she fights with lightning.
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{COAL, FROST, GOLD, ICE, OUTLINE, SKIN, STEEL, STONE, STONE_LIGHT, WHITE, art};
 
@@ -822,7 +823,8 @@ fn frame(
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the scarf's tails stirring, each breath held two frames.
-pub fn idle(arms: Arms) -> Vec<Canvas> {
+pub fn idle(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -836,7 +838,8 @@ pub fn idle(arms: Arms) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass, the head jolting down a pixel at each footfall and the
 /// scarf's tails fluttering out behind her.
-pub fn walk(arms: Arms) -> Vec<Canvas> {
+pub fn walk(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -852,7 +855,8 @@ pub fn walk(arms: Arms) -> Vec<Canvas> {
 /// blow (a cross slash of both daggers, a draw-cut of the katana or a
 /// flick of the knives) with its crackling arc, and the follow-through
 /// over a lunge, the tails flung out behind.
-pub fn strike(arms: Arms) -> Vec<Canvas> {
+pub fn strike(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {

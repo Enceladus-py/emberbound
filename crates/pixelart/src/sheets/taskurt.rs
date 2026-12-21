@@ -15,6 +15,7 @@
 //! the shield's face are drawn in the stone greys a dye recolours: his
 //! armour is shaded in a cooler iron.
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba, rgb};
 use crate::palette::{
     BARK, BARK_DARK, CREAM, GOLD, OUTLINE, PLUM, STEEL, STONE_LIGHT, TAN, VIOLET, WHITE, art,
@@ -860,7 +861,8 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the cloak stirring, each held two frames.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -878,7 +880,8 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass. He is heavy: his whole body sinks a pixel onto each
 /// footfall and rises as his legs pass.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -903,7 +906,8 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// Strike, three frames a facing, played once through: the wind-up, the
 /// blow and the follow-through, over a braced stance, the cloak flung back
 /// by the blow. With the mace his shield comes up as he swings.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {

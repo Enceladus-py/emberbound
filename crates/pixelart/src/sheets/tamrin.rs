@@ -588,6 +588,8 @@ fn wear(outfit: Option<Outfit>) -> &'static Wear {
         None => &OWN,
         Some(Outfit::Ashsteppe) => &outfits::ASHSTEPPE,
         Some(Outfit::AshenBastion) => &outfits::ASHEN_BASTION,
+        Some(Outfit::SkyWolf) => &outfits::SKY_WOLF,
+        Some(other) => unreachable!("{other:?} is not Tamrin's"),
     }
 }
 

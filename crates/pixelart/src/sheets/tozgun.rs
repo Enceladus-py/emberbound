@@ -13,6 +13,7 @@
 //! greens and turned teal afterwards, so a dye finds them (see
 //! [`super::hero::cloth_parts`]).
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{
     BARK, BARK_DARK, COAL, CREAM, GOLD, GREEN, GREEN_DEEP, LIME, OUTLINE, RED, SAND, SKIN, STEEL, STONE,
@@ -1027,7 +1028,8 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the mantle stirring, each held two frames.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -1044,7 +1046,8 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass, the head jolting down a pixel at each footfall and the
 /// mantle trailing as the legs pass.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -1061,7 +1064,8 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// flew, then the hand back to the quiver; the crossbow levelled, kicking
 /// up with a flash, then lowered; the glaive drawn back across the body,
 /// flung in a sweeping arc, then the arm following through.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {

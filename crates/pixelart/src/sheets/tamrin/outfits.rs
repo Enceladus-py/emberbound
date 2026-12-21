@@ -622,4 +622,9 @@ pub(super) const ASHEN_BASTION: Wear = Wear {
 
 /// Every outfit's art, for the tests.
 #[cfg(test)]
-pub(super) const ALL: [&Wear; 2] = [&ASHSTEPPE, &ASHEN_BASTION];
+pub(super) const ALL: [&Wear; 3] = [&ASHSTEPPE, &ASHEN_BASTION, &SKY_WOLF];
+
+// --- Sky Wolf ------------------------------------------------------------
+
+/// Still to be drawn: his own look for now.
+pub(super) const SKY_WOLF: Wear = ASHSTEPPE;

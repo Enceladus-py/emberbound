@@ -16,6 +16,7 @@
 //! so a dye recolours them and nothing else.
 
 use super::hero::{JADE, JADE_DEEP};
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{
     BARK, BARK_DARK, CREAM, GOLD, GREEN, GREEN_DEEP, ORANGE, OUTLINE, SAND, SAND_LIGHT, SKIN, STEEL,
@@ -909,7 +910,8 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower
 /// with the mantle stirring, each held two frames.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -927,7 +929,8 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass, her feet taking turns under the swaying hem and the head
 /// jolting down a pixel at each footfall.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -955,7 +958,8 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// her lips, blown as her free hand flings out toward the foe and notes
 /// rise, then lowered. The flail: swung up behind her, whirled round over
 /// her head, and let fly forward.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -1004,7 +1008,7 @@ mod tests {
                 .count()
         };
         for arm in [Arm::Staff, Arm::Whistle, Arm::Flail] {
-            for frame in idle(arm).iter().chain(&walk(arm)).chain(&strike(arm)) {
+            for frame in idle(arm, None).iter().chain(&walk(arm, None)).chain(&strike(arm, None)) {
                 assert!(jade(frame, 0..12) > 20, "{arm:?}: the hood and mantle show");
                 assert_eq!(jade(frame, 13..16), 0, "{arm:?}: the hem is sand");
             }

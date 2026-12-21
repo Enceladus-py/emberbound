@@ -15,6 +15,7 @@
 //! The violet and plum are his hat and robe alone, so a dye recolours
 //! exactly those.
 
+use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas};
 use crate::palette::{BARK, BARK_DARK, CREAM, GOLD, OUTLINE, SKIN, VIOLET, art};
 
@@ -606,7 +607,8 @@ fn weapon_index(arm: Arm) -> usize {
 
 /// Idle, four frames a facing: standing, then breathing out a pixel lower,
 /// each held two frames, the flame flickering.
-pub fn idle(arm: Arm) -> Vec<Canvas> {
+pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -622,7 +624,8 @@ pub fn idle(arm: Arm) -> Vec<Canvas> {
 /// Walk, four frames a facing: contact, pass, contact with the other
 /// foot, pass, the head jolting down a pixel at each footfall and the
 /// hat's tip trailing behind him as his feet pass.
-pub fn walk(arm: Arm) -> Vec<Canvas> {
+pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
@@ -640,7 +643,8 @@ pub fn walk(arm: Arm) -> Vec<Canvas> {
 /// fire gathering), the cast (the fire flaring at what he aims at) and the
 /// follow-through (its embers), over a braced stance, the hat's tip flung
 /// back by the blast.
-pub fn strike(arm: Arm) -> Vec<Canvas> {
+pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let _ = outfit;
     SIDES
         .iter()
         .flat_map(|side| {
