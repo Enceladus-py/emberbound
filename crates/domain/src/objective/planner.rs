@@ -46,12 +46,40 @@ impl ObjectivePlanner {
                 })
                 .unwrap_or(pool.len() - 1);
             let (kind, _) = pool.remove(index);
-            if let Some(objective) = Self::draw(kind, rules, monsters, ground, rng) {
-                let title = rng.index(kind.titles() as usize) as u8;
-                drawn.push(ObjectiveState { title, ..ObjectiveState::new(objective) });
-            }
+            drawn.extend(Self::titled(kind, rules, monsters, ground, rng));
         }
         RunObjectives(drawn)
+    }
+
+    /// Draws exactly `kinds`, in that order, each with its numbers and one
+    /// of its titles, as [`ObjectivePlanner::roll`] would draw it; a kind
+    /// this run can't have (nothing to hunt, no walkable ground for what
+    /// it places) is left out. Weights and `per_run` play no part: the
+    /// caller (a daily challenge's orders, say) has already chosen.
+    pub fn roll_kinds(
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        rng: &mut dyn RandomSource,
+        kinds: &[ObjectiveKind],
+    ) -> RunObjectives {
+        RunObjectives(
+            kinds.iter().filter_map(|&kind| Self::titled(kind, rules, monsters, ground, rng)).collect(),
+        )
+    }
+
+    /// One objective of `kind` with its numbers, then one of its titles,
+    /// or `None` when this run can't have one.
+    fn titled(
+        kind: ObjectiveKind,
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        rng: &mut dyn RandomSource,
+    ) -> Option<ObjectiveState> {
+        let objective = Self::draw(kind, rules, monsters, ground, rng)?;
+        let title = rng.index(kind.titles() as usize) as u8;
+        Some(ObjectiveState { title, ..ObjectiveState::new(objective) })
     }
 
     /// One objective of `kind`, or `None` when this run can't have one.
@@ -337,6 +365,23 @@ mod tests {
             assert_eq!(objectives.0.len(), 3, "seed {seed}");
             assert!(objectives.places().is_empty(), "seed {seed}: {objectives:?}");
         }
+    }
+
+    #[test]
+    fn roll_kinds_draws_exactly_the_kinds_asked_for_in_order() {
+        let rules = ObjectiveRules::shipped();
+        let asked = [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Hunter, ObjectiveKind::Ascent];
+        for seed in 1..60 {
+            let draw = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(seed), &asked);
+            assert_eq!(kinds(&draw), asked, "seed {seed}");
+            assert!(draw.0.iter().all(|state| state.title < state.objective.kind().titles()));
+            let again = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(seed), &asked);
+            assert_eq!(draw, again, "the same seed draws the same");
+        }
+        // One the run can't have is left out, and the rest still come.
+        let draw = ObjectivePlanner::roll_kinds(&rules, &[], &meadow(128), &mut rng(3), &asked);
+        assert_eq!(kinds(&draw), [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Ascent]);
+        assert!(ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(3), &[]).0.is_empty());
     }
 
     #[test]
