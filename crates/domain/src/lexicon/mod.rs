@@ -260,6 +260,15 @@ pub enum Key {
     SkinName(crate::looks::Skin),
     /// The outfit of a hero who wears no skin.
     ShopOwnLook,
+    /// The Skins screen's title, and the Shop's button to it.
+    MenuSkins,
+    /// How many skins a hero has: `{0}` owned of `{1}`.
+    SkinsOwned,
+    /// How rare a skin is.
+    SkinTierName(crate::looks::SkinTier),
+    /// Under the preview of a skin not owned yet: press its card again to
+    /// buy it.
+    SkinsPressAgain,
     /// Over the dyes: the looks of hero `{0}`.
     ShopLooksFor,
     /// A dye's button: buy it for `{0}` Scales.
@@ -769,6 +778,9 @@ impl Key {
             Key::ScalesAmount,
             Key::ShopOwnColours,
             Key::ShopOwnLook,
+            Key::MenuSkins,
+            Key::SkinsOwned,
+            Key::SkinsPressAgain,
             Key::ShopLooksFor,
             Key::ShopBuyFor,
             Key::ShopNeedScales,
@@ -885,6 +897,7 @@ impl Key {
         keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
         keys.extend(crate::looks::Dye::ALL.iter().map(|&dye| Key::DyeName(dye)));
         keys.extend(crate::looks::Skin::ALL.iter().map(|&skin| Key::SkinName(skin)));
+        keys.extend(crate::looks::SkinTier::ALL.map(Key::SkinTierName));
         keys.extend(gear::Rarity::ALL.map(Key::GearRarity));
         keys.extend(Stat::ALL.map(Key::StatName));
         keys.extend([
