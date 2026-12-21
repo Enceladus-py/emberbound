@@ -231,7 +231,8 @@ pub(crate) fn apply_commands(
             | Command::BanishBoon { .. }
             | Command::StartRun { .. }
             | Command::Revive
-            | Command::GiveUp => {
+            | Command::GiveUp
+            | Command::LeaveRun => {
                 warn!("dropped {command:?}: nothing to do while fighting");
                 Turn::Next
             }
@@ -389,7 +390,7 @@ fn grant(
 /// is frozen.
 fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase>) -> bool {
     match command {
-        Command::Resume => phase == Some(RunPhase::Paused),
+        Command::Resume | Command::LeaveRun => phase == Some(RunPhase::Paused),
         Command::ChooseBoon { .. } | Command::RerollBoons | Command::BanishBoon { .. } => {
             phase == Some(RunPhase::ChoosingBoon)
         }
@@ -493,6 +494,12 @@ pub(crate) fn apply_frozen_commands(
         }
         Command::GiveUp => {
             death_screen.give_up();
+            recording.recorder.command(command);
+            next_phase.set(RunPhase::Fighting);
+        }
+        // The run ends with the next step, as a fall does.
+        Command::LeaveRun => {
+            death_screen.leave();
             recording.recorder.command(command);
             next_phase.set(RunPhase::Fighting);
         }
