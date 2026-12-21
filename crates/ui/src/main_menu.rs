@@ -1,6 +1,7 @@
-//! The main menu, over the Hearth: the logotype, Tamrin silhouetted against
-//! the fire with Kivo asleep beside it, the wallet, and Play / Forge /
-//! Equipment / Records / Settings. Tapping or clicking the fire puffs
+//! The main menu, over the Hearth: the logotype over Play and a grid of
+//! Forge / Equipment / Records / Settings on the left, the hero silhouetted
+//! against the fire with Kivo asleep beside it, and on the right the wallet
+//! and the Daily challenge and Shop cards. Tapping or clicking the fire puffs
 //! sparks. Play opens the hero screen, where the run's loadout is picked and
 //! the run begins; Forge opens the Forge (`crate::forge`), Equipment the gear
 //! worn into every run (`crate::equipment`), Records the lifetime totals
@@ -13,14 +14,15 @@ use emberbound_core::{
     StartDaily, hero_cycle,
 };
 use emberbound_domain::daily::status_line;
-use emberbound_domain::lexicon::{Key, text, upper};
+use emberbound_domain::lexicon::{Key, upper};
 use emberbound_domain::roster::WeaponId;
+use emberbound_pixelart::UiIcon;
 
 use crate::hearth::{HearthBackdrop, HearthFire, backdrop};
-use crate::menu::{MenuItem, MenuPressed, primary_button, tap_hits_item};
+use crate::menu::{MenuItem, MenuPressed, MenuRow, tap_hits_item};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, centered_label, label, say, say_with, sprite_image, text_shadow, tinted_sprite_image,
+    DeviceText, label, say, say_with, sprite_image, text_shadow, tinted_sprite_image, ui_icon,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -57,6 +59,7 @@ fn spawn_menu(
     language: Res<Language>,
 ) {
     let lang = language.0;
+    let lib = &*library;
     commands.spawn((
         DespawnOnExit(GameState::MainMenu),
         Node {
@@ -67,91 +70,105 @@ fn spawn_menu(
         },
         BackgroundColor(theme::NIGHT),
         children![
-            backdrop(&fire, 0.0),
-            campfire_cast(&library, profile.selected.weapon),
+            backdrop(&fire, FIRE_DIM),
+            // The night deepens towards the left, where the buttons stand,
+            // so they read without a box round them.
             (
+                Pickable::IGNORE,
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(36),
                     width: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(10),
+                    height: percent(100),
                     ..default()
                 },
-                Pickable::IGNORE,
-                children![
-                    (
-                        label(say(lang, Key::GameName), font::LOGO, theme::EMBER),
-                        TextShadow { color: theme::FLAME, ..text_shadow(font::LOGO) }
-                    ),
-                    centered_label(
-                        say_with(
-                            lang,
-                            Key::Tagline,
-                            &[
-                                &text(lang, Key::HeroName),
-                                &text(lang, Key::HeroOrder),
-                                &text(lang, Key::CompanionName)
-                            ],
-                        ),
-                        font::SMALL,
-                        theme::MUTED,
-                    ),
-                ],
+                BackgroundGradient::from(LinearGradient::to_right(vec![
+                    ColorStop::new(theme::NIGHT.with_alpha(0.92), percent(0)),
+                    ColorStop::new(theme::NIGHT.with_alpha(0.6), percent(32)),
+                    ColorStop::new(theme::NIGHT.with_alpha(0.0), percent(55)),
+                ])),
             ),
+            campfire_cast(lib, profile.selected.weapon),
             (
                 Node {
                     position_type: PositionType::Absolute,
                     left: percent(6),
-                    // The five buttons (about 113 + 4 x 47 design pixels,
-                    // with four 10 pixel gaps) start below the title and its
-                    // line, also on a phone's shorter 600 (#340), and stand
-                    // left of Tamrin's silhouette by the fire.
-                    top: percent(34),
+                    top: px(0),
+                    height: percent(100),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
+                    justify_content: JustifyContent::Center,
+                    row_gap: px(TILE_GAP),
                     ..default()
                 },
                 children![
-                    (Choice::Play, primary_button(0, say(lang, Key::MenuPlay), 300.0)),
-                    (Choice::Forge, secondary_button(1, say(lang, Key::MenuForge))),
-                    (Choice::Equipment, secondary_button(2, say(lang, Key::MenuEquipment))),
-                    (Choice::Records, secondary_button(3, say(lang, Key::MenuRecords))),
-                    (Choice::Settings, secondary_button(4, say(lang, Key::MenuSettings))),
+                    (
+                        label(say(lang, Key::GameName), font::LOGO, theme::EMBER),
+                        TextShadow { color: theme::FLAME, ..text_shadow(font::LOGO) },
+                        Node { margin: UiRect::bottom(px(12)), ..default() },
+                    ),
+                    (Choice::Play, play_button(0, say(lang, Key::MenuPlay), lib)),
+                    (
+                        Node { column_gap: px(TILE_GAP), ..default() },
+                        children![
+                            (Choice::Forge, tile(1, 1, UiIcon::Forge, say(lang, Key::MenuForge), lib)),
+                            (
+                                Choice::Equipment,
+                                tile(2, 1, UiIcon::Equipment, say(lang, Key::MenuEquipment), lib)
+                            ),
+                        ],
+                    ),
+                    (
+                        Node { column_gap: px(TILE_GAP), ..default() },
+                        children![
+                            (Choice::Records, tile(3, 2, UiIcon::Records, say(lang, Key::MenuRecords), lib)),
+                            (
+                                Choice::Settings,
+                                tile(4, 2, UiIcon::Settings, say(lang, Key::MenuSettings), lib)
+                            ),
+                        ],
+                    ),
                 ],
             ),
             (
                 Node {
                     position_type: PositionType::Absolute,
                     top: px(20),
-                    right: px(24),
+                    right: px(28),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::FlexEnd,
-                    row_gap: px(10),
+                    row_gap: px(12),
                     ..default()
                 },
                 children![
+                    // The wallet: gold, and the Scales the Shop takes.
                     (
-                        label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
-                        text_shadow(font::TITLE),
+                        Node { column_gap: px(10), ..default() },
+                        children![
+                            chip(None, say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP, lib),
+                            chip(Some(UiIcon::Scales), profile.scales.to_string(), theme::FROST, lib),
+                        ],
                     ),
                     // Today's daily challenge, and the days in a row played.
                     (
                         Choice::Daily,
-                        daily_button(
+                        side_card(
                             5,
+                            UiIcon::Daily,
                             say(lang, Key::MenuDaily),
-                            upper(lang, &status_line(lang, &profile.daily, daily.today, daily.seconds_left))
+                            upper(lang, &status_line(lang, &profile.daily, daily.today, daily.seconds_left)),
+                            theme::EMBER,
+                            lib,
                         )
                     ),
-                    // Looks for Scales, and how many are held.
+                    // Looks for Scales.
                     (
                         Choice::Shop,
-                        daily_button(
+                        side_card(
                             6,
+                            UiIcon::Shop,
                             say(lang, Key::MenuShop),
-                            say_with(lang, Key::ScalesAmount, &[&profile.scales])
+                            say_with(lang, Key::ScalesAmount, &[&profile.scales]),
+                            theme::FROST,
+                            lib,
                         )
                     ),
                 ],
@@ -167,39 +184,103 @@ fn spawn_menu(
     ));
 }
 
-/// A button under Play: a slimmer [`crate::menu::button`], so five fit
-/// above Tamrin.
-fn secondary_button(order: u32, caption: String) -> impl Bundle {
+/// How far the fire behind the main menu is dimmed: it is the screen's
+/// picture, but a softer one, so it does not tire the eyes.
+const FIRE_DIM: f32 = 0.3;
+/// The width of the left column's buttons, and the gap between them.
+const COLUMN_WIDTH: f32 = 340.0;
+const TILE_GAP: f32 = 10.0;
+
+/// Play: the one big button, with its arrow.
+fn play_button(order: u32, caption: String, library: &SpriteLibrary) -> impl Bundle + use<> {
     (
         MenuItem { order, adjustable: false },
         Node {
-            width: px(300),
-            padding: UiRect::axes(px(16), px(6)),
+            width: px(COLUMN_WIDTH),
+            padding: UiRect::axes(px(20), px(12)),
             border: px(3).all(),
+            border_radius: BorderRadius::all(px(10)),
             justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(16),
             ..default()
         },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![label(caption, font::BODY, theme::PARCHMENT)],
+        children![
+            ui_icon(library, UiIcon::Play, 3.0, theme::EMBER),
+            label(caption, font::HEADLINE, theme::EMBER)
+        ],
     )
 }
 
-/// The Daily challenge button: a slimmer button with the streak under it.
-fn daily_button(order: u32, caption: String, streak: String) -> impl Bundle {
+/// One of the four smaller buttons under Play, two to a row: an icon
+/// beside its name.
+fn tile(order: u32, row: u32, icon: UiIcon, caption: String, library: &SpriteLibrary) -> impl Bundle + use<> {
     (
         MenuItem { order, adjustable: false },
+        MenuRow(row),
         Node {
-            width: px(220),
-            padding: UiRect::axes(px(14), px(6)),
-            border: px(3).all(),
-            flex_direction: FlexDirection::Column,
+            width: px((COLUMN_WIDTH - TILE_GAP) / 2.0),
+            padding: UiRect::axes(px(12), px(10)),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(8)),
             align_items: AlignItems::Center,
+            column_gap: px(10),
             ..default()
         },
         BackgroundColor(theme::PANEL),
-        BorderColor::all(theme::EMBER),
-        children![label(caption, font::BODY, theme::EMBER), label(streak, font::SMALL, theme::MUTED)],
+        BorderColor::all(theme::PANEL_BORDER),
+        children![ui_icon(library, icon, 2.0, theme::MUTED), label(caption, font::SMALL, theme::PARCHMENT)],
+    )
+}
+
+/// A small rounded count in the top right: the wallet.
+fn chip(icon: Option<UiIcon>, words: String, color: Color, library: &SpriteLibrary) -> impl Bundle + use<> {
+    let icon = icon.map(|icon| ui_icon(library, icon, 2.0, color));
+    (
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+            padding: UiRect::axes(px(14), px(6)),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(theme::NIGHT.with_alpha(0.7)),
+        Children::spawn((SpawnIter(icon.into_iter()), Spawn(label(words, font::BODY, color)))),
+    )
+}
+
+/// The Daily challenge and Shop cards on the right: an icon beside a title
+/// and a line under it.
+fn side_card(
+    order: u32,
+    icon: UiIcon,
+    caption: String,
+    line: String,
+    color: Color,
+    library: &SpriteLibrary,
+) -> impl Bundle + use<> {
+    (
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(330),
+            padding: UiRect::axes(px(12), px(8)),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(8)),
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            ui_icon(library, icon, 2.0, color),
+            (
+                Node { flex_direction: FlexDirection::Column, row_gap: px(2), ..default() },
+                children![label(caption, font::BODY, color), label(line, font::SMALL, theme::MUTED)],
+            ),
+        ],
     )
 }
 
@@ -346,7 +427,7 @@ mod tests {
 
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty(), "down moves the focus");
         assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Forge)]);
-        assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty());
+        assert!(input(&mut app, |intent| intent.navigate.x = 1).is_empty(), "along the row of tiles");
         assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Equipment)]);
         assert!(input(&mut app, |intent| intent.navigate.y = -1).is_empty());
         assert_eq!(input(&mut app, |intent| intent.confirm = true), [ChangeScreen(GameState::Records)]);

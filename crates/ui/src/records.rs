@@ -6,15 +6,15 @@
 //! stays short.
 
 use bevy::prelude::*;
-use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile};
+use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
 use crate::end_screens::best_run;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, MenuRow, RowEntry, button};
+use crate::menu::{MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, centered_label, corner_title, label, panel, say, text_shadow};
+use crate::widgets::{DeviceText, centered_label, label, panel, say, text_shadow, title_beside_back};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Records), spawn_records)
@@ -22,7 +22,6 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 const PANEL_WIDTH: f32 = 560.0;
-const BACK_WIDTH: f32 = 220.0;
 
 /// The screen's Back button.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +108,7 @@ fn totals(profile: &Profile) -> [(Key, String); 7] {
 fn spawn_records(
     mut commands: Commands,
     fire: Res<HearthFire>,
+    library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
 ) {
@@ -133,7 +133,7 @@ fn spawn_records(
             root.spawn((
                 label(say(lang, Key::MenuRecords), font::TITLE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                corner_title(),
+                title_beside_back(),
             ));
             root.spawn(tabs()).with_children(|row| {
                 for (order, tab) in Tab::ALL.into_iter().enumerate() {
@@ -159,7 +159,7 @@ fn spawn_records(
                 Some(best) => root.spawn(best_run(Some(best), false, lang)),
                 None => root.spawn(centered_label(say(lang, Key::NoRunsYet), font::BODY, theme::MUTED)),
             };
-            root.spawn((Back, button(Tab::ALL.len() as u32, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+            root.spawn((Back, back_button(Tab::ALL.len() as u32, say(lang, Key::Back), &library)));
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
                 DeviceText { keyboard: Key::MenuKeys, touch: None },

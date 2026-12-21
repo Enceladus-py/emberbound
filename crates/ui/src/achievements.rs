@@ -29,7 +29,7 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, RowEntry};
 use crate::records::{Tab, tabs};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, corner_title, label, say, say_with, text_shadow, tinted_sprite_image};
+use crate::widgets::{DeviceText, label, say, say_with, text_shadow, tinted_sprite_image, title_beside_back};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_message::<AchievementUnlocked>()
@@ -43,7 +43,6 @@ pub(crate) fn plugin(app: &mut App) {
 const LIST_WIDTH: f32 = 680.0;
 /// Tall enough for four rows, short enough for the 720 design pixels.
 const LIST_HEIGHT: f32 = 330.0;
-const BACK_WIDTH: f32 = 220.0;
 /// Pixels a wheel's line scrolls.
 const LINE_PIXELS: f32 = 40.0;
 const BADGE_SCALE: f32 = 4.0;
@@ -153,7 +152,7 @@ fn spawn_screen(
         root.spawn((
             label(say(lang, Key::MenuRecords), font::TITLE, theme::EMBER),
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-            corner_title(),
+            title_beside_back(),
         ));
         root.spawn(tabs()).with_children(|row| {
             for (order, tab) in Tab::ALL.into_iter().enumerate() {
@@ -185,7 +184,7 @@ fn spawn_screen(
                 list.spawn(row(achievement, &profile, &library, Tab::ALL.len() as u32 + index as u32, lang));
             }
         });
-        root.spawn((Back, crate::menu::button(1000, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+        root.spawn((Back, crate::menu::back_button(1000, say(lang, Key::Back), &library)));
         root.spawn((
             label("", font::SMALL, theme::MUTED),
             DeviceText { keyboard: Key::MenuKeys, touch: None },

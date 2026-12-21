@@ -8,15 +8,15 @@
 //! the main menu.
 
 use bevy::prelude::*;
-use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile};
+use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary};
 use emberbound_domain::forge::{ForgeUpgrade, GREED_PERCENT, MAX_RANK, MIGHT_PERCENT, VITALITY_HEALTH};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::Profile;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, button};
+use crate::menu::{MenuItem, MenuPressed, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, corner_title, label, panel, say, say_with, set_text, text_shadow};
+use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, title_beside_back};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Forge), spawn_forge)
@@ -29,7 +29,6 @@ const ROW_WIDTH: f32 = 900.0;
 /// 2250 gold"), so the columns line up from row to row.
 const RANK_WIDTH: f32 = 180.0;
 const BUY_WIDTH: f32 = 340.0;
-const BACK_WIDTH: f32 = 220.0;
 
 /// What a button on the screen does.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +82,7 @@ fn affordable(profile: &Profile, upgrade: ForgeUpgrade) -> bool {
 fn spawn_forge(
     mut commands: Commands,
     fire: Res<HearthFire>,
+    library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
 ) {
@@ -115,7 +115,7 @@ fn spawn_forge(
             root.spawn((
                 label(say(lang, Key::MenuForge), font::TITLE, theme::EMBER),
                 TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                corner_title(),
+                title_beside_back(),
             ));
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {
@@ -124,7 +124,7 @@ fn spawn_forge(
                     }
                 });
             let back = ForgeUpgrade::ALL.len() as u32;
-            root.spawn((Item::Back, button(back, say(lang, Key::Back), font::BODY, BACK_WIDTH)));
+            root.spawn((Item::Back, back_button(back, say(lang, Key::Back), &library)));
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
                 DeviceText { keyboard: Key::MenuKeys, touch: None },

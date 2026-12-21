@@ -34,6 +34,9 @@ enum Step {
     Shot(String),
     /// Hand the hero a slain boss's chest.
     Chest,
+    /// Forget every command still waiting: a leg whose hero fell leaves
+    /// its grants and picks behind, which would play out in the next run.
+    Clear,
     /// Put a long run's finds on the end screen: gear found new and owned.
     Finds,
 }
@@ -60,6 +63,7 @@ fn tour() -> Vec<Step> {
         steps.extend([
             Step::Go(GameState::MainMenu),
             Step::Wait(20),
+            Step::Clear,
             Step::Send(vec![
                 Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
                 Command::StartRun { seed: Some(7) },
@@ -93,19 +97,23 @@ fn tour() -> Vec<Step> {
                 Step::Send(vec![Command::ChooseBoon { index: 0 }]),
                 Step::Wait(30),
                 // The lure towards the first elder dragon, then its boss bar:
-                // enough kills to call it out.
-                Step::Send(vec![Command::SpawnHorde { count: 30 }, Command::SmiteMonsters, Command::Heal]),
-                Step::Wait(20),
-                Step::Shot("lure".into()),
+                // enough kills to call it out. Picks are sent once the
+                // kills' level-ups have frozen the fight, which they answer.
                 Step::Send(vec![
-                    Command::SpawnHorde { count: 40 },
+                    // Back on her feet first, if the walk felled her.
+                    Command::Revive,
+                    Command::SpawnHorde { count: 30 },
                     Command::SmiteMonsters,
                     Command::Heal,
-                    Command::ChooseBoon { index: 0 },
-                    Command::ChooseBoon { index: 0 },
-                    Command::ChooseBoon { index: 0 },
                 ]),
+                Step::Wait(90),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
+                Step::Wait(20),
+                Step::Shot("lure".into()),
+                Step::Send(vec![Command::SpawnHorde { count: 40 }, Command::SmiteMonsters, Command::Heal]),
                 Step::Wait(240),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
+                Step::Wait(20),
                 Step::Send(vec![Command::Heal]),
                 Step::Wait(5),
                 Step::Shot("boss".into()),
@@ -145,6 +153,7 @@ fn long_run_end() -> Vec<Step> {
     vec![
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
+        Step::Clear,
         Step::Send(vec![
             Command::SetLoadout {
                 hero: HeroId::Warrior,
@@ -220,6 +229,10 @@ fn run_tour(
         }
         Step::Chest => {
             hero.chests += 1;
+            true
+        }
+        Step::Clear => {
+            queue.clear();
             true
         }
         Step::Finds => {

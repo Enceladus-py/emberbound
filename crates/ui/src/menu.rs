@@ -10,8 +10,11 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{GameCue, MenuInput};
 
+use emberbound_core::SpriteLibrary;
+use emberbound_pixelart::UiIcon;
+
 use crate::theme::{self, font};
-use crate::widgets::label;
+use crate::widgets::{label, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<MenuFocus>()
@@ -259,6 +262,40 @@ fn show_focus(
     }
 }
 
+/// How round every menu button's corners are, in design pixels.
+pub const BUTTON_RADIUS: f32 = 8.0;
+
+/// The width of a screen's [`back_button`], so the title can stand beside it.
+pub const BACK_CHIP_WIDTH: f32 = 150.0;
+
+/// A screen's way back, as a pill in its top-left corner: a phone's thumb
+/// finds it where every app keeps it, and the screen's own content has the
+/// rest of the room.
+pub fn back_button(order: u32, caption: String, library: &SpriteLibrary) -> impl Bundle + use<> {
+    (
+        MenuItem { order, adjustable: false },
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(12),
+            left: px(20),
+            width: px(BACK_CHIP_WIDTH),
+            padding: UiRect::axes(px(12), px(8)),
+            border: px(2).all(),
+            border_radius: BorderRadius::MAX,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(8),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![
+            ui_icon(library, UiIcon::Back, 2.0, theme::PARCHMENT),
+            label(caption, font::BODY, theme::PARCHMENT)
+        ],
+    )
+}
+
 /// A chunky button with a centred caption.
 pub fn button(order: u32, caption: String, size: f32, width: f32) -> impl Bundle {
     (
@@ -266,7 +303,8 @@ pub fn button(order: u32, caption: String, size: f32, width: f32) -> impl Bundle
         Node {
             width: px(width),
             padding: UiRect::axes(px(16), px(10)),
-            border: px(3).all(),
+            border: px(2).all(),
+            border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
             justify_content: JustifyContent::Center,
             ..default()
         },
@@ -276,19 +314,15 @@ pub fn button(order: u32, caption: String, size: f32, width: f32) -> impl Bundle
     )
 }
 
-/// The primary button: bigger, ember caption.
-pub fn primary_button(order: u32, caption: String, width: f32) -> impl Bundle {
-    primary_button_sized(order, caption, font::HEADLINE, width)
-}
-
-/// A [`primary_button`] whose caption is `size`.
+/// The primary button: an ember caption of `size`, a thicker frame.
 pub fn primary_button_sized(order: u32, caption: String, size: f32, width: f32) -> impl Bundle {
     (
         MenuItem { order, adjustable: false },
         Node {
             width: px(width),
             padding: UiRect::axes(px(16), px(14)),
-            border: px(4).all(),
+            border: px(3).all(),
+            border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
             justify_content: JustifyContent::Center,
             ..default()
         },

@@ -60,6 +60,17 @@ pub fn corner_title() -> Node {
     Node { position_type: PositionType::Absolute, top: px(14), left: px(28), ..default() }
 }
 
+/// A [`corner_title`] for a screen with a [`crate::menu::back_button`] in
+/// its corner: beside the button.
+pub fn title_beside_back() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        top: px(18),
+        left: px(20.0 + crate::menu::BACK_CHIP_WIDTH + 16.0),
+        ..default()
+    }
+}
+
 /// The room a screen that fills its height leaves at its top for the
 /// [`corner_title`].
 pub const TITLE_ROOM: f32 = 52.0;
@@ -203,7 +214,7 @@ mod fit_tests {
 /// colours come from the theme.
 pub fn panel(node: Node) -> impl Bundle {
     (
-        Node { border: px(3).all(), ..node },
+        Node { border: px(2).all(), border_radius: BorderRadius::all(px(8)), ..node },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
     )

@@ -425,7 +425,7 @@ fn card(
         // Hidden until its turn to enter comes.
         Visibility::Hidden,
         Children::spawn((
-            Spawn(heading(boon, kind, color, owned == 0, library, lang)),
+            Spawn(heading(boon, kind, color, library, lang)),
             Spawn(rule()),
             Spawn(label(say(lang, Key::BoonDescription(boon)), font::BODY, theme::PARCHMENT)),
             Spawn(curse(boon, lang)),
@@ -440,13 +440,11 @@ fn card(
 const HEADER_SIZE: f32 = 48.0;
 
 /// The card's top: the kut's icon beside its name, and under the name its
-/// kind (rarity or evolution) and aspect, with a "new" mark when not yet
-/// taken this run.
+/// kind (rarity or evolution) and aspect.
 fn heading(
     boon: Boon,
     kind: String,
     color: Color,
-    new: bool,
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle + use<> {
@@ -460,10 +458,6 @@ fn heading(
                 children![
                     label(say(lang, Key::BoonTitle(boon)), font::BODY, theme::PARCHMENT),
                     label(tags, font::SMALL, color),
-                    (
-                        label(say(lang, Key::New), font::SMALL, theme::EMBER),
-                        if new { Visibility::Inherited } else { Visibility::Hidden },
-                    ),
                 ],
             ),
         ],
@@ -552,7 +546,11 @@ fn stacks(owned: u32, max: Option<u32>) -> Stacks {
 fn footer(index: usize, owned: u32, max: Option<u32>, lang: Lang) -> impl Bundle + use<> {
     let key = Key::CardHotkey(index.min(2) as u8);
     let (pips, words) = match stacks(owned, max) {
-        Stacks::Pips { owned, max } => ((0..max).map(|pip| pip_node(pip, owned)).collect(), String::new()),
+        // A kut not yet taken says so beside its pips.
+        Stacks::Pips { owned, max } => (
+            (0..max).map(|pip| pip_node(pip, owned)).collect(),
+            if owned == 0 { say(lang, Key::New) } else { String::new() },
+        ),
         Stacks::Words(Key::Owned) => (Vec::new(), say_with(lang, Key::Owned, &[&owned])),
         Stacks::Words(words) => (Vec::new(), say(lang, words)),
     };
@@ -570,7 +568,10 @@ fn footer(index: usize, owned: u32, max: Option<u32>, lang: Lang) -> impl Bundle
                 Node { column_gap: px(6), align_items: AlignItems::Center, ..default() },
                 Children::spawn(SpawnIter(pips.into_iter())),
             )),
-            Spawn(label(words, font::SMALL, theme::MUTED)),
+            Spawn((
+                label(words, font::SMALL, theme::EMBER),
+                Node { margin: UiRect::right(Val::Auto), ..default() },
+            )),
             Spawn((label("", font::BODY, theme::EMBER), DeviceText { keyboard: key, touch: None })),
         )),
     )
