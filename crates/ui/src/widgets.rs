@@ -131,6 +131,13 @@ pub fn fit_content(row_gap: f32) -> impl Bundle {
 /// and running past the edge is the lesser harm.
 const FIT_SMALLEST: f32 = 0.5;
 
+/// The room content laid out at `size` takes, `overflow` being the extent
+/// of what it holds (its [`ComputedNode::content_size`]): a centred child
+/// wider than it runs past both sides, but the extent counts one.
+pub fn needed_room(size: Vec2, overflow: Vec2) -> Vec2 {
+    Vec2::new(size.x.max(2.0 * overflow.x - size.x), size.y.max(overflow.y))
+}
+
 /// How much content of `content` size is shrunk to fit in `room`: not at
 /// all when it fits.
 pub fn fit_scale(room: Vec2, content: Vec2) -> f32 {
@@ -150,7 +157,8 @@ fn fit_to_screen(
         for &child in children {
             let Ok((content, mut transform)) = contents.get_mut(child) else { continue };
             // Quantised, so a sub-pixel wobble in the layout never re-renders.
-            let scale = (fit_scale(room, content.size()) * 200.0).floor() / 200.0;
+            let needed = needed_room(content.size(), content.content_size());
+            let scale = (fit_scale(room, needed) * 200.0).floor() / 200.0;
             if (transform.scale.x - scale).abs() > f32::EPSILON
                 || (transform.scale.y - scale).abs() > f32::EPSILON
             {
@@ -175,6 +183,13 @@ mod fit_tests {
         assert!((scale - 0.75).abs() < 1e-6);
         let scale = fit_scale(Vec2::new(500.0, 600.0), Vec2::new(800.0, 300.0));
         assert!((scale - 0.625).abs() < 1e-6);
+    }
+
+    #[test]
+    fn overflow_past_the_content_counts() {
+        let size = Vec2::new(800.0, 600.0);
+        assert_eq!(needed_room(size, Vec2::new(700.0, 500.0)), size);
+        assert_eq!(needed_room(size, Vec2::new(900.0, 700.0)), Vec2::new(1000.0, 700.0));
     }
 
     #[test]

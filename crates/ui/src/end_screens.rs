@@ -247,12 +247,10 @@ fn end_screen(
                 centered_label(verdict, font::BODY, theme::MUTED),
                 // Side by side, so a phone held sideways has the height for
                 // the buttons (#375): what the run did on the left, what it
-                // won on the right. A narrow window puts one under the other.
+                // won on the right. A narrow window shrinks the whole screen.
                 (
                     Node {
                         column_gap: px(COLUMN_GAP),
-                        row_gap: px(10),
-                        flex_wrap: FlexWrap::Wrap,
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::FlexStart,
                         ..default()
