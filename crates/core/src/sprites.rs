@@ -352,6 +352,19 @@ pub fn first_frame_image(sheet: &pixelart::SpriteSheet) -> Image {
     strip_image(&first)
 }
 
+/// A whole sheet as a UI image and its atlas, one cell a frame: for showing
+/// a look no sprite wears yet, such as a skin previewed before it is worn.
+pub fn sheet_image(sheet: &pixelart::SpriteSheet) -> (Image, TextureAtlasLayout) {
+    let layout = TextureAtlasLayout::from_grid(
+        UVec2::new(sheet.frame_width, sheet.frame_height),
+        sheet.frames.len() as u32,
+        1,
+        None,
+        None,
+    );
+    (strip_image(sheet), layout)
+}
+
 /// A sheet's frames side by side, as an image for the GPU.
 fn strip_image(sheet: &pixelart::SpriteSheet) -> Image {
     let (width, height, pixels) = sheet.to_strip();

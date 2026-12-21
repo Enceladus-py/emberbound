@@ -35,6 +35,7 @@ mod revive;
 mod settings;
 mod share;
 mod shop;
+mod skins;
 // Run variety: synergies
 mod synergies;
 mod theme;
@@ -78,6 +79,7 @@ impl Plugin for UiPlugin {
             tutorial::plugin,
             synergies::plugin,
             shop::plugin,
+            skins::plugin,
         ));
     }
 }

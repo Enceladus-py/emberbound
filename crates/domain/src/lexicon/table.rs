@@ -8,7 +8,7 @@ use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
-use crate::looks::{Dye, Skin};
+use crate::looks::{Dye, Skin, SkinTier};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::synergy::Synergy;
@@ -290,6 +290,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             Skin::MoonWyrm => ["Moon Wyrm", "Ay Ejderi"],
         },
         ShopOwnLook => ["Own look", "Kendi görünümü"],
+        MenuSkins => ["Skins", "Kıyafetler"],
+        SkinsOwned => ["{0} of {1} owned", "{1} kıyafetten {0} tanesi sende"],
+        SkinTierName(tier) => match tier {
+            SkinTier::Rare => ["Rare", "Nadir"],
+            SkinTier::Epic => ["Epic", "Destansı"],
+            SkinTier::Legendary => ["Legendary", "Efsanevi"],
+        },
+        SkinsPressAgain => ["Press again to buy", "Almak için tekrar bas"],
         ShopLooksFor => ["Looks for {0}", "{0} için görünüm"],
         ShopBuyFor => ["Buy: {0} Scales", "Al: {0} Pul"],
         ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],

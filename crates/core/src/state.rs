@@ -23,6 +23,9 @@ pub enum GameState {
     /// The Shop, reached from the main menu: looks bought with Dragon
     /// Scales, and the store's products.
     Shop,
+    /// Skins, reached from the Shop: every hero's skins, previewed from
+    /// every side, bought with Dragon Scales and worn.
+    Skins,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

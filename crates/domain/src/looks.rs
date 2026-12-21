@@ -129,6 +129,10 @@ pub enum SkinTier {
     Legendary,
 }
 
+impl SkinTier {
+    pub const ALL: [SkinTier; 3] = [SkinTier::Rare, SkinTier::Epic, SkinTier::Legendary];
+}
+
 impl Dye {
     /// What the dye costs in Dragon Scales.
     pub fn price(self) -> u64 {
