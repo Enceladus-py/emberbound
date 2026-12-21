@@ -976,7 +976,7 @@ mod tests {
     /// An outfit's cloth moves as he walks, like his own cape.
     #[test]
     fn outfit_cloth_sways_on_the_walk() {
-        for outfit in [Outfit::Ashsteppe, Outfit::AshenBastion] {
+        for outfit in [Outfit::Ashsteppe, Outfit::AshenBastion, Outfit::SkyWolf] {
             let wear = wear(Some(outfit));
             for (i, side) in SIDES.iter().enumerate() {
                 let held = side.grips[0][0];
@@ -985,6 +985,31 @@ mod tests {
                 let swayed = frame(i, wear, Arm::Sword, &side.legs[1], UP, billows[1], held, None);
                 assert_ne!(still.into_rgba(), swayed.into_rgba(), "{outfit:?} facing {i} doesn't sway");
             }
+        }
+    }
+
+    /// The Sky Wolf's hood shows the wolf's two ears, apart, from every side.
+    #[test]
+    fn sky_wolf_ears_stand_apart_from_every_side() {
+        for (i, dress) in outfits::SKY_WOLF.dresses.unwrap().iter().enumerate() {
+            let tips: Vec<usize> =
+                dress.body[0].char_indices().filter(|&(_, c)| c != '.').map(|(x, _)| x).collect();
+            let gaps = tips.windows(2).filter(|pair| pair[1] > pair[0] + 1).count();
+            assert_eq!(gaps, 1, "facing {i}: {:?}", dress.body[0]);
+        }
+    }
+
+    /// The Sky Wolf's tail swings on its own as he walks, from every side.
+    #[test]
+    fn sky_wolf_tail_swings_on_the_walk() {
+        for (i, dress) in outfits::SKY_WOLF.dresses.unwrap().iter().enumerate() {
+            let tail = dress.cloths.last().expect("a tail");
+            let mut canvas = Canvas::new(16, 16);
+            canvas.blit(&art_keyed(tail.rows, outfits::SKY_WOLF.key), 0, 1);
+            let billows = walk_billows(SIDES[i]);
+            let (still, swung) =
+                (billowed(&canvas, REST, tail.give), billowed(&canvas, billows[1], tail.give));
+            assert_ne!(still.into_rgba(), swung.into_rgba(), "facing {i}'s tail doesn't swing");
         }
     }
 }
