@@ -29,9 +29,12 @@ mod vitals;
 mod xp;
 
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    GameState, Health, HeroState, Language, Player, PlayerProfile, RunSetup, RunStats, Tuning,
+    CommandQueue, GameState, Health, HeroState, Language, PauseButton, Player, PlayerProfile, RunPhase,
+    RunSetup, RunStats, Tuning,
 };
+use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Key;
 use emberbound_pixelart::UiIcon;
 
@@ -69,7 +72,9 @@ pub(crate) fn plugin(app: &mut App) {
     .add_systems(
         Update,
         (update_vitals, update_run_facts, fade_hint, pulse_vignette).run_if(in_state(GameState::InRun)),
-    );
+    )
+    .add_systems(Update, place_pause_button)
+    .add_observer(pause_by_click);
 }
 
 #[derive(Component)]
@@ -131,7 +136,10 @@ fn spawn_hud(
                     ..column(8.0)
                 },
                 children![
-                    run_facts(&library),
+                    (
+                        Node { align_items: AlignItems::FlexStart, ..row(8.0) },
+                        children![pause_button(&library), run_facts(&library)],
+                    ),
                     (ObjectivesSlot, Node::default()),
                     (MinimapSlot, Node::default())
                 ]
@@ -188,6 +196,64 @@ fn vitals(
             ),
         ],
     )
+}
+
+/// The HUD's pause button: a phone has no Esc key. Fingers on it are
+/// taken by the input adapter through [`PauseButton`], which
+/// [`place_pause_button`] keeps where it is drawn; a mouse click pauses
+/// through [`pause_by_click`].
+#[derive(Component)]
+struct PauseHudButton;
+
+/// The pause button's side, in design pixels.
+const PAUSE_BUTTON: f32 = 52.0;
+
+fn pause_button(library: &emberbound_core::SpriteLibrary) -> impl Bundle + use<> {
+    (
+        PauseHudButton,
+        Pickable::default(),
+        scrim(Node {
+            width: px(PAUSE_BUTTON),
+            height: px(PAUSE_BUTTON),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        }),
+        children![ui_icon(library, UiIcon::Pause, 2.0, theme::PARCHMENT)],
+    )
+}
+
+/// Tells the input adapter where the pause button is, in logical pixels.
+fn place_pause_button(
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    buttons: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<PauseHudButton>>,
+    mut shown: ResMut<PauseButton>,
+) {
+    let scale = window.map_or(1.0, |window| window.scale_factor());
+    let rect = buttons.iter().find(|(.., visible)| visible.get()).map(|(node, transform, _)| {
+        Rect::from_center_size(transform.translation / scale, node.size() / scale)
+    });
+    if shown.0 != rect {
+        shown.0 = rect;
+    }
+}
+
+/// A mouse click on the pause button pauses the fight; fingers go through
+/// the input adapter.
+fn pause_by_click(
+    click: On<PointerClick>,
+    buttons: Query<(), With<PauseHudButton>>,
+    phase: Option<Res<State<RunPhase>>>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
+    if !click.pointer.id.is_touch()
+        && buttons.contains(click.event_target())
+        && fighting
+        && !queue.has_waiting(&Command::Pause)
+    {
+        queue.push_back(Command::Pause);
+    }
 }
 
 /// The run's clock, and under it its kills and dragons slain, each by its
