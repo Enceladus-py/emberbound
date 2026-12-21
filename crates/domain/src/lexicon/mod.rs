@@ -228,6 +228,14 @@ pub enum Key {
     /// The same on a day with a twist: `{0}` the realm, `{1}` the pact the
     /// daily starts with.
     DailyTodayTwist,
+    /// The same on a day with orders: `{0}` the realm.
+    DailyTodayOrders,
+    /// Over the run's objectives on a daily with orders, in the run and on
+    /// its end screen.
+    DailyOrdersTitle,
+    /// `{0}` of the day's `{1}` orders done (the end screen, a shared
+    /// result).
+    DailyOrdersTally,
     /// On the end screen of a daily run: `{0}` Dragon Scales earned.
     ScalesEarned,
     /// The end screen's button that shares a daily run's result.
@@ -769,6 +777,9 @@ impl Key {
             Key::DailyKeepStreak,
             Key::DailyToday,
             Key::DailyTodayTwist,
+            Key::DailyTodayOrders,
+            Key::DailyOrdersTitle,
+            Key::DailyOrdersTally,
             Key::ScalesEarned,
             Key::ShareButton,
             Key::ShareDone,

@@ -14,9 +14,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, DamageApplied, Elite, GameRng, GameState, HeroState, LeveledUp, Player, RunSeed,
-    RunSetup, RunStats, Terrain, Tuning, XpCollected,
+    ActorDied, ActorKind, DailyRun, DamageApplied, Elite, GameRng, GameState, HeroState, LeveledUp, Player,
+    RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
+use emberbound_domain::daily::Daily;
 use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
 use emberbound_domain::world::{TileSource, WorldMap};
 
@@ -37,11 +38,15 @@ impl Plugin for ObjectivesPlugin {
     }
 }
 
+/// A daily with orders ([`Daily::orders`]) plays exactly those as its
+/// objectives, with numbers and places drawn from its seed like any run's,
+/// so every player gets the same; any other run draws its own.
 fn roll_objectives(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
     hero: Res<HeroState>,
+    daily: Res<DailyRun>,
     mut stats: ResMut<RunStats>,
 ) {
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
@@ -49,15 +54,20 @@ fn roll_objectives(
     // An objective may name any kind the director sends before the
     // realm's first boss falls.
     let monsters = tuning.realms.spec(hero.realm).monsters(true);
+    let orders = daily.day.and_then(|day| Daily::of(day).orders);
+    let mut plan = |ground: &dyn TileSource| match &orders {
+        Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, kinds),
+        None => ObjectivePlanner::roll(rules, &monsters, ground, &mut rng),
+    };
     stats.objectives = match &*terrain {
-        Terrain::Valley(map) => ObjectivePlanner::roll(rules, &monsters, map, &mut rng),
+        Terrain::Valley(map) => plan(map),
         Terrain::Endless(world) => {
             // Plan on a copy loaded farther out, so the run's own ground
             // (and so the run) is left exactly as it was.
             let mut ground = world.clone();
             let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
             ground.load_around(sx, sy, PLANNING_CHUNKS);
-            ObjectivePlanner::roll(rules, &monsters, &ground, &mut rng)
+            plan(&ground)
         }
     };
 }
@@ -227,6 +237,30 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[0].progress, 2, "a finished hunt takes no more");
         assert!(goals(&app).all_done());
+    }
+
+    /// A daily with orders (#370) plays exactly its orders, in order, as
+    /// the run's objectives; the same day draws the same numbers and
+    /// places for everyone.
+    #[test]
+    fn a_daily_with_orders_plays_them_as_its_objectives() {
+        use emberbound_domain::daily::ORDERS_FROM;
+        let daily_app = |day: u32| {
+            let mut app = crate::headless_gameplay();
+            app.world_mut().resource_mut::<DailyRun>().day = Some(day);
+            app.world_mut().resource_mut::<CommandQueue>().extend(crate::daily::commands(&Daily::of(day)));
+            for _ in 0..3 {
+                app.update();
+            }
+            app
+        };
+        for day in ORDERS_FROM..ORDERS_FROM + 4 {
+            let app = daily_app(day);
+            let kinds: Vec<ObjectiveKind> =
+                goals(&app).0.iter().map(|state| state.objective.kind()).collect();
+            assert_eq!(kinds, Daily::of(day).orders.unwrap(), "day {day}");
+            assert_eq!(goals(&app), goals(&daily_app(day)), "day {day} is the same for everyone");
+        }
     }
 
     #[test]

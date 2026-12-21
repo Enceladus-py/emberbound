@@ -27,8 +27,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
-    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DamageRequest, Dragon, GameRng,
-    GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent,
+    AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DailyRun, DamageRequest, Dragon,
+    GameRng, GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent,
     PlayerProfile, RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
@@ -70,6 +70,8 @@ pub struct RunRecording {
     trial: u32,
     /// The wallet when the run started (whether a fall offers the revive).
     gold: u64,
+    /// The daily challenge's day, if the run is one.
+    daily: Option<u32>,
     recorder: Recorder,
 }
 
@@ -85,6 +87,7 @@ impl RunRecording {
             gear: self.gear.items().collect(),
             forge: self.forge.bought(),
             trial: self.trial,
+            daily: self.daily,
             gold: self.gold,
             steps: self.recorder.steps(),
             hash: hash.map(|hash| format!("{hash:016x}")),
@@ -109,6 +112,7 @@ fn start_recording(
     seed: Res<RunSeed>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
+    daily: Res<DailyRun>,
     mut recording: ResMut<RunRecording>,
 ) {
     // What the run was set up with: run setup wears exactly the profile's
@@ -121,6 +125,7 @@ fn start_recording(
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         gold: profile.gold,
+        daily: daily.day,
         recorder: Recorder::default(),
     };
 }

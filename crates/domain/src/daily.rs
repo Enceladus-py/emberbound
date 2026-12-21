@@ -5,11 +5,16 @@
 //! with. The draw is a pure function of the day, so every player gets the
 //! same challenge without a server, and it uses heroes, dragons and realms
 //! whether or not the player has unlocked them yet: a taste of what is still
-//! to come. The profile keeps the day's best run and the streak of days in a
-//! row a daily was played ([`DailyRecord`]).
+//! to come. From [`ORDERS_FROM`] on a day also gives three orders for its
+//! realm (one to do in a marked place, one fight, one feat), which the run
+//! plays as its objectives, the same for every player; each order done earns
+//! Dragon Scales once a day. The profile keeps the day's best run, the most
+//! orders done that day and the streak of days in a row a daily was played
+//! ([`DailyRecord`]).
 
 use crate::boons::Boon;
 use crate::lexicon::{Key, Lang, fill};
+use crate::objective::ObjectiveKind;
 use crate::profile::{DragonId, HeroId, Loadout, RealmId};
 use crate::records::BestRun;
 
@@ -54,7 +59,36 @@ pub struct Daily {
     /// Two days in seven, from [`TWISTS_FROM`] on, the day's twist: a
     /// cursed pact to start with, great power at a price.
     pub twist: Option<Boon>,
+    /// From [`ORDERS_FROM`] on, the day's three orders, played as the run's
+    /// objectives: something to do in a marked place of its realm, a fight
+    /// and a feat ([`AREA_ORDERS`], [`FIGHT_ORDERS`], [`FEAT_ORDERS`]).
+    pub orders: Option<[ObjectiveKind; 3]>,
 }
+
+/// The first day with orders (2026-12-21).
+pub const ORDERS_FROM: u32 = 354;
+
+/// Orders done in a marked place of the realm.
+pub const AREA_ORDERS: [ObjectiveKind; 6] = [
+    ObjectiveKind::Cull,
+    ObjectiveKind::Shrine,
+    ObjectiveKind::Beacons,
+    ObjectiveKind::Sprint,
+    ObjectiveKind::Relic,
+    ObjectiveKind::Homecoming,
+];
+/// Orders of the fight: what to slay, how and when.
+pub const FIGHT_ORDERS: [ObjectiveKind; 6] = [
+    ObjectiveKind::Hunter,
+    ObjectiveKind::Purge,
+    ObjectiveKind::Elite,
+    ObjectiveKind::Frenzy,
+    ObjectiveKind::Keen,
+    ObjectiveKind::Reckoning,
+];
+/// Orders of skill and pace.
+pub const FEAT_ORDERS: [ObjectiveKind; 4] =
+    [ObjectiveKind::Untouched, ObjectiveKind::Embers, ObjectiveKind::Ascent, ObjectiveKind::Wander];
 
 /// The first day with twists (2026-12-21): the days before keep the
 /// challenge they were played with.
@@ -94,6 +128,13 @@ impl Daily {
             loadout: Loadout { hero, weapon, dragon, realm },
             boons: [first, second],
             twist: (day >= TWISTS_FROM && mix(day, 8) % 7 < 2).then(|| pick(&TWISTS, mix(day, 9))),
+            orders: (day >= ORDERS_FROM).then(|| {
+                [
+                    pick(&AREA_ORDERS, mix(day, 10)),
+                    pick(&FIGHT_ORDERS, mix(day, 11)),
+                    pick(&FEAT_ORDERS, mix(day, 12)),
+                ]
+            }),
         }
     }
 }
@@ -108,6 +149,8 @@ pub struct DailyRecord {
     pub streak: u32,
     /// The longest such streak.
     pub longest: u32,
+    /// The most of `day`'s orders done in one run, each paid for once.
+    pub orders: u32,
 }
 
 impl DailyRecord {
@@ -119,10 +162,12 @@ impl DailyRecord {
             Some(last) if last + 1 == day => {
                 self.streak += 1;
                 self.best = None;
+                self.orders = 0;
             }
             _ => {
                 self.streak = 1;
                 self.best = None;
+                self.orders = 0;
             }
         }
         self.day = Some(day);
@@ -132,6 +177,18 @@ impl DailyRecord {
             self.best = Some(run);
         }
         better
+    }
+
+    /// Records that a run of `day` (already [`DailyRecord::record`]ed) did
+    /// `done` of its orders. Returns how many orders it did beyond the day's
+    /// most so far: the ones newly earned.
+    pub fn record_orders(&mut self, day: u32, done: u32) -> u32 {
+        if self.day != Some(day) {
+            return 0;
+        }
+        let newly = done.saturating_sub(self.orders);
+        self.orders = self.orders.max(done);
+        newly
     }
 
     /// The best run of `day`, if one was played that day.
@@ -147,6 +204,9 @@ impl DailyRecord {
             format!("daily.streak={}", self.streak),
             format!("daily.longest={}", self.longest),
         ];
+        if self.orders > 0 {
+            lines.push(format!("daily.orders={}", self.orders));
+        }
         if let Some(best) = self.best {
             lines.push(format!(
                 "daily.best={},{},{},{},{}",
@@ -163,6 +223,7 @@ impl DailyRecord {
             "day" => self.day = value.parse().ok().or(self.day),
             "streak" => self.streak = value.parse().unwrap_or(self.streak),
             "longest" => self.longest = value.parse().unwrap_or(self.longest),
+            "orders" => self.orders = value.parse().unwrap_or(self.orders),
             "best" => {
                 let parts: Vec<&str> = value.split(',').map(str::trim).collect();
                 if let [dragons, level, kills, elapsed, chain] = parts[..]
@@ -205,6 +266,7 @@ pub fn status_line(lang: Lang, record: &DailyRecord, today: u32, seconds_left: u
                 Key::DailyTodayTwist,
                 &[&realm, &crate::lexicon::text(lang, Key::BoonTitle(twist))],
             ),
+            None if daily.orders.is_some() => fill(lang, Key::DailyTodayOrders, &[&realm]),
             None => fill(lang, Key::DailyToday, &[&realm]),
         },
         streak => fill(lang, Key::DailyKeepStreak, &[&streak]),
@@ -218,7 +280,17 @@ pub const GAME_ADDRESS: &str = "https://enceladus-py.github.io/emberbound/";
 /// played the same day: the day and its realm, how the run ended and when,
 /// what it slew, the streak (from two days on) and where to play. Nothing
 /// about the player.
-pub fn share_text(lang: Lang, day: u32, realm: RealmId, cleared: bool, run: BestRun, streak: u32) -> String {
+///
+/// `orders`: how many of the day's orders the run did, and of how many.
+pub fn share_text(
+    lang: Lang,
+    day: u32,
+    realm: RealmId,
+    cleared: bool,
+    run: BestRun,
+    streak: u32,
+    orders: Option<(u32, u32)>,
+) -> String {
     let seconds = run.elapsed.max(0.0) as u32;
     let time = format!("{:02}:{:02}", seconds / 60, seconds % 60);
     let mut lines = vec![
@@ -226,6 +298,9 @@ pub fn share_text(lang: Lang, day: u32, realm: RealmId, cleared: bool, run: Best
         fill(lang, if cleared { Key::ShareCleared } else { Key::ShareFell }, &[&time]),
         fill(lang, Key::ShareTally, &[&run.kills, &run.dragons_slain, &run.chain]),
     ];
+    if let Some((done, of)) = orders {
+        lines.push(fill(lang, Key::DailyOrdersTally, &[&done, &of]));
+    }
     if streak > 1 {
         lines.push(fill(lang, Key::DailyStreak, &[&streak]));
     }
@@ -283,12 +358,12 @@ mod tests {
     #[test]
     fn a_shared_result_tells_the_day_and_the_run() {
         let run = BestRun { dragons_slain: 2, level: 14, kills: 312, elapsed: 371.9, chain: 4 };
-        let text = share_text(Lang::En, 41, RealmId::Marsh, false, run, 3);
+        let text = share_text(Lang::En, 41, RealmId::Marsh, false, run, 3, None);
         assert_eq!(
             text,
             "Alaz daily #42 - Sazkara\nFell at 06:11\n312 slain, 2/4 bosses\n3 days in a row\nhttps://enceladus-py.github.io/emberbound/"
         );
-        let first = share_text(Lang::Tr, 0, RealmId::Emberwood, true, run, 1);
+        let first = share_text(Lang::Tr, 0, RealmId::Emberwood, true, run, 1, None);
         assert!(
             first.starts_with("Alaz günün sınavı #1 - Yarpak Ormanı\n06:11 içinde temizlendi"),
             "{first}"
@@ -361,5 +436,60 @@ mod tests {
         assert!(!read.read("future", "1"), "a field it doesn't know is left to the profile");
         read.read("best", "garbage");
         assert_eq!(read.best, record.best, "a damaged value keeps what was read");
+    }
+
+    /// From the first orders day on, each day names three orders of
+    /// different sorts (a place, a fight, a feat), the same for every
+    /// player; every kind of order comes up; the days before have none.
+    #[test]
+    fn each_day_gives_three_orders_from_the_first_orders_day() {
+        assert!((0..ORDERS_FROM).all(|day| Daily::of(day).orders.is_none()));
+        let days: Vec<[ObjectiveKind; 3]> =
+            (ORDERS_FROM..ORDERS_FROM + 365).map(|day| Daily::of(day).orders.unwrap()).collect();
+        for [area, fight, feat] in &days {
+            assert!(AREA_ORDERS.contains(area) && FIGHT_ORDERS.contains(fight) && FEAT_ORDERS.contains(feat));
+        }
+        for kind in AREA_ORDERS.iter().chain(&FIGHT_ORDERS).chain(&FEAT_ORDERS) {
+            assert!(days.iter().any(|orders| orders.contains(kind)), "{kind:?} never comes");
+        }
+        let repeats = days.windows(2).filter(|pair| pair[0] == pair[1]).count();
+        assert!(repeats < 5, "two days running rarely give the same orders ({repeats})");
+        let line = status_line(Lang::En, &DailyRecord::default(), ORDERS_FROM + 1, 3_600);
+        let daily = Daily::of(ORDERS_FROM + 1);
+        if daily.twist.is_none() {
+            let realm = crate::lexicon::text(Lang::En, Key::Realm(daily.loadout.realm));
+            assert_eq!(line, format!("Today: 3 orders in {realm}"));
+        }
+    }
+
+    /// Each order earns once a day: a second run that does no more earns
+    /// nothing, one that does more earns the difference, and a new day
+    /// starts afresh. The most done is kept in the profile.
+    #[test]
+    fn orders_are_paid_once_a_day() {
+        let run = BestRun { dragons_slain: 0, level: 5, kills: 40, elapsed: 90.0, chain: 3 };
+        let mut record = DailyRecord::default();
+        assert_eq!(record.record_orders(400, 2), 0, "no run of the day recorded yet");
+        record.record(400, run);
+        assert_eq!(record.record_orders(400, 2), 2);
+        record.record(400, run);
+        assert_eq!(record.record_orders(400, 1), 0);
+        assert_eq!(record.record_orders(400, 3), 1);
+        let mut read = DailyRecord::default();
+        for line in record.to_lines() {
+            let (key, value) = line.strip_prefix("daily.").unwrap().split_once('=').unwrap();
+            assert!(read.read(key, value));
+        }
+        assert_eq!(read, record);
+        record.record(401, run);
+        assert_eq!(record.orders, 0);
+        assert_eq!(record.record_orders(401, 1), 1);
+    }
+
+    #[test]
+    fn a_shared_result_tells_the_orders_done() {
+        let run = BestRun { dragons_slain: 0, level: 5, kills: 40, elapsed: 90.0, chain: 3 };
+        let text = share_text(Lang::En, 360, RealmId::Marsh, false, run, 1, Some((2, 3)));
+        assert!(text.contains("\nDaily orders 2/3\n"), "{text}");
     }
 }

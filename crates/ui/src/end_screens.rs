@@ -107,9 +107,19 @@ fn daily_banner(
     profile: Res<PlayerProfile>,
     rows: Query<(Entity, &Children), With<EndButtons>>,
     mut nodes: Query<&mut Node>,
+    mut tally: Query<&mut Text, With<ObjectivesTally>>,
 ) {
     let Some(day) = daily.day else { return };
     let lang = language.0;
+    // On a day with orders, the run's objectives were the day's orders.
+    let objectives = &stats.objectives.0;
+    let done = objectives.iter().filter(|state| state.is_done()).count() as u32;
+    let orders = emberbound_domain::daily::Daily::of(day).orders.map(|_| (done, objectives.len() as u32));
+    if let Some((done, of)) = orders {
+        for mut text in &mut tally {
+            text.0 = say_with(lang, Key::DailyOrdersTally, &[&done, &of]);
+        }
+    }
     let run = BestRun {
         dragons_slain: stats.dragons_slain,
         level: hero.progress.level(),
@@ -119,7 +129,7 @@ fn daily_banner(
     };
     let cleared = *state.get() == GameState::Victory;
     let streak = profile.daily.streak_on(day);
-    let text = emberbound_domain::daily::share_text(lang, day, hero.realm, cleared, run, streak);
+    let text = emberbound_domain::daily::share_text(lang, day, hero.realm, cleared, run, streak, orders);
     for (row, buttons) in &rows {
         // Three buttons side by side still fit a phone held sideways.
         for button in buttons.iter() {
@@ -539,6 +549,11 @@ struct ObjectivesBlock;
 #[derive(Component)]
 struct ObjectiveRow;
 
+/// The end screen's total over the objectives, renamed on a daily with
+/// orders by [`daily_banner`].
+#[derive(Component)]
+struct ObjectivesTally;
+
 /// A row per objective of the run (its tracker line, and done or missed)
 /// under a total, "Objectives 2/3", all in small type so the screen still
 /// fits. A run with no objectives shows nothing. There is room under the
@@ -569,7 +584,7 @@ fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
             ..default()
         },
         Children::spawn((
-            Spawn(label(tally, font::SMALL, theme::EMBER)),
+            Spawn((ObjectivesTally, label(tally, font::SMALL, theme::EMBER))),
             SpawnIter(rows.into_iter().map(|(name, mark, color)| {
                 (
                     ObjectiveRow,
