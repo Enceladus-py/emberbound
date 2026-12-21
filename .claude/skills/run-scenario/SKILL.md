@@ -5,8 +5,8 @@ description: Run Emberbound's headless scenario tests (scenarios/*.ron) with the
 
 # Run a scenario
 
-Scenarios are fixed situations with expected results (see the Harness section of
-`CLAUDE.md`). Run them with the release `sim` binary, read what failed, and report back
+Scenarios are fixed situations with expected results (see
+`docs/harness.md`). Run them with the lean `sim` (`scripts/sim.sh`), read what failed, and report back
 in a few lines.
 
 ## 1. Run
@@ -97,7 +97,7 @@ Don't paste whole dumps unless asked.
        ],
    )
    ```
-   `CLAUDE.md` lists the conditions: `screen`, `phase`, `hero_alive`,
+   `docs/harness.md` lists the conditions: `screen`, `phase`, `hero_alive`,
    `hero_health_at_least/at_most`, `level_at_least`, `kills_at_least/at_most`,
    `dragons_slain_at_least`, `monsters_at_least/at_most`, `only_monsters`, `dragons`,
    `Event(name, outcome, by_tick)` and `NoEvent(name)`.
