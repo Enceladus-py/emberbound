@@ -31,6 +31,7 @@ crates/core/src/lib.rs VIEW_HEIGHT engine: the camera's view height in world uni
 crates/core/src/resources.rs CHUNK_CAPACITY engine: chunks kept in memory
 crates/core/src/resources.rs LOADED_RADIUS engine: chunks kept loaded round the hero
 crates/core/src/touch.rs AIM_DEAD_ZONE engine: touch input dead zone
+crates/core/src/touch.rs SLOP engine: how far round the HUD pause button a finger still hits it
 crates/core/src/view.rs FLAT cosmetic: the straight-down view's angle
 crates/core/src/view.rs ISOMETRIC cosmetic: the isometric view's angle
 
