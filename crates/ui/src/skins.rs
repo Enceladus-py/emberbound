@@ -472,22 +472,23 @@ fn show_preview(
     language: Res<Language>,
     mut images: ResMut<Assets<Image>>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    mut preview: Query<(&mut ImageNode, &mut Preview)>,
+    mut preview: Query<(&mut ImageNode, Mut<Preview>)>,
     mut name: Query<&mut Text, (With<PreviewName>, Without<PreviewTier>, Without<PreviewHint>)>,
     mut tier: Query<
         (&mut Text, &mut TextColor),
         (With<PreviewTier>, Without<PreviewName>, Without<PreviewHint>),
     >,
     mut hint: Query<&mut Text, (With<PreviewHint>, Without<PreviewName>, Without<PreviewTier>)>,
-    mut shown: Local<Option<(HeroId, Option<Skin>)>>,
 ) {
     let lang = language.0;
     let Ok((mut image, mut walker)) = preview.single_mut() else { return };
     let hero = viewed.0;
     let look = previewed.0;
-    // The image is built once per look, and again for a fresh screen.
-    if *shown != Some((hero, look)) || image.image == Handle::default() {
-        *shown = Some((hero, look));
+    // A fresh preview (the screen just opened, or another hero's tab was
+    // pressed, which builds the screen anew) starts empty: dress it at
+    // once in the look previewed, the one the hero wears to begin with.
+    let fresh = walker.is_added();
+    if fresh || previewed.is_changed() || viewed.is_changed() || profile.is_changed() {
         let walk = hero_cycle(weapon_of(hero, &profile), true);
         let sheet = preview_sheet(walk, look, &profile, hero);
         walker.per_side = sheet.frames.len() / FACINGS;
@@ -498,7 +499,8 @@ fn show_preview(
             TextureAtlas { layout: layouts.add(layout), index },
         );
     }
-    if previewed.is_changed() || language.is_changed() || profile.is_changed() || viewed.is_changed() {
+    if fresh || previewed.is_changed() || language.is_changed() || profile.is_changed() || viewed.is_changed()
+    {
         if let Ok(mut text) = name.single_mut() {
             set_text(&mut text, look_name(look, lang));
         }
@@ -588,6 +590,51 @@ fn refresh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A preview spawned as the screen builds it: empty, with its labels.
+    fn spawn_preview(app: &mut App) -> Entity {
+        app.world_mut().spawn((PreviewName, Text::default()));
+        app.world_mut().spawn((PreviewTier, Text::default(), TextColor::default()));
+        app.world_mut().spawn((PreviewHint, Text::default()));
+        app.world_mut()
+            .spawn((
+                Preview { timer: Timer::from_seconds(1.0, TimerMode::Repeating), step: 0, per_side: 1 },
+                ImageNode::default(),
+            ))
+            .id()
+    }
+
+    fn shown(app: &mut App, preview: Entity) -> AssetId<Image> {
+        app.world().get::<ImageNode>(preview).unwrap().image.id()
+    }
+
+    /// A fresh screen, or a fresh hero tab, shows the look the hero wears
+    /// at once, with its name, before any card is pressed.
+    #[test]
+    fn the_preview_shows_the_worn_look_without_a_press() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .init_resource::<PlayerProfile>()
+            .init_resource::<Language>()
+            .insert_resource(Viewed(HeroId::Duelist))
+            .insert_resource(Previewed(None))
+            .add_systems(Update, show_preview);
+        let empty = ImageNode::default().image.id();
+        let first = spawn_preview(&mut app);
+        app.update();
+        assert_ne!(shown(&mut app, first), empty, "the first visit shows the hero");
+        // Back again later, or on another hero's tab: the screen is built
+        // anew with the same hero and look, and must not stay empty.
+        app.update();
+        app.world_mut().despawn(first);
+        let again = spawn_preview(&mut app);
+        app.update();
+        assert_ne!(shown(&mut app, again), empty, "a rebuilt screen shows the hero");
+        let mut names = app.world_mut().query_filtered::<&Text, With<PreviewName>>();
+        assert!(names.iter(app.world()).any(|text| text.0 == "OWN LOOK"), "the look is named");
+    }
 
     #[test]
     fn every_hero_has_their_own_look_and_skins_cheapest_first() {
