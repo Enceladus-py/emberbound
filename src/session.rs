@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     DailyRun, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest,
-    Owner, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning,
-    TuningReloaded, XpCollected,
+    Owner, PauseCard, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain,
+    Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, BoonSet, Rarity};
@@ -123,6 +123,13 @@ impl DeathScreen<'_, '_> {
     /// follows with the next step.
     pub(crate) fn give_up(&mut self) {
         self.aftermath.0 = Some((Timer::from_seconds(0.0, TimerMode::Once), GameState::GameOver));
+    }
+
+    /// The player left the run from the pause screen: it ends as a fall,
+    /// with the next step, and offers no revive (they chose to go).
+    pub(crate) fn leave(&mut self) {
+        self.stats.revive_offered = true;
+        self.give_up();
     }
 }
 
@@ -381,14 +388,23 @@ fn apply_chosen_boon(
     }
 }
 
-/// Esc / P pause and resume a fight; Enter or a tap also resume. Losing
-/// window focus (another tab, app or notification) pauses too, so the hero
-/// is never left to die unattended. Boon choice is never paused. Each asks
-/// with a [`Command`], which `commands` carries out.
-fn toggle_pause(input: Res<MenuInput>, phase: Res<State<RunPhase>>, mut queue: ResMut<CommandQueue>) {
+/// Esc / P pause and resume a fight; Enter or a tap also resume, except
+/// that while the pause screen's card shows ([`PauseCard`]) a tap on it and
+/// Enter are its buttons' (Resume, Leave run). Losing window focus (another
+/// tab, app or notification) pauses too, so the hero is never left to die
+/// unattended. Boon choice is never paused. Each asks with a [`Command`],
+/// which `commands` carries out.
+fn toggle_pause(
+    input: Res<MenuInput>,
+    phase: Res<State<RunPhase>>,
+    card: Res<PauseCard>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    let tap_resumes = input.tap.is_some_and(|tap| !card.covers(tap));
+    let enter_resumes = input.confirm && !card.shown();
     let command = match phase.get() {
         RunPhase::Fighting if input.pause || input.unwatched => Command::Pause,
-        RunPhase::Paused if input.pause || input.confirm || input.tap.is_some() => Command::Resume,
+        RunPhase::Paused if input.pause || enter_resumes || tap_resumes => Command::Resume,
         _ => return,
     };
     if !queue.has_waiting(&command) {

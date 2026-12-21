@@ -1,9 +1,15 @@
 //! Pause overlay: shown while [`RunPhase::Paused`]. A small card with the
-//! word "Paused" and a Resume button; Esc, Enter or a tap anywhere resume as
-//! before, which is the app's job. The button sends [`Command::Resume`].
+//! word "Paused", a Resume button and a Leave run button. Esc resumes, and
+//! a tap off the card too, which is the app's job; Enter and a tap on the
+//! card press its buttons, so the app is told where the card is
+//! ([`PauseCard`]). Resume sends [`Command::Resume`]. Leave run asks once
+//! more ("Press again to leave") and on a second press within a few
+//! seconds sends [`Command::LeaveRun`]: the run ends as a fall, on its end
+//! screen, so a stray tap never loses it.
 
 use bevy::prelude::*;
-use emberbound_core::{CommandQueue, GameState, Language, RunPhase, SpriteLibrary};
+use bevy::window::PrimaryWindow;
+use emberbound_core::{CommandQueue, GameState, Language, PauseCard, RunPhase, SpriteLibrary};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Key;
 use emberbound_pixelart::UiIcon;
@@ -11,16 +17,36 @@ use emberbound_pixelart::UiIcon;
 use crate::menu::{BUTTON_RADIUS, MenuItem, MenuPressed};
 use crate::theme::{self, font};
 use crate::tutorial::IntroCard;
-use crate::widgets::{DeviceText, label, say, text_shadow, ui_icon};
+use crate::widgets::{DeviceText, label, say, set_text, text_shadow, ui_icon};
+
+/// How long Leave run waits for its second press, in seconds.
+const CONFIRM_SECONDS: f32 = 3.0;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(RunPhase::Paused), spawn_overlay)
-        .add_systems(Update, resume.run_if(in_state(RunPhase::Paused)));
+    app.add_systems(OnExit(RunPhase::Paused), |mut card: ResMut<PauseCard>| card.0 = None)
+        .add_systems(OnEnter(RunPhase::Paused), spawn_overlay)
+        .add_systems(OnExit(GameState::InRun), |mut card: ResMut<PauseCard>| card.0 = None)
+        .add_systems(Update, (resume, leave, disarm, place_card).chain().run_if(in_state(RunPhase::Paused)));
 }
 
 /// The button back into the fight.
 #[derive(Component)]
 struct ResumeButton;
+
+/// The button out of the run, and the time left for its second press while
+/// it waits for one.
+#[derive(Component, Default)]
+struct LeaveButton {
+    armed: Option<Timer>,
+}
+
+/// The Leave run button's caption.
+#[derive(Component)]
+struct LeaveCaption;
+
+/// The card holding the buttons.
+#[derive(Component)]
+struct Card;
 
 fn spawn_overlay(
     mut commands: Commands,
@@ -33,6 +59,16 @@ fn spawn_overlay(
         return;
     }
     let lang = language.0;
+    let button = || Node {
+        width: px(340),
+        padding: UiRect::axes(px(20), px(12)),
+        border: px(3).all(),
+        border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        column_gap: px(12),
+        ..default()
+    };
     commands.spawn((
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Paused),
@@ -48,10 +84,11 @@ fn spawn_overlay(
         },
         BackgroundColor(theme::NIGHT.with_alpha(0.72)),
         children![(
+            Card,
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px(18),
+                row_gap: px(16),
                 padding: UiRect::axes(px(40), px(28)),
                 border: px(2).all(),
                 border_radius: BorderRadius::all(px(12)),
@@ -67,21 +104,23 @@ fn spawn_overlay(
                 (
                     ResumeButton,
                     MenuItem { order: 0, adjustable: false },
-                    Node {
-                        width: px(300),
-                        padding: UiRect::axes(px(20), px(12)),
-                        border: px(3).all(),
-                        border_radius: BorderRadius::all(px(BUTTON_RADIUS)),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        column_gap: px(12),
-                        ..default()
-                    },
+                    button(),
                     BackgroundColor(theme::PANEL),
                     BorderColor::all(theme::PANEL_BORDER),
                     children![
                         ui_icon(&library, UiIcon::Play, 2.0, theme::EMBER),
                         label(say(lang, Key::Resume), font::TITLE, theme::EMBER),
+                    ],
+                ),
+                (
+                    LeaveButton::default(),
+                    MenuItem { order: 1, adjustable: false },
+                    button(),
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::PANEL_BORDER),
+                    children![
+                        ui_icon(&library, UiIcon::Back, 2.0, theme::MUTED),
+                        (LeaveCaption, label(say(lang, Key::LeaveRun), font::BODY, theme::PARCHMENT)),
                     ],
                 ),
                 (label("", font::SMALL, theme::MUTED), DeviceText { keyboard: Key::ResumeKeys, touch: None }),
@@ -90,8 +129,7 @@ fn spawn_overlay(
     ));
 }
 
-/// A press of the button resumes, unless a resume already waits (a tap
-/// anywhere resumes too).
+/// A press of Resume resumes, unless a resume already waits.
 fn resume(
     mut pressed: MessageReader<MenuPressed>,
     buttons: Query<(), With<ResumeButton>>,
@@ -99,5 +137,106 @@ fn resume(
 ) {
     if pressed.read().any(|press| buttons.contains(press.item)) && !queue.has_waiting(&Command::Resume) {
         queue.push_back(Command::Resume);
+    }
+}
+
+/// The first press of Leave run asks again; a second while it asks leaves.
+fn leave(
+    mut pressed: MessageReader<MenuPressed>,
+    mut buttons: Query<(Entity, &mut LeaveButton)>,
+    mut captions: Query<(&mut Text, &mut TextColor), With<LeaveCaption>>,
+    language: Res<Language>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    let Ok((entity, mut button)) = buttons.single_mut() else { return };
+    if !pressed.read().any(|press| press.item == entity) {
+        return;
+    }
+    if button.armed.is_some() {
+        if !queue.has_waiting(&Command::LeaveRun) {
+            queue.push_back(Command::LeaveRun);
+        }
+        return;
+    }
+    button.armed = Some(Timer::from_seconds(CONFIRM_SECONDS, TimerMode::Once));
+    for (mut text, mut color) in &mut captions {
+        set_text(&mut text, say(language.0, Key::LeaveConfirm));
+        color.0 = theme::HEALTH;
+    }
+}
+
+/// Leave run stops asking after a few seconds without a second press.
+fn disarm(
+    time: Res<Time>,
+    mut buttons: Query<&mut LeaveButton>,
+    mut captions: Query<(&mut Text, &mut TextColor), With<LeaveCaption>>,
+    language: Res<Language>,
+) {
+    for mut button in &mut buttons {
+        let Some(timer) = button.armed.as_mut() else { continue };
+        if timer.tick(time.delta()).is_finished() {
+            button.armed = None;
+            for (mut text, mut color) in &mut captions {
+                set_text(&mut text, say(language.0, Key::LeaveRun));
+                color.0 = theme::PARCHMENT;
+            }
+        }
+    }
+}
+
+/// Tells the app where the card is, in logical pixels, so a tap on it is
+/// left to its buttons.
+fn place_card(
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    cards: Query<(&ComputedNode, &UiGlobalTransform), With<Card>>,
+    mut shown: ResMut<PauseCard>,
+) {
+    let scale = window.map_or(1.0, |window| window.scale_factor());
+    let rect = cards
+        .iter()
+        .find(|(node, _)| node.size() != Vec2::ZERO)
+        .map(|(node, transform)| Rect::from_center_size(transform.translation / scale, node.size() / scale));
+    if shown.0 != rect {
+        shown.0 = rect;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::CorePlugin;
+
+    use super::*;
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, CorePlugin))
+            .add_message::<MenuPressed>()
+            .add_plugins(plugin);
+        app.insert_state(GameState::InRun);
+        app.update();
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.update();
+        app
+    }
+
+    fn press_leave(app: &mut App) {
+        let mut buttons = app.world_mut().query_filtered::<Entity, With<LeaveButton>>();
+        let item = buttons.single(app.world()).expect("the pause card has Leave run");
+        app.world_mut().write_message(MenuPressed { item, step: 1 });
+        app.update();
+    }
+
+    fn leaving(app: &App) -> bool {
+        app.world().resource::<CommandQueue>().has_waiting(&Command::LeaveRun)
+    }
+
+    #[test]
+    fn leave_run_asks_again_before_it_leaves() {
+        let mut app = app();
+        press_leave(&mut app);
+        assert!(!leaving(&app), "one press only asks");
+        press_leave(&mut app);
+        assert!(leaving(&app), "the second press leaves");
     }
 }

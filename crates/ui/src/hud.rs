@@ -136,9 +136,11 @@ fn spawn_hud(
                     ..column(8.0)
                 },
                 children![
+                    // The pause button in the top-right corner, the clock
+                    // beside it.
                     (
                         Node { align_items: AlignItems::FlexStart, ..row(8.0) },
-                        children![pause_button(&library), run_facts(&library)],
+                        children![run_facts(&library), pause_button(&library)],
                     ),
                     (ObjectivesSlot, Node::default()),
                     (MinimapSlot, Node::default())
@@ -198,7 +200,8 @@ fn vitals(
     )
 }
 
-/// The HUD's pause button: a phone has no Esc key. Fingers on it are
+/// The HUD's pause button, in the screen's top-right corner where a thumb
+/// finds it: a phone has no Esc key. Fingers on it are
 /// taken by the input adapter through [`PauseButton`], which
 /// [`place_pause_button`] keeps where it is drawn; a mouse click pauses
 /// through [`pause_by_click`].

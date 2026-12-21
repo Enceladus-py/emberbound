@@ -77,6 +77,26 @@ impl ObjectivesButton {
     }
 }
 
+/// Where the pause screen's card (Resume, Leave run) is drawn, in logical
+/// window pixels, while it shows: a tap on it is the card's buttons' to
+/// answer, and Enter presses the focused button, so neither resumes by
+/// itself as a tap elsewhere or Enter on a bare pause would. `None` while
+/// no card shows (the tutorial's opening card pauses without one).
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct PauseCard(pub Option<Rect>);
+
+impl PauseCard {
+    /// Whether the card shows.
+    pub fn shown(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Whether a tap at `position` lands on the card.
+    pub fn covers(&self, position: Vec2) -> bool {
+        self.0.is_some_and(|rect| rect.contains(position))
+    }
+}
+
 /// The player asked to fold or open the objectives tracker: a tap or a
 /// click on it. Presentation only.
 #[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -159,6 +179,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<TouchPad>()
         .init_resource::<PauseButton>()
         .init_resource::<ObjectivesButton>()
+        .init_resource::<PauseCard>()
         .add_message::<ToggleObjectives>();
 }
 

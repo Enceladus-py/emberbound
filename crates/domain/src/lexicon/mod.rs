@@ -457,6 +457,10 @@ pub enum Key {
     ResumeTouch,
     /// The pause screen's button back into the fight.
     Resume,
+    /// The pause screen's button out of the run, to its end screen.
+    LeaveRun,
+    /// The same button once pressed: a second press leaves.
+    LeaveConfirm,
 
     // End screens.
     GameOverHeadline,
@@ -711,6 +715,8 @@ impl Key {
             ResumeKeys,
             ResumeTouch,
             Key::Resume,
+            Key::LeaveRun,
+            Key::LeaveConfirm,
             GameOverHeadline,
             GameOverVerdict,
             VictoryVerdict,

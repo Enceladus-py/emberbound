@@ -97,6 +97,9 @@ pub enum Command {
     Revive,
     /// On the death screen: take the fall, and the run ends.
     GiveUp,
+    /// On the pause screen: leave the run. It ends as a fall would, with
+    /// its gold paid and no revive offered, on the end screen.
+    LeaveRun,
 
     // Debug commands: play-testing shortcuts, scenarios and tests.
     /// Put `amount` gold in the profile's wallet (to try the revive).
@@ -206,6 +209,7 @@ mod tests {
             Command::StartRun { seed: None },
             Command::Revive,
             Command::GiveUp,
+            Command::LeaveRun,
             Command::GrantGold { amount: 500 },
             Command::GrantEmbers { amount: 40 },
             Command::SmiteMonsters,
