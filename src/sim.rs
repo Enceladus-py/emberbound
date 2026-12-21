@@ -1240,9 +1240,9 @@ mod tests {
                     Has<Player>,
                 )>()
                 .iter(world)
-                .map(|(entity, t, h, m, v, p)| {
+                .map(|(_entity, t, h, m, v, p)| {
                     format!(
-                        "{entity:?} {:?} {p} {:?} v={:?} hp={}",
+                        "{:?} {p} {:?} v={:?} hp={}",
                         m.map(|m| m.kind),
                         t.translation.truncate(),
                         v.map(|v| v.0),
