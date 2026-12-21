@@ -34,6 +34,9 @@ enum Step {
     Shot(String),
     /// Hand the hero a slain boss's chest.
     Chest,
+    /// Forget every command still waiting: a leg whose hero fell leaves
+    /// its grants and picks behind, which would play out in the next run.
+    Clear,
     /// Put a long run's finds on the end screen: gear found new and owned.
     Finds,
 }
@@ -60,6 +63,7 @@ fn tour() -> Vec<Step> {
         steps.extend([
             Step::Go(GameState::MainMenu),
             Step::Wait(20),
+            Step::Clear,
             Step::Send(vec![
                 Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
                 Command::StartRun { seed: Some(7) },
@@ -149,6 +153,7 @@ fn long_run_end() -> Vec<Step> {
     vec![
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
+        Step::Clear,
         Step::Send(vec![
             Command::SetLoadout {
                 hero: HeroId::Warrior,
@@ -224,6 +229,10 @@ fn run_tour(
         }
         Step::Chest => {
             hero.chests += 1;
+            true
+        }
+        Step::Clear => {
+            queue.clear();
             true
         }
         Step::Finds => {

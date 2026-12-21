@@ -203,7 +203,7 @@ pub(super) fn dragon_bars(library: &SpriteLibrary) -> impl Bundle + use<> {
                                     align_items: AlignItems::Center,
                                     ..default()
                                 },
-                                children![(shadowed_label("", font::SMALL, theme::PARCHMENT), BossName)],
+                                children![(shadowed_label("", font::BODY, theme::PARCHMENT), BossName)],
                             ),
                         ],
                     ),
@@ -225,7 +225,7 @@ pub(super) fn dragon_bars(library: &SpriteLibrary) -> impl Bundle + use<> {
 
 /// The boss bar's longest width and its height, in design pixels.
 const BOSS_BAR_WIDTH: f32 = 460.0;
-const BOSS_BAR_HEIGHT: f32 = 26.0;
+const BOSS_BAR_HEIGHT: f32 = 32.0;
 
 fn column(gap: f32) -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(gap), ..default() }
