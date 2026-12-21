@@ -11,8 +11,16 @@
 //! dragons) read the same in every language; everything else is translated.
 //! Lines with blanks use numbered placeholders (`{0}`, `{1}`), so a
 //! language can put them in its own order; fill them with [`fill`].
+//!
+//! Gold is never named in words: a line shows an amount of it with the
+//! coin, [`COIN`] (`¤`), right before the number (`¤{0}`, `+¤{0}`). The
+//! pixel font draws it as a coin and the UI paints it gold.
 
 mod table;
+
+/// The gold coin, written before an amount of gold. The pixel font draws it
+/// as a coin (`emberbound_pixelart::COIN` is the same character).
+pub const COIN: char = '¤';
 
 use std::fmt::Display;
 
@@ -1064,6 +1072,27 @@ mod tests {
         assert_eq!(line(Lang::En, Stat::Knockback, Change::Times(1.5)), "+50% knockback");
         assert_eq!(line(Lang::Tr, Stat::BossDamage, Change::Plus(0.25)), "+%25 kadim ejderhalara hasar");
         assert_eq!(line(Lang::En, Stat::HaloEmbers, Change::Plus(2.0)), "+2 embers circling you");
+    }
+
+    #[test]
+    fn gold_is_shown_as_the_coin_never_named_in_words() {
+        let words = |line: &str| {
+            line.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).collect::<Vec<_>>()
+        };
+        for key in Key::all() {
+            for lang in Lang::ALL {
+                let line = text(lang, key);
+                let named = words(line)
+                    .into_iter()
+                    .any(|word| ["gold", "altın", "altına", "altını", "altının"].contains(&word.as_str()));
+                assert!(!named, "{lang:?} {key:?} names gold in words: {line:?}");
+            }
+        }
+        for lang in Lang::ALL {
+            assert_eq!(fill(lang, Key::GoldAmount, &[&250]), "¤250");
+            assert!(fill(lang, Key::ReviveFor, &[&200]).contains("¤200"), "{lang:?}");
+        }
+        assert_eq!(fill(Lang::En, Key::GoldEarned, &[&107]), "Earned +¤107");
     }
 
     #[test]
