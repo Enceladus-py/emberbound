@@ -115,14 +115,13 @@ fn long_run_end() -> Vec<Step> {
         Boon::Kindling,
         Boon::Fervor,
         Boon::Stokedflame,
-        Boon::EmberWake,
-        Boon::Thornhide,
         Boon::CrescentWave,
+        Boon::TwinFlame,
+        Boon::LastStand,
     ];
     let mut grants: Vec<Command> = boons.into_iter().map(|boon| Command::GrantBoon { boon }).collect();
+    // No blows struck, so no level-up's offer stands in the way.
     grants.push(Command::GrantGold { amount: 1_000 });
-    let walk = Intent { movement: (0.6, -0.4), attack: true, ..default() };
-    grants.push(Command::Hold { intent: walk, ticks: 120 });
     vec![
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
@@ -155,6 +154,8 @@ fn long_run_end() -> Vec<Step> {
         Step::Finds,
         Step::Wait(100),
         Step::Shot("victory".into()),
+        // The last shot is saved a frame or two after it is taken.
+        Step::Wait(10),
     ]
 }
 
