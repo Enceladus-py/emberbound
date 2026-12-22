@@ -18,7 +18,7 @@ pub struct Holdings {
     pub heroes: BTreeSet<HeroId>,
     pub weapons: BTreeSet<WeaponId>,
     pub dragons: BTreeSet<DragonId>,
-    /// Every Forge build (#423).
+    /// Forge points bought (#435).
     pub forge_points: u64,
 }
 

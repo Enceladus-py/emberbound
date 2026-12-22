@@ -15,7 +15,8 @@
 // cost: the points each kind of node takes.
 // points: what a point costs in gold: `first`, then `step` more each time,
 //   up to `most`. Every build spends the same points, and `most` must stay
-//   below what the whole tree takes, so a build is a choice (#435).
+//   below what the whole tree takes, so a build is a choice, and below
+//   any two keystones with the way to them (#435).
 (
     nodes: [
         (node: Start, kind: Start, at: (0.0, 0.0)),
@@ -50,5 +51,5 @@
         (node: BridgeAsh, kind: Small, at: (0.0, -2.95), links: [HearthPlate, EmberLore], effects: [(stat: MaxHealth, change: Plus(4.0)), (stat: PickupRadius, change: Plus(4.0))]),
     ],
     cost: (small: 1, notable: 2, keystone: 3),
-    points: (most: 20, first: 60, step: 40),
+    points: (most: 18, first: 60, step: 40),
 )

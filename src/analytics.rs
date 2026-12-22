@@ -7,7 +7,7 @@
 //! nothing is kept, and turning it off drops whatever was waiting. Next to
 //! the events the gameplay and the menus record, frame systems here add
 //! what they can only see from the outside: the likely cause of each fall
-//! (`death`), what the wallet bought (`purchase`, Forge nodes included) and
+//! (`death`), what the wallet bought (`purchase`, Forge points included) and
 //! the death screen's revive (`revive_used`), by comparing the profile from
 //! one frame to the next.
 //!

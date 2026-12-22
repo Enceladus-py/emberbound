@@ -456,9 +456,11 @@ impl ForgeBuilds {
     /// gold that goes back to the wallet. The gold its builds cost buys as
     /// many points as it can; if its biggest build takes more, the player
     /// gets enough for that one, up to the most there are. A build that still takes too many
-    /// loses its last nodes. A save with points is left as it is.
+    /// loses its last nodes. A save with points keeps them, and any gold of
+    /// the old kind goes back whole.
     pub fn settle(&mut self, table: &ForgeTable) -> u64 {
         let mut gold = std::mem::take(&mut self.old_spent);
+        self.points = self.points.min(table.points.most);
         if self.points == 0 {
             while let Some(price) = table.point_price(self.points).filter(|&price| price <= gold) {
                 gold -= price;
@@ -681,6 +683,23 @@ mod tests {
         assert_eq!(builds.free_points(&table), 5);
     }
 
+    /// The fewest points a way from `from` to each node takes, both ends
+    /// counted.
+    fn points_from(from: ForgeNode, table: &ForgeTable) -> std::collections::BTreeMap<ForgeNode, u64> {
+        let mut points = std::collections::BTreeMap::from([(from, table.cost(from))]);
+        let mut frontier = vec![from];
+        while let Some(at) = frontier.pop() {
+            for next in table.neighbours(at) {
+                let way = points[&at] + table.cost(next);
+                if points.get(&next).is_none_or(|&known| way < known) {
+                    points.insert(next, way);
+                    frontier.push(next);
+                }
+            }
+        }
+        points
+    }
+
     #[test]
     fn points_grow_dearer_and_run_out_well_before_the_tree() {
         let table = table();
@@ -689,10 +708,23 @@ mod tests {
         assert!(prices.is_sorted_by(|a, b| a < b));
         let whole = table.points_of(ForgeNode::ALL);
         assert!(table.points.most * 10 <= whole * 6, "{} of {whole}", table.points.most);
-        // One keystone and more, but never two.
-        let cheapest_two = 2 * 11;
-        assert!((11..cheapest_two).contains(&table.points.most));
-        let enough = SHIPPED_FORGE.replacen("most: 20", "most: 41", 1);
+        // Any one keystone and more, but never two, bridges included.
+        let keystones = [ForgeNode::GlassEmber, ForgeNode::IronHearth, ForgeNode::DragonsPact];
+        let from_start = points_from(ForgeNode::Start, &table);
+        for (index, one) in keystones.iter().enumerate() {
+            assert!(from_start[one] < table.points.most, "{one:?} takes {}", from_start[one]);
+            for two in &keystones[index + 1..] {
+                // The way splits at some node, whose points the three legs share.
+                let (from_one, from_two) = (points_from(*one, &table), points_from(*two, &table));
+                let both = ForgeNode::ALL
+                    .iter()
+                    .map(|at| from_start[at] + from_one[at] + from_two[at] - 2 * table.cost(*at))
+                    .min()
+                    .unwrap();
+                assert!(both > table.points.most, "{one:?} and {two:?} take only {both}");
+            }
+        }
+        let enough = SHIPPED_FORGE.replacen("most: 18", "most: 41", 1);
         assert!(ForgeTable::from_ron(&enough).unwrap_err().0.contains("whole tree"));
     }
 
@@ -734,6 +766,11 @@ mod tests {
             }
             assert_eq!(&grown.builds[0], build, "every node still hangs on the start");
         }
+
+        // An old build of the game wrote over a save with points.
+        let (builds, gold) = settled("forge.points=2\nforge.build.0=ember_spark\nforge.spent.0=60");
+        assert_eq!((builds.points, gold), (2, 60));
+        assert_eq!(settled("forge.points=999").0.points, table.points.most, "never more than there are");
 
         // A save with points is settled already.
         let (builds, gold) = settled("forge.points=2\nforge.build.0=ember_spark");

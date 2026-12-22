@@ -334,7 +334,7 @@ fn played(profile: &mut Profile) {
         profile.satchel.set_belt(slot, Some(potion));
     }
     profile.forge = ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]));
-    profile.forge.points = 18;
+    profile.forge.points = 14;
 }
 
 fn run_tour(
