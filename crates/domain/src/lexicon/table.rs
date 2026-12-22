@@ -428,7 +428,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ForgeBranch(branch) => match branch {
             forge::Branch::Start => ["Hearthstone {0}/{1}", "Ocak Taşı {0}/{1}"],
             forge::Branch::Blade => ["Blade {0}/{1}", "Kılıç {0}/{1}"],
-            forge::Branch::Hearth => ["Hearth {0}/{1}", "Ocak {0}/{1}"],
+            forge::Branch::Hearth => ["Hearth {0}/{1}", "Yürek {0}/{1}"],
             forge::Branch::Ember => ["Ember {0}/{1}", "Köz {0}/{1}"],
             forge::Branch::Bridge => ["Bridge {0}/{1}", "Köprü {0}/{1}"],
         },

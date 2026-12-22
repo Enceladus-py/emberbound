@@ -16,6 +16,7 @@
 
 mod tree;
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, HeroState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
@@ -44,7 +45,19 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (choose, zoom_by_wheel, go_back, place_tree, tree::place, refresh, tree::light, show_frame)
+            (
+                choose,
+                zoom_by_wheel,
+                go_back,
+                place_tree,
+                tree::place,
+                refresh,
+                repaint,
+                paint_buttons,
+                tree::light,
+                show_frame,
+                drop_hint,
+            )
                 .chain()
                 .run_if(in_state(GameState::Forge)),
         )
@@ -123,6 +136,14 @@ struct SheetPart(tree::Part);
 /// The frame round the focused node, shown only while it has the focus.
 #[derive(Component)]
 struct FocusFrame;
+
+/// The see-through strip the build tabs stand on.
+#[derive(Component)]
+struct TabStrip;
+
+/// How to move the tree; gone once the player has.
+#[derive(Component)]
+struct Hint;
 
 /// The line telling of an old save's refunded ranks.
 #[derive(Component)]
@@ -258,42 +279,49 @@ fn spawn_forge(
                 )],
             ));
             // The build tabs and the refund note under the title.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                top: px(14),
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(6),
-                ..default()
-            })
+            // The strip spans the screen, over Back and the tree: only its
+            // tabs take the pointer.
+            root.spawn((
+                TabStrip,
+                Pickable::IGNORE,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(14),
+                    width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: px(6),
+                    ..default()
+                },
+            ))
             .with_children(|top| {
-                top.spawn(Node { column_gap: px(10), ..default() }).with_children(|tabs| {
-                    for slot in 0..BUILD_SLOTS {
-                        tabs.spawn((
-                            Item::Tab(slot),
-                            MenuItem { order: slot as u32, adjustable: false },
-                            MenuRow(0),
-                            Node {
-                                min_width: px(150),
-                                padding: UiRect::axes(px(16), px(8)),
-                                border: px(3).all(),
-                                justify_content: JustifyContent::Center,
-                                ..default()
-                            },
-                            BackgroundColor(theme::PANEL),
-                            BorderColor::all(theme::PANEL_BORDER),
-                            children![(
-                                TabCaption(slot),
-                                label(
-                                    say_with(lang, Key::ForgeBuildTab, &[&(slot + 1)]),
-                                    font::BODY,
-                                    theme::PARCHMENT
-                                )
-                            )],
-                        ));
-                    }
-                });
+                top.spawn((TabStrip, Pickable::IGNORE, Node { column_gap: px(10), ..default() }))
+                    .with_children(|tabs| {
+                        for slot in 0..BUILD_SLOTS {
+                            tabs.spawn((
+                                Item::Tab(slot),
+                                MenuItem { order: slot as u32, adjustable: false },
+                                MenuRow(0),
+                                Node {
+                                    min_width: px(150),
+                                    padding: UiRect::axes(px(16), px(8)),
+                                    border: px(3).all(),
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(theme::PANEL),
+                                BorderColor::all(theme::PANEL_BORDER),
+                                children![(
+                                    TabCaption(slot),
+                                    label(
+                                        say_with(lang, Key::ForgeBuildTab, &[&(slot + 1)]),
+                                        font::BODY,
+                                        theme::PARCHMENT
+                                    )
+                                )],
+                            ));
+                        }
+                    });
                 let note = if profile.forge.refunded > 0 {
                     say_with(lang, Key::ForgeRefunded, &[&profile.forge.refunded])
                 } else {
@@ -411,12 +439,17 @@ fn spawn_forge(
                     });
             });
             root.spawn((
+                Hint,
+                Pickable::IGNORE,
                 Node {
                     position_type: PositionType::Absolute,
                     bottom: px(SHEET_HEIGHT + 8.0),
-                    left: px(24),
+                    left: px(16),
+                    padding: UiRect::axes(px(8), px(4)),
+                    border_radius: BorderRadius::all(px(6)),
                     ..default()
                 },
+                BackgroundColor(theme::NIGHT.with_alpha(0.8)),
                 children![(
                     label(say(lang, Key::ForgeHint), font::SMALL, theme::MUTED),
                     text_shadow(font::SMALL)
@@ -444,13 +477,75 @@ fn pan_by_drag(
     }
 }
 
-/// The mouse wheel zooms, a notch a step.
-fn zoom_by_wheel(wheel: Option<MessageReader<bevy::input::mouse::MouseWheel>>, view: Option<ResMut<View>>) {
+/// How far a trackpad scrolls, in pixels, for a wheel's notch.
+const PIXELS_A_NOTCH: f32 = 60.0;
+
+/// The mouse wheel zooms, a notch a step; a trackpad's many small scrolls add
+/// up to one.
+fn zoom_by_wheel(
+    wheel: Option<MessageReader<MouseWheel>>,
+    view: Option<ResMut<View>>,
+    mut turned: Local<f32>,
+) {
     let (Some(mut wheel), Some(mut view)) = (wheel, view) else { return };
-    let turned: f32 = wheel.read().map(|event| event.y).sum();
-    if turned != 0.0 {
+    for event in wheel.read() {
+        *turned += match event.unit {
+            MouseScrollUnit::Line => event.y,
+            MouseScrollUnit::Pixel => event.y / PIXELS_A_NOTCH,
+        };
+    }
+    if turned.abs() >= 1.0 {
         let zoom = view.zoom as i32 + turned.signum() as i32;
         view.zoom = zoom.clamp(0, ZOOMS.len() as i32 - 1) as usize;
+        *turned = 0.0;
+    }
+}
+
+/// Puts the hint away once the tree has been moved.
+fn drop_hint(view: Option<Res<View>>, mut hints: Query<&mut Visibility, With<Hint>>) {
+    let moved = view.is_some_and(|view| view.pan != Vec2::ZERO || view.zoom != FIRST_ZOOM);
+    if moved {
+        for mut visibility in &mut hints {
+            visibility.set_if_neq(Visibility::Hidden);
+        }
+    }
+}
+
+/// Puts out what [`paint_buttons`] lit when the build, the gold or the picked
+/// node changes.
+fn repaint(
+    profile: Res<PlayerProfile>,
+    view: Option<Res<View>>,
+    mut buttons: Query<(&Item, &mut BackgroundColor, &mut BorderColor)>,
+) {
+    if !profile.is_changed() && !view.is_some_and(|view| view.is_changed()) {
+        return;
+    }
+    for (item, mut fill, mut border) in &mut buttons {
+        if matches!(item, Item::Tab(_) | Item::Buy) {
+            fill.set_if_neq(BackgroundColor(theme::PANEL));
+            border.set_if_neq(BorderColor::all(theme::PANEL_BORDER));
+        }
+    }
+}
+
+/// Lights the active build's tab, and Buy while the picked node can be paid
+/// for. Each frame, as the menus repaint their buttons when the focus moves.
+fn paint_buttons(
+    profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
+    view: Option<Res<View>>,
+    mut buttons: Query<(&Item, &mut BackgroundColor, &mut BorderColor)>,
+) {
+    let Some(view) = view else { return };
+    for (item, mut fill, mut border) in &mut buttons {
+        let lit = match *item {
+            Item::Tab(slot) if slot == profile.forge.active_slot() => theme::EMBER,
+            Item::Buy if affordable(view.picked, &profile, &tuning) => theme::XP,
+            _ => continue,
+        };
+        fill.set_if_neq(BackgroundColor(theme::PANEL_FOCUS));
+        border.set_if_neq(BorderColor::all(lit));
     }
 }
 
@@ -637,7 +732,6 @@ fn refresh(
     language: Res<Language>,
     view: Option<Res<View>>,
     mut texts: Texts,
-    mut tabs: Query<(&Item, &mut BackgroundColor, &mut BorderColor)>,
     mut medallion: Query<(&SheetPart, &mut ImageNode)>,
 ) {
     let Some(view) = view else { return };
@@ -645,22 +739,6 @@ fn refresh(
         return;
     }
     let lang = language.0;
-    for (item, mut fill, mut border) in &mut tabs {
-        match *item {
-            Item::Tab(slot) => {
-                let active = slot == profile.forge.active_slot();
-                fill.0 = if active { theme::PANEL_FOCUS } else { theme::PANEL };
-                border.set_all(if active { theme::EMBER } else { theme::PANEL_BORDER });
-            }
-            // Lit while it can be paid for.
-            Item::Buy => {
-                let ready = affordable(view.picked, &profile, &tuning);
-                fill.0 = if ready { theme::PANEL_FOCUS } else { theme::PANEL };
-                border.set_all(if ready { theme::XP } else { theme::PANEL_BORDER });
-            }
-            _ => {}
-        }
-    }
     let (picked, kind) = (view.picked, tuning.forge.spec(view.picked).kind);
     let had = tree::standing(picked, profile.forge.active(), &tuning.forge) != tree::Standing::Shut;
     for (&SheetPart(part), mut image) in &mut medallion {
@@ -833,6 +911,37 @@ mod tests {
             delta: Vec2::new(12.0, -5.0),
         });
         assert_eq!(app.world().resource::<View>().pan, Vec2::new(12.0, -5.0), "once, at the canvas");
+    }
+
+    /// The tabs' strip lies over Back and the tree: a click there must fall
+    /// through it, but for the tabs.
+    #[test]
+    fn the_tabs_strip_lets_clicks_through() {
+        let mut app = app(0);
+        let mut strips = app.world_mut().query_filtered::<&Pickable, With<TabStrip>>();
+        let strips: Vec<Pickable> = strips.iter(app.world()).copied().collect();
+        assert_eq!(strips, [Pickable::IGNORE; 2]);
+    }
+
+    #[test]
+    fn buy_is_lit_while_it_can_be_paid_for_whatever_has_the_focus() {
+        let lit = |app: &mut App| {
+            let mut buttons = app.world_mut().query::<(&Item, &BorderColor)>();
+            buttons.iter(app.world()).find(|(item, _)| **item == Item::Buy).unwrap().1.top == theme::XP
+        };
+        assert!(!lit(&mut app(0)));
+        let mut app = app(1_000);
+        press(&mut app, Item::Node(ForgeNode::HearthVigor));
+        assert!(lit(&mut app));
+        // As the menus do when the focus moves on.
+        let mut buttons = app.world_mut().query::<(&Item, &mut BorderColor)>();
+        for (_, mut border) in buttons.iter_mut(app.world_mut()) {
+            border.set_all(theme::PANEL_BORDER);
+        }
+        app.update();
+        assert!(lit(&mut app), "still");
+        press(&mut app, Item::Node(ForgeNode::IronHearth));
+        assert!(!lit(&mut app), "not to be had yet");
     }
 
     #[test]

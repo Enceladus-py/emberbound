@@ -137,7 +137,7 @@ fn banner_at(branch: Branch) -> Vec2 {
     match branch {
         Branch::Hearth => Vec2::new(-2.85, 0.1),
         Branch::Ember => Vec2::new(2.85, 0.1),
-        _ => Vec2::new(0.75, 3.0),
+        _ => Vec2::new(0.75, 1.1),
     }
 }
 
@@ -152,7 +152,9 @@ pub(super) fn layer(
             library.image(sprite),
             TextureAtlas { layout: library.layout(sprite), index: frame },
         )
-        .with_color(tint),
+        .with_color(tint)
+        // Sized here, not by its picture: a pulse then costs no layout.
+        .with_mode(NodeImageMode::Stretch),
         Node { position_type: PositionType::Absolute, ..default() },
         Pickable::IGNORE,
     )
@@ -339,7 +341,7 @@ pub(super) fn light(
             commands.entity(entity).insert(Blaze(BLAZE_SECONDS));
         }
         let color = match part {
-            Part::Halo if heat > 0.0 => theme::PARCHMENT.with_alpha(heat),
+            Part::Halo if heat > 0.0 && standing == Standing::Owned => theme::PARCHMENT.with_alpha(heat),
             Part::Halo if picked => theme::PARCHMENT.with_alpha(0.32),
             Part::Halo => match standing {
                 Standing::Owned => tint.with_alpha(0.2),
@@ -362,7 +364,7 @@ pub(super) fn light(
         if image.color != color {
             image.color = color;
         }
-        if part == Part::Stone {
+        if matches!(part, Part::Stone | Part::Rim) {
             let wanted = frame(node, forge.spec(node).kind, part, standing != Standing::Shut);
             if image.texture_atlas.as_ref().is_some_and(|atlas| atlas.index != wanted)
                 && let Some(atlas) = image.texture_atlas.as_mut()
