@@ -6,6 +6,7 @@ mod dragons;
 mod effects;
 mod encore_bosses;
 mod evrenya;
+mod forge_tree;
 mod gear;
 mod glyphs;
 mod hero;
@@ -301,6 +302,11 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::CampPortal => camp::portal(),
         SpriteId::CampYurt => camp::yurt(),
         SpriteId::CampBottles => camp::bottles(),
+        SpriteId::ForgeNodes => forge_tree::pictures(),
+        SpriteId::ForgeStones => forge_tree::stones(),
+        SpriteId::ForgeRims => forge_tree::rims(),
+        SpriteId::ForgeHalo => forge_tree::halo(),
+        SpriteId::ForgeEmblems => forge_tree::emblems(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),

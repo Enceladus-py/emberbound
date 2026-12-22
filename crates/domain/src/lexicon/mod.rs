@@ -418,6 +418,8 @@ pub enum Key {
     ForgeResetConfirm,
     /// Once, after an old save's ranks were refunded: `{0}` gold.
     ForgeRefunded,
+    /// A branch's name, with how many of its nodes are owned (`{0}` of `{1}`).
+    ForgeBranch(crate::forge::Branch),
     /// How to move the tree.
     ForgeHint,
     /// The free centre node's line.
@@ -972,6 +974,11 @@ impl Key {
             ObjectiveKind::ALL
                 .iter()
                 .flat_map(|&kind| (0..kind.titles()).map(move |title| Key::ObjectiveTitle(kind, title))),
+        );
+        use crate::forge::Branch;
+        keys.extend(
+            [Branch::Start, Branch::Blade, Branch::Hearth, Branch::Ember, Branch::Bridge]
+                .map(Key::ForgeBranch),
         );
         keys.extend(ObjectiveKind::ALL.iter().map(|&kind| Key::DailyOrder(kind)));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
