@@ -1,5 +1,6 @@
 //! Sprite definitions, grouped by what they depict.
 
+mod camp;
 mod companion;
 mod dragons;
 mod effects;
@@ -276,6 +277,29 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::ShrineStone => waymarks::shrine_stone(),
         SpriteId::WarBanner => waymarks::war_banner(),
         SpriteId::TamgaStone => waymarks::tamga_stone(),
+        SpriteId::SmithIdle => camp::smith_idle(),
+        SpriteId::SmithTalk => camp::smith_talk(),
+        SpriteId::QuartermasterIdle => camp::quartermaster_idle(),
+        SpriteId::QuartermasterTalk => camp::quartermaster_talk(),
+        SpriteId::AlchemistIdle => camp::alchemist_idle(),
+        SpriteId::AlchemistTalk => camp::alchemist_talk(),
+        SpriteId::TailorIdle => camp::tailor_idle(),
+        SpriteId::TailorTalk => camp::tailor_talk(),
+        SpriteId::ChroniclerIdle => camp::chronicler_idle(),
+        SpriteId::ChroniclerTalk => camp::chronicler_talk(),
+        SpriteId::KeeperIdle => camp::keeper_idle(),
+        SpriteId::KeeperTalk => camp::keeper_talk(),
+        SpriteId::CampFire => camp::fire(),
+        SpriteId::CampAnvil => camp::anvil(),
+        SpriteId::CampRack => camp::rack(),
+        SpriteId::CampCauldron => camp::cauldron(),
+        SpriteId::CampVats => camp::vats(),
+        SpriteId::CampLectern => camp::lectern(),
+        SpriteId::CampRoost => camp::roost(),
+        SpriteId::CampGate => camp::gate(),
+        SpriteId::CampPortal => camp::portal(),
+        SpriteId::CampYurt => camp::yurt(),
+        SpriteId::CampBottles => camp::bottles(),
         SpriteId::Badge => props::badge(),
         SpriteId::Firebolt => projectiles::firebolt(),
         SpriteId::VenomSpit => projectiles::venom_spit(),

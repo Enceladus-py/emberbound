@@ -2,7 +2,7 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|world|scene|glyphs|storm]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|world|scene|glyphs|storm]`
 
 use emberbound_pixelart::{BoonGlyph, SpriteId, SpriteSheet, sheet};
 use std::io::Write;
@@ -267,7 +267,8 @@ fn scene(scale: i32) -> Picture {
 fn main() -> std::io::Result<()> {
     use SpriteId::*;
     let mut args = std::env::args().skip(1);
-    let path = args.next().expect("usage: preview <out.bmp> [all|actors|dragons|world|scene|glyphs|storm]");
+    let path =
+        args.next().expect("usage: preview <out.bmp> [all|actors|dragons|camp|world|scene|glyphs|storm]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -463,6 +464,37 @@ fn main() -> std::io::Result<()> {
                 CinderCaller,
             ],
             4,
+            1120,
+        ));
+    }
+    if wants("camp") {
+        picture.append(contact_sheet(
+            &[
+                SmithIdle,
+                SmithTalk,
+                QuartermasterIdle,
+                QuartermasterTalk,
+                AlchemistIdle,
+                AlchemistTalk,
+                TailorIdle,
+                TailorTalk,
+                ChroniclerIdle,
+                ChroniclerTalk,
+                KeeperIdle,
+                KeeperTalk,
+                CampFire,
+                CampAnvil,
+                CampRack,
+                CampCauldron,
+                CampVats,
+                CampLectern,
+                CampRoost,
+                CampGate,
+                CampPortal,
+                CampYurt,
+                CampBottles,
+            ],
+            5,
             1120,
         ));
     }

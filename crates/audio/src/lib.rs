@@ -107,8 +107,8 @@ struct Voice {
 /// The bus a sound is mixed on.
 fn bus(id: SoundId) -> Bus {
     match id {
-        SoundId::UiTap => Bus::Interface,
-        SoundId::FireCrackle => Bus::Music,
+        SoundId::UiTap | SoundId::Talk => Bus::Interface,
+        SoundId::FireCrackle | SoundId::NightCamp => Bus::Music,
         _ => Bus::Effects,
     }
 }
@@ -116,7 +116,11 @@ fn bus(id: SoundId) -> Bus {
 /// At most this many of a sound play at once.
 fn voice_limit(id: SoundId) -> usize {
     match id {
-        SoundId::Heartbeat | SoundId::DragonRoar | SoundId::FireCrackle => 1,
+        SoundId::Heartbeat
+        | SoundId::DragonRoar
+        | SoundId::Talk
+        | SoundId::NightCamp
+        | SoundId::FireCrackle => 1,
         SoundId::EmberPickup | SoundId::LevelUp | SoundId::BoonPick => 3,
         _ => 4,
     }
@@ -214,8 +218,14 @@ pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) 
             GameCue::DragonRoar => SoundId::DragonRoar,
             GameCue::UiTap => SoundId::UiTap,
             GameCue::Drink => SoundId::Drink,
+            GameCue::Talk { .. } => SoundId::Talk,
         };
-        speaker.play(id, 1.0);
+        let pitch = match cue {
+            // From the Smith's rumble up, a step a voice.
+            GameCue::Talk { voice } => 0.7 + 0.12 * f32::from(*voice),
+            _ => 1.0,
+        };
+        speaker.play(id, pitch);
     }
 }
 

@@ -119,9 +119,11 @@ impl Class {
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
             | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | Relic | Hearth
-            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | GearIcons => {
-                Self::Body
-            }
+            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | GearIcons
+            | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
+            | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle
+            | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern
+            | CampRoost | CampGate | CampYurt | CampBottles => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -130,7 +132,7 @@ impl Class {
             GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | HydraScar
             | AimMark | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
-            Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt => Self::Mote,
+            Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt | CampPortal => Self::Mote,
             Shadow => Self::Hidden,
             _ => Self::Flat,
         }
@@ -475,6 +477,7 @@ pub(crate) fn mirror(
     mut library: ResMut<Library>,
     body_light: Res<BodyLight>,
     time: Res<Time>,
+    screen: Res<State<GameState>>,
     mut twins: ResMut<Twins>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -581,7 +584,7 @@ pub(crate) fn mirror(
             Visibility::Hidden,
             NoFrustumCulling,
             Twin,
-            DespawnOnExit(GameState::InRun),
+            DespawnOnExit(*screen.get()),
         ));
         if !class.casts_shadow() {
             twin.insert(NotShadowCaster);
@@ -629,7 +632,7 @@ pub(crate) fn mirror(
                         NotShadowCaster,
                         NotShadowReceiver,
                         ShotGlowTwin,
-                        DespawnOnExit(GameState::InRun),
+                        DespawnOnExit(*screen.get()),
                     ))
                     .id();
                 glows.0.insert(shot, (glow, now));
@@ -668,7 +671,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<Library>()
         .init_resource::<Twins>()
         .init_resource::<Glows>()
-        .add_systems(OnEnter(GameState::InRun), (index_sheets, forget));
+        .add_systems(OnEnter(GameState::InRun), (index_sheets, forget))
+        .add_systems(OnEnter(GameState::Hearth), (index_sheets, forget));
 }
 
 #[cfg(test)]

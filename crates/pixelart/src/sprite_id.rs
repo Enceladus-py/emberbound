@@ -316,6 +316,53 @@ pub enum SpriteId {
     /// 12x16 far stone of a Sprint objective: a tall standing stone carved
     /// with a glowing tamga (it pulses).
     TamgaStone,
+    // --- The Hearth camp (#424) ---
+    /// 16x16 Smith of the Hearth camp at work: idle, then talking.
+    SmithIdle,
+    /// The same, talking.
+    SmithTalk,
+    /// 16x16 Quartermaster with his ledger: idle, then talking.
+    QuartermasterIdle,
+    /// The same, talking.
+    QuartermasterTalk,
+    /// 16x16 Alchemist stirring: idle, then talking.
+    AlchemistIdle,
+    /// The same, talking.
+    AlchemistTalk,
+    /// 16x16 Tailor with a bolt of cloth: idle, then talking.
+    TailorIdle,
+    /// The same, talking.
+    TailorTalk,
+    /// 16x16 Chronicler writing: idle, then talking.
+    ChroniclerIdle,
+    /// The same, talking.
+    ChroniclerTalk,
+    /// 16x16 Dragon keeper with a fish: idle, then talking.
+    KeeperIdle,
+    /// The same, talking.
+    KeeperTalk,
+    /// 32x32 great fire in the middle of the camp.
+    CampFire,
+    /// 16x16 anvil: cold, then glowing for each Forge branch (Blade, Hearth, Ember).
+    CampAnvil,
+    /// 32x20 table the gear worn lies on.
+    CampRack,
+    /// 20x20 bubbling cauldron.
+    CampCauldron,
+    /// 28x16 dye vats.
+    CampVats,
+    /// 16x20 lectern with an open book.
+    CampLectern,
+    /// 24x24 dragons' perch and nest.
+    CampRoost,
+    /// 40x48 realm gate: a stone arch, its marks pulsing.
+    CampGate,
+    /// 24x34 light in the realm gate, in greys, tinted by the realm.
+    CampPortal,
+    /// 40x32 felt yurt.
+    CampYurt,
+    /// 8x10 potion bottles, one frame for each potion.
+    CampBottles,
     // --- Interface ---
     /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
     /// while the achievement is locked).
@@ -478,7 +525,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 245] = [
+    pub const ALL: [SpriteId; 268] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -671,6 +718,29 @@ impl SpriteId {
         SpriteId::ShrineStone,
         SpriteId::WarBanner,
         SpriteId::TamgaStone,
+        SpriteId::SmithIdle,
+        SpriteId::SmithTalk,
+        SpriteId::QuartermasterIdle,
+        SpriteId::QuartermasterTalk,
+        SpriteId::AlchemistIdle,
+        SpriteId::AlchemistTalk,
+        SpriteId::TailorIdle,
+        SpriteId::TailorTalk,
+        SpriteId::ChroniclerIdle,
+        SpriteId::ChroniclerTalk,
+        SpriteId::KeeperIdle,
+        SpriteId::KeeperTalk,
+        SpriteId::CampFire,
+        SpriteId::CampAnvil,
+        SpriteId::CampRack,
+        SpriteId::CampCauldron,
+        SpriteId::CampVats,
+        SpriteId::CampLectern,
+        SpriteId::CampRoost,
+        SpriteId::CampGate,
+        SpriteId::CampPortal,
+        SpriteId::CampYurt,
+        SpriteId::CampBottles,
         SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,

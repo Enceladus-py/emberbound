@@ -37,7 +37,7 @@ Measured on 2026-12-20:
 
 ## Looking at the art
 
-`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|world|scene|glyphs]`
+`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|world|scene|glyphs]`
 writes a contact sheet of every sprite (or a group), so the art can be
 looked at without running the game. The Screenshots workflow shows it in
 play.

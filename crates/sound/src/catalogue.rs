@@ -32,12 +32,17 @@ pub enum SoundId {
     UiTap,
     /// A potion drunk in a run (#421): a gulp and a bright fizz.
     Drink,
+    /// Someone of the camp speaking (#424): three soft syllables, played at
+    /// each one's own pitch.
+    Talk,
+    /// The camp at night (#424): crickets over a breath of wind, made to loop.
+    NightCamp,
     /// The Hearth's crackle, made to loop.
     FireCrackle,
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 21] = [
+    pub const ALL: [SoundId; 23] = [
         SoundId::SwordSwing,
         SoundId::SwordHit,
         SoundId::CriticalHit,
@@ -58,6 +63,8 @@ impl SoundId {
         SoundId::Heartbeat,
         SoundId::UiTap,
         SoundId::Drink,
+        SoundId::Talk,
+        SoundId::NightCamp,
         SoundId::FireCrackle,
     ];
 }
@@ -155,6 +162,25 @@ pub fn sound(id: SoundId) -> Sound {
             0.1,
             tone(Wave::Triangle, 600.0, Envelope::blip(0.25)).slide(1_400.0).vibrato(0.05, 14.0).volume(0.35),
         ),
+        Talk => Sound::of(tone(Wave::Triangle, 330.0, Envelope::blip(0.07)).slide(290.0).volume(0.5))
+            .and(0.08, tone(Wave::Triangle, 390.0, Envelope::blip(0.06)).slide(420.0).volume(0.45))
+            .and(0.16, tone(Wave::Triangle, 300.0, Envelope::blip(0.1)).slide(250.0).volume(0.5)),
+        // Two crickets chirping in turn; the wind is level from end to end,
+        // so it loops without a click.
+        NightCamp => {
+            let chirp =
+                |pitch| tone(Wave::Sine, pitch, Envelope::blip(0.045)).vibrato(0.02, 60.0).volume(0.16);
+            let wind = tone(
+                Wave::Noise,
+                140.0,
+                Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 2.0, release: 0.0 },
+            )
+            .lowpass(320.0)
+            .volume(0.14);
+            [0.2, 0.27, 0.34, 1.25, 1.32, 1.39].into_iter().fold(Sound::of(wind), |night, at| {
+                night.and(at, chirp(if at < 1.0 { 3_900.0 } else { 3_300.0 }))
+            })
+        }
         // Two seconds of pops over a low, soft rumble; level from end to end,
         // so it loops without a click.
         FireCrackle => Sound::of(

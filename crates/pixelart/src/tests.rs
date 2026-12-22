@@ -60,6 +60,20 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         Hearth => (16, 16),
         EmberCoal => (10, 10),
         ShrineStone => (6, 6),
+        SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk
+        | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle | KeeperTalk | CampAnvil => {
+            (16, 16)
+        }
+        CampFire => (32, 32),
+        CampRack => (32, 20),
+        CampCauldron => (20, 20),
+        CampVats => (28, 16),
+        CampLectern => (16, 20),
+        CampRoost => (24, 24),
+        CampGate => (40, 48),
+        CampPortal => (24, 34),
+        CampYurt => (40, 32),
+        CampBottles => (8, 10),
         WarBanner | TamgaStone => (12, 16),
         BoonGlyphs => (24, 24),
         PadRing => (32, 32),

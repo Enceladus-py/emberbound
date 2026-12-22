@@ -4,26 +4,45 @@
 // `<dir>/hub.ron` instead. An NPC's name and greetings live in the lexicon
 // (`Key::NpcName`, `Key::NpcGreeting`), and what talking opens in the UI.
 //
-// npcs: each one's place in the camp (in camp units, x right, y up, the
-//   fire at (0, 0)), its look (a hero's figure, or the realm gate's arch),
-//   how many greeting lines it has (one is picked at random each talk),
-//   and the runs played before it shows (`after_runs`, 0: always).
-// half_size: the camp reaches this far from the fire each way.
+// Everything is in camp units from the fire at (0, 0): x to the right and y
+// up the screen, a unit an art pixel, whichever way the view turns the
+// ground.
+//
+// npcs: each one's place, how many greeting lines it has (one is picked at
+//   random each talk), and the runs played before it shows (`after_runs`,
+//   0: always).
+// props: what stands in the camp, and how far across its foot blocks the way.
+// npc_blocks: how far across an NPC's feet block the way.
+// half_size: the hero can walk this far from the fire each way.
 // start: where the hero first stands.
 // reach: how near the hero must stand to talk.
 // speed: the hero's walk, in camp units a second.
 (
     npcs: [
-        (npc: Smith, at: (-150.0, 50.0), look: Hero(Bastion), greetings: 3),
-        (npc: Quartermaster, at: (-170.0, -50.0), look: Hero(Ranger), greetings: 3),
-        (npc: Alchemist, at: (-60.0, -95.0), look: Hero(Emberseer), greetings: 3),
-        (npc: Tailor, at: (70.0, -95.0), look: Hero(Duelist), greetings: 3),
-        (npc: Chronicler, at: (170.0, -45.0), look: Hero(Wyrmcaller), greetings: 2),
-        (npc: DragonKeeper, at: (150.0, 55.0), look: Hero(Warrior), greetings: 3),
-        (npc: RealmGate, at: (0.0, 100.0), look: Gate, greetings: 2),
+        (npc: Smith, at: (-104.0, 30.0), greetings: 3),
+        (npc: Quartermaster, at: (-124.0, -26.0), greetings: 3),
+        (npc: Alchemist, at: (-64.0, -64.0), greetings: 3),
+        (npc: Tailor, at: (70.0, -64.0), greetings: 3),
+        (npc: Chronicler, at: (124.0, -26.0), greetings: 2),
+        (npc: DragonKeeper, at: (106.0, 30.0), greetings: 3),
+        (npc: RealmGate, at: (0.0, 50.0), greetings: 2),
     ],
-    half_size: (240.0, 125.0),
-    start: (0.0, -35.0),
-    reach: 42.0,
-    speed: 95.0,
+    props: [
+        (prop: Fire, at: (0.0, 0.0), blocks: 19.0),
+        (prop: Anvil, at: (-85.0, 27.0), blocks: 9.0),
+        (prop: Rack, at: (-96.0, -32.0), blocks: 16.0),
+        (prop: Cauldron, at: (-42.0, -68.0), blocks: 10.0),
+        (prop: Vats, at: (44.0, -68.0), blocks: 14.0),
+        (prop: Lectern, at: (107.0, -28.0), blocks: 7.0),
+        (prop: Roost, at: (80.0, 32.0), blocks: 12.0),
+        (prop: Yurt, at: (-56.0, 66.0), blocks: 21.0),
+        (prop: Yurt, at: (56.0, 66.0), blocks: 21.0),
+        (prop: Yurt, at: (-160.0, 30.0), blocks: 21.0),
+        (prop: Yurt, at: (162.0, 24.0), blocks: 21.0),
+    ],
+    npc_blocks: 11.0,
+    half_size: (165.0, 88.0),
+    start: (0.0, -30.0),
+    reach: 36.0,
+    speed: 85.0,
 )

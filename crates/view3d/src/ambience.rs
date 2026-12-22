@@ -210,6 +210,7 @@ fn soft_disc() -> Image {
 pub(crate) fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     terrain: Res<Terrain>,
     profile: Res<PlayerProfile>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -221,7 +222,10 @@ pub(crate) fn set_up(
     let wind_dir = Vec2::new(wind.cos(), wind.sin());
     // A sand streak lies along the way it blows, as the ground is drawn.
     let wind_turn = Quat::from_rotation_arc(Vec3::X, ground_direction(wind_dir).normalize());
-    for (kind, &air) in Air::of(GroundLook::of(hero.realm)).iter().enumerate() {
+    // The camp's night has fireflies of its own fire rather than sunlight.
+    let airs: &[Air] =
+        if *screen.get() == GameState::Hearth { &[Air::Embers] } else { Air::of(GroundLook::of(hero.realm)) };
+    for (kind, &air) in airs.iter().enumerate() {
         let (color, size) = air.look();
         let mesh = meshes.add(air.mesh(size));
         let material = materials.add(StandardMaterial {
@@ -270,7 +274,7 @@ pub(crate) fn set_up(
                     }),
                 NotShadowCaster,
                 NotShadowReceiver,
-                DespawnOnExit(GameState::InRun),
+                DespawnOnExit(*screen.get()),
             ));
         }
     }

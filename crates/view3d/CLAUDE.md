@@ -1,6 +1,6 @@
 # emberbound_view3d
 
-The 3D view, on in every run: every world sprite drawn as a voxel twin, the ground and water in
+The 3D view, on in every run and in the Hearth camp (`WORLD_SCREENS`): every world sprite drawn as a voxel twin, the ground and water in
 3D, one sun per realm and a finish pass. Presentation only: it never touches gameplay entities;
 twinned sprites are only taken out of the 2D camera's list. Needs the renderer.
 
