@@ -6,508 +6,251 @@
 //! green hat, stirring; the Tailor, a rose headscarf and a bolt of cloth; the
 //! Chronicler, white-bearded over an open book; and the Dragon keeper, in a
 //! horned hood, holding up a fish. Each idles at their work and, spoken to,
-//! gestures while they talk. The props are outlined like them.
+//! gestures while they talk. Like all that stands in
+//! the world they have no dark outline: their own shades end them (#434).
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
-    BARK, BARK_DARK, COAL, CREAM, GOLD, GREEN, MAROON, ORANGE, OUTLINE, RED, SAND, SAND_LIGHT, SKY, STONE,
-    STONE_DARK, STONE_LIGHT, TAN, VIOLET, WHITE, art, outlined_art,
+    BARK, BARK_DARK, COAL, CREAM, GOLD, GREEN, MAROON, ORANGE, RED, SAND, SAND_LIGHT, SKY, STONE, STONE_DARK,
+    STONE_LIGHT, TAN, VIOLET, WHITE, art, art_keyed,
 };
 
-fn figures(frames: &[[&str; 16]]) -> Vec<Canvas> {
-    frames.iter().map(|rows| outlined_art(rows)).collect()
+/// A violet lighter than the shared palette's, for the Chronicler's lit side.
+const VIOLET_LIGHT: Rgba = rgb(0xbd7ccc);
+
+/// Something laid over a body: its art, and where its top left corner goes.
+type Part<'a> = (&'a [&'a str], i32, i32);
+
+/// One frame: a body with `parts` (an arm, what it holds, a mouth) over it.
+/// Like the heroes, each body is lit from the left: a light, a middle and a
+/// dark tone across it, with the face and the belt on the heroes' rows.
+fn figure(body: &[&str; 16], parts: &[Part]) -> Canvas {
+    let key = [('V', VIOLET_LIGHT)];
+    let mut c = art_keyed(body, &key);
+    for (rows, x, y) in parts {
+        c.blit(&art_keyed(rows, &key), *x, *y);
+    }
+    c
 }
 
+/// An open mouth, on the row under the eyes.
+const MOUTH: Part = (&["mm"], 7, 5);
+/// Eyes turned to one side: laid over the face's own.
+const GLANCE: Part = (&["ofofff"], 5, 4);
+
 /// The Smith: bald, a great brown beard, a leather apron over a red shirt.
+const SMITH: [&str; 16] = [
+    "................",
+    ".....ffffff.....",
+    "....ffffffff....",
+    "....ffffffff....",
+    "....Bfoffofb....",
+    "....tBffffBb....",
+    "....tBBBBBBb....",
+    "...RtBBBBBbbm...",
+    "..RRrtBBBbrrm...",
+    "..RRtttBBBrrm...",
+    "..RrtttBBBrm....",
+    "..ffbbbyybbb....",
+    "...rtttBBBBr....",
+    "....tttBBBB.....",
+    "....bbb.bbb.....",
+    "................",
+];
+
 /// He weighs his hammer, up and down.
 pub fn smith_idle() -> Vec<Canvas> {
-    let low = [
-        "................",
-        ".....ffff.......",
-        "....ffffff......",
-        "....ffokfok.....",
-        "....bfffff......",
-        "...bbBBBBBb.....",
-        "...rbBBBBBr.....",
-        "..rrrBBBBrrr....",
-        "..rrttBBttrr....",
-        "..rrttttttfB444.",
-        "..ffttttttfB343.",
-        "...bttttttb.343.",
-        "...bbbbybbb.....",
-        "...btttttt......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    let high = [
-        "................",
-        ".....ffff...444.",
-        "....ffffff..343.",
-        "....ffokfok.343.",
-        "....bfffff..B...",
-        "...bbBBBBBb.B...",
-        "...rbBBBBBrrf...",
-        "..rrrBBBBrrr....",
-        "..rrttBBttr.....",
-        "..rrtttttt......",
-        "..ffttttttb.....",
-        "...bttttttb.....",
-        "...bbbbybbb.....",
-        "...btttttt......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[low, low, high, low])
+    let low: Part = (&["rm...", "ffBB4", "...44", "...32"], 11, 9);
+    let high: Part = (&["443", "432", ".B.", ".B.", "ff.", "rm.", "m.."], 12, 3);
+    [low, low, high, low].iter().map(|&arm| figure(&SMITH, &[arm])).collect()
 }
 
 pub fn smith_talk() -> Vec<Canvas> {
-    let open = [
-        "................",
-        ".....ffff.......",
-        "....ffffff......",
-        "....ffokfok.....",
-        "....bfffff......",
-        "...bbBmmBBb.....",
-        "...rbBBBBBr..f..",
-        "..rrrBBBBrrrrf..",
-        "..rrttBBttrr....",
-        "..rrtttttt......",
-        "..ffttttttb.....",
-        "...bttttttb.....",
-        "...bbbbybbb.....",
-        "...btttttt......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    let shut = [
-        "................",
-        "................",
-        ".....ffff.......",
-        "....ffffff......",
-        "....ffokfok.....",
-        "....bfffff......",
-        "...bbBBBBBb.....",
-        "..rrbBBBBBrr....",
-        "..rrtBBBBtrr....",
-        "..rrttttttrff...",
-        "..ffttttttb.....",
-        "...bttttttb.....",
-        "...bbbbybbb.....",
-        "...btttttt......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[open, shut])
+    let mouth: Part = (&["mm"], 7, 6);
+    vec![
+        figure(&SMITH, &[mouth, (&["..f", ".ff", "rm.", "m.."], 12, 6)]),
+        figure(&SMITH, &[(&["rrff", "mm.."], 12, 8)]),
+    ]
 }
 
 /// The Quartermaster: a fur cap, a black moustache and a blue coat, going
 /// through a ledger.
+const QUARTERMASTER: [&str; 16] = [
+    "................",
+    ".....tBtBtb.....",
+    "....tBtBtBbb....",
+    "....BbBbBbbb....",
+    "....kfoffofk....",
+    "....ffkkkkff....",
+    ".....ffffff.....",
+    "...tttByBbbb....",
+    "..UUUuuyuunnn...",
+    "..UUUuuyuunnn...",
+    "..UUuuuyuunn....",
+    "..ffbbbyybbb....",
+    "...UUuuyuunn....",
+    "...UUuu.unnn....",
+    "....bbb.bbb.....",
+    "................",
+];
+
 pub fn quartermaster_idle() -> Vec<Canvas> {
-    let reads = [
-        "................",
-        ".....BBBBB......",
-        "....BtBtBtB.....",
-        "....bBbBbBb.....",
-        "....kffoffo.....",
-        "....kfkkkkf.....",
-        ".....ffffff.....",
-        "...nnuuyuun.....",
-        "..nnuuuyuuun....",
-        "..nnuuuyffSSSB..",
-        "..nnuuuyffS3SB..",
-        "...nuuuyuuSSSB..",
-        "...bbbbybbb.....",
-        "...nnuuuuun.....",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    let looks = [
-        "................",
-        ".....BBBBB......",
-        "....BtBtBtB.....",
-        "....bBbBbBb.....",
-        "....kfoffof.....",
-        "....kfkkkkf.....",
-        ".....ffffff.....",
-        "...nnuuyuun.....",
-        "..nnuuuyuuun....",
-        "..nnuuuyuffSSB..",
-        "..nnuuuyuffS3B..",
-        "...nuuuyuu.SSB..",
-        "...bbbbybbb.....",
-        "...nnuuuuun.....",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[reads, reads, looks, reads])
+    let reads: Part = (&["BSSSbSSsb", "BS3SbS3sb", "fS3SbS3sf", "BBBBbBBBb"], 5, 8);
+    let turns: Part = (&["BSSSSs.sb", "BS3SSS3sb", "fS3SbS3sf", "BBBBbBBBb"], 5, 8);
+    vec![
+        figure(&QUARTERMASTER, &[reads]),
+        figure(&QUARTERMASTER, &[reads]),
+        figure(&QUARTERMASTER, &[turns, GLANCE]),
+        figure(&QUARTERMASTER, &[reads]),
+    ]
 }
 
 pub fn quartermaster_talk() -> Vec<Canvas> {
-    let open = [
-        "................",
-        ".....BBBBB......",
-        "....BtBtBtB.....",
-        "....bBbBbBb.....",
-        "....kffoffo.....",
-        "....kfkkkkf.....",
-        ".....ffmmff..f..",
-        "...nnuuyuun.nf..",
-        "..nnuuuyuuunn...",
-        "..nnuuuyuuun....",
-        ".SSffuuyuuu.....",
-        ".S3SuuuyuuU.....",
-        ".SSbbbbybbb.....",
-        "...nnuuuuun.....",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    let shut = [
-        "................",
-        ".....BBBBB......",
-        "....BtBtBtB.....",
-        "....bBbBbBb.....",
-        "....kffoffo.....",
-        "....kfkkkkf.....",
-        ".....ffffff.....",
-        "...nnuuyuun.....",
-        "..nnuuuyuuunn...",
-        "..nnuuuyuuunnff.",
-        ".SSffuuyuuu.....",
-        ".S3SuuuyuuU.....",
-        ".SSbbbbybbb.....",
-        "...nnuuuuun.....",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[open, shut])
+    let ledger: Part = (&["BSSb", "BS3b", "fSSb", "BBBb"], 1, 9);
+    vec![
+        figure(&QUARTERMASTER, &[ledger, (&["mm"], 7, 6), (&["..f", ".ff", "un.", "n.."], 12, 6)]),
+        figure(&QUARTERMASTER, &[ledger, (&["unff", "nn.."], 12, 8)]),
+    ]
 }
 
 /// The Alchemist: a tall green hat, a grey plait and a long green robe,
-/// stirring with a ladle.
+/// stirring with a ladle. The greens turn to jade in the world.
+const ALCHEMIST: [&str; 16] = [
+    "......lG........",
+    ".....lGGg.......",
+    ".....lGGGg......",
+    "....yyyyyyyO....",
+    "...llGGGGGGgg...",
+    "....3foffof2....",
+    "....3ffffff2....",
+    "....33ffff2.....",
+    "...3llGGGGgg....",
+    "..l3lGGLGGggg...",
+    "..l3GGGGGGgg....",
+    "..ffbbbyybbb....",
+    "...lGGGLGGgg....",
+    "..llGGGGGGggg...",
+    "..llGGGLGGggg...",
+    "................",
+];
+
 pub fn alchemist_idle() -> Vec<Canvas> {
-    let left = [
-        "......gG........",
-        ".....gGGG.......",
-        ".....gGGG.......",
-        "....yyyyyy......",
-        "...gGGGGGGG.....",
-        "....3ffoffo.....",
-        "....3fffff......",
-        "...33GffGG......",
-        "...3gGGGGGG.....",
-        "..ggGGLGGGffB...",
-        "..ggGGGGGG..B...",
-        "..gGGGLGGG...B..",
-        "..gGGGGGGG...B..",
-        "..gGGGLGGGG..4..",
-        "..ggggggggg.....",
-        "................",
-    ];
-    let right = [
-        "......gG........",
-        ".....gGGG.......",
-        ".....gGGG.......",
-        "....yyyyyy......",
-        "...gGGGGGGG.....",
-        "....3ffoffo.....",
-        "....3fffff......",
-        "...33GffGG......",
-        "...3gGGGGGG.....",
-        "..ggGGLGGGGffB..",
-        "..ggGGGGGG..B...",
-        "..gGGGLGGG..B...",
-        "..gGGGGGGG.B....",
-        "..gGGGLGGGG4....",
-        "..ggggggggg.....",
-        "................",
-    ];
-    figures(&[left, right])
+    vec![
+        figure(&ALCHEMIST, &[(&["gff.", "..B.", "..B.", "...B", "...B", "..44"], 11, 9)]),
+        figure(&ALCHEMIST, &[(&["ggff", "...B", "..B.", "..B.", ".B..", "44.."], 11, 9)]),
+    ]
 }
 
 pub fn alchemist_talk() -> Vec<Canvas> {
-    let open = [
-        "......gG........",
-        ".....gGGG.......",
-        ".....gGGG.......",
-        "....yyyyyy......",
-        "...gGGGGGGG.....",
-        "....3ffoffo.i...",
-        "....3ffmmf..R...",
-        "...33GffGG.RRR..",
-        "...3gGGGGG.RRR..",
-        "..ggGGLGGGGff...",
-        "..ggGGGGGG......",
-        "..gGGGLGGG......",
-        "..gGGGGGGG......",
-        "..gGGGLGGGG.....",
-        "..ggggggggg.....",
-        "................",
-    ];
-    let shut = [
-        "......gG........",
-        ".....gGGG.......",
-        ".....gGGG.......",
-        "....yyyyyy......",
-        "...gGGGGGGG.....",
-        "....3ffoffo.....",
-        "....3fffff..i...",
-        "...33GffGG..R...",
-        "...3gGGGGG.RRR..",
-        "..ggGGLGGG.RRR..",
-        "..ggGGGGGGGff...",
-        "..gGGGLGGG......",
-        "..gGGGGGGG......",
-        "..gGGGLGGGG.....",
-        "..ggggggggg.....",
-        "................",
-    ];
-    figures(&[open, shut])
+    let flask: &[&str] = &["..i.", "..i.", ".RRr", ".Rrr", "gff.", "g..."];
+    vec![figure(&ALCHEMIST, &[(&["mm"], 7, 6), (flask, 11, 4)]), figure(&ALCHEMIST, &[(flask, 11, 5)])]
 }
 
 /// The Tailor: a coral headscarf over dark hair, a cream dress with a red
 /// sash, and a bolt of blue cloth over her arm.
+const TAILOR: [&str; 16] = [
+    "................",
+    ".....RRRrrr.....",
+    "....RRRRrrrm....",
+    "....RRyRryrm....",
+    "....kfoffofm....",
+    "....kffffffm....",
+    ".....kffffk.....",
+    "....SSffffs.....",
+    "...SSSSSSsst....",
+    "..SSSSSSSssst...",
+    "..SSSSSSSsst....",
+    "..ffrrrrrrmm....",
+    "...SSSSSSsst....",
+    "..SSSSSSSssst...",
+    "..RRRRrrrrmmm...",
+    "................",
+];
+
 pub fn tailor_idle() -> Vec<Canvas> {
-    let holds = [
-        "................",
-        ".....RRRR.......",
-        "....RRYRRR......",
-        "...rRRRRRRR.....",
-        "...rkffoffo.....",
-        "...rkfffff......",
-        "...rkkfff.......",
-        "....SSffSS......",
-        "...SSSSSSSS.....",
-        "..sSSSSSffUUUU..",
-        "..ffSSSSffUuUu..",
-        "...rrrrrrrUUUU..",
-        "...sSSSSSSuUuU..",
-        "..sSSSSSSSUUUU..",
-        "..RRRRRRRRR.....",
-        "....BB..BB......",
-    ];
-    let eyes = [
-        "................",
-        ".....RRRR.......",
-        "....RRYRRR......",
-        "...rRRRRRRR.....",
-        "...rkffoffo.....",
-        "...rkfffff......",
-        "...rkkfff.......",
-        "....SSffSS......",
-        "...SSSSSSSUUUU..",
-        "..sSSSSSffUuUu..",
-        "..ffSSSSffUUUU..",
-        "...rrrrrrruUuU..",
-        "...sSSSSSSUUUU..",
-        "..sSSSSSSSS.....",
-        "..RRRRRRRRR.....",
-        "....BB..BB......",
-    ];
-    figures(&[holds, holds, eyes, holds])
+    let cloth: &[&str] = &["UUuun", "UiUun", "UUuin", "UiUun", "UUuun"];
+    let holds = figure(&TAILOR, &[(cloth, 10, 9), (&["ff"], 9, 11)]);
+    let eyes = figure(&TAILOR, &[(cloth, 10, 8), (&["ff"], 9, 10)]);
+    vec![holds.clone(), holds.clone(), eyes, holds]
 }
 
 pub fn tailor_talk() -> Vec<Canvas> {
-    let open = [
-        "................",
-        ".....RRRR.......",
-        "....RRYRRR......",
-        "...rRRRRRRR.....",
-        "...rkffoffo.....",
-        "...rkffmff..ff..",
-        "...rkkfff...S...",
-        "....SSffSS.SS...",
-        "...SSSSSSSSS....",
-        "UUUfSSSSSS......",
-        "uUuffSSSSS......",
-        "UUUrrrrrrr......",
-        "uUuSSSSSSS......",
-        "..sSSSSSSSS.....",
-        "..RRRRRRRRR.....",
-        "....BB..BB......",
-    ];
-    let shut = [
-        "................",
-        ".....RRRR.......",
-        "....RRYRRR......",
-        "...rRRRRRRR.....",
-        "...rkffoffo.....",
-        "...rkfffff......",
-        "...rkkfff.......",
-        "....SSffSS......",
-        "...SSSSSSSSSff..",
-        "UUUfSSSSSS......",
-        "uUuffSSSSS......",
-        "UUUrrrrrrr......",
-        "uUuSSSSSSS......",
-        "..sSSSSSSSS.....",
-        "..RRRRRRRRR.....",
-        "....BB..BB......",
-    ];
-    figures(&[open, shut])
+    let cloth: Part = (&["UUun", "UiUn", "UUun", "UiUn"], 0, 9);
+    let hand: Part = (&["ff"], 2, 11);
+    vec![
+        figure(&TAILOR, &[cloth, hand, MOUTH, (&["..f", ".ff", "st.", "t.."], 12, 6)]),
+        figure(&TAILOR, &[cloth, hand, (&["stff", "tt.."], 12, 8)]),
+    ]
 }
 
 /// The Chronicler: a round violet cap, a white beard to his belt and a
 /// violet robe, writing in an open book.
+const CHRONICLER: [&str; 16] = [
+    "................",
+    ".....VPPPPp.....",
+    "....VyPPyPyp....",
+    "....VPPPPPpp....",
+    "....wfoffof3....",
+    "....wwffff43....",
+    "....wwwwww43....",
+    "...VPwwww43p....",
+    "..VVPwwww4ppp...",
+    "..VVPwwww4ppp...",
+    "..VPPPww4Ppp....",
+    "..ffyyyyyyOp....",
+    "...VPPPPPPpp....",
+    "..VVPPPPPPppp...",
+    "..VVPPPPPPppp...",
+    "................",
+];
+
 pub fn chronicler_idle() -> Vec<Canvas> {
-    let writes = [
-        "................",
-        ".....PPPP.......",
-        "....PyPyPy......",
-        "....pPPPPP......",
-        "....wffoffo.....",
-        "....wwffff......",
-        "....wwwwww......",
-        "...pPwwwwwP.....",
-        "..ppPwwwwPPP.w..",
-        "..ppPPwwwPffw...",
-        "..ppPPwwPPSSkSS.",
-        "..pPPPPwPBSSBSSB",
-        "..pPPPPPPPBBBBB.",
-        "..pPPPPPPPP.....",
-        "..ppppppppp.....",
-        "................",
-    ];
-    let thinks = [
-        "................",
-        ".....PPPP.......",
-        "....PyPyPy......",
-        "....pPPPPP......",
-        "....wfoffof.....",
-        "....wwffff......",
-        "....wwwwww..w...",
-        "...pPwwwwwPw....",
-        "..ppPwwwwPff....",
-        "..ppPPwwwPP.....",
-        "..ppPPwwPPSSkSS.",
-        "..pPPPPwPBSSBSSB",
-        "..pPPPPPPPBBBBB.",
-        "..pPPPPPPPP.....",
-        "..ppppppppp.....",
-        "................",
-    ];
-    figures(&[writes, writes, thinks, writes])
+    let book: Part = (&["SSSbSSs", "S3SbS3s", "BBBbBBb"], 8, 11);
+    let writes = figure(&CHRONICLER, &[book, (&["..ww", "pw3.", "ff.."], 11, 8)]);
+    let thinks = figure(&CHRONICLER, &[book, GLANCE, (&["..w", ".w3", "ff.", "pp.", "p.."], 12, 5)]);
+    vec![writes.clone(), writes.clone(), thinks, writes]
 }
 
 pub fn chronicler_talk() -> Vec<Canvas> {
-    let open = [
-        "................",
-        ".....PPPP.......",
-        "....PyPyPy......",
-        "....pPPPPP......",
-        "....wffoffo.....",
-        "....wwffff..ff..",
-        "....wwmmww..P...",
-        "...pPwwwwwPPP...",
-        "..ppPwwwwPPP....",
-        "..ppPPwwwPP.....",
-        "BBBfPPwwPPP.....",
-        "SSBfPPPwPPP.....",
-        "BBBPPPPPPPP.....",
-        "..pPPPPPPPP.....",
-        "..ppppppppp.....",
-        "................",
-    ];
-    let shut = [
-        "................",
-        ".....PPPP.......",
-        "....PyPyPy......",
-        "....pPPPPP......",
-        "....wffoffo.....",
-        "....wwffff......",
-        "....wwwwww......",
-        "...pPwwwwwP.....",
-        "..ppPwwwwPPPPff.",
-        "..ppPPwwwPP.....",
-        "BBBfPPwwPPP.....",
-        "SSBfPPPwPPP.....",
-        "BBBPPPPPPPP.....",
-        "..pPPPPPPPP.....",
-        "..ppppppppp.....",
-        "................",
-    ];
-    figures(&[open, shut])
+    let book: Part = (&["BBBb", "BSyb", "fySb", "BBBb"], 1, 9);
+    vec![
+        figure(&CHRONICLER, &[book, (&["mm"], 7, 5), (&["..f", ".ff", "Pp.", "p.."], 12, 6)]),
+        figure(&CHRONICLER, &[book, (&["Ppff", "pp.."], 12, 8)]),
+    ]
 }
 
 /// The Dragon keeper: a scaled orange hood with two horns, a scarred leather
 /// coat and one big glove, tempting the dragons with a fish.
+const KEEPER: [&str; 16] = [
+    "...S........s...",
+    "...SSyOOOOss....",
+    "....yOOOOOrr....",
+    "....yOrOOrOr....",
+    "....Ofoffofr....",
+    "....Offffffr....",
+    ".....Offffr.....",
+    "...tBOOOOrrb....",
+    "..ttBBOOrBbbb...",
+    "..ttBBtBBbbbb...",
+    "..tBBBtBBbbb....",
+    "..ffrrryyrrr....",
+    "...tBBBBBbbb....",
+    "...ttBB.Bbbb....",
+    "....111.111.....",
+    "................",
+];
+
 pub fn keeper_idle() -> Vec<Canvas> {
-    let low = [
-        "................",
-        "...S......S.....",
-        "...SS.OO.SS.....",
-        "....SOOOOS......",
-        "....OOrOrOO.....",
-        "....OffoffO.....",
-        "....OfffffO.....",
-        ".....OffOO......",
-        "...bBOOOOBb.....",
-        "..bbBBtBBBbkk...",
-        "..bbBBtBBB.kk...",
-        "..ffBBtBBB.U.U..",
-        "...bbbybbb..U...",
-        "...bBBBBBB.UiU..",
-        "....kkk.kkkUiU..",
-        "............U...",
-    ];
-    let high = [
-        "................",
-        "...S......S.U...",
-        "...SS.OO.SSUiU..",
-        "....SOOOOS.UiU..",
-        "....OOrOrOO.U...",
-        "....OffoffOU.U..",
-        "....OfffffOkk...",
-        ".....OffOO.kk...",
-        "...bBOOOOBbb....",
-        "..bbBBtBBBb.....",
-        "..bbBBtBBB......",
-        "..ffBBtBBB......",
-        "...bbbybbb......",
-        "...bBBBBBB......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[low, low, high, high])
+    let low: Part = (&["b22.", ".21.", ".UU.", "UiUu", ".UU.", ".uu.", "U..u"], 12, 8);
+    let high: Part = (&["U..u", ".uu.", ".UU.", "UiUu", ".UU.", ".22.", "b21.", "b..."], 12, 1);
+    [low, low, high, high].iter().map(|&arm| figure(&KEEPER, &[arm])).collect()
 }
 
 pub fn keeper_talk() -> Vec<Canvas> {
-    let open = [
-        "................",
-        "...S......S.....",
-        "...SS.OO.SS.....",
-        "....SOOOOS......",
-        "....OOrOrOO.....",
-        "....OffoffO.kk..",
-        "....OfmmmfO.kk..",
-        ".....OffOO.bb...",
-        "...bBOOOOBbb....",
-        "..bbBBtBBBb.....",
-        "..bbBBtBBB......",
-        "..ffBBtBBB......",
-        "...bbbybbb......",
-        "...bBBBBBB......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    let shut = [
-        "................",
-        "...S......S.....",
-        "...SS.OO.SS.....",
-        "....SOOOOS......",
-        "....OOrOrOO.....",
-        "....OffoffO.....",
-        "....OfffffO.....",
-        ".....OffOO......",
-        "...bBOOOOBb.....",
-        "..bbBBtBBBbbkk..",
-        "..bbBBtBBB..kk..",
-        "..ffBBtBBB......",
-        "...bbbybbb......",
-        "...bBBBBBB......",
-        "....kkk.kkk.....",
-        "................",
-    ];
-    figures(&[open, shut])
+    vec![
+        figure(&KEEPER, &[MOUTH, (&[".22", ".21", "bb.", "b.."], 12, 5)]),
+        figure(&KEEPER, &[(&["b22", "b21"], 12, 8)]),
+    ]
 }
 
 /// 32x32 great camp fire: a ring of stones, crossed logs and a tall flame.
@@ -551,7 +294,7 @@ pub fn fire() -> Vec<Canvas> {
             for (x, y) in [(5.0, 26.0), (9.0, 28.0), (14.0, 29.0), (19.0, 29.0), (23.5, 28.0), (27.0, 26.0)] {
                 stone(&mut c, x, y, 2.6);
             }
-            c.outlined(OUTLINE)
+            c
         })
         .collect()
 }
@@ -589,7 +332,7 @@ pub fn anvil() -> Vec<Canvas> {
         .iter()
         .map(|(edge, tip)| {
             let rows: Vec<String> = rows.iter().map(|row| row.replace('e', edge).replace('E', tip)).collect();
-            outlined_art(&rows.iter().map(String::as_str).collect::<Vec<_>>())
+            art(&rows.iter().map(String::as_str).collect::<Vec<_>>())
         })
         .collect()
 }
@@ -613,7 +356,7 @@ pub fn rack() -> Vec<Canvas> {
     }
     c.fill_rect(5, 5, 1, 7, MAROON);
     c.fill_rect(26, 5, 1, 7, MAROON);
-    vec![c.outlined(OUTLINE)]
+    vec![c]
 }
 
 /// 20x20 cauldron over embers, bubbling. Three frames.
@@ -646,7 +389,7 @@ pub fn cauldron() -> Vec<Canvas> {
                 c.set(x + 1, y, BREW);
             }
             c.fill_rect(4, 9, 1, 3, STONE_LIGHT);
-            c.outlined(OUTLINE)
+            c
         })
         .collect()
 }
@@ -665,7 +408,7 @@ pub fn vats() -> Vec<Canvas> {
         c.ellipse(x + 0.5, 4.5 + front, 4.5, 2.0, TAN);
         c.ellipse(x + 0.5, 4.5 + front, 3.4, 1.2, dye);
     }
-    vec![c.outlined(OUTLINE)]
+    vec![c]
 }
 
 /// 16x20 lectern: a stand of dark wood with a great open book and a candle.
@@ -700,7 +443,7 @@ pub fn lectern() -> Vec<Canvas> {
                 .chain([blank, blank].iter())
                 .copied()
                 .collect();
-            outlined_art(&rows)
+            art(&rows)
         })
         .collect()
 }
@@ -725,7 +468,7 @@ pub fn roost() -> Vec<Canvas> {
     for x in (4..21).step_by(3) {
         c.line((x as f32, 17.0), (x as f32 + 2.0, 20.0), 1.0, SAND_LIGHT);
     }
-    vec![c.outlined(OUTLINE)]
+    vec![c]
 }
 
 /// 40x48 realm gate: a great arch of old stones carved with tamgas that
@@ -762,7 +505,7 @@ pub fn gate() -> Vec<Canvas> {
             for (x, y) in [(19, 3), (20, 3), (18, 4), (21, 4), (18, 5), (21, 5), (19, 6), (20, 6)] {
                 c.set(x, y, glow);
             }
-            c.outlined(OUTLINE)
+            c
         })
         .collect()
 }
@@ -802,7 +545,7 @@ pub fn board() -> Vec<Canvas> {
                 c.fill_rect(11, 14, 3, 3, RED);
                 c.set(12, 15, GOLD);
             }
-            c.outlined(OUTLINE)
+            c
         })
         .collect()
 }
@@ -861,7 +604,7 @@ pub fn yurt() -> Vec<Canvas> {
     c.fill_rect(16, 19, 8, 11, MAROON);
     c.fill_rect(17, 20, 6, 10, VIOLET);
     c.fill_rect(19, 20, 1, 10, GOLD);
-    vec![c.outlined(OUTLINE)]
+    vec![c]
 }
 
 /// 8x10 potion bottles, one frame for each potion (healing red, shielding
@@ -878,7 +621,7 @@ pub fn bottles() -> Vec<Canvas> {
             let rows: Vec<String> = std::iter::once(blank)
                 .chain(rows.iter().map(|row| row.replace('c', &liquid.to_string())))
                 .collect();
-            art(&rows.iter().map(String::as_str).collect::<Vec<_>>()).outlined(OUTLINE)
+            art(&rows.iter().map(String::as_str).collect::<Vec<_>>())
         })
         .collect()
 }

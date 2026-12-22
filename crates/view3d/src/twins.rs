@@ -292,8 +292,9 @@ impl Library {
                 let (id, _, frame, flip) = key;
                 let size = sprites.size(id).as_uvec2();
                 // Bodies and shots keep their dark rim; everything else is
-                // shaped by the light alone.
-                let pixels = if class.keeps_outline() {
+                // shaped by the light alone. Gear is drawn with a rim for the
+                // interface, and loses it lying in the world (#434).
+                let pixels = if class.keeps_outline() && id != SpriteId::GearIcons {
                     sprites.pixels(id, frame).to_vec()
                 } else {
                     voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)

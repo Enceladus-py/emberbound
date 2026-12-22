@@ -519,13 +519,18 @@ pub(crate) fn drawn_by(id: SpriteId) -> Option<(Dressed, Wearer)> {
 }
 
 /// `frames` of `id` given the finish its kind takes in the world: a green
-/// monster's accent, and a character's soft edges.
+/// monster's accent, and the soft edges of a character or of the camp.
 fn finished(id: SpriteId, frames: Vec<Canvas>) -> SpriteSheet {
     let frames = match accent(id) {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
         None => frames,
     };
-    let frames = if is_character(id) { frames.iter().map(soften).collect() } else { frames };
+    let props = format!("{id:?}").starts_with("Camp");
+    let frames = if is_character(id) || is_camp(id) {
+        frames.iter().map(|frame| soften(frame, if props { &LIGHTS } else { &[] })).collect()
+    } else {
+        frames
+    };
     SpriteSheet::from_frames(frames)
 }
 
@@ -544,14 +549,16 @@ const JADE_SCALES: [Rgba; 5] = [rgb(0x22685a), rgb(0x3f9e86), rgb(0x2f8270), rgb
 
 /// The accent a green character is drawn in instead: goblins and their
 /// king violet, the wyrmling and its elder, the moss dragon, teal, the bog
-/// toad magenta, and the Mossback companions jade.
+/// toad magenta, and the Mossback companions and the Alchemist jade.
 fn accent(id: SpriteId) -> Option<[Rgba; 5]> {
     use SpriteId::*;
     match id {
         Goblin | GoblinKing => Some(VIOLET_SKIN),
         Wyrmling | DragonMoss => Some(TEAL_SCALES),
         BogToad => Some(MAGENTA_HIDE),
-        MossbackHatchling | MossbackFledgling | MossbackDrake => Some(JADE_SCALES),
+        MossbackHatchling | MossbackFledgling | MossbackDrake | AlchemistIdle | AlchemistTalk => {
+            Some(JADE_SCALES)
+        }
         _ => None,
     }
 }
@@ -615,6 +622,18 @@ fn is_character(id: SpriteId) -> bool {
         )
 }
 
+/// Whether a sprite stands in the Hearth camp: its people and its props take
+/// the characters' finish too, so they belong beside the hero (#434). The
+/// light in the gate has no edge of its own.
+fn is_camp(id: SpriteId) -> bool {
+    use SpriteId::*;
+    let name = format!("{id:?}");
+    ["Smith", "Quartermaster", "Alchemist", "Tailor", "Chronicler", "Keeper", "Camp"]
+        .iter()
+        .any(|kin| name.starts_with(kin))
+        && id != CampPortal
+}
+
 /// The dark colours characters are painted in, and the ones they take in
 /// the world: the same hues, raised just enough that nothing reads as a
 /// flat black hole, but still deep, so characters keep their weight
@@ -636,12 +655,16 @@ const RIM_SHADE: Rgba = rgb(0x231c33);
 /// The rim's light: the warm sun on the top edges.
 const RIM_LIGHT: Rgba = rgb(0xffdca8);
 
+/// The colours of the camp's flames, embers and bubbles: they shine, so no
+/// shade falls on their edges.
+const LIGHTS: [Rgba; 5] = [palette::ORANGE, palette::GOLD, palette::CREAM, palette::LIME, palette::VENOM];
+
 /// A character in the world's finish, for the 3D view: the dark outline
 /// round its shape comes off, its darkest colours rise a little, and its
 /// own edges carry its shape instead: warm where the sun falls (top) and
 /// deep violet where it doesn't (bottom and right), like the light in the
-/// world around it. The outlines inside it, like eyes and seams, stay.
-fn soften(frame: &Canvas) -> Canvas {
+/// world around it. The outlines inside it, like eyes and seams, stay, and so do `lights`.
+fn soften(frame: &Canvas, lights: &[Rgba]) -> Canvas {
     let (w, h) = (frame.width() as i32, frame.height() as i32);
     let opaque = |canvas: &Canvas, x: i32, y: i32| canvas.get(x, y)[3] > 0;
     // The outline's outer ring: outline pixels open to the outside.
@@ -659,7 +682,7 @@ fn soften(frame: &Canvas) -> Canvas {
     for y in 0..h {
         for x in 0..w {
             let color = body.get(x, y);
-            if color[3] == 0 {
+            if color[3] == 0 || lights.contains(&color) {
                 continue;
             }
             let lifted = LIFTED
@@ -729,6 +752,8 @@ mod tests {
             DragonMoss,
             MossbackHatchling,
             MossbackDrake,
+            AlchemistIdle,
+            AlchemistTalk,
         ] {
             for frame in sheet(id).frames {
                 for px in frame.chunks(4).filter(|px| px[3] > 0) {
@@ -740,8 +765,8 @@ mod tests {
     }
 
     #[test]
-    fn characters_have_no_dark_outline() {
-        for id in SpriteId::ALL.into_iter().filter(|&id| is_character(id)) {
+    fn characters_and_the_camp_have_no_dark_outline() {
+        for id in SpriteId::ALL.into_iter().filter(|&id| is_character(id) || is_camp(id)) {
             let sheet = sheet(id);
             let (w, h) = (sheet.frame_width as i32, sheet.frame_height as i32);
             for pixels in &sheet.frames {
@@ -767,6 +792,7 @@ mod tests {
             }
         }
         assert!(is_character(SpriteId::HeroIdle) && is_character(SpriteId::DragonAshen));
+        assert!(is_camp(SpriteId::SmithIdle) && is_camp(SpriteId::CampYurt) && !is_camp(SpriteId::Tree));
         assert!(!is_character(SpriteId::Tree) && !is_character(SpriteId::Arrow));
     }
 }
