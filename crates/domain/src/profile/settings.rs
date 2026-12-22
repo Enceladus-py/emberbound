@@ -200,6 +200,8 @@ pub struct Settings {
     /// Swap the touch stick and buttons to the other sides.
     pub left_handed: bool,
     pub show_fps: bool,
+    /// The old grid menu instead of the Hearth camp (#424).
+    pub simple_menu: bool,
     /// Share anonymous play stats (#71). Off until the player turns it on.
     pub analytics: bool,
     pub volumes: Volumes,
@@ -244,6 +246,7 @@ impl Default for Settings {
             stick_size: StickSize::Medium,
             left_handed: false,
             show_fps: false,
+            simple_menu: false,
             analytics: false,
             volumes: Volumes::default(),
             graphics: GraphicsQuality::High,

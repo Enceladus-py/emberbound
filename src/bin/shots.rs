@@ -55,6 +55,7 @@ fn tour() -> Vec<Step> {
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
+        (GameState::Hearth, "hearth"),
         (GameState::Settings, "settings"),
     ] {
         steps.extend([Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}"))]);

@@ -20,6 +20,7 @@ fn rich_profile() -> Profile {
             stick_size: StickSize::Large,
             left_handed: true,
             show_fps: true,
+            simple_menu: true,
             analytics: true,
             volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             graphics: GraphicsQuality::Low,

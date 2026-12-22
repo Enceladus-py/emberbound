@@ -65,6 +65,8 @@ enum Row {
     /// Share anonymous play stats (#71); off until the player turns it on.
     Analytics,
     ShowFps,
+    /// The old grid menu instead of the Hearth camp (#424).
+    SimpleMenu,
     Volume,
     BusVolume(Bus),
     Mute,
@@ -82,7 +84,7 @@ impl Row {
         if touch {
             rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
         }
-        rows.extend([Row::Analytics, Row::ShowFps, Row::Graphics]);
+        rows.extend([Row::Analytics, Row::SimpleMenu, Row::ShowFps, Row::Graphics]);
         rows.extend(Row::SOUND);
         rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
         rows
@@ -118,6 +120,7 @@ impl Row {
             Row::LeftHanded => Key::SettingLeftHanded,
             Row::Analytics => Key::SettingAnalytics,
             Row::ShowFps => Key::SettingShowFps,
+            Row::SimpleMenu => Key::SettingSimpleMenu,
             Row::Volume => Key::SettingMasterVolume,
             Row::BusVolume(bus) => Key::SettingVolume(bus),
             Row::Mute => Key::SettingMute,
@@ -154,6 +157,7 @@ impl Row {
             Row::LeftHanded => flag(settings.left_handed),
             Row::Analytics => flag(settings.analytics),
             Row::ShowFps => flag(settings.show_fps),
+            Row::SimpleMenu => flag(settings.simple_menu),
             Row::Volume => percent(volumes.master),
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
@@ -190,6 +194,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
         Row::Analytics => settings.analytics = !settings.analytics,
         Row::ShowFps => settings.show_fps = !settings.show_fps,
+        Row::SimpleMenu => settings.simple_menu = !settings.simple_menu,
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,

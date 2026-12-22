@@ -25,6 +25,7 @@ mod fps;
 mod fx;
 mod hearth;
 mod heroes;
+mod hub;
 mod hud;
 mod main_menu;
 mod menu;
@@ -85,6 +86,6 @@ impl Plugin for UiPlugin {
             shop::plugin,
             skins::plugin,
         ))
-        .add_plugins(potions::plugin);
+        .add_plugins((potions::plugin, hub::plugin));
     }
 }

@@ -402,6 +402,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             forge::ForgeUpgrade::Greed => ["Greed", "Açgözlülük"],
         },
         ForgeNodeName(node) => forge_node(node),
+        NpcName(npc) => npc_name(npc),
+        NpcGreeting(npc, line) => npc_greeting(npc, line),
+        HubTalk => ["Talk", "Konuş"],
+        HubOpen => ["Go on", "Devam"],
+        HubHintKeys => ["Move with WASD, talk with E or Enter", "WASD ile yürü, E ya da Enter ile konuş"],
+        HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
+        SettingSimpleMenu => ["Simple menu", "Sade menü"],
         ForgeBuildTab => ["Build {0}", "Dizilim {0}"],
         ForgeBuyFor => ["Buy ¤{0}", "¤{0} ile al"],
         ForgeOwned => ["Owned", "Alındı"],
@@ -774,6 +781,46 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
         WeaponId::BoneStaff => ["Bone Staff", "Kemik Asa"],
         WeaponId::DragonWhistle => ["Dragon Whistle", "Ejder Düdüğü"],
         WeaponId::ChainFlail => ["Chain Flail", "Zincirli Topuz"],
+    }
+}
+
+fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
+    use crate::hub::NpcId::*;
+    match npc {
+        Smith => ["Smith", "Demirci"],
+        Quartermaster => ["Quartermaster", "Levazımcı"],
+        Alchemist => ["Alchemist", "Simyacı"],
+        Tailor => ["Tailor", "Terzi"],
+        Chronicler => ["Chronicler", "Tarihçi"],
+        DragonKeeper => ["Dragon keeper", "Ejder bakıcısı"],
+        RealmGate => ["Realm gate", "Diyar kapısı"],
+    }
+}
+
+/// Each NPC's greetings, under 40 characters in both languages. An NPC
+/// with fewer lines in `hub.ron` never says the later ones.
+fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
+    use crate::hub::NpcId::*;
+    match (npc, line) {
+        (Smith, 0) => ["The anvil's warm. Build something.", "Örs sıcak. Bir şey dövelim."],
+        (Smith, 1) => ["Pay the anvil, grow stronger.", "Örse öde, güçlen."],
+        (Smith, _) => ["Every build starts at the stone.", "Her dizilim taştan başlar."],
+        (Quartermaster, 0) => ["Let's see what you found.", "Bakalım ne bulmuşsun."],
+        (Quartermaster, 1) => ["Rings, boots, all sorted.", "Yüzük, çizme, hepsi yerinde."],
+        (Quartermaster, _) => ["Sell me your spares.", "Fazlalarını bana sat."],
+        (Alchemist, 0) => ["A draught for the road?", "Yol için bir şerbet?"],
+        (Alchemist, 1) => ["Three to a belt, no more.", "Kuşağa üç, fazlası yok."],
+        (Alchemist, _) => ["Fresh from the cauldron.", "Kazandan yeni çıktı."],
+        (Tailor, 0) => ["Dyes and skins, friend.", "Boyalar, kıyafetler, dostum."],
+        (Tailor, 1) => ["Look sharp out there.", "Orada şık görün."],
+        (Tailor, _) => ["Scales buy the finest cloth.", "En iyi kumaş pulla alınır."],
+        (Chronicler, 0) => ["Your deeds are written here.", "Yaptıkların burada yazılı."],
+        (Chronicler, _) => ["Shall I read your records?", "Kayıtlarını okuyayım mı?"],
+        (DragonKeeper, 0) => ["The dragons are restless.", "Ejderler huzursuz."],
+        (DragonKeeper, 1) => ["Pick a friend for the road.", "Yol için bir dost seç."],
+        (DragonKeeper, _) => ["Kivo saved you a spark.", "Kivo sana bir kıvılcım ayırdı."],
+        (RealmGate, 0) => ["The gate hums with embers.", "Kapı közlerle uğulduyor."],
+        (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
     }
 }
 

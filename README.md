@@ -8,7 +8,10 @@ the flame"), bonded to a hatchling dragon called Kivo. Cut through the
 monsters of a procedurally generated valley, gather their embers, choose a
 kut (a blessing) every level, and lure out and slay three elder dragons:
 Yosgar the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant.
-Kivo grows up alongside you.
+Kivo grows up alongside you. Between runs you walk the Hearth camp round
+the fire and talk to its people: the Smith for the Forge's skill tree, the
+Quartermaster for your gear, the Alchemist for potions, and the realm gate
+to set out (Settings has a Simple menu for the old grid).
 Your best run is remembered and shown on the end screens (in the browser's
 local storage on the web, in `emberbound-best-run.txt` natively).
 

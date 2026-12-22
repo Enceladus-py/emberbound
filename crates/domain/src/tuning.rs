@@ -11,6 +11,7 @@ use crate::companion::Companions;
 use crate::encounter::Pacing;
 use crate::forge::ForgeTable;
 use crate::gear::GearTable;
+use crate::hub::HubTable;
 use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
 use crate::profile::HeroId;
@@ -48,6 +49,8 @@ pub struct Tables {
     pub potions: PotionTable,
     /// The Forge tree: its nodes, links, effects and prices (#423).
     pub forge: ForgeTable,
+    /// The Hearth camp's people and places (#424).
+    pub hub: HubTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -77,9 +80,11 @@ pub const SYNERGIES_FILE: &str = "synergies.ron";
 pub const POTIONS_FILE: &str = "potions.ron";
 /// The Forge tree's file name in a data directory.
 pub const FORGE_FILE: &str = "forge.ron";
+/// The Hearth camp's file name in a data directory.
+pub const HUB_FILE: &str = "hub.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 13] = [
+pub const FILES: [&str; 14] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -93,6 +98,7 @@ pub const FILES: [&str; 13] = [
     SYNERGIES_FILE,
     POTIONS_FILE,
     FORGE_FILE,
+    HUB_FILE,
 ];
 
 impl Tables {
@@ -147,6 +153,9 @@ impl Tables {
         }
         if let Some(text) = read(FORGE_FILE) {
             tables.forge = ForgeTable::from_ron(&text).map_err(|error| named(FORGE_FILE, error))?;
+        }
+        if let Some(text) = read(HUB_FILE) {
+            tables.hub = HubTable::from_ron(&text).map_err(|error| named(HUB_FILE, error))?;
         }
         Ok(tables)
     }
@@ -302,5 +311,7 @@ mod tests {
         assert!(error.0.starts_with("potions.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == FORGE_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("forge.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == HUB_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("hub.ron: "), "{error}");
     }
 }

@@ -30,6 +30,7 @@ use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
+use crate::hub::NpcId;
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
@@ -375,6 +376,19 @@ pub enum Key {
     // The Forge.
     /// The Forge, on the main menu and over its screen.
     MenuForge,
+    /// Someone in the Hearth camp (#424): their name.
+    NpcName(NpcId),
+    /// One of their greetings, `0` to `MAX_GREETINGS - 1`.
+    NpcGreeting(NpcId, u8),
+    /// The camp's Talk button.
+    HubTalk,
+    /// The Talk button once greeted: open their screen.
+    HubOpen,
+    /// How to walk and talk in the camp, on a keyboard and by touch.
+    HubHintKeys,
+    HubHintTouch,
+    /// The setting that brings back the old grid menu.
+    SettingSimpleMenu,
     /// The old Forge's upgrades' names (#64); Greed's names the gold
     /// share on the end screens.
     ForgeUpgrade(ForgeUpgrade),
@@ -880,6 +894,11 @@ impl Key {
             Key::AchievementGearReward,
             Key::GearFound,
             Key::GearDuplicate,
+            Key::HubTalk,
+            Key::HubOpen,
+            Key::HubHintKeys,
+            Key::HubHintTouch,
+            Key::SettingSimpleMenu,
             Key::ForgeBuildTab,
             Key::ForgeBuyFor,
             Key::ForgeOwned,
@@ -1010,6 +1029,12 @@ impl Key {
         keys.extend((0..3).map(Key::CardHotkey));
         keys.extend(ForgeUpgrade::ALL.into_iter().map(Key::ForgeUpgrade));
         keys.extend(ForgeNode::ALL.iter().map(|&node| Key::ForgeNodeName(node)));
+        keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));
+        keys.extend(
+            NpcId::ALL
+                .iter()
+                .flat_map(|&npc| (0..crate::hub::MAX_GREETINGS).map(move |line| Key::NpcGreeting(npc, line))),
+        );
         keys
     }
 

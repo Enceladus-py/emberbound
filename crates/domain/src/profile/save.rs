@@ -85,6 +85,9 @@ impl Profile {
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
         lines.push(format!("settings.left_handed={}", flag(s.left_handed)));
         lines.push(format!("settings.show_fps={}", flag(s.show_fps)));
+        if s.simple_menu {
+            lines.push("settings.simple_menu=1".to_owned());
+        }
         lines.push(format!("settings.analytics={}", flag(s.analytics)));
         lines.push(format!("settings.volume.master={}", s.volumes.master));
         for bus in Bus::ALL {
@@ -288,6 +291,7 @@ impl Profile {
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),
             "settings.left_handed" => set_flag(&mut self.settings.left_handed, value),
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
+            "settings.simple_menu" => set_flag(&mut self.settings.simple_menu, value),
             "settings.analytics" => set_flag(&mut self.settings.analytics, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
