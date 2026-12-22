@@ -139,12 +139,25 @@ fn navigate(
     }
 }
 
+type TapTargets<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        &'static MenuItem,
+        Option<&'static bevy::ui::CalculatedClip>,
+        Option<&'static bevy::ui::ComputedStackIndex>,
+    ),
+>;
+
 /// Fingers press through [`MenuInput::tap`], hit-testing the items
 /// directly, as picking can miss a quick tap from a new touch pointer.
 fn press_by_tap(
     intent: Res<MenuInput>,
     window: Single<&Window, With<PrimaryWindow>>,
-    items: Query<(Entity, &ComputedNode, &UiGlobalTransform, &MenuItem)>,
+    items: TapTargets,
     backs: StepBacks,
     parents: Query<&ChildOf>,
     mut focus: ResMut<MenuFocus>,
@@ -153,9 +166,16 @@ fn press_by_tap(
     let Some(tap) = intent.tap else { return };
     // Layout is in physical pixels; taps are logical.
     let point = tap * window.scale_factor();
-    if let Some((item, _, _, menu_item)) =
-        items.iter().find(|(_, node, transform, _)| node.contains_point(**transform, point))
-    {
+    // The item drawn on top, among those the tap is on and no clipping
+    // parent hides there (an item panned out of a scrolled or clipped view
+    // must not take a tap meant for a button drawn over it).
+    let hit = items
+        .iter()
+        .filter(|(_, node, transform, _, clip, _)| {
+            node.contains_point(**transform, point) && clip.is_none_or(|clip| clip.contains_point(point))
+        })
+        .max_by_key(|(.., stack)| stack.map_or(0, |stack| stack.0));
+    if let Some((item, _, _, menu_item, _, _)) = hit {
         focus.0 = Some(item);
         pressed.write(MenuPressed { item, step: step_at(item, menu_item, point, &backs, &parents) });
     }

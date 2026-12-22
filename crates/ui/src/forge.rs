@@ -376,15 +376,21 @@ fn spawn_forge(
         });
 }
 
-/// Drags on the tree pan it.
+/// Drags on the tree pan it: on the canvas or a node, once a drag (where
+/// it began, though it bubbles up to the canvas too). Drags on the
+/// buttons over it pan nothing.
 fn pan_by_drag(
     drag: On<PointerDrag>,
     parts: Query<(), Or<(With<Canvas>, With<Item>)>>,
+    items: Query<&Item>,
     view: Option<ResMut<View>>,
 ) {
     let Some(mut view) = view else { return };
+    let target = drag.event_target();
+    let on_tree =
+        parts.contains(target) && items.get(target).ok().is_none_or(|item| matches!(item, Item::Node(_)));
     // Window pixels, as the view's pan.
-    if parts.contains(drag.event_target()) {
+    if on_tree && target == drag.original_event_target() {
         view.pan += drag.delta;
     }
 }
@@ -739,6 +745,32 @@ mod tests {
         app.world_mut().resource_mut::<MenuInput>().back = true;
         app.update();
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
+    }
+
+    #[test]
+    fn a_drag_begun_on_a_node_pans_by_exactly_the_drag() {
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::picking::pointer::{Location, PointerButton, PointerId};
+
+        let mut app = app(0);
+        let mut items = app.world_mut().query::<(Entity, &Item)>();
+        let node = items
+            .iter(app.world())
+            .find(|(_, item)| **item == Item::Node(ForgeNode::Whetstone))
+            .map(|(entity, _)| entity)
+            .unwrap();
+        let location = Location {
+            target: NormalizedRenderTarget::None { width: 800, height: 400 },
+            position: Vec2::ZERO,
+        };
+        app.world_mut().trigger(PointerDrag {
+            entity: node,
+            pointer: Pointer::new(PointerId::Mouse, location),
+            button: PointerButton::Primary,
+            distance: Vec2::new(12.0, -5.0),
+            delta: Vec2::new(12.0, -5.0),
+        });
+        assert_eq!(app.world().resource::<View>().pan, Vec2::new(12.0, -5.0), "once, at the canvas");
     }
 
     #[test]
