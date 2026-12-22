@@ -58,8 +58,9 @@
         position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px;
         color: #f2a65a; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.2em;
       }
-      #loading { pointer-events: none; }
-      #rotate { display: none; background: #12101a; z-index: 1; }
+      #loading { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #12101a; transition: opacity 0.35s; }
+      #loading.gone { opacity: 0; pointer-events: none; }
+      #rotate { display: none; background: #12101a; z-index: 2; }
       #rotate span { display: block; margin-top: 12px; color: #a59fb8; font-size: 13px; letter-spacing: 0.1em; }
       /* The valley is wide: on a phone held upright, ask for landscape. */
       @media (orientation: portrait) and (pointer: coarse) {
@@ -68,14 +69,313 @@
     </style>
   </head>
   <body>
-    <div id="loading" class="notice">KINDLING THE EMBERS...</div>
     <div id="frame"><canvas id="game" tabindex="0"></canvas></div>
+    <div id="loading" role="progressbar" aria-label="Alaz: Dragon Bond" aria-valuemin="0" aria-valuemax="100" data-wasm-bytes="0"><canvas></canvas></div>
     <div id="rotate" class="notice"><div>TURN YOUR DEVICE SIDEWAYS<span>ALAZ IS PLAYED IN LANDSCAPE</span></div></div>
+    <script>
+      // The loading screen (#438): the camp at night in the game's own
+      // sprites, over a bar that follows the download. Drawn in code on a
+      // small canvas, every pixel of it a few of the screen's.
+      (() => {
+      // Written by `cargo run -p emberbound_pixelart --example loading -- index.html`.
+      // <loading-art>
+      const ART = {
+        fire: { width: 32, colors: ["#ce5a53ff","#7a2d39ff","#c23a3eff","#f5932eff","#facd4eff","#fdf1b0ff","#8f8890ff","#4f4c63ff","#b5b2b5ff","#a3a8b8ff","#73738aff","#73696dff","#3c364bff","#504c5eff","#5e4032ff","#433032ff","#8a5a3aff"], frames: ["...............................................................................................................01..............................21..............................21.............................0221............................2231............................23321..........................023321..........................223331.......................1..2333321......................1.02333321......................202234433201....................222334433221...................0223334433221...................22333444433221..................22333445433321..................22333455433321.................0223334554433221................2233344555433321.............67.2233345555433321.67.........89ab223334555543332289ac........ddad123334555543eee1aadc.......89adc.22333455eeeeef.d99ac.....b99aadbde23eeeefeeeggbd99aac....caaad99adeeddef.ddgd99daaadc.....cddd99aad99ac.89ada99adddc.......cccaaadd99aab99aadaaadcc...........cddccaaadcaaadccdcc..............cc..cddc.cddc..c.....................cc...cc............",".................................................................................................................1...............................1..............................01..............................221............................0231............................2231...........................023321..........................223321.........................0233331.1.......................223333201....................1.0223433221....................1.2233443221....................2022344433221...................2223344433321..................02233345433321..................223334454433221.................223334554433321................0223344555433321.............67.2233345555433321.67.........89ab223334555543332289ac........ddad123334555543eee1aadc.......89adc.22333455eeeeef.d99ac.....b99aadbde23eeeefeeeggbd99aac....caaad99adeeddef.ddgd99daaadc.....cddd99aad99ac.89ada99adddc.......cccaaadd99aab99aadaaadcc...........cddccaaadcaaadccdcc..............cc..cddc.cddc..c.....................cc...cc............","................................................................................................................................................1...............................1..............................021.............................221.............................231............................02321...........................22321..........................0233321......................1..2233321.1....................1.02333321.1....................202233433201....................2222344332221..................02233344433321..................22333344433321..................22333445433321..................223334554433321................0233344554433321.............67.2233345555433321.67.........89ab223334555543332289ac........ddad123334555543eee1aadc.......89adc.22333455eeeeef.d99ac.....b99aadbde23eeeefeeeggbd99aac....caaad99adeeddef.ddgd99daaadc.....cddd99aad99ac.89ada99adddc.......cccaaadd99aab99aadaaadcc...........cddccaaadcaaadccdcc..............cc..cddc.cddc..c.....................cc...cc............","..............................................................................................................1...............................21..............................21.............................0221............................2321............................23221...........................23321..........................0233221.......................1.2333321.......................1.23343221......................2023343321......................222344332201...................0223344433221...................2233345433221...................22333454433221..................22333455433321.................022334455443321.................2233344554433321.............67.2233345555433321.67.........89ab223334555543332289ac........ddad123334555543eee1aadc.......89adc.22333455eeeeef.d99ac.....b99aadbde23eeeefeeeggbd99aac....caaad99adeeddef.ddgd99daaadc.....cddd99aad99ac.89ada99adddc.......cccaaadd99aab99aadaaadcc...........cddccaaadcaaadccdcc..............cc..cddc.cddc..c.....................cc...cc............"] },
+        yurt: { width: 40, colors: ["#c99c68ff","#775a47ff","#8a5a3aff","#5c3e37ff","#e1d2b9ff","#c4b297ff","#736968ff","#d9cfbdff","#b5a893ff","#c23a3eff","#7a2d39ff","#facd4eff","#5e4032ff","#862a42ff","#9c4eb4ff","#877e7fff"], frames: ["................................................................................................00000001................................22222223..............................442222222256...........................47772777782886.........................4777277777728886.......................477727777777828886.....................47772777777777828886...................4777277777777777828886.................477772777777777778828886...............47777277777777777778288886.............4777727777777777777778288886...........477772777777777777777788288886.........47777277777777777777777788288886.......4777772777777777777777777788288886......999999999999999999999999999999999a......b99bb99bb99bb99bb99bb99bb99bb99bba......9bb99bb99bb9ccccccccccb99bb99bb99b......777777777777cddddddddc777788888886......777777777777cdeebeeedc777788888886......777777777777cdeebeeedc777788888886......777777777777cdeebeeedc777788888886......777777777777cdeebeeedc777788888886......777777777777cdeebeeedc777788888886......777777777777cdeebeeedc777788888886......222222222222cdeebeeedc222222222223......777777888888cdeebeeedc888888888886......f88888888888cdeebeeedc888888888886.......66666888888cdeebeeedc88888866666.............6666666666666666666666................................................."] },
+        hero: { width: 16, colors: ["#ce5a53ff","#59243bff","#dcdad6ff","#b5b2b5ff","#c23a3eff","#862a42ff","#8f8890ff","#3c364bff","#d3d9e2ff","#a3a8b8ff","#73738aff","#f2bd96ff","#382b47ff","#2f243eff","#5fafe4ff","#3b6cbaff","#4f4c63ff","#7a2d39ff","#5e4032ff","#facd4eff","#fbd060ff","#fbf7ecff","#8a5a3aff","#69697cff","#9a9499ff","#433032ff"], frames: [".......................................01............234567.........289459a7........899999a7........9bcbbcb7........9bbbbbb7........cabbbbad.......299eeff99g.....hfeeeeffffah.....biiijjiiib5h...kjjeefffff55h...9lhmi11mi11h....no.pp..pp.....................",".......................................01............234567.........289459a7........899999a7........9bcbbcb7........9bbbbbb7........cabbbbad.......299eeff99g.....hfeeeeffffah.....biiijjiiib5h...kjjeefffff55h...9lhmi11mi11h....no.pp..pp....................."] },
+        hatchling: { width: 12, colors: ["#997d42ff","#382b47ff","#fbd060ff","#ee6a4cff","#f1815eff","#934741ff","#f7a246ff","#f5932eff","#fbf7ecff","#59243bff","#c23a3eff","#862a42ff","#facd4eff","#ce5a53ff","#fdf1b0ff","#9b9178ff","#7a2d39ff","#604e5aff","#9e4e56ff"], frames: ["..........................0.0.........123245.....61133335....7713813345..97a3333315...ba33c335...d1a33eef....gaa35eef.....gg5.g5................","..........................0.0..........03245........33335......h3813345...ia3333315..67b33c335...77a33eef....gaa35eef.....gg5.g5................"] },
+        drake: { width: 20, colors: ["#f7a246ff","#975d30ff","#997d42ff","#f5932eff","#862a42ff","#fbd060ff","#604e5aff","#382b47ff","#ee6a4cff","#facd4eff","#934741ff","#fbf7ecff","#c23a3eff","#fdf1b0ff","#9b9178ff","#2f243eff","#ce5a53ff","#7a2d39ff","#69697cff","#f1815eff","#9e4e56ff"], frames: [".....................01.......2..2.......3401......5672......134301....89885a.....334331...888888a....1334331.58897888a....133433688888887a.....1334398888b8ba.......444c8888ddde........9c888888ddf........g88889888de........g88888898dde......56c88888988dde......hc7c88888888de.......hcc888cc888e.........hcc8877c8a...........fc88ffc8a............222..222...............................................","..............................2..2.................5672...i............89885j67i...........8888888f...........58897888a...........88888887a..........58888b8ba........kkk8888ddde......kkk33c8888ddf.....kk3333489888de......33333438898dde......33334338988dde......h33433c88888de.......hcc888cc888e.........hcc8877c8a...........fc88ffc8a............222..222..............................................."] },
+      };
+      const FONT = {
+        " ": [3,0,[0, 0, 0, 0, 0, 0, 0]],
+        "A": [5,0,[14, 17, 17, 31, 17, 17, 17]],
+        "B": [5,0,[30, 17, 17, 30, 17, 17, 30]],
+        "C": [5,0,[14, 17, 16, 16, 16, 17, 14]],
+        "D": [5,0,[30, 17, 17, 17, 17, 17, 30]],
+        "E": [4,0,[15, 8, 8, 14, 8, 8, 15]],
+        "F": [4,0,[15, 8, 8, 14, 8, 8, 8]],
+        "G": [5,0,[14, 17, 16, 23, 17, 17, 15]],
+        "H": [5,0,[17, 17, 17, 31, 17, 17, 17]],
+        "I": [3,0,[7, 2, 2, 2, 2, 2, 7]],
+        "J": [5,0,[7, 2, 2, 2, 18, 18, 12]],
+        "K": [5,0,[17, 18, 20, 24, 20, 18, 17]],
+        "L": [4,0,[8, 8, 8, 8, 8, 8, 15]],
+        "M": [5,0,[17, 27, 21, 21, 17, 17, 17]],
+        "N": [5,0,[17, 17, 25, 21, 19, 17, 17]],
+        "O": [5,0,[14, 17, 17, 17, 17, 17, 14]],
+        "P": [5,0,[30, 17, 17, 30, 16, 16, 16]],
+        "Q": [5,0,[14, 17, 17, 17, 21, 18, 13]],
+        "R": [5,0,[30, 17, 17, 30, 20, 18, 17]],
+        "S": [5,0,[15, 16, 16, 14, 1, 1, 30]],
+        "T": [5,0,[31, 4, 4, 4, 4, 4, 4]],
+        "U": [5,0,[17, 17, 17, 17, 17, 17, 14]],
+        "V": [5,0,[17, 17, 17, 17, 17, 10, 4]],
+        "W": [5,0,[17, 17, 17, 21, 21, 21, 10]],
+        "X": [5,0,[17, 17, 10, 4, 10, 17, 17]],
+        "Y": [5,0,[17, 17, 10, 4, 4, 4, 4]],
+        "Z": [5,0,[31, 1, 2, 4, 8, 16, 31]],
+        "Ç": [5,0,[14, 17, 16, 16, 16, 17, 14, 4, 12]],
+        "Ğ": [5,1,[14, 0, 14, 17, 16, 23, 17, 15]],
+        "İ": [3,1,[2, 0, 7, 2, 2, 2, 2, 7]],
+        "Ö": [5,1,[10, 0, 14, 17, 17, 17, 17, 14]],
+        "Ş": [5,0,[15, 16, 16, 14, 1, 1, 30, 4, 12]],
+        "Ü": [5,1,[10, 0, 17, 17, 17, 17, 17, 14]],
+        "0": [5,0,[14, 17, 19, 21, 25, 17, 14]],
+        "1": [5,0,[4, 12, 4, 4, 4, 4, 14]],
+        "2": [5,0,[14, 17, 1, 2, 4, 8, 31]],
+        "3": [5,0,[30, 1, 1, 14, 1, 1, 30]],
+        "4": [5,0,[2, 6, 10, 18, 31, 2, 2]],
+        "5": [5,0,[31, 16, 30, 1, 1, 17, 14]],
+        "6": [5,0,[14, 16, 16, 30, 17, 17, 14]],
+        "7": [5,0,[31, 1, 2, 4, 8, 8, 8]],
+        "8": [5,0,[14, 17, 17, 14, 17, 17, 14]],
+        "9": [5,0,[14, 17, 17, 15, 1, 1, 14]],
+        ".": [1,0,[0, 0, 0, 0, 0, 0, 1]],
+        ":": [1,0,[0, 0, 1, 0, 0, 0, 1]],
+        "!": [1,0,[1, 1, 1, 1, 1, 0, 1]],
+        "-": [4,0,[0, 0, 0, 15, 0, 0, 0]],
+        "%": [5,0,[25, 25, 2, 4, 8, 19, 19]],
+      };
+      // </loading-art>
+        const loading = document.getElementById("loading");
+        const canvas = loading.querySelector("canvas");
+        const context = canvas.getContext("2d");
+        const wanted = new URLSearchParams(location.search).get("lang") || navigator.language || "en";
+        const turkish = wanted.toLowerCase().startsWith("tr");
+        const WORDS = turkish
+          ? { load: "KÖZLER ÜFLENİYOR", wake: "EJDER UYANIYOR", fail: "YÜKLENEMEDİ - YENİDEN DENEMEK İÇİN DOKUN" }
+          : { load: "KINDLING THE EMBERS", wake: "WAKING THE DRAGON", fail: "COULD NOT LOAD - TAP TO TRY AGAIN" };
+
+        // --- How far it has come -------------------------------------------
+        // The game's size once unpacked, stamped by scripts/stamp-wasm-size.sh
+        // as it is built: a compressed download does not tell it.
+        const stamped = Number(loading.dataset.wasmBytes) || 0;
+        // The share of the bar the download fills; starting up fills the rest.
+        const DOWNLOAD = 0.9;
+        let target = 0, shown = 0, arrived = false, ready = false, failed = false;
+        const fetched = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+          const url = String(args[0]?.url ?? args[0]);
+          if (!/\.wasm(\?|$)/.test(url)) return fetched(...args);
+          try {
+            const response = await fetched(...args);
+            if (!response.ok) throw new Error(`${url}: ${response.status}`);
+            if (!response.body || !window.TransformStream) return response;
+            const plain = !response.headers.get("content-encoding");
+            const total = stamped || (plain && Number(response.headers.get("content-length"))) || 30e6;
+            let bytes = 0;
+            const counted = response.body.pipeThrough(new TransformStream({
+              transform(chunk, out) {
+                bytes += chunk.byteLength;
+                target = DOWNLOAD * Math.min(bytes / total, 1);
+                out.enqueue(chunk);
+              },
+              flush() { target = DOWNLOAD; arrived = true; },
+            }));
+            return new Response(counted, { status: 200, headers: { "content-type": "application/wasm" } });
+          } catch (error) {
+            failed = true;
+            throw error;
+          }
+        };
+        loading.addEventListener("pointerup", () => { if (failed) location.reload(); });
+
+        // --- Drawing --------------------------------------------------------
+        // One frame of a sprite, all in `tint` or with `shade` laid over it.
+        const frame = (sprite, index, tint, shade) => {
+          const { width, colors, frames } = sprite, pixels = frames[index];
+          const out = new Sheet(width, pixels.length / width), c = out.getContext("2d");
+          for (let i = 0; i < pixels.length; i++) {
+            if (pixels[i] === ".") continue;
+            c.fillStyle = tint || colors[DIGITS.indexOf(pixels[i])];
+            c.fillRect(i % width, Math.floor(i / width), 1, 1);
+          }
+          if (shade) { c.globalCompositeOperation = "source-atop"; c.fillStyle = shade; c.fillRect(0, 0, width, out.height); }
+          return out;
+        };
+        const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        function Sheet(width, height) {
+          return Object.assign(document.createElement("canvas"), { width, height });
+        }
+        const all = (sprite, tint) => sprite.frames.map((_, index) => frame(sprite, index, tint));
+        const fire = all(ART.fire), yurt = frame(ART.yurt, 0, null, "#1a142833"), farYurt = frame(ART.yurt, 0, null, "#1a142888"), hero = all(ART.hero), hatchling = all(ART.hatchling);
+        const drake = all(ART.drake, "#1b1428");
+
+        const measure = (words, size = 1) => [...words].reduce((x, c) => x + ((FONT[c]?.[0] ?? 3) + 1) * size, -size);
+        const write = (c, words, x, y, color, size = 1) => {
+          for (const letter of words) {
+            const [width, rise, rows] = FONT[letter] ?? FONT[" "];
+            rows.forEach((bits, row) => {
+              c.fillStyle = typeof color === "function" ? color(row - rise) : color;
+              for (let px = 0; px < width; px++) {
+                if (bits >> (width - 1 - px) & 1) c.fillRect(x + px * size, y + (row - rise) * size, size, size);
+              }
+            });
+            x += (width + 1) * size;
+          }
+        };
+        // The same scatter every time, and a 4x4 pattern that blends colours.
+        const noise = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+        const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((d) => (d + 0.5) / 16);
+        const dither = (x, y) => DITHER[(y & 3) * 4 + (x & 3)];
+
+        const SKY = ["#12101a", "#1a1428", "#281a38", "#3d2142", "#5b2a47", "#7f3a48", "#a5524a"];
+        let W = 0, H = 0, ground = 0, moon = [0, 0], backdrop;
+        // Everything that stands still, drawn again only when the page changes size.
+        const paint = () => {
+          backdrop = new Sheet(W, H);
+          const c = backdrop.getContext("2d");
+          const dot = (x, y, color) => { c.fillStyle = color; c.fillRect(x, y, 1, 1); };
+          for (let y = 0; y < ground; y++) {
+            const band = (y / ground) ** 1.5 * (SKY.length - 1), low = Math.floor(band);
+            for (let x = 0; x < W; x++) dot(x, y, SKY[band - low > dither(x, y) ? low + 1 : low]);
+          }
+          // The moon, and its glow.
+          const [mx, my] = moon;
+          for (let y = my - 34; y <= my + 34; y++) {
+            for (let x = mx - 34; x <= mx + 34; x++) {
+              const far = Math.hypot(x - mx, y - my);
+              if (far < 17.5) dot(x, y, Math.hypot(x - mx + 4, y - my + 4) < 14 ? "#fdf1b0" : "#efdba6");
+              else if (far < 34 && (34 - far) / 34 > dither(x, y)) dot(x, y, "#5b3a55");
+            }
+          }
+          for (const [x, y, w] of [[-7, -5, 4], [4, 3, 5], [-3, 7, 3], [6, -8, 2]]) {
+            c.fillStyle = "#dcc084"; c.fillRect(mx + x, my + y, w, w - 1);
+          }
+          // Two ranges of mountains, the nearer the darker, snow on the far one.
+          const range = (base, tall, wide, seed, color, snow) => {
+            for (let x = 0; x < W; x++) {
+              const at = (x - W / 2) / wide + 100, peak = Math.floor(at), way = Math.abs(at - peak - 0.5) * 2;
+              const crag = Math.round(noise(Math.floor(x / 3) + seed) * 3);
+              const height = Math.round((0.45 + 0.55 * noise(peak + seed)) * tall * (1 - way)) + crag;
+              c.fillStyle = color; c.fillRect(x, base - height, 1, height + 40);
+              if (snow && height > tall * 0.5) { c.fillStyle = snow; c.fillRect(x, base - height, 1, 2 + crag); }
+            }
+          };
+          range(ground, 46, 58, 3, "#33203f", "#8a6a86");
+          range(ground, 24, 31, 17, "#241a33");
+          // The steppe, warmed by the fire.
+          const fx = Math.round(W / 2);
+          for (let y = ground; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+              const warm = 1 - Math.hypot((x - fx) / 84, (y - ground - 9) / 20) + (dither(x, y) - 0.5) * 0.35;
+              const color = warm > 0.72 ? "#a5583a" : warm > 0.48 ? "#74402f" : warm > 0.22 ? "#3f3336" : "#1f2430";
+              dot(x, y, y === ground && color === "#1f2430" ? "#2b3040" : color);
+            }
+          }
+          for (let i = 0; i < W / 3; i++) {
+            const x = Math.floor(noise(i + 500) * W), y = ground + 2 + Math.floor(noise(i + 900) * (H - ground));
+            dot(x, y, Math.abs(x - fx) < 60 ? "#c98a4a" : "#33405a"); dot(x + 1, y - 1, "#2b3040");
+          }
+          // Two yurts, the far one in the dark.
+          c.drawImage(yurt, fx - 78, ground - 25);
+          c.save(); c.translate(fx + 100, ground - 28); c.scale(-1, 1); c.drawImage(farYurt, 0, 0); c.restore();
+          // The title.
+          const title = "ALAZ", size = 4, left = Math.round((W - measure(title, size)) / 2), top = 10;
+          write(c, title, left + 1, top + 2, "#12101a", size);
+          write(c, title, left, top, (row) => ["#fdf1b0", "#facd4e", "#facd4e", "#f5932e", "#f5932e", "#ee6a4c", "#c23a3e"][row], size);
+          const under = "DRAGON BOND", start = Math.round((W - measure(under)) / 2);
+          write(c, under, start + 1, top + 35, "#12101a");
+          write(c, under, start, top + 34, "#efdba6");
+        };
+        const resize = () => {
+          const { innerWidth: w, innerHeight: h } = window;
+          const scale = Math.max(1, Math.floor(Math.min(w / 200, h / 124) * 2) / 2);
+          W = Math.ceil(w / scale); H = Math.ceil(h / scale);
+          Object.assign(canvas, { width: W, height: H });
+          Object.assign(canvas.style, { width: `${W * scale}px`, height: `${H * scale}px` });
+          ground = Math.round(H * 0.68);
+          moon = [Math.round(W * 0.8), Math.round(H * 0.26)];
+          paint();
+        };
+
+        const draw = (now) => {
+          const beat = Math.floor(now / 125), c = context, fx = Math.round(W / 2);
+          c.drawImage(backdrop, 0, 0);
+          for (let i = 0; i < 40; i++) {
+            const x = Math.floor(noise(i) * W), y = Math.floor(noise(i + 60) * ground * 0.55);
+            if (Math.hypot(x - moon[0], y - moon[1]) < 24 || (y > 6 && y < 52 && Math.abs(x - fx) < 52)) continue;
+            c.fillStyle = noise(i + Math.floor(now / 700 + noise(i) * 9)) > 0.25 ? "#efdba6" : "#5b3a55";
+            c.fillRect(x, y, 1, 1);
+          }
+          // A grown dragon flies across the moon, again and again.
+          const flown = moon[0] - 70 + (now / 70) % 140;
+          c.save(); c.beginPath(); c.arc(moon[0] + 0.5, moon[1] + 0.5, 17.5, 0, 7); c.clip();
+          c.drawImage(drake[Math.floor(now / 130) % drake.length], Math.round(flown),
+            Math.round(moon[1] - 10 + Math.sin(now / 700) * 2));
+          c.restore();
+          // The camp: the hero and the hatchling by the fire.
+          const breath = Math.floor(now / 520) % 2;
+          c.drawImage(hero[breath], fx - 34, ground - 4);
+          c.save(); c.translate(fx + 32, ground + (breath ? 0 : -1)); c.scale(-1, 1);
+          c.drawImage(hatchling[Math.floor(now / 260) % hatchling.length], 0, 0); c.restore();
+          c.drawImage(fire[beat % fire.length], fx - 16, ground - 18);
+          for (let i = 0; i < 14; i++) {
+            const life = (now / 2600 + noise(i + 30)) % 1, sway = Math.sin(now / 500 + i * 2) * 4 * life;
+            c.fillStyle = life < 0.35 ? "#facd4e" : life < 0.7 ? "#f5932e" : "#c23a3e";
+            if (life < 0.92) c.fillRect(Math.round(fx - 7 + noise(i) * 14 + sway), Math.round(ground - 8 - life * 58), 1, 1);
+          }
+          // The bar.
+          const wide = Math.min(W - 40, 168), x = Math.round((W - wide) / 2), y = H - 14;
+          const words = failed ? WORDS.fail : arrived ? WORDS.wake : WORDS.load;
+          const line = failed ? words : `${words} ${Math.floor(shown * 100)}%`;
+          const at = Math.round((W - measure(line)) / 2);
+          write(c, line, at + 1, y - 11, "#12101a");
+          write(c, line, at, y - 12, failed ? "#ee6a4c" : "#efdba6");
+          c.fillStyle = "#12101a"; c.fillRect(x - 2, y - 1, wide + 4, 9); c.fillRect(x - 1, y - 2, wide + 2, 11);
+          c.fillStyle = "#8a5a3a"; c.fillRect(x - 1, y, wide + 2, 7); c.fillRect(x, y - 1, wide, 9);
+          c.fillStyle = "#231c33"; c.fillRect(x, y, wide, 7);
+          const full = Math.round(wide * shown);
+          ["#facd4e", "#fdf1b0", "#facd4e", "#f5932e", "#f5932e", "#ee6a4c", "#c23a3e"].forEach((color, row) => {
+            c.fillStyle = color; c.fillRect(x, y + row, full, 1);
+          });
+          // Heat runs along it, and its end burns.
+          for (let i = 0; i < full; i += 1) {
+            if (noise(i - beat * 2 + 4000) > 0.86) { c.fillStyle = "#fdf1b0"; c.fillRect(x + i, y + 2 + (i % 3), 1, 1); }
+          }
+          if (full > 1 && full < wide) {
+            c.fillStyle = "#fbf7ec"; c.fillRect(x + full - 1, y, 1, 7);
+            for (let i = 0; i < 4; i++) {
+              c.fillStyle = i % 2 ? "#f5932e" : "#facd4e";
+              c.fillRect(x + full - 2 + Math.floor(noise(beat + i * 7) * 4), y - 1 - Math.floor(noise(beat * 3 + i) * 5), 1, 1);
+            }
+          }
+        };
+
+        // --- Until the game draws ------------------------------------------
+        let last = 0;
+        const tick = (now) => {
+          const seconds = Math.min((now - last) / 1000, 0.1);
+          last = now;
+          if (arrived && !ready) target += (0.99 - target) * seconds * 0.35;
+          if (ready) target = 1;
+          shown += (target - shown) * Math.min(seconds * (ready ? 14 : 6), 1);
+          loading.setAttribute("aria-valuenow", Math.round(shown * 100));
+          draw(now);
+          if (ready && shown > 0.995) {
+            loading.classList.add("gone");
+            setTimeout(() => loading.remove(), 400);
+            window.removeEventListener("resize", resize);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        // The game marks the page once it has drawn (src/loading.rs); should
+        // it not, a while after it took the canvas is enough.
+        const watch = new MutationObserver(() => { ready ||= loading.hasAttribute("data-ready"); });
+        watch.observe(loading, { attributes: true, attributeFilter: ["data-ready"] });
+        const taken = new MutationObserver(() => {
+          taken.disconnect();
+          setTimeout(() => { ready = true; }, 15000);
+        });
+        taken.observe(document.getElementById("game"), { attributes: true, attributeFilter: ["width", "height"] });
+        window.addEventListener("resize", resize);
+        resize();
+        requestAnimationFrame(tick);
+      })();
+    </script>
     <script type="module">
       const canvas = document.getElementById("game");
-      // Hide the loading text once the game has started drawing.
-      const done = () => document.getElementById("loading")?.remove();
-      new MutationObserver(done).observe(canvas, { attributes: true, attributeFilter: ["width", "height", "style"] });
       canvas.focus();
       window.addEventListener("pointerdown", () => canvas.focus());
 

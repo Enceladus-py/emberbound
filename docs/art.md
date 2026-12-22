@@ -42,6 +42,14 @@ writes a contact sheet of every sprite (or a group), so the art can be
 looked at without running the game. The Screenshots workflow shows it in
 play.
 
+The web page's loading screen (`index.html`, #438) shows a few of the same
+sprites before the game has arrived, so they and the pixel font are written
+into the page: after changing one of them, run
+`cargo run -p emberbound_pixelart --example loading -- index.html` (a test
+fails while the page is behind). Its bar follows the download against the
+size `scripts/stamp-wasm-size.sh` writes into the page after a build, and the
+game says when it has begun to draw (`src/loading.rs`).
+
 ## If hand-drawn art arrives
 
 A sheet drawn elsewhere can come in as a pixel grid (one character per

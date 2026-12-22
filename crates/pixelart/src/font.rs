@@ -124,6 +124,22 @@ const GLYPHS: &[Glyph] = &[
     g("¤", "..###../.#####./###.###/###.###/###.###/.#####./..###.."),
 ];
 
+/// The capitals, digits and marks the web page's loading screen writes with:
+/// each one's width, how many of its rows rise above the capitals, and its
+/// rows as bits, the leftmost pixel the highest.
+pub(crate) fn page_glyphs() -> Vec<(char, usize, u16, Vec<u32>)> {
+    let wanted = |c: &char| c.is_uppercase() || c.is_ascii_digit() || " .:%!-".contains(*c);
+    GLYPHS
+        .iter()
+        .flat_map(|glyph| glyph.chars.chars().filter(wanted).map(move |c| (c, glyph)))
+        .map(|(c, glyph)| {
+            let rows: Vec<&str> = glyph.rows.split('/').collect();
+            let bits = |row: &&str| row.chars().fold(0, |bits, px| bits * 2 + u32::from(px == '#'));
+            (c, rows[0].len(), glyph.rise, rows.iter().map(bits).collect())
+        })
+        .collect()
+}
+
 /// Shown for any character the font lacks: a hollow box.
 const MISSING: &str = "#####/#...#/#...#/#...#/#...#/#...#/#####";
 

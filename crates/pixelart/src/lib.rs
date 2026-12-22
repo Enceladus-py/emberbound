@@ -18,6 +18,7 @@ mod fire;
 mod font;
 mod hud;
 mod icons;
+mod loading;
 mod palette;
 mod sheets;
 mod sprite_id;
@@ -32,6 +33,7 @@ pub use hud::{
     cooldown_sweep_frame, portrait_frame,
 };
 pub use icons::{BoonGlyph, GearGlyph, GearIcon, PadGlyph, UiIcon};
+pub use loading::with_loading_art;
 pub use sprite_id::SpriteId;
 
 /// The radius, in pixels, of the clear hole in the middle of

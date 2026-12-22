@@ -39,6 +39,8 @@ mod hot_reload;
 mod input;
 #[cfg(feature = "presentation")]
 mod language;
+#[cfg(feature = "presentation")]
+mod loading;
 mod objectives;
 #[cfg(feature = "presentation")]
 mod profile;
@@ -108,6 +110,7 @@ impl PluginGroup for PresentationPlugins {
             .add(diagnostics::DiagnosticsPlugin)
             .add(replays::ReplaysPlugin)
             .add(haptics::HapticsPlugin)
+            .add(loading::LoadingPlugin)
             .add(emberbound_world::WorldViewPlugin)
             .add(emberbound_view3d::View3dPlugin)
             .add(emberbound_combat::CombatViewPlugin)

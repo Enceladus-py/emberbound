@@ -6,3 +6,9 @@ public_url = "./"
 
 [serve]
 port = 8080
+
+# Tells the loading bar how large the game is.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", "sh \"$TRUNK_SOURCE_DIR/scripts/stamp-wasm-size.sh\""]
