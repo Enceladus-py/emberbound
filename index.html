@@ -140,8 +140,9 @@
         const loading = document.getElementById("loading");
         const canvas = loading.querySelector("canvas");
         const context = canvas.getContext("2d");
-        const wanted = new URLSearchParams(location.search).get("lang") || navigator.language || "en";
-        const turkish = wanted.toLowerCase().startsWith("tr");
+        // The game's language: `?lang`, else the one saved, else English.
+        const saved = () => { try { return localStorage.getItem("emberbound.profile")?.match(/^settings\.language=(\w+)/m)?.[1]; } catch (_) { return null; } };
+        const turkish = (new URLSearchParams(location.search).get("lang") || saved() || "en").toLowerCase() === "tr";
         const WORDS = turkish
           ? { load: "KÖZLER ÜFLENİYOR", wake: "EJDER UYANIYOR", fail: "YÜKLENEMEDİ - YENİDEN DENEMEK İÇİN DOKUN" }
           : { load: "KINDLING THE EMBERS", wake: "WAKING THE DRAGON", fail: "COULD NOT LOAD - TAP TO TRY AGAIN" };
@@ -160,25 +161,41 @@
           try {
             const response = await fetched(...args);
             if (!response.ok) throw new Error(`${url}: ${response.status}`);
-            if (!response.body || !window.TransformStream) return response;
-            const plain = !response.headers.get("content-encoding");
-            const total = stamped || (plain && Number(response.headers.get("content-length"))) || 30e6;
-            let bytes = 0;
-            const counted = response.body.pipeThrough(new TransformStream({
-              transform(chunk, out) {
-                bytes += chunk.byteLength;
-                target = DOWNLOAD * Math.min(bytes / total, 1);
-                out.enqueue(chunk);
-              },
-              flush() { target = DOWNLOAD; arrived = true; },
-            }));
-            return new Response(counted, { status: 200, headers: { "content-type": "application/wasm" } });
+            // Counted on a copy: the game gets the answer as it came, so the
+            // browser can keep it compiled for the next visit.
+            count(response.clone());
+            return response;
           } catch (error) {
             failed = true;
             throw error;
           }
         };
-        loading.addEventListener("pointerup", () => { if (failed) location.reload(); });
+        const count = async (response) => {
+          const plain = !response.headers.get("content-encoding");
+          const total = stamped || (plain && Number(response.headers.get("content-length"))) || 30e6;
+          try {
+            const reader = response.body.getReader();
+            for (let bytes = 0; ;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              bytes += value.byteLength;
+              target = DOWNLOAD * Math.min(bytes / total, 1);
+            }
+            target = DOWNLOAD;
+            arrived = true;
+          } catch (_) {
+            // The connection dropped on the way.
+            failed = true;
+          }
+        };
+        // Anything else that goes wrong before the game draws: given a while,
+        // as not every error stops it.
+        for (const event of ["error", "unhandledrejection"]) {
+          window.addEventListener(event, () => setTimeout(() => { failed ||= !ready; }, 8000));
+        }
+        loading.addEventListener("pointerup", () => { if (failed && !ready) location.reload(); });
+        // A press here must not take the keyboard from the game.
+        loading.addEventListener("mousedown", (event) => event.preventDefault());
 
         // --- Drawing --------------------------------------------------------
         // One frame of a sprite, all in `tint` or with `shade` laid over it.
@@ -354,6 +371,7 @@
           draw(now);
           if (ready && shown > 0.995) {
             loading.classList.add("gone");
+            document.getElementById("game").focus();
             setTimeout(() => loading.remove(), 400);
             window.removeEventListener("resize", resize);
             return;
