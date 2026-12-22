@@ -66,7 +66,7 @@ use bevy::camera::{RenderTarget, ScalingMode};
 use bevy::image::ImageSampler;
 use bevy::light::ShadowFilteringMethod;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureFormat};
+use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
@@ -220,9 +220,7 @@ fn set_up(
 ) {
     let scope = DespawnOnExit(*screen.get());
     // Sized on the first frame, from the 2D camera's view.
-    let mut image = Image::new_target_texture(2, 2, TextureFormat::Rgba8UnormSrgb, None);
-    image.sampler = ImageSampler::nearest();
-    let target = images.add(image);
+    let target = images.add(stage_image(UVec2::splat(2)));
     commands.insert_resource(Stage { target: target.clone(), size: UVec2::splat(2) });
     let mood = light::Mood::on(*screen.get(), hero.realm);
 
@@ -256,6 +254,13 @@ fn set_up(
     ));
 }
 
+/// An image of `size` texels for the 3D scene to be drawn into.
+fn stage_image(size: UVec2) -> Image {
+    let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
+    image.sampler = ImageSampler::nearest();
+    image
+}
+
 /// The smallest even number of texels that covers `extent` world units
 /// with a unit to spare on each side, whatever the rounding of the centre.
 fn texels(extent: f32) -> u32 {
@@ -286,23 +291,40 @@ fn follow_camera(
     main: Query<(&Transform, &Projection), (With<MainCamera>, Without<StageCamera>, Without<StageDisplay>)>,
     mut stage: ResMut<Stage>,
     mut images: ResMut<Assets<Image>>,
-    mut camera: Query<(&mut Transform, &mut Projection), (With<StageCamera>, Without<MainCamera>)>,
-    mut display: Query<&mut Transform, (With<StageDisplay>, Without<MainCamera>, Without<StageCamera>)>,
+    mut finishes: ResMut<Assets<finish::Finish>>,
+    mut camera: Query<
+        (&mut Transform, &mut Projection, &mut RenderTarget),
+        (With<StageCamera>, Without<MainCamera>),
+    >,
+    mut display: Query<
+        (&mut Transform, &MeshMaterial2d<finish::Finish>),
+        (With<StageDisplay>, Without<MainCamera>, Without<StageCamera>),
+    >,
 ) {
     let Ok(main) = main.single() else { return };
     let (centre, view) = main_view(main);
     let size = UVec2::new(texels(view.x), texels(view.y));
-    if size != stage.size
-        && let Some(mut image) = images.get_mut(&stage.target)
-    {
-        image.resize(Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 });
+    let (Ok((mut transform, mut projection, mut target)), Ok((mut display, finish))) =
+        (camera.single_mut(), display.single_mut())
+    else {
+        return;
+    };
+    if size != stage.size {
+        // A new image, handed to both the camera that draws it and the finish
+        // that shows it. One resized in place stays blank on the screen: the
+        // finish goes on showing the texture it was first bound to (#433: a
+        // phone turning, or going fullscreen, as the game opens).
+        stage.target = images.add(stage_image(size));
         stage.size = size;
+        *target = RenderTarget::Image(stage.target.clone().into());
+        if let Some(mut finish) = finishes.get_mut(&finish.0) {
+            finish.stage = stage.target.clone();
+        }
     }
     // Snapped to whole texels on the screen, so the art's pixels sit on the
     // image's grid however the world is turned.
     let angle = ViewAngle::get();
     let centre = angle.to_ground(angle.to_screen(centre).round());
-    let Ok((mut transform, mut projection)) = camera.single_mut() else { return };
     let rotation = facing_camera();
     transform.rotation = rotation;
     transform.translation = to_3d(centre, 0.0) + rotation * Vec3::Z * CAMERA_DISTANCE;
@@ -312,14 +334,12 @@ fn follow_camera(
             ortho.scaling_mode = ScalingMode::Fixed { width: w, height: h };
         }
     }
-    if let Ok(mut display) = display.single_mut() {
-        // Turned and squashed as the 2D camera is, so it shows square on
-        // the screen.
-        let (turn, squash) = angle.camera();
-        display.translation = centre.extend(layer::GROUND);
-        display.rotation = turn;
-        display.scale = stage.size.as_vec2().extend(1.0) * squash;
-    }
+    // Turned and squashed as the 2D camera is, so it shows square on
+    // the screen.
+    let (turn, squash) = angle.camera();
+    display.translation = centre.extend(layer::GROUND);
+    display.rotation = turn;
+    display.scale = stage.size.as_vec2().extend(1.0) * squash;
 }
 
 #[cfg(test)]
@@ -365,6 +385,52 @@ mod tests {
             assert_eq!(size % 2, 0);
             assert!(size as f32 >= extent + 2.0);
         }
+    }
+
+    /// A change of the window's size gives the camera and the finish one and
+    /// the same new image (#433).
+    #[test]
+    fn a_change_of_size_hands_out_one_new_image() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(Assets::<Image>::default())
+            .insert_resource(Assets::<finish::Finish>::default())
+            .add_systems(Update, follow_camera);
+        let world = app.world_mut();
+        let first = world.resource_mut::<Assets<Image>>().add(stage_image(UVec2::splat(2)));
+        let finish = finish::Finish::new(first.clone(), light::Mood::CAMP);
+        let finish = world.resource_mut::<Assets<finish::Finish>>().add(finish);
+        world.insert_resource(Stage { target: first.clone(), size: UVec2::splat(2) });
+        let main = world.spawn((MainCamera, Transform::default(), view_of(300.0, 150.0))).id();
+        world.spawn((
+            StageCamera,
+            Transform::default(),
+            Projection::Orthographic(OrthographicProjection::default_3d()),
+            RenderTarget::Image(first.clone().into()),
+        ));
+        world.spawn((StageDisplay, Transform::default(), MeshMaterial2d(finish.clone())));
+        let mut seen = first;
+        for (width, height) in [(300.0, 150.0), (260.0, 170.0)] {
+            *app.world_mut().get_mut::<Projection>(main).unwrap() = view_of(width, height);
+            app.update();
+            let world = app.world_mut();
+            let shown = world.resource::<Assets<finish::Finish>>().get(&finish).unwrap().stage.clone();
+            assert_ne!(shown, seen, "a new image");
+            let drawn = world.query_filtered::<&RenderTarget, With<StageCamera>>().single(world).unwrap();
+            assert!(matches!(drawn, RenderTarget::Image(image) if image.handle == shown), "drawn into");
+            let size = world.resource::<Assets<Image>>().get(&shown).unwrap().size();
+            assert_eq!(size, UVec2::new(texels(width), texels(height)));
+            app.update();
+            assert_eq!(app.world().resource::<Stage>().target, shown, "kept while the size is");
+            seen = shown;
+        }
+    }
+
+    /// A 2D camera's view of `width` by `height`.
+    fn view_of(width: f32, height: f32) -> Projection {
+        let mut ortho = OrthographicProjection::default_2d();
+        ortho.area = Rect::from_center_size(Vec2::ZERO, Vec2::new(width, height));
+        Projection::Orthographic(ortho)
     }
 
     /// The ground at the top and bottom of the view, and a tall model at

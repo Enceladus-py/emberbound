@@ -37,7 +37,7 @@ pub(crate) struct Finish {
     shade: Vec4,
     #[texture(2)]
     #[sampler(3)]
-    stage: Handle<Image>,
+    pub(crate) stage: Handle<Image>,
     /// A tint added to the lights, and how much.
     #[uniform(4)]
     glow: Vec4,
