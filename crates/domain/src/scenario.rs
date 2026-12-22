@@ -208,6 +208,8 @@ pub struct Conditions {
     pub synergies: Option<Vec<String>>,
     /// At most this many synergies are awake (0: none yet).
     pub synergies_at_most: Option<usize>,
+    /// At least this many items of gear gathered in the field (#422).
+    pub field_gear_at_least: Option<usize>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -255,6 +257,8 @@ pub struct Snapshot {
     // Run variety: synergies
     /// The synergies awake (`"CometTrail"`, ...).
     pub synergies: Vec<String>,
+    /// The items of gear gathered in the field this run (#422).
+    pub field_gear: Vec<String>,
 }
 
 impl Conditions {
@@ -361,6 +365,9 @@ impl Conditions {
         if let Some(most) = self.synergies_at_most.filter(|most| snapshot.synergies.len() > *most) {
             failures.push(format!("synergies are {:?}, expected at most {most}", snapshot.synergies));
         }
+        if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
+            failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -441,6 +448,7 @@ mod tests {
             ice_walls: 0,
             objectives_done: 1,
             synergies: vec![],
+            field_gear: vec![],
         }
     }
 

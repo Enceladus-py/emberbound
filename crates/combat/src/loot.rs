@@ -2,9 +2,11 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, Dragon, FxRng, GameRng, GameState, Health, HeroState, Interpolated, Monster, Player, RunStats,
-    SpriteId, SpriteLibrary, Tuning, XpCollected, layer,
+    ActorDied, Dragon, Elite, FxRng, GameRng, GameState, GearPickedUp, Health, HeroState, Interpolated,
+    Monster, Player, RunFinds, RunSeed, RunStats, SpriteId, SpriteLibrary, Tuning, XpCollected,
+    gear_icon_frame, layer,
 };
+use emberbound_domain::gear::{FIELD_DROP_SALT, Fallen, GearId};
 use emberbound_domain::math;
 use emberbound_domain::ports::RandomSource;
 
@@ -25,6 +27,32 @@ enum Reward {
     Heart(f32),
     /// A slain boss's chest: a choice of rare and legendary kut.
     Chest,
+    /// An item of gear (#422), banked in the profile when the run ends.
+    Gear(GearId),
+}
+
+/// An item's pickup is drawn in its rarity's bright colour, so it glows
+/// among the orbs (the menus' rarity colours, brightened past white).
+fn rarity_glow(rarity: emberbound_domain::gear::Rarity) -> Color {
+    use emberbound_domain::gear::Rarity;
+    match rarity {
+        Rarity::Common => Color::srgb(1.4, 1.35, 1.25),
+        Rarity::Rare => Color::srgb(0.7, 1.5, 1.8),
+        Rarity::Epic => Color::srgb(1.9, 1.1, 0.5),
+        Rarity::Legendary => Color::srgb(2.0, 1.7, 0.4),
+    }
+}
+
+/// The field drops' own random source (#422): seeded from the run's seed
+/// when the run starts, so whether the slain drop gear never draws from the
+/// run's [`GameRng`].
+#[derive(Resource, Default)]
+pub struct FieldDropRng(GameRng);
+
+/// Seeds the field drops for the new run and forgets the last run's finds.
+pub fn reset_field_drops(seed: Res<RunSeed>, mut rng: ResMut<FieldDropRng>, mut finds: ResMut<RunFinds>) {
+    rng.0 = GameRng::new(seed.current ^ FIELD_DROP_SALT);
+    finds.0.clear();
 }
 
 /// Something lying on the ground for the hero to gather. It moves itself
@@ -59,6 +87,7 @@ fn spawn_pickup(
         Reward::Embers(_) => SpriteId::EmberOrb,
         Reward::Heart(_) => SpriteId::Heart,
         Reward::Chest => SpriteId::BossChest,
+        Reward::Gear(_) => SpriteId::GearIcons,
     };
     commands.spawn((
         library.animated(sprite, PICKUP_FPS),
@@ -79,7 +108,7 @@ fn spawn_pickup(
 /// so their reward components are still there to read.
 pub fn drop_loot(
     mut deaths: MessageReader<ActorDied>,
-    monsters: Query<&Monster>,
+    monsters: Query<(&Monster, Has<Elite>)>,
     dragons: Query<&Dragon>,
     library: Res<SpriteLibrary>,
     hero_state: Res<HeroState>,
@@ -87,6 +116,8 @@ pub fn drop_loot(
     mut rng: ResMut<GameRng>,
     mut fx_rng: ResMut<FxRng>,
     mut commands: Commands,
+    // Gear in the field (#422), from its own dice.
+    (mut field_rng, run): (ResMut<FieldDropRng>, Res<RunStats>),
 ) {
     let (heart_chance, heart_heal) = (hero_state.stats.heart_chance, hero_state.stats.heart_heal);
     let loot = &tuning.progression.loot;
@@ -101,7 +132,33 @@ pub fn drop_loot(
     fallen.sort_by(|a, b| a.position.x.total_cmp(&b.position.x).then(a.position.y.total_cmp(&b.position.y)));
     for death in fallen {
         let at = death.position;
-        if let Ok(monster) = monsters.get(death.entity) {
+        // Gear first, from its own dice; it lies where the foe fell, so
+        // the run's dice roll as they would without it.
+        let fallen_as = match (monsters.get(death.entity), dragons.get(death.entity)) {
+            (Ok((_, true)), _) => Some(Fallen::Elite),
+            (Ok(_), _) => Some(Fallen::Monster),
+            (_, Ok(_)) => Some(Fallen::Boss),
+            _ => None,
+        };
+        if let Some(item) =
+            fallen_as.and_then(|fallen| tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.0))
+        {
+            let mut look = library.sprite_frame(SpriteId::GearIcons, gear_icon_frame(item));
+            look.color = rarity_glow(tuning.gear.rarity(item));
+            commands.spawn((
+                look,
+                Transform::from_translation(at.extend(layer::PICKUP)),
+                Pickup {
+                    reward: Reward::Gear(item),
+                    position: at,
+                    velocity: Vec2::ZERO,
+                    phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                },
+                Interpolated::default(),
+                DespawnOnExit(GameState::InRun),
+            ));
+        }
+        if let Ok((monster, _)) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(loot.monster_orbs_max as usize) as u32;
             let times = if double_embers > 0.0 && rng.chance(double_embers) { 2 } else { 1 };
             for share in (0..times).flat_map(|_| shares(monster.xp_reward, orbs)) {
@@ -253,7 +310,7 @@ pub fn fold_far_orbs(
         .iter()
         .filter_map(|(entity, pickup, _)| match pickup.reward {
             Reward::Embers(amount) => Some((entity, pickup.position, amount)),
-            Reward::Heart(_) | Reward::Chest => None,
+            Reward::Heart(_) | Reward::Chest | Reward::Gear(_) => None,
         })
         .collect();
     let cap = tuning.progression.loot.max_ember_orbs as usize;
@@ -283,6 +340,8 @@ pub fn collect(
     pickups: Query<(Entity, &Pickup)>,
     mut commands: Commands,
     mut collected: MessageWriter<XpCollected>,
+    // Gear gathered (#422).
+    (mut finds, mut picked): (ResMut<RunFinds>, MessageWriter<GearPickedUp>),
 ) {
     let (hero_transform, hero_health) = &mut *hero;
     if hero_health.is_dead() {
@@ -302,6 +361,10 @@ pub fn collect(
             // A choice like a level-up's, of rare and legendary kut only
             // (the app's session deals it).
             Reward::Chest => hero_state.chests += 1,
+            Reward::Gear(item) => {
+                finds.0.push(item);
+                picked.write(GearPickedUp { item, position: pickup.position });
+            }
         }
         commands.entity(entity).try_despawn();
     }
@@ -329,6 +392,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .insert_resource(GameRng::new(7))
+            .init_resource::<FieldDropRng>()
             .add_systems(Update, (drop_loot, collect));
         // Hearts from ordinary monsters are left to chance; keep them out.
         app.world_mut().resource_mut::<HeroState>().stats.heart_chance = 0.0;

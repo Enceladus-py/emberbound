@@ -50,6 +50,35 @@ slug_id! {
         IronBracers => "iron_bracers",
         ThornguardBracers => "thornguard_bracers",
         FuryBracers => "fury_bracers",
+        // The wider armoury (#422).
+        IronBand => "iron_band",
+        BoneRing => "bone_ring",
+        SilverRing => "silver_ring",
+        StormRing => "storm_ring",
+        FangRing => "fang_ring",
+        BlazeRing => "blaze_ring",
+        WyrmEyeRing => "wyrm_eye_ring",
+        FeatherCharm => "feather_charm",
+        ClayAmulet => "clay_amulet",
+        SpiritTotem => "spirit_totem",
+        MoonPendant => "moon_pendant",
+        SunPendant => "sun_pendant",
+        DragonTooth => "dragon_tooth",
+        PhoenixAmulet => "phoenix_amulet",
+        TravelerBoots => "traveler_boots",
+        SoftSoles => "soft_soles",
+        MarshWaders => "marsh_waders",
+        DuneRunners => "dune_runners",
+        ShadowTreads => "shadow_treads",
+        IronGreaves => "iron_greaves",
+        StormStriders => "storm_striders",
+        LeatherBracers => "leather_bracers",
+        CordWraps => "cord_wraps",
+        ScaleBracers => "scale_bracers",
+        HunterBracers => "hunter_bracers",
+        BloodBracers => "blood_bracers",
+        WardenBracers => "warden_bracers",
+        AshenGauntlets => "ashen_gauntlets",
     }
 }
 
@@ -61,6 +90,34 @@ impl GearId {
             GearId::BoneCharm | GearId::HearthAmulet | GearId::WyrmheartAmulet => Slot::Amulet,
             GearId::LeatherBoots | GearId::SwiftBoots | GearId::WindstriderBoots => Slot::Boots,
             GearId::IronBracers | GearId::ThornguardBracers | GearId::FuryBracers => Slot::Bracers,
+            GearId::IronBand
+            | GearId::BoneRing
+            | GearId::SilverRing
+            | GearId::StormRing
+            | GearId::FangRing
+            | GearId::BlazeRing
+            | GearId::WyrmEyeRing => Slot::Ring,
+            GearId::FeatherCharm
+            | GearId::ClayAmulet
+            | GearId::SpiritTotem
+            | GearId::MoonPendant
+            | GearId::SunPendant
+            | GearId::DragonTooth
+            | GearId::PhoenixAmulet => Slot::Amulet,
+            GearId::TravelerBoots
+            | GearId::SoftSoles
+            | GearId::MarshWaders
+            | GearId::DuneRunners
+            | GearId::ShadowTreads
+            | GearId::IronGreaves
+            | GearId::StormStriders => Slot::Boots,
+            GearId::LeatherBracers
+            | GearId::CordWraps
+            | GearId::ScaleBracers
+            | GearId::HunterBracers
+            | GearId::BloodBracers
+            | GearId::WardenBracers
+            | GearId::AshenGauntlets => Slot::Bracers,
         }
     }
 }
@@ -155,6 +212,33 @@ pub struct GearTable {
     pub gear: Vec<GearSpec>,
     /// How items are found.
     pub drops: DropRules,
+    /// How the slain drop items in a fight (#422); none in a file from
+    /// before them.
+    #[serde(default)]
+    pub field_drops: FieldDrops,
+}
+
+/// Who fell, as the field drops weigh it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fallen {
+    Monster,
+    Elite,
+    Boss,
+}
+
+/// How the slain drop items as glowing pickups in a fight (#422; see
+/// `assets/data/gear.ron`). The default drops nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldDrops {
+    /// The chance a lesser monster, an elite and a boss drops an item.
+    pub monster: f32,
+    pub elite: f32,
+    pub boss: f32,
+    /// How likely each rarity is: these, plus the next for each full minute
+    /// of the run.
+    pub weights: PerRarity<f32>,
+    pub weights_per_minute: PerRarity<f32>,
 }
 
 /// One value for each rarity.
@@ -203,8 +287,10 @@ pub struct DropRules {
     /// After this many runs in a row without an Epic or Legendary item, the
     /// next item found is at least Epic.
     pub pity_runs: u32,
-    /// What an item already owned is worth instead.
-    pub duplicate_gold: PerRarity<u64>,
+    /// What a copy of an item sells for (#422), by rarity; a copy found
+    /// past [`STACK_CAP`] is sold at once for it.
+    #[serde(alias = "duplicate_gold")]
+    pub sell_gold: PerRarity<u64>,
 }
 
 /// What a finished run did, as [`GearTable::roll_drops`] weighs it.
@@ -230,7 +316,8 @@ impl RunResult {
 pub struct Found {
     pub item: GearId,
     pub rarity: Rarity,
-    /// The gold it was worth instead, when it was already owned.
+    /// The gold it sold for at once, when the stack of it was full
+    /// ([`STACK_CAP`]).
     pub duplicate_gold: Option<u64>,
 }
 
@@ -245,6 +332,102 @@ pub struct Drops {
 
 /// The shipped gear file, embedded in every build.
 pub const SHIPPED_GEAR: &str = include_str!("../../../assets/data/gear.ron");
+
+/// Mixed into the run's seed for the field drops' own random source
+/// (#422), so they never shift the run's.
+pub const FIELD_DROP_SALT: u64 = 0x0F1E_1D0D_5A17_0422;
+
+/// The most copies of one item the inventory keeps (#422); more found are
+/// sold at once.
+pub const STACK_CAP: u16 = 99;
+
+/// The gear owned, with how many copies of each (#422). Saved as
+/// `gear=<slug>:<count>,...`; an old save's `gear=a,b` reads as one each.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Inventory(std::collections::BTreeMap<GearId, u16>);
+
+impl Inventory {
+    /// Whether at least one `item` is owned.
+    pub fn contains(&self, item: &GearId) -> bool {
+        self.count(*item) > 0
+    }
+
+    pub fn count(&self, item: GearId) -> u16 {
+        self.0.get(&item).copied().unwrap_or(0)
+    }
+
+    /// Adds a copy of `item`, up to [`STACK_CAP`]. True if it was not owned
+    /// before; false too for a copy past the cap, which is not kept.
+    pub fn insert(&mut self, item: GearId) -> bool {
+        let count = self.0.entry(item).or_default();
+        let new = *count == 0;
+        *count = count.saturating_add(1).min(STACK_CAP);
+        new
+    }
+
+    /// Whether another copy of `item` would be past [`STACK_CAP`].
+    pub fn is_full(&self, item: GearId) -> bool {
+        self.count(item) >= STACK_CAP
+    }
+
+    /// Takes one copy of `item` away. False if none was owned.
+    pub fn remove_one(&mut self, item: GearId) -> bool {
+        match self.0.get_mut(&item) {
+            Some(count) if *count > 1 => {
+                *count -= 1;
+                true
+            }
+            Some(_) => {
+                self.0.remove(&item);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets the copies of `item` (0 takes it away), at most [`STACK_CAP`].
+    pub fn set(&mut self, item: GearId, count: u16) {
+        if count == 0 {
+            self.0.remove(&item);
+        } else {
+            self.0.insert(item, count.min(STACK_CAP));
+        }
+    }
+
+    /// The items owned, in [`GearId`] order.
+    pub fn iter(&self) -> impl Iterator<Item = &GearId> + '_ {
+        self.0.keys()
+    }
+
+    /// Every item owned with its copies.
+    pub fn counts(&self) -> impl Iterator<Item = (GearId, u16)> + '_ {
+        self.0.iter().map(|(&item, &count)| (item, count))
+    }
+
+    /// How many different items are owned.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// A copy of each of `items` (a fixture's).
+    pub fn extend(&mut self, items: impl IntoIterator<Item = GearId>) {
+        for item in items {
+            self.insert(item);
+        }
+    }
+}
+
+impl<const N: usize> From<[GearId; N]> for Inventory {
+    fn from(items: [GearId; N]) -> Self {
+        let mut inventory = Inventory::default();
+        inventory.extend(items);
+        inventory
+    }
+}
 
 /// The most effects an item may have.
 pub const MAX_EFFECTS: usize = 2;
@@ -272,6 +455,7 @@ impl GearTable {
     /// and the drop rules make sense.
     pub fn validate(&self) -> Result<(), TuningError> {
         self.drops.validate()?;
+        self.field_drops.validate()?;
         for &item in GearId::ALL {
             let count = self.gear.iter().filter(|spec| spec.item == item).count();
             if count != 1 {
@@ -310,6 +494,71 @@ impl GearTable {
                 effect.apply(stats);
             }
         }
+    }
+}
+
+impl Default for FieldDrops {
+    fn default() -> Self {
+        let none = PerRarity { common: 1.0, rare: 0.0, epic: 0.0, legendary: 0.0 };
+        FieldDrops {
+            monster: 0.0,
+            elite: 0.0,
+            boss: 0.0,
+            weights: none,
+            weights_per_minute: PerRarity::default(),
+        }
+    }
+}
+
+impl FieldDrops {
+    fn validate(&self) -> Result<(), TuningError> {
+        let error = |what: String| Err(TuningError(format!("gear field_drops: {what}")));
+        for (name, chance) in [("monster", self.monster), ("elite", self.elite), ("boss", self.boss)] {
+            if !(0.0..=1.0).contains(&chance) {
+                return error(format!("{name} must be from 0 to 1, got {chance}"));
+            }
+        }
+        for weights in [self.weights, self.weights_per_minute] {
+            if Rarity::ALL
+                .iter()
+                .any(|&rarity| !(weights.get(rarity).is_finite() && weights.get(rarity) >= 0.0))
+            {
+                return error("weights must be 0 or more".to_owned());
+            }
+        }
+        if Rarity::ALL.iter().all(|&rarity| self.weights.get(rarity) == 0.0) {
+            return error("weights must not all be 0".to_owned());
+        }
+        Ok(())
+    }
+}
+
+impl GearTable {
+    /// Whether `fallen` drops an item `seconds` into a run, and which: a
+    /// chance by who fell, then a rarity by the weights (growing with the
+    /// minutes), then an item of it. Draws only from `rng`, which must be
+    /// the drops' own source, never the run's.
+    pub fn field_drop(&self, fallen: Fallen, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
+        let rules = &self.field_drops;
+        let chance = match fallen {
+            Fallen::Monster => rules.monster,
+            Fallen::Elite => rules.elite,
+            Fallen::Boss => rules.boss,
+        };
+        if chance <= 0.0 || rng.next_f32() >= chance {
+            return None;
+        }
+        let minutes = (seconds.max(0.0) / 60.0).floor().min(120.0);
+        let weight = |rarity| rules.weights.get(rarity) + rules.weights_per_minute.get(rarity) * minutes;
+        let weights = PerRarity {
+            common: weight(Rarity::Common),
+            rare: weight(Rarity::Rare),
+            epic: weight(Rarity::Epic),
+            legendary: weight(Rarity::Legendary),
+        };
+        let rarity = self.pick_rarity(&weights, Rarity::Common, rng);
+        let items: Vec<GearId> = self.of_rarity(rarity).collect();
+        (!items.is_empty()).then(|| items[(rng.next_f32() * items.len() as f32) as usize % items.len()])
     }
 }
 
@@ -359,9 +608,9 @@ impl GearTable {
         GearId::ALL.iter().copied().filter(move |&item| self.rarity(item) == rarity)
     }
 
-    /// What `item` is worth when it is found again.
-    pub fn duplicate_gold(&self, item: GearId) -> u64 {
-        self.drops.duplicate_gold.get(self.rarity(item))
+    /// What a copy of `item` sells for.
+    pub fn sell_gold(&self, item: GearId) -> u64 {
+        self.drops.sell_gold.get(self.rarity(item))
     }
 
     /// The chance of the run's own roll.
@@ -471,19 +720,39 @@ mod tests {
     #[test]
     fn the_shipped_gear_loads_and_reads_back() {
         let gear = GearTable::shipped();
-        assert_eq!(gear.gear.len(), 12);
+        assert_eq!(gear.gear.len(), 40);
         let text = ron::ser::to_string_pretty(&gear, Default::default()).unwrap();
         assert_eq!(GearTable::from_ron(&text), Ok(gear));
     }
 
     #[test]
-    fn every_slot_has_three_items_and_a_legendary() {
+    fn every_slot_has_ten_items_of_every_rarity() {
         let gear = GearTable::shipped();
         for &slot in Slot::ALL {
             let items: Vec<_> = GearId::ALL.iter().filter(|item| item.slot() == slot).collect();
-            assert_eq!(items.len(), 3, "{slot:?}");
-            assert!(items.iter().any(|&&item| gear.rarity(item) == Rarity::Legendary), "{slot:?}");
+            assert_eq!(items.len(), 10, "{slot:?}");
+            for rarity in Rarity::ALL {
+                assert!(items.iter().any(|&&item| gear.rarity(item) == rarity), "{slot:?} {rarity:?}");
+            }
         }
+    }
+
+    #[test]
+    fn bosses_always_drop_in_a_fight_and_monsters_seldom() {
+        let gear = GearTable::shipped();
+        let mut rng = TestRng(7);
+        assert!((0..50).all(|_| gear.field_drop(Fallen::Boss, 300.0, &mut rng).is_some()));
+        let monsters =
+            (0..10_000).filter(|_| gear.field_drop(Fallen::Monster, 300.0, &mut rng).is_some()).count();
+        let expected = gear.field_drops.monster * 10_000.0;
+        assert!((monsters as f32) < expected * 2.0 + 10.0 && monsters > 0, "{monsters} of 10000");
+        let elites = (0..1_000).filter(|_| gear.field_drop(Fallen::Elite, 0.0, &mut rng).is_some()).count();
+        assert!(elites > monsters / 10, "elites drop far more often");
+        let never =
+            GearTable { field_drops: FieldDrops { boss: 0.0, ..gear.field_drops.clone() }, ..gear.clone() };
+        assert_eq!(never.field_drop(Fallen::Boss, 0.0, &mut rng), None);
+        let (a, b) = (&mut TestRng(3), &mut TestRng(3));
+        assert_eq!(gear.field_drop(Fallen::Boss, 90.0, a), gear.field_drop(Fallen::Boss, 90.0, b), "seeded");
     }
 
     #[test]

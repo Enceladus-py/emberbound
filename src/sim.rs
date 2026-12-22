@@ -619,6 +619,12 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         objectives_done: stats.objectives.completed(),
         // Run variety: synergies
         synergies: hero.stats.awakened().iter().map(|synergy| format!("{synergy:?}")).collect(),
+        field_gear: world
+            .resource::<emberbound_core::RunFinds>()
+            .0
+            .iter()
+            .map(|item| format!("{item:?}"))
+            .collect(),
     }
 }
 

@@ -90,6 +90,7 @@ impl Plugin for CombatPlugin {
             .init_resource::<skyfall::Stars>()
             .init_resource::<lifesteal::Thirst>()
             .init_resource::<synergy::Comet>()
+            .init_resource::<loot::FieldDropRng>()
             .add_systems(
                 OnEnter(GameState::InRun),
                 (
@@ -113,7 +114,7 @@ impl Plugin for CombatPlugin {
                         lifesteal::reset,
                     )
                         .in_set(RunSetup::Reset),
-                    (companion::spawn, flail::spawn).in_set(RunSetup::Spawn),
+                    (companion::spawn, flail::spawn, loot::reset_field_drops).in_set(RunSetup::Spawn),
                 ),
             )
             .add_systems(

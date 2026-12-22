@@ -247,6 +247,14 @@ pub struct PotionDrunk {
     pub slot: usize,
 }
 
+/// The hero gathered an item of gear from the field (#422), at `position`.
+/// Written by `combat`; the HUD shows its name over the hero.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct GearPickedUp {
+    pub item: emberbound_domain::gear::GearId,
+    pub position: Vec2,
+}
+
 /// Written by `ui` when the player picks another screen from a menu (Play,
 /// Settings, Back...). The app makes the transition.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
@@ -293,6 +301,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<StartDaily>()
         .add_message::<GameCue>()
         .add_message::<PotionDrunk>()
+        .add_message::<GearPickedUp>()
         .add_message::<TuningReloaded>();
 }
 

@@ -328,6 +328,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TabStats => ["Stats", "İstatistik"],
         MenuAchievements => ["Achievements", "Başarımlar"],
         GearName(item) => gear_name(item),
+        GearCount => ["x{0}", "x{0}"],
+        GearSell => ["Sell +¤{0}", "Sat +¤{0}"],
+        GearSellConfirm => ["Tap again: +¤{0}", "Yine dokun: +¤{0}"],
+        GearSellCommons => ["Sell spare Commons", "Fazla Sıradanları sat"],
         GearBlurb(item) => gear_blurb(item),
         PotionName(potion) => match potion {
             PotionId::HealingDraught => ["Healing Draught", "Şifa Şerbeti"],
@@ -823,6 +827,34 @@ fn gear_name(item: GearId) -> [&'static str; 2] {
         GearId::IronBracers => ["Iron Bracers", "Demir Bileklik"],
         GearId::ThornguardBracers => ["Thornguard Bracers", "Dikenli Bileklik"],
         GearId::FuryBracers => ["Fury Bracers", "Öfke Bilekliği"],
+        GearId::IronBand => ["Iron Band", "Demir Halka"],
+        GearId::BoneRing => ["Bone Ring", "Kemik Yüzük"],
+        GearId::SilverRing => ["Silver Ring", "Gümüş Yüzük"],
+        GearId::StormRing => ["Storm Ring", "Fırtına Yüzüğü"],
+        GearId::FangRing => ["Fang Ring", "Diş Yüzük"],
+        GearId::BlazeRing => ["Blaze Ring", "Alev Yüzüğü"],
+        GearId::WyrmEyeRing => ["Wyrm Eye Ring", "Ejder Gözü Yüzüğü"],
+        GearId::FeatherCharm => ["Feather Charm", "Tüy Muska"],
+        GearId::ClayAmulet => ["Clay Amulet", "Kil Tılsım"],
+        GearId::SpiritTotem => ["Spirit Totem", "Ruh Totemi"],
+        GearId::MoonPendant => ["Moon Pendant", "Ay Kolyesi"],
+        GearId::SunPendant => ["Sun Pendant", "Güneş Kolyesi"],
+        GearId::DragonTooth => ["Dragon Tooth", "Ejder Dişi"],
+        GearId::PhoenixAmulet => ["Phoenix Amulet", "Anka Tılsımı"],
+        GearId::TravelerBoots => ["Traveler's Boots", "Yolcu Çizmesi"],
+        GearId::SoftSoles => ["Soft Soles", "Yumuşak Taban"],
+        GearId::MarshWaders => ["Marsh Waders", "Bataklık Çizmesi"],
+        GearId::DuneRunners => ["Dune Runners", "Kum Koşucuları"],
+        GearId::ShadowTreads => ["Shadow Treads", "Gölge Adımları"],
+        GearId::IronGreaves => ["Iron Greaves", "Demir Dizlik"],
+        GearId::StormStriders => ["Storm Striders", "Fırtına Adımları"],
+        GearId::LeatherBracers => ["Leather Bracers", "Deri Bileklik"],
+        GearId::CordWraps => ["Cord Wraps", "Sargı Bileklik"],
+        GearId::ScaleBracers => ["Scale Bracers", "Pullu Bileklik"],
+        GearId::HunterBracers => ["Hunter's Bracers", "Avcı Bilekliği"],
+        GearId::BloodBracers => ["Blood Bracers", "Kan Bilekliği"],
+        GearId::WardenBracers => ["Warden's Bracers", "Bekçi Bilekliği"],
+        GearId::AshenGauntlets => ["Ashen Gauntlets", "Küllü Eldiven"],
     }
 }
 
@@ -903,6 +935,48 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
         GearId::FuryBracers => {
             ["Attack 8% faster, but -8 max health", "%8 daha hızlı saldır, ama -8 azami can"]
         }
+        GearId::IronBand => ["Attacks 2% faster", "%2 daha hızlı saldırı"],
+        GearId::BoneRing => ["+2% critical chance", "+%2 kritik vuruş şansı"],
+        GearId::SilverRing => ["+7% attack damage", "+%7 saldırı hasarı"],
+        GearId::StormRing => ["+6% reach", "+%6 menzil"],
+        GearId::FangRing => ["+20% critical damage", "+%20 kritik hasar"],
+        GearId::BlazeRing => ["+10% attack damage, -5 max health", "+%10 saldırı hasarı, -5 azami can"],
+        GearId::WyrmEyeRing => {
+            ["+6% critical chance, +6% attack damage", "+%6 kritik vuruş şansı, +%6 saldırı hasarı"]
+        }
+        GearId::FeatherCharm => ["+5 pickup reach", "+5 toplama menzili"],
+        GearId::ClayAmulet => ["+6 max health", "+6 azami can"],
+        GearId::SpiritTotem => ["+8% dragon bolt damage", "+%8 ejder ateşi hasarı"],
+        GearId::MoonPendant => ["Regenerate 0.25 health per second", "Saniyede 0,25 can yenilenir"],
+        GearId::SunPendant => ["+6% experience", "+%6 deneyim"],
+        GearId::DragonTooth => ["Your dragon breathes 8% faster", "Ejderin %8 daha sık ateş eder"],
+        GearId::PhoenixAmulet => {
+            ["+10 max health, regenerate 0.4 health per second", "+10 azami can, saniyede 0,4 can yenilenir"]
+        }
+        GearId::TravelerBoots => {
+            ["+3% movement speed, +3 pickup reach", "+%3 hareket hızı, +3 toplama menzili"]
+        }
+        GearId::SoftSoles => ["Your special move recharges 3% faster", "Özel hamlen %3 daha hızlı dolar"],
+        GearId::MarshWaders => ["+0.5 armor", "+0,5 zırh"],
+        GearId::DuneRunners => [
+            "+5% movement speed, your special move recharges 4% faster",
+            "+%5 hareket hızı, özel hamlen %4 daha hızlı dolar",
+        ],
+        GearId::ShadowTreads => {
+            ["Your special move recharges 10% faster", "Özel hamlen %10 daha hızlı dolar"]
+        }
+        GearId::IronGreaves => ["+1 armor, 4% slower", "+1 zırh, %4 daha yavaş"],
+        GearId::StormStriders => [
+            "+10% movement speed, your special move recharges 8% faster",
+            "+%10 hareket hızı, özel hamlen %8 daha hızlı dolar",
+        ],
+        GearId::LeatherBracers => ["+0.3 armor", "+0,3 zırh"],
+        GearId::CordWraps => ["Attacks 2% faster", "%2 daha hızlı saldırı"],
+        GearId::ScaleBracers => ["+0.8 armor", "+0,8 zırh"],
+        GearId::HunterBracers => ["+3% critical chance, +3% reach", "+%3 kritik vuruş şansı, +%3 menzil"],
+        GearId::BloodBracers => ["+5% attack damage, -0.3 armor", "+%5 saldırı hasarı, -0,3 zırh"],
+        GearId::WardenBracers => ["+1 armor, +6 max health", "+1 zırh, +6 azami can"],
+        GearId::AshenGauntlets => ["+8% attack damage, +1 armor", "+%8 saldırı hasarı, +1 zırh"],
     }
 }
 

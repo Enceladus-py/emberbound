@@ -2,8 +2,9 @@
 //! system weighs what it did ([`RunResult`]: time, elder dragons,
 //! objectives, a clear) with the gear table's drop rules
 //! (`Tuning::gear`, [`emberbound_domain::gear::GearTable::roll_drops`]),
-//! keeps the items in the profile (a duplicate becomes gold, and the pity
-//! count is saved with it), tells analytics, and lists them for the end
+//! keeps the items in the profile with what the hero gathered in the field
+//! (#422; a copy past the stack becomes gold, and the pity count is saved
+//! with it), tells analytics, and lists them for the end
 //! screen ([`RunGear`]).
 //!
 //! Like achievements, this is presentation and profile only: it runs in
@@ -14,7 +15,9 @@
 //! to the headless gameplay.
 
 use bevy::prelude::*;
-use emberbound_core::{AnalyticsSink, GameRng, GameState, PlayerProfile, RunGear, RunSeed, RunStats, Tuning};
+use emberbound_core::{
+    AnalyticsSink, GameRng, GameState, PlayerProfile, RunFinds, RunGear, RunSeed, RunStats, Tuning,
+};
 use emberbound_domain::analytics::GameEvent;
 use emberbound_domain::gear::{Found, RunResult};
 
@@ -68,6 +71,7 @@ pub(crate) fn drop_gear(
     mut this_run: ResMut<RunGear>,
     mut analytics: ResMut<AnalyticsSink>,
     mut watching: Local<bool>,
+    finds: Res<RunFinds>,
 ) {
     let cleared = match state.get() {
         GameState::InRun => {
@@ -88,9 +92,19 @@ pub(crate) fn drop_gear(
         return;
     }
     let table = &tuning.gear;
-    let drops =
-        table.roll_drops(&run_result(&stats, cleared), profile.gear_pity, &mut drop_rng(seed.current));
-    let found = profile.receive_drops(&drops, table);
+    // What the hero gathered in the field (#422) is banked first; an Epic
+    // or better among it ends the dry spell the pity counts.
+    let mut found: Vec<Found> = finds.0.iter().map(|&item| profile.find_gear(item, table)).collect();
+    let sold: u64 = found.iter().filter_map(|found| found.duplicate_gold).sum();
+    profile.gold = profile.gold.saturating_add(sold);
+    let lucky = found.iter().any(|found| found.rarity >= emberbound_domain::gear::Rarity::Epic);
+    let pity = if lucky { 0 } else { profile.gear_pity };
+    let drops = table.roll_drops(&run_result(&stats, cleared), pity, &mut drop_rng(seed.current));
+    found.extend(profile.receive_drops(&drops, table));
+    if lucky {
+        // The dry spell ended in the field, as if the roll had found it.
+        profile.gear_pity = 0;
+    }
     for found in &found {
         info!("Gear found: {} ({:?})", found.item.slug(), found.rarity);
     }
@@ -225,17 +239,50 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_is_listed_and_paid_as_gold_and_never_owned_twice() {
+    fn a_copy_past_a_full_stack_is_listed_and_paid_as_gold() {
+        use emberbound_domain::gear::STACK_CAP;
         let mut app = app(&Recorder::default());
         generous(&mut app);
-        // Own every item, so whatever is found is a duplicate.
-        app.world_mut().resource_mut::<PlayerProfile>().owned_gear.extend(GearId::ALL.iter().copied());
+        // A full stack of every item, so whatever is found is sold.
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        for &item in GearId::ALL {
+            profile.owned_gear.set(item, STACK_CAP);
+        }
         let found = fall_after(&mut app, 4, 400.0, 1);
         assert!(!found.is_empty());
         let gold: u64 = found.iter().map(|found| found.duplicate_gold.unwrap()).sum();
         let profile = app.world().resource::<PlayerProfile>();
-        assert_eq!(profile.gold, profile.stats.gold_earned + gold, "the run's pay, and the duplicates'");
-        assert_eq!(profile.owned_gear.len(), GearId::ALL.len());
+        assert_eq!(profile.gold, profile.stats.gold_earned + gold, "the run's pay, and the sold copies'");
+        assert!(GearId::ALL.iter().all(|&item| profile.owned_gear.count(item) == STACK_CAP));
+    }
+
+    #[test]
+    fn a_second_copy_found_is_kept() {
+        let mut app = app(&Recorder::default());
+        generous(&mut app);
+        app.world_mut().resource_mut::<PlayerProfile>().owned_gear.extend(GearId::ALL.iter().copied());
+        let found = fall_after(&mut app, 4, 400.0, 1);
+        assert!(found.iter().all(|found| found.duplicate_gold.is_none()));
+        let profile = app.world().resource::<PlayerProfile>();
+        let item = found[0].item;
+        assert!(profile.owned_gear.count(item) >= 2, "{item:?}");
+    }
+
+    #[test]
+    fn gear_gathered_in_the_field_is_banked_when_the_run_ends() {
+        let mut app = app(&Recorder::default());
+        start_run(&mut app, 9);
+        app.world_mut().resource_mut::<emberbound_core::RunFinds>().0.push(GearId::PhoenixAmulet);
+        app.world_mut().resource_mut::<CommandQueue>().push_back(Command::Hurt { amount: 100_000.0 });
+        for _ in 0..300 {
+            app.update();
+            if state(&app) == GameState::GameOver {
+                app.update();
+                break;
+            }
+        }
+        assert!(app.world().resource::<PlayerProfile>().owns_gear(GearId::PhoenixAmulet));
+        assert_eq!(app.world().resource::<RunGear>().0[0].item, GearId::PhoenixAmulet, "listed first");
     }
 
     #[test]

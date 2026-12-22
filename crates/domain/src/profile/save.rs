@@ -18,7 +18,8 @@ impl Unknown {
     /// Whether `text` could be a key or slug some build wrote: plain ASCII
     /// letters, digits, `.`, `_` and `-`. Anything else is damage, not data.
     fn plausible(text: &str) -> bool {
-        !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        !text.is_empty()
+            && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':'))
     }
 
     /// Keeps a line with a key this build doesn't know; a later line with
@@ -115,7 +116,9 @@ impl Profile {
         }
         lines.push(format!("tutorial_done={}", flag(self.tutorial_done)));
         if !self.owned_gear.is_empty() || !unknown.gear.is_empty() {
-            let gear = list(self.owned_gear.iter().map(|id| id.slug()).collect(), &unknown.gear);
+            let counts: Vec<String> =
+                self.owned_gear.counts().map(|(id, count)| format!("{}:{count}", id.slug())).collect();
+            let gear = list(counts.iter().map(String::as_str).collect(), &unknown.gear);
             lines.push(format!("gear={gear}"));
         }
         for &slot in Slot::ALL {
@@ -249,10 +252,20 @@ impl Profile {
                 }
             }
             "gear" => {
-                for slug in ids(value) {
-                    match GearId::from_slug(slug) {
-                        Some(id) => _ = self.owned_gear.insert(id),
-                        None => Unknown::keep(&mut self.unknown.gear, slug),
+                // `slug:count` (#422); an old save's bare `slug` is one copy.
+                for entry in ids(value) {
+                    let (slug, count) = match entry.split_once(':') {
+                        // A damaged count keeps one copy rather than losing it.
+                        Some((slug, count)) => (slug, Some(count.trim().parse::<u16>().unwrap_or(1))),
+                        None => (entry, Some(1)),
+                    };
+                    match (GearId::from_slug(slug), count) {
+                        (Some(id), count) => {
+                            let count = count.unwrap_or(1);
+                            let total = self.owned_gear.count(id).saturating_add(count);
+                            self.owned_gear.set(id, total);
+                        }
+                        (None, _) => Unknown::keep(&mut self.unknown.gear, entry),
                     }
                 }
             }

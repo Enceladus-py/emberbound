@@ -26,7 +26,7 @@ use emberbound_core::{
 };
 use emberbound_domain::boons::Stat;
 use emberbound_domain::command::Command;
-use emberbound_domain::gear::{Equipped, GearId, Slot};
+use emberbound_domain::gear::{Equipped, GearId, Rarity, Slot};
 use emberbound_domain::lexicon::{Key, Lang, effect_line, stat_value, text, upper};
 use emberbound_domain::profile::Profile;
 use emberbound_pixelart::{GearGlyph, GearIcon};
@@ -66,9 +66,9 @@ impl Default for EquipmentReturn {
 /// lines of small text.
 const SLOT_WIDTH: f32 = 145.0;
 const SLOT_HEIGHT: f32 = 150.0;
-/// An item's tile in the grid.
-const TILE_WIDTH: f32 = 144.0;
-const TILE_HEIGHT: f32 = 150.0;
+/// An item's tile in the grid: two rows of five fit the panel (#422).
+const TILE_WIDTH: f32 = 84.0;
+const TILE_HEIGHT: f32 = 96.0;
 /// The icons are 16 pixels, magnified.
 const ICON_SCALE: f32 = 3.0;
 /// The hero's magnification between the slots.
@@ -95,6 +95,10 @@ enum Item {
     /// The grid's tile at this place among the picked slot's items.
     Gear(usize),
     Equip,
+    /// Sell a copy of the item on show (#422).
+    Sell,
+    /// Sell every Common copy not worn.
+    SellCommons,
     Back,
 }
 
@@ -103,6 +107,9 @@ enum Item {
 struct Picked {
     slot: Slot,
     item: GearId,
+    /// Sell was pressed once on an Epic or Legendary item: the next press
+    /// sells it.
+    sell_armed: bool,
 }
 
 impl Picked {
@@ -115,7 +122,7 @@ impl Picked {
             .get(slot)
             .or_else(|| items.iter().copied().find(|item| profile.owns_gear(*item)))
             .unwrap_or(items[0]);
-        Picked { slot, item }
+        Picked { slot, item, sell_armed: false }
     }
 }
 
@@ -154,6 +161,34 @@ pub(crate) fn picture(item: GearId) -> GearIcon {
         GearId::IronBracers => GearIcon::RivetedBracer,
         GearId::ThornguardBracers => GearIcon::ThornBracer,
         GearId::FuryBracers => GearIcon::BoltBracer,
+        GearId::IronBand => GearIcon::IronBandIcon,
+        GearId::BoneRing => GearIcon::BoneRingIcon,
+        GearId::SilverRing => GearIcon::SilverRingIcon,
+        GearId::StormRing => GearIcon::StormRingIcon,
+        GearId::FangRing => GearIcon::FangRingIcon,
+        GearId::BlazeRing => GearIcon::BlazeRingIcon,
+        GearId::WyrmEyeRing => GearIcon::WyrmEyeIcon,
+        GearId::FeatherCharm => GearIcon::FeatherCharmIcon,
+        GearId::ClayAmulet => GearIcon::ClayAmuletIcon,
+        GearId::SpiritTotem => GearIcon::SpiritTotemIcon,
+        GearId::MoonPendant => GearIcon::MoonPendantIcon,
+        GearId::SunPendant => GearIcon::SunPendantIcon,
+        GearId::DragonTooth => GearIcon::DragonToothIcon,
+        GearId::PhoenixAmulet => GearIcon::PhoenixAmuletIcon,
+        GearId::TravelerBoots => GearIcon::TravelerBootIcon,
+        GearId::SoftSoles => GearIcon::SoftSoleIcon,
+        GearId::MarshWaders => GearIcon::MarshWaderIcon,
+        GearId::DuneRunners => GearIcon::DuneRunnerIcon,
+        GearId::ShadowTreads => GearIcon::ShadowTreadIcon,
+        GearId::IronGreaves => GearIcon::IronGreaveIcon,
+        GearId::StormStriders => GearIcon::StormStriderIcon,
+        GearId::LeatherBracers => GearIcon::LeatherBracerIcon,
+        GearId::CordWraps => GearIcon::CordWrapIcon,
+        GearId::ScaleBracers => GearIcon::ScaleBracerIcon,
+        GearId::HunterBracers => GearIcon::HunterBracerIcon,
+        GearId::BloodBracers => GearIcon::BloodBracerIcon,
+        GearId::WardenBracers => GearIcon::WardenBracerIcon,
+        GearId::AshenGauntlets => GearIcon::AshenGauntletIcon,
     }
 }
 
@@ -182,6 +217,14 @@ fn toggle(item: GearId, profile: &Profile, queue: &mut CommandQueue) {
     queue.push_back(Command::Equip { slot, item: wear });
 }
 
+/// Whether a copy of `item` can be sold once the sales still waiting are
+/// carried out: one left over, and never the last copy of one worn.
+fn sellable(item: GearId, profile: &Profile, queue: &CommandQueue) -> bool {
+    let waiting = queue.iter().filter(|command| **command == Command::SellGear { item }).count();
+    let worn = u16::from(worn(profile, queue, item.slot()) == Some(item));
+    profile.owned_gear.count(item) > worn + waiting as u16
+}
+
 /// The item name shown on a slot's tile.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct SlotText(Slot);
@@ -194,8 +237,13 @@ struct SlotTitle;
 struct FoundCount;
 #[derive(Component)]
 struct Details;
-#[derive(Component)]
-struct EquipCaption;
+/// A button's caption.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum Caption {
+    Equip,
+    Sell,
+    SellCommons,
+}
 /// A line of the item on show, by its place.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct DetailLine(usize);
@@ -299,13 +347,23 @@ fn spawn_screen(
                 ))
                 .with_children(|items| {
                     items.spawn((SlotTitle, label("", font::TITLE, theme::EMBER)));
-                    items.spawn((Node { column_gap: px(8), ..default() }, Pickable::IGNORE)).with_children(
-                        |grid| {
+                    items
+                        .spawn((
+                            Node {
+                                width: percent(100),
+                                flex_wrap: FlexWrap::Wrap,
+                                justify_content: JustifyContent::Center,
+                                column_gap: px(6),
+                                row_gap: px(6),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|grid| {
                             for index in 0..grid_size() {
                                 grid.spawn(item_tile(index));
                             }
-                        },
-                    );
+                        });
                     items.spawn((
                         Details,
                         Node {
@@ -318,23 +376,48 @@ fn spawn_screen(
                         },
                         Pickable::IGNORE,
                     ));
+                    items.spawn((Node { column_gap: px(8), ..default() }, Pickable::IGNORE)).with_children(
+                        |buttons| {
+                            for (item, caption, order, width) in [
+                                (Item::Equip, Caption::Equip, 30, EQUIP_WIDTH / 1.6),
+                                (Item::Sell, Caption::Sell, 31, EQUIP_WIDTH / 1.6),
+                            ] {
+                                buttons.spawn((
+                                    item,
+                                    MenuItem { order, adjustable: false },
+                                    MenuRow(2),
+                                    Node {
+                                        width: px(width),
+                                        min_height: px(48),
+                                        padding: UiRect::axes(px(10), px(8)),
+                                        border: px(3).all(),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(theme::PANEL),
+                                    BorderColor::all(theme::PANEL_BORDER),
+                                    children![(caption, label("", font::SMALL, theme::PARCHMENT))],
+                                ));
+                            }
+                        },
+                    );
                     items.spawn((
-                        Item::Equip,
-                        MenuItem { order: 20, adjustable: false },
+                        Item::SellCommons,
+                        MenuItem { order: 32, adjustable: false },
                         Node {
-                            width: px(EQUIP_WIDTH),
-                            padding: UiRect::axes(px(16), px(8)),
-                            border: px(3).all(),
+                            padding: UiRect::axes(px(12), px(6)),
+                            border: px(2).all(),
                             justify_content: JustifyContent::Center,
                             ..default()
                         },
                         BackgroundColor(theme::PANEL),
                         BorderColor::all(theme::PANEL_BORDER),
-                        children![(EquipCaption, label("", font::BODY, theme::PARCHMENT))],
+                        children![(Caption::SellCommons, label("", font::SMALL, theme::MUTED))],
                     ));
                 });
             });
-            root.spawn((Item::Back, crate::menu::back_button(21, say(lang, Key::Back), library)));
+            root.spawn((Item::Back, crate::menu::back_button(40, say(lang, Key::Back), library)));
             root.spawn((
                 label("", font::SMALL, theme::MUTED),
                 DeviceText { keyboard: Key::MenuKeys, touch: None },
@@ -456,7 +539,6 @@ fn item_tile(index: usize) -> impl Bundle {
                     ),
                 ],
             ),
-            (TileName(index), label("", font::SMALL, theme::PARCHMENT), TextLayout::justify(Justify::Center)),
             (TileNote(index), label("", font::SMALL, theme::MUTED)),
             pick_mark(Item::Gear(index)),
         ],
@@ -470,10 +552,12 @@ fn choose(
     picked: Option<ResMut<Picked>>,
     mut queue: ResMut<CommandQueue>,
     back_to: Res<EquipmentReturn>,
+    tuning: Res<Tuning>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     let Some(mut picked) = picked else { return };
     for press in pressed.read() {
+        let armed = std::mem::take(&mut picked.sell_armed);
         match items.get(press.item) {
             Ok(&Item::Slot(slot)) if slot != picked.slot => *picked = Picked::slot(slot, &profile),
             Ok(&Item::Gear(index)) => {
@@ -486,6 +570,15 @@ fn choose(
                 }
             }
             Ok(&Item::Equip) => toggle(picked.item, &profile, &mut queue),
+            // Epic and up ask for a second press; the last worn copy never sells.
+            Ok(&Item::Sell) if sellable(picked.item, &profile, &queue) => {
+                if armed || tuning.gear.rarity(picked.item) < Rarity::Epic {
+                    queue.push_back(Command::SellGear { item: picked.item });
+                } else {
+                    picked.sell_armed = true;
+                }
+            }
+            Ok(&Item::SellCommons) => queue.push_back(Command::SellCommons),
             Ok(&Item::Back) => {
                 screens.write(ChangeScreen(back_to.0));
             }
@@ -512,7 +605,7 @@ type Texts<'w, 's> = Query<
         Option<&'static TileNote>,
         Has<SlotTitle>,
         Has<FoundCount>,
-        Has<EquipCaption>,
+        Option<&'static Caption>,
     ),
     Or<(
         With<SlotName>,
@@ -521,7 +614,7 @@ type Texts<'w, 's> = Query<
         With<TileNote>,
         With<SlotTitle>,
         With<FoundCount>,
-        With<EquipCaption>,
+        With<Caption>,
     )>,
 >;
 
@@ -580,12 +673,12 @@ fn refresh(
                 None => (String::new(), theme::MUTED),
             }
         } else if let Some(TileNote(index)) = tile_note {
+            // How many are owned; green for the item worn.
             match shown.get(*index) {
-                Some(&item) if profile.equipped.get(item.slot()) == Some(item) => {
-                    (say(lang, Key::GearWorn), theme::MOSS)
-                }
                 Some(&item) if found(item) => {
-                    (say(lang, Key::GearRarity(tuning.gear.rarity(item))), theme::MUTED)
+                    let count = say_with(lang, Key::GearCount, &[&profile.owned_gear.count(item)]);
+                    let worn = profile.equipped.get(item.slot()) == Some(item);
+                    (count, if worn { theme::MOSS } else { gear_rarity_color(tuning.gear.rarity(item)) })
                 }
                 _ => (String::new(), theme::MUTED),
             }
@@ -594,11 +687,24 @@ fn refresh(
         } else if count {
             let owned = GearId::ALL.iter().filter(|item| found(**item)).count();
             (say_with(lang, Key::GearFoundOf, &[&owned, &GearId::ALL.len()]), theme::PARCHMENT)
-        } else if caption {
-            match (found(picked.item), profile.equipped.get(picked.slot) == Some(picked.item)) {
-                (false, _) => (say(lang, Key::GearNotFound), theme::MUTED),
-                (true, true) => (say(lang, Key::GearUnequip), theme::PARCHMENT),
-                (true, false) => (say(lang, Key::GearEquip), theme::XP),
+        } else if let Some(caption) = caption {
+            let price = tuning.gear.sell_gold(picked.item);
+            match caption {
+                Caption::Equip => {
+                    match (found(picked.item), profile.equipped.get(picked.slot) == Some(picked.item)) {
+                        (false, _) => (say(lang, Key::GearNotFound), theme::MUTED),
+                        (true, true) => (say(lang, Key::GearUnequip), theme::PARCHMENT),
+                        (true, false) => (say(lang, Key::GearEquip), theme::XP),
+                    }
+                }
+                Caption::Sell if picked.sell_armed => {
+                    (say_with(lang, Key::GearSellConfirm, &[&price]), theme::HEALTH)
+                }
+                Caption::Sell if profile.can_sell_gear(picked.item) => {
+                    (say_with(lang, Key::GearSell, &[&price]), theme::XP)
+                }
+                Caption::Sell => (say_with(lang, Key::GearSell, &[&price]), theme::MUTED),
+                Caption::SellCommons => (say(lang, Key::GearSellCommons), theme::MUTED),
             }
         } else {
             continue;
@@ -794,8 +900,15 @@ mod tests {
     fn carry_out(app: &mut App) -> Vec<Command> {
         let sent: Vec<Command> = app.world_mut().resource_mut::<CommandQueue>().drain(..).collect();
         for command in &sent {
-            if let Command::Equip { slot, item } = *command {
-                assert!(app.world_mut().resource_mut::<PlayerProfile>().equip(slot, item), "{command:?}");
+            let table = app.world().resource::<Tuning>().gear.clone();
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            match *command {
+                Command::Equip { slot, item } => assert!(profile.equip(slot, item), "{command:?}"),
+                Command::SellGear { item } => {
+                    assert!(profile.sell_gear(item, &table).is_some(), "{command:?}")
+                }
+                Command::SellCommons => _ = profile.sell_spare_commons(&table),
+                _ => {}
             }
         }
         app.update();
@@ -816,8 +929,7 @@ mod tests {
     }
 
     fn caption(app: &mut App) -> String {
-        let mut caption = app.world_mut().query_filtered::<&Text, With<EquipCaption>>();
-        caption.single(app.world()).unwrap().0.clone()
+        texts(app, Caption::Equip)
     }
 
     fn equipped(app: &App) -> Equipped {
@@ -831,12 +943,12 @@ mod tests {
             assert_eq!(texts(&mut app, SlotText(*slot)), "EMPTY", "{slot:?}");
         }
         for index in 0..grid_size() {
-            assert_eq!(texts(&mut app, TileName(index)), "???");
+            assert_eq!(texts(&mut app, TileNote(index)), "", "nothing owned");
         }
         assert_eq!(details(&mut app), ["???", "NOT FOUND YET"]);
         assert_eq!(caption(&mut app), "NOT FOUND YET");
         let mut found = app.world_mut().query_filtered::<&Text, With<FoundCount>>();
-        assert_eq!(found.single(app.world()).unwrap().0, "0 / 12 FOUND");
+        assert_eq!(found.single(app.world()).unwrap().0, "0 / 40 FOUND");
 
         press(&mut app, Item::Equip);
         press(&mut app, Item::Gear(1));
@@ -852,10 +964,9 @@ mod tests {
         assert_eq!(texts(&mut app, SlotText(Slot::Ring)), "EMPTY");
         // The rings: the first owned one is on show, the Ember Ring is not found.
         assert_eq!(texts(&mut app, SlotTitle), "RING");
-        assert_eq!(texts(&mut app, TileName(0)), "COPPER RING");
-        assert_eq!(texts(&mut app, TileNote(0)), "COMMON");
-        assert_eq!(texts(&mut app, TileName(1)), "???");
-        assert_eq!(texts(&mut app, TileName(2)), "ALAZAR SIGNET");
+        assert_eq!(texts(&mut app, TileNote(0)), "X1");
+        assert_eq!(texts(&mut app, TileNote(1)), "", "not found");
+        assert_eq!(texts(&mut app, TileNote(2)), "X1");
         assert_eq!(
             details(&mut app),
             ["COPPER RING", "COMMON RING", "+5% ATTACK DAMAGE", "ATTACK DAMAGE: 12 > 12.6"]
@@ -878,7 +989,7 @@ mod tests {
 
         press(&mut app, Item::Slot(Slot::Boots));
         assert_eq!(texts(&mut app, SlotTitle), "BOOTS");
-        assert_eq!(texts(&mut app, TileNote(1)), "WORN");
+        assert_eq!(texts(&mut app, TileNote(1)), "X1");
         assert_eq!(caption(&mut app), "TAKE OFF", "the boots worn are on show");
     }
 
@@ -887,6 +998,27 @@ mod tests {
         let mut icons = app.world_mut().query::<(&C, &ImageNode)>();
         let node = icons.iter(app.world()).find(|(each, _)| **each == marker).unwrap().1;
         (node.image.clone(), node.texture_atlas.as_ref().unwrap().index)
+    }
+
+    #[test]
+    fn copies_are_sold_but_never_the_last_worn_and_epics_ask_twice() {
+        let mut app = app(&[GearId::CopperRing, GearId::CopperRing, GearId::FangRing], &[GearId::CopperRing]);
+        let tuning = Tuning::default();
+        assert_eq!(texts(&mut app, TileNote(0)), "X2");
+        press(&mut app, Item::Sell);
+        assert_eq!(carry_out(&mut app), [Command::SellGear { item: GearId::CopperRing }]);
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, tuning.gear.sell_gold(GearId::CopperRing));
+        press(&mut app, Item::Sell);
+        assert!(carry_out(&mut app).is_empty(), "the last copy is worn");
+
+        let fang = items_of(Slot::Ring).iter().position(|&item| item == GearId::FangRing).unwrap();
+        press(&mut app, Item::Gear(fang));
+        press(&mut app, Item::Sell);
+        assert!(carry_out(&mut app).is_empty(), "an Epic asks first");
+        assert!(texts(&mut app, Caption::Sell).starts_with("TAP AGAIN"));
+        press(&mut app, Item::Sell);
+        assert_eq!(carry_out(&mut app), [Command::SellGear { item: GearId::FangRing }]);
+        assert!(!app.world().resource::<PlayerProfile>().owns_gear(GearId::FangRing));
     }
 
     #[test]
@@ -922,7 +1054,6 @@ mod tests {
         );
         assert_eq!(equipped(&app), Equipped::of([GearId::CopperRing]));
         assert_eq!(texts(&mut app, SlotText(Slot::Ring)), "COPPER RING");
-        assert_eq!(texts(&mut app, TileNote(0)), "WORN");
         assert_eq!(caption(&mut app), "TAKE OFF");
 
         // Picking the signet, then pressing it again, wears it instead.

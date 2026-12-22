@@ -977,8 +977,11 @@ mod tests {
         assert_eq!(heirloom.figure(), Some(Figure::Rarity(Rarity::Legendary)));
 
         profile.grant_gear(GearId::EmberRing);
-        assert!(!hoard.met(None, &profile, &gear()), "two rings of three");
+        assert!(!hoard.met(None, &profile, &gear()), "two rings of ten");
         profile.grant_gear(GearId::AlazarSignet);
+        for &ring in GearId::ALL.iter().filter(|item| item.slot() == crate::gear::Slot::Ring) {
+            profile.grant_gear(ring);
+        }
         assert_eq!(gear().rarity(GearId::AlazarSignet), Rarity::Legendary);
         assert_eq!(
             met(&profile),
@@ -1042,8 +1045,8 @@ mod tests {
         assert!(profile.owns_gear(GearId::EmberRing));
         assert_eq!(table.gold(&unlocked), 0, "an item, not gold");
         let again = table.give_gear(&unlocked, &mut profile, &gear);
-        assert_eq!(again[0].duplicate_gold, Some(gear.drops.duplicate_gold.rare));
-        assert_eq!(profile.gold, 0, "the caller pays a duplicate's gold");
+        assert_eq!(again[0].duplicate_gold, None, "a second copy is kept (#422)");
+        assert_eq!(profile.owned_gear.count(GearId::EmberRing), 2);
     }
 
     #[test]

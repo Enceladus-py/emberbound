@@ -290,6 +290,19 @@ pub struct RunBelt(pub emberbound_domain::potions::Belt);
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Deref, DerefMut)]
 pub struct PotionEffects(pub emberbound_domain::potions::ActiveEffects);
 
+/// The items of gear gathered from the field in the run under way or the one
+/// just ended (#422), in the order gathered: `combat` keeps it (empty at
+/// [`crate::RunSetup::Spawn`]); the app banks them in the profile when the
+/// run ends.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunFinds(pub Vec<emberbound_domain::gear::GearId>);
+
+/// The frame of `SpriteId::GearIcons` that pictures `item`: the icons are
+/// drawn in the items' order.
+pub fn gear_icon_frame(item: emberbound_domain::gear::GearId) -> usize {
+    emberbound_domain::gear::GearId::ALL.iter().position(|&each| each == item).unwrap_or(0)
+}
+
 /// Where gameplay events go: the [`Analytics`] backend the app plugs in,
 /// [`NoAnalytics`] unless one is. Anyone may record an event.
 #[derive(Resource)]
@@ -545,7 +558,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<CommandQueue>()
         .init_resource::<Primed>()
         .init_resource::<RunBelt>()
-        .init_resource::<PotionEffects>();
+        .init_resource::<PotionEffects>()
+        .init_resource::<RunFinds>();
 }
 
 #[cfg(test)]

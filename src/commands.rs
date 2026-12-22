@@ -288,7 +288,9 @@ pub(crate) fn apply_commands(
             // The Forge is the menus' business, never a run's.
             | Command::SetForge { .. }
             | Command::BuyForgeNode { .. }
-            | Command::ResetForge => {
+            | Command::ResetForge
+            | Command::SellGear { .. }
+            | Command::SellCommons => {
                 warn!("dropped {command:?}: nothing to do while fighting");
                 Turn::Next
             }
@@ -491,6 +493,8 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         | Command::SetForge { .. }
         | Command::BuyForgeNode { .. }
         | Command::ResetForge
+        | Command::SellGear { .. }
+        | Command::SellCommons
         | Command::GrantGear { .. } => state != GameState::InRun,
         _ => false,
     }
@@ -589,6 +593,12 @@ pub(crate) fn apply_frozen_commands(
             }
         }
         Command::ResetForge => _ = profile.reset_forge_build(&tuning.forge),
+        Command::SellGear { item } => {
+            if profile.sell_gear(item, &tuning.gear).is_none() {
+                warn!("ignored {command:?}: none to sell, or the last one worn");
+            }
+        }
+        Command::SellCommons => _ = profile.sell_spare_commons(&tuning.gear),
         Command::Revive => {
             if death_screen.revive(&mut profile) {
                 recording.recorder.command(command);
