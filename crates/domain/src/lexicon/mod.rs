@@ -404,19 +404,31 @@ pub enum Key {
     ForgeNodeName(ForgeNode),
     /// A build's tab: build `{0}`.
     ForgeBuildTab,
-    /// The Buy button: `{0}` the node's price in gold.
-    ForgeBuyFor,
-    /// A node the build owns.
+    /// Takes the picked node: `{0}` the points it takes.
+    ForgeTake,
+    /// Gives an owned node back for its points: `{0}` of them.
+    ForgeGiveBack,
+    /// An owned node other nodes hang on: it stays.
+    ForgeHeld,
+    /// The free start node, always owned.
     ForgeOwned,
+    /// A node that takes more points than are free: `{0}`.
+    ForgeNeeds,
+    /// The points left to the build: `{0}` of `{1}`.
+    ForgePoints,
+    /// Buys the next point, for `{0}` gold.
+    ForgeBuyPoint,
+    /// Every one of the `{0}` points is bought.
+    ForgeAllPoints,
     /// A node not linked to an owned one yet.
     ForgeNotLinked,
     /// A node's gold share: `{0}` percent more gold from runs.
     ForgeGoldShare,
-    /// The reset button: refund `{0}` gold.
+    /// The button that empties the build.
     ForgeReset,
-    /// The reset button after one tap: tap again to refund `{0}` gold.
+    /// The reset button after one tap: tap again to empty the build.
     ForgeResetConfirm,
-    /// Once, after an old save's ranks were refunded: `{0}` gold.
+    /// Once, after an old save's Forge was settled: `{0}` gold came back.
     ForgeRefunded,
     /// A branch's name, with how many of its nodes are owned (`{0}` of `{1}`).
     ForgeBranch(crate::forge::Branch),
@@ -913,7 +925,13 @@ impl Key {
             Key::HubHintTouch,
             Key::SettingSimpleMenu,
             Key::ForgeBuildTab,
-            Key::ForgeBuyFor,
+            Key::ForgeTake,
+            Key::ForgeGiveBack,
+            Key::ForgeHeld,
+            Key::ForgeNeeds,
+            Key::ForgePoints,
+            Key::ForgeBuyPoint,
+            Key::ForgeAllPoints,
             Key::ForgeOwned,
             Key::ForgeNotLinked,
             Key::ForgeGoldShare,

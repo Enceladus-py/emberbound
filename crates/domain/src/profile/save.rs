@@ -175,6 +175,8 @@ impl Profile {
                 profile.unknown.remember(key, value);
             }
         }
+        let refund = profile.forge.settle(&crate::forge::ForgeTable::shipped());
+        profile.gold = profile.gold.saturating_add(refund);
         if !tutorial_saved {
             // Saved before the tutorial: a player with runs behind them
             // already knows how to play.

@@ -244,25 +244,34 @@ fn spending_takes_gold_only_from_a_wallet_that_holds_it() {
 }
 
 #[test]
-fn forge_nodes_are_bought_with_gold_and_saved() {
+fn forge_points_are_bought_with_gold_and_saved() {
     let table = ForgeTable::shipped();
-    let first = table.next_cost(ForgeNode::BladeEdge, 0);
+    let first = table.point_price(0).unwrap();
     let mut profile = Profile { gold: first + 10, ..Profile::default() };
-    assert_eq!(profile.buy_forge_node(ForgeNode::Whetstone, &table), Err(ForgeError::NotLinked));
-    assert_eq!(profile.buy_forge_node(ForgeNode::BladeEdge, &table), Ok(first));
-    assert_eq!(profile.gold, 10);
-    let next = table.next_cost(ForgeNode::BladeHaste, 1);
-    assert_eq!(profile.buy_forge_node(ForgeNode::BladeHaste, &table), Err(ForgeError::Short { cost: next }));
-    assert_eq!(profile.gold, 10, "nothing spent");
+    assert_eq!(profile.buy_forge_point(&table), Ok(first));
+    assert_eq!((profile.gold, profile.forge.points), (10, 1));
+    let price = table.point_price(1).unwrap();
+    assert_eq!(profile.buy_forge_point(&table), Err(ForgeError::Short { price }));
+    assert_eq!((profile.gold, profile.forge.points), (10, 1), "nothing spent");
+    profile.forge.take(ForgeNode::BladeEdge, &table).unwrap();
 
     let back = Profile::from_text(&profile.to_text());
-    assert_eq!(back.forge, profile.forge);
-    profile.forge.select(2);
-    assert!(profile.forge.active().nodes.is_empty(), "a new build starts from zero");
-    profile.forge.select(0);
-    let refund = profile.reset_forge_build(&table);
-    assert_eq!(refund, first - table.reset_fee(first));
-    assert_eq!(profile.gold, 10 + refund);
+    assert_eq!((back.gold, &back.forge), (10, &profile.forge));
+
+    profile.forge.points = table.points.most;
+    profile.gold = 1_000_000;
+    assert_eq!(profile.buy_forge_point(&table), Err(ForgeError::NoMorePoints));
+}
+
+#[test]
+fn a_forge_bought_by_the_node_becomes_points_once() {
+    let old = Profile::from_text("gold=5\nforge.build.0=ember_spark,ember_coin\nforge.spent.0=135\n");
+    assert_eq!(old.forge.points, 2);
+    assert_eq!(old.forge.active().nodes.len(), 2);
+    assert_eq!(old.gold, 5 + 135 - 60, "the first point's price; the second came with the build");
+    let text = old.to_text();
+    assert!(!text.contains("forge.spent"), "never given back twice");
+    assert_eq!(Profile::from_text(&text), old);
 }
 
 #[test]

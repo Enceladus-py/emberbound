@@ -308,7 +308,7 @@ fn send_before_leaving(
 mod tests {
     use emberbound_core::CommandQueue;
     use emberbound_domain::command::Command;
-    use emberbound_domain::forge::{ForgeNode, ForgeTable};
+    use emberbound_domain::forge::ForgeTable;
     use emberbound_domain::profile::HeroId;
 
     use super::*;
@@ -461,11 +461,7 @@ mod tests {
         {
             let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
             assert!(profile.unlock_hero(HeroId::Duelist));
-            assert_eq!(
-                profile.buy_forge_node(ForgeNode::EmberCoin, &ForgeTable::shipped()),
-                Err(emberbound_domain::forge::ForgeError::NotLinked)
-            );
-            assert_eq!(profile.buy_forge_node(ForgeNode::EmberSpark, &ForgeTable::shipped()), Ok(60));
+            assert_eq!(profile.buy_forge_point(&ForgeTable::shipped()), Ok(60));
         }
         app.update();
         app.world_mut().write_message(AppExit::Success);
@@ -477,7 +473,7 @@ mod tests {
             batch.contains(r#"{"event":"purchase","kind":"hero","item":"duelist","price":1500}"#),
             "{batch}"
         );
-        assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"ember_spark","price":60}"#));
+        assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"point","price":60}"#));
         assert!(batch.contains(r#""gold_spent":1560"#), "{batch}");
         assert!(!batch.contains("revive_used"), "nothing was spent in a run");
     }

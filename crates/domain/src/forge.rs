@@ -1,22 +1,28 @@
-//! The Forge (#423): a small skill tree bought with gold between runs,
-//! kept in the profile ([`crate::profile::Profile::forge`]).
+//! The Forge (#423): a small skill tree grown between runs, kept in the
+//! profile ([`crate::profile::Profile::forge`]).
 //!
 //! About thirty nodes in three branches round a free start node: Blade
 //! (the blow), Hearth (health and armour) and Ember (the dragon friend,
 //! experience and gold), each with small nodes, two named notables and a
 //! keystone at its end that trades something for its power, and two bridge
-//! nodes between neighbouring branches. A node can be bought once a node it
-//! is linked to is owned; each costs more the more the build owns
-//! ([`ForgeTable::next_cost`]). The layout, links, effects and prices are
-//! data: [`ForgeTable`] is read from `assets/data/forge.ron`. A node's
+//! nodes between neighbouring branches. The layout, links, effects and
+//! prices are data: [`ForgeTable`] is read from `assets/data/forge.ron`. A node's
 //! identity (its name, which the lexicon holds) stays in code.
 //!
-//! The player keeps three builds ([`ForgeBuilds`]), each its own set of
-//! nodes and gold spent, and picks the active one for free between runs. A
+//! Gold buys Forge points, each dearer than the last and only so many
+//! ([`ForgeTable::point_price`]): far fewer than the whole tree takes, so a
+//! build is a choice (#435). The player keeps three builds
+//! ([`ForgeBuilds`]), and every point counts for all of them: each spends
+//! the same points its own way. Taking a node (once one it is linked to is
+//! owned), giving one back and emptying a build are free, and so is picking
+//! the active build, all between runs. A
 //! run starts with the active build's effects ([`ForgeBuild::strengthen`],
 //! after gear and before boons); its gold share adds to the run's pay
-//! ([`crate::economy::payout`]). A build can be reset for a refund of what
-//! it spent, less a fee ([`ForgeTable::reset_fee`]).
+//! ([`crate::economy::payout`]).
+//!
+//! Before points, each node was bought with gold for one build. Such a save
+//! is settled as it is read ([`ForgeBuilds::settle`]): its gold becomes
+//! points, and what is left goes back to the wallet.
 //!
 //! The Forge was three linear upgrades before (#64): an old save's ranks are
 //! refunded as gold once, when it is read ([`legacy_refund`]).
@@ -134,23 +140,23 @@ pub struct NodeSpec {
     pub gold_percent: u64,
 }
 
-/// What nodes cost.
+/// How many points nodes take.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CostRule {
     pub small: u64,
     pub notable: u64,
     pub keystone: u64,
-    /// Added for each node the build already owns.
-    pub per_owned: u64,
 }
 
-/// What resetting a build keeps back.
+/// What points cost in gold: the first costs `first`, each next one `step`
+/// more, up to `most` points.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ResetFee {
-    pub percent: u64,
-    pub min: u64,
+pub struct PointRule {
+    pub most: u64,
+    pub first: u64,
+    pub step: u64,
 }
 
 /// The tree, as read from `assets/data/forge.ron`.
@@ -159,7 +165,7 @@ pub struct ResetFee {
 pub struct ForgeTable {
     pub nodes: Vec<NodeSpec>,
     pub cost: CostRule,
-    pub reset: ResetFee,
+    pub points: PointRule,
 }
 
 /// The shipped tree, embedded in every build.
@@ -227,8 +233,12 @@ impl ForgeTable {
         if self.cost.small == 0 || self.cost.notable == 0 || self.cost.keystone == 0 {
             return fail("cost: every kind must cost something".to_owned());
         }
-        if self.reset.percent > 100 {
-            return fail(format!("reset: percent must be 0 to 100, got {}", self.reset.percent));
+        if self.points.first == 0 || self.points.most == 0 {
+            return fail("points: there must be some, and the first must cost gold".to_owned());
+        }
+        let whole = self.points_of(ForgeNode::ALL);
+        if self.points.most >= whole {
+            return fail(format!("points: {} pay for the whole tree ({whole})", self.points.most));
         }
         Ok(())
     }
@@ -251,49 +261,56 @@ impl ForgeTable {
             .map(|spec| spec.node)
     }
 
-    /// What `node` costs a build that owns `owned` nodes (the start not
-    /// counted). The start is free.
-    pub fn next_cost(&self, node: ForgeNode, owned: usize) -> u64 {
-        let base = match self.spec(node).kind {
-            NodeKind::Start => return 0,
+    /// The points `node` takes. The start is free.
+    pub fn cost(&self, node: ForgeNode) -> u64 {
+        match self.spec(node).kind {
+            NodeKind::Start => 0,
             NodeKind::Small => self.cost.small,
             NodeKind::Notable => self.cost.notable,
             NodeKind::Keystone => self.cost.keystone,
-        };
-        base.saturating_add(self.cost.per_owned.saturating_mul(owned as u64))
+        }
     }
 
-    /// What resetting a build that spent `spent` keeps back.
-    pub fn reset_fee(&self, spent: u64) -> u64 {
-        (spent.saturating_mul(self.reset.percent) / 100).max(self.reset.min).min(spent)
+    /// The points `nodes` take together.
+    pub fn points_of<'a>(&self, nodes: impl IntoIterator<Item = &'a ForgeNode>) -> u64 {
+        nodes.into_iter().map(|&node| self.cost(node)).sum()
+    }
+
+    /// The gold the next point costs a player who has `points`; `None` once
+    /// they have the most there are.
+    pub fn point_price(&self, points: u64) -> Option<u64> {
+        let rule = self.points;
+        (points < rule.most).then(|| rule.first.saturating_add(rule.step.saturating_mul(points)))
     }
 }
 
-/// Why the Forge would not sell a node.
+/// Why the Forge would not give a node or sell a point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForgeError {
     /// The build owns it already (or it is the start).
     Owned,
     /// No node it is linked to is owned yet.
     NotLinked,
-    /// The wallet holds less than it costs.
-    Short { cost: u64 },
+    /// The node takes `cost` points, and fewer are free.
+    FewPoints { cost: u64 },
+    /// The wallet holds less than the point's `price`.
+    Short { price: u64 },
+    /// The player has every point there is.
+    NoMorePoints,
 }
 
-/// One build: the nodes bought (the start is always owned and never
-/// listed) and the gold they cost.
+/// One build: the nodes it owns (the start is always owned and never
+/// listed).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ForgeBuild {
     pub nodes: BTreeSet<ForgeNode>,
-    pub spent: u64,
 }
 
 impl ForgeBuild {
-    /// A build of exactly `nodes`, with nothing spent: a test's, a
+    /// A build of exactly `nodes`, whatever they cost: a test's, a
     /// scenario's or a replay's fixture.
     pub fn of(nodes: impl IntoIterator<Item = ForgeNode>) -> ForgeBuild {
-        let nodes = nodes.into_iter().filter(|&node| node != ForgeNode::Start).collect();
-        ForgeBuild { nodes, spent: 0 }
+        ForgeBuild { nodes: nodes.into_iter().filter(|&node| node != ForgeNode::Start).collect() }
     }
 
     pub fn owns(&self, node: ForgeNode) -> bool {
@@ -305,35 +322,33 @@ impl ForgeBuild {
         !self.owns(node) && table.neighbours(node).any(|next| self.owns(next))
     }
 
-    /// What `node` costs this build next.
-    pub fn next_cost(&self, node: ForgeNode, table: &ForgeTable) -> u64 {
-        table.next_cost(node, self.nodes.len())
+    /// Whether `node` can be given back: the build owns it, and every other
+    /// node it owns stays joined to the start without it.
+    pub fn can_give_back(&self, node: ForgeNode, table: &ForgeTable) -> bool {
+        if !self.nodes.contains(&node) {
+            return false;
+        }
+        let mut joined = BTreeSet::from([ForgeNode::Start]);
+        let mut frontier = vec![ForgeNode::Start];
+        while let Some(at) = frontier.pop() {
+            for next in table.neighbours(at) {
+                if next != node && self.nodes.contains(&next) && joined.insert(next) {
+                    frontier.push(next);
+                }
+            }
+        }
+        // The start is joined and not listed; `node` is listed and not joined.
+        joined.len() == self.nodes.len()
     }
 
-    /// Buys `node` out of `gold`, and gives what it cost.
-    pub fn buy(&mut self, node: ForgeNode, table: &ForgeTable, gold: &mut u64) -> Result<u64, ForgeError> {
-        if self.owns(node) {
-            return Err(ForgeError::Owned);
+    /// Gives back nodes, the last first, until the rest take no more than
+    /// `points`.
+    fn trim(&mut self, points: u64, table: &ForgeTable) {
+        while table.points_of(&self.nodes) > points {
+            let end = self.nodes.iter().rev().find(|&&node| self.can_give_back(node, table));
+            let Some(node) = end.or(self.nodes.last()).copied() else { return };
+            self.nodes.remove(&node);
         }
-        if !self.can_reach(node, table) {
-            return Err(ForgeError::NotLinked);
-        }
-        let cost = self.next_cost(node, table);
-        if *gold < cost {
-            return Err(ForgeError::Short { cost });
-        }
-        *gold -= cost;
-        self.spent = self.spent.saturating_add(cost);
-        self.nodes.insert(node);
-        Ok(cost)
-    }
-
-    /// Empties the build, and gives the gold it refunds (what it spent less
-    /// the fee).
-    pub fn reset(&mut self, table: &ForgeTable) -> u64 {
-        let refund = self.spent - table.reset_fee(self.spent);
-        *self = ForgeBuild::default();
-        refund
     }
 
     /// A run's starting stats with this build: every owned node's effects,
@@ -357,13 +372,18 @@ impl ForgeBuild {
     }
 }
 
-/// The player's builds and which one runs use. Saved as `forge.active=`,
-/// `forge.build.<n>=<slug>,...` and `forge.spent.<n>=`.
+/// The player's points, their builds and which one runs use. Saved as
+/// `forge.points=`, `forge.active=` and `forge.build.<n>=<slug>,...`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ForgeBuilds {
     pub builds: [ForgeBuild; BUILD_SLOTS],
+    /// The points bought: each build has all of them to spend.
+    pub points: u64,
     active: usize,
-    /// Gold refunded for an old save's Forge ranks, still to be told on the
+    /// Gold an old save's builds had cost (`forge.spent.<n>=`), until
+    /// [`Self::settle`] turns it into points.
+    old_spent: u64,
+    /// Gold given back for an old save's Forge, still to be told on the
     /// Forge screen (0: nothing to tell). Saved as `forge.refunded=`.
     pub refunded: u64,
 }
@@ -399,6 +419,61 @@ impl ForgeBuilds {
         }
     }
 
+    /// The points the active build has left to spend.
+    pub fn free_points(&self, table: &ForgeTable) -> u64 {
+        self.points.saturating_sub(table.points_of(&self.active().nodes))
+    }
+
+    /// Adds `node` to the active build for its points.
+    pub fn take(&mut self, node: ForgeNode, table: &ForgeTable) -> Result<(), ForgeError> {
+        let build = self.active();
+        if build.owns(node) {
+            return Err(ForgeError::Owned);
+        }
+        if !build.can_reach(node, table) {
+            return Err(ForgeError::NotLinked);
+        }
+        let cost = table.cost(node);
+        if self.free_points(table) < cost {
+            return Err(ForgeError::FewPoints { cost });
+        }
+        self.builds[self.active].nodes.insert(node);
+        Ok(())
+    }
+
+    /// Gives `node` of the active build back for its points. False if the
+    /// build does not own it, or other nodes hang on it.
+    pub fn give_back(&mut self, node: ForgeNode, table: &ForgeTable) -> bool {
+        self.active().can_give_back(node, table) && self.builds[self.active].nodes.remove(&node)
+    }
+
+    /// Empties the active build: every point is free again.
+    pub fn reset(&mut self) {
+        self.builds[self.active] = ForgeBuild::default();
+    }
+
+    /// Turns a save from before points (#435) into points, and gives the
+    /// gold that goes back to the wallet. The gold its builds cost buys as
+    /// many points as it can; if its biggest build takes more, the player
+    /// gets enough for that one, up to the most there are. A build that still takes too many
+    /// loses its last nodes. A save with points is left as it is.
+    pub fn settle(&mut self, table: &ForgeTable) -> u64 {
+        let mut gold = std::mem::take(&mut self.old_spent);
+        if self.points == 0 {
+            while let Some(price) = table.point_price(self.points).filter(|&price| price <= gold) {
+                gold -= price;
+                self.points += 1;
+            }
+            let biggest = self.builds.iter().map(|build| table.points_of(&build.nodes)).max().unwrap_or(0);
+            self.points = self.points.max(biggest.min(table.points.most));
+        }
+        for build in &mut self.builds {
+            build.trim(self.points, table);
+        }
+        self.refunded = self.refunded.saturating_add(gold);
+        gold
+    }
+
     /// The most nodes any build owns.
     pub fn most_nodes(&self) -> usize {
         self.builds.iter().map(|build| build.nodes.len()).max().unwrap_or(0)
@@ -407,6 +482,9 @@ impl ForgeBuilds {
     /// The save lines.
     pub fn to_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
+        if self.points > 0 {
+            lines.push(format!("forge.points={}", self.points));
+        }
         if self.active > 0 {
             lines.push(format!("forge.active={}", self.active));
         }
@@ -414,9 +492,6 @@ impl ForgeBuilds {
             if !build.nodes.is_empty() {
                 let nodes: Vec<&str> = build.nodes.iter().map(|node| node.slug()).collect();
                 lines.push(format!("forge.build.{slot}={}", nodes.join(",")));
-            }
-            if build.spent > 0 {
-                lines.push(format!("forge.spent.{slot}={}", build.spent));
             }
         }
         if self.refunded > 0 {
@@ -430,6 +505,12 @@ impl ForgeBuilds {
     pub fn read(&mut self, field: &str, value: &str) -> bool {
         let slot = |text: &str| text.trim().parse::<usize>().ok().filter(|&slot| slot < BUILD_SLOTS);
         match field {
+            "points" => {
+                if let Ok(points) = value.trim().parse() {
+                    self.points = points;
+                }
+                true
+            }
             "active" => {
                 if let Some(active) = slot(value) {
                     self.active = active;
@@ -447,9 +528,9 @@ impl ForgeBuilds {
                     let nodes = value.split(',').filter_map(ForgeNode::from_slug);
                     self.builds[index].nodes.extend(nodes.filter(|&node| node != ForgeNode::Start));
                     true
-                } else if let Some(index) = field.strip_prefix("spent.").and_then(slot) {
-                    if let Ok(gold) = value.trim().parse() {
-                        self.builds[index].spent = gold;
+                } else if field.strip_prefix("spent.").and_then(slot).is_some() {
+                    if let Ok(gold) = value.trim().parse::<u64>() {
+                        self.old_spent = self.old_spent.saturating_add(gold);
                     }
                     true
                 } else {
@@ -546,64 +627,118 @@ mod tests {
         assert!(ForgeTable::from_ron(&twice).is_err());
     }
 
-    #[test]
-    fn only_linked_nodes_can_be_bought() {
-        let table = table();
-        let mut build = ForgeBuild::default();
-        let mut gold = 100_000;
-        assert_eq!(build.buy(ForgeNode::Whetstone, &table, &mut gold), Err(ForgeError::NotLinked));
-        assert_eq!(build.buy(ForgeNode::Start, &table, &mut gold), Err(ForgeError::Owned));
-        assert!(build.buy(ForgeNode::BladeEdge, &table, &mut gold).is_ok());
-        assert!(build.buy(ForgeNode::BladeHaste, &table, &mut gold).is_ok());
-        assert!(build.buy(ForgeNode::Whetstone, &table, &mut gold).is_ok(), "linked through the haste");
-        assert_eq!(build.buy(ForgeNode::BladeEdge, &table, &mut gold), Err(ForgeError::Owned));
-        assert!(build.can_reach(ForgeNode::BladePoint, &table), "a link goes both ways");
-        assert!(!build.can_reach(ForgeNode::GlassEmber, &table));
+    /// Builds with `points` to spend.
+    fn with_points(points: u64) -> ForgeBuilds {
+        ForgeBuilds { points, ..ForgeBuilds::default() }
     }
 
     #[test]
-    fn each_node_costs_more_and_a_build_costs_the_same_in_any_order() {
+    fn only_linked_nodes_can_be_taken() {
         let table = table();
-        let path =
-            [ForgeNode::HearthVigor, ForgeNode::HearthHide, ForgeNode::HearthRoot, ForgeNode::StoutHeart];
-        let cost = |order: &[ForgeNode]| {
-            let mut build = ForgeBuild::default();
-            let mut gold = 100_000;
-            for &node in order {
-                build.buy(node, &table, &mut gold).unwrap();
+        let mut builds = with_points(20);
+        assert_eq!(builds.take(ForgeNode::Whetstone, &table), Err(ForgeError::NotLinked));
+        assert_eq!(builds.take(ForgeNode::Start, &table), Err(ForgeError::Owned));
+        for node in [ForgeNode::BladeEdge, ForgeNode::BladeHaste, ForgeNode::Whetstone] {
+            assert_eq!(builds.take(node, &table), Ok(()));
+        }
+        assert_eq!(builds.take(ForgeNode::BladeEdge, &table), Err(ForgeError::Owned));
+        assert!(builds.active().can_reach(ForgeNode::BladePoint, &table), "a link goes both ways");
+        assert!(!builds.active().can_reach(ForgeNode::GlassEmber, &table));
+    }
+
+    #[test]
+    fn every_build_spends_the_same_points() {
+        let table = table();
+        let mut builds = with_points(2);
+        assert_eq!(builds.take(ForgeNode::BladeEdge, &table), Ok(()));
+        assert_eq!(builds.take(ForgeNode::BladeHaste, &table), Ok(()));
+        assert_eq!(builds.free_points(&table), 0);
+        assert_eq!(builds.take(ForgeNode::BladePoint, &table), Err(ForgeError::FewPoints { cost: 1 }));
+        builds.select(1);
+        assert_eq!(builds.free_points(&table), 2, "the second build has them all too");
+        assert_eq!(builds.take(ForgeNode::EmberSpark, &table), Ok(()));
+        builds.select(0);
+        assert_eq!(builds.active().nodes.len(), 2, "and the first keeps its own");
+    }
+
+    #[test]
+    fn a_node_is_given_back_unless_others_hang_on_it() {
+        let table = table();
+        let mut builds = with_points(5);
+        builds.builds[0] = ForgeBuild::of([
+            ForgeNode::BladeEdge,
+            ForgeNode::BladeHaste,
+            ForgeNode::BladePoint,
+            ForgeNode::Whetstone,
+        ]);
+        assert!(!builds.give_back(ForgeNode::BladeEdge, &table), "the rest hang on it");
+        assert!(builds.give_back(ForgeNode::BladeHaste, &table), "the Whetstone keeps its other link");
+        assert!(!builds.give_back(ForgeNode::BladePoint, &table), "now the only link");
+        assert!(!builds.give_back(ForgeNode::BladeHaste, &table), "gone already");
+        assert!(!builds.give_back(ForgeNode::Start, &table));
+        assert_eq!(builds.free_points(&table), 1);
+        builds.reset();
+        assert_eq!(builds.free_points(&table), 5);
+    }
+
+    #[test]
+    fn points_grow_dearer_and_run_out_well_before_the_tree() {
+        let table = table();
+        let prices: Vec<u64> = (0..).map_while(|points| table.point_price(points)).collect();
+        assert_eq!(prices.len() as u64, table.points.most);
+        assert!(prices.is_sorted_by(|a, b| a < b));
+        let whole = table.points_of(ForgeNode::ALL);
+        assert!(table.points.most * 10 <= whole * 6, "{} of {whole}", table.points.most);
+        // One keystone and more, but never two.
+        let cheapest_two = 2 * 11;
+        assert!((11..cheapest_two).contains(&table.points.most));
+        let enough = SHIPPED_FORGE.replacen("most: 20", "most: 41", 1);
+        assert!(ForgeTable::from_ron(&enough).unwrap_err().0.contains("whole tree"));
+    }
+
+    /// Reads `lines` as a save's and settles them; the gold given back too.
+    fn settled(lines: &str) -> (ForgeBuilds, u64) {
+        let mut builds = ForgeBuilds::default();
+        for line in lines.lines() {
+            let (key, value) = line.split_once('=').unwrap();
+            assert!(builds.read(key.strip_prefix("forge.").unwrap(), value), "{line}");
+        }
+        let gold = builds.settle(&table());
+        (builds, gold)
+    }
+
+    #[test]
+    fn an_old_save_keeps_its_builds_and_loses_no_gold() {
+        // Three nodes for 225 gold: two points' worth (60 + 100), but the
+        // build is kept whole.
+        let (builds, gold) = settled("forge.build.0=blade_edge,blade_haste,blade_point\nforge.spent.0=225");
+        assert_eq!((builds.points, gold), (3, 65));
+        assert_eq!(builds.active().nodes.len(), 3);
+        assert_eq!(builds.refunded, 65, "told on the Forge screen");
+
+        // Every node in every build: all the points, the rest back as gold,
+        // and builds that fit and hang together.
+        let all: Vec<&str> = ForgeNode::ALL.iter().map(|node| node.slug()).collect();
+        let lines: Vec<String> =
+            (0..3).map(|n| format!("forge.build.{n}={}\nforge.spent.{n}=9090", all.join(","))).collect();
+        let (builds, gold) = settled(&lines.join("\n"));
+        let table = table();
+        let price: u64 = (0..table.points.most).filter_map(|points| table.point_price(points)).sum();
+        assert_eq!((builds.points, gold), (table.points.most, 3 * 9090 - price));
+        for build in &builds.builds {
+            let taken = table.points_of(&build.nodes);
+            assert!(taken <= builds.points && taken + table.cost.keystone > builds.points, "{taken}");
+            let mut grown = with_points(builds.points);
+            while let Some(&next) = build.nodes.iter().find(|&&node| grown.active().can_reach(node, &table)) {
+                grown.take(next, &table).unwrap();
             }
-            (100_000 - gold, build.spent)
-        };
-        let (paid, spent) = cost(&path);
-        assert_eq!(paid, spent);
-        assert_eq!(cost(&[path[0], path[2], path[1], path[3]]).0, paid);
-        assert_eq!(table.next_cost(ForgeNode::BladeEdge, 0), table.cost.small);
-        assert_eq!(table.next_cost(ForgeNode::BladeEdge, 4), table.cost.small + 4 * table.cost.per_owned);
-        assert!(table.next_cost(ForgeNode::GlassEmber, 0) > table.next_cost(ForgeNode::Whetstone, 0));
+            assert_eq!(&grown.builds[0], build, "every node still hangs on the start");
+        }
 
-        let mut build = ForgeBuild::default();
-        let mut short = table.cost.small - 1;
-        assert_eq!(
-            build.buy(ForgeNode::EmberSpark, &table, &mut short),
-            Err(ForgeError::Short { cost: table.cost.small })
-        );
-        assert!(build.nodes.is_empty());
-    }
-
-    #[test]
-    fn a_reset_refunds_what_was_spent_less_the_fee() {
-        let table = table();
-        assert_eq!(table.reset_fee(0), 0);
-        assert_eq!(table.reset_fee(100), 50, "at least the minimum");
-        assert_eq!(table.reset_fee(40), 40, "never more than was spent");
-        assert_eq!(table.reset_fee(10_000), 1_000, "a tenth");
-        let mut build = ForgeBuild::default();
-        let mut gold = 10_000;
-        build.buy(ForgeNode::EmberSpark, &table, &mut gold).unwrap();
-        build.buy(ForgeNode::EmberCoin, &table, &mut gold).unwrap();
-        let spent = build.spent;
-        assert_eq!(build.reset(&table), spent - table.reset_fee(spent));
-        assert_eq!(build, ForgeBuild::default());
+        // A save with points is settled already.
+        let (builds, gold) = settled("forge.points=2\nforge.build.0=ember_spark");
+        assert_eq!((builds.points, gold), (2, 0));
+        assert_eq!(settled(""), (ForgeBuilds::default(), 0));
     }
 
     #[test]
@@ -629,11 +764,10 @@ mod tests {
     #[test]
     fn builds_round_trip_through_their_lines() {
         let table = table();
-        let mut builds = ForgeBuilds::default();
-        let mut gold = 10_000;
-        builds.builds[1].buy(ForgeNode::BladeEdge, &table, &mut gold).unwrap();
+        let mut builds = with_points(4);
         builds.builds[2] = ForgeBuild::of([ForgeNode::EmberSpark]);
         assert!(builds.select(1));
+        builds.take(ForgeNode::BladeEdge, &table).unwrap();
         assert!(!builds.select(BUILD_SLOTS));
         builds.refunded = 42;
         let mut read = ForgeBuilds::default();

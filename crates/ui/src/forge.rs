@@ -1,18 +1,20 @@
-//! The Forge, reached from the main menu: the skill tree bought with gold
-//! between runs (#423; `emberbound_domain::forge`).
+//! The Forge, reached from the main menu: the skill tree grown between runs
+//! (#423; `emberbound_domain::forge`).
 //!
-//! The wallet sits top right; beside the title, a tab for each of the three
-//! builds (the one pressed becomes the build runs start with, for free).
+//! The wallet sits top right, and under it the button that buys the next
+//! Forge point (#435). Beside the title, a tab for each of the three builds
+//! (the one pressed becomes the build runs start with, for free), and under
+//! the tabs the points the build has left: every build spends the same ones.
 //! The middle of the screen is the tree: its nodes where `forge.ron` puts
 //! them, joined by their links ([`tree`] draws them).
 //! Drag to pan, the +/- buttons to zoom; nodes stay at least 44 pixels
 //! across at the first zoom, also on a phone. Pressing a node picks it for
 //! the sheet along the bottom: its name, what it does, what it changes in
-//! the selected hero's starting stats, and Buy with its price (Owned, or
-//! "buy a linked node first"). The sheet's corner holds Reset, which asks
-//! for a second press and then refunds the build less the fee. An old
-//! save's Forge ranks, refunded when it was read, are told once in a line
-//! under the tabs. Back, or the back input, returns to the main menu.
+//! the selected hero's starting stats, and a button that takes it for its
+//! points, or gives it back (or says why not). The sheet's corner holds
+//! Reset, which asks for a second press and then empties the build. Gold an
+//! old save's Forge gave back is told once in a line under the points.
+//! Back, or the back input, returns to the main menu.
 
 mod tree;
 
@@ -37,7 +39,7 @@ pub(crate) fn plugin(app: &mut App) {
             OnExit(GameState::Forge),
             |mut commands: Commands, mut profile: ResMut<PlayerProfile>| {
                 commands.remove_resource::<View>();
-                // The old ranks' refund is told once.
+                // An old save's gold is told once.
                 if profile.forge.refunded > 0 {
                     profile.forge.refunded = 0;
                 }
@@ -100,7 +102,10 @@ enum Item {
     Node(ForgeNode),
     ZoomIn,
     ZoomOut,
-    Buy,
+    /// Buys the next point.
+    Point,
+    /// Takes the picked node, or gives it back.
+    Take,
     Reset,
     Back,
 }
@@ -120,13 +125,16 @@ struct Wallet;
 #[derive(Component)]
 struct TabCaption(usize);
 
-/// The sheet's lines: the node's name, what it does and the button captions.
+/// The lines that follow the build: the picked node's name, what it does,
+/// the button captions and the points left.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum SheetText {
     Name,
     Lines,
-    Buy,
+    Take,
     Reset,
+    Points,
+    Price,
 }
 
 /// A layer of the picked node's medallion on the sheet.
@@ -145,7 +153,7 @@ struct TabStrip;
 #[derive(Component)]
 struct Hint;
 
-/// The line telling of an old save's refunded ranks.
+/// The line telling of an old save's gold given back.
 #[derive(Component)]
 struct RefundNote;
 
@@ -178,7 +186,7 @@ fn spawn_forge(
     language: Res<Language>,
 ) {
     let lang = language.0;
-    // Opens on the first node to buy next, so the sheet has something to say.
+    // Opens on the first node to take next, so the sheet has something to say.
     let build = profile.forge.active();
     let next = tuning.forge.nodes.iter().map(|spec| spec.node);
     let next =
@@ -278,7 +286,7 @@ fn spawn_forge(
                     text_shadow(font::TITLE),
                 )],
             ));
-            // The build tabs and the refund note under the title.
+            // The build tabs, the points and the refund note under them.
             // The strip spans the screen, over Back and the tree: only its
             // tabs take the pointer.
             root.spawn((
@@ -322,6 +330,7 @@ fn spawn_forge(
                             ));
                         }
                     });
+                top.spawn((SheetText::Points, label("", font::BODY, theme::XP), text_shadow(font::BODY)));
                 let note = if profile.forge.refunded > 0 {
                     say_with(lang, Key::ForgeRefunded, &[&profile.forge.refunded])
                 } else {
@@ -329,11 +338,32 @@ fn spawn_forge(
                 };
                 top.spawn((RefundNote, label(note, font::SMALL, theme::XP), text_shadow(font::SMALL)));
             });
+            // The next point, under the gold it costs.
+            root.spawn((
+                Item::Point,
+                MenuItem { order: 5, adjustable: false },
+                MenuRow(0),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(68),
+                    right: px(24),
+                    min_width: px(150),
+                    min_height: px(56),
+                    padding: UiRect::axes(px(16), px(8)),
+                    border: px(3).all(),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(theme::PANEL),
+                BorderColor::all(theme::PANEL_BORDER),
+                children![(SheetText::Price, label("", font::BODY, theme::PARCHMENT))],
+            ));
             // Zoom, on the right.
             root.spawn(Node {
                 position_type: PositionType::Absolute,
                 right: px(24),
-                top: px(150),
+                top: px(144),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(10),
                 ..default()
@@ -416,7 +446,7 @@ fn spawn_forge(
                     .spawn(Node { column_gap: px(12), align_items: AlignItems::Center, ..default() })
                     .with_children(|buttons| {
                         for (item, text, order) in
-                            [(Item::Buy, SheetText::Buy, 60), (Item::Reset, SheetText::Reset, 61)]
+                            [(Item::Take, SheetText::Take, 60), (Item::Reset, SheetText::Reset, 61)]
                         {
                             buttons.spawn((
                                 item,
@@ -522,15 +552,15 @@ fn repaint(
         return;
     }
     for (item, mut fill, mut border) in &mut buttons {
-        if matches!(item, Item::Tab(_) | Item::Buy) {
+        if matches!(item, Item::Tab(_) | Item::Take | Item::Point) {
             fill.set_if_neq(BackgroundColor(theme::PANEL));
             border.set_if_neq(BorderColor::all(theme::PANEL_BORDER));
         }
     }
 }
 
-/// Lights the active build's tab, and Buy while the picked node can be paid
-/// for. Each frame, as the menus repaint their buttons when the focus moves.
+/// Lights the active build's tab, the picked node's button while it can be
+/// taken, and the next point while the wallet holds its price. Each frame, as the menus repaint their buttons when the focus moves.
 fn paint_buttons(
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
@@ -541,7 +571,8 @@ fn paint_buttons(
     for (item, mut fill, mut border) in &mut buttons {
         let lit = match *item {
             Item::Tab(slot) if slot == profile.forge.active_slot() => theme::EMBER,
-            Item::Buy if affordable(view.picked, &profile, &tuning) => theme::XP,
+            Item::Take if can_take(view.picked, &profile, &tuning) => theme::XP,
+            Item::Point if can_buy_point(&profile, &tuning) => theme::XP,
             _ => continue,
         };
         fill.set_if_neq(BackgroundColor(theme::PANEL_FOCUS));
@@ -549,7 +580,7 @@ fn paint_buttons(
     }
 }
 
-/// What buying `node` changes in the selected hero's starting stats: one
+/// What taking `node` changes in the selected hero's starting stats: one
 /// line per stat its effects touch.
 fn preview(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> Vec<String> {
     let selected = profile.selected;
@@ -615,34 +646,53 @@ fn show_frame(
     }
 }
 
-/// The Buy button's caption and colour for `node`.
-fn buy_caption(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
-    let build = profile.forge.active();
-    if build.owns(node) {
+/// The caption and colour of the button that takes `node` or gives it back.
+fn take_caption(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
+    let (build, table) = (profile.forge.active(), &tuning.forge);
+    let cost = table.cost(node);
+    if node == ForgeNode::Start {
         (say(lang, Key::ForgeOwned), theme::MOSS)
-    } else if !build.can_reach(node, &tuning.forge) {
+    } else if build.can_give_back(node, table) {
+        (say_with(lang, Key::ForgeGiveBack, &[&cost]), theme::PARCHMENT)
+    } else if build.owns(node) {
+        (say(lang, Key::ForgeHeld), theme::MOSS)
+    } else if !build.can_reach(node, table) {
         (say(lang, Key::ForgeNotLinked), theme::MUTED)
+    } else if can_take(node, profile, tuning) {
+        (say_with(lang, Key::ForgeTake, &[&cost]), theme::XP)
     } else {
-        let cost = build.next_cost(node, &tuning.forge);
-        let color = if profile.gold >= cost { theme::XP } else { theme::MUTED };
-        (say_with(lang, Key::ForgeBuyFor, &[&cost]), color)
+        (say_with(lang, Key::ForgeNeeds, &[&cost]), theme::MUTED)
     }
 }
 
-/// Whether `node` can be bought right now.
-fn affordable(node: ForgeNode, profile: &Profile, tuning: &Tuning) -> bool {
-    let build = profile.forge.active();
-    tree::standing(node, build, &tuning.forge) == tree::Standing::Open
-        && profile.gold >= build.next_cost(node, &tuning.forge)
+/// Whether `node` can be taken right now.
+fn can_take(node: ForgeNode, profile: &Profile, tuning: &Tuning) -> bool {
+    let table = &tuning.forge;
+    tree::standing(node, profile.forge.active(), table) == tree::Standing::Open
+        && profile.forge.free_points(table) >= table.cost(node)
 }
 
-/// The Reset button's caption: the refund asked about after one press.
-fn reset_caption(armed: bool, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
-    let spent = profile.forge.active().spent;
+/// Whether the wallet holds the next point's price.
+fn can_buy_point(profile: &Profile, tuning: &Tuning) -> bool {
+    tuning.forge.point_price(profile.forge.points).is_some_and(|price| profile.gold >= price)
+}
+
+/// The caption and colour of the button that buys the next point.
+fn point_caption(profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
+    match tuning.forge.point_price(profile.forge.points) {
+        None => (say_with(lang, Key::ForgeAllPoints, &[&profile.forge.points]), theme::MOSS),
+        Some(price) => {
+            let color = if profile.gold >= price { theme::XP } else { theme::MUTED };
+            (say_with(lang, Key::ForgeBuyPoint, &[&price]), color)
+        }
+    }
+}
+
+/// The Reset button's caption: it asks again after one press.
+fn reset_caption(armed: bool, profile: &Profile, lang: Lang) -> (String, Color) {
     if armed {
-        let refund = spent - tuning.forge.reset_fee(spent);
-        (say_with(lang, Key::ForgeResetConfirm, &[&refund]), theme::HEALTH)
-    } else if spent == 0 && profile.forge.active().nodes.is_empty() {
+        (say(lang, Key::ForgeResetConfirm), theme::HEALTH)
+    } else if profile.forge.active().nodes.is_empty() {
         (say(lang, Key::ForgeReset), theme::MUTED)
     } else {
         (say(lang, Key::ForgeReset), theme::PARCHMENT)
@@ -668,10 +718,14 @@ fn choose(
             Item::Node(node) => view.picked = node,
             Item::ZoomIn => view.zoom = (view.zoom + 1).min(ZOOMS.len() - 1),
             Item::ZoomOut => view.zoom = view.zoom.saturating_sub(1),
-            // Short of gold, not linked or owned: nothing happens; the
-            // button says why.
-            Item::Buy => _ = profile.buy_forge_node(view.picked, &tuning.forge),
-            Item::Reset if armed => _ = profile.reset_forge_build(&tuning.forge),
+            // Short of gold or points, not linked, or others hang on it:
+            // nothing happens; the button says why.
+            Item::Point => _ = profile.buy_forge_point(&tuning.forge),
+            Item::Take if profile.forge.active().owns(view.picked) => {
+                profile.forge.give_back(view.picked, &tuning.forge);
+            }
+            Item::Take => _ = profile.forge.take(view.picked, &tuning.forge),
+            Item::Reset if armed => profile.forge.reset(),
             Item::Reset => view.reset_armed = !profile.forge.active().nodes.is_empty(),
         }
     }
@@ -757,8 +811,14 @@ fn refresh(
             (Some(SheetText::Lines), _) => {
                 (sheet_lines(view.picked, &profile, &tuning, lang), theme::PARCHMENT)
             }
-            (Some(SheetText::Buy), _) => buy_caption(view.picked, &profile, &tuning, lang),
-            (Some(SheetText::Reset), _) => reset_caption(view.reset_armed, &profile, &tuning, lang),
+            (Some(SheetText::Take), _) => take_caption(view.picked, &profile, &tuning, lang),
+            (Some(SheetText::Price), _) => point_caption(&profile, &tuning, lang),
+            (Some(SheetText::Points), _) => {
+                let free = profile.forge.free_points(&tuning.forge);
+                let color = if free > 0 { theme::XP } else { theme::PARCHMENT };
+                (say_with(lang, Key::ForgePoints, &[&free, &profile.forge.points]), color)
+            }
+            (Some(SheetText::Reset), _) => reset_caption(view.reset_armed, &profile, lang),
             (None, Some(&TabCaption(slot))) => {
                 let active = slot == profile.forge.active_slot();
                 (
@@ -832,45 +892,56 @@ mod tests {
     }
 
     #[test]
-    fn a_picked_node_shows_its_price_and_preview_and_is_bought() {
-        let tuning = Tuning::default();
-        let cost = tuning.forge.next_cost(ForgeNode::HearthVigor, 0);
-        let mut app = app(cost);
+    fn a_point_is_bought_and_a_picked_node_taken_and_given_back() {
+        let price = Tuning::default().forge.point_price(0).unwrap();
+        let mut app = app(price);
         press(&mut app, Item::Node(ForgeNode::HearthVigor));
         assert_eq!(sheet(&mut app, SheetText::Name), "VIGOR");
-        assert_eq!(sheet(&mut app, SheetText::Buy), format!("BUY ¤{cost}"));
         assert!(sheet(&mut app, SheetText::Lines).contains("MAX HEALTH: 100 > 106"), "the preview");
-        press(&mut app, Item::Buy);
-        let bought = profile(&app);
-        assert_eq!(bought.gold, 0);
-        assert!(bought.forge.active().owns(ForgeNode::HearthVigor));
-        assert_eq!(sheet(&mut app, SheetText::Buy), "OWNED");
+        assert_eq!(sheet(&mut app, SheetText::Take), "NEEDS 1 FREE PT");
+        assert_eq!(sheet(&mut app, SheetText::Price), format!("+1 POINT ¤{price}"));
+        press(&mut app, Item::Take);
+        assert!(profile(&app).forge.active().nodes.is_empty(), "no point yet");
+
+        press(&mut app, Item::Point);
+        assert_eq!((profile(&app).gold, profile(&app).forge.points), (0, 1));
+        assert_eq!(sheet(&mut app, SheetText::Points), "POINTS: 1 OF 1 FREE");
+        assert_eq!(sheet(&mut app, SheetText::Take), "TAKE: 1 PT");
+        press(&mut app, Item::Take);
+        assert!(profile(&app).forge.active().owns(ForgeNode::HearthVigor));
+        assert_eq!(sheet(&mut app, SheetText::Points), "POINTS: 0 OF 1 FREE");
+        assert_eq!(sheet(&mut app, SheetText::Take), "GIVE BACK: 1 PT");
 
         press(&mut app, Item::Node(ForgeNode::IronHearth));
-        assert_eq!(sheet(&mut app, SheetText::Buy), "BUY A LINKED NODE FIRST");
+        assert_eq!(sheet(&mut app, SheetText::Take), "TAKE A LINKED NODE FIRST");
         let before = profile(&app);
-        press(&mut app, Item::Buy);
+        press(&mut app, Item::Take);
         assert_eq!(profile(&app), before, "not linked: nothing happens");
+
+        press(&mut app, Item::Node(ForgeNode::HearthVigor));
+        press(&mut app, Item::Take);
+        assert_eq!(profile(&app).forge.free_points(&Tuning::default().forge), 1, "given back");
     }
 
     #[test]
-    fn tabs_switch_builds_and_reset_asks_twice() {
+    fn tabs_switch_builds_with_the_same_points_and_reset_asks_twice() {
         let mut app = app(10_000);
+        press(&mut app, Item::Point);
         press(&mut app, Item::Node(ForgeNode::BladeEdge));
-        press(&mut app, Item::Buy);
+        press(&mut app, Item::Take);
         press(&mut app, Item::Tab(2));
         assert_eq!(profile(&app).forge.active_slot(), 2);
         assert!(profile(&app).forge.active().nodes.is_empty(), "a new build starts from zero");
+        assert_eq!(sheet(&mut app, SheetText::Points), "POINTS: 1 OF 1 FREE", "with every point");
         press(&mut app, Item::Tab(0));
-        let spent = profile(&app).forge.active().spent;
+        let gold = profile(&app).gold;
         press(&mut app, Item::Reset);
         assert!(sheet(&mut app, SheetText::Reset).starts_with("TAP AGAIN"));
         assert!(profile(&app).forge.active().owns(ForgeNode::BladeEdge), "not yet");
         press(&mut app, Item::Reset);
         let after = profile(&app);
         assert!(after.forge.active().nodes.is_empty());
-        let fee = Tuning::default().forge.reset_fee(spent);
-        assert_eq!(after.gold, 10_000 - fee);
+        assert_eq!((after.gold, after.forge.points), (gold, 1), "free, and the point stays");
     }
 
     #[test]
@@ -924,14 +995,16 @@ mod tests {
     }
 
     #[test]
-    fn buy_is_lit_while_it_can_be_paid_for_whatever_has_the_focus() {
+    fn take_is_lit_while_the_node_can_be_had_whatever_has_the_focus() {
         let lit = |app: &mut App| {
             let mut buttons = app.world_mut().query::<(&Item, &BorderColor)>();
-            buttons.iter(app.world()).find(|(item, _)| **item == Item::Buy).unwrap().1.top == theme::XP
+            buttons.iter(app.world()).find(|(item, _)| **item == Item::Take).unwrap().1.top == theme::XP
         };
         assert!(!lit(&mut app(0)));
         let mut app = app(1_000);
         press(&mut app, Item::Node(ForgeNode::HearthVigor));
+        assert!(!lit(&mut app), "no point yet");
+        press(&mut app, Item::Point);
         assert!(lit(&mut app));
         // As the menus do when the focus moves on.
         let mut buttons = app.world_mut().query::<(&Item, &mut BorderColor)>();

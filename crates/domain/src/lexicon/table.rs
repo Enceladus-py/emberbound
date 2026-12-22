@@ -418,13 +418,21 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
         SettingSimpleMenu => ["Simple menu", "Sade menü"],
         ForgeBuildTab => ["Build {0}", "Dizilim {0}"],
-        ForgeBuyFor => ["Buy ¤{0}", "¤{0} ile al"],
+        ForgeTake => ["Take: {0} pt", "Al: {0} puan"],
+        ForgeGiveBack => ["Give back: {0} pt", "Geri ver: {0} puan"],
+        ForgeHeld => ["Others hang on it", "Başkaları ona bağlı"],
+        ForgeNeeds => ["Needs {0} free pt", "{0} boş puan gerek"],
+        ForgePoints => ["Points: {0} of {1} free", "Puan: {1} içinden {0} boş"],
+        ForgeBuyPoint => ["+1 point ¤{0}", "+1 puan ¤{0}"],
+        ForgeAllPoints => ["All {0} points", "{0} puanın hepsi"],
         ForgeOwned => ["Owned", "Alındı"],
-        ForgeNotLinked => ["Buy a linked node first", "Önce bağlı bir düğüm al"],
+        ForgeNotLinked => ["Take a linked node first", "Önce bağlı bir düğüm al"],
         ForgeGoldShare => ["+{0}% ¤ from runs", "Turlardan +%{0} ¤"],
         ForgeReset => ["Reset", "Sıfırla"],
-        ForgeResetConfirm => ["Tap again: +¤{0}", "Yine dokun: +¤{0}"],
-        ForgeRefunded => ["Old Forge ranks refunded: ¤{0}", "Eski Ocak kademeleri geri ödendi: ¤{0}"],
+        ForgeResetConfirm => ["Tap again: clear", "Yine dokun: boşalt"],
+        ForgeRefunded => {
+            ["The Forge runs on points now: ¤{0} came back", "Ocak artık puanla işliyor: ¤{0} geri geldi"]
+        }
         ForgeBranch(branch) => match branch {
             forge::Branch::Start => ["Hearthstone {0}/{1}", "Ocak Taşı {0}/{1}"],
             forge::Branch::Blade => ["Blade {0}/{1}", "Kılıç {0}/{1}"],

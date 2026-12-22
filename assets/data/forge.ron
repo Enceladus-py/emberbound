@@ -1,5 +1,5 @@
 // The Forge skill tree (#423): about 30 nodes in three branches round a
-// free start node, bought with gold between runs. Every build embeds this
+// free start node, grown between runs with points bought with gold. Every build embeds this
 // file; `sim --data <dir>` and the native hot reload read
 // `<dir>/forge.ron` instead. A node's name lives in the lexicon.
 //
@@ -7,16 +7,15 @@
 //   kind: Start (the free centre, exactly one), Small, Notable (bigger,
 //     named) or Keystone (a branch's end, with a trade-off).
 //   at: where it sits on the tree, in node spacings (x right, y up).
-//   links: the nodes it joins (links go both ways). A node can be bought
+//   links: the nodes it joins (links go both ways). A node can be taken
 //     once a node it joins is owned (the start always is).
 //   effects: one or two changes to the run's starting stats, written as
 //     boons' are (see boons.ron), applied after gear.
 //   gold_percent: extra gold every run pays, in percent (the old Greed).
-// cost: what the next node costs: its kind's price plus `per_owned` for
-//   each node the build owns already, so a build costs the same in any
-//   order.
-// reset: a build's reset refunds what it spent but a fee: `percent` of it,
-//   at least `min` (never more than was spent).
+// cost: the points each kind of node takes.
+// points: what a point costs in gold: `first`, then `step` more each time,
+//   up to `most`. Every build spends the same points, and `most` must stay
+//   below what the whole tree takes, so a build is a choice (#435).
 (
     nodes: [
         (node: Start, kind: Start, at: (0.0, 0.0)),
@@ -50,6 +49,6 @@
         (node: BridgeSteel, kind: Small, at: (-2.55, 1.48), links: [BladeReach, HearthWarmth], effects: [(stat: Damage, change: Times(1.02)), (stat: MaxHealth, change: Plus(4.0))]),
         (node: BridgeAsh, kind: Small, at: (0.0, -2.95), links: [HearthPlate, EmberLore], effects: [(stat: MaxHealth, change: Plus(4.0)), (stat: PickupRadius, change: Plus(4.0))]),
     ],
-    cost: (small: 60, notable: 150, keystone: 300, per_owned: 15),
-    reset: (percent: 10, min: 50),
+    cost: (small: 1, notable: 2, keystone: 3),
+    points: (most: 20, first: 60, step: 40),
 )
