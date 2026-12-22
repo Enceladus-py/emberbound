@@ -1,15 +1,13 @@
-//! Potions context (#421): one-run consumables bought with gold.
+//! Potions context (#421): passive helpers for one run, bought with gold.
 //!
-//! Bought potions sit in the profile's [`Satchel`]. Before a run the player
-//! puts up to [`BELT_SLOTS`] of them in the [`Belt`]; only those can be
-//! drunk in that run, one per slot. A potion drunk is gone from the satchel;
-//! the rest stay there, so nothing is lost when a run ends.
+//! Bought potions sit in the profile's [`Satchel`], and up to [`BELT_SLOTS`]
+//! of them in the [`Belt`]. A run uses up one of each potion in the belt as it
+//! starts, and they work by themselves until it ends ([`BeltEffects`]): there
+//! is nothing to press. The belt stays set, so the next run takes the next of
+//! each while the satchel holds one.
 //!
-//! What each potion does, what it costs and how often one can be drunk are
-//! data: [`PotionTable`] is read from `assets/data/potions.ron`, which every
-//! build embeds. A drunk potion's lasting effect is kept in
-//! [`ActiveEffects`], timed on the run's own clock (`RunStats::elapsed`),
-//! never the app's.
+//! What each potion does and costs are data: [`PotionTable`] is read from
+//! `assets/data/potions.ron`, which every build embeds.
 
 use std::collections::BTreeMap;
 
@@ -30,51 +28,36 @@ slug_id! {
     }
 }
 
-/// How many potions a run's belt holds (a rule, not tuning: the HUD has a
-/// button and a key for each).
+/// How many potions a run's belt holds (a rule, not tuning: the HUD and the
+/// camp have a place for each).
 pub const BELT_SLOTS: usize = 3;
 
-/// What a potion does when drunk.
+/// What a potion does for the run it is worn in.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum PotionEffect {
-    /// Heals this share of the hero's maximum health at once.
-    Heal { share: f32 },
-    /// Soaks up the next blows worth this share of maximum health, for
-    /// `seconds` at most.
-    Shield { share: f32, seconds: f32 },
-    /// The hero walks `factor` times as fast for `seconds`.
-    Swift { factor: f32, seconds: f32 },
-    /// The hero's own blows deal `factor` times their damage for `seconds`.
-    Fury { factor: f32, seconds: f32 },
-    /// The hero's magnet reaches `radius` world units for `seconds`: every
-    /// orb and pickup on screen flies to them.
-    Lodestone { radius: f32, seconds: f32 },
+    /// Once, as health falls under `below` of its maximum: heals `share` of
+    /// the maximum.
+    Heal { share: f32, below: f32 },
+    /// Soaks up the run's first blows, worth `share` of maximum health.
+    Shield { share: f32 },
+    /// The hero walks `1 + bonus` times as fast.
+    Swift { bonus: f32 },
+    /// The hero's own blows deal `1 + bonus` times their damage.
+    Fury { bonus: f32 },
+    /// The hero's magnet reaches `1 + bonus` times as far.
+    Lodestone { bonus: f32 },
 }
 
 impl PotionEffect {
-    /// How long it lasts; 0 for one that acts at once.
-    pub fn seconds(&self) -> f32 {
-        match *self {
-            PotionEffect::Heal { .. } => 0.0,
-            PotionEffect::Shield { seconds, .. }
-            | PotionEffect::Swift { seconds, .. }
-            | PotionEffect::Fury { seconds, .. }
-            | PotionEffect::Lodestone { seconds, .. } => seconds,
-        }
-    }
-
     fn validate(&self, name: &str) -> Result<(), TuningError> {
         match *self {
-            PotionEffect::Heal { share } => check_numbers(name, &[("share", share, true)]),
-            PotionEffect::Shield { share, seconds } => {
-                check_numbers(name, &[("share", share, true), ("seconds", seconds, true)])
+            PotionEffect::Heal { share, below } => {
+                check_numbers(name, &[("share", share, true), ("below", below, true)])
             }
-            PotionEffect::Swift { factor, seconds } | PotionEffect::Fury { factor, seconds } => {
-                check_numbers(name, &[("factor", factor, true), ("seconds", seconds, true)])
-            }
-            PotionEffect::Lodestone { radius, seconds } => {
-                check_numbers(name, &[("radius", radius, true), ("seconds", seconds, true)])
-            }
+            PotionEffect::Shield { share } => check_numbers(name, &[("share", share, true)]),
+            PotionEffect::Swift { bonus }
+            | PotionEffect::Fury { bonus }
+            | PotionEffect::Lodestone { bonus } => check_numbers(name, &[("bonus", bonus, true)]),
         }
     }
 }
@@ -96,8 +79,6 @@ pub struct PotionTable {
     pub potions: Vec<PotionSpec>,
     /// The most of one kind the satchel holds.
     pub stack_cap: u16,
-    /// Seconds of run time after drinking before the next potion can be drunk.
-    pub cooldown: f32,
 }
 
 /// The shipped potions file, embedded in every build.
@@ -140,7 +121,7 @@ impl PotionTable {
         if self.stack_cap == 0 {
             return Err(TuningError("potions: stack_cap must be 1 or more".to_owned()));
         }
-        check_numbers("potions", &[("cooldown", self.cooldown, false)])
+        Ok(())
     }
 
     /// `potion`'s numbers.
@@ -153,7 +134,7 @@ impl PotionTable {
     }
 }
 
-/// The potions a run may drink, one a slot.
+/// The potions a run wears, one a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Belt(pub [Option<PotionId>; BELT_SLOTS]);
 
@@ -191,7 +172,7 @@ impl Belt {
     }
 }
 
-/// The potions bought and not yet drunk, and the belt picked for the next
+/// The potions bought and not yet used, and the belt picked for the next
 /// runs. Saved as `potions=<slug>:<n>,...` and `belt=<slug>,<slug>,` (an
 /// empty slot is an empty name).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -248,7 +229,7 @@ impl Satchel {
         Ok(())
     }
 
-    /// Takes one `potion` out (it was drunk). False if none was held.
+    /// Takes one `potion` out (a run used it). False if none was held.
     pub fn spend(&mut self, potion: PotionId) -> bool {
         match self.counts.get_mut(&potion) {
             Some(count) if *count > 0 => {
@@ -348,100 +329,73 @@ impl Satchel {
     }
 }
 
-/// What the potions drunk this run are doing now. Times are run seconds
-/// (`RunStats::elapsed`).
+/// What the potions in a run's belt do for it, from its start to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct ActiveEffects {
-    /// Run time when the next potion may be drunk.
-    pub ready_at: f32,
-    /// Health the Ember Shield still soaks up, until `shield_until`.
+pub struct BeltEffects {
+    /// The Healing Draughts not yet drunk, what one heals (health) and the
+    /// share of health that calls for it.
+    pub heals: u8,
+    pub heal: f32,
+    pub heal_below: f32,
+    /// Health the Ember Shield still soaks up.
     pub shield: f32,
-    pub shield_until: f32,
+    /// How much faster the hero walks, harder their own blows land and
+    /// farther their magnet reaches (0: no change).
     pub swift: f32,
-    pub swift_until: f32,
     pub fury: f32,
-    pub fury_until: f32,
     pub magnet: f32,
-    pub magnet_until: f32,
 }
 
-impl ActiveEffects {
-    /// Whether a potion can be drunk at run time `now`.
-    pub fn ready(&self, now: f32) -> bool {
-        now >= self.ready_at
-    }
-
-    /// Seconds until the next potion can be drunk (0 when ready).
-    pub fn cooldown_left(&self, now: f32) -> f32 {
-        (self.ready_at - now).max(0.0)
-    }
-
-    /// Drinks `potion` at run time `now` for a hero with `max_health`, and
-    /// gives the health it heals at once (0 for the lasting ones). The
-    /// caller checks [`ActiveEffects::ready`] first.
-    pub fn drink(&mut self, potion: PotionId, table: &PotionTable, now: f32, max_health: f32) -> f32 {
-        self.ready_at = now + table.cooldown;
-        match table.spec(potion).effect {
-            PotionEffect::Heal { share } => return share * max_health,
-            PotionEffect::Shield { share, seconds } => {
-                self.shield = share * max_health;
-                self.shield_until = now + seconds;
-            }
-            PotionEffect::Swift { factor, seconds } => {
-                self.swift = factor;
-                self.swift_until = now + seconds;
-            }
-            PotionEffect::Fury { factor, seconds } => {
-                self.fury = factor;
-                self.fury_until = now + seconds;
-            }
-            PotionEffect::Lodestone { radius, seconds } => {
-                self.magnet = radius;
-                self.magnet_until = now + seconds;
+impl BeltEffects {
+    /// What `belt` does for a hero with `max_health`. Two of a kind add up.
+    pub fn of(belt: &Belt, table: &PotionTable, max_health: f32) -> BeltEffects {
+        let mut effects = BeltEffects::default();
+        for potion in belt.potions() {
+            match table.spec(potion).effect {
+                PotionEffect::Heal { share, below } => {
+                    effects.heals += 1;
+                    effects.heal = share * max_health;
+                    effects.heal_below = below;
+                }
+                PotionEffect::Shield { share } => effects.shield += share * max_health,
+                PotionEffect::Swift { bonus } => effects.swift += bonus,
+                PotionEffect::Fury { bonus } => effects.fury += bonus,
+                PotionEffect::Lodestone { bonus } => effects.magnet += bonus,
             }
         }
-        0.0
+        effects
     }
 
-    /// How much faster the hero walks at `now` (1: no change).
-    pub fn speed_factor(&self, now: f32) -> f32 {
-        if now < self.swift_until { self.swift } else { 1.0 }
+    /// Drinks a Healing Draught if one is left and a living hero with
+    /// `fraction` of their health needs it: the health it heals.
+    pub fn sip(&mut self, fraction: f32) -> Option<f32> {
+        if self.heals == 0 || fraction <= 0.0 || fraction >= self.heal_below {
+            return None;
+        }
+        self.heals -= 1;
+        Some(self.heal)
     }
 
-    /// How much harder the hero's own blows land at `now` (1: no change).
-    pub fn damage_factor(&self, now: f32) -> f32 {
-        if now < self.fury_until { self.fury } else { 1.0 }
-    }
-
-    /// How far the Lodestone's pull reaches at `now` (0: not at all).
-    pub fn magnet_radius(&self, now: f32) -> f32 {
-        if now < self.magnet_until { self.magnet } else { 0.0 }
-    }
-
-    /// The shield's health left at `now`.
-    pub fn shield_left(&self, now: f32) -> f32 {
-        if now < self.shield_until { self.shield } else { 0.0 }
-    }
-
-    /// A blow of `amount` on the hero at `now`: the shield soaks up what it
-    /// can and gives what still gets through.
-    pub fn absorb(&mut self, amount: f32, now: f32) -> f32 {
-        let soaked = self.shield_left(now).min(amount.max(0.0));
-        self.shield = (self.shield - soaked).max(0.0);
+    /// A blow of `amount` on the hero: the shield soaks up what it can and
+    /// gives what still gets through.
+    pub fn absorb(&mut self, amount: f32) -> f32 {
+        let soaked = self.shield.min(amount.max(0.0));
+        self.shield -= soaked;
         amount - soaked
     }
 
-    /// Seconds left on `potion`'s lasting effect at `now` (0 for none).
-    pub fn left(&self, potion: PotionId, now: f32) -> f32 {
-        let until = match potion {
-            PotionId::HealingDraught => return 0.0,
-            PotionId::EmberShield if self.shield <= 0.0 => return 0.0,
-            PotionId::EmberShield => self.shield_until,
-            PotionId::SwiftfootTonic => self.swift_until,
-            PotionId::FuryFlask => self.fury_until,
-            PotionId::LodestoneDust => self.magnet_until,
-        };
-        (until - now).max(0.0)
+    /// Whether the potion in `slot` of `belt` still has something to give: a
+    /// draught drunk or a shield broken has not, the rest last the run.
+    pub fn working(&self, belt: &Belt, slot: usize) -> bool {
+        match belt.get(slot) {
+            None => false,
+            Some(PotionId::HealingDraught) => {
+                let before = Belt::of(belt.0[..slot].iter().flatten().copied());
+                before.count(PotionId::HealingDraught) < u16::from(self.heals)
+            }
+            Some(PotionId::EmberShield) => self.shield > 0.0,
+            Some(_) => true,
+        }
     }
 }
 
@@ -463,7 +417,7 @@ mod tests {
     fn a_bad_table_is_refused() {
         let missing = SHIPPED_POTIONS.replacen("potion: FuryFlask", "potion: SwiftfootTonic", 1);
         assert!(PotionTable::from_ron(&missing).unwrap_err().0.contains("must appear once"));
-        let negative = SHIPPED_POTIONS.replacen("cooldown: 3.0", "cooldown: -3.0", 1);
+        let negative = SHIPPED_POTIONS.replacen("bonus: 0.1", "bonus: -0.1", 1);
         assert!(PotionTable::from_ron(&negative).is_err());
     }
 
@@ -538,37 +492,47 @@ mod tests {
     }
 
     #[test]
-    fn effects_last_on_the_run_clock() {
+    fn a_belt_works_for_the_whole_run_and_two_of_a_kind_add_up() {
         let table = PotionTable::shipped();
-        let mut effects = ActiveEffects::default();
-        assert!(effects.ready(0.0));
-        let healed = effects.drink(PotionId::HealingDraught, &table, 10.0, 100.0);
-        assert!(healed > 0.0);
-        assert!(!effects.ready(10.0 + table.cooldown / 2.0));
-        assert!(effects.ready(10.0 + table.cooldown));
-
-        effects.drink(PotionId::FuryFlask, &table, 20.0, 100.0);
-        let PotionEffect::Fury { factor, seconds } = table.spec(PotionId::FuryFlask).effect else {
-            panic!("fury")
-        };
-        assert_eq!(effects.damage_factor(20.0), factor);
-        assert_eq!(effects.damage_factor(20.0 + seconds), 1.0, "worn off");
-        assert_eq!(effects.left(PotionId::FuryFlask, 21.0), seconds - 1.0);
-        assert_eq!(effects.speed_factor(21.0), 1.0, "only what was drunk");
+        let PotionEffect::Fury { bonus } = table.spec(PotionId::FuryFlask).effect else { panic!("fury") };
+        let one = BeltEffects::of(&Belt::of([PotionId::FuryFlask]), &table, 100.0);
+        assert_eq!((one.fury, one.swift, one.magnet, one.heals), (bonus, 0.0, 0.0, 0));
+        let belt = Belt::of([PotionId::FuryFlask, PotionId::LodestoneDust, PotionId::FuryFlask]);
+        let two = BeltEffects::of(&belt, &table, 100.0);
+        assert_eq!(two.fury, bonus * 2.0);
+        assert!(two.magnet > 0.0);
+        assert!((0..BELT_SLOTS).all(|slot| two.working(&belt, slot)));
+        assert_eq!(BeltEffects::of(&Belt::default(), &table, 100.0), BeltEffects::default());
     }
 
     #[test]
-    fn the_shield_soaks_blows_until_spent() {
+    fn a_draught_is_drunk_by_itself_when_health_runs_low() {
         let table = PotionTable::shipped();
-        let mut effects = ActiveEffects::default();
-        effects.drink(PotionId::EmberShield, &table, 0.0, 100.0);
-        let soak = effects.shield_left(0.0);
-        assert!(soak > 0.0);
-        assert_eq!(effects.absorb(soak / 2.0, 1.0), 0.0);
-        assert_eq!(effects.absorb(soak, 1.0), soak / 2.0, "what is left gets through");
-        assert_eq!(effects.left(PotionId::EmberShield, 1.0), 0.0, "spent");
-        let mut late = ActiveEffects::default();
-        late.drink(PotionId::EmberShield, &table, 0.0, 100.0);
-        assert_eq!(late.absorb(5.0, 1000.0), 5.0, "worn off");
+        let belt = Belt::of([PotionId::HealingDraught, PotionId::SwiftfootTonic, PotionId::HealingDraught]);
+        let mut effects = BeltEffects::of(&belt, &table, 200.0);
+        let low = effects.heal_below;
+        assert_eq!(effects.sip(low + 0.01), None, "not yet");
+        assert_eq!(effects.sip(0.0), None, "the fallen drink nothing");
+        let PotionEffect::Heal { share, .. } = table.spec(PotionId::HealingDraught).effect else {
+            panic!("heal")
+        };
+        assert_eq!(effects.sip(low - 0.01), Some(share * 200.0));
+        assert_eq!([0, 1, 2].map(|slot| effects.working(&belt, slot)), [true, true, false], "one is left");
+        assert!(effects.sip(low - 0.01).is_some());
+        assert_eq!(effects.sip(low - 0.01), None, "both drunk");
+        assert!(!effects.working(&belt, 0));
+    }
+
+    #[test]
+    fn the_shield_soaks_the_first_blows_until_spent() {
+        let table = PotionTable::shipped();
+        let belt = Belt::of([PotionId::EmberShield]);
+        let mut effects = BeltEffects::of(&belt, &table, 100.0);
+        let soak = effects.shield;
+        assert!(soak > 0.0 && effects.working(&belt, 0));
+        assert_eq!(effects.absorb(soak / 2.0), 0.0);
+        assert_eq!(effects.absorb(soak), soak / 2.0, "what is left gets through");
+        assert!(!effects.working(&belt, 0), "spent");
+        assert_eq!(effects.absorb(5.0), 5.0);
     }
 }

@@ -1281,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_drinks_from_the_belt_it_records() {
+    fn a_replay_wears_the_belt_it_records() {
         use emberbound_domain::potions::PotionId;
         use emberbound_domain::profile::{DragonId, HeroId, RealmId};
         let replay = Replay {
@@ -1300,7 +1300,6 @@ mod tests {
             commands: vec![
                 Command::SetHealth { value: 20.0 },
                 Command::Wait { ticks: 1 },
-                Command::UsePotion { slot: 1 },
                 Command::Wait { ticks: 11 },
             ],
         };

@@ -1,7 +1,7 @@
 // Gear in the field (#422): a boss always drops an item where it falls, a
 // bright pickup in its rarity's colour. A high-level Warrior lures and
-// smites the Moss Wyrm, then a pinch of Lodestone Dust pulls everything on
-// screen to him, the item among it: the run's finds (`RunFinds`, banked in
+// smites the Moss Wyrm beside him, and Lodestone Dust in the belt draws the
+// item in from farther than his own reach: the run's finds (`RunFinds`, banked in
 // the profile when the run ends) hold it.
 (
     seed: 1,
@@ -10,7 +10,7 @@
     commands: [
         GrantEmbers(amount: 6000),
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 30), UsePotion(slot: 0), Wait(ticks: 400),
+        Wait(ticks: 430),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

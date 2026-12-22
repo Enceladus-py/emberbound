@@ -10,7 +10,7 @@
 
 use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
-    BARK, BARK_DARK, COAL, CREAM, GOLD, MAROON, ORANGE, OUTLINE, RED, SAND, SAND_LIGHT, SKY, STONE,
+    BARK, BARK_DARK, COAL, CREAM, GOLD, GREEN, MAROON, ORANGE, OUTLINE, RED, SAND, SAND_LIGHT, SKY, STONE,
     STONE_DARK, STONE_LIGHT, TAN, VIOLET, WHITE, art, outlined_art,
 };
 
@@ -761,6 +761,46 @@ pub fn gate() -> Vec<Canvas> {
             // The keystone's sun.
             for (x, y) in [(19, 3), (20, 3), (18, 4), (21, 4), (18, 5), (21, 5), (19, 6), (20, 6)] {
                 c.set(x, y, glow);
+            }
+            c.outlined(OUTLINE)
+        })
+        .collect()
+}
+
+/// 24x24 notice board under a little roof, for the daily challenge: a fresh
+/// scroll with a red seal, then once today's is played a stamped one. Two
+/// frames.
+pub fn board() -> Vec<Canvas> {
+    [false, true]
+        .into_iter()
+        .map(|done| {
+            let mut c = Canvas::new(24, 24);
+            for x in [3, 19] {
+                c.fill_rect(x, 6, 2, 17, BARK_DARK);
+            }
+            c.fill_rect(2, 7, 20, 11, BARK);
+            for y in [10, 14] {
+                c.fill_rect(2, y, 20, 1, BARK_DARK);
+            }
+            c.polygon(&[(1.0, 7.0), (5.0, 2.0), (19.0, 2.0), (23.0, 7.0)], MAROON);
+            c.fill_rect(5, 2, 14, 1, RED);
+            // Old notes either side, today's scroll in the middle.
+            c.fill_rect(3, 9, 4, 5, SAND);
+            c.fill_rect(17, 10, 4, 5, SAND);
+            c.fill_rect(8, 8, 8, 9, SAND_LIGHT);
+            c.fill_rect(8, 8, 8, 1, WHITE);
+            for y in [10, 12] {
+                c.fill_rect(9, y, 6, 1, TAN);
+            }
+            if done {
+                // A green tick across it.
+                for (x, y) in [(9, 12), (10, 13), (11, 14), (12, 13), (13, 12), (14, 11), (15, 10)] {
+                    c.set(x, y, GREEN);
+                    c.set(x, y + 1, GREEN);
+                }
+            } else {
+                c.fill_rect(11, 14, 3, 3, RED);
+                c.set(12, 15, GOLD);
             }
             c.outlined(OUTLINE)
         })

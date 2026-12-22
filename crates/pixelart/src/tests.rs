@@ -69,7 +69,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         CampCauldron => (20, 20),
         CampVats => (28, 16),
         CampLectern => (16, 20),
-        CampRoost => (24, 24),
+        CampRoost | CampBoard => (24, 24),
         CampGate => (40, 48),
         CampPortal => (24, 34),
         CampYurt => (40, 32),

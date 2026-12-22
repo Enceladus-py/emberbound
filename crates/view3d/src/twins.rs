@@ -72,6 +72,36 @@ const SWEEP_HEIGHT: f32 = 5.0;
 /// Marks on the ground lie just above it, so they never flicker with it.
 const MARK_HEIGHT: f32 = 0.3;
 
+/// The camp's props and people (#424). They stand still: its people move in
+/// their own art.
+const CAMP_THINGS: [SpriteId; 22] = [
+    SpriteId::SmithIdle,
+    SpriteId::SmithTalk,
+    SpriteId::QuartermasterIdle,
+    SpriteId::QuartermasterTalk,
+    SpriteId::AlchemistIdle,
+    SpriteId::AlchemistTalk,
+    SpriteId::TailorIdle,
+    SpriteId::TailorTalk,
+    SpriteId::ChroniclerIdle,
+    SpriteId::ChroniclerTalk,
+    SpriteId::KeeperIdle,
+    SpriteId::KeeperTalk,
+    SpriteId::CampFire,
+    SpriteId::CampAnvil,
+    SpriteId::CampRack,
+    SpriteId::CampCauldron,
+    SpriteId::CampVats,
+    SpriteId::CampLectern,
+    SpriteId::CampRoost,
+    SpriteId::CampGate,
+    SpriteId::CampBoard,
+    SpriteId::CampYurt,
+];
+/// How deep the hero and dragon breathe in the quiet of the camp, as a share
+/// of a run's breath.
+const CAMP_BREATH: f32 = 0.4;
+
 /// What a sprite becomes in 3D.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Class {
@@ -123,7 +153,7 @@ impl Class {
             | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
             | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle
             | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern
-            | CampRoost | CampGate | CampYurt | CampBottles => Self::Body,
+            | CampRoost | CampGate | CampBoard | CampYurt | CampBottles => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -136,6 +166,30 @@ impl Class {
             Shadow => Self::Hidden,
             _ => Self::Flat,
         }
+    }
+
+    /// Whether a body of `id` is alive, and so hops, leans and breathes: a
+    /// tent, a stone or an item on the ground stands still.
+    fn lives(id: SpriteId) -> bool {
+        use SpriteId::*;
+        !matches!(
+            id,
+            EmberOrb
+                | Heart
+                | BossChest
+                | Relic
+                | Hearth
+                | EmberCoal
+                | BeaconCold
+                | BeaconLit
+                | ShrineStone
+                | WarBanner
+                | TamgaStone
+                | GearIcons
+                | IcePillar
+                | SandMound
+                | HydraStump
+        ) && !(CAMP_THINGS.contains(&id))
     }
 
     /// Whether its twin casts a shadow.
@@ -498,6 +552,7 @@ pub(crate) fn mirror(
 ) {
     *frame = frame.wrapping_add(1);
     let now = *frame;
+    let breath = if *screen.get() == GameState::Hearth { CAMP_BREATH } else { 1.0 };
     let twins = &mut *twins;
     twins.hidden.clear();
     // The glows to keep this frame: by shot, where, in what, and whether shown.
@@ -533,10 +588,10 @@ pub(crate) fn mirror(
         let place = placement(class, world, anchor.0, size, sprite.flip_y);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
         let (place, gait) = match (class, gait) {
-            (Class::Body, Some(gait)) => {
+            (Class::Body, Some(gait)) if Class::lives(id) => {
                 // On the screen, so a body leans the way it is seen to go.
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
-                let motion = gait.step(on_screen, time.delta_secs());
+                let motion = gait.step(on_screen, time.delta_secs(), breath);
                 (motion.over(place), None)
             }
             _ => (place, Some(Gait::new(entity.index_u32()))),

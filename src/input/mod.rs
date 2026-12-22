@@ -46,8 +46,6 @@ struct TouchIntent {
     aim: Option<Vec2>,
     /// A finger came down on the HUD's pause button.
     pause: bool,
-    /// A finger came down on this belt slot's potion button (#421).
-    potion: Option<usize>,
 }
 
 /// A vector as a command [`emberbound_domain::command::Point`].
@@ -87,10 +85,6 @@ fn combine(
         dash: fighting && (keyboard.dash || touch.dash),
         aim: touch_aim.or(mouse_aim).map(point),
     });
-    // Keys 1-3 or a finger on a belt button drink that slot's potion (#421).
-    if fighting && let Some(slot) = touch.potion.or(keyboard_menu.choice) {
-        queue.push_back(emberbound_domain::command::Command::UsePotion { slot });
-    }
     // Fingers press menu buttons by tapping them (see `tap`).
     // ... and pause a fight on the HUD's pause button.
     *menu = MenuInput {

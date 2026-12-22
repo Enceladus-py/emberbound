@@ -297,6 +297,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::CampLectern => camp::lectern(),
         SpriteId::CampRoost => camp::roost(),
         SpriteId::CampGate => camp::gate(),
+        SpriteId::CampBoard => camp::board(),
         SpriteId::CampPortal => camp::portal(),
         SpriteId::CampYurt => camp::yurt(),
         SpriteId::CampBottles => camp::bottles(),

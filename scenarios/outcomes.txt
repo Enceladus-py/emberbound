@@ -38,7 +38,7 @@ frost_nova.ron: InRun hero=74/100 lv=2 kills=18 slain=0 monsters=22 bosses=[] ob
 frost_shaman.ron: InRun hero=150/150 lv=16 kills=134 slain=2 monsters=6 bosses=[] objectives=0
 frost_slime.ron: InRun hero=87/100 lv=1 kills=0 slain=0 monsters=16 bosses=[] objectives=0
 gear.ron: InRun hero=78/108 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
-gear_drop_pickup.ron: InRun hero=147/165 lv=24 kills=71 slain=1 monsters=5 bosses=[] objectives=0
+gear_drop_pickup.ron: InRun hero=138/165 lv=24 kills=70 slain=1 monsters=6 bosses=[] objectives=0
 glaive.ron: InRun hero=67/80 lv=3 kills=16 slain=0 monsters=24 bosses=[] objectives=0
 greatsword.ron: InRun hero=79/100 lv=2 kills=7 slain=0 monsters=33 bosses=[] objectives=0
 halberd.ron: InRun hero=121/140 lv=3 kills=19 slain=0 monsters=21 bosses=[] objectives=0
@@ -70,7 +70,7 @@ objective_wander_sprint.ron: InRun hero=100/100 lv=1 kills=12 slain=0 monsters=1
 obsidian_colossus.ron: InRun hero=77/115 lv=16 kills=89 slain=1 monsters=18 bosses=[] objectives=0
 phoenix_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
 potion_fury.ron: InRun hero=72/100 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
-potion_heal.ron: InRun hero=60/100 lv=1 kills=0 slain=0 monsters=5 bosses=[] objectives=0
+potion_heal.ron: InRun hero=20/100 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
 rally_wingbeat.ron: InRun hero=33/85 lv=1 kills=5 slain=0 monsters=35 bosses=[] objectives=0
 ranger.ron: InRun hero=80/80 lv=1 kills=12 slain=0 monsters=28 bosses=[] objectives=0
 ranger_no_roll.ron: InRun hero=54/80 lv=1 kills=4 slain=0 monsters=36 bosses=[] objectives=0

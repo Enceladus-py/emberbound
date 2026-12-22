@@ -1,27 +1,16 @@
-//! Potions (#421): the screen where potions are bought with gold and the
-//! belt carried into runs is filled, and the HUD's belt buttons.
+//! The Potions screen (#421), where potions are bought with gold and the belt
+//! worn into runs is filled.
 //!
-//! The screen, reached from the Shop and from the hero screen (whose Back it
-//! returns to, see [`PotionsReturn`]): the belt's three slots on top, each
-//! pressed to step through the potions held (or empty), then a tile for
+//! Reached from the camp's Alchemist, the Shop and the hero screen (whose
+//! Back it returns to, see [`PotionsReturn`]): the belt's three slots on top,
+//! each pressed to step through the potions held (or empty), then a tile for
 //! each potion: its picture, name, what it does, how many are held and its
-//! price. Pressing a tile buys one. Only belt potions go into a run; one
-//! drunk is gone, the rest stay in the satchel.
-//!
-//! In a run the belt stands in a row along the bottom edge, between the
-//! stick's zone and the dash button (where the touch layout,
-//! [`PadLayout::potion_centers`], puts it, mirrored for left-handed
-//! players): one round button per slot with its potion, keys
-//! `1`-`3` beside them on desktop, darkened while the potion cooldown runs,
-//! with the time left on a lasting effect above the button. Fingers on them are taken by the
-//! input adapter through [`PotionButtons`]; a mouse click drinks through
-//! [`drink_by_click`].
+//! price. Pressing a tile buys one. The belt works by itself in a run, which
+//! uses up one of each; the HUD only shows it (`crate::hud`).
 
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameState, InputMode, Language, MenuInput, PadLayout, PlayerProfile,
-    PotionButtons, PotionEffects, RunBelt, RunPhase, RunSetup, RunStats, SpriteLibrary, Tuning,
+    ChangeScreen, CommandQueue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::{Key, Lang};
@@ -40,13 +29,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnExit(GameState::Potions), |mut commands: Commands| {
             commands.insert_resource(PotionsReturn::default());
         })
-        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Potions)))
-        .add_systems(OnEnter(GameState::InRun), spawn_belt.in_set(RunSetup::Spawn))
-        .add_systems(
-            Update,
-            (place_belt, show_belt, place_buttons).chain().run_if(in_state(GameState::InRun)),
-        )
-        .add_observer(drink_by_click);
+        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Potions)));
 }
 
 /// The screen the Potions screen's Back returns to: the Shop, or the hero
@@ -329,170 +312,8 @@ fn refresh(
     }
 }
 
-/// A belt button on the HUD, and the potion it was spawned with.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct BeltButton(usize, PotionId);
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct BeltButtonIcon(usize, PotionId);
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-struct BeltButtonTimer(usize, PotionId);
-
-/// The run's belt: a round button per potion, placed by [`place_belt`] in
-/// a row along the bottom edge (mirrored for left-handed players, clear of
-/// the stick, the dash button and the HUD's panels). A run without potions shows none.
-fn spawn_belt(mut commands: Commands, belt: Res<RunBelt>, library: Res<SpriteLibrary>) {
-    for slot in 0..BELT_SLOTS {
-        let Some(potion) = belt.get(slot) else { continue };
-        let (icon, tint) = look(potion);
-        commands
-            .spawn((
-                BeltButton(slot, potion),
-                DespawnOnExit(GameState::InRun),
-                GlobalZIndex(theme::z::HUD),
-                Pickable::default(),
-                Node {
-                    position_type: PositionType::Absolute,
-                    border: px(3).all(),
-                    border_radius: BorderRadius::MAX,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                BackgroundColor(theme::PANEL.with_alpha(0.8)),
-                BorderColor::all(tint),
-            ))
-            .with_children(|button| {
-                button.spawn((BeltButtonIcon(slot, potion), ui_icon(&library, icon, 2.0, tint)));
-                // The key, or a lasting effect's seconds left, above it.
-                button.spawn((
-                    BeltButtonTimer(slot, potion),
-                    label("", font::SMALL, theme::PARCHMENT),
-                    text_shadow(font::SMALL),
-                    Node { position_type: PositionType::Absolute, ..default() },
-                ));
-            });
-    }
-}
-
-/// Keeps the belt buttons where the touch layout puts them, in window
-/// pixels (the UI's are scaled by `UiScale`), so they stay thumb-sized on a
-/// phone and follow the handedness setting.
-fn place_belt(
-    scale: Res<UiScale>,
-    profile: Res<PlayerProfile>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut buttons: Query<(&BeltButton, &mut Node), Without<BeltButtonTimer>>,
-    mut timers: Query<(&BeltButtonTimer, &mut Node), Without<BeltButton>>,
-) {
-    let layout = PadLayout::for_window_with(window.size(), &profile.settings);
-    let radius = layout.potion_radius;
-    for (&BeltButton(slot, _), mut node) in &mut buttons {
-        let center = layout.potion_centers[slot];
-        let wanted = (
-            px((center.x - radius) / scale.0),
-            px((center.y - radius) / scale.0),
-            px(radius * 2.0 / scale.0),
-        );
-        if (node.left, node.top, node.width) != wanted {
-            node.left = wanted.0;
-            node.top = wanted.1;
-            node.width = wanted.2;
-            node.height = wanted.2;
-        }
-    }
-    // Above each button.
-    for (_, mut node) in &mut timers {
-        if node.bottom != percent(105) {
-            node.bottom = percent(105);
-        }
-    }
-}
-
-/// Dims a spent slot or one waiting on the cooldown, and shows a lasting
-/// effect's seconds left above its button (or its key on desktop).
-fn show_belt(
-    belt: Res<RunBelt>,
-    effects: Res<PotionEffects>,
-    run: Res<RunStats>,
-    mode: Res<InputMode>,
-    mut icons: Query<(&BeltButtonIcon, &mut ImageNode)>,
-    mut borders: Query<(&BeltButton, &mut BorderColor)>,
-    mut timers: Query<(&BeltButtonTimer, &mut Text)>,
-) {
-    let now = run.elapsed;
-    let cooling = !effects.ready(now);
-    let full = |slot: usize| belt.get(slot).is_some();
-    for (&BeltButtonIcon(slot, potion), mut image) in &mut icons {
-        let alpha = if !full(slot) {
-            0.2
-        } else if cooling {
-            0.45
-        } else {
-            1.0
-        };
-        let tint = look(potion).1.with_alpha(alpha);
-        if image.color != tint {
-            image.color = tint;
-        }
-    }
-    for (&BeltButton(slot, potion), mut border) in &mut borders {
-        let color = if full(slot) && !cooling { look(potion).1 } else { theme::PANEL_BORDER };
-        if border.top != color {
-            border.set_all(color);
-        }
-    }
-    for (&BeltButtonTimer(slot, potion), mut text) in &mut timers {
-        let left = if full(slot) { 0.0 } else { effects.left(potion, now) };
-        let line = if left > 0.0 {
-            format!("{}", left.ceil() as u32)
-        } else if full(slot) && *mode != InputMode::Touch {
-            format!("{}", slot + 1)
-        } else {
-            String::new()
-        };
-        set_text(&mut text, line);
-    }
-}
-
-/// Tells the input adapter where the belt buttons are, in logical pixels.
-fn place_buttons(
-    window: Option<Single<&Window, With<PrimaryWindow>>>,
-    buttons: Query<(&BeltButton, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
-    mut shown: ResMut<PotionButtons>,
-) {
-    let scale = window.map_or(1.0, |window| window.scale_factor());
-    let mut rects = [None; BELT_SLOTS];
-    for (&BeltButton(slot, _), node, transform, visible) in &buttons {
-        if visible.get() {
-            rects[slot] = Some(Rect::from_center_size(transform.translation / scale, node.size() / scale));
-        }
-    }
-    if shown.0 != rects {
-        shown.0 = rects;
-    }
-}
-
-/// A mouse click on a belt button drinks its potion; fingers go through
-/// the input adapter.
-fn drink_by_click(
-    click: On<PointerClick>,
-    buttons: Query<&BeltButton>,
-    phase: Option<Res<State<RunPhase>>>,
-    mut queue: ResMut<CommandQueue>,
-) {
-    let fighting = phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting);
-    if let Ok(&BeltButton(slot, _)) = buttons.get(click.event_target())
-        && !click.pointer.id.is_touch()
-        && fighting
-    {
-        queue.push_back(Command::UsePotion { slot });
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::system::RunSystemOnce;
-
     use super::*;
 
     #[test]
@@ -512,30 +333,5 @@ mod tests {
             profile.satchel.add(PotionId::FuryFlask, tuning.potions.stack_cap);
         }
         assert_eq!(price_line(PotionId::FuryFlask, &profile, &tuning, Lang::En).0, "FULL");
-    }
-
-    /// A run with potions in its belt starts and shows a button for each:
-    /// the buttons once panicked as they were spawned, which froze the game
-    /// on the web for everyone who carried a potion.
-    #[test]
-    fn a_run_with_a_full_belt_shows_a_button_for_each_potion() {
-        use bevy::state::app::StatesPlugin;
-
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_resource::<Assets<Image>>()
-            .init_resource::<Assets<TextureAtlasLayout>>()
-            .add_plugins(emberbound_core::CorePlugin)
-            .add_systems(Update, show_belt);
-        for potions in PotionId::ALL.windows(BELT_SLOTS) {
-            let belt = std::array::from_fn(|slot| Some(potions[slot]));
-            app.world_mut().resource_mut::<RunBelt>().0 = emberbound_domain::potions::Belt(belt);
-            app.world_mut().run_system_once(spawn_belt).unwrap();
-        }
-        app.update();
-        let mut buttons = app.world_mut().query::<&BeltButton>();
-        assert!(buttons.iter(app.world()).count() >= PotionId::ALL.len());
-        let mut timers = app.world_mut().query_filtered::<&Text, With<BeltButtonTimer>>();
-        assert!(timers.iter(app.world()).all(|text| !text.0.is_empty()), "each shows its key");
     }
 }

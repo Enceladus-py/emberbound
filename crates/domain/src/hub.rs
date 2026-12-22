@@ -32,6 +32,8 @@ slug_id! {
         Chronicler => "chronicler",
         DragonKeeper => "dragon_keeper",
         RealmGate => "realm_gate",
+        /// The board the daily challenge is posted on.
+        NoticeBoard => "notice_board",
     }
 }
 
@@ -502,7 +504,7 @@ mod tests {
     fn a_bad_camp_is_refused() {
         let outside = SHIPPED_HUB.replacen("at: (-104.0, 30.0)", "at: (-999.0, 30.0)", 1);
         assert!(HubTable::from_ron(&outside).unwrap_err().0.contains("outside"));
-        let mute = SHIPPED_HUB.replacen("greetings: 2),\n    ],", "greetings: 0),\n    ],", 1);
+        let mute = SHIPPED_HUB.replacen("greetings: 1),\n    ],", "greetings: 0),\n    ],", 1);
         assert!(HubTable::from_ron(&mute).is_err());
         let twice = SHIPPED_HUB.replacen("npc: Tailor", "npc: Smith", 1);
         assert!(HubTable::from_ron(&twice).unwrap_err().0.contains("twice"));

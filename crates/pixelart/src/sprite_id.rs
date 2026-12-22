@@ -357,6 +357,8 @@ pub enum SpriteId {
     CampRoost,
     /// 40x48 realm gate: a stone arch, its marks pulsing.
     CampGate,
+    /// 24x24 board the daily challenge is posted on: fresh, then done.
+    CampBoard,
     /// 24x34 light in the realm gate, in greys, tinted by the realm.
     CampPortal,
     /// 40x32 felt yurt.
@@ -525,7 +527,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 268] = [
+    pub const ALL: [SpriteId; 269] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -738,6 +740,7 @@ impl SpriteId {
         SpriteId::CampLectern,
         SpriteId::CampRoost,
         SpriteId::CampGate,
+        SpriteId::CampBoard,
         SpriteId::CampPortal,
         SpriteId::CampYurt,
         SpriteId::CampBottles,

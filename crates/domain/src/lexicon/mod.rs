@@ -257,6 +257,12 @@ pub enum Key {
     /// Over the run's objectives on a daily with orders, in the run and on
     /// its end screen.
     DailyOrdersTitle,
+    /// What a daily starts with: `{0}` its boons.
+    DailyStartsWith,
+    /// Starts the daily from the camp's board (#424).
+    DailySetOut,
+    /// One of a daily's orders, in a few words.
+    DailyOrder(ObjectiveKind),
     /// `{0}` of the day's `{1}` orders done (the end screen, a shared
     /// result).
     DailyOrdersTally,
@@ -851,6 +857,8 @@ impl Key {
             Key::DailyTodayTwist,
             Key::DailyTodayOrders,
             Key::DailyOrdersTitle,
+            Key::DailyStartsWith,
+            Key::DailySetOut,
             Key::DailyOrdersTally,
             Key::ScalesEarned,
             Key::ShareButton,
@@ -965,6 +973,7 @@ impl Key {
                 .iter()
                 .flat_map(|&kind| (0..kind.titles()).map(move |title| Key::ObjectiveTitle(kind, title))),
         );
+        keys.extend(ObjectiveKind::ALL.iter().map(|&kind| Key::DailyOrder(kind)));
         keys.extend(HeroId::ALL.iter().flat_map(|&hero| [Hero(hero), HeroEpithet(hero)]));
         keys.extend(WeaponId::ALL.iter().map(|&weapon| Weapon(weapon)));
         keys.extend(DragonId::ALL.iter().flat_map(|&dragon| {

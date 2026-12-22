@@ -258,6 +258,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DailyTodayTwist => ["Today: {0}, with {1}", "Bugün: {0}, {1} ile"],
         DailyTodayOrders => ["Today: 3 orders in {0}", "Bugün: {0}, 3 buyruk"],
         DailyOrdersTitle => ["Daily orders", "Günün buyrukları"],
+        DailyStartsWith => ["Starts with: {0}", "Başlangıçta: {0}"],
+        DailySetOut => ["Start", "Başla"],
+        DailyOrder(kind) => daily_order(kind),
         DailyOrdersTally => ["Daily orders {0}/{1}", "Günün buyrukları {0}/{1}"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
         ShareButton => ["Share", "Paylaş"],
@@ -342,11 +345,15 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             PotionId::LodestoneDust => ["Lodestone Dust", "Mıknatıs Tozu"],
         },
         PotionBlurb(potion) => match potion {
-            PotionId::HealingDraught => ["Heals 40% of max health", "Azami canın %40'ını yeniler"],
-            PotionId::EmberShield => ["Soaks up hits for 10 s", "10 sn darbeleri emer"],
-            PotionId::SwiftfootTonic => ["+30% speed for 12 s", "12 sn +%30 hız"],
-            PotionId::FuryFlask => ["+25% damage for 12 s", "12 sn +%25 hasar"],
-            PotionId::LodestoneDust => ["Pulls every orb to you", "Bütün kürecikleri çeker"],
+            PotionId::HealingDraught => {
+                ["Low on health? Heals 40%, once", "Can azalınca bir kez %40 yeniler"]
+            }
+            PotionId::EmberShield => {
+                ["Soaks up the first hits, 40% of health", "İlk darbeleri emer, canın %40'ı kadar"]
+            }
+            PotionId::SwiftfootTonic => ["+10% speed all run", "Koşu boyunca +%10 hız"],
+            PotionId::FuryFlask => ["+10% damage all run", "Koşu boyunca +%10 hasar"],
+            PotionId::LodestoneDust => ["Pulls orbs from 60% farther", "Kürecikleri %60 uzaktan çeker"],
         },
         MenuPotions => ["Potions", "İksirler"],
         PotionsHeld => ["x{0}", "x{0}"],
@@ -354,8 +361,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PotionsFull => ["Full", "Dolu"],
         PotionBelt => ["Belt", "Kuşak"],
         PotionBeltHint => [
-            "Tap a slot to fill it. Only belt potions go into a run.",
-            "Doldurmak için bir yuvaya dokun. Koşuya yalnız kuşaktakiler gider.",
+            "Belt potions work by themselves. Each run uses one of each.",
+            "Kuşaktakiler kendiliğinden etki eder. Her koşu birer tane harcar.",
         ],
         PotionSlotEmpty => ["Empty", "Boş"],
         PotionBeltCount => ["Potions {0}/{1}", "İksir {0}/{1}"],
@@ -785,6 +792,30 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
     }
 }
 
+/// A daily order, in a few words for the camp's board (the run's tracker has
+/// the whole of it, [`objective_title`]).
+fn daily_order(kind: objective::ObjectiveKind) -> [&'static str; 2] {
+    use objective::ObjectiveKind::*;
+    match kind {
+        Relic => ["Find the relic", "Kadim emaneti bul"],
+        Elite => ["Slay the elite", "Seçkin düşmanı yen"],
+        Hunter => ["Hunt one kind of monster", "Bir tür canavarı avla"],
+        Shrine => ["Kindle the shrine", "Köz sunağını yak"],
+        Beacons => ["Light the beacons", "İşaret ateşlerini yak"],
+        Homecoming => ["Bring the ember home", "Közü yurda getir"],
+        Untouched => ["Stay unhurt for a while", "Bir süre yara alma"],
+        Frenzy => ["Slay a long chain", "Art arda düşman yen"],
+        Keen => ["Land critical hits", "Kritik vuruşlar yap"],
+        Reckoning => ["Slay an elder dragon in time", "Süre dolmadan ejder yen"],
+        Embers => ["Gather embers", "Köz topla"],
+        Ascent => ["Level up in time", "Süre dolmadan seviye atla"],
+        Cull => ["Clear the marked ring", "İşaretli halkayı temizle"],
+        Sprint => ["Race to the far stone", "Uzak taşa yetiş"],
+        Purge => ["Thin the horde in time", "Süre dolmadan sürüyü seyrelt"],
+        Wander => ["Walk far", "Uzaklara yürü"],
+    }
+}
+
 fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
     use crate::hub::NpcId::*;
     match npc {
@@ -795,6 +826,7 @@ fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
         Chronicler => ["Chronicler", "Tarihçi"],
         DragonKeeper => ["Dragon keeper", "Ejder bakıcısı"],
         RealmGate => ["Realm gate", "Diyar kapısı"],
+        NoticeBoard => ["Daily board", "Günün panosu"],
     }
 }
 
@@ -822,6 +854,7 @@ fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
         (DragonKeeper, _) => ["Kivo saved you a spark.", "Kivo sana bir kıvılcım ayırdı."],
         (RealmGate, 0) => ["The gate hums with embers.", "Kapı közlerle uğulduyor."],
         (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
+        (NoticeBoard, _) => ["Today's challenge is up.", "Günün sınavı asıldı."],
     }
 }
 

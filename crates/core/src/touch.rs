@@ -62,21 +62,6 @@ impl PauseButton {
     }
 }
 
-/// Where the HUD's potion buttons are drawn this frame, one a belt slot, in
-/// logical window pixels (#421): a finger on one drinks that slot's potion
-/// rather than swinging the sword. `None` for a slot not shown.
-#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
-pub struct PotionButtons(pub [Option<Rect>; emberbound_domain::potions::BELT_SLOTS]);
-
-impl PotionButtons {
-    /// The slot whose button a finger landing at `position` presses.
-    pub fn hit(&self, position: Vec2) -> Option<usize> {
-        self.0
-            .iter()
-            .position(|rect| rect.is_some_and(|rect| rect.inflate(PauseButton::SLOP).contains(position)))
-    }
-}
-
 /// Where the HUD's objectives tracker is drawn this frame, in logical
 /// window pixels: a finger that lands on it folds or opens the list
 /// ([`ToggleObjectives`]) rather than swinging the sword (#406). `None`
@@ -132,11 +117,6 @@ pub struct PadLayout {
     /// Touches starting between these x drive the stick; the rest of the
     /// screen is the sword, except the dash button.
     pub stick_zone: (f32, f32),
-    /// The HUD's potion buttons (#421), one a belt slot, in a row along the
-    /// bottom edge between the stick's zone and the dash button, below
-    /// every HUD panel: at least 48 pixels across.
-    pub potion_centers: [Vec2; emberbound_domain::potions::BELT_SLOTS],
-    pub potion_radius: f32,
 }
 
 impl PadLayout {
@@ -158,18 +138,6 @@ impl PadLayout {
         let stick_radius = (short * 0.13).clamp(40.0, 72.0) * stick_scale;
         let margin = attack_radius * 0.6;
         let attack_center = size - Vec2::splat(margin + attack_radius);
-        let potion_radius = (attack_radius * 0.55).max(24.0);
-        let potion_gap = potion_radius * 0.3;
-        // Along the bottom edge, from just past the stick's zone towards the
-        // dash button: under the thumb that swings, below every HUD panel.
-        let stick_edge = size.x * 0.45;
-        let potion_centers = std::array::from_fn(|slot| {
-            let along = PauseButton::SLOP
-                + potion_radius
-                + potion_gap
-                + slot as f32 * (2.0 * potion_radius + potion_gap);
-            Vec2::new(stick_edge + along, size.y - margin - potion_radius)
-        });
         let layout = Self {
             stick_radius,
             stick_home: Vec2::new(margin + stick_radius * 1.4, size.y - margin - stick_radius * 1.4),
@@ -177,9 +145,7 @@ impl PadLayout {
             attack_radius,
             dash_center: attack_center + Vec2::new(-1.8, -1.2) * attack_radius,
             dash_radius: attack_radius * 0.72,
-            stick_zone: (0.0, stick_edge),
-            potion_centers,
-            potion_radius,
+            stick_zone: (0.0, size.x * 0.45),
         };
         if settings.left_handed { layout.mirrored(size.x) } else { layout }
     }
@@ -191,7 +157,6 @@ impl PadLayout {
             stick_home: flip(self.stick_home),
             attack_center: flip(self.attack_center),
             dash_center: flip(self.dash_center),
-            potion_centers: self.potion_centers.map(flip),
             stick_zone: (width - self.stick_zone.1, width - self.stick_zone.0),
             ..self
         }
@@ -213,7 +178,6 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<InputMode>()
         .init_resource::<TouchPad>()
         .init_resource::<PauseButton>()
-        .init_resource::<PotionButtons>()
         .init_resource::<ObjectivesButton>()
         .init_resource::<PauseCard>()
         .add_message::<ToggleObjectives>();
@@ -269,34 +233,6 @@ mod tests {
                 assert!(!pad.in_stick_zone(pad.dash_center - Vec2::X * pad.dash_radius * 1.3));
                 assert!(!pad.in_stick_zone(pad.dash_center + Vec2::X * pad.dash_radius * 1.3));
                 assert!(!pad.in_stick_zone(pad.attack_center));
-                // The potion buttons: thumb-sized, on screen, clear of the
-                // stick, the dash and attack buttons and each other, even
-                // counting the slop a finger is allowed.
-                assert!(pad.potion_radius * 2.0 >= 48.0);
-                let reach = pad.potion_radius + PauseButton::SLOP;
-                for (slot, &center) in pad.potion_centers.iter().enumerate() {
-                    assert!(inside(center, pad.potion_radius), "{size} {settings:?} slot {slot}");
-                    assert!(
-                        center.y - pad.potion_radius > 72.0,
-                        "below the pause button: {size} {settings:?}"
-                    );
-                    for x in [center.x - reach, center.x + reach] {
-                        assert!(
-                            !pad.in_stick_zone(Vec2::new(x, center.y)),
-                            "{size} {settings:?} slot {slot}"
-                        );
-                    }
-                    assert!(
-                        center.distance(pad.dash_center) > reach + pad.dash_radius * 1.3,
-                        "{size} {settings:?}"
-                    );
-                    assert!(
-                        center.distance(pad.attack_center) > reach + pad.attack_radius - PauseButton::SLOP
-                    );
-                    for &other in &pad.potion_centers[slot + 1..] {
-                        assert!(center.distance(other) >= 2.0 * pad.potion_radius);
-                    }
-                }
             }
         }
     }

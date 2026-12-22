@@ -98,11 +98,6 @@ pub enum Command {
         slot: usize,
         potion: Option<PotionId>,
     },
-    /// In a run: drink the potion in belt `slot` (0-based), if the slot holds
-    /// one and the potion cooldown is over (#421).
-    UsePotion {
-        slot: usize,
-    },
     /// Make Forge build `slot` (0-based) the one runs start with (#423);
     /// free, and only between runs.
     SetForge {
@@ -245,7 +240,6 @@ mod tests {
             Command::Equip { slot: Slot::Ring, item: None },
             Command::SetBelt { slot: 2, potion: Some(PotionId::FuryFlask) },
             Command::SetBelt { slot: 0, potion: None },
-            Command::UsePotion { slot: 1 },
             Command::SetForge { slot: 2 },
             Command::BuyForgeNode { node: ForgeNode::GlassEmber },
             Command::ResetForge,

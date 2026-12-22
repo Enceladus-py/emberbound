@@ -26,6 +26,7 @@
         (npc: Chronicler, at: (124.0, -26.0), greetings: 2),
         (npc: DragonKeeper, at: (106.0, 30.0), greetings: 3),
         (npc: RealmGate, at: (0.0, 50.0), greetings: 2),
+        (npc: NoticeBoard, at: (38.0, 38.0), greetings: 1),
     ],
     props: [
         (prop: Fire, at: (0.0, 0.0), blocks: 19.0),
