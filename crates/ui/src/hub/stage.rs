@@ -66,7 +66,7 @@ const BOB_RATE: f32 = 3.4;
 const LEASH: Vec2 = Vec2::new(0.62, 0.7);
 /// How far up the screen from there it looks, so the gate is in sight from
 /// where the hero starts.
-const LOOK_UP: f32 = 14.0;
+const LOOK_UP: f32 = 20.0;
 const FOLLOW_RATE: f32 = 5.0;
 /// Seconds between sparks off the fire (and on Low graphics quality), how
 /// long each lives, and how fast it climbs the screen.

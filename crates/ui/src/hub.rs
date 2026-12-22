@@ -202,11 +202,17 @@ fn spawn_camp(
                     // keeps no box round it.
                     ring = Some(npc.spawn((Node::default(), Pickable::IGNORE)).id());
                     if hint {
+                        // Over their head.
                         npc.spawn((
-                            label("!", font::TITLE, theme::XP),
-                            text_shadow(font::TITLE),
-                            // Over their head.
-                            Node { position_type: PositionType::Absolute, bottom: percent(80), ..default() },
+                            Node {
+                                position_type: PositionType::Absolute,
+                                bottom: percent(64),
+                                width: px(200),
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                            children![(label("!", font::TITLE, theme::XP), text_shadow(font::TITLE))],
                         ));
                     }
                     // Their name under their feet, on one line.
@@ -675,5 +681,21 @@ pub(super) mod tests {
         app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Hearth);
         app.update();
         assert_eq!(app.world().resource::<CampHero>().at, at);
+    }
+
+    #[test]
+    fn a_first_visit_points_out_the_gate_and_the_smith() {
+        let marks = |app: &mut App| {
+            let mut texts = app.world_mut().query::<&Text>();
+            texts.iter(app.world()).filter(|text| text.0 == "!").count()
+        };
+        let mut app = app();
+        assert_eq!(marks(&mut app), 2);
+        app.world_mut().resource_mut::<PlayerProfile>().stats.runs = 1;
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Forge);
+        app.update();
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Hearth);
+        app.update();
+        assert_eq!(marks(&mut app), 0, "played once, they know the way");
     }
 }

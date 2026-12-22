@@ -213,7 +213,8 @@ fn open(
                         MenuRow(1),
                         Node {
                             width: px(TILE_WIDTH),
-                            height: px(TILE_HEIGHT),
+                            // A long name or line in one language makes it taller.
+                            min_height: px(TILE_HEIGHT),
                             padding: UiRect::all(px(8)),
                             border: px(3).all(),
                             flex_direction: FlexDirection::Column,
