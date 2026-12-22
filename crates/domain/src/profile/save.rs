@@ -255,15 +255,16 @@ impl Profile {
                 // `slug:count` (#422); an old save's bare `slug` is one copy.
                 for entry in ids(value) {
                     let (slug, count) = match entry.split_once(':') {
-                        Some((slug, count)) => (slug, count.trim().parse::<u16>().ok()),
+                        // A damaged count keeps one copy rather than losing it.
+                        Some((slug, count)) => (slug, Some(count.trim().parse::<u16>().unwrap_or(1))),
                         None => (entry, Some(1)),
                     };
                     match (GearId::from_slug(slug), count) {
-                        (Some(id), Some(count)) => {
+                        (Some(id), count) => {
+                            let count = count.unwrap_or(1);
                             let total = self.owned_gear.count(id).saturating_add(count);
                             self.owned_gear.set(id, total);
                         }
-                        (Some(_), None) => {}
                         (None, _) => Unknown::keep(&mut self.unknown.gear, entry),
                     }
                 }

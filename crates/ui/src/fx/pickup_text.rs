@@ -42,18 +42,25 @@ fn spawn_names(
     language: Res<Language>,
     mut names: Query<(Entity, &mut PickupName)>,
 ) {
-    for found in picked.read() {
-        for (entity, mut name) in &mut names {
-            name.line += 1;
-            if name.line >= MOST {
-                commands.entity(entity).despawn();
-            }
+    // Several can come in one frame (a Lodestone's pull): only the newest
+    // few are shown, each pushing the older ones up a line.
+    let frame: Vec<GearPickedUp> = picked.read().copied().collect();
+    let new = frame.len().min(MOST);
+    if new == 0 {
+        return;
+    }
+    for (entity, mut name) in &mut names {
+        name.line += new;
+        if name.line >= MOST {
+            commands.entity(entity).despawn();
         }
+    }
+    for (index, found) in frame[frame.len() - new..].iter().enumerate() {
         let lang = language.0;
         let line = upper(lang, &format!("+ {}", text(lang, Key::GearName(found.item))));
         commands.spawn((
             DespawnOnExit(GameState::InRun),
-            PickupName { age: 0.0, line: 0 },
+            PickupName { age: 0.0, line: new - 1 - index },
             Text2d::new(line),
             theme::text_font(FONT_SIZE),
             TextColor(gear_rarity_color(tuning.gear.rarity(found.item))),

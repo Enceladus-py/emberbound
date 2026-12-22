@@ -31,6 +31,13 @@ fn unowned_or_misplaced_gear_is_not_worn_on_load() {
 }
 
 #[test]
+fn a_damaged_gear_count_keeps_one_copy() {
+    let profile = Profile::from_text("gear=copper_ring:abc,bone_charm:3\n");
+    assert_eq!(profile.owned_gear.count(GearId::CopperRing), 1);
+    assert_eq!(profile.owned_gear.count(GearId::BoneCharm), 3);
+}
+
+#[test]
 fn the_gear_pity_is_saved_and_read_back() {
     let profile = Profile { gear_pity: 6, ..Profile::default() };
     let text = profile.to_text();

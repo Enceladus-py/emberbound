@@ -101,6 +101,10 @@ pub(crate) fn drop_gear(
     let pity = if lucky { 0 } else { profile.gear_pity };
     let drops = table.roll_drops(&run_result(&stats, cleared), pity, &mut drop_rng(seed.current));
     found.extend(profile.receive_drops(&drops, table));
+    if lucky {
+        // The dry spell ended in the field, as if the roll had found it.
+        profile.gear_pity = 0;
+    }
     for found in &found {
         info!("Gear found: {} ({:?})", found.item.slug(), found.rarity);
     }

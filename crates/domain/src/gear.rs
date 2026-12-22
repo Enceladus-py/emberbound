@@ -212,7 +212,9 @@ pub struct GearTable {
     pub gear: Vec<GearSpec>,
     /// How items are found.
     pub drops: DropRules,
-    /// How the slain drop items in a fight (#422).
+    /// How the slain drop items in a fight (#422); none in a file from
+    /// before them.
+    #[serde(default)]
     pub field_drops: FieldDrops,
 }
 
@@ -225,7 +227,7 @@ pub enum Fallen {
 }
 
 /// How the slain drop items as glowing pickups in a fight (#422; see
-/// `assets/data/gear.ron`).
+/// `assets/data/gear.ron`). The default drops nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldDrops {
@@ -491,6 +493,19 @@ impl GearTable {
             for effect in &self.spec(item).effects {
                 effect.apply(stats);
             }
+        }
+    }
+}
+
+impl Default for FieldDrops {
+    fn default() -> Self {
+        let none = PerRarity { common: 1.0, rare: 0.0, epic: 0.0, legendary: 0.0 };
+        FieldDrops {
+            monster: 0.0,
+            elite: 0.0,
+            boss: 0.0,
+            weights: none,
+            weights_per_minute: PerRarity::default(),
         }
     }
 }
