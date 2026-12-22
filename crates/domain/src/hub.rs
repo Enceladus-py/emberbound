@@ -3,18 +3,23 @@
 //! the screens (the Smith the Forge, the Quartermaster the equipment, ...),
 //! and the realm gate starts a run through the hero screen.
 //!
-//! Who stands where, how they look, how many greetings each has and when
-//! each shows are data: [`HubTable`] is read from `assets/data/hub.ron`.
-//! What talking to each opens is the UI's (it knows the screens), and the
-//! names and greetings are the lexicon's. Adding someone to the camp is a
-//! [`NpcId`], a row in `hub.ron`, and their lines in the lexicon.
+//! Who and what stands where, how many greetings each NPC has and when each
+//! shows are data: [`HubTable`] is read from `assets/data/hub.ron`. What
+//! talking to each opens and how each is drawn are the UI's (it knows the
+//! screens and the sprites), and the names and greetings are the lexicon's.
+//! Adding someone to the camp is a [`NpcId`], a row in `hub.ron`, their
+//! sprite and their lines in the lexicon.
+//!
+//! Camp units are the screen's, measured from the fire: x to the right, y up
+//! the screen, a unit an art pixel, whichever way the view turns the ground.
 //!
 //! The camp is menus only: nothing here runs in a run's gameplay step.
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile::{HeroId, slug_id};
+use crate::profile::slug_id;
 use crate::tuning::{TuningError, check_numbers};
+use crate::world::{Tile, WorldMap, slide};
 
 slug_id! {
     /// Someone (or something) to talk to in the camp.
@@ -33,23 +38,39 @@ slug_id! {
 /// The most greeting lines an NPC may have (the lexicon has this many).
 pub const MAX_GREETINGS: u8 = 3;
 
-/// How an NPC is drawn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NpcLook {
-    /// A hero's figure, in their own colours.
-    Hero(HeroId),
-    /// The realm gate's stone arch.
-    Gate,
+/// Something standing in the camp that cannot be talked to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CampProp {
+    /// The great fire in the middle.
+    Fire,
+    Anvil,
+    /// The table the gear worn lies on.
+    Rack,
+    Cauldron,
+    Vats,
+    Lectern,
+    Roost,
+    Yurt,
 }
 
-/// One NPC's place and look.
+/// One prop's place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PropSpec {
+    pub prop: CampProp,
+    /// Camp units from the fire, x right, y up.
+    pub at: (f32, f32),
+    /// How far across its foot blocks the way, each side of its middle.
+    pub blocks: f32,
+}
+
+/// One NPC's place.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NpcSpec {
     pub npc: NpcId,
     /// Camp units from the fire, x right, y up.
     pub at: (f32, f32),
-    pub look: NpcLook,
     /// How many greeting lines it has, 1 to [`MAX_GREETINGS`].
     pub greetings: u8,
     /// Runs played before it shows (0: always).
@@ -62,6 +83,9 @@ pub struct NpcSpec {
 #[serde(deny_unknown_fields)]
 pub struct HubTable {
     pub npcs: Vec<NpcSpec>,
+    pub props: Vec<PropSpec>,
+    /// How far across each NPC's feet block the way.
+    pub npc_blocks: f32,
     /// How far the camp reaches from the fire each way.
     pub half_size: (f32, f32),
     /// Where the hero first stands.
@@ -82,6 +106,10 @@ impl Default for HubTable {
 }
 
 impl HubTable {
+    /// The side of the camp's square map: wide enough that no view reaches
+    /// past its woods.
+    pub const MAP_TILES: u32 = 64;
+
     /// The camp every build ships with. Its tests make sure it loads.
     pub fn shipped() -> Self {
         Self::from_ron(SHIPPED_HUB).unwrap_or_else(|error| panic!("assets/data/hub.ron: {error}"))
@@ -104,6 +132,7 @@ impl HubTable {
                 ("half_size.1", h, true),
                 ("reach", self.reach, true),
                 ("speed", self.speed, true),
+                ("npc_blocks", self.npc_blocks, true),
             ],
         )?;
         for (index, spec) in self.npcs.iter().enumerate() {
@@ -118,8 +147,14 @@ impl HubTable {
                 return Err(TuningError(format!("{name}: stands outside the camp")));
             }
         }
-        if !self.inside(self.start) {
-            return Err(TuningError("hub: start is outside the camp".to_owned()));
+        for prop in &self.props {
+            let (x, y) = prop.at;
+            if !(x.is_finite() && y.is_finite() && prop.blocks.is_finite() && prop.blocks >= 0.0) {
+                return Err(TuningError(format!("hub: {:?}: a bad place or size", prop.prop)));
+            }
+        }
+        if !self.inside(self.start) || !self.open(self.start) {
+            return Err(TuningError("hub: start is outside the camp, or on something".to_owned()));
         }
         Ok(())
     }
@@ -133,7 +168,7 @@ impl HubTable {
         self.npcs.iter().filter(move |spec| runs >= spec.after_runs)
     }
 
-    /// `npc`'s place and look, if the camp has them.
+    /// `npc`'s place, if the camp has them.
     pub fn spec(&self, npc: NpcId) -> Option<&NpcSpec> {
         self.npcs.iter().find(|spec| spec.npc == npc)
     }
@@ -147,27 +182,182 @@ impl HubTable {
             .map(|spec| spec.npc)
     }
 
-    /// `at` moved by `step`, kept inside the camp.
-    pub fn walk(&self, at: (f32, f32), step: (f32, f32)) -> (f32, f32) {
-        let (w, h) = self.half_size;
-        ((at.0 + step.0).clamp(-w, w), (at.1 + step.1).clamp(-h, h))
+    /// Whether the hero can stand at `at`: in the camp, and not on someone or
+    /// something. A foot blocks half as far up the screen as across it, as
+    /// the ground is seen aslant.
+    pub fn open(&self, at: (f32, f32)) -> bool {
+        self.roomy(at, 0.0)
     }
 
-    /// One step of `seconds` from `at` straight towards `npc` (tap to
-    /// walk), stopping once in reach; `None` once there (or for an NPC the
-    /// camp lacks).
+    /// [`HubTable::open`], with `berth` to spare round everything.
+    fn roomy(&self, at: (f32, f32), berth: f32) -> bool {
+        let clear = |foot: (f32, f32), blocks: f32| {
+            let (dx, dy) = (at.0 - foot.0, (at.1 - foot.1) * 2.0);
+            dx * dx + dy * dy >= (blocks + berth) * (blocks + berth)
+        };
+        self.inside(at)
+            && self.npcs.iter().all(|npc| clear(npc.at, self.npc_blocks))
+            && self.props.iter().all(|prop| clear(prop.at, prop.blocks))
+    }
+
+    /// `at` moved by `step`, sliding along whatever is in the way and kept
+    /// inside the camp.
+    pub fn walk(&self, at: (f32, f32), step: (f32, f32)) -> (f32, f32) {
+        let (x, y) = slide(|x, y| self.open((x, y)), at, step, 0.0);
+        let (w, h) = self.half_size;
+        (x.clamp(-w, w), y.clamp(-h, h))
+    }
+
+    /// Where the hero stands to talk to whoever is at `foot`: before them, a
+    /// little to the fire's side.
+    fn before(foot: (f32, f32)) -> (f32, f32) {
+        let aside = if foot.0.abs() < 1.0 { 0.0 } else { -foot.0.signum() * BEFORE.0 };
+        (foot.0 + aside, foot.1 - BEFORE.1)
+    }
+
+    /// One step of `seconds` from `at` to where `npc` is talked to (tap to
+    /// walk), round whatever is in the way; `None` once there (or for an NPC
+    /// the camp lacks).
     pub fn step_towards(&self, at: (f32, f32), npc: NpcId, seconds: f32) -> Option<(f32, f32)> {
-        let spec = self.spec(npc)?;
-        let (dx, dy) = (spec.at.0 - at.0, spec.at.1 - at.1);
-        let distance = (dx * dx + dy * dy).sqrt();
-        // Stop a little inside reach, not on top of them.
-        let left = distance - self.reach * 0.6;
-        if left <= 0.0 {
+        let goal = Self::before(self.spec(npc)?.at);
+        let (dx, dy) = (goal.0 - at.0, goal.1 - at.1);
+        let left = (dx * dx + dy * dy).sqrt();
+        if left <= 0.5 {
             return None;
         }
-        let stride = (self.speed * seconds).min(left);
-        Some(self.walk(at, (dx / distance * stride, dy / distance * stride)))
+        let towards = if self.clear(at, goal) { goal } else { self.way_round(at, goal).unwrap_or(goal) };
+        let (dx, dy) = (towards.0 - at.0, towards.1 - at.1);
+        let stretch = (dx * dx + dy * dy).sqrt().max(0.001);
+        let stride = (self.speed * seconds).min(stretch);
+        let step = (dx / stretch * stride, dy / stretch * stride);
+        let next = (at.0 + step.0, at.1 + step.1);
+        // Checked in steps, a line may graze something between two of them.
+        Some(if self.roomy(next, -GRAZE) { next } else { self.walk(at, step) })
     }
+
+    /// Whether the hero can walk straight from `from` to `to`, keeping a
+    /// little clear of things on the way. Checked at steps counted back from
+    /// `to`, so the answer stays the same all along the line.
+    fn clear(&self, from: (f32, f32), to: (f32, f32)) -> bool {
+        let (dx, dy) = (from.0 - to.0, from.1 - to.1);
+        let length = (dx * dx + dy * dy).sqrt();
+        (0..(length / LOOK_EVERY).ceil() as u32).all(|step| {
+            let back = step as f32 * LOOK_EVERY;
+            // Where the hero stands they may be right up against something.
+            let berth = if length - back > GRID * 0.5 { BERTH } else { 0.0 };
+            self.roomy((to.0 + dx / length * back, to.1 + dy / length * back), berth)
+        })
+    }
+
+    /// The point in sight of `at` that the shortest way to `goal` leads
+    /// through, found on a coarse grid of the camp; `None` if there is no way.
+    fn way_round(&self, at: (f32, f32), goal: (f32, f32)) -> Option<(f32, f32)> {
+        let (w, h) = self.half_size;
+        let (columns, rows) = ((2.0 * w / GRID) as i32 + 1, (2.0 * h / GRID) as i32 + 1);
+        let point = |(x, y): (i32, i32)| (x as f32 * GRID - w, y as f32 * GRID - h);
+        let index = |(x, y): (i32, i32)| (y * columns + x) as usize;
+        let gap = |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
+        // How far each open point is from the goal, spreading out from it.
+        let mut far = vec![f32::INFINITY; (columns * rows) as usize];
+        let mut edge = std::collections::VecDeque::new();
+        for y in 0..rows {
+            for x in 0..columns {
+                let spot = point((x, y));
+                if gap(spot, goal) < GRID * 1.5 && self.open(spot) && self.clear(spot, goal) {
+                    far[index((x, y))] = gap(spot, goal);
+                    edge.push_back((x, y));
+                }
+            }
+        }
+        while let Some(cell) = edge.pop_front() {
+            let so_far = far[index(cell)];
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                let next = (cell.0 + dx, cell.1 + dy);
+                if !(0..columns).contains(&next.0) || !(0..rows).contains(&next.1) {
+                    continue;
+                }
+                let reached = so_far + gap(point(cell), point(next));
+                if reached + 0.01 < far[index(next)] && self.clear(point(next), point(cell)) {
+                    far[index(next)] = reached;
+                    edge.push_back(next);
+                }
+            }
+        }
+        (0..rows)
+            .flat_map(|y| (0..columns).map(move |x| (x, y)))
+            .filter(|&cell| far[index(cell)].is_finite())
+            .map(|cell| (point(cell), far[index(cell)]))
+            .filter(|&(spot, _)| gap(at, spot) > 0.01 && gap(at, spot) < SIGHT && self.clear(at, spot))
+            .min_by(|a, b| (a.1 + gap(at, a.0)).total_cmp(&(b.1 + gap(at, b.0))))
+            .map(|(spot, _)| spot)
+    }
+
+    /// The camp's ground: a clearing in the woods, with trodden paths from
+    /// the fire to everyone. The fire burns in the middle of the map (its
+    /// spawn point). `to_screen` turns a step across the ground into camp
+    /// units, as the view shows it.
+    pub fn ground(&self, to_screen: impl Fn((f32, f32)) -> (f32, f32)) -> WorldMap {
+        let middle = WorldMap::tile_center(Self::MAP_TILES as i32 / 2, Self::MAP_TILES as i32 / 2);
+        let (w, h) = self.half_size;
+        let mut tiles = Vec::with_capacity((Self::MAP_TILES * Self::MAP_TILES) as usize);
+        for y in 0..Self::MAP_TILES as i32 {
+            for x in 0..Self::MAP_TILES as i32 {
+                let centre = WorldMap::tile_center(x, y);
+                let at = to_screen((centre.0 - middle.0, centre.1 - middle.1));
+                let roll = scatter(x, y);
+                // How far out of the clearing, as an oval rather than a box.
+                let (ox, oy) = (at.0 / (w + EDGE), at.1 / (h + EDGE));
+                let out = ox * ox * ox * ox + oy * oy * oy * oy;
+                let trodden = {
+                    let (dx, dy) = (at.0, at.1 * 2.0);
+                    dx * dx + dy * dy < HEARTH_FLOOR * HEARTH_FLOOR
+                        || self.npcs.iter().any(|npc| to_path(at, npc.at) < PATH)
+                };
+                tiles.push(match (out, roll) {
+                    _ if trodden => Tile::Dirt,
+                    (out, 0..=61) if out > 1.0 => Tile::Tree,
+                    (out, 62..=67) if out > 1.0 => Tile::Rock,
+                    (_, 68..=78) => Tile::TallGrass,
+                    (_, 79..=84) => Tile::Flowers,
+                    _ => Tile::Grass,
+                });
+            }
+        }
+        WorldMap::from_tiles(Self::MAP_TILES, Self::MAP_TILES, tiles)
+    }
+}
+
+/// How far before someone, and how far aside, the hero stands to talk.
+const BEFORE: (f32, f32) = (12.0, 13.0);
+/// A tapped walk's way round things: how closely it checks a straight line and
+/// how far that may let it graze something, how
+/// much berth it gives things,
+/// the spacing of the grid it searches, and how far along it aims at once.
+const LOOK_EVERY: f32 = 1.0;
+const GRAZE: f32 = 0.05;
+const BERTH: f32 = 0.6;
+const GRID: f32 = 6.0;
+const SIGHT: f32 = 60.0;
+/// How far the clearing reaches past where the hero can walk.
+const EDGE: f32 = 34.0;
+/// The bare ground round the fire, and half a path's width.
+const HEARTH_FLOOR: f32 = 44.0;
+const PATH: f32 = 14.0;
+
+/// How far `at` is from the path between the fire and `end`, in camp units
+/// with steps up the screen counted double, as the ground is seen aslant.
+fn to_path(at: (f32, f32), end: (f32, f32)) -> f32 {
+    let (px, py, ex, ey) = (at.0, at.1 * 2.0, end.0, end.1 * 2.0);
+    let along = ((px * ex + py * ey) / (ex * ex + ey * ey).max(1.0)).clamp(0.0, 1.0);
+    let (dx, dy) = (px - ex * along, py - ey * along);
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// A steady roll in 0..100 for a tile.
+fn scatter(x: i32, y: i32) -> u32 {
+    let mut n = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
+    n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
+    (n ^ (n >> 13)) % 100
 }
 
 #[cfg(test)]
@@ -194,7 +384,11 @@ mod tests {
     #[test]
     fn walking_stays_in_the_camp_and_tap_to_walk_arrives() {
         let hub = HubTable::shipped();
-        assert_eq!(hub.walk((0.0, 0.0), (9_999.0, -9_999.0)), (hub.half_size.0, -hub.half_size.1));
+        let mut corner = (0.0, -80.0);
+        for _ in 0..600 {
+            corner = hub.walk(corner, (1.0, -1.0));
+        }
+        assert_eq!(corner, (hub.half_size.0, -hub.half_size.1), "the corner, and no further");
         let mut at = hub.start;
         let mut steps = 0;
         while let Some(next) = hub.step_towards(at, NpcId::Chronicler, 1.0 / 60.0) {
@@ -206,24 +400,90 @@ mod tests {
     }
 
     #[test]
+    fn a_tapped_walk_gets_round_everything_from_anyone_to_anyone() {
+        let hub = HubTable::shipped();
+        let walk = |mut at: (f32, f32), to: NpcId, seconds: f32| {
+            let mut steps = 0;
+            while let Some(next) = hub.step_towards(at, to, seconds) {
+                assert!(hub.roomy(next, -GRAZE), "to {to:?}: walked into something at {next:?}");
+                at = next;
+                steps += 1;
+                assert!((steps as f32) * seconds < 12.0, "to {to:?}: stuck at {at:?}");
+            }
+            assert_eq!(hub.in_reach(at, 0), Some(to));
+            at
+        };
+        // At a quick and at a slow frame rate, and from wherever the hero
+        // may have wandered: gaps between people and their things too.
+        for seconds in [1.0 / 60.0, 0.1] {
+            for &from in NpcId::ALL {
+                let there = walk(hub.start, from, seconds);
+                for &to in NpcId::ALL {
+                    walk(there, to, seconds);
+                }
+            }
+        }
+        // The pocket between the Alchemist and the cauldron is the tightest.
+        let wandered = (-3..=3).flat_map(|x| [-1, 0, 1].map(|y| (x as f32 * 50.0, y as f32 * 70.0)));
+        for at in wandered.chain([(-60.0, -70.0), (-57.0, -76.0)]).filter(|&at| hub.open(at)) {
+            NpcId::ALL.iter().for_each(|&to| _ = walk(at, to, 0.1));
+        }
+    }
+
+    #[test]
+    fn nobody_walks_through_the_fire_or_a_person() {
+        let hub = HubTable::shipped();
+        assert!(!hub.open((0.0, 0.0)), "the fire");
+        assert!(!hub.open(hub.spec(NpcId::Smith).unwrap().at));
+        let mut at = hub.start;
+        for _ in 0..600 {
+            at = hub.walk(at, (0.0, 1.0));
+            assert!(hub.open(at), "{at:?}");
+        }
+        assert!(at.1 < 0.0, "straight up from the start is the fire");
+    }
+
+    #[test]
+    fn the_ground_is_a_clearing_with_paths_in_the_woods() {
+        let hub = HubTable::shipped();
+        let flat = hub.ground(|step| step);
+        let slanted = hub.ground(|(x, y)| ((x + y) * 0.707, (y - x) * 0.354));
+        for map in [flat, slanted] {
+            let (x, y) = (HubTable::MAP_TILES as i32 / 2, HubTable::MAP_TILES as i32 / 2);
+            assert_eq!(map.tile(x, y), Tile::Dirt, "bare round the fire");
+            let count = |tile: Tile| {
+                (0..HubTable::MAP_TILES as i32)
+                    .flat_map(|x| (0..HubTable::MAP_TILES as i32).map(move |y| (x, y)))
+                    .filter(|&(x, y)| map.tile(x, y) == tile)
+                    .count()
+            };
+            let (dirt, trees) = (count(Tile::Dirt), count(Tile::Tree));
+            assert!(dirt > 30 && trees > 500, "paths and woods: {dirt}, {trees}");
+            for dx in -4..=4 {
+                assert!(map.tile(x + dx, y).is_walkable());
+            }
+        }
+    }
+
+    #[test]
     fn an_npc_is_a_row_of_data() {
         // A new keeper of the potions shop, placed by data alone, who shows
         // after the first run.
         let text = SHIPPED_HUB.replacen(
-            "(npc: Alchemist, at: (-60.0, -95.0), look: Hero(Emberseer), greetings: 3),",
-            "(npc: Alchemist, at: (200.0, 100.0), look: Gate, greetings: 1, after_runs: 1),",
+            "(npc: Alchemist, at: (-64.0, -64.0), greetings: 3),",
+            "(npc: Alchemist, at: (160.0, 84.0), greetings: 1, after_runs: 1),",
             1,
         );
         let hub = HubTable::from_ron(&text).unwrap();
         let spec = hub.spec(NpcId::Alchemist).unwrap();
-        assert_eq!((spec.at, spec.look, spec.greetings), ((200.0, 100.0), NpcLook::Gate, 1));
-        assert_eq!(hub.in_reach((200.0, 100.0), 0), None, "not before the first run");
-        assert_eq!(hub.in_reach((200.0, 100.0), 1), Some(NpcId::Alchemist));
+        assert_eq!((spec.at, spec.greetings), ((160.0, 84.0), 1));
+        assert_eq!(hub.in_reach((160.0, 84.0), 0), None, "not before the first run");
+        assert_eq!(hub.in_reach((160.0, 84.0), 1), Some(NpcId::Alchemist));
     }
 
     #[test]
     fn a_bad_camp_is_refused() {
-        let outside = SHIPPED_HUB.replacen("at: (-150.0, 50.0)", "at: (-999.0, 50.0)", 1);
+        let outside = SHIPPED_HUB.replacen("at: (-104.0, 30.0)", "at: (-999.0, 30.0)", 1);
         assert!(HubTable::from_ron(&outside).unwrap_err().0.contains("outside"));
         let mute = SHIPPED_HUB.replacen("greetings: 2),\n    ],", "greetings: 0),\n    ],", 1);
         assert!(HubTable::from_ron(&mute).is_err());

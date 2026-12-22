@@ -2,12 +2,17 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
+//! With `camp`, only the Hearth camp's.
+//!
+//! The menus are shown as a new player finds them; then the profile is one
+//! that has been played ([`Step::Played`]), so the runs carry a full belt,
+//! gear and a Forge build: what only a used profile spawns is seen too.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -16,8 +21,12 @@ use emberbound::{GameplayPlugins, PresentationPlugins};
 use emberbound_core::{CommandQueue, GameState, HeroState, PlayerProfile, RunGear};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
+use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
-use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+use emberbound_domain::hub::NpcId;
+use emberbound_domain::potions::PotionId;
+use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
+use emberbound_ui::CampHero;
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -39,6 +48,50 @@ enum Step {
     Clear,
     /// Put a long run's finds on the end screen: gear found new and owned.
     Finds,
+    /// Give the player a played profile: every hero and dragon, a belt of
+    /// potions, gear worn, a Forge build, a dye.
+    Played,
+    /// Walk the hero over to someone of the camp, who greets them.
+    Visit(NpcId),
+}
+
+/// The Hearth camp (#424): as a new player finds it, talking to everyone, and
+/// back from the Dragon keeper's screen with other picks made.
+fn camp() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("camp-{name}"));
+    let mut steps = vec![
+        Step::Wait(60),
+        Step::Go(GameState::Settings),
+        Step::Wait(40),
+        Step::Shot("menu-settings".into()),
+        Step::Go(GameState::Hearth),
+        Step::Wait(60),
+        shot("new"),
+        Step::Visit(NpcId::DragonKeeper),
+        Step::Wait(20),
+        shot("walk"),
+        Step::Wait(100),
+        shot("keeper"),
+        Step::Go(GameState::Dragons),
+        Step::Wait(20),
+        Step::Played,
+        Step::Send(vec![Command::SetLoadout {
+            hero: HeroId::Emberseer,
+            weapon: None,
+            dragon: DragonId::Volta,
+            realm: RealmId::Caldera,
+        }]),
+        Step::Wait(20),
+        Step::Go(GameState::Hearth),
+        Step::Wait(60),
+        shot("keeper-after-picking-another-dragon"),
+    ];
+    for &npc in NpcId::ALL.iter().filter(|&&npc| npc != NpcId::DragonKeeper) {
+        steps.extend([Step::Visit(npc), Step::Wait(150), shot(npc.slug())]);
+    }
+    // The last shot is saved a frame or two after it is taken.
+    steps.push(Step::Wait(10));
+    steps
 }
 
 /// The tour: every menu screen, then a fight in each realm.
@@ -55,11 +108,10 @@ fn tour() -> Vec<Step> {
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
-        (GameState::Hearth, "hearth"),
-        (GameState::Settings, "settings"),
     ] {
         steps.extend([Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}"))]);
     }
+    steps.extend(camp());
     let walk = Intent { movement: (0.8, 0.3), attack: true, ..default() };
     for &realm in RealmId::ALL {
         steps.extend([
@@ -204,6 +256,25 @@ fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
     profile.tutorial_done = true;
 }
 
+/// Makes `profile` one that has been played a while.
+fn played(profile: &mut Profile) {
+    profile.stats.runs = profile.stats.runs.max(5);
+    profile.gold = 1_250;
+    profile.unlocked_heroes.extend(HeroId::ALL);
+    profile.unlocked_dragons.extend(DragonId::ALL);
+    for item in [GearId::EmberRing, GearId::PhoenixAmulet, GearId::SwiftBoots, GearId::IronBracers] {
+        profile.owned_gear.extend([item]);
+        profile.equipped.wear(item);
+    }
+    for (slot, potion) in
+        [PotionId::HealingDraught, PotionId::FuryFlask, PotionId::EmberShield].into_iter().enumerate()
+    {
+        profile.satchel.add(potion, 9);
+        profile.satchel.set_belt(slot, Some(potion));
+    }
+    profile.forge = ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]));
+}
+
 fn run_tour(
     mut tour: ResMut<Tour>,
     state: Res<State<GameState>>,
@@ -211,6 +282,8 @@ fn run_tour(
     mut queue: ResMut<CommandQueue>,
     mut commands: Commands,
     mut hero: ResMut<HeroState>,
+    mut profile: ResMut<PlayerProfile>,
+    mut camp: ResMut<CampHero>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(step) = tour.steps.get(tour.at).cloned() else {
@@ -246,6 +319,14 @@ fn run_tour(
             ]));
             true
         }
+        Step::Played => {
+            played(&mut profile);
+            true
+        }
+        Step::Visit(npc) => {
+            camp.visit(npc);
+            true
+        }
         Step::Shot(name) => {
             let path = tour.out.join(format!("{:02}-{name}.png", tour.at));
             info!("shot {}", path.display());
@@ -269,6 +350,7 @@ fn main() {
             Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
         })
         .unwrap_or((1280, 720));
+    let steps = if args.next().as_deref() == Some("camp") { camp() } else { tour() };
     std::fs::create_dir_all(&out).expect("the shots folder");
     App::new()
         .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(WindowPlugin {
@@ -282,7 +364,7 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
-        .insert_resource(Tour { steps: tour(), at: 0, frames: 0, out })
+        .insert_resource(Tour { steps, at: 0, frames: 0, out })
         .add_systems(PostStartup, skip_tutorial)
         .add_systems(Update, run_tour)
         .run();

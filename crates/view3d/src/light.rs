@@ -214,6 +214,40 @@ impl Mood {
         body: 1.35,
     };
 
+    /// The Hearth camp (#424): a clear night in the woods, bright enough to
+    /// know every face by. The moon is a low, pale sun, the sky deep blue, and
+    /// the camp's fire
+    /// ([`crate::lamps::light_fire`]) the one warm light.
+    pub(crate) const CAMP: Self = Self {
+        sun: 1_900.0,
+        sun_color: Color::srgb(0.84, 0.86, 1.0),
+        travel: Vec3::new(0.7, -0.85, -0.5),
+        sky: 1_250.0,
+        sky_color: Color::srgb(0.58, 0.62, 0.9),
+        void: Color::srgb(0.05, 0.08, 0.1),
+        saturation: 1.08,
+        contrast: 1.06,
+        vignette: 0.22,
+        lift: 0.12,
+        shade: Vec4::new(-0.005, 0.0, 0.03, 1.0),
+        glow: Vec4::new(0.03, 0.012, -0.015, 1.0),
+        ramp: [
+            Color::srgb_u8(0x17, 0x1c, 0x2e),
+            Color::srgb_u8(0x2c, 0x3a, 0x44),
+            Color::srgb_u8(0x5a, 0x5c, 0x4c),
+            Color::srgb_u8(0xd8, 0xa8, 0x70),
+        ],
+        lava: 0.0,
+        lantern: 0.0,
+        lamps: 0.0,
+        body: 1.7,
+    };
+
+    /// The light on `screen`: the camp's own, or in a run its `realm`'s.
+    pub(crate) fn on(screen: GameState, realm: RealmId) -> Self {
+        if screen == GameState::Hearth { Self::CAMP } else { Self::of(realm) }
+    }
+
     /// The light of `realm`.
     pub(crate) fn of(realm: RealmId) -> Self {
         match GroundLook::of(realm) {
@@ -227,8 +261,13 @@ impl Mood {
 }
 
 /// Lights the run's realm.
-pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>, profile: Res<PlayerProfile>) {
-    let mood = Mood::of(hero.realm);
+pub(crate) fn set_up(
+    mut commands: Commands,
+    hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
+    profile: Res<PlayerProfile>,
+) {
+    let mood = Mood::on(*screen.get(), hero.realm);
     commands.spawn((
         DirectionalLight {
             illuminance: mood.sun,
@@ -245,7 +284,7 @@ pub(crate) fn set_up(mut commands: Commands, hero: Res<HeroState>, profile: Res<
             ..default()
         }
         .build(),
-        DespawnOnExit(GameState::InRun),
+        DespawnOnExit(*screen.get()),
     ));
     commands.insert_resource(GlobalAmbientLight { color: mood.sky_color, brightness: mood.sky, ..default() });
     commands.insert_resource(DirectionalLightShadowMap { size: shadow_map(&profile) });

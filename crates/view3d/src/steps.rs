@@ -53,6 +53,7 @@ pub(crate) fn kick_up(
     time: Res<Time>,
     terrain: Res<Terrain>,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     mut steps: ResMut<Steps>,
     mut rng: ResMut<FxRng>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -98,7 +99,7 @@ pub(crate) fn kick_up(
             MeshMaterial3d(material),
             Transform::from_translation(to_3d(feet + spread, 0.5)).with_scale(Vec3::splat(size)),
             NotShadowCaster,
-            DespawnOnExit(GameState::InRun),
+            DespawnOnExit(*screen.get()),
         ));
     }
 }

@@ -274,6 +274,7 @@ pub(crate) fn stream(
     terrain: Res<Terrain>,
     sprites: Res<SpriteLibrary>,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     profile: Res<PlayerProfile>,
     quad: Res<ChunkQuad>,
     mut models: ResMut<Models>,
@@ -327,7 +328,7 @@ pub(crate) fn stream(
                 MeshMaterial3d(material),
                 Transform::from_translation(origin),
                 NotShadowCaster,
-                DespawnOnExit(GameState::InRun),
+                DespawnOnExit(*screen.get()),
             ))
             .id();
         for y in bottom..bottom + CHUNK_TILES {
@@ -637,6 +638,7 @@ fn water_frame(pixels: &[u8], size: UVec2) -> Image {
 pub(crate) fn set_up_water(
     mut commands: Commands,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     sprites: Res<SpriteLibrary>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -678,7 +680,7 @@ pub(crate) fn set_up_water(
         Transform::default(),
         NotShadowCaster,
         WaterPlane,
-        DespawnOnExit(GameState::InRun),
+        DespawnOnExit(*screen.get()),
     ));
     commands.insert_resource(Water { material, frames, showing: 0, glows });
 }
@@ -720,7 +722,7 @@ pub(crate) fn water(
 }
 
 fn forget(mut shown: ResMut<Shown>, mut commands: Commands) {
-    // The entities went with the run's state.
+    // The entities went with the screen's state.
     shown.0.clear();
     commands.remove_resource::<Water>();
 }
@@ -729,7 +731,8 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<Shown>()
         .init_resource::<ChunkQuad>()
         .init_resource::<Models>()
-        .add_systems(OnExit(GameState::InRun), forget);
+        .add_systems(OnExit(GameState::InRun), forget)
+        .add_systems(OnExit(GameState::Hearth), forget);
 }
 
 #[cfg(test)]

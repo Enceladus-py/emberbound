@@ -86,10 +86,11 @@ pub(crate) struct Lamps {
 pub(crate) fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let mood = Mood::of(hero.realm);
+    let mood = Mood::on(*screen.get(), hero.realm);
     commands.remove_resource::<Lamps>();
     // Flat on the ground: the annulus turned from upright to lying down,
     // and drawn out in depth as the ground is (see `to_3d`): a circle on
@@ -109,7 +110,7 @@ pub(crate) fn set_up(
         NotShadowCaster,
         NotShadowReceiver,
         HeroRing,
-        DespawnOnExit(GameState::InRun),
+        DespawnOnExit(*screen.get()),
     ));
     if mood.lantern > 0.0 {
         commands.spawn((
@@ -122,7 +123,7 @@ pub(crate) fn set_up(
             },
             Transform::default(),
             Lantern,
-            DespawnOnExit(GameState::InRun),
+            DespawnOnExit(*screen.get()),
         ));
     }
     if mood.lamps > 0.0 {
@@ -142,6 +143,49 @@ pub(crate) fn set_up(
             lux: mood.lamps,
             standing: HashMap::new(),
         });
+    }
+}
+
+/// The great fire of the Hearth camp (#424), which lights the camp's night.
+#[derive(Component, Debug)]
+pub(crate) struct FireLight;
+
+/// How high over the ground the fire's light hangs, held a little towards the
+/// camera so it lights the faces the player sees; how far it reaches; and how
+/// strongly it lights the ground a [`FIRE_LIT`] away, in lux.
+const FIRE_HEIGHT: f32 = 60.0;
+const FIRE_FORWARD: f32 = 34.0;
+const FIRE_RANGE: f32 = 420.0;
+const FIRE_LUX: f32 = 1_300.0;
+const FIRE_LIT: f32 = 90.0;
+const FIRE_COLOR: Color = Color::srgb(1.0, 0.62, 0.3);
+/// How much the fire's light flickers.
+const FLICKER: f32 = 0.09;
+
+/// Lights the camp by its fire, which burns in the middle of its map.
+pub(crate) fn light_fire(mut commands: Commands, terrain: Res<Terrain>) {
+    let at = Vec2::from(terrain.tiles().spawn_point());
+    commands.spawn((
+        PointLight {
+            intensity: lumens(FIRE_LUX, FIRE_LIT),
+            range: FIRE_RANGE,
+            color: FIRE_COLOR,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_translation(to_3d(at, FIRE_HEIGHT) + Vec3::Z * FIRE_FORWARD),
+        FireLight,
+        DespawnOnExit(GameState::Hearth),
+    ));
+}
+
+/// The fire's light wavers as the flame does.
+pub(crate) fn flicker(time: Res<Time>, mut fires: Query<&mut PointLight, With<FireLight>>) {
+    let t = time.elapsed_secs();
+    // Incommensurate waves: it never repeats visibly.
+    let wave = (t * 7.3).sin() * 0.5 + (t * 12.7 + 1.3).sin() * 0.3 + (t * 3.1 + 0.4).sin() * 0.2;
+    for mut fire in &mut fires {
+        fire.intensity = lumens(FIRE_LUX, FIRE_LIT) * (1.0 + FLICKER * wave);
     }
 }
 
@@ -186,6 +230,7 @@ pub(crate) fn place(
     mut commands: Commands,
     lamps: Option<ResMut<Lamps>>,
     terrain: Res<Terrain>,
+    screen: Res<State<GameState>>,
     main: Query<(&Transform, &Projection), With<MainCamera>>,
 ) {
     let Some(mut lamps) = lamps else { return };
@@ -214,7 +259,7 @@ pub(crate) fn place(
                     Transform::from_translation(to_3d(at, 0.0)),
                     Visibility::Visible,
                     Lamp,
-                    DespawnOnExit(GameState::InRun),
+                    DespawnOnExit(*screen.get()),
                     children![
                         (
                             Mesh3d(lamps.post.clone()),

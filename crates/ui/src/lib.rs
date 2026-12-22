@@ -47,6 +47,8 @@ mod theme;
 mod tutorial;
 mod widgets;
 
+pub use hub::CampHero;
+
 use bevy::prelude::*;
 
 pub struct UiPlugin;

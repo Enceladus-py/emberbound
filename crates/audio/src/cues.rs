@@ -22,7 +22,7 @@ const HEARTBEAT_SECONDS: f32 = 0.9;
 pub(crate) fn register(app: &mut App) {
     app.add_systems(
         Update,
-        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, hearth_crackle),
+        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, hearth_crackle, night_camp),
     );
 }
 
@@ -180,5 +180,20 @@ fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackl
             }
         }
         _ => {}
+    }
+}
+
+/// The camp's night, looping while the hero walks it (#424).
+#[derive(Component)]
+struct NightCamp;
+
+fn night_camp(state: Res<State<GameState>>, loops: Query<Entity, With<NightCamp>>, mut speaker: Speaker) {
+    let wanted = *state.get() == GameState::Hearth;
+    if wanted && loops.is_empty() {
+        speaker.start_loop(SoundId::NightCamp, NightCamp);
+    } else if !wanted {
+        for entity in &loops {
+            speaker.commands.entity(entity).despawn();
+        }
     }
 }

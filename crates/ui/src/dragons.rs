@@ -12,6 +12,10 @@
 //! short of gold it does nothing. Next goes on to the realms
 //! (`crate::realms`); on a dragon that cannot be played yet it shows the
 //! selected one again instead.
+//!
+//! Opened by the camp's Dragon keeper ([`DragonsReturn`], #424), the screen
+//! stands alone: Back and Done both lead back to the camp, where the dragon
+//! picked trots beside the hero.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -34,10 +38,12 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
+        .init_resource::<DragonsReturn>()
         .add_systems(OnEnter(GameState::Dragons), open)
         .add_systems(OnExit(GameState::Dragons), |mut commands: Commands| {
             commands.remove_resource::<OnShow>();
             commands.remove_resource::<Carousel>();
+            commands.insert_resource(DragonsReturn::default());
         })
         .add_systems(
             Update,
@@ -46,6 +52,12 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(in_state(GameState::Dragons)),
         );
 }
+
+/// The screen that opened this one on its own (the camp), which Back and Done
+/// return to; `None` as a step between the heroes and the realms. Set by
+/// whoever opens it, and forgotten as it closes.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct DragonsReturn(pub(crate) Option<GameState>);
 
 /// The hatchling's magnification on a card (it is 12 pixels), and its
 /// animation's frames a second.
@@ -363,6 +375,7 @@ fn choose(
     mut queue: ResMut<CommandQueue>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
+    back_to: Res<DragonsReturn>,
 ) {
     let Some(mut on_show) = on_show else { return };
     let step = |dragon: DragonId, by: i32| {
@@ -381,7 +394,7 @@ fn choose(
         match part {
             // On to the realms, with the pick made below.
             Part::Next if playable(on_show.0, &profile, &tuning, *unlock_all) => {
-                screens.write(ChangeScreen(GameState::Realms));
+                screens.write(ChangeScreen(back_to.0.unwrap_or(GameState::Realms)));
             }
             // Nothing to go on with: show the dragon that would come along.
             Part::Next => on_show.0 = profile.selected.dragon,
@@ -395,7 +408,7 @@ fn choose(
                 }
             }
             Part::Back => {
-                screens.write(ChangeScreen(GameState::Heroes));
+                screens.write(ChangeScreen(back_to.0.unwrap_or(GameState::Heroes)));
                 return;
             }
         }
@@ -411,9 +424,9 @@ fn choose(
     }
 }
 
-fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+fn go_back(intent: Res<MenuInput>, back_to: Res<DragonsReturn>, mut screens: MessageWriter<ChangeScreen>) {
     if intent.back {
-        screens.write(ChangeScreen(GameState::Heroes));
+        screens.write(ChangeScreen(back_to.0.unwrap_or(GameState::Heroes)));
     }
 }
 
@@ -434,12 +447,16 @@ fn caption(
     profile: &Profile,
     tuning: &Tuning,
     unlock_all: UnlockAll,
+    alone: bool,
     lang: Lang,
 ) -> (String, Color) {
     match part {
         Part::Next => {
             let ready = playable(on_show, profile, tuning, unlock_all);
-            (say(lang, Key::NextStep), if ready { theme::EMBER } else { theme::MUTED })
+            (
+                say(lang, if alone { Key::ReadyStep } else { Key::NextStep }),
+                if ready { theme::EMBER } else { theme::MUTED },
+            )
         }
         Part::Unlock => {
             let price = match standing(on_show, profile, tuning, unlock_all) {
@@ -477,6 +494,7 @@ fn refresh(
     list: Query<Entity, With<ButtonList>>,
     mut focus: ResMut<MenuFocus>,
     mut texts: ScreenTexts,
+    back_to: Res<DragonsReturn>,
 ) {
     let Some(on_show) = on_show else { return };
     let changed = on_show.is_changed()
@@ -488,6 +506,7 @@ fn refresh(
         return;
     }
     let (lang, unlock_all) = (language.0, *unlock_all);
+    let alone = back_to.0.is_some();
     let find = |wanted: Part| parts.iter().find(|(_, part)| **part == wanted).map(|(entity, _)| entity);
     // The screen opens on Next, so a returning player only presses Enter.
     if on_show.is_added()
@@ -499,7 +518,7 @@ fn refresh(
     let locked = matches!(standing(on_show.0, &profile, &tuning, unlock_all), Standing::Locked(_));
     match (locked, find(Part::Unlock), list.single()) {
         (true, None, Ok(list)) => {
-            let shown = caption(Part::Unlock, on_show.0, &profile, &tuning, unlock_all, lang);
+            let shown = caption(Part::Unlock, on_show.0, &profile, &tuning, unlock_all, alone, lang);
             let unlock = commands.spawn(button(Part::Unlock, shown)).id();
             commands.entity(list).insert_children(0, &[unlock]);
         }
@@ -513,7 +532,7 @@ fn refresh(
     }
     for (mut text, mut color, caption_of, wallet) in &mut texts {
         let (shown, shown_color) = match caption_of {
-            Some(&Caption(part)) => caption(part, on_show.0, &profile, &tuning, unlock_all, lang),
+            Some(&Caption(part)) => caption(part, on_show.0, &profile, &tuning, unlock_all, alone, lang),
             None if wallet => (say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP),
             None => (say(lang, Key::MenuDragons), theme::EMBER),
         };
@@ -754,5 +773,24 @@ mod tests {
         app.world_mut().resource_mut::<MenuInput>().back = true;
         app.update();
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::Heroes)]);
+    }
+
+    #[test]
+    fn opened_by_the_dragon_keeper_it_picks_a_dragon_and_returns_to_the_camp() {
+        for leave in [Part::Next, Part::Back] {
+            let mut app = app();
+            app.world_mut().resource_mut::<DragonsReturn>().0 = Some(GameState::Hearth);
+            let rime = dragon_index(DragonId::Rime) as i32 - dragon_index(on_show(&app)) as i32;
+            press(&mut app, Part::Dragons, rime);
+            assert_eq!(caption_of(&mut app, Part::Next).as_deref(), Some("DONE"));
+            press(&mut app, leave, 1);
+            assert_eq!(screens(&mut app), [ChangeScreen(GameState::Hearth)], "{leave:?}");
+            let queue = app.world().resource::<CommandQueue>();
+            assert_eq!(waiting(queue, &app.world().resource::<PlayerProfile>().0).dragon, DragonId::Rime);
+            // Left, it is a step between the heroes and the realms again.
+            app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Hearth);
+            app.update();
+            assert_eq!(*app.world().resource::<DragonsReturn>(), DragonsReturn::default());
+        }
     }
 }

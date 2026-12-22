@@ -224,6 +224,8 @@ pub enum GameCue {
     UiTap,
     /// The hero drank a potion (the app, #421).
     Drink,
+    /// Someone of the camp speaks, each in a `voice` of their own (`ui`, #424).
+    Talk { voice: u8 },
 }
 
 impl GameCue {

@@ -208,6 +208,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         SwipeHint => ["Swipe to see the others", "Diğerlerini görmek için kaydır"],
         MenuDragons => ["Dragons", "Ejderler"],
         NextStep => ["Next", "İleri"],
+        ReadyStep => ["Done", "Tamam"],
         BreathLabel => ["Breath", "Nefes"],
         BondLabel => ["Bond", "Bağ"],
         Companion(dragon) => match dragon {

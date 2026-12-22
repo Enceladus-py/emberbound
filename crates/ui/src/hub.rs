@@ -1,54 +1,64 @@
-//! The Hearth camp (#424), where the game opens: the fire in the middle,
-//! the people of the camp round it, and the hero walking among them with
-//! the stick or the keys (Kivo trots behind). Near someone, a speech bubble
-//! with their name shows over them and the Talk button lights; Talk (or E,
-//! or Enter) has them greet the hero with one of their lines, and a second
-//! Talk opens their screen: the Smith the Forge, the Quartermaster the
-//! equipment, the Alchemist the potions, the Tailor the Shop, the
-//! Chronicler the records, the Dragon keeper the dragons, and the realm
-//! gate the hero screen, where a run begins. On touch, tapping someone
-//! walks the hero over and starts the talk. Back from any of those screens
-//! returns here, the hero still standing where they talked.
+//! The Hearth camp (#424), where the game opens: a clearing in the woods,
+//! drawn as a run's world is ([`stage`]), with the fire in the middle, the
+//! people of the camp round it at their work, and the hero walking among them
+//! with the stick or the keys, their dragon trotting behind. Near someone, a
+//! speech bubble with their name shows over them and the Talk button lights;
+//! Talk (or E, or Enter) has them greet the hero with one of their lines, and
+//! a second Talk opens their screen: the Smith the Forge, the Quartermaster
+//! the equipment, the Alchemist the potions, the Tailor the Shop, the
+//! Chronicler the records, the Dragon keeper the dragons, and the realm gate
+//! the hero screen, where a run begins. On touch, tapping someone walks the
+//! hero over and starts the talk. Leaving any of those screens returns here,
+//! the hero still standing where they talked, and what was picked there shows:
+//! the hero and their weapon and clothes, the dragon, the gear on the
+//! Quartermaster's table, the potions by the cauldron, the Forge's glow.
 //!
-//! Who stands where is `assets/data/hub.ron` (`emberbound_domain::hub`);
-//! what each opens is [`opens`]. The wallet sits top right, Settings and the
-//! Daily challenge top left. The Simple menu setting shows the old grid menu
-//! (`crate::main_menu`) instead. Menus only: nothing here runs in a run.
+//! Who and what stands where is `assets/data/hub.ron`
+//! (`emberbound_domain::hub`); what each opens is [`opens`]. The wallet sits
+//! top right, Settings and the Daily challenge top left. The Simple menu
+//! setting shows the old grid menu (`crate::main_menu`) instead. Menus only:
+//! nothing here runs in a run.
+
+mod stage;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, DailyRun, FxRng, GameState, Language, PlayerProfile, SpriteLibrary,
-    StartDaily, Tuning, hero_cycle,
+    ChangeScreen, CommandQueue, DailyRun, FxRng, GameCue, GameState, Language, MainCamera, PlayerProfile,
+    RunSetup, SpriteLibrary, StartDaily, Tuning, VIEW_HEIGHT, ViewAngle,
 };
 use emberbound_domain::daily::status_line;
-use emberbound_domain::hub::{HubTable, NpcId, NpcLook};
+use emberbound_domain::hub::{HubTable, NpcId};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::ports::RandomSource;
 use emberbound_pixelart::UiIcon;
 
-use crate::hearth::{HearthFire, backdrop};
+use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
 use crate::potions::PotionsReturn;
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon};
+use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
-        .add_systems(OnEnter(GameState::Hearth), spawn_camp)
+        .init_resource::<DragonsReturn>()
+        .add_plugins(stage::plugin)
+        // Before the stage is set: it stands the hero where this says.
+        .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(Update, (choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)))
         // After the menus have moved the focus for the frame.
         .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
 }
 
-/// The fire's dimming behind the camp.
-const FIRE_DIM: f32 = 0.35;
-/// Where the fire sits on the screen, and how much of it the camp's reach
-/// spans each way, in percent.
-const FIRE_AT: (f32, f32) = (50.0, 58.0);
-const SPAN: (f32, f32) = (44.0, 30.0);
-/// A figure's magnification, and its node.
-const FIGURE_SCALE: f32 = 4.0;
-const FIGURE: f32 = 72.0;
+/// How large someone's tap target is, in camp units about their feet, and at
+/// least how large in pixels; and the gate's.
+const TARGET: Vec2 = Vec2::new(24.0, 26.0);
+const TARGET_LEAST: f32 = 56.0;
+const GATE_TARGET: Vec2 = Vec2::new(44.0, 50.0);
+/// The speech bubble's width, how far over someone's feet it floats (camp
+/// units), and how near the screen's edges it may come.
+const BUBBLE_WIDTH: f32 = 280.0;
+const BUBBLE_OVER: f32 = 24.0;
+const BUBBLE_MARGIN: f32 = 12.0;
 /// The Talk button, where the attack button sits in a run: a thumb's reach.
 const TALK_SIZE: f32 = 96.0;
 
@@ -56,13 +66,20 @@ const TALK_SIZE: f32 = 96.0;
 /// talking to them. Kept between visits, so Back returns beside whoever
 /// opened the screen.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
-pub(crate) struct CampHero {
+pub struct CampHero {
     /// Camp units from the fire; `None` until the camp is first entered.
     at: Option<(f32, f32)>,
     /// Tapped to walk to.
     target: Option<NpcId>,
     /// Greeted by, and with which line.
     talking: Option<(NpcId, u8)>,
+}
+
+impl CampHero {
+    /// Walks the hero over to `npc`, who greets them, as a tap on them does.
+    pub fn visit(&mut self, npc: NpcId) {
+        self.target = Some(npc);
+    }
 }
 
 /// What a button in the camp does.
@@ -75,19 +92,13 @@ enum Item {
     Daily,
 }
 
-/// A figure of the camp, placed by [`place`].
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-enum Figure {
-    Npc(NpcId),
-    Hero,
-    /// Kivo, a step behind the hero.
-    Kivo,
-}
-
 #[derive(Component)]
 struct Bubble;
 #[derive(Component)]
 struct BubbleText;
+/// The name under someone's feet.
+#[derive(Component)]
+struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
 
@@ -104,50 +115,43 @@ pub(crate) fn opens(npc: NpcId) -> GameState {
     }
 }
 
-/// The prop beside `npc`, as an icon.
-fn prop(npc: NpcId) -> UiIcon {
-    match npc {
-        NpcId::Smith => UiIcon::Forge,
-        NpcId::Quartermaster => UiIcon::Equipment,
-        NpcId::Alchemist => UiIcon::PotionHeal,
-        NpcId::Tailor => UiIcon::Shop,
-        NpcId::Chronicler => UiIcon::Records,
-        NpcId::DragonKeeper => UiIcon::Dragon,
-        NpcId::RealmGate => UiIcon::Realms,
+/// How large `npc`'s tap target is, in camp units.
+fn target(npc: NpcId) -> Vec2 {
+    if npc == NpcId::RealmGate { GATE_TARGET } else { TARGET }
+}
+
+/// Where the camp shows on the screen, in the UI's own pixels.
+#[derive(Debug, Clone, Copy)]
+struct Lens {
+    /// The camp point in the middle of the screen, and the screen's size.
+    middle: Vec2,
+    screen: Vec2,
+    /// Pixels to a camp unit.
+    scale: f32,
+}
+
+impl Lens {
+    fn of(window: &Window, scale: f32, (transform, projection): (&Transform, &Projection)) -> Option<Self> {
+        let screen = window.size() / scale;
+        let height = match projection {
+            Projection::Orthographic(ortho) if ortho.area.height() > 0.0 => ortho.area.height(),
+            _ => VIEW_HEIGHT,
+        };
+        (screen.min_element() > 0.0).then(|| Lens {
+            middle: stage::to_camp(transform.translation.truncate()),
+            screen,
+            scale: screen.y / height,
+        })
     }
-}
 
-/// Where camp point `at` is on the screen, in percent.
-fn on_screen(hub: &HubTable, (x, y): (f32, f32)) -> (f32, f32) {
-    (FIRE_AT.0 + x / hub.half_size.0 * SPAN.0, FIRE_AT.1 - y / hub.half_size.1 * SPAN.1)
-}
-
-/// A node centred (feet at the bottom) on camp point `at`.
-fn standing(node: &mut Node, hub: &HubTable, at: (f32, f32)) {
-    let (left, top) = on_screen(hub, at);
-    if node.left != percent(left) || node.top != percent(top) {
-        node.left = percent(left);
-        node.top = percent(top);
-    }
-}
-
-fn figure_node() -> Node {
-    Node {
-        position_type: PositionType::Absolute,
-        width: px(FIGURE),
-        height: px(FIGURE),
-        // Centred on its spot, its feet on it.
-        margin: UiRect { left: px(-FIGURE / 2.0), top: px(-FIGURE), ..default() },
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::FlexEnd,
-        ..default()
+    /// Where camp point `at` shows, from the top left.
+    fn show(&self, at: Vec2) -> Vec2 {
+        self.screen * 0.5 + (at - self.middle) * self.scale * Vec2::new(1.0, -1.0)
     }
 }
 
 fn spawn_camp(
     mut commands: Commands,
-    fire: Res<HearthFire>,
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
@@ -164,7 +168,6 @@ fn spawn_camp(
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
     let runs = profile.stats.runs;
-    let weapon = profile.selected.weapon;
     commands
         .spawn((
             DespawnOnExit(GameState::Hearth),
@@ -174,26 +177,23 @@ fn spawn_camp(
                 height: percent(100),
                 ..default()
             },
-            BackgroundColor(theme::NIGHT),
+            // The camp shows through, and takes no taps of its own.
+            Pickable::IGNORE,
         ))
         .with_children(|root| {
-            root.spawn(backdrop(&fire, FIRE_DIM));
             for spec in hub.shown(runs) {
-                let figure = match spec.look {
-                    NpcLook::Hero(who) => {
-                        sprite_image(&library, hero_cycle(who.starting_weapon(), false), FIGURE_SCALE, 3.0)
-                    }
-                    NpcLook::Gate => {
-                        sprite_image(&library, emberbound_core::SpriteId::ShrineStone, FIGURE_SCALE, 1.0)
-                    }
-                };
                 // A first-time player is shown the gate and the Smith.
                 let hint = runs == 0 && matches!(spec.npc, NpcId::RealmGate | NpcId::Smith);
                 let mut npc_item = root.spawn((
                     Item::Npc(spec.npc),
-                    Figure::Npc(spec.npc),
                     MenuItem { order: 10 + spec.npc as u32, adjustable: false },
-                    figure_node(),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        ..default()
+                    },
                     BackgroundColor(Color::NONE),
                 ));
                 let mut ring = None;
@@ -202,36 +202,34 @@ fn spawn_camp(
                     // keeps no box round it.
                     ring = Some(npc.spawn((Node::default(), Pickable::IGNORE)).id());
                     if hint {
-                        npc.spawn((label("!", font::TITLE, theme::XP), text_shadow(font::TITLE)));
+                        npc.spawn((
+                            label("!", font::TITLE, theme::XP),
+                            text_shadow(font::TITLE),
+                            // Over their head.
+                            Node { position_type: PositionType::Absolute, bottom: percent(80), ..default() },
+                        ));
                     }
-                    npc.spawn(ui_icon(&library, prop(spec.npc), 1.5, theme::EMBER));
-                    npc.spawn((figure, Pickable::IGNORE));
+                    // Their name under their feet, on one line.
                     npc.spawn((
-                        label(say(lang, Key::NpcName(spec.npc)), font::SMALL, theme::PARCHMENT),
-                        text_shadow(font::SMALL),
+                        NameOf(spec.npc),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            top: percent(100),
+                            width: px(200),
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                        children![(
+                            label(say(lang, Key::NpcName(spec.npc)), font::SMALL, theme::PARCHMENT),
+                            text_shadow(font::SMALL),
+                        )],
                     ));
                 });
                 if let Some(ring) = ring {
                     npc_item.insert(crate::menu::FocusRing(ring));
                 }
             }
-            root.spawn((Figure::Kivo, figure_node(), Pickable::IGNORE)).with_children(|kivo| {
-                kivo.spawn((
-                    sprite_image(
-                        &library,
-                        emberbound_core::SpriteId::CompanionHatchling,
-                        FIGURE_SCALE * 0.6,
-                        4.0,
-                    ),
-                    Pickable::IGNORE,
-                ));
-            });
-            root.spawn((Figure::Hero, figure_node(), Pickable::IGNORE)).with_children(|figure| {
-                figure.spawn((
-                    sprite_image(&library, hero_cycle(weapon, false), FIGURE_SCALE, 4.0),
-                    Pickable::IGNORE,
-                ));
-            });
             // The speech bubble, over whoever is in reach.
             root.spawn((
                 Bubble,
@@ -240,8 +238,7 @@ fn spawn_camp(
                 crate::widgets::panel(Node {
                     position_type: PositionType::Absolute,
                     padding: UiRect::axes(px(12), px(6)),
-                    margin: UiRect { left: px(-140.0), top: px(-FIGURE - 56.0), ..default() },
-                    width: px(280),
+                    width: px(BUBBLE_WIDTH),
                     justify_content: JustifyContent::Center,
                     ..default()
                 }),
@@ -349,13 +346,17 @@ fn talk(
     hub: &HubTable,
     rng: &mut FxRng,
     screens: &mut MessageWriter<ChangeScreen>,
-    potions_return: &mut PotionsReturn,
+    cues: &mut MessageWriter<GameCue>,
+    (potions_return, dragons_return): (&mut PotionsReturn, &mut DragonsReturn),
 ) {
     let Some(npc) = near else { return };
     match hero.talking {
         Some((talking, _)) if talking == npc => {
-            if npc == NpcId::Alchemist {
-                potions_return.0 = GameState::Hearth;
+            // These two are also steps of other screens: say where back is.
+            match npc {
+                NpcId::Alchemist => potions_return.0 = GameState::Hearth,
+                NpcId::DragonKeeper => dragons_return.0 = Some(GameState::Hearth),
+                _ => {}
             }
             screens.write(ChangeScreen(opens(npc)));
         }
@@ -364,8 +365,15 @@ fn talk(
             // Cosmetic: which line never changes anything else.
             let line = rng.index(usize::from(lines)) as u8;
             hero.talking = Some((npc, line));
+            cues.write(voice(npc));
         }
     }
+}
+
+/// `npc` speaking, in their own voice.
+fn voice(npc: NpcId) -> GameCue {
+    // The gate hums low; the people from the Smith's rumble up.
+    GameCue::Talk { voice: if npc == NpcId::RealmGate { 0 } else { npc as u8 + 1 } }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -380,6 +388,8 @@ fn choose(
     mut screens: MessageWriter<ChangeScreen>,
     mut daily: MessageWriter<StartDaily>,
     mut potions_return: ResMut<PotionsReturn>,
+    mut dragons_return: ResMut<DragonsReturn>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     let hub = &tuning.hub;
     let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
@@ -395,7 +405,8 @@ fn choose(
         }
     }
     if wants_talk {
-        talk(&mut hero, near, hub, &mut rng, &mut screens, &mut potions_return);
+        let returns = (&mut *potions_return, &mut *dragons_return);
+        talk(&mut hero, near, hub, &mut rng, &mut screens, &mut cues, returns);
     }
 }
 
@@ -408,17 +419,18 @@ fn walk(
     profile: Res<PlayerProfile>,
     mut hero: ResMut<CampHero>,
     mut rng: ResMut<FxRng>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     let hub = &tuning.hub;
     let Some(at) = hero.at else { return };
     let dt = time.delta_secs().min(0.1);
-    // The input adapter turned the stick onto a run's slanted ground; the
-    // camp is drawn flat on the screen, so turn it back.
+    // The input adapter turned the stick onto the slanted ground; camp units
+    // are the screen's, so turn it back.
     let ground = Vec2::from(queue.live().movement);
     let movement = if ground == Vec2::ZERO {
         ground
     } else {
-        emberbound_core::ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
+        ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
     };
     let next = if movement != Vec2::ZERO {
         hero.target = None;
@@ -432,6 +444,7 @@ fn walk(
                 if hero.talking.is_none_or(|(npc, _)| npc != target) {
                     let lines = hub.spec(target).map_or(1, |spec| spec.greetings).max(1);
                     hero.talking = Some((target, rng.index(usize::from(lines)) as u8));
+                    cues.write(voice(target));
                 }
                 None
             }
@@ -448,21 +461,52 @@ fn walk(
     }
 }
 
-/// Stands every figure where the camp puts it.
-fn place(tuning: Res<Tuning>, hero: Res<CampHero>, mut figures: Query<(&Figure, &mut Node)>) {
+/// Keeps everyone's tap target on them, and the bubble over whoever is in
+/// reach, as the camera moves.
+fn place(
+    tuning: Res<Tuning>,
+    hero: Res<CampHero>,
+    profile: Res<PlayerProfile>,
+    window: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Option<Res<UiScale>>,
+    camera: Query<(&Transform, &Projection), With<MainCamera>>,
+    mut items: Query<(&Item, &mut Node), Without<Bubble>>,
+    mut bubble: Query<&mut Node, With<Bubble>>,
+) {
+    let (Ok(window), Ok(camera)) = (window.single(), camera.single()) else { return };
+    let Some(lens) = Lens::of(window, ui_scale.map_or(1.0, |scale| scale.0), camera) else { return };
     let hub = &tuning.hub;
-    let Some(at) = hero.at else { return };
-    for (figure, mut node) in &mut figures {
-        let spot = match figure {
-            Figure::Hero => at,
-            // A step behind, towards the fire.
-            Figure::Kivo => (at.0 - at.0.signum() * 18.0, at.1 + 6.0),
-            Figure::Npc(npc) => match hub.spec(*npc) {
-                Some(spec) => spec.at,
-                None => continue,
-            },
-        };
-        standing(&mut node, hub, spot);
+    for (item, mut node) in &mut items {
+        let &Item::Npc(npc) = item else { continue };
+        let Some(spec) = hub.spec(npc) else { continue };
+        let size = (target(npc) * lens.scale).max(Vec2::splat(TARGET_LEAST));
+        let feet = lens.show(spec.at.into());
+        put(&mut node, feet - Vec2::new(size.x * 0.5, size.y));
+        if node.width != px(size.x) {
+            node.width = px(size.x);
+            node.height = px(size.y);
+        }
+    }
+    let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    if let (Some(spec), Ok(mut node)) = (near.and_then(|npc| hub.spec(npc)), bubble.single_mut()) {
+        let over = if spec.npc == NpcId::RealmGate { GATE_TARGET.y } else { BUBBLE_OVER };
+        let head = lens.show(Vec2::from(spec.at) + Vec2::Y * over);
+        // Its foot on their head, the whole of it on the screen.
+        let left = (head.x - BUBBLE_WIDTH * 0.5)
+            .min(lens.screen.x - BUBBLE_WIDTH - BUBBLE_MARGIN)
+            .max(BUBBLE_MARGIN);
+        let bottom = (lens.screen.y - head.y).min(lens.screen.y - 130.0);
+        if (node.left, node.bottom) != (px(left), px(bottom)) {
+            node.left = px(left);
+            node.bottom = px(bottom);
+        }
+    }
+}
+
+fn put(node: &mut Mut<Node>, at: Vec2) {
+    if (node.left, node.top) != (px(at.x), px(at.y)) {
+        node.left = px(at.x);
+        node.top = px(at.y);
     }
 }
 
@@ -474,18 +518,21 @@ fn show_bubble(
     hero: Res<CampHero>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
-    mut bubble: Query<(&mut Node, &mut Visibility), With<Bubble>>,
+    mut bubble: Query<&mut Visibility, (With<Bubble>, Without<NameOf>)>,
+    mut names: Query<(&NameOf, &mut Visibility)>,
     mut texts: Query<(&mut Text, &mut TextColor, Has<BubbleText>), Or<(With<BubbleText>, With<TalkCaption>)>>,
 ) {
     let hub = &tuning.hub;
     let lang: Lang = language.0;
     let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
-    for (mut node, mut visibility) in &mut bubble {
+    for mut visibility in &mut bubble {
         let shown = if near.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         visibility.set_if_neq(shown);
-        if let Some(spec) = near.and_then(|npc| hub.spec(npc)) {
-            standing(&mut node, hub, spec.at);
-        }
+    }
+    // The bubble has their name, and the hero stands on this one.
+    for (&NameOf(npc), mut visibility) in &mut names {
+        let hidden = near == Some(npc);
+        visibility.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
     }
     for (mut text, mut color, is_bubble) in &mut texts {
         let (words, tint) = match (near, hero.talking, is_bubble) {
@@ -504,13 +551,13 @@ fn show_bubble(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
 
     use super::*;
 
-    fn app() -> App {
+    pub(super) fn app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()

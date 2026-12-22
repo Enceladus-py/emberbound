@@ -202,6 +202,8 @@ pub enum Key {
     MenuDragons,
     /// Goes on to the next step of picking a loadout.
     NextStep,
+    /// Leaves a screen opened in the camp, its choice made (#424).
+    ReadyStep,
     BreathLabel,
     BondLabel,
     /// A dragon friend's name.
@@ -702,8 +704,8 @@ impl Key {
         };
         use Key::{
             BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
-            MenuHeroes, MenuRealms, NextStep, Selected, SignatureBlurb, SignatureMove, StatArmor, StatHealth,
-            StatSpeed, SwipeHint, UnlockFor, Weapon,
+            MenuHeroes, MenuRealms, NextStep, ReadyStep, Selected, SignatureBlurb, SignatureMove, StatArmor,
+            StatHealth, StatSpeed, SwipeHint, UnlockFor, Weapon,
         };
         let mut keys = vec![
             GameName,
@@ -739,6 +741,7 @@ impl Key {
             SwipeHint,
             MenuDragons,
             NextStep,
+            ReadyStep,
             BreathLabel,
             BondLabel,
             MenuRealms,

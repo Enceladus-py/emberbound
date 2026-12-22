@@ -133,13 +133,22 @@ pub enum BoonStep {
     Apply,
 }
 
-/// Ordered phases of `OnEnter(GameState::InRun)`.
+/// Ordered phases of `OnEnter(GameState::InRun)`, and of entering the camp
+/// ([`GameState::Hearth`]), which is drawn as a run's world is.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunSetup {
     /// Run resources are reset (terrain generated, stats and progress zeroed).
     Reset,
     /// Entities are spawned from the freshly reset resources.
     Spawn,
+}
+
+/// The screens that show the world: a run, and the Hearth camp (#424).
+pub const WORLD_SCREENS: [GameState; 2] = [GameState::InRun, GameState::Hearth];
+
+/// Whether the world is on screen ([`WORLD_SCREENS`]).
+pub fn world_shown(state: Option<Res<State<GameState>>>) -> bool {
+    state.is_some_and(|state| WORLD_SCREENS.contains(state.get()))
 }
 
 /// Gameplay steps run while [`RunPhase::Fighting`] and no phase or screen
@@ -181,5 +190,7 @@ pub(crate) fn register(app: &mut App) {
                 .run_if(fighting),
         )
         .configure_sets(Update, (BoonStep::Choose, BoonStep::Apply).chain())
-        .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain());
+        .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain())
+        // The camp is laid out the same way: its ground, then who stands on it.
+        .configure_sets(OnEnter(GameState::Hearth), (RunSetup::Reset, RunSetup::Spawn).chain());
 }

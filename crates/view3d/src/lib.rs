@@ -37,7 +37,7 @@
 //!   bend away from the hero, and water a step below its banks.
 //! - [`light`]: one warm sun with soft shadows and a cool sky, per realm.
 //! - [`lamps`]: in the dark realms, the hero's lantern and lamps along the
-//!   way.
+//!   way; in the camp, its fire's light.
 //! - [`finish`]: a light colour grade and vignette over the image.
 //! - [`ambience`]: a few motes of pollen or flakes of snow in the air.
 //! - [`steps`]: the puffs the hero's steps kick up.
@@ -70,7 +70,9 @@ use bevy::render::render_resource::{Extent3d, TextureFormat};
 use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
-use emberbound_core::{GameState, HeroState, MainCamera, RunSetup, View3d, ViewAngle, layer};
+use emberbound_core::{
+    GameState, HeroState, MainCamera, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer, world_shown,
+};
 
 /// How steeply the 3D camera looks down: 35 degrees below the horizon, low
 /// enough that models show their bodies, high enough to see the field.
@@ -97,13 +99,17 @@ impl Plugin for View3dPlugin {
         app.init_resource::<twins::BodyLight>();
         steps::register(app);
         finish::register(app);
-        app.add_systems(OnEnter(GameState::InRun), decide.after(RunSetup::Reset).before(RunSetup::Spawn))
-            .add_systems(
-                OnEnter(GameState::InRun),
-                (set_up, light::set_up, lamps::set_up, terrain::set_up_water, ambience::set_up)
-                    .in_set(RunSetup::Spawn)
-                    .run_if(shown),
-            )
+        // The world is on screen in a run and in the Hearth camp (#424).
+        for screen in WORLD_SCREENS {
+            app.add_systems(OnEnter(screen), decide.after(RunSetup::Reset).before(RunSetup::Spawn))
+                .add_systems(
+                    OnEnter(screen),
+                    (set_up, light::set_up, lamps::set_up, terrain::set_up_water, ambience::set_up)
+                        .in_set(RunSetup::Spawn)
+                        .run_if(shown),
+                );
+        }
+        app.add_systems(OnEnter(GameState::Hearth), lamps::light_fire.in_set(RunSetup::Spawn).run_if(shown))
             .add_systems(
                 PostUpdate,
                 (
@@ -112,13 +118,14 @@ impl Plugin for View3dPlugin {
                         terrain::stream,
                         terrain::water,
                         // Gameplay frozen (a boon pick, a pause) keeps its velocity: no steps then.
-                        steps::kick_up.run_if(emberbound_core::fighting),
+                        steps::kick_up.run_if(emberbound_core::fighting.or_else(in_state(GameState::Hearth))),
                         steps::drift,
                         terrain::bend_grass,
                         terrain::cut_away,
                         ambience::drift,
                         lamps::follow_hero,
                         lamps::place,
+                        lamps::flicker,
                     )
                         .chain()
                         .before(TransformSystems::Propagate),
@@ -132,7 +139,7 @@ impl Plugin for View3dPlugin {
                     light::follow_quality,
                 )
                     .in_set(View3dSystems)
-                    .run_if(in_state(GameState::InRun))
+                    .run_if(world_shown)
                     .run_if(shown),
             );
     }
@@ -206,17 +213,18 @@ struct StageDisplay;
 fn set_up(
     mut commands: Commands,
     hero: Res<HeroState>,
+    screen: Res<State<GameState>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut finishes: ResMut<Assets<finish::Finish>>,
 ) {
-    let scope = DespawnOnExit(GameState::InRun);
+    let scope = DespawnOnExit(*screen.get());
     // Sized on the first frame, from the 2D camera's view.
     let mut image = Image::new_target_texture(2, 2, TextureFormat::Rgba8UnormSrgb, None);
     image.sampler = ImageSampler::nearest();
     let target = images.add(image);
     commands.insert_resource(Stage { target: target.clone(), size: UVec2::splat(2) });
-    let mood = light::Mood::of(hero.realm);
+    let mood = light::Mood::on(*screen.get(), hero.realm);
 
     commands.spawn((
         Camera3d::default(),
