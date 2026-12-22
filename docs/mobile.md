@@ -18,7 +18,7 @@ Risks to watch:
 - **Gaps in winit's Android backend.** It has no name for the Back button (we map it), and does not report the
   safe area: the screen's buttons may sit under a camera hole.
 - **Old phones.** The app allows Android 8, which the audio needs. Bevy's docs ask for Android 12 with `GameActivity`;
-  only Android 13 has been tried.
+  only Android 13 and 14 have been tried, on the emulator.
 
 ## Android
 
