@@ -33,9 +33,10 @@ use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<CampHero>()
-        .add_systems(OnEnter(GameState::Hearth), spawn_camp)
-        .add_systems(Update, (choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)));
+    app.init_resource::<CampHero>().add_systems(OnEnter(GameState::Hearth), spawn_camp).add_systems(
+        Update,
+        (keep_talk_focused, choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)),
+    );
 }
 
 /// The fire's dimming behind the camp.
