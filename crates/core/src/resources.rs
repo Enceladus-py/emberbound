@@ -100,6 +100,13 @@ impl CommandQueue {
         self.live = Some(Intent { dash, ..intent });
     }
 
+    /// What the devices ask for right now (nothing if they were never
+    /// read), without taking a dash press: for menus that walk the hero
+    /// outside a run (the Hearth camp, #424).
+    pub fn live(&self) -> Intent {
+        self.live.unwrap_or_default()
+    }
+
     /// The devices' intent for one step. A dash press is handed out once.
     pub fn take_live(&mut self) -> Intent {
         let Some(live) = self.live.as_mut() else { return Intent::default() };

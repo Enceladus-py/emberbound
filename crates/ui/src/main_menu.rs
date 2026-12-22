@@ -1,4 +1,5 @@
-//! The main menu, over the Hearth: the logotype over Play and a grid of
+//! The main menu, over the Hearth, shown with the Simple menu setting (the
+//! game otherwise opens into the Hearth camp, `crate::hub`, #424): the logotype over Play and a grid of
 //! Forge / Equipment / Records / Settings on the left, the hero silhouetted
 //! against the fire with Kivo asleep beside it, and on the right the wallet
 //! and the Daily challenge and Shop cards. Tapping or clicking the fire puffs
@@ -57,7 +58,14 @@ fn spawn_menu(
     profile: Res<PlayerProfile>,
     daily: Res<DailyRun>,
     language: Res<Language>,
+    mut next: ResMut<NextState<GameState>>,
 ) {
+    // The game opens into the Hearth camp (#424), and every Back to the
+    // main menu lands there, unless the Simple menu setting asks for this.
+    if !profile.settings.simple_menu {
+        next.set(GameState::Hearth);
+        return;
+    }
     let lang = language.0;
     let lib = &*library;
     commands.spawn((
@@ -391,6 +399,8 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .add_plugins((crate::menu::plugin, crate::hearth::plugin, plugin));
+        // The grid menu shows with the Simple menu setting (#424).
+        app.world_mut().resource_mut::<PlayerProfile>().settings.simple_menu = true;
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app

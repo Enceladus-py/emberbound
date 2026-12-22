@@ -1,0 +1,29 @@
+// The Hearth camp (#424): the walkable hub the game opens into, where the
+// hero talks to people round the fire to open each screen. Every build
+// embeds this file; `sim --data <dir>` and the native hot reload read
+// `<dir>/hub.ron` instead. An NPC's name and greetings live in the lexicon
+// (`Key::NpcName`, `Key::NpcGreeting`), and what talking opens in the UI.
+//
+// npcs: each one's place in the camp (in camp units, x right, y up, the
+//   fire at (0, 0)), its look (a hero's figure, or the realm gate's arch),
+//   how many greeting lines it has (one is picked at random each talk),
+//   and the runs played before it shows (`after_runs`, 0: always).
+// half_size: the camp reaches this far from the fire each way.
+// start: where the hero first stands.
+// reach: how near the hero must stand to talk.
+// speed: the hero's walk, in camp units a second.
+(
+    npcs: [
+        (npc: Smith, at: (-150.0, 50.0), look: Hero(Bastion), greetings: 3),
+        (npc: Quartermaster, at: (-170.0, -50.0), look: Hero(Ranger), greetings: 3),
+        (npc: Alchemist, at: (-60.0, -95.0), look: Hero(Emberseer), greetings: 3),
+        (npc: Tailor, at: (70.0, -95.0), look: Hero(Duelist), greetings: 3),
+        (npc: Chronicler, at: (170.0, -45.0), look: Hero(Wyrmcaller), greetings: 2),
+        (npc: DragonKeeper, at: (150.0, 55.0), look: Hero(Warrior), greetings: 3),
+        (npc: RealmGate, at: (0.0, 100.0), look: Gate, greetings: 2),
+    ],
+    half_size: (240.0, 125.0),
+    start: (0.0, -35.0),
+    reach: 42.0,
+    speed: 95.0,
+)

@@ -4,9 +4,13 @@ use bevy::state::state::FreelyMutableState;
 /// Top-level screens.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GameState {
-    /// The main menu over the Hearth, where the game starts.
+    /// The old grid menu over the Hearth: shown with the Simple menu
+    /// setting; otherwise asking for it opens the camp ([`GameState::Hearth`]).
     #[default]
     MainMenu,
+    /// The Hearth camp (#424), where the game opens: the hero walks round
+    /// the fire and talks to people to open each screen.
+    Hearth,
     /// Preferences, reached from the main menu.
     Settings,
     /// The Forge, reached from the main menu: lasting upgrades bought with
