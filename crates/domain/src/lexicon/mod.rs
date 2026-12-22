@@ -289,6 +289,8 @@ pub enum Key {
     SkinName(crate::looks::Skin),
     /// The outfit of a hero who wears no skin.
     ShopOwnLook,
+    /// Under the hero in the Shop: dye `{0}` is tried on.
+    ShopTryingOn,
     /// The Skins screen's title, and the Shop's button to it.
     MenuSkins,
     /// How many skins a hero has: `{0}` owned of `{1}`.
@@ -822,6 +824,7 @@ impl Key {
             Key::ScalesAmount,
             Key::ShopOwnColours,
             Key::ShopOwnLook,
+            Key::ShopTryingOn,
             Key::MenuSkins,
             Key::SkinsOwned,
             Key::SkinsPressAgain,

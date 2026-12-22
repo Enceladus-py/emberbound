@@ -294,6 +294,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             Skin::MoonWyrm => ["Moon Wyrm", "Ay Ejderi"],
         },
         ShopOwnLook => ["Own look", "Kendi görünümü"],
+        ShopTryingOn => ["Trying on {0}", "{0} deneniyor"],
         MenuSkins => ["Skins", "Kıyafetler"],
         SkinsOwned => ["{0} of {1} owned", "{1} kıyafetten {0} tanesi sende"],
         SkinTierName(tier) => match tier {

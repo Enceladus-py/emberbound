@@ -7,8 +7,9 @@
 //! (bought with gold, see [`crate::potions`]), then a tile for each
 //! dye (and one for the hero's own colours): its two colours, its name, and
 //! what pressing it does: buy it for its price, wear it, or that it is
-//! worn. Buying a dye dresses the hero in it at once; a dye bought once can
-//! be worn by every hero. A dye recolours the hero's own look, so wearing
+//! worn. A dye not owned is tried on first: its first press shows it on
+//! the hero, and pressing it again buys it. Buying a dye dresses the hero
+//! in it at once; a dye bought once can be worn by every hero. A dye recolours the hero's own look, so wearing
 //! one takes a skin off. Under the tiles, the store's products with exactly
 //! what they give; with no store on this platform (`NoStore`, the web
 //! build) they read "On mobile soon" and can't be pressed. Back, or the
@@ -17,6 +18,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, dye_colors, hero_cycle,
+    sheet_image,
 };
 use emberbound_domain::lexicon::{Key, Lang, text};
 use emberbound_domain::looks::{Dye, LookError, Skin};
@@ -31,8 +33,11 @@ use crate::widgets::{
 };
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::Shop), spawn_shop)
-        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Shop)));
+    app.add_systems(
+        OnEnter(GameState::Shop),
+        (spawn_shop, |mut commands: Commands| commands.insert_resource(TryOn(None))),
+    )
+    .add_systems(Update, (choose, go_back, show_try_on, refresh).chain().run_if(in_state(GameState::Shop)));
 }
 
 /// The button to the Skins screen: as wide as the dye rows together.
@@ -59,6 +64,41 @@ struct ToSkins;
 /// The button to the Potions screen (#421).
 #[derive(Component, Debug, Clone, Copy)]
 struct ToPotions;
+
+/// A dye not owned, shown on the hero before it is bought.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct TryOn(Option<Dye>);
+
+/// The hero standing on the left, in the look they wear or the dye tried on.
+#[derive(Component, Debug, Clone, Copy)]
+struct ShopHero;
+
+/// Under the hero: the dye tried on, and that pressing it again buys it.
+#[derive(Component, Debug, Clone, Copy)]
+struct TryOnLine;
+
+/// What pressing a colour tile does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tap {
+    /// Show a dye not owned on the hero.
+    TryOn(Dye),
+    /// Buy it (if it isn't owned) and wear it.
+    Wear,
+    /// Nothing: it is worn already.
+    Nothing,
+}
+
+/// What pressing `pick` does while `trying` is tried on: a dye not owned
+/// is tried on by the first press and bought by the next; a colour owned
+/// is worn at once.
+fn tap(pick: Pick, trying: Option<Dye>, profile: &Profile) -> Tap {
+    let Pick::Colour(dye) = pick;
+    match dye {
+        _ if is_worn(pick, profile) => Tap::Nothing,
+        Some(dye) if !profile.wardrobe.owns(dye) && trying != Some(dye) => Tap::TryOn(dye),
+        _ => Tap::Wear,
+    }
+}
 
 /// A tile, and what it offers.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,7 +218,12 @@ fn spawn_shop(
                 ..default()
             })
             .with_children(|side| {
-                side.spawn(sprite_image(&library, idle, HERO_SCALE, 2.0));
+                side.spawn((ShopHero, sprite_image(&library, idle, HERO_SCALE, 2.0)));
+                side.spawn((
+                    TryOnLine,
+                    label("", font::SMALL, theme::EMBER),
+                    TextLayout::justify(Justify::Center),
+                ));
                 side.spawn(label(
                     say_with(lang, Key::ShopLooksFor, &[&text(lang, Key::Hero(hero))]),
                     font::BODY,
@@ -368,6 +413,7 @@ fn choose(
     to_skins: Query<(), With<ToSkins>>,
     to_potions: Query<(), With<ToPotions>>,
     mut profile: ResMut<PlayerProfile>,
+    mut trying: ResMut<TryOn>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
     for press_of in pressed.read() {
@@ -378,10 +424,16 @@ fn choose(
         } else if to_potions.contains(press_of.item) {
             screens.write(ChangeScreen(GameState::Potions));
         } else if let Ok(&Tile(pick)) = tiles.get(press_of.item) {
-            let profile = &mut profile.0;
-            // A look short of Scales does nothing: its tile says how many.
-            if !is_worn(pick, profile) {
-                let _ = press(pick, profile);
+            match tap(pick, trying.0, &profile) {
+                Tap::TryOn(dye) => trying.0 = Some(dye),
+                Tap::Wear => {
+                    // A dye short of Scales stays tried on: its tile says
+                    // how many are missing.
+                    if press(pick, &mut profile.0).is_ok() {
+                        trying.0 = None;
+                    }
+                }
+                Tap::Nothing => trying.0 = None,
             }
         }
     }
@@ -390,6 +442,50 @@ fn choose(
 fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     if intent.back {
         screens.write(ChangeScreen(GameState::MainMenu));
+    }
+}
+
+/// Dresses the hero on the left in the dye tried on, or back in the look
+/// they wear, and says which dye it is.
+fn show_try_on(
+    trying: Res<TryOn>,
+    profile: Res<PlayerProfile>,
+    language: Res<Language>,
+    library: Res<SpriteLibrary>,
+    mut images: ResMut<Assets<Image>>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut hero: Query<&mut ImageNode, With<ShopHero>>,
+    mut line: Query<&mut Text, With<TryOnLine>>,
+) {
+    if !trying.is_changed() && !language.is_changed() {
+        return;
+    }
+    let lang = language.0;
+    let idle = hero_cycle(profile.selected.weapon, false);
+    if trying.is_changed()
+        && let Ok(mut image) = hero.single_mut()
+    {
+        let index = image.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+        let (strip, layout) = match trying.0 {
+            Some(dye) => {
+                let (strip, layout) = sheet_image(&pixelart::dyed_sheet(idle, dye_colors(dye)));
+                (images.add(strip), layouts.add(layout))
+            }
+            None => (library.image(idle), library.layout(idle)),
+        };
+        image.image = strip;
+        image.texture_atlas = Some(TextureAtlas { layout, index });
+    }
+    if let Ok(mut text) = line.single_mut() {
+        let words = match trying.0 {
+            Some(dye) => format!(
+                "{}\n{}",
+                say_with(lang, Key::ShopTryingOn, &[&say(lang, Key::DyeName(dye))]),
+                say(lang, Key::SkinsPressAgain)
+            ),
+            None => String::new(),
+        };
+        set_text(&mut text, words);
     }
 }
 
@@ -464,6 +560,25 @@ mod tests {
         press(Pick::Colour(None), &mut profile).unwrap();
         assert_eq!(profile.wardrobe.skin_of(hero), None);
         assert_eq!(skins_owned(&profile), (1, Skin::ALL.len()));
+    }
+
+    #[test]
+    fn a_dye_not_owned_is_tried_on_before_it_is_bought() {
+        let mut profile = profile(25);
+        let frost = Pick::Colour(Some(Dye::Frost));
+        let royal = Pick::Colour(Some(Dye::Royal));
+        // The first press tries it on, the next buys it.
+        assert_eq!(tap(frost, None, &profile), Tap::TryOn(Dye::Frost));
+        assert_eq!(tap(frost, Some(Dye::Royal), &profile), Tap::TryOn(Dye::Frost));
+        assert_eq!(tap(frost, Some(Dye::Frost), &profile), Tap::Wear);
+        // Short of Scales, the second press buys nothing.
+        assert_eq!(tap(royal, Some(Dye::Royal), &profile), Tap::Wear);
+        assert_eq!(press(royal, &mut profile), Err(LookError::NotEnoughScales));
+        assert_eq!(profile.scales, 25);
+        // An owned dye is worn at once, and the worn one does nothing.
+        press(frost, &mut profile).unwrap();
+        assert_eq!(tap(frost, None, &profile), Tap::Nothing);
+        assert_eq!(tap(Pick::Colour(None), None, &profile), Tap::Wear);
     }
 
     #[test]
