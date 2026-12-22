@@ -8,11 +8,12 @@
 //! price. Pressing a tile buys one. Only belt potions go into a run; one
 //! drunk is gone, the rest stay in the satchel.
 //!
-//! In a run the belt stands in a column above the attack button (where the
-//! touch layout, [`PadLayout::potion_centers`], puts it, mirrored for
-//! left-handed players): one round button per slot with its potion, keys
+//! In a run the belt stands in a row along the bottom edge, between the
+//! stick's zone and the dash button (where the touch layout,
+//! [`PadLayout::potion_centers`], puts it, mirrored for left-handed
+//! players): one round button per slot with its potion, keys
 //! `1`-`3` beside them on desktop, darkened while the potion cooldown runs,
-//! with the time left on a lasting effect beside the button. Fingers on them are taken by the
+//! with the time left on a lasting effect above the button. Fingers on them are taken by the
 //! input adapter through [`PotionButtons`]; a mouse click drinks through
 //! [`drink_by_click`].
 
@@ -336,8 +337,8 @@ struct BeltButtonIcon(usize, PotionId);
 struct BeltButtonTimer(usize, PotionId);
 
 /// The run's belt: a round button per potion, placed by [`place_belt`] in
-/// a column above the attack button (mirrored for left-handed players,
-/// clear of the stick). A run without potions shows none.
+/// a row along the bottom edge (mirrored for left-handed players, clear of
+/// the stick, the dash button and the HUD's panels). A run without potions shows none.
 fn spawn_belt(mut commands: Commands, belt: Res<RunBelt>, library: Res<SpriteLibrary>) {
     for slot in 0..BELT_SLOTS {
         let Some(potion) = belt.get(slot) else { continue };
@@ -361,8 +362,7 @@ fn spawn_belt(mut commands: Commands, belt: Res<RunBelt>, library: Res<SpriteLib
             ))
             .with_children(|button| {
                 button.spawn((BeltButtonIcon(slot, potion), ui_icon(&library, icon, 2.0, tint)));
-                // The key, or a lasting effect's seconds left, beside it on
-                // the screen's inner side.
+                // The key, or a lasting effect's seconds left, above it.
                 button.spawn((
                     BeltButtonTimer(slot, potion),
                     label("", font::SMALL, theme::PARCHMENT),
@@ -400,19 +400,16 @@ fn place_belt(
             node.height = wanted.2;
         }
     }
-    // Inward of the column: left of it, or right for left-handed players.
-    let inward = layout.potion_centers[0].x > window.size().x / 2.0;
+    // Above each button.
     for (_, mut node) in &mut timers {
-        let (left, right) = if inward { (Val::Auto, percent(110)) } else { (percent(110), Val::Auto) };
-        if node.left != left || node.right != right {
-            node.left = left;
-            node.right = right;
+        if node.bottom != percent(105) {
+            node.bottom = percent(105);
         }
     }
 }
 
 /// Dims a spent slot or one waiting on the cooldown, and shows a lasting
-/// effect's seconds left beside its button (or its key on desktop).
+/// effect's seconds left above its button (or its key on desktop).
 fn show_belt(
     belt: Res<RunBelt>,
     effects: Res<PotionEffects>,

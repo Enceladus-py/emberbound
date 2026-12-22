@@ -132,8 +132,9 @@ pub struct PadLayout {
     /// Touches starting between these x drive the stick; the rest of the
     /// screen is the sword, except the dash button.
     pub stick_zone: (f32, f32),
-    /// The HUD's potion buttons (#421), one a belt slot from the bottom
-    /// up, in a column above the attack button: at least 48 pixels across.
+    /// The HUD's potion buttons (#421), one a belt slot, in a row along the
+    /// bottom edge between the stick's zone and the dash button, below
+    /// every HUD panel: at least 48 pixels across.
     pub potion_centers: [Vec2; emberbound_domain::potions::BELT_SLOTS],
     pub potion_radius: f32,
 }
@@ -159,10 +160,15 @@ impl PadLayout {
         let attack_center = size - Vec2::splat(margin + attack_radius);
         let potion_radius = (attack_radius * 0.55).max(24.0);
         let potion_gap = potion_radius * 0.3;
+        // Along the bottom edge, from just past the stick's zone towards the
+        // dash button: under the thumb that swings, below every HUD panel.
+        let stick_edge = size.x * 0.45;
         let potion_centers = std::array::from_fn(|slot| {
-            let above =
-                attack_radius + potion_gap + potion_radius + slot as f32 * (2.0 * potion_radius + potion_gap);
-            Vec2::new(size.x - margin - potion_radius, attack_center.y - above)
+            let along = PauseButton::SLOP
+                + potion_radius
+                + potion_gap
+                + slot as f32 * (2.0 * potion_radius + potion_gap);
+            Vec2::new(stick_edge + along, size.y - margin - potion_radius)
         });
         let layout = Self {
             stick_radius,
@@ -171,7 +177,7 @@ impl PadLayout {
             attack_radius,
             dash_center: attack_center + Vec2::new(-1.8, -1.2) * attack_radius,
             dash_radius: attack_radius * 0.72,
-            stick_zone: (0.0, size.x * 0.45),
+            stick_zone: (0.0, stick_edge),
             potion_centers,
             potion_radius,
         };

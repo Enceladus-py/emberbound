@@ -91,12 +91,12 @@ pub(super) fn read_touches(
         if !screen.is_menu() && pause_button.hits(position) {
             // Neither a stick nor a swing: the fight pauses.
             intent.pause = true;
-        } else if let Some(slot) = potion_buttons.hit(position).filter(|_| !screen.is_menu()) {
-            // A potion is drunk; the sword stays still.
-            intent.potion = Some(slot);
         } else if !screen.is_menu() && objectives_button.hits(position) {
             // The objectives fold or open; the sword stays still.
             toggles.write(ToggleObjectives);
+        } else if let Some(slot) = potion_buttons.hit(position).filter(|_| !screen.is_menu()) {
+            // A potion is drunk; the sword stays still.
+            intent.potion = Some(slot);
         } else if layout.in_stick_zone(position) {
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
