@@ -103,12 +103,18 @@ pub enum Command {
     SetForge {
         slot: usize,
     },
-    /// Buy `node` for the active Forge build with gold, if it is linked to
-    /// an owned node and the wallet holds its price.
-    BuyForgeNode {
+    /// Buy the next Forge point with gold (#435), for every build.
+    BuyForgePoint,
+    /// Take `node` into the active Forge build, if it is linked to an owned
+    /// node and enough points are free.
+    TakeForgeNode {
         node: ForgeNode,
     },
-    /// Reset the active Forge build: its gold back, less the fee.
+    /// Give `node` of the active Forge build back for its points.
+    GiveBackForgeNode {
+        node: ForgeNode,
+    },
+    /// Empty the active Forge build: all its points are free again.
     ResetForge,
     /// Sell a copy of `item` for its sell gold (#422), between runs. Never
     /// the last copy of an item worn.
@@ -241,7 +247,9 @@ mod tests {
             Command::SetBelt { slot: 2, potion: Some(PotionId::FuryFlask) },
             Command::SetBelt { slot: 0, potion: None },
             Command::SetForge { slot: 2 },
-            Command::BuyForgeNode { node: ForgeNode::GlassEmber },
+            Command::BuyForgePoint,
+            Command::TakeForgeNode { node: ForgeNode::GlassEmber },
+            Command::GiveBackForgeNode { node: ForgeNode::GlassEmber },
             Command::ResetForge,
             Command::SellGear { item: GearId::IronBand },
             Command::SellCommons,

@@ -276,7 +276,9 @@ pub(crate) fn apply_commands(
             | Command::LeaveRun
             // The Forge is the menus' business, never a run's.
             | Command::SetForge { .. }
-            | Command::BuyForgeNode { .. }
+            | Command::BuyForgePoint
+            | Command::TakeForgeNode { .. }
+            | Command::GiveBackForgeNode { .. }
             | Command::ResetForge
             | Command::SellGear { .. }
             | Command::SellCommons => {
@@ -472,7 +474,9 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         | Command::SetBelt { .. }
         | Command::GrantPotion { .. }
         | Command::SetForge { .. }
-        | Command::BuyForgeNode { .. }
+        | Command::BuyForgePoint
+        | Command::TakeForgeNode { .. }
+        | Command::GiveBackForgeNode { .. }
         | Command::ResetForge
         | Command::SellGear { .. }
         | Command::SellCommons
@@ -568,12 +572,22 @@ pub(crate) fn apply_frozen_commands(
                 warn!("ignored {command:?}: no such build");
             }
         }
-        Command::BuyForgeNode { node } => {
-            if let Err(error) = profile.buy_forge_node(node, &tuning.forge) {
+        Command::BuyForgePoint => {
+            if let Err(error) = profile.buy_forge_point(&tuning.forge) {
                 warn!("ignored {command:?}: {error:?}");
             }
         }
-        Command::ResetForge => _ = profile.reset_forge_build(&tuning.forge),
+        Command::TakeForgeNode { node } => {
+            if let Err(error) = profile.forge.take(node, &tuning.forge) {
+                warn!("ignored {command:?}: {error:?}");
+            }
+        }
+        Command::GiveBackForgeNode { node } => {
+            if !profile.forge.give_back(node, &tuning.forge) {
+                warn!("ignored {command:?}: not owned, or others hang on it");
+            }
+        }
+        Command::ResetForge => profile.forge.reset(),
         Command::SellGear { item } => {
             if profile.sell_gear(item, &tuning.gear).is_none() {
                 warn!("ignored {command:?}: none to sell, or the last one worn");

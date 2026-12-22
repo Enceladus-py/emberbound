@@ -44,7 +44,7 @@ pub struct Summary {
     pub gold_earned: u64,
     /// Gold spent on purchases and revives.
     pub gold_spent: u64,
-    /// Purchases by `kind/item`, e.g. `forge/vitality`.
+    /// Purchases by `kind/item`, e.g. `forge/point`.
     pub purchases: BTreeMap<String, u32>,
     pub revives: u32,
     /// Gear found by rarity.
@@ -304,9 +304,7 @@ mod tests {
         });
         collector.record(&death());
         collector.record(&run_end(130));
-        collector.record(&GameEvent::Purchased {
-            item: Purchase::Forge { node: crate::forge::ForgeNode::HearthVigor, price: 60 },
-        });
+        collector.record(&GameEvent::Purchased { item: Purchase::ForgePoint { price: 60 } });
         collector.record(&GameEvent::ReviveUsed { price: 100 });
         collector.record(&GameEvent::GearFound {
             item: GearId::SwiftBoots,
@@ -323,7 +321,7 @@ mod tests {
         assert_eq!(summary.gold_spent, 100 + 60);
         assert_eq!(summary.revives, 1);
         assert_eq!(summary.deaths.get("frostfang/monster/snow_wolf"), Some(&1));
-        assert_eq!(summary.purchases.get("forge/hearth_vigor"), Some(&1));
+        assert_eq!(summary.purchases.get("forge/point"), Some(&1));
         assert_eq!(summary.gear_found.get("rare"), Some(&1));
         assert_eq!(collector.take_batch(), None, "the collector is empty again");
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::forge::ForgeNode;
 
 mod progress;
 mod saves;
@@ -48,7 +49,7 @@ fn rich_profile() -> Profile {
     profile.unlocked_weapons.extend([WeaponId::Crossbow, WeaponId::Spear]);
     profile.unlocked_dragons.insert(DragonId::Rime);
     profile.forge.builds[1] = crate::forge::ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]);
-    profile.forge.builds[1].spent = 135;
+    profile.forge.points = 3;
     profile.forge.select(1);
     profile
         .realm_progress

@@ -109,12 +109,8 @@ fn forge() -> Vec<Step> {
     let buy = [
         BladeEdge,
         BladeHaste,
-        BladePoint,
         Whetstone,
-        BladeKeen,
         HearthVigor,
-        HearthHide,
-        HearthRoot,
         EmberSpark,
         EmberPull,
         EmberCoin,
@@ -127,8 +123,7 @@ fn forge() -> Vec<Step> {
     ];
     let mut steps =
         vec![Step::Wait(60), Step::Go(GameState::Forge), Step::Wait(40), shot("new"), Step::Played];
-    steps.push(Step::Send(vec![Command::GrantGold { amount: 9_000 }]));
-    steps.push(Step::Send(buy.into_iter().map(|node| Command::BuyForgeNode { node }).collect()));
+    steps.push(Step::Send(buy.into_iter().map(|node| Command::TakeForgeNode { node }).collect()));
     steps.extend([Step::Wait(60), shot("grown"), Step::Wheel(-1.0), Step::Wait(5), Step::Wheel(-1.0)]);
     steps.extend([Step::Wait(20), shot("whole"), Step::Wait(10)]);
     steps
@@ -339,6 +334,7 @@ fn played(profile: &mut Profile) {
         profile.satchel.set_belt(slot, Some(potion));
     }
     profile.forge = ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]));
+    profile.forge.points = 14;
 }
 
 fn run_tour(

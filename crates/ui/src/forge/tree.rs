@@ -3,7 +3,7 @@
 //! branch's colour once it is; each link a channel in the dark that fills with
 //! running embers when both its ends are owned; and behind each branch its
 //! great emblem, brighter the more of the branch is owned, with its name and
-//! how far it has come. The nodes that can be bought next pulse.
+//! how far it has come. The nodes that can be taken next pulse.
 
 use bevy::prelude::*;
 use emberbound_core::{Language, PlayerProfile, SpriteId, SpriteLibrary, Tuning};
@@ -28,9 +28,9 @@ const BEAD_EVERY: f32 = 11.0;
 /// beads lie between two bright ones.
 const RUN: f32 = 7.0;
 const WAVE: f32 = 6.0;
-/// How often a second a node to buy next pulses.
+/// How often a second a node to take next pulses.
 const PULSE_HZ: f32 = 0.7;
-/// Seconds a node just bought blazes.
+/// Seconds a node just taken blazes.
 const BLAZE_SECONDS: f32 = 0.7;
 
 /// A part of a node's medallion: what it is, and its art's side in pixels.
@@ -57,7 +57,7 @@ impl Part {
 #[derive(Component, Debug, Clone, Copy)]
 pub(super) struct Layer(pub(super) ForgeNode, pub(super) Part);
 
-/// Seconds a node just bought still blazes.
+/// Seconds a node just taken still blazes.
 #[derive(Component, Debug)]
 pub(super) struct Blaze(f32);
 
@@ -103,7 +103,7 @@ pub(super) fn frame(node: ForgeNode, kind: NodeKind, part: Part, polished: bool)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Standing {
     Owned,
-    /// Linked to an owned one: it can be bought next.
+    /// Linked to an owned one: it can be taken next.
     Open,
     Shut,
 }
@@ -319,7 +319,7 @@ pub(super) fn light(
     let Some(view) = view else { return };
     let (build, forge) = (profile.forge.active(), &tuning.forge);
     let now = time.elapsed_secs();
-    // What was bought since the last look, on the same build, blazes.
+    // What was taken since the last look, on the same build, blazes.
     let slot = profile.forge.active_slot();
     let new = |node: ForgeNode| {
         owned.as_ref().is_some_and(|(at, before)| *at == slot && !view.is_added() && !before.owns(node))

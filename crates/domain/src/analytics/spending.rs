@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::{DeathCause, Purchase};
 use crate::bestiary::{BossKind, MonsterKind};
-use crate::forge::ForgeBuild;
+use crate::forge::ForgeTable;
 use crate::profile::{DragonId, HeroId, Profile};
 use crate::roster::WeaponId;
 
@@ -18,8 +18,8 @@ pub struct Holdings {
     pub heroes: BTreeSet<HeroId>,
     pub weapons: BTreeSet<WeaponId>,
     pub dragons: BTreeSet<DragonId>,
-    /// Every Forge build (#423).
-    pub forge: Vec<ForgeBuild>,
+    /// Forge points bought (#435).
+    pub forge_points: u64,
 }
 
 /// The purchases between two looks, and gold that left the wallet for
@@ -37,7 +37,7 @@ impl Holdings {
             heroes: profile.unlocked_heroes.clone(),
             weapons: profile.unlocked_weapons.clone(),
             dragons: profile.unlocked_dragons.clone(),
-            forge: profile.forge.builds.to_vec(),
+            forge_points: profile.forge.points,
         }
     }
 
@@ -51,17 +51,10 @@ impl Holdings {
         bought.extend(now.heroes.difference(&self.heroes).map(|&hero| Purchase::Hero(hero)));
         bought.extend(now.weapons.difference(&self.weapons).map(|&weapon| Purchase::Weapon(weapon)));
         bought.extend(now.dragons.difference(&self.dragons).map(|&dragon| Purchase::Dragon(dragon)));
-        // A build's new nodes share what it spent since (each node's own
-        // price when one was bought, which is the usual case).
-        for (before, after) in self.forge.iter().zip(&now.forge) {
-            let new: Vec<_> = after.nodes.difference(&before.nodes).copied().collect();
-            let paid = after.spent.saturating_sub(before.spent);
-            let Some(each) = paid.checked_div(new.len() as u64) else { continue };
-            let last = paid - each * (new.len() as u64 - 1);
-            for (index, &node) in new.iter().enumerate() {
-                let price = if index + 1 == new.len() { last } else { each };
-                bought.push(Purchase::Forge { node, price });
-            }
+        if now.forge_points > self.forge_points {
+            let table = ForgeTable::shipped();
+            let prices = (self.forge_points..now.forge_points).filter_map(|points| table.point_price(points));
+            bought.extend(prices.map(|price| Purchase::ForgePoint { price }));
         }
         let mut purchases = Vec::new();
         for item in bought {
@@ -118,7 +111,6 @@ pub fn likely_cause(foes: impl IntoIterator<Item = (Foe, f32)>, poisoned: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::forge::ForgeNode;
 
     #[test]
     fn what_the_wallet_paid_for_is_a_purchase() {
@@ -126,16 +118,15 @@ mod tests {
         let before = Holdings::of(&profile);
         assert!(profile.unlock_hero(HeroId::Duelist));
         let table = crate::forge::ForgeTable::shipped();
-        let edge = profile.buy_forge_node(ForgeNode::BladeEdge, &table).unwrap();
-        profile.forge.select(1);
-        let spark = profile.buy_forge_node(ForgeNode::EmberSpark, &table).unwrap();
+        let first = profile.buy_forge_point(&table).unwrap();
+        let second = profile.buy_forge_point(&table).unwrap();
         let spending = before.spending(&Holdings::of(&profile));
         assert_eq!(
             spending.purchases,
             [
                 Purchase::Hero(HeroId::Duelist),
-                Purchase::Forge { node: ForgeNode::BladeEdge, price: edge },
-                Purchase::Forge { node: ForgeNode::EmberSpark, price: spark },
+                Purchase::ForgePoint { price: first },
+                Purchase::ForgePoint { price: second },
             ]
         );
         assert_eq!(spending.unexplained, 0);

@@ -13,7 +13,6 @@ use std::fmt::Write as _;
 use crate::achievements::AchievementId;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::Boon;
-use crate::forge::ForgeNode;
 use crate::gear::{GearId, Rarity};
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
@@ -96,9 +95,8 @@ pub enum Purchase {
     Hero(HeroId),
     Weapon(WeaponId),
     Dragon(DragonId),
-    /// A Forge node (#423), for `price` gold.
-    Forge {
-        node: ForgeNode,
+    /// A Forge point (#435), for `price` gold.
+    ForgePoint {
         price: u64,
     },
 }
@@ -110,7 +108,7 @@ impl Purchase {
             Purchase::Hero(_) => "hero",
             Purchase::Weapon(_) => "weapon",
             Purchase::Dragon(_) => "dragon",
-            Purchase::Forge { .. } => "forge",
+            Purchase::ForgePoint { .. } => "forge",
         }
     }
 
@@ -120,7 +118,7 @@ impl Purchase {
             Purchase::Hero(hero) => hero.slug(),
             Purchase::Weapon(weapon) => weapon.slug(),
             Purchase::Dragon(dragon) => dragon.slug(),
-            Purchase::Forge { node, .. } => node.slug(),
+            Purchase::ForgePoint { .. } => "point",
         }
     }
 
@@ -130,7 +128,7 @@ impl Purchase {
             Purchase::Hero(hero) => hero.price(),
             Purchase::Weapon(weapon) => weapon.price(),
             Purchase::Dragon(dragon) => dragon.price(),
-            Purchase::Forge { price, .. } => price,
+            Purchase::ForgePoint { price } => price,
         }
     }
 }
@@ -423,8 +421,8 @@ mod tests {
         );
         let hero = GameEvent::Purchased { item: Purchase::Hero(HeroId::Duelist) };
         assert_eq!(hero.to_json(), r#"{"event":"purchase","kind":"hero","item":"duelist","price":1500}"#);
-        let node = GameEvent::Purchased { item: Purchase::Forge { node: ForgeNode::Whetstone, price: 195 } };
-        assert_eq!(node.to_json(), r#"{"event":"purchase","kind":"forge","item":"whetstone","price":195}"#);
+        let point = GameEvent::Purchased { item: Purchase::ForgePoint { price: 140 } };
+        assert_eq!(point.to_json(), r#"{"event":"purchase","kind":"forge","item":"point","price":140}"#);
         let revive = GameEvent::ReviveUsed { price: 200 };
         assert_eq!(revive.to_json(), r#"{"event":"revive_used","price":200}"#);
     }

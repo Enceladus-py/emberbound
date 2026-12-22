@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::achievements::AchievementId;
-use crate::forge::{ForgeBuilds, ForgeError, ForgeNode, ForgeTable};
+use crate::forge::{ForgeBuilds, ForgeError, ForgeTable};
 use crate::gear::{Drops, Equipped, Found, GearId, GearTable, Slot};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
@@ -332,19 +332,15 @@ impl Profile {
         true
     }
 
-    /// Buys `node` for the active Forge build with gold, and gives what it
-    /// cost. Nothing is spent if it is owned, not linked to an owned node,
-    /// or the wallet is short.
-    pub fn buy_forge_node(&mut self, node: ForgeNode, table: &ForgeTable) -> Result<u64, ForgeError> {
-        self.forge.builds[self.forge.active_slot()].buy(node, table, &mut self.gold)
-    }
-
-    /// Resets the active Forge build: its gold, less the fee, goes back to
-    /// the wallet. Gives the refund.
-    pub fn reset_forge_build(&mut self, table: &ForgeTable) -> u64 {
-        let refund = self.forge.active_mut().reset(table);
-        self.gold = self.gold.saturating_add(refund);
-        refund
+    /// Buys the next Forge point with gold, and gives what it cost. Nothing
+    /// is spent if the wallet is short or there are no more.
+    pub fn buy_forge_point(&mut self, table: &ForgeTable) -> Result<u64, ForgeError> {
+        let price = table.point_price(self.forge.points).ok_or(ForgeError::NoMorePoints)?;
+        if !self.spend(price) {
+            return Err(ForgeError::Short { price });
+        }
+        self.forge.points += 1;
+        Ok(price)
     }
 
     /// Buys `dragon` with gold. False, and nothing spent, if it is already
