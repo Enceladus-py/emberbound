@@ -2,6 +2,7 @@
 // among its trees, drops its embers there, and they drift to ground the hero
 // can walk on. A horde is smitten round a hero who stands still; a moment
 // later some of its loot lies in the water, and some seconds later none does.
+// Checked to hold for seeds 1-12.
 (
     seed: 3,
     ticks: 600,

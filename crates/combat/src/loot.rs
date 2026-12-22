@@ -279,6 +279,8 @@ pub fn find_shore(
             Some(shore) => Rest::Ashore(shore.into()),
             None => Rest::Settled,
         };
+        // It stops here, so it cannot slide on into the water it was found clear of.
+        pickup.velocity = Vec2::ZERO;
     }
 }
 

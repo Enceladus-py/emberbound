@@ -210,7 +210,7 @@ pub struct Conditions {
     pub synergies_at_most: Option<usize>,
     /// At least this many items of gear gathered in the field (#422).
     pub field_gear_at_least: Option<usize>,
-    /// At most this many pickups lie where the hero cannot walk (#436).
+    /// At most this many pickups lie in water, among trees or on rock (#436).
     pub stranded_loot_at_most: Option<usize>,
     /// At least this many do: a check that a scenario strands some.
     pub stranded_loot_at_least: Option<usize>,
@@ -263,7 +263,7 @@ pub struct Snapshot {
     pub synergies: Vec<String>,
     /// The items of gear gathered in the field this run (#422).
     pub field_gear: Vec<String>,
-    /// How many pickups lie on ground the hero cannot walk on (#436).
+    /// How many pickups lie on tiles nobody can walk on (#436).
     pub stranded_loot: usize,
 }
 
