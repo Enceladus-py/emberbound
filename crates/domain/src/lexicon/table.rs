@@ -9,6 +9,7 @@ use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
 use crate::looks::{Dye, Skin, SkinTier};
+use crate::potions::PotionId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::{Signature as Move, WeaponId};
 use crate::synergy::Synergy;
@@ -328,6 +329,31 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MenuAchievements => ["Achievements", "Başarımlar"],
         GearName(item) => gear_name(item),
         GearBlurb(item) => gear_blurb(item),
+        PotionName(potion) => match potion {
+            PotionId::HealingDraught => ["Healing Draught", "Şifa Şerbeti"],
+            PotionId::EmberShield => ["Ember Shield", "Köz Kalkanı"],
+            PotionId::SwiftfootTonic => ["Swiftfoot Tonic", "Yel Ayak Şurubu"],
+            PotionId::FuryFlask => ["Fury Flask", "Öfke Matarası"],
+            PotionId::LodestoneDust => ["Lodestone Dust", "Mıknatıs Tozu"],
+        },
+        PotionBlurb(potion) => match potion {
+            PotionId::HealingDraught => ["Heals 40% of max health", "Azami canın %40'ını yeniler"],
+            PotionId::EmberShield => ["Soaks up hits for 10 s", "10 sn darbeleri emer"],
+            PotionId::SwiftfootTonic => ["+30% speed for 12 s", "12 sn +%30 hız"],
+            PotionId::FuryFlask => ["+25% damage for 12 s", "12 sn +%25 hasar"],
+            PotionId::LodestoneDust => ["Pulls every orb to you", "Bütün kürecikleri çeker"],
+        },
+        MenuPotions => ["Potions", "İksirler"],
+        PotionsHeld => ["x{0}", "x{0}"],
+        PotionBuyFor => ["Buy ¤{0}", "Al ¤{0}"],
+        PotionsFull => ["Full", "Dolu"],
+        PotionBelt => ["Belt", "Kuşak"],
+        PotionBeltHint => [
+            "Tap a slot to fill it. Only belt potions go into a run.",
+            "Doldurmak için bir yuvaya dokun. Koşuya yalnız kuşaktakiler gider.",
+        ],
+        PotionSlotEmpty => ["Empty", "Boş"],
+        PotionBeltCount => ["Potions {0}/{1}", "İksir {0}/{1}"],
         GearSlot(slot) => match slot {
             Slot::Ring => ["Ring", "Yüzük"],
             Slot::Amulet => ["Amulet", "Tılsım"],

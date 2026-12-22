@@ -30,12 +30,14 @@ pub enum SoundId {
     /// One double beat; repeated while the hero is close to death.
     Heartbeat,
     UiTap,
+    /// A potion drunk in a run (#421): a gulp and a bright fizz.
+    Drink,
     /// The Hearth's crackle, made to loop.
     FireCrackle,
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 20] = [
+    pub const ALL: [SoundId; 21] = [
         SoundId::SwordSwing,
         SoundId::SwordHit,
         SoundId::CriticalHit,
@@ -55,6 +57,7 @@ impl SoundId {
         SoundId::DragonBolt,
         SoundId::Heartbeat,
         SoundId::UiTap,
+        SoundId::Drink,
         SoundId::FireCrackle,
     ];
 }
@@ -147,6 +150,11 @@ pub fn sound(id: SoundId) -> Sound {
         Heartbeat => Sound::of(tone(Wave::Sine, 70.0, Envelope::blip(0.12)).slide(45.0).volume(0.9))
             .and(0.18, tone(Wave::Sine, 62.0, Envelope::blip(0.14)).slide(40.0).volume(0.7)),
         UiTap => Sound::of(tone(Wave::Triangle, 880.0, Envelope::blip(0.04)).slide(1_100.0).volume(0.4)),
+        // A low gulp, then a bubbling rise.
+        Drink => Sound::of(tone(Wave::Sine, 220.0, Envelope::blip(0.12)).slide(140.0).volume(0.6)).and(
+            0.1,
+            tone(Wave::Triangle, 600.0, Envelope::blip(0.25)).slide(1_400.0).vibrato(0.05, 14.0).volume(0.35),
+        ),
         // Two seconds of pops over a low, soft rumble; level from end to end,
         // so it loops without a click.
         FireCrackle => Sound::of(

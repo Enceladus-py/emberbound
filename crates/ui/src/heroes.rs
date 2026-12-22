@@ -47,6 +47,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<UnlockAll>()
         .init_resource::<EquipmentReturn>()
         .init_resource::<BackFromGear>()
+        .init_resource::<crate::potions::PotionsReturn>()
         .add_systems(OnEnter(GameState::Heroes), open)
         .add_systems(OnExit(GameState::Heroes), |mut commands: Commands| {
             commands.remove_resource::<Browse>();
@@ -102,6 +103,8 @@ enum Row {
     Unlock,
     /// To the Equipment screen, whose Back returns here.
     Gear,
+    /// To the Potions screen to fill the belt (#421), whose Back returns here.
+    Belt,
     Next,
 }
 
@@ -115,9 +118,10 @@ impl Row {
             Row::Weapon => 1,
             Row::Unlock => 3,
             Row::Gear => 4,
-            Row::Next => 5,
+            Row::Belt => 5,
+            Row::Next => 6,
             // The corner pill comes last, after the buttons.
-            Row::Back => 6,
+            Row::Back => 7,
         }
     }
 }
@@ -383,6 +387,7 @@ fn open(
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![
                 button(Row::Gear, String::new(), theme::PARCHMENT),
+                button(Row::Belt, String::new(), theme::PARCHMENT),
                 // Up/down from the tiles lands here, not on Gear.
                 (button(Row::Next, String::new(), theme::EMBER), RowEntry)
             ],
@@ -451,6 +456,11 @@ fn caption(row: Row, browse: Browse, shop: &Shop, lang: Lang) -> (String, Color)
         }
         Row::Back => (say(lang, Key::Back), theme::PARCHMENT),
         Row::Gear => (say(lang, Key::MenuEquipment), theme::PARCHMENT),
+        Row::Belt => {
+            let filled = shop.profile.satchel.run_belt().potions().count();
+            let slots = emberbound_domain::potions::BELT_SLOTS;
+            (say_with(lang, Key::PotionBeltCount, &[&filled, &slots]), theme::PARCHMENT)
+        }
         Row::Hero | Row::Weapon => (String::new(), theme::PARCHMENT),
     }
 }
@@ -632,6 +642,7 @@ fn choose(
     mut queue: ResMut<CommandQueue>,
     mut equipment_return: ResMut<EquipmentReturn>,
     mut back_from_gear: ResMut<BackFromGear>,
+    mut potions_return: ResMut<crate::potions::PotionsReturn>,
     mut screens: MessageWriter<ChangeScreen>,
     mut cues: MessageWriter<GameCue>,
 ) {
@@ -672,6 +683,10 @@ fn choose(
                 equipment_return.0 = GameState::Heroes;
                 back_from_gear.0 = true;
                 screens.write(ChangeScreen(GameState::Equipment));
+            }
+            Row::Belt => {
+                potions_return.0 = GameState::Heroes;
+                screens.write(ChangeScreen(GameState::Potions));
             }
             Row::Back => {
                 screens.write(ChangeScreen(GameState::MainMenu));

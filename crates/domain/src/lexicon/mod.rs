@@ -31,6 +31,7 @@ use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::ForgeUpgrade;
 use crate::gear::{self, GearId, Slot};
 use crate::objective::{EliteTrait, ObjectiveKind};
+use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
 use crate::synergy::Synergy;
@@ -104,6 +105,26 @@ pub enum Key {
     GearBlurb(GearId),
     /// Where an item of gear is worn.
     GearSlot(Slot),
+    /// A potion's name (#421).
+    PotionName(PotionId),
+    /// What a potion does.
+    PotionBlurb(PotionId),
+    /// The Potions screen's title, and the buttons to it.
+    MenuPotions,
+    /// How many of a potion the satchel holds: `{0}`.
+    PotionsHeld,
+    /// A potion's button: buy one for `{0}` gold.
+    PotionBuyFor,
+    /// A potion's button: the satchel holds the most of it.
+    PotionsFull,
+    /// Over the belt's slots.
+    PotionBelt,
+    /// How to fill the belt.
+    PotionBeltHint,
+    /// An empty belt slot.
+    PotionSlotEmpty,
+    /// The hero screen's button to the Potions screen: `{0}` of `{1}` belt slots filled.
+    PotionBeltCount,
     /// How rare an item of gear is.
     GearRarity(gear::Rarity),
     /// A stat an effect changes, as a noun ("attack damage").
@@ -921,6 +942,17 @@ impl Key {
         keys.extend(Boon::ALL.into_iter().filter(|b| b.is_cursed()).map(BoonCurse));
         keys.extend(GearId::ALL.iter().flat_map(|&item| [Key::GearName(item), Key::GearBlurb(item)]));
         keys.extend(Slot::ALL.iter().map(|&slot| Key::GearSlot(slot)));
+        keys.extend(PotionId::ALL.iter().flat_map(|&p| [Key::PotionName(p), Key::PotionBlurb(p)]));
+        keys.extend([
+            Key::MenuPotions,
+            Key::PotionsHeld,
+            Key::PotionBuyFor,
+            Key::PotionsFull,
+            Key::PotionBelt,
+            Key::PotionBeltHint,
+            Key::PotionSlotEmpty,
+            Key::PotionBeltCount,
+        ]);
         keys.extend(crate::looks::Dye::ALL.iter().map(|&dye| Key::DyeName(dye)));
         keys.extend(crate::looks::Skin::ALL.iter().map(|&skin| Key::SkinName(skin)));
         keys.extend(crate::looks::SkinTier::ALL.map(Key::SkinTierName));

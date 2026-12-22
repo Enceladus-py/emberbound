@@ -97,6 +97,8 @@ pub fn resolve(
     mut fx: MessageWriter<FxRequest>,
     // Run variety: the ember ward, and word of the hero's blows for the kut.
     mut kut: Kut,
+    // Potions (#421): the Fury Flask's blows and the Ember Shield.
+    (mut potions, run): (ResMut<emberbound_core::PotionEffects>, Res<emberbound_core::RunStats>),
 ) {
     // The hero's mercy window is inserted through `Commands`, so it is not
     // visible to later requests of this same frame; remember it here.
@@ -177,6 +179,25 @@ pub fn resolve(
         // into elder dragons (a hydra's heads included).
         if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
             outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
+        }
+        // The Fury Flask: the hero's own blows land harder while it lasts.
+        if request.attack.hero_blow && !is_hero {
+            let fury = potions.damage_factor(run.elapsed);
+            if fury != 1.0 {
+                outcome.amount = (outcome.amount * fury).round();
+            }
+        }
+        // The Ember Shield soaks up blows on the hero while it holds.
+        if is_hero && potions.shield_left(run.elapsed) > 0.0 {
+            outcome.amount = potions.absorb(outcome.amount, run.elapsed);
+            // All of it soaked up: no hit at all, as the Ember Ward's (no
+            // poison, no flinch), with the same mercy after it.
+            if outcome.amount <= 0.0 {
+                hero_hurt = true;
+                commands.entity(request.target).try_insert(Invulnerable::seconds(hurt.mercy_seconds));
+                fx.write(FxRequest::scattered(FxKind::EmberBurst, position, WARD_BURST_SPREAD));
+                continue;
+            }
         }
         // Run variety: what the blow could take, for the kut that answer it.
         let had = health.current().max(0.0);
@@ -347,6 +368,8 @@ mod tests {
             .init_resource::<Language>()
             .add_message::<BlowLanded>()
             .init_resource::<crate::ward::Ward>()
+            .init_resource::<emberbound_core::PotionEffects>()
+            .init_resource::<emberbound_core::RunStats>()
             // `bury` runs before `resolve` here so a slain actor keeps its
             // `Dying` marker until the next update, where it is despawned.
             .add_systems(Update, (bury.before(resolve), resolve));
@@ -417,6 +440,31 @@ mod tests {
         app.world_mut().write_message(DamageRequest { target: knight, attack: GRAZE, origin });
         app.update();
         assert_eq!(health(&app, knight), 10.0);
+    }
+
+    #[test]
+    fn the_ember_shield_soaks_blows_until_spent() {
+        use emberbound_domain::potions::{PotionId, PotionTable};
+        let mut app = app();
+        let hero = spawn_hero(&mut app);
+        let table = PotionTable::shipped();
+        app.world_mut().resource_mut::<emberbound_core::PotionEffects>().drink(
+            PotionId::EmberShield,
+            &table,
+            0.0,
+            100.0,
+        );
+        let soak = app.world().resource::<emberbound_core::PotionEffects>().shield_left(0.0);
+        hit(&mut app, hero, AttackProfile::flat(soak - 1.0, 0.0));
+        app.update();
+        assert_eq!(health(&app, hero), 100.0, "soaked up");
+        assert!(drain::<DamageApplied>(&mut app).is_empty(), "no hit at all, so nothing answers it");
+        assert!(invulnerable(&app, hero), "the mercy window as for a hit");
+        app.world_mut().entity_mut(hero).remove::<Invulnerable>();
+        hit(&mut app, hero, AttackProfile::flat(11.0, 0.0));
+        app.update();
+        assert_eq!(health(&app, hero), 90.0, "the shield's last point soaked, the rest gets through");
+        assert_eq!(drain::<DamageApplied>(&mut app).len(), 1);
     }
 
     #[test]

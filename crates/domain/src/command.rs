@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::boons::Boon;
 use crate::gear::{GearId, Slot};
+use crate::potions::PotionId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
 
@@ -89,6 +90,18 @@ pub enum Command {
         slot: Slot,
         item: Option<GearId>,
     },
+    /// Put `potion` in belt `slot` (0-based) for the next runs, or empty the
+    /// slot with `None` (#421). A run's belt only holds potions the satchel
+    /// has.
+    SetBelt {
+        slot: usize,
+        potion: Option<PotionId>,
+    },
+    /// In a run: drink the potion in belt `slot` (0-based), if the slot holds
+    /// one and the potion cooldown is over (#421).
+    UsePotion {
+        slot: usize,
+    },
     /// Start a run; `None` seeds it from the clock.
     StartRun {
         seed: Option<u64>,
@@ -119,6 +132,10 @@ pub enum Command {
     /// Put `item` in the profile's gear, to wear with [`Command::Equip`].
     GrantGear {
         item: GearId,
+    },
+    /// Put one `potion` in the profile's satchel, free.
+    GrantPotion {
+        potion: PotionId,
     },
     /// Give the hero `boon` without an offer.
     GrantBoon {
@@ -156,6 +173,7 @@ impl Command {
                 | Command::Heal
                 | Command::GrantBoon { .. }
                 | Command::GrantGear { .. }
+                | Command::GrantPotion { .. }
                 | Command::SpawnHorde { .. }
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
@@ -205,6 +223,10 @@ mod tests {
             },
             Command::Equip { slot: Slot::Boots, item: Some(GearId::SwiftBoots) },
             Command::Equip { slot: Slot::Ring, item: None },
+            Command::SetBelt { slot: 2, potion: Some(PotionId::FuryFlask) },
+            Command::SetBelt { slot: 0, potion: None },
+            Command::UsePotion { slot: 1 },
+            Command::GrantPotion { potion: PotionId::LodestoneDust },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },
             Command::Revive,

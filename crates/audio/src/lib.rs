@@ -213,6 +213,7 @@ pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) 
             GameCue::Rally => SoundId::Rally,
             GameCue::DragonRoar => SoundId::DragonRoar,
             GameCue::UiTap => SoundId::UiTap,
+            GameCue::Drink => SoundId::Drink,
         };
         speaker.play(id, 1.0);
     }

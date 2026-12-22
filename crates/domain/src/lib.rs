@@ -26,6 +26,7 @@ pub mod looks;
 pub mod math;
 pub mod objective;
 pub mod ports;
+pub mod potions;
 pub mod powers;
 pub mod profile;
 pub mod progression;

@@ -166,6 +166,7 @@ fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackl
             | GameState::Achievements
             | GameState::Shop
             | GameState::Skins
+            | GameState::Potions
             | GameState::Heroes
             | GameState::Dragons
             | GameState::Realms

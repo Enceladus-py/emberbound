@@ -66,6 +66,8 @@ objective_untouched.ron: InRun hero=99/100 lv=1 kills=8 slain=0 monsters=0 bosse
 objective_wander_sprint.ron: InRun hero=100/100 lv=1 kills=12 slain=0 monsters=1 bosses=[] objectives=2
 obsidian_colossus.ron: InRun hero=77/115 lv=16 kills=89 slain=1 monsters=18 bosses=[] objectives=0
 phoenix_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
+potion_fury.ron: InRun hero=72/100 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
+potion_heal.ron: InRun hero=60/100 lv=1 kills=0 slain=0 monsters=5 bosses=[] objectives=0
 rally_wingbeat.ron: InRun hero=33/85 lv=1 kills=5 slain=0 monsters=35 bosses=[] objectives=0
 ranger.ron: InRun hero=80/80 lv=1 kills=12 slain=0 monsters=28 bosses=[] objectives=0
 ranger_no_roll.ron: InRun hero=54/80 lv=1 kills=4 slain=0 monsters=36 bosses=[] objectives=0

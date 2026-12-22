@@ -26,6 +26,9 @@ pub enum GameState {
     /// Skins, reached from the Shop: every hero's skins, previewed from
     /// every side, bought with Dragon Scales and worn.
     Skins,
+    /// Potions (#421), reached from the Shop and the hero screen: potions
+    /// bought with gold, and the belt of them carried into runs.
+    Potions,
     /// Hero and weapon selection, reached from the main menu.
     Heroes,
     /// Dragon friend selection, after the hero.

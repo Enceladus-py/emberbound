@@ -133,6 +133,7 @@ impl Profile {
         }
         lines.extend(self.daily.to_lines());
         lines.extend(self.wardrobe.to_lines());
+        lines.extend(self.satchel.to_lines());
         lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -224,6 +225,9 @@ impl Profile {
         if let Some(field) = key.strip_prefix("looks.")
             && self.wardrobe.read(field, value)
         {
+            return;
+        }
+        if self.satchel.read(key, value) {
             return;
         }
         match key {

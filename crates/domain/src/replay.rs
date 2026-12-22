@@ -53,6 +53,10 @@ pub struct Replay {
     /// without any rank).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forge: Vec<(ForgeUpgrade, u8)>,
+    /// The potions in the run's belt, slot by slot (an empty slot is
+    /// `None`); none if absent (#421).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub belt: Vec<Option<crate::potions::PotionId>>,
     /// The gold in the wallet when the run started, which decides whether a
     /// fall offers the revive; none if absent.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -247,6 +251,7 @@ mod tests {
             weapon: Some(WeaponId::Spear),
             gear: vec![],
             forge: vec![],
+            belt: vec![],
             gold: 0,
             trial: 0,
             daily: None,

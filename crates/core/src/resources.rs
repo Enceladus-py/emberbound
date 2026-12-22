@@ -278,6 +278,18 @@ pub struct RunAchievements(pub Vec<emberbound_domain::achievements::AchievementI
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunGear(pub Vec<emberbound_domain::gear::Found>);
 
+/// The potions the run under way can drink, one a belt slot (#421): the
+/// profile's belt as far as its satchel holds them, set by the app when the
+/// run starts. A slot drunk is emptied.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq, Deref, DerefMut)]
+pub struct RunBelt(pub emberbound_domain::potions::Belt);
+
+/// What the potions drunk this run are doing (#421), on the run's clock
+/// ([`RunStats::elapsed`]). Reset and written by the app's command handler;
+/// read by `world` (speed), `combat` (fury, shield, magnet) and `ui`.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Deref, DerefMut)]
+pub struct PotionEffects(pub emberbound_domain::potions::ActiveEffects);
+
 /// Where gameplay events go: the [`Analytics`] backend the app plugs in,
 /// [`NoAnalytics`] unless one is. Anyone may record an event.
 #[derive(Resource)]
@@ -531,7 +543,9 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<RunSeed>()
         .init_resource::<Tuning>()
         .init_resource::<CommandQueue>()
-        .init_resource::<Primed>();
+        .init_resource::<Primed>()
+        .init_resource::<RunBelt>()
+        .init_resource::<PotionEffects>();
 }
 
 #[cfg(test)]

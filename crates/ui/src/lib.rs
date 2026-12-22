@@ -32,6 +32,7 @@ mod minimap;
 mod objectives;
 mod pad;
 mod pause;
+mod potions;
 mod realms;
 mod records;
 mod revive;
@@ -83,6 +84,7 @@ impl Plugin for UiPlugin {
             synergies::plugin,
             shop::plugin,
             skins::plugin,
-        ));
+        ))
+        .add_plugins(potions::plugin);
     }
 }

@@ -49,6 +49,10 @@ pub struct Scenario {
     /// the profile as a fixture); none if absent.
     #[serde(default)]
     pub forge: Vec<(ForgeUpgrade, u8)>,
+    /// The potions in the run's belt, slot by slot (given to the profile's
+    /// satchel as a fixture, #421); none if absent.
+    #[serde(default)]
+    pub belt: Vec<crate::potions::PotionId>,
     /// The run's objectives, in place of the ones its seed draws (so a
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]
@@ -88,6 +92,13 @@ impl Scenario {
     /// ([`Objective::check`]), and an elite, a hunt or a purge names a kind
     /// of monster its realm's waves bring.
     pub fn check(&self, realms: &Realms) -> Result<(), String> {
+        if self.belt.len() > crate::potions::BELT_SLOTS {
+            return Err(format!(
+                "belt: at most {} potions, found {}",
+                crate::potions::BELT_SLOTS,
+                self.belt.len()
+            ));
+        }
         let realm = realms.resolve(self.realm());
         let monsters = realms.spec(realm).monsters(false);
         for objective in self.objectives.iter().flatten() {
