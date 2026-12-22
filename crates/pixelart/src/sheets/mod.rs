@@ -525,7 +525,12 @@ fn finished(id: SpriteId, frames: Vec<Canvas>) -> SpriteSheet {
         Some(family) => frames.iter().map(|frame| in_accent(frame, family)).collect(),
         None => frames,
     };
-    let frames = if is_character(id) || is_camp(id) { frames.iter().map(soften).collect() } else { frames };
+    let props = format!("{id:?}").starts_with("Camp");
+    let frames = if is_character(id) || is_camp(id) {
+        frames.iter().map(|frame| soften(frame, if props { &LIGHTS } else { &[] })).collect()
+    } else {
+        frames
+    };
     SpriteSheet::from_frames(frames)
 }
 
@@ -650,12 +655,16 @@ const RIM_SHADE: Rgba = rgb(0x231c33);
 /// The rim's light: the warm sun on the top edges.
 const RIM_LIGHT: Rgba = rgb(0xffdca8);
 
+/// The colours of the camp's flames, embers and bubbles: they shine, so no
+/// shade falls on their edges.
+const LIGHTS: [Rgba; 5] = [palette::ORANGE, palette::GOLD, palette::CREAM, palette::LIME, palette::VENOM];
+
 /// A character in the world's finish, for the 3D view: the dark outline
 /// round its shape comes off, its darkest colours rise a little, and its
 /// own edges carry its shape instead: warm where the sun falls (top) and
 /// deep violet where it doesn't (bottom and right), like the light in the
-/// world around it. The outlines inside it, like eyes and seams, stay.
-fn soften(frame: &Canvas) -> Canvas {
+/// world around it. The outlines inside it, like eyes and seams, stay, and so do `lights`.
+fn soften(frame: &Canvas, lights: &[Rgba]) -> Canvas {
     let (w, h) = (frame.width() as i32, frame.height() as i32);
     let opaque = |canvas: &Canvas, x: i32, y: i32| canvas.get(x, y)[3] > 0;
     // The outline's outer ring: outline pixels open to the outside.
@@ -673,7 +682,7 @@ fn soften(frame: &Canvas) -> Canvas {
     for y in 0..h {
         for x in 0..w {
             let color = body.get(x, y);
-            if color[3] == 0 {
+            if color[3] == 0 || lights.contains(&color) {
                 continue;
             }
             let lifted = LIFTED
@@ -743,6 +752,8 @@ mod tests {
             DragonMoss,
             MossbackHatchling,
             MossbackDrake,
+            AlchemistIdle,
+            AlchemistTalk,
         ] {
             for frame in sheet(id).frames {
                 for px in frame.chunks(4).filter(|px| px[3] > 0) {
