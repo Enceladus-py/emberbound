@@ -80,7 +80,13 @@ pub struct CampHero {
 impl CampHero {
     /// Walks the hero over to `npc`, who greets them, as a tap on them does.
     pub fn visit(&mut self, npc: NpcId) {
-        self.target = Some(npc);
+        self.head_for(Some(npc));
+    }
+
+    /// Sets out for `npc`, or stops, forgetting the way of any walk before.
+    fn head_for(&mut self, npc: Option<NpcId>) {
+        self.target = npc;
+        self.way = None;
     }
 }
 
@@ -173,7 +179,7 @@ fn spawn_camp(
     if hero.at.is_none() {
         hero.at = Some(hub.start);
     }
-    hero.target = None;
+    hero.head_for(None);
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
     let runs = profile.stats.runs;
@@ -413,7 +419,7 @@ fn choose(
         match items.get(press.item) {
             Ok(Item::Talk) => wants_talk = true,
             Ok(&Item::Npc(npc)) if near == Some(npc) => wants_talk = true,
-            Ok(&Item::Npc(npc)) => hero.target = Some(npc),
+            Ok(&Item::Npc(npc)) => hero.head_for(Some(npc)),
             Ok(Item::Settings) => _ = screens.write(ChangeScreen(GameState::Settings)),
             Ok(Item::Daily) => _ = daily.write(StartDaily),
             Err(_) => {}
@@ -448,14 +454,14 @@ fn walk(
         ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
     };
     let next = if movement != Vec2::ZERO {
-        hero.target = None;
+        hero.head_for(None);
         Some(hub.walk(at, (movement.x * hub.speed * dt, movement.y * hub.speed * dt)))
     } else if let Some(target) = hero.target {
         match hub.step_towards(at, target, dt, &mut hero.way) {
             Some(next) => Some(next),
             None => {
                 // Arrived: they greet the hero.
-                hero.target = None;
+                hero.head_for(None);
                 if hero.talking.is_none_or(|(npc, _)| npc != target) {
                     let lines = hub.spec(target).map_or(1, |spec| spec.greetings).max(1);
                     hero.talking = Some((target, rng.index(usize::from(lines)) as u8));
