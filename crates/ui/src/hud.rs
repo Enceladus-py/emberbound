@@ -20,6 +20,7 @@
 //! charge ring flash as the dragon breathes.
 
 mod badge;
+mod belt;
 mod boss;
 mod combo;
 mod cooldown;
@@ -63,6 +64,7 @@ pub(crate) fn plugin(app: &mut App) {
         xp::plugin,
         cooldown::plugin,
         boss::plugin,
+        belt::plugin,
         badge::plugin,
         combo::plugin,
         pointers::plugin,
@@ -194,6 +196,7 @@ fn vitals(
                             (label("", font::SMALL, theme::XP), LevelText),
                         ],
                     ),
+                    (belt::BeltRow, row(6.0), Pickable::IGNORE),
                 ],
             ),
         ],

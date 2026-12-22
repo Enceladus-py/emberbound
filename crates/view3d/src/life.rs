@@ -47,12 +47,13 @@ impl Gait {
     }
 
     /// Moves the gait on by `dt` seconds for a body now at `at` (in the 2D
-    /// world), and returns the motion to lay over its model.
-    pub(crate) fn step(&mut self, at: Vec2, dt: f32) -> Motion {
+    /// world), breathing `breath` times as deep as usual, and returns the
+    /// motion to lay over its model.
+    pub(crate) fn step(&mut self, at: Vec2, dt: f32, breath: f32) -> Motion {
         let moved = self.last.map_or(Vec2::ZERO, |last| at - last);
         self.last = Some(at);
         if dt <= 0.0 {
-            return self.motion();
+            return self.motion(breath);
         }
         // A jump of more than a few strides is a teleport or a respawn.
         let moved = if moved.length() > HOP_EVERY * 6.0 { Vec2::ZERO } else { moved };
@@ -62,12 +63,12 @@ impl Gait {
         self.walk += (target - self.walk) * ease;
         self.hop = (self.hop + moved.length() / HOP_EVERY * std::f32::consts::PI) % std::f32::consts::TAU;
         self.breath = (self.breath + dt * BREATH_RATE) % std::f32::consts::TAU;
-        self.motion()
+        self.motion(breath)
     }
 
-    fn motion(&self) -> Motion {
+    fn motion(&self, depth: f32) -> Motion {
         let bounce = self.hop.sin().abs();
-        let breath = self.breath.sin() * BREATH * (1.0 - self.walk);
+        let breath = self.breath.sin() * BREATH * depth * (1.0 - self.walk);
         let squash = LAND_SQUASH * (1.0 - bounce) * self.walk;
         let lean = -(self.velocity.x / FULL_WALK).clamp(-1.0, 1.0) * LEAN * self.walk;
         Motion {
@@ -113,7 +114,7 @@ mod tests {
         (0..(seconds / dt) as usize)
             .map(|_| {
                 at += velocity * dt;
-                gait.step(at, dt)
+                gait.step(at, dt, 1.0)
             })
             .collect()
     }
@@ -142,8 +143,8 @@ mod tests {
     #[test]
     fn a_teleport_is_not_a_step() {
         let mut gait = Gait::new(0);
-        gait.step(Vec2::ZERO, 1.0 / 60.0);
-        let motion = gait.step(Vec2::new(500.0, 0.0), 1.0 / 60.0);
+        gait.step(Vec2::ZERO, 1.0 / 60.0, 1.0);
+        let motion = gait.step(Vec2::new(500.0, 0.0), 1.0 / 60.0, 1.0);
         assert_eq!(motion.lean, 0.0);
     }
 

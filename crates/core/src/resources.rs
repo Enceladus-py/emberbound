@@ -285,17 +285,17 @@ pub struct RunAchievements(pub Vec<emberbound_domain::achievements::AchievementI
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunGear(pub Vec<emberbound_domain::gear::Found>);
 
-/// The potions the run under way can drink, one a belt slot (#421): the
-/// profile's belt as far as its satchel holds them, set by the app when the
-/// run starts. A slot drunk is emptied.
+/// The potions the run under way wears, one a belt slot (#421): the
+/// profile's belt as far as its satchel holds them, used up by the app as the
+/// run starts.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq, Deref, DerefMut)]
 pub struct RunBelt(pub emberbound_domain::potions::Belt);
 
-/// What the potions drunk this run are doing (#421), on the run's clock
-/// ([`RunStats::elapsed`]). Reset and written by the app's command handler;
-/// read by `world` (speed), `combat` (fury, shield, magnet) and `ui`.
+/// What the potions in the run's belt do (#421), all run long. Set by the app
+/// as the run starts, which also drinks the healing draught; `combat` spends
+/// the shield. Read by `world` (speed), `combat` (fury, magnet) and `ui`.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Deref, DerefMut)]
-pub struct PotionEffects(pub emberbound_domain::potions::ActiveEffects);
+pub struct PotionEffects(pub emberbound_domain::potions::BeltEffects);
 
 /// The items of gear gathered from the field in the run under way or the one
 /// just ended (#422), in the order gathered: `combat` keeps it (empty at

@@ -98,7 +98,7 @@ pub fn resolve(
     // Run variety: the ember ward, and word of the hero's blows for the kut.
     mut kut: Kut,
     // Potions (#421): the Fury Flask's blows and the Ember Shield.
-    (mut potions, run): (ResMut<emberbound_core::PotionEffects>, Res<emberbound_core::RunStats>),
+    mut potions: ResMut<emberbound_core::PotionEffects>,
 ) {
     // The hero's mercy window is inserted through `Commands`, so it is not
     // visible to later requests of this same frame; remember it here.
@@ -180,16 +180,13 @@ pub fn resolve(
         if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
             outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
         }
-        // The Fury Flask: the hero's own blows land harder while it lasts.
-        if request.attack.hero_blow && !is_hero {
-            let fury = potions.damage_factor(run.elapsed);
-            if fury != 1.0 {
-                outcome.amount = (outcome.amount * fury).round();
-            }
+        // The Fury Flask: the hero's own blows land harder.
+        if request.attack.hero_blow && !is_hero && potions.fury > 0.0 {
+            outcome.amount = (outcome.amount * (1.0 + potions.fury)).round();
         }
         // The Ember Shield soaks up blows on the hero while it holds.
-        if is_hero && potions.shield_left(run.elapsed) > 0.0 {
-            outcome.amount = potions.absorb(outcome.amount, run.elapsed);
+        if is_hero && potions.shield > 0.0 {
+            outcome.amount = potions.absorb(outcome.amount);
             // All of it soaked up: no hit at all, as the Ember Ward's (no
             // poison, no flinch), with the same mercy after it.
             if outcome.amount <= 0.0 {
@@ -444,17 +441,13 @@ mod tests {
 
     #[test]
     fn the_ember_shield_soaks_blows_until_spent() {
-        use emberbound_domain::potions::{PotionId, PotionTable};
+        use emberbound_domain::potions::{Belt, BeltEffects, PotionId, PotionTable};
         let mut app = app();
         let hero = spawn_hero(&mut app);
-        let table = PotionTable::shipped();
-        app.world_mut().resource_mut::<emberbound_core::PotionEffects>().drink(
-            PotionId::EmberShield,
-            &table,
-            0.0,
-            100.0,
-        );
-        let soak = app.world().resource::<emberbound_core::PotionEffects>().shield_left(0.0);
+        let belt = Belt::of([PotionId::EmberShield]);
+        let effects = BeltEffects::of(&belt, &PotionTable::shipped(), 100.0);
+        app.world_mut().resource_mut::<emberbound_core::PotionEffects>().0 = effects;
+        let soak = app.world().resource::<emberbound_core::PotionEffects>().shield;
         hit(&mut app, hero, AttackProfile::flat(soak - 1.0, 0.0));
         app.update();
         assert_eq!(health(&app, hero), 100.0, "soaked up");

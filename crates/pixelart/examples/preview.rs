@@ -490,6 +490,7 @@ fn main() -> std::io::Result<()> {
                 CampLectern,
                 CampRoost,
                 CampGate,
+                CampBoard,
                 CampPortal,
                 CampYurt,
                 CampBottles,

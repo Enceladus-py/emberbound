@@ -607,6 +607,35 @@ mod tests {
         assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "counted once");
     }
 
+    /// A run uses up one of each potion in the belt as it starts, and they
+    /// are at work from its first step; the belt stays set for the next.
+    #[test]
+    fn the_belt_is_used_up_as_the_run_starts() {
+        use emberbound_domain::potions::{Belt, PotionId};
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+        let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+        for potion in [PotionId::FuryFlask, PotionId::FuryFlask, PotionId::EmberShield] {
+            profile.satchel.add(potion, 9);
+        }
+        profile.satchel.belt = Belt::of([PotionId::FuryFlask, PotionId::EmberShield]);
+        app.world_mut().write_message(ChangeScreen(GameState::InRun));
+        app.update();
+        app.update();
+
+        let satchel = &app.world().resource::<PlayerProfile>().satchel;
+        assert_eq!((satchel.count(PotionId::FuryFlask), satchel.count(PotionId::EmberShield)), (1, 0));
+        assert_eq!(satchel.run_belt(), Belt::of([PotionId::FuryFlask]), "the next run takes the next one");
+        let effects = app.world().resource::<emberbound_core::PotionEffects>();
+        assert!(effects.fury > 0.0);
+        let most = app.world().resource::<HeroState>().stats.max_health;
+        assert!(effects.shield > 0.0 && effects.shield < most);
+    }
+
     /// The gear worn changes the hero's starting stats, and a reload of the
     /// tuning mid-run keeps it.
     #[test]

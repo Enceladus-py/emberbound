@@ -14,8 +14,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Facing, FxRng, GameState, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim, SpriteId,
-    SpriteLibrary, Terrain, Tuning, Velocity, ViewAngle, YSort, animate_sprites, companion_sprite,
+    DailyRun, Facing, FxRng, GameState, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim,
+    SpriteId, SpriteLibrary, Terrain, Tuning, Velocity, ViewAngle, YSort, animate_sprites, companion_sprite,
     facing_toward, gear_icon_frame, hero_cycle, layer,
 };
 use emberbound_domain::forge::Branch;
@@ -102,6 +102,7 @@ pub(super) struct Folk(pub(super) NpcId);
 /// of the belt beside the cauldron: what changes with the profile.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Shows {
+    Daily,
     Forge,
     Realm,
     Gear(Slot),
@@ -147,7 +148,7 @@ fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
     companion_sprite(hero.dragon, stage)
 }
 
-/// Their idle and talking sheets; the gate has one look.
+/// Their idle and talking sheets; the gate and the board have one.
 fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
     match npc {
         NpcId::Smith => (SpriteId::SmithIdle, SpriteId::SmithTalk),
@@ -157,6 +158,7 @@ fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
         NpcId::Chronicler => (SpriteId::ChroniclerIdle, SpriteId::ChroniclerTalk),
         NpcId::DragonKeeper => (SpriteId::KeeperIdle, SpriteId::KeeperTalk),
         NpcId::RealmGate => (SpriteId::CampGate, SpriteId::CampGate),
+        NpcId::NoticeBoard => (SpriteId::CampBoard, SpriteId::CampBoard),
     }
 }
 
@@ -227,9 +229,17 @@ fn raise(
     }
     for spec in hub.shown(profile.stats.runs) {
         let at = Vec2::from(spec.at);
-        let fps = if spec.npc == NpcId::RealmGate { 1.5 } else { IDLE_FPS };
+        let fps = match spec.npc {
+            NpcId::RealmGate => 1.5,
+            // Its frames are today's challenge, open or done: `dress` picks.
+            NpcId::NoticeBoard => 0.0,
+            _ => IDLE_FPS,
+        };
         let folk = stand(&mut commands, &library, sheets(spec.npc).0, fps, at);
         commands.entity(folk).insert(Folk(spec.npc));
+        if spec.npc == NpcId::NoticeBoard {
+            commands.entity(folk).insert(Shows::Daily);
+        }
         if spec.npc == NpcId::RealmGate {
             // The light stands in the arch, a step behind its stones.
             let light =
@@ -297,6 +307,7 @@ fn dress(
     library: Res<SpriteLibrary>,
     tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
+    daily: Res<DailyRun>,
     mut hero: ResMut<HeroState>,
     mut shows: Query<(&Shows, &mut Sprite, &mut Visibility, &mut Transform), Without<Dragon>>,
     mut dragon: Query<(&mut Dragon, &mut Sprite, &mut SpriteAnim)>,
@@ -324,6 +335,7 @@ fn dress(
     let belt = profile.satchel.run_belt();
     for (what, mut sprite, mut visibility, mut transform) in &mut shows {
         let frame = match *what {
+            Shows::Daily => Some(usize::from(profile.daily.best_on(daily.today).is_some())),
             Shows::Forge => Some(forge_glow(&profile)),
             Shows::Gear(slot) => {
                 if transform.scale.x != GEAR_SCALE {
@@ -450,7 +462,7 @@ fn gesture(
     let hub = &tuning.hub;
     let near = camp.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
     for (&Folk(npc), mut sprite, mut anim) in &mut folk {
-        if npc == NpcId::RealmGate {
+        if matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard) {
             continue;
         }
         let Some(spec) = hub.spec(npc) else { continue };
@@ -547,7 +559,7 @@ mod tests {
         for &npc in NpcId::ALL {
             let (idle, talk) = sheets(npc);
             assert!(seen.insert(idle), "{npc:?}");
-            assert!(npc == NpcId::RealmGate || seen.insert(talk), "{npc:?}");
+            assert!(matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard) || seen.insert(talk), "{npc:?}");
         }
     }
 

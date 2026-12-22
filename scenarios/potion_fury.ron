@@ -1,15 +1,13 @@
-// Potions (#421): the Fury Flask makes the hero's blows land a quarter
-// harder for 12 s: swinging in the same horde, the hero fells more than
-// without it (at this seed, 12 kills by tick 270
-// without the flask, 15 with it).
+// Potions (#421): three Fury Flasks in the belt make the hero's blows land
+// 30% harder all run: swinging in the same horde, the hero fells more than
+// without them (at this seed, 12 kills by tick 270 without, 15 with).
 (
     seed: 5,
     ticks: 300,
     loadout: (Warrior, Cinder, Emberwood),
     weapon: Longsword,
-    belt: [FuryFlask],
+    belt: [FuryFlask, FuryFlask, FuryFlask],
     commands: [
-        UsePotion(slot: 0),
         SpawnHorde(count: 40),
         Heal, Hold(intent: (attack: true), ticks: 150),
         Heal, Hold(intent: (attack: true), ticks: 150),
