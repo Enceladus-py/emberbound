@@ -225,7 +225,6 @@ mod tests {
     use super::*;
     use crate::analytics::{DeathCause, Purchase};
     use crate::bestiary::MonsterKind;
-    use crate::forge::ForgeUpgrade;
     use crate::gear::{GearId, Rarity};
     use crate::profile::{HeroId, RealmId};
 
@@ -306,7 +305,7 @@ mod tests {
         collector.record(&death());
         collector.record(&run_end(130));
         collector.record(&GameEvent::Purchased {
-            item: Purchase::Forge { upgrade: ForgeUpgrade::Vitality, rank: 2 },
+            item: Purchase::Forge { node: crate::forge::ForgeNode::HearthVigor, price: 60 },
         });
         collector.record(&GameEvent::ReviveUsed { price: 100 });
         collector.record(&GameEvent::GearFound {
@@ -321,10 +320,10 @@ mod tests {
         assert_eq!((summary.runs_started, summary.runs_ended, summary.victories), (1, 1, 0));
         assert_eq!(summary.seconds_played, 61);
         assert_eq!(summary.gold_earned, 130);
-        assert_eq!(summary.gold_spent, 300 + 100, "Vitality rank 2 is 100 × 3");
+        assert_eq!(summary.gold_spent, 100 + 60);
         assert_eq!(summary.revives, 1);
         assert_eq!(summary.deaths.get("frostfang/monster/snow_wolf"), Some(&1));
-        assert_eq!(summary.purchases.get("forge/vitality"), Some(&1));
+        assert_eq!(summary.purchases.get("forge/hearth_vigor"), Some(&1));
         assert_eq!(summary.gear_found.get("rare"), Some(&1));
         assert_eq!(collector.take_batch(), None, "the collector is empty again");
 

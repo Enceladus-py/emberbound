@@ -205,26 +205,39 @@ fn spending_takes_gold_only_from_a_wallet_that_holds_it() {
 }
 
 #[test]
-fn forge_ranks_are_bought_with_gold_and_saved() {
-    let mut profile = Profile { gold: 450, ..Profile::default() };
-    assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Ok(1));
-    assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Ok(2));
-    assert_eq!(profile.gold, 50);
-    assert_eq!(profile.upgrade_forge(ForgeUpgrade::Vitality), Err(ForgeError::Short { cost: 600 }));
-    assert_eq!((profile.gold, profile.forge.rank(ForgeUpgrade::Vitality)), (50, 2), "nothing spent");
-    profile.gold = 1_000_000;
-    while profile.upgrade_forge(ForgeUpgrade::Might).is_ok() {}
-    assert_eq!(profile.upgrade_forge(ForgeUpgrade::Might), Err(ForgeError::Maxed));
-    assert_eq!(profile.forge.rank(ForgeUpgrade::Might), crate::forge::MAX_RANK);
+fn forge_nodes_are_bought_with_gold_and_saved() {
+    let table = ForgeTable::shipped();
+    let first = table.next_cost(ForgeNode::BladeEdge, 0);
+    let mut profile = Profile { gold: first + 10, ..Profile::default() };
+    assert_eq!(profile.buy_forge_node(ForgeNode::Whetstone, &table), Err(ForgeError::NotLinked));
+    assert_eq!(profile.buy_forge_node(ForgeNode::BladeEdge, &table), Ok(first));
+    assert_eq!(profile.gold, 10);
+    let next = table.next_cost(ForgeNode::BladeHaste, 1);
+    assert_eq!(profile.buy_forge_node(ForgeNode::BladeHaste, &table), Err(ForgeError::Short { cost: next }));
+    assert_eq!(profile.gold, 10, "nothing spent");
 
     let back = Profile::from_text(&profile.to_text());
     assert_eq!(back.forge, profile.forge);
-    let odd = Profile::from_text("forge.vitality=7\nforge.might=lots\nforge.greed=300\nforge.luck=3\n");
-    assert_eq!(odd.forge.rank(ForgeUpgrade::Vitality), crate::forge::MAX_RANK, "counts as the cap");
-    assert!(odd.to_text().contains("forge.vitality=7"), "a newer build's higher rank is kept");
-    assert_eq!(odd.forge.rank(ForgeUpgrade::Greed), crate::forge::MAX_RANK);
-    assert_eq!(odd.forge.rank(ForgeUpgrade::Might), 0);
-    assert!(odd.to_text().contains("forge.luck=3"), "a newer build's upgrade is kept");
+    profile.forge.select(2);
+    assert!(profile.forge.active().nodes.is_empty(), "a new build starts from zero");
+    profile.forge.select(0);
+    let refund = profile.reset_forge_build(&table);
+    assert_eq!(refund, first - table.reset_fee(first));
+    assert_eq!(profile.gold, 10 + refund);
+}
+
+#[test]
+fn old_forge_ranks_are_refunded_once() {
+    let old =
+        Profile::from_text("gold=5\nforge.vitality=2\nforge.might=lots\nforge.greed=300\nforge.luck=3\n");
+    let refund = 100 + 300 + (120 + 360 + 720 + 1_200 + 1_800);
+    assert_eq!(old.gold, 5 + refund, "Vitality 2 and Greed at the old cap");
+    assert_eq!(old.forge.refunded, refund, "told once on the Forge screen");
+    assert!(old.forge.active().nodes.is_empty());
+    let text = old.to_text();
+    assert!(!text.contains("forge.vitality"), "never refunded twice");
+    assert!(text.contains("forge.luck=3"), "an unknown key is kept");
+    assert_eq!(Profile::from_text(&text).gold, old.gold);
 }
 
 #[test]

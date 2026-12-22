@@ -26,6 +26,8 @@
 //! CSV; without it the first realm is played and the output is as before.
 //! `--gear` has every run wear the listed items (by slug, one a slot), or
 //! the set of one rarity the tuning lists (`legendary`: every Legendary).
+//! `--forge blade|hearth|ember|node,...` starts every run with that Forge
+//! build (a whole branch by its name, or nodes by slug), so builds compare.
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
 //! shows the change from them; `--csv` writes one line per run.
 //!
@@ -69,7 +71,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--forge blade|node,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -394,6 +396,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
         picks: Vec::new(),
         realms: Vec::new(),
         gear: Vec::new(),
+        forge: Vec::new(),
         runs: 50,
         first_seed: 1,
         max_ticks: 20 * 60 * 60,
@@ -463,6 +466,28 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                             return Err(format!("--gear wears one item a slot: {slug} and {}", worn.slug()));
                         }
                         plan.gear.push(item);
+                    }
+                }
+            }
+            "--forge" => {
+                // A branch's name takes the whole branch; else node slugs.
+                use emberbound_domain::forge::{Branch, ForgeNode};
+                let list = value("--forge")?;
+                plan.forge.clear();
+                for word in list.split(',').map(str::trim) {
+                    let branch = match word {
+                        "blade" => Some(Branch::Blade),
+                        "hearth" => Some(Branch::Hearth),
+                        "ember" => Some(Branch::Ember),
+                        _ => None,
+                    };
+                    match branch {
+                        Some(branch) => {
+                            plan.forge.extend(ForgeNode::ALL.iter().filter(|node| node.branch() == branch))
+                        }
+                        None => plan
+                            .forge
+                            .push(ForgeNode::from_slug(word).ok_or(format!("unknown Forge node {word:?}"))?),
                     }
                 }
             }
@@ -758,6 +783,9 @@ mod tests {
         assert!(defaults.plan.gear.is_empty() && defaults.gear_rarity.is_none());
         let listed = parse_balance(&words("--gear swift_boots,bone_charm")).unwrap();
         assert_eq!(listed.plan.gear, [GearId::SwiftBoots, GearId::BoneCharm]);
+        let forge = parse_balance(&words("--forge hearth,blade_edge")).unwrap();
+        assert_eq!(forge.plan.forge.len(), 10, "the Hearth branch and one Blade node");
+        assert!(parse_balance(&words("--forge anvil")).unwrap_err().contains("anvil"));
         let set = parse_balance(&words("--gear legendary")).unwrap();
         assert_eq!((set.gear_rarity, set.plan.gear.len()), (Some(Rarity::Legendary), 0));
         assert!(parse_balance(&words("--gear mithril_ring")).unwrap_err().contains("mithril_ring"));

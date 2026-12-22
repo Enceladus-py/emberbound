@@ -1,82 +1,143 @@
-//! The Forge, reached from the main menu: lasting upgrades bought with gold
-//! between runs (#64; `emberbound_domain::forge`). The wallet sits top
-//! right; under the title, one row per upgrade with its name, what each rank
-//! gives, the ranks bought so far and a Buy button priced for the next rank,
-//! which reads Maxed once every rank is bought. Buying spends gold from the
-//! profile, which is saved like any other change to it. A press while short
-//! of gold, or once maxed, does nothing. Back, or the back input, returns to
-//! the main menu.
+//! The Forge, reached from the main menu: the skill tree bought with gold
+//! between runs (#423; `emberbound_domain::forge`).
+//!
+//! The wallet sits top right; under the title, a tab for each of the three
+//! builds (the one pressed becomes the build runs start with, for free).
+//! The middle of the screen is the tree: its nodes where `forge.ron` puts
+//! them, joined by their links, which glow ember where both ends are owned.
+//! Drag to pan, the +/- buttons to zoom; nodes stay at least 44 pixels
+//! across at the first zoom, also on a phone. Pressing a node picks it for
+//! the sheet along the bottom: its name, what it does, what it changes in
+//! the selected hero's starting stats, and Buy with its price (Owned, or
+//! "buy a linked node first"). The sheet's corner holds Reset, which asks
+//! for a second press and then refunds the build less the fee. An old
+//! save's Forge ranks, refunded when it was read, are told once in a line
+//! under the tabs. Back, or the back input, returns to the main menu.
 
 use bevy::prelude::*;
-use emberbound_core::{ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary};
-use emberbound_domain::forge::{ForgeUpgrade, GREED_PERCENT, MAX_RANK, MIGHT_PERCENT, VITALITY_HEALTH};
-use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_core::{
+    ChangeScreen, GameState, HeroState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
+};
+use emberbound_domain::boons::Stat;
+use emberbound_domain::forge::{BUILD_SLOTS, Branch, ForgeBuild, ForgeNode, NodeKind};
+use emberbound_domain::lexicon::{Key, Lang, effect_line, stat_value, text, upper};
 use emberbound_domain::profile::Profile;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, back_button};
+use crate::menu::{MenuItem, MenuPressed, MenuRow, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, text_shadow, title_beside_back};
+use crate::widgets::{label, panel, say, say_with, set_text, text_shadow, title_beside_back};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Forge), spawn_forge)
-        .add_systems(Update, (choose, go_back, refresh).chain().run_if(in_state(GameState::Forge)));
+        .add_systems(
+            OnExit(GameState::Forge),
+            |mut commands: Commands, mut profile: ResMut<PlayerProfile>| {
+                commands.remove_resource::<View>();
+                // The old ranks' refund is told once.
+                if profile.forge.refunded > 0 {
+                    profile.forge.refunded = 0;
+                }
+            },
+        )
+        .add_systems(
+            Update,
+            (choose, go_back, place_tree, refresh).chain().run_if(in_state(GameState::Forge)),
+        )
+        .add_observer(pan_by_drag);
 }
 
-/// An upgrade's row; it fits the 960 design pixel minimum width.
-const ROW_WIDTH: f32 = 900.0;
-/// Room for the ranks ("Kademe 5/5") and the Buy button (at most "Buy for
-/// 2250 gold"), so the columns line up from row to row.
-const RANK_WIDTH: f32 = 180.0;
-const BUY_WIDTH: f32 = 340.0;
+/// Logical pixels between neighbouring nodes at zoom 1.
+const SPACING: f32 = 78.0;
+/// A small node's side in logical pixels at zoom 1 (a thumb's 44 and more).
+const NODE_SIZE: f32 = 48.0;
+const ZOOMS: [f32; 4] = [0.75, 1.0, 1.25, 1.5];
+/// The zoom the screen opens at (its index in [`ZOOMS`]).
+const FIRST_ZOOM: usize = 1;
+/// A link's thickness in logical pixels.
+const LINK_WIDTH: f32 = 4.0;
+/// The sheet along the bottom, in design pixels.
+const SHEET_HEIGHT: f32 = 150.0;
+
+/// Where the tree is looked at: the pan in logical pixels and the zoom.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+struct View {
+    pan: Vec2,
+    zoom: usize,
+    /// The node on the sheet.
+    picked: ForgeNode,
+    /// Reset was pressed once: the next press resets.
+    reset_armed: bool,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View { pan: Vec2::ZERO, zoom: FIRST_ZOOM, picked: ForgeNode::Start, reset_armed: false }
+    }
+}
 
 /// What a button on the screen does.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
-    Buy(ForgeUpgrade),
+    Tab(usize),
+    Node(ForgeNode),
+    ZoomIn,
+    ZoomOut,
+    Buy,
+    Reset,
     Back,
 }
 
-/// The gold in the wallet.
+/// The tree's area, which takes drags.
+#[derive(Component)]
+struct Canvas;
+
+/// The zero-size anchor the tree is drawn round, at the area's centre.
+#[derive(Component)]
+struct Anchor;
+
+/// A link between two nodes.
+#[derive(Component, Debug, Clone, Copy)]
+struct Link(ForgeNode, ForgeNode);
+
 #[derive(Component)]
 struct Wallet;
 
-/// The ranks bought of an upgrade.
+/// A build tab's caption.
 #[derive(Component)]
-struct RankText(ForgeUpgrade);
+struct TabCaption(usize);
 
-/// An upgrade's Buy caption: its next price, or Maxed.
+/// The sheet's lines: the node's name, what it does and the button captions.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+enum SheetText {
+    Name,
+    Lines,
+    Buy,
+    Reset,
+}
+
+/// The line telling of an old save's refunded ranks.
 #[derive(Component)]
-struct BuyCaption(ForgeUpgrade);
+struct RefundNote;
 
-/// What each rank of `upgrade` gives.
-fn effect(upgrade: ForgeUpgrade, lang: Lang) -> String {
-    let key = Key::ForgeEffect(upgrade);
-    match upgrade {
-        ForgeUpgrade::Vitality => say_with(lang, key, &[&VITALITY_HEALTH]),
-        ForgeUpgrade::Might => say_with(lang, key, &[&MIGHT_PERCENT]),
-        ForgeUpgrade::Greed => say_with(lang, key, &[&GREED_PERCENT]),
+fn branch_color(branch: Branch) -> Color {
+    match branch {
+        Branch::Start => theme::PARCHMENT,
+        Branch::Blade => theme::FLAME,
+        Branch::Hearth => theme::MOSS,
+        Branch::Ember => theme::XP,
+        Branch::Bridge => theme::FROST,
     }
 }
 
-fn rank_text(profile: &Profile, upgrade: ForgeUpgrade, lang: Lang) -> String {
-    say_with(lang, Key::ForgeRank, &[&profile.forge.rank(upgrade), &MAX_RANK])
-}
-
-/// The Buy button's caption and its colour: muted while the wallet is short.
-fn buy_caption(profile: &Profile, upgrade: ForgeUpgrade, lang: Lang) -> (String, Color) {
-    match profile.forge.next_cost(upgrade) {
-        Some(cost) => {
-            let color = if profile.gold >= cost { theme::XP } else { theme::MUTED };
-            (say_with(lang, Key::ForgeBuyFor, &[&cost]), color)
-        }
-        None => (say(lang, Key::ForgeMaxed), theme::MOSS),
-    }
-}
-
-/// Whether the next rank of `upgrade` can be bought now.
-fn affordable(profile: &Profile, upgrade: ForgeUpgrade) -> bool {
-    profile.forge.next_cost(upgrade).is_some_and(|cost| profile.gold >= cost)
+/// A node's side in logical pixels at `zoom`.
+fn node_size(kind: NodeKind, zoom: f32) -> f32 {
+    let factor = match kind {
+        NodeKind::Small => 1.0,
+        NodeKind::Notable | NodeKind::Start => 1.2,
+        NodeKind::Keystone => 1.4,
+    };
+    NODE_SIZE * factor * zoom
 }
 
 fn spawn_forge(
@@ -84,9 +145,11 @@ fn spawn_forge(
     fire: Res<HearthFire>,
     library: Res<SpriteLibrary>,
     profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
     language: Res<Language>,
 ) {
     let lang = language.0;
+    commands.insert_resource(View::default());
     commands
         .spawn((
             DespawnOnExit(GameState::Forge),
@@ -94,16 +157,79 @@ fn spawn_forge(
                 position_type: PositionType::Absolute,
                 width: percent(100),
                 height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(18),
                 ..default()
             },
             BackgroundColor(theme::NIGHT),
         ))
         .with_children(|root| {
             root.spawn(backdrop(&fire, MENU_DIM));
+            // The tree, under everything else.
+            root.spawn((
+                Canvas,
+                Pickable::default(),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    top: px(0),
+                    bottom: px(SHEET_HEIGHT),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+            ))
+            .with_children(|canvas| {
+                canvas
+                    .spawn((
+                        Anchor,
+                        Pickable::IGNORE,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(50),
+                            top: percent(55),
+                            width: px(0),
+                            height: px(0),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|anchor| {
+                        for spec in &tuning.forge.nodes {
+                            for &other in &spec.links {
+                                anchor.spawn((
+                                    Link(spec.node, other),
+                                    Pickable::IGNORE,
+                                    Node { position_type: PositionType::Absolute, ..default() },
+                                    BackgroundColor(theme::PANEL_BORDER),
+                                    UiTransform::IDENTITY,
+                                ));
+                            }
+                        }
+                        for (index, spec) in tuning.forge.nodes.iter().enumerate() {
+                            anchor.spawn((
+                                Item::Node(spec.node),
+                                MenuItem { order: 10 + index as u32, adjustable: false },
+                                MenuRow(1),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    border: px(3).all(),
+                                    border_radius: if spec.kind == NodeKind::Keystone {
+                                        BorderRadius::all(px(6))
+                                    } else {
+                                        BorderRadius::MAX
+                                    },
+                                    ..default()
+                                },
+                                BackgroundColor(theme::PANEL),
+                                BorderColor::all(theme::PANEL_BORDER),
+                            ));
+                        }
+                    });
+            });
+            root.spawn((
+                label(say(lang, Key::MenuForge), font::TITLE, theme::EMBER),
+                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+                title_beside_back(),
+            ));
+            root.spawn((Item::Back, back_button(99, say(lang, Key::Back), &library)));
             root.spawn((
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
@@ -112,85 +238,261 @@ fn spawn_forge(
                     text_shadow(font::TITLE),
                 )],
             ));
-            root.spawn((
-                label(say(lang, Key::MenuForge), font::TITLE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                title_beside_back(),
-            ));
-            root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
-                .with_children(|list| {
-                    for (order, upgrade) in ForgeUpgrade::ALL.into_iter().enumerate() {
-                        list.spawn(upgrade_row(order as u32, upgrade, &profile, lang));
+            // The build tabs and the refund note under the title.
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                top: px(76),
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6),
+                ..default()
+            })
+            .with_children(|top| {
+                top.spawn(Node { column_gap: px(10), ..default() }).with_children(|tabs| {
+                    for slot in 0..BUILD_SLOTS {
+                        tabs.spawn((
+                            Item::Tab(slot),
+                            MenuItem { order: slot as u32, adjustable: false },
+                            MenuRow(0),
+                            Node {
+                                min_width: px(150),
+                                padding: UiRect::axes(px(16), px(8)),
+                                border: px(3).all(),
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            BackgroundColor(theme::PANEL),
+                            BorderColor::all(theme::PANEL_BORDER),
+                            children![(
+                                TabCaption(slot),
+                                label(
+                                    say_with(lang, Key::ForgeBuildTab, &[&(slot + 1)]),
+                                    font::BODY,
+                                    theme::PARCHMENT
+                                )
+                            )],
+                        ));
                     }
                 });
-            let back = ForgeUpgrade::ALL.len() as u32;
-            root.spawn((Item::Back, back_button(back, say(lang, Key::Back), &library)));
+                let note = if profile.forge.refunded > 0 {
+                    say_with(lang, Key::ForgeRefunded, &[&profile.forge.refunded])
+                } else {
+                    String::new()
+                };
+                top.spawn((RefundNote, label(note, font::SMALL, theme::XP), text_shadow(font::SMALL)));
+            });
+            // Zoom, on the right.
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                right: px(24),
+                top: px(150),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(10),
+                ..default()
+            })
+            .with_children(|zoom| {
+                for (item, caption, order) in [(Item::ZoomIn, "+", 50), (Item::ZoomOut, "-", 51)] {
+                    zoom.spawn((
+                        item,
+                        MenuItem { order, adjustable: false },
+                        Node {
+                            width: px(56),
+                            height: px(56),
+                            border: px(3).all(),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        BackgroundColor(theme::PANEL),
+                        BorderColor::all(theme::PANEL_BORDER),
+                        children![label(caption, font::TITLE, theme::PARCHMENT)],
+                    ));
+                }
+            });
+            // The sheet along the bottom.
+            root.spawn(panel(Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                bottom: px(0),
+                height: px(SHEET_HEIGHT),
+                padding: UiRect::axes(px(24), px(10)),
+                column_gap: px(20),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            }))
+            .with_children(|sheet| {
+                sheet
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(4),
+                        flex_shrink: 1.0,
+                        ..default()
+                    })
+                    .with_children(|words| {
+                        words.spawn((SheetText::Name, label("", font::BODY, theme::EMBER)));
+                        words.spawn((SheetText::Lines, label("", font::SMALL, theme::PARCHMENT)));
+                    });
+                sheet
+                    .spawn(Node { column_gap: px(12), align_items: AlignItems::Center, ..default() })
+                    .with_children(|buttons| {
+                        for (item, text, order) in
+                            [(Item::Buy, SheetText::Buy, 60), (Item::Reset, SheetText::Reset, 61)]
+                        {
+                            buttons.spawn((
+                                item,
+                                MenuItem { order, adjustable: false },
+                                MenuRow(2),
+                                Node {
+                                    min_width: px(150),
+                                    min_height: px(56),
+                                    padding: UiRect::axes(px(16), px(8)),
+                                    border: px(3).all(),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(theme::PANEL),
+                                BorderColor::all(theme::PANEL_BORDER),
+                                children![(text, label("", font::BODY, theme::PARCHMENT))],
+                            ));
+                        }
+                    });
+            });
             root.spawn((
-                label("", font::SMALL, theme::MUTED),
-                DeviceText { keyboard: Key::MenuKeys, touch: None },
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(SHEET_HEIGHT + 8.0),
+                    left: px(24),
+                    ..default()
+                },
+                children![(
+                    label(say(lang, Key::ForgeHint), font::SMALL, theme::MUTED),
+                    text_shadow(font::SMALL)
+                )],
             ));
         });
 }
 
-/// One upgrade: its name and effect, its ranks, and its Buy button.
-fn upgrade_row(order: u32, upgrade: ForgeUpgrade, profile: &Profile, lang: Lang) -> impl Bundle + use<> {
-    let (caption, color) = buy_caption(profile, upgrade, lang);
-    (
-        panel(Node {
-            width: px(ROW_WIDTH),
-            padding: UiRect::axes(px(16), px(8)),
-            column_gap: px(14),
-            align_items: AlignItems::Center,
-            ..default()
-        }),
-        children![
-            (
-                Node { flex_grow: 1.0, flex_direction: FlexDirection::Column, row_gap: px(2), ..default() },
-                children![
-                    label(say(lang, Key::ForgeUpgrade(upgrade)), font::BODY, theme::PARCHMENT),
-                    label(effect(upgrade, lang), font::SMALL, theme::MUTED),
-                ],
-            ),
-            (
-                RankText(upgrade),
-                label(rank_text(profile, upgrade, lang), font::BODY, theme::XP),
-                Node { width: px(RANK_WIDTH), ..default() },
-            ),
-            (
-                Item::Buy(upgrade),
-                MenuItem { order, adjustable: false },
-                Node {
-                    width: px(BUY_WIDTH),
-                    padding: UiRect::axes(px(16), px(8)),
-                    border: px(3).all(),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                BackgroundColor(theme::PANEL),
-                BorderColor::all(theme::PANEL_BORDER),
-                children![(BuyCaption(upgrade), label(caption, font::BODY, color))],
-            ),
-        ],
-    )
+/// Drags on the tree pan it.
+fn pan_by_drag(
+    drag: On<PointerDrag>,
+    parts: Query<(), Or<(With<Canvas>, With<Item>)>>,
+    view: Option<ResMut<View>>,
+) {
+    let Some(mut view) = view else { return };
+    // Window pixels, as the view's pan.
+    if parts.contains(drag.event_target()) {
+        view.pan += drag.delta;
+    }
 }
 
+/// What buying `node` changes in the selected hero's starting stats: one
+/// line per stat its effects touch.
+fn preview(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> Vec<String> {
+    let selected = profile.selected;
+    let stats_with = |build: &ForgeBuild| {
+        let mut hero = HeroState::new(tuning, selected.hero, selected.weapon);
+        hero.equip(tuning, profile.equipped);
+        build.strengthen(&tuning.forge, &mut hero.stats);
+        hero.stats
+    };
+    let now = profile.forge.active();
+    let mut then = now.clone();
+    then.nodes.insert(node);
+    let (before, after) = (stats_with(now), stats_with(&then));
+    let mut stats: Vec<Stat> = Vec::new();
+    for effect in &tuning.forge.spec(node).effects {
+        if !stats.contains(&effect.stat) {
+            stats.push(effect.stat);
+        }
+    }
+    stats
+        .into_iter()
+        .map(|stat| {
+            say_with(
+                lang,
+                Key::StatChange,
+                &[
+                    &text(lang, Key::StatName(stat)),
+                    &stat_value(lang, stat, stat.get(&before)),
+                    &stat_value(lang, stat, stat.get(&after)),
+                ],
+            )
+        })
+        .collect()
+}
+
+/// The sheet's lines for `node`: what it does, and what it would change.
+fn sheet_lines(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> String {
+    let spec = tuning.forge.spec(node);
+    if spec.kind == NodeKind::Start {
+        return say(lang, Key::ForgeStartLine);
+    }
+    let mut lines: Vec<String> =
+        spec.effects.iter().map(|effect| upper(lang, &effect_line(lang, effect))).collect();
+    if spec.gold_percent > 0 {
+        lines.push(say_with(lang, Key::ForgeGoldShare, &[&spec.gold_percent]));
+    }
+    if !profile.forge.active().owns(node) {
+        lines.extend(preview(node, profile, tuning, lang));
+    }
+    lines.join("\n")
+}
+
+/// The Buy button's caption and colour for `node`.
+fn buy_caption(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
+    let build = profile.forge.active();
+    if build.owns(node) {
+        (say(lang, Key::ForgeOwned), theme::MOSS)
+    } else if !build.can_reach(node, &tuning.forge) {
+        (say(lang, Key::ForgeNotLinked), theme::MUTED)
+    } else {
+        let cost = build.next_cost(node, &tuning.forge);
+        let color = if profile.gold >= cost { theme::XP } else { theme::MUTED };
+        (say_with(lang, Key::ForgeBuyFor, &[&cost]), color)
+    }
+}
+
+/// The Reset button's caption: the refund asked about after one press.
+fn reset_caption(armed: bool, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
+    let spent = profile.forge.active().spent;
+    if armed {
+        let refund = spent - tuning.forge.reset_fee(spent);
+        (say_with(lang, Key::ForgeResetConfirm, &[&refund]), theme::HEALTH)
+    } else if spent == 0 && profile.forge.active().nodes.is_empty() {
+        (say(lang, Key::ForgeReset), theme::MUTED)
+    } else {
+        (say(lang, Key::ForgeReset), theme::PARCHMENT)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
+    tuning: Res<Tuning>,
+    view: Option<ResMut<View>>,
     mut profile: ResMut<PlayerProfile>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
+    let Some(mut view) = view else { return };
     for press in pressed.read() {
-        match items.get(press.item) {
-            // Short of gold or maxed: nothing happens, and the profile is
-            // not even touched, so nothing is saved.
-            Ok(&Item::Buy(upgrade)) if affordable(&profile, upgrade) => {
-                _ = profile.upgrade_forge(upgrade);
-            }
-            Ok(&Item::Back) => {
-                screens.write(ChangeScreen(GameState::MainMenu));
-            }
-            _ => {}
+        let Ok(&item) = items.get(press.item) else { continue };
+        let armed = std::mem::take(&mut view.reset_armed);
+        match item {
+            Item::Back => _ = screens.write(ChangeScreen(GameState::MainMenu)),
+            Item::Tab(slot) => _ = profile.forge.select(slot),
+            Item::Node(node) => view.picked = node,
+            Item::ZoomIn => view.zoom = (view.zoom + 1).min(ZOOMS.len() - 1),
+            Item::ZoomOut => view.zoom = view.zoom.saturating_sub(1),
+            // Short of gold, not linked or owned: nothing happens; the
+            // button says why.
+            Item::Buy => _ = profile.buy_forge_node(view.picked, &tuning.forge),
+            Item::Reset if armed => _ = profile.reset_forge_build(&tuning.forge),
+            Item::Reset => view.reset_armed = !profile.forge.active().nodes.is_empty(),
         }
     }
 }
@@ -201,37 +503,130 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     }
 }
 
-type ForgeTexts<'w, 's> = Query<
+/// Lays the tree out for the view: every node and link where the pan and
+/// zoom put them, in logical pixels made UI pixels (so the nodes stay
+/// thumb-sized on a phone).
+fn place_tree(
+    view: Option<Res<View>>,
+    scale: Option<Res<UiScale>>,
+    tuning: Res<Tuning>,
+    mut nodes: Query<(&Item, &mut Node), Without<Link>>,
+    mut links: Query<(&Link, &mut Node, &mut UiTransform), Without<Item>>,
+) {
+    let Some(view) = view else { return };
+    let ui = 1.0 / scale.map_or(1.0, |scale| scale.0).max(0.01);
+    let zoom = ZOOMS[view.zoom];
+    let at = |node: ForgeNode| {
+        let (x, y) = tuning.forge.spec(node).at;
+        (Vec2::new(x, -y) * SPACING * zoom + view.pan) * ui
+    };
+    for (item, mut node) in &mut nodes {
+        let Item::Node(id) = *item else { continue };
+        let side = node_size(tuning.forge.spec(id).kind, zoom) * ui;
+        let centre = at(id);
+        let wanted = (px(centre.x - side / 2.0), px(centre.y - side / 2.0), px(side));
+        if (node.left, node.top, node.width) != wanted {
+            (node.left, node.top, node.width, node.height) = (wanted.0, wanted.1, wanted.2, wanted.2);
+        }
+    }
+    for (&Link(from, to), mut node, mut transform) in &mut links {
+        let (a, b) = (at(from), at(to));
+        let length = a.distance(b);
+        let middle = (a + b) / 2.0;
+        let thick = LINK_WIDTH * ui;
+        let wanted = (px(middle.x - length / 2.0), px(middle.y - thick / 2.0), px(length), px(thick));
+        if (node.left, node.top, node.width, node.height) != wanted {
+            (node.left, node.top, node.width, node.height) = wanted;
+        }
+        let turn = Rot2::radians((b - a).to_angle());
+        if transform.rotation != turn {
+            transform.rotation = turn;
+        }
+    }
+}
+
+type Texts<'w, 's> = Query<
     'w,
     's,
     (
         &'static mut Text,
         &'static mut TextColor,
-        Option<&'static RankText>,
-        Option<&'static BuyCaption>,
+        Option<&'static SheetText>,
+        Option<&'static TabCaption>,
         Has<Wallet>,
     ),
-    Or<(With<RankText>, With<BuyCaption>, With<Wallet>)>,
+    Or<(With<SheetText>, With<TabCaption>, With<Wallet>)>,
 >;
 
-/// The wallet, the ranks and the prices follow the profile.
-fn refresh(profile: Res<PlayerProfile>, language: Res<Language>, mut texts: ForgeTexts) {
-    if !profile.is_changed() {
+/// Colours the nodes, links and tabs by the active build, and fills in the
+/// sheet and the wallet.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn refresh(
+    profile: Res<PlayerProfile>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    view: Option<Res<View>>,
+    mut texts: Texts,
+    mut nodes: Query<(&Item, &mut BackgroundColor, &mut BorderColor), Without<Link>>,
+    mut links: Query<(&Link, &mut BackgroundColor), Without<Item>>,
+) {
+    let Some(view) = view else { return };
+    if !profile.is_changed() && !language.is_changed() && !view.is_changed() {
         return;
     }
     let lang = language.0;
-    for (mut text, mut color, rank, buy, wallet) in &mut texts {
-        let (shown, tint) = if let Some(RankText(upgrade)) = rank {
-            (rank_text(&profile, *upgrade, lang), theme::XP)
-        } else if let Some(BuyCaption(upgrade)) = buy {
-            buy_caption(&profile, *upgrade, lang)
-        } else if wallet {
-            (say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP)
-        } else {
-            continue;
+    let build = profile.forge.active();
+    let forge = &tuning.forge;
+    for (item, mut fill, mut border) in &mut nodes {
+        match *item {
+            Item::Node(node) => {
+                let tint = branch_color(node.branch());
+                let (inside, rim) = if build.owns(node) {
+                    (tint.with_alpha(0.85), tint)
+                } else if build.can_reach(node, forge) {
+                    (theme::PANEL, tint)
+                } else {
+                    (theme::NIGHT, theme::PANEL_BORDER)
+                };
+                let rim = if node == view.picked { theme::PARCHMENT } else { rim };
+                fill.0 = inside;
+                border.set_all(rim);
+            }
+            Item::Tab(slot) => {
+                let active = slot == profile.forge.active_slot();
+                fill.0 = if active { theme::PANEL_FOCUS } else { theme::PANEL };
+                border.set_all(if active { theme::EMBER } else { theme::PANEL_BORDER });
+            }
+            _ => {}
+        }
+    }
+    for (&Link(from, to), mut fill) in &mut links {
+        fill.0 = if build.owns(from) && build.owns(to) { theme::EMBER } else { theme::PANEL_BORDER };
+    }
+    for (mut text, mut color, sheet, tab, wallet) in &mut texts {
+        let (value, tint) = match (sheet, tab) {
+            (Some(SheetText::Name), _) => {
+                (say(lang, Key::ForgeNodeName(view.picked)), branch_color(view.picked.branch()))
+            }
+            (Some(SheetText::Lines), _) => {
+                (sheet_lines(view.picked, &profile, &tuning, lang), theme::PARCHMENT)
+            }
+            (Some(SheetText::Buy), _) => buy_caption(view.picked, &profile, &tuning, lang),
+            (Some(SheetText::Reset), _) => reset_caption(view.reset_armed, &profile, &tuning, lang),
+            (None, Some(&TabCaption(slot))) => {
+                let active = slot == profile.forge.active_slot();
+                (
+                    say_with(lang, Key::ForgeBuildTab, &[&(slot + 1)]),
+                    if active { theme::EMBER } else { theme::PARCHMENT },
+                )
+            }
+            _ if wallet => (say_with(lang, Key::GoldAmount, &[&profile.gold]), theme::XP),
+            _ => continue,
         };
-        set_text(&mut text, shown);
-        color.set_if_neq(TextColor(tint));
+        set_text(&mut text, value);
+        if color.0 != tint {
+            color.0 = tint;
+        }
     }
 }
 
@@ -265,19 +660,9 @@ mod tests {
         app.update();
     }
 
-    fn caption(app: &mut App, upgrade: ForgeUpgrade) -> String {
-        let mut captions = app.world_mut().query::<(&BuyCaption, &Text)>();
-        captions.iter(app.world()).find(|(caption, _)| caption.0 == upgrade).unwrap().1.0.clone()
-    }
-
-    fn ranks(app: &mut App, upgrade: ForgeUpgrade) -> String {
-        let mut ranks = app.world_mut().query::<(&RankText, &Text)>();
-        ranks.iter(app.world()).find(|(rank, _)| rank.0 == upgrade).unwrap().1.0.clone()
-    }
-
-    fn wallet(app: &mut App) -> String {
-        let mut wallet = app.world_mut().query_filtered::<&Text, With<Wallet>>();
-        wallet.single(app.world()).unwrap().0.clone()
+    fn sheet(app: &mut App, part: SheetText) -> String {
+        let mut texts = app.world_mut().query::<(&SheetText, &Text)>();
+        texts.iter(app.world()).find(|(text, _)| **text == part).unwrap().1.0.clone()
     }
 
     fn profile(app: &App) -> Profile {
@@ -289,53 +674,77 @@ mod tests {
     }
 
     #[test]
-    fn each_upgrade_says_what_a_rank_gives() {
-        assert_eq!(effect(ForgeUpgrade::Vitality, Lang::En), "+5 MAX HEALTH A RANK");
-        assert_eq!(effect(ForgeUpgrade::Might, Lang::En), "+3% ATTACK DAMAGE A RANK");
-        assert_eq!(effect(ForgeUpgrade::Greed, Lang::Tr), "KADEME BAŞINA TURLARDAN +%5 ¤");
-    }
-
-    #[test]
-    fn buying_a_rank_spends_gold_and_raises_the_rank() {
-        let mut app = app(250);
-        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY ¤100");
-        assert_eq!(ranks(&mut app, ForgeUpgrade::Vitality), "RANK 0/5");
-        assert_eq!(wallet(&mut app), "¤250");
-
-        press(&mut app, Item::Buy(ForgeUpgrade::Vitality));
-        let bought = profile(&app);
-        assert_eq!((bought.gold, bought.forge.rank(ForgeUpgrade::Vitality)), (150, 1));
-        assert_eq!(bought.forge.rank(ForgeUpgrade::Might), 0, "the other upgrades are untouched");
-        assert_eq!(caption(&mut app, ForgeUpgrade::Vitality), "BUY ¤300");
-        assert_eq!(ranks(&mut app, ForgeUpgrade::Vitality), "RANK 1/5");
-        assert_eq!(wallet(&mut app), "¤150");
-    }
-
-    #[test]
-    fn buying_while_short_or_maxed_changes_nothing() {
-        let mut app = app(149);
-        let before = profile(&app);
-        press(&mut app, Item::Buy(ForgeUpgrade::Might));
-        assert_eq!(profile(&app), before, "the Might rank costs 150");
-        assert_eq!(caption(&mut app, ForgeUpgrade::Might), "BUY ¤150");
-
-        app.world_mut().resource_mut::<PlayerProfile>().forge.set(ForgeUpgrade::Greed, MAX_RANK);
-        app.world_mut().resource_mut::<PlayerProfile>().gold = 10_000;
-        app.update();
-        assert_eq!(caption(&mut app, ForgeUpgrade::Greed), "MAXED");
-        assert_eq!(ranks(&mut app, ForgeUpgrade::Greed), "RANK 5/5");
-        let before = profile(&app);
-        press(&mut app, Item::Buy(ForgeUpgrade::Greed));
-        assert_eq!(profile(&app), before);
-    }
-
-    #[test]
-    fn back_and_the_back_input_return_to_the_main_menu() {
+    fn every_node_has_a_button_and_every_link_a_line() {
         let mut app = app(0);
+        let tuning = Tuning::default();
+        let mut items = app.world_mut().query::<&Item>();
+        let nodes = items.iter(app.world()).filter(|item| matches!(item, Item::Node(_))).count();
+        assert_eq!(nodes, ForgeNode::ALL.len());
+        let mut links = app.world_mut().query::<&Link>();
+        let drawn = links.iter(app.world()).count();
+        assert_eq!(drawn, tuning.forge.nodes.iter().map(|spec| spec.links.len()).sum::<usize>());
+    }
+
+    #[test]
+    fn a_picked_node_shows_its_price_and_preview_and_is_bought() {
+        let tuning = Tuning::default();
+        let cost = tuning.forge.next_cost(ForgeNode::HearthVigor, 0);
+        let mut app = app(cost);
+        press(&mut app, Item::Node(ForgeNode::HearthVigor));
+        assert_eq!(sheet(&mut app, SheetText::Name), "VIGOR");
+        assert_eq!(sheet(&mut app, SheetText::Buy), format!("BUY ¤{cost}"));
+        assert!(sheet(&mut app, SheetText::Lines).contains("MAX HEALTH: 100 > 106"), "the preview");
+        press(&mut app, Item::Buy);
+        let bought = profile(&app);
+        assert_eq!(bought.gold, 0);
+        assert!(bought.forge.active().owns(ForgeNode::HearthVigor));
+        assert_eq!(sheet(&mut app, SheetText::Buy), "OWNED");
+
+        press(&mut app, Item::Node(ForgeNode::IronHearth));
+        assert_eq!(sheet(&mut app, SheetText::Buy), "BUY A LINKED NODE FIRST");
+        let before = profile(&app);
+        press(&mut app, Item::Buy);
+        assert_eq!(profile(&app), before, "not linked: nothing happens");
+    }
+
+    #[test]
+    fn tabs_switch_builds_and_reset_asks_twice() {
+        let mut app = app(10_000);
+        press(&mut app, Item::Node(ForgeNode::BladeEdge));
+        press(&mut app, Item::Buy);
+        press(&mut app, Item::Tab(2));
+        assert_eq!(profile(&app).forge.active_slot(), 2);
+        assert!(profile(&app).forge.active().nodes.is_empty(), "a new build starts from zero");
+        press(&mut app, Item::Tab(0));
+        let spent = profile(&app).forge.active().spent;
+        press(&mut app, Item::Reset);
+        assert!(sheet(&mut app, SheetText::Reset).starts_with("TAP AGAIN"));
+        assert!(profile(&app).forge.active().owns(ForgeNode::BladeEdge), "not yet");
+        press(&mut app, Item::Reset);
+        let after = profile(&app);
+        assert!(after.forge.active().nodes.is_empty());
+        let fee = Tuning::default().forge.reset_fee(spent);
+        assert_eq!(after.gold, 10_000 - fee);
+    }
+
+    #[test]
+    fn zoom_stays_in_range_and_back_returns_to_the_main_menu() {
+        let mut app = app(0);
+        for _ in 0..6 {
+            press(&mut app, Item::ZoomIn);
+        }
+        assert_eq!(app.world().resource::<View>().zoom, ZOOMS.len() - 1);
         press(&mut app, Item::Back);
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
         app.world_mut().resource_mut::<MenuInput>().back = true;
         app.update();
         assert_eq!(screens(&mut app), [ChangeScreen(GameState::MainMenu)]);
+    }
+
+    #[test]
+    fn nodes_stay_thumb_sized_at_the_first_zoom() {
+        for kind in [NodeKind::Small, NodeKind::Notable, NodeKind::Keystone, NodeKind::Start] {
+            assert!(node_size(kind, ZOOMS[FIRST_ZOOM]) >= 44.0);
+        }
     }
 }

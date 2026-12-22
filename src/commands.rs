@@ -35,7 +35,7 @@ use emberbound_core::{
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
-use emberbound_domain::forge::ForgeRanks;
+use emberbound_domain::forge::ForgeBuild;
 use emberbound_domain::gear::{Equipped, GearId, Slot};
 use emberbound_domain::potions::{Belt, PotionId};
 use emberbound_domain::profile::Loadout;
@@ -68,8 +68,8 @@ pub struct RunRecording {
     loadout: Loadout,
     /// The gear worn into the run.
     gear: Equipped,
-    /// The Forge ranks the run started with.
-    forge: ForgeRanks,
+    /// The Forge build the run started with.
+    forge: ForgeBuild,
     /// The potions in the run's belt (#421).
     belt: Belt,
     /// The Ember Trial picked for the run.
@@ -125,12 +125,12 @@ fn start_recording(
     mut recording: ResMut<RunRecording>,
 ) {
     // What the run was set up with: run setup wears exactly the profile's
-    // gear and Forge ranks, and the wallet decides a fall's revive offer.
+    // gear and Forge build, and the wallet decides a fall's revive offer.
     *recording = RunRecording {
         seed: seed.current,
         loadout: profile.selected,
         gear: profile.equipped,
-        forge: profile.forge,
+        forge: profile.forge.active().clone(),
         belt: belt.0,
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
@@ -284,7 +284,11 @@ pub(crate) fn apply_commands(
             | Command::StartRun { .. }
             | Command::Revive
             | Command::GiveUp
-            | Command::LeaveRun => {
+            | Command::LeaveRun
+            // The Forge is the menus' business, never a run's.
+            | Command::SetForge { .. }
+            | Command::BuyForgeNode { .. }
+            | Command::ResetForge => {
                 warn!("dropped {command:?}: nothing to do while fighting");
                 Turn::Next
             }
@@ -484,6 +488,9 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         | Command::Equip { .. }
         | Command::SetBelt { .. }
         | Command::GrantPotion { .. }
+        | Command::SetForge { .. }
+        | Command::BuyForgeNode { .. }
+        | Command::ResetForge
         | Command::GrantGear { .. } => state != GameState::InRun,
         _ => false,
     }
@@ -571,6 +578,17 @@ pub(crate) fn apply_frozen_commands(
         Command::GrantGear { item } => _ = profile.grant_gear(item),
         Command::SetBelt { slot, potion } => set_belt(&mut profile, slot, potion),
         Command::GrantPotion { potion } => grant_potion(&mut profile, potion, &tuning),
+        Command::SetForge { slot } => {
+            if !profile.forge.select(slot) {
+                warn!("ignored {command:?}: no such build");
+            }
+        }
+        Command::BuyForgeNode { node } => {
+            if let Err(error) = profile.buy_forge_node(node, &tuning.forge) {
+                warn!("ignored {command:?}: {error:?}");
+            }
+        }
+        Command::ResetForge => _ = profile.reset_forge_build(&tuning.forge),
         Command::Revive => {
             if death_screen.revive(&mut profile) {
                 recording.recorder.command(command);

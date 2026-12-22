@@ -190,7 +190,8 @@ fn spawn_game_over(
             tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(
                 false,
-                profile.forge.greed_percent() + tuning.director.trials.gold_percent_at(hero.trial),
+                profile.forge.active().gold_percent(&tuning.forge)
+                    + tuning.director.trials.gold_percent_at(hero.trial),
             ),
             profile.best_run,
             new_best.0,
@@ -222,7 +223,8 @@ fn spawn_victory(
             tuning.realms.spec(hero.realm).chain_length(),
             stats.payout(
                 true,
-                profile.forge.greed_percent() + tuning.director.trials.gold_percent_at(hero.trial),
+                profile.forge.active().gold_percent(&tuning.forge)
+                    + tuning.director.trials.gold_percent_at(hero.trial),
             ),
             profile.best_run,
             new_best.0,

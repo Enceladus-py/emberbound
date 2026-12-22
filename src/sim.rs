@@ -24,7 +24,7 @@ use emberbound_core::{
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
-use emberbound_domain::forge::{ForgeRanks, ForgeUpgrade};
+use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::GearId;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::Loadout;
@@ -300,10 +300,10 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Selects `loadout`, wears `gear` and sets the Forge ranks to `forge` for
+/// Selects `loadout`, wears `gear` and makes `forge` the active Forge build for
 /// the next run, owning all they need: a test fixture, not a player's pick,
 /// so it plays as asked whatever the profile had unlocked.
-fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[(ForgeUpgrade, u8)]) {
+fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[ForgeNode]) {
     let needed = app.world().resource::<Tuning>().realms.objectives_to_unlock;
     let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
     profile.own_and_select(loadout, needed);
@@ -311,7 +311,7 @@ fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[(Forg
         profile.grant_gear(item);
         profile.equip(item.slot(), Some(item));
     }
-    profile.forge = ForgeRanks::from_bought(forge);
+    profile.forge = ForgeBuilds::with_active(ForgeBuild::of(forge.iter().copied()));
 }
 
 /// Puts each potion of `belt` in the satchel and in its belt slot, for the
@@ -1150,7 +1150,7 @@ mod tests {
     #[derive(Default)]
     struct Start {
         gear: Vec<GearId>,
-        forge: Vec<(ForgeUpgrade, u8)>,
+        forge: Vec<ForgeNode>,
         gold: u64,
     }
 
@@ -1247,8 +1247,8 @@ mod tests {
     }
 
     #[test]
-    fn a_run_recorded_with_forge_ranks_replays_to_the_same_state() {
-        let forge = vec![(ForgeUpgrade::Vitality, 3), (ForgeUpgrade::Might, 2), (ForgeUpgrade::Greed, 1)];
+    fn a_run_recorded_with_a_forge_build_replays_to_the_same_state() {
+        let forge = vec![ForgeNode::BladeEdge, ForgeNode::HearthVigor, ForgeNode::EmberCoin];
         let start = Start { forge: forge.clone(), ..Start::default() };
         let (live, replayed, replay) = record_and_replay_from(&start, 600, false);
         assert_eq!(replay.forge, forge);

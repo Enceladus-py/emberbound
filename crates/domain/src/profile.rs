@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::achievements::AchievementId;
-use crate::forge::{ForgeError, ForgeRanks, ForgeUpgrade};
+use crate::forge::{ForgeBuilds, ForgeError, ForgeNode, ForgeTable};
 use crate::gear::{Drops, Equipped, Found, GearId, GearTable, Slot};
 use crate::lexicon::Lang;
 use crate::records::BestRun;
@@ -180,8 +180,8 @@ pub struct Profile {
     pub unlocked_weapons: BTreeSet<WeaponId>,
     pub unlocked_dragons: BTreeSet<DragonId>,
     pub realm_progress: BTreeMap<RealmId, RealmProgress>,
-    /// The Forge ranks bought so far.
-    pub forge: ForgeRanks,
+    /// The Forge tree's builds and the active one (#423).
+    pub forge: ForgeBuilds,
     pub selected: Loadout,
     pub settings: Settings,
     pub stats: LifetimeStats,
@@ -232,7 +232,7 @@ impl Default for Profile {
             unlocked_weapons: BTreeSet::new(),
             unlocked_dragons: BTreeSet::from([DragonId::Cinder]),
             realm_progress: BTreeMap::new(),
-            forge: ForgeRanks::default(),
+            forge: ForgeBuilds::default(),
             selected: Loadout::default(),
             settings: Settings::default(),
             stats: LifetimeStats::default(),
@@ -332,17 +332,19 @@ impl Profile {
         true
     }
 
-    /// Buys the next rank of `upgrade` with gold, and gives the new rank.
-    /// Nothing is spent if it is maxed or the wallet is short.
-    pub fn upgrade_forge(&mut self, upgrade: ForgeUpgrade) -> Result<u8, ForgeError> {
-        let cost = self.forge.next_cost(upgrade).ok_or(ForgeError::Maxed)?;
-        if self.gold < cost {
-            return Err(ForgeError::Short { cost });
-        }
-        self.gold -= cost;
-        let rank = self.forge.rank(upgrade) + 1;
-        self.forge.set(upgrade, rank);
-        Ok(rank)
+    /// Buys `node` for the active Forge build with gold, and gives what it
+    /// cost. Nothing is spent if it is owned, not linked to an owned node,
+    /// or the wallet is short.
+    pub fn buy_forge_node(&mut self, node: ForgeNode, table: &ForgeTable) -> Result<u64, ForgeError> {
+        self.forge.builds[self.forge.active_slot()].buy(node, table, &mut self.gold)
+    }
+
+    /// Resets the active Forge build: its gold, less the fee, goes back to
+    /// the wallet. Gives the refund.
+    pub fn reset_forge_build(&mut self, table: &ForgeTable) -> u64 {
+        let refund = self.forge.active_mut().reset(table);
+        self.gold = self.gold.saturating_add(refund);
+        refund
     }
 
     /// Buys `dragon` with gold. False, and nothing spent, if it is already

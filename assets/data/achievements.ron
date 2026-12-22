@@ -24,7 +24,7 @@
 //   WinIn(realm: R)                 win a run in realm R
 //   FullArmory                      own every weapon of one hero
 //   HeroesOwned(count: N)           own N heroes
-//   ForgeRanks(count: N)            buy N Forge ranks in all
+//   ForgeRanks(count: N)            own N Forge nodes in one build
 //   ClearRealms(realms: [R, ...])   win a run in each of these realms
 //   GearOwned(count: N)             own N different items of gear
 //   GearOfRarity(rarity: R)         own an item of gear of rarity R or

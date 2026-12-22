@@ -9,6 +9,7 @@ use crate::bestiary::Bestiary;
 use crate::boons::BoonTable;
 use crate::companion::Companions;
 use crate::encounter::Pacing;
+use crate::forge::ForgeTable;
 use crate::gear::GearTable;
 use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
@@ -45,6 +46,8 @@ pub struct Tables {
     pub synergies: SynergyTable,
     /// What each potion does and costs (#421).
     pub potions: PotionTable,
+    /// The Forge tree: its nodes, links, effects and prices (#423).
+    pub forge: ForgeTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -72,9 +75,11 @@ pub const GEAR_FILE: &str = "gear.ron";
 pub const SYNERGIES_FILE: &str = "synergies.ron";
 /// The potions' file name in a data directory.
 pub const POTIONS_FILE: &str = "potions.ron";
+/// The Forge tree's file name in a data directory.
+pub const FORGE_FILE: &str = "forge.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 12] = [
+pub const FILES: [&str; 13] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -87,6 +92,7 @@ pub const FILES: [&str; 12] = [
     GEAR_FILE,
     SYNERGIES_FILE,
     POTIONS_FILE,
+    FORGE_FILE,
 ];
 
 impl Tables {
@@ -138,6 +144,9 @@ impl Tables {
         }
         if let Some(text) = read(POTIONS_FILE) {
             tables.potions = PotionTable::from_ron(&text).map_err(|error| named(POTIONS_FILE, error))?;
+        }
+        if let Some(text) = read(FORGE_FILE) {
+            tables.forge = ForgeTable::from_ron(&text).map_err(|error| named(FORGE_FILE, error))?;
         }
         Ok(tables)
     }
@@ -291,5 +300,7 @@ mod tests {
         assert!(error.0.starts_with("synergies.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == POTIONS_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("potions.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == FORGE_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("forge.ron: "), "{error}");
     }
 }

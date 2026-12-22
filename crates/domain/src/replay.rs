@@ -28,7 +28,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, Intent};
-use crate::forge::ForgeUpgrade;
+use crate::forge::ForgeNode;
 use crate::gear::GearId;
 use crate::profile::{DragonId, HeroId, RealmId};
 use crate::roster::WeaponId;
@@ -48,11 +48,10 @@ pub struct Replay {
     /// before gear, or without any worn).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gear: Vec<GearId>,
-    /// The Forge ranks the run started with, each upgrade bought and its
-    /// rank; none if absent (replays recorded before they were kept, or
-    /// without any rank).
+    /// The Forge nodes of the build the run started with (#423); none if
+    /// absent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub forge: Vec<(ForgeUpgrade, u8)>,
+    pub forge: Vec<ForgeNode>,
     /// The potions in the run's belt, slot by slot (an empty slot is
     /// `None`); none if absent (#421).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -378,10 +377,9 @@ mod tests {
         let plain = replay(vec![Command::Heal], 0);
         let text = plain.to_ron();
         assert!(!text.contains("forge") && !text.contains("gold"), "nothing to keep, nothing written");
-        let strong =
-            Replay { forge: vec![(ForgeUpgrade::Vitality, 2), (ForgeUpgrade::Greed, 1)], gold: 450, ..plain };
+        let strong = Replay { forge: vec![ForgeNode::HearthVigor, ForgeNode::EmberCoin], gold: 450, ..plain };
         let text = strong.to_ron();
-        assert!(text.contains("Vitality") && text.contains("gold: 450"), "{text}");
+        assert!(text.contains("HearthVigor") && text.contains("gold: 450"), "{text}");
         assert_eq!(Replay::from_ron(&text, "1.2.3").unwrap(), strong);
     }
 
