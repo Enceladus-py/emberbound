@@ -210,6 +210,10 @@ pub struct Conditions {
     pub synergies_at_most: Option<usize>,
     /// At least this many items of gear gathered in the field (#422).
     pub field_gear_at_least: Option<usize>,
+    /// At most this many pickups lie where the hero cannot walk (#436).
+    pub stranded_loot_at_most: Option<usize>,
+    /// At least this many do: a check that a scenario strands some.
+    pub stranded_loot_at_least: Option<usize>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -259,6 +263,8 @@ pub struct Snapshot {
     pub synergies: Vec<String>,
     /// The items of gear gathered in the field this run (#422).
     pub field_gear: Vec<String>,
+    /// How many pickups lie on ground the hero cannot walk on (#436).
+    pub stranded_loot: usize,
 }
 
 impl Conditions {
@@ -368,6 +374,13 @@ impl Conditions {
         if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
             failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
         }
+        let stranded = snapshot.stranded_loot;
+        if let Some(most) = self.stranded_loot_at_most.filter(|most| stranded > *most) {
+            failures.push(format!("{stranded} pickups lie out of reach, expected at most {most}"));
+        }
+        if let Some(least) = self.stranded_loot_at_least.filter(|least| stranded < *least) {
+            failures.push(format!("{stranded} pickups lie out of reach, expected at least {least}"));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -449,6 +462,7 @@ mod tests {
             objectives_done: 1,
             synergies: vec![],
             field_gear: vec![],
+            stranded_loot: 0,
         }
     }
 

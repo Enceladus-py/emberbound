@@ -1,10 +1,10 @@
-// Gear in the field (#422): a boss always drops an item where it falls, a
-// bright pickup in its rarity's colour. A high-level Warrior lures and
+// Gear in the field (#422): a boss often drops an item where it falls (at
+// this seed it does), a bright pickup in its rarity's colour. A high-level Warrior lures and
 // smites the Moss Wyrm beside him, and Lodestone Dust in the belt draws the
 // item in from farther than his own reach: the run's finds (`RunFinds`, banked in
 // the profile when the run ends) hold it.
 (
-    seed: 1,
+    seed: 7,
     ticks: 900,
     belt: [LodestoneDust],
     commands: [

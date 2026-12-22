@@ -16,10 +16,11 @@ use std::sync::{Arc, Mutex};
 use bevy::prelude::*;
 use std::time::Instant;
 
+use emberbound_combat::Pickup;
 use emberbound_core::{
     AnalyticsSink, Chilled, CommandQueue, DailyRun, Dragon, GameRng, GameSet, GameState, Health, HeroState,
-    IceWall, Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Tuning,
-    fighting,
+    IceWall, Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Terrain,
+    Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -31,6 +32,7 @@ use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
 use emberbound_domain::tuning::Tables;
+use emberbound_domain::world::WorldMap;
 
 /// Keeps every analytics event for the simulator to print.
 #[derive(Clone, Default)]
@@ -600,6 +602,13 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         .map(|(dragon, health)| (format!("{:?}", dragon.kind), health.fraction()))
         .unzip();
     let ice_walls = world.query::<&IceWall>().iter(world).count();
+    let loot: Vec<Vec2> = world.query::<&Pickup>().iter(world).map(Pickup::position).collect();
+    let ground = world.resource::<Terrain>().tiles();
+    let on_foot = |at: &Vec2| {
+        let (x, y) = WorldMap::tile_coords(at.x, at.y);
+        ground.tile(x, y).is_walkable()
+    };
+    let stranded_loot = loot.iter().filter(|at| !on_foot(at)).count();
     Snapshot {
         tick,
         screen: format!("{state:?}"),
@@ -625,6 +634,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
             .iter()
             .map(|item| format!("{item:?}"))
             .collect(),
+        stranded_loot,
     }
 }
 

@@ -342,6 +342,10 @@ pub struct Loot {
     pub collect_radius: f32,
     #[serde(default = "Loot::default_max_ember_orbs")]
     pub max_ember_orbs: u32,
+    /// How fast loot that came to rest where the hero cannot walk (in water,
+    /// among trees, on an islet) drifts to the nearest ground they can (#436).
+    #[serde(default = "Loot::default_ashore_speed")]
+    pub ashore_speed: f32,
     /// Chests a slain boss leaves where it fell: gathered, each deals a
     /// level-up's choice of rare and legendary kut only (left out, one).
     #[serde(default = "Loot::default_boss_chests")]
@@ -379,6 +383,9 @@ impl Loot {
     fn default_max_ember_orbs() -> u32 {
         250
     }
+    fn default_ashore_speed() -> f32 {
+        90.0
+    }
     fn default_boss_chests() -> u32 {
         1
     }
@@ -397,6 +404,7 @@ impl Default for Loot {
             magnet_rate: Self::default_magnet_rate(),
             collect_radius: Self::default_collect_radius(),
             max_ember_orbs: Self::default_max_ember_orbs(),
+            ashore_speed: Self::default_ashore_speed(),
             boss_chests: Self::default_boss_chests(),
         }
     }
@@ -1083,6 +1091,7 @@ mod tests {
                 magnet_rate: 7.0,
                 collect_radius: 7.0,
                 max_ember_orbs: 250,
+                ashore_speed: 90.0,
                 boss_chests: 1,
             }
         );

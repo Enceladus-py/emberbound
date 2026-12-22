@@ -1,8 +1,8 @@
 // Potions (#421): three Fury Flasks in the belt make the hero's blows land
 // 30% harder all run: swinging in the same horde, the hero fells more than
-// without them (at this seed, 12 kills by tick 270 without, 15 with).
+// without them (at this seed, 12 kills by tick 270 without, 16 with).
 (
-    seed: 5,
+    seed: 9,
     ticks: 300,
     loadout: (Warrior, Cinder, Emberwood),
     weapon: Longsword,

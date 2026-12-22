@@ -3,12 +3,14 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, Dragon, Elite, FxRng, GameRng, GameState, GearPickedUp, Health, HeroState, Interpolated,
-    Monster, Player, RunFinds, RunSeed, RunStats, SpriteId, SpriteLibrary, Tuning, XpCollected,
+    Monster, Player, RunFinds, RunSeed, RunStats, SpriteId, SpriteLibrary, Terrain, Tuning, XpCollected,
     gear_icon_frame, layer,
 };
+use emberbound_domain::chunk::CHUNK_SIZE;
 use emberbound_domain::gear::{FIELD_DROP_SALT, Fallen, GearId};
 use emberbound_domain::math;
 use emberbound_domain::ports::RandomSource;
+use emberbound_domain::world::{FlowField, WorldMap};
 
 // How many orbs drop, how they pop out and fly to the hero, and how many
 // may lie on the ground at once are data: `loot` in
@@ -56,7 +58,8 @@ pub fn reset_field_drops(seed: Res<RunSeed>, mut rng: ResMut<FieldDropRng>, mut 
 }
 
 /// Something lying on the ground for the hero to gather. It moves itself
-/// (no `Velocity`/`Body`): terrain never blocks loot.
+/// (no `Velocity`/`Body`): terrain never blocks loot, but loot that comes to
+/// rest where the hero cannot walk drifts to where they can ([`Rest`]).
 #[derive(Component)]
 pub struct Pickup {
     reward: Reward,
@@ -65,6 +68,26 @@ pub struct Pickup {
     velocity: Vec2,
     /// Offset into the bob cycle so a pile of loot does not move in unison.
     phase: f32,
+    rest: Rest,
+}
+
+impl Pickup {
+    /// Where it lies.
+    pub fn position(&self) -> Vec2 {
+        self.position
+    }
+}
+
+/// Whether a pickup lies where the hero can walk to it (#436).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+enum Rest {
+    /// Not looked at yet: it still flies, or lies too far from the hero.
+    #[default]
+    Unknown,
+    /// It lies in water, among trees or on an islet, and drifts to here.
+    Ashore(Vec2),
+    /// The hero can walk to it.
+    Settled,
 }
 
 /// Splits `total` into at most `parts` positive shares that add up to it.
@@ -98,6 +121,7 @@ fn spawn_pickup(
             velocity: rng.direction() * rng.range(speed.0, speed.1),
             // Cosmetic, so it never shifts the run's own draws.
             phase: fx_rng.range(0.0, std::f32::consts::TAU),
+            rest: Rest::default(),
         },
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
@@ -153,6 +177,7 @@ pub fn drop_loot(
                     position: at,
                     velocity: Vec2::ZERO,
                     phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                    rest: Rest::default(),
                 },
                 Interpolated::default(),
                 DespawnOnExit(GameState::InRun),
@@ -208,7 +233,7 @@ pub fn drop_loot(
                     loot.shower_speed,
                 );
             }
-            // The chests stay where the boss fell: no draw from the run's
+            // The chests do not scatter: no draw from the run's
             // dice, so the rest of the run rolls as it did before chests.
             for _ in 0..loot.boss_chests {
                 commands.spawn((
@@ -219,12 +244,41 @@ pub fn drop_loot(
                         position: at,
                         velocity: Vec2::ZERO,
                         phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                        rest: Rest::default(),
                     },
                     Interpolated::default(),
                     DespawnOnExit(GameState::InRun),
                 ));
             }
         }
+    }
+}
+
+/// Finds, for each pickup that has come to rest near the hero, whether they can
+/// walk to it, and if not the nearest place they can (#436). It draws nothing
+/// from the run's rng.
+pub fn find_shore(
+    terrain: Res<Terrain>,
+    tuning: Res<Tuning>,
+    hero: Single<&Transform, (With<Player>, Without<Pickup>)>,
+    mut pickups: Query<&mut Pickup>,
+) {
+    let tile = |at: Vec2| IVec2::from(WorldMap::tile_coords(at.x, at.y));
+    let hero = tile(hero.translation.truncate());
+    // The ground kept loaded round the hero.
+    let window = Terrain::LOADED_RADIUS * CHUNK_SIZE;
+    let slow = tuning.progression.loot.ashore_speed * 0.1;
+    let mut route = None;
+    for mut pickup in &mut pickups {
+        let near = (tile(pickup.position) - hero).abs().max_element() <= window;
+        if pickup.rest != Rest::Unknown || !near || pickup.velocity.length() > slow {
+            continue;
+        }
+        let route = route.get_or_insert_with(|| FlowField::around(terrain.tiles(), hero.into(), window));
+        pickup.rest = match route.landing(pickup.position.x, pickup.position.y) {
+            Some(shore) => Rest::Ashore(shore.into()),
+            None => Rest::Settled,
+        };
     }
 }
 
@@ -250,8 +304,15 @@ pub fn drift(
     for (mut transform, mut pickup) in &mut pickups {
         let to_hero = hero_position - pickup.position;
         if to_hero.length() < magnet_radius {
+            pickup.rest = Rest::Unknown;
             let pull = to_hero.normalize_or_zero() * loot.magnet_speed;
             pickup.velocity = pickup.velocity.lerp(pull, 1.0 - math::exp(-loot.magnet_rate * dt));
+        } else if let Rest::Ashore(shore) = pickup.rest {
+            pickup.velocity = Vec2::ZERO;
+            pickup.position = pickup.position.move_towards(shore, loot.ashore_speed * dt);
+            if pickup.position == shore {
+                pickup.rest = Rest::Settled;
+            }
         } else {
             pickup.velocity *= math::exp(-loot.settle_rate * dt);
         }
@@ -404,7 +465,7 @@ mod tests {
     }
 
     fn spawn_pickup_at(app: &mut App, reward: Reward, position: Vec2) -> Entity {
-        let pickup = Pickup { reward, position, velocity: Vec2::ZERO, phase: 0.0 };
+        let pickup = Pickup { reward, position, velocity: Vec2::ZERO, phase: 0.0, rest: Rest::default() };
         app.world_mut().spawn((pickup, Transform::from_translation(position.extend(layer::PICKUP)))).id()
     }
 
@@ -671,6 +732,40 @@ mod tests {
             .collect();
         assert_eq!(chests.len(), loot().boss_chests as usize);
         assert!(chests.iter().all(|at| *at == Vec2::new(500.0, 500.0)), "chests don't scatter");
+    }
+
+    /// Water but for the west shore, where the hero stands, and an islet.
+    fn lake() -> Terrain {
+        use emberbound_domain::world::Tile;
+        let tile = |x: i32, y: i32| match (x, y) {
+            (0..5, _) | (12, 12) => Tile::Grass,
+            _ => Tile::Water,
+        };
+        let tiles = (0..16).flat_map(|y| (0..16).map(move |x| tile(x, y))).collect();
+        Terrain::Valley(WorldMap::from_tiles(16, 16, tiles))
+    }
+
+    #[test]
+    fn loot_out_of_reach_drifts_to_where_the_hero_can_walk() {
+        let mut app = app();
+        app.insert_resource(lake());
+        app.add_systems(Update, (find_shore, drift).chain().before(collect));
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs_f32(1.0 / 60.0),
+        ));
+        let at = |x, y| Vec2::from(WorldMap::tile_center(x, y));
+        let hero = spawn_hero(&mut app);
+        app.world_mut().get_mut::<Transform>(hero).unwrap().translation = at(1, 1).extend(0.0);
+        let sunk = spawn_pickup_at(&mut app, Reward::Chest, at(10, 8));
+        let islet = spawn_pickup_at(&mut app, Reward::Heart(5.0), at(12, 12));
+        let dry = spawn_pickup_at(&mut app, Reward::Embers(3), at(3, 12));
+        for _ in 0..180 {
+            app.update();
+        }
+        let place = |entity| app.world().get::<Pickup>(entity).unwrap().position;
+        assert_eq!(place(sunk), at(4, 8), "the nearest shore");
+        assert_eq!(place(islet), at(4, 12), "an islet is no use either");
+        assert_eq!(place(dry), at(3, 12), "stays where it lies");
     }
 
     #[test]

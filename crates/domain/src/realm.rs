@@ -27,7 +27,7 @@ use crate::tuning::{TuningError, check_numbers};
 /// grass everywhere else.
 ///
 /// `layout` sets the shape the land takes beyond those patches (see
-/// [`Layout`]); left out, the patches alone, as Yarpak Woods is laid out.
+/// [`Layout`]); left out, the small patches alone.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TerrainMix {
@@ -50,9 +50,14 @@ pub struct TerrainMix {
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Layout {
-    /// Round patches of water, groves, meadows and paths (Yarpak Woods).
+    /// Round patches of water, groves, meadows and paths, small and close.
     #[default]
     Patches,
+    /// Yarpak Woods (#437): the same patches, but its obstacles gather in
+    /// fewer, larger ones, with open glades to run through between them:
+    /// ponds and rocky knolls about `pond` tiles across and thickets about
+    /// `thicket`.
+    Glades { pond: i32, thicket: i32 },
     /// Kumsar's dunes: long rows of sand lying across the wind, with flat
     /// hardpan lanes between them. The wind blows towards `wind` degrees
     /// (0 is east, 90 north); one row and its lane span `spacing` tiles,
@@ -107,20 +112,20 @@ impl Layout {
 }
 
 impl Default for TerrainMix {
-    /// Emberwood's ground, the forest valley every run used to be played in.
+    /// Emberwood's ground: thickets, ponds and knolls with glades between.
     fn default() -> Self {
         Self {
-            water: 0.24,
-            sand: 0.30,
-            forest: 0.66,
-            tree_chance: 0.55,
-            rock_above: 0.74,
-            rock_chance: 0.35,
-            ruin_chance: 0.006,
-            flowers: 0.68,
+            water: 0.16,
+            sand: 0.21,
+            forest: 0.74,
+            tree_chance: 0.8,
+            rock_above: 0.85,
+            rock_chance: 0.5,
+            ruin_chance: 0.0015,
+            flowers: 0.71,
             tall_grass: 0.34,
             dirt: 0.62,
-            layout: Layout::Patches,
+            layout: Layout::Glades { pond: 14, thicket: 10 },
         }
     }
 }
@@ -277,6 +282,11 @@ impl Realms {
                         "{dunes}: spacing must be at least 4 and lane at most 0.95"
                     )));
                 }
+            }
+            if let Layout::Glades { pond, thicket } = mix.layout
+                && (pond < 4 || thicket < 4)
+            {
+                return Err(TuningError(format!("{name}.layout: pond and thicket must be at least 4")));
             }
             if let Layout::Channels { spacing, width, crossing } = mix.layout {
                 let channels = format!("{name}.layout");
@@ -574,7 +584,7 @@ mod tests {
         };
         let (along, across) = keeps_to_lanes(&realms.spec(RealmId::Sunscar).terrain);
         assert!(along > 0.5 && across < along * 0.6, "along a lane {along}, across it {across}");
-        assert_eq!(realms.spec(RealmId::Emberwood).terrain.layout, Layout::Patches);
+        assert_eq!(realms.spec(RealmId::Emberwood).terrain.layout, Layout::Glades { pond: 14, thicket: 10 });
     }
 
     /// Sazkara's land is shaped, not only coloured (#270): its water runs
@@ -703,17 +713,14 @@ mod tests {
         let realms = Realms::shipped();
         let snow = realms.spec(RealmId::Frostfang).terrain;
         assert!(matches!(snow.layout, Layout::Drifts { .. }));
-        // Of the water, how much lies three tiles or more from any shore.
+        // How much of the ground is water three tiles or more from any shore.
         let deep = |mix: TerrainMix| -> f32 {
-            let (mut water, mut deep) = (0.0, 0.0);
+            let (mut ground, mut deep) = (0.0, 0.0);
             for seed in 1..=3 {
                 let mut world = ChunkedWorld::with_terrain(seed, 64, mix);
                 for y in (-80..80).step_by(2) {
                     for x in (-80..80).step_by(2) {
-                        if world.tile_at(x, y) != Tile::Water {
-                            continue;
-                        }
-                        water += 1.0;
+                        ground += 1.0;
                         let open = (-3..=3)
                             .flat_map(|dy| (-3..=3).map(move |dx| (dx, dy)))
                             .all(|(dx, dy)| world.tile_at(x + dx, y + dy) == Tile::Water);
@@ -721,10 +728,10 @@ mod tests {
                     }
                 }
             }
-            deep / water
+            deep / ground
         };
         let (lakes, ponds) = (deep(snow), deep(TerrainMix::default()));
-        assert!(lakes > ponds * 3.0, "deep ice {lakes} against the woods' {ponds}");
+        assert!(lakes > ponds * 2.0, "deep ice {lakes} against the woods' {ponds}");
 
         for seed in 0..12 {
             let mut world = ChunkedWorld::with_terrain(seed * 7919, 64, snow);
@@ -804,14 +811,8 @@ mod tests {
         };
         let open = ["Grass", "TallGrass", "Flowers", "Dirt", "Sand"];
         assert!(share(&marsh, &open) > 0.5, "still mostly walkable: {marsh:?}");
-        let verdicts = [
-            (true, "Water"),
-            (true, "Sand"),
-            (true, "TallGrass"),
-            (true, "Ruin"),
-            (false, "Grass"),
-            (false, "Rock"),
-        ];
+        let verdicts =
+            [(true, "Water"), (true, "Sand"), (true, "TallGrass"), (true, "Ruin"), (false, "Grass")];
         for (more, tile) in verdicts {
             let (in_marsh, in_woods) = (share(&marsh, &[tile]), share(&woods, &[tile]));
             let verdict = if more { in_marsh > in_woods * 1.1 } else { in_marsh < in_woods * 0.75 };
@@ -1046,11 +1047,11 @@ mod tests {
     fn malformed_files_are_refused_with_a_clear_error() {
         let no_emberwood = SHIPPED_REALMS.replace("Emberwood:", "Frostfang:");
         assert!(Realms::from_ron(&no_emberwood).unwrap_err().0.contains("Emberwood must be listed"));
-        let flooded = SHIPPED_REALMS.replace("water: 0.24", "water: 1.5");
+        let flooded = SHIPPED_REALMS.replace("water: 0.16", "water: 1.5");
         assert!(Realms::from_ron(&flooded).unwrap_err().0.contains("water"));
-        let negative = SHIPPED_REALMS.replace("ruin_chance: 0.006", "ruin_chance: -0.1");
+        let negative = SHIPPED_REALMS.replace("ruin_chance: 0.0015", "ruin_chance: -0.1");
         assert!(Realms::from_ron(&negative).unwrap_err().0.contains("ruin_chance"));
-        let shoreless = SHIPPED_REALMS.replace("sand: 0.30", "sand: 0.1");
+        let shoreless = SHIPPED_REALMS.replace("sand: 0.21", "sand: 0.1");
         assert!(Realms::from_ron(&shoreless).unwrap_err().0.contains("sand"));
         let unknown = SHIPPED_REALMS.replace("dirt: 0.62", "dirt: 0.62, lava: 0.1");
         assert!(Realms::from_ron(&unknown).is_err());

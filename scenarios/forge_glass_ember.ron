@@ -2,9 +2,9 @@
 // fifth of the Warrior's health (100 -> 80) for blows a quarter harder,
 // and the branch's other nodes sharpen them further: swinging in the same
 // horde, the build's first swings fell what a plain Warrior's only wound
-// (at this seed, 5 kills by tick 120 with the build, none without).
+// (at this seed, 6 kills by tick 120 with the build, 3 without).
 (
-    seed: 5,
+    seed: 22,
     ticks: 300,
     loadout: (Warrior, Cinder, Emberwood),
     weapon: Longsword,

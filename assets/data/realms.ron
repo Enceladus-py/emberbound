@@ -35,19 +35,22 @@
 (
     objectives_to_unlock: 5,
     realms: {
-        // Yarpak Woods: green woods and old ruins.
+        // Yarpak Woods: green woods and old ruins. Its trees, ponds and rocks
+        // gather in thickets and knolls with open glades between them, so the
+        // hero can run some seconds without turning (#437).
         Emberwood: (
             terrain: (
-                water: 0.24,
-                sand: 0.30,
-                forest: 0.66,
-                tree_chance: 0.55,
-                rock_above: 0.74,
-                rock_chance: 0.35,
-                ruin_chance: 0.006,
-                flowers: 0.68,
+                water: 0.16,
+                sand: 0.21,
+                forest: 0.74,
+                tree_chance: 0.8,
+                rock_above: 0.85,
+                rock_chance: 0.5,
+                ruin_chance: 0.0015,
+                flowers: 0.71,
                 tall_grass: 0.34,
                 dirt: 0.62,
+                layout: Glades(pond: 14, thicket: 10),
             ),
             // The monster mix grows nastier with every elder slain.
             stages: [
