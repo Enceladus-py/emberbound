@@ -332,8 +332,8 @@ impl Satchel {
 /// What the potions in a run's belt do for it, from its start to its end.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct BeltEffects {
-    /// The Healing Draughts not yet drunk, what one heals (health) and the
-    /// share of health that calls for it.
+    /// The Healing Draughts not yet drunk, the share of maximum health one
+    /// heals and the share of health that calls for it.
     pub heals: u8,
     pub heal: f32,
     pub heal_below: f32,
@@ -354,7 +354,7 @@ impl BeltEffects {
             match table.spec(potion).effect {
                 PotionEffect::Heal { share, below } => {
                     effects.heals += 1;
-                    effects.heal = share * max_health;
+                    effects.heal = share;
                     effects.heal_below = below;
                 }
                 PotionEffect::Shield { share } => effects.shield += share * max_health,
@@ -367,7 +367,8 @@ impl BeltEffects {
     }
 
     /// Drinks a Healing Draught if one is left and a living hero with
-    /// `fraction` of their health needs it: the health it heals.
+    /// `fraction` of their health needs it: the share of their maximum health,
+    /// as it is now, that it heals.
     pub fn sip(&mut self, fraction: f32) -> Option<f32> {
         if self.heals == 0 || fraction <= 0.0 || fraction >= self.heal_below {
             return None;
@@ -516,7 +517,7 @@ mod tests {
         let PotionEffect::Heal { share, .. } = table.spec(PotionId::HealingDraught).effect else {
             panic!("heal")
         };
-        assert_eq!(effects.sip(low - 0.01), Some(share * 200.0));
+        assert_eq!(effects.sip(low - 0.01), Some(share));
         assert_eq!([0, 1, 2].map(|slot| effects.working(&belt, slot)), [true, true, false], "one is left");
         assert!(effects.sip(low - 0.01).is_some());
         assert_eq!(effects.sip(low - 0.01), None, "both drunk");

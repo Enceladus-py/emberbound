@@ -1,5 +1,6 @@
 // Potions (#421): the Healing Draught in the belt is drunk by itself as
-// health falls under 30%, healing 40% of the most; once drunk, a second low
+// health falls under 30%, healing 40% of the most as it is then (Warden's
+// Vigor has raised it to 125, so 50); once drunk, a second low
 // goes unhealed.
 (
     seed: 3,
@@ -8,12 +9,14 @@
     weapon: Longsword,
     belt: [HealingDraught],
     commands: [
+        GrantBoon(boon: WardensVigor),
+        Wait(ticks: 2),
         SetHealth(value: 20.0),
         Wait(ticks: 100),
         SetHealth(value: 20.0),
     ],
     expect: [
-        At(tick: 30, hero_health_at_least: 59.0, hero_health_at_most: 61.0),
+        At(tick: 30, hero_health_at_least: 69.0, hero_health_at_most: 71.0),
         At(tick: 199, hero_health_at_most: 21.0),
     ],
 )

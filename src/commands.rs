@@ -216,7 +216,9 @@ fn sip(
     mut fx: MessageWriter<emberbound_core::FxRequest>,
 ) {
     let Ok((transform, mut health)) = player.single_mut() else { return };
-    if let Some(healed) = effects.sip(health.fraction()) {
+    if let Some(share) = effects.sip(health.fraction()) {
+        // Of the most as it is now, boons and all.
+        let healed = share * health.max();
         health.heal(healed);
         cues.write(emberbound_core::GameCue::Drink);
         let at = transform.translation.truncate();

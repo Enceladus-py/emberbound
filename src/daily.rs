@@ -16,6 +16,8 @@ impl Plugin for DailyPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, keep_today)
             .add_systems(OnEnter(GameState::MainMenu), keep_today)
+            // The camp may stay open past midnight.
+            .add_systems(Update, turn_day.run_if(in_state(GameState::Hearth)))
             .add_systems(OnEnter(GameState::Hearth), keep_today.before(emberbound_core::RunSetup::Reset))
             // From the camp's board or the main menu, or again from a daily's end screen.
             .add_systems(Update, start.run_if(not(in_state(GameState::InRun))))
@@ -61,6 +63,13 @@ fn start(mut asked: MessageReader<StartDaily>, mut queue: ResMut<CommandQueue>, 
     let daily = Daily::of(today);
     queue.extend(commands(&daily));
     *run = DailyRun { day: Some(daily.day), today, seconds_left: seconds_left(now()), ..default() };
+}
+
+/// Turns to the new day as it comes, so the board shows what it starts.
+fn turn_day(run: ResMut<DailyRun>) {
+    if run.today != day_of(now()) {
+        keep_today(run);
+    }
 }
 
 fn keep_today(mut run: ResMut<DailyRun>) {

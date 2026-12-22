@@ -47,7 +47,10 @@ pub(crate) fn plugin(app: &mut App) {
         .add_plugins(stage::plugin)
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
-        .add_systems(Update, (choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)))
+        .add_systems(
+            Update,
+            (choose, walk, place, turn_card, show_bubble).chain().run_if(in_state(GameState::Hearth)),
+        )
         // After the menus have moved the focus for the frame.
         .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
 }
@@ -113,7 +116,9 @@ struct NameOf(NpcId);
 struct TalkCaption;
 /// Today's challenge, shown while the hero reads the board.
 #[derive(Component)]
-struct DailyCard;
+struct DailyCard {
+    day: u32,
+}
 
 /// The screen talking to `npc` opens; none for the daily board, which starts
 /// today's challenge.
@@ -352,7 +357,7 @@ fn daily_card(
     let with =
         format!("{} - {}", say(lang, Key::Companion(loadout.dragon)), say(lang, Key::Realm(loadout.realm)));
     (
-        DailyCard,
+        DailyCard { day: run.today },
         Visibility::Hidden,
         Pickable::IGNORE,
         crate::widgets::panel(Node {
@@ -614,6 +619,23 @@ fn put(node: &mut Mut<Node>, at: Vec2) {
     }
 }
 
+/// Posts the new day's card once the day turns.
+fn turn_card(
+    mut commands: Commands,
+    cards: Query<(Entity, &DailyCard, &ChildOf)>,
+    library: Res<SpriteLibrary>,
+    profile: Res<PlayerProfile>,
+    daily: Res<DailyRun>,
+    language: Res<Language>,
+) {
+    for (card, posted, root) in &cards {
+        if posted.day != daily.today {
+            commands.entity(card).despawn();
+            commands.entity(root.0).with_child(daily_card(&library, &profile, &daily, language.0));
+        }
+    }
+}
+
 /// The bubble over whoever is in reach: their name, or their greeting once
 /// they talk; and the Talk button's caption.
 #[allow(clippy::type_complexity)]
@@ -811,6 +833,14 @@ pub(super) mod tests {
         press(&mut app, Item::Talk);
         press(&mut app, Item::Talk);
         assert_eq!(started(&mut app), 1, "the second press sets out");
+        // Past midnight, the new day's card is up.
+        app.world_mut().resource_mut::<DailyRun>().today += 1;
+        app.update();
+        app.update();
+        let today = app.world().resource::<DailyRun>().today;
+        let mut cards = app.world_mut().query::<(&DailyCard, &Visibility)>();
+        let (posted, shown) = cards.single(app.world()).unwrap();
+        assert_eq!((posted.day, *shown), (today, Visibility::Inherited));
     }
 
     #[test]

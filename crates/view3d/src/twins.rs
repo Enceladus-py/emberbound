@@ -74,7 +74,7 @@ const MARK_HEIGHT: f32 = 0.3;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
-const CAMP_THINGS: [SpriteId; 22] = [
+const CAMP_THINGS: [SpriteId; 23] = [
     SpriteId::SmithIdle,
     SpriteId::SmithTalk,
     SpriteId::QuartermasterIdle,
@@ -97,6 +97,7 @@ const CAMP_THINGS: [SpriteId; 22] = [
     SpriteId::CampGate,
     SpriteId::CampBoard,
     SpriteId::CampYurt,
+    SpriteId::CampBottles,
 ];
 /// How deep the hero and dragon breathe in the quiet of the camp, as a share
 /// of a run's breath.
@@ -733,6 +734,24 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only the living breathe (#424): nothing of the camp sways but the hero
+    /// and their dragon.
+    #[test]
+    fn the_camps_things_and_the_fields_stand_still() {
+        use SpriteId::*;
+        for id in SpriteId::ALL {
+            if format!("{id:?}").starts_with("Camp") && Class::of(id) == Class::Body {
+                assert!(!Class::lives(id), "{id:?}");
+            }
+        }
+        for id in [SmithIdle, KeeperTalk, BossChest, TamgaStone, GearIcons] {
+            assert!(!Class::lives(id), "{id:?}");
+        }
+        for id in [HeroIdle, CompanionHatchling, Slime, DragonMoss] {
+            assert!(Class::lives(id), "{id:?}");
+        }
+    }
 
     #[test]
     fn every_hero_monster_and_boss_stands_up() {
