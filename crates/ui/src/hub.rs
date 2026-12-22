@@ -159,6 +159,8 @@ fn spawn_camp(
         hero.at = Some(hub.start);
     }
     hero.target = None;
+    // A screen visited is a talk ended: back here, they greet anew.
+    hero.talking = None;
     let runs = profile.stats.runs;
     let weapon = profile.selected.weapon;
     commands
@@ -185,14 +187,18 @@ fn spawn_camp(
                 };
                 // A first-time player is shown the gate and the Smith.
                 let hint = runs == 0 && matches!(spec.npc, NpcId::RealmGate | NpcId::Smith);
-                root.spawn((
+                let mut npc_item = root.spawn((
                     Item::Npc(spec.npc),
                     Figure::Npc(spec.npc),
                     MenuItem { order: 10 + spec.npc as u32, adjustable: false },
                     figure_node(),
                     BackgroundColor(Color::NONE),
-                ))
-                .with_children(|npc| {
+                ));
+                let mut ring = None;
+                npc_item.with_children(|npc| {
+                    // Its focus shows on a ring of its own, so the figure
+                    // keeps no box round it.
+                    ring = Some(npc.spawn((Node::default(), Pickable::IGNORE)).id());
                     if hint {
                         npc.spawn((label("!", font::TITLE, theme::XP), text_shadow(font::TITLE)));
                     }
@@ -203,6 +209,9 @@ fn spawn_camp(
                         text_shadow(font::SMALL),
                     ));
                 });
+                if let Some(ring) = ring {
+                    npc_item.insert(crate::menu::FocusRing(ring));
+                }
             }
             root.spawn((Figure::Kivo, figure_node(), Pickable::IGNORE)).with_children(|kivo| {
                 kivo.spawn((
@@ -320,6 +329,15 @@ fn pill(item: Item, order: u32, icon: impl Bundle, caption: String) -> impl Bund
     )
 }
 
+/// Keeps the keyboard's focus on Talk: the walk keys are the menus' keys
+/// too, and must not move it to Settings or a far NPC, so Enter talks.
+fn keep_talk_focused(items: Query<(Entity, &Item)>, mut focus: ResMut<crate::menu::MenuFocus>) {
+    let talk = items.iter().find(|(_, item)| **item == Item::Talk).map(|(entity, _)| entity);
+    if talk.is_some() && focus.0 != talk {
+        focus.0 = talk;
+    }
+}
+
 /// What a press of Talk (or E, or a tap on whoever is in reach) does: the
 /// first greets, the second opens their screen.
 fn talk(
@@ -391,7 +409,14 @@ fn walk(
     let hub = &tuning.hub;
     let Some(at) = hero.at else { return };
     let dt = time.delta_secs().min(0.1);
-    let movement = Vec2::from(queue.live().movement).clamp_length_max(1.0);
+    // The input adapter turned the stick onto a run's slanted ground; the
+    // camp is drawn flat on the screen, so turn it back.
+    let ground = Vec2::from(queue.live().movement);
+    let movement = if ground == Vec2::ZERO {
+        ground
+    } else {
+        emberbound_core::ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
+    };
     let next = if movement != Vec2::ZERO {
         hero.target = None;
         Some(hub.walk(at, (movement.x * hub.speed * dt, movement.y * hub.speed * dt)))
@@ -556,6 +581,34 @@ mod tests {
         }
         let hero = *app.world().resource::<CampHero>();
         assert_eq!(hero.talking.map(|(who, _)| who), Some(NpcId::Chronicler), "{hero:?}");
+    }
+
+    #[test]
+    fn the_keys_walk_across_the_screen_and_never_move_the_focus_off_talk() {
+        let mut app = app();
+        app.add_plugins(crate::menu::plugin);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(16),
+        ));
+        app.update();
+        // D, as the input adapter hands it on: turned onto the run's ground.
+        let right = emberbound_core::ViewAngle::get().steer(Vec2::X);
+        app.world_mut()
+            .resource_mut::<CommandQueue>()
+            .set_live(emberbound_domain::command::Intent { movement: (right.x, right.y), ..default() });
+        let before = app.world().resource::<CampHero>().at.unwrap();
+        app.update();
+        app.update();
+        let after = app.world().resource::<CampHero>().at.unwrap();
+        assert!(after.0 > before.0 && (after.1 - before.1).abs() < 1e-3, "{before:?} -> {after:?}");
+
+        // S, then Enter: the menu's keys may not open Settings.
+        app.world_mut().resource_mut::<emberbound_core::MenuInput>().navigate = IVec2::new(0, -1);
+        app.update();
+        app.world_mut().resource_mut::<emberbound_core::MenuInput>().navigate = IVec2::ZERO;
+        app.world_mut().resource_mut::<emberbound_core::MenuInput>().confirm = true;
+        app.update();
+        assert!(!screens(&mut app).contains(&ChangeScreen(GameState::Settings)));
     }
 
     #[test]
