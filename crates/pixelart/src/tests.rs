@@ -60,6 +60,10 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         Hearth => (16, 16),
         EmberCoal => (10, 10),
         ShrineStone => (6, 6),
+        ForgeNodes => (16, 16),
+        ForgeStones | ForgeRims => (40, 40),
+        ForgeHalo => (56, 56),
+        ForgeEmblems => (64, 64),
         SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk
         | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle | KeeperTalk | CampAnvil => {
             (16, 16)

@@ -365,6 +365,18 @@ pub enum SpriteId {
     CampYurt,
     /// 8x10 potion bottles, one frame for each potion.
     CampBottles,
+    // --- The Forge's skill tree (#423) ---
+    /// 16x16 picture of each node, in the tree's order.
+    ForgeNodes,
+    /// 40x40 stones of the nodes' medallions: small, notable, keystone and
+    /// start, dull and then polished.
+    ForgeStones,
+    /// 40x40 rims of the medallions, by kind, in greys, tinted by the branch.
+    ForgeRims,
+    /// 56x56 glow round a node to buy next, in white, tinted.
+    ForgeHalo,
+    /// 64x64 emblems of the three branches, in greys, tinted.
+    ForgeEmblems,
     // --- Interface ---
     /// 12x12 achievement badge: a gold medal on a red ribbon (tinted grey
     /// while the achievement is locked).
@@ -527,7 +539,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 269] = [
+    pub const ALL: [SpriteId; 274] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -744,6 +756,11 @@ impl SpriteId {
         SpriteId::CampPortal,
         SpriteId::CampYurt,
         SpriteId::CampBottles,
+        SpriteId::ForgeNodes,
+        SpriteId::ForgeStones,
+        SpriteId::ForgeRims,
+        SpriteId::ForgeHalo,
+        SpriteId::ForgeEmblems,
         SpriteId::Badge,
         SpriteId::Spark,
         SpriteId::Puff,

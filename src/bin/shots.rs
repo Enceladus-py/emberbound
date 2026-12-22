@@ -2,18 +2,19 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
-//! With `camp`, only the Hearth camp's.
+//! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's.
 //!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
 //! gear and a Forge build: what only a used profile spawns is seen too.
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
@@ -51,6 +52,8 @@ enum Step {
     /// Give the player a played profile: every hero and dragon, a belt of
     /// potions, gear worn, a Forge build, a dye.
     Played,
+    /// Turn the mouse wheel by a notch: up (1) or down (-1).
+    Wheel(f32),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
 }
@@ -94,6 +97,39 @@ fn camp() -> Vec<Step> {
     steps
 }
 
+/// The Forge's skill tree (#423): untouched, then with a build half grown,
+/// as it opens and seen whole.
+fn forge() -> Vec<Step> {
+    use ForgeNode::*;
+    let shot = |name: &str| Step::Shot(format!("forge-{name}"));
+    let buy = [
+        BladeEdge,
+        BladeHaste,
+        BladePoint,
+        Whetstone,
+        BladeKeen,
+        HearthVigor,
+        HearthHide,
+        HearthRoot,
+        EmberSpark,
+        EmberPull,
+        EmberCoin,
+        WyrmBond,
+        EmberLore,
+        EmberPurse,
+        GoldenHoard,
+        EmberWing,
+        DragonsPact,
+    ];
+    let mut steps =
+        vec![Step::Wait(60), Step::Go(GameState::Forge), Step::Wait(40), shot("new"), Step::Played];
+    steps.push(Step::Send(vec![Command::GrantGold { amount: 9_000 }]));
+    steps.push(Step::Send(buy.into_iter().map(|node| Command::BuyForgeNode { node }).collect()));
+    steps.extend([Step::Wait(60), shot("grown"), Step::Wheel(-1.0), Step::Wait(5), Step::Wheel(-1.0)]);
+    steps.extend([Step::Wait(20), shot("whole"), Step::Wait(10)]);
+    steps
+}
+
 /// The tour: every menu screen, then a fight in each realm.
 fn tour() -> Vec<Step> {
     let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
@@ -112,6 +148,7 @@ fn tour() -> Vec<Step> {
         steps.extend([Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}"))]);
     }
     steps.extend(camp());
+    steps.extend(forge());
     let walk = Intent { movement: (0.8, 0.3), attack: true, ..default() };
     for &realm in RealmId::ALL {
         steps.extend([
@@ -323,6 +360,16 @@ fn run_tour(
             played(&mut profile);
             true
         }
+        Step::Wheel(y) => {
+            commands.write_message(MouseWheel {
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y,
+                window: Entity::PLACEHOLDER,
+                phase: bevy::input::touch::TouchPhase::Moved,
+            });
+            true
+        }
         Step::Visit(npc) => {
             camp.visit(npc);
             true
@@ -350,7 +397,11 @@ fn main() {
             Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
         })
         .unwrap_or((1280, 720));
-    let steps = if args.next().as_deref() == Some("camp") { camp() } else { tour() };
+    let steps = match args.next().as_deref() {
+        Some("camp") => camp(),
+        Some("forge") => forge(),
+        _ => tour(),
+    };
     std::fs::create_dir_all(&out).expect("the shots folder");
     App::new()
         .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(WindowPlugin {

@@ -425,6 +425,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ForgeReset => ["Reset", "Sıfırla"],
         ForgeResetConfirm => ["Tap again: +¤{0}", "Yine dokun: +¤{0}"],
         ForgeRefunded => ["Old Forge ranks refunded: ¤{0}", "Eski Ocak kademeleri geri ödendi: ¤{0}"],
+        ForgeBranch(branch) => match branch {
+            forge::Branch::Start => ["Hearthstone {0}/{1}", "Ocak Taşı {0}/{1}"],
+            forge::Branch::Blade => ["Blade {0}/{1}", "Kılıç {0}/{1}"],
+            forge::Branch::Hearth => ["Hearth {0}/{1}", "Ocak {0}/{1}"],
+            forge::Branch::Ember => ["Ember {0}/{1}", "Köz {0}/{1}"],
+            forge::Branch::Bridge => ["Bridge {0}/{1}", "Köprü {0}/{1}"],
+        },
         ForgeHint => ["Drag to move, +/- to zoom", "Kaydırmak için sürükle, yakınlaştırmak için +/-"],
         ForgeStartLine => ["Every build grows from here", "Her dizilim buradan büyür"],
         GoldEarned => ["Earned +¤{0}", "Kazanılan +¤{0}"],

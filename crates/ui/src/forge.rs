@@ -1,10 +1,10 @@
 //! The Forge, reached from the main menu: the skill tree bought with gold
 //! between runs (#423; `emberbound_domain::forge`).
 //!
-//! The wallet sits top right; under the title, a tab for each of the three
+//! The wallet sits top right; beside the title, a tab for each of the three
 //! builds (the one pressed becomes the build runs start with, for free).
 //! The middle of the screen is the tree: its nodes where `forge.ron` puts
-//! them, joined by their links, which glow ember where both ends are owned.
+//! them, joined by their links ([`tree`] draws them).
 //! Drag to pan, the +/- buttons to zoom; nodes stay at least 44 pixels
 //! across at the first zoom, also on a phone. Pressing a node picks it for
 //! the sheet along the bottom: its name, what it does, what it changes in
@@ -13,6 +13,8 @@
 //! for a second press and then refunds the build less the fee. An old
 //! save's Forge ranks, refunded when it was read, are told once in a line
 //! under the tabs. Back, or the back input, returns to the main menu.
+
+mod tree;
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -24,7 +26,7 @@ use emberbound_domain::lexicon::{Key, Lang, effect_line, stat_value, text, upper
 use emberbound_domain::profile::Profile;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, MenuRow, back_button};
+use crate::menu::{FocusRing, MenuFocus, MenuItem, MenuPressed, MenuRow, back_button};
 use crate::theme::{self, font};
 use crate::widgets::{label, panel, say, say_with, set_text, text_shadow, title_beside_back};
 
@@ -42,22 +44,24 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (choose, go_back, place_tree, refresh).chain().run_if(in_state(GameState::Forge)),
+            (choose, zoom_by_wheel, go_back, place_tree, tree::place, refresh, tree::light, show_frame)
+                .chain()
+                .run_if(in_state(GameState::Forge)),
         )
         .add_observer(pan_by_drag);
 }
 
 /// Logical pixels between neighbouring nodes at zoom 1.
-const SPACING: f32 = 78.0;
+const SPACING: f32 = 84.0;
 /// A small node's side in logical pixels at zoom 1 (a thumb's 44 and more).
 const NODE_SIZE: f32 = 48.0;
-const ZOOMS: [f32; 4] = [0.75, 1.0, 1.25, 1.5];
+const ZOOMS: [f32; 5] = [0.5, 0.75, 1.0, 1.25, 1.5];
 /// The zoom the screen opens at (its index in [`ZOOMS`]).
-const FIRST_ZOOM: usize = 1;
-/// A link's thickness in logical pixels.
-const LINK_WIDTH: f32 = 4.0;
+const FIRST_ZOOM: usize = 2;
 /// The sheet along the bottom, in design pixels.
-const SHEET_HEIGHT: f32 = 150.0;
+const SHEET_HEIGHT: f32 = 156.0;
+/// The picked node's medallion on it.
+const SHEET_ART: f32 = 120.0;
 
 /// Where the tree is looked at: the pan in logical pixels and the zoom.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -96,10 +100,6 @@ struct Canvas;
 #[derive(Component)]
 struct Anchor;
 
-/// A link between two nodes.
-#[derive(Component, Debug, Clone, Copy)]
-struct Link(ForgeNode, ForgeNode);
-
 #[derive(Component)]
 struct Wallet;
 
@@ -115,6 +115,14 @@ enum SheetText {
     Buy,
     Reset,
 }
+
+/// A layer of the picked node's medallion on the sheet.
+#[derive(Component, Debug, Clone, Copy)]
+struct SheetPart(tree::Part);
+
+/// The frame round the focused node, shown only while it has the focus.
+#[derive(Component)]
+struct FocusFrame;
 
 /// The line telling of an old save's refunded ranks.
 #[derive(Component)]
@@ -149,7 +157,12 @@ fn spawn_forge(
     language: Res<Language>,
 ) {
     let lang = language.0;
-    commands.insert_resource(View::default());
+    // Opens on the first node to buy next, so the sheet has something to say.
+    let build = profile.forge.active();
+    let next = tuning.forge.nodes.iter().map(|spec| spec.node);
+    let next =
+        next.into_iter().find(|&node| tree::standing(node, build, &tuning.forge) == tree::Standing::Open);
+    commands.insert_resource(View { picked: next.unwrap_or(ForgeNode::Start), ..default() });
     commands
         .spawn((
             DespawnOnExit(GameState::Forge),
@@ -185,43 +198,49 @@ fn spawn_forge(
                         Node {
                             position_type: PositionType::Absolute,
                             left: percent(50),
-                            top: percent(55),
+                            top: percent(57),
                             width: px(0),
                             height: px(0),
                             ..default()
                         },
                     ))
                     .with_children(|anchor| {
-                        for spec in &tuning.forge.nodes {
-                            for &other in &spec.links {
-                                anchor.spawn((
-                                    Link(spec.node, other),
-                                    Pickable::IGNORE,
-                                    Node { position_type: PositionType::Absolute, ..default() },
-                                    BackgroundColor(theme::PANEL_BORDER),
-                                    UiTransform::IDENTITY,
-                                ));
-                            }
-                        }
+                        tree::spawn_ground(anchor, &library, &tuning.forge);
                         for (index, spec) in tuning.forge.nodes.iter().enumerate() {
-                            anchor.spawn((
+                            let mut ring = None;
+                            let mut button = anchor.spawn((
                                 Item::Node(spec.node),
                                 MenuItem { order: 10 + index as u32, adjustable: false },
                                 MenuRow(1),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    border: px(3).all(),
-                                    border_radius: if spec.kind == NodeKind::Keystone {
-                                        BorderRadius::all(px(6))
-                                    } else {
-                                        BorderRadius::MAX
-                                    },
-                                    ..default()
-                                },
-                                BackgroundColor(theme::PANEL),
-                                BorderColor::all(theme::PANEL_BORDER),
+                                Node { position_type: PositionType::Absolute, ..default() },
                             ));
+                            button.with_children(|button| {
+                                tree::spawn_medallion(button, &library, spec.node, spec.kind);
+                                // The keyboard's focus, round the medallion.
+                                ring = Some(
+                                    button
+                                        .spawn((
+                                            Node {
+                                                position_type: PositionType::Absolute,
+                                                left: px(-6),
+                                                right: px(-6),
+                                                top: px(-6),
+                                                bottom: px(-6),
+                                                border: px(2).all(),
+                                                border_radius: BorderRadius::all(px(8)),
+                                                ..default()
+                                            },
+                                            Pickable::IGNORE,
+                                            FocusFrame,
+                                        ))
+                                        .id(),
+                                );
+                            });
+                            if let Some(ring) = ring {
+                                button.insert(FocusRing(ring));
+                            }
                         }
+                        tree::spawn_banners(anchor);
                     });
             });
             root.spawn((
@@ -241,7 +260,7 @@ fn spawn_forge(
             // The build tabs and the refund note under the title.
             root.spawn(Node {
                 position_type: PositionType::Absolute,
-                top: px(76),
+                top: px(14),
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -326,9 +345,39 @@ fn spawn_forge(
             .with_children(|sheet| {
                 sheet
                     .spawn(Node {
+                        width: px(SHEET_ART),
+                        height: px(SHEET_ART),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|medallion| {
+                        for (part, side) in
+                            [(tree::Part::Stone, 40.0), (tree::Part::Rim, 40.0), (tree::Part::Picture, 16.0)]
+                        {
+                            let side = SHEET_ART * side / 40.0;
+                            let corner = (SHEET_ART - side) * 0.5;
+                            medallion
+                                .spawn((
+                                    SheetPart(part),
+                                    tree::layer(&library, part.sprite(), 0, Color::WHITE),
+                                ))
+                                .insert(Node {
+                                    position_type: PositionType::Absolute,
+                                    left: px(corner),
+                                    top: px(corner),
+                                    width: px(side),
+                                    height: px(side),
+                                    ..default()
+                                });
+                        }
+                    });
+                sheet
+                    .spawn(Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: px(4),
                         flex_shrink: 1.0,
+                        // Takes the room between the picture and the buttons.
+                        flex_grow: 1.0,
                         ..default()
                     })
                     .with_children(|words| {
@@ -395,6 +444,16 @@ fn pan_by_drag(
     }
 }
 
+/// The mouse wheel zooms, a notch a step.
+fn zoom_by_wheel(wheel: Option<MessageReader<bevy::input::mouse::MouseWheel>>, view: Option<ResMut<View>>) {
+    let (Some(mut wheel), Some(mut view)) = (wheel, view) else { return };
+    let turned: f32 = wheel.read().map(|event| event.y).sum();
+    if turned != 0.0 {
+        let zoom = view.zoom as i32 + turned.signum() as i32;
+        view.zoom = zoom.clamp(0, ZOOMS.len() as i32 - 1) as usize;
+    }
+}
+
 /// What buying `node` changes in the selected hero's starting stats: one
 /// line per stat its effects touch.
 fn preview(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> Vec<String> {
@@ -448,6 +507,19 @@ fn sheet_lines(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) 
     lines.join("\n")
 }
 
+/// Shows the frame round the focused node alone: the rest have no box.
+fn show_frame(
+    focus: Option<Res<MenuFocus>>,
+    items: Query<&FocusRing>,
+    mut frames: Query<(Entity, &mut Visibility), With<FocusFrame>>,
+) {
+    let framed = focus.and_then(|focus| items.get(focus.0?).ok().map(|ring| ring.0));
+    for (frame, mut visibility) in &mut frames {
+        let shown = framed == Some(frame);
+        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
 /// The Buy button's caption and colour for `node`.
 fn buy_caption(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) -> (String, Color) {
     let build = profile.forge.active();
@@ -460,6 +532,13 @@ fn buy_caption(node: ForgeNode, profile: &Profile, tuning: &Tuning, lang: Lang) 
         let color = if profile.gold >= cost { theme::XP } else { theme::MUTED };
         (say_with(lang, Key::ForgeBuyFor, &[&cost]), color)
     }
+}
+
+/// Whether `node` can be bought right now.
+fn affordable(node: ForgeNode, profile: &Profile, tuning: &Tuning) -> bool {
+    let build = profile.forge.active();
+    tree::standing(node, build, &tuning.forge) == tree::Standing::Open
+        && profile.gold >= build.next_cost(node, &tuning.forge)
 }
 
 /// The Reset button's caption: the refund asked about after one press.
@@ -509,15 +588,14 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     }
 }
 
-/// Lays the tree out for the view: every node and link where the pan and
+/// Lays the tree out for the view: every node where the pan and
 /// zoom put them, in logical pixels made UI pixels (so the nodes stay
 /// thumb-sized on a phone).
 fn place_tree(
     view: Option<Res<View>>,
     scale: Option<Res<UiScale>>,
     tuning: Res<Tuning>,
-    mut nodes: Query<(&Item, &mut Node), Without<Link>>,
-    mut links: Query<(&Link, &mut Node, &mut UiTransform), Without<Item>>,
+    mut nodes: Query<(&Item, &mut Node)>,
 ) {
     let Some(view) = view else { return };
     let ui = 1.0 / scale.map_or(1.0, |scale| scale.0).max(0.01);
@@ -533,20 +611,6 @@ fn place_tree(
         let wanted = (px(centre.x - side / 2.0), px(centre.y - side / 2.0), px(side));
         if (node.left, node.top, node.width) != wanted {
             (node.left, node.top, node.width, node.height) = (wanted.0, wanted.1, wanted.2, wanted.2);
-        }
-    }
-    for (&Link(from, to), mut node, mut transform) in &mut links {
-        let (a, b) = (at(from), at(to));
-        let length = a.distance(b);
-        let middle = (a + b) / 2.0;
-        let thick = LINK_WIDTH * ui;
-        let wanted = (px(middle.x - length / 2.0), px(middle.y - thick / 2.0), px(length), px(thick));
-        if (node.left, node.top, node.width, node.height) != wanted {
-            (node.left, node.top, node.width, node.height) = wanted;
-        }
-        let turn = Rot2::radians((b - a).to_angle());
-        if transform.rotation != turn {
-            transform.rotation = turn;
         }
     }
 }
@@ -573,41 +637,39 @@ fn refresh(
     language: Res<Language>,
     view: Option<Res<View>>,
     mut texts: Texts,
-    mut nodes: Query<(&Item, &mut BackgroundColor, &mut BorderColor), Without<Link>>,
-    mut links: Query<(&Link, &mut BackgroundColor), Without<Item>>,
+    mut tabs: Query<(&Item, &mut BackgroundColor, &mut BorderColor)>,
+    mut medallion: Query<(&SheetPart, &mut ImageNode)>,
 ) {
     let Some(view) = view else { return };
     if !profile.is_changed() && !language.is_changed() && !view.is_changed() {
         return;
     }
     let lang = language.0;
-    let build = profile.forge.active();
-    let forge = &tuning.forge;
-    for (item, mut fill, mut border) in &mut nodes {
+    for (item, mut fill, mut border) in &mut tabs {
         match *item {
-            Item::Node(node) => {
-                let tint = branch_color(node.branch());
-                let (inside, rim) = if build.owns(node) {
-                    (tint.with_alpha(0.85), tint)
-                } else if build.can_reach(node, forge) {
-                    (theme::PANEL, tint)
-                } else {
-                    (theme::NIGHT, theme::PANEL_BORDER)
-                };
-                let rim = if node == view.picked { theme::PARCHMENT } else { rim };
-                fill.0 = inside;
-                border.set_all(rim);
-            }
             Item::Tab(slot) => {
                 let active = slot == profile.forge.active_slot();
                 fill.0 = if active { theme::PANEL_FOCUS } else { theme::PANEL };
                 border.set_all(if active { theme::EMBER } else { theme::PANEL_BORDER });
             }
+            // Lit while it can be paid for.
+            Item::Buy => {
+                let ready = affordable(view.picked, &profile, &tuning);
+                fill.0 = if ready { theme::PANEL_FOCUS } else { theme::PANEL };
+                border.set_all(if ready { theme::XP } else { theme::PANEL_BORDER });
+            }
             _ => {}
         }
     }
-    for (&Link(from, to), mut fill) in &mut links {
-        fill.0 = if build.owns(from) && build.owns(to) { theme::EMBER } else { theme::PANEL_BORDER };
+    let (picked, kind) = (view.picked, tuning.forge.spec(view.picked).kind);
+    let had = tree::standing(picked, profile.forge.active(), &tuning.forge) != tree::Standing::Shut;
+    for (&SheetPart(part), mut image) in &mut medallion {
+        if let Some(atlas) = image.texture_atlas.as_mut() {
+            atlas.index = tree::frame(picked, kind, part, had);
+        }
+        if part == tree::Part::Rim {
+            image.color = branch_color(picked.branch());
+        }
     }
     for (mut text, mut color, sheet, tab, wallet) in &mut texts {
         let (value, tint) = match (sheet, tab) {
@@ -686,7 +748,7 @@ mod tests {
         let mut items = app.world_mut().query::<&Item>();
         let nodes = items.iter(app.world()).filter(|item| matches!(item, Item::Node(_))).count();
         assert_eq!(nodes, ForgeNode::ALL.len());
-        let mut links = app.world_mut().query::<&Link>();
+        let mut links = app.world_mut().query::<&tree::Link>();
         let drawn = links.iter(app.world()).count();
         assert_eq!(drawn, tuning.forge.nodes.iter().map(|spec| spec.links.len()).sum::<usize>());
     }
