@@ -33,10 +33,11 @@ use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<CampHero>().add_systems(OnEnter(GameState::Hearth), spawn_camp).add_systems(
-        Update,
-        (keep_talk_focused, choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)),
-    );
+    app.init_resource::<CampHero>()
+        .add_systems(OnEnter(GameState::Hearth), spawn_camp)
+        .add_systems(Update, (choose, walk, place, show_bubble).chain().run_if(in_state(GameState::Hearth)))
+        // After the menus have moved the focus for the frame.
+        .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
 }
 
 /// The fire's dimming behind the camp.
@@ -332,7 +333,8 @@ fn pill(item: Item, order: u32, icon: impl Bundle, caption: String) -> impl Bund
 
 /// Keeps the keyboard's focus on Talk: the walk keys are the menus' keys
 /// too, and must not move it to Settings or a far NPC, so Enter talks.
-fn keep_talk_focused(items: Query<(Entity, &Item)>, mut focus: ResMut<crate::menu::MenuFocus>) {
+fn keep_talk_focused(items: Query<(Entity, &Item)>, focus: Option<ResMut<crate::menu::MenuFocus>>) {
+    let Some(mut focus) = focus else { return };
     let talk = items.iter().find(|(_, item)| **item == Item::Talk).map(|(entity, _)| entity);
     if talk.is_some() && focus.0 != talk {
         focus.0 = talk;
@@ -606,6 +608,10 @@ mod tests {
         // S, then Enter: the menu's keys may not open Settings.
         app.world_mut().resource_mut::<emberbound_core::MenuInput>().navigate = IVec2::new(0, -1);
         app.update();
+        app.update();
+        let mut items = app.world_mut().query::<(Entity, &Item)>();
+        let talk = items.iter(app.world()).find(|(_, item)| **item == Item::Talk).map(|(entity, _)| entity);
+        assert_eq!(app.world().resource::<crate::menu::MenuFocus>().0, talk, "the focus stays on Talk");
         app.world_mut().resource_mut::<emberbound_core::MenuInput>().navigate = IVec2::ZERO;
         app.world_mut().resource_mut::<emberbound_core::MenuInput>().confirm = true;
         app.update();
