@@ -73,7 +73,8 @@ pub struct NpcSpec {
     pub at: (f32, f32),
     /// How many greeting lines it has, 1 to [`MAX_GREETINGS`].
     pub greetings: u8,
-    /// Runs played before it shows (0: always).
+    /// Runs played before it shows (0: always). Its place is kept free till
+    /// then.
     #[serde(default)]
     pub after_runs: u32,
 }
@@ -218,14 +219,31 @@ impl HubTable {
     /// One step of `seconds` from `at` to where `npc` is talked to (tap to
     /// walk), round whatever is in the way; `None` once there (or for an NPC
     /// the camp lacks).
-    pub fn step_towards(&self, at: (f32, f32), npc: NpcId, seconds: f32) -> Option<(f32, f32)> {
+    /// `way` is the walk's own, kept between its steps: the corner it is
+    /// making for, so the way round is only searched at corners.
+    pub fn step_towards(
+        &self,
+        at: (f32, f32),
+        npc: NpcId,
+        seconds: f32,
+        way: &mut Option<(f32, f32)>,
+    ) -> Option<(f32, f32)> {
         let goal = Self::before(self.spec(npc)?.at);
         let (dx, dy) = (goal.0 - at.0, goal.1 - at.1);
         let left = (dx * dx + dy * dy).sqrt();
         if left <= 0.5 {
             return None;
         }
-        let towards = if self.clear(at, goal) { goal } else { self.way_round(at, goal).unwrap_or(goal) };
+        let towards = if self.clear(at, goal) {
+            *way = None;
+            goal
+        } else {
+            let far = |spot: (f32, f32)| (spot.0 - at.0).abs() + (spot.1 - at.1).abs() > 0.01;
+            *way = way
+                .filter(|&corner| far(corner) && self.clear(at, corner))
+                .or_else(|| self.way_round(at, goal));
+            way.unwrap_or(goal)
+        };
         let (dx, dy) = (towards.0 - at.0, towards.1 - at.1);
         let stretch = (dx * dx + dy * dy).sqrt().max(0.001);
         let stride = (self.speed * seconds).min(stretch);
@@ -329,9 +347,8 @@ impl HubTable {
 
 /// How far before someone, and how far aside, the hero stands to talk.
 const BEFORE: (f32, f32) = (12.0, 13.0);
-/// A tapped walk's way round things: how closely it checks a straight line and
-/// how far that may let it graze something, how
-/// much berth it gives things,
+/// A tapped walk's way round things: how closely it checks a straight line,
+/// how far that may let it graze something, how much berth it gives things,
 /// the spacing of the grid it searches, and how far along it aims at once.
 const LOOK_EVERY: f32 = 1.0;
 const GRAZE: f32 = 0.05;
@@ -390,8 +407,8 @@ mod tests {
         }
         assert_eq!(corner, (hub.half_size.0, -hub.half_size.1), "the corner, and no further");
         let mut at = hub.start;
-        let mut steps = 0;
-        while let Some(next) = hub.step_towards(at, NpcId::Chronicler, 1.0 / 60.0) {
+        let (mut steps, mut way) = (0, None);
+        while let Some(next) = hub.step_towards(at, NpcId::Chronicler, 1.0 / 60.0, &mut way) {
             at = next;
             steps += 1;
             assert!(steps < 10_000, "never arrived");
@@ -403,8 +420,8 @@ mod tests {
     fn a_tapped_walk_gets_round_everything_from_anyone_to_anyone() {
         let hub = HubTable::shipped();
         let walk = |mut at: (f32, f32), to: NpcId, seconds: f32| {
-            let mut steps = 0;
-            while let Some(next) = hub.step_towards(at, to, seconds) {
+            let (mut steps, mut way) = (0, None);
+            while let Some(next) = hub.step_towards(at, to, seconds, &mut way) {
                 assert!(hub.roomy(next, -GRAZE), "to {to:?}: walked into something at {next:?}");
                 at = next;
                 steps += 1;

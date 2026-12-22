@@ -215,9 +215,8 @@ impl Mood {
     };
 
     /// The Hearth camp (#424): a clear night in the woods, bright enough to
-    /// know every face by. The moon is a low, pale sun, the sky deep blue, and
-    /// the camp's fire
-    /// ([`crate::lamps::light_fire`]) the one warm light.
+    /// know every face by. The moon is a low, pale sun, the sky deep blue,
+    /// and the camp's fire ([`crate::lamps::light_fire`]) the one warm light.
     pub(crate) const CAMP: Self = Self {
         sun: 1_900.0,
         sun_color: Color::srgb(0.84, 0.86, 1.0),

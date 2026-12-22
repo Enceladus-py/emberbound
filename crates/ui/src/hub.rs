@@ -60,7 +60,8 @@ const BUBBLE_WIDTH: f32 = 280.0;
 const BUBBLE_OVER: f32 = 24.0;
 const BUBBLE_MARGIN: f32 = 12.0;
 /// The Talk button, where the attack button sits in a run: a thumb's reach.
-const TALK_SIZE: f32 = 96.0;
+/// At least 56 pixels on the smallest phone, whose UI is drawn at 0.54.
+const TALK_SIZE: f32 = 106.0;
 
 /// Where the hero stands in the camp, who they are walking to, and who is
 /// talking to them. Kept between visits, so Back returns beside whoever
@@ -69,8 +70,9 @@ const TALK_SIZE: f32 = 96.0;
 pub struct CampHero {
     /// Camp units from the fire; `None` until the camp is first entered.
     at: Option<(f32, f32)>,
-    /// Tapped to walk to.
+    /// Tapped to walk to, and the way there round what is between.
     target: Option<NpcId>,
+    way: Option<(f32, f32)>,
     /// Greeted by, and with which line.
     talking: Option<(NpcId, u8)>,
 }
@@ -113,6 +115,13 @@ pub(crate) fn opens(npc: NpcId) -> GameState {
         NpcId::DragonKeeper => GameState::Dragons,
         NpcId::RealmGate => GameState::Heroes,
     }
+}
+
+/// How far up `npc`'s tap target the first visit's mark floats, in percent:
+/// over a person's head, but low in the gate's arch, whose top is off the
+/// screen from where the hero starts.
+fn mark_height(npc: NpcId) -> f32 {
+    if npc == NpcId::RealmGate { 14.0 } else { 64.0 }
 }
 
 /// How large `npc`'s tap target is, in camp units.
@@ -206,7 +215,7 @@ fn spawn_camp(
                         npc.spawn((
                             Node {
                                 position_type: PositionType::Absolute,
-                                bottom: percent(64),
+                                bottom: percent(mark_height(spec.npc)),
                                 width: px(200),
                                 justify_content: JustifyContent::Center,
                                 ..default()
@@ -442,7 +451,7 @@ fn walk(
         hero.target = None;
         Some(hub.walk(at, (movement.x * hub.speed * dt, movement.y * hub.speed * dt)))
     } else if let Some(target) = hero.target {
-        match hub.step_towards(at, target, dt) {
+        match hub.step_towards(at, target, dt, &mut hero.way) {
             Some(next) => Some(next),
             None => {
                 // Arrived: they greet the hero.

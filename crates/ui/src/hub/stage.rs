@@ -238,17 +238,20 @@ fn raise(
         }
     }
     let at = camp.at.map_or(Vec2::from(hub.start), Vec2::from);
+    // Back from someone's screen, the hero still faces them; else the player.
+    let near = hub.in_reach(at.into(), profile.stats.runs).and_then(|npc| hub.spec(npc));
+    let look = near.map_or(Vec2::NEG_Y, |spec| Vec2::from(spec.at) - at);
     commands.spawn((
         Player,
         library.animated(hero_cycle(hero.weapon, false), HERO_FPS),
         Transform::from_translation(to_world(at + Vec2::Y * HERO_MIDDLE).extend(layer::ACTORS)),
         Velocity::default(),
-        Facing(ViewAngle::get().to_ground(Vec2::NEG_Y).normalize_or(Vec2::X)),
+        Facing(ViewAngle::get().to_ground(look).normalize_or(Vec2::X)),
         YSort,
         DespawnOnExit(GameState::Hearth),
     ));
     let shown = dragon_of(&hero, &tuning);
-    let beside = at + Vec2::new(-DRAGON_BEHIND * 0.8, -2.0);
+    let beside = beside_hero(hub, at, look);
     commands.spawn((
         Dragon { shown, at: beside },
         library.animated(shown, DRAGON_FPS),
@@ -396,9 +399,25 @@ fn move_hero(
     }
 }
 
+/// Where the dragon keeps to while the hero at `at` looks along `ahead` (on
+/// the screen): behind them and a little to the fire's side, or wherever near
+/// them there is room, so it never hovers over someone or something.
+fn beside_hero(hub: &HubTable, at: Vec2, ahead: Vec2) -> Vec2 {
+    let ahead = ahead.normalize_or(Vec2::NEG_Y);
+    let side = if at.x > 0.0 { -1.0 } else { 1.0 };
+    let behind = Vec2::new(-ahead.x * DRAGON_BEHIND + side * 9.0, -ahead.y * DRAGON_BEHIND * 0.5);
+    // It is as wide as it is tall: room for its wings either side too.
+    let room = |by: Vec2| [-6.0, 0.0, 6.0].iter().all(|&x| hub.open((at + by + Vec2::X * x).into()));
+    [behind, Vec2::new(side * 19.0, -6.0), Vec2::new(-side * 19.0, -6.0), Vec2::new(side * 9.0, -13.0)]
+        .into_iter()
+        .find(|&by| room(by))
+        .map_or(at + Vec2::new(side * 9.0, -8.0), |by| at + by)
+}
+
 /// The dragon trots a little behind the hero, bobbing, and looks their way.
 fn fly_dragon(
     time: Res<Time>,
+    tuning: Res<Tuning>,
     camp: Res<CampHero>,
     hero: Single<&Facing, With<Player>>,
     mut dragon: Single<(&mut Dragon, &mut Transform, &mut Anchor, &mut Sprite)>,
@@ -406,10 +425,7 @@ fn fly_dragon(
     let Some(at) = camp.at.map(Vec2::from) else { return };
     let (dragon, transform, anchor, sprite) = &mut *dragon;
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
-    // Behind them, and always a little to one side, so walking up or down
-    // the screen never hides it.
-    let side = if dragon.at.x > at.x { 1.0 } else { -1.0 };
-    let goal = at + Vec2::new(-ahead.x * DRAGON_BEHIND + side * 9.0, -ahead.y * DRAGON_BEHIND * 0.5);
+    let goal = beside_hero(&tuning.hub, at, ahead);
     let ease = 1.0 - (-DRAGON_RATE * time.delta_secs()).exp();
     dragon.at = dragon.at.lerp(goal, ease);
     let to = to_world(dragon.at + Vec2::Y * HERO_MIDDLE);
@@ -546,7 +562,26 @@ mod tests {
         (*visibility != Visibility::Hidden, sprite.texture_atlas.as_ref().unwrap().index)
     }
 
-    /// The user's own case (#424): pick a dragon at the Dragon keeper's,
+    /// Back from anyone's screen, the dragon waits in the open, not over them
+    /// or their things.
+    #[test]
+    fn the_dragon_waits_in_the_open_beside_the_hero() {
+        let hub = HubTable::shipped();
+        for spec in &hub.npcs {
+            let (mut at, mut way) = (hub.start, None);
+            while let Some(next) = hub.step_towards(at, spec.npc, 0.05, &mut way) {
+                at = next;
+            }
+            let hero = Vec2::from(at);
+            for ahead in [Vec2::from(spec.at) - hero, Vec2::NEG_Y, Vec2::X, Vec2::NEG_X] {
+                let dragon = beside_hero(&hub, hero, ahead);
+                assert!(hub.open(dragon.into()), "{:?}: {dragon}", spec.npc);
+                assert!((8.0..32.0).contains(&dragon.distance(hero)), "{:?}: {dragon}", spec.npc);
+            }
+        }
+    }
+
+    /// The player's own case (#424): pick a dragon at the Dragon keeper's,
     /// leave, and the new dragon is there. And so for every other choice.
     #[test]
     fn what_was_picked_on_a_screen_shows_on_return() {

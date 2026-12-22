@@ -267,6 +267,11 @@ pub(crate) struct Grass {
     turn: Quat,
 }
 
+/// The camp's ground as baked (#424), chunk by chunk: its map never changes,
+/// so coming back from a screen lays it again without baking a pixel.
+#[derive(Resource, Default)]
+pub(crate) struct CampGround(HashMap<(i32, i32), Handle<StandardMaterial>>);
+
 /// Bakes and lays the chunks coming into view, and drops those well out
 /// of it.
 pub(crate) fn stream(
@@ -282,8 +287,10 @@ pub(crate) fn stream(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut shown: ResMut<Shown>,
+    mut camp: ResMut<CampGround>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
 ) {
+    let in_camp = *screen.get() == GameState::Hearth;
     let tiles = terrain.tiles();
     let look = GroundLook::of(hero.realm);
     let lava = Mood::of(hero.realm).lava;
@@ -301,25 +308,32 @@ pub(crate) fn stream(
         chunks_to_bake(&terrain, view, DRAW_MARGIN, |chunk| shown.0.contains_key(&chunk))
     {
         let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
-        let mut image = bake_chunk(tiles, &sprites, look, left, bottom);
-        // Where two kinds of ground meet, the edge wanders and rounds off
-        // instead of following the tile grid.
-        let water = blend_borders(&mut image, |x, y| ground_at(tiles, &sprites, look, x, y), left, bottom);
-        // Dunes catch the sun on one side and fall into shade on the other.
-        shade_relief(&mut image, tiles, left, bottom);
-        // Water shows through holes in the ground, from below.
-        let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
-        // Molten ground glows where it is hot, even in the shade.
-        let glow = (lava > 0.0).then(|| images.add(glow_mask(&image)));
-        let material = materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(image)),
-            perceptual_roughness: 1.0,
-            reflectance: 0.0,
-            alpha_mode: if wet { AlphaMode::Mask(0.5) } else { AlphaMode::Opaque },
-            emissive: if glow.is_some() { LinearRgba::rgb(lava, lava, lava) } else { LinearRgba::BLACK },
-            emissive_texture: glow,
-            ..default()
+        let baked = in_camp.then(|| camp.0.get(&(chunk_x, chunk_y)).cloned()).flatten();
+        let material = baked.unwrap_or_else(|| {
+            let mut image = bake_chunk(tiles, &sprites, look, left, bottom);
+            // Where two kinds of ground meet, the edge wanders and rounds off
+            // instead of following the tile grid.
+            let water =
+                blend_borders(&mut image, |x, y| ground_at(tiles, &sprites, look, x, y), left, bottom);
+            // Dunes catch the sun on one side and fall into shade on the other.
+            shade_relief(&mut image, tiles, left, bottom);
+            // Water shows through holes in the ground, from below.
+            let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
+            // Molten ground glows where it is hot, even in the shade.
+            let glow = (lava > 0.0).then(|| images.add(glow_mask(&image)));
+            materials.add(StandardMaterial {
+                base_color_texture: Some(images.add(image)),
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                alpha_mode: if wet { AlphaMode::Mask(0.5) } else { AlphaMode::Opaque },
+                emissive: if glow.is_some() { LinearRgba::rgb(lava, lava, lava) } else { LinearRgba::BLACK },
+                emissive_texture: glow,
+                ..default()
+            })
         });
+        if in_camp {
+            camp.0.entry((chunk_x, chunk_y)).or_insert_with(|| material.clone());
+        }
         let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE;
         let origin = to_3d(corner, 0.0);
         let chunk = commands
@@ -730,6 +744,7 @@ fn forget(mut shown: ResMut<Shown>, mut commands: Commands) {
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<Shown>()
         .init_resource::<ChunkQuad>()
+        .init_resource::<CampGround>()
         .init_resource::<Models>()
         .add_systems(OnExit(GameState::InRun), forget)
         .add_systems(OnExit(GameState::Hearth), forget);
