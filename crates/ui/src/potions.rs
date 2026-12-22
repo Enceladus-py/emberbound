@@ -367,7 +367,6 @@ fn spawn_belt(mut commands: Commands, belt: Res<RunBelt>, library: Res<SpriteLib
                     BeltButtonTimer(slot, potion),
                     label("", font::SMALL, theme::PARCHMENT),
                     text_shadow(font::SMALL),
-                    Pickable::IGNORE,
                     Node { position_type: PositionType::Absolute, ..default() },
                 ));
             });
@@ -491,6 +490,8 @@ fn drink_by_click(
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
 
     #[test]
@@ -510,5 +511,30 @@ mod tests {
             profile.satchel.add(PotionId::FuryFlask, tuning.potions.stack_cap);
         }
         assert_eq!(price_line(PotionId::FuryFlask, &profile, &tuning, Lang::En).0, "FULL");
+    }
+
+    /// A run with potions in its belt starts and shows a button for each:
+    /// the buttons once panicked as they were spawned, which froze the game
+    /// on the web for everyone who carried a potion.
+    #[test]
+    fn a_run_with_a_full_belt_shows_a_button_for_each_potion() {
+        use bevy::state::app::StatesPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(emberbound_core::CorePlugin)
+            .add_systems(Update, show_belt);
+        for potions in PotionId::ALL.windows(BELT_SLOTS) {
+            let belt = std::array::from_fn(|slot| Some(potions[slot]));
+            app.world_mut().resource_mut::<RunBelt>().0 = emberbound_domain::potions::Belt(belt);
+            app.world_mut().run_system_once(spawn_belt).unwrap();
+        }
+        app.update();
+        let mut buttons = app.world_mut().query::<&BeltButton>();
+        assert!(buttons.iter(app.world()).count() >= PotionId::ALL.len());
+        let mut timers = app.world_mut().query_filtered::<&Text, With<BeltButtonTimer>>();
+        assert!(timers.iter(app.world()).all(|text| !text.0.is_empty()), "each shows its key");
     }
 }
