@@ -62,6 +62,21 @@ impl PauseButton {
     }
 }
 
+/// Where the HUD's potion buttons are drawn this frame, one a belt slot, in
+/// logical window pixels (#421): a finger on one drinks that slot's potion
+/// rather than swinging the sword. `None` for a slot not shown.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct PotionButtons(pub [Option<Rect>; emberbound_domain::potions::BELT_SLOTS]);
+
+impl PotionButtons {
+    /// The slot whose button a finger landing at `position` presses.
+    pub fn hit(&self, position: Vec2) -> Option<usize> {
+        self.0
+            .iter()
+            .position(|rect| rect.is_some_and(|rect| rect.inflate(PauseButton::SLOP).contains(position)))
+    }
+}
+
 /// Where the HUD's objectives tracker is drawn this frame, in logical
 /// window pixels: a finger that lands on it folds or opens the list
 /// ([`ToggleObjectives`]) rather than swinging the sword (#406). `None`
@@ -178,6 +193,7 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<InputMode>()
         .init_resource::<TouchPad>()
         .init_resource::<PauseButton>()
+        .init_resource::<PotionButtons>()
         .init_resource::<ObjectivesButton>()
         .init_resource::<PauseCard>()
         .add_message::<ToggleObjectives>();

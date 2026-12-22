@@ -56,6 +56,8 @@ mod tests {
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
             .init_resource::<Ward>()
+            .init_resource::<emberbound_core::PotionEffects>()
+            .init_resource::<emberbound_core::RunStats>()
             .add_systems(Update, (recharge, resolve).chain());
         app.world_mut().resource_mut::<HeroState>().stats.ward_seconds = ward_seconds;
         let hero = app.world_mut().spawn((Player, Transform::default(), Health::full(100.0))).id();

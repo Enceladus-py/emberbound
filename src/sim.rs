@@ -314,6 +314,19 @@ fn pick_fixture(app: &mut App, loadout: Loadout, gear: &[GearId], forge: &[(Forg
     profile.forge = ForgeRanks::from_bought(forge);
 }
 
+/// Puts each potion of `belt` in the satchel and in its belt slot, for the
+/// next run (#421): a fixture, like [`pick_fixture`].
+fn belt_fixture(app: &mut App, belt: &[Option<emberbound_domain::potions::PotionId>]) {
+    let cap = app.world().resource::<Tuning>().potions.stack_cap;
+    let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+    for (slot, potion) in belt.iter().enumerate() {
+        if let Some(potion) = *potion {
+            profile.satchel.add(potion, cap);
+        }
+        profile.satchel.set_belt(slot, *potion);
+    }
+}
+
 /// Plays `scenario` from the moment its run starts (tick 0) and checks its
 /// expectations. Returns every failure, in the order they happened.
 pub fn run_scenario(scenario: &Scenario) -> Vec<Failure> {
@@ -347,6 +360,8 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
         &scenario.gear,
         &scenario.forge,
     );
+    let belt: Vec<_> = scenario.belt.iter().copied().map(Some).collect();
+    belt_fixture(&mut app, &belt);
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -613,6 +628,7 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
     let (hero, dragon, realm) = replay.loadout;
     pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
+    belt_fixture(&mut app, &replay.belt);
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // The Ember Trial it was played at, open as it was then.
@@ -1256,6 +1272,37 @@ mod tests {
         // never comes and the replay stalls or ends elsewhere.
         let broke = play_replay(&Replay { gold: 0, ..replay });
         assert!(!matches!(broke, Ok((hash, _)) if hash == live), "the wallet decides the revive");
+    }
+
+    #[test]
+    fn a_replay_drinks_from_the_belt_it_records() {
+        use emberbound_domain::potions::PotionId;
+        use emberbound_domain::profile::{DragonId, HeroId, RealmId};
+        let replay = Replay {
+            version: crate::GAME_VERSION.to_owned(),
+            seed: 11,
+            loadout: (HeroId::Warrior, DragonId::Cinder, RealmId::Emberwood),
+            weapon: None,
+            gear: vec![],
+            forge: vec![],
+            belt: vec![None, Some(PotionId::HealingDraught), None],
+            gold: 0,
+            trial: 0,
+            daily: None,
+            steps: 12,
+            hash: None,
+            commands: vec![
+                Command::SetHealth { value: 20.0 },
+                Command::Wait { ticks: 1 },
+                Command::UsePotion { slot: 1 },
+                Command::Wait { ticks: 11 },
+            ],
+        };
+        let (drunk, dump) = play_replay(&replay).expect("the replay plays");
+        assert!(dump.contains("\"health\":60"), "healed: {dump}");
+        assert_eq!(play_replay(&replay).unwrap().0, drunk, "the same every time");
+        let (dry, _) = play_replay(&Replay { belt: vec![], ..replay }).unwrap();
+        assert_ne!(dry, drunk, "no belt, no potion");
     }
 
     #[test]

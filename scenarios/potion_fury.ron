@@ -1,0 +1,21 @@
+// Potions (#421): the Fury Flask makes the hero's blows land a quarter
+// harder for 12 s: swinging in the same horde, the hero fells more than
+// without it (at this seed, 12 kills by tick 270
+// without the flask, 15 with it).
+(
+    seed: 5,
+    ticks: 300,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    belt: [FuryFlask],
+    commands: [
+        UsePotion(slot: 0),
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 150),
+        Heal, Hold(intent: (attack: true), ticks: 150),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 269, hero_alive: true, kills_at_least: 14),
+    ],
+)

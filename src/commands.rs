@@ -29,13 +29,15 @@ use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DailyRun, DamageRequest, Dragon,
     GameRng, GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Player, PlayerIntent,
-    PlayerProfile, RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning, XpCollected, fighting,
+    PlayerProfile, PotionDrunk, PotionEffects, RunBelt, RunPhase, RunSeed, RunSetup, RunStats, SpawnHorde,
+    Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::ForgeRanks;
 use emberbound_domain::gear::{Equipped, GearId, Slot};
+use emberbound_domain::potions::{Belt, PotionId};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
 
@@ -44,7 +46,7 @@ pub struct CommandsPlugin;
 impl Plugin for CommandsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<RunRecording>()
-            .add_systems(OnEnter(GameState::InRun), forget_live_intent.in_set(RunSetup::Reset))
+            .add_systems(OnEnter(GameState::InRun), (forget_live_intent, fill_belt).in_set(RunSetup::Reset))
             // After the reset, which picks the run's seed.
             .add_systems(OnEnter(GameState::InRun), start_recording.in_set(RunSetup::Spawn))
             // Ahead of every gameplay system, so a command lands before the
@@ -68,6 +70,8 @@ pub struct RunRecording {
     gear: Equipped,
     /// The Forge ranks the run started with.
     forge: ForgeRanks,
+    /// The potions in the run's belt (#421).
+    belt: Belt,
     /// The Ember Trial picked for the run.
     trial: u32,
     /// The wallet when the run started (whether a fall offers the revive).
@@ -89,6 +93,7 @@ impl RunRecording {
             weapon: Some(weapon),
             gear: self.gear.items().collect(),
             forge: self.forge.bought(),
+            belt: if self.belt.is_empty() { vec![] } else { self.belt.0.to_vec() },
             trial: self.trial,
             daily: self.daily,
             gold: self.gold,
@@ -116,6 +121,7 @@ fn start_recording(
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
     daily: Res<DailyRun>,
+    belt: Res<RunBelt>,
     mut recording: ResMut<RunRecording>,
 ) {
     // What the run was set up with: run setup wears exactly the profile's
@@ -125,6 +131,7 @@ fn start_recording(
         loadout: profile.selected,
         gear: profile.equipped,
         forge: profile.forge,
+        belt: belt.0,
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         gold: profile.gold,
@@ -136,6 +143,13 @@ fn start_recording(
 /// A blow nothing survives.
 fn smite() -> AttackProfile {
     AttackProfile::flat(99_999.0, 0.0)
+}
+
+/// Fills the run's belt from the profile's (as far as its satchel holds
+/// the potions) and forgets the last run's potion effects (#421).
+fn fill_belt(profile: Res<PlayerProfile>, mut belt: ResMut<RunBelt>, mut effects: ResMut<PotionEffects>) {
+    belt.0 = profile.satchel.run_belt();
+    *effects = PotionEffects::default();
 }
 
 fn forget_live_intent(mut queue: ResMut<CommandQueue>, mut intent: ResMut<PlayerIntent>) {
@@ -185,6 +199,43 @@ pub(crate) struct CommandMessages<'w> {
     horde: MessageWriter<'w, SpawnHorde>,
 }
 
+/// What drinking a potion needs (#421), as one parameter.
+#[derive(SystemParam)]
+pub(crate) struct Potions<'w> {
+    belt: ResMut<'w, RunBelt>,
+    effects: ResMut<'w, PotionEffects>,
+    run: Res<'w, RunStats>,
+    drunk: MessageWriter<'w, PotionDrunk>,
+    cues: MessageWriter<'w, emberbound_core::GameCue>,
+}
+
+impl Potions<'_> {
+    /// Drinks the potion in belt `slot`, if there is one and the cooldown is
+    /// over; the satchel loses it. Whether it was drunk.
+    fn drink(
+        &mut self,
+        slot: usize,
+        profile: &mut PlayerProfile,
+        tuning: &Tuning,
+        player: &mut HeroQuery,
+    ) -> bool {
+        let now = self.run.elapsed;
+        let Ok((mut health, _, _)) = player.single_mut() else { return false };
+        if health.is_dead() || !self.effects.ready(now) {
+            return false;
+        }
+        let Some(potion) = self.belt.take(slot) else { return false };
+        profile.satchel.spend(potion);
+        let healed = self.effects.drink(potion, &tuning.potions, now, health.max());
+        if healed > 0.0 {
+            health.heal(healed);
+        }
+        self.drunk.write(PotionDrunk { potion, slot });
+        self.cues.write(emberbound_core::GameCue::Drink);
+        true
+    }
+}
+
 /// Carries out commands until one takes this step, and writes the step's
 /// [`PlayerIntent`].
 pub(crate) fn apply_commands(
@@ -203,6 +254,7 @@ pub(crate) fn apply_commands(
     mut recording: ResMut<RunRecording>,
     tuning: Res<Tuning>,
     mut analytics: ResMut<AnalyticsSink>,
+    mut potions: Potions,
 ) {
     let step = loop {
         // A zero-tick `Hold` or `Wait` takes no step.
@@ -252,6 +304,23 @@ pub(crate) fn apply_commands(
             }
             Command::GrantGear { item } => {
                 profile.grant_gear(item);
+                Turn::Next
+            }
+            Command::GrantPotion { potion } => {
+                grant_potion(&mut profile, potion, &tuning);
+                Turn::Next
+            }
+            // Like gear: the next run's belt, never this one's.
+            Command::SetBelt { slot, potion } => {
+                set_belt(&mut profile, slot, potion);
+                Turn::Next
+            }
+            Command::UsePotion { slot } => {
+                if potions.drink(slot, &mut profile, &tuning, &mut player) {
+                    recording.recorder.command(command);
+                } else {
+                    warn!("ignored {command:?}: no potion there, or not ready");
+                }
                 Turn::Next
             }
             Command::GrantEmbers { amount } => {
@@ -371,6 +440,20 @@ fn equip(profile: &mut PlayerProfile, slot: Slot, item: Option<GearId>) {
     }
 }
 
+/// Puts one `potion` in the satchel, up to its cap.
+fn grant_potion(profile: &mut PlayerProfile, potion: PotionId, tuning: &Tuning) {
+    if !profile.satchel.add(potion, tuning.potions.stack_cap) {
+        warn!("ignored granting {potion:?}: the satchel is full of it");
+    }
+}
+
+/// Puts `potion` in belt `slot` for the next runs.
+fn set_belt(profile: &mut PlayerProfile, slot: usize, potion: Option<PotionId>) {
+    if !profile.satchel.set_belt(slot, potion) {
+        warn!("ignored belt slot {slot}: the belt has {}", emberbound_domain::potions::BELT_SLOTS);
+    }
+}
+
 /// Applies `boon` to the hero's stats and their health and armour.
 fn grant(
     boon: Boon,
@@ -399,6 +482,8 @@ fn acts_while_frozen(command: &Command, state: GameState, phase: Option<RunPhase
         | Command::SetLoadout { .. }
         | Command::SetTrial { .. }
         | Command::Equip { .. }
+        | Command::SetBelt { .. }
+        | Command::GrantPotion { .. }
         | Command::GrantGear { .. } => state != GameState::InRun,
         _ => false,
     }
@@ -484,6 +569,8 @@ pub(crate) fn apply_frozen_commands(
         Command::SetTrial { trial } => profile.trial = trial,
         Command::Equip { slot, item } => equip(&mut profile, slot, item),
         Command::GrantGear { item } => _ = profile.grant_gear(item),
+        Command::SetBelt { slot, potion } => set_belt(&mut profile, slot, potion),
+        Command::GrantPotion { potion } => grant_potion(&mut profile, potion, &tuning),
         Command::Revive => {
             if death_screen.revive(&mut profile) {
                 recording.recorder.command(command);
@@ -531,9 +618,14 @@ mod tests {
             .init_resource::<RunRecording>()
             .init_resource::<Tuning>()
             .init_resource::<AnalyticsSink>()
+            .init_resource::<RunBelt>()
+            .init_resource::<PotionEffects>()
+            .init_resource::<RunStats>()
             .add_message::<XpCollected>()
             .add_message::<DamageRequest>()
             .add_message::<SpawnHorde>()
+            .add_message::<PotionDrunk>()
+            .add_message::<emberbound_core::GameCue>()
             .add_systems(Update, apply_commands);
         let mut health = Health::full(100.0);
         health.damage(50.0);
@@ -584,6 +676,37 @@ mod tests {
         let replay = recording.replay_to_save(0xabc);
         assert_eq!(replay.hash, None);
         assert_eq!(replay.steps, 1);
+    }
+
+    #[test]
+    fn a_belt_potion_is_drunk_once_and_leaves_the_satchel() {
+        let mut app = app();
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.satchel.add(PotionId::HealingDraught, 9);
+            profile.satchel.add(PotionId::FuryFlask, 9);
+        }
+        app.world_mut().resource_mut::<RunBelt>().0 =
+            Belt([None, Some(PotionId::HealingDraught), Some(PotionId::FuryFlask)]);
+        run(&mut app, &[Command::UsePotion { slot: 1 }]);
+        assert_eq!(hero_health(&mut app), 90.0, "40% of 100 healed");
+        assert_eq!(app.world().resource::<RunBelt>().get(1), None, "the slot is spent");
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!(profile.satchel.count(PotionId::HealingDraught), 0);
+        assert_eq!(written::<PotionDrunk>(&app), [PotionDrunk { potion: PotionId::HealingDraught, slot: 1 }]);
+        // The cooldown holds the next one back; an empty slot does nothing.
+        run(&mut app, &[Command::UsePotion { slot: 2 }, Command::UsePotion { slot: 0 }]);
+        assert_eq!(app.world().resource::<RunBelt>().get(2), Some(PotionId::FuryFlask));
+        app.world_mut().resource_mut::<RunStats>().elapsed = 10.0;
+        run(&mut app, &[Command::UsePotion { slot: 2 }]);
+        assert!(app.world().resource::<PotionEffects>().damage_factor(10.0) > 1.0);
+        let recorded = app.world().resource::<RunRecording>().recorder.commands().to_vec();
+        let drunk: Vec<_> = recorded.into_iter().filter(|c| matches!(c, Command::UsePotion { .. })).collect();
+        assert_eq!(
+            drunk,
+            [Command::UsePotion { slot: 1 }, Command::UsePotion { slot: 2 }],
+            "only what was drunk"
+        );
     }
 
     #[test]

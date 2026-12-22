@@ -122,10 +122,20 @@ pub enum UiIcon {
     Star,
     /// A heart.
     Heart,
+    /// A round flask with a cross on it: the Healing Draught (#421).
+    PotionHeal,
+    /// A squat jar with a shield on it: the Ember Shield.
+    PotionShield,
+    /// A tall thin vial with a wing: the Swiftfoot Tonic.
+    PotionSwift,
+    /// A flask with a flame on it: the Fury Flask.
+    PotionFury,
+    /// A horseshoe magnet: the Lodestone Dust.
+    PotionMagnet,
 }
 
 impl UiIcon {
-    pub const ALL: [UiIcon; 22] = [
+    pub const ALL: [UiIcon; 27] = [
         UiIcon::Back,
         UiIcon::Settings,
         UiIcon::Records,
@@ -148,6 +158,11 @@ impl UiIcon {
         UiIcon::Close,
         UiIcon::Star,
         UiIcon::Heart,
+        UiIcon::PotionHeal,
+        UiIcon::PotionShield,
+        UiIcon::PotionSwift,
+        UiIcon::PotionFury,
+        UiIcon::PotionMagnet,
     ];
 }
 

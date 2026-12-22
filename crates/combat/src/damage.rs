@@ -97,6 +97,8 @@ pub fn resolve(
     mut fx: MessageWriter<FxRequest>,
     // Run variety: the ember ward, and word of the hero's blows for the kut.
     mut kut: Kut,
+    // Potions (#421): the Fury Flask's blows and the Ember Shield.
+    (mut potions, run): (ResMut<emberbound_core::PotionEffects>, Res<emberbound_core::RunStats>),
 ) {
     // The hero's mercy window is inserted through `Commands`, so it is not
     // visible to later requests of this same frame; remember it here.
@@ -177,6 +179,17 @@ pub fn resolve(
         // into elder dragons (a hydra's heads included).
         if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
             outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
+        }
+        // The Fury Flask: the hero's own blows land harder while it lasts.
+        if request.attack.hero_blow && !is_hero {
+            let fury = potions.damage_factor(run.elapsed);
+            if fury != 1.0 {
+                outcome.amount = (outcome.amount * fury).round();
+            }
+        }
+        // The Ember Shield soaks up blows on the hero while it holds.
+        if is_hero && potions.shield_left(run.elapsed) > 0.0 {
+            outcome.amount = potions.absorb(outcome.amount, run.elapsed);
         }
         // Run variety: what the blow could take, for the kut that answer it.
         let had = health.current().max(0.0);
@@ -347,6 +360,8 @@ mod tests {
             .init_resource::<Language>()
             .add_message::<BlowLanded>()
             .init_resource::<crate::ward::Ward>()
+            .init_resource::<emberbound_core::PotionEffects>()
+            .init_resource::<emberbound_core::RunStats>()
             // `bury` runs before `resolve` here so a slain actor keeps its
             // `Dying` marker until the next update, where it is despawned.
             .add_systems(Update, (bury.before(resolve), resolve));

@@ -2,8 +2,9 @@
 //! Dragon Scales, and the store's real-money products.
 //!
 //! On the left the selected hero stands in the look they wear, over the
-//! Scales held and how to earn more. On the right, a button to the Skins
-//! screen (every hero's skins, see [`crate::skins`]), then a tile for each
+//! Scales held and how to earn more. On the right, buttons to the Skins
+//! screen (every hero's skins, see [`crate::skins`]) and the Potions screen
+//! (bought with gold, see [`crate::potions`]), then a tile for each
 //! dye (and one for the hero's own colours): its two colours, its name, and
 //! what pressing it does: buy it for its price, wear it, or that it is
 //! worn. Buying a dye dresses the hero in it at once; a dye bought once can
@@ -54,6 +55,10 @@ enum Pick {
 /// The button to the Skins screen.
 #[derive(Component, Debug, Clone, Copy)]
 struct ToSkins;
+
+/// The button to the Potions screen (#421).
+#[derive(Component, Debug, Clone, Copy)]
+struct ToPotions;
 
 /// A tile, and what it offers.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,7 +167,7 @@ fn spawn_shop(
             ));
             root.spawn((
                 Back,
-                crate::menu::back_button((1 + tiles().count()) as u32, say(lang, Key::Back), &library),
+                crate::menu::back_button((2 + tiles().count()) as u32, say(lang, Key::Back), &library),
             ));
             // The hero in their look, and the Scales.
             root.spawn(Node {
@@ -192,15 +197,30 @@ fn spawn_shop(
             // The tiles, the products and Back.
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {
-                    list.spawn(skins_button(
-                        say(lang, Key::MenuSkins),
-                        say_with(lang, Key::SkinsOwned, &[&owned, &skins]),
-                    ));
+                    list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
+                        line.spawn((
+                            ToSkins,
+                            shop_button(
+                                0,
+                                say(lang, Key::MenuSkins),
+                                say_with(lang, Key::SkinsOwned, &[&owned, &skins]),
+                            ),
+                        ));
+                        let held: u16 = profile.satchel.held().map(|(_, count)| count).sum();
+                        line.spawn((
+                            ToPotions,
+                            shop_button(
+                                1,
+                                say(lang, Key::MenuPotions),
+                                say_with(lang, Key::PotionsHeld, &[&held]),
+                            ),
+                        ));
+                    });
                     let all: Vec<Option<Dye>> = tiles().collect();
                     for (row, chunk) in all.chunks(TILES_PER_ROW).enumerate() {
                         list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
                             for (column, &tile) in chunk.iter().enumerate() {
-                                let order = (1 + row * TILES_PER_ROW + column) as u32;
+                                let order = (2 + row * TILES_PER_ROW + column) as u32;
                                 let colours = tile.map_or(own, dye_colors);
                                 let name = match tile {
                                     Some(dye) => say(lang, Key::DyeName(dye)),
@@ -297,14 +317,14 @@ fn tile_button(
     )
 }
 
-/// The button to the Skins screen: its name, and how many skins are owned.
-fn skins_button(name: String, owned: String) -> impl Bundle {
+/// A button to another screen (Skins, Potions): its name, and how much of
+/// it is owned. Two sit side by side, as wide as the dye rows together.
+fn shop_button(order: u32, name: String, owned: String) -> impl Bundle {
     (
-        ToSkins,
-        MenuItem { order: 0, adjustable: false },
+        MenuItem { order, adjustable: false },
         MenuRow(0),
         Node {
-            width: px(PRODUCTS_WIDTH),
+            width: px((PRODUCTS_WIDTH - 10.0) / 2.0),
             height: px(SKINS_HEIGHT),
             padding: UiRect::axes(px(16), px(8)),
             border: px(3).all(),
@@ -346,6 +366,7 @@ fn choose(
     tiles: Query<&Tile>,
     back: Query<(), With<Back>>,
     to_skins: Query<(), With<ToSkins>>,
+    to_potions: Query<(), With<ToPotions>>,
     mut profile: ResMut<PlayerProfile>,
     mut screens: MessageWriter<ChangeScreen>,
 ) {
@@ -354,6 +375,8 @@ fn choose(
             screens.write(ChangeScreen(GameState::MainMenu));
         } else if to_skins.contains(press_of.item) {
             screens.write(ChangeScreen(GameState::Skins));
+        } else if to_potions.contains(press_of.item) {
+            screens.write(ChangeScreen(GameState::Potions));
         } else if let Ok(&Tile(pick)) = tiles.get(press_of.item) {
             let profile = &mut profile.0;
             // A look short of Scales does nothing: its tile says how many.

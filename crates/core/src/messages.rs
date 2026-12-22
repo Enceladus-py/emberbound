@@ -222,6 +222,8 @@ pub enum GameCue {
     DragonRoar,
     /// A menu button was pressed (`ui`).
     UiTap,
+    /// The hero drank a potion (the app, #421).
+    Drink,
 }
 
 impl GameCue {
@@ -235,6 +237,14 @@ impl GameCue {
             Signature::Rally => GameCue::Rally,
         }
     }
+}
+
+/// The hero drank the potion in belt `slot` (#421). Written by the app's
+/// command handler in the gameplay step; read by the HUD and effects.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PotionDrunk {
+    pub potion: emberbound_domain::potions::PotionId,
+    pub slot: usize,
 }
 
 /// Written by `ui` when the player picks another screen from a menu (Play,
@@ -282,6 +292,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<ChangeScreen>()
         .add_message::<StartDaily>()
         .add_message::<GameCue>()
+        .add_message::<PotionDrunk>()
         .add_message::<TuningReloaded>();
 }
 

@@ -238,6 +238,8 @@ fn steer_hero(
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
     tuning: Res<Tuning>,
+    // The Swiftfoot Tonic (#421) quickens the walk, not a dash.
+    (potions, run): (Res<emberbound_core::PotionEffects>, Res<emberbound_core::RunStats>),
     mut player: Single<(&Health, &Dash, Option<&Aim>, &mut Velocity, &mut Facing), With<Player>>,
 ) {
     let (health, dash, aim, velocity, facing) = &mut *player;
@@ -248,7 +250,7 @@ fn steer_hero(
         dash.direction * speed * tuning.roster.movement.dash_speed_factor
     } else {
         let swiftness = tuning.companions.spec(hero.dragon).swiftness;
-        intent.movement.clamp_length_max(1.0) * speed * (1.0 + swiftness)
+        intent.movement.clamp_length_max(1.0) * speed * (1.0 + swiftness) * potions.speed_factor(run.elapsed)
     };
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.

@@ -11,6 +11,7 @@ use crate::companion::Companions;
 use crate::encounter::Pacing;
 use crate::gear::GearTable;
 use crate::objective::ObjectiveRules;
+use crate::potions::PotionTable;
 use crate::profile::HeroId;
 use crate::progression::{HeroStats, Progression};
 use crate::realm::Realms;
@@ -42,6 +43,8 @@ pub struct Tables {
     // Run variety: synergies
     /// Which sets of kuts awaken a synergy, and what each grants.
     pub synergies: SynergyTable,
+    /// What each potion does and costs (#421).
+    pub potions: PotionTable,
 }
 
 /// The bestiary's file name in a data directory.
@@ -67,9 +70,11 @@ pub const ACHIEVEMENTS_FILE: &str = "achievements.ron";
 pub const GEAR_FILE: &str = "gear.ron";
 /// The synergies' file name in a data directory.
 pub const SYNERGIES_FILE: &str = "synergies.ron";
+/// The potions' file name in a data directory.
+pub const POTIONS_FILE: &str = "potions.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 11] = [
+pub const FILES: [&str; 12] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -81,6 +86,7 @@ pub const FILES: [&str; 11] = [
     ACHIEVEMENTS_FILE,
     GEAR_FILE,
     SYNERGIES_FILE,
+    POTIONS_FILE,
 ];
 
 impl Tables {
@@ -129,6 +135,9 @@ impl Tables {
         }
         if let Some(text) = read(SYNERGIES_FILE) {
             tables.synergies = SynergyTable::from_ron(&text).map_err(|error| named(SYNERGIES_FILE, error))?;
+        }
+        if let Some(text) = read(POTIONS_FILE) {
+            tables.potions = PotionTable::from_ron(&text).map_err(|error| named(POTIONS_FILE, error))?;
         }
         Ok(tables)
     }
@@ -280,5 +289,7 @@ mod tests {
         assert!(error.0.starts_with("gear.ron: "), "{error}");
         let error = Tables::with_files(|file| (file == SYNERGIES_FILE).then(|| "(".into())).unwrap_err();
         assert!(error.0.starts_with("synergies.ron: "), "{error}");
+        let error = Tables::with_files(|file| (file == POTIONS_FILE).then(|| "(".into())).unwrap_err();
+        assert!(error.0.starts_with("potions.ron: "), "{error}");
     }
 }

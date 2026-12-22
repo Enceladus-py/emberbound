@@ -5,8 +5,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, GameState, ObjectivesButton, PadLayout, PauseButton, PlayerProfile, RunPhase, Stick,
-    ToggleObjectives, TouchPad,
+    AIM_DEAD_ZONE, GameState, ObjectivesButton, PadLayout, PauseButton, PlayerProfile, PotionButtons,
+    RunPhase, Stick, ToggleObjectives, TouchPad,
 };
 
 use super::TouchIntent;
@@ -71,6 +71,7 @@ pub(super) fn read_touches(
     profile: Res<PlayerProfile>,
     pause_button: Res<PauseButton>,
     objectives_button: Res<ObjectivesButton>,
+    potion_buttons: Res<PotionButtons>,
     mut fingers: ResMut<Fingers>,
     mut pad: ResMut<TouchPad>,
     mut toggles: MessageWriter<ToggleObjectives>,
@@ -90,6 +91,9 @@ pub(super) fn read_touches(
         if !screen.is_menu() && pause_button.hits(position) {
             // Neither a stick nor a swing: the fight pauses.
             intent.pause = true;
+        } else if let Some(slot) = potion_buttons.hit(position).filter(|_| !screen.is_menu()) {
+            // A potion is drunk; the sword stays still.
+            intent.potion = Some(slot);
         } else if !screen.is_menu() && objectives_button.hits(position) {
             // The objectives fold or open; the sword stays still.
             toggles.write(ToggleObjectives);
@@ -261,6 +265,7 @@ mod tests {
                 .init_resource::<Fingers>()
                 .init_resource::<TouchPad>()
                 .init_resource::<PauseButton>()
+                .init_resource::<PotionButtons>()
                 .init_resource::<ObjectivesButton>()
                 .add_message::<ToggleObjectives>()
                 .init_resource::<PlayerProfile>()

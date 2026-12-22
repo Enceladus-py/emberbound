@@ -176,6 +176,7 @@ pub fn drop_loot(
 pub fn drift(
     time: Res<Time>,
     run: Res<RunStats>,
+    potions: Res<emberbound_core::PotionEffects>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Pickup>)>,
@@ -185,7 +186,9 @@ pub fn drift(
     let loot = &tuning.progression.loot;
     let (hero_transform, hero_health) = *hero;
     let hero_position = hero_transform.translation.truncate();
-    let magnet_radius = if hero_health.is_dead() { 0.0 } else { hero_state.stats.pickup_radius };
+    // The Lodestone Dust (#421) reaches every pickup on screen for a moment.
+    let reach = hero_state.stats.pickup_radius.max(potions.magnet_radius(run.elapsed));
+    let magnet_radius = if hero_health.is_dead() { 0.0 } else { reach };
 
     for (mut transform, mut pickup) in &mut pickups {
         let to_hero = hero_position - pickup.position;

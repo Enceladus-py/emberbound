@@ -215,6 +215,8 @@ pub struct Profile {
     pub daily: crate::daily::DailyRecord,
     /// The looks bought with Scales and the one each hero wears.
     pub wardrobe: crate::looks::Wardrobe,
+    /// The potions bought and the belt picked for runs (#421).
+    pub satchel: crate::potions::Satchel,
     /// What this build couldn't read, written back unchanged so an older
     /// build never wipes a newer build's data.
     pub unknown: Unknown,
@@ -240,6 +242,7 @@ impl Default for Profile {
             tutorial_done: false,
             daily: crate::daily::DailyRecord::default(),
             wardrobe: crate::looks::Wardrobe::default(),
+            satchel: crate::potions::Satchel::default(),
             owned_gear: BTreeSet::new(),
             equipped: Equipped::default(),
             gear_pity: 0,
