@@ -17,27 +17,66 @@ fn only_owned_gear_is_worn_and_each_in_its_own_slot() {
 }
 
 #[test]
-fn found_gear_is_kept_once_and_a_duplicate_becomes_gold() {
-    use crate::gear::{Drops, GearTable, Rarity};
+fn found_gear_is_counted_and_only_a_full_stack_becomes_gold() {
+    use crate::gear::{Drops, GearTable, Rarity, STACK_CAP};
 
     let table = GearTable::shipped();
     let mut profile = Profile { gold: 5, ..Profile::default() };
     profile.grant_gear(GearId::SwiftBoots);
     let drops = Drops { items: vec![GearId::BoneCharm, GearId::SwiftBoots, GearId::BoneCharm], pity: 3 };
     let found = profile.receive_drops(&drops, &table);
-    let (rare, common) = (table.drops.duplicate_gold.rare, table.drops.duplicate_gold.common);
     assert_eq!(
         found,
         [
             Found { item: GearId::BoneCharm, rarity: Rarity::Common, duplicate_gold: None },
-            Found { item: GearId::SwiftBoots, rarity: Rarity::Rare, duplicate_gold: Some(rare) },
-            Found { item: GearId::BoneCharm, rarity: Rarity::Common, duplicate_gold: Some(common) },
+            Found { item: GearId::SwiftBoots, rarity: Rarity::Rare, duplicate_gold: None },
+            Found { item: GearId::BoneCharm, rarity: Rarity::Common, duplicate_gold: None },
         ]
     );
-    assert_eq!(profile.owned_gear, BTreeSet::from([GearId::BoneCharm, GearId::SwiftBoots]));
-    assert_eq!(profile.gold, 5 + rare + common);
-    assert_eq!(profile.stats.gold_earned, 0, "not a run's earnings");
+    assert_eq!(
+        (profile.owned_gear.count(GearId::BoneCharm), profile.owned_gear.count(GearId::SwiftBoots)),
+        (2, 2)
+    );
+    assert_eq!(profile.gold, 5, "duplicates are kept, not sold");
     assert_eq!(profile.gear_pity, 3);
+
+    profile.owned_gear.set(GearId::BoneCharm, STACK_CAP);
+    let full = profile.receive_drops(&Drops { items: vec![GearId::BoneCharm], pity: 0 }, &table);
+    let common = table.drops.sell_gold.common;
+    assert_eq!(full[0].duplicate_gold, Some(common), "past the stack: sold at once");
+    assert_eq!(profile.gold, 5 + common);
+    assert_eq!(profile.stats.gold_earned, 0, "not a run's earnings");
+}
+
+#[test]
+fn gear_is_sold_for_gold_but_never_the_last_worn_copy() {
+    use crate::gear::GearTable;
+
+    let table = GearTable::shipped();
+    let mut profile = Profile::default();
+    profile.grant_gear(GearId::SwiftBoots);
+    profile.grant_gear(GearId::SwiftBoots);
+    assert!(profile.equip(Slot::Boots, Some(GearId::SwiftBoots)));
+    let price = table.sell_gold(GearId::SwiftBoots);
+    assert_eq!(profile.sell_gear(GearId::SwiftBoots, &table), Some(price));
+    assert_eq!(profile.sell_gear(GearId::SwiftBoots, &table), None, "the last copy is worn");
+    assert_eq!((profile.gold, profile.owned_gear.count(GearId::SwiftBoots)), (price, 1));
+    assert_eq!(profile.sell_gear(GearId::CopperRing, &table), None, "none owned");
+
+    profile.owned_gear.extend([
+        GearId::CopperRing,
+        GearId::CopperRing,
+        GearId::LeatherBoots,
+        GearId::EmberRing,
+    ]);
+    assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
+    let gold = profile.sell_spare_commons(&table);
+    assert_eq!(gold, 2 * table.drops.sell_gold.common);
+    assert_eq!(profile.owned_gear.count(GearId::CopperRing), 1, "the worn copy stays");
+    assert!(!profile.owns_gear(GearId::LeatherBoots));
+    assert!(profile.owns_gear(GearId::EmberRing), "a Rare is kept");
+    let back = Profile::from_text(&profile.to_text());
+    assert_eq!(back.owned_gear, profile.owned_gear);
 }
 
 #[test]

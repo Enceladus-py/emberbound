@@ -312,6 +312,14 @@ pub enum Key {
     ShopWorn,
     /// How Scales are earned.
     ShopEarnHint,
+    /// How many copies of an item are owned: `{0}` (#422).
+    GearCount,
+    /// The Sell button: a copy sells for `{0}` gold.
+    GearSell,
+    /// The Sell button after one press on an Epic or Legendary item.
+    GearSellConfirm,
+    /// Sells every Common copy not worn.
+    GearSellCommons,
     /// A real-money product where the store isn't open yet.
     ShopOnMobile,
     /// The one-time pact and what it gives.
@@ -994,6 +1002,10 @@ impl Key {
             Key::GearEquip,
             Key::GearUnequip,
             Key::GearKind,
+            Key::GearCount,
+            Key::GearSell,
+            Key::GearSellConfirm,
+            Key::GearSellCommons,
         ]);
         keys.extend((0..3).map(Key::CardHotkey));
         keys.extend(ForgeUpgrade::ALL.into_iter().map(Key::ForgeUpgrade));

@@ -119,7 +119,9 @@ impl Class {
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
             | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | Relic | Hearth
-            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone => Self::Body,
+            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | GearIcons => {
+                Self::Body
+            }
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,

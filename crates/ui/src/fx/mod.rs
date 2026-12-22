@@ -7,6 +7,7 @@ mod damage_numbers;
 mod flash;
 mod fog;
 mod particles;
+mod pickup_text;
 mod recoil;
 mod whistle;
 
@@ -19,6 +20,7 @@ pub(crate) fn plugin(app: &mut App) {
         flash::plugin,
         fog::plugin,
         particles::plugin,
+        pickup_text::plugin,
         recoil::plugin,
         whistle::plugin,
     ));

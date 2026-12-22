@@ -195,6 +195,71 @@ fn item(icon: GearIcon) -> Canvas {
             c.line((10.0, 8.0), (6.0, 13.0), 1.0, STONE_DARK);
             c.fill_rect(4, 2, 8, 1, STONE);
         }
+        GearIcon::IronBandIcon => new_item(&mut c, GearGlyph::Ring, 0),
+        GearIcon::BoneRingIcon => new_item(&mut c, GearGlyph::Ring, 1),
+        GearIcon::SilverRingIcon => new_item(&mut c, GearGlyph::Ring, 2),
+        GearIcon::StormRingIcon => new_item(&mut c, GearGlyph::Ring, 3),
+        GearIcon::FangRingIcon => new_item(&mut c, GearGlyph::Ring, 4),
+        GearIcon::BlazeRingIcon => new_item(&mut c, GearGlyph::Ring, 5),
+        GearIcon::WyrmEyeIcon => new_item(&mut c, GearGlyph::Ring, 6),
+        GearIcon::FeatherCharmIcon => new_item(&mut c, GearGlyph::Amulet, 0),
+        GearIcon::ClayAmuletIcon => new_item(&mut c, GearGlyph::Amulet, 1),
+        GearIcon::SpiritTotemIcon => new_item(&mut c, GearGlyph::Amulet, 2),
+        GearIcon::MoonPendantIcon => new_item(&mut c, GearGlyph::Amulet, 3),
+        GearIcon::SunPendantIcon => new_item(&mut c, GearGlyph::Amulet, 4),
+        GearIcon::DragonToothIcon => new_item(&mut c, GearGlyph::Amulet, 5),
+        GearIcon::PhoenixAmuletIcon => new_item(&mut c, GearGlyph::Amulet, 6),
+        GearIcon::TravelerBootIcon => new_item(&mut c, GearGlyph::Boots, 0),
+        GearIcon::SoftSoleIcon => new_item(&mut c, GearGlyph::Boots, 1),
+        GearIcon::MarshWaderIcon => new_item(&mut c, GearGlyph::Boots, 2),
+        GearIcon::DuneRunnerIcon => new_item(&mut c, GearGlyph::Boots, 3),
+        GearIcon::ShadowTreadIcon => new_item(&mut c, GearGlyph::Boots, 4),
+        GearIcon::IronGreaveIcon => new_item(&mut c, GearGlyph::Boots, 5),
+        GearIcon::StormStriderIcon => new_item(&mut c, GearGlyph::Boots, 6),
+        GearIcon::LeatherBracerIcon => new_item(&mut c, GearGlyph::Bracers, 0),
+        GearIcon::CordWrapIcon => new_item(&mut c, GearGlyph::Bracers, 1),
+        GearIcon::ScaleBracerIcon => new_item(&mut c, GearGlyph::Bracers, 2),
+        GearIcon::HunterBracerIcon => new_item(&mut c, GearGlyph::Bracers, 3),
+        GearIcon::BloodBracerIcon => new_item(&mut c, GearGlyph::Bracers, 4),
+        GearIcon::WardenBracerIcon => new_item(&mut c, GearGlyph::Bracers, 5),
+        GearIcon::AshenGauntletIcon => new_item(&mut c, GearGlyph::Bracers, 6),
     }
     c
+}
+
+/// One of the wider armoury's items (#422): its place's shape, varied by
+/// `variant` (0 to 6) in its size, a stone or mark of its own and a row of
+/// studs, so every item reads as its own at a glance.
+fn new_item(c: &mut Canvas, place: GearGlyph, variant: i32) {
+    let v = variant as f32;
+    match place {
+        GearGlyph::Ring => {
+            band(c, 8.0, 9.5, 4.2 + (variant % 3) as f32 * 0.5, 1.6 + (variant % 2) as f32 * 0.8);
+            // A stone of its own on top.
+            c.disc(8.0, 3.0, 1.2 + (variant % 4) as f32 * 0.5, STEEL);
+            c.disc(7.5, 2.5, 0.8, WHITE);
+        }
+        GearGlyph::Amulet => {
+            chain(c, 6.0);
+            match variant % 4 {
+                0 => c.disc(8.0, 11.0, 3.5, STEEL),
+                1 => c.polygon(&[(8.0, 6.5), (12.0, 11.0), (8.0, 15.0), (4.0, 11.0)], STEEL),
+                2 => c.fill_rect(5, 7, 6, 7, STEEL),
+                _ => c.polygon(&[(4.0, 7.0), (12.0, 7.0), (8.0, 15.0)], STEEL),
+            }
+            c.disc(7.0, 10.0, 1.0 + v * 0.15, WHITE);
+        }
+        GearGlyph::Boots => {
+            boot(c, 2 + variant % 4);
+            c.fill_rect(5, 6 + variant % 3, 5, 1, STONE_DARK);
+        }
+        GearGlyph::Bracers => {
+            bracer(c, 3.5 + (variant % 3) as f32 * 0.5, 12.5);
+            c.line((7.0, 4.0 + v), (11.0, 4.0 + v), 1.0, STONE_DARK);
+        }
+    }
+    // Studs along the bottom: one more for each variant.
+    for stud in 0..=variant {
+        dot(c, 1 + stud * 2, 15, STONE_LIGHT);
+    }
 }

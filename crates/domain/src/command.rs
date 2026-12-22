@@ -115,6 +115,13 @@ pub enum Command {
     },
     /// Reset the active Forge build: its gold back, less the fee.
     ResetForge,
+    /// Sell a copy of `item` for its sell gold (#422), between runs. Never
+    /// the last copy of an item worn.
+    SellGear {
+        item: GearId,
+    },
+    /// Sell every Common copy not worn, between runs.
+    SellCommons,
     /// Start a run; `None` seeds it from the clock.
     StartRun {
         seed: Option<u64>,
@@ -242,6 +249,8 @@ mod tests {
             Command::SetForge { slot: 2 },
             Command::BuyForgeNode { node: ForgeNode::GlassEmber },
             Command::ResetForge,
+            Command::SellGear { item: GearId::IronBand },
+            Command::SellCommons,
             Command::GrantPotion { potion: PotionId::LodestoneDust },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },

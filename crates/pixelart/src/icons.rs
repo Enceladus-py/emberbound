@@ -54,10 +54,67 @@ pub enum GearIcon {
     ThornBracer,
     /// A bracer with a jagged bolt across it.
     BoltBracer,
+    // The wider armoury (#422).
+    /// A thick plain band, riveted.
+    IronBandIcon,
+    /// A band carved from bone.
+    BoneRingIcon,
+    /// A band with a round stone.
+    SilverRingIcon,
+    /// A band with a bolt-shaped stone.
+    StormRingIcon,
+    /// A band set with a fang.
+    FangRingIcon,
+    /// A band in a ring of flame.
+    BlazeRingIcon,
+    /// A band with a slit-eyed stone.
+    WyrmEyeIcon,
+    /// A feather on a cord.
+    FeatherCharmIcon,
+    /// A round clay disc on a cord.
+    ClayAmuletIcon,
+    /// A small carved totem.
+    SpiritTotemIcon,
+    /// A crescent moon on a chain.
+    MoonPendantIcon,
+    /// A rayed sun on a chain.
+    SunPendantIcon,
+    /// A long dragon's tooth on a chain.
+    DragonToothIcon,
+    /// A bird with spread wings on a chain.
+    PhoenixAmuletIcon,
+    /// A worn boot with a patch.
+    TravelerBootIcon,
+    /// A low shoe with a thick sole.
+    SoftSoleIcon,
+    /// A tall wading boot.
+    MarshWaderIcon,
+    /// A light boot with a wrapped shaft.
+    DuneRunnerIcon,
+    /// A dark boot trailing smoke.
+    ShadowTreadIcon,
+    /// A plated boot.
+    IronGreaveIcon,
+    /// A boot with a bolt down its shaft.
+    StormStriderIcon,
+    /// A laced leather cuff.
+    LeatherBracerIcon,
+    /// A cuff of wrapped cord.
+    CordWrapIcon,
+    /// A cuff of overlapping scales.
+    ScaleBracerIcon,
+    /// A cuff with an arrow mark.
+    HunterBracerIcon,
+    /// A cuff with a red drop.
+    BloodBracerIcon,
+    /// A cuff with a shield mark.
+    WardenBracerIcon,
+    /// A heavy gauntlet, scorched.
+    AshenGauntletIcon,
 }
 
 impl GearIcon {
-    pub const ALL: [GearIcon; 12] = [
+    pub const ALL: [GearIcon; 40] = [
         GearIcon::PlainBand,
         GearIcon::FlameBand,
         GearIcon::WingedSignet,
@@ -70,6 +127,34 @@ impl GearIcon {
         GearIcon::RivetedBracer,
         GearIcon::ThornBracer,
         GearIcon::BoltBracer,
+        GearIcon::IronBandIcon,
+        GearIcon::BoneRingIcon,
+        GearIcon::SilverRingIcon,
+        GearIcon::StormRingIcon,
+        GearIcon::FangRingIcon,
+        GearIcon::BlazeRingIcon,
+        GearIcon::WyrmEyeIcon,
+        GearIcon::FeatherCharmIcon,
+        GearIcon::ClayAmuletIcon,
+        GearIcon::SpiritTotemIcon,
+        GearIcon::MoonPendantIcon,
+        GearIcon::SunPendantIcon,
+        GearIcon::DragonToothIcon,
+        GearIcon::PhoenixAmuletIcon,
+        GearIcon::TravelerBootIcon,
+        GearIcon::SoftSoleIcon,
+        GearIcon::MarshWaderIcon,
+        GearIcon::DuneRunnerIcon,
+        GearIcon::ShadowTreadIcon,
+        GearIcon::IronGreaveIcon,
+        GearIcon::StormStriderIcon,
+        GearIcon::LeatherBracerIcon,
+        GearIcon::CordWrapIcon,
+        GearIcon::ScaleBracerIcon,
+        GearIcon::HunterBracerIcon,
+        GearIcon::BloodBracerIcon,
+        GearIcon::WardenBracerIcon,
+        GearIcon::AshenGauntletIcon,
     ];
 }
 

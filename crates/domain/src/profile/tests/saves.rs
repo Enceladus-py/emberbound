@@ -6,7 +6,7 @@ use super::*;
 fn gear_is_saved_by_slug_and_read_back() {
     let profile = rich_profile();
     let text = profile.to_text();
-    assert!(text.contains("gear=bone_charm,swift_boots,fury_bracers\n"), "{text}");
+    assert!(text.contains("gear=bone_charm:1,swift_boots:1,fury_bracers:1\n"), "{text}");
     assert!(text.contains("equipped.boots=swift_boots\n"), "{text}");
     assert!(text.contains("equipped.bracers=fury_bracers\n"), "{text}");
     assert!(!text.contains("equipped.ring"), "an empty slot isn't saved: {text}");
@@ -20,7 +20,11 @@ fn unowned_or_misplaced_gear_is_not_worn_on_load() {
     let text = "gear=copper_ring,swift_boots\nequipped.ring=copper_ring\nequipped.amulet=bone_charm\n\
                 equipped.bracers=swift_boots\nequipped.boots=swift_boots\n";
     let profile = Profile::from_text(text);
-    assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing, GearId::SwiftBoots]));
+    assert_eq!(
+        profile.owned_gear,
+        crate::gear::Inventory::from([GearId::CopperRing, GearId::SwiftBoots]),
+        "an old save's bare slugs are one copy each"
+    );
     assert_eq!(profile.equipped, Equipped::of([GearId::CopperRing, GearId::SwiftBoots]));
     let saved = profile.to_text();
     assert!(!saved.contains("bone_charm") && !saved.contains("equipped.bracers"), "{saved}");
@@ -52,10 +56,10 @@ fn an_old_save_loads_with_no_gear() {
 fn a_newer_builds_gear_is_kept_until_replaced() {
     let text = "gear=copper_ring,mithril_ring\nequipped.ring=mithril_ring\nequipped.belt=rope\n";
     let mut profile = Profile::from_text(text);
-    assert_eq!(profile.owned_gear, BTreeSet::from([GearId::CopperRing]));
+    assert_eq!(profile.owned_gear, crate::gear::Inventory::from([GearId::CopperRing]));
     assert!(profile.equipped.is_empty());
     let saved = profile.to_text();
-    assert!(saved.contains("gear=copper_ring,mithril_ring\n"), "{saved}");
+    assert!(saved.contains("gear=copper_ring:1,mithril_ring\n"), "{saved}");
     assert!(saved.contains("equipped.ring=mithril_ring\n") && saved.contains("equipped.belt=rope\n"));
     assert!(profile.equip(Slot::Ring, Some(GearId::CopperRing)));
     let saved = profile.to_text();

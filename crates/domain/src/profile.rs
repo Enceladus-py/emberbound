@@ -199,9 +199,9 @@ pub struct Profile {
     /// `tutorial_done=`; a save from before the tutorial counts it done once
     /// a run was played, so returning players never see it.
     pub tutorial_done: bool,
-    /// The gear owned (`crate::gear`), shared by every hero, saved as
-    /// `gear=<slug>,...`.
-    pub owned_gear: BTreeSet<GearId>,
+    /// The gear owned (`crate::gear`), shared by every hero, with how many
+    /// copies of each (#422), saved as `gear=<slug>:<count>,...`.
+    pub owned_gear: crate::gear::Inventory,
     /// The gear worn into every run, one item a slot, each owned and in its
     /// own slot; saved as `equipped.<slot>=<slug>`.
     pub equipped: Equipped,
@@ -243,7 +243,7 @@ impl Default for Profile {
             daily: crate::daily::DailyRecord::default(),
             wardrobe: crate::looks::Wardrobe::default(),
             satchel: crate::potions::Satchel::default(),
-            owned_gear: BTreeSet::new(),
+            owned_gear: crate::gear::Inventory::default(),
             equipped: Equipped::default(),
             gear_pity: 0,
             trial: 0,
@@ -454,17 +454,58 @@ impl Profile {
         self.owned_gear.contains(&item)
     }
 
-    /// Gives the profile `item`. False if it was already owned.
+    /// Gives the profile a copy of `item`. False if it was already owned.
     pub fn grant_gear(&mut self, item: GearId) -> bool {
         self.owned_gear.insert(item)
     }
 
-    /// Keeps an item found (a run's drop or an achievement's reward). One
-    /// already owned isn't added twice: it is worth `table`'s duplicate gold
-    /// instead, which the caller pays (see [`Profile::receive_drops`]).
+    /// Keeps an item found (a run's drop or an achievement's reward), one
+    /// more copy of it (#422). A copy past the stack cap is sold at once for
+    /// `table`'s sell gold, which the caller pays (see
+    /// [`Profile::receive_drops`]).
     pub fn find_gear(&mut self, item: GearId, table: &GearTable) -> Found {
-        let duplicate_gold = (!self.grant_gear(item)).then(|| table.duplicate_gold(item));
-        Found { item, rarity: table.rarity(item), duplicate_gold }
+        let sold = self.owned_gear.is_full(item).then(|| table.sell_gold(item));
+        if sold.is_none() {
+            self.owned_gear.insert(item);
+        }
+        Found { item, rarity: table.rarity(item), duplicate_gold: sold }
+    }
+
+    /// Whether a copy of `item` can be sold: one is owned, and it is not the
+    /// last copy of an item worn.
+    pub fn can_sell_gear(&self, item: GearId) -> bool {
+        let worn = self.equipped.get(item.slot()) == Some(item);
+        self.owned_gear.count(item) > u16::from(worn)
+    }
+
+    /// Sells a copy of `item` for `table`'s sell gold (#422), and gives the
+    /// gold. `None`, and nothing changed, if it can't be sold
+    /// ([`Profile::can_sell_gear`]).
+    pub fn sell_gear(&mut self, item: GearId, table: &GearTable) -> Option<u64> {
+        if !self.can_sell_gear(item) {
+            return None;
+        }
+        self.owned_gear.remove_one(item);
+        let gold = table.sell_gold(item);
+        self.gold = self.gold.saturating_add(gold);
+        Some(gold)
+    }
+
+    /// Sells every Common copy not worn, and gives the gold.
+    pub fn sell_spare_commons(&mut self, table: &GearTable) -> u64 {
+        let commons: Vec<GearId> = self
+            .owned_gear
+            .iter()
+            .copied()
+            .filter(|&item| table.rarity(item) == crate::gear::Rarity::Common)
+            .collect();
+        let mut gold = 0u64;
+        for item in commons {
+            while let Some(paid) = self.sell_gear(item, table) {
+                gold = gold.saturating_add(paid);
+            }
+        }
+        gold
     }
 
     /// Keeps what a finished run found ([`GearTable::roll_drops`]): each

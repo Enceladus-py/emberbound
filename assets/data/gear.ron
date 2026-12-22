@@ -28,7 +28,8 @@
 //     is: the base weights, plus these per full minute and per elder dragon.
 //   pity_runs: after this many runs (of at least `min_seconds`) in a row
 //     without an Epic or Legendary item, the next item found is at least Epic.
-//   duplicate_gold: what an item already owned is worth instead, by rarity.
+//   sell_gold: what a copy of an item sells for, by rarity (#422); a copy
+//     found past the stack of 99 is sold at once.
 (
     gear: [
         // Rings: the blow.
@@ -77,6 +78,35 @@
                 (stat: MaxHealth, change: Plus(-8.0), at_least: Some(1.0)),
             ],
         ),
+        // The wider armoury (#422): about ten items a slot.
+        (item: IronBand, rarity: Common, effects: [(stat: AttackCooldown, change: Times(0.98), at_least: Some(0.12))]),
+        (item: BoneRing, rarity: Common, effects: [(stat: CritChance, change: Plus(0.02), at_most: Some(1.0))]),
+        (item: SilverRing, rarity: Rare, effects: [(stat: Damage, change: Times(1.07))]),
+        (item: StormRing, rarity: Rare, effects: [(stat: AttackReach, change: Times(1.06))]),
+        (item: FangRing, rarity: Epic, effects: [(stat: CritMultiplier, change: Plus(0.2))]),
+        (item: BlazeRing, rarity: Epic, effects: [(stat: Damage, change: Times(1.1)), (stat: MaxHealth, change: Plus(-5.0), at_least: Some(1.0))]),
+        (item: WyrmEyeRing, rarity: Legendary, effects: [(stat: CritChance, change: Plus(0.06), at_most: Some(1.0)), (stat: Damage, change: Times(1.06))]),
+        (item: FeatherCharm, rarity: Common, effects: [(stat: PickupRadius, change: Plus(5.0))]),
+        (item: ClayAmulet, rarity: Common, effects: [(stat: MaxHealth, change: Plus(6.0))]),
+        (item: SpiritTotem, rarity: Rare, effects: [(stat: CompanionDamage, change: Times(1.08))]),
+        (item: MoonPendant, rarity: Rare, effects: [(stat: RegenPerSecond, change: Plus(0.25))]),
+        (item: SunPendant, rarity: Rare, effects: [(stat: XpMultiplier, change: Times(1.06))]),
+        (item: DragonTooth, rarity: Epic, effects: [(stat: CompanionCooldown, change: Times(0.92))]),
+        (item: PhoenixAmulet, rarity: Legendary, effects: [(stat: MaxHealth, change: Plus(10.0)), (stat: RegenPerSecond, change: Plus(0.4))]),
+        (item: TravelerBoots, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.03)), (stat: PickupRadius, change: Plus(3.0))]),
+        (item: SoftSoles, rarity: Common, effects: [(stat: DashCooldown, change: Times(0.97), at_least: Some(0.3))]),
+        (item: MarshWaders, rarity: Rare, effects: [(stat: Armor, change: Plus(0.5))]),
+        (item: DuneRunners, rarity: Rare, effects: [(stat: MoveSpeed, change: Times(1.05)), (stat: DashCooldown, change: Times(0.96), at_least: Some(0.3))]),
+        (item: ShadowTreads, rarity: Epic, effects: [(stat: DashCooldown, change: Times(0.9), at_least: Some(0.3))]),
+        (item: IronGreaves, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MoveSpeed, change: Times(0.96))]),
+        (item: StormStriders, rarity: Legendary, effects: [(stat: MoveSpeed, change: Times(1.1)), (stat: DashCooldown, change: Times(0.92), at_least: Some(0.3))]),
+        (item: LeatherBracers, rarity: Common, effects: [(stat: Armor, change: Plus(0.3))]),
+        (item: CordWraps, rarity: Common, effects: [(stat: AttackCooldown, change: Times(0.98), at_least: Some(0.12))]),
+        (item: ScaleBracers, rarity: Rare, effects: [(stat: Armor, change: Plus(0.8))]),
+        (item: HunterBracers, rarity: Rare, effects: [(stat: CritChance, change: Plus(0.03), at_most: Some(1.0)), (stat: AttackReach, change: Times(1.03))]),
+        (item: BloodBracers, rarity: Rare, effects: [(stat: Damage, change: Times(1.05)), (stat: Armor, change: Plus(-0.3), at_least: Some(0.0))]),
+        (item: WardenBracers, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MaxHealth, change: Plus(6.0))]),
+        (item: AshenGauntlets, rarity: Legendary, effects: [(stat: Damage, change: Times(1.08)), (stat: Armor, change: Plus(1.0))]),
     ],
     drops: (
         min_seconds: 60.0,
@@ -89,6 +119,17 @@
         weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.6, legendary: 0.2),
         weights_per_dragon: (common: 0.0, rare: 6.0, epic: 4.0, legendary: 2.0),
         pity_runs: 8,
-        duplicate_gold: (common: 20, rare: 40, epic: 80, legendary: 160),
+        sell_gold: (common: 20, rare: 40, epic: 80, legendary: 160),
+    ),
+    // How the slain drop items as glowing pickups in a fight (#422): the
+    // chance a lesser monster, an elite and a boss drops one, then its
+    // rarity by these weights plus the next for each full minute of the run.
+    // These draw from the drops' own random source, never the run's.
+    field_drops: (
+        monster: 0.004,
+        elite: 0.25,
+        boss: 1.0,
+        weights: (common: 70.0, rare: 24.0, epic: 5.0, legendary: 1.0),
+        weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.5, legendary: 0.15),
     ),
 )
