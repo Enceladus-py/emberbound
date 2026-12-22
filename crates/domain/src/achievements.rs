@@ -15,7 +15,6 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 
 use crate::analytics::RunOutcome;
-use crate::forge::ForgeUpgrade;
 use crate::gear::{Found, GearId, GearTable, Rarity, Slot};
 use crate::profile::{HeroId, Profile, RealmId, slug_id};
 use crate::tuning::TuningError;
@@ -116,7 +115,8 @@ pub enum Condition {
     FullArmory,
     /// Own `count` heroes.
     HeroesOwned { count: u32 },
-    /// Buy `count` Forge ranks in all.
+    /// Own `count` Forge nodes in one build (the start not counted; before
+    /// the tree, #423, these were ranks).
     ForgeRanks { count: u32 },
     /// Clear (win a run in) each of `realms`.
     ClearRealms { realms: Vec<RealmId> },
@@ -267,7 +267,7 @@ fn owned_heroes(profile: &Profile) -> u64 {
 }
 
 fn forge_ranks(profile: &Profile) -> u64 {
-    ForgeUpgrade::ALL.into_iter().map(|upgrade| u64::from(profile.forge.rank(upgrade))).sum()
+    profile.forge.most_nodes() as u64
 }
 
 fn gear_owned(profile: &Profile) -> u64 {
@@ -860,9 +860,8 @@ mod tests {
         profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
         assert!(fellowship.met(None, &profile, &gear()));
 
-        for upgrade in ForgeUpgrade::ALL {
-            profile.forge.set(upgrade, 4);
-        }
+        profile.forge.builds[2] =
+            crate::forge::ForgeBuild::of(crate::forge::ForgeNode::ALL.iter().copied().take(13));
         assert!(condition(AchievementId::ForgeMaster).met(None, &profile, &gear()));
 
         let walker = condition(AchievementId::RealmWalker);

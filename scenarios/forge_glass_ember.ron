@@ -1,0 +1,22 @@
+// The Forge (#423): a Blade build to its keystone. Glass Ember trades a
+// fifth of the Warrior's health (100 -> 80) for blows a quarter harder,
+// and the branch's other nodes sharpen them further: swinging in the same
+// horde, the build's first swings fell what a plain Warrior's only wound
+// (at this seed, 5 kills by tick 120 with the build, none without).
+(
+    seed: 5,
+    ticks: 300,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    forge: [BladeEdge, BladeHaste, Whetstone, BladeKeen, DuelistsEye, BladeBite, GlassEmber],
+    commands: [
+        SpawnHorde(count: 40),
+        Heal, Hold(intent: (attack: true), ticks: 150),
+        Heal, Hold(intent: (attack: true), ticks: 150),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 1, hero_health_at_least: 80.0, hero_health_at_most: 80.0),
+        At(tick: 119, kills_at_least: 4),
+    ],
+)

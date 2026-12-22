@@ -94,12 +94,7 @@ impl Profile {
         lines.push(format!("settings.graphics_by={}", s.graphics_set_by.slug()));
         lines.push(format!("settings.hud_size={}", s.hud_size.slug()));
 
-        for upgrade in ForgeUpgrade::ALL {
-            let rank = self.forge.saved_rank(upgrade);
-            if rank > 0 {
-                lines.push(format!("forge.{}={rank}", upgrade.slug()));
-            }
-        }
+        lines.extend(self.forge.to_lines());
 
         let t = &self.stats;
         lines.push(format!("stats.runs={}", t.runs));
@@ -321,14 +316,24 @@ impl Profile {
                     _ => self.unknown.remember(key, value),
                 }
             }
-            _ if key.starts_with("forge.") => match ForgeUpgrade::from_slug(&key["forge.".len()..]) {
-                Some(upgrade) => {
-                    if let Ok(rank) = value.parse::<u32>() {
-                        self.forge.set(upgrade, u8::try_from(rank).unwrap_or(u8::MAX));
-                    }
+            _ if key.starts_with("forge.") => {
+                let field = &key["forge.".len()..];
+                if self.forge.read(field, value) {
+                    return;
                 }
-                None => self.unknown.remember(key, value),
-            },
+                // An old save's rank (#64, before the tree): refunded once,
+                // and not written back.
+                match crate::forge::ForgeUpgrade::from_slug(field) {
+                    Some(upgrade) => {
+                        if let Ok(rank) = value.parse::<u32>() {
+                            let refund = crate::forge::legacy_refund(upgrade, rank);
+                            self.gold = self.gold.saturating_add(refund);
+                            self.forge.refunded = self.forge.refunded.saturating_add(refund);
+                        }
+                    }
+                    None => self.unknown.remember(key, value),
+                }
+            }
             _ if key.starts_with("settings.volume.") => {
                 let slug = &key["settings.volume.".len()..];
                 match Bus::ALL.into_iter().find(|bus| bus.slug() == slug) {

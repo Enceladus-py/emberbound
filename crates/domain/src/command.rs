@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::boons::Boon;
+use crate::forge::ForgeNode;
 use crate::gear::{GearId, Slot};
 use crate::potions::PotionId;
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -102,6 +103,18 @@ pub enum Command {
     UsePotion {
         slot: usize,
     },
+    /// Make Forge build `slot` (0-based) the one runs start with (#423);
+    /// free, and only between runs.
+    SetForge {
+        slot: usize,
+    },
+    /// Buy `node` for the active Forge build with gold, if it is linked to
+    /// an owned node and the wallet holds its price.
+    BuyForgeNode {
+        node: ForgeNode,
+    },
+    /// Reset the active Forge build: its gold back, less the fee.
+    ResetForge,
     /// Start a run; `None` seeds it from the clock.
     StartRun {
         seed: Option<u64>,
@@ -226,6 +239,9 @@ mod tests {
             Command::SetBelt { slot: 2, potion: Some(PotionId::FuryFlask) },
             Command::SetBelt { slot: 0, potion: None },
             Command::UsePotion { slot: 1 },
+            Command::SetForge { slot: 2 },
+            Command::BuyForgeNode { node: ForgeNode::GlassEmber },
+            Command::ResetForge,
             Command::GrantPotion { potion: PotionId::LodestoneDust },
             Command::StartRun { seed: Some(u64::MAX) },
             Command::StartRun { seed: None },

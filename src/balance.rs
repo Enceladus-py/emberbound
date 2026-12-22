@@ -142,13 +142,15 @@ pub struct BotRun {
 }
 
 /// Plays one run of `bot` with `pick` (the default loadout if `None`) in
-/// `realm` (the first realm if `None`), wearing `gear`, from `seed` with
+/// `realm` (the first realm if `None`), wearing `gear`, with the Forge
+/// build of `forge` (a fixture, #423), from `seed` with
 /// `tables`, for at most `max_ticks` gameplay steps.
 pub fn play(
     bot: &Bot,
     pick: Option<Pick>,
     realm: Option<RealmId>,
     gear: &[GearId],
+    forge: &[emberbound_domain::forge::ForgeNode],
     seed: u64,
     tables: &Tables,
     max_ticks: u64,
@@ -173,6 +175,9 @@ pub fn play(
         profile.grant_gear(item);
         profile.equip(item.slot(), Some(item));
     }
+    profile.forge = emberbound_domain::forge::ForgeBuilds::with_active(
+        emberbound_domain::forge::ForgeBuild::of(forge.iter().copied()),
+    );
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(seed) });
 
     let mut run = BotRun {
@@ -306,6 +311,8 @@ pub struct Plan {
     pub realms: Vec<RealmId>,
     /// The gear every run wears, one item a slot; none by default.
     pub gear: Vec<GearId>,
+    /// The Forge build every run starts with (#423); none by default.
+    pub forge: Vec<emberbound_domain::forge::ForgeNode>,
     pub runs: u64,
     pub first_seed: u64,
     pub max_ticks: u64,
@@ -337,7 +344,16 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&(bot, pick, realm, seed)) = jobs.get(index) else { break };
-                    let run = play(&plan.bots[bot], pick, realm, &plan.gear, seed, tables, plan.max_ticks);
+                    let run = play(
+                        &plan.bots[bot],
+                        pick,
+                        realm,
+                        &plan.gear,
+                        &plan.forge,
+                        seed,
+                        tables,
+                        plan.max_ticks,
+                    );
                     done.lock().expect("results lock")[index] = Some(run);
                 }
             });
@@ -696,6 +712,7 @@ mod tests {
             picks: Vec::new(),
             realms: Vec::new(),
             gear: Vec::new(),
+            forge: Vec::new(),
             runs: 2,
             first_seed: 5,
             max_ticks: 900,
@@ -725,6 +742,7 @@ mod tests {
             picks: vec![spear, rime],
             realms: Vec::new(),
             gear: Vec::new(),
+            forge: Vec::new(),
             runs: 2,
             first_seed: 3,
             max_ticks: 600,
@@ -756,6 +774,7 @@ mod tests {
             picks: vec![spear],
             realms: vec![RealmId::Caldera, RealmId::Frostfang],
             gear: Vec::new(),
+            forge: Vec::new(),
             runs: 2,
             first_seed: 3,
             max_ticks: 600,
@@ -878,7 +897,7 @@ mod tests {
     #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), None, None, &[], 3, &tables, 3600);
+        let run = play(&bot(Policy::Aggressive), None, None, &[], &[], 3, &tables, 3600);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
     }
@@ -888,7 +907,7 @@ mod tests {
         // `play` checks that the run wore it.
         let tables = Tables::shipped();
         let gear = [GearId::SwiftBoots, GearId::BoneCharm];
-        let run = play(&bot(Policy::Kite), None, None, &gear, 3, &tables, 120);
+        let run = play(&bot(Policy::Kite), None, None, &gear, &[], 3, &tables, 120);
         assert_eq!(run.seed, 3);
     }
 

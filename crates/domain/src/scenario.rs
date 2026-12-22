@@ -23,7 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
-use crate::forge::ForgeUpgrade;
+use crate::forge::ForgeNode;
 use crate::gear::GearId;
 use crate::objective::Objective;
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -45,10 +45,11 @@ pub struct Scenario {
     /// profile as a fixture); none if absent.
     #[serde(default)]
     pub gear: Vec<GearId>,
-    /// The Forge ranks the run starts with, e.g. `[(Vitality, 2)]` (given to
-    /// the profile as a fixture); none if absent.
+    /// The Forge nodes of the build the run starts with, e.g.
+    /// `[HearthVigor, HearthRoot]` (given to the profile as its active build,
+    /// a fixture, #423); none if absent.
     #[serde(default)]
-    pub forge: Vec<(ForgeUpgrade, u8)>,
+    pub forge: Vec<ForgeNode>,
     /// The potions in the run's belt, slot by slot (given to the profile's
     /// satchel as a fixture, #421); none if absent.
     #[serde(default)]

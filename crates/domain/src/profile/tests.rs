@@ -46,8 +46,9 @@ fn rich_profile() -> Profile {
     profile.unlocked_heroes.extend([HeroId::Ranger, HeroId::Bastion]);
     profile.unlocked_weapons.extend([WeaponId::Crossbow, WeaponId::Spear]);
     profile.unlocked_dragons.insert(DragonId::Rime);
-    profile.forge.set(ForgeUpgrade::Vitality, 2);
-    profile.forge.set(ForgeUpgrade::Greed, 5);
+    profile.forge.builds[1] = crate::forge::ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]);
+    profile.forge.builds[1].spent = 135;
+    profile.forge.select(1);
     profile
         .realm_progress
         .insert(RealmId::Emberwood, RealmProgress { objectives_done: 5, best_time: Some(640.5), trials: 0 });

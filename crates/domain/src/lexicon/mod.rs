@@ -28,7 +28,7 @@ use crate::achievements::AchievementId;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
-use crate::forge::ForgeUpgrade;
+use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
@@ -367,16 +367,31 @@ pub enum Key {
     // The Forge.
     /// The Forge, on the main menu and over its screen.
     MenuForge,
-    /// A Forge upgrade's name.
+    /// The old Forge's upgrades' names (#64); Greed's names the gold
+    /// share on the end screens.
     ForgeUpgrade(ForgeUpgrade),
-    /// What each rank of a Forge upgrade gives: `{0}` the amount.
-    ForgeEffect(ForgeUpgrade),
-    /// `{0}` ranks bought, `{1}` the most.
-    ForgeRank,
-    /// The Buy button: `{0}` the next rank's price in gold.
+    /// A Forge tree node's name (#423).
+    ForgeNodeName(ForgeNode),
+    /// A build's tab: build `{0}`.
+    ForgeBuildTab,
+    /// The Buy button: `{0}` the node's price in gold.
     ForgeBuyFor,
-    /// In place of the Buy button's price once every rank is bought.
-    ForgeMaxed,
+    /// A node the build owns.
+    ForgeOwned,
+    /// A node not linked to an owned one yet.
+    ForgeNotLinked,
+    /// A node's gold share: `{0}` percent more gold from runs.
+    ForgeGoldShare,
+    /// The reset button: refund `{0}` gold.
+    ForgeReset,
+    /// The reset button after one tap: tap again to refund `{0}` gold.
+    ForgeResetConfirm,
+    /// Once, after an old save's ranks were refunded: `{0}` gold.
+    ForgeRefunded,
+    /// How to move the tree.
+    ForgeHint,
+    /// The free centre node's line.
+    ForgeStartLine,
 
     // The end screens' gold.
     /// Over the run's payout: `{0}` the gold in all.
@@ -857,9 +872,16 @@ impl Key {
             Key::AchievementGearReward,
             Key::GearFound,
             Key::GearDuplicate,
-            Key::ForgeRank,
+            Key::ForgeBuildTab,
             Key::ForgeBuyFor,
-            Key::ForgeMaxed,
+            Key::ForgeOwned,
+            Key::ForgeNotLinked,
+            Key::ForgeGoldShare,
+            Key::ForgeReset,
+            Key::ForgeResetConfirm,
+            Key::ForgeRefunded,
+            Key::ForgeHint,
+            Key::ForgeStartLine,
             Key::GoldEarned,
             Key::PayKills,
             Key::PayMinutes,
@@ -974,11 +996,8 @@ impl Key {
             Key::GearKind,
         ]);
         keys.extend((0..3).map(Key::CardHotkey));
-        keys.extend(
-            ForgeUpgrade::ALL
-                .into_iter()
-                .flat_map(|upgrade| [Key::ForgeUpgrade(upgrade), Key::ForgeEffect(upgrade)]),
-        );
+        keys.extend(ForgeUpgrade::ALL.into_iter().map(Key::ForgeUpgrade));
+        keys.extend(ForgeNode::ALL.iter().map(|&node| Key::ForgeNodeName(node)));
         keys
     }
 

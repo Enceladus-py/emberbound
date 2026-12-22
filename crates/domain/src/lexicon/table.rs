@@ -397,14 +397,17 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             forge::ForgeUpgrade::Might => ["Might", "Kudret"],
             forge::ForgeUpgrade::Greed => ["Greed", "Açgözlülük"],
         },
-        ForgeEffect(upgrade) => match upgrade {
-            forge::ForgeUpgrade::Vitality => ["+{0} max health a rank", "Kademe başına +{0} azami can"],
-            forge::ForgeUpgrade::Might => ["+{0}% attack damage a rank", "Kademe başına +%{0} hasar"],
-            forge::ForgeUpgrade::Greed => ["+{0}% ¤ from runs a rank", "Kademe başına turlardan +%{0} ¤"],
-        },
-        ForgeRank => ["Rank {0}/{1}", "Kademe {0}/{1}"],
+        ForgeNodeName(node) => forge_node(node),
+        ForgeBuildTab => ["Build {0}", "Dizilim {0}"],
         ForgeBuyFor => ["Buy ¤{0}", "¤{0} ile al"],
-        ForgeMaxed => ["Maxed", "En üst kademe"],
+        ForgeOwned => ["Owned", "Alındı"],
+        ForgeNotLinked => ["Buy a linked node first", "Önce bağlı bir düğüm al"],
+        ForgeGoldShare => ["+{0}% ¤ from runs", "Turlardan +%{0} ¤"],
+        ForgeReset => ["Reset", "Sıfırla"],
+        ForgeResetConfirm => ["Tap again: +¤{0}", "Yine dokun: +¤{0}"],
+        ForgeRefunded => ["Old Forge ranks refunded: ¤{0}", "Eski Ocak kademeleri geri ödendi: ¤{0}"],
+        ForgeHint => ["Drag to move, +/- to zoom", "Kaydırmak için sürükle, yakınlaştırmak için +/-"],
+        ForgeStartLine => ["Every build grows from here", "Her dizilim buradan büyür"],
         GoldEarned => ["Earned +¤{0}", "Kazanılan +¤{0}"],
         PayKills => ["Monsters", "Canavarlar"],
         PayMinutes => ["Minutes", "Dakikalar"],
@@ -767,6 +770,42 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
         WeaponId::BoneStaff => ["Bone Staff", "Kemik Asa"],
         WeaponId::DragonWhistle => ["Dragon Whistle", "Ejder Düdüğü"],
         WeaponId::ChainFlail => ["Chain Flail", "Zincirli Topuz"],
+    }
+}
+
+fn forge_node(node: forge::ForgeNode) -> [&'static str; 2] {
+    use forge::ForgeNode::*;
+    match node {
+        Start => ["Hearthstone", "Ocak Taşı"],
+        BladeEdge => ["Honed Edge", "Bilenmiş Ağız"],
+        BladeHaste => ["Quick Hand", "Çevik El"],
+        BladePoint => ["Keen Point", "Sivri Uç"],
+        Whetstone => ["Whetstone", "Bileği Taşı"],
+        BladeKeen => ["Sharp Eye", "Keskin Göz"],
+        BladeReach => ["Long Arm", "Uzun Kol"],
+        DuelistsEye => ["Duelist's Eye", "Düellocu Gözü"],
+        BladeBite => ["Deep Bite", "Derin Isırık"],
+        GlassEmber => ["Glass Ember", "Cam Köz"],
+        HearthVigor => ["Vigor", "Dinçlik"],
+        HearthHide => ["Thick Hide", "Kalın Post"],
+        HearthRoot => ["Deep Roots", "Derin Kök"],
+        StoutHeart => ["Stout Heart", "Yiğit Yürek"],
+        HearthWarmth => ["Hearth Warmth", "Ocak Sıcaklığı"],
+        HearthPlate => ["Iron Plate", "Demir Levha"],
+        KindledBlood => ["Kindled Blood", "Tutuşmuş Kan"],
+        HearthMarrow => ["Strong Marrow", "Sağlam İlik"],
+        IronHearth => ["Iron Hearth", "Demir Ocak"],
+        EmberSpark => ["Spark", "Kıvılcım"],
+        EmberPull => ["Lodestone", "Mıknatıs Taşı"],
+        EmberCoin => ["Coin Purse", "Akçe Kesesi"],
+        WyrmBond => ["Wyrm Bond", "Ejder Bağı"],
+        EmberLore => ["Ember Lore", "Köz Bilgisi"],
+        EmberPurse => ["Heavy Purse", "Ağır Kese"],
+        GoldenHoard => ["Dragon Hoard", "Ejder Hazinesi"],
+        EmberWing => ["Ember Wing", "Köz Kanat"],
+        DragonsPact => ["Dragon's Pact", "Ejder Andı"],
+        BridgeSteel => ["Steel and Hearth", "Çelik ve Ocak"],
+        BridgeAsh => ["Ash Road", "Kül Yolu"],
     }
 }
 
@@ -1165,7 +1204,7 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         }
         Feat::FullArmory => ["Own every weapon of one hero", "Bir kahramanın bütün silahlarına sahip ol"],
         Feat::Fellowship => ["Own {0} heroes", "{0} kahramana sahip ol"],
-        Feat::ForgeMaster => ["Buy {0} Forge ranks", "{0} Ocak kademesi al"],
+        Feat::ForgeMaster => ["Own {0} Forge nodes in one build", "Bir dizilimde {0} Ocak düğümü edin"],
         Feat::RealmWalker | Feat::FiveRealms => {
             ["Win a run in each of {0} realms", "{0} diyarın her birinde bir tur kazan"]
         }

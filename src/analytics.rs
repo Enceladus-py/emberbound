@@ -7,7 +7,7 @@
 //! nothing is kept, and turning it off drops whatever was waiting. Next to
 //! the events the gameplay and the menus record, frame systems here add
 //! what they can only see from the outside: the likely cause of each fall
-//! (`death`), what the wallet bought (`purchase`, Forge ranks included) and
+//! (`death`), what the wallet bought (`purchase`, Forge nodes included) and
 //! the death screen's revive (`revive_used`), by comparing the profile from
 //! one frame to the next.
 //!
@@ -308,7 +308,7 @@ fn send_before_leaving(
 mod tests {
     use emberbound_core::CommandQueue;
     use emberbound_domain::command::Command;
-    use emberbound_domain::forge::ForgeUpgrade;
+    use emberbound_domain::forge::{ForgeNode, ForgeTable};
     use emberbound_domain::profile::HeroId;
 
     use super::*;
@@ -461,7 +461,11 @@ mod tests {
         {
             let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
             assert!(profile.unlock_hero(HeroId::Duelist));
-            assert!(profile.upgrade_forge(ForgeUpgrade::Greed).is_ok());
+            assert_eq!(
+                profile.buy_forge_node(ForgeNode::EmberCoin, &ForgeTable::shipped()),
+                Err(emberbound_domain::forge::ForgeError::NotLinked)
+            );
+            assert_eq!(profile.buy_forge_node(ForgeNode::EmberSpark, &ForgeTable::shipped()), Ok(60));
         }
         app.update();
         app.world_mut().write_message(AppExit::Success);
@@ -473,8 +477,8 @@ mod tests {
             batch.contains(r#"{"event":"purchase","kind":"hero","item":"duelist","price":1500}"#),
             "{batch}"
         );
-        assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"greed","rank":1,"price":120}"#));
-        assert!(batch.contains(r#""gold_spent":1620"#), "{batch}");
+        assert!(batch.contains(r#"{"event":"purchase","kind":"forge","item":"ember_spark","price":60}"#));
+        assert!(batch.contains(r#""gold_spent":1560"#), "{batch}");
         assert!(!batch.contains("revive_used"), "nothing was spent in a run");
     }
 

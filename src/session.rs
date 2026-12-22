@@ -160,8 +160,8 @@ fn reset_run(
     *hero = HeroState::new(&tuning, loadout.hero, loadout.weapon);
     // The gear worn goes into every run (the profile only wears what it owns).
     hero.equip(&tuning, profile.equipped);
-    // The Forge ranks bought so far start every run.
-    profile.forge.strengthen(&mut hero.stats);
+    // The active Forge build starts every run.
+    profile.forge.active().strengthen(&tuning.forge, &mut hero.stats);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
     // Likewise a realm it does not list yet plays as Emberwood, and so does
@@ -205,7 +205,7 @@ fn adopt_reloaded_progression(
     hero.dragon = tuning.companions.resolve(hero.dragon);
     let mut start = tuning.hero_stats(hero.hero, hero.weapon);
     tuning.gear.equip(&hero.gear, &mut start);
-    profile.forge.strengthen(&mut start);
+    profile.forge.active().strengthen(&tuning.forge, &mut start);
     // The synergies the kuts complete stay awake (run variety).
     hero.stats = tuning.synergies.rebuild(&hero.stats, start, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
@@ -415,7 +415,7 @@ fn toggle_pause(
 /// The share more gold a run pays, in percent: the Forge's Greed and the
 /// run's Ember Trial.
 fn run_bonus_percent(profile: &PlayerProfile, hero: &HeroState, tuning: &Tuning) -> u64 {
-    profile.forge.greed_percent() + tuning.director.trials.gold_percent_at(hero.trial)
+    profile.forge.active().gold_percent(&tuning.forge) + tuning.director.trials.gold_percent_at(hero.trial)
 }
 
 /// Shows the outcome once the aftermath is over, after weighing the run
@@ -583,10 +583,10 @@ mod tests {
         assert_eq!(hero.stats.attack_reach, 44.0);
     }
 
-    /// The Forge ranks bought so far strengthen the hero from the start.
+    /// The active Forge build strengthens the hero from the start.
     #[test]
-    fn forge_ranks_start_the_run() {
-        use emberbound_domain::forge::ForgeUpgrade;
+    fn the_forge_build_starts_the_run() {
+        use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -594,8 +594,8 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
         let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
-        profile.forge.set(ForgeUpgrade::Vitality, 3);
-        profile.forge.set(ForgeUpgrade::Might, 1);
+        profile.forge =
+            ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::HearthVigor, ForgeNode::BladeEdge]));
         let selected = profile.selected;
         app.world_mut().write_message(ChangeScreen(GameState::InRun));
         app.update();
@@ -603,8 +603,8 @@ mod tests {
 
         let hero = app.world().resource::<HeroState>();
         let plain = app.world().resource::<Tuning>().hero_stats(selected.hero, selected.weapon);
-        assert_eq!(hero.stats.max_health, plain.max_health + 15.0);
-        assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "Might counts once");
+        assert_eq!(hero.stats.max_health, plain.max_health + 6.0);
+        assert!((hero.stats.attack.damage - plain.attack.damage * 1.03).abs() < 1e-3, "counted once");
     }
 
     /// The gear worn changes the hero's starting stats, and a reload of the
