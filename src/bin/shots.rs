@@ -2,13 +2,14 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
-//! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's.
+//! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
+//! with `resize`, the world as the window changes size.
 //!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
@@ -52,6 +53,9 @@ enum Step {
     /// Give the player a played profile: every hero and dragon, a belt of
     /// potions, gear worn, a Forge build, a dye.
     Played,
+    /// Change the window's size, as a phone does when it turns or goes
+    /// fullscreen.
+    Resize(u32, u32),
     /// Turn the mouse wheel by a notch: up (1) or down (-1).
     Wheel(f32),
     /// Walk the hero over to someone of the camp, who greets them.
@@ -128,6 +132,31 @@ fn forge() -> Vec<Step> {
     steps.extend([Step::Wait(60), shot("grown"), Step::Wheel(-1.0), Step::Wait(5), Step::Wheel(-1.0)]);
     steps.extend([Step::Wait(20), shot("whole"), Step::Wait(10)]);
     steps
+}
+
+/// The world while the window changes size (#433): the camp a phone opens
+/// into as it turns and goes fullscreen, then a run.
+fn resize() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("resize-{name}"));
+    vec![
+        Step::Reach(GameState::Hearth),
+        Step::Wait(3),
+        Step::Resize(800, 400),
+        Step::Wait(60),
+        shot("camp-at-once"),
+        Step::Wait(5),
+        Step::Resize(720, 380),
+        Step::Wait(60),
+        shot("camp-later"),
+        Step::Wait(5),
+        Step::Send(vec![Command::StartRun { seed: Some(7) }]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(20),
+        Step::Resize(700, 360),
+        Step::Wait(40),
+        shot("run"),
+        Step::Wait(10),
+    ]
 }
 
 /// The tour: every menu screen, then a fight in each realm.
@@ -321,6 +350,7 @@ fn run_tour(
     mut hero: ResMut<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut camp: ResMut<CampHero>,
+    mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(step) = tour.steps.get(tour.at).cloned() else {
@@ -358,6 +388,10 @@ fn run_tour(
         }
         Step::Played => {
             played(&mut profile);
+            true
+        }
+        Step::Resize(width, height) => {
+            window.resolution.set(width as f32, height as f32);
             true
         }
         Step::Wheel(y) => {
@@ -400,6 +434,7 @@ fn main() {
     let steps = match args.next().as_deref() {
         Some("camp") => camp(),
         Some("forge") => forge(),
+        Some("resize") => resize(),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");
