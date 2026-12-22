@@ -80,6 +80,8 @@
         magnet_rate: 7.0,
         collect_radius: 7.0,
         max_ember_orbs: 250,
+        // Loot at rest where the hero cannot walk drifts to where they can.
+        ashore_speed: 90.0,
         // Chests a slain boss leaves: each deals rare and legendary kut only.
         boss_chests: 1,
     ),

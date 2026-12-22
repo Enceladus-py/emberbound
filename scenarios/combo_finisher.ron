@@ -4,12 +4,11 @@
 // west of it, and swings twice to the west at nothing, so the third blow,
 // the finisher, is the first to meet the horde as it comes on from the
 // east. A Longsword's plain blow (12) leaves a slime (18 health) standing;
-// the finisher (19.2) fells it outright. On this seed it fells six at once
-// (tick 293). Re-placed for the paced movement of #396: the horde gathers
-// further east, round (50, -30), so the step away is to (32, -20); any spot
-// within a few units of it fells four or more with the finisher.
+// the finisher (19.2) fells it outright. On this seed it fells five at once
+// (tick 293). Re-seeded for the woods' new ground (#437): the horde must
+// have closed in on the hero by the first blow, which it does on few seeds.
 (
-    seed: 3,
+    seed: 7,
     ticks: 330,
     weapon: Longsword,
     commands: [

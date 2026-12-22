@@ -738,10 +738,11 @@ mod tests {
     }
 
     #[test]
-    fn bosses_always_drop_in_a_fight_and_monsters_seldom() {
+    fn bosses_drop_often_in_a_fight_and_monsters_seldom() {
         let gear = GearTable::shipped();
         let mut rng = TestRng(7);
-        assert!((0..50).all(|_| gear.field_drop(Fallen::Boss, 300.0, &mut rng).is_some()));
+        let bosses = (0..1_000).filter(|_| gear.field_drop(Fallen::Boss, 300.0, &mut rng).is_some()).count();
+        assert!((300..500).contains(&bosses), "two bosses in five: {bosses}");
         let monsters =
             (0..10_000).filter(|_| gear.field_drop(Fallen::Monster, 300.0, &mut rng).is_some()).count();
         let expected = gear.field_drops.monster * 10_000.0;

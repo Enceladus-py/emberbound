@@ -250,7 +250,7 @@ mod tests {
         let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.companions.spec(DragonId::Rime).chill.unwrap().slow, 0.5);
 
-        let edited = crate::realm::SHIPPED_REALMS.replacen("water: 0.24", "water: 0.1", 1);
+        let edited = crate::realm::SHIPPED_REALMS.replacen("water: 0.16", "water: 0.1", 1);
         let tables = Tables::with_files(|file| (file == REALMS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.realms.spec(RealmId::Emberwood).terrain.water, 0.1);
 

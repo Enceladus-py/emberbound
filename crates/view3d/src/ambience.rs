@@ -287,7 +287,7 @@ fn wind_of(terrain: &Terrain) -> f32 {
         Terrain::Endless(world) => match world.terrain().layout {
             Layout::Dunes { wind, .. } | Layout::Drifts { wind, .. } => wind,
             Layout::Flows { downhill, .. } => downhill,
-            Layout::Patches | Layout::Channels { .. } => STILL_WIND,
+            Layout::Patches | Layout::Glades { .. } | Layout::Channels { .. } => STILL_WIND,
         },
         Terrain::Valley(_) => STILL_WIND,
     }

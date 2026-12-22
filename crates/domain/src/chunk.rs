@@ -97,8 +97,8 @@ mod layer {
 }
 
 /// The terrain at one global tile, laid out by `mix` (see [`TerrainMix`]).
-/// With Emberwood's mix, the same rules and look as the finite valley
-/// ([`crate::world::generate`]) minus the forest wall around it.
+/// The rules are the finite valley's ([`crate::world::generate`]) minus the
+/// forest wall around it; Emberwood's patches are larger and further apart.
 fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     let from_origin = ((x as f32).powi(2) + (y as f32).powi(2)).sqrt();
     if from_origin < 2.0 {
@@ -119,8 +119,19 @@ fn terrain_at(seed: u64, mix: &TerrainMix, x: i32, y: i32) -> Tile {
     if let Layout::Flows { downhill, spacing, width } = mix.layout {
         return flows_at(seed, mix, Channels::flowing(downhill, spacing, width), x, y);
     }
-    let e = value_noise(seed, layer::ELEVATION, 7, x, y);
-    let f = value_noise(seed, layer::FOREST, 5, x, y);
+    let (pond, thicket) = match mix.layout {
+        Layout::Glades { pond, thicket } => (pond, thicket),
+        _ => (7, 5),
+    };
+    let mut e = value_noise(seed, layer::ELEVATION, pond, x, y);
+    let mut f = value_noise(seed, layer::FOREST, thicket, x, y);
+    if matches!(mix.layout, Layout::Glades { .. }) {
+        // A run opens in a glade: large as they are, no pond or thicket
+        // closes round the hero's clearing.
+        let near = (1.0 - from_origin / OPEN_GLADE).max(0.0);
+        e += (0.5 - e) * near;
+        f -= f * near;
+    }
     let m = value_noise(seed, layer::MEADOW, 4, x, y);
     let chance = |layer, p| unit(hash(seed, layer, x, y)) < p;
 
@@ -253,6 +264,9 @@ struct Channels {
 
 /// How far round the hero's clearing the channels keep away, in tiles.
 const OPEN_START: f32 = 12.0;
+
+/// How far round the hero's clearing Yarpak Woods thins out, in tiles.
+const OPEN_GLADE: f32 = 26.0;
 
 /// How often a bridge of cooled basalt crosses Kulzar's lava for sure, in
 /// tiles downhill (other crusts lie where they fall).
@@ -521,10 +535,11 @@ fn drifts_at(seed: u64, mix: &TerrainMix, drifts: Dunes, x: i32, y: i32) -> Tile
 
 /// How high the ground stands at a point in tile units, in tiles, for a
 /// realm whose land has relief (Kumsar's dunes, Sazkara's hummocks,
-/// Kulzar's terraces, Buzkar's drifts); `None` where the land is flat. Presentation shades the ground by it, so it never changes a run.
+/// Kulzar's terraces, Buzkar's drifts); `None` where the land is flat.
+/// Presentation shades the ground by it, so it never changes a run.
 pub fn relief(seed: u64, mix: &TerrainMix, fx: f32, fy: f32) -> Option<f32> {
     match mix.layout {
-        Layout::Patches => None,
+        Layout::Patches | Layout::Glades { .. } => None,
         Layout::Dunes { wind, spacing, lane } => Some(Dunes::new(wind, spacing, lane).height(seed, fx, fy)),
         Layout::Channels { spacing, width, crossing } => {
             Some(Channels::new(spacing, width, crossing).height(seed, fx, fy))
@@ -729,6 +744,8 @@ impl ChunkedWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profile::RealmId;
+    use crate::world::{TILE_SIZE, TileSource, WorldMap};
 
     #[test]
     fn chunk_coords_split_negative_tiles_correctly() {
@@ -795,7 +812,7 @@ mod tests {
 
     #[test]
     fn hero_origin_is_a_walkable_clearing_with_room_to_roam() {
-        for seed in 0..40 {
+        for seed in 0..400 {
             let mut world = ChunkedWorld::new(seed * 7919, 16);
             for y in -3..=3 {
                 for x in -3..=3 {
@@ -875,6 +892,61 @@ mod tests {
         world.load_around(0, 0, 2);
         assert_eq!(world.capacity(), 25);
         assert_eq!(world.loaded_count(), 25);
+    }
+
+    /// How far a hero walks straight on through `mix` before something is in
+    /// the way, in tiles: the middle of many walks from open ground.
+    fn usual_walk(mix: TerrainMix) -> f32 {
+        const BODY: f32 = 5.0;
+        let mut walks = Vec::new();
+        for seed in 1..=6 {
+            let mut world = ChunkedWorld::with_terrain(seed, 200, mix);
+            world.load_around(0, 0, 3);
+            for (sx, sy) in (-60..60).step_by(9).flat_map(|x| (-60..60).step_by(9).map(move |y| (x, y))) {
+                let (x, y) = WorldMap::tile_center(sx, sy);
+                if !world.is_walkable_at(x, y, BODY) {
+                    continue;
+                }
+                for heading in 0..8 {
+                    let angle = heading as f32 * std::f32::consts::FRAC_PI_4 + 0.13;
+                    let (dx, dy) = (math::cos(angle), math::sin(angle));
+                    let blocked = |step: &u32| {
+                        let far = *step as f32 * 4.0;
+                        !world.is_walkable_at(x + dx * far, y + dy * far, BODY)
+                    };
+                    let steps = (0..120).find(blocked).unwrap_or(120);
+                    walks.push(steps as f32 * 4.0 / TILE_SIZE);
+                }
+            }
+        }
+        walks.sort_by(f32::total_cmp);
+        walks[walks.len() / 2]
+    }
+
+    #[test]
+    fn the_woods_leave_room_to_run_and_are_still_woods() {
+        let mix = crate::realm::Realms::shipped().realms[&RealmId::Emberwood].terrain;
+        // The slowest hero covers 4.4 tiles a second.
+        let usual = usual_walk(mix);
+        assert!(usual >= 12.0, "blocked after {usual} tiles");
+        let crowded = TerrainMix {
+            water: 0.24,
+            sand: 0.30,
+            forest: 0.66,
+            tree_chance: 0.55,
+            rock_above: 0.74,
+            rock_chance: 0.35,
+            ruin_chance: 0.006,
+            layout: Layout::Patches,
+            ..mix
+        };
+        assert!(usual_walk(crowded) < 5.0, "what it was before #437");
+
+        let mut world = ChunkedWorld::with_terrain(3, 200, mix);
+        world.load_around(0, 0, 3);
+        let tiles = || (-90..90).flat_map(|x| (-90..90).map(move |y| (x, y)));
+        let trees = tiles().filter(|&(x, y)| world.tile(x, y) == Tile::Tree).count();
+        assert!(trees * 100 >= tiles().count() * 6, "{trees} trees");
     }
 
     #[test]

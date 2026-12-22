@@ -110,10 +110,10 @@
     ],
     drops: (
         min_seconds: 60.0,
-        chance: 0.2,
+        chance: 0.15,
         chance_per_minute: 0.04,
         chance_per_dragon: 0.15,
-        objective_chance: 0.3,
+        objective_chance: 0.2,
         all_objectives_floor: Rare,
         weights: (common: 60.0, rare: 28.0, epic: 10.0, legendary: 2.0),
         weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.6, legendary: 0.2),
@@ -126,9 +126,9 @@
     // rarity by these weights plus the next for each full minute of the run.
     // These draw from the drops' own random source, never the run's.
     field_drops: (
-        monster: 0.004,
-        elite: 0.25,
-        boss: 1.0,
+        monster: 0.001,
+        elite: 0.1,
+        boss: 0.4,
         weights: (common: 70.0, rare: 24.0, epic: 5.0, legendary: 1.0),
         weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.5, legendary: 0.15),
     ),

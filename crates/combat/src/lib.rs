@@ -25,6 +25,7 @@ mod damage;
 mod flail;
 mod lava;
 mod loot;
+pub use loot::Pickup;
 mod meteor;
 mod nova;
 mod poison;
@@ -126,7 +127,7 @@ impl Plugin for CombatPlugin {
                     (companion::grow, companion::rally, companion::follow, companion::aim_and_fire)
                         .chain()
                         .in_set(GameSet::Ai.of(Owner::Combat)),
-                    loot::drift.in_set(GameSet::Movement.of(Owner::Combat)),
+                    (loot::find_shore, loot::drift).chain().in_set(GameSet::Movement.of(Owner::Combat)),
                     (
                         blows::release,
                         smoulder::burn,

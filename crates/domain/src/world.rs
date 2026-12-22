@@ -237,6 +237,25 @@ impl FlowField {
         self.target
     }
 
+    /// Where something at a world position must go for a walker at the
+    /// target to reach it: the middle of the nearest tile with a route.
+    /// `None` if its own tile has one, or lies outside the window.
+    pub fn landing(&self, wx: f32, wy: f32) -> Option<(f32, f32)> {
+        let (x, y) = WorldMap::tile_coords(wx, wy);
+        if self.steps[self.index(x, y)?] != Self::UNREACHABLE {
+            return None;
+        }
+        let window = (0..self.height).flat_map(|y| (0..self.width).map(move |x| (x, y)));
+        window
+            .zip(&self.steps)
+            .filter(|(_, steps)| **steps != Self::UNREACHABLE)
+            .map(|((x, y), _)| WorldMap::tile_center(x + self.origin.0, y + self.origin.1))
+            .min_by(|a, b| {
+                let far = |(x, y): &(f32, f32)| (x - wx) * (x - wx) + (y - wy) * (y - wy);
+                far(a).total_cmp(&far(b))
+            })
+    }
+
     fn index(&self, x: i32, y: i32) -> Option<usize> {
         let (x, y) = (x - self.origin.0, y - self.origin.1);
         (x >= 0 && y >= 0 && x < self.width && y < self.height).then(|| (y * self.width + x) as usize)
