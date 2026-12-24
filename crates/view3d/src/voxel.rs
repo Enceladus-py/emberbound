@@ -21,7 +21,9 @@
 //! - Only faces the camera or the sun can ever see are built: the front,
 //!   the tops and the sides. The camera never turns and always looks down,
 //!   and the sun stays in front, so backs and undersides would only cost
-//!   triangles. Runs of equal pixels share one front quad.
+//!   triangles. Equal pixels side by side share a quad, on every side: the
+//!   camp's forest alone is hundreds of trees, drawn again for the shadows,
+//!   and a phone's GPU pays for every corner.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -88,6 +90,32 @@ impl Builder {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.indices.is_empty()
+    }
+
+    /// Without the faces turned to the right: on a model that never turns or
+    /// leans, the camera sees them edge on and the sun, always to the left
+    /// (see [`crate::light::Mood`]), never lights them, so they are never
+    /// drawn, not even in a shadow.
+    pub(crate) fn never_turned(mut self) -> Self {
+        let normals = std::mem::take(&mut self.normals);
+        let kept: Vec<u32> = std::mem::take(&mut self.indices)
+            .into_iter()
+            .filter(|&corner| normals[corner as usize] != [1.0, 0.0, 0.0])
+            .collect();
+        // Corners no face uses any more go too.
+        let mut moved: Vec<Option<u32>> = vec![None; normals.len()];
+        let mut out = Builder::default();
+        for corner in kept {
+            let old = corner as usize;
+            let new = *moved[old].get_or_insert_with(|| {
+                out.positions.push(self.positions[old]);
+                out.normals.push(normals[old]);
+                out.colors.push(self.colors[old]);
+                out.positions.len() as u32 - 1
+            });
+            out.indices.push(new);
+        }
+        out
     }
 
     #[cfg(test)]
@@ -196,19 +224,24 @@ pub(crate) fn model(pixels: &[u8], w: u32, h: u32, flip: bool, puff: Puff) -> Bu
     let px = |x: i32| x as f32 - half_w;
     let py = |y: i32| (hi - y) as f32;
     let mut out = Builder::default();
+    // Front faces: one quad for each rectangle of equal pixels, as wide and
+    // then as tall as it goes.
+    let mut drawn = vec![false; (w * h) as usize];
     for y in 0..hi {
-        // Front faces: one quad for each run of equal pixels in the row.
-        let mut x = 0;
-        while x < wi {
-            let Some((t, color)) = at(x, y) else {
-                x += 1;
-                continue;
+        for x in 0..wi {
+            let Some((t, color)) = at(x, y) else { continue };
+            let free = |drawn: &[bool], x: i32, y: i32| {
+                at(x, y) == Some((t, color)) && !drawn[(y * wi + x) as usize]
             };
-            let mut end = x + 1;
-            while at(end, y) == Some((t, color)) {
-                end += 1;
+            if !free(&drawn, x, y) {
+                continue;
             }
-            let (l, r, top, bottom, z) = (px(x), px(end), py(y), py(y + 1), t * 0.5);
+            let right = (x..wi).find(|&x| !free(&drawn, x, y)).unwrap_or(wi);
+            let below = (y..hi).find(|&y| !(x..right).all(|x| free(&drawn, x, y))).unwrap_or(hi);
+            for row in y..below {
+                drawn[(row * wi + x) as usize..(row * wi + right) as usize].fill(true);
+            }
+            let (l, r, top, bottom, z) = (px(x), px(right), py(y), py(below), t * 0.5);
             out.quad(
                 [
                     Vec3::new(l, bottom, z),
@@ -219,53 +252,71 @@ pub(crate) fn model(pixels: &[u8], w: u32, h: u32, flip: bool, puff: Puff) -> Bu
                 Vec3::Z,
                 color,
             );
-            x = end;
         }
-        // Sides and tops (never undersides): wherever a neighbour is
-        // thinner, the step between them shows.
-        for x in 0..wi {
-            let Some((t, color)) = at(x, y) else { continue };
-            let (l, r, top, bottom) = (px(x), px(x + 1), py(y), py(y + 1));
-            let sides = [(at(x - 1, y), Vec3::NEG_X), (at(x + 1, y), Vec3::X), (at(x, y - 1), Vec3::Y)];
-            for (neighbour, normal) in sides {
-                let next = neighbour.map_or(0.0, |(n, _)| n);
-                if next >= t {
-                    continue;
-                }
-                // The band from the neighbour's face out to this pixel's,
-                // in front and behind (one band through when it is empty).
-                let bands: &[(f32, f32)] = if next == 0.0 {
-                    &[(-t * 0.5, t * 0.5)]
-                } else {
-                    &[(next * 0.5, t * 0.5), (-t * 0.5, -next * 0.5)]
-                };
-                for &(z0, z1) in bands {
-                    let corners = match normal {
-                        n if n == Vec3::NEG_X => [
-                            Vec3::new(l, bottom, z0),
-                            Vec3::new(l, bottom, z1),
-                            Vec3::new(l, top, z1),
-                            Vec3::new(l, top, z0),
-                        ],
-                        n if n == Vec3::X => [
-                            Vec3::new(r, bottom, z1),
-                            Vec3::new(r, bottom, z0),
-                            Vec3::new(r, top, z0),
-                            Vec3::new(r, top, z1),
-                        ],
-                        _ => [
-                            Vec3::new(l, top, z1),
-                            Vec3::new(r, top, z1),
-                            Vec3::new(r, top, z0),
-                            Vec3::new(l, top, z0),
-                        ],
-                    };
-                    out.quad(corners, normal, color);
+    }
+    // Sides and tops (never undersides): wherever a neighbour is thinner,
+    // the step between them shows. Equal steps in a line share a quad.
+    type Step = (f32, f32, [f32; 4]);
+    let step = |x: i32, y: i32, dx: i32, dy: i32| -> Option<Step> {
+        let (t, color) = at(x, y)?;
+        let next = at(x + dx, y + dy).map_or(0.0, |(next, _)| next);
+        (next < t).then_some((next, t, color))
+    };
+    // The bands from the neighbour's face out to the pixel's, in front and
+    // behind (one band through when there is no neighbour).
+    let bands = |next: f32, t: f32| {
+        let behind = (next > 0.0).then_some((-t * 0.5, -next * 0.5));
+        let front = if next == 0.0 { (-t * 0.5, t * 0.5) } else { (next * 0.5, t * 0.5) };
+        std::iter::once(front).chain(behind)
+    };
+    for y in 0..hi {
+        for (from, to, (next, t, color)) in runs(wi, |x| step(x, y, 0, -1)) {
+            let (l, r, top) = (px(from), px(to), py(y));
+            for (z0, z1) in bands(next, t) {
+                let corners = [
+                    Vec3::new(l, top, z1),
+                    Vec3::new(r, top, z1),
+                    Vec3::new(r, top, z0),
+                    Vec3::new(l, top, z0),
+                ];
+                out.quad(corners, Vec3::Y, color);
+            }
+        }
+    }
+    for x in 0..wi {
+        for side in [-1, 1] {
+            for (from, to, (next, t, color)) in runs(hi, |y| step(x, y, side, 0)) {
+                let (top, bottom) = (py(from), py(to));
+                for (z0, z1) in bands(next, t) {
+                    // Wound to face its own way: the left side runs back to
+                    // front, the right side front to back.
+                    let (edge, near, far) = if side < 0 { (px(x), z0, z1) } else { (px(x + 1), z1, z0) };
+                    let corners = [
+                        Vec3::new(edge, bottom, near),
+                        Vec3::new(edge, bottom, far),
+                        Vec3::new(edge, top, far),
+                        Vec3::new(edge, top, near),
+                    ];
+                    out.quad(corners, Vec3::X * side as f32, color);
                 }
             }
         }
     }
     out
+}
+
+/// The runs of equal values in `0..end`, each from, up to and what;
+/// places without a value are in none.
+fn runs<T: PartialEq + Copy>(end: i32, value: impl Fn(i32) -> Option<T>) -> Vec<(i32, i32, T)> {
+    let mut runs: Vec<(i32, i32, T)> = Vec::new();
+    for at in 0..end {
+        let Some(here) = value(at) else { continue };
+        match runs.last_mut() {
+            Some((_, to, last)) if *to == at && *last == here => *to = at + 1,
+            _ => runs.push((at, at + 1, here)),
+        }
+    }
+    runs
 }
 
 #[cfg(test)]
@@ -319,8 +370,59 @@ mod tests {
     fn runs_of_equal_pixels_merge() {
         let (pixels, w, h) = image(&["####"]);
         let bar = model(&pixels, w, h, false, Puff::FLAT);
-        // One front, two ends and a top for each pixel.
-        assert_eq!(bar.quads(), 1 + 2 + 4);
+        // One front, two ends and a top.
+        assert_eq!(bar.quads(), 1 + 2 + 1);
+        // And a block of them, whose tops and sides are one each.
+        let (pixels, w, h) = image(&["###", "###"]);
+        assert_eq!(model(&pixels, w, h, false, Puff::FLAT).quads(), 1 + 2 + 1);
+        // A model that never turns keeps no right side, nor its corners.
+        let still = model(&pixels, w, h, false, Puff::FLAT).never_turned();
+        assert_eq!((still.quads(), still.positions.len()), (3, 12));
+    }
+
+    /// Sharing quads changes nothing seen: each way, the faces cover as much
+    /// as one for each pixel would.
+    #[test]
+    fn shared_faces_cover_what_each_pixel_showed() {
+        let (mut pixels, w, h) =
+            image(&[".####...", "######..", "########", ".######.", "..####..", "..#..#.."]);
+        // Some pixels of another colour, so not everything is shared.
+        for i in [9, 10, 18, 20, 21, 28] {
+            pixels[i * 4 + 1] = 200;
+        }
+        let puff = Puff { edge: 2.0, per_step: 1.0, most: 4.0 };
+        let deep = thickness(&pixels, w, h, puff);
+        let at = |x: i32, y: i32| {
+            let inside = x >= 0 && y >= 0 && x < w as i32 && y < h as i32;
+            if inside { deep[(y * w as i32 + x) as usize] } else { 0.0 }
+        };
+        let expected = |dx: i32, dy: i32| -> f32 {
+            (0..h as i32)
+                .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+                .map(|(x, y)| (at(x, y) - at(x + dx, y + dy)).max(0.0))
+                .sum()
+        };
+        let built = model(&pixels, w, h, false, puff);
+        let area = |normal: Vec3| -> f32 {
+            built
+                .indices
+                .chunks(3)
+                .filter(|tri| Vec3::from(built.normals[tri[0] as usize]) == normal)
+                .map(|tri| {
+                    let [a, b, c] = [tri[0], tri[1], tri[2]].map(|k| Vec3::from(built.positions[k as usize]));
+                    (b - a).cross(c - a).length() * 0.5
+                })
+                .sum()
+        };
+        let solid = deep.iter().filter(|&&t| t > 0.0).count() as f32;
+        for (normal, wanted) in [
+            (Vec3::Z, solid),
+            (Vec3::Y, expected(0, -1)),
+            (Vec3::X, expected(1, 0)),
+            (Vec3::NEG_X, expected(-1, 0)),
+        ] {
+            assert!((area(normal) - wanted).abs() < 1e-3, "{normal}: {} for {wanted}", area(normal));
+        }
     }
 
     #[test]

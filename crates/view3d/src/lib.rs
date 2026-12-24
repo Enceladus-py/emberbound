@@ -127,6 +127,7 @@ impl Plugin for View3dPlugin {
                     steps::drift,
                     terrain::bend_grass,
                     terrain::cut_away,
+                    terrain::throw_shadows,
                     ambience::drift,
                     lamps::follow_hero,
                     lamps::place,

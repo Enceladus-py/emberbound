@@ -11,7 +11,8 @@
 //!
 //! Always on, debug or not: the game's one look at the frame rate (#70).
 //! While nobody has set the graphics quality, the first [`QualityProbe::WINDOW`]
-//! seconds of fighting in each run are timed, and if most of those frames
+//! seconds of fighting in each run are timed, and of each stay in the Hearth
+//! camp (#424), where the game opens, once it stands; and if most of those frames
 //! were slow the quality drops to Low, saved as the game's pick
 //! (`QualitySetBy::Auto`). It never raises it again and never touches a
 //! quality the player chose, so it cannot flip back and forth. Only what is
@@ -30,7 +31,10 @@ impl Plugin for DiagnosticsPlugin {
             .add_systems(OnEnter(GameState::InRun), |mut probe: ResMut<QualityProbe>| {
                 *probe = QualityProbe::default();
             })
-            .add_systems(Update, probe_quality.run_if(in_state(RunPhase::Fighting)));
+            .add_systems(OnEnter(GameState::Hearth), |mut probe: ResMut<QualityProbe>| {
+                *probe = QualityProbe::after(QualityProbe::SETTLE);
+            })
+            .add_systems(Update, probe_quality.run_if(measured));
         if debug_requested() {
             app.init_resource::<FrameTimes>()
                 .add_systems(Startup, (spawn_frame_time_text, spawn_seed_text))
@@ -40,6 +44,12 @@ impl Plugin for DiagnosticsPlugin {
     }
 }
 
+/// Whether the world is being drawn at its full cost: in a fight, and in the
+/// camp.
+fn measured(screen: Res<State<GameState>>, phase: Option<Res<State<RunPhase>>>) -> bool {
+    *screen.get() == GameState::Hearth || phase.is_some_and(|phase| *phase.get() == RunPhase::Fighting)
+}
+
 /// Seconds between frame-time reports.
 const REPORT_EVERY: f32 = 10.0;
 
@@ -47,17 +57,19 @@ const REPORT_EVERY: f32 = 10.0;
 /// keeps up with High graphics quality.
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
 pub(crate) struct QualityProbe {
-    /// Seconds of fighting timed so far.
+    /// Seconds still to let pass before timing.
+    settling: f32,
+    /// Seconds timed so far.
     seconds: f32,
     frames: u32,
     /// Frames slower than [`QualityProbe::SLOW_FRAME`].
     slow: u32,
-    /// Judged for this run.
+    /// Judged for this run or stay.
     done: bool,
 }
 
 impl QualityProbe {
-    /// Seconds of fighting timed.
+    /// Seconds timed.
     pub(crate) const WINDOW: f32 = 10.0;
     /// A frame slower than this (under 24 fps) is slow. The budget is a
     /// steady 30 fps on a low-end phone, so a phone locked at 30 Hz (33 ms
@@ -69,12 +81,25 @@ impl QualityProbe {
     /// about the device.
     const LONGEST_FRAME: f32 = 0.25;
 
+    /// Seconds the camp is left alone as it opens: its models and shaders
+    /// are made then, which says nothing about how it runs.
+    pub(crate) const SETTLE: f32 = 4.0;
+
+    /// A probe that lets `settling` seconds pass before it times anything.
+    pub(crate) fn after(settling: f32) -> Self {
+        Self { settling, ..Self::default() }
+    }
+
     /// Adds one frame of `seconds`. Once the window is full, the verdict:
     /// `Some(true)` when more than half of its frames were slow (the median
     /// frame was slow, so the frame time stayed high rather than spiked).
     /// `None` before that, and after the verdict.
     pub(crate) fn record(&mut self, seconds: f32) -> Option<bool> {
         if self.done || !seconds.is_finite() || seconds <= 0.0 {
+            return None;
+        }
+        if self.settling > 0.0 {
+            self.settling -= seconds.min(Self::LONGEST_FRAME);
             return None;
         }
         self.seconds += seconds.min(Self::LONGEST_FRAME);
@@ -334,6 +359,16 @@ mod tests {
         assert_eq!(probe(&mut locked, 400, 33.4), Some(false));
     }
 
+    /// The camp opening, slow while its models are made, is not judged.
+    #[test]
+    fn a_slow_opening_is_not_held_against_the_camp() {
+        let mut opening = QualityProbe::after(QualityProbe::SETTLE);
+        assert_eq!(probe(&mut opening, 15, 250.0), None);
+        assert_eq!(probe(&mut opening, 700, 16.7), Some(false));
+        let mut slow = QualityProbe::after(QualityProbe::SETTLE);
+        assert_eq!(probe(&mut slow, 230, 66.7), Some(true));
+    }
+
     #[test]
     fn a_hidden_tab_does_not_end_the_window_or_count_as_a_slow_device() {
         let mut probe_ = QualityProbe::default();
@@ -351,7 +386,7 @@ mod tests {
         use emberbound_domain::profile::{GraphicsQuality, QualitySetBy};
         use std::time::Duration;
 
-        let play = |chosen: Option<GraphicsQuality>, frame_ms: u64| {
+        let play_in = |screen: GameState, chosen: Option<GraphicsQuality>, frame_ms: u64| {
             let mut app = App::new();
             app.add_plugins((MinimalPlugins, StatesPlugin))
                 .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(frame_ms)))
@@ -359,21 +394,25 @@ mod tests {
                 .add_sub_state::<RunPhase>()
                 .init_resource::<PlayerProfile>()
                 .init_resource::<QualityProbe>()
-                .add_systems(Update, probe_quality.run_if(in_state(RunPhase::Fighting)));
+                .add_systems(Update, probe_quality.run_if(measured));
             if let Some(quality) = chosen {
                 app.world_mut().resource_mut::<PlayerProfile>().settings.choose_graphics(quality);
             }
-            app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
             for _ in 0..(12_000 / frame_ms) {
                 app.update();
             }
             let settings = app.world().resource::<PlayerProfile>().settings;
             (settings.graphics, settings.graphics_set_by)
         };
+        let play = |chosen, frame_ms| play_in(GameState::InRun, chosen, frame_ms);
         assert_eq!(play(None, 50), (GraphicsQuality::Low, QualitySetBy::Auto), "20 fps: Low");
         assert_eq!(play(None, 16), (GraphicsQuality::High, QualitySetBy::Default), "60 fps: untouched");
         let mine = (GraphicsQuality::High, QualitySetBy::Player);
         assert_eq!(play(Some(GraphicsQuality::High), 50), mine, "the player's High stays");
+        // The camp, where the game opens, is judged too; a menu is not.
+        assert_eq!(play_in(GameState::Hearth, None, 50), (GraphicsQuality::Low, QualitySetBy::Auto));
+        assert_eq!(play_in(GameState::Shop, None, 50), (GraphicsQuality::High, QualitySetBy::Default));
     }
 
     #[test]

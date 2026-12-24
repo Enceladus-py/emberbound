@@ -15,14 +15,22 @@
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
 //! objectives to find on the ground, near enough to see.
 //!
+//! `frames` measures instead: what a frame of the camp, of its cliff and of a
+//! fight in the woods costs, on High and Low graphics, pass by pass ([`Measure`]). Two
+//! runs differ by what else the computer does, so compare runs made close
+//! together. The counts of vertices do not: they are the same on a phone.
+//!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
 //! gear and a Forge build: what only a used profile spawns is seen too.
 
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use bevy::window::WindowResolution;
+use bevy::window::{PresentMode, WindowResolution};
 use emberbound::{GameplayPlugins, PresentationPlugins};
 use emberbound_core::{
     CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, Tuning,
@@ -35,7 +43,7 @@ use emberbound_domain::hub::NpcId;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
-use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
+use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_ui::CampHero;
 
 /// One step of the tour.
@@ -81,6 +89,81 @@ enum Step {
     Visit(NpcId),
     /// Walk the hero to a place in the camp or on its path.
     Stroll(f32, f32),
+    /// Draw in this graphics quality.
+    Quality(GraphicsQuality),
+    /// Time the next frames and log what they cost, under a name.
+    Measure(String),
+}
+
+/// How many frames [`Step::Measure`] times.
+const MEASURED: u32 = 300;
+
+/// The camp, its cliff and a fight in the woods, on High and Low.
+fn frames() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(60), Step::Played];
+    for quality in [GraphicsQuality::High, GraphicsQuality::Low] {
+        steps.extend([
+            Step::Quality(quality),
+            Step::Go(GameState::Shop),
+            Step::Wait(10),
+            Step::Go(GameState::Hearth),
+            Step::Wait(200),
+            Step::Measure(format!("camp, {quality:?}")),
+            Step::Stroll(100.0, -6.0),
+        ]);
+        let hub = emberbound_domain::hub::HubTable::shipped();
+        let walk = |&(x, y): &(f32, f32)| Step::Stroll(x, y);
+        steps.extend(hub.trail.path.iter().skip(1).map(walk));
+        steps.extend([Step::Wait(200), Step::Measure(format!("cliff, {quality:?}"))]);
+        // Back to the fire, where the next one starts.
+        steps.extend(hub.trail.path.iter().skip(1).rev().map(walk));
+        steps.extend([Step::Stroll(100.0, -6.0), walk(&hub.start)]);
+    }
+    for quality in [GraphicsQuality::High, GraphicsQuality::Low] {
+        steps.extend([
+            Step::Quality(quality),
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout {
+                    hero: HeroId::Warrior,
+                    weapon: None,
+                    dragon: DragonId::Cinder,
+                    realm: RealmId::Emberwood,
+                },
+                Command::StartRun { seed: Some(7) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Send(vec![Command::SpawnHorde { count: 24 }]),
+            Step::Wait(60),
+            Step::Measure(format!("woods fight, {quality:?}")),
+        ]);
+    }
+    steps
+}
+
+/// Logs the frame time since the last call, and what each render pass took
+/// on the GPU and how many vertices it had. `casters` counts the ground's
+/// trees and rocks that throw shadows.
+fn log_cost(name: &str, frames: u32, seconds: f32, casters: usize, diagnostics: &DiagnosticsStore) {
+    let mut passes: Vec<String> = Vec::new();
+    for diagnostic in diagnostics.iter() {
+        let path = diagnostic.path().as_str();
+        let Some(pass) = path.strip_prefix("render/") else { continue };
+        let Some(value) = diagnostic.average() else { continue };
+        if let Some(pass) = pass.strip_suffix("/elapsed_gpu").filter(|_| value >= 0.02) {
+            passes.push(format!("{pass} {value:.2} ms"));
+        } else if let Some(pass) = pass.strip_suffix("/vertex_shader_invocations") {
+            passes.push(format!("{pass} {:.0}k vertices", value / 1000.0));
+        }
+    }
+    passes.sort();
+    info!(
+        "{name}: {:.2} ms a frame, {casters} props cast; {}",
+        seconds * 1000.0 / frames as f32,
+        passes.join(", ")
+    );
 }
 
 /// The Hearth camp (#424): as a new player finds it, talking to everyone, and
@@ -470,6 +553,8 @@ struct Tour {
     steps: Vec<Step>,
     at: usize,
     frames: u32,
+    /// When the frames being measured began.
+    since: f32,
     out: std::path::PathBuf,
 }
 
@@ -510,6 +595,8 @@ fn run_tour(
     mut profile: ResMut<PlayerProfile>,
     mut camp: ResMut<CampHero>,
     tuning: Res<Tuning>,
+    (time, diagnostics): (Res<Time<Real>>, Res<DiagnosticsStore>),
+    casters: Query<(), (With<Mesh3d>, With<ChildOf>, Without<NotShadowCaster>)>,
     mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -618,6 +705,26 @@ fn run_tour(
         Step::Stroll(x, y) => {
             camp.stroll(&tuning.hub, (x, y), tuning.hub.speed / 60.0) || tour.frames > 1_200
         }
+        Step::Quality(quality) => {
+            profile.settings.choose_graphics(quality);
+            true
+        }
+        Step::Measure(name) => {
+            if tour.frames == 1 {
+                tour.since = time.elapsed_secs();
+            }
+            let done = tour.frames > MEASURED;
+            if done {
+                log_cost(
+                    &name,
+                    MEASURED,
+                    time.elapsed_secs() - tour.since,
+                    casters.iter().count(),
+                    &diagnostics,
+                );
+            }
+            done
+        }
         Step::Shot(name) => {
             let path = tour.out.join(format!("{:02}-{name}.png", tour.at));
             info!("shot {}", path.display());
@@ -641,7 +748,10 @@ fn main() {
             Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
         })
         .unwrap_or((1280, 720));
-    let steps = match args.next().as_deref() {
+    let what = args.next();
+    let measure = what.as_deref() == Some("frames");
+    let steps = match what.as_deref() {
+        Some("frames") => frames(),
         Some("camp") => camp(),
         Some("cliff") => cliff(),
         Some("forge") => forge(),
@@ -658,6 +768,8 @@ fn main() {
             primary_window: Some(Window {
                 title: "Alaz: Dragon Bond (shots)".into(),
                 resolution: WindowResolution::new(width, height).with_scale_factor_override(1.0),
+                // Measured frames do not wait for the screen.
+                present_mode: if measure { PresentMode::AutoNoVsync } else { PresentMode::default() },
                 ..default()
             }),
             ..default()
@@ -665,7 +777,8 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
-        .insert_resource(Tour { steps, at: 0, frames: 0, out })
+        .add_plugins(RenderDiagnosticsPlugin)
+        .insert_resource(Tour { steps, at: 0, frames: 0, since: 0.0, out })
         .add_systems(PostStartup, skip_tutorial)
         .add_systems(Update, run_tour)
         .run();
