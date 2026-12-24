@@ -13,6 +13,7 @@ mod hero;
 mod hydra;
 mod kulzar_bosses;
 mod kumsar_bosses;
+mod map_icons;
 mod monsters;
 mod odhan;
 mod pad;
@@ -354,6 +355,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::GearGlyphs => gear::icons(),
         SpriteId::GearIcons => gear::items(),
         SpriteId::UiIcons => ui_icons::icons(),
+        SpriteId::MapIcons => map_icons::icons(),
         SpriteId::Hydra => hydra::body(),
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),

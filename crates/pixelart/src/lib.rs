@@ -32,7 +32,7 @@ pub use hud::{
     CHARGE_RING_FRAMES, COOLDOWN_SWEEP_FRAMES, PortraitBust, PortraitFace, charge_ring_frame,
     cooldown_sweep_frame, portrait_frame,
 };
-pub use icons::{BoonGlyph, GearGlyph, GearIcon, PadGlyph, UiIcon};
+pub use icons::{BoonGlyph, GearGlyph, GearIcon, MapIcon, PadGlyph, UiIcon};
 pub use loading::with_loading_art;
 pub use sprite_id::SpriteId;
 

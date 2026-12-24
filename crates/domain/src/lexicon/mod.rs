@@ -541,6 +541,12 @@ pub enum Key {
     Resume,
     /// The pause screen's button out of the run, to its end screen.
     LeaveRun,
+    /// The large map: its title, and how to close it.
+    MapTitle,
+    MapCloseKeys,
+    MapCloseTouch,
+    /// How far something is: `{0}` metres (one a tile).
+    Paces,
     /// The same button once pressed: a second press leaves.
     LeaveConfirm,
 
@@ -799,6 +805,10 @@ impl Key {
             ResumeTouch,
             Key::Resume,
             Key::LeaveRun,
+            Key::MapTitle,
+            Key::MapCloseKeys,
+            Key::MapCloseTouch,
+            Key::Paces,
             Key::LeaveConfirm,
             GameOverHeadline,
             GameOverVerdict,

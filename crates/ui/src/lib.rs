@@ -28,8 +28,8 @@ mod heroes;
 mod hub;
 mod hud;
 mod main_menu;
+mod map;
 mod menu;
-mod minimap;
 mod objectives;
 mod pad;
 mod pause;
@@ -73,7 +73,7 @@ impl Plugin for UiPlugin {
         ))
         .add_plugins((
             hud::plugin,
-            minimap::plugin,
+            map::plugin,
             objectives::plugin,
             pad::plugin,
             boons::plugin,
