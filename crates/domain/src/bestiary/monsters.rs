@@ -79,14 +79,16 @@ pub struct Venom {
 }
 
 /// A shield borne in front: blows that come from within `arc` degrees of
-/// where its bearer faces (either side) are blocked. The bearer turns to
-/// face the hero at only `turn` degrees a second, so a quick hero can get
-/// round it.
+/// where its bearer faces (either side) are blunted: only `through` of
+/// their damage (a share, never less than 1 damage) gets past it. The
+/// bearer turns to face the hero at only `turn` degrees a second, so a
+/// quick hero can get round it and strike for all of it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shield {
     pub arc: f32,
     pub turn: f32,
+    pub through: f32,
 }
 
 /// What a monster that splits when it dies breaks into: `into` smaller

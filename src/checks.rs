@@ -1,9 +1,13 @@
 //! Checks on how the gameplay step is put together, and that a run plays
 //! out the same from the same seed and inputs, and that the gameplay crates
-//! keep their tuning numbers in data (`tuning`).
+//! keep their tuning numbers in data (`tuning`), and that every weapon hurts
+//! every enemy (`unhurt`).
 
 #[cfg(test)]
 mod tuning;
+
+#[cfg(test)]
+mod unhurt;
 
 #[cfg(test)]
 mod tests {

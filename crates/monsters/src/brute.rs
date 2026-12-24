@@ -185,7 +185,9 @@ fn shard_of(kind: BossKind) -> SpriteId {
 /// The shield a brute that bears one (`shield_arc`) is given at spawn:
 /// down, facing nowhere, until it winds up a charge.
 pub(crate) fn brute_shield(pattern: &BrutePattern) -> Option<Shielded> {
-    pattern.shield_arc.map(|arc| Shielded { facing: Vec2::ZERO, arc: arc.to_radians(), turn: 0.0 })
+    // Nothing gets past it: it is up for a wind-up and a charge only.
+    let shield = |arc: f32| Shielded { facing: Vec2::ZERO, arc: arc.to_radians(), turn: 0.0, through: 0.0 };
+    pattern.shield_arc.map(shield)
 }
 
 /// Sends one ring of shards out from `origin`, starting at `angle`.

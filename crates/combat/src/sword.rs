@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Aim, Body, DamageRequest, Facing, GameCue, GameState, Health, HeroState, Lunge, Player, PlayerIntent,
-    Primed, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, layer,
+    Primed, ShotFlight, SpawnProjectile, SpriteId, SpriteLibrary, Team, Tuning, Velocity, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::combo::ComboChain;
@@ -178,6 +178,13 @@ fn landing(origin: Vec2, facing: Vec2, reach: f32, locked: Option<Vec2>) -> Vec2
     locked.filter(|at| at.distance(origin) <= reach).unwrap_or(origin + facing * reach)
 }
 
+/// Where to call a meteor down on a foe at `at` moving at `velocity`, so
+/// that it lands on them `seconds` from now: ahead of them, though never by
+/// more than the impact's `radius`, so it still catches one who stops.
+fn lead(at: Vec2, velocity: Vec2, seconds: f32, radius: f32) -> Vec2 {
+    at + (velocity * seconds).clamp_length_max(radius)
+}
+
 /// How far a dash-cut along the unit vector `direction` carries a hero of
 /// `hero_radius`, with horde bodies at `bodies` (offset from the hero,
 /// radius): the reach when the hero lands clear there (`landing_margin`
@@ -221,6 +228,7 @@ pub fn swing(
     mut primed: ResMut<Primed>,
     hero: Single<(&Transform, &Facing, &Health, Option<&Aim>, Option<&Body>), With<Player>>,
     targets: Query<(Entity, &Transform, &Team, &Body), With<Health>>,
+    velocities: Query<&Velocity>,
     mut commands: Commands,
     mut damage: MessageWriter<DamageRequest>,
     mut projectiles: MessageWriter<SpawnProjectile>,
@@ -328,23 +336,33 @@ pub fn swing(
         let locked = aim
             .and_then(|aim| aim.target)
             .and_then(|target| targets.get(target).ok())
-            .map(|(_, transform, ..)| transform.translation.truncate())
+            .map(|(foe, transform, ..)| (foe, transform.translation.truncate()))
             .or_else(|| {
                 targets
                     .iter()
                     .filter(|(_, _, team, _)| **team == Team::Horde)
-                    .map(|(_, transform, ..)| transform.translation.truncate())
-                    .filter(|at| {
+                    .map(|(foe, transform, ..)| (foe, transform.translation.truncate()))
+                    .filter(|(_, at)| {
                         let offset = *at - origin;
                         offset.length() <= reach && facing.angle_to(offset).abs() <= cone
                     })
-                    .min_by(|a, b| a.distance_squared(origin).total_cmp(&b.distance_squared(origin)))
+                    .min_by(|(_, a), (_, b)| {
+                        a.distance_squared(origin).total_cmp(&b.distance_squared(origin))
+                    })
             });
-        let at = landing(origin, facing, reach, locked);
         // Long Reach widens the impact as much as it lengthens the reach.
         let radius = weapon.spread * weapon.area_scale(reach);
         let fall = meteor::Fall::of(weapon_id);
-        meteor::call(&mut commands, &library, at, attack, radius, fall, fall.seconds(&patterns.ground));
+        let seconds = fall.seconds(&patterns.ground);
+        // A meteor falls slowly enough for a foe who never stands still (an
+        // imp) to be gone from under every one: it is called down where
+        // they are heading.
+        let locked = locked.map(|(foe, at)| match (fall, velocities.get(foe)) {
+            (meteor::Fall::Meteor, Ok(velocity)) => lead(at, velocity.0, seconds, radius),
+            _ => at,
+        });
+        let at = landing(origin, facing, reach, locked);
+        meteor::call(&mut commands, &library, at, attack, radius, fall, seconds);
         primed.spend();
         return;
     }
@@ -957,6 +975,28 @@ mod tests {
             .collect();
         assert_eq!(marks.len(), 1);
         assert!(marks[0].distance(at(10.0, 25.0)) < 1e-3, "{marks:?}");
+    }
+
+    #[test]
+    fn a_meteor_leads_a_moving_foe_by_no_more_than_its_impact() {
+        assert_eq!(lead(Vec2::X * 40.0, Vec2::Y * 30.0, 0.5, 24.0), Vec2::new(40.0, 15.0));
+        assert_eq!(lead(Vec2::X * 40.0, Vec2::Y * 300.0, 0.5, 24.0), Vec2::new(40.0, 24.0));
+        assert_eq!(lead(Vec2::X * 40.0, Vec2::ZERO, 0.5, 24.0), Vec2::X * 40.0);
+
+        let mut app = app();
+        wield(&mut app, WeaponId::MeteorRod);
+        let foe = spawn_target(&mut app, Team::Horde, at(0.0, 40.0), SMALL);
+        app.world_mut().entity_mut(foe).insert(Velocity(Vec2::Y * 20.0));
+        app.update();
+        let world = app.world_mut();
+        let marks: Vec<Vec2> = world
+            .query_filtered::<&Transform, With<meteor::GroundBlow>>()
+            .iter(world)
+            .map(|transform| transform.translation.truncate())
+            .collect();
+        let seconds = Roster::shipped().patterns.ground.meteor_seconds;
+        assert_eq!(marks.len(), 1);
+        assert!(marks[0].distance(at(0.0, 40.0) + Vec2::Y * 20.0 * seconds) < 1e-3, "{marks:?}");
     }
 
     /// Long Reach (+20% reach) widens a meteor's impact and a crossbow
