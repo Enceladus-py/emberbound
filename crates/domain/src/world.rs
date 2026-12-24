@@ -299,7 +299,7 @@ impl FlowField {
         let (cx, cy) = WorldMap::tile_center(tx, ty);
         let (dx, dy) = (cx - wx, cy - wy);
         let length = (dx * dx + dy * dy).sqrt();
-        (length > f32::EPSILON).then(|| (dx / length, dy / length))
+        (length > f32::EPSILON).then_some((dx / length, dy / length))
     }
 }
 
