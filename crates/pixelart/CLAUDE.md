@@ -7,3 +7,4 @@ Every sprite and the pixel font, drawn in code (no deps, engine-free). Check: `s
 - `sheets/`: one file per subject. Heroes (8 directions each): `tamrin.rs`, `evrenya.rs`, `odhan.rs`, `taskurt.rs`, `tozgun.rs`, `yildra.rs`, each with `<hero>/outfits.rs` (skins); `hero.rs` maps looks. Also `monsters.rs`, `dragons.rs`, `companion.rs`, realm boss files, `tiles.rs`, `props.rs`, `effects.rs`, `projectiles.rs`, `glyphs/`, `ui_icons.rs`, `pad.rs`, `portrait.rs`.
 - `canvas.rs` (RGBA surface, ASCII-art loader), `palette.rs` (the 32 shared colours: use these), `font.rs`, `fire.rs` (menu bonfire).
 - Tests (`tests.rs`, `tests/`): frames not empty, outlines, every look distinct. Art direction: `docs/art.md`.
+- `examples/icon.rs`: the web version's icons, drawn from the Android app's vector files as Trunk builds the page.

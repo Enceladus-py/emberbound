@@ -12,3 +12,9 @@ port = 8080
 stage = "post_build"
 command = "sh"
 command_arguments = ["-c", "sh \"$TRUNK_SOURCE_DIR/scripts/stamp-wasm-size.sh\""]
+
+# The icons of the tab and the home screen, from the Android app's.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", "cargo run --quiet -p emberbound_pixelart --example icon -- \"$TRUNK_STAGING_DIR\""]
