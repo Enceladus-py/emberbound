@@ -55,6 +55,13 @@ impl Bestiary {
                         spec.kind, shield.arc
                     ));
                 }
+                // At 0 a hero who stands in front of it could never hurt it.
+                if !(shield.through > 0.0 && shield.through <= 1.0) {
+                    return fail(format!(
+                        "{:?}: a shield's through must be above 0.0 and at most 1.0, got {}",
+                        spec.kind, shield.through
+                    ));
+                }
             }
             if let Some(split) = spec.splits {
                 if split.into == 0 || split.into > MAX_SPLIT {

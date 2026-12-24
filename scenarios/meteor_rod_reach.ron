@@ -1,7 +1,7 @@
 // Regression (#147, #177): Long Reach widens the Meteor Rod's impact as
 // much as it lengthens the reach. With four of them (an impact of 20 grows
 // to about 41 in radius) and calling meteors into an 80-monster horde for
-// 10 s, the Emberseer makes 30-47 kills on seeds 1-10, where the old fixed
+// 10 s, the Emberseer makes 46-61 kills on seeds 1-10, where the old fixed
 // impact made 29-41 with them and 31-40 without.
 (
     seed: 3,

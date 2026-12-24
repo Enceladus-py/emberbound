@@ -146,8 +146,9 @@ type Shields<'w, 's> = Query<'w, 's, (&'static Transform, &'static Shielded)>;
 /// Lays what `projectile` carries on `target`, struck from `origin`:
 /// chills it with its chill, if any, afresh, and curses it one stack more
 /// with its curse, if any (see [`curse`]). A shield that turns the blow
-/// aside (as `damage` judges it, from the same origin) turns aside what it
-/// carries too.
+/// aside whole (as `damage` judges it, from the same origin) turns aside
+/// what it carries too; a blow only blunted still lands, and so does what
+/// it carries.
 fn afflict(
     commands: &mut Commands,
     shields: &Shields,
@@ -155,7 +156,9 @@ fn afflict(
     origin: Vec2,
     projectile: &Projectile,
 ) {
-    if shields.get(target).is_ok_and(|(at, shield)| shield.blocks(at.translation.truncate(), origin)) {
+    let stopped =
+        |(at, shield): (&Transform, &Shielded)| shield.lets_through(at.translation.truncate(), origin) <= 0.0;
+    if shields.get(target).is_ok_and(stopped) {
         return;
     }
     if let Some(chill) = projectile.chill {
@@ -664,11 +667,14 @@ mod tests {
     fn a_shot_a_shield_turns_aside_neither_chills_nor_curses_its_bearer() {
         let chill = Chill { slow: 0.3, seconds: 2.0 };
         let curse = Curse { per_stack: 0.1, stacks: 3, seconds: 2.0 };
-        // A knight facing the shot, then one with its back to it.
-        for (facing, blocked) in [(-Vec2::X, true), (Vec2::X, false)] {
+        // A bearer facing the shot, one whose shield only blunts it, then
+        // one with its back to it.
+        for (facing, through, blocked) in
+            [(-Vec2::X, 0.0, true), (-Vec2::X, 0.5, false), (Vec2::X, 0.0, false)]
+        {
             let mut app = app();
             let knight = spawn_monster(&mut app, Vec2::ZERO);
-            let shield = Shielded { facing, arc: 60f32.to_radians(), turn: 0.0 };
+            let shield = Shielded { facing, arc: 60f32.to_radians(), turn: 0.0, through };
             app.world_mut().entity_mut(knight).insert(shield);
             app.world_mut().write_message(SpawnProjectile {
                 team: Team::Hero,
@@ -687,7 +693,7 @@ mod tests {
             let requests: Vec<DamageRequest> =
                 app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect();
             assert_eq!(requests.len(), 1, "the shot strikes either way");
-            let shield_turns_it = shield.blocks(Vec2::ZERO, requests[0].origin);
+            let shield_turns_it = shield.lets_through(Vec2::ZERO, requests[0].origin) <= 0.0;
             assert_eq!(shield_turns_it, blocked, "as `damage` judges it");
             let chilled = app.world().get::<Chilled>(knight).is_some();
             let cursed = app.world().get::<Cursed>(knight).is_some();

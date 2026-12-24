@@ -1,7 +1,7 @@
 // The Emberseer with the Meteor Rod (#60): a meteor called down where the
 // hero aims lands a moment later and burns everything around the impact.
 // Standing in a 40-monster horde and calling meteors for 10 s (healed every
-// second: this tests the weapon, not the hero), they make 15-21 kills on
+// second: this tests the weapon, not the hero), they make 18-23 kills on
 // seeds 1-10; standing idle makes none.
 (
     seed: 1,
