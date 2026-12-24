@@ -66,7 +66,7 @@ fn ball_at(origin: Vec2, angle: f32, reach: f32) -> Vec2 {
 
 /// While the hero swings, flies the ball round her (`speed` world units a
 /// second along its circle, so a longer reach turns more slowly, and faster
-/// as cooldown boons shorten her attack cooldown) and strikes
+/// as cooldown boons and Asena's Fury shorten her attack cooldown) and strikes
 /// every enemy it or its chain touches that it has not struck within the attack
 /// cooldown, throwing it away from her. Let go, the ball hangs still and
 /// hidden and strikes nothing.
@@ -76,6 +76,7 @@ pub fn whirl(
     intent: Res<PlayerIntent>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
+    fury: Res<crate::rush::Fury>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Flail>)>,
     mut flails: Query<(&mut Flail, &mut Transform, &mut Visibility, &mut Interpolated)>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body), (Without<Flail>, Without<Player>)>,
@@ -88,8 +89,10 @@ pub fn whirl(
     let (_, weapon) = tuning.roster.specs(hero_state.hero, hero_state.weapon);
     let origin = hero_transform.translation.truncate();
     let reach = stats.attack_reach;
-    // Last Light (run variety) shortens the cooldown in Last Stand.
-    let cooldown = stats.attack_cooldown_at(health.fraction());
+    // Asena's Fury and Last Light shorten the cooldown as they do a swing's
+    // (see `crate::sword::swing`): the quicker one wins.
+    let cooldown =
+        fury.cooldown(stats, &tuning.boons.limits).min(stats.attack_cooldown_at(health.fraction()));
     for (mut flail, mut transform, mut visibility, mut interpolated) in &mut flails {
         flail.struck.retain_mut(|(_, wait)| {
             *wait -= dt;
@@ -150,6 +153,7 @@ mod tests {
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
+            .init_resource::<crate::rush::Fury>()
             .add_systems(Update, whirl);
         let tuning = app.world().resource::<Tuning>().clone();
         *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, HeroId::Wyrmcaller, weapon);
@@ -287,6 +291,36 @@ mod tests {
         assert!(plain >= 6, "{plain}");
         assert!(hits_over(10.0, 0.5).abs_diff(2 * plain) <= 1, "half the cooldown, twice the hits");
         assert_eq!(hits_over(100.0, 0.5), hits_over(100.0, 0.0), "only in Last Stand");
+    }
+
+    /// Asena's Fury: a rush of kills whirls the ball faster, and it strikes
+    /// the same foe more often.
+    #[test]
+    fn a_rush_of_kills_whirls_the_ball_faster() {
+        let hits_over = |kills: u32| {
+            let mut app = app(WeaponId::ChainFlail);
+            let powers = app.world().resource::<Tuning>().boons.powers;
+            let (rush, reach) = {
+                let mut hero = app.world_mut().resource_mut::<HeroState>();
+                hero.stats.rush_haste = 0.24;
+                let mut rush = emberbound_domain::powers::Rush::default();
+                rush.rouse(&hero.stats, kills, &powers);
+                (rush, hero.stats.attack_reach)
+            };
+            // Nothing wears the rush here, so it lasts the whole test.
+            app.insert_resource(crate::rush::Fury::of(rush));
+            let target = spawn_target(&mut app, Team::Horde, Vec2::new(0.0, -reach));
+            let mut hits = 0;
+            for _ in 0..(6.0 / DT).round() as usize {
+                app.update();
+                hits += struck(&mut app).iter().filter(|hit| **hit == target).count();
+            }
+            hits as f32
+        };
+        let (calm, rushed) = (hits_over(0), hits_over(5));
+        let haste = Tuning::default().boons.limits.rush_haste.min(5.0 * 0.24);
+        assert!(calm >= 9.0, "{calm}");
+        assert!((rushed - calm * (1.0 + haste)).abs() <= 1.5, "{rushed} in a rush, {calm} without");
     }
 
     #[test]
