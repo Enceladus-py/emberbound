@@ -31,6 +31,7 @@ The app (`src/`: a library plus the `emberbound`, `sim` and `shots` binaries) wi
 | `ui` | HUD, menus, end screens, effects | `core`, `domain`, `pixelart`, Bevy |
 | `audio` | Plays the synthesised sounds and music | `core`, `domain`, `sound`, Bevy |
 | `view3d` | The 3D view: voxel twins of every sprite, ground, light. Presentation only | `core`, `domain`, Bevy |
+| `android` | The Android app's native library around `emberbound::play` (empty elsewhere); packed by `mobile/android`, see [docs/mobile.md](docs/mobile.md) | `emberbound`, Bevy |
 | `stats` | Totals of shared play stats (#71), a small CLI | `serde_json` |
 
 ## Rules

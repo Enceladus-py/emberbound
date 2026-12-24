@@ -48,5 +48,29 @@ fn vibrate(ms: u32) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+/// Asks the activity, which holds the phone's vibrator (`MainActivity.vibrate`).
+#[cfg(target_os = "android")]
+fn vibrate(ms: u32) {
+    use jni::objects::{JObject, JValue};
+
+    let Some(app) = bevy::android::ANDROID_APP.get() else { return };
+    let buzz = || -> jni::errors::Result<()> {
+        // SAFETY: the app's own Java VM, which lives as long as the process.
+        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
+        let mut env = vm.attach_current_thread()?;
+        // SAFETY: a reference `app` keeps valid; `JObject` does not delete it.
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+        let called = env.call_method(&activity, "vibrate", "(I)V", &[JValue::Int(ms as i32)]);
+        if called.is_err() {
+            // An exception left pending would end the app at the next call.
+            env.exception_clear()?;
+        }
+        called.map(|_| ())
+    };
+    if let Err(error) = buzz() {
+        warn_once!("Could not vibrate: {error}");
+    }
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 fn vibrate(_ms: u32) {}

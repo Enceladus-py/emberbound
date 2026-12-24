@@ -1,7 +1,12 @@
 //! Keyboard and mouse.
 
+use bevy::input::keyboard::NativeKeyCode;
 use bevy::prelude::*;
 use emberbound_core::{MenuInput, PlayerIntent};
+
+/// Android's Back button (or gesture), its `KEYCODE_BACK`: winit has no name
+/// for it. It does what Escape does.
+pub(super) const ANDROID_BACK: KeyCode = KeyCode::Unidentified(NativeKeyCode::Android(4));
 
 /// This frame's gameplay intent and menu presses from the keyboard and
 /// mouse buttons alone (the cursor aims elsewhere, see `mouse`).
@@ -25,14 +30,14 @@ pub(super) fn read(
     };
     let menu = MenuInput {
         confirm: keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]),
-        pause: keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP]),
+        pause: keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP, ANDROID_BACK]),
         navigate: IVec2::new(
             keys.any_just_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) as i32
                 - keys.any_just_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) as i32,
             keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) as i32
                 - keys.any_just_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) as i32,
         ),
-        back: keys.any_just_pressed([KeyCode::Escape, KeyCode::Backspace]),
+        back: keys.any_just_pressed([KeyCode::Escape, KeyCode::Backspace, ANDROID_BACK]),
         minimap: keys.just_pressed(KeyCode::KeyM),
         choice: [
             [KeyCode::Digit1, KeyCode::Numpad1],
@@ -64,6 +69,12 @@ mod tests {
             keys.press(*key);
         }
         read(&keys, &ButtonInput::default())
+    }
+
+    #[test]
+    fn androids_back_button_pauses_and_goes_back() {
+        let (_, menu) = read_with(&[], &[ANDROID_BACK]);
+        assert!(menu.pause && menu.back);
     }
 
     #[test]

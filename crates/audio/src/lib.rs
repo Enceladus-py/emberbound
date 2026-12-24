@@ -21,7 +21,7 @@ use bevy::audio::{AudioSinkPlayback, Volume};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
-use bevy::window::WindowOccluded;
+use bevy::window::{AppLifecycle, WindowOccluded};
 use emberbound_core::{GameCue, PlayerProfile};
 use emberbound_domain::profile::{Bus, Volumes};
 use emberbound_sound::{SoundId, render, sound, wav};
@@ -44,7 +44,7 @@ impl Plugin for SoundPlugin {
             .init_resource::<Queued>()
             .insert_resource(SoundRng(0x2545_f491_4f6c_dd1d))
             .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear())
-            .add_systems(PreUpdate, follow_occlusion)
+            .add_systems(PreUpdate, (follow_occlusion, follow_lifecycle).chain())
             .add_systems(PostUpdate, apply_volumes);
         cues::register(app);
         music::register(app);
@@ -190,6 +190,14 @@ fn follow_occlusion(mut occlusion: MessageReader<WindowOccluded>, mut hidden: Re
     }
 }
 
+/// Phones suspend the app instead of hiding its window. The last frame before
+/// that sees the message, so the sounds go quiet with it.
+fn follow_lifecycle(mut lifecycle: MessageReader<AppLifecycle>, mut hidden: ResMut<Hidden>) {
+    if let Some(state) = lifecycle.read().last() {
+        hidden.set_if_neq(Hidden(matches!(state, AppLifecycle::WillSuspend | AppLifecycle::Suspended)));
+    }
+}
+
 /// Sounds already playing follow the volume settings and the game hiding.
 fn apply_volumes(
     profile: Res<PlayerProfile>,
@@ -245,6 +253,22 @@ mod tests {
         let volumes = Volumes::default();
         assert!(mix(&volumes, false, SoundId::SwordHit) > 0.0);
         assert_eq!(mix(&volumes, true, SoundId::SwordHit), 0.0);
+    }
+
+    #[test]
+    fn a_suspended_app_is_silent_until_it_runs_again() {
+        let mut app = App::new();
+        app.init_resource::<Hidden>().add_message::<AppLifecycle>().add_systems(PreUpdate, follow_lifecycle);
+        for (state, hidden) in [
+            (AppLifecycle::Running, false),
+            (AppLifecycle::WillSuspend, true),
+            (AppLifecycle::Suspended, true),
+            (AppLifecycle::Running, false),
+        ] {
+            app.world_mut().write_message(state);
+            app.update();
+            assert_eq!(app.world().resource::<Hidden>().0, hidden, "{state:?}");
+        }
     }
 
     #[test]

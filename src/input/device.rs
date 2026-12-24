@@ -3,6 +3,8 @@
 use bevy::prelude::*;
 use emberbound_core::InputMode;
 
+use super::keyboard::ANDROID_BACK;
+
 /// Starts in touch mode on phones and tablets, before the first tap, so
 /// the first screen already speaks to fingers.
 pub(super) fn guess_input_mode(mut mode: ResMut<InputMode>) {
@@ -11,7 +13,8 @@ pub(super) fn guess_input_mode(mut mode: ResMut<InputMode>) {
     }
 }
 
-/// Switches mode whenever the other kind of device is used.
+/// Switches mode whenever the other kind of device is used. A phone's Back
+/// button is no keyboard.
 pub(super) fn follow_last_device(
     keys: Res<ButtonInput<KeyCode>>,
     touches: Res<Touches>,
@@ -19,7 +22,7 @@ pub(super) fn follow_last_device(
 ) {
     let next = if touches.any_just_pressed() {
         InputMode::Touch
-    } else if keys.get_just_pressed().next().is_some() {
+    } else if keys.get_just_pressed().any(|key| *key != ANDROID_BACK) {
         InputMode::Keyboard
     } else {
         return;
@@ -34,7 +37,32 @@ fn primary_pointer_is_coarse() -> bool {
         .is_some_and(|query| query.matches())
 }
 
+/// Natively, only the phone builds are held in the hands.
 #[cfg(not(target_arch = "wasm32"))]
 fn primary_pointer_is_coarse() -> bool {
-    false
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The mode after `key` is pressed by a player who was using touch.
+    fn after(key: KeyCode) -> InputMode {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(key);
+        let mut app = App::new();
+        app.insert_resource(keys)
+            .init_resource::<Touches>()
+            .insert_resource(InputMode::Touch)
+            .add_systems(Update, follow_last_device);
+        app.update();
+        *app.world().resource::<InputMode>()
+    }
+
+    #[test]
+    fn a_key_switches_to_the_keyboard_but_a_phones_back_button_does_not() {
+        assert_eq!(after(KeyCode::KeyW), InputMode::Keyboard);
+        assert_eq!(after(ANDROID_BACK), InputMode::Touch);
+    }
 }

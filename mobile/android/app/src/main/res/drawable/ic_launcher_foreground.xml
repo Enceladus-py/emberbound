@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kivo, the first dragon friend: the first frame of `CompanionHatchling`
+     (crates/pixelart), one rectangle for each run of a colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#ff997d42"
+        android:pathData="M34,31.5h5v5h-5zM44,31.5h5v5h-5z" />
+    <path
+        android:fillColor="#ff382b47"
+        android:pathData="M34,36.5h5v5h-5zM34,41.5h10v5h-10zM39,46.5h5v5h-5zM54,46.5h5v5h-5zM69,51.5h5v5h-5zM34,61.5h5v5h-5z" />
+    <path
+        android:fillColor="#fffbd060"
+        android:pathData="M39,36.5h5v5h-5zM49,36.5h5v5h-5z" />
+    <path
+        android:fillColor="#ffee6a4c"
+        android:pathData="M44,36.5h5v5h-5zM44,41.5h20v5h-20zM44,46.5h5v5h-5zM59,46.5h10v5h-10zM44,51.5h25v5h-25zM44,56.5h10v5h-10zM59,56.5h10v5h-10zM44,61.5h10v5h-10zM44,66.5h5v5h-5z" />
+    <path
+        android:fillColor="#fff1815e"
+        android:pathData="M54,36.5h5v5h-5zM69,46.5h5v5h-5z" />
+    <path
+        android:fillColor="#ff934741"
+        android:pathData="M59,36.5h5v5h-5zM64,41.5h5v5h-5zM74,46.5h5v5h-5zM74,51.5h5v5h-5zM69,56.5h5v5h-5zM49,66.5h5v5h-5zM44,71.5h5v5h-5zM59,71.5h5v5h-5z" />
+    <path
+        android:fillColor="#fff7a246"
+        android:pathData="M29,41.5h5v5h-5z" />
+    <path
+        android:fillColor="#fff5932e"
+        android:pathData="M29,46.5h10v5h-10zM34,51.5h5v5h-5z" />
+    <path
+        android:fillColor="#fffbf7ec"
+        android:pathData="M49,46.5h5v5h-5z" />
+    <path
+        android:fillColor="#ff59243b"
+        android:pathData="M29,51.5h5v5h-5z" />
+    <path
+        android:fillColor="#ffc23a3e"
+        android:pathData="M39,51.5h5v5h-5zM39,56.5h5v5h-5zM39,61.5h5v5h-5zM34,66.5h10v5h-10z" />
+    <path
+        android:fillColor="#ff862a42"
+        android:pathData="M34,56.5h5v5h-5z" />
+    <path
+        android:fillColor="#fffacd4e"
+        android:pathData="M54,56.5h5v5h-5z" />
+    <path
+        android:fillColor="#ffce5a53"
+        android:pathData="M29,61.5h5v5h-5z" />
+    <path
+        android:fillColor="#fffdf1b0"
+        android:pathData="M54,61.5h10v5h-10zM54,66.5h10v5h-10z" />
+    <path
+        android:fillColor="#ff9b9178"
+        android:pathData="M64,61.5h5v5h-5zM64,66.5h5v5h-5z" />
+    <path
+        android:fillColor="#ff7a2d39"
+        android:pathData="M29,66.5h5v5h-5zM34,71.5h10v5h-10zM54,71.5h5v5h-5z" />
+</vector>

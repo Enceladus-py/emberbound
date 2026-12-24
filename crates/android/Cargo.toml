@@ -1,0 +1,22 @@
+[package]
+name = "emberbound_android"
+description = "The Android app's native library: `android_main` around the game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Loaded by `MainActivity` (mobile/android) as `libemberbound_android.so`.
+# Empty on every other platform, so the workspace's checks need no Android tools.
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-game-activity"] }
+emberbound = { path = "../.." }
+
+[features]
+# Debug keys and commands for play-testing, as in the app.
+cheats = ["emberbound/cheats"]
+
+[lints]
+workspace = true

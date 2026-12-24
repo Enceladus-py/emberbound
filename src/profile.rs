@@ -217,7 +217,14 @@ mod storage {
         std::fs::rename(&temp, path)
     }
 
+    /// The app's own private storage, removed with the app.
+    #[cfg(target_os = "android")]
+    fn data_dir() -> Option<PathBuf> {
+        bevy::android::ANDROID_APP.get()?.internal_data_path()
+    }
+
     /// `emberbound/` in the platform's per-user data directory, if there is one.
+    #[cfg(not(target_os = "android"))]
     fn data_dir() -> Option<PathBuf> {
         // Relative paths are ignored, as the XDG spec asks.
         let var = |name| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());

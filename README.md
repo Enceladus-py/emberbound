@@ -84,7 +84,8 @@ cargo install trunk --locked
 trunk serve --release        # http://localhost:8080
 ```
 
-A native window works too: `cargo run --release`.
+A native window works too: `cargo run --release`. To build an APK for an Android phone, see
+[docs/mobile.md](docs/mobile.md).
 
 For play-testing, `--features cheats` adds debug keys (`G` embers, `H` smite
 monsters, `N` smite the dragon, `T` heal, `B` take the next boon, `X` stress

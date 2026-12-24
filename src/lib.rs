@@ -124,6 +124,34 @@ impl PluginGroup for PresentationPlugins {
     }
 }
 
+/// Plays the game until the player leaves: Bevy's window, renderer and audio,
+/// with the gameplay and presentation plugin groups on top. The desktop and
+/// web program (`src/main.rs`) and the Android library (`crates/android`)
+/// both start here.
+#[cfg(feature = "presentation")]
+pub fn play() {
+    App::new()
+        .add_plugins(
+            DefaultPlugins
+                // Crisp pixels: never blur sprites when scaling.
+                .set(ImagePlugin::default_nearest())
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Alaz: Dragon Bond".into(),
+                        canvas: Some("#game".into()),
+                        fit_canvas_to_parent: true,
+                        prevent_default_event_handling: true,
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
+        .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
+        .add_plugins(GameplayPlugins)
+        .add_plugins(PresentationPlugins)
+        .run();
+}
+
 /// The gameplay alone, not started: no window, renderer, audio or devices,
 /// and a manual clock that runs exactly one gameplay step per `update`.
 /// Push commands onto the [`CommandQueue`] to play it.
