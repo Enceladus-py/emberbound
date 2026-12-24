@@ -609,9 +609,8 @@ pub(crate) fn mirror(
         // out where it is dark.
         let light = if matches!(class, Class::Body | Class::Shot) { body_light.0 } else { 1.0 };
         let material = library.material(sprite.color, class.finish(), light, &mut materials);
-        let art = sprites.size(id);
-        let size = sprite.custom_size.unwrap_or(art);
-        let place = placement(class, world, anchor.0, size, sprite.flip_y) * drawn_as(size, art);
+        let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
+        let place = placement(class, world, anchor.0, size, sprite.flip_y);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
         let (place, gait) = match (class, gait) {
             (Class::Body, Some(gait)) if Class::lives(id) => {
@@ -626,7 +625,7 @@ pub(crate) fn mirror(
             }
             _ => (place, Some(Gait::new(entity.index_u32()))),
         };
-        let place = GlobalTransform::from(place);
+        let place = GlobalTransform::from(place * drawn_as(size, sprites.size(id)));
         let visibility =
             if visible.get() { InheritedVisibility::VISIBLE } else { InheritedVisibility::HIDDEN };
         if let Some(ShotSide(side)) = side.filter(|_| class.flies()) {
