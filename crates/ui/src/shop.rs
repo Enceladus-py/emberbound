@@ -9,8 +9,9 @@
 //! what pressing it does: buy it for its price, wear it, or that it is
 //! worn. A dye not owned is tried on first: its first press shows it on
 //! the hero, and pressing it again buys it. Buying a dye dresses the hero
-//! in it at once; a dye bought once can be worn by every hero. A dye recolours the hero's own look, so wearing
-//! one takes a skin off. Under the tiles, the store's products with exactly
+//! in it at once; a dye bought once can be worn by every hero. A dye recolours what
+//! the hero wears, their own look or a skin, which stays on and remembers
+//! its colour; "own colours" gives it back its own. Under the tiles, the store's products with exactly
 //! what they give; with no store on this platform (`NoStore`, the web
 //! build) they read "On mobile soon" and can't be pressed. Back, or the
 //! back input, returns to the main menu.
@@ -18,7 +19,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, dye_colors, hero_cycle,
-    sheet_image,
+    look_sheet, sheet_image, skin_outfit,
 };
 use emberbound_domain::lexicon::{Key, Lang, text};
 use emberbound_domain::looks::{Dye, LookError, Skin};
@@ -127,13 +128,10 @@ fn skins_owned(profile: &Profile) -> (usize, usize) {
     (owned, Skin::ALL.len())
 }
 
-/// Whether the selected hero wears `pick`. A dye shows only on the hero's
-/// own look, so no colour is worn while a skin is.
+/// Whether what the selected hero wears is in `pick`.
 fn is_worn(pick: Pick, profile: &Profile) -> bool {
-    let wardrobe = &profile.wardrobe;
-    let hero = profile.selected.hero;
     let Pick::Colour(dye) = pick;
-    wardrobe.skin_of(hero).is_none() && wardrobe.worn_by(hero) == dye
+    profile.wardrobe.worn_by(profile.selected.hero) == dye
 }
 
 fn color(rgba: Rgba) -> Color {
@@ -156,8 +154,8 @@ fn status(pick: Pick, profile: &Profile, lang: Lang) -> (String, Color) {
 }
 
 /// Presses `pick` for the selected hero: wears it, buying it first if it
-/// isn't owned and the Scales are there. A colour dresses the hero's own
-/// look, so it takes off any skin.
+/// isn't owned and the Scales are there. A colour goes on what the hero
+/// wears, their own look or a skin.
 fn press(pick: Pick, profile: &mut Profile) -> Result<(), LookError> {
     let hero = profile.selected.hero;
     let mut scales = profile.scales;
@@ -166,7 +164,7 @@ fn press(pick: Pick, profile: &mut Profile) -> Result<(), LookError> {
     if let Some(dye) = dye.filter(|&dye| !wardrobe.owns(dye)) {
         wardrobe.buy(dye, &mut scales)?;
     }
-    let worn = wardrobe.wear(hero, dye).and_then(|()| wardrobe.wear_skin(hero, None));
+    let worn = wardrobe.wear(hero, dye);
     profile.scales = scales;
     worn
 }
@@ -181,7 +179,11 @@ fn spawn_shop(
     let lang = language.0;
     let hero = profile.selected.hero;
     let idle = hero_cycle(profile.selected.weapon, false);
-    let own = pixelart::own_cloth(idle).unwrap_or(pixelart::dyes::EMBER);
+    // The own colours of what they wear.
+    let own = match profile.wardrobe.skin_of(hero) {
+        Some(skin) => pixelart::outfit_cloth(skin_outfit(skin)),
+        None => pixelart::own_cloth(idle).unwrap_or(pixelart::dyes::EMBER),
+    };
     let (owned, skins) = skins_owned(&profile);
     commands
         .spawn((
@@ -468,7 +470,8 @@ fn show_try_on(
         let index = image.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
         let (strip, layout) = match trying.0 {
             Some(dye) => {
-                let (strip, layout) = sheet_image(&pixelart::dyed_sheet(idle, dye_colors(dye)));
+                let skin = profile.wardrobe.skin_of(profile.selected.hero).map(skin_outfit);
+                let (strip, layout) = sheet_image(&look_sheet(idle, skin, Some(dye_colors(dye))));
                 (images.add(strip), layouts.add(layout))
             }
             None => (library.image(idle), library.layout(idle)),
@@ -547,18 +550,25 @@ mod tests {
         assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WEAR");
     }
 
+    /// A colour picked while a skin is on recolours the skin; it never
+    /// takes it off, and the own colours are the skin's own.
     #[test]
-    fn a_dye_takes_a_skin_off() {
+    fn a_dye_colours_the_skin_worn_and_keeps_it_on() {
         let lang = Lang::En;
-        let mut profile = profile(100);
+        let mut profile = profile(200);
         let hero = profile.selected.hero;
-        let mut scales = 100;
+        let mut scales = 200;
         let skin = Skin::of(hero).next().unwrap();
         profile.wardrobe.buy_skin(skin, &mut scales).unwrap();
         profile.wardrobe.wear_skin(hero, Some(skin)).unwrap();
-        assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WEAR", "no colour shows on a skin");
+        assert_eq!(status(Pick::Colour(None), &profile, lang).0, "WORN", "its own colours");
+        let jade = Pick::Colour(Some(Dye::Jade));
+        press(jade, &mut profile).unwrap();
+        assert_eq!(profile.wardrobe.skin_of(hero), Some(skin));
+        assert_eq!(status(jade, &profile, lang).0, "WORN");
         press(Pick::Colour(None), &mut profile).unwrap();
-        assert_eq!(profile.wardrobe.skin_of(hero), None);
+        assert_eq!(profile.wardrobe.skin_of(hero), Some(skin));
+        assert_eq!(profile.wardrobe.worn_by(hero), None);
         assert_eq!(skins_owned(&profile), (1, Skin::ALL.len()));
     }
 

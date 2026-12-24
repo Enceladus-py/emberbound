@@ -188,12 +188,24 @@ impl Outfit {
     ];
 }
 
-/// The sheet of `id` drawn in `outfit`, finished for the world like the
-/// hero's own look (outfits take no dye), with the same frame size, count
+/// The sheet of `id` drawn in `outfit` in the outfit's own colours, finished
+/// for the world like the hero's own look, with the same frame size, count
 /// and order as [`sheet`] gives `id`; `None` when `id` isn't one of the
 /// sheets of the hero who wears `outfit`.
 pub fn outfit_sheet(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
-    sheets::outfit(id, outfit)
+    sheets::outfit(id, outfit, None)
+}
+
+/// Like [`outfit_sheet`], with the outfit's cloth dyed `dye` (one of
+/// [`dyes`]).
+pub fn dyed_outfit_sheet(id: SpriteId, outfit: Outfit, dye: [Rgba; 2]) -> Option<SpriteSheet> {
+    sheets::outfit(id, outfit, Some(dye))
+}
+
+/// The colours of the cloth of `outfit`, light then deep: what a dye
+/// recolours most of.
+pub fn outfit_cloth(outfit: Outfit) -> [Rgba; 2] {
+    sheets::outfit_cloth(outfit)
 }
 
 /// The colours of the cloth hero sprite `id` is drawn in, light then deep:

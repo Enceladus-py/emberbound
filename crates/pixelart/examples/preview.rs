@@ -2,9 +2,11 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
 
-use emberbound_pixelart::{BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, outfit_sheet, sheet};
+use emberbound_pixelart::{
+    BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, dyed_outfit_sheet, dyes, outfit_sheet, sheet,
+};
 use std::io::Write;
 
 const GRASS: [u8; 3] = [0x5a, 0xa8, 0x4e];
@@ -260,6 +262,36 @@ fn scene(scale: i32) -> Picture {
             picture.stand(Shadow, 0, x * scale, (y + 2) * scale, scale);
         }
         picture.stand(id, frame, x * scale, y * scale, scale);
+    }
+    picture
+}
+
+/// Every outfit, a row each: from the front, the side and behind, in its own
+/// colours and then in each dye.
+fn dyes_sheet(scale: i32) -> Picture {
+    use SpriteId::*;
+    let heroes =
+        [HeroIdle, HeroIdleRanger, HeroIdleEmberseer, HeroIdleDuelist, HeroIdleBastion, HeroIdleWyrmcaller];
+    let all = [dyes::EMBER, dyes::FROST, dyes::ROYAL, dyes::GILDED, dyes::NIGHT, dyes::JADE, dyes::ROSE];
+    let cell = 17 * scale;
+    let gap = 6 * scale;
+    let sides = [0, 1, 4];
+    let width = (all.len() as i32 + 1) * (sides.len() as i32 * cell + gap);
+    let mut picture = Picture::new(width as usize, Outfit::ALL.len() * cell as usize);
+    for (row, outfit) in Outfit::ALL.into_iter().enumerate() {
+        let id = heroes.into_iter().find(|&id| outfit_sheet(id, outfit).is_some()).unwrap();
+        for (group, dye) in std::iter::once(None).chain(all.map(Some)).enumerate() {
+            let look = match dye {
+                Some(dye) => dyed_outfit_sheet(id, outfit, dye),
+                None => outfit_sheet(id, outfit),
+            }
+            .unwrap();
+            let per_side = look.frames.len() / FACINGS;
+            for (column, side) in sides.into_iter().enumerate() {
+                let x = group as i32 * (sides.len() as i32 * cell + gap) + column as i32 * cell;
+                picture.draw(&look, side * per_side, x, row as i32 * cell, scale);
+            }
+        }
     }
     picture
 }
@@ -612,6 +644,10 @@ fn main() -> std::io::Result<()> {
         picture.append(boon_cards(4));
         picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
         picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs, GearIcons], 5, 1120));
+    }
+    // Asked for by name: large, and the same looks as the idle sheet.
+    if group == "dyes" {
+        picture.append(dyes_sheet(4));
     }
     if group == "idle" {
         picture.append(idle_sheet(4));

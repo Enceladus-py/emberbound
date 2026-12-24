@@ -9,6 +9,7 @@
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
 //! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
+//! with `looks`, heroes in dyed skins;
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
@@ -74,6 +75,8 @@ enum Step {
     FindsNear,
     /// Show this over the paused run.
     Pause(PauseScreen),
+    /// Give the player a skin in a dye, or its own colours, and wear it.
+    Dress(emberbound_domain::looks::Skin, Option<emberbound_domain::looks::Dye>),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
     /// Walk the hero to a place in the camp or on its path.
@@ -157,6 +160,32 @@ fn forge() -> Vec<Step> {
     steps.push(Step::Send(buy.into_iter().map(|node| Command::TakeForgeNode { node }).collect()));
     steps.extend([Step::Wait(60), shot("grown"), Step::Wheel(-1.0), Step::Wait(5), Step::Wheel(-1.0)]);
     steps.extend([Step::Wait(20), shot("whole"), Step::Wait(10)]);
+    steps
+}
+
+/// Heroes in skins of other colours: in the Shop, on the skins' own screen,
+/// in the camp on the way back and in a run.
+fn looks() -> Vec<Step> {
+    use emberbound_domain::looks::{Dye, Skin};
+    let mut steps = vec![Step::Wait(60), Step::Played];
+    for (skin, dye) in [
+        (Skin::SkyWolf, Some(Dye::Rose)),
+        (Skin::StormKam, Some(Dye::Jade)),
+        (Skin::CaveBear, Some(Dye::Frost)),
+        (Skin::MoonWyrm, None),
+    ] {
+        let shot = |screen: &str| Step::Shot(format!("looks-{}-{screen}", skin.slug()));
+        steps.extend([Step::Dress(skin, dye), Step::Go(GameState::Shop), Step::Wait(40), shot("shop")]);
+        steps.extend([Step::Go(GameState::Skins), Step::Wait(40), shot("skins")]);
+        steps.extend([Step::Go(GameState::Hearth), Step::Wait(60), shot("camp"), Step::Wait(3)]);
+    }
+    steps.extend([
+        Step::Send(vec![Command::StartRun { seed: Some(7) }]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(60),
+        Step::Shot("looks-run".into()),
+        Step::Wait(10),
+    ]);
     steps
 }
 
@@ -566,6 +595,21 @@ fn run_tour(
             commands.insert_resource(screen);
             true
         }
+        Step::Dress(skin, dye) => {
+            let hero = skin.hero();
+            let looks = &mut profile.wardrobe;
+            looks.skins.insert(skin);
+            looks.owned.extend(dye);
+            looks.wear_skin(hero, Some(skin)).expect("their own skin");
+            looks.wear(hero, dye).expect("an owned dye");
+            queue.push_back(Command::SetLoadout {
+                hero,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            });
+            true
+        }
         Step::Visit(npc) => {
             camp.visit(npc);
             true
@@ -601,6 +645,7 @@ fn main() {
         Some("camp") => camp(),
         Some("cliff") => cliff(),
         Some("forge") => forge(),
+        Some("looks") => looks(),
         Some("resize") => resize(),
         Some("pause") => pause(),
         Some("map") => map(),

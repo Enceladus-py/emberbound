@@ -20,6 +20,7 @@ mod pad;
 mod portrait;
 mod projectiles;
 mod props;
+pub(crate) mod skin_dyes;
 mod storm;
 mod tamrin;
 mod taskurt;
@@ -399,10 +400,15 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
     finished(id, frames)
 }
 
-/// The sheet of `id` drawn in `outfit`, finished as the hero's own look is,
-/// but never dyed; `None` when `id` isn't one of the sheets of the hero
-/// who wears `outfit`.
-pub fn outfit(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
+/// The colours of the cloth of `outfit`, light then deep.
+pub fn outfit_cloth(outfit: Outfit) -> [Rgba; 2] {
+    skin_dyes::own(outfit)
+}
+
+/// The sheet of `id` drawn in `outfit`, its cloth in `dye` (light, deep) or
+/// its own colours, finished as the hero's own look is; `None` when `id`
+/// isn't one of the sheets of the hero who wears `outfit`.
+pub fn outfit(id: SpriteId, outfit: Outfit, dye: Option<[Rgba; 2]>) -> Option<SpriteSheet> {
     let frames = match (id, wearer(outfit)) {
         (HeroTumbleRanger, Wearer::Tozgun) => {
             hero::tumble_of(tozgun::idle(tozgun::Arm::Longbow, Some(outfit)))
@@ -420,6 +426,13 @@ pub fn outfit(id: SpriteId, outfit: Outfit) -> Option<SpriteSheet> {
             }
             draw(Some(outfit))
         }
+    };
+    let frames = match dye {
+        Some(dye) => {
+            let swaps = skin_dyes::swaps(outfit, dye);
+            frames.iter().map(|frame| frame.swapped(&swaps)).collect()
+        }
+        None => frames,
     };
     Some(finished(id, frames))
 }

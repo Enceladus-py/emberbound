@@ -266,9 +266,8 @@ impl SpriteLibrary {
         self.entry(id).revision
     }
 
-    /// Redraws hero sprite `id` in `outfit` (a skin, which keeps its own
-    /// colours), else with its cloth in `dye` (light, deep), else in its
-    /// own look, in place: everything showing it shows the new look.
+    /// Redraws hero sprite `id` in `outfit` (a skin) or its own look, the
+    /// cloth in `dye` (light, deep) or its own colours, in place: everything showing it shows the new look.
     /// Without image assets (a headless app) only the pixels change.
     pub fn redye(
         &mut self,
@@ -277,11 +276,7 @@ impl SpriteLibrary {
         dye: Option<[pixelart::Rgba; 2]>,
         images: Option<&mut Assets<Image>>,
     ) {
-        let sheet = match (outfit.and_then(|outfit| pixelart::outfit_sheet(id, outfit)), dye) {
-            (Some(sheet), _) => sheet,
-            (None, Some(dye)) => pixelart::dyed_sheet(id, dye),
-            (None, None) => pixelart::sheet(id),
-        };
+        let sheet = crate::look_sheet(id, outfit, dye);
         let Some(entry) = self.entries.get_mut(&id) else { return };
         if let Some(images) = images
             && let Some(mut image) = images.get_mut(&entry.image)
@@ -393,7 +388,7 @@ fn strip_image(sheet: &pixelart::SpriteSheet) -> Image {
     )
 }
 
-fn build_library(world: &mut World) -> SpriteLibrary {
+pub(crate) fn build_library(world: &mut World) -> SpriteLibrary {
     let mut entries = HashMap::new();
     for id in SpriteId::ALL {
         let sheet = pixelart::sheet(id);

@@ -309,6 +309,10 @@ pub enum Key {
     /// Under the preview of a skin not owned yet: press its card again to
     /// buy it.
     SkinsPressAgain,
+    /// A look worn by a hero who isn't picked: pressing picks them.
+    SkinsPlayAs,
+    /// A look worn by a hero not unlocked yet.
+    SkinsHeroLocked,
     /// Over the dyes: the looks of hero `{0}`.
     ShopLooksFor,
     /// A dye's button: buy it for `{0}` Scales.
@@ -904,6 +908,8 @@ impl Key {
             Key::MenuSkins,
             Key::SkinsOwned,
             Key::SkinsPressAgain,
+            Key::SkinsPlayAs,
+            Key::SkinsHeroLocked,
             Key::ShopLooksFor,
             Key::ShopBuyFor,
             Key::ShopNeedScales,
