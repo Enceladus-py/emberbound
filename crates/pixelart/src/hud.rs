@@ -93,3 +93,23 @@ pub fn charge_ring_frame(charged: f32) -> Option<usize> {
     let steps = (charged.clamp(0.0, 1.0) * CHARGE_RING_FRAMES as f32).floor() as usize;
     steps.checked_sub(1)
 }
+
+/// What the Hearth camp's Talk button shows (see [`SpriteId::TalkButton`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TalkFace {
+    /// Nobody in reach: words carved in dark wood.
+    Quiet,
+    /// Somebody in reach: the words bright, a gold rim, the fire's glow.
+    Near,
+    /// They are talking: the way in to what they offer.
+    Open,
+}
+
+impl TalkFace {
+    pub const ALL: [TalkFace; 3] = [TalkFace::Quiet, TalkFace::Near, TalkFace::Open];
+}
+
+/// The frame of [`SpriteId::TalkButton`] that shows `face`, sunk if `pressed`.
+pub fn talk_frame(face: TalkFace, pressed: bool) -> usize {
+    face as usize * 2 + usize::from(pressed)
+}

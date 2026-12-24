@@ -2,7 +2,8 @@
 //! drawn as a run's world is ([`stage`]), with the fire in the middle, the
 //! people of the camp round it at their work, and the hero walking among them
 //! with the stick or the keys, their dragon trotting behind. Near someone, a
-//! speech bubble with their name shows over them and the Talk button lights;
+//! speech bubble with their name shows over them and the Talk button, a wooden
+//! token under the right thumb, lights up;
 //! Talk (or E, or Enter) has them greet the hero with one of their lines, and
 //! a second Talk opens their screen: the Smith the Forge, the Quartermaster
 //! the equipment, the Alchemist the potions, the Tailor the Shop, the
@@ -35,7 +36,7 @@ use emberbound_domain::daily::{Daily, status_line};
 use emberbound_domain::hub::{HubTable, NpcId};
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::ports::RandomSource;
-use emberbound_pixelart::UiIcon;
+use emberbound_pixelart::{TalkFace, UiIcon, talk_frame};
 
 use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
@@ -51,7 +52,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
             Update,
-            (choose, walk, place, turn_card, show_bubble).chain().run_if(in_state(GameState::Hearth)),
+            (choose, walk, place, turn_card, show_bubble, turn_token)
+                .chain()
+                .run_if(in_state(GameState::Hearth)),
         )
         .add_systems(Update, lift_veil.run_if(in_state(GameState::Hearth)))
         // After the menus have moved the focus for the frame.
@@ -75,9 +78,15 @@ const BUBBLE_MARGIN: f32 = 12.0;
 const VEIL_FRAMES: u8 = 3;
 const VEIL_SECONDS: f32 = 0.22;
 const VEIL_STEP: f32 = 0.034;
-/// The Talk button, where the attack button sits in a run: a thumb's reach.
-/// At least 56 pixels on the smallest phone, whose UI is drawn at 0.54.
-const TALK_SIZE: f32 = 106.0;
+/// The Talk button: how many times its art's size, which makes it at least 56
+/// pixels on the smallest phone, whose UI is drawn at 0.54; how far in from
+/// the right, in percent of the screen, and from the bottom, so it sits under
+/// a resting right thumb on a wide phone, between the Tailor and the
+/// Chronicler; and how many seconds it stays sunk when pressed.
+const TALK_SCALE: f32 = 3.0;
+const TALK_RIGHT: f32 = 14.0;
+const TALK_BOTTOM: f32 = 40.0;
+const TALK_SUNK: f32 = 0.14;
 
 /// Where the hero stands in the camp, who they are walking to, and who is
 /// talking to them. Kept between visits, so Back returns beside whoever
@@ -137,6 +146,11 @@ struct BubbleText;
 struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
+/// The Talk button's token, and how many seconds more it stays sunk.
+#[derive(Component, Default)]
+struct TalkToken {
+    sunk: f32,
+}
 /// The night over the camp as it opens, the same as behind every menu, so
 /// leaving one the camp fades in instead of popping up piece by piece.
 #[derive(Component)]
@@ -329,27 +343,35 @@ fn spawn_camp(
                     TextLayout::justify(Justify::Center)
                 )],
             ));
-            // Talk, bottom right, where a thumb finds the attack button.
-            root.spawn((
+            // Talk, bottom right, under the thumb: a token with its word below.
+            let mut token = None;
+            let mut talk = root.spawn((
                 Item::Talk,
                 credits::Chrome,
                 MenuItem { order: 0, adjustable: false },
                 Node {
                     position_type: PositionType::Absolute,
-                    right: px(48),
-                    bottom: px(40),
-                    width: px(TALK_SIZE),
-                    height: px(TALK_SIZE),
-                    border: px(3).all(),
-                    border_radius: BorderRadius::MAX,
-                    justify_content: JustifyContent::Center,
+                    right: percent(TALK_RIGHT),
+                    bottom: px(TALK_BOTTOM),
+                    flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
+                    row_gap: px(2),
                     ..default()
                 },
-                BackgroundColor(theme::PANEL.with_alpha(0.85)),
-                BorderColor::all(theme::PANEL_BORDER),
-                children![(TalkCaption, label(say(lang, Key::HubTalk), font::BODY, theme::MUTED))],
+                BackgroundColor(Color::NONE),
             ));
+            talk.with_children(|talk| {
+                token = Some(talk.spawn((TalkToken::default(), talk_token(&library))).id());
+                talk.spawn((
+                    TalkCaption,
+                    label(say(lang, Key::HubTalk), font::BODY, theme::MUTED),
+                    text_shadow(font::BODY),
+                ));
+            });
+            if let Some(token) = token {
+                // It always has the focus, so it keeps no frame for it.
+                talk.insert(crate::menu::FocusRing(token));
+            }
             root.spawn(daily_card(&library, &profile, &daily, lang));
             // Settings, top left; the wallet top right.
             root.spawn((
@@ -389,6 +411,56 @@ fn spawn_camp(
                 )],
             ));
         });
+}
+
+/// The Talk button's token, nobody near yet.
+fn talk_token(library: &SpriteLibrary) -> impl Bundle + use<> {
+    let size = library.size(SpriteId::TalkButton) * TALK_SCALE;
+    (
+        ImageNode::from_atlas_image(
+            library.image(SpriteId::TalkButton),
+            TextureAtlas {
+                layout: library.layout(SpriteId::TalkButton),
+                index: talk_frame(TalkFace::Quiet, false),
+            },
+        ),
+        Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() },
+        Pickable::IGNORE,
+    )
+}
+
+/// Lights the Talk button's token near someone, shows the way in once they
+/// talk, and sinks it for a moment when pressed.
+fn turn_token(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    hero: Res<CampHero>,
+    profile: Res<PlayerProfile>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mut pressed: MessageReader<MenuPressed>,
+    items: Query<&Item>,
+    mut tokens: Query<(&mut TalkToken, &mut ImageNode)>,
+) {
+    let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
+        || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
+    let near = hero.at.and_then(|at| tuning.hub.in_reach(at, profile.stats.runs));
+    let face = match (near, hero.talking) {
+        (Some(npc), Some((talking, _))) if talking == npc => TalkFace::Open,
+        (Some(_), _) => TalkFace::Near,
+        (None, _) => TalkFace::Quiet,
+    };
+    for (mut token, mut image) in &mut tokens {
+        let sunk = if tapped { TALK_SUNK } else { (token.sunk - time.delta_secs()).max(0.0) };
+        if token.sunk != sunk {
+            token.sunk = sunk;
+        }
+        let frame = talk_frame(face, sunk > 0.0);
+        if image.texture_atlas.as_ref().is_some_and(|atlas| atlas.index != frame)
+            && let Some(atlas) = image.texture_atlas.as_mut()
+        {
+            atlas.index = frame;
+        }
+    }
 }
 
 /// Fades the night off the camp once it stands, then takes it away.
@@ -788,6 +860,26 @@ pub(super) mod tests {
 
     fn screens(app: &mut App) -> Vec<ChangeScreen> {
         app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    /// The Talk button lights up near someone, sinks under a press and shows
+    /// the way in once they talk.
+    #[test]
+    fn the_talk_button_shows_what_a_press_does() {
+        let mut app = app();
+        let frame = |app: &mut App| {
+            let mut tokens = app.world_mut().query_filtered::<&ImageNode, With<TalkToken>>();
+            tokens.single(app.world()).unwrap().texture_atlas.as_ref().unwrap().index
+        };
+        assert_eq!(frame(&mut app), talk_frame(TalkFace::Quiet, false));
+        stand_by(&mut app, NpcId::Smith);
+        app.update();
+        assert_eq!(frame(&mut app), talk_frame(TalkFace::Near, false));
+        press(&mut app, Item::Talk);
+        assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, true), "sunk");
+        app.world_mut().query::<&mut TalkToken>().single_mut(app.world_mut()).unwrap().sunk = 0.0;
+        app.update();
+        assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, false));
     }
 
     fn stand_by(app: &mut App, npc: NpcId) {
