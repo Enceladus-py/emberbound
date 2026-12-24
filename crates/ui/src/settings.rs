@@ -45,6 +45,19 @@ pub(crate) fn plugin(app: &mut App) {
         );
 }
 
+/// The version of this very build, so a bug report can name it: the game's,
+/// and the build's number where one was made for others to install (#446).
+fn build_version() -> String {
+    version_line(env!("CARGO_PKG_VERSION"), option_env!("ALAZ_BUILD"))
+}
+
+fn version_line(version: &str, build: Option<&str>) -> String {
+    match build {
+        Some(build) if !build.is_empty() => format!("v{version}-build.{build}"),
+        _ => format!("v{version}"),
+    }
+}
+
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
 /// Two columns of this fit the 960 design pixel minimum width.
@@ -330,6 +343,7 @@ fn spawn_settings(
                 children![
                     label(say(lang, Key::CreditsAuthor), font::SMALL, theme::PARCHMENT),
                     label(say(lang, Key::CreditsThanks), font::SMALL, theme::MUTED),
+                    label(build_version(), font::SMALL, theme::MUTED),
                 ],
             ));
         }
@@ -537,6 +551,13 @@ fn respawn_on_language(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_version_names_the_build_if_it_has_one() {
+        assert_eq!(super::version_line("0.9.0", Some("512")), "v0.9.0-build.512");
+        assert_eq!(super::version_line("0.9.0", Some("")), "v0.9.0");
+        assert_eq!(super::version_line("1.0.0", None), "v1.0.0");
+    }
+
     use emberbound_domain::records::BestRun;
 
     use super::*;

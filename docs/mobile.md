@@ -36,13 +36,23 @@ It builds two apps, side by side on a phone with saves of their own:
 
 Both hold the same library, built without the `unlocked` feature: `MainActivity` tells it which edition it is in.
 
-### Nightly builds
+### A build for every merge
 
-`.github/workflows/nightly.yml` builds both every night there is something new on `main`, and puts `alaz.apk` and
-`alaz-test.apk` on the [`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly). They
+`.github/workflows/nightly.yml` builds both after every merge to `main` that touches more than docs and scenarios, and
+puts `alaz.apk` and `alaz-test.apk` on the [`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly)
+(the link stays the same). When merges come faster than builds, only the last is built. They
 are signed with the key in the repository secrets `ANDROID_KEYSTORE` (the `.jks` file in base64, its key named `alaz`)
 and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of that key**: with another one, no phone takes an update, and
 uninstalling deletes the save. Google Play is #74.
+
+**Versions** (#446). `version` in the root `Cargo.toml` is the only place the version is written. A build's number is how
+many commits `main` has (`-Pbuild=512`): its `versionName` is `0.9.0-build.512`, which the game's settings show too, and
+its `versionCode` 30,000,000 and the number, as the first nightly builds took their date for one. The number is not part
+of `GAME_VERSION`: replays are refused when that differs.
+
+**A release**: change `version` in `Cargo.toml` and in `scenarios/replays/*.ron`, run `cargo update --workspace` for the
+lock file, and build with `-Pbuild` left out for the name alone (`1.0.0`); its version code must still be above the last
+one uploaded, which #74 has to settle.
 
 ### What you need
 
@@ -86,7 +96,7 @@ cd mobile/android
 ```
 
 Gradle runs `cargo ndk` itself. The APK is `mobile/android/app/build/outputs/apk/game/debug/app-game-debug.apk`
-(`assembleEverythingDebug` builds the test edition, `assembleRelease` both as the nightly does). It is a debug APK (signed with this computer's debug key), but the game inside is the optimised release build.
+(`assembleEverythingDebug` builds the test edition, `assembleRelease` both as the workflow does). It is a debug APK (signed with this computer's debug key), but the game inside is the optimised release build.
 
 | Option | What it does |
 |---|---|
