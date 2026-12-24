@@ -94,7 +94,8 @@ fn choose(
     }
 }
 
-/// On a daily run's end screen: a button that shares the result, and over
+/// On a daily run's end screen: a button that shares the result, where it can
+/// be shared ([`crate::share::AVAILABLE`]), and over
 /// it, when the run beat the day's best or earned Scales, says so.
 fn daily_banner(
     mut commands: Commands,
@@ -130,7 +131,7 @@ fn daily_banner(
     let cleared = *state.get() == GameState::Victory;
     let streak = profile.daily.streak_on(day);
     let text = emberbound_domain::daily::share_text(lang, day, hero.realm, cleared, run, streak, orders);
-    for (row, buttons) in &rows {
+    for (row, buttons) in rows.iter().filter(|_| crate::share::AVAILABLE) {
         // Three buttons side by side still fit a phone held sideways.
         for button in buttons.iter() {
             if let Ok(mut node) = nodes.get_mut(button) {
@@ -814,6 +815,19 @@ mod tests {
                 ("SLAY THE ELITE: SHIELDED BOG SLIME".to_owned(), "MISSED".to_owned()),
             ]
         );
+    }
+
+    /// A Share button that can only fail is worse than none: off the web a
+    /// daily run's end screen has just the other two.
+    #[test]
+    fn a_daily_offers_to_share_only_where_it_can() {
+        let mut app = app(Vec::new());
+        app.world_mut().resource_mut::<DailyRun>().day = Some(3);
+        app.world_mut().run_system_once(daily_banner).unwrap();
+        let mut buttons = app.world_mut().query::<&After>();
+        let buttons: Vec<After> = buttons.iter(app.world()).copied().collect();
+        assert!(buttons.contains(&After::PlayAgain) && buttons.contains(&After::MainMenu), "{buttons:?}");
+        assert_eq!(buttons.contains(&After::Share), crate::share::AVAILABLE, "{buttons:?}");
     }
 
     #[test]
