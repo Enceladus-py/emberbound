@@ -14,6 +14,12 @@
 // props: what stands in the camp, and how far across its foot blocks the way.
 // npc_blocks: how far across an NPC's feet block the way.
 // half_size: the hero can walk this far from the fire each way.
+// trail: the way out of the camp's right edge (#447): the middle of the path
+//   and how far either side of it the hero can walk (steps up the screen count
+//   double), the open ledge it ends on (an oval), the cliff's edge from left
+//   to right (up the screen from it is only sky) and how far from it the hero
+//   stops, the torches in the order they are passed, and how near the hero
+//   comes for one to catch fire. The first one always burns: it shows the way.
 // start: where the hero first stands.
 // reach: how near the hero must stand to talk.
 // speed: the hero's walk, in camp units a second.
@@ -43,6 +49,16 @@
     ],
     npc_blocks: 11.0,
     half_size: (165.0, 88.0),
+    trail: (
+        path: [(112.0, -6.0), (165.0, -5.0), (215.0, -16.0), (270.0, 2.0), (325.0, -14.0), (380.0, -4.0), (440.0, 2.0)],
+        half_width: 20.0,
+        ledge: (440.0, 2.0),
+        ledge_half: (46.0, 18.0),
+        rim: [(262.0, 130.0), (280.0, 76.0), (300.0, 52.0), (326.0, 40.0), (356.0, 31.0), (392.0, 25.0), (425.0, 21.0), (462.0, 23.0), (505.0, 15.0), (560.0, 19.0), (640.0, 8.0), (900.0, 0.0)],
+        rim_keep: 7.0,
+        torches: [(190.0, 5.0), (228.0, -28.0), (262.0, 14.0), (300.0, -20.0), (330.0, 1.0), (366.0, -20.0), (396.0, 13.0)],
+        torch_reach: 42.0,
+    ),
     start: (0.0, -30.0),
     reach: 36.0,
     speed: 85.0,

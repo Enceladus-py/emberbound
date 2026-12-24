@@ -555,6 +555,8 @@ fn main() -> std::io::Result<()> {
                 CampPortal,
                 CampYurt,
                 CampBottles,
+                CampTorch,
+                CampTorchLit,
             ],
             5,
             1120,

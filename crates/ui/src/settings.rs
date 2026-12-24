@@ -315,6 +315,24 @@ fn spawn_settings(
             title_beside_back(),
         ));
         root.spawn((Row::Back, back_button(back, say(lang, Key::Back), &library)));
+        if !over_run {
+            // Who made the game, for those who never walk to the camp's cliff.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(18),
+                    right: px(24),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexEnd,
+                    row_gap: px(4),
+                    ..default()
+                },
+                children![
+                    label(say(lang, Key::CreditsAuthor), font::SMALL, theme::PARCHMENT),
+                    label(say(lang, Key::CreditsThanks), font::SMALL, theme::MUTED),
+                ],
+            ));
+        }
         root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
             .with_children(|columns| {
                 columns.spawn(column()).with_children(|list| {

@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use emberbound_core::ground::tile_hash;
-use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain};
+use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain, TorchLight};
 use emberbound_domain::world::{Tile, WorldMap};
 
 use crate::light::Mood;
@@ -189,6 +189,56 @@ pub(crate) fn flicker(time: Res<Time>, mut fires: Query<&mut PointLight, With<Fi
     }
 }
 
+/// How high a torch's flame burns over its foot (#447), how far before it
+/// its light is held, how far it reaches and how brightly it lights the
+/// ground a [`TORCH_LIT`] away, in lux.
+const TORCH_HEIGHT: f32 = 30.0;
+const TORCH_FORWARD: f32 = 26.0;
+const TORCH_RANGE: f32 = 130.0;
+const TORCH_LUX: f32 = 1_100.0;
+const TORCH_LIT: f32 = 30.0;
+
+/// The light of the torch `.0`.
+#[derive(Component, Debug)]
+pub(crate) struct TorchLamp(Entity);
+
+/// Gives each burning torch of the camp's path its light, as bright as it
+/// has caught, wavering out of step with the others.
+pub(crate) fn light_torches(
+    mut commands: Commands,
+    time: Res<Time>,
+    torches: Query<(Entity, &TorchLight, &Transform)>,
+    mut lamps: Query<(&TorchLamp, &mut PointLight)>,
+) {
+    let t = time.elapsed_secs();
+    let mut lit = Vec::new();
+    for (lamp, mut light) in &mut lamps {
+        lit.push(lamp.0);
+        let glow = torches.get(lamp.0).map_or(0.0, |(_, torch, _)| torch.0);
+        let phase = lamp.0.index_u32() as f32 * 1.7;
+        let wave = (t * 8.1 + phase).sin() * 0.6 + (t * 13.3 + phase * 2.0).sin() * 0.4;
+        light.intensity = lumens(TORCH_LUX, TORCH_LIT) * glow * (1.0 + FLICKER * wave);
+    }
+    for (torch, light, foot) in &torches {
+        if light.0 <= 0.0 || lit.contains(&torch) {
+            continue;
+        }
+        let at = to_3d(foot.translation.truncate(), TORCH_HEIGHT) + Vec3::Z * TORCH_FORWARD;
+        commands.spawn((
+            PointLight {
+                intensity: 0.0,
+                range: TORCH_RANGE,
+                color: FIRE_COLOR,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(at),
+            TorchLamp(torch),
+            DespawnOnExit(GameState::Hearth),
+        ));
+    }
+}
+
 /// Keeps the lantern over the hero and the ring under their feet.
 pub(crate) fn follow_hero(
     player: Query<&Transform, (With<Player>, Without<Lantern>, Without<HeroRing>)>,
@@ -320,6 +370,24 @@ mod tests {
         }
         let share = count as f32 / 1600.0;
         assert!((0.5..0.7).contains(&share), "{share}");
+    }
+
+    #[test]
+    fn a_torch_is_lit_once_and_as_brightly_as_it_burns() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).add_systems(Update, light_torches);
+        let dark = app.world_mut().spawn((TorchLight(0.0), Transform::default())).id();
+        app.world_mut().spawn((TorchLight(1.0), Transform::from_xyz(50.0, 0.0, 0.0)));
+        let lights = |app: &mut App| {
+            (0..3).for_each(|_| app.update());
+            let mut lights = app.world_mut().query::<&PointLight>();
+            lights.iter(app.world()).map(|light| light.intensity).collect::<Vec<_>>()
+        };
+        let one = lights(&mut app);
+        assert!(one.len() == 1 && one[0] > 0.0, "{one:?}");
+        app.world_mut().get_mut::<TorchLight>(dark).unwrap().0 = 0.5;
+        let two = lights(&mut app);
+        assert!(two.len() == 2 && two[1] > 0.0 && two[1] < two[0], "{two:?}");
     }
 
     /// A view on a phone in landscape has a few lamps near it, not dozens

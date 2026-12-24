@@ -24,8 +24,10 @@ use emberbound_core::ground::{
     CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, shade_relief, tile_hash, view_area,
 };
 use emberbound_core::{
-    GameState, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain,
+    GameState, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain, Tuning,
+    ViewAngle,
 };
+use emberbound_domain::hub::Trail;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::light::Mood;
@@ -289,6 +291,7 @@ pub(crate) fn stream(
     mut shown: ResMut<Shown>,
     mut camp: ResMut<CampGround>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
+    tuning: Res<Tuning>,
 ) {
     let in_camp = *screen.get() == GameState::Hearth;
     let tiles = terrain.tiles();
@@ -318,7 +321,12 @@ pub(crate) fn stream(
             // Dunes catch the sun on one side and fall into shade on the other.
             shade_relief(&mut image, tiles, left, bottom);
             // Water shows through holes in the ground, from below.
-            let wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
+            let mut wet = cut_water(&mut image, |x, y| water[y as usize * SIDE + x as usize]);
+            // Past the camp's cliff there is only sky (#447).
+            if in_camp {
+                let fire = Vec2::from(tiles.spawn_point());
+                wet |= cut_sky(&mut image, &tuning.hub.trail, fire, left, bottom);
+            }
             // Molten ground glows where it is hot, even in the shade.
             let glow = (lava > 0.0).then(|| images.add(glow_mask(&image)));
             materials.add(StandardMaterial {
@@ -379,6 +387,42 @@ fn cut_water(image: &mut Image, water: impl Fn(u32, u32) -> bool) -> bool {
                 data[(row * SIDE + column) * 4 + 3] = 0;
                 any = true;
             }
+        }
+    }
+    any
+}
+
+/// The stone along the cliff's edge, from its lip inwards: how far each
+/// reaches in from the edge, and its colour.
+const RIM_STONE: [(f32, [u8; 3]); 4] =
+    [(1.2, [163, 168, 184]), (3.4, [115, 115, 138]), (5.0, [84, 82, 98]), (6.2, [58, 54, 66])];
+/// How far the edge wanders in and out, in world units.
+const RIM_WANDER: f32 = 5.0;
+
+/// Cuts away the ground past the cliff's edge in the baked chunk whose
+/// bottom-left tile is `(left, bottom)`, and lays bare stone along it.
+/// `fire` is the camp's middle in the world. Whether any was cut.
+fn cut_sky(image: &mut Image, trail: &Trail, fire: Vec2, left: i32, bottom: i32) -> bool {
+    let angle = ViewAngle::get();
+    let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE - fire;
+    let past = |at: Vec2| trail.past_rim(angle.to_screen(corner + at).into());
+    let side = SIDE as f32;
+    // Most chunks are nowhere near it: the edge is a line, so look coarsely.
+    let steps = || (0..=8).map(|step| step as f32 / 8.0 * side);
+    if steps().all(|x| steps().all(|y| past(Vec2::new(x, y)) < -40.0)) {
+        return false;
+    }
+    let Some(data) = image.data.as_mut() else { return false };
+    let mut any = false;
+    for (index, pixel) in data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (column, row) = ((index % SIDE) as i32, (SIDE - 1 - index / SIDE) as i32);
+        let (x, y) = (left * TILE_SIZE as i32 + column, bottom * TILE_SIZE as i32 + row);
+        let out = past(Vec2::new(column as f32 + 0.5, row as f32 + 0.5)) + (wander(x, y) - 1.0) * RIM_WANDER;
+        if out > 0.0 {
+            pixel[3] = 0;
+            any = true;
+        } else if let Some((_, stone)) = RIM_STONE.iter().find(|(reach, _)| -out < *reach) {
+            pixel[..3].copy_from_slice(stone);
         }
     }
     any
@@ -658,6 +702,11 @@ pub(crate) fn set_up_water(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // The camp has no water, and past its cliff the sky shows from below.
+    if *screen.get() == GameState::Hearth {
+        commands.remove_resource::<Water>();
+        return;
+    }
     let id = GroundLook::of(hero.realm).water();
     let lava = Mood::of(hero.realm).lava;
     let glows = lava > 0.0;
@@ -767,6 +816,36 @@ mod tests {
         let side = CHUNK_TILES as f32 * TILE_SIZE;
         let far = Vec3::from(positions[2]);
         assert!((far - to_3d(Vec2::new(side, side), 0.0)).length() < 1e-3);
+    }
+
+    /// The ground ends at the cliff's edge: whole on the ledge, gone a few
+    /// steps past it.
+    #[test]
+    fn the_ground_is_cut_away_past_the_cliff() {
+        let hub = emberbound_domain::hub::HubTable::shipped();
+        let angle = ViewAngle::get();
+        let side = CHUNK_TILES as f32 * TILE_SIZE;
+        let fire = Vec2::ZERO;
+        let alpha = |camp: Vec2| {
+            let at = fire + angle.to_ground(camp);
+            let chunk = (at / side).floor();
+            let mut image = Image::new(
+                Extent3d { width: SIDE as u32, height: SIDE as u32, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                vec![255; SIDE * SIDE * 4],
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            let (left, bottom) = (chunk.x as i32 * CHUNK_TILES, chunk.y as i32 * CHUNK_TILES);
+            cut_sky(&mut image, &hub.trail, fire, left, bottom);
+            let inside = at - chunk * side;
+            let index = (SIDE - 1 - inside.y as usize) * SIDE + inside.x as usize;
+            image.data.unwrap()[index * 4 + 3]
+        };
+        let ledge = Vec2::from(hub.trail.ledge);
+        assert_eq!(alpha(ledge), 255);
+        assert_eq!(alpha(ledge + Vec2::Y * 40.0), 0);
+        assert_eq!(alpha(Vec2::new(0.0, 80.0)), 255, "none is cut in the camp");
     }
 
     #[test]

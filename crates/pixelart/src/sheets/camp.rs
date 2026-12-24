@@ -607,6 +607,86 @@ pub fn yurt() -> Vec<Canvas> {
     vec![c]
 }
 
+/// 10x26 torch on a post, its head bound in cloth: unlit, or with the flame
+/// of `frame` (0 to 3).
+pub fn torch(frame: Option<usize>) -> Canvas {
+    const POST: [&str; 17] = [
+        "..BttB....",
+        "..1331....",
+        "..BBtB....",
+        "..bBBb....",
+        "...BB.....",
+        "...Bb.....",
+        "...BB.....",
+        "...tb.....",
+        "...BB.....",
+        "...Bb.....",
+        "...BB.....",
+        "...Bb.....",
+        "...Bb.....",
+        "...tb.....",
+        "...Bb.....",
+        "..2Bb2....",
+        ".122121...",
+    ];
+    const FLAMES: [[&str; 10]; 4] = [
+        [
+            "....r.....",
+            "....rr....",
+            "...rOr....",
+            "..rrOO....",
+            "..rOOyr...",
+            ".rOOyyO...",
+            ".rOyYyO...",
+            ".rOyYYO...",
+            "..OyYy....",
+            "...yy.....",
+        ],
+        [
+            "..........",
+            "...r......",
+            "...rr.....",
+            "..rOrr....",
+            "..rOOOr...",
+            ".rOOyOr...",
+            ".rOyyyO...",
+            ".rOyYyO...",
+            "..OYYy....",
+            "...yy.....",
+        ],
+        [
+            "...r......",
+            "....r.....",
+            "...rr.....",
+            "..rOOr....",
+            ".rOOOr....",
+            ".rOyOOr...",
+            ".OyyyOr...",
+            ".OyYyOr...",
+            "..yYYO....",
+            "...yy.....",
+        ],
+        [
+            "..........",
+            ".....r....",
+            "...rrr....",
+            "...rOr....",
+            "..rOOrr...",
+            ".rOyOO....",
+            ".rOyyOr...",
+            ".rOYyyO...",
+            "..OYYy....",
+            "...yy.....",
+        ],
+    ];
+    let mut c = Canvas::new(10, 26);
+    c.blit(&art(&POST), 1, 9);
+    if let Some(frame) = frame {
+        c.blit(&art(&FLAMES[frame % FLAMES.len()]), 1, 0);
+    }
+    c
+}
+
 /// 8x10 potion bottles, one frame for each potion (healing red, shielding
 /// blue, swift green, fury orange, magnet violet).
 pub fn bottles() -> Vec<Canvas> {
