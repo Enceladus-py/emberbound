@@ -1447,6 +1447,17 @@ mod tests {
         assert_eq!(upper(Lang::En, "dragon fire"), "DRAGON FIRE");
         assert_eq!(upper(Lang::En, "ilik"), "ILIK");
     }
+    /// One word for one thing: a run is a "tur" and gear is "ekipman". Only
+    /// runners ("koşucu") run.
+    #[test]
+    fn turkish_has_one_word_for_a_run_and_for_gear() {
+        for key in Key::all() {
+            let line = text(Lang::Tr, key).to_lowercase();
+            assert!(!line.replace("koşucu", "").contains("koşu"), "{key:?}: {line}");
+            assert!(!line.contains("teçhizat"), "{key:?}: {line}");
+        }
+    }
+
     /// The growth banner names what the dragon breathes: only Kivo's is
     /// fire (#496).
     #[test]

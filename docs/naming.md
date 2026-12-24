@@ -21,6 +21,7 @@ land.
 - **Proper nouns** are the same in every language, with a short English gloss
   where helpful ("Kivo, the spark hatchling").
 - **Common UI words** (Play, Settings, Health...) are translated per language.
+  One word for one thing: in Turkish a run is a "tur" and gear is "ekipman".
 - The repository, crates (`emberbound_*`) and save keys (`emberbound.*`) keep
   their original names, so existing saves still load.
 
