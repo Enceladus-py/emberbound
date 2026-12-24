@@ -167,8 +167,6 @@ impl SoundId {
     }
 }
 
-const SQUARE: Wave = Wave::Square { duty: 0.5 };
-
 /// The recipe for `id`.
 pub fn sound(id: SoundId) -> Sound {
     use SoundId::*;
@@ -226,10 +224,10 @@ pub fn sound(id: SoundId) -> Sound {
             .and(0.0, tone(Wave::Sine, 663.0, soft(0.2)).volume(0.16))
             .and(0.0, tone(Wave::Sine, 150.0, soft(0.1)).slide(90.0).volume(0.3))
             .and(0.0, air(0.006, 0.05).band(900.0, 500.0).volume(0.4)),
-        // A rising two-note call, like a horn.
-        Rally => Sound::of(tone(Wave::Triangle, 392.0, Envelope::blip(0.14)).volume(0.45))
-            .and(0.1, tone(Wave::Triangle, 587.0, Envelope::blip(0.3)).vibrato(0.02, 6.0).volume(0.5))
-            .and(0.1, tone(SQUARE, 587.0, Envelope::blip(0.2)).lowpass(1_200.0).volume(0.15)),
+        // A rising two-note call, like a horn, over a low note (#520).
+        Rally => Sound::of(tone(Wave::Triangle, 392.0, swell(0.02, 0.2)).volume(0.24))
+            .and(0.1, tone(Wave::Triangle, 587.0, swell(0.03, 0.36)).vibrato(0.012, 6.0).volume(0.24))
+            .and(0.1, tone(Wave::Sine, 294.0, swell(0.03, 0.34)).volume(0.14)),
         // A small two-note chime: every kill drops an ember.
         EmberPickup => Sound::of(tone(Wave::Triangle, 1_320.0, soft(0.06)).volume(0.22))
             .and(0.035, tone(Wave::Triangle, 1_760.0, soft(0.09)).volume(0.19)),
@@ -411,7 +409,9 @@ mod tests {
     fn a_fight_has_nothing_shrill_in_it() {
         use SoundId::*;
         let blow = SoundId::ALL.into_iter().filter(|id| id.attack()).map(sharpness).fold(0.0, f32::max);
-        for id in [SlimeDeath, BatDeath, GoblinDeath, WyrmlingDeath, EmberPickup, HeroHurt, Dash, Bulwark] {
+        for id in
+            [SlimeDeath, BatDeath, GoblinDeath, WyrmlingDeath, EmberPickup, HeroHurt, Dash, Bulwark, Rally]
+        {
             let sharp = sharpness(id);
             assert!(sharp < blow * 1.25, "{id:?} is sharp: {sharp} beside {blow}");
         }
