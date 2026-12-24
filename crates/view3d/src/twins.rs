@@ -313,6 +313,7 @@ impl Library {
         materials: &mut Assets<StandardMaterial>,
     ) -> Handle<StandardMaterial> {
         let light = if finish == Finish::Lit { light } else { 1.0 };
+        let tint = coarse_fade(tint);
         let key = (tint.to_srgba().to_u8_array(), finish, (light * 100.0).round() as u16);
         self.materials
             .entry(key)
@@ -336,6 +337,14 @@ impl Library {
             })
             .clone()
     }
+}
+
+/// `tint` with its alpha in steps of 1/32. Materials are kept for the whole
+/// session, so a fade must not leave a new one behind for each of its frames.
+/// What is see-through stays so: only a full alpha is opaque.
+fn coarse_fade(tint: Color) -> Color {
+    let alpha = tint.alpha();
+    if alpha >= 1.0 { tint } else { tint.with_alpha((alpha * 32.0).round().min(31.0) / 32.0) }
 }
 
 /// `tint` taking `light` times the light, its alpha kept.
@@ -735,6 +744,21 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A whole fade shares a few materials, and none of it turns opaque.
+    #[test]
+    fn a_fade_leaves_few_materials_behind() {
+        let mut library = Library::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        for step in 0..1000 {
+            let tint = Color::srgb(0.9, 0.4, 0.2).with_alpha(step as f32 / 1000.0);
+            let material = library.material(tint, Finish::Lit, 1.0, &mut materials);
+            assert_eq!(materials.get(&material).unwrap().alpha_mode, AlphaMode::Blend);
+        }
+        assert!(materials.len() <= 32, "{} materials", materials.len());
+        let solid = library.material(Color::WHITE, Finish::Lit, 1.0, &mut materials);
+        assert_eq!(materials.get(&solid).unwrap().alpha_mode, AlphaMode::Opaque);
+    }
 
     /// Only the living breathe (#424): nothing of the camp sways but the hero
     /// and their dragon.
