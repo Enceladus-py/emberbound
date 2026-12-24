@@ -13,6 +13,10 @@
 //! Camp units are the screen's, measured from the fire: x to the right, y up
 //! the screen, a unit an art pixel, whichever way the view turns the ground.
 //!
+//! Out of the camp's right edge a path leads through the woods to a cliff
+//! under the open sky (#447), where the credits are written in the stars: the
+//! [`Trail`], data as well.
+//!
 //! The camp is menus only: nothing here runs in a run's gameplay step.
 
 use serde::{Deserialize, Serialize};
@@ -81,6 +85,80 @@ pub struct NpcSpec {
     pub after_runs: u32,
 }
 
+/// The way out of the camp (#447): a path through the woods, torches along
+/// it, and the cliff it ends at. All in camp units.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trail {
+    /// The path's middle, point by point, from inside the camp to the ledge.
+    pub path: Vec<(f32, f32)>,
+    /// How far either side of its middle the hero can walk, steps up the
+    /// screen counted double.
+    pub half_width: f32,
+    /// The open ledge at its end, an oval: its middle, and how far it
+    /// reaches each way.
+    pub ledge: (f32, f32),
+    pub ledge_half: (f32, f32),
+    /// The cliff's edge, from left to right: up the screen from it there is
+    /// only sky, and left of its first point only woods.
+    pub rim: Vec<(f32, f32)>,
+    /// How far from the edge the hero stops.
+    pub rim_keep: f32,
+    /// The torches' feet, in the order they are passed.
+    pub torches: Vec<(f32, f32)>,
+    /// How near the hero must come for a torch to catch fire.
+    pub torch_reach: f32,
+}
+
+impl Trail {
+    /// How far up the screen past the cliff's edge `at` is; below zero on
+    /// solid ground.
+    pub fn past_rim(&self, (x, y): (f32, f32)) -> f32 {
+        let first = self.rim.first().map_or(f32::INFINITY, |point| point.0);
+        if x < first {
+            return f32::NEG_INFINITY;
+        }
+        let edge = self
+            .rim
+            .windows(2)
+            .find(|pair| x <= pair[1].0)
+            .map(|pair| pair[0].1 + (pair[1].1 - pair[0].1) * (x - pair[0].0) / (pair[1].0 - pair[0].0))
+            .or(self.rim.last().map(|point| point.1));
+        edge.map_or(f32::NEG_INFINITY, |edge| y - edge)
+    }
+
+    /// Whether `at` is on the ledge, where the sky opens.
+    pub fn on_ledge(&self, at: (f32, f32)) -> bool {
+        self.ledge_out(at) <= 1.0 && self.past_rim(at) <= -self.rim_keep
+    }
+
+    /// How far out of the ledge's oval `at` is: 1 on its edge.
+    fn ledge_out(&self, at: (f32, f32)) -> f32 {
+        let (dx, dy) = ((at.0 - self.ledge.0) / self.ledge_half.0, (at.1 - self.ledge.1) / self.ledge_half.1);
+        dx * dx + dy * dy
+    }
+
+    /// How far `at` is from the path's middle, steps up the screen counted
+    /// double.
+    fn off_path(&self, at: (f32, f32)) -> f32 {
+        self.path.windows(2).map(|pair| to_segment(at, pair[0], pair[1])).fold(f32::INFINITY, f32::min)
+    }
+
+    /// Whether the hero can walk at `at`, on the path or the ledge.
+    fn walkable(&self, at: (f32, f32)) -> bool {
+        self.on_ledge(at) || (self.off_path(at) <= self.half_width && self.past_rim(at) <= -self.rim_keep)
+    }
+
+    /// Whether the woods keep clear of `at`: the path and the ledge, and
+    /// room before them, so no tree stands between them and the player.
+    fn cleared(&self, at: (f32, f32)) -> bool {
+        [0.0, TRAIL_FRONT].iter().any(|&front| {
+            let at = (at.0, at.1 + front);
+            self.off_path(at) <= self.half_width + TRAIL_EDGE || self.ledge_out(at) <= LEDGE_EDGE
+        })
+    }
+}
+
 /// The camp, as read from `assets/data/hub.ron`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,6 +169,8 @@ pub struct HubTable {
     pub npc_blocks: f32,
     /// How far the camp reaches from the fire each way.
     pub half_size: (f32, f32),
+    /// The path out of the camp's right edge, and the cliff it leads to.
+    pub trail: Trail,
     /// Where the hero first stands.
     pub start: (f32, f32),
     /// How near the hero must stand to talk.
@@ -111,7 +191,7 @@ impl Default for HubTable {
 impl HubTable {
     /// The side of the camp's square map: wide enough that no view reaches
     /// past its woods.
-    pub const MAP_TILES: u32 = 64;
+    pub const MAP_TILES: u32 = 96;
 
     /// The camp every build ships with. Its tests make sure it loads.
     pub fn shipped() -> Self {
@@ -146,7 +226,7 @@ impl HubTable {
             if !(1..=MAX_GREETINGS).contains(&spec.greetings) {
                 return Err(TuningError(format!("{name}: greetings must be 1 to {MAX_GREETINGS}")));
             }
-            if !self.inside(spec.at) {
+            if !self.in_camp(spec.at) {
                 return Err(TuningError(format!("{name}: stands outside the camp")));
             }
         }
@@ -156,13 +236,54 @@ impl HubTable {
                 return Err(TuningError(format!("hub: {:?}: a bad place or size", prop.prop)));
             }
         }
-        if !self.inside(self.start) || !self.open(self.start) {
+        self.validate_trail()?;
+        if !self.in_camp(self.start) || !self.open(self.start) {
             return Err(TuningError("hub: start is outside the camp, or on something".to_owned()));
         }
         Ok(())
     }
 
-    fn inside(&self, (x, y): (f32, f32)) -> bool {
+    /// Checks the hero can walk the path from the camp to the ledge, and
+    /// that the cliff's edge runs from left to right.
+    fn validate_trail(&self) -> Result<(), TuningError> {
+        let trail = &self.trail;
+        check_numbers(
+            "hub: trail",
+            &[
+                ("half_width", trail.half_width, true),
+                ("ledge_half.0", trail.ledge_half.0, true),
+                ("ledge_half.1", trail.ledge_half.1, true),
+                ("rim_keep", trail.rim_keep, true),
+                ("torch_reach", trail.torch_reach, true),
+            ],
+        )?;
+        let wrong = |what: &str| Err(TuningError(format!("hub: trail: {what}")));
+        let points = trail.path.iter().chain(&trail.rim).chain(&trail.torches).chain([&trail.ledge]);
+        if points.into_iter().any(|(x, y)| !(x.is_finite() && y.is_finite())) {
+            return wrong("a bad place");
+        }
+        if trail.rim.len() < 2 || trail.rim.windows(2).any(|pair| pair[1].0 <= pair[0].0) {
+            return wrong("the rim must run from left to right");
+        }
+        if trail.path.len() < 2 || !trail.path.first().is_some_and(|&at| self.in_camp(at)) {
+            return wrong("the path must start in the camp");
+        }
+        if !trail.path.last().is_some_and(|&at| trail.on_ledge(at)) {
+            return wrong("the path must end on the ledge");
+        }
+        if !trail.path.windows(2).all(|pair| self.clear(pair[0], pair[1])) {
+            return wrong("something stands in the path");
+        }
+        Ok(())
+    }
+
+    /// Whether `at` is where the hero may walk: the camp, the path out of it
+    /// or the ledge at its end.
+    fn inside(&self, at: (f32, f32)) -> bool {
+        self.in_camp(at) || self.trail.walkable(at)
+    }
+
+    fn in_camp(&self, (x, y): (f32, f32)) -> bool {
         x.is_finite() && y.is_finite() && x.abs() <= self.half_size.0 && y.abs() <= self.half_size.1
     }
 
@@ -203,10 +324,23 @@ impl HubTable {
             && self.props.iter().all(|prop| clear(prop.at, prop.blocks))
     }
 
+    /// How far along the way from the camp's right edge to the ledge `at` is:
+    /// 0 in the camp, 1 on the ledge.
+    pub fn along_trail(&self, at: (f32, f32)) -> f32 {
+        let (edge, ledge) = (self.half_size.0, self.trail.ledge.0);
+        ((at.0 - edge) / (ledge - edge).max(1.0)).clamp(0.0, 1.0)
+    }
+
     /// `at` moved by `step`, sliding along whatever is in the way and kept
-    /// inside the camp.
+    /// inside the camp and its path.
     pub fn walk(&self, at: (f32, f32), step: (f32, f32)) -> (f32, f32) {
-        let (x, y) = slide(|x, y| self.open((x, y)), at, step, 0.0);
+        // Out on the path the hero is eased round its bends, so a steady push
+        // to the right leads all the way to the cliff.
+        let assist = if self.along_trail(at) > 0.0 { TRAIL_ASSIST } else { 0.0 };
+        let (x, y) = slide(|x, y| self.open((x, y)), at, step, assist);
+        if self.inside((x, y)) {
+            return (x, y);
+        }
         let (w, h) = self.half_size;
         (x.clamp(-w, w), y.clamp(-h, h))
     }
@@ -251,8 +385,17 @@ impl HubTable {
         let stride = (self.speed * seconds).min(stretch);
         let step = (dx / stretch * stride, dy / stretch * stride);
         let next = (at.0 + step.0, at.1 + step.1);
-        // Checked in steps, a line may graze something between two of them.
-        Some(if self.roomy(next, -GRAZE) { next } else { self.walk(at, step) })
+        // Checked in steps, a line may graze something between two of them,
+        // or cross a corner of the woods: that is stepped over whole.
+        let along = |by: f32| (at.0 + dx / stretch * by, at.1 + dy / stretch * by);
+        let over = |by: &f32| *by <= stretch && self.roomy(along(*by), -GRAZE);
+        Some(if self.roomy(next, -GRAZE) {
+            next
+        } else if let Some(by) = (1..=8).map(|n| stride + n as f32 * LOOK_EVERY / 4.0).find(over) {
+            along(by)
+        } else {
+            self.walk(at, step)
+        })
     }
 
     /// Whether the hero can walk straight from `from` to `to`, keeping a
@@ -270,10 +413,12 @@ impl HubTable {
     }
 
     /// The point in sight of `at` that the shortest way to `goal` leads
-    /// through, found on a coarse grid of the camp; `None` if there is no way.
+    /// through, found on a coarse grid of the camp and its path; `None` if there is no way.
     fn way_round(&self, at: (f32, f32), goal: (f32, f32)) -> Option<(f32, f32)> {
         let (w, h) = self.half_size;
-        let (columns, rows) = ((2.0 * w / GRID) as i32 + 1, (2.0 * h / GRID) as i32 + 1);
+        // The camp's own grid, drawn out to the right as far as the ledge.
+        let right = w.max(self.trail.ledge.0 + self.trail.ledge_half.0);
+        let (columns, rows) = (((w + right) / GRID) as i32 + 1, (2.0 * h / GRID) as i32 + 1);
         let point = |(x, y): (i32, i32)| (x as f32 * GRID - w, y as f32 * GRID - h);
         let index = |(x, y): (i32, i32)| (y * columns + x) as usize;
         let gap = |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
@@ -313,7 +458,8 @@ impl HubTable {
     }
 
     /// The camp's ground: a clearing in the woods, with trodden paths from
-    /// the fire to everyone. The fire burns in the middle of the map (its
+    /// the fire to everyone and out to the cliff, past whose edge there is
+    /// nothing but bare ground (the view cuts it away). The fire burns in the middle of the map (its
     /// spawn point). `to_screen` turns a step across the ground into camp
     /// units, as the view shows it.
     pub fn ground(&self, to_screen: impl Fn((f32, f32)) -> (f32, f32)) -> WorldMap {
@@ -331,9 +477,12 @@ impl HubTable {
                 let trodden = {
                     let (dx, dy) = (at.0, at.1 * 2.0);
                     dx * dx + dy * dy < HEARTH_FLOOR * HEARTH_FLOOR
-                        || self.npcs.iter().any(|npc| to_path(at, npc.at) < PATH)
+                        || self.npcs.iter().any(|npc| to_segment(at, (0.0, 0.0), npc.at) < PATH)
+                        || self.trail.off_path(at) < PATH
                 };
+                let out = if self.trail.cleared(at) { 0.0 } else { out };
                 tiles.push(match (out, roll) {
+                    _ if self.trail.past_rim(at) > 0.0 => Tile::Grass,
                     _ if trodden => Tile::Dirt,
                     (out, 0..=61) if out > 1.0 => Tile::Tree,
                     (out, 62..=67) if out > 1.0 => Tile::Rock,
@@ -363,10 +512,19 @@ const EDGE: f32 = 34.0;
 const HEARTH_FLOOR: f32 = 44.0;
 const PATH: f32 = 14.0;
 
-/// How far `at` is from the path between the fire and `end`, in camp units
+/// How far past the path's sides and the ledge's oval the woods begin, and
+/// how much further before them (down the screen).
+const TRAIL_EDGE: f32 = 18.0;
+const LEDGE_EDGE: f32 = 1.7;
+const TRAIL_FRONT: f32 = 14.0;
+/// How far sideways a push along the path may ease the hero round a bend.
+const TRAIL_ASSIST: f32 = 4.0;
+
+/// How far `at` is from the line between `start` and `end`, in camp units
 /// with steps up the screen counted double, as the ground is seen aslant.
-fn to_path(at: (f32, f32), end: (f32, f32)) -> f32 {
-    let (px, py, ex, ey) = (at.0, at.1 * 2.0, end.0, end.1 * 2.0);
+fn to_segment(at: (f32, f32), start: (f32, f32), end: (f32, f32)) -> f32 {
+    let (px, py) = (at.0 - start.0, (at.1 - start.1) * 2.0);
+    let (ex, ey) = (end.0 - start.0, (end.1 - start.1) * 2.0);
     let along = ((px * ex + py * ey) / (ex * ex + ey * ey).max(1.0)).clamp(0.0, 1.0);
     let (dx, dy) = (px - ex * along, py - ey * along);
     (dx * dx + dy * dy).sqrt()
@@ -416,6 +574,100 @@ mod tests {
             assert!(steps < 10_000, "never arrived");
         }
         assert_eq!(hub.in_reach(at, 0), Some(NpcId::Chronicler));
+    }
+
+    /// Out along the path to the cliff and back, by the stick alone (#447).
+    #[test]
+    fn the_hero_walks_the_path_to_the_cliff_and_back_and_never_off_it() {
+        let hub = HubTable::shipped();
+        let trail = &hub.trail;
+        let go = |mut at: (f32, f32), to: (f32, f32)| {
+            for _ in 0..2_000 {
+                let (dx, dy) = (to.0 - at.0, to.1 - at.1);
+                let left = (dx * dx + dy * dy).sqrt();
+                if left < 1.0 {
+                    return at;
+                }
+                at = hub.walk(at, (dx / left, dy / left));
+                assert!(hub.open(at), "{at:?}");
+            }
+            panic!("stuck at {at:?} on the way to {to:?}")
+        };
+        let mut at = go(hub.start, (110.0, -5.0));
+        for &point in &trail.path {
+            at = go(at, point);
+        }
+        assert!(trail.on_ledge(at) && hub.along_trail(at) > 0.9);
+        // Pushed at the edge from everywhere on the ledge, the hero stays on it.
+        for push in [(0.0, 1.0), (0.7, 0.7), (-0.7, 0.7), (1.0, 0.0), (1.0, -0.5)] {
+            let mut pushed = at;
+            for _ in 0..400 {
+                pushed = hub.walk(pushed, (push.0 * 1.4, push.1 * 1.4));
+                assert!(trail.past_rim(pushed) < 0.0 && hub.open(pushed), "{pushed:?}");
+            }
+        }
+        for &point in trail.path.iter().rev() {
+            at = go(at, point);
+        }
+        assert_eq!(hub.along_trail(at), 0.0);
+        // The rest of the camp's edges are as closed as they were.
+        let mut left = (-100.0, 0.0);
+        (0..400).for_each(|_| left = hub.walk(left, (-1.0, 0.0)));
+        assert!(left.0 >= -hub.half_size.0);
+    }
+
+    /// From anywhere on the path or the ledge, at any frame rate: where the
+    /// path meets the camp a corner of the woods lies across some of the ways.
+    #[test]
+    fn a_tap_on_anyone_leads_back_from_the_path() {
+        let hub = HubTable::shipped();
+        let along = hub.trail.path.windows(2).flat_map(|pair| {
+            [0.0, 0.5]
+                .map(|t| (pair[0].0 + (pair[1].0 - pair[0].0) * t, pair[0].1 + (pair[1].1 - pair[0].1) * t))
+        });
+        let starts: Vec<_> = along
+            .flat_map(|(x, y)| [-8.0, 0.0, 8.0].map(|side| (x, y + side)))
+            .chain([hub.trail.ledge, (470.0, 0.0)])
+            .filter(|&at| hub.open(at))
+            .collect();
+        for seconds in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 90.0, 1.0 / 120.0] {
+            for (&start, &to) in starts.iter().flat_map(|start| NpcId::ALL.iter().map(move |to| (start, to)))
+            {
+                let (mut at, mut way, mut walked) = (start, None, 0.0);
+                while let Some(next) = hub.step_towards(at, to, seconds, &mut way) {
+                    at = next;
+                    walked += seconds;
+                    assert!(walked < 14.0, "{start:?} to {to:?} at {seconds}: stuck at {at:?}");
+                    assert!(hub.roomy(at, -GRAZE), "{start:?} to {to:?}: off the path at {at:?}");
+                }
+                assert_eq!(hub.in_reach(at, 0), Some(to));
+            }
+        }
+    }
+
+    #[test]
+    fn a_steady_push_to_the_right_leads_to_the_cliff() {
+        let hub = HubTable::shipped();
+        for y in -14..=4 {
+            let mut at = (150.0, y as f32);
+            for _ in 0..600 {
+                at = hub.walk(at, (hub.speed / 60.0, 0.0));
+                assert!(hub.open(at), "{at:?}");
+            }
+            assert!(hub.trail.on_ledge(at), "from {y}: stopped at {at:?}");
+        }
+    }
+
+    #[test]
+    fn every_torch_is_passed_in_turn_and_stands_off_the_path() {
+        let trail = HubTable::shipped().trail;
+        assert!(trail.torches.is_sorted_by(|a, b| a.0 < b.0) && trail.torches.len() >= 5);
+        for &torch in &trail.torches {
+            let near = trail.path.windows(2).map(|pair| to_segment(torch, pair[0], pair[1]));
+            let off = near.fold(f32::INFINITY, f32::min);
+            assert!(off > trail.half_width && off < trail.torch_reach, "{torch:?}: {off}");
+            assert!(trail.past_rim(torch) < 0.0, "{torch:?} stands on the ground");
+        }
     }
 
     #[test]
@@ -477,7 +729,7 @@ mod tests {
                     .count()
             };
             let (dirt, trees) = (count(Tile::Dirt), count(Tile::Tree));
-            assert!(dirt > 30 && trees > 500, "paths and woods: {dirt}, {trees}");
+            assert!(dirt > 60 && trees > 1_000, "paths and woods: {dirt}, {trees}");
             for dx in -4..=4 {
                 assert!(map.tile(x + dx, y).is_walkable());
             }
@@ -508,5 +760,11 @@ mod tests {
         assert!(HubTable::from_ron(&mute).is_err());
         let twice = SHIPPED_HUB.replacen("npc: Tailor", "npc: Smith", 1);
         assert!(HubTable::from_ron(&twice).unwrap_err().0.contains("twice"));
+        let mut hub = HubTable::shipped();
+        hub.trail.rim.reverse();
+        assert!(hub.validate().unwrap_err().0.contains("rim"));
+        let mut hub = HubTable::shipped();
+        hub.trail.path.pop();
+        assert!(hub.validate().unwrap_err().0.contains("ledge"));
     }
 }

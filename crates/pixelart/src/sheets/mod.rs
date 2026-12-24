@@ -303,6 +303,8 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::CampPortal => camp::portal(),
         SpriteId::CampYurt => camp::yurt(),
         SpriteId::CampBottles => camp::bottles(),
+        SpriteId::CampTorch => vec![camp::torch(None)],
+        SpriteId::CampTorchLit => (0..4).map(|frame| camp::torch(Some(frame))).collect(),
         SpriteId::ForgeNodes => forge_tree::pictures(),
         SpriteId::ForgeStones => forge_tree::stones(),
         SpriteId::ForgeRims => forge_tree::rims(),
