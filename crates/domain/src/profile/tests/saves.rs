@@ -148,6 +148,35 @@ fn the_hud_size_survives_a_save_and_an_old_save_loads_as_medium() {
 }
 
 #[test]
+fn only_a_player_who_never_picked_a_language_follows_the_device() {
+    // A new player: the device's language, English when the game lacks it.
+    let mut fresh = Profile::load(None, None);
+    fresh.settings.follow_device(Some(Lang::Tr));
+    assert_eq!(fresh.settings.language, Lang::Tr);
+    // Still following after a restart, on a device set to something else.
+    let mut again = Profile::from_text(&fresh.to_text());
+    assert_eq!(again, fresh);
+    again.settings.follow_device(None);
+    assert_eq!(again.settings.language, Lang::En);
+
+    // Picked by hand, even the language it already had: kept for good.
+    fresh.settings.choose_language(Lang::Tr);
+    let mut picked = Profile::from_text(&fresh.to_text());
+    picked.settings.follow_device(Some(Lang::En));
+    assert_eq!(picked.settings.language, Lang::Tr);
+
+    // Saves from before the game asked the device keep what they have.
+    for (text, language) in [
+        ("version=1\ngold=5\nsettings.language=en\n", Lang::En),
+        ("version=1\ngold=5\nsettings.language=tr\n", Lang::Tr),
+    ] {
+        let mut old = Profile::from_text(text);
+        old.settings.follow_device(Some(if language == Lang::En { Lang::Tr } else { Lang::En }));
+        assert_eq!(old.settings.language, language, "{text}");
+    }
+}
+
+#[test]
 fn a_save_from_before_the_quality_setting_loads_as_high_and_unset() {
     let profile = Profile::from_text("version=1\ngold=120\nsettings.screen_shake=0\n");
     assert_eq!(profile.settings.graphics, GraphicsQuality::High);

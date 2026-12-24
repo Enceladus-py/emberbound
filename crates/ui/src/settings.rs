@@ -200,7 +200,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         *value = if step < 0 { next.max(0) } else { next.rem_euclid(max + 1) } as u8;
     };
     match row {
-        Row::Language => settings.language = cycle(&Lang::ALL, settings.language, step),
+        Row::Language => settings.choose_language(cycle(&Lang::ALL, settings.language, step)),
         Row::ScreenShake => settings.screen_shake = !settings.screen_shake,
         Row::Graphics => settings.choose_graphics(cycle(&GraphicsQuality::ALL, settings.graphics, step)),
         Row::HudSize => settings.hud_size = cycle(&HudSize::ALL, settings.hud_size, step),
@@ -581,6 +581,7 @@ mod tests {
         assert_eq!(settings.language, Lang::Tr);
         adjusted(Row::Language, &mut settings, 1);
         assert_eq!(settings.language, Lang::En, "it wraps around");
+        assert!(settings.language_picked, "the player's word is final");
         adjusted(Row::StickSize, &mut settings, -1);
         assert_eq!(settings.stick_size, StickSize::Small);
         adjusted(Row::StickSize, &mut settings, -1);

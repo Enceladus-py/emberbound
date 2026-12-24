@@ -352,9 +352,11 @@ struct Tour {
     out: std::path::PathBuf,
 }
 
-/// The tour starts past the first-run tutorial, so the fights show the fight.
+/// The tour starts past the first-run tutorial, so the fights show the fight,
+/// and in English wherever it runs (`EMBERBOUND_LANG` for another language).
 fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
     profile.tutorial_done = true;
+    profile.settings.follow_device(None);
 }
 
 /// Makes `profile` one that has been played a while.

@@ -140,9 +140,17 @@
         const loading = document.getElementById("loading");
         const canvas = loading.querySelector("canvas");
         const context = canvas.getContext("2d");
-        // The game's language: `?lang`, else the one saved, else English.
-        const saved = () => { try { return localStorage.getItem("emberbound.profile")?.match(/^settings\.language=(\w+)/m)?.[1]; } catch (_) { return null; } };
-        const turkish = (new URLSearchParams(location.search).get("lang") || saved() || "en").toLowerCase() === "tr";
+        // The game's language, as src/language.rs picks it: `?lang`, else the one
+        // the save keeps, else the browser's (no save, or one that follows the
+        // device), else English.
+        const known = (tag) => /^\s*(en|tr)(?![a-z])/i.exec(tag || "")?.[1].toLowerCase();
+        const kept = () => {
+          let save = null;
+          try { save = localStorage.getItem("emberbound.profile"); } catch (_) { /* private mode */ }
+          if (!save || /^settings\.language_by=device\s*$/m.test(save)) return null;
+          return known(save.match(/^settings\.language=(.*)/m)?.[1]);
+        };
+        const turkish = (known(new URLSearchParams(location.search).get("lang")) || kept() || known(navigator.language)) === "tr";
         const WORDS = turkish
           ? { load: "KÖZLER ÜFLENİYOR", wake: "EJDER UYANIYOR", fail: "YÜKLENEMEDİ - YENİDEN DENEMEK İÇİN DOKUN" }
           : { load: "KINDLING THE EMBERS", wake: "WAKING THE DRAGON", fail: "COULD NOT LOAD - TAP TO TRY AGAIN" };

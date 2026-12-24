@@ -23,8 +23,9 @@ contains no image or font files at all.
 The game speaks English and Turkish. Every name and line of text lives in
 one lexicon (`crates/domain/src/lexicon`); the names are invented words built
 from Turkic roots, listed with their meanings in [docs/naming.md](docs/naming.md).
-English is the default; add `?lang=tr` to the page URL (or set
-`EMBERBOUND_LANG=tr` natively) to play in Turkish.
+It starts in the device's language (English when that is neither), until the
+player picks one in Settings. For testing, `?lang=tr` in the page URL (or
+`EMBERBOUND_LANG=tr` natively) plays in Turkish without touching the save.
 
 The repository and crates keep their original `emberbound` names, and so do
 the save keys, so existing saves still load.
