@@ -55,8 +55,8 @@ leech.ron: InRun hero=73/100 lv=1 kills=0 slain=0 monsters=9 bosses=[] objective
 leech_mother.ron: InRun hero=107/135 lv=16 kills=218 slain=3 monsters=19 bosses=[] objectives=0
 loot_ashore.ron: InRun hero=55/100 lv=2 kills=120 slain=0 monsters=2 bosses=[DrownedCaptain@99%] objectives=0
 magma_slime.ron: InRun hero=100/100 lv=1 kills=16 slain=0 monsters=1 bosses=[] objectives=0
-meteor_rod.ron: InRun hero=74/95 lv=3 kills=21 slain=0 monsters=19 bosses=[] objectives=0
-meteor_rod_reach.ron: InRun hero=95/95 lv=5 kills=60 slain=0 monsters=20 bosses=[MossWyrm@85%] objectives=0
+meteor_rod.ron: InRun hero=44/70 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
+meteor_rod_reach.ron: InRun hero=74/95 lv=4 kills=58 slain=0 monsters=22 bosses=[MossWyrm@100%] objectives=0
 mossback.ron: InRun hero=41/100 lv=1 kills=0 slain=0 monsters=6 bosses=[] objectives=0
 no_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
 objective_beacons.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=2 bosses=[] objectives=1

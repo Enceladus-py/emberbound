@@ -24,9 +24,9 @@ use emberbound_domain::tuning::Tables;
 
 use crate::balance::Pick;
 
-/// Seconds a hero may fight a foe in front of them before a blow must have
-/// told. Long enough for a sand wurm's or a serpent's dive, and for walking
-/// up to a foe that comes in on the ring.
+/// Seconds of a run, the walk up to the foe included, by which a blow must
+/// have told. Long enough for a sand wurm's or a serpent's dive, and for a
+/// foe that comes in on the ring.
 const PATIENCE: f32 = 20.0;
 const STEPS_PER_SECOND: f32 = 60.0;
 
@@ -236,7 +236,7 @@ fn every_enemy_is_hurt_by_weapons_from_the_front() {
 }
 
 /// The whole table, by hand:
-/// `cargo test -p emberbound --no-default-features --lib unhurt -- --ignored --nocapture`.
+/// `cargo test -p emberbound --no-default-features --features unlocked --lib unhurt -- --ignored --nocapture`.
 #[test]
 #[ignore = "the whole table, for a change to weapons or defences"]
 fn every_weapon_hurts_every_enemy_from_the_front() {
