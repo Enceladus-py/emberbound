@@ -253,9 +253,10 @@
             venom: Some((per_second: 1.5, seconds: 0.5)),
             latches: true,
         ),
-        // A drowned knight is slow and armoured, and its `shield` blocks
-        // every blow from within `arc` degrees of where it faces; it turns
-        // to the hero at only `turn` degrees a second.
+        // A drowned knight is slow and armoured, and its `shield` blunts
+        // every blow from within `arc` degrees of where it faces: only
+        // `through` of the damage (a share, at least 1) gets past it. It
+        // turns to the hero at only `turn` degrees a second.
         (
             kind: DrownedKnight,
             max_health: 60.0,
@@ -266,7 +267,7 @@
             radius: 7.5,
             flies: false,
             behavior: Chase,
-            shield: Some((arc: 70.0, turn: 75.0)),
+            shield: Some((arc: 70.0, turn: 75.0, through: 0.5)),
         ),
         // A wisp blinks: it drifts at the hero for `rest` seconds, fades
         // out over `fade` seconds, reappears `distance` from them, fades
