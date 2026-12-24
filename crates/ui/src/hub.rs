@@ -51,6 +51,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             (choose, walk, place, turn_card, show_bubble).chain().run_if(in_state(GameState::Hearth)),
         )
+        .add_systems(Update, lift_veil.run_if(in_state(GameState::Hearth)))
         // After the menus have moved the focus for the frame.
         .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
 }
@@ -65,6 +66,13 @@ const GATE_TARGET: Vec2 = Vec2::new(44.0, 50.0);
 const BUBBLE_WIDTH: f32 = 280.0;
 const BUBBLE_OVER: f32 = 24.0;
 const BUBBLE_MARGIN: f32 = 12.0;
+/// How long the camp stays covered as it opens, in frames: it is raised anew
+/// each time, which takes a phone a long frame, and its figures show a frame
+/// after that. Then how many seconds the cover takes to lift, and the longest
+/// step it takes in one frame, so a slow frame never skips the fade.
+const VEIL_FRAMES: u8 = 3;
+const VEIL_SECONDS: f32 = 0.22;
+const VEIL_STEP: f32 = 0.034;
 /// The Talk button, where the attack button sits in a run: a thumb's reach.
 /// At least 56 pixels on the smallest phone, whose UI is drawn at 0.54.
 const TALK_SIZE: f32 = 106.0;
@@ -114,6 +122,14 @@ struct BubbleText;
 struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
+/// The night over the camp as it opens, the same as behind every menu, so
+/// leaving one the camp fades in instead of popping up piece by piece.
+#[derive(Component)]
+struct Veil {
+    /// Frames still to stay whole for, then the share of the fade left.
+    frames: u8,
+    left: f32,
+}
 /// Today's challenge, shown while the hero reads the board.
 #[derive(Component)]
 struct DailyCard {
@@ -195,6 +211,20 @@ fn spawn_camp(
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
     let runs = profile.stats.runs;
+    commands.spawn((
+        DespawnOnExit(GameState::Hearth),
+        Veil { frames: VEIL_FRAMES, left: 1.0 },
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        BackgroundColor(theme::NIGHT),
+        GlobalZIndex(theme::z::BANNER),
+        // Taps go through to the camp.
+        Pickable::IGNORE,
+    ));
     commands
         .spawn((
             DespawnOnExit(GameState::Hearth),
@@ -335,6 +365,26 @@ fn spawn_camp(
                 )],
             ));
         });
+}
+
+/// Fades the night off the camp once it stands, then takes it away.
+fn lift_veil(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut veils: Query<(Entity, &mut Veil, &mut BackgroundColor)>,
+) {
+    for (entity, mut veil, mut color) in &mut veils {
+        if veil.frames > 0 {
+            veil.frames -= 1;
+            continue;
+        }
+        veil.left -= time.delta_secs().min(VEIL_STEP) / VEIL_SECONDS;
+        if veil.left <= 0.0 {
+            commands.entity(entity).despawn();
+        } else {
+            color.0 = theme::NIGHT.with_alpha(veil.left);
+        }
+    }
 }
 
 /// Today's challenge: who plays it with what and where, what it starts with
@@ -734,6 +784,38 @@ pub(super) mod tests {
             match opens(npc) {
                 Some(screen) => assert_eq!(screens(&mut app), [ChangeScreen(screen)], "{npc:?}"),
                 None => assert_eq!(npc, NpcId::NoticeBoard),
+            }
+        }
+    }
+
+    /// Every time the camp opens, it is covered while it is raised, however
+    /// long that frame takes, then fades in and is left uncovered.
+    #[test]
+    fn the_camp_fades_in_each_time_it_opens() {
+        fn veil(app: &mut App) -> Option<f32> {
+            let mut veils = app.world_mut().query_filtered::<&BackgroundColor, With<Veil>>();
+            veils.iter(app.world()).next().map(|color| color.0.alpha())
+        }
+        let mut app = app();
+        for _ in 0..2 {
+            let step =
+                |ms| bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(ms));
+            assert_eq!(veil(&mut app), Some(1.0));
+            // A phone's long frames.
+            app.insert_resource(step(200));
+            app.update();
+            assert_eq!(veil(&mut app), Some(1.0), "covered while the camp is raised");
+            app.insert_resource(step(16));
+            let mut seen = vec![1.0];
+            while let Some(alpha) = veil(&mut app) {
+                seen.push(alpha);
+                assert!(seen.len() < 30, "lifted in under half a second");
+                app.update();
+            }
+            assert!(seen.is_sorted_by(|a, b| a >= b) && seen.len() > 8, "a fade: {seen:?}");
+            for screen in [GameState::Forge, GameState::Hearth] {
+                app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+                app.update();
             }
         }
     }
