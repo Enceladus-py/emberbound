@@ -55,6 +55,9 @@ pub mod z {
     pub const HUD: i32 = 0;
     pub const PAD: i32 = 5;
     pub const BOONS: i32 = 10;
+    /// A screen opened from the pause, over its card's layer and the line of
+    /// synergies there.
+    pub const PAUSE_SCREEN: i32 = 12;
     /// The first-run tutorial's opening card and speech bubble: over the
     /// boon cards, under the banners.
     pub const TUTORIAL: i32 = 15;

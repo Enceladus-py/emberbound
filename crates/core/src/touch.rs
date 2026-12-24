@@ -97,6 +97,18 @@ impl PauseCard {
     }
 }
 
+/// What the pause shows over the frozen run. The UI writes it; while it is
+/// anything but the card, Esc, Back, Enter and taps belong to that screen
+/// and never resume the run. Back on the card once the pause ends.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PauseScreen {
+    /// The pause card: Resume, Settings, Leave run.
+    #[default]
+    Card,
+    /// The settings, opened from the card.
+    Settings,
+}
+
 /// The player asked to fold or open the objectives tracker: a tap or a
 /// click on it. Presentation only.
 #[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -180,6 +192,7 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<PauseButton>()
         .init_resource::<ObjectivesButton>()
         .init_resource::<PauseCard>()
+        .init_resource::<PauseScreen>()
         .add_message::<ToggleObjectives>();
 }
 
