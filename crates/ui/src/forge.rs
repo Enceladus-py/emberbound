@@ -51,6 +51,8 @@ pub(crate) fn plugin(app: &mut App) {
                 choose,
                 zoom_by_wheel,
                 go_back,
+                follow_focus,
+                seek,
                 place_tree,
                 tree::place,
                 refresh,
@@ -75,6 +77,13 @@ const ZOOMS: [f32; 5] = [0.5, 0.75, 1.0, 1.25, 1.5];
 const FIRST_ZOOM: usize = 2;
 /// The sheet along the bottom, in design pixels.
 const SHEET_HEIGHT: f32 = 156.0;
+/// How far down its area the tree's middle sits.
+const ANCHOR_DOWN: f32 = 0.57;
+/// What a node panned to keeps clear of, in design pixels: the title, the
+/// tabs and the points above, the zoom buttons at the side, the sheet below.
+const CLEAR_ABOVE: f32 = 116.0;
+const CLEAR_BESIDE: f32 = 100.0;
+const CLEAR_BELOW: f32 = 12.0;
 /// The picked node's medallion on it.
 const SHEET_ART: f32 = 120.0;
 
@@ -87,11 +96,22 @@ struct View {
     picked: ForgeNode,
     /// Reset was pressed once: the next press resets.
     reset_armed: bool,
+    /// The node to pan to once the tree is laid out.
+    seek: Option<ForgeNode>,
+    /// The player dragged the tree.
+    dragged: bool,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { pan: Vec2::ZERO, zoom: FIRST_ZOOM, picked: ForgeNode::Start, reset_armed: false }
+        View {
+            pan: Vec2::ZERO,
+            zoom: FIRST_ZOOM,
+            picked: ForgeNode::Start,
+            reset_armed: false,
+            seek: None,
+            dragged: false,
+        }
     }
 }
 
@@ -191,7 +211,10 @@ fn spawn_forge(
     let next = tuning.forge.nodes.iter().map(|spec| spec.node);
     let next =
         next.into_iter().find(|&node| tree::standing(node, build, &tuning.forge) == tree::Standing::Open);
-    commands.insert_resource(View { picked: next.unwrap_or(ForgeNode::Start), ..default() });
+    let picked = next.unwrap_or(ForgeNode::Start);
+    commands.insert_resource(View { picked, seek: Some(picked), ..default() });
+    // The node on the sheet has the focus too, once it is spawned.
+    let mut focused = None;
     commands
         .spawn((
             DespawnOnExit(GameState::Forge),
@@ -227,7 +250,7 @@ fn spawn_forge(
                         Node {
                             position_type: PositionType::Absolute,
                             left: percent(50),
-                            top: percent(57),
+                            top: percent(ANCHOR_DOWN * 100.0),
                             width: px(0),
                             height: px(0),
                             ..default()
@@ -267,6 +290,9 @@ fn spawn_forge(
                             });
                             if let Some(ring) = ring {
                                 button.insert(FocusRing(ring));
+                            }
+                            if spec.node == picked {
+                                focused = Some(button.id());
                             }
                         }
                         tree::spawn_banners(anchor);
@@ -486,6 +512,9 @@ fn spawn_forge(
                 )],
             ));
         });
+    if focused.is_some() {
+        commands.insert_resource(MenuFocus(focused));
+    }
 }
 
 /// Drags on the tree pan it: on the canvas or a node, once a drag (where
@@ -504,6 +533,7 @@ fn pan_by_drag(
     // Window pixels, as the view's pan.
     if on_tree && target == drag.original_event_target() {
         view.pan += drag.delta;
+        view.dragged = true;
     }
 }
 
@@ -533,7 +563,7 @@ fn zoom_by_wheel(
 
 /// Puts the hint away once the tree has been moved.
 fn drop_hint(view: Option<Res<View>>, mut hints: Query<&mut Visibility, With<Hint>>) {
-    let moved = view.is_some_and(|view| view.pan != Vec2::ZERO || view.zoom != FIRST_ZOOM);
+    let moved = view.is_some_and(|view| view.dragged || view.zoom != FIRST_ZOOM);
     if moved {
         for mut visibility in &mut hints {
             visibility.set_if_neq(Visibility::Hidden);
@@ -735,6 +765,61 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
     if intent.back {
         screens.write(ChangeScreen(GameState::MainMenu));
     }
+}
+
+/// The view goes along when the keys move the focus to a node. A node the
+/// mouse hovers is in view already.
+fn follow_focus(
+    intent: Res<MenuInput>,
+    focus: Option<Res<MenuFocus>>,
+    items: Query<&Item>,
+    view: Option<ResMut<View>>,
+    mut steering: Local<u8>,
+) {
+    // The focus moves this frame or the next: the menu's own systems run
+    // before or after these.
+    *steering = if intent.navigate == IVec2::ZERO { steering.saturating_sub(1) } else { 2 };
+    let (Some(focus), Some(mut view)) = (focus, view) else { return };
+    if *steering == 0 || !focus.is_changed() {
+        return;
+    }
+    if let Some(&Item::Node(node)) = focus.0.and_then(|entity| items.get(entity).ok()) {
+        view.seek = Some(node);
+    }
+}
+
+/// The pan, from `pan`, that brings a node `offset` from the tree's middle
+/// and `side` across into sight in an area of `size`, moving no more than it
+/// must. All in window pixels, `scale` of them to a design pixel.
+fn pan_into_sight(pan: Vec2, offset: Vec2, side: f32, size: Vec2, scale: f32) -> Vec2 {
+    let at = size * Vec2::new(0.5, ANCHOR_DOWN) + offset + pan;
+    let half = Vec2::splat(side / 2.0);
+    let first = Vec2::new(CLEAR_BESIDE, CLEAR_ABOVE) * scale + half;
+    let last = size - Vec2::new(CLEAR_BESIDE, CLEAR_BELOW) * scale - half;
+    // An area too small for all that shows the node in its middle.
+    let (first, last) = (first.min((first + last) / 2.0), last.max((first + last) / 2.0));
+    pan + at.clamp(first, last) - at
+}
+
+/// Pans to the node sought, once the tree's area has its size.
+fn seek(
+    view: Option<ResMut<View>>,
+    scale: Option<Res<UiScale>>,
+    tuning: Res<Tuning>,
+    canvas: Query<&ComputedNode, With<Canvas>>,
+) {
+    let (Some(mut view), Ok(canvas)) = (view, canvas.single()) else { return };
+    let Some(node) = view.seek else { return };
+    let scale = scale.map_or(1.0, |scale| scale.0).max(0.01);
+    let size = canvas.size() * canvas.inverse_scale_factor() * scale;
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return;
+    }
+    let spec = tuning.forge.spec(node);
+    let zoom = ZOOMS[view.zoom];
+    let offset = Vec2::new(spec.at.0, -spec.at.1) * SPACING * zoom;
+    view.pan = pan_into_sight(view.pan, offset, node_size(spec.kind, zoom), size, scale);
+    view.seek = None;
 }
 
 /// Lays the tree out for the view: every node where the pan and
@@ -1015,6 +1100,53 @@ mod tests {
         assert!(lit(&mut app), "still");
         press(&mut app, Item::Node(ForgeNode::IronHearth));
         assert!(!lit(&mut app), "not to be had yet");
+    }
+
+    #[test]
+    fn it_opens_with_the_focus_on_the_node_the_sheet_tells_of() {
+        let app = app(0);
+        let picked = app.world().resource::<View>().picked;
+        assert_ne!(picked, ForgeNode::Start, "the next node to take");
+        let focused = app.world().resource::<MenuFocus>().0.expect("a focus");
+        assert_eq!(app.world().get::<Item>(focused), Some(&Item::Node(picked)));
+    }
+
+    #[test]
+    fn a_node_out_of_sight_is_panned_to_and_one_in_sight_is_left_be() {
+        // A phone's area over the sheet, at the scale the design has there.
+        let (size, scale) = (Vec2::new(844.0, 306.0), 0.54);
+        let middle = size * Vec2::new(0.5, ANCHOR_DOWN);
+        assert_eq!(pan_into_sight(Vec2::ZERO, Vec2::new(40.0, 20.0), 48.0, size, scale), Vec2::ZERO);
+        for spec in &Tuning::default().forge.nodes {
+            let offset = Vec2::new(spec.at.0, -spec.at.1) * SPACING;
+            let side = node_size(spec.kind, 1.0);
+            let at = middle + offset + pan_into_sight(Vec2::ZERO, offset, side, size, scale);
+            assert!(at.y - side / 2.0 >= CLEAR_ABOVE * scale - 0.01, "{:?} under the tabs", spec.node);
+            assert!(at.y + side / 2.0 <= size.y, "{:?} behind the sheet", spec.node);
+            assert!(at.x >= side / 2.0 && at.x <= size.x - side / 2.0, "{:?} off the side", spec.node);
+        }
+        // A window too small for it all: in the middle, and no panic.
+        assert!(pan_into_sight(Vec2::ZERO, Vec2::ZERO, 48.0, Vec2::splat(20.0), 1.0).is_finite());
+    }
+
+    #[test]
+    fn the_keys_take_the_view_along_but_a_hover_does_not() {
+        let mut app = app(0);
+        let mut items = app.world_mut().query::<(Entity, &Item)>();
+        let far = items
+            .iter(app.world())
+            .find(|(_, item)| **item == Item::Node(ForgeNode::GlassEmber))
+            .map(|(entity, _)| entity);
+        app.update();
+        app.world_mut().resource_mut::<View>().seek = None;
+        app.world_mut().resource_mut::<MenuFocus>().0 = far;
+        app.update();
+        assert_eq!(app.world().resource::<View>().seek, None, "a hover");
+        app.world_mut().resource_mut::<MenuInput>().navigate = IVec2::X;
+        app.world_mut().resource_mut::<MenuFocus>().0 = far;
+        app.update();
+        // No layout here, so it waits for one.
+        assert_eq!(app.world().resource::<View>().seek, Some(ForgeNode::GlassEmber));
     }
 
     #[test]
