@@ -11,14 +11,16 @@ stays for the browser. The full comparison, with sources, is the write-up in #26
 
 Risks to watch:
 
-- **Graphics drivers.** Old Mali and Adreno drivers are Bevy's known weak spot on Android. The game has run on the
-  emulator only, so real phones are still to be tried, and frame times to be measured on them (#73).
+- **Graphics drivers.** Mali and Adreno drivers are Bevy's known weak spot on Android. Two dependencies are patched for
+  them, see [third_party/README.md](../third_party/README.md). A Redmi Note 10S (Mali-G76, Android 11) no longer closes
+  with the patches. A Galaxy S25 (Adreno 830) froze before the last of them and is still to be tried with it. Frame
+  times are still to be measured (#73).
 - **Thin tooling.** There is no maintained one-step Rust tool for Android apps, so the Gradle project here is ours to
   keep. Its versions are tied to Bevy's (see the last section).
 - **Gaps in winit's Android backend.** It has no name for the Back button (we map it), and does not report the
   safe area: the screen's buttons may sit under a camera hole.
 - **Old phones.** The app allows Android 8, which the audio needs. Bevy's docs ask for Android 12 with `GameActivity`;
-  only Android 13 and 14 have been tried, on the emulator.
+  Android 13 and 14 have been tried on the emulator, and 11 on a phone.
 
 ## Android
 
@@ -97,6 +99,10 @@ uninstall the old one first, which also deletes its saves.
 adb logcat -s RustStdoutStderr:* bevy:* AndroidRuntime:* DEBUG:*
 adb shell run-as io.github.enceladuspy.alaz.debug cat files/emberbound-profile.txt    # the save
 ```
+
+**Without a cable**, use the screen a debug APK opens on (`TestActivity`, in `app/src/debug`, never in a release
+build). *Play* starts the game. After a crash, open the app again: the screen shows how the last starts ended and the
+end of their logs, and *Share report* sends that text to an app you choose. Read it before sending.
 
 ### How the phone's side works
 
