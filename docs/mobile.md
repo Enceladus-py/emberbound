@@ -12,15 +12,15 @@ stays for the browser. The full comparison, with sources, is the write-up in #26
 Risks to watch:
 
 - **Graphics drivers.** Mali and Adreno drivers are Bevy's known weak spot on Android. Two dependencies are patched for
-  them, see [third_party/README.md](../third_party/README.md). A Redmi Note 10S (Mali-G76, Android 11) no longer closes
-  with the patches. A Galaxy S25 (Adreno 830) froze before the last of them and is still to be tried with it. Frame
-  times are still to be measured (#73).
+  them, see [third_party/README.md](../third_party/README.md). A Redmi Note 10S (Mali-G76, Android 11) closed and
+  a Galaxy S25 (Adreno 830, Android 17) froze without them; both run the game with them. Frame times are still to be
+  measured (#73).
 - **Thin tooling.** There is no maintained one-step Rust tool for Android apps, so the Gradle project here is ours to
   keep. Its versions are tied to Bevy's (see the last section).
 - **Gaps in winit's Android backend.** It has no name for the Back button (we map it), and does not report the
   safe area: the screen's buttons may sit under a camera hole.
 - **Old phones.** The app allows Android 8, which the audio needs. Bevy's docs ask for Android 12 with `GameActivity`;
-  Android 13 and 14 have been tried on the emulator, and 11 on a phone.
+  Android 13 and 14 have been tried on the emulator, and 11 and 17 on phones.
 
 ## Android
 

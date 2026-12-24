@@ -24,6 +24,7 @@ wrong frames.
 
 **`src/batching/gpu_preprocessing.rs`**: the CPU prepares what is drawn, on every phone. Bevy already does so for Adreno
 730 and older and for old Mali drivers. On the Adreno 830 the GPU doing it hangs, and can take the whole phone with it
-([bevyengine/bevy#26691](https://github.com/bevyengine/bevy/issues/26691); a Galaxy S25 froze on our build too).
+([bevyengine/bevy#26691](https://github.com/bevyengine/bevy/issues/26691); a Galaxy S25 froze on our build too, and
+runs it with this change).
 
 Remove it, and its line in `[patch.crates-io]`, once Bevy has fixes of its own for both.
