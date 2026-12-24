@@ -33,7 +33,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (despawn_card, spawn_overlay).chain().run_if(resource_exists_and_changed::<PauseScreen>),
+                (despawn_card, spawn_overlay).chain().run_if(
+                    resource_exists_and_changed::<PauseScreen>.or(resource_exists_and_changed::<Language>),
+                ),
                 resume,
                 open_settings,
                 leave,

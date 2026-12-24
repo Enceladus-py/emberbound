@@ -40,6 +40,7 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             (adjust, go_back, disarm_reset, refresh_values, respawn_on_language)
                 .chain()
+                .before(over_the_run)
                 .run_if(any_with_component::<SettingsRoot>),
         );
 }
@@ -498,10 +499,16 @@ fn refresh_values(
 /// A new language rewrites every line, so the screen is built again.
 fn respawn_on_language(
     language: Res<Language>,
+    state: Res<State<GameState>>,
+    screen: Option<Res<PauseScreen>>,
     roots: Query<Entity, With<SettingsRoot>>,
     mut commands: Commands,
 ) {
     if !language.is_changed() || language.is_added() {
+        return;
+    }
+    // Closed over a run in this very frame: `over_the_run` clears them away.
+    if *state.get() == GameState::InRun && screen.is_none_or(|screen| *screen != PauseScreen::Settings) {
         return;
     }
     for root in &roots {
@@ -535,6 +542,36 @@ mod tests {
             assert_eq!(gone, [Row::Tutorial, Row::Reset]);
             assert_eq!(over_run.last(), Some(&Row::Back));
         }
+    }
+
+    #[test]
+    fn closing_them_over_a_run_leaves_none_behind_even_as_the_language_changes() {
+        use bevy::state::app::StatesPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .add_message::<MenuPressed>()
+            .insert_resource(crate::hearth::light_hearth(&mut Assets::default()))
+            .add_plugins(plugin);
+        app.insert_state(GameState::InRun);
+        app.update();
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.update();
+        let open = |app: &mut App| {
+            app.world_mut().query_filtered::<(), With<SettingsRoot>>().iter(app.world()).count()
+        };
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Settings;
+        app.update();
+        assert_eq!(open(&mut app), 1);
+        app.world_mut().resource_mut::<Language>().0 = Lang::Tr;
+        app.update();
+        assert_eq!(open(&mut app), 1, "drawn anew in the new language");
+        app.world_mut().resource_mut::<Language>().0 = Lang::En;
+        app.world_mut().resource_mut::<MenuInput>().back = true;
+        app.update();
+        app.update();
+        assert_eq!(*app.world().resource::<PauseScreen>(), PauseScreen::Card);
+        assert_eq!(open(&mut app), 0);
     }
 
     #[test]

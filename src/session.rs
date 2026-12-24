@@ -388,23 +388,32 @@ fn apply_chosen_boon(
     }
 }
 
+/// Seconds after another pause screen closed before a tap off the card
+/// resumes the run.
+const CARD_SETTLES: f32 = 0.4;
+
 /// Esc / P pause and resume a fight; Enter or a tap also resume, except
 /// that while the pause screen's card shows ([`PauseCard`]) a tap on it and
 /// Enter are its buttons' (Resume, Leave run). Losing window focus (another
 /// tab, app or notification) pauses too, so the hero is never left to die
 /// unattended. Boon choice is never paused. While the pause shows another
 /// screen ([`PauseScreen`]: the settings), presses are that screen's, also
-/// the one that closes it, whichever system hears it first. Each asks with a [`Command`],
-/// which `commands` carries out.
+/// the one that closes it, whichever system hears it first; and for
+/// [`CARD_SETTLES`] seconds after it a tap off the card is only the second of
+/// a double tap on that screen's Back. Each asks with a [`Command`], which
+/// `commands` carries out.
 fn toggle_pause(
+    time: Res<Time>,
     input: Res<MenuInput>,
     phase: Res<State<RunPhase>>,
     card: Res<PauseCard>,
     screen: Res<PauseScreen>,
+    mut unsettled: Local<f32>,
     mut queue: ResMut<CommandQueue>,
 ) {
+    *unsettled = if screen.is_changed() { CARD_SETTLES } else { (*unsettled - time.delta_secs()).max(0.0) };
     let on_card = *screen == PauseScreen::Card && !screen.is_changed();
-    let tap_resumes = input.tap.is_some_and(|tap| !card.covers(tap));
+    let tap_resumes = *unsettled == 0.0 && input.tap.is_some_and(|tap| !card.covers(tap));
     let enter_resumes = input.confirm && !card.shown();
     let command = match phase.get() {
         RunPhase::Fighting if input.pause || input.unwatched => Command::Pause,
@@ -1159,6 +1168,25 @@ mod tests {
         assert_eq!(phase(&app), RunPhase::Paused, "back lands on the pause card");
         press(&mut app, |intent| intent.pause = true);
         assert_eq!(phase(&app), RunPhase::Fighting, "the next one resumes");
+    }
+
+    #[test]
+    fn a_double_tap_on_the_settings_back_stays_on_the_pause_card() {
+        let mut app = app();
+        press(&mut app, |intent| intent.pause = true);
+        app.insert_resource(PauseScreen::Settings);
+        app.update();
+        app.insert_resource(PauseScreen::Card);
+        app.update();
+        let corner = |intent: &mut MenuInput| intent.tap = Some(Vec2::new(10.0, 10.0));
+        press(&mut app, corner);
+        assert_eq!(phase(&app), RunPhase::Paused, "the second tap was still Back's");
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_millis(200)));
+        for _ in 0..3 {
+            app.update();
+        }
+        press(&mut app, corner);
+        assert_eq!(phase(&app), RunPhase::Fighting, "a moment later a tap off the card resumes");
     }
 
     #[test]
