@@ -716,6 +716,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .init_resource::<PlayerProfile>()
             .init_resource::<Language>()
+            .insert_resource(UnlockAll(false))
             .insert_resource(Viewed(HeroId::Duelist))
             .insert_resource(Previewed(None))
             .add_systems(Update, show_preview);
@@ -732,6 +733,9 @@ mod tests {
         assert_ne!(shown(&mut app, again), empty, "a rebuilt screen shows the hero");
         let mut names = app.world_mut().query_filtered::<&Text, With<PreviewName>>();
         assert!(names.iter(app.world()).any(|text| text.0 == "OWN LOOK"), "the look is named");
+        // Yildra is locked in a new game: the preview says what it takes.
+        let mut hints = app.world_mut().query_filtered::<&Text, With<PreviewHint>>();
+        assert!(hints.iter(app.world()).any(|text| text.0.starts_with("UNLOCK ")), "locked");
     }
 
     #[test]

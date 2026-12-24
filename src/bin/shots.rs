@@ -13,7 +13,7 @@
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map.
-//! with `looks`, heroes in dyed skins; with `resize`, the world as the window
+//!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
 //! gear and a Forge build: what only a used profile spawns is seen too.
