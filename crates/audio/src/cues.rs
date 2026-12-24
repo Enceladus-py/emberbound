@@ -1,5 +1,7 @@
 //! When each sound plays.
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, HeroState, LeveledUp, Player,
@@ -56,43 +58,58 @@ fn hits(
     speaker.play_at(id, 1.0, loudness);
 }
 
-fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
-    for death in deaths.read() {
-        let id = match death.kind {
-            // Buzkar's monsters (#191) borrow the sound of their woods kin.
-            ActorKind::Monster(
-                MonsterKind::Slime
-                | MonsterKind::FrostSlime
-                | MonsterKind::Scarab
-                | MonsterKind::BogToad
-                | MonsterKind::Leech
-                | MonsterKind::MagmaSlime,
-            ) => SoundId::SlimeDeath,
-            ActorKind::Monster(
-                MonsterKind::Bat
-                | MonsterKind::IceBat
-                | MonsterKind::Wisp
-                | MonsterKind::Imp
-                | MonsterKind::AshWraith,
-            ) => SoundId::BatDeath,
-            ActorKind::Monster(
-                MonsterKind::Goblin
-                | MonsterKind::SnowWolf
-                | MonsterKind::MummyArcher
-                | MonsterKind::DuneScorpion,
-            ) => SoundId::GoblinDeath,
-            ActorKind::Monster(
-                MonsterKind::Wyrmling
-                | MonsterKind::Yeti
-                | MonsterKind::SandWurm
-                | MonsterKind::DrownedKnight
-                | MonsterKind::ObsidianGolem,
-            ) => SoundId::WyrmlingDeath,
-            ActorKind::Dragon(_) => SoundId::DragonRoar,
-            ActorKind::Hero => continue,
-        };
-        speaker.play(id, 1.0);
+/// The slain, each kind of sound once a frame at most, and like the hits
+/// quieter in quick succession: a horde burnt at once falls with one voice.
+fn deaths(
+    time: Res<Time>,
+    mut deaths: MessageReader<ActorDied>,
+    mut last: Local<HashMap<SoundId, f32>>,
+    mut speaker: Speaker,
+) {
+    let now = time.elapsed_secs();
+    for id in deaths.read().filter_map(|death| death_sound(death.kind)) {
+        let since = last.get(&id).map_or(f32::MAX, |last| now - last);
+        let Some(loudness) = attacks::hit_loudness(since) else { continue };
+        last.insert(id, now);
+        speaker.play_at(id, 1.0, loudness);
     }
+}
+
+/// What the fall of `kind` sounds like; the hero's is silent.
+fn death_sound(kind: ActorKind) -> Option<SoundId> {
+    Some(match kind {
+        // Buzkar's monsters (#191) borrow the sound of their woods kin.
+        ActorKind::Monster(
+            MonsterKind::Slime
+            | MonsterKind::FrostSlime
+            | MonsterKind::Scarab
+            | MonsterKind::BogToad
+            | MonsterKind::Leech
+            | MonsterKind::MagmaSlime,
+        ) => SoundId::SlimeDeath,
+        ActorKind::Monster(
+            MonsterKind::Bat
+            | MonsterKind::IceBat
+            | MonsterKind::Wisp
+            | MonsterKind::Imp
+            | MonsterKind::AshWraith,
+        ) => SoundId::BatDeath,
+        ActorKind::Monster(
+            MonsterKind::Goblin
+            | MonsterKind::SnowWolf
+            | MonsterKind::MummyArcher
+            | MonsterKind::DuneScorpion,
+        ) => SoundId::GoblinDeath,
+        ActorKind::Monster(
+            MonsterKind::Wyrmling
+            | MonsterKind::Yeti
+            | MonsterKind::SandWurm
+            | MonsterKind::DrownedKnight
+            | MonsterKind::ObsidianGolem,
+        ) => SoundId::WyrmlingDeath,
+        ActorKind::Dragon(_) => SoundId::DragonRoar,
+        ActorKind::Hero => return None,
+    })
 }
 
 /// A run of embers climbs in pitch.
@@ -337,5 +354,25 @@ mod tests {
         assert!(fades(&mut app, &NIGHT_SOUNDS).iter().all(|fade| *fade > 0.0 && *fade < 1.0));
         go(&mut app, GameState::Heroes, 1.5);
         assert!(fades(&mut app, &NIGHT_SOUNDS).is_empty());
+    }
+
+    /// A horde burnt in one step falls with one voice for each kind of
+    /// sound, not a stack of the same one (#479).
+    #[test]
+    fn a_horde_falling_at_once_is_heard_once() {
+        let mut app = camp_app();
+        app.add_message::<ActorDied>().add_systems(Update, deaths);
+        let fallen = [MonsterKind::Bat, MonsterKind::IceBat, MonsterKind::Slime];
+        for kind in fallen.into_iter().cycle().take(12) {
+            let kind = ActorKind::Monster(kind);
+            let died = ActorDied { entity: Entity::PLACEHOLDER, kind, position: Vec2::ZERO, raised: false };
+            app.world_mut().write_message(died);
+        }
+        app.update();
+        let world = app.world_mut();
+        let mut heard: Vec<SoundId> = world.query::<&Voice>().iter(world).map(|voice| voice.id).collect();
+        heard.retain(|id| id.death());
+        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert!(heard.contains(&SoundId::BatDeath) && heard.contains(&SoundId::SlimeDeath));
     }
 }

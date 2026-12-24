@@ -138,10 +138,18 @@ impl SoundId {
         )
     }
 
+    /// A monster falling: heard by the dozen when a horde burns.
+    pub fn death(self) -> bool {
+        matches!(
+            self,
+            SoundId::SlimeDeath | SoundId::BatDeath | SoundId::GoblinDeath | SoundId::WyrmlingDeath
+        )
+    }
+
     /// How many takes there are of it, so that what is heard over and over
     /// is not the same each time.
     pub fn takes(self) -> usize {
-        if self.attack() { 4 } else { 1 }
+        if self.attack() || self.death() { 4 } else { 1 }
     }
 
     /// The sound as mono 16-bit samples at `sample_rate`, ready to play.
@@ -160,7 +168,6 @@ impl SoundId {
 }
 
 const SQUARE: Wave = Wave::Square { duty: 0.5 };
-const THIN: Wave = Wave::Square { duty: 0.25 };
 
 /// The recipe for `id`.
 pub fn sound(id: SoundId) -> Sound {
@@ -204,29 +211,28 @@ pub fn sound(id: SoundId) -> Sound {
             .and(0.015, tone(Wave::Sine, 880.0, soft(0.16)).volume(0.12)),
         Finisher => Sound::of(tone(Wave::Sine, 150.0, soft(0.22)).slide(52.0).volume(0.42))
             .and(0.0, air(0.04, 0.2).band(420.0, 1_050.0).volume(0.4)),
-        HeroHurt => {
-            Sound::of(tone(Wave::Saw, 320.0, Envelope::blip(0.22)).slide(90.0).lowpass(1_600.0).volume(0.6))
-                .and(0.0, tone(Wave::Noise, 900.0, Envelope::blip(0.1)).volume(0.35))
-        }
-        Dash => Sound::of(
-            tone(Wave::Noise, 600.0, Envelope::blip(0.18)).slide(4_000.0).lowpass(3_000.0).volume(0.4),
-        ),
+        // A dull knock and a short groan: it must be heard, not hurt (#479).
+        HeroHurt => Sound::of(tone(Wave::Saw, 290.0, soft(0.2)).slide(95.0).lowpass(800.0).volume(0.62))
+            .and(0.0, air(0.006, 0.08).band(900.0, 420.0).volume(0.5)),
+        // The hero's own rush of air, over as soon as the dash is.
+        Dash => Sound::of(air(0.05, 0.13).band(380.0, 900.0).volume(0.8)),
         // A low whump of fire rushing outward.
         FlameNova => Sound::of(
             tone(Wave::Noise, 300.0, Envelope::blip(0.35)).slide(1_400.0).lowpass(1_800.0).volume(0.55),
         )
         .and(0.0, tone(Wave::Saw, 110.0, Envelope::blip(0.25)).slide(55.0).lowpass(900.0).volume(0.45)),
-        // A metallic clang: a short ring over a knock.
-        Bulwark => Sound::of(tone(SQUARE, 620.0, Envelope::blip(0.22)).vibrato(0.01, 30.0).volume(0.3))
-            .and(0.0, tone(THIN, 1_550.0, Envelope::blip(0.16)).volume(0.2))
-            .and(0.0, tone(Wave::Noise, 900.0, Envelope::blip(0.05)).lowpass(1_500.0).volume(0.45)),
+        // A shield struck like a gong: a warm ring over a knock.
+        Bulwark => Sound::of(tone(Wave::Triangle, 440.0, soft(0.26)).vibrato(0.01, 30.0).volume(0.3))
+            .and(0.0, tone(Wave::Sine, 663.0, soft(0.2)).volume(0.16))
+            .and(0.0, tone(Wave::Sine, 150.0, soft(0.1)).slide(90.0).volume(0.3))
+            .and(0.0, air(0.006, 0.05).band(900.0, 500.0).volume(0.4)),
         // A rising two-note call, like a horn.
         Rally => Sound::of(tone(Wave::Triangle, 392.0, Envelope::blip(0.14)).volume(0.45))
             .and(0.1, tone(Wave::Triangle, 587.0, Envelope::blip(0.3)).vibrato(0.02, 6.0).volume(0.5))
             .and(0.1, tone(SQUARE, 587.0, Envelope::blip(0.2)).lowpass(1_200.0).volume(0.15)),
-        // A bright two-note chime.
-        EmberPickup => Sound::of(tone(Wave::Triangle, 1_320.0, Envelope::blip(0.06)).volume(0.45))
-            .and(0.035, tone(Wave::Triangle, 1_760.0, Envelope::blip(0.09)).volume(0.4)),
+        // A small two-note chime: every kill drops an ember.
+        EmberPickup => Sound::of(tone(Wave::Triangle, 1_320.0, soft(0.06)).volume(0.22))
+            .and(0.035, tone(Wave::Triangle, 1_760.0, soft(0.09)).volume(0.19)),
         // A rising arpeggio.
         LevelUp => Sound::of(tone(SQUARE, 523.0, Envelope::blip(0.12)).volume(0.35))
             .and(0.08, tone(SQUARE, 659.0, Envelope::blip(0.12)).volume(0.35))
@@ -234,17 +240,17 @@ pub fn sound(id: SoundId) -> Sound {
             .and(0.24, tone(SQUARE, 1_047.0, Envelope::blip(0.35)).vibrato(0.02, 7.0).volume(0.4)),
         BoonPick => Sound::of(tone(Wave::Triangle, 660.0, Envelope::blip(0.25)).slide(1_320.0).volume(0.5))
             .and(0.05, tone(Wave::Sine, 1_980.0, Envelope::blip(0.3)).vibrato(0.01, 9.0).volume(0.3)),
-        SlimeDeath => Sound::of(
-            tone(Wave::Sine, 300.0, Envelope::blip(0.25)).slide(60.0).vibrato(0.2, 18.0).volume(0.6),
-        ),
-        BatDeath => Sound::of(tone(THIN, 2_000.0, Envelope::blip(0.15)).slide(700.0).volume(0.35)),
-        GoblinDeath => {
-            Sound::of(tone(Wave::Saw, 420.0, Envelope::blip(0.22)).slide(140.0).lowpass(1_800.0).volume(0.5))
+        // The slain fall by the dozen, so each goes softly, if louder than the
+        // blow that struck it (#479).
+        SlimeDeath => {
+            Sound::of(tone(Wave::Sine, 290.0, soft(0.22)).slide(65.0).vibrato(0.2, 18.0).volume(0.42))
         }
-        WyrmlingDeath => {
-            Sound::of(tone(Wave::Saw, 260.0, Envelope::blip(0.3)).slide(80.0).vibrato(0.08, 12.0).volume(0.5))
-                .and(0.0, tone(Wave::Noise, 700.0, Envelope::blip(0.2)).lowpass(1_200.0).volume(0.35))
-        }
+        BatDeath => Sound::of(tone(Wave::Triangle, 980.0, soft(0.13)).slide(430.0).volume(0.24)),
+        GoblinDeath => Sound::of(tone(Wave::Saw, 380.0, soft(0.19)).slide(135.0).lowpass(900.0).volume(0.42)),
+        WyrmlingDeath => Sound::of(
+            tone(Wave::Saw, 240.0, soft(0.28)).slide(80.0).vibrato(0.08, 12.0).lowpass(800.0).volume(0.42),
+        )
+        .and(0.0, air(0.01, 0.18).band(520.0, 260.0).volume(0.4)),
         // A long, growling sweep down.
         DragonRoar => Sound::of(
             tone(
@@ -367,10 +373,11 @@ mod tests {
         }
     }
 
-    /// What is heard several times a second must not wear the ear out (#467).
+    /// What is heard several times a second must not wear the ear out (#467,
+    /// #479).
     #[test]
-    fn attacks_are_soft_and_vary() {
-        for id in SoundId::ALL.into_iter().filter(|id| id.attack()) {
+    fn what_is_heard_often_is_soft_and_varies() {
+        for id in SoundId::ALL.into_iter().filter(|id| id.attack() || id.death()) {
             for take in 0..id.takes() {
                 let samples = id.take(take, RATE);
                 let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
@@ -385,6 +392,24 @@ mod tests {
                 assert!(brightness < 0.35, "{id:?} take {take} is harsh ({brightness})");
                 assert!(take == 0 || samples != id.take(0, RATE));
             }
+        }
+    }
+
+    /// Nothing in the thick of a fight carries much more than the blows, or
+    /// has its weight in the piercing range (#479).
+    #[test]
+    fn a_fight_has_nothing_shrill_in_it() {
+        use SoundId::*;
+        // The loudness of a sound's steps: high notes weigh more, as they do
+        // to the ear.
+        let sharpness = |id: SoundId| {
+            let samples = id.samples(RATE);
+            samples.windows(2).map(|w| (w[1] as f32 - w[0] as f32).powi(2)).sum::<f32>().sqrt()
+        };
+        let blow = SoundId::ALL.into_iter().filter(|id| id.attack()).map(sharpness).fold(0.0, f32::max);
+        for id in [SlimeDeath, BatDeath, GoblinDeath, WyrmlingDeath, EmberPickup, HeroHurt, Dash, Bulwark] {
+            let sharp = sharpness(id);
+            assert!(sharp < blow * 1.25, "{id:?} is sharp: {sharp} beside {blow}");
         }
     }
 
