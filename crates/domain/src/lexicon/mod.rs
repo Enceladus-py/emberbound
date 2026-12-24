@@ -1234,7 +1234,7 @@ mod tests {
         assert_eq!(effect_line(Lang::En, &clamped), "-12% special move cooldown");
         // Run variety: the new kut's stats read the same way.
         assert_eq!(line(Lang::En, Stat::Knockback, Change::Times(1.5)), "+50% knockback");
-        assert_eq!(line(Lang::Tr, Stat::BossDamage, Change::Plus(0.25)), "+%25 kadim ejderhalara hasar");
+        assert_eq!(line(Lang::Tr, Stat::BossDamage, Change::Plus(0.25)), "+%25 bosslara hasar");
         assert_eq!(line(Lang::En, Stat::HaloEmbers, Change::Plus(2.0)), "+2 embers circling you");
     }
 
@@ -1292,9 +1292,55 @@ mod tests {
         }
     }
 
+    /// Most bosses are no dragons (a captain, a hydra, a serpent): a line that
+    /// speaks of any boss, or of several, must not call them so. Names (the
+    /// Dragonbane kut, the Dragonslayer feat) are left out, and so are the
+    /// lines about a dragon who is one (Buzhan and Kulhan come home).
+    #[test]
+    fn no_line_about_bosses_in_general_says_dragon() {
+        use crate::boons::Boon;
+        use crate::objective::ObjectiveKind;
+
+        let mut keys = vec![
+            Key::PayDragons,
+            Key::HudDragons,
+            Key::HudDragonsCleared,
+            Key::HudMoreBosses,
+            Key::ChestOffer,
+            Key::GameOverVerdict,
+            Key::VictoryVerdict,
+            Key::BestRun,
+            Key::StatDragons,
+            Key::BossEnraged,
+            Key::DragonDescends,
+            Key::DragonEnrages,
+            Key::DragonDefiant,
+            Key::EldersReturn,
+            Key::RealmCleared,
+            Key::EncoreBegins,
+            // The lessons can be played again in any realm.
+            Key::Tutorial(TutorialLine::Ready),
+            Key::StatName(Stat::BossDamage),
+            Key::BoonDescription(Boon::Dragonbane),
+            Key::AchievementBlurb(AchievementId::Dragonslayer),
+            Key::AchievementBlurb(AchievementId::SwiftHunter),
+            Key::DailyOrder(ObjectiveKind::Reckoning),
+        ];
+        let titles = ObjectiveKind::Reckoning.titles();
+        keys.extend((0..titles).map(|title| Key::ObjectiveTitle(ObjectiveKind::Reckoning, title)));
+        for key in keys {
+            for lang in Lang::ALL {
+                let line = text(lang, key).to_lowercase();
+                for word in ["dragon", "elder", "wyrm", "ejder", "kadim"] {
+                    assert!(!line.contains(word), "{key:?} speaks of any boss but says {word:?}: {line}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn fill_replaces_numbered_blanks_in_any_order() {
-        assert_eq!(fill(Lang::En, Key::HudDragons, &[&1, &3]), "Dragons 1/3");
+        assert_eq!(fill(Lang::En, Key::HudDragons, &[&1, &3]), "Bosses 1/3");
         assert_eq!(fill(Lang::En, Key::ChooseBoon, &[&4]), "Level 4  -  choose a kut");
         assert_eq!(fill(Lang::En, Key::MenuPlay, &[]), "Play");
     }
