@@ -608,7 +608,7 @@ const WEST: Side = Side {
         xbow(hand(8, 9, true), (-1, 0), false, false, None),
     ],
     glaive: [
-        glaive(hand(9, 10, false), Some((11, 11))),
+        glaive(hand(5, 10, false), Some((3, 11))),
         glaive(hand(11, 8, false), Some((13, 8))),
         glaive(hand(4, 8, true), Some((2, 8))),
         glaive(hand(3, 9, true), None),
@@ -1232,6 +1232,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The glaive at rest shows from every side:
+    /// turned to the left it is ahead of him, not behind his
+    /// back (#476).
+    #[test]
+    fn the_held_glaive_is_seen_from_every_side() {
+        for (i, idle) in idle(Arm::Glaive, None).chunks(4).enumerate() {
+            let (hx, hy) = SIDES[i].glaive[0].disc.unwrap();
+            let steel = (-1..=1)
+                .flat_map(|y| (-1..=1).map(move |x| (hx + x, hy + y)))
+                .filter(|&(x, y)| [WHITE, STEEL, STONE_LIGHT, STONE].contains(&idle[0].get(x, y)));
+            assert!(steel.count() >= 4, "facing {i}");
+        }
+        assert!(WEST.glaive[0].disc.unwrap().0 < 6 && EAST.glaive[0].disc.unwrap().0 > 6);
     }
 
     /// The longbow he holds has its string towards his body and its belly
