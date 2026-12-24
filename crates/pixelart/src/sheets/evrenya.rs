@@ -58,10 +58,12 @@ struct Grip {
     front: bool,
     /// How far the staff runs past the hand to the skull.
     len: i32,
+    /// Whether the flail's chain hangs slack from the haft, not swung.
+    slack: bool,
 }
 
 const fn grip(x: i32, y: i32, dx: i32, dy: i32, front: bool) -> Grip {
-    Grip { hand: (x, y), dir: (dx, dy), front, len: 6 }
+    Grip { hand: (x, y), dir: (dx, dy), front, len: 6, slack: false }
 }
 
 impl Grip {
@@ -69,6 +71,11 @@ impl Grip {
     /// short, or pointed at the camera.
     const fn short(self, len: i32) -> Grip {
         Grip { len, ..self }
+    }
+
+    /// The same grip with the flail's chain hanging from the haft.
+    const fn slack(self) -> Grip {
+        Grip { slack: true, ..self }
     }
 }
 
@@ -150,7 +157,7 @@ const SOUTH: Side = Side {
         ],
         [grip(3, 11, 0, -1, true), grip(7, 7, 1, 0, true), grip(7, 7, 1, 0, true), grip(5, 9, 1, 0, true)],
         [
-            grip(3, 11, -1, -1, true),
+            grip(3, 10, -1, -1, true).slack(),
             grip(2, 6, 1, -1, true),
             grip(3, 5, -1, -1, true),
             grip(3, 9, -1, 1, true),
@@ -198,7 +205,7 @@ const SOUTH_EAST: Side = Side {
         ],
         [grip(4, 11, 0, -1, true), grip(10, 7, 1, 0, true), grip(10, 7, 1, 0, true), grip(8, 9, 1, 0, true)],
         [
-            grip(4, 11, -1, -1, true),
+            grip(3, 10, -1, -1, true).slack(),
             grip(3, 6, -1, -1, true),
             grip(5, 5, 1, -1, true),
             grip(6, 9, 1, 1, true),
@@ -251,7 +258,7 @@ const EAST: Side = Side {
             grip(10, 9, 1, 0, true),
         ],
         [
-            grip(11, 11, 1, -1, true),
+            grip(11, 10, 1, -1, true).slack(),
             grip(7, 6, -1, -1, true),
             grip(10, 5, 1, -1, true),
             grip(11, 9, 1, 1, true),
@@ -305,7 +312,7 @@ const NORTH_EAST: Side = Side {
             grip(12, 9, 1, 0, true),
         ],
         [
-            grip(12, 11, 1, -1, true),
+            grip(12, 10, 1, -1, true).slack(),
             grip(12, 6, -1, -1, true),
             grip(10, 5, 1, -1, true),
             grip(12, 9, 1, -1, true),
@@ -359,7 +366,7 @@ const NORTH: Side = Side {
             grip(12, 9, 1, 0, true),
         ],
         [
-            grip(13, 11, 1, -1, true),
+            grip(12, 10, 1, -1, true).slack(),
             grip(13, 6, 1, -1, true),
             grip(11, 5, -1, -1, true),
             grip(13, 9, 1, -1, true),
@@ -413,7 +420,7 @@ const NORTH_WEST: Side = Side {
             grip(10, 9, -1, 0, false),
         ],
         [
-            grip(12, 11, 1, -1, false),
+            grip(12, 10, 1, -1, false).slack(),
             grip(12, 6, 1, -1, false),
             grip(9, 5, -1, -1, false),
             grip(11, 9, -1, -1, false),
@@ -466,7 +473,7 @@ const WEST: Side = Side {
             grip(6, 9, -1, 0, false),
         ],
         [
-            grip(9, 11, -1, -1, false),
+            grip(4, 10, -1, -1, false).slack(),
             grip(11, 6, 1, -1, false),
             grip(6, 5, -1, -1, false),
             grip(6, 9, -1, 1, false),
@@ -520,7 +527,7 @@ const SOUTH_WEST: Side = Side {
             grip(5, 9, -1, 0, true),
         ],
         [
-            grip(3, 11, -1, -1, false),
+            grip(3, 10, -1, -1, false).slack(),
             grip(4, 6, 1, -1, false),
             grip(4, 5, -1, -1, true),
             grip(5, 9, -1, 1, true),
@@ -739,6 +746,23 @@ fn fitted(grip: Grip, view: View) -> Grip {
     grip
 }
 
+/// How far the flail reaches past the hand to its chain's last link, swung.
+const CHAIN_REACH: i32 = 4;
+
+/// `grip` drawn back along the swung flail until the chain's last link is
+/// inside the frame (with room for the outline).
+fn fitted_chain(grip: Grip) -> Grip {
+    let mut grip = grip;
+    for _ in 0..4 {
+        let (x, y) = (grip.hand.0 + grip.dir.0 * CHAIN_REACH, grip.hand.1 + grip.dir.1 * CHAIN_REACH);
+        if grip.slack || ((1..=14).contains(&x) && (1..=14).contains(&y)) {
+            break;
+        }
+        grip.hand = (grip.hand.0 - grip.dir.0, grip.hand.1 - grip.dir.1);
+    }
+    grip
+}
+
 /// A line of `color` from `from` to `to`, leaving out both ends.
 fn sleeve(canvas: &mut Canvas, from: (i32, i32), to: (i32, i32), color: Rgba) {
     let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs());
@@ -750,8 +774,7 @@ fn sleeve(canvas: &mut Canvas, from: (i32, i32), to: (i32, i32), color: Rgba) {
 }
 
 /// Draws what she holds in `grip`, with her sleeve from `shoulder` to the
-/// hand in `wear`'s colours; `swing` sways the flail's chain a pixel
-/// either way.
+/// hand in `wear`'s colours; `swing` sways the flail's slack chain.
 fn draw_arm(canvas: &mut Canvas, arm: Arm, side: &Side, grip: Grip, swing: i32, wear: &Wear) {
     let (hx, hy) = grip.hand;
     let (dx, dy) = grip.dir;
@@ -794,14 +817,19 @@ fn draw_arm(canvas: &mut Canvas, arm: Arm, side: &Side, grip: Grip, swing: i32, 
             }
         }
         Arm::Flail => {
-            // A short dark haft, then the chain's links rising from it
-            // toward the ball that circles her.
+            // A short dark haft, then the chain's links: hanging from its
+            // end at rest, or flying out from it, swung, toward the ball
+            // that circles her.
             let (x, y) = at(1);
             canvas.set(x, y, BARK);
-            for k in 2..=4 {
-                let (x, y) = at(k);
-                let off = if k == 4 { swing } else { 0 };
-                let (x, y) = if dx == 0 { (x + off, y) } else { (x, y + off) };
+            for k in 2..=CHAIN_REACH {
+                let (x, y) = if grip.slack {
+                    // The end of the chain sways in toward her.
+                    let sway = if k == CHAIN_REACH { swing.abs() } else { 0 };
+                    (hx + dx * (2 - sway), hy + dy + k - 1)
+                } else {
+                    at(k)
+                };
                 canvas.set(x, y, if k % 2 == 0 { STEEL } else { STONE_LIGHT });
             }
         }
@@ -931,7 +959,11 @@ fn frame(
     let side = SIDES[side];
     let lit = |canvas: Canvas| canvas.swapped(wear.flicker[flicker % 2]);
     let dip = bob.body;
-    let grip = if arm == Arm::Staff { fitted(grip, side.view) } else { grip };
+    let grip = match arm {
+        Arm::Staff => fitted(grip, side.view),
+        Arm::Whistle => grip,
+        Arm::Flail => fitted_chain(grip),
+    };
     let cloths: Vec<(&Cloth, Canvas)> = dress
         .cloths
         .iter()
@@ -1127,6 +1159,44 @@ mod tests {
                     assert_eq!(row.chars().count(), 16, "{row:?}");
                 }
             }
+        }
+    }
+
+    /// The flail's chain is whole and inside the frame (with room for the
+    /// outline) in every pose, hangs at rest, and shows from every side: also
+    /// where her right arm is on the far side, behind her.
+    #[test]
+    fn the_flails_chain_is_never_cut_off() {
+        let links = |grip: Grip, side: &Side, swing: i32| {
+            let mut wide = Canvas::new(48, 48);
+            let moved = |(x, y): (i32, i32)| (x + 16, y + 16);
+            let grip = Grip { hand: moved(grip.hand), ..grip };
+            draw_arm(&mut wide, Arm::Flail, &Side { shoulder: grip.hand, ..*side }, grip, swing, &OWN);
+            (0..48)
+                .flat_map(|y| (0..48).map(move |x| (x, y)))
+                .filter(|&(x, y)| [STEEL, STONE_LIGHT].contains(&wide.get(x, y)))
+                .map(|(x, y)| (x - 16, y - 16))
+                .collect::<Vec<_>>()
+        };
+        for (i, side) in SIDES.iter().enumerate() {
+            let grips = side.grips[weapon_index(Arm::Flail)];
+            for (pose, grip) in grips.into_iter().enumerate() {
+                for swing in [-1, 0, 1] {
+                    let seen = links(fitted_chain(grip), side, swing);
+                    assert_eq!(seen.len(), 3, "facing {i}, pose {pose}");
+                    assert!(
+                        seen.iter().all(|(x, y)| (1..=14).contains(x) && (1..=14).contains(y)),
+                        "facing {i}, pose {pose}: {seen:?}"
+                    );
+                }
+            }
+            assert!(grips[0].slack && grips[1..].iter().all(|grip| !grip.slack));
+            assert!(links(grips[0], side, 0).iter().all(|&(_, y)| y >= grips[0].hand.1));
+        }
+        for idle in idle(Arm::Flail, None).chunks(4) {
+            let link = |x: i32, y: i32| [STEEL, STONE_LIGHT].contains(&idle[0].get(x, y));
+            let shown = (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).filter(|&(x, y)| link(x, y));
+            assert!(shown.count() >= 3, "the chain is hidden");
         }
     }
 
