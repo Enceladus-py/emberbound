@@ -92,12 +92,26 @@ pub struct SwingCooldown {
     remaining: f32,
     swings: u32,
     chain: ComboChain,
+    /// Whether the last blow was a finisher.
+    finisher: bool,
 }
 
 impl SwingCooldown {
     /// Whether the next swing may happen now.
     pub fn is_ready(&self) -> bool {
         self.remaining <= 0.0
+    }
+
+    /// Whether the blow under way is a combo finisher: until the next one,
+    /// for what strikes on between them (a flail's ball).
+    pub fn finishing(&self) -> bool {
+        self.finisher
+    }
+
+    /// A blow struck a moment ago, a finisher or not.
+    #[cfg(test)]
+    pub(crate) fn struck(finisher: bool) -> Self {
+        Self { finisher, ..default() }
     }
 
     /// Blows struck in the combo's chain so far.
@@ -261,6 +275,7 @@ pub fn swing(
     cues.write(GameCue::SwordSwing);
     // Every few blows in a row, a finisher: harder, further, and brighter.
     let finisher = cooldown.chain.blow(&combo);
+    cooldown.finisher = finisher;
     if finisher {
         cues.write(GameCue::ComboFinisher);
     }
@@ -303,7 +318,8 @@ pub fn swing(
 
     if orbits {
         // A flail's ball strikes on its own as it circles (see
-        // `crate::flail`); the blow only counts towards the boons.
+        // `crate::flail`), as hard as this blow; here it only counts towards
+        // the boons and the combo.
         return;
     }
     if finisher {

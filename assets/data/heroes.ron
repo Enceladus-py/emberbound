@@ -225,9 +225,11 @@
         ),
         // A chain flail: while she swings it, a spiked ball circles her at
         // the reach, striking whatever it meets. Each enemy is struck at
-        // most once per cooldown.
+        // most once per cooldown. During a combo's finisher the ball strikes
+        // `combo.damage` times as hard (#507): with the plain blows at 13,
+        // three make as much as three of 15.5 did before.
         ChainFlail: (
-            attack: (damage: 15.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
+            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 110.0),
             cooldown: 0.5,
             // The radius of the ball's circle around her.
             reach: 18.0,

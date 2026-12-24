@@ -1,8 +1,8 @@
 // Regression (#487): Asena's Fury hurries the Chain Flail. The rush of kills
 // shortened the cooldown a swing leaves, but the ball turned and struck again
 // by her plain one, so the kut did nothing for her. With three stacks,
-// whirling the ball for 10 s in a 160-monster horde, she makes 93 kills at
-// this seed; she made 74 while the ball ignored the rush.
+// whirling the ball for 10 s in a 160-monster horde, she made 93 kills at
+// this seed (92 since #507); she made 74 while the ball ignored the rush.
 (
     seed: 2,
     ticks: 600,
