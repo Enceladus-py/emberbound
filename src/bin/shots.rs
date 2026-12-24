@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|looks|resize|pause|map]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -32,7 +32,6 @@ use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::hub::NpcId;
 use emberbound_domain::lexicon::Lang;
-use emberbound_domain::looks::{Dye, Skin};
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_ui::CampHero;
@@ -72,7 +71,7 @@ enum Step {
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
-    Dress(Skin, Option<Dye>),
+    Dress(emberbound_domain::looks::Skin, Option<emberbound_domain::looks::Dye>),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
     /// Walk the hero to a place in the camp or on its path.
@@ -162,6 +161,7 @@ fn forge() -> Vec<Step> {
 /// Heroes in skins of other colours: in the Shop, on the skins' own screen,
 /// in the camp on the way back and in a run.
 fn looks() -> Vec<Step> {
+    use emberbound_domain::looks::{Dye, Skin};
     let mut steps = vec![Step::Wait(60), Step::Played];
     for (skin, dye) in [
         (Skin::SkyWolf, Some(Dye::Rose)),
