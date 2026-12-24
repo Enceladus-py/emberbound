@@ -80,6 +80,8 @@ impl Profile {
         let s = &self.settings;
         let flag = |on: bool| if on { "1" } else { "0" };
         lines.push(format!("settings.language={}", s.language.tag()));
+        // The loading screens read both lines too (`index.html`).
+        lines.push(format!("settings.language_by={}", if s.language_picked { "player" } else { "device" }));
         lines.push(format!("settings.screen_shake={}", flag(s.screen_shake)));
         lines.push(format!("settings.haptics={}", flag(s.haptics)));
         lines.push(format!("settings.stick_size={}", s.stick_size.slug()));
@@ -287,7 +289,13 @@ impl Profile {
             "selected.dragon" => set_some(&mut self.selected.dragon, DragonId::from_slug(value)),
             "selected.realm" => set_some(&mut self.selected.realm, RealmId::from_slug(value)),
             "selected.trial" => set(&mut self.trial, value),
-            "settings.language" => set_some(&mut self.settings.language, Lang::from_tag(value)),
+            // A save that doesn't say who chose its language keeps it.
+            "settings.language" => {
+                if let Some(language) = Lang::from_tag(value) {
+                    self.settings.choose_language(language);
+                }
+            }
+            "settings.language_by" => self.settings.language_picked = value != "device",
             "settings.screen_shake" => set_flag(&mut self.settings.screen_shake, value),
             "settings.haptics" => set_flag(&mut self.settings.haptics, value),
             "settings.stick_size" => set_some(&mut self.settings.stick_size, StickSize::from_slug(value)),

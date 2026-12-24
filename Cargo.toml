@@ -82,6 +82,10 @@ web-sys = { version = "0.3", features = [
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+# Already in the tree through Bevy's text; used to ask the computer for its language.
+sys-locale = { version = "0.3", optional = true }
+
 [target.'cfg(target_os = "android")'.dependencies]
 # Already in the tree through Bevy; used to call the activity's Java side (src/haptics.rs).
 jni = "0.21"
@@ -97,7 +101,7 @@ unlocked = ["emberbound_domain/unlocked"]
 # with no system libraries (alsa, udev, wayland) and in a fraction of the time.
 presentation = [
     "bevy/2d", "bevy/ui", "bevy/bevy_audio", "bevy/wav",
-    "dep:emberbound_ui", "dep:emberbound_audio", "dep:emberbound_view3d", "emberbound_world/view",
+    "dep:sys-locale", "dep:emberbound_ui", "dep:emberbound_audio", "dep:emberbound_view3d", "emberbound_world/view",
 ]
 # Debug keys for play-testing (see src/cheats.rs). Never enabled in releases.
 cheats = ["presentation"]

@@ -2492,6 +2492,7 @@ dependencies = [
  "emberbound_world",
  "jni 0.21.1",
  "js-sys",
+ "sys-locale",
  "wasm-bindgen",
  "web-sys",
 ]
