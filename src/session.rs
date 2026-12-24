@@ -411,7 +411,8 @@ fn toggle_pause(
     mut unsettled: Local<f32>,
     mut queue: ResMut<CommandQueue>,
 ) {
-    *unsettled = if screen.is_changed() { CARD_SETTLES } else { (*unsettled - time.delta_secs()).max(0.0) };
+    let switched = screen.is_changed() && !screen.is_added();
+    *unsettled = if switched { CARD_SETTLES } else { (*unsettled - time.delta_secs()).max(0.0) };
     let on_card = *screen == PauseScreen::Card && !screen.is_changed();
     let tap_resumes = *unsettled == 0.0 && input.tap.is_some_and(|tap| !card.covers(tap));
     let enter_resumes = input.confirm && !card.shown();
@@ -1157,13 +1158,13 @@ mod tests {
     fn a_screen_over_the_pause_keeps_every_press_to_itself() {
         let mut app = app();
         press(&mut app, |intent| intent.pause = true);
-        app.insert_resource(PauseScreen::Settings);
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Settings;
         press(&mut app, |intent| (intent.pause, intent.back) = (true, true));
         press(&mut app, |intent| intent.confirm = true);
         press(&mut app, |intent| intent.tap = Some(Vec2::new(10.0, 10.0)));
         assert_eq!(phase(&app), RunPhase::Paused, "none of them resumes");
         // The press that closes it, heard after the screen has gone.
-        app.insert_resource(PauseScreen::Card);
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Card;
         press(&mut app, |intent| (intent.pause, intent.back) = (true, true));
         assert_eq!(phase(&app), RunPhase::Paused, "back lands on the pause card");
         press(&mut app, |intent| intent.pause = true);
@@ -1174,9 +1175,9 @@ mod tests {
     fn a_double_tap_on_the_settings_back_stays_on_the_pause_card() {
         let mut app = app();
         press(&mut app, |intent| intent.pause = true);
-        app.insert_resource(PauseScreen::Settings);
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Settings;
         app.update();
-        app.insert_resource(PauseScreen::Card);
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Card;
         app.update();
         let corner = |intent: &mut MenuInput| intent.tap = Some(Vec2::new(10.0, 10.0));
         press(&mut app, corner);
