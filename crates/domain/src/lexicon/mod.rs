@@ -1470,6 +1470,34 @@ mod tests {
         }
     }
 
+    /// What a player collects or picks has a name of its own: two things
+    /// that do not do the same are never called the same.
+    #[test]
+    fn no_two_things_share_a_name() {
+        let is_name = |key: &Key| {
+            matches!(
+                key,
+                Key::PotionName(_)
+                    | Key::BoonTitle(_)
+                    | Key::GearName(_)
+                    | Key::SynergyName(_)
+                    | Key::SkinName(_)
+                    | Key::Weapon(_)
+                    | Key::Signature(_)
+                    | Key::ForgeNodeName(_)
+            )
+        };
+        let mut shared = Vec::new();
+        for lang in Lang::ALL {
+            let mut named = std::collections::BTreeMap::<String, Vec<Key>>::new();
+            for key in Key::all().into_iter().filter(is_name) {
+                named.entry(text(lang, key).to_lowercase()).or_default().push(key);
+            }
+            shared.extend(named.into_iter().filter(|(_, keys)| keys.len() > 1));
+        }
+        assert!(shared.is_empty(), "{shared:#?}");
+    }
+
     /// The growth banner names what the dragon breathes: only Kivo's is
     /// fire (#496).
     #[test]

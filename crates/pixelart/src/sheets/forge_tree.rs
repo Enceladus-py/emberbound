@@ -191,7 +191,7 @@ const PICTURES: [[&str; 12]; 30] = [
         ".BB..BB..BB.",
         "............",
     ],
-    // Deep Roots: a sprout and what holds it.
+    // Hearth Root: a sprout and what holds it.
     [
         "....LL......",
         "...LlLl.LL..",
