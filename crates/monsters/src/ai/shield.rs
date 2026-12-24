@@ -1,6 +1,6 @@
 //! A drowned knight's shield turns to the hero, but slowly: at most its
 //! `turn` a second, so a hero quick on their feet gets round it and
-//! strikes where the shield is not ([`Shielded`]: `combat` blocks the
+//! strikes where the shield is not ([`Shielded`]: `combat` blunts the
 //! blows from in front of it). A shield not yet raised snaps to the hero
 //! on its bearer's first step.
 
@@ -55,7 +55,7 @@ mod tests {
             .world_mut()
             .spawn((
                 Monster { kind: MonsterKind::DrownedKnight, xp_reward: 1 },
-                Shielded { facing: Vec2::ZERO, arc: 1.2, turn },
+                Shielded { facing: Vec2::ZERO, arc: 1.2, turn, through: 0.5 },
                 Transform::default(),
             ))
             .id();

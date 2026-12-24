@@ -2,14 +2,15 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
 //! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
-//! with `resize`, the world as the window changes size.
+//! with `resize`, the world as the window changes size; with `pause`, the
+//! pause card and the settings over a run, as a phone shows them.
 //!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
@@ -20,12 +21,13 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::WindowResolution;
 use emberbound::{GameplayPlugins, PresentationPlugins};
-use emberbound_core::{CommandQueue, GameState, HeroState, PlayerProfile, RunGear};
+use emberbound_core::{CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::hub::NpcId;
+use emberbound_domain::lexicon::Lang;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_ui::CampHero;
@@ -58,6 +60,12 @@ enum Step {
     Resize(u32, u32),
     /// Turn the mouse wheel by a notch: up (1) or down (-1).
     Wheel(f32),
+    /// Play as with fingers: the touch controls and rows show.
+    Touch,
+    /// Pick a language, as in the settings.
+    Speak(Lang),
+    /// Show this over the paused run.
+    Pause(PauseScreen),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
 }
@@ -154,6 +162,36 @@ fn resize() -> Vec<Step> {
     ]
 }
 
+/// The pause (its card, then the settings over the run), on a touch screen.
+fn pause() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("pause-{name}"));
+    vec![
+        Step::Wait(60),
+        Step::Touch,
+        Step::Send(vec![Command::StartRun { seed: Some(11) }, Command::SpawnHorde { count: 24 }]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(150),
+        Step::Send(vec![Command::Pause]),
+        Step::Wait(30),
+        shot("card"),
+        Step::Pause(PauseScreen::Settings),
+        Step::Wait(30),
+        shot("settings"),
+        Step::Pause(PauseScreen::Card),
+        Step::Wait(30),
+        // The same in Turkish, picked right there over the run.
+        Step::Pause(PauseScreen::Settings),
+        Step::Speak(Lang::Tr),
+        Step::Wait(30),
+        shot("settings-tr"),
+        Step::Pause(PauseScreen::Card),
+        Step::Wait(30),
+        shot("card-tr"),
+        Step::Speak(Lang::En),
+        Step::Wait(10),
+    ]
+}
+
 /// The tour: every menu screen, then a fight in each realm.
 fn tour() -> Vec<Step> {
     let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
@@ -238,6 +276,8 @@ fn tour() -> Vec<Step> {
         }
     }
     steps.extend(long_run_end());
+    steps.extend([Step::Go(GameState::MainMenu), Step::Wait(20), Step::Clear]);
+    steps.extend(pause());
     steps
 }
 
@@ -400,6 +440,18 @@ fn run_tour(
             });
             true
         }
+        Step::Touch => {
+            commands.insert_resource(InputMode::Touch);
+            true
+        }
+        Step::Speak(lang) => {
+            profile.settings.language = lang;
+            true
+        }
+        Step::Pause(screen) => {
+            commands.insert_resource(screen);
+            true
+        }
         Step::Visit(npc) => {
             camp.visit(npc);
             true
@@ -431,6 +483,7 @@ fn main() {
         Some("camp") => camp(),
         Some("forge") => forge(),
         Some("resize") => resize(),
+        Some("pause") => pause(),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");

@@ -1,5 +1,7 @@
 //! Pause overlay: shown while [`RunPhase::Paused`]. A small card with the
-//! word "Paused", a Resume button and a Leave run button. Esc resumes, and
+//! word "Paused", a Resume button, a Settings button (the settings open over
+//! the frozen run, [`PauseScreen::Settings`], and lead back here) and a
+//! Leave run button. Esc resumes, and
 //! a tap off the card too, which is the app's job; Enter and a tap on the
 //! card press its buttons, so the app is told where the card is
 //! ([`PauseCard`]). Resume sends [`Command::Resume`]. Leave run asks once
@@ -7,9 +9,10 @@
 //! seconds sends [`Command::LeaveRun`]: the run ends as a fall, on its end
 //! screen, so a stray tap never loses it.
 
+use bevy::ecs::schedule::SystemCondition;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use emberbound_core::{CommandQueue, GameState, Language, PauseCard, RunPhase, SpriteLibrary};
+use emberbound_core::{CommandQueue, GameState, Language, PauseCard, PauseScreen, RunPhase, SpriteLibrary};
 use emberbound_domain::command::Command;
 use emberbound_domain::lexicon::Key;
 use emberbound_pixelart::UiIcon;
@@ -26,8 +29,38 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnExit(RunPhase::Paused), |mut card: ResMut<PauseCard>| card.0 = None)
         .add_systems(OnEnter(RunPhase::Paused), spawn_overlay)
         .add_systems(OnExit(GameState::InRun), |mut card: ResMut<PauseCard>| card.0 = None)
-        .add_systems(Update, (resume, leave, disarm, place_card).chain().run_if(in_state(RunPhase::Paused)));
+        .add_systems(OnExit(RunPhase::Paused), back_to_card)
+        .add_systems(OnExit(GameState::InRun), back_to_card)
+        .add_systems(
+            Update,
+            (
+                (despawn_card, spawn_overlay).chain().run_if(
+                    resource_exists_and_changed::<PauseScreen>
+                        .or_eager(resource_exists_and_changed::<Language>),
+                ),
+                resume,
+                open_settings,
+                leave,
+                disarm,
+                place_card,
+            )
+                .chain()
+                .run_if(in_state(RunPhase::Paused)),
+        );
 }
+
+/// The next pause opens on the card.
+fn back_to_card(mut screen: ResMut<PauseScreen>) {
+    screen.set_if_neq(PauseScreen::Card);
+}
+
+/// The pause overlay: a veil with the card on it.
+#[derive(Component)]
+struct Overlay;
+
+/// The button to the settings.
+#[derive(Component)]
+struct SettingsButton;
 
 /// The button back into the fight.
 #[derive(Component)]
@@ -48,12 +81,24 @@ struct LeaveCaption;
 #[derive(Component)]
 struct Card;
 
+/// Clears the card away for another screen, or for a fresh one in the
+/// language just picked there.
+fn despawn_card(mut commands: Commands, overlays: Query<Entity, With<Overlay>>) {
+    for overlay in &overlays {
+        commands.entity(overlay).despawn();
+    }
+}
+
 fn spawn_overlay(
     mut commands: Commands,
     language: Res<Language>,
     library: Res<SpriteLibrary>,
     intro: Query<(), With<IntroCard>>,
+    screen: Res<PauseScreen>,
 ) {
+    if *screen != PauseScreen::Card {
+        return;
+    }
     // The tutorial's opening card freezes the fight and speaks for itself.
     if !intro.is_empty() {
         return;
@@ -70,6 +115,7 @@ fn spawn_overlay(
         ..default()
     };
     commands.spawn((
+        Overlay,
         // The phase exit removes it; the run-scoped tag is a safety net.
         DespawnOnExit(RunPhase::Paused),
         DespawnOnExit(GameState::InRun),
@@ -113,8 +159,19 @@ fn spawn_overlay(
                     ],
                 ),
                 (
-                    LeaveButton::default(),
+                    SettingsButton,
                     MenuItem { order: 1, adjustable: false },
+                    button(),
+                    BackgroundColor(theme::PANEL),
+                    BorderColor::all(theme::PANEL_BORDER),
+                    children![
+                        ui_icon(&library, UiIcon::Settings, 2.0, theme::PARCHMENT),
+                        label(say(lang, Key::SettingsTitle), font::BODY, theme::PARCHMENT),
+                    ],
+                ),
+                (
+                    LeaveButton::default(),
+                    MenuItem { order: 2, adjustable: false },
                     button(),
                     BackgroundColor(theme::PANEL),
                     BorderColor::all(theme::PANEL_BORDER),
@@ -137,6 +194,17 @@ fn resume(
 ) {
     if pressed.read().any(|press| buttons.contains(press.item)) && !queue.has_waiting(&Command::Resume) {
         queue.push_back(Command::Resume);
+    }
+}
+
+/// A press of Settings shows them over the frozen run.
+fn open_settings(
+    mut pressed: MessageReader<MenuPressed>,
+    buttons: Query<(), With<SettingsButton>>,
+    mut screen: ResMut<PauseScreen>,
+) {
+    if pressed.read().any(|press| buttons.contains(press.item)) {
+        *screen = PauseScreen::Settings;
     }
 }
 
@@ -229,6 +297,43 @@ mod tests {
 
     fn leaving(app: &App) -> bool {
         app.world().resource::<CommandQueue>().has_waiting(&Command::LeaveRun)
+    }
+
+    fn count<C: Component>(app: &mut App) -> usize {
+        app.world_mut().query_filtered::<(), With<C>>().iter(app.world()).count()
+    }
+
+    #[test]
+    fn settings_take_the_cards_place_and_give_it_back_over_the_same_run() {
+        let mut app = app();
+        let witness = app.world_mut().spawn(DespawnOnExit(GameState::InRun)).id();
+        let mut buttons = app.world_mut().query_filtered::<Entity, With<SettingsButton>>();
+        let item = buttons.single(app.world()).expect("the pause card has Settings");
+        app.world_mut().write_message(MenuPressed { item, step: 1 });
+        app.update();
+        app.update();
+        assert_eq!(*app.world().resource::<PauseScreen>(), PauseScreen::Settings);
+        assert_eq!(count::<Overlay>(&mut app), 0, "the card's buttons are out of the way");
+        assert_eq!(app.world().resource::<PauseCard>().0, None);
+
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Card;
+        app.update();
+        assert_eq!(count::<Overlay>(&mut app), 1, "one card again");
+        assert!(app.world().get_entity(witness).is_ok(), "the run never ended");
+        assert_eq!(*app.world().resource::<State<RunPhase>>().get(), RunPhase::Paused);
+    }
+
+    #[test]
+    fn the_next_pause_opens_on_the_card() {
+        let mut app = app();
+        *app.world_mut().resource_mut::<PauseScreen>() = PauseScreen::Settings;
+        app.update();
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Fighting);
+        app.update();
+        assert_eq!(*app.world().resource::<PauseScreen>(), PauseScreen::Card);
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
+        app.update();
+        assert_eq!(count::<Overlay>(&mut app), 1);
     }
 
     #[test]

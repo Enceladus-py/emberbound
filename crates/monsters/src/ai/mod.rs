@@ -94,7 +94,7 @@ pub(crate) fn attach_brain(
     if let Some(shield) = spec.shield {
         // Raised at the hero on its first step.
         let (arc, turn) = (shield.arc.to_radians(), shield.turn.to_radians());
-        entity.insert(Shielded { facing: Vec2::ZERO, arc, turn });
+        entity.insert(Shielded { facing: Vec2::ZERO, arc, turn, through: shield.through });
     }
 }
 

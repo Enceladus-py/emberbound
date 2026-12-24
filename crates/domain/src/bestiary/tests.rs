@@ -171,10 +171,14 @@ fn malformed_latches_shields_and_blinks_are_refused() {
     let leech = b_index(MonsterKind::Leech);
     assert!(refused(|b| b.monsters[leech].venom = None).contains("drains by its venom"));
     let knight = b_index(MonsterKind::DrownedKnight);
-    let wide = Shield { arc: 180.0, turn: 60.0 };
+    let wide = Shield { arc: 180.0, turn: 60.0, through: 0.5 };
     assert!(refused(|b| b.monsters[knight].shield = Some(wide)).contains("shield's arc"));
-    let stuck = Shield { arc: 70.0, turn: 0.0 };
+    let stuck = Shield { arc: 70.0, turn: 0.0, through: 0.5 };
     assert!(refused(|b| b.monsters[knight].shield = Some(stuck)).contains("shield turn"));
+    for through in [0.0, 1.5, f32::NAN] {
+        let shield = Shield { arc: 70.0, turn: 60.0, through };
+        assert!(refused(|b| b.monsters[knight].shield = Some(shield)).contains("shield's through"));
+    }
     let wisp = b_index(MonsterKind::Wisp);
     let nowhere =
         Behavior::Blink { rest: 1.0, fade: 0.3, distance: 0.0, strike_speed: 100.0, strike_time: 0.4 };
