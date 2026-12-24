@@ -307,18 +307,36 @@ fn scroll_to_focus(
     scroll.0.y = scroll.0.y.max(0.0);
 }
 
-fn scroll_by_wheel(wheel: On<PointerScroll>, mut list: Query<&mut ScrollPosition, With<List>>) {
-    let Ok(mut scroll) = list.single_mut() else { return };
-    let lines = match wheel.unit {
-        MouseScrollUnit::Line => wheel.y * LINE_PIXELS,
-        MouseScrollUnit::Pixel => wheel.y,
-    };
-    scroll.0.y = (scroll.0.y - lines).max(0.0);
+/// Moves the list by `by` design pixels, no further than its ends. The
+/// layout clamps only what it draws: a position left past the last row would
+/// have to be scrolled all the way back before the list moved again.
+fn scroll_list(view: &ComputedNode, scroll: &mut ScrollPosition, by: f32) {
+    let end = (view.content_size().y - view.size().y).max(0.0) * view.inverse_scale_factor();
+    scroll.0.y = (scroll.0.y + by).clamp(0.0, end);
 }
 
-fn scroll_by_drag(drag: On<PointerDrag>, mut list: Query<&mut ScrollPosition, With<List>>) {
-    if let Ok(mut scroll) = list.single_mut() {
-        scroll.0.y = (scroll.0.y - drag.delta.y).max(0.0);
+fn scroll_by_wheel(
+    wheel: On<PointerScroll>,
+    ui_scale: Res<UiScale>,
+    mut list: Query<(&ComputedNode, &mut ScrollPosition), With<List>>,
+) {
+    let Ok((view, mut scroll)) = list.single_mut() else { return };
+    let lines = match wheel.unit {
+        MouseScrollUnit::Line => wheel.y * LINE_PIXELS,
+        MouseScrollUnit::Pixel => wheel.y / ui_scale.0,
+    };
+    scroll_list(view, &mut scroll, -lines);
+}
+
+/// A row stays under the finger: drags come in window pixels, and the list
+/// scrolls in design ones.
+fn scroll_by_drag(
+    drag: On<PointerDrag>,
+    ui_scale: Res<UiScale>,
+    mut list: Query<(&ComputedNode, &mut ScrollPosition), With<List>>,
+) {
+    if let Ok((view, mut scroll)) = list.single_mut() {
+        scroll_list(view, &mut scroll, -drag.delta.y / ui_scale.0);
     }
 }
 
@@ -494,6 +512,44 @@ mod tests {
         assert!(fills.contains(&0.734), "{fills:?}");
         assert!(texts.contains(&"UNTOUCHABLE".to_owned()), "an unlocked secret shows: {texts:?}");
         assert!(texts.contains(&"+¤500".to_owned()), "its reward: {texts:?}");
+    }
+
+    /// On a phone (design pixels drawn at half size) the list moves as far as
+    /// the finger, stops at its ends, and turns round at once there.
+    #[test]
+    fn the_list_follows_the_finger_and_stops_at_its_ends() {
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::picking::pointer::{Location, PointerButton, PointerId};
+
+        let mut app = app(|_| {});
+        open(&mut app);
+        app.insert_resource(UiScale(0.5));
+        let list = app.world_mut().query_filtered::<Entity, With<List>>().single(app.world()).unwrap();
+        // 330 design pixels of a list 1330 long, at half size.
+        app.world_mut().entity_mut(list).insert(ComputedNode {
+            size: Vec2::new(340.0, 165.0),
+            content_size: Vec2::new(340.0, 665.0),
+            inverse_scale_factor: 2.0,
+            ..ComputedNode::DEFAULT
+        });
+        let mut drag = |up: f32| {
+            let location = Location {
+                target: NormalizedRenderTarget::None { width: 844, height: 390 },
+                position: Vec2::ZERO,
+            };
+            app.world_mut().trigger(PointerDrag {
+                entity: list,
+                pointer: Pointer::new(PointerId::Touch(1), location),
+                button: PointerButton::Primary,
+                distance: Vec2::new(0.0, -up),
+                delta: Vec2::new(0.0, -up),
+            });
+            app.world().get::<ScrollPosition>(list).unwrap().0.y
+        };
+        assert_eq!(drag(100.0), 200.0, "100 pixels of the screen are 200 of the design");
+        assert_eq!(drag(5_000.0), 1_000.0, "the last row at the bottom");
+        assert_eq!(drag(-50.0), 900.0, "and back up at once");
+        assert_eq!(drag(-5_000.0), 0.0);
     }
 
     #[test]
