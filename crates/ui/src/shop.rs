@@ -386,8 +386,10 @@ fn shop_button(order: u32, name: String, owned: String) -> impl Bundle {
 }
 
 /// A store product: its name and what it gives on the left, and that it
-/// comes on mobile on the right.
+/// comes on mobile on the right (in the app itself, only that it comes).
 fn product_row(name: Key, blurb: Key, lang: Lang) -> impl Bundle {
+    let on_mobile = cfg!(any(target_os = "android", target_os = "ios"));
+    let soon = if on_mobile { Key::ComingSoon } else { Key::ShopOnMobile };
     (
         Node {
             justify_content: JustifyContent::SpaceBetween,
@@ -403,7 +405,7 @@ fn product_row(name: Key, blurb: Key, lang: Lang) -> impl Bundle {
                     label(say(lang, blurb), font::SMALL, theme::MUTED),
                 ],
             ),
-            label(say(lang, Key::ShopOnMobile), font::SMALL, theme::EMBER),
+            label(say(lang, soon), font::SMALL, theme::EMBER),
         ],
     )
 }

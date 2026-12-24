@@ -1,6 +1,11 @@
 //! Sends text out of the game: to the system share sheet where the device
 //! has one (phones), else to the clipboard. Used for a daily run's result.
 
+/// Whether the game has somewhere to send a text: a Share button shows only
+/// where it does. Off the web not yet (Android's share sheet would go through
+/// `MainActivity`).
+pub(crate) const AVAILABLE: bool = cfg!(target_arch = "wasm32");
+
 /// Hands `text` to the browser's share sheet, or failing that its
 /// clipboard. Whether either took it; off the web, never.
 #[cfg(target_arch = "wasm32")]
