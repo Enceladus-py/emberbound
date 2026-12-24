@@ -76,6 +76,8 @@ enum Step {
     Pause(PauseScreen),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
+    /// Walk the hero to a place in the camp or on its path.
+    Stroll(f32, f32),
 }
 
 /// The Hearth camp (#424): as a new player finds it, talking to everyone, and
@@ -112,8 +114,21 @@ fn camp() -> Vec<Step> {
     for &npc in NpcId::ALL.iter().filter(|&&npc| npc != NpcId::DragonKeeper) {
         steps.extend([Step::Visit(npc), Step::Wait(150), shot(npc.slug())]);
     }
+    steps.extend(cliff());
     // The last shot is saved a frame or two after it is taken.
     steps.push(Step::Wait(10));
+    steps
+}
+
+/// Out of the camp along the torch-lit path to the cliff (#447).
+fn cliff() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("cliff-{name}"));
+    let mut steps = vec![Step::Go(GameState::Hearth), Step::Wait(60), Step::Stroll(100.0, -6.0)];
+    let trail = emberbound_domain::hub::HubTable::shipped().trail;
+    for (index, &(x, y)) in trail.path.iter().enumerate().skip(1) {
+        steps.extend([Step::Stroll(x, y), shot(&format!("path-{index}"))]);
+    }
+    steps.extend([Step::Wait(25), shot("coming-out"), Step::Wait(200), shot("credits"), Step::Wait(10)]);
     steps
 }
 
@@ -465,6 +480,7 @@ fn run_tour(
     mut hero: ResMut<HeroState>,
     mut profile: ResMut<PlayerProfile>,
     mut camp: ResMut<CampHero>,
+    tuning: Res<Tuning>,
     mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -554,6 +570,10 @@ fn run_tour(
             camp.visit(npc);
             true
         }
+        // As fast as the hero walks at 60 frames a second.
+        Step::Stroll(x, y) => {
+            camp.stroll(&tuning.hub, (x, y), tuning.hub.speed / 60.0) || tour.frames > 1_200
+        }
         Step::Shot(name) => {
             let path = tour.out.join(format!("{:02}-{name}.png", tour.at));
             info!("shot {}", path.display());
@@ -579,6 +599,7 @@ fn main() {
         .unwrap_or((1280, 720));
     let steps = match args.next().as_deref() {
         Some("camp") => camp(),
+        Some("cliff") => cliff(),
         Some("forge") => forge(),
         Some("resize") => resize(),
         Some("pause") => pause(),

@@ -145,6 +145,8 @@ struct Entry {
     frames: usize,
     /// How many facings it is drawn in ([`pixelart::facings`]).
     facings: usize,
+    /// The pace it keeps ([`pixelart::breath_fps`]).
+    fps: Option<f32>,
     size: Vec2,
     /// How many times the sprite was redrawn in another dye
     /// ([`SpriteLibrary::redye`]), so views that built from its pixels
@@ -182,7 +184,7 @@ impl SpriteLibrary {
 
     /// A looping animated sprite: spawn both components together.
     pub fn animated(&self, id: SpriteId, fps: f32) -> (Sprite, SpriteAnim) {
-        (self.sprite(id), SpriteAnim::looping(self.frames(id), fps))
+        (self.sprite(id), SpriteAnim { fps: self.fps(id), ..SpriteAnim::looping(self.frames(id), fps) })
     }
 
     /// A sprite that plays once and then despawns its entity.
@@ -201,6 +203,7 @@ impl SpriteLibrary {
         sprite.texture_atlas = Some(TextureAtlas { layout: entry.layout.clone(), index: 0 });
         anim.frames = entry.frames / entry.facings;
         anim.first = 0;
+        anim.fps = entry.fps;
     }
 
     /// How many facings `id` is drawn in: [`pixelart::FACINGS`] for a
@@ -231,6 +234,12 @@ impl SpriteLibrary {
         anim.frames = per;
         anim.first = (facing % entry.facings) * per;
         atlas.index = anim.first + phase;
+    }
+
+    /// The pace `id` keeps whoever shows it, if it has one of its own
+    /// ([`pixelart::breath_fps`]).
+    pub fn fps(&self, id: SpriteId) -> Option<f32> {
+        self.entry(id).fps
     }
 
     pub fn frames(&self, id: SpriteId) -> usize {
@@ -301,6 +310,9 @@ pub struct SpriteAnim {
     /// The first frame of the cycle: where the facing shown starts.
     pub first: usize,
     pub timer: Timer,
+    /// The sheet's own pace in frames a second, kept instead of the timer's
+    /// ([`SpriteLibrary::fps`]).
+    pub fps: Option<f32>,
     /// Despawn the entity after the last frame instead of looping.
     pub despawn_when_done: bool,
 }
@@ -311,6 +323,7 @@ impl SpriteAnim {
             frames,
             first: 0,
             timer: Timer::from_seconds(1.0 / fps.max(0.1), TimerMode::Repeating),
+            fps: None,
             despawn_when_done: false,
         }
     }
@@ -328,7 +341,9 @@ pub fn animate_sprites(
     mut sprites: Query<(Entity, &mut Sprite, &mut SpriteAnim)>,
 ) {
     for (entity, mut sprite, mut anim) in &mut sprites {
-        if !anim.timer.tick(time.delta()).just_finished() {
+        // At a pace of its own, the timer runs that much slower or quicker.
+        let rate = anim.fps.map_or(1.0, |fps| fps * anim.timer.duration().as_secs_f32());
+        if !anim.timer.tick(time.delta().mul_f32(rate)).just_finished() {
             continue;
         }
         let Some(atlas) = sprite.texture_atlas.as_mut() else { continue };
@@ -401,6 +416,7 @@ fn build_library(world: &mut World) -> SpriteLibrary {
                 .unwrap_or_default(),
             frames: sheet.frames.len(),
             facings: pixelart::facings(id),
+            fps: pixelart::breath_fps(id),
             size: Vec2::new(sheet.frame_width as f32, sheet.frame_height as f32),
             sheet,
             revision: 0,

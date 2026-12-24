@@ -38,6 +38,7 @@
 //! - [`light`]: one warm sun with soft shadows and a cool sky, per realm.
 //! - [`lamps`]: in the dark realms, the hero's lantern and lamps along the
 //!   way; in the camp, its fire's light.
+//! - [`sky`]: the stars past the camp's cliff.
 //! - [`finish`]: a light colour grade and vignette over the image.
 //! - [`ambience`]: a few motes of pollen or flakes of snow in the air.
 //! - [`steps`]: the puffs the hero's steps kick up.
@@ -56,6 +57,7 @@ mod finish;
 mod lamps;
 mod life;
 mod light;
+mod sky;
 mod steps;
 mod terrain;
 mod twins;
@@ -96,7 +98,7 @@ impl Plugin for View3dPlugin {
         app.init_resource::<View3d>();
         terrain::register(app);
         twins::register(app);
-        app.init_resource::<twins::BodyLight>();
+        app.init_resource::<twins::BodyLight>().init_resource::<sky::Skies>();
         steps::register(app);
         finish::register(app);
         // The world is on screen in a run and in the Hearth camp (#424).
@@ -109,39 +111,44 @@ impl Plugin for View3dPlugin {
                         .run_if(shown),
                 );
         }
-        app.add_systems(OnEnter(GameState::Hearth), lamps::light_fire.in_set(RunSetup::Spawn).run_if(shown))
-            .add_systems(
-                PostUpdate,
+        app.add_systems(
+            OnEnter(GameState::Hearth),
+            (lamps::light_fire, sky::set_up).in_set(RunSetup::Spawn).run_if(shown),
+        )
+        .add_systems(
+            PostUpdate,
+            (
                 (
-                    (
-                        follow_camera,
-                        terrain::stream,
-                        terrain::water,
-                        // Gameplay frozen (a boon pick, a pause) keeps its velocity: no steps then.
-                        steps::kick_up.run_if(emberbound_core::fighting.or_else(in_state(GameState::Hearth))),
-                        steps::drift,
-                        terrain::bend_grass,
-                        terrain::cut_away,
-                        ambience::drift,
-                        lamps::follow_hero,
-                        lamps::place,
-                        lamps::flicker,
-                    )
-                        .chain()
-                        .before(TransformSystems::Propagate),
-                    // The twins copy where their sprites ended up, parents
-                    // and all, and whether they are shown.
-                    twins::mirror
-                        .after(TransformSystems::Propagate)
-                        .after(VisibilitySystems::VisibilityPropagate)
-                        .before(VisibilitySystems::CheckVisibility),
-                    twins::hide_twinned.after(VisibilitySystems::CheckVisibility),
-                    light::follow_quality,
+                    follow_camera,
+                    terrain::stream,
+                    terrain::water,
+                    // Gameplay frozen (a boon pick, a pause) keeps its velocity: no steps then.
+                    steps::kick_up.run_if(emberbound_core::fighting.or_else(in_state(GameState::Hearth))),
+                    steps::drift,
+                    terrain::bend_grass,
+                    terrain::cut_away,
+                    ambience::drift,
+                    lamps::follow_hero,
+                    lamps::place,
+                    lamps::flicker,
+                    lamps::light_torches,
+                    sky::follow,
                 )
-                    .in_set(View3dSystems)
-                    .run_if(world_shown)
-                    .run_if(shown),
-            );
+                    .chain()
+                    .before(TransformSystems::Propagate),
+                // The twins copy where their sprites ended up, parents
+                // and all, and whether they are shown.
+                twins::mirror
+                    .after(TransformSystems::Propagate)
+                    .after(VisibilitySystems::VisibilityPropagate)
+                    .before(VisibilitySystems::CheckVisibility),
+                twins::hide_twinned.after(VisibilitySystems::CheckVisibility),
+                light::follow_quality,
+            )
+                .in_set(View3dSystems)
+                .run_if(world_shown)
+                .run_if(shown),
+        );
     }
 }
 

@@ -35,8 +35,8 @@ fn figure(body: &[&str; 16], parts: &[Part]) -> Canvas {
 
 /// An open mouth, on the row under the eyes.
 const MOUTH: Part = (&["mm"], 7, 5);
-/// Eyes turned to one side: laid over the face's own.
-const GLANCE: Part = (&["ofofff"], 5, 4);
+/// Eyes turned to one side: both a pixel over, laid over the face's own.
+const GLANCE: Part = (&["offoff"], 5, 4);
 
 /// The Smith: bald, a great brown beard, a leather apron over a red shirt.
 const SMITH: [&str; 16] = [
@@ -605,6 +605,86 @@ pub fn yurt() -> Vec<Canvas> {
     c.fill_rect(17, 20, 6, 10, VIOLET);
     c.fill_rect(19, 20, 1, 10, GOLD);
     vec![c]
+}
+
+/// 10x26 torch on a post, its head bound in cloth: unlit, or with the flame
+/// of `frame` (0 to 3).
+pub fn torch(frame: Option<usize>) -> Canvas {
+    const POST: [&str; 17] = [
+        "..BttB....",
+        "..1331....",
+        "..BBtB....",
+        "..bBBb....",
+        "...BB.....",
+        "...Bb.....",
+        "...BB.....",
+        "...tb.....",
+        "...BB.....",
+        "...Bb.....",
+        "...BB.....",
+        "...Bb.....",
+        "...Bb.....",
+        "...tb.....",
+        "...Bb.....",
+        "..2Bb2....",
+        ".122121...",
+    ];
+    const FLAMES: [[&str; 10]; 4] = [
+        [
+            "....r.....",
+            "....rr....",
+            "...rOr....",
+            "..rrOO....",
+            "..rOOyr...",
+            ".rOOyyO...",
+            ".rOyYyO...",
+            ".rOyYYO...",
+            "..OyYy....",
+            "...yy.....",
+        ],
+        [
+            "..........",
+            "...r......",
+            "...rr.....",
+            "..rOrr....",
+            "..rOOOr...",
+            ".rOOyOr...",
+            ".rOyyyO...",
+            ".rOyYyO...",
+            "..OYYy....",
+            "...yy.....",
+        ],
+        [
+            "...r......",
+            "....r.....",
+            "...rr.....",
+            "..rOOr....",
+            ".rOOOr....",
+            ".rOyOOr...",
+            ".OyyyOr...",
+            ".OyYyOr...",
+            "..yYYO....",
+            "...yy.....",
+        ],
+        [
+            "..........",
+            ".....r....",
+            "...rrr....",
+            "...rOr....",
+            "..rOOrr...",
+            ".rOyOO....",
+            ".rOyyOr...",
+            ".rOYyyO...",
+            "..OYYy....",
+            "...yy.....",
+        ],
+    ];
+    let mut c = Canvas::new(10, 26);
+    c.blit(&art(&POST), 1, 9);
+    if let Some(frame) = frame {
+        c.blit(&art(&FLAMES[frame % FLAMES.len()]), 1, 0);
+    }
+    c
 }
 
 /// 8x10 potion bottles, one frame for each potion (healing red, shielding

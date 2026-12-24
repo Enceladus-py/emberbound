@@ -142,9 +142,93 @@ fn outfits_are_finished_like_the_own_look() {
     }
 }
 
+/// Where the eyes are in `frame` (16 wide): dark pixels in a row of the face
+/// with skin beside them.
+fn eyes(frame: &[u8]) -> Vec<(usize, usize)> {
+    let at = |x: usize, y: usize| <[u8; 4]>::try_from(&frame[(y * 16 + x) * 4..][..4]).unwrap();
+    let dark = |[r, g, b, a]: [u8; 4]| a == 255 && u32::from(r) + u32::from(g) + u32::from(b) < 200;
+    (3..7)
+        .flat_map(|y| (5..11).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            dark(at(x, y)) && (at(x - 1, y) == crate::palette::SKIN || at(x + 1, y) == crate::palette::SKIN)
+        })
+        .collect()
+}
+
+/// Every hero look standing: their own and each outfit, with each weapon.
+fn standing() -> Vec<(String, crate::SpriteSheet)> {
+    let idles = SpriteId::ALL.into_iter().filter(|&id| format!("{id:?}").starts_with("HeroIdle"));
+    idles
+        .flat_map(|id| {
+            let worn = crate::Outfit::ALL.into_iter().filter_map(move |outfit| {
+                Some((format!("{id:?} in {outfit:?}"), crate::outfit_sheet(id, outfit)?))
+            });
+            std::iter::once((format!("{id:?}"), sheet(id))).chain(worn)
+        })
+        .collect()
+}
+
+/// A hero standing keeps their eyes where they are from every side, and all
+/// of the face round them: only the shoulders and the cloth breathe.
+#[test]
+fn the_face_keeps_still_as_a_hero_breathes() {
+    let looks = standing();
+    assert_eq!(looks.len(), 18 + 13 * 3);
+    for (name, look) in &looks {
+        let per = look.frames.len() / FACINGS;
+        for (side, cycle) in look.frames.chunks(per).enumerate() {
+            let rest = eyes(&cycle[0]);
+            // Side on and to the front, the bare faces do show eyes.
+            if name == "HeroIdle" && [0, 1, 2, 6, 7].contains(&side) {
+                assert!(!rest.is_empty(), "{name}: no eyes seen from side {side}");
+            }
+            let face = |frame: &[u8]| -> Vec<u8> {
+                (3..7).flat_map(|y| frame[(y * 16 + 6) * 4..(y * 16 + 10) * 4].to_vec()).collect()
+            };
+            for (i, frame) in cycle.iter().enumerate() {
+                assert_eq!(eyes(frame), rest, "{name}: the eyes move, side {side}, frame {i}");
+                if [0, 1, 7].contains(&side) {
+                    assert_eq!(
+                        face(frame),
+                        face(&cycle[0]),
+                        "{name}: the face moves, side {side}, frame {i}"
+                    );
+                }
+            }
+        }
+        // Yet they do breathe.
+        assert_ne!(look.frames[0], look.frames[2], "{name} stands frozen");
+    }
+}
+
+/// The camp's people may glance aside, but never up or down, and both eyes
+/// go together, by a pixel.
+#[test]
+fn the_camps_people_move_their_eyes_as_one() {
+    use SpriteId::*;
+    // Only the topmost row: under his eyes the Quartermaster has a black moustache.
+    let eyes = |frame: &[u8]| {
+        let mut seen = eyes(frame);
+        let row = seen.first().map(|&(_, y)| y);
+        seen.retain(|&(_, y)| Some(y) == row);
+        seen
+    };
+    for id in [SmithIdle, QuartermasterIdle, AlchemistIdle, TailorIdle, ChroniclerIdle, KeeperIdle] {
+        let frames = sheet(id).frames;
+        let rest = eyes(&frames[0]);
+        assert_eq!(rest.len(), 2, "{id:?}: {rest:?}");
+        for frame in &frames {
+            let now = eyes(frame);
+            let step = now[0].0 as i32 - rest[0].0 as i32;
+            assert!(step.abs() <= 1, "{id:?}: {now:?}");
+            let moved: Vec<_> = rest.iter().map(|&(x, y)| ((x as i32 + step) as usize, y)).collect();
+            assert_eq!(now, moved, "{id:?}");
+        }
+    }
+}
+
 /// A sheet drawn from every side holds the same run of frames for each
-/// of the eight facings: every hero's is idle 4 (each breath held two
-/// frames), walk 4 and strike 3.
+/// of the eight facings: every hero's is idle 4 (one breath), walk 4 and strike 3.
 #[test]
 fn turning_sheets_hold_one_run_per_facing() {
     use SpriteId::*;
@@ -216,5 +300,16 @@ fn turning_sheets_hold_one_run_per_facing() {
         HeroStrikeRangerGlaive,
     ] {
         assert!(turning.contains(&id), "{id:?} should turn");
+    }
+}
+
+/// Every sheet of a hero on their feet, and no other, is drawn from every side: the 3D view
+/// tells heroes by it, and stretches none of their sheets with a breath.
+#[test]
+fn only_heroes_are_drawn_from_every_side() {
+    for id in SpriteId::ALL {
+        let hero =
+            ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
+        assert_eq!(crate::facings(id) > 1, hero, "{id:?}");
     }
 }

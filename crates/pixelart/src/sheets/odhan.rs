@@ -667,11 +667,15 @@ fn billowed(cloth: &Canvas, billow: Billow, give: f32) -> Canvas {
 struct Bob {
     body: i32,
     head: i32,
+    /// How far the shoulders rise as a breath fills the chest, the head and
+    /// the hands keeping still.
+    chest: i32,
 }
 
-const UP: Bob = Bob { body: 0, head: 0 };
-const DOWN: Bob = Bob { body: 1, head: 0 };
-const JOLT: Bob = Bob { body: 0, head: 1 };
+const UP: Bob = Bob { body: 0, head: 0, chest: 0 };
+const DOWN: Bob = Bob { body: 1, head: 0, chest: 0 };
+const JOLT: Bob = Bob { body: 0, head: 1, chest: 0 };
+const INHALE: Bob = Bob { body: 0, head: 0, chest: 1 };
 
 /// One moment of a frame: the feet, how far he sinks, how far the hat's
 /// tip swings, how the cloth hangs, what he holds and how its fire burns.
@@ -718,7 +722,7 @@ fn frame(i: usize, wear: &Wear, arm: Arm, pose: Pose) -> Canvas {
         head.blit(&art_keyed(&dress.head[..1], wear.key), sway, 1);
     }
     let mut body = Canvas::new(16, 16);
-    body.blit(&art_keyed(&dress.body, wear.key), 0, 8);
+    body.blit(&super::hero::chest(&art_keyed(&dress.body, wear.key), bob.chest), 0, 0);
     body.blit(&head, 0, bob.head);
 
     let mut out = Canvas::new(16, 16);
@@ -770,8 +774,10 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
     [Billow { sway: a, ..REST }, trail, Billow { sway: b, ..REST }, trail]
 }
 
-/// Idle, four frames a facing: standing, then breathing out a pixel lower
-/// with the cloth stirring, each held two frames, the flame flickering.
+/// Idle, four frames a facing: at rest, the shoulders rising with a breath,
+/// the cloth stirring after them, and settling again, the flame
+/// flickering. The head and
+/// the hands keep still, so the eyes never leave their place.
 pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
     let wear = wear(outfit);
     (0..SIDES.len())
@@ -780,9 +786,9 @@ pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
             (0..4).map(move |f| {
-                let (bob, billow) = if f < 2 { (UP, REST) } else { (DOWN, stir) };
+                let (bob, billow) = [(UP, REST), (INHALE, REST), (INHALE, stir), (UP, stir)][f];
                 let pose =
-                    Pose { legs: &side.legs[0], bob, sway: 0, billow, grip: held, burn: Fire::Rest(f / 2) };
+                    Pose { legs: &side.legs[0], bob, sway: 0, billow, grip: held, burn: Fire::Rest(f) };
                 frame(i, wear, arm, pose)
             })
         })

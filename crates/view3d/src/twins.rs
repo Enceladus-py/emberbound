@@ -74,7 +74,7 @@ const MARK_HEIGHT: f32 = 0.3;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
-const CAMP_THINGS: [SpriteId; 23] = [
+const CAMP_THINGS: [SpriteId; 25] = [
     SpriteId::SmithIdle,
     SpriteId::SmithTalk,
     SpriteId::QuartermasterIdle,
@@ -98,8 +98,10 @@ const CAMP_THINGS: [SpriteId; 23] = [
     SpriteId::CampBoard,
     SpriteId::CampYurt,
     SpriteId::CampBottles,
+    SpriteId::CampTorch,
+    SpriteId::CampTorchLit,
 ];
-/// How deep the hero and dragon breathe in the quiet of the camp, as a share
+/// How deep the dragon breathes in the quiet of the camp, as a share
 /// of a run's breath.
 const CAMP_BREATH: f32 = 0.4;
 
@@ -155,7 +157,7 @@ impl Class {
             | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
             | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle | KeeperTalk | CampFire
             | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate
-            | CampBoard | CampYurt | CampBottles => Self::Body,
+            | CampBoard | CampYurt | CampBottles | CampTorch | CampTorchLit => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -607,6 +609,10 @@ pub(crate) fn mirror(
             (Class::Body, Some(gait)) if Class::lives(id) => {
                 // On the screen, so a body leans the way it is seen to go.
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
+                // A hero's art breathes by itself, on whole pixels: stretched
+                // too, its rows would jump, the eyes with them. The same for
+                // every sheet they stand on, so a blow doesn't change their size.
+                let breath = if sprites.facings(id) > 1 { 0.0 } else { breath };
                 let motion = gait.step(on_screen, time.delta_secs(), breath);
                 (motion.over(place), None)
             }

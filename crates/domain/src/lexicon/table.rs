@@ -416,6 +416,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HubOpen => ["Go on", "Devam"],
         HubHintKeys => ["Move with WASD, talk with E or Enter", "WASD ile yürü, E ya da Enter ile konuş"],
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
+        CreditsAuthor => ["Developed by Berat Dalsuna", "Geliştiren: Berat Dalsuna"],
+        CreditsThanks => ["Special thanks to edaluptus", "Özel teşekkürler: edaluptus"],
         SettingSimpleMenu => ["Simple menu", "Sade menü"],
         ForgeBuildTab => ["Build {0}", "Dizilim {0}"],
         ForgeTake => ["Take: {0} pt", "Al: {0} puan"],

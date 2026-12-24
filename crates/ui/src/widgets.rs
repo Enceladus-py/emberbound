@@ -490,6 +490,7 @@ pub fn tinted_sprite_image(
     tint: Color,
 ) -> impl Bundle + use<> {
     let size = library.size(id) * scale;
+    let fps = library.fps(id).unwrap_or(fps);
     (
         ImageNode::from_atlas_image(library.image(id), TextureAtlas { layout: library.layout(id), index: 0 })
             .with_color(tint),

@@ -15,11 +15,13 @@
 //! Quartermaster's table, the potions by the cauldron, the Forge's glow.
 //!
 //! Who and what stands where is `assets/data/hub.ron`
-//! (`emberbound_domain::hub`); what each opens is [`opens`]. The wallet sits
+//! (`emberbound_domain::hub`), the path out of the camp to the cliff and its
+//! torches too (#447); what each opens is [`opens`]. The wallet sits
 //! top right, Settings top left. The Simple menu
 //! setting shows the old grid menu (`crate::main_menu`) instead. Menus only:
 //! nothing here runs in a run.
 
+mod credits;
 mod stage;
 
 use bevy::prelude::*;
@@ -44,7 +46,7 @@ use crate::widgets::{DeviceText, label, say, say_with, set_text, sprite_image, t
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
         .init_resource::<DragonsReturn>()
-        .add_plugins(stage::plugin)
+        .add_plugins((stage::plugin, credits::plugin))
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
@@ -89,12 +91,25 @@ pub struct CampHero {
     way: Option<(f32, f32)>,
     /// Greeted by, and with which line.
     talking: Option<(NpcId, u8)>,
+    /// The path's torches lit so far, a bit each: they stay lit behind the
+    /// hero until the camp opens anew with them back in it.
+    torches: u32,
 }
 
 impl CampHero {
     /// Walks the hero over to `npc`, who greets them, as a tap on them does.
     pub fn visit(&mut self, npc: NpcId) {
         self.head_for(Some(npc));
+    }
+
+    /// Walks the hero a step of `length` camp units towards `to`, as the
+    /// stick does; whether they are there.
+    pub fn stroll(&mut self, hub: &HubTable, to: (f32, f32), length: f32) -> bool {
+        let at = Vec2::from(self.at.unwrap_or(hub.start));
+        let way = Vec2::from(to) - at;
+        self.head_for(None);
+        self.at = Some(hub.walk(at.into(), way.clamp_length_max(length).into()));
+        way.length() <= length
     }
 
     /// Sets out for `npc`, or stops, forgetting the way of any walk before.
@@ -207,6 +222,9 @@ fn spawn_camp(
     if hero.at.is_none() {
         hero.at = Some(hub.start);
     }
+    if hero.at.is_some_and(|at| hub.along_trail(at) == 0.0) {
+        hero.torches = 0;
+    }
     hero.head_for(None);
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
@@ -314,6 +332,7 @@ fn spawn_camp(
             // Talk, bottom right, where a thumb finds the attack button.
             root.spawn((
                 Item::Talk,
+                credits::Chrome,
                 MenuItem { order: 0, adjustable: false },
                 Node {
                     position_type: PositionType::Absolute,
@@ -333,13 +352,16 @@ fn spawn_camp(
             ));
             root.spawn(daily_card(&library, &profile, &daily, lang));
             // Settings, top left; the wallet top right.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                left: px(20),
-                top: px(16),
-                column_gap: px(10),
-                ..default()
-            })
+            root.spawn((
+                credits::Chrome,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(20),
+                    top: px(16),
+                    column_gap: px(10),
+                    ..default()
+                },
+            ))
             .with_children(|corner| {
                 corner.spawn(pill(
                     Item::Settings,
@@ -349,6 +371,7 @@ fn spawn_camp(
                 ));
             });
             root.spawn((
+                credits::Chrome,
                 Node { position_type: PositionType::Absolute, top: px(20), right: px(24), ..default() },
                 children![(
                     label(say_with(lang, Key::GoldAmount, &[&profile.gold]), font::TITLE, theme::XP),
@@ -356,6 +379,7 @@ fn spawn_camp(
                 )],
             ));
             root.spawn((
+                credits::Chrome,
                 Node { position_type: PositionType::Absolute, bottom: px(14), left: px(24), ..default() },
                 Pickable::IGNORE,
                 children![(

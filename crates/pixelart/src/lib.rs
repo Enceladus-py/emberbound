@@ -27,7 +27,7 @@ mod tests;
 
 pub use canvas::{Canvas, Rgba};
 pub use fire::{Hearth, MAX_HEAT};
-pub use font::{CAP_HEIGHT, COIN, EM_PIXELS, draws, pixel_font_ttf};
+pub use font::{CAP_HEIGHT, COIN, EM_PIXELS, draw_text, draws, pixel_font_ttf};
 pub use hud::{
     CHARGE_RING_FRAMES, COOLDOWN_SWEEP_FRAMES, PortraitBust, PortraitFace, charge_ring_frame,
     cooldown_sweep_frame, portrait_frame,
@@ -102,6 +102,14 @@ pub const FACINGS: usize = 8;
 /// mirrored to look left.
 pub fn facings(id: SpriteId) -> usize {
     sheets::facings(id)
+}
+
+/// How many frames a second `id` moves at when it stands breathing: a
+/// hero's idle, one slow breath every two seconds. `None` for everything
+/// else, which moves at the pace of whoever shows it.
+pub fn breath_fps(id: SpriteId) -> Option<f32> {
+    let standing = facings(id) > 1 && format!("{id:?}").starts_with("HeroIdle");
+    standing.then_some(2.0)
 }
 
 /// An outfit a hero can wear instead of their own look (a skin): drawn

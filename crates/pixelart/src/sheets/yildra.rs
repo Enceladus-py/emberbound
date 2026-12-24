@@ -598,11 +598,15 @@ fn wear(outfit: Option<Outfit>) -> &'static Wear {
 struct Bob {
     body: i32,
     head: i32,
+    /// How far the shoulders rise as a breath fills the chest, the head and
+    /// the hands keeping still.
+    chest: i32,
 }
 
-const UP: Bob = Bob { body: 0, head: 0 };
-const DOWN: Bob = Bob { body: 1, head: 0 };
-const JOLT: Bob = Bob { body: 0, head: 1 };
+const UP: Bob = Bob { body: 0, head: 0, chest: 0 };
+const DOWN: Bob = Bob { body: 1, head: 0, chest: 0 };
+const JOLT: Bob = Bob { body: 0, head: 1, chest: 0 };
+const INHALE: Bob = Bob { body: 0, head: 0, chest: 1 };
 
 /// The tails' states: hanging, stirring, and the two flutters.
 const HANG: usize = 0;
@@ -851,7 +855,7 @@ fn frame(
         .collect();
     // The head (frame rows 1 to 7) bobs on its own over the shoulders.
     let mut body = Canvas::new(16, 16);
-    body.blit(&art_keyed(&dress.body[7..], wear.key), 0, 8);
+    body.blit(&super::hero::chest(&art_keyed(&dress.body[7..], wear.key), bob.chest), 0, 0);
     body.blit(&art_keyed(&dress.body[..7], wear.key), 0, 1 + bob.head);
 
     let mut out = Canvas::new(16, 16);
@@ -910,16 +914,17 @@ fn frame(
     out
 }
 
-/// Idle, four frames a facing: standing, then breathing out a pixel lower
-/// with the scarf's tails stirring, each breath held two frames.
+/// Idle, four frames a facing: at rest, the shoulders rising with a breath,
+/// the scarf's tails stirring after them, and settling again. The head and
+/// the hands keep still, so the eyes never leave their place.
 pub fn idle(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
     let wear = wear(outfit);
     (0..SIDES.len())
         .flat_map(|i| {
             let side = SIDES[i];
-            let rest = frame(i, wear, arms, &side.legs[0], UP, HANG, 0, None);
-            let breath = frame(i, wear, arms, &side.legs[0], DOWN, STIR, 0, None);
-            [rest.clone(), rest, breath.clone(), breath]
+            // Breathing in lifts the shoulders; the tails follow a frame later.
+            [(UP, HANG), (INHALE, HANG), (INHALE, STIR), (UP, STIR)]
+                .map(|(bob, tails)| frame(i, wear, arms, &side.legs[0], bob, tails, 0, None))
         })
         .collect()
 }

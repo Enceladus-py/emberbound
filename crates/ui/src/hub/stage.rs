@@ -15,8 +15,8 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
     DailyRun, Facing, FxRng, GameState, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim,
-    SpriteId, SpriteLibrary, Terrain, Tuning, Velocity, ViewAngle, YSort, animate_sprites, companion_sprite,
-    facing_toward, gear_icon_frame, hero_cycle, layer,
+    SpriteId, SpriteLibrary, Terrain, TorchLight, Tuning, Velocity, ViewAngle, YSort, animate_sprites,
+    companion_sprite, facing_toward, gear_icon_frame, hero_cycle, layer,
 };
 use emberbound_domain::forge::Branch;
 use emberbound_domain::gear::Slot;
@@ -34,7 +34,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Hearth), raise.in_set(RunSetup::Spawn))
         .add_systems(
             Update,
-            (dress, move_hero, fly_dragon, gesture, rise, follow)
+            (dress, move_hero, fly_dragon, gesture, catch_fire, rise, follow)
                 .chain()
                 .after(super::walk)
                 .before(super::place)
@@ -68,6 +68,16 @@ const LEASH: Vec2 = Vec2::new(0.62, 0.7);
 /// where the hero starts.
 const LOOK_UP: f32 = 20.0;
 const FOLLOW_RATE: f32 = 5.0;
+/// How far up the screen it looks from the hero on the cliff (#447): they
+/// stand low, under the open sky.
+const LOOK_AT_SKY: f32 = 46.0;
+/// The torches' frames a second, how long one takes to catch, and the sparks
+/// it catches in (and on Low graphics quality), over its foot.
+const TORCH_FPS: f32 = 7.0;
+const CATCH_SECONDS: f32 = 0.6;
+const CATCH_SPARKS: usize = 7;
+const CATCH_SPARKS_LOW: usize = 2;
+const TORCH_TOP: f32 = 19.0;
 /// Seconds between sparks off the fire (and on Low graphics quality), how
 /// long each lives, and how fast it climbs the screen.
 const SPARK_EVERY: f32 = 0.14;
@@ -114,6 +124,9 @@ pub(super) struct Dragon {
     pub(super) shown: SpriteId,
     at: Vec2,
 }
+/// One of the path's torches, by its place in the row.
+#[derive(Component, Debug, Clone, Copy)]
+struct Torch(usize);
 /// A spark off the fire.
 #[derive(Component, Debug)]
 struct Spark {
@@ -227,6 +240,12 @@ fn raise(
             _ => {}
         }
     }
+    for (index, &foot) in hub.trail.torches.iter().enumerate() {
+        let lit = burns(index, camp.torches);
+        let (id, fps) = if lit { (SpriteId::CampTorchLit, TORCH_FPS) } else { (SpriteId::CampTorch, 0.0) };
+        let torch = stand(&mut commands, &library, id, fps, foot.into());
+        commands.entity(torch).insert((Torch(index), TorchLight(if lit { 1.0 } else { 0.0 })));
+    }
     for spec in hub.shown(profile.stats.runs) {
         let at = Vec2::from(spec.at);
         let fps = match spec.npc {
@@ -271,7 +290,7 @@ fn raise(
         DespawnOnExit(GameState::Hearth),
     ));
     if let Ok(mut camera) = camera.single_mut() {
-        camera.translation = to_world(at * LEASH + Vec2::Y * LOOK_UP).extend(camera.translation.z);
+        camera.translation = to_world(aim(hub, at)).extend(camera.translation.z);
     }
 }
 
@@ -522,10 +541,69 @@ fn rise(
     }
 }
 
-/// The camera leans after the hero, keeping the fire in sight.
-fn follow(time: Res<Time>, camp: Res<CampHero>, mut camera: Query<&mut Transform, With<MainCamera>>) {
+/// Whether torch `index` burns, with `lit` those the hero has lit. The first
+/// always does: it shows there is a way.
+fn burns(index: usize, lit: u32) -> bool {
+    index == 0 || lit & 1 << index != 0
+}
+
+/// Each torch catches fire as the hero comes near, and stays lit.
+fn catch_fire(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    profile: Res<PlayerProfile>,
+    library: Res<SpriteLibrary>,
+    mut camp: ResMut<CampHero>,
+    mut torches: Query<(Entity, &Torch, &mut TorchLight, &mut Sprite)>,
+    mut rng: ResMut<FxRng>,
+    mut commands: Commands,
+) {
+    let Some(at) = camp.at.map(Vec2::from) else { return };
+    let trail = &tuning.hub.trail;
+    for (entity, &Torch(index), mut light, mut sprite) in &mut torches {
+        if light.0 >= 1.0 {
+            continue;
+        }
+        if light.0 > 0.0 {
+            light.0 = (light.0 + time.delta_secs() / CATCH_SECONDS).min(1.0);
+            continue;
+        }
+        let Some(foot) = trail.torches.get(index).copied().map(Vec2::from) else { continue };
+        if at.distance(foot) > trail.torch_reach {
+            continue;
+        }
+        camp.torches |= 1 << index;
+        light.0 = 0.05;
+        *sprite = library.sprite(SpriteId::CampTorchLit);
+        commands
+            .entity(entity)
+            .insert(SpriteAnim::looping(library.frames(SpriteId::CampTorchLit), TORCH_FPS));
+        let sparks = if profile.settings.graphics.is_low() { CATCH_SPARKS_LOW } else { CATCH_SPARKS };
+        for _ in 0..sparks {
+            let from = foot + Vec2::new(rng.range(-3.0, 3.0), TORCH_TOP + rng.range(-2.0, 4.0));
+            spawn_spark(&mut commands, &library, from, rng.range(-8.0, 8.0));
+        }
+    }
+}
+
+/// The camp point the camera looks at with the hero at `at`: between them and
+/// the fire, so the fire stays in sight; and along the path more and more at
+/// them, until on the cliff they stand low under the sky.
+fn aim(hub: &HubTable, at: Vec2) -> Vec2 {
+    let along = hub.along_trail(at.into());
+    let sky = along * along * (3.0 - 2.0 * along);
+    at * LEASH.lerp(Vec2::ONE, along) + Vec2::Y * LOOK_UP.lerp(LOOK_AT_SKY, sky)
+}
+
+/// The camera leans after the hero.
+fn follow(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    camp: Res<CampHero>,
+    mut camera: Query<&mut Transform, With<MainCamera>>,
+) {
     let (Some(at), Ok(mut camera)) = (camp.at.map(Vec2::from), camera.single_mut()) else { return };
-    let goal = to_world(at * LEASH + Vec2::Y * LOOK_UP);
+    let goal = to_world(aim(&tuning.hub, at));
     let ease = 1.0 - (-FOLLOW_RATE * time.delta_secs()).exp();
     let to = camera.translation.truncate().lerp(goal, ease);
     camera.translation = to.extend(camera.translation.z);
@@ -572,6 +650,69 @@ mod tests {
         let mut shows = app.world_mut().query::<(&Shows, &Visibility, &Sprite)>();
         let (_, visibility, sprite) = shows.iter(app.world()).find(|(shows, ..)| **shows == wanted).unwrap();
         (*visibility != Visibility::Hidden, sprite.texture_atlas.as_ref().unwrap().index)
+    }
+
+    /// The torches catch one by one as the hero passes, stay lit behind them,
+    /// and are dark again once the camp opens anew.
+    #[test]
+    fn torches_catch_one_by_one_as_the_hero_passes() {
+        let mut app = super::super::tests::app();
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(16),
+        ));
+        let hub = HubTable::shipped();
+        let lit = |app: &mut App| {
+            let mut torches = app.world_mut().query::<(&Torch, &TorchLight)>();
+            let mut lit: Vec<_> =
+                torches.iter(app.world()).map(|(torch, light)| (torch.0, light.0)).collect();
+            lit.sort_by_key(|torch| torch.0);
+            lit.iter().map(|&(_, light)| light > 0.0).collect::<Vec<_>>()
+        };
+        let count = |lit: &[bool]| lit.iter().filter(|&&lit| lit).count();
+        let all = hub.trail.torches.len();
+        assert_eq!(count(&lit(&mut app)), 1, "the first shows the way");
+        app.world_mut().resource_mut::<CampHero>().at = Some(hub.trail.path[0]);
+        let mut seen = vec![1];
+        for &point in &hub.trail.path[1..] {
+            while !app.world_mut().resource_mut::<CampHero>().stroll(&hub, point, 1.4) {
+                app.update();
+                let now = lit(&mut app);
+                let burning = count(&now);
+                assert!(now[..burning].iter().all(|&lit| lit), "in their order: {now:?}");
+                if seen.last() != Some(&burning) {
+                    seen.push(burning);
+                }
+            }
+        }
+        assert_eq!(seen, (1..=all).collect::<Vec<_>>(), "one at a time, and none goes out");
+        let mut visit = |at: (f32, f32)| {
+            app.world_mut().resource_mut::<CampHero>().at = Some(at);
+            for screen in [GameState::Settings, GameState::Hearth] {
+                app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+                app.update();
+            }
+            count(&lit(&mut app))
+        };
+        assert_eq!(visit(hub.trail.ledge), all, "back from Settings on the way, still lit");
+        assert_eq!(visit(hub.start), 1, "a new night in the camp");
+    }
+
+    /// The camera keeps the hero in view all the way, never jumps, and ends
+    /// with them under the sky.
+    #[test]
+    fn the_camera_follows_the_hero_out_to_the_cliff() {
+        let hub = HubTable::shipped();
+        assert_eq!(aim(&hub, Vec2::ZERO), Vec2::Y * LOOK_UP);
+        let ledge = Vec2::from(hub.trail.ledge);
+        assert!((aim(&hub, ledge) - ledge - Vec2::Y * LOOK_AT_SKY).length() < 0.01);
+        let mut last = aim(&hub, Vec2::new(100.0, -6.0));
+        for x in 101..440 {
+            let at = Vec2::new(x as f32, -6.0);
+            let now = aim(&hub, at);
+            assert!((0.0..2.5).contains(&(now.x - last.x)), "{x}: {last} to {now}");
+            assert!((at.x - now.x).abs() < 80.0 && (at.y - now.y).abs() < 60.0, "{x}: {now}");
+            last = now;
+        }
     }
 
     /// Back from anyone's screen, the dragon waits in the open, not over them

@@ -12,6 +12,8 @@
 //! shorter than the other capitals (as 5x8 LCD fonts do), so lines keep their
 //! height; Ç and Ş hang their cedilla below the baseline. Dotless ı shares I.
 
+use crate::canvas::{Canvas, Rgba};
+
 /// The gold coin, drawn wherever a line names an amount of gold (`¤120`).
 /// The UI paints it in the gold colour whatever its line's colour.
 pub const COIN: char = '¤';
@@ -138,6 +140,30 @@ pub(crate) fn page_glyphs() -> Vec<(char, usize, u16, Vec<u32>)> {
             (c, rows[0].len(), glyph.rise, rows.iter().map(bits).collect())
         })
         .collect()
+}
+
+/// `text` on one line, a pixel of the canvas for each of the font, in
+/// `color`: for words drawn into a picture rather than laid out as text.
+pub fn draw_text(text: &str, color: Rgba) -> Canvas {
+    let glyphs: Vec<(&str, u16)> = text
+        .chars()
+        .map(|c| {
+            GLYPHS.iter().find(|glyph| glyph.chars.contains(c)).map_or((MISSING, 0), |g| (g.rows, g.rise))
+        })
+        .collect();
+    let width = |rows: &str| rows.split('/').map(str::len).max().unwrap_or(0) as u32;
+    let across: u32 = glyphs.iter().map(|(rows, _)| width(rows) + u32::from(SPACING)).sum();
+    let mut canvas = Canvas::new(across.saturating_sub(u32::from(SPACING)), (ASCENT + DESCENT) as u32);
+    let mut left = 0;
+    for (rows, rise) in glyphs {
+        for (y, row) in rows.split('/').enumerate() {
+            for (x, _) in row.bytes().enumerate().filter(|&(_, px)| px == b'#') {
+                canvas.set(left + x as i32, (HEADROOM - rise) as i32 + y as i32, color);
+            }
+        }
+        left += (width(rows) + u32::from(SPACING)) as i32;
+    }
+    canvas
 }
 
 /// Shown for any character the font lacks: a hollow box.
@@ -382,6 +408,18 @@ fn build(outlines: &[(Vec<(u16, i16, u16, u16)>, u16)], chars: &[(char, u16)]) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_are_drawn_as_the_font_draws_them() {
+        let ink = [255; 4];
+        let words = draw_text("Şi, İ", ink);
+        // Ş 5, I 3, the comma 2, the space 3, İ 3, and a pixel between.
+        assert_eq!((words.width(), words.height()), (5 + 3 + 2 + 3 + 3 + 4, 10));
+        assert_eq!(words.get(1, 1), ink, "Ş starts under the headroom");
+        assert_eq!(words.get(2, 8), ink, "and hangs its cedilla");
+        assert_eq!(words.get(18, 0), ink, "the dot over İ is in the headroom");
+        assert_eq!(draw_text("", ink).width(), 0);
+    }
 
     #[test]
     fn every_glyph_is_well_formed() {

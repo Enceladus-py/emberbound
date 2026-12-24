@@ -377,6 +377,10 @@ pub enum SpriteId {
     CampYurt,
     /// 8x10 potion bottles, one frame for each potion.
     CampBottles,
+    /// 10x26 torch beside the path to the cliff (#447), unlit.
+    CampTorch,
+    /// The same, burning.
+    CampTorchLit,
     // --- The Forge's skill tree (#423) ---
     /// 16x16 picture of each node, in the tree's order.
     ForgeNodes,
@@ -555,7 +559,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 279] = [
+    pub const ALL: [SpriteId; 281] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -776,6 +780,8 @@ impl SpriteId {
         SpriteId::CampPortal,
         SpriteId::CampYurt,
         SpriteId::CampBottles,
+        SpriteId::CampTorch,
+        SpriteId::CampTorchLit,
         SpriteId::ForgeNodes,
         SpriteId::ForgeStones,
         SpriteId::ForgeRims,
