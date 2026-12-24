@@ -1,0 +1,4 @@
+# The same line endings on every computer: tests compare the text of files.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
