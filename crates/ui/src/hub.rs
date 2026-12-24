@@ -852,7 +852,9 @@ fn show_bubble(
     language: Res<Language>,
     mut bubble: Query<&mut Visibility, (With<Bubble>, Without<NameOf>)>,
     mut card: Query<&mut Visibility, (With<DailyCard>, Without<Bubble>, Without<NameOf>)>,
-    mut names: Query<(&NameOf, &mut Visibility)>,
+    mut names: Query<(&NameOf, &Children, &mut Visibility)>,
+    boxes: Query<(&ComputedNode, &UiGlobalTransform)>,
+    talk: Query<(Entity, &Item)>,
     mut texts: Query<(&mut Text, &mut TextColor, Has<BubbleText>), Or<(With<BubbleText>, With<TalkCaption>)>>,
 ) {
     let hub = &tuning.hub;
@@ -866,9 +868,18 @@ fn show_bubble(
     for mut visibility in &mut card {
         visibility.set_if_neq(if reading { Visibility::Inherited } else { Visibility::Hidden });
     }
-    // The bubble has their name, and the hero stands on this one.
-    for (&NameOf(npc), mut visibility) in &mut names {
-        let hidden = near == Some(npc);
+    // Not the one the hero stands on, which the bubble has, nor any that
+    // slid under the Talk button, across its caption.
+    let area = |of: Entity| {
+        let (node, place) = boxes.get(of).ok()?;
+        Some(Rect::from_center_size(place.translation, node.size))
+    };
+    let button = talk.iter().find(|(_, item)| **item == Item::Talk).and_then(|(talk, _)| area(talk));
+    for (&NameOf(npc), words, mut visibility) in &mut names {
+        let covered = button.is_some_and(|button| {
+            words.iter().filter_map(area).any(|words| !button.intersect(words).is_empty())
+        });
+        let hidden = near == Some(npc) || covered;
         visibility.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
     }
     for (mut text, mut color, is_bubble) in &mut texts {
@@ -920,6 +931,35 @@ pub(super) mod tests {
 
     fn screens(app: &mut App) -> Vec<ChangeScreen> {
         app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    /// A name that slid under the Talk button makes way for its caption, and
+    /// comes back once clear of it.
+    #[test]
+    fn no_name_shows_through_under_the_talk_button() {
+        let mut app = app();
+        let mut items = app.world_mut().query::<(Entity, &Item)>();
+        let talk = items.iter(app.world()).find(|(_, item)| **item == Item::Talk).unwrap().0;
+        let mut names = app.world_mut().query::<(Entity, &NameOf, &Children)>();
+        let (name, words) = names
+            .iter(app.world())
+            .find(|(_, of, _)| of.0 == NpcId::Chronicler)
+            .map(|(name, _, words)| (name, words[0]))
+            .unwrap();
+        let stand = |app: &mut App, at: Vec2| {
+            for (entity, at, size) in
+                [(talk, Vec2::ZERO, Vec2::splat(100.0)), (words, at, Vec2::new(80.0, 10.0))]
+            {
+                app.world_mut()
+                    .entity_mut(entity)
+                    .insert((ComputedNode { size, ..default() }, UiGlobalTransform::from_translation(at)));
+            }
+            app.update();
+            *app.world().get::<Visibility>(name).unwrap()
+        };
+        assert_eq!(stand(&mut app, Vec2::new(60.0, 40.0)), Visibility::Hidden);
+        assert_eq!(stand(&mut app, Vec2::new(95.0, 40.0)), Visibility::Inherited, "beside it");
+        assert_eq!(stand(&mut app, Vec2::new(0.0, 60.0)), Visibility::Inherited, "below it");
     }
 
     /// The Talk button lights up near someone, sinks under a press and shows
