@@ -150,8 +150,8 @@ fn voice_limit(id: SoundId) -> usize {
         | SoundId::LogSettle => 1,
         // Two beds at different speeds (`cues::hearth_fire`).
         SoundId::FireBed => 2,
-        // Blows come thick: more at once is only noise.
-        id if id.attack() => 2,
+        // Blows and deaths come thick: more at once is only noise.
+        id if id.attack() || id.death() => 2,
         SoundId::EmberPickup | SoundId::LevelUp | SoundId::BoonPick => 3,
         _ => 4,
     }
