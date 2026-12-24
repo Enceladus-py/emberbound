@@ -138,37 +138,26 @@ val cargoNdk = tasks.register<CargoNdk>("cargoNdk") {
     outputs.upToDateWhen { false }
 }
 
-/** Takes the loading screen out of the web page, for the app to show it. */
-abstract class LoadingPage : DefaultTask() {
+/** Takes the loading screen's sprites and font out of the web page. */
+abstract class LoadingArt : DefaultTask() {
     @get:InputFile abstract val page: RegularFileProperty
     @get:OutputDirectory abstract val assets: DirectoryProperty
 
     @TaskAction
     fun write() {
         val page = page.get().asFile.readText()
-        fun part(from: String, to: String): String {
-            val start = page.indexOf(from)
-            val end = page.indexOf(to, start)
-            check(start >= 0 && end >= 0) { "index.html has no $from ... $to" }
-            return page.substring(start, end + to.length)
-        }
-        // The game's canvas, the loading screen and its script, but not the
-        // request to turn the phone: the app is always in landscape.
-        val body = part("<div id=\"frame\">", "</script>").lines().filterNot { "id=\"rotate\"" in it }
-        assets.get().file("loading.html").asFile.writeText(
-            "<!doctype html>\n<html><head><meta charset=\"utf-8\" />" +
-                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n" +
-                part("<style>", "</style>") + "\n</head><body>\n" + body.joinToString("\n") + "\n</body></html>\n",
-        )
+        val art = page.substringAfter("// <loading-art>", "").substringBefore("// </loading-art>", "")
+        check(art.isNotBlank()) { "index.html has no <loading-art> lines" }
+        assets.get().file("loading-art.txt").asFile.writeText(art)
     }
 }
 
-val loadingPage = tasks.register<LoadingPage>("loadingPage") {
-    description = "Takes the loading screen out of the web page."
+val loadingArt = tasks.register<LoadingArt>("loadingArt") {
+    description = "Takes the loading screen's art out of the web page."
     page.set(this@Build_gradle.repository.resolve("index.html"))
 }
 
 androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdk::libraries)
-    variant.sources.assets?.addGeneratedSourceDirectory(loadingPage, LoadingPage::assets)
+    variant.sources.assets?.addGeneratedSourceDirectory(loadingArt, LoadingArt::assets)
 }

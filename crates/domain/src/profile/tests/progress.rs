@@ -418,7 +418,7 @@ fn a_test_edition_owns_everything_and_keeps_the_players_choices() {
     let tables = crate::tuning::Tables::default();
     let mut profile = Profile { gold: TEST_GOLD + 7, ..Profile::default() };
     profile.settings.haptics = !profile.settings.haptics;
-    let (settings, selected) = (profile.settings.clone(), profile.selected);
+    let (settings, selected) = (profile.settings, profile.selected);
     profile.open_everything(&tables);
 
     assert_eq!((profile.gold, profile.scales), (TEST_GOLD + 7, TEST_SCALES), "a fuller wallet stays");

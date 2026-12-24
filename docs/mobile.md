@@ -123,8 +123,8 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 
 - **Start**: `MainActivity` loads `libemberbound_android.so`, whose `android_main` calls `emberbound::play()`, as the
   desktop and web program does.
-- **Loading**: the web page's loading screen (`index.html`), which the build packs into the app, in a `WebView` over the
-  game until it draws (`src/loading.rs` calls `MainActivity.gameReady`).
+- **Loading**: `LoadingScreen` draws the web page's loading scene over the game until it draws (`src/loading.rs` calls
+  `MainActivity.gameReady`). Its sprites and font come out of `index.html`; the scene itself is written in both.
 - **Screen**: landscape both ways round, without the system's bars. `configChanges` in the manifest names every change
   Android could restart the activity for, which would end the run.
 - **Saves** go to the app's private storage (`src/profile.rs`).

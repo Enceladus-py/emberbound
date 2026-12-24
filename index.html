@@ -153,8 +153,7 @@
         const stamped = Number(loading.dataset.wasmBytes) || 0;
         // The share of the bar the download fills; starting up fills the rest.
         const DOWNLOAD = 0.9;
-        // In the Android app (mobile/android) there is nothing to download.
-        let target = 0, shown = 0, arrived = location.protocol === "file:", ready = false, failed = false;
+        let target = 0, shown = 0, arrived = false, ready = false, failed = false;
         const fetched = window.fetch.bind(window);
         window.fetch = async (...args) => {
           const url = String(args[0]?.url ?? args[0]);

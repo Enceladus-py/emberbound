@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A night over the steppe, in the 30 pixels a side of the icon's art. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#3f5fb0"
+        android:pathData="M0,0h30v30h-30z" />
+    <path
+        android:fillColor="#5278c6"
+        android:pathData="M0,12h30v18h-30z" />
+    <path
+        android:fillColor="#6b94d8"
+        android:pathData="M0,18h30v12h-30z" />
+    <path
+        android:fillColor="#a3c4ee"
+        android:pathData="M0,22h30v8h-30z" />
+    <path
+        android:fillColor="#334c94"
+        android:pathData="M0,23h30v7h-30z" />
+</vector>
