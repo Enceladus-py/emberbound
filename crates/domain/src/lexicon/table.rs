@@ -300,7 +300,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ShopOwnLook => ["Own look", "Kendi görünümü"],
         ShopTryingOn => ["Trying on {0}", "{0} deneniyor"],
         MenuSkins => ["Skins", "Kıyafetler"],
-        SkinsOwned => ["{0} of {1} owned", "{1} kıyafetten {0} tanesi sende"],
+        SkinsOwned => ["{0} of {1} owned", "{0}/{1} sende"],
         SkinTierName(tier) => match tier {
             SkinTier::Rare => ["Rare", "Nadir"],
             SkinTier::Epic => ["Epic", "Destansı"],
@@ -308,7 +308,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         SkinsPressAgain => ["Press again to buy", "Almak için tekrar bas"],
         SkinsPlayAs => ["Play as {0}", "{0} ile oyna"],
-        SkinsHeroLocked => ["Unlock {0} to play in this", "Bununla oynamak için {0} açılmalı"],
+        SkinsHeroLocked => ["Unlock {0} first", "Önce {0} açılmalı"],
         ShopLooksFor => ["Looks for {0}", "{0} için görünüm"],
         ShopBuyFor => ["Buy: {0} Scales", "Al: {0} Pul"],
         ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],

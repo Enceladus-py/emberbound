@@ -28,6 +28,7 @@ use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, FACINGS, SpriteId};
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
+use crate::heroes::UnlockAll;
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry};
 use crate::theme::{self, font};
 use crate::widgets::{
@@ -148,12 +149,18 @@ fn look_name(look: Option<Skin>, lang: Lang) -> String {
 /// What `look`'s card reads on its last line for `hero`, and in what
 /// colour. A look worn by a hero who isn't the one picked offers to play as
 /// them.
-fn status(look: Option<Skin>, hero: HeroId, profile: &Profile, lang: Lang) -> (String, Color) {
+fn status(
+    look: Option<Skin>,
+    hero: HeroId,
+    profile: &Profile,
+    unlock_all: UnlockAll,
+    lang: Lang,
+) -> (String, Color) {
     let wardrobe = &profile.wardrobe;
     let price = look.filter(|&skin| !wardrobe.owns_skin(skin)).map(Skin::price);
     match price {
         _ if wardrobe.skin_of(hero) == look => {
-            if hero == profile.selected.hero || !profile.has_hero(hero) {
+            if hero == profile.selected.hero || !playable(hero, profile, unlock_all) {
                 (say(lang, Key::ShopWorn), theme::MOSS)
             } else {
                 (say_with(lang, Key::SkinsPlayAs, &[&text(lang, Key::Hero(hero))]), theme::EMBER)
@@ -177,11 +184,16 @@ fn wear(look: Option<Skin>, hero: HeroId, profile: &mut Profile) -> Result<(), L
     wardrobe.wear_skin(hero, look)
 }
 
+/// Whether `hero` can be played.
+fn playable(hero: HeroId, profile: &Profile, unlock_all: UnlockAll) -> bool {
+    unlock_all.0 || profile.owns_hero(hero)
+}
+
 /// The pick of `hero` for the camp and the next run, with the weapon they
 /// are shown holding, unless they are picked already or not unlocked.
-fn pick_of(hero: HeroId, profile: &Profile) -> Option<Command> {
+fn pick_of(hero: HeroId, profile: &Profile, unlock_all: UnlockAll) -> Option<Command> {
     let selected = profile.selected;
-    (hero != selected.hero && profile.has_hero(hero)).then(|| Command::SetLoadout {
+    (hero != selected.hero && playable(hero, profile, unlock_all)).then(|| Command::SetLoadout {
         hero,
         weapon: Some(weapon_of(hero, profile)),
         dragon: selected.dragon,
@@ -213,6 +225,7 @@ fn open(mut commands: Commands, profile: Res<PlayerProfile>) {
 /// another hero's tab is pressed.
 #[allow(clippy::too_many_arguments)]
 fn rebuild(
+    unlock_all: Res<UnlockAll>,
     mut commands: Commands,
     viewed: Res<Viewed>,
     fire: Res<HearthFire>,
@@ -372,7 +385,7 @@ fn rebuild(
                                     stills[index].clone(),
                                     look_name(look, lang),
                                     look.map(|skin| say(lang, Key::SkinTierName(skin.tier()))),
-                                    status(look, hero, &profile, lang),
+                                    status(look, hero, &profile, *unlock_all, lang),
                                     library.size(idle) * CARD_SCALE,
                                 ));
                             }
@@ -455,6 +468,7 @@ fn focus_viewed_tab(
 #[allow(clippy::too_many_arguments)]
 fn choose(
     mut pressed: MessageReader<MenuPressed>,
+    unlock_all: Res<UnlockAll>,
     tabs: Query<&HeroTab>,
     cards: Query<&Card>,
     back: Query<(), With<Back>>,
@@ -483,7 +497,7 @@ fn choose(
                 // Short of Scales: the card says how many.
                 continue;
             }
-            if let Some(pick) = pick_of(hero, &profile) {
+            if let Some(pick) = pick_of(hero, &profile, *unlock_all) {
                 // The latest pick replaces one still waiting.
                 queue.retain(|command| !matches!(command, Command::SetLoadout { .. }));
                 queue.push_back(pick);
@@ -511,6 +525,7 @@ fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
 #[allow(clippy::too_many_arguments)]
 fn show_preview(
     previewed: Res<Previewed>,
+    unlock_all: Res<UnlockAll>,
     viewed: Res<Viewed>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
@@ -560,7 +575,7 @@ fn show_preview(
             let unowned = look.is_some_and(|skin| !profile.wardrobe.owns_skin(skin));
             let words = if unowned {
                 say(lang, Key::SkinsPressAgain)
-            } else if !profile.has_hero(hero) {
+            } else if !playable(hero, &profile, *unlock_all) {
                 say_with(
                     lang,
                     Key::SkinsHeroLocked,
@@ -600,6 +615,7 @@ fn spin_preview(time: Res<Time>, mut preview: Query<(&mut ImageNode, &mut Previe
 #[allow(clippy::type_complexity)]
 fn refresh(
     profile: Res<PlayerProfile>,
+    unlock_all: Res<UnlockAll>,
     language: Res<Language>,
     viewed: Res<Viewed>,
     mut statuses: Query<(&CardStatus, &mut Text, &mut TextColor), (Without<Balance>, Without<OwnedCount>)>,
@@ -613,7 +629,7 @@ fn refresh(
     let lang = language.0;
     let hero = viewed.0;
     for (card, mut line, mut colour) in &mut statuses {
-        let (value, tint) = status(card.0, hero, &profile, lang);
+        let (value, tint) = status(card.0, hero, &profile, *unlock_all, lang);
         set_text(&mut line, value);
         if colour.0 != tint {
             colour.0 = tint;
@@ -742,12 +758,12 @@ mod tests {
         assert_eq!(press_of(skin, None, &profile), Press::Preview);
         assert_eq!(press_of(skin, skin, &profile), Press::Wear);
         assert_eq!(press_of(None, skin, &profile), Press::Wear);
-        assert_eq!(status(None, hero, &profile, lang).0, "WORN");
-        assert_eq!(status(skin, hero, &profile, lang).0, "BUY: 60 SCALES");
+        assert_eq!(status(None, hero, &profile, UnlockAll(false), lang).0, "WORN");
+        assert_eq!(status(skin, hero, &profile, UnlockAll(false), lang).0, "BUY: 60 SCALES");
         wear(skin, hero, &mut profile).unwrap();
         assert_eq!(profile.scales, 40);
         assert_eq!(profile.wardrobe.skin_of(hero), skin);
-        assert_eq!(status(skin, hero, &profile, lang).0, "WORN");
+        assert_eq!(status(skin, hero, &profile, UnlockAll(false), lang).0, "WORN");
         assert_eq!(press_of(skin, None, &profile), Press::Wear, "owned: no second press");
         // Another hero's skin is worn by them, not by the selected hero.
         assert_eq!(
@@ -757,7 +773,7 @@ mod tests {
         assert_eq!(profile.scales, 40, "nothing spent");
         // Back to the own look is free, and the skin stays owned.
         wear(None, hero, &mut profile).unwrap();
-        assert_eq!(status(skin, hero, &profile, lang).0, "WEAR");
+        assert_eq!(status(skin, hero, &profile, UnlockAll(false), lang).0, "WEAR");
     }
 
     /// Presses `hero`'s card for `skin` once on a fresh screen.
@@ -768,6 +784,7 @@ mod tests {
             .add_message::<ChangeScreen>()
             .init_resource::<CommandQueue>()
             .insert_resource(PlayerProfile(profile))
+            .insert_resource(UnlockAll(false))
             .insert_resource(Viewed(hero))
             .insert_resource(Previewed(None))
             .add_systems(Update, choose);
@@ -794,7 +811,7 @@ mod tests {
         );
         // Worn already by a hero not picked: the card offers to play as them.
         profile.wardrobe.wear_skin(hero, Some(skin)).unwrap();
-        assert_eq!(status(Some(skin), hero, &profile, Lang::En).0, "PLAY AS TOZGUN");
+        assert_eq!(status(Some(skin), hero, &profile, UnlockAll(false), Lang::En).0, "PLAY AS TOZGUN");
         assert_eq!(press_card(profile.clone(), hero, skin).world().resource::<CommandQueue>().len(), 1);
         // Picked already: nothing to pick.
         profile.selected = Loadout { hero, weapon: hero.starting_weapon(), ..profile.selected };
@@ -804,15 +821,15 @@ mod tests {
     /// A hero not unlocked wears the skin for later, and isn't picked.
     #[test]
     fn a_locked_heros_skin_is_worn_but_doesnt_pick_them() {
-        if emberbound_domain::profile::TESTING_UNLOCK_ALL {
-            return;
-        }
         let (hero, skin) = (HeroId::Ranger, Skin::Snowveil);
         let mut profile = Profile::default();
         profile.wardrobe.skins.insert(skin);
         let app = press_card(profile, hero, skin);
-        assert_eq!(app.world().resource::<PlayerProfile>().wardrobe.skin_of(hero), Some(skin));
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!(profile.wardrobe.skin_of(hero), Some(skin));
         assert!(app.world().resource::<CommandQueue>().is_empty());
+        // Worn, with nothing to play: the preview says what it takes.
+        assert_eq!(status(Some(skin), hero, profile, UnlockAll(false), Lang::En).0, "WORN");
     }
 
     #[test]
