@@ -11,7 +11,8 @@
 //! shield and the weapon arm, placed by a grip. The shield shows its face
 //! from the front, its wooden back from behind, and is hidden behind him
 //! where his left arm is on the far side; the weapon goes behind him where
-//! his right arm is (west, north-west and south-west). Only the cloak and
+//! his right arm is (west, north-west and south-west), but for a weapon in
+//! both hands held out ahead of him (west). Only the cloak and
 //! the shield's face are drawn in the stone greys a dye recolours: his
 //! armour is shaded in a cooler iron.
 
@@ -452,7 +453,8 @@ const NORTH_WEST: Side = Side {
 
 /// Side on, facing left: the ridge and slit at the front of the helm on
 /// the left, the shield held out near, its face turned to the left, the
-/// weapon arm on the far side, behind him.
+/// weapon arm on the far side: the mace behind him, raised over the shield's
+/// rim, a weapon in both hands carried ahead of him.
 const WEST: Side = Side {
     body: [
         "........Yyy.....",
@@ -491,19 +493,19 @@ const WEST: Side = Side {
     slung: shield(View::EdgeRight, 12, 6, Layer::Mid),
     grips: [
         [
-            grip(9, 10, 1, -1, false),
+            grip(7, 10, -1, -1, false),
             grip(9, 8, 1, -1, false),
             grip(7, 8, -1, 0, true),
             grip(7, 10, -1, 1, true),
         ],
         [
-            grip(9, 12, 1, -1, false),
+            grip(6, 11, -1, -1, true),
             grip(10, 8, 1, -1, false),
             grip(7, 8, -1, 1, true),
             grip(7, 9, -1, 1, true),
         ],
         [
-            grip(9, 12, 1, -1, false),
+            grip(6, 12, -1, -1, true),
             grip(9, 10, 1, -1, false),
             grip(8, 8, -1, 1, true),
             grip(8, 10, -1, 0, true),
@@ -847,9 +849,11 @@ fn smear(canvas: &mut Canvas, arm: Arm, from: Grip, to: Grip) {
     } else if turn < -std::f32::consts::PI {
         turn += std::f32::consts::TAU;
     }
-    // A blow straight down from straight up passes on his outer side.
+    // Half a turn could go either way: over the top from one side to the
+    // other, and from straight up to straight down on his outer side.
     if (turn.abs() - std::f32::consts::PI).abs() < 1e-3 {
-        turn = if to.hand.0 < 8 { -turn.abs() } else { turn.abs() };
+        let leftward = if from.dir.0 == 0 { to.hand.0 < 8 } else { from.dir.0 > 0 };
+        turn = if leftward { -turn.abs() } else { turn.abs() };
     }
     let r = reach(arm) as f32 - 0.5;
     let (cx, cy) = (to.hand.0 as f32, to.hand.1 as f32);
@@ -1099,6 +1103,43 @@ mod tests {
         assert!(SOUTH.shield.at.0 > 7 && SOUTH_EAST.shield.at.0 > 7 && SOUTH_WEST.shield.at.0 > 7);
         assert!(NORTH.shield.at.0 < 8 && NORTH_WEST.shield.at.0 < 8 && WEST.shield.at.0 < 8);
         assert!(SIDES.iter().all(|side| OWN_SHIELDS[side.slung.view as usize].len() == 6));
+    }
+
+    /// Side on, he carries each weapon ahead of him, whichever way he faces
+    /// (#476).
+    #[test]
+    fn the_weapon_at_rest_points_the_way_he_faces() {
+        for (side, ahead) in [(&EAST, 1), (&WEST, -1)] {
+            for arm in [Arm::Mace, Arm::Hammer, Arm::Halberd] {
+                let held = side.grips[weapon_index(arm)][0];
+                assert_eq!(held.dir.0, ahead, "{arm:?}");
+                let head = draw_arm(arm, side.shoulder, fitted(arm, held), &OWN).0;
+                let shown = (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).filter(|&(x, y)| {
+                    let past = if ahead > 0 { x > 9 } else { x < 6 };
+                    past && head.get(x, y)[3] > 0
+                });
+                assert!(shown.count() >= 4, "{arm:?}: its head is hidden, facing {ahead}");
+            }
+        }
+    }
+
+    /// A blow from behind him to before him goes over his head, whichever
+    /// way he faces: nothing is smeared under his feet or behind his back.
+    #[test]
+    fn a_blow_swings_over_his_head() {
+        for (side, ahead) in [(&EAST, 1), (&WEST, -1)] {
+            for arm in [Arm::Hammer, Arm::Halberd] {
+                let grips = side.grips[weapon_index(arm)];
+                let (from, to) = (fitted(arm, grips[1]), fitted(arm, grips[2]));
+                let mut arc = Canvas::new(16, 16);
+                smear(&mut arc, arm, from, to);
+                let low = (0..16)
+                    .flat_map(|y| (0..16).map(move |x| (x, y)))
+                    .filter(|&(x, y)| arc.get(x, y)[3] > 0)
+                    .filter(|&(x, y)| y > to.hand.1 && (x - to.hand.0) * ahead < 0);
+                assert_eq!(low.count(), 0, "{arm:?}, facing {ahead}");
+            }
+        }
     }
 
     #[test]
