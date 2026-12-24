@@ -1,8 +1,13 @@
 package io.github.enceladuspy.alaz;
 
+import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 
 import androidx.core.view.WindowCompat;
@@ -11,10 +16,69 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.androidgamesdk.GameActivity;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
 /** The game's only screen. The game itself is Rust: see crates/android. */
 public class MainActivity extends GameActivity {
     static {
+        if (BuildConfig.TEST_EDITION) {
+            try {
+                Os.setenv("ALAZ_TEST_EDITION", "1", true);
+            } catch (ErrnoException error) {
+                Log.e("Alaz", "not a test edition", error);
+            }
+        }
         System.loadLibrary("emberbound_android");
+    }
+
+    /** Milliseconds the loading screen stays at most, should the game never
+     * say that it draws. */
+    private static final int LOADING_LONGEST = 45_000;
+
+    /** The loading screen, over the game until it draws. */
+    private LoadingScreen loading;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        try {
+            loading = new LoadingScreen(this, "tr".equals(language()), this::takeLoadingAway);
+            addContentView(loading, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            loading.postDelayed(this::gameReady, LOADING_LONGEST);
+        } catch (IOException | RuntimeException error) {
+            // The game starts all the same, from a dark screen.
+            Log.w("Alaz", "no loading screen", error);
+        }
+    }
+
+    /** The language of the game's save, `en` before there is one. */
+    private String language() {
+        File save = new File(getFilesDir(), "emberbound-profile.txt");
+        try {
+            for (String line : Files.readAllLines(save.toPath(), StandardCharsets.UTF_8)) {
+                if (line.equals("settings.language=tr")) return "tr";
+            }
+        } catch (IOException | RuntimeException error) {
+            // No save yet.
+        }
+        return "en";
+    }
+
+    /** The game draws: called by it, from its own thread (src/loading.rs). */
+    public void gameReady() {
+        runOnUiThread(() -> {
+            if (loading != null) loading.ready();
+        });
+    }
+
+    private void takeLoadingAway() {
+        if (loading == null) return;
+        ((ViewGroup) loading.getParent()).removeView(loading);
+        loading = null;
     }
 
     @Override

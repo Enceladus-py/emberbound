@@ -22,7 +22,7 @@ status=0
 
 for crate in "$@"; do
     case "$crate" in
-        sim)  pkg=emberbound; flags=(--no-default-features --lib) ;;
+        sim)  pkg=emberbound; flags=(--no-default-features --features unlocked --lib) ;;
         game) pkg=emberbound; flags=(--all-features) ;;
         domain|pixelart|sound|stats|core|world|combat|monsters|ui|audio|view3d)
               pkg="emberbound_$crate"; flags=() ;;

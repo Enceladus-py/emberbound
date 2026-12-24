@@ -1,5 +1,6 @@
-//! Tells the web page when the game has begun to draw, so that its loading
-//! screen (`index.html`, #438) stays up until there is something behind it.
+//! Tells the web page or the Android app when the game has begun to draw, so
+//! that the loading screen (`index.html`, #438, which the app shows too)
+//! stays up until there is something behind it.
 
 use bevy::prelude::*;
 
@@ -36,5 +37,11 @@ fn tell_page() {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+/// Has the activity take the loading screen away (`MainActivity.gameReady`).
+#[cfg(target_os = "android")]
+fn tell_page() {
+    crate::activity::call("gameReady", "()V", &[]);
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 fn tell_page() {}

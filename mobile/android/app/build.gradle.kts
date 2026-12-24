@@ -18,6 +18,14 @@ val cargoProfile = providers.gradleProperty("cargoProfile").getOrElse("release")
 // Cargo features, such as `-PcargoFeatures=cheats` for the debug keys.
 val cargoFeatures = providers.gradleProperty("cargoFeatures").getOrElse("")
 
+// A nightly build's date, `-Pnightly=20261224`: later nights install over
+// earlier ones.
+val nightly = providers.gradleProperty("nightly").getOrElse("")
+
+// The key release APKs are signed with, from the environment; without it,
+// this computer's debug key, for trying a release out.
+val keystore: String? = System.getenv("ALAZ_KEYSTORE")
+
 // The game's version comes from the workspace's Cargo.toml.
 val gameVersion = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
     .find(repository.resolve("Cargo.toml").readText())
@@ -36,13 +44,47 @@ android {
         // The audio (AAudio) needs Android 8.
         minSdk = 26
         targetSdk = 35
-        versionName = gameVersion.drop(1).joinToString(".")
-        versionCode = gameVersion.drop(1).fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = gameVersion.drop(1).joinToString(".") + if (nightly.isEmpty()) "" else "-$nightly"
+        versionCode = nightly.toIntOrNull() ?: gameVersion.drop(1).fold(0) { code, part -> code * 100 + part.toInt() }
         ndk { abiFilters += abis }
+    }
+
+    signingConfigs {
+        if (keystore != null) {
+            create("ours") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("ALAZ_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ALAZ_KEY_ALIAS")
+                keyPassword = System.getenv("ALAZ_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        release { signingConfig = signingConfigs.getByName(if (keystore != null) "ours" else "debug") }
+    }
+
+    // Two apps around one library, side by side on a phone with saves of
+    // their own: the game, and one with everything open for trying things out.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("game") {
+            dimension = "edition"
+            buildConfigField("boolean", "TEST_EDITION", "false")
+            resValue("string", "app_name", "Alaz: Dragon Bond")
+        }
+        create("everything") {
+            dimension = "edition"
+            applicationIdSuffix = ".test"
+            buildConfigField("boolean", "TEST_EDITION", "true")
+            resValue("string", "app_name", "Alaz TEST")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -96,6 +138,26 @@ val cargoNdk = tasks.register<CargoNdk>("cargoNdk") {
     outputs.upToDateWhen { false }
 }
 
+/** Takes the loading screen's sprites and font out of the web page. */
+abstract class LoadingArt : DefaultTask() {
+    @get:InputFile abstract val page: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val page = page.get().asFile.readText()
+        val art = page.substringAfter("// <loading-art>", "").substringBefore("// </loading-art>", "")
+        check(art.isNotBlank()) { "index.html has no <loading-art> lines" }
+        assets.get().file("loading-art.txt").asFile.writeText(art)
+    }
+}
+
+val loadingArt = tasks.register<LoadingArt>("loadingArt") {
+    description = "Takes the loading screen's art out of the web page."
+    page.set(this@Build_gradle.repository.resolve("index.html"))
+}
+
 androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdk, CargoNdk::libraries)
+    variant.sources.assets?.addGeneratedSourceDirectory(loadingArt, LoadingArt::assets)
 }

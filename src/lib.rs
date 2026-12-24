@@ -18,6 +18,8 @@
 
 #[cfg(feature = "presentation")]
 pub mod achievements;
+#[cfg(all(target_os = "android", feature = "presentation"))]
+mod activity;
 #[cfg(feature = "presentation")]
 pub mod analytics;
 pub mod balance;
@@ -130,7 +132,26 @@ impl PluginGroup for PresentationPlugins {
 /// both start here.
 #[cfg(feature = "presentation")]
 pub fn play() {
+    play_edition(Edition::Full);
+}
+
+/// Which game is played.
+#[cfg(feature = "presentation")]
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Edition {
+    /// The game as players get it.
+    #[default]
+    Full,
+    /// For trying things out: the profile owns everything from the start
+    /// (`Profile::open_everything`).
+    Test,
+}
+
+/// [`play`], as `edition`.
+#[cfg(feature = "presentation")]
+pub fn play_edition(edition: Edition) {
     App::new()
+        .insert_resource(edition)
         .add_plugins(
             DefaultPlugins
                 // Crisp pixels: never blur sprites when scaling.

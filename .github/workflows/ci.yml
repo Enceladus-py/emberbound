@@ -57,8 +57,8 @@ jobs:
             echo "Keep gameplay crates on Bevy's API features; put drawing behind a feature (see crates/world 'view')."
             exit 1
           fi
-      - run: cargo clippy -p emberbound --no-default-features --all-targets -- -D warnings
-      - run: cargo build --profile sim -p emberbound --no-default-features --bin sim
+      - run: cargo clippy -p emberbound --no-default-features --features unlocked --all-targets -- -D warnings
+      - run: cargo build --profile sim -p emberbound --no-default-features --features unlocked --bin sim
       - run: ./target/sim/sim --check
 
   # Tick-time numbers for the reference load, shown in the job summary.
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p emberbound --no-default-features --bin sim
+      - run: cargo build --release -p emberbound --no-default-features --features unlocked --bin sim
       - name: Time scenarios/stress.ron
         run: |
           set -o pipefail

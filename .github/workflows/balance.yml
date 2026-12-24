@@ -19,6 +19,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p emberbound --no-default-features --bin sim
+      - run: cargo build --release -p emberbound --no-default-features --features unlocked --bin sim
       - name: Balance report
         run: bash scripts/balance/report.sh | tee -a "$GITHUB_STEP_SUMMARY"
