@@ -47,7 +47,10 @@ class LoadingScreen extends View {
 
     private final Map<String, Bitmap[]> art = new HashMap<>();
     private final Map<Character, Glyph> font = new HashMap<>();
+    /** Colours the boxes, and lays the picture on the screen. */
     private final Paint paint = new Paint();
+    /** The picture's place on the screen: the same scale both ways. */
+    private final Rect place = new Rect();
     private final String words;
     private final Runnable gone;
 
@@ -71,6 +74,9 @@ class LoadingScreen extends View {
         super(context);
         this.gone = gone;
         words = turkish ? "EJDER UYANIYOR" : "WAKING THE DRAGON";
+        // Since Android 10 a paint smooths the pictures it scales, which
+        // smears pixel art.
+        paint.setFilterBitmap(false);
         read(context);
     }
 
@@ -193,9 +199,12 @@ class LoadingScreen extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         if (w == 0 || h == 0) return;
-        double scale = Math.max(1, Math.floor(Math.min(w / 200.0, h / 124.0) * 2) / 2);
-        width = (int) Math.ceil(w / scale);
-        height = (int) Math.ceil(h / scale);
+        // Whole pixels of the screen, so every pixel of the art is as large.
+        int scale = Math.max(1, (int) Math.min(w / 200.0, h / 124.0));
+        width = (int) Math.ceil((double) w / scale);
+        height = (int) Math.ceil((double) h / scale);
+        // Rounded up, it may reach a little past the right and bottom edges.
+        place.set(0, 0, width * scale, height * scale);
         ground = (int) Math.round(height * 0.68);
         moonX = (int) Math.round(width * 0.8);
         moonY = (int) Math.round(height * 0.26);
@@ -304,7 +313,7 @@ class LoadingScreen extends View {
         }
         draw(new Canvas(picture), now - started);
         paint.setAlpha(Math.round(left * 255));
-        screen.drawBitmap(picture, null, new Rect(0, 0, getWidth(), getHeight()), paint);
+        screen.drawBitmap(picture, null, place, paint);
         paint.setAlpha(255);
         postInvalidateOnAnimation();
     }
