@@ -1,60 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kivo, the first dragon friend: the first frame of `CompanionHatchling`
-     (crates/pixelart), one rectangle for each run of a colour. -->
+<!-- A dragon that is the fire itself: Alaz means flame. Pixel art of 96x96, its
+     colours laid over one another so that no seams show between them. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="96"
+    android:viewportHeight="96">
     <path
-        android:fillColor="#ff997d42"
-        android:pathData="M34,31.5h5v5h-5zM44,31.5h5v5h-5z" />
+        android:fillColor="#f0522c"
+        android:pathData="M29,23H33V24H38V25H40V26H41V27H43V28H44V29H45V30H46V31H47V32H48V34H49V35H50V37H51V38H54V39H55V40H56V41H57V42H58V44H59V45H60V46H63V47H66V46H67V47H68V48H70V51H71V52H70V53H69V55H68V56H67V55H66V54H64V55H63V56H62V57H61V55H56V56H57V57H58V58H61V59H63V58H65V59H67V61H66V63H65V65H64V66H63V64H58V63H53V64H52V70H53V73H54V75H55V76H56V77H57V78H58V79H60V80H57V81H51V82H45V81H42V80H39V79H37V78H36V77H35V76H34V75H33V73H32V72H27V73H24V71H25V67H26V66H27V65H28V64H29V61H28V59H21V58H22V57H23V56H24V54H25V53H29V52H31V51H30V50H29V48H27V47H24V46H21V45H22V44H24V43H26V42H28V41H30V42H34V41H33V39H32V38H31V37H29V36H27V35H25V34H24V33H27V32H36V33H38V32H37V30H36V29H35V28H34V27H33V26H32V25H30V24H29z" />
     <path
-        android:fillColor="#ff382b47"
-        android:pathData="M34,36.5h5v5h-5zM34,41.5h10v5h-10zM39,46.5h5v5h-5zM54,46.5h5v5h-5zM69,51.5h5v5h-5zM34,61.5h5v5h-5z" />
+        android:fillColor="#ff9a35"
+        android:pathData="M41,31H42V32H44V33H45V34H46V35H47V36H48V37H49V38H50V39H51V40H52V41H53V42H55V43H56V44H57V45H58V46H59V47H61V48H67V49H68V50H69V51H68V52H65V53H57V54H54V55H53V58H52V59H51V61H50V62H49V72H50V74H51V77H52V78H47V77H44V76H43V75H42V74H40V73H39V72H38V71H36V70H33V69H32V68H33V67H34V66H35V60H32V59H28V58H29V57H30V56H32V55H37V52H36V50H35V49H32V48H30V47H29V46H34V45H36V46H40V44H39V42H38V41H37V40H36V39H34V38H33V37H35V38H39V39H41V40H43V41H45V40H44V36H43V34H42V33H41z" />
     <path
-        android:fillColor="#fffbd060"
-        android:pathData="M39,36.5h5v5h-5zM49,36.5h5v5h-5z" />
+        android:fillColor="#ffd35c"
+        android:pathData="M49,43H51V44H53V45H55V46H57V47H59V48H58V49H61V50H63V51H58V52H52V53H51V54H50V55H49V56H48V57H47V60H46V64H45V65H46V72H47V73H46V72H45V71H44V70H43V69H42V66H41V61H40V60H42V61H44V59H45V57H46V55H45V53H44V51H47V52H48V51H49V50H50V44H49zM43,50H44V51H43z" />
     <path
-        android:fillColor="#ffee6a4c"
-        android:pathData="M44,36.5h5v5h-5zM44,41.5h20v5h-20zM44,46.5h5v5h-5zM59,46.5h10v5h-10zM44,51.5h25v5h-25zM44,56.5h10v5h-10zM59,56.5h10v5h-10zM44,61.5h10v5h-10zM44,66.5h5v5h-5z" />
-    <path
-        android:fillColor="#fff1815e"
-        android:pathData="M54,36.5h5v5h-5zM69,46.5h5v5h-5z" />
-    <path
-        android:fillColor="#ff934741"
-        android:pathData="M59,36.5h5v5h-5zM64,41.5h5v5h-5zM74,46.5h5v5h-5zM74,51.5h5v5h-5zM69,56.5h5v5h-5zM49,66.5h5v5h-5zM44,71.5h5v5h-5zM59,71.5h5v5h-5z" />
-    <path
-        android:fillColor="#fff7a246"
-        android:pathData="M29,41.5h5v5h-5z" />
-    <path
-        android:fillColor="#fff5932e"
-        android:pathData="M29,46.5h10v5h-10zM34,51.5h5v5h-5z" />
-    <path
-        android:fillColor="#fffbf7ec"
-        android:pathData="M49,46.5h5v5h-5z" />
-    <path
-        android:fillColor="#ff59243b"
-        android:pathData="M29,51.5h5v5h-5z" />
-    <path
-        android:fillColor="#ffc23a3e"
-        android:pathData="M39,51.5h5v5h-5zM39,56.5h5v5h-5zM39,61.5h5v5h-5zM34,66.5h10v5h-10z" />
-    <path
-        android:fillColor="#ff862a42"
-        android:pathData="M34,56.5h5v5h-5z" />
-    <path
-        android:fillColor="#fffacd4e"
-        android:pathData="M54,56.5h5v5h-5z" />
-    <path
-        android:fillColor="#ffce5a53"
-        android:pathData="M29,61.5h5v5h-5z" />
-    <path
-        android:fillColor="#fffdf1b0"
-        android:pathData="M54,61.5h10v5h-10zM54,66.5h10v5h-10z" />
-    <path
-        android:fillColor="#ff9b9178"
-        android:pathData="M64,61.5h5v5h-5zM64,66.5h5v5h-5z" />
-    <path
-        android:fillColor="#ff7a2d39"
-        android:pathData="M29,66.5h5v5h-5zM34,71.5h10v5h-10zM54,71.5h5v5h-5z" />
+        android:fillColor="#1b1226"
+        android:pathData="M53,45H55V46H57V47H59V48H57V49H54V48H53z" />
 </vector>

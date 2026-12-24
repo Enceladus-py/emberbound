@@ -12,7 +12,8 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { workspace = true, features = ["android-game-activity"] }
-emberbound = { path = "../.." }
+# Not `unlocked`: on a phone, everything is earned (the test edition owns it all instead).
+emberbound = { path = "../..", default-features = false, features = ["presentation"] }
 
 [features]
 # Debug keys and commands for play-testing, as in the app.

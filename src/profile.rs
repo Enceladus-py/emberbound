@@ -32,7 +32,11 @@ impl Plugin for ProfilePlugin {
         }
         // Loaded right away: the first screen is entered before `Startup`
         // and already shows the wallet, in the player's language.
-        let profile = app.world().resource::<ProfileStore>().load();
+        let mut profile = app.world().resource::<ProfileStore>().load();
+        if app.world().get_resource::<crate::Edition>() == Some(&crate::Edition::Test) {
+            let tuning = app.world().get_resource::<Tuning>().cloned().unwrap_or_default();
+            profile.open_everything(&tuning);
+        }
         app.insert_resource(PlayerProfile(profile))
             .init_resource::<PendingSave>()
             // Registered by the window plugin in a full app; a headless app has none.
@@ -364,6 +368,21 @@ mod tests {
         run_for(&mut app, 10);
         let saved = memory.get(PROFILE_KEY).expect("the migrated profile is saved");
         assert_eq!(Profile::from_text(&saved).best_run, Some(old));
+    }
+
+    #[test]
+    fn only_the_test_edition_opens_everything() {
+        use emberbound_domain::profile::{HeroId, TEST_GOLD};
+        for (edition, gold) in [(crate::Edition::Full, 0), (crate::Edition::Test, TEST_GOLD)] {
+            let mut app = App::new();
+            app.insert_resource(edition)
+                .add_plugins(MinimalPlugins)
+                .insert_resource(ProfileStore(Box::new(Memory::default())))
+                .add_plugins(ProfilePlugin);
+            let profile = app.world().resource::<PlayerProfile>();
+            assert_eq!(profile.gold, gold);
+            assert_eq!(profile.owns_hero(HeroId::ALL[1]), edition == crate::Edition::Test);
+        }
     }
 
     #[test]

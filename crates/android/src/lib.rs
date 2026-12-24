@@ -9,5 +9,7 @@ use bevy::prelude::bevy_main;
 
 #[bevy_main]
 fn main() {
-    emberbound::play();
+    // Set by `MainActivity` in the app's test edition.
+    let test = std::env::var_os("ALAZ_TEST_EDITION").is_some();
+    emberbound::play_edition(if test { emberbound::Edition::Test } else { emberbound::Edition::Full });
 }

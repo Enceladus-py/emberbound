@@ -13,6 +13,8 @@ use crate::achievements::AchievementId;
 use crate::forge::{ForgeBuilds, ForgeError, ForgeTable};
 use crate::gear::{Drops, Equipped, Found, GearId, GearTable, Slot};
 use crate::lexicon::Lang;
+use crate::looks::{Dye, Skin};
+use crate::potions::PotionId;
 use crate::records::BestRun;
 use crate::roster::WeaponId;
 
@@ -24,9 +26,14 @@ mod tests;
 pub use self::save::Unknown;
 pub use self::settings::{Bus, GraphicsQuality, HudSize, QualitySetBy, Settings, StickSize, Volumes};
 
-/// While testing, every hero, weapon and dragon counts as unlocked whatever
-/// the profile says. Realms still unlock through their progress.
-pub const TESTING_UNLOCK_ALL: bool = true;
+/// While testing (the `unlocked` feature), every hero, weapon, dragon and
+/// realm counts as unlocked whatever the profile says.
+pub const TESTING_UNLOCK_ALL: bool = cfg!(feature = "unlocked");
+
+/// The gold and Scales a test edition's wallet is filled to
+/// ([`Profile::open_everything`]).
+pub const TEST_GOLD: u64 = 1_000_000;
+pub const TEST_SCALES: u64 = 100_000;
 
 /// Declares a small ID enum that is saved by a stable lowercase slug, so
 /// saves stay readable and survive variants being reordered or added.
@@ -589,6 +596,37 @@ impl Profile {
         let progress = self.realm_progress.entry(realm).or_default();
         progress.best_time.get_or_insert(0.0);
         progress.trials = progress.trials.max(trial - 1);
+    }
+
+    /// Gives the profile everything there is to own or open, and a full
+    /// wallet: the Android app's test edition does at every start. What the
+    /// player picked, wears and set stays as it is.
+    pub fn open_everything(&mut self, tables: &crate::tuning::Tables) {
+        self.gold = self.gold.max(TEST_GOLD);
+        self.scales = self.scales.max(TEST_SCALES);
+        self.unlocked_heroes.extend(HeroId::ALL);
+        self.unlocked_weapons.extend(WeaponId::ALL);
+        self.unlocked_dragons.extend(DragonId::ALL);
+        for &realm in RealmId::ALL {
+            let done = &mut self.realm_progress.entry(realm).or_default().objectives_done;
+            *done = (*done).max(tables.realms.objectives_to_unlock);
+            self.open_trials(realm, tables.director.trials.most);
+        }
+        for &item in GearId::ALL {
+            if !self.owns_gear(item) {
+                self.grant_gear(item);
+            }
+        }
+        for &potion in PotionId::ALL {
+            while self.satchel.add(potion, tables.potions.stack_cap) {}
+        }
+        self.wardrobe.owned.extend(Dye::ALL);
+        self.wardrobe.skins.extend(Skin::ALL);
+        self.forge.points = tables.forge.points.most;
+        // Everyone of the camp is there, and no lesson holds a tester up.
+        let camp = tables.hub.npcs.iter().map(|npc| npc.after_runs).max().unwrap_or(0);
+        self.stats.runs = self.stats.runs.max(camp);
+        self.tutorial_done = true;
     }
 
     /// Adds a finished run in `realm` to its progress: the objectives done

@@ -11,5 +11,9 @@ ron.workspace = true
 # Pinned exactly: a libm release with accuracy fixes would change every seeded run.
 libm = "=0.2.16"
 
+[features]
+# While testing, every hero, weapon, dragon and realm can be picked whatever the profile owns.
+unlocked = []
+
 [lints]
 workspace = true

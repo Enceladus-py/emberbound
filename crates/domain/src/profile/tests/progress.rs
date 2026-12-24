@@ -410,3 +410,32 @@ fn objectives_add_up_per_realm_and_only_a_victory_sets_the_best_time() {
     let read = Profile::from_text(&profile.to_text());
     assert_eq!(read.realm_progress, profile.realm_progress, "round-trips through the text form");
 }
+
+/// The Android app's test edition: nothing left to buy, earn or find, and
+/// what the player chose is left alone.
+#[test]
+fn a_test_edition_owns_everything_and_keeps_the_players_choices() {
+    let tables = crate::tuning::Tables::default();
+    let mut profile = Profile { gold: TEST_GOLD + 7, ..Profile::default() };
+    profile.settings.haptics = !profile.settings.haptics;
+    let (settings, selected) = (profile.settings.clone(), profile.selected);
+    profile.open_everything(&tables);
+
+    assert_eq!((profile.gold, profile.scales), (TEST_GOLD + 7, TEST_SCALES), "a fuller wallet stays");
+    assert_eq!((&profile.settings, profile.selected), (&settings, selected));
+    assert!(HeroId::ALL.iter().all(|&hero| profile.owns_hero(hero)));
+    assert!(WeaponId::ALL.iter().all(|&weapon| profile.owns_weapon(weapon)));
+    assert!(DragonId::ALL.iter().all(|&dragon| profile.owns_dragon(dragon)));
+    let needed = tables.realms.objectives_to_unlock;
+    assert!(RealmId::ALL.iter().all(|&realm| profile.owns_realm(realm, needed)));
+    assert!(GearId::ALL.iter().all(|&item| profile.owns_gear(item)));
+    assert!(PotionId::ALL.iter().all(|&potion| profile.satchel.count(potion) == tables.potions.stack_cap));
+    assert_eq!(tables.hub.shown(profile.stats.runs).count(), tables.hub.npcs.len());
+    assert!(profile.tutorial_done);
+
+    // At every start: the second changes nothing, and it all survives a save.
+    let once = profile.clone();
+    profile.open_everything(&tables);
+    assert_eq!(profile, once);
+    assert_eq!(Profile::from_text(&profile.to_text()), once);
+}

@@ -27,7 +27,22 @@ Risks to watch:
 `crates/android` is the game as a native library, and `mobile/android` is the small Gradle project that packs it into an
 app around `GameActivity`.
 
-This builds a **debug APK** to install by hand. Signed release builds, CI and Google Play are #74.
+It builds two apps, side by side on a phone with saves of their own:
+
+| Edition | App | What it is |
+|---|---|---|
+| `game` | *Alaz: Dragon Bond* | The game as players get it: everything is earned |
+| `everything` | *Alaz TEST* | Everything owned and open, and a wallet filled again at every start (`Profile::open_everything`) |
+
+Both hold the same library, built without the `unlocked` feature: `MainActivity` tells it which edition it is in.
+
+### Nightly builds
+
+`.github/workflows/nightly.yml` builds both every night there is something new on `main`, and puts `alaz.apk` and
+`alaz-test.apk` on the [`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly). They
+are signed with the key in the repository secrets `ANDROID_KEYSTORE` (the `.jks` file in base64, its key named `alaz`)
+and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of that key**: with another one, no phone takes an update, and
+uninstalling deletes the save. Google Play is #74.
 
 ### What you need
 
@@ -67,11 +82,11 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ```bash
 cd mobile/android
-./gradlew assembleDebug        # .\gradlew.bat on Windows
+./gradlew assembleGameDebug    # .\gradlew.bat on Windows
 ```
 
-Gradle runs `cargo ndk` itself. The APK is `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. It is a debug
-APK (signed with this computer's debug key), but the game inside is the optimised release build.
+Gradle runs `cargo ndk` itself. The APK is `mobile/android/app/build/outputs/apk/game/debug/app-game-debug.apk`
+(`assembleEverythingDebug` builds the test edition, `assembleRelease` both as the nightly does). It is a debug APK (signed with this computer's debug key), but the game inside is the optimised release build.
 
 | Option | What it does |
 |---|---|
@@ -84,7 +99,7 @@ APK (signed with this computer's debug key), but the game inside is the optimise
 **With a cable.** On the phone, turn on *Developer options → USB debugging*, connect it and allow the computer, then:
 
 ```bash
-adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r mobile/android/app/build/outputs/apk/game/debug/app-game-debug.apk
 ```
 
 **Without one.** Send the APK to the phone (a drive, a message to yourself), open it there, and let the app you opened
@@ -108,6 +123,8 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 
 - **Start**: `MainActivity` loads `libemberbound_android.so`, whose `android_main` calls `emberbound::play()`, as the
   desktop and web program does.
+- **Loading**: the web page's loading screen (`index.html`), which the build packs into the app, in a `WebView` over the
+  game until it draws (`src/loading.rs` calls `MainActivity.gameReady`).
 - **Screen**: landscape both ways round, without the system's bars. `configChanges` in the manifest names every change
   Android could restart the activity for, which would end the run.
 - **Saves** go to the app's private storage (`src/profile.rs`).
@@ -115,6 +132,6 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
   game's event loop can start only once in a process (`MainActivity.onDestroy`).
 - **Vibration** goes through `MainActivity.vibrate` (`src/haptics.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu.
-- **App ID**: `io.github.enceladuspy.alaz.debug`. The ID for the stores is still to be chosen (#74).
+- **App ID**: `io.github.enceladuspy.alaz`, with `.test` for the test edition and `.debug` for debug APKs. The ID for the stores is still to be chosen (#74).
 - **`androidx.games:games-activity`** must stay the version the `android-activity` crate in `Cargo.lock` was made for:
   its README names it. Check it when Bevy is updated.
