@@ -21,13 +21,16 @@ pub fn line(lang: Lang, state: &ObjectiveState) -> String {
         Objective::Hunter { kind, count } => {
             fill(lang, key, &[&text(lang, Key::Monster(kind)), &so_far, &count])
         }
-        Objective::Shrine { seconds: goal, .. } | Objective::Untouched { seconds: goal } => {
-            fill(lang, key, &[&so_far, &goal])
-        }
+        Objective::Shrine { seconds: goal, .. }
+        | Objective::Untouched { seconds: goal }
+        | Objective::Captive { seconds: goal, .. } => fill(lang, key, &[&so_far, &goal]),
         Objective::Beacons { count: goal, .. }
         | Objective::Keen { count: goal }
         | Objective::Embers { amount: goal }
         | Objective::Cull { count: goal, .. }
+        | Objective::Shards { count: goal, .. }
+        | Objective::Cache { count: goal, .. }
+        | Objective::Wisp { count: goal, .. }
         | Objective::Wander { tiles: goal } => fill(lang, key, &[&so_far, &goal]),
         Objective::Homecoming { .. } => {
             let stage = if state.progress == 0 { Key::HomecomingFind } else { Key::HomecomingCarry };
@@ -46,7 +49,7 @@ pub fn line(lang: Lang, state: &ObjectiveState) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::objective::{MAX_BEACONS, ObjectiveKind};
+    use crate::objective::{MAX_BEACONS, MAX_HOPS, MAX_SHARDS, ObjectiveKind};
 
     fn with(objective: Objective, progress: u32, title: u8) -> ObjectiveState {
         ObjectiveState { progress, title, ..ObjectiveState::new(objective) }
@@ -72,6 +75,12 @@ mod tests {
             ObjectiveKind::Sprint => Objective::Sprint { at: (40, 0), minutes: 2 },
             ObjectiveKind::Purge => Objective::Purge { kind: MonsterKind::Bat, count: 15, minutes: 6 },
             ObjectiveKind::Wander => Objective::Wander { tiles: 400 },
+            ObjectiveKind::Shards => Objective::Shards { at: [(0, 0); MAX_SHARDS], count: 5 },
+            ObjectiveKind::Captive => Objective::Captive { at: (20, 4), radius: 36.0, seconds: 6 },
+            ObjectiveKind::Cache => {
+                Objective::Cache { at: (20, 4), radius: 72.0, kind: MonsterKind::Bat, count: 10 }
+            }
+            ObjectiveKind::Wisp => Objective::Wisp { at: [(0, 0); MAX_HOPS], count: 4 },
         }
     }
 
@@ -122,6 +131,14 @@ mod tests {
             "Roam the land: 120/400 steps"
         );
         assert_eq!(line(Lang::Tr, &with(sample(ObjectiveKind::Wander), 120, 1)), "Göçer yolu: 120/400 adım");
+        let shards = with(sample(ObjectiveKind::Shards), 2, 0);
+        assert_eq!(line(Lang::En, &shards), "Gather the mirror's shards: 2/5");
+        assert_eq!(line(Lang::Tr, &shards), "Ayna kırıklarını topla: 2/5");
+        assert_eq!(
+            line(Lang::En, &with(sample(ObjectiveKind::Captive), 3, 0)),
+            "Free the caged eagle: 3/6 s unhurt"
+        );
+        assert_eq!(line(Lang::Tr, &with(sample(ObjectiveKind::Wisp), 1, 0)), "Bataklık ışığını izle: 1/4");
     }
 
     #[test]

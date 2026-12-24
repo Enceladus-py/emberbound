@@ -177,6 +177,23 @@ fn uncluttered(targets: impl IntoIterator<Item = Target>) -> Vec<Target> {
     kept
 }
 
+/// The goals in the order they are pointed at: the nearest of each kind,
+/// the elite, then the rest, so scattered pieces of one goal crowd out no
+/// other.
+fn ranked(
+    goals: impl IntoIterator<Item = (MapIcon, Vec2)>,
+    elite: Option<(MapIcon, Vec2)>,
+) -> Vec<(MapIcon, Vec2)> {
+    let (mut first, mut rest) = (Vec::<(MapIcon, Vec2)>::new(), Vec::new());
+    for goal in goals {
+        let known = first.iter().any(|(icon, _)| *icon == goal.0);
+        if known { rest.push(goal) } else { first.push(goal) }
+    }
+    first.extend(elite);
+    first.extend(rest);
+    first
+}
+
 /// The touch controls, in design pixels: none of a pointer under a thumb.
 fn pad_parts(pad: PadLayout, scale: f32) -> [Rect; 3] {
     [
@@ -244,7 +261,7 @@ fn point(
         .map(|(_, (at, place))| (place_icon(place), *at));
     let elite = sights.elite().filter(|&at| near(at)).map(|at| (MapIcon::Elite, at));
     let shown = uncluttered(
-        boss.into_iter().chain(goals).chain(elite).filter_map(|(icon, world)| target(icon, world)),
+        boss.into_iter().chain(ranked(goals, elite)).filter_map(|(icon, world)| target(icon, world)),
     );
 
     // On Low graphics they hold still.
@@ -294,6 +311,15 @@ mod tests {
 
     fn view() -> Rect {
         Rect::from_center_half_size(Vec2::ZERO, Vec2::new(200.0, 100.0))
+    }
+
+    #[test]
+    fn scattered_pieces_crowd_out_neither_the_elite_nor_another_goal() {
+        let at = |x: f32| Vec2::new(x, 0.0);
+        let goals = [(MapIcon::Shard, at(1.0)), (MapIcon::Shard, at(2.0)), (MapIcon::Cage, at(3.0))];
+        let ranked = ranked(goals, Some((MapIcon::Elite, at(4.0))));
+        let order: Vec<f32> = ranked.iter().map(|(_, at)| at.x).collect();
+        assert_eq!(order, [1.0, 3.0, 4.0, 2.0]);
     }
 
     #[test]

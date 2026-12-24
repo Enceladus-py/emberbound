@@ -423,6 +423,16 @@ fn waymarks(places: &[Place]) -> Vec<Waymark> {
                 ring(at, radius, stones, lit.min(stones), &mut marks);
             }
             Place::Stone { .. } => marks.push(Waymark { sprite: SpriteId::TamgaStone, at, frame: None }),
+            Place::Shard { .. } => marks.push(Waymark { sprite: SpriteId::MirrorShard, at, frame: None }),
+            Place::Wisp { .. } => marks.push(Waymark { sprite: SpriteId::MarshLight, at, frame: None }),
+            Place::Cage { radius, opened: along, .. } | Place::Hoard { radius, slain: along, .. } => {
+                let caged = matches!(place, Place::Cage { .. });
+                let sprite = if caged { SpriteId::EagleCage } else { SpriteId::SealedHoard };
+                marks.push(Waymark { sprite, at, frame: None });
+                let stones = ring_stones(radius);
+                let lit = (along * stones as f32).floor() as usize;
+                ring(at, radius, stones, lit.min(stones), &mut marks);
+            }
         }
     }
     marks
@@ -580,6 +590,13 @@ mod tests {
                 < 0.01),
             "the stones stand on the ring"
         );
+        let cage = |opened| Place::Cage { at: (5, 5), radius: 48.0, opened };
+        let glowing = |place| waymarks(&[place]).iter().filter(|mark| mark.frame == Some(1)).count();
+        assert_eq!((glowing(cage(0.0)), glowing(cage(1.0))), (0, ring_stones(48.0)));
+        assert_eq!(waymarks(&[cage(0.5)])[0].sprite, SpriteId::EagleCage);
+        let hoard = waymarks(&[Place::Hoard { at: (5, 5), radius: 72.0, slain: 0.0 }]);
+        assert_eq!(hoard[0].sprite, SpriteId::SealedHoard);
+        assert_eq!(waymarks(&[Place::Shard { at: (1, 0) }, Place::Wisp { at: (2, 0) }]).len(), 2);
         let stone = waymarks(&[Place::Stone { at: (40, 0) }]);
         assert_eq!(
             stone,

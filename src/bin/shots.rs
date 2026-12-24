@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -11,7 +11,8 @@
 //! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
-//! `map`, the minimap, the edge pointers and the large map.
+//! `map`, the minimap, the edge pointers and the large map; with `goals`, the
+//! objectives to find on the ground, near enough to see.
 //!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
@@ -31,6 +32,7 @@ use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::hub::NpcId;
 use emberbound_domain::lexicon::Lang;
+use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_ui::CampHero;
@@ -67,6 +69,9 @@ enum Step {
     Touch,
     /// Pick a language, as in the settings.
     Speak(Lang),
+    /// Runs from here on draw the finds (mirror shards, a caged eagle, a
+    /// sealed hoard and, in the marsh, its light), all close by.
+    FindsNear,
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Walk the hero over to someone of the camp, who greets them.
@@ -246,6 +251,36 @@ fn map() -> Vec<Step> {
     steps
 }
 
+/// The objectives to find on the ground, as a phone shows them: in the woods,
+/// and in the marsh in Turkish.
+fn goals() -> Vec<Step> {
+    let shot = |name: String| Step::Shot(format!("goals-{name}"));
+    let mut steps = vec![Step::Wait(60), Step::Touch, Step::FindsNear];
+    for (realm, lang) in [(RealmId::Emberwood, Lang::En), (RealmId::Marsh, Lang::Tr)] {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Speak(lang),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(11) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(80),
+            shot(format!("{}-hud", realm.slug())),
+            Step::Pause(PauseScreen::Map),
+            Step::Send(vec![Command::Pause]),
+            Step::Wait(90),
+            shot(format!("{}-large", realm.slug())),
+            Step::Send(vec![Command::Resume]),
+            Step::Wait(20),
+        ]);
+    }
+    steps.push(Step::Speak(Lang::En));
+    steps
+}
+
 /// The tour: every menu screen, then a fight in each realm.
 fn tour() -> Vec<Step> {
     let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
@@ -333,6 +368,8 @@ fn tour() -> Vec<Step> {
     steps.extend([Step::Go(GameState::MainMenu), Step::Wait(20), Step::Clear]);
     steps.extend(pause());
     steps.extend(map());
+    // The last: it changes what the runs after it draw.
+    steps.extend(goals());
     steps
 }
 
@@ -506,6 +543,25 @@ fn run_tour(
             profile.settings.language = lang;
             true
         }
+        Step::FindsNear => {
+            commands.queue(|world: &mut World| {
+                let mut tuning = world.resource_mut::<Tuning>();
+                let rules = &mut tuning.0.objectives;
+                for kind in &mut rules.kinds {
+                    kind.weight = match kind.kind {
+                        ObjectiveKind::Shards | ObjectiveKind::Captive | ObjectiveKind::Cache => 1,
+                        ObjectiveKind::Wisp => 10_000,
+                        _ => 0,
+                    };
+                }
+                rules.shards.distance = (6.0, 7.0);
+                rules.shards.spread = (1.5, 4.0);
+                rules.captive.distance = (4.0, 6.0);
+                rules.cache.distance = (5.0, 7.0);
+                rules.wisp.distance = (3.0, 5.0);
+            });
+            true
+        }
         Step::Pause(screen) => {
             commands.insert_resource(screen);
             true
@@ -548,6 +604,7 @@ fn main() {
         Some("resize") => resize(),
         Some("pause") => pause(),
         Some("map") => map(),
+        Some("goals") => goals(),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");

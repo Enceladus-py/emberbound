@@ -1,0 +1,27 @@
+// Run objectives: a sealed hoard's guards rise round it when the hero first
+// comes near, and slaying them there opens it. The hoard is on tile
+// (-26, -16) of seed 1's ground, whose centre is (-408, -248), and has ten
+// guards. A horde smitten at the start counts for nothing; one blow at the
+// hoard fells the guards, with no horde called there. A hunt the run cannot
+// finish keeps the chest shut.
+(
+    seed: 1,
+    ticks: 200,
+    objectives: [
+        Cache(at: (-26, -16), radius: 72.0, kind: Slime, count: 10),
+        Hunter(kind: Slime, count: 400),
+    ],
+    commands: [
+        Wait(ticks: 10),
+        SpawnHorde(count: 30), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 30),
+        Teleport(pos: (-408.0, -248.0)), Heal, Wait(ticks: 20),
+        SmiteMonsters, Heal, Wait(ticks: 30),
+        // Level-ups wait for these.
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 42, objectives_done_at_most: 0),
+        At(tick: 190, hero_alive: true, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

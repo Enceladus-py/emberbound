@@ -1,0 +1,24 @@
+// Run objectives: each piece of the broken mirror is found by stepping onto
+// it, once. Of the run's three one lies on the start tile (taken at once),
+// one on tile (-26, -16) of seed 1's ground, whose centre is (-408, -248),
+// and one two tiles beside it; the slots past the count hold none. A hunt
+// the run cannot finish keeps the chest shut.
+(
+    seed: 1,
+    ticks: 200,
+    objectives: [
+        Shards(at: ((0, 0), (-26, -16), (-24, -16), (0, 0), (0, 0), (0, 0)), count: 3),
+        Hunter(kind: Slime, count: 400),
+    ],
+    commands: [
+        Wait(ticks: 60),
+        Teleport(pos: (-408.0, -248.0)), Heal,
+        Wait(ticks: 60),
+        Teleport(pos: (-376.0, -248.0)), Heal,
+        Wait(ticks: 60),
+    ],
+    expect: [
+        At(tick: 110, objectives_done_at_most: 0),
+        At(tick: 190, hero_alive: true, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

@@ -3,9 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{EliteTrait, MAX_BEACONS, ObjectiveKind};
+use super::{EliteTrait, MAX_BEACONS, MAX_HOPS, MAX_SHARDS, ObjectiveKind};
 use crate::bestiary::MonsterSpec;
 use crate::chunk::CHUNK_SIZE;
+use crate::profile::RealmId;
 use crate::progression::Progress;
 use crate::tuning::{TuningError, check_numbers};
 
@@ -54,6 +55,18 @@ pub struct ObjectiveRules {
     /// The ground to cover on foot (left out: the shipped numbers).
     #[serde(default)]
     pub wander: WanderRules,
+    /// The scattered pieces (left out: the shipped numbers).
+    #[serde(default)]
+    pub shards: ShardRules,
+    /// The caged eagle (left out: the shipped numbers).
+    #[serde(default)]
+    pub captive: CaptiveRules,
+    /// The guarded hoard (left out: the shipped numbers).
+    #[serde(default)]
+    pub cache: CacheRules,
+    /// The marsh light (left out: the shipped numbers).
+    #[serde(default)]
+    pub wisp: WispRules,
     /// Each objective done gives this share of the embers the hero's next
     /// level needs, at once.
     pub reward: f32,
@@ -63,11 +76,21 @@ pub struct ObjectiveRules {
 
 /// One kind a run may draw, and how likely: a kind is drawn with its weight
 /// over the sum of the weights still in the pool. Weight 0 leaves it out.
+/// One with a `realm` is only drawn there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KindWeight {
     pub kind: ObjectiveKind,
     pub weight: u32,
+    #[serde(default)]
+    pub realm: Option<RealmId>,
+}
+
+impl KindWeight {
+    /// A kind every realm may draw.
+    pub fn anywhere(kind: ObjectiveKind, weight: u32) -> Self {
+        Self { kind, weight, realm: None }
+    }
 }
 
 /// The ember shrine: kindled by standing in its ring.
@@ -184,6 +207,85 @@ pub struct WanderRules {
 impl Default for WanderRules {
     fn default() -> Self {
         Self { tiles: (300, 500) }
+    }
+}
+
+/// The pieces scattered round one spot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShardRules {
+    /// How many: least and most (at most 6).
+    pub count: (u32, u32),
+    /// How far from the start the spot they lie round is, in tiles: least
+    /// and most.
+    pub distance: (f32, f32),
+    /// How far from that spot each lies, in tiles: least and most.
+    pub spread: (f32, f32),
+}
+
+impl Default for ShardRules {
+    fn default() -> Self {
+        Self { count: (4, 6), distance: (20.0, 34.0), spread: (3.0, 9.0) }
+    }
+}
+
+/// The caged eagle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptiveRules {
+    /// How far from the start the cage stands, in tiles: least and most.
+    pub distance: (f32, f32),
+    /// Seconds beside it without a blow that open it: least and most.
+    pub seconds: (u32, u32),
+    /// How near counts as beside it, in world units.
+    pub radius: f32,
+}
+
+impl Default for CaptiveRules {
+    fn default() -> Self {
+        Self { distance: (16.0, 32.0), seconds: (5, 8), radius: 48.0 }
+    }
+}
+
+/// The guarded hoard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CacheRules {
+    /// How far from the start it lies, in tiles: least and most.
+    pub distance: (f32, f32),
+    /// The ring round it, in world units: stepping in rouses the guards,
+    /// and only kills made from inside count.
+    pub radius: f32,
+    /// Guards that rise, and so kills that open it: least and most.
+    pub guards: (u32, u32),
+    /// How far from the hoard its guards rise, in world units: least and
+    /// most.
+    pub spread: (f32, f32),
+}
+
+impl Default for CacheRules {
+    fn default() -> Self {
+        Self { distance: (16.0, 32.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0) }
+    }
+}
+
+/// The marsh light that leads on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WispRules {
+    /// The places it leads through: least and most (at most 5).
+    pub hops: (u32, u32),
+    /// How far from the start the first is, in tiles: least and most.
+    pub distance: (f32, f32),
+    /// How far each next is from the last, in tiles: least and most.
+    pub step: (f32, f32),
+    /// The most it turns aside between two places, in radians.
+    pub turn: f32,
+}
+
+impl Default for WispRules {
+    fn default() -> Self {
+        Self { hops: (4, 5), distance: (12.0, 18.0), step: (7.0, 11.0), turn: 1.2 }
     }
 }
 
@@ -316,6 +418,14 @@ impl ObjectiveRules {
         self.kinds.iter().filter(|entry| entry.weight > 0).map(|entry| (entry.kind, entry.weight)).collect()
     }
 
+    /// These rules as a run in `realm` draws by them: without the kinds
+    /// that belong to another realm.
+    pub fn in_realm(&self, realm: RealmId) -> Self {
+        let mut rules = self.clone();
+        rules.kinds.retain(|entry| entry.realm.is_none_or(|home| home == realm));
+        rules
+    }
+
     /// The embers an objective done gives a hero at `progress`.
     pub fn reward_embers(&self, progress: &Progress) -> u32 {
         (progress.xp_to_next() as f32 * self.reward).round() as u32
@@ -330,10 +440,11 @@ impl ObjectiveRules {
         if kinds.len() != self.kinds.len() {
             return Err(TuningError("objectives: kinds must not repeat".into()));
         }
-        let drawable = self.pool().len();
+        // A realm's own kinds are none another can count on.
+        let drawable = self.kinds.iter().filter(|entry| entry.weight > 0 && entry.realm.is_none()).count();
         if self.per_run as usize > drawable {
             return Err(TuningError(format!(
-                "objectives: per_run is {}, but only {drawable} kinds have a weight above 0",
+                "objectives: per_run is {}, but only {drawable} kinds any realm can draw have a weight above 0",
                 self.per_run
             )));
         }
@@ -371,6 +482,33 @@ impl ObjectiveRules {
         counts("objectives: purge.count", self.purge.count, 1)?;
         counts("objectives: purge.minutes", self.purge.minutes, 1)?;
         counts("objectives: wander.tiles", self.wander.tiles, 1)?;
+        counts("objectives: shards.count", self.shards.count, 1)?;
+        if self.shards.count.1 as usize > MAX_SHARDS {
+            return Err(TuningError(format!("objectives: shards.count must be at most {MAX_SHARDS}")));
+        }
+        distances("objectives: shards.spread", self.shards.spread)?;
+        let (near, far) = self.shards.distance;
+        distances("objectives: shards.distance", (near, far))?;
+        distances("objectives: shards.distance and spread", (near, far + self.shards.spread.1))?;
+        distances("objectives: captive.distance", self.captive.distance)?;
+        counts("objectives: captive.seconds", self.captive.seconds, 1)?;
+        check_numbers("objectives.captive", &[("radius", self.captive.radius, true)])?;
+        distances("objectives: cache.distance", self.cache.distance)?;
+        counts("objectives: cache.guards", self.cache.guards, 1)?;
+        let (least, most) = self.cache.spread;
+        check_numbers(
+            "objectives.cache",
+            &[("radius", self.cache.radius, true), ("spread", least, false), ("spread", most - least, false)],
+        )?;
+        counts("objectives: wisp.hops", self.wisp.hops, 1)?;
+        if self.wisp.hops.1 as usize > MAX_HOPS {
+            return Err(TuningError(format!("objectives: wisp.hops must be at most {MAX_HOPS}")));
+        }
+        distances("objectives: wisp.distance", self.wisp.distance)?;
+        distances("objectives: wisp.step", self.wisp.step)?;
+        let farthest = self.wisp.distance.1 + self.wisp.step.1 * (self.wisp.hops.1 - 1) as f32;
+        distances("objectives: wisp.distance and every step", (0.0, farthest))?;
+        check_numbers("objectives.wisp", &[("turn", self.wisp.turn, false)])?;
         check_numbers("objectives", &[("reward", self.reward, false)])?;
         if self.reward > 10.0 {
             return Err(TuningError(format!("objectives: reward must be at most 10, got {}", self.reward)));
@@ -429,7 +567,7 @@ mod tests {
             ObjectiveRules::from_ron(&text).unwrap_err().0
         };
         assert!(refused("(kind: Hunter,", "(kind: Relic,").contains("repeat"));
-        assert!(refused("per_run: 3", "per_run: 17").contains("per_run"));
+        assert!(refused("per_run: 3", "per_run: 20").contains("per_run"));
         assert!(
             refused("relic_distance: (25.0, 40.0)", "relic_distance: (50.0, 40.0)")
                 .contains("relic_distance")
@@ -482,6 +620,23 @@ mod tests {
         assert!(refused("count: (10, 18)", "count: (18, 10)").contains("purge.count"));
         assert!(refused("(10, 18), minutes: (5, 8)", "(10, 18), minutes: (0, 8)").contains("purge.minutes"));
         assert!(refused("tiles: (300, 500)", "tiles: (0, 500)").contains("wander.tiles"));
+        assert!(refused("count: (4, 6)", "count: (4, 7)").contains("shards.count"));
+        assert!(refused("spread: (3.0, 9.0)", "spread: (3.0, 40.0)").contains("shards.distance and spread"));
+        assert!(refused("seconds: (5, 8)", "seconds: (0, 8)").contains("captive.seconds"));
+        assert!(refused("guards: (8, 14)", "guards: (14, 8)").contains("cache.guards"));
+        assert!(refused("spread: (20.0, 60.0)", "spread: (60.0, 20.0)").contains("spread"));
+        assert!(refused("hops: (4, 5)", "hops: (4, 6)").contains("wisp.hops"));
+        assert!(refused("step: (7.0, 11.0)", "step: (7.0, 20.0)").contains("every step"));
+    }
+
+    #[test]
+    fn a_realms_own_kind_is_drawn_there_and_nowhere_else() {
+        let rules = ObjectiveRules::shipped();
+        let has = |realm| rules.in_realm(realm).pool().iter().any(|(kind, _)| *kind == ObjectiveKind::Wisp);
+        for &realm in RealmId::ALL {
+            assert_eq!(has(realm), realm == RealmId::Marsh, "{realm:?}");
+            assert!(rules.in_realm(realm).validate().is_ok());
+        }
     }
 
     /// A file from before the Cull, Sprint, Purge and Wander kinds (#371)
@@ -492,7 +647,7 @@ mod tests {
         let start = SHIPPED_OBJECTIVES.find("    cull:").expect("the cull block");
         let end = SHIPPED_OBJECTIVES.find("    reward:").expect("the reward");
         let mut older = SHIPPED_OBJECTIVES[..start].to_owned() + &SHIPPED_OBJECTIVES[end..];
-        for kind in ["Cull", "Sprint", "Purge", "Wander"] {
+        for kind in ["Cull", "Sprint", "Purge", "Wander", "Shards", "Captive", "Cache", "Wisp"] {
             let entry = SHIPPED_OBJECTIVES
                 .lines()
                 .find(|line| line.contains(&format!("(kind: {kind},")))
@@ -503,6 +658,10 @@ mod tests {
         let shipped = ObjectiveRules::shipped();
         assert_eq!(rules.cull, CullRules::default());
         assert_eq!(rules.purge, PurgeRules::default());
+        assert_eq!(
+            (&shipped.shards, &shipped.captive, &shipped.cache, &shipped.wisp),
+            (&rules.shards, &rules.captive, &rules.cache, &rules.wisp)
+        );
         assert_eq!(rules.pool().len(), 12);
         assert_eq!(
             (&shipped.cull, &shipped.sprint, &shipped.purge, &shipped.wander),

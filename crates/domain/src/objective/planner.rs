@@ -1,7 +1,8 @@
 //! Drawing a run's objectives.
 
 use super::{
-    EliteTrait, MAX_BEACONS, Objective, ObjectiveKind, ObjectiveRules, ObjectiveState, RunObjectives,
+    EliteTrait, MAX_BEACONS, MAX_HOPS, MAX_SHARDS, Objective, ObjectiveKind, ObjectiveRules, ObjectiveState,
+    RunObjectives,
 };
 use crate::bestiary::MonsterKind;
 use crate::math;
@@ -19,10 +20,10 @@ fn between(rng: &mut dyn RandomSource, (least, most): (u32, u32)) -> u32 {
 impl ObjectivePlanner {
     /// Draws `rules.per_run` objectives of different kinds, each kind with
     /// its weight among those left, then its numbers and one of its titles.
-    /// Elites, hunts and purges pick from `monsters` (the realm's roster;
+    /// Elites, hunts, purges and a hoard's guards pick from `monsters` (the realm's roster;
     /// with none, those kinds are left out). Things placed on the ground (a
-    /// relic, a shrine, beacons, the ember, a Cull's ring, a Sprint's stone)
-    /// lie on walkable ground of
+    /// relic, a shrine, beacons, the ember, a Cull's ring, a Sprint's stone,
+    /// shards, a cage, a hoard, a marsh light) lie on walkable ground of
     /// `ground`, at their distance from the start; if no spot tried is
     /// walkable, that objective is left out too, and the draw goes on.
     pub fn roll(
@@ -98,7 +99,9 @@ impl ObjectivePlanner {
             ObjectiveKind::Relic => {
                 Objective::Relic { at: Self::place(rules, ground, rng, rules.relic_distance, (0.0, tau))? }
             }
-            ObjectiveKind::Elite | ObjectiveKind::Hunter | ObjectiveKind::Purge if monsters.is_empty() => {
+            ObjectiveKind::Elite | ObjectiveKind::Hunter | ObjectiveKind::Purge | ObjectiveKind::Cache
+                if monsters.is_empty() =>
+            {
                 return None;
             }
             ObjectiveKind::Elite => Objective::Elite {
@@ -162,6 +165,45 @@ impl ObjectivePlanner {
                 minutes: between(rng, rules.purge.minutes),
             },
             ObjectiveKind::Wander => Objective::Wander { tiles: between(rng, rules.wander.tiles) },
+            ObjectiveKind::Shards => {
+                // Round one spot some way off, each in its own slice of the
+                // circle: one found, the rest are not far.
+                let count = between(rng, rules.shards.count).clamp(1, MAX_SHARDS as u32);
+                let middle = Self::place(rules, ground, rng, rules.shards.distance, (0.0, tau))?;
+                let slice = tau / count as f32;
+                let mut at = [middle; MAX_SHARDS];
+                for (index, tile) in at.iter_mut().enumerate().take(count as usize) {
+                    let from = slice * index as f32;
+                    let slice = (from, from + slice);
+                    *tile = Self::place_round(rules, ground, rng, middle, rules.shards.spread, slice)?;
+                }
+                Objective::Shards { at, count }
+            }
+            ObjectiveKind::Captive => Objective::Captive {
+                at: Self::place(rules, ground, rng, rules.captive.distance, (0.0, tau))?,
+                radius: rules.captive.radius,
+                seconds: between(rng, rules.captive.seconds),
+            },
+            ObjectiveKind::Cache => Objective::Cache {
+                at: Self::place(rules, ground, rng, rules.cache.distance, (0.0, tau))?,
+                radius: rules.cache.radius,
+                kind: monsters[rng.index(monsters.len())],
+                count: between(rng, rules.cache.guards),
+            },
+            ObjectiveKind::Wisp => {
+                let count = between(rng, rules.wisp.hops).clamp(1, MAX_HOPS as u32);
+                let mut heading = rng.range(0.0, tau);
+                let mut at = [start; MAX_HOPS];
+                let mut last = start;
+                for (index, tile) in at.iter_mut().enumerate().take(count as usize) {
+                    let distance = if index == 0 { rules.wisp.distance } else { rules.wisp.step };
+                    let way = (heading - rules.wisp.turn, heading + rules.wisp.turn);
+                    *tile = Self::place_round(rules, ground, rng, last, distance, way)?;
+                    heading = math::atan2((tile.1 - last.1) as f32, (tile.0 - last.0) as f32);
+                    last = *tile;
+                }
+                Objective::Wisp { at, count }
+            }
         })
     }
 
@@ -172,10 +214,23 @@ impl ObjectivePlanner {
         rules: &ObjectiveRules,
         ground: &dyn TileSource,
         rng: &mut dyn RandomSource,
+        distance: (f32, f32),
+        angles: (f32, f32),
+    ) -> Option<(i32, i32)> {
+        let start = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
+        Self::place_round(rules, ground, rng, start, distance, angles)
+    }
+
+    /// Like [`ObjectivePlanner::place`], from the tile `(sx, sy)` rather
+    /// than the start.
+    fn place_round(
+        rules: &ObjectiveRules,
+        ground: &dyn TileSource,
+        rng: &mut dyn RandomSource,
+        (sx, sy): (i32, i32),
         (near, far): (f32, f32),
         (from, to): (f32, f32),
     ) -> Option<(i32, i32)> {
-        let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
         (0..rules.relic_tries).find_map(|_| {
             let angle = rng.range(from, to);
             let distance = rng.range(near, far);
@@ -257,10 +312,10 @@ mod tests {
     fn weights_shape_the_draw_and_weight_0_leaves_a_kind_out() {
         let mut rules = ObjectiveRules::shipped();
         rules.kinds = vec![
-            KindWeight { kind: ObjectiveKind::Keen, weight: 9 },
-            KindWeight { kind: ObjectiveKind::Embers, weight: 1 },
-            KindWeight { kind: ObjectiveKind::Relic, weight: 0 },
-            KindWeight { kind: ObjectiveKind::Untouched, weight: 1 },
+            KindWeight::anywhere(ObjectiveKind::Keen, 9),
+            KindWeight::anywhere(ObjectiveKind::Embers, 1),
+            KindWeight::anywhere(ObjectiveKind::Relic, 0),
+            KindWeight::anywhere(ObjectiveKind::Untouched, 1),
         ];
         rules.per_run = 1;
         let firsts: Vec<ObjectiveKind> = (1..400)
@@ -330,6 +385,36 @@ mod tests {
                             && within(rules.purge.minutes, minutes)
                     }
                     Objective::Wander { tiles } => within(rules.wander.tiles, tiles),
+                    Objective::Shards { at, count } => {
+                        let mut found = at[..count as usize].to_vec();
+                        found.sort();
+                        found.dedup();
+                        let (near, wide) = (rules.shards.distance, rules.shards.spread.1);
+                        within(rules.shards.count, count)
+                            && found.len() == count as usize
+                            && found.iter().all(|&at| far((near.0 - wide, near.1 + wide), at))
+                    }
+                    Objective::Captive { at, radius, seconds } => {
+                        far(rules.captive.distance, at)
+                            && radius == rules.captive.radius
+                            && within(rules.captive.seconds, seconds)
+                    }
+                    Objective::Cache { at, radius, kind, count } => {
+                        far(rules.cache.distance, at)
+                            && radius == rules.cache.radius
+                            && MONSTERS.contains(&kind)
+                            && within(rules.cache.guards, count)
+                    }
+                    Objective::Wisp { at, count } => {
+                        let step = |pair: &[(i32, i32)]| {
+                            let (dx, dy) = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
+                            ((dx * dx + dy * dy) as f32).sqrt()
+                        };
+                        let steps = rules.wisp.step.0 - 1.0..=rules.wisp.step.1 + 1.0;
+                        within(rules.wisp.hops, count)
+                            && far(rules.wisp.distance, at[0])
+                            && at[..count as usize].windows(2).all(|pair| steps.contains(&step(pair)))
+                    }
                 };
                 assert!(ok, "seed {seed}: {state:?}");
             }
@@ -340,7 +425,7 @@ mod tests {
     fn beacons_are_spread_round_the_start() {
         let rules = ObjectiveRules { per_run: 1, ..ObjectiveRules::shipped() };
         let rules = ObjectiveRules {
-            kinds: vec![KindWeight { kind: ObjectiveKind::Beacons, weight: 1 }],
+            kinds: vec![KindWeight::anywhere(ObjectiveKind::Beacons, 1)],
             beacons: crate::objective::BeaconRules { count: (4, 4), ..rules.beacons.clone() },
             ..rules
         };
@@ -383,7 +468,11 @@ mod tests {
                     Objective::Relic { at }
                     | Objective::Shrine { at, .. }
                     | Objective::Cull { at, .. }
+                    | Objective::Captive { at, .. }
+                    | Objective::Cache { at, .. }
                     | Objective::Sprint { at, .. } => vec![at],
+                    Objective::Shards { at, count } => at[..count as usize].to_vec(),
+                    Objective::Wisp { at, count } => at[..count as usize].to_vec(),
                     Objective::Homecoming { ember, .. } => vec![ember],
                     Objective::Beacons { at, count } => at[..count as usize].to_vec(),
                     _ => continue,
@@ -430,7 +519,13 @@ mod tests {
             assert_eq!(objectives.0.len(), 3);
             assert!(
                 kinds(&objectives).iter().all(|kind| {
-                    !matches!(kind, ObjectiveKind::Elite | ObjectiveKind::Hunter | ObjectiveKind::Purge)
+                    !matches!(
+                        kind,
+                        ObjectiveKind::Elite
+                            | ObjectiveKind::Hunter
+                            | ObjectiveKind::Purge
+                            | ObjectiveKind::Cache
+                    )
                 }),
                 "seed {seed}"
             );

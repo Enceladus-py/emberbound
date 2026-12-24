@@ -304,10 +304,18 @@ pub enum MapIcon {
     Purge,
     /// A boot.
     Wander,
+    /// A piece of a bronze mirror.
+    Shard,
+    /// A cage with an eagle's head in it.
+    Cage,
+    /// A chest in chains.
+    Hoard,
+    /// A cold flame.
+    Wisp,
 }
 
 impl MapIcon {
-    pub const ALL: [MapIcon; 25] = [
+    pub const ALL: [MapIcon; 29] = [
         MapIcon::HeroUp,
         MapIcon::HeroUpRight,
         MapIcon::HeroRight,
@@ -333,6 +341,10 @@ impl MapIcon {
         MapIcon::Sprint,
         MapIcon::Purge,
         MapIcon::Wander,
+        MapIcon::Shard,
+        MapIcon::Cage,
+        MapIcon::Hoard,
+        MapIcon::Wisp,
     ];
 }
 

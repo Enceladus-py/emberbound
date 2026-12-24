@@ -3,8 +3,9 @@
 //! ember), the ember itself (a glowing coal, waiting to be carried), the
 //! beacons (a balbal stone with a brazier, cold or burning), the shrine's
 //! ring stones (cold, or glowing as it is kindled), the tug (horse-tail
-//! standard) at the heart of a Cull's ring and the tamga stone a Sprint
-//! races to. Like the relic, they are outlined so they read against any
+//! standard) at the heart of a Cull's ring, the tamga stone a Sprint
+//! races to, the shards of a bronze mirror, a caged eagle, a sealed hoard
+//! and the marsh light. Like the relic, they are outlined so they read against any
 //! ground.
 
 use crate::canvas::Canvas;
@@ -220,4 +221,149 @@ pub fn tamga_stone() -> Vec<Canvas> {
             outlined_art(&rows)
         })
         .collect()
+}
+
+/// 10x10 piece of a broken bronze mirror: a jagged corner of its polished
+/// face with the raised rim; a glint runs over it. Three frames.
+pub fn mirror_shard() -> Vec<Canvas> {
+    let shard = |glint: [&str; 3]| {
+        outlined_art(&[
+            "..........",
+            "......s...",
+            glint[0],
+            glint[1],
+            glint[2],
+            "..tyyyyB..",
+            "..BtyyB...",
+            "...BtB....",
+            "....B.....",
+            "..........",
+        ])
+    };
+    vec![
+        shard(["....sSyt..", "...sSyyt..", "...syyytB."]),
+        shard(["....swYt..", "...sYyyt..", "...syyytB."]),
+        shard(["....sSyt..", "...sSwYt..", "...sYyytB."]),
+    ]
+}
+
+/// 12x16 iron cage with a golden eagle in it. Two frames: at rest, and
+/// beating its wings against the bars.
+pub fn eagle_cage() -> Vec<Canvas> {
+    let rest = [
+        "............",
+        ".....44.....",
+        "....4..4....",
+        "...333332...",
+        "..33333322..",
+        "..3kkkkkk2..",
+        "..3kkSSkk2..",
+        "..3kSoSyk2..",
+        "..3kkSSkk2..",
+        "..3kBttBk2..",
+        "..3BBtBBB2..",
+        "..3BbBBbB2..",
+        "..3kbBBbk2..",
+        "..33333222..",
+        "..11111111..",
+        "............",
+    ];
+    let beat = [
+        "............",
+        ".....44.....",
+        "....4..4....",
+        "...333332...",
+        "..33333322..",
+        "..3BkkkkB2..",
+        "..3BBSSBB2..",
+        "..3BSoSyB2..",
+        "..3tBSSBt2..",
+        "..3kBttBk2..",
+        "..3kBtBBk2..",
+        "..3kkBBkk2..",
+        "..3kkyykk2..",
+        "..33333222..",
+        "..11111111..",
+        "............",
+    ];
+    vec![outlined_art(&rest), outlined_art(&beat)]
+}
+
+/// 12x12 chest wound in chains, a red wax seal on its lock that glows and
+/// fades. Three frames.
+pub fn sealed_hoard() -> Vec<Canvas> {
+    ['r', 'R', 'O']
+        .iter()
+        .map(|glow| {
+            let rows: Vec<String> = [
+                "............",
+                "..bBBBBBBb..",
+                ".bBtBBBBtBb.",
+                ".b4BBBBBB4b.",
+                ".bB4BBBB4Bb.",
+                ".4433rr3344.",
+                ".bB3rXXr3Bb.",
+                ".bB4rXXr4Bb.",
+                ".b4BBrrBB4b.",
+                ".bbbbbbbbbb.",
+                "..1......1..",
+                "............",
+            ]
+            .iter()
+            .map(|row| row.replace('X', &glow.to_string()))
+            .collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            outlined_art(&rows)
+        })
+        .collect()
+}
+
+/// 10x12 marsh light: a cold, pale flame with a tail that curls. Three
+/// frames.
+pub fn marsh_light() -> Vec<Canvas> {
+    let frames: [[&str; 12]; 3] = [
+        [
+            "..........",
+            ".....L....",
+            "....LL....",
+            "....vL....",
+            "...LvvL...",
+            "..LvYYvL..",
+            "..LvwwYL..",
+            "..LvwwvL..",
+            "..hLvvLh..",
+            "...hLLh...",
+            "....hh....",
+            "..........",
+        ],
+        [
+            "..........",
+            "...L......",
+            "...LL.....",
+            "....vL....",
+            "...LvvL...",
+            "..LvYvvL..",
+            "..LYwwvL..",
+            "..LvwwvL..",
+            "..hLvvLh..",
+            "...hLLh...",
+            "....hh....",
+            "..........",
+        ],
+        [
+            "..........",
+            "......L...",
+            ".....LL...",
+            "....Lv....",
+            "...LvvL...",
+            "..LvvYvL..",
+            "..LvwwYL..",
+            "..LYwwvL..",
+            "..hLvvLh..",
+            "...hLLh...",
+            "....hh....",
+            "..........",
+        ],
+    ];
+    frames.iter().map(|rows| outlined_art(rows)).collect()
 }
