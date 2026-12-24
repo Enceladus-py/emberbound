@@ -2,18 +2,20 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|turkish]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
 //! Screenshots workflow runs it under a virtual display with a software
 //! renderer). Each run is seeded, so the same build takes the same shots.
+//! It makes no sound and neither reads nor writes the player's own save.
 //! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
 //! with `looks`, heroes in dyed skins;
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
-//! objectives to find on the ground, near enough to see.
+//! objectives to find on the ground, near enough to see; with `turkish`, the
+//! menus, a level-up and the ends of a run in Turkish.
 //!
 //! `frames` measures instead: what a frame of the camp, of its cliff and of a
 //! fight in the woods costs, on High and Low graphics, pass by pass ([`Measure`]). Two
@@ -31,7 +33,7 @@ use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
-use emberbound::{GameplayPlugins, PresentationPlugins};
+use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
     CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, Tuning,
 };
@@ -393,10 +395,9 @@ fn goals() -> Vec<Step> {
     steps
 }
 
-/// The tour: every menu screen, then a fight in each realm.
-fn tour() -> Vec<Step> {
-    let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
-    for (state, name) in [
+/// Every menu screen, its name followed by `suffix`.
+fn menus(suffix: &str) -> Vec<Step> {
+    let screens = [
         (GameState::Heroes, "heroes"),
         (GameState::Dragons, "dragons"),
         (GameState::Realms, "realms"),
@@ -407,9 +408,39 @@ fn tour() -> Vec<Step> {
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
-    ] {
-        steps.extend([Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}"))]);
-    }
+    ];
+    let shot = |(state, name)| [Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}{suffix}"))];
+    screens.into_iter().flat_map(shot).collect()
+}
+
+/// The screens with the most text in Turkish, whose words are often longer
+/// (#519): the menus, the level-up cards and the ends of a run.
+fn turkish() -> Vec<Step> {
+    let mut steps = vec![Step::Speak(Lang::Tr), Step::Go(GameState::MainMenu), Step::Wait(40)];
+    steps.push(Step::Shot("menu-main-tr".into()));
+    steps.extend(menus("-tr"));
+    steps.extend([
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![Command::StartRun { seed: Some(7) }]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(30),
+        Step::Send(vec![Command::GrantEmbers { amount: 60 }, Command::Heal]),
+        Step::Wait(40),
+        Step::Shot("boons-tr".into()),
+        Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
+        Step::Wait(30),
+    ]);
+    steps.extend(long_run_end("-tr"));
+    steps.push(Step::Speak(Lang::En));
+    steps
+}
+
+/// The tour: every menu screen, then a fight in each realm.
+fn tour() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
+    steps.extend(menus(""));
     steps.extend(camp());
     steps.extend(forge());
     let walk = Intent { movement: (0.8, 0.3), attack: true, ..default() };
@@ -476,10 +507,11 @@ fn tour() -> Vec<Step> {
             ]);
         }
     }
-    steps.extend(long_run_end());
+    steps.extend(long_run_end(""));
     steps.extend([Step::Go(GameState::MainMenu), Step::Wait(20), Step::Clear]);
     steps.extend(pause());
     steps.extend(map());
+    steps.extend(turkish());
     // The last: it changes what the runs after it draw.
     steps.extend(goals());
     steps
@@ -487,8 +519,9 @@ fn tour() -> Vec<Step> {
 
 /// The end of a long run, where screens are fullest: the pause screen, the
 /// revive offer, the death screen and the victory summary with two rows of
-/// boons, objectives and gear found (#375).
-fn long_run_end() -> Vec<Step> {
+/// boons, objectives and gear found (#375). `suffix` ends the pictures' names.
+fn long_run_end(suffix: &str) -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("{name}{suffix}"));
     let boons = [
         Boon::WhettedEdge,
         Boon::WardensVigor,
@@ -527,21 +560,21 @@ fn long_run_end() -> Vec<Step> {
         Step::Wait(150),
         Step::Send(vec![Command::Pause]),
         Step::Wait(30),
-        Step::Shot("pause".into()),
+        shot("pause"),
         Step::Send(vec![Command::Resume]),
         Step::Wait(10),
         Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
         Step::Wait(60),
-        Step::Shot("revive".into()),
+        shot("revive"),
         Step::Send(vec![Command::GiveUp]),
         Step::Reach(GameState::GameOver),
         Step::Wait(90),
-        Step::Shot("game-over".into()),
+        shot("game-over"),
         Step::Go(GameState::Victory),
         Step::Wait(10),
         Step::Finds,
         Step::Wait(100),
-        Step::Shot("victory".into()),
+        shot("victory"),
         // The last shot is saved a frame or two after it is taken.
         Step::Wait(10),
     ]
@@ -558,11 +591,25 @@ struct Tour {
     out: std::path::PathBuf,
 }
 
+/// Keeps nothing: the tour plays with a profile of its own, never with the
+/// save of whoever runs it.
+struct NoSave;
+
+impl KeyValueStore for NoSave {
+    fn read(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn write(&self, _key: &str, _text: &str) {}
+}
+
 /// The tour starts past the first-run tutorial, so the fights show the fight,
 /// and in English wherever it runs (`EMBERBOUND_LANG` for another language).
 fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
     profile.tutorial_done = true;
     profile.settings.follow_device(None);
+    // Pictures need no sound.
+    profile.settings.volumes.muted = true;
 }
 
 /// Makes `profile` one that has been played a while.
@@ -755,6 +802,7 @@ fn main() {
         Some("camp") => camp(),
         Some("cliff") => cliff(),
         Some("forge") => forge(),
+        Some("turkish") => turkish(),
         Some("looks") => looks(),
         Some("resize") => resize(),
         Some("pause") => pause(),
@@ -775,6 +823,7 @@ fn main() {
             ..default()
         }))
         .insert_resource(ClearColor(Color::srgb_u8(0x12, 0x10, 0x1a)))
+        .insert_resource(ProfileStore(Box::new(NoSave)))
         .add_plugins(GameplayPlugins)
         .add_plugins(PresentationPlugins)
         .add_plugins(RenderDiagnosticsPlugin)

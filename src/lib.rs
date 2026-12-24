@@ -51,6 +51,9 @@ mod session;
 pub mod sim;
 mod synergies;
 
+#[cfg(feature = "presentation")]
+pub use profile::{KeyValueStore, ProfileStore};
+
 use bevy::app::PluginGroupBuilder;
 use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::prelude::*;

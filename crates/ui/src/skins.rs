@@ -319,7 +319,7 @@ fn rebuild(
                     }
                 });
                 left.spawn((
-                    label(text(lang, Key::Hero(hero)), font::BODY, theme::PARCHMENT),
+                    label(say(lang, Key::Hero(hero)), font::BODY, theme::PARCHMENT),
                     text_shadow(font::BODY),
                 ));
                 left.spawn((

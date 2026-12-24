@@ -30,7 +30,8 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow, title_beside_back,
+    DeviceText, centered_label, label, panel, say, say_with, set_text, sprite_image, text_shadow,
+    title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -226,7 +227,7 @@ fn spawn_shop(
                     label("", font::SMALL, theme::EMBER),
                     TextLayout::justify(Justify::Center),
                 ));
-                side.spawn(label(
+                side.spawn(centered_label(
                     say_with(lang, Key::ShopLooksFor, &[&text(lang, Key::Hero(hero))]),
                     font::BODY,
                     theme::PARCHMENT,

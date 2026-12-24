@@ -1458,6 +1458,18 @@ mod tests {
         }
     }
 
+    /// A line may break after the "+" of "+%10", so on the potions' narrow
+    /// cards a bonus comes first, where it can't be parted (#523).
+    #[test]
+    fn a_potions_bonus_leads_its_line() {
+        for &potion in PotionId::ALL {
+            for lang in Lang::ALL {
+                let line = text(lang, Key::PotionBlurb(potion));
+                assert!(!line.contains(" +"), "{potion:?}: {line}");
+            }
+        }
+    }
+
     /// The growth banner names what the dragon breathes: only Kivo's is
     /// fire (#496).
     #[test]
