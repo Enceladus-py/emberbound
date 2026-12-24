@@ -1,7 +1,10 @@
 //! The synth: oscillators, an envelope, pitch slide and vibrato, a one-pole
-//! low-pass filter and a bit-crusher, mixed in layers.
+//! low-pass filter, a sweeping band-pass and a bit-crusher, mixed in layers.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
+
+/// How wide a band [`SoundSpec::band`] keeps: its width over its middle.
+const BAND_WIDTH: f32 = 0.9;
 
 /// The oscillator shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,6 +80,9 @@ pub struct SoundSpec {
     pub vibrato_hz: f32,
     /// Low-pass cut-off in Hz; `None` leaves the sound bright.
     pub lowpass_hz: Option<f32>,
+    /// Keeps only what lies around a pitch that slides from the first to the
+    /// second, in Hz: over noise, a breath of air rushing past.
+    pub band_hz: Option<(f32, f32)>,
     /// Bits kept by the bit-crusher; `None` keeps them all.
     pub crush_bits: Option<u8>,
     /// Loudness `0..=1`.
@@ -94,6 +100,7 @@ impl SoundSpec {
             vibrato_depth: 0.0,
             vibrato_hz: 0.0,
             lowpass_hz: None,
+            band_hz: None,
             crush_bits: None,
             volume: 0.8,
         }
@@ -109,6 +116,10 @@ impl SoundSpec {
 
     pub const fn lowpass(self, hz: f32) -> SoundSpec {
         SoundSpec { lowpass_hz: Some(hz), ..self }
+    }
+
+    pub const fn band(self, from_hz: f32, to_hz: f32) -> SoundSpec {
+        SoundSpec { band_hz: Some((from_hz, to_hz)), ..self }
     }
 
     pub const fn crush(self, bits: u8) -> SoundSpec {
@@ -156,6 +167,22 @@ pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
     to_pcm(render_mix(sound, sample_rate as f32))
 }
 
+/// Take number `take` of `sound`: the same thing happening again, never quite
+/// the same way. Take 0 is [`render`]'s; the others lie a little higher or
+/// lower, and their noise is drawn afresh.
+pub fn render_take(sound: &Sound, sample_rate: u32, take: u64) -> Vec<i16> {
+    // Evenly spread, up and down in turn: 1, 1.07, 0.93, 1.14, ...
+    let step = take.div_ceil(2) as f32 * 0.07;
+    let pitch = if take % 2 == 1 { 1.0 + step } else { 1.0 - step };
+    let mut sound = sound.clone();
+    for layer in &mut sound.layers {
+        layer.spec.start_hz *= pitch;
+        layer.spec.end_hz *= pitch;
+        layer.spec.band_hz = layer.spec.band_hz.map(|(from, to)| (from * pitch, to * pitch));
+    }
+    to_pcm(render_seeded(&sound, sample_rate as f32, take << 16))
+}
+
 /// Seconds of a loop's end laid over its start.
 const LOOP_OVERLAP: f32 = 0.5;
 
@@ -175,10 +202,14 @@ pub fn render_loop(sound: &Sound, sample_rate: u32) -> Vec<i16> {
 
 /// `sound` mixed at `rate`, as floats, before clamping.
 pub(crate) fn render_mix(sound: &Sound, rate: f32) -> Vec<f32> {
+    render_seeded(sound, rate, 0)
+}
+
+fn render_seeded(sound: &Sound, rate: f32, seed: u64) -> Vec<f32> {
     let mut mix = vec![0.0f32; (sound.length() * rate).ceil() as usize];
     for (index, layer) in sound.layers.iter().enumerate() {
         let start = (layer.delay * rate) as usize;
-        let voice = render_voice(&layer.spec, rate, 0x5eed_0000 + index as u64);
+        let voice = render_voice(&layer.spec, rate, (0x5eed_0000 + index as u64) ^ (seed << 16));
         for (out, sample) in mix[start..].iter_mut().zip(voice) {
             *out += sample;
         }
@@ -204,6 +235,7 @@ pub(crate) fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
     let mut phase = 0.0f32;
     let mut noise = random() * 2.0 - 1.0;
     let mut filtered = 0.0f32;
+    let mut band = (0.0f32, 0.0f32);
     let ratio = spec.end_hz / spec.start_hz.max(1e-3);
     let alpha = spec.lowpass_hz.map(|cutoff| 1.0 - (-TAU * cutoff / rate).exp());
 
@@ -241,6 +273,16 @@ pub(crate) fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
                 }
             };
             let mut sample = sample * spec.envelope.level(t) * spec.volume;
+            if let Some((from, to)) = spec.band_hz {
+                // A state-variable filter, kept below half the sample rate.
+                let centre = (from * (to / from.max(1e-3)).powf(progress)).min(rate * 0.45);
+                let g = (PI * centre / rate).tan();
+                let rise = (sample - band.0 * (BAND_WIDTH + g) - band.1) / (1.0 + g * (g + BAND_WIDTH));
+                let middle = g * rise + band.0;
+                let low = g * middle + band.1;
+                band = (g * rise + middle, g * middle + low);
+                sample = middle * BAND_WIDTH;
+            }
             if let Some(alpha) = alpha {
                 filtered += alpha * (sample - filtered);
                 sample = filtered;
@@ -348,6 +390,27 @@ mod tests {
         levels.sort_unstable();
         levels.dedup();
         assert!(levels.len() <= 9, "3 bits leave at most 9 levels, got {}", levels.len());
+    }
+
+    #[test]
+    fn a_band_keeps_what_is_around_it() {
+        let loudness = |hz: f32| {
+            let tone = SoundSpec::tone(Wave::Sine, hz, Envelope::blip(0.3)).band(800.0, 800.0);
+            render(&Sound::of(tone), RATE).iter().map(|s| s.unsigned_abs() as u64).sum::<u64>()
+        };
+        let middle = loudness(800.0);
+        assert!(middle > loudness(150.0) * 2 && middle > loudness(4_000.0) * 2);
+    }
+
+    #[test]
+    fn takes_differ_and_repeat_themselves() {
+        let sound = beep(Wave::Noise);
+        let takes: Vec<Vec<i16>> = (0..4).map(|take| render_take(&sound, RATE, take)).collect();
+        assert_eq!(takes[0], render(&sound, RATE), "the first is the sound itself");
+        assert_eq!(takes[2], render_take(&sound, RATE, 2));
+        for (i, take) in takes.iter().enumerate() {
+            assert!(!takes[..i].contains(take), "take {i} is another over again");
+        }
     }
 
     #[test]

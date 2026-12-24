@@ -5,8 +5,7 @@
 use crate::SoundId;
 
 /// The night's sounds, heard one at a time and far apart.
-pub const NIGHT_SOUNDS: [SoundId; 4] =
-    [SoundId::WindGust, SoundId::Owl, SoundId::LeafRustle, SoundId::LogSettle];
+pub const NIGHT_SOUNDS: [SoundId; 3] = [SoundId::Owl, SoundId::LeafRustle, SoundId::LogSettle];
 
 /// Seconds from coming to the camp to its first night sound, and from one
 /// night sound to the next: at least, at most.
@@ -31,7 +30,7 @@ fn between((low, high): (f32, f32), random: &mut impl FnMut() -> f32) -> f32 {
     low + (high - low) * random()
 }
 
-/// The wind, an owl, leaves, a log: one at a time, at no set beat and never
+/// An owl, leaves, a log: one at a time, at no set beat and never
 /// the same twice in a row.
 #[derive(Debug, Clone, Default)]
 pub struct NightSounds {

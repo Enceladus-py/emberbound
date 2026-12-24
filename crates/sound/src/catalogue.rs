@@ -1,13 +1,36 @@
 //! The game's sounds, each a short recipe for the synth.
 
-use crate::synth::{Envelope, Sound, SoundSpec, Wave, render, render_loop};
+use crate::synth::{Envelope, Sound, SoundSpec, Wave, render_loop, render_take};
 
 /// Every sound in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SoundId {
-    SwordSwing,
-    SwordHit,
+    /// The blows, a sound for each way a weapon strikes (#467).
+    BladeSwing,
+    /// Daggers and thrown knives.
+    LightSwing,
+    /// A greatsword, a halberd, a warhammer.
+    HeavySwing,
+    /// A spear or a staff.
+    Thrust,
+    ShieldBash,
+    /// The flail's ball coming round on its chain.
+    FlailSwing,
+    BowShot,
+    CrossbowShot,
+    /// The glaive spinning off.
+    GlaiveThrow,
+    /// An ember staff's orb, a meteor called.
+    EmberCast,
+    /// One breath of the flame tome, several a second.
+    FlameBreath,
+    /// What a blow meets: an edge, a weight, or fire.
+    BladeHit,
+    BluntHit,
+    FireHit,
     CriticalHit,
+    /// The combo's last blow, on top of its swing.
+    Finisher,
     HeroHurt,
     Dash,
     /// The Emberseer's ring of fire bursting out.
@@ -36,7 +59,6 @@ pub enum SoundId {
     /// each one's own pitch.
     Talk,
     /// The camp's night sounds (#449), each heard once in a long while.
-    WindGust,
     Owl,
     LeafRustle,
     LogSettle,
@@ -47,10 +69,23 @@ pub enum SoundId {
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 27] = [
-        SoundId::SwordSwing,
-        SoundId::SwordHit,
+    pub const ALL: [SoundId; 39] = [
+        SoundId::BladeSwing,
+        SoundId::LightSwing,
+        SoundId::HeavySwing,
+        SoundId::Thrust,
+        SoundId::ShieldBash,
+        SoundId::FlailSwing,
+        SoundId::BowShot,
+        SoundId::CrossbowShot,
+        SoundId::GlaiveThrow,
+        SoundId::EmberCast,
+        SoundId::FlameBreath,
+        SoundId::BladeHit,
+        SoundId::BluntHit,
+        SoundId::FireHit,
         SoundId::CriticalHit,
+        SoundId::Finisher,
         SoundId::HeroHurt,
         SoundId::Dash,
         SoundId::FlameNova,
@@ -69,7 +104,6 @@ impl SoundId {
         SoundId::UiTap,
         SoundId::Drink,
         SoundId::Talk,
-        SoundId::WindGust,
         SoundId::Owl,
         SoundId::LeafRustle,
         SoundId::LogSettle,
@@ -82,12 +116,45 @@ impl SoundId {
         self == SoundId::FireBed
     }
 
+    /// A hero's own blow or what it meets: heard several times a second.
+    pub fn attack(self) -> bool {
+        matches!(
+            self,
+            SoundId::BladeSwing
+                | SoundId::LightSwing
+                | SoundId::HeavySwing
+                | SoundId::Thrust
+                | SoundId::ShieldBash
+                | SoundId::FlailSwing
+                | SoundId::BowShot
+                | SoundId::CrossbowShot
+                | SoundId::GlaiveThrow
+                | SoundId::EmberCast
+                | SoundId::FlameBreath
+                | SoundId::BladeHit
+                | SoundId::BluntHit
+                | SoundId::FireHit
+                | SoundId::CriticalHit
+        )
+    }
+
+    /// How many takes there are of it, so that what is heard over and over
+    /// is not the same each time.
+    pub fn takes(self) -> usize {
+        if self.attack() { 4 } else { 1 }
+    }
+
     /// The sound as mono 16-bit samples at `sample_rate`, ready to play.
     pub fn samples(self, sample_rate: u32) -> Vec<i16> {
+        self.take(0, sample_rate)
+    }
+
+    /// Take number `take` of the sound (see [`SoundId::takes`]).
+    pub fn take(self, take: usize, sample_rate: u32) -> Vec<i16> {
         if self.looping() {
             render_loop(&sound(self), sample_rate)
         } else {
-            render(&sound(self), sample_rate)
+            render_take(&sound(self), sample_rate, take as u64)
         }
     }
 }
@@ -100,16 +167,43 @@ pub fn sound(id: SoundId) -> Sound {
     use SoundId::*;
     let tone = SoundSpec::tone;
     match id {
-        // A short airy whoosh, falling.
-        SwordSwing => Sound::of(
-            tone(Wave::Noise, 3_000.0, Envelope::blip(0.12)).slide(900.0).lowpass(2_400.0).volume(0.35),
-        ),
-        // A dull thud under a bright click.
-        SwordHit => Sound::of(tone(Wave::Noise, 1_800.0, Envelope::blip(0.07)).slide(400.0).volume(0.5))
-            .and(0.0, tone(SQUARE, 180.0, Envelope::blip(0.08)).slide(70.0).crush(6).volume(0.45)),
-        CriticalHit => Sound::of(tone(Wave::Noise, 2_400.0, Envelope::blip(0.09)).slide(500.0).volume(0.55))
-            .and(0.0, tone(SQUARE, 220.0, Envelope::blip(0.1)).slide(60.0).volume(0.5))
-            .and(0.03, tone(THIN, 1_400.0, Envelope::blip(0.16)).slide(2_200.0).volume(0.3)),
+        // The swings are air: noise through a band that sweeps past, rising
+        // and falling softly, with no edge at either end. The hero makes one
+        // several times a second, so they stay low and quiet (#467).
+        BladeSwing => Sound::of(air(0.045, 0.13).band(480.0, 1_150.0).volume(0.75)),
+        LightSwing => Sound::of(air(0.02, 0.07).band(800.0, 1_400.0).volume(0.65)),
+        HeavySwing => Sound::of(air(0.09, 0.2).band(240.0, 620.0).volume(0.85)),
+        Thrust => Sound::of(air(0.03, 0.09).band(620.0, 1_100.0).volume(0.7)),
+        ShieldBash => Sound::of(air(0.03, 0.09).band(320.0, 520.0).volume(0.6))
+            .and(0.03, tone(Wave::Sine, 170.0, soft(0.12)).slide(95.0).volume(0.24)),
+        FlailSwing => Sound::of(air(0.12, 0.16).band(380.0, 640.0).volume(0.65)),
+        // The string's low note, and the arrow leaving.
+        BowShot => Sound::of(tone(Wave::Triangle, 235.0, soft(0.13)).slide(170.0).volume(0.24))
+            .and(0.01, air(0.015, 0.1).band(1_300.0, 700.0).volume(0.4)),
+        // A wooden knock and the bolt's push of air.
+        CrossbowShot => Sound::of(tone(Wave::Triangle, 165.0, soft(0.1)).slide(80.0).volume(0.4))
+            .and(0.01, air(0.015, 0.12).band(1_100.0, 500.0).volume(0.45)),
+        // Two turns of the disc going by.
+        GlaiveThrow => Sound::of(air(0.04, 0.09).band(560.0, 1_150.0).volume(0.65))
+            .and(0.1, air(0.04, 0.12).band(520.0, 1_000.0).volume(0.45)),
+        // A soft puff of flame over a warm falling note.
+        EmberCast => Sound::of(air(0.03, 0.2).band(420.0, 900.0).volume(0.6))
+            .and(0.0, tone(Wave::Sine, 330.0, soft(0.2)).slide(205.0).volume(0.2)),
+        FlameBreath => Sound::of(air(0.05, 0.12).band(380.0, 640.0).volume(0.55)),
+        // The hits are a short low thump, with a little of what was hit
+        // over it.
+        BladeHit => Sound::of(tone(Wave::Sine, 250.0, soft(0.09)).slide(115.0).volume(0.3))
+            .and(0.0, air(0.006, 0.05).band(1_300.0, 700.0).volume(0.34)),
+        BluntHit => Sound::of(tone(Wave::Sine, 185.0, soft(0.14)).slide(75.0).volume(0.4))
+            .and(0.0, air(0.006, 0.06).band(520.0, 280.0).volume(0.34)),
+        FireHit => Sound::of(tone(Wave::Sine, 210.0, soft(0.1)).slide(105.0).volume(0.28))
+            .and(0.0, air(0.01, 0.1).band(700.0, 380.0).volume(0.34)),
+        // A fuller thump, and a small round chime rather than a ping.
+        CriticalHit => Sound::of(tone(Wave::Sine, 280.0, soft(0.13)).slide(95.0).volume(0.36))
+            .and(0.0, air(0.006, 0.07).band(1_500.0, 700.0).volume(0.36))
+            .and(0.015, tone(Wave::Sine, 880.0, soft(0.16)).volume(0.12)),
+        Finisher => Sound::of(tone(Wave::Sine, 150.0, soft(0.22)).slide(52.0).volume(0.42))
+            .and(0.0, air(0.04, 0.2).band(420.0, 1_050.0).volume(0.4)),
         HeroHurt => {
             Sound::of(tone(Wave::Saw, 320.0, Envelope::blip(0.22)).slide(90.0).lowpass(1_600.0).volume(0.6))
                 .and(0.0, tone(Wave::Noise, 900.0, Envelope::blip(0.1)).volume(0.35))
@@ -173,10 +267,9 @@ pub fn sound(id: SoundId) -> Sound {
             .lowpass(700.0)
             .volume(0.5),
         ),
-        DragonBolt => Sound::of(
-            tone(Wave::Noise, 1_200.0, Envelope::blip(0.14)).slide(300.0).lowpass(2_000.0).volume(0.3),
-        )
-        .and(0.0, tone(THIN, 700.0, Envelope::blip(0.08)).slide(300.0).volume(0.15)),
+        // As soft as the hero's own blows: a grown dragon spits all fight long.
+        DragonBolt => Sound::of(air(0.02, 0.13).band(800.0, 380.0).volume(0.5))
+            .and(0.0, tone(Wave::Triangle, 420.0, soft(0.1)).slide(210.0).volume(0.14)),
         Heartbeat => Sound::of(tone(Wave::Sine, 70.0, Envelope::blip(0.12)).slide(45.0).volume(0.9))
             .and(0.18, tone(Wave::Sine, 62.0, Envelope::blip(0.14)).slide(40.0).volume(0.7)),
         UiTap => Sound::of(tone(Wave::Triangle, 880.0, Envelope::blip(0.04)).slide(1_100.0).volume(0.4)),
@@ -190,14 +283,6 @@ pub fn sound(id: SoundId) -> Sound {
             .and(0.16, tone(Wave::Triangle, 300.0, Envelope::blip(0.1)).slide(250.0).volume(0.5)),
         // The camp's sounds are soft, low and far off: they sit under the
         // music (#449).
-        // A breath of wind that swells and dies away.
-        WindGust => {
-            Sound::of(tone(Wave::Noise, 1_500.0, swell(1.7, 2.6)).slide(2_600.0).lowpass(420.0).volume(0.24))
-                .and(
-                    0.9,
-                    tone(Wave::Noise, 3_000.0, swell(1.2, 2.2)).slide(1_600.0).lowpass(700.0).volume(0.14),
-                )
-        }
         // Two hoots, the second longer and falling.
         Owl => {
             let hoot = |hz, release| {
@@ -207,30 +292,43 @@ pub fn sound(id: SoundId) -> Sound {
             };
             Sound::of(hoot(330.0, 0.22).volume(0.085)).and(0.62, hoot(318.0, 0.6).volume(0.1))
         }
-        // Three brushes of leaf on leaf.
-        LeafRustle => Sound::of(tone(Wave::Noise, 3_800.0, swell(0.35, 0.6)).lowpass(1_100.0).volume(0.14))
-            .and(0.5, tone(Wave::Noise, 3_200.0, swell(0.25, 0.7)).lowpass(900.0).volume(0.17))
-            .and(1.15, tone(Wave::Noise, 3_500.0, swell(0.3, 1.0)).lowpass(1_000.0).volume(0.11)),
+        // Two short brushes of leaf on leaf: longer ones sound like wind.
+        LeafRustle => Sound::of(tone(Wave::Noise, 3_800.0, swell(0.06, 0.16)).lowpass(1_100.0).volume(0.1))
+            .and(0.2, tone(Wave::Noise, 3_200.0, swell(0.05, 0.2)).lowpass(900.0).volume(0.12)),
         // A burnt log slumps: a dull knock, a smaller one, a trickle of ash.
         LogSettle => Sound::of(tone(Wave::Sine, 120.0, Envelope::blip(0.16)).slide(62.0).volume(0.22))
             .and(0.0, tone(Wave::Noise, 700.0, Envelope::blip(0.07)).lowpass(600.0).volume(0.2))
             .and(0.17, tone(Wave::Sine, 98.0, Envelope::blip(0.12)).slide(58.0).volume(0.14))
             .and(0.2, tone(Wave::Noise, 1_800.0, swell(0.08, 0.7)).lowpass(700.0).volume(0.09)),
-        // A low, even rumble with nothing in it for the ear to hold on to:
-        // the pops come on their own ([`FirePop`]).
+        // A low, even rumble with nothing in it for the ear to hold on to,
+        // and barely there: any louder and it is wind (#465). The pops come
+        // on their own ([`FirePop`]).
         FireBed => Sound::of(
             tone(
                 Wave::Noise,
                 4_000.0,
                 Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 10.0, release: 0.0 },
             )
-            .lowpass(450.0)
-            .volume(0.1),
+            .lowpass(220.0)
+            .volume(0.06),
         ),
         // A single soft pop.
         FirePop => Sound::of(tone(Wave::Noise, 2_600.0, Envelope::blip(0.022)).lowpass(1_500.0).volume(0.34))
             .and(0.0, tone(Wave::Sine, 210.0, Envelope::blip(0.03)).slide(120.0).volume(0.08)),
     }
+}
+
+/// A breath of noise that rises over `attack` seconds and dies away over
+/// `release`; [`SoundSpec::band`] gives it its pitch.
+const fn air(attack: f32, release: f32) -> SoundSpec {
+    // At the synthesis rate and above, every sample is a new value: smooth
+    // hiss, where a lower pitch would crackle.
+    SoundSpec::tone(Wave::Noise, 22_000.0, swell(attack, release))
+}
+
+/// A blip whose start is too soft to click.
+const fn soft(release: f32) -> Envelope {
+    Envelope { attack: 0.006, decay: 0.0, sustain: 1.0, hold: 0.0, release }
 }
 
 /// A slow rise over `attack` seconds and a slower fall over `release`.
@@ -244,6 +342,7 @@ mod tests {
 
     use super::*;
     use crate::night::NIGHT_SOUNDS;
+    use crate::synth::render;
 
     const RATE: u32 = 22_050;
 
@@ -254,15 +353,13 @@ mod tests {
             let seconds = samples.len() as f32 / RATE as f32;
             let longest = match id {
                 SoundId::FireBed => 10.0,
-                SoundId::WindGust => 5.0,
-                SoundId::LeafRustle => 3.0,
                 _ => 2.0,
             };
             assert!(seconds > 0.02 && seconds <= longest, "{id:?} lasts {seconds} s");
             let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
             // The camp's own sounds are meant to be faint.
             let ambience = id.looping() || id == SoundId::FirePop || NIGHT_SOUNDS.contains(&id);
-            let quietest = if ambience { 1_000 } else { 2_000 };
+            let quietest = if ambience { 600 } else { 2_000 };
             assert!(peak > quietest, "{id:?} is too quiet ({peak})");
             assert!(!ambience || peak < 13_000, "{id:?} is too loud for the camp ({peak})");
             let clipped = samples.iter().filter(|s| s.unsigned_abs() >= i16::MAX as u16).count();
@@ -270,10 +367,34 @@ mod tests {
         }
     }
 
+    /// What is heard several times a second must not wear the ear out (#467).
+    #[test]
+    fn attacks_are_soft_and_vary() {
+        for id in SoundId::ALL.into_iter().filter(|id| id.attack()) {
+            for take in 0..id.takes() {
+                let samples = id.take(take, RATE);
+                let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
+                assert!(peak < 24_000, "{id:?} take {take} is too loud ({peak})");
+                assert!(samples[0].unsigned_abs() < 1_500, "{id:?} take {take} starts with a click");
+                // Steps between samples against the samples themselves: 2 for
+                // white noise, near 0 for a low hum.
+                let square = |x: i32| (x as i64).pow(2);
+                let steps: i64 = samples.windows(2).map(|w| square(w[1] as i32 - w[0] as i32)).sum();
+                let all: i64 = samples.iter().map(|&s| square(s as i32)).sum();
+                let brightness = steps as f32 / all as f32;
+                assert!(brightness < 0.35, "{id:?} take {take} is harsh ({brightness})");
+                assert!(take == 0 || samples != id.take(0, RATE));
+            }
+        }
+    }
+
     #[test]
     fn the_whole_catalogue_is_quick_to_synthesise() {
         let start = Instant::now();
-        let samples: usize = SoundId::ALL.iter().map(|&id| render(&sound(id), RATE).len()).sum();
+        let samples: usize = SoundId::ALL
+            .iter()
+            .flat_map(|&id| (0..id.takes()).map(move |take| id.take(take, RATE).len()))
+            .sum();
         let elapsed = start.elapsed();
         assert!(samples > 0);
         // A phone is several times slower than this machine; even an

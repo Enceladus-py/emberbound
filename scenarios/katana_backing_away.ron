@@ -1,0 +1,19 @@
+// Regression (#468): backing away, Yildra's cut does not carry her into what
+// she is leaving. She aims right and walks left as she cuts, so there is no
+// lunge and none of its cover: a 40-point blow a moment later lands, where in
+// `katana_guard.ron` (standing still) the same blow lands on nothing. Checked
+// on seeds 1-10.
+(
+    seed: 1,
+    ticks: 60,
+    loadout: (Duelist, Cinder, Emberwood),
+    weapon: Katana,
+    commands: [
+        Hold(intent: (movement: (-1.0, 0.0), attack: true, aim: (1.0, 0.0)), ticks: 4),
+        Hurt(amount: 40.0),
+        Wait(ticks: 50),
+    ],
+    expect: [
+        At(tick: 30, hero_health_at_most: 40.0, hero_alive: true),
+    ],
+)

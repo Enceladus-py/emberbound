@@ -382,7 +382,10 @@ pub fn swing(
             .collect();
         let hero_radius = hero_body.map_or(tuning.roster.movement.body_radius, |body| body.radius);
         let distance = clear_landing(facing, reach, hero_radius, &bodies, patterns.dash_cut.landing_margin);
-        if distance > 0.0 {
+        // Backing away, she cuts where she stands: the blade never carries
+        // her into what she is leaving (#468).
+        let backing_away = intent.movement.dot(facing) < 0.0;
+        if distance > 0.0 && !backing_away {
             lunges.write(Lunge { direction: facing, distance });
         }
     }
@@ -793,6 +796,21 @@ mod tests {
         app.update();
         let lunges = app.world_mut().resource_mut::<Messages<Lunge>>().drain().collect::<Vec<_>>();
         assert_eq!(lunges, vec![Lunge { direction: Vec2::X, distance: katana.reach }]);
+    }
+
+    /// A cut never carries her into what she is backing away from (#468).
+    #[test]
+    fn a_katana_cuts_without_a_lunge_while_backing_away() {
+        for (movement, lunges) in [(Vec2::NEG_X, 0), (Vec2::new(-0.6, 0.8), 0), (Vec2::Y, 1), (Vec2::X, 1)] {
+            let mut app = app();
+            as_duelist(&mut app, WeaponId::Katana);
+            let near = spawn_target(&mut app, Team::Horde, at(0.0, 18.0), SMALL);
+            app.world_mut().resource_mut::<PlayerIntent>().movement = movement;
+            app.update();
+            assert_eq!(struck(&mut app), vec![near], "she cuts all the same");
+            let written = app.world_mut().resource_mut::<Messages<Lunge>>().drain().count();
+            assert_eq!(written, lunges, "moving {movement}");
+        }
     }
 
     #[test]

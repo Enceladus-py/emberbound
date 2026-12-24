@@ -156,12 +156,13 @@
         ),
         // A dash-cut: the Duelist lunges along the aim as far as the reach,
         // cutting everything on the way.
+        // Walking away from the aim, she cuts where she stands.
         Katana: (
-            attack: (damage: 20.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 80.0),
-            cooldown: 0.62,
+            attack: (damage: 26.0, crit_chance: 0.12, crit_multiplier: 2.2, knockback: 140.0),
+            cooldown: 0.55,
             reach: 36.0,
             // Half the width of the cut's path, in world units.
-            spread: 7.0,
+            spread: 10.0,
         ),
         // A short-range fan of three knives.
         ThrowingKnives: (
@@ -203,11 +204,11 @@
         ),
         // A weak poke with a bone staff: a short thrust in a line.
         BoneStaff: (
-            attack: (damage: 10.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 80.0),
+            attack: (damage: 11.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 140.0),
             cooldown: 0.5,
-            reach: 34.0,
+            reach: 40.0,
             // For a thrust, half the line's width in world units.
-            spread: 5.0,
+            spread: 8.0,
         ),
         // A dragon whistle: she strikes nothing herself, but her dragon
         // attacks more often while she plays it. Its blow, cooldown and reach
@@ -226,7 +227,7 @@
         // the reach, striking whatever it meets. Each enemy is struck at
         // most once per cooldown.
         ChainFlail: (
-            attack: (damage: 13.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 90.0),
+            attack: (damage: 15.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
             cooldown: 0.5,
             // The radius of the ball's circle around her.
             reach: 18.0,
@@ -281,9 +282,9 @@
         // A short cone of fire, breathed again and again while held: many
         // small burns close by.
         FlameTome: (
-            attack: (damage: 5.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 20.0),
+            attack: (damage: 5.9, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 30.0),
             cooldown: 0.15,
-            reach: 34.0,
+            reach: 42.0,
             // For a cone, half its width in degrees.
             spread: 30.0,
         ),

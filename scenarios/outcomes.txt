@@ -12,8 +12,8 @@ bulwark_reflection.ron: InRun hero=140/140 lv=2 kills=6 slain=0 monsters=34 boss
 bulwark_wingbeat.ron: InRun hero=108/140 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 buzhan_true_form.ron: InRun hero=149/190 lv=30 kills=518 slain=5 cleared monsters=21 bosses=[FrostDrakeTrue@43%,FrostShaman@54%] objectives=2
 buzkar.ron: InRun hero=80/100 lv=5 kills=271 slain=3 cleared monsters=14 bosses=[] objectives=1
-chain_flail.ron: InRun hero=59/85 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
-chain_flail_fervor.ron: InRun hero=59/85 lv=3 kills=24 slain=0 monsters=16 bosses=[] objectives=0
+chain_flail.ron: InRun hero=74/100 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
+chain_flail_fervor.ron: InRun hero=119/125 lv=4 kills=23 slain=0 monsters=17 bosses=[] objectives=1
 combo_finisher.ron: InRun hero=76/100 lv=2 kills=6 slain=0 monsters=18 bosses=[] objectives=0
 crossbow.ron: InRun hero=54/80 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 crossbow_reach.ron: InRun hero=54/80 lv=4 kills=42 slain=0 monsters=38 bosses=[] objectives=0
@@ -46,7 +46,8 @@ halberd.ron: InRun hero=116/140 lv=3 kills=20 slain=0 monsters=20 bosses=[] obje
 hydra.ron: InRun hero=96/115 lv=20 kills=391 slain=5 cleared monsters=9 bosses=[ReedWatcher@100%] objectives=3
 imp.ron: InRun hero=140/140 lv=2 kills=3 slain=0 monsters=38 bosses=[] objectives=0
 imp_lord.ron: InRun hero=114/145 lv=16 kills=131 slain=2 monsters=10 bosses=[] objectives=1
-katana.ron: InRun hero=64/90 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
+katana.ron: InRun hero=49/75 lv=3 kills=21 slain=0 monsters=19 bosses=[] objectives=0
+katana_backing_away.ron: InRun hero=35/75 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
 katana_guard.ron: InRun hero=35/75 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
 kulzar.ron: InRun hero=70/100 lv=8 kills=498 slain=7 cleared monsters=22 bosses=[] objectives=2
 kulzar_lava.ron: InRun hero=88/100 lv=1 kills=17 slain=0 monsters=0 bosses=[] objectives=0
@@ -109,5 +110,5 @@ warrior.ron: InRun hero=100/100 lv=2 kills=6 slain=0 monsters=34 bosses=[] objec
 warrior_dash.ron: InRun hero=60/100 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
 will_o_wisp.ron: InRun hero=84/100 lv=1 kills=12 slain=0 monsters=9 bosses=[] objectives=0
 wraith_queen.ron: InRun hero=88/115 lv=17 kills=238 slain=3 monsters=27 bosses=[] objectives=1
-wyrmcaller.ron: InRun hero=72/85 lv=3 kills=19 slain=0 monsters=21 bosses=[] objectives=0
+wyrmcaller.ron: InRun hero=64/85 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 yeti_chieftain.ron: InRun hero=143/150 lv=17 kills=123 slain=1 monsters=17 bosses=[] objectives=1

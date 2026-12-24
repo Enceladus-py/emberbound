@@ -14,6 +14,7 @@
 // Presentation only: its maths never feeds a run, so the platform's float functions are fine here (#410).
 #![allow(clippy::disallowed_methods)]
 
+mod attacks;
 mod cues;
 mod music;
 
@@ -22,7 +23,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowOccluded};
-use emberbound_core::{GameCue, PlayerProfile};
+use emberbound_core::{GameCue, HeroState, PlayerProfile};
 use emberbound_domain::profile::{Bus, Volumes};
 use emberbound_sound::{SoundId, wav};
 use std::collections::HashMap;
@@ -51,9 +52,9 @@ impl Plugin for SoundPlugin {
     }
 }
 
-/// Every sound, ready to play.
+/// Every sound, ready to play: all its takes ([`SoundId::takes`]).
 #[derive(Resource)]
-struct SoundBank(HashMap<SoundId, Handle<AudioSource>>);
+struct SoundBank(HashMap<SoundId, Vec<Handle<AudioSource>>>);
 
 impl SoundBank {
     fn synthesise(sources: &mut Assets<AudioSource>) -> SoundBank {
@@ -61,8 +62,11 @@ impl SoundBank {
         let bank = SoundId::ALL
             .into_iter()
             .map(|id| {
-                let bytes = wav(&id.samples(SAMPLE_RATE), SAMPLE_RATE);
-                (id, sources.add(AudioSource { bytes: bytes.into() }))
+                let takes = (0..id.takes()).map(|take| {
+                    let bytes = wav(&id.take(take, SAMPLE_RATE), SAMPLE_RATE);
+                    sources.add(AudioSource { bytes: bytes.into() })
+                });
+                (id, takes.collect())
             })
             .collect();
         info!("Synthesised {} sounds in {:?}", SoundId::ALL.len(), start.elapsed());
@@ -128,12 +132,9 @@ struct Ambience {
 fn bus(id: SoundId) -> Bus {
     match id {
         SoundId::UiTap | SoundId::Talk => Bus::Interface,
-        SoundId::FireBed
-        | SoundId::FirePop
-        | SoundId::WindGust
-        | SoundId::Owl
-        | SoundId::LeafRustle
-        | SoundId::LogSettle => Bus::Music,
+        SoundId::FireBed | SoundId::FirePop | SoundId::Owl | SoundId::LeafRustle | SoundId::LogSettle => {
+            Bus::Music
+        }
         _ => Bus::Effects,
     }
 }
@@ -144,12 +145,13 @@ fn voice_limit(id: SoundId) -> usize {
         SoundId::Heartbeat
         | SoundId::DragonRoar
         | SoundId::Talk
-        | SoundId::WindGust
         | SoundId::Owl
         | SoundId::LeafRustle
         | SoundId::LogSettle => 1,
         // Two beds at different speeds (`cues::hearth_fire`).
         SoundId::FireBed => 2,
+        // Blows come thick: more at once is only noise.
+        id if id.attack() => 2,
         SoundId::EmberPickup | SoundId::LevelUp | SoundId::BoonPick => 3,
         _ => 4,
     }
@@ -171,8 +173,13 @@ impl Speaker<'_, '_> {
     /// Plays `id` once, at `pitch` times its own pitch (give or take a
     /// little), unless as many are already playing as it may.
     fn play(&mut self, id: SoundId, pitch: f32) {
+        self.play_at(id, pitch, 1.0);
+    }
+
+    /// [`Speaker::play`] at `loudness` times its own.
+    fn play_at(&mut self, id: SoundId, pitch: f32, loudness: f32) {
         let speed = pitch * (1.0 + PITCH_JITTER * self.rng.spread());
-        let loudness = 1.0 + VOLUME_JITTER * self.rng.spread();
+        let loudness = loudness * (1.0 + VOLUME_JITTER * self.rng.spread());
         self.play_exactly(id, speed, loudness, ());
     }
 
@@ -185,13 +192,16 @@ impl Speaker<'_, '_> {
             return;
         }
         *queued += 1;
+        let takes = self.bank.0[&id].len();
+        // Drawn only where there is a choice.
+        let take = if takes > 1 { ((self.rng.share() * takes as f32) as usize).min(takes - 1) } else { 0 };
         let settings = PlaybackSettings {
             volume: Volume::Linear(loudness * self.gain(id)),
             speed,
             ..PlaybackSettings::DESPAWN
         };
         self.commands.spawn((
-            AudioPlayer(self.bank.0[&id].clone()),
+            AudioPlayer(self.bank.0[&id][take].clone()),
             settings,
             Voice { id, loudness },
             marker,
@@ -203,7 +213,7 @@ impl Speaker<'_, '_> {
     fn start_loop(&mut self, id: SoundId, speed: f32, marker: impl Bundle) {
         let settings = PlaybackSettings { volume: Volume::Linear(0.0), speed, ..PlaybackSettings::LOOP };
         self.commands.spawn((
-            AudioPlayer(self.bank.0[&id].clone()),
+            AudioPlayer(self.bank.0[&id][0].clone()),
             settings,
             Voice { id, loudness: 1.0 },
             Ambience { fade: 0.0 },
@@ -259,12 +269,19 @@ fn apply_volumes(
 }
 
 /// Plays the sounds for [`GameCue`]s.
-pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) {
+pub(crate) fn play_cues(
+    mut cues: MessageReader<GameCue>,
+    hero: Option<Res<HeroState>>,
+    mut speaker: Speaker,
+) {
     for cue in cues.read() {
         let id = match cue {
-            GameCue::SwordSwing => SoundId::SwordSwing,
-            // A finisher lands with the ring of a critical hit.
-            GameCue::ComboFinisher => SoundId::CriticalHit,
+            GameCue::SwordSwing => {
+                let weapon = hero.as_ref().map(|hero| hero.weapon).unwrap_or_default();
+                let Some(swing) = attacks::swing(weapon) else { continue };
+                swing
+            }
+            GameCue::ComboFinisher => SoundId::Finisher,
             GameCue::Dash => SoundId::Dash,
             GameCue::FlameNova => SoundId::FlameNova,
             GameCue::Bulwark => SoundId::Bulwark,
@@ -295,14 +312,14 @@ mod tests {
         for id in [SoundId::FireBed, SoundId::FirePop].into_iter().chain(NIGHT_SOUNDS) {
             assert_eq!(bus(id), Bus::Music, "{id:?}: one slider quiets the whole camp");
         }
-        assert_eq!(bus(SoundId::SwordHit), Bus::Effects);
+        assert_eq!(bus(SoundId::BladeHit), Bus::Effects);
     }
 
     #[test]
     fn hidden_games_are_silent() {
         let volumes = Volumes::default();
-        assert!(mix(&volumes, false, SoundId::SwordHit) > 0.0);
-        assert_eq!(mix(&volumes, true, SoundId::SwordHit), 0.0);
+        assert!(mix(&volumes, false, SoundId::BladeHit) > 0.0);
+        assert_eq!(mix(&volumes, true, SoundId::BladeHit), 0.0);
     }
 
     #[test]
@@ -336,7 +353,9 @@ mod tests {
             .init_resource::<Hidden>()
             .init_resource::<Queued>()
             .insert_resource(SoundRng(1))
-            .insert_resource(SoundBank(SoundId::ALL.into_iter().map(|id| (id, Handle::default())).collect()))
+            .insert_resource(SoundBank(
+                SoundId::ALL.into_iter().map(|id| (id, vec![Handle::default(); id.takes()])).collect(),
+            ))
             .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear());
         app
     }
@@ -365,7 +384,7 @@ mod tests {
             voice_limit(SoundId::SlimeDeath),
             "the next frame sees the voices still playing"
         );
-        assert_eq!(voices(&mut app, SoundId::SwordHit), 0);
+        assert_eq!(voices(&mut app, SoundId::BladeHit), 0);
     }
 
     #[test]

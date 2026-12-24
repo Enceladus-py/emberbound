@@ -2,14 +2,14 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, LeveledUp, Player, RunPhase,
-    SpawnProjectile, SpriteId, Team, XpCollected,
+    ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, HeroState, LeveledUp, Player,
+    RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
 };
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_sound::SoundId;
 use emberbound_sound::night::{FirePops, NightSounds};
 
-use crate::{Ambience, Speaker, play_cues};
+use crate::{Ambience, Speaker, attacks, play_cues};
 
 /// Embers picked up within this many seconds of each other count as a run,
 /// and each one in a run chimes a little higher, up to the cap.
@@ -25,7 +25,13 @@ pub(crate) fn register(app: &mut App) {
         .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
 }
 
-fn hits(mut hits: MessageReader<DamageApplied>, mut speaker: Speaker) {
+fn hits(
+    time: Res<Time>,
+    hero: Option<Res<HeroState>>,
+    mut hits: MessageReader<DamageApplied>,
+    mut last: Local<Option<f32>>,
+    mut speaker: Speaker,
+) {
     let (mut hurt, mut critical, mut hit) = (false, false, false);
     for event in hits.read() {
         match event.victim {
@@ -38,11 +44,16 @@ fn hits(mut hits: MessageReader<DamageApplied>, mut speaker: Speaker) {
     if hurt {
         speaker.play(SoundId::HeroHurt, 1.0);
     }
-    if critical {
-        speaker.play(SoundId::CriticalHit, 1.0);
-    } else if hit {
-        speaker.play(SoundId::SwordHit, 1.0);
+    if !critical && !hit {
+        return;
     }
+    let now = time.elapsed_secs();
+    let since = last.map_or(f32::MAX, |last| now - last);
+    let Some(loudness) = attacks::hit_loudness(since) else { return };
+    *last = Some(now);
+    let weapon = hero.map(|hero| hero.weapon).unwrap_or_default();
+    let id = if critical { SoundId::CriticalHit } else { attacks::hit(weapon) };
+    speaker.play_at(id, 1.0, loudness);
 }
 
 fn deaths(mut deaths: MessageReader<ActorDied>, mut speaker: Speaker) {
@@ -277,7 +288,9 @@ mod tests {
             .init_resource::<Hidden>()
             .init_resource::<Queued>()
             .insert_resource(SoundRng(1))
-            .insert_resource(SoundBank(SoundId::ALL.into_iter().map(|id| (id, Handle::default())).collect()))
+            .insert_resource(SoundBank(
+                SoundId::ALL.into_iter().map(|id| (id, vec![Handle::default(); id.takes()])).collect(),
+            ))
             .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear())
             .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
         app
