@@ -1,10 +1,11 @@
 //! Run variety: Stormcall. A critical hit of the hero's own leaps on as
-//! lightning to the nearest other monster, for a share of its damage. The
+//! lightning to the nearest other monster that can be hurt, for a share of
+//! its damage. The
 //! leap is owed (see [`crate::blows::FollowUps`]) and lands next step; it
 //! is no blow of the hero's own, so it never leaps again.
 
 use bevy::prelude::*;
-use emberbound_core::{Body, FxKind, FxRequest, Health, HeroState, Team, Tuning};
+use emberbound_core::{Body, FxKind, FxRequest, Health, HeroState, Invulnerable, Team, Tuning};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers;
 
@@ -14,7 +15,8 @@ pub fn arc(
     mut landed: MessageReader<BlowLanded>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
-    horde: Query<(Entity, &Transform, &Team, &Health, &Body)>,
+    // The body of a hydra its heads guard soaks up no lightning.
+    horde: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Invulnerable>>,
     mut follow_ups: ResMut<FollowUps>,
     mut fx: MessageWriter<FxRequest>,
 ) {
@@ -107,6 +109,17 @@ mod tests {
         assert_eq!((leaps[0].target, leaps[0].attack.damage), (near, 12.0));
         assert!(!leaps[0].attack.hero_blow, "a leap never leaps again");
         assert!(crit(&mut app, struck, false).is_empty(), "only critical hits leap");
+    }
+
+    #[test]
+    fn a_leap_passes_over_what_cannot_be_hurt() {
+        let mut app = app(0.6);
+        let struck = spawn(&mut app, Team::Horde, 0.0);
+        let guarded = spawn(&mut app, Team::Horde, 15.0);
+        app.world_mut().entity_mut(guarded).insert(Invulnerable::seconds(100.0));
+        let open = spawn(&mut app, Team::Horde, -30.0);
+        let leaps = crit(&mut app, struck, true);
+        assert_eq!(leaps.iter().map(|leap| leap.target).collect::<Vec<_>>(), vec![open]);
     }
 
     /// A sweep of critical hits through a crowd sends a few arcs a step,
