@@ -556,10 +556,13 @@ pub enum SpriteId {
     /// the first `(i + 1) / CHARGE_RING_FRAMES` of the ring, clockwise from
     /// the top; [`charge_ring_frame`] finds one.
     ChargeRing,
+    /// 40x40 button to talk to someone of the Hearth camp with: each
+    /// [`TalkFace`], up and pressed; [`talk_frame`] finds one.
+    TalkButton,
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 281] = [
+    pub const ALL: [SpriteId; 282] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -841,5 +844,6 @@ impl SpriteId {
         SpriteId::HeroPortraits,
         SpriteId::CooldownSweep,
         SpriteId::ChargeRing,
+        SpriteId::TalkButton,
     ];
 }

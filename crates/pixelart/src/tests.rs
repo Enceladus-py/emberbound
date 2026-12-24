@@ -96,6 +96,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         GoblinKing | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller => (32, 32),
         HeroPortraits | CooldownSweep => (32, 32),
         ChargeRing | FrostRing => (48, 48),
+        TalkButton => (40, 40),
         ChainArc => (32, 8),
         SkyBolt => (16, 48),
         AimPointer => (7, 7),
@@ -478,4 +479,24 @@ fn strips_place_frames_side_by_side() {
     assert_eq!((w, h), (4, 1));
     assert_eq!(&px[0..4], &[1, 2, 3, 255]);
     assert_eq!(&px[12..16], &[9, 8, 7, 255]);
+}
+
+/// The Talk button's faces all differ, only the lit ones glow past the
+/// token, and a press moves the face but not the edge it stands on.
+#[test]
+fn the_talk_button_lights_up_and_sinks() {
+    let button = sheet(SpriteId::TalkButton);
+    assert_eq!(button.frames.len(), TalkFace::ALL.len() * 2);
+    for (i, frame) in button.frames.iter().enumerate() {
+        assert!(button.frames[i + 1..].iter().all(|other| other != frame), "frame {i} is drawn twice");
+    }
+    let alpha =
+        |face, pressed, x: usize, y: usize| button.frames[talk_frame(face, pressed)][(y * 40 + x) * 4 + 3];
+    for face in TalkFace::ALL {
+        let lit = face != TalkFace::Quiet;
+        assert_eq!(alpha(face, false, 0, 20) > 0, lit, "{face:?}: the fire's glow");
+        for pressed in [false, true] {
+            assert_eq!(alpha(face, pressed, 20, 37), 255, "{face:?}: its foot stays put");
+        }
+    }
 }

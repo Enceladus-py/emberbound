@@ -29,8 +29,8 @@ pub use canvas::{Canvas, Rgba};
 pub use fire::{Hearth, MAX_HEAT};
 pub use font::{CAP_HEIGHT, COIN, EM_PIXELS, draw_text, draws, pixel_font_ttf};
 pub use hud::{
-    CHARGE_RING_FRAMES, COOLDOWN_SWEEP_FRAMES, PortraitBust, PortraitFace, charge_ring_frame,
-    cooldown_sweep_frame, portrait_frame,
+    CHARGE_RING_FRAMES, COOLDOWN_SWEEP_FRAMES, PortraitBust, PortraitFace, TalkFace, charge_ring_frame,
+    cooldown_sweep_frame, portrait_frame, talk_frame,
 };
 pub use icons::{BoonGlyph, GearGlyph, GearIcon, MapIcon, PadGlyph, UiIcon};
 pub use loading::with_loading_art;

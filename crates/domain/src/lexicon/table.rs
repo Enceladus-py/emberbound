@@ -300,7 +300,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ShopOwnLook => ["Own look", "Kendi görünümü"],
         ShopTryingOn => ["Trying on {0}", "{0} deneniyor"],
         MenuSkins => ["Skins", "Kıyafetler"],
-        SkinsOwned => ["{0} of {1} owned", "{0}/{1} sende"],
+        SkinsOwned => ["{0} of {1} owned", "{0}/{1}"],
         SkinTierName(tier) => match tier {
             SkinTier::Rare => ["Rare", "Nadir"],
             SkinTier::Epic => ["Epic", "Destansı"],

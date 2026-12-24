@@ -22,6 +22,7 @@ mod projectiles;
 mod props;
 pub(crate) mod skin_dyes;
 mod storm;
+mod talk;
 mod tamrin;
 mod taskurt;
 mod tiles;
@@ -389,6 +390,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
+        SpriteId::TalkButton => talk::button(),
     };
     let frames = match (dye, cloth_parts(id)) {
         (Some(to), Some(parts)) => {
