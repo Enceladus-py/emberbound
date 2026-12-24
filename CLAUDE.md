@@ -62,7 +62,8 @@ scripts/sim.sh --check --bless        # accept meant outcome changes into scenar
 
 CI (`.github/workflows/ci.yml`, latest stable Rust) runs `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets --all-features -- -D warnings` and
-`cargo test --workspace --all-features`, plus the lean sim job; `deploy.yml` adds
+`cargo test --workspace --all-features`, plus the lean sim job and "Android code"
+(clippy for the phone's target, and the app's Java); `deploy.yml` adds
 "Domain tests" and "Build WebAssembly" (`trunk build --release`); only merges to `main`
 deploy to GitHub Pages. A full native build needs
 `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev` and several

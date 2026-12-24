@@ -61,6 +61,34 @@ jobs:
       - run: cargo build --profile sim -p emberbound --no-default-features --features unlocked --bin sim
       - run: ./target/sim/sim --check
 
+  # The Android app's own code, Rust and Java, which nothing else compiles
+  # before a merge builds the APKs (nightly.yml). Checked, not built or packed.
+  android:
+    name: Android code
+    runs-on: ubuntu-latest
+    env:
+      NDK: "28.2.13676358"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install the Android tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
+          cargo install cargo-ndk --locked
+      - name: Rust
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK" cargo ndk --platform 26 -t arm64-v8a clippy -p emberbound_android --locked -- -D warnings
+      - name: Java
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --console=plain compileGameReleaseJavaWithJavac compileEverythingDebugJavaWithJavac
+
   # Tick-time numbers for the reference load, shown in the job summary.
   # CI hardware is noisy, so this only informs: it never fails the build.
   tick-time:
