@@ -355,8 +355,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             PotionId::EmberShield => {
                 ["Soaks up the first hits, 40% of health", "İlk darbeleri emer, canın %40'ı kadar"]
             }
-            PotionId::SwiftfootTonic => ["+10% speed all run", "Koşu boyunca +%10 hız"],
-            PotionId::FuryFlask => ["+10% damage all run", "Koşu boyunca +%10 hasar"],
+            PotionId::SwiftfootTonic => ["+10% speed all run", "Tur boyunca +%10 hız"],
+            PotionId::FuryFlask => ["+10% damage all run", "Tur boyunca +%10 hasar"],
             PotionId::LodestoneDust => ["Pulls orbs from 60% farther", "Kürecikleri %60 uzaktan çeker"],
         },
         MenuPotions => ["Potions", "İksirler"],
@@ -366,7 +366,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PotionBelt => ["Belt", "Kuşak"],
         PotionBeltHint => [
             "Belt potions work by themselves. Each run uses one of each.",
-            "Kuşaktakiler kendiliğinden etki eder. Her koşu birer tane harcar.",
+            "Kuşaktakiler kendiliğinden etki eder. Her tur birer tane harcar.",
         ],
         PotionSlotEmpty => ["Empty", "Boş"],
         PotionBeltCount => ["Potions {0}/{1}", "İksir {0}/{1}"],
@@ -501,7 +501,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
                 ["Foes sometimes drop double embers", "Düşmanlar bazen çift köz düşürür"]
             }
             companion::BondPerk::FreeRevive => {
-                ["Lifts you back up once a run", "Koşu başına bir kez seni ayağa kaldırır"]
+                ["Lifts you back up once a run", "Turda bir kez seni ayağa kaldırır"]
             }
         },
 
@@ -562,7 +562,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ResumeKeys => ["Press Esc or Enter to resume", "Devam için Esc ya da Enter'a bas"],
         ResumeTouch => ["Tap to resume", "Devam için dokun"],
         Resume => ["Resume", "Devam et"],
-        LeaveRun => ["Leave run", "Koşudan çık"],
+        LeaveRun => ["Leave run", "Turdan çık"],
         MapTitle => ["Map", "Harita"],
         MapCloseKeys => ["Press M or Esc to close", "Kapatmak için M ya da Esc"],
         MapCloseTouch => ["Tap anywhere to close", "Kapatmak için dokun"],
@@ -656,7 +656,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         SettingAnalytics => ["Share play stats", "İstatistikleri paylaş"],
         AnalyticsNote => [
             "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, ¤ spent and tutorial steps. Off unless you turn it on.",
-            "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, teçhizat, başarımlar, harcanan ¤ ve eğitim adımları. Sen açmadıkça kapalı.",
+            "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, ekipman, başarımlar, harcanan ¤ ve eğitim adımları. Sen açmadıkça kapalı.",
         ],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {
@@ -672,7 +672,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
         ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],
         HowToPlay => ["How to play", "Nasıl oynanır"],
-        SettingTutorial => ["Tutorial next run", "Sonraki koşuda eğitim"],
+        SettingTutorial => ["Tutorial next run", "Sonraki turda eğitim"],
         Back => ["Back", "Geri"],
         FpsCounter => same("{0} FPS"),
 
@@ -708,10 +708,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             }
             Line::ChooseKeys => [
                 "Pick a kut with 1, 2 or 3. It lasts all run",
-                "1, 2 ya da 3 ile bir kut seç. Koşu boyunca sürer",
+                "1, 2 ya da 3 ile bir kut seç. Tur boyunca sürer",
             ],
             Line::ChooseTouch => {
-                ["Tap a kut to take it. It lasts all run", "Almak için bir kuta dokun. Koşu boyunca sürer"]
+                ["Tap a kut to take it. It lasts all run", "Almak için bir kuta dokun. Tur boyunca sürer"]
             }
             Line::Cheer => ["Well done!", "Aferin!"],
             Line::Ready => ["You are ready. Now find the bosses!", "Artık hazırsın. Şimdi bossları bul!"],
