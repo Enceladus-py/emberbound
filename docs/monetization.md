@@ -64,9 +64,10 @@ Wyrmwarden's Pact owners get each of these rewards without the ad.
   daily challenge pays 5 Scales for the day's first run and 15 more on every
   seventh day in a row (`crates/domain/src/looks.rs`).
 - Looks: seven dyes for a hero's cloth (20 to 45 Scales), bought once and
-  worn by any hero, each hero wearing their own pick (`Wardrobe` in the
-  profile). The dye redraws the hero's sprites everywhere, the 3D view
-  included.
+  worn on any look, each hero's own and each skin keeping its own pick
+  (`Wardrobe` in the profile). The dye redraws the hero's sprites
+  everywhere, the 3D view included; how each skin takes a dye is
+  `crates/pixelart/src/sheets/skin_dyes.rs`.
 - The Shop screen, from the main menu: the dyes, the Scales held, and the
   real-money products reading "On mobile soon" while the store is `NoStore`.
 - Gold economy, revive for gold, the Forge, gear, the daily challenge.
