@@ -296,23 +296,34 @@ struct StrikePose(f32, f32);
 /// look where the hero faces: one of eight facings for a look drawn from
 /// every side, else mirrored left or right. Runs in `Update`, outside the gameplay step,
 /// so it never touches a run.
+///
+/// A flail's ball flies for as long as she attacks, so she swings that long
+/// too: her standing and walking looks have the ball hanging from the chain,
+/// and there would be two (#504).
+#[allow(clippy::type_complexity)]
 fn animate_hero(
     time: Res<Time>,
+    intent: Res<PlayerIntent>,
     library: Res<SpriteLibrary>,
     hero: Res<HeroState>,
     tuning: Res<Tuning>,
     mut cues: MessageReader<GameCue>,
     mut strike: ResMut<StrikePose>,
-    mut player: Single<(&Velocity, &Facing, &Dash, &mut Sprite, &mut SpriteAnim), With<Player>>,
+    mut player: Single<
+        (&Velocity, &Facing, &Dash, Option<&Health>, &mut Sprite, &mut SpriteAnim),
+        With<Player>,
+    >,
 ) {
+    let (velocity, facing, dash, health, sprite, anim) = &mut *player;
+    let whirls = hero.weapon.pattern() == WeaponPattern::Orbit;
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
-        let hold = strike_hold(hero.stats.attack_cooldown);
+        let cooldown = hero.stats.attack_cooldown;
+        let hold = if whirls { cooldown } else { strike_hold(cooldown) };
         if strike.0 < hold {
             *strike = StrikePose(hold, hold);
         }
     }
-    let (velocity, facing, dash, sprite, anim) = &mut *player;
     let on_screen = emberbound_core::ViewAngle::get().to_screen(facing.0);
     // Rolling backward (the Volley Roll): a tumble, a quarter turn per
     // quarter of the roll, set by how far the roll has gone.
@@ -327,7 +338,8 @@ fn animate_hero(
         anim.timer.reset();
         return;
     }
-    let striking = strike.0 > 0.0;
+    let striking =
+        if whirls { intent.attack && !health.is_some_and(|health| health.is_dead()) } else { strike.0 > 0.0 };
     let pose =
         if striking { hero_strike(hero.weapon) } else { hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO) };
     library.switch(sprite, anim, pose);
@@ -891,11 +903,56 @@ mod tests {
     /// (shorter than the weapon's cooldown), then walks on.
     #[test]
     fn a_blow_shows_the_weapons_strike_pose_for_a_moment() {
+        let (mut app, hero) = posing(HeroId::Warrior, WeaponId::Spear);
+        app.update();
+        assert!(shows(&app, hero, hero_cycle(WeaponId::Spear, true)), "walking");
+
+        app.world_mut().write_message(GameCue::SwordSwing);
+        app.update();
+        assert!(shows(&app, hero, hero_strike(WeaponId::Spear)), "striking");
+        // The spear's pose lasts under its 0.48 s cooldown: walking again.
+        for _ in 0..6 {
+            app.update();
+        }
+        assert!(shows(&app, hero, hero_cycle(WeaponId::Spear, true)), "walking on");
+    }
+
+    /// The flail's ball flies all the while she attacks, and hangs from the
+    /// chain in her standing and walking looks: she swings until the button
+    /// is let go, and never a frame longer (#504).
+    #[test]
+    fn a_flail_is_swung_for_as_long_as_its_ball_flies() {
+        let flail = WeaponId::ChainFlail;
+        let (mut app, hero) = posing(HeroId::Wyrmcaller, flail);
+        app.update();
+        assert!(shows(&app, hero, hero_cycle(flail, true)), "walking");
+
+        // Pressed before the weapon is ready, the ball flies ahead of the blow.
+        app.world_mut().resource_mut::<PlayerIntent>().attack = true;
+        app.update();
+        assert!(shows(&app, hero, hero_strike(flail)), "the ball is out");
+        for step in 0..30 {
+            if step % 10 == 0 {
+                app.world_mut().write_message(GameCue::SwordSwing);
+            }
+            app.update();
+            assert!(shows(&app, hero, hero_strike(flail)), "step {step}: the ball still flies");
+        }
+        app.world_mut().resource_mut::<PlayerIntent>().attack = false;
+        app.update();
+        assert!(shows(&app, hero, hero_cycle(flail, true)), "let go, it hangs again");
+    }
+
+    /// Whether `hero` shows `id`.
+    fn shows(app: &App, hero: Entity, id: SpriteId) -> bool {
+        app.world().get::<Sprite>(hero).unwrap().image == app.world().resource::<SpriteLibrary>().image(id)
+    }
+
+    /// `who` walking right with `weapon`, only posed, 0.05 s an update.
+    fn posing(who: HeroId, weapon: WeaponId) -> (App, Entity) {
         use std::time::Duration;
 
         use bevy::time::TimeUpdateStrategy;
-        use emberbound_core::hero_strike;
-        use emberbound_domain::roster::WeaponId;
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -906,29 +963,13 @@ mod tests {
             .init_resource::<StrikePose>()
             .add_systems(Update, animate_hero);
         let tuning = app.world().resource::<Tuning>().clone();
-        *app.world_mut().resource_mut::<HeroState>() =
-            HeroState::new(&tuning, HeroId::Warrior, WeaponId::Spear);
-        let (sprite, anim) =
-            app.world().resource::<SpriteLibrary>().animated(hero_cycle(WeaponId::Spear, false), 8.0);
+        *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, who, weapon);
+        let (sprite, anim) = app.world().resource::<SpriteLibrary>().animated(hero_cycle(weapon, false), 8.0);
         let hero = app
             .world_mut()
             .spawn((Player, Dash::default(), Velocity(Vec2::X), Facing(Vec2::X), sprite, anim))
             .id();
-        let shows = |app: &App, id: SpriteId| {
-            app.world().get::<Sprite>(hero).unwrap().image
-                == app.world().resource::<SpriteLibrary>().image(id)
-        };
-        app.update();
-        assert!(shows(&app, hero_cycle(WeaponId::Spear, true)), "walking");
-
-        app.world_mut().write_message(GameCue::SwordSwing);
-        app.update();
-        assert!(shows(&app, hero_strike(WeaponId::Spear)), "striking");
-        // The spear's pose lasts under its 0.48 s cooldown: walking again.
-        for _ in 0..6 {
-            app.update();
-        }
-        assert!(shows(&app, hero_cycle(WeaponId::Spear, true)), "walking on");
+        (app, hero)
     }
 
     #[test]

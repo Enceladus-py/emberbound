@@ -24,8 +24,8 @@ use super::hero::{JADE, JADE_DEEP};
 use crate::Outfit;
 use crate::canvas::{CLEAR, Canvas, Rgba};
 use crate::palette::{
-    BARK, BARK_DARK, CREAM, GOLD, GREEN, GREEN_DEEP, ORANGE, OUTLINE, SAND, SAND_LIGHT, SKIN, STEEL,
-    STONE_LIGHT, TAN, WHITE, art, art_keyed,
+    BARK, BARK_DARK, CREAM, GOLD, GREEN, GREEN_DEEP, ORANGE, OUTLINE, SAND, SAND_LIGHT, SKIN, STEEL, STONE,
+    STONE_DARK, STONE_LIGHT, TAN, WHITE, art, art_keyed,
 };
 
 mod outfits;
@@ -473,7 +473,7 @@ const WEST: Side = Side {
             grip(6, 9, -1, 0, false),
         ],
         [
-            grip(4, 10, -1, -1, false).slack(),
+            grip(4, 10, -1, -1, true).slack(),
             grip(11, 6, 1, -1, false),
             grip(6, 5, -1, -1, false),
             grip(6, 9, -1, 1, false),
@@ -527,7 +527,7 @@ const SOUTH_WEST: Side = Side {
             grip(5, 9, -1, 0, true),
         ],
         [
-            grip(3, 10, -1, -1, false).slack(),
+            grip(3, 10, -1, -1, true).slack(),
             grip(4, 6, 1, -1, false),
             grip(4, 5, -1, -1, true),
             grip(5, 9, -1, 1, true),
@@ -749,6 +749,14 @@ fn fitted(grip: Grip, view: View) -> Grip {
 /// How far the flail reaches past the hand to its chain's last link, swung.
 const CHAIN_REACH: i32 = 4;
 
+/// The links of the chain between the haft and the ball as it hangs.
+const HANGING_LINKS: i32 = 2;
+
+/// The flail's iron ball hanging at rest (#504), lit from the upper left; a
+/// spike glints on it.
+const REST_BALL: [[Rgba; 3]; 3] =
+    [[STONE_LIGHT, WHITE, STONE], [STONE, STONE, STONE_DARK], [STEEL, STONE_DARK, STONE_DARK]];
+
 /// `grip` drawn back along the swung flail until the chain's last link is
 /// inside the frame (with room for the outline).
 fn fitted_chain(grip: Grip) -> Grip {
@@ -774,7 +782,7 @@ fn sleeve(canvas: &mut Canvas, from: (i32, i32), to: (i32, i32), color: Rgba) {
 }
 
 /// Draws what she holds in `grip`, with her sleeve from `shoulder` to the
-/// hand in `wear`'s colours; `swing` sways the flail's slack chain.
+/// hand in `wear`'s colours; `swing` sways the flail's hanging ball.
 fn draw_arm(canvas: &mut Canvas, arm: Arm, side: &Side, grip: Grip, swing: i32, wear: &Wear) {
     let (hx, hy) = grip.hand;
     let (dx, dy) = grip.dir;
@@ -818,19 +826,28 @@ fn draw_arm(canvas: &mut Canvas, arm: Arm, side: &Side, grip: Grip, swing: i32, 
         }
         Arm::Flail => {
             // A short dark haft, then the chain's links: hanging from its
-            // end at rest, or flying out from it, swung, toward the ball
-            // that circles her.
+            // end with the spiked ball at rest, or flying out from it,
+            // swung, toward the ball that circles her (a sprite of its own,
+            // so none is drawn here: there would be two).
             let (x, y) = at(1);
             canvas.set(x, y, BARK);
-            for k in 2..=CHAIN_REACH {
-                let (x, y) = if grip.slack {
-                    // The end of the chain sways in toward her.
-                    let sway = if k == CHAIN_REACH { swing.abs() } else { 0 };
-                    (hx + dx * (2 - sway), hy + dy + k - 1)
-                } else {
-                    at(k)
-                };
-                canvas.set(x, y, if k % 2 == 0 { STEEL } else { STONE_LIGHT });
+            let link = |k: i32| if k % 2 == 0 { STEEL } else { STONE_LIGHT };
+            if grip.slack {
+                for k in 0..HANGING_LINKS {
+                    canvas.set(x, y + 1 + k, link(k));
+                }
+                // The ball sways in toward her as she walks.
+                let (x, y) = (x - dx * swing.abs(), y + 1 + HANGING_LINKS);
+                for (row, pixels) in REST_BALL.iter().enumerate() {
+                    for (column, &color) in pixels.iter().enumerate() {
+                        canvas.set(x - 1 + column as i32, y + row as i32, color);
+                    }
+                }
+            } else {
+                for k in 2..=CHAIN_REACH {
+                    let (x, y) = at(k);
+                    canvas.set(x, y, link(k));
+                }
             }
         }
     }
@@ -1053,7 +1070,7 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
 
 /// Idle, four frames a facing: at rest, the shoulders rising with a breath,
 /// the mantle stirring after them, and settling again. The head and
-/// the hands keep still, so the eyes never leave their place.
+/// the hands (and the flail's ball) keep still, so the eyes never leave their place.
 pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
     let wear = wear(outfit);
     (0..SIDES.len())
@@ -1063,19 +1080,8 @@ pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
             // Breathing in lifts the shoulders; the cloth follows a frame later.
             [(UP, REST, 0), (INHALE, REST, 0), (INHALE, stir, 1), (UP, stir, 1)].map(
-                |(bob, billow, swing)| {
-                    frame(
-                        i,
-                        wear,
-                        arm,
-                        &side.hems[0],
-                        bob,
-                        billow,
-                        held,
-                        swing,
-                        Flourish::None,
-                        swing as usize,
-                    )
+                |(bob, billow, flicker)| {
+                    frame(i, wear, arm, &side.hems[0], bob, billow, held, 0, Flourish::None, flicker)
                 },
             )
         })
@@ -1163,18 +1169,20 @@ mod tests {
     }
 
     /// The flail's chain is whole and inside the frame (with room for the
-    /// outline) in every pose, hangs at rest, and shows from every side: also
-    /// where her right arm is on the far side, behind her.
+    /// outline) in every pose, and at rest hangs with the ball at its end,
+    /// seen from every side. Swung, it has none: that ball flies on its own
+    /// (#504).
     #[test]
-    fn the_flails_chain_is_never_cut_off() {
-        let links = |grip: Grip, side: &Side, swing: i32| {
+    fn the_flails_chain_and_ball_are_never_cut_off() {
+        let iron = [STEEL, STONE_LIGHT, STONE, STONE_DARK, WHITE];
+        let drawn = |grip: Grip, side: &Side, swing: i32| {
             let mut wide = Canvas::new(48, 48);
             let moved = |(x, y): (i32, i32)| (x + 16, y + 16);
             let grip = Grip { hand: moved(grip.hand), ..grip };
             draw_arm(&mut wide, Arm::Flail, &Side { shoulder: grip.hand, ..*side }, grip, swing, &OWN);
             (0..48)
                 .flat_map(|y| (0..48).map(move |x| (x, y)))
-                .filter(|&(x, y)| [STEEL, STONE_LIGHT].contains(&wide.get(x, y)))
+                .filter(|&(x, y)| iron.contains(&wide.get(x, y)))
                 .map(|(x, y)| (x - 16, y - 16))
                 .collect::<Vec<_>>()
         };
@@ -1182,8 +1190,9 @@ mod tests {
             let grips = side.grips[weapon_index(Arm::Flail)];
             for (pose, grip) in grips.into_iter().enumerate() {
                 for swing in [-1, 0, 1] {
-                    let seen = links(fitted_chain(grip), side, swing);
-                    assert_eq!(seen.len(), 3, "facing {i}, pose {pose}");
+                    let seen = drawn(fitted_chain(grip), side, swing);
+                    let whole = if pose == 0 { HANGING_LINKS as usize + 9 } else { 3 };
+                    assert_eq!(seen.len(), whole, "facing {i}, pose {pose}");
                     assert!(
                         seen.iter().all(|(x, y)| (1..=14).contains(x) && (1..=14).contains(y)),
                         "facing {i}, pose {pose}: {seen:?}"
@@ -1191,12 +1200,14 @@ mod tests {
                 }
             }
             assert!(grips[0].slack && grips[1..].iter().all(|grip| !grip.slack));
-            assert!(links(grips[0], side, 0).iter().all(|&(_, y)| y >= grips[0].hand.1));
+            assert!(drawn(grips[0], side, 0).iter().all(|&(_, y)| y >= grips[0].hand.1));
         }
-        for idle in idle(Arm::Flail, None).chunks(4) {
-            let link = |x: i32, y: i32| [STEEL, STONE_LIGHT].contains(&idle[0].get(x, y));
-            let shown = (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).filter(|&(x, y)| link(x, y));
-            assert!(shown.count() >= 3, "the chain is hidden");
+        for outfit in [None, Some(Outfit::EmberPriestess), Some(Outfit::MoonWyrm)] {
+            for (i, frame) in idle(Arm::Flail, outfit).iter().enumerate() {
+                let ball = (12..15).flat_map(|y| (0..16).map(move |x| (x, y)));
+                let shown = ball.filter(|&(x, y)| iron.contains(&frame.get(x, y))).count();
+                assert!(shown >= 7, "{outfit:?}, frame {i}: the ball is hidden ({shown})");
+            }
         }
     }
 
