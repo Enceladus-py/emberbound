@@ -27,6 +27,7 @@ use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::hub::NpcId;
+use emberbound_domain::lexicon::Lang;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, HeroId, Profile, RealmId};
 use emberbound_ui::CampHero;
@@ -61,6 +62,8 @@ enum Step {
     Wheel(f32),
     /// Play as with fingers: the touch controls and rows show.
     Touch,
+    /// Pick a language, as in the settings.
+    Speak(Lang),
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Walk the hero over to someone of the camp, who greets them.
@@ -176,7 +179,15 @@ fn pause() -> Vec<Step> {
         shot("settings"),
         Step::Pause(PauseScreen::Card),
         Step::Wait(30),
-        shot("card-again"),
+        // The same in Turkish, picked right there over the run.
+        Step::Pause(PauseScreen::Settings),
+        Step::Speak(Lang::Tr),
+        Step::Wait(30),
+        shot("settings-tr"),
+        Step::Pause(PauseScreen::Card),
+        Step::Wait(30),
+        shot("card-tr"),
+        Step::Speak(Lang::En),
         Step::Wait(10),
     ]
 }
@@ -265,6 +276,8 @@ fn tour() -> Vec<Step> {
         }
     }
     steps.extend(long_run_end());
+    steps.extend([Step::Go(GameState::MainMenu), Step::Wait(20), Step::Clear]);
+    steps.extend(pause());
     steps
 }
 
@@ -429,6 +442,10 @@ fn run_tour(
         }
         Step::Touch => {
             commands.insert_resource(InputMode::Touch);
+            true
+        }
+        Step::Speak(lang) => {
+            profile.settings.language = lang;
             true
         }
         Step::Pause(screen) => {
