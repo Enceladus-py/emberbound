@@ -58,8 +58,8 @@ impl MusicBank {
     fn render(sources: &mut Assets<AudioSource>) -> MusicBank {
         let start = Instant::now();
         let mut bytes = 0;
-        let mut add = |samples: Vec<i16>| {
-            let wav = wav(&samples, SAMPLE_RATE);
+        let mut add = |samples: Vec<i16>, rate| {
+            let wav = wav(&samples, rate);
             bytes += wav.len();
             sources.add(AudioSource { bytes: wav.into() })
         };
@@ -67,9 +67,10 @@ impl MusicBank {
             .into_iter()
             .map(|id| {
                 let song = song(id);
-                let rendered = song.render(SAMPLE_RATE).unwrap_or_else(|error| panic!("{id:?}: {error}"));
-                let calm = add(rendered.calm);
-                let combat = rendered.combat.map(&mut add);
+                let rate = id.sample_rate(SAMPLE_RATE);
+                let rendered = song.render(rate).unwrap_or_else(|error| panic!("{id:?}: {error}"));
+                let calm = add(rendered.calm, rate);
+                let combat = rendered.combat.map(|samples| add(samples, rate));
                 (id, Track { calm, combat, looping: song.looping })
             })
             .collect();

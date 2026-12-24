@@ -24,7 +24,7 @@ use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowOccluded};
 use emberbound_core::{GameCue, PlayerProfile};
 use emberbound_domain::profile::{Bus, Volumes};
-use emberbound_sound::{SoundId, render, sound, wav};
+use emberbound_sound::{SoundId, wav};
 use std::collections::HashMap;
 
 /// Synthesis rate: plenty for chiptune-style effects, and cheap.
@@ -61,7 +61,7 @@ impl SoundBank {
         let bank = SoundId::ALL
             .into_iter()
             .map(|id| {
-                let bytes = wav(&render(&sound(id), SAMPLE_RATE), SAMPLE_RATE);
+                let bytes = wav(&id.samples(SAMPLE_RATE), SAMPLE_RATE);
                 (id, sources.add(AudioSource { bytes: bytes.into() }))
             })
             .collect();
@@ -87,6 +87,18 @@ struct Hidden(bool);
 struct SoundRng(u64);
 
 impl SoundRng {
+    /// `0..1`.
+    fn share(&mut self) -> f32 {
+        (self.spread() + 1.0) / 2.0
+    }
+
+    /// Mixes in something that differs from one start of the game to the
+    /// next, such as how long it has been running for.
+    fn stir(&mut self, with: u64) {
+        // Never zero, which the generator could not leave.
+        self.0 = (self.0 ^ with.wrapping_mul(0x9e37_79b9_7f4a_7c15)).max(1);
+    }
+
     /// `-1..1`.
     fn spread(&mut self) -> f32 {
         self.0 ^= self.0 >> 12;
@@ -104,11 +116,24 @@ struct Voice {
     loudness: f32,
 }
 
+/// A sound of the camp or the menus' fire, which fades in and out with the
+/// screens it belongs to instead of cutting off.
+#[derive(Component, Debug, Clone, Copy)]
+struct Ambience {
+    /// `0` silent, `1` full.
+    fade: f32,
+}
+
 /// The bus a sound is mixed on.
 fn bus(id: SoundId) -> Bus {
     match id {
         SoundId::UiTap | SoundId::Talk => Bus::Interface,
-        SoundId::FireCrackle | SoundId::NightCamp => Bus::Music,
+        SoundId::FireBed
+        | SoundId::FirePop
+        | SoundId::WindGust
+        | SoundId::Owl
+        | SoundId::LeafRustle
+        | SoundId::LogSettle => Bus::Music,
         _ => Bus::Effects,
     }
 }
@@ -119,8 +144,12 @@ fn voice_limit(id: SoundId) -> usize {
         SoundId::Heartbeat
         | SoundId::DragonRoar
         | SoundId::Talk
-        | SoundId::NightCamp
-        | SoundId::FireCrackle => 1,
+        | SoundId::WindGust
+        | SoundId::Owl
+        | SoundId::LeafRustle
+        | SoundId::LogSettle => 1,
+        // Two beds at different speeds (`cues::hearth_fire`).
+        SoundId::FireBed => 2,
         SoundId::EmberPickup | SoundId::LevelUp | SoundId::BoonPick => 3,
         _ => 4,
     }
@@ -142,29 +171,42 @@ impl Speaker<'_, '_> {
     /// Plays `id` once, at `pitch` times its own pitch (give or take a
     /// little), unless as many are already playing as it may.
     fn play(&mut self, id: SoundId, pitch: f32) {
+        let speed = pitch * (1.0 + PITCH_JITTER * self.rng.spread());
+        let loudness = 1.0 + VOLUME_JITTER * self.rng.spread();
+        self.play_exactly(id, speed, loudness, ());
+    }
+
+    /// Plays `id` once at `speed` times its own and at `loudness`, tagged
+    /// with `marker`, within the same limit.
+    fn play_exactly(&mut self, id: SoundId, speed: f32, loudness: f32, marker: impl Bundle) {
         let playing = self.voices.iter().filter(|voice| voice.id == id).count();
         let queued = self.queued.0.entry(id).or_default();
         if playing + *queued >= voice_limit(id) {
             return;
         }
         *queued += 1;
-        let loudness = 1.0 + VOLUME_JITTER * self.rng.spread();
-        let speed = pitch * (1.0 + PITCH_JITTER * self.rng.spread());
         let settings = PlaybackSettings {
             volume: Volume::Linear(loudness * self.gain(id)),
             speed,
             ..PlaybackSettings::DESPAWN
         };
-        self.commands.spawn((AudioPlayer(self.bank.0[&id].clone()), settings, Voice { id, loudness }));
+        self.commands.spawn((
+            AudioPlayer(self.bank.0[&id].clone()),
+            settings,
+            Voice { id, loudness },
+            marker,
+        ));
     }
 
-    /// Starts `id` looping, tagged with `marker`, at its own pitch.
-    fn start_loop(&mut self, id: SoundId, marker: impl Bundle) {
-        let settings = PlaybackSettings { volume: Volume::Linear(self.gain(id)), ..PlaybackSettings::LOOP };
+    /// Starts `id` looping at `speed` times its own, silent until it fades
+    /// in ([`Ambience`]), tagged with `marker`.
+    fn start_loop(&mut self, id: SoundId, speed: f32, marker: impl Bundle) {
+        let settings = PlaybackSettings { volume: Volume::Linear(0.0), speed, ..PlaybackSettings::LOOP };
         self.commands.spawn((
             AudioPlayer(self.bank.0[&id].clone()),
             settings,
             Voice { id, loudness: 1.0 },
+            Ambience { fade: 0.0 },
             marker,
         ));
     }
@@ -198,17 +240,21 @@ fn follow_lifecycle(mut lifecycle: MessageReader<AppLifecycle>, mut hidden: ResM
     }
 }
 
-/// Sounds already playing follow the volume settings and the game hiding.
+/// Sounds already playing follow the volume settings, the game hiding and
+/// the camp's own fades.
 fn apply_volumes(
     profile: Res<PlayerProfile>,
     hidden: Res<Hidden>,
-    mut sinks: Query<(&Voice, &mut AudioSink)>,
+    mut sinks: Query<(&Voice, Option<Ref<Ambience>>, &mut AudioSink)>,
 ) {
-    if !profile.is_changed() && !hidden.is_changed() {
-        return;
-    }
-    for (voice, mut sink) in &mut sinks {
-        sink.set_volume(Volume::Linear(voice.loudness * mix(&profile.settings.volumes, hidden.0, voice.id)));
+    let all = profile.is_changed() || hidden.is_changed();
+    for (voice, ambience, mut sink) in &mut sinks {
+        if !all && !ambience.as_ref().is_some_and(|ambience| ambience.is_changed()) {
+            continue;
+        }
+        let fade = ambience.map_or(1.0, |ambience| ambience.fade);
+        let mix = mix(&profile.settings.volumes, hidden.0, voice.id);
+        sink.set_volume(Volume::Linear(voice.loudness * fade * mix));
     }
 }
 
@@ -239,12 +285,16 @@ pub(crate) fn play_cues(mut cues: MessageReader<GameCue>, mut speaker: Speaker) 
 
 #[cfg(test)]
 mod tests {
+    use emberbound_sound::night::NIGHT_SOUNDS;
+
     use super::*;
 
     #[test]
     fn interface_and_ambience_have_their_own_buses() {
         assert_eq!(bus(SoundId::UiTap), Bus::Interface);
-        assert_eq!(bus(SoundId::FireCrackle), Bus::Music);
+        for id in [SoundId::FireBed, SoundId::FirePop].into_iter().chain(NIGHT_SOUNDS) {
+            assert_eq!(bus(id), Bus::Music, "{id:?}: one slider quiets the whole camp");
+        }
         assert_eq!(bus(SoundId::SwordHit), Bus::Effects);
     }
 
