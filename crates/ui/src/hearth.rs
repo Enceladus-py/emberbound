@@ -74,7 +74,7 @@ pub fn backdrop(fire: &HearthFire, dim: f32) -> impl Bundle {
     )
 }
 
-fn light_hearth(images: &mut Assets<Image>) -> HearthFire {
+pub(crate) fn light_hearth(images: &mut Assets<Image>) -> HearthFire {
     let mut sim = Hearth::new(WIDTH, HEIGHT, 0x9e37_79b9_7f4a_7c15);
     // Already burning when the menu first shows.
     for _ in 0..90 {

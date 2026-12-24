@@ -155,11 +155,16 @@ pub fn resolve(
             fx.write(FxRequest::scattered(FxKind::EmberBurst, position, WARD_BURST_SPREAD));
             continue;
         }
-        // A drowned knight's shield turns aside every blow from the front.
-        if shielded.is_some_and(|shield| shield.blocks(position, request.origin)) {
-            let rim = shielded.map_or(Vec2::ZERO, |shield| shield.facing) * body.map_or(0.0, |b| b.radius);
+        // A drowned knight's shield blunts every blow from the front, and a
+        // charging Drowned captain's turns it aside.
+        let mut through = 1.0;
+        if let Some(shield) = shielded.filter(|shield| shield.blocks(position, request.origin)) {
+            through = shield.through;
+            let rim = shield.facing * body.map_or(0.0, |b| b.radius);
             fx.write(FxRequest::at(FxKind::HitSpark, position + rim));
-            continue;
+            if through <= 0.0 {
+                continue;
+            }
         }
         let kind = match (is_hero, monster, dragon, head) {
             (true, ..) => ActorKind::Hero,
@@ -183,6 +188,10 @@ pub fn resolve(
         // The Fury Flask: the hero's own blows land harder.
         if request.attack.hero_blow && !is_hero && potions.fury > 0.0 {
             outcome.amount = (outcome.amount * (1.0 + potions.fury)).round();
+        }
+        // What a shield in the way lets through, never nothing.
+        if through < 1.0 {
+            outcome.amount = (outcome.amount * through).round().max(1.0);
         }
         // The Ember Shield soaks up blows on the hero while it holds.
         if is_hero && potions.shield > 0.0 {
@@ -244,7 +253,8 @@ pub fn resolve(
             crit_healing += stats.crit_heal;
         }
         if let Some(mut knockback) = knockback {
-            knockback.0 += (position - request.origin).normalize_or_zero() * request.attack.knockback;
+            let push = request.attack.knockback * through;
+            knockback.0 += (position - request.origin).normalize_or_zero() * push;
         }
         applied.write(DamageApplied {
             target: request.target,
@@ -398,15 +408,42 @@ mod tests {
         app.world().get::<Invulnerable>(entity).is_some()
     }
 
-    /// A drowned knight's shield (#194) turns aside blows from the front
-    /// only; one from behind or the side lands, and a shield not yet
-    /// raised (facing nowhere) blocks nothing.
+    /// A drowned knight's shield (#194) blunts blows from the front only,
+    /// and never to nothing; one from behind or the side lands whole, and a
+    /// shield not yet raised (facing nowhere) blunts nothing.
     #[test]
-    fn a_shield_blocks_blows_from_the_front_only() {
+    fn a_shield_blunts_blows_from_the_front_only() {
+        let knocked = |app: &App, knight| app.world().get::<Knockback>(knight).unwrap().0.length();
+        let blow = AttackProfile { knockback: 100.0, ..GRAZE };
+        for (through, facing, dealt) in [
+            (0.4, Vec2::NEG_X, 4.0),
+            (0.01, Vec2::NEG_X, 1.0),
+            (0.4, Vec2::Y, 10.0),
+            (0.4, Vec2::X, 10.0),
+            (0.4, Vec2::ZERO, 10.0),
+        ] {
+            let mut app = app();
+            let knight = spawn_monster(&mut app);
+            let shield = Shielded { facing, arc: 70_f32.to_radians(), turn: 1.0, through };
+            app.world_mut().entity_mut(knight).insert((shield, Knockback::default()));
+            hit(&mut app, knight, blow);
+            app.update();
+            let blunted = facing == Vec2::NEG_X;
+            assert_eq!(health(&app, knight), 20.0 - dealt, "{through} through, facing {facing}");
+            assert_eq!(drain::<DamageApplied>(&mut app).len(), 1, "it counts as a hit");
+            assert_eq!(drain::<FxRequest>(&mut app).len(), usize::from(blunted), "a spark off the shield");
+            let push = if blunted { 100.0 * through } else { 100.0 };
+            assert!((knocked(&app, knight) - push).abs() < 1e-3, "it is pushed as much less");
+        }
+    }
+
+    /// The Drowned captain's shield lets nothing through while it is up.
+    #[test]
+    fn a_shield_that_lets_nothing_through_blocks_blows_from_the_front_only() {
         let mut app = app();
         let knight = spawn_monster(&mut app);
         // The knight stands at (10, 0) facing the origin, where blows come from.
-        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0 };
+        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0, through: 0.0 };
         app.world_mut().entity_mut(knight).insert(shield);
         hit(&mut app, knight, GRAZE);
         app.update();
@@ -431,7 +468,7 @@ mod tests {
     fn a_point_blank_blow_passes_a_raised_shield() {
         let mut app = app();
         let knight = spawn_monster(&mut app);
-        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0 };
+        let shield = Shielded { facing: Vec2::NEG_X, arc: 70_f32.to_radians(), turn: 1.0, through: 0.0 };
         app.world_mut().entity_mut(knight).insert(shield);
         let origin = Vec2::new(10.0, 0.0);
         app.world_mut().write_message(DamageRequest { target: knight, attack: GRAZE, origin });

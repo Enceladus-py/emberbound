@@ -189,9 +189,11 @@ impl Poisoned {
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Venomous(pub Venom);
 
-/// A monster bears a shield in front (a drowned knight's): `combat` blocks
-/// every blow that comes from within `arc` radians of `facing` (either
-/// side). `monsters` gives it at spawn, facing nowhere (blocking nothing)
+/// A monster bears a shield in front (a drowned knight's): of every blow
+/// that comes from within `arc` radians of `facing` (either side), `combat`
+/// lets only `through` land (a share of its damage and its push, at least 1
+/// damage), or nothing at all if that is 0 (a charging Drowned captain's).
+/// `monsters` gives it at spawn, facing nowhere (blocking nothing)
 /// until its first step, and turns `facing` to the hero at only `turn`
 /// radians a second, so a quick hero can get round it.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -199,6 +201,7 @@ pub struct Shielded {
     pub facing: Vec2,
     pub arc: f32,
     pub turn: f32,
+    pub through: f32,
 }
 
 impl Shielded {
@@ -213,6 +216,12 @@ impl Shielded {
         self.facing != Vec2::ZERO
             && offset.length() >= Self::SIDELESS
             && offset.normalize().dot(self.facing) >= math::cos(self.arc)
+    }
+
+    /// The share of a blow from `origin` that gets past the shield of a
+    /// bearer standing at `at`: 1.0 when it does not strike the shield.
+    pub fn lets_through(&self, at: Vec2, origin: Vec2) -> f32 {
+        if self.blocks(at, origin) { self.through } else { 1.0 }
     }
 }
 
