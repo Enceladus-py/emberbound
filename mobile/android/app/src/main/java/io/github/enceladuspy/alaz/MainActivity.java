@@ -1,5 +1,6 @@
 package io.github.enceladuspy.alaz;
 
+import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
@@ -55,17 +56,30 @@ public class MainActivity extends GameActivity {
         }
     }
 
-    /** The language of the game's save, `en` before there is one. */
+    /**
+     * The game's language, as src/language.rs picks it: the one its save
+     * keeps, else (no save, or one that follows the device) the phone's.
+     */
     private String language() {
+        String kept = null;
         File save = new File(getFilesDir(), "emberbound-profile.txt");
         try {
             for (String line : Files.readAllLines(save.toPath(), StandardCharsets.UTF_8)) {
-                if (line.equals("settings.language=tr")) return "tr";
+                if (line.matches("settings\\.language=(en|tr)")) kept = line.substring(line.indexOf('=') + 1);
+                if (line.equals("settings.language_by=device")) return deviceLanguage();
             }
         } catch (IOException | RuntimeException error) {
             // No save yet.
         }
-        return "en";
+        return kept != null ? kept : deviceLanguage();
+    }
+
+    /**
+     * The phone's own language, not Locale.getDefault(): that is the first one
+     * the app has resources for, which can be English on a Turkish phone.
+     */
+    private static String deviceLanguage() {
+        return Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
     }
 
     /** The game draws: called by it, from its own thread (src/loading.rs). */
