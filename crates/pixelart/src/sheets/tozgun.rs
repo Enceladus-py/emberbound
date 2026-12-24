@@ -179,7 +179,7 @@ const SOUTH: Side = Side {
     shoulders: [(4, 8), (11, 8)],
     rests: [hand(3, 10, true), hand(12, 10, true)],
     bow: [
-        bow(hand(12, 8, true), 1, 0, hand(3, 10, true), false),
+        bow(hand(14, 8, true), -1, 0, hand(3, 10, true), false),
         level_bow(hand(8, 11, true), -1, 2, hand(8, 8, true), true),
         level_bow(hand(8, 11, true), -1, 0, hand(4, 8, true), false),
         level_bow(hand(8, 11, true), -1, 0, hand(3, 6, true), false),
@@ -454,7 +454,7 @@ const NORTH: Side = Side {
     shoulders: [(11, 8), (4, 8)],
     rests: [hand(12, 10, true), hand(3, 10, true)],
     bow: [
-        bow(hand(3, 8, true), -1, 0, hand(12, 10, true), false),
+        bow(hand(1, 8, true), 1, 0, hand(12, 10, true), false),
         level_bow(hand(8, 3, false), 1, 2, hand(12, 5, true), true),
         level_bow(hand(8, 3, false), 1, 0, hand(13, 7, true), false),
         level_bow(hand(8, 4, false), 1, 0, hand(12, 4, true), false),
@@ -526,7 +526,7 @@ const NORTH_WEST: Side = Side {
     shoulders: [(12, 8), (4, 8)],
     rests: [hand(13, 10, false), hand(3, 10, true)],
     bow: [
-        bow(hand(3, 8, true), -1, 0, hand(13, 10, false), false),
+        bow(hand(1, 8, true), 1, 0, hand(13, 10, false), false),
         bow(hand(2, 6, true), 1, 2, hand(6, 7, false), true),
         bow(hand(2, 6, true), 1, 0, hand(9, 8, false), false),
         bow(hand(2, 7, true), 1, 0, hand(11, 5, false), false),
@@ -665,7 +665,7 @@ const SOUTH_WEST: Side = Side {
     shoulders: [(3, 8), (11, 8)],
     rests: [hand(2, 10, false), hand(12, 10, true)],
     bow: [
-        bow(hand(12, 8, true), 1, 0, hand(2, 10, false), false),
+        bow(hand(14, 8, true), -1, 0, hand(2, 10, false), false),
         bow(hand(2, 8, true), 1, 2, hand(6, 7, true), true),
         bow(hand(2, 8, true), 1, 0, hand(9, 7, true), false),
         bow(hand(2, 9, true), 1, 0, hand(11, 6, false), false),
@@ -1231,6 +1231,17 @@ mod tests {
                     assert_eq!(row.chars().count(), 16, "{row:?}");
                 }
             }
+        }
+    }
+
+    /// The longbow he holds has its string towards his body and its belly
+    /// away from it, from every side (#466).
+    #[test]
+    fn the_held_bow_has_its_string_towards_him() {
+        for (i, side) in SIDES.iter().enumerate() {
+            let held = side.bow[0];
+            let inward = if held.grip.at.0 < 8 { 1 } else { -1 };
+            assert_eq!((held.level, held.bend), (false, inward), "facing {i}");
         }
     }
 
