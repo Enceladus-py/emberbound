@@ -122,10 +122,14 @@ impl TutorialOutcome {
 pub enum TutorialLine {
     MoveKeys,
     MoveTouch,
+    /// With left-handed controls ([`crate::lexicon::Key::for_hand`]).
+    MoveTouchLeftHanded,
     /// `{0}`: how many to slay.
     StrikeKeys,
     /// `{0}`: how many to slay.
     StrikeTouch,
+    /// `{0}`: how many to slay. With left-handed controls.
+    StrikeTouchLeftHanded,
     /// `{0}`: the signature move's name.
     SpecialKeys,
     /// `{0}`: the signature move's name.
@@ -138,11 +142,13 @@ pub enum TutorialLine {
 }
 
 impl TutorialLine {
-    pub const ALL: [TutorialLine; 11] = [
+    pub const ALL: [TutorialLine; 13] = [
         TutorialLine::MoveKeys,
         TutorialLine::MoveTouch,
+        TutorialLine::MoveTouchLeftHanded,
         TutorialLine::StrikeKeys,
         TutorialLine::StrikeTouch,
+        TutorialLine::StrikeTouchLeftHanded,
         TutorialLine::SpecialKeys,
         TutorialLine::SpecialTouch,
         TutorialLine::Embers,

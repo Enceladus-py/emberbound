@@ -192,7 +192,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         KeysDash => same("Shift / K"),
         KeysBoons => same("1  2  3"),
         TouchMove => ["Left thumb", "Sol başparmak"],
+        TouchMoveLeftHanded => ["Right thumb", "Sağ başparmak"],
         TouchSword => ["Hold + slide right", "Sağda tut + kaydır"],
+        TouchSwordLeftHanded => ["Hold + slide left", "Solda tut + kaydır"],
         TouchDash => ["Special button", "Özel hamle düğmesi"],
         TouchBoons => ["Tap a card", "Bir karta dokun"],
 
@@ -516,6 +518,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Move: left thumb  -  Attack: hold right side, slide to aim  -  Special: the small button",
             "Yürü: sol başparmak  -  Saldır: sağ tarafı tut, nişan için kaydır  -  Özel: küçük düğme",
         ],
+        HintTouchLeftHanded => [
+            "Move: right thumb  -  Attack: hold left side, slide to aim  -  Special: the small button",
+            "Yürü: sağ başparmak  -  Saldır: sol tarafı tut, nişan için kaydır  -  Özel: küçük düğme",
+        ],
         LureStirs => ["{0} stirs", "{0} kıpırdanıyor"],
         BossEnraged => ["{0} - enraged", "{0} - öfkeli"],
         HudHeads => ["Heads {0}/{1} - body guarded", "Kafa {0}/{1} - gövde kapalı"],
@@ -661,12 +667,18 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Tutorial(line) => match line {
             Line::MoveKeys => ["Walk with WASD or the arrows", "WASD ya da oklarla yürü"],
             Line::MoveTouch => ["Slide your left thumb to walk", "Yürümek için sol başparmağını kaydır"],
+            Line::MoveTouchLeftHanded => {
+                ["Slide your right thumb to walk", "Yürümek için sağ başparmağını kaydır"]
+            }
             Line::StrikeKeys => [
                 "Slay {0} monsters: hold Space, J or click",
                 "{0} canavar yen: Boşluk, J ya da fareyi basılı tut",
             ],
             Line::StrikeTouch => {
                 ["Slay {0} monsters: hold the right side", "{0} canavar yen: sağ tarafı basılı tut"]
+            }
+            Line::StrikeTouchLeftHanded => {
+                ["Slay {0} monsters: hold the left side", "{0} canavar yen: sol tarafı basılı tut"]
             }
             Line::SpecialKeys => {
                 ["Press Shift or K for your special: {0}", "Özel hamlen için Shift ya da K: {0}"]

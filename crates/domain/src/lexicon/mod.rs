@@ -180,7 +180,9 @@ pub enum Key {
     KeysDash,
     KeysBoons,
     TouchMove,
+    TouchMoveLeftHanded,
     TouchSword,
+    TouchSwordLeftHanded,
     TouchDash,
     TouchBoons,
 
@@ -478,6 +480,7 @@ pub enum Key {
     HudDragonsCleared,
     HintKeyboard,
     HintTouch,
+    HintTouchLeftHanded,
     /// `{0}`: the next dragon's epithet.
     LureStirs,
     /// `{0}`: the dragon's epithet.
@@ -721,6 +724,23 @@ pub enum Key {
 }
 
 impl Key {
+    /// The key that says this for the player's hand: a line that names a
+    /// thumb or a side of the screen has a twin for left-handed controls,
+    /// which mirror the pad. Every other line is the same for both.
+    pub fn for_hand(self, left_handed: bool) -> Key {
+        if !left_handed {
+            return self;
+        }
+        match self {
+            Key::TouchMove => Key::TouchMoveLeftHanded,
+            Key::TouchSword => Key::TouchSwordLeftHanded,
+            Key::HintTouch => Key::HintTouchLeftHanded,
+            Key::Tutorial(TutorialLine::MoveTouch) => Key::Tutorial(TutorialLine::MoveTouchLeftHanded),
+            Key::Tutorial(TutorialLine::StrikeTouch) => Key::Tutorial(TutorialLine::StrikeTouchLeftHanded),
+            other => other,
+        }
+    }
+
     /// Every key the game uses, for checks over the whole lexicon.
     pub fn all() -> Vec<Key> {
         use Key::{
@@ -761,7 +781,9 @@ impl Key {
             KeysDash,
             KeysBoons,
             TouchMove,
+            Key::TouchMoveLeftHanded,
             TouchSword,
+            Key::TouchSwordLeftHanded,
             TouchDash,
             TouchBoons,
             BeginRun,
@@ -787,6 +809,7 @@ impl Key {
             Key::HudDragonsCleared,
             HintKeyboard,
             HintTouch,
+            Key::HintTouchLeftHanded,
             LureStirs,
             BossEnraged,
             Key::HudHeads,
@@ -1303,6 +1326,34 @@ mod tests {
             let name = text(Lang::En, key);
             assert!(!name.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c)), "{key:?}: {name}");
             assert_eq!(name, text(Lang::Tr, key), "{key:?} must not be translated");
+        }
+    }
+
+    /// A line that names a side for right-handed players has a twin for
+    /// left-handed ones that swaps the sides and changes nothing else.
+    #[test]
+    fn left_handed_lines_swap_the_sides() {
+        let swap = |line: &str, (left, right): (&str, &str)| {
+            line.replace(left, "\0").replace(right, left).replace('\0', right)
+        };
+        let sides = |line: &str, words: &[&str]| words.iter().any(|word| line.contains(word));
+        for key in Key::all().into_iter().filter(|key| key.for_hand(true) != *key) {
+            let twin = key.for_hand(true);
+            assert_eq!(twin.for_hand(true), twin);
+            assert_eq!(key.for_hand(false), key);
+            assert_eq!(
+                text(Lang::En, twin),
+                swap(text(Lang::En, key), ("left", "right")).replace("Left", "Right")
+            );
+            assert_eq!(
+                text(Lang::Tr, twin),
+                swap(text(Lang::Tr, key), ("sol", "sağ")).replace("Sağda", "Solda").replace("Sol ", "Sağ ")
+            );
+        }
+        for key in Key::all().into_iter().filter(|key| key.for_hand(true) == *key) {
+            let twin = Key::all().into_iter().any(|other| other != key && other.for_hand(true) == key);
+            let names_a_side = sides(text(Lang::En, key), &["thumb", "right side", "left side"]);
+            assert!(twin || !names_a_side, "{key:?} names a side but has no left-handed twin");
         }
     }
 
