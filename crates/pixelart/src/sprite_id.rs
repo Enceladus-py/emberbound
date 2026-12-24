@@ -316,6 +316,18 @@ pub enum SpriteId {
     /// 12x16 far stone of a Sprint objective: a tall standing stone carved
     /// with a glowing tamga (it pulses).
     TamgaStone,
+    /// 10x10 piece of a broken bronze mirror, of a Shards objective (it
+    /// glints).
+    MirrorShard,
+    /// 12x16 iron cage with an eagle in it, of a Captive objective (the
+    /// eagle beats its wings).
+    EagleCage,
+    /// 12x12 chest in chains under a red seal, of a Cache objective (the
+    /// seal glows).
+    SealedHoard,
+    /// 10x12 marsh light of a Wisp objective: a cold flame over the water
+    /// (it flickers).
+    MarshLight,
     // --- The Hearth camp (#424) ---
     /// 16x16 Smith of the Hearth camp at work: idle, then talking.
     SmithIdle,
@@ -543,7 +555,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 275] = [
+    pub const ALL: [SpriteId; 279] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -736,6 +748,10 @@ impl SpriteId {
         SpriteId::ShrineStone,
         SpriteId::WarBanner,
         SpriteId::TamgaStone,
+        SpriteId::MirrorShard,
+        SpriteId::EagleCage,
+        SpriteId::SealedHoard,
+        SpriteId::MarshLight,
         SpriteId::SmithIdle,
         SpriteId::SmithTalk,
         SpriteId::QuartermasterIdle,

@@ -50,7 +50,7 @@ fn roll_objectives(
     mut stats: ResMut<RunStats>,
 ) {
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
-    let rules = &tuning.objectives;
+    let rules = &tuning.objectives.in_realm(hero.realm);
     // An objective may name any kind the director sends before the
     // realm's first boss falls.
     let monsters = tuning.realms.spec(hero.realm).monsters(true);
@@ -190,7 +190,8 @@ mod tests {
             for state in &draw.0 {
                 if let Objective::Hunter { kind, .. }
                 | Objective::Elite { kind, .. }
-                | Objective::Purge { kind, .. } = state.objective
+                | Objective::Purge { kind, .. }
+                | Objective::Cache { kind, .. } = state.objective
                 {
                     assert!(roster.contains(&kind), "{kind:?} is not of the realm");
                 }
@@ -420,6 +421,39 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[1].progress, 2, "two crits");
         assert_eq!(goals(&app).0[2].progress, 50, "the embers, capped");
+    }
+
+    /// Coming near a sealed hoard rouses its guards once, round it.
+    #[test]
+    fn a_hoards_guards_rise_round_it_once() {
+        let mut app = crate::headless_app(1);
+        // Seed 1's ground is open there (see `scenarios/objective_cache.ron`).
+        let at = WorldMap::tile_coords(-408.0, -248.0);
+        set(&mut app, vec![Objective::Cache { at, radius: 72.0, kind: MonsterKind::Bat, count: 9 }]);
+        let hoard = Vec2::new(-408.0, -248.0);
+        let bats = |app: &mut App| {
+            let world = app.world_mut();
+            let mut found = world.query::<(&Monster, &Transform)>();
+            let near = |at: &Transform| at.translation.truncate().distance(hoard) < 90.0;
+            found.iter(world).filter(|(m, at)| m.kind == MonsterKind::Bat && near(at)).count()
+        };
+        app.update();
+        assert_eq!(bats(&mut app), 0, "they sleep while the hero is far");
+        push(&mut app, [Command::Teleport { pos: (hoard.x, hoard.y) }]);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(bats(&mut app), 9);
+        push(&mut app, [Command::Teleport { pos: (8.0, 8.0) }]);
+        app.update();
+        app.update();
+        push(&mut app, [Command::Teleport { pos: (hoard.x, hoard.y) }]);
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let all = world.query::<&Monster>().iter(world).filter(|m| m.kind == MonsterKind::Bat).count();
+        assert!(all < 18, "roused once, not again: {all}");
     }
 
     #[test]

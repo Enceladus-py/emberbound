@@ -106,7 +106,8 @@ impl Scenario {
             objective.check().map_err(|error| format!("objectives: {error}"))?;
             if let Objective::Elite { kind, .. }
             | Objective::Hunter { kind, .. }
-            | Objective::Purge { kind, .. } = *objective
+            | Objective::Purge { kind, .. }
+            | Objective::Cache { kind, .. } = *objective
                 && !monsters.contains(&kind)
             {
                 return Err(format!(

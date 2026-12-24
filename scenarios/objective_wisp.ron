@@ -1,0 +1,23 @@
+// Run objectives: the marsh light of Sazkara waits at one place at a time.
+// Its three places are the tile east of the start, the start tile, and the
+// tile east again: walking there and back and there again follows it. A hunt
+// the run cannot finish keeps the chest shut.
+(
+    seed: 1,
+    ticks: 200,
+    loadout: (Warrior, Cinder, Marsh),
+    objectives: [
+        Wisp(at: ((4, 0), (0, 0), (4, 0), (0, 0), (0, 0)), count: 3),
+        Hunter(kind: Leech, count: 400),
+    ],
+    commands: [
+        Wait(ticks: 30), Teleport(pos: (72.0, 8.0)), Heal,
+        Wait(ticks: 30), Teleport(pos: (8.0, 8.0)), Heal,
+        Wait(ticks: 30), Teleport(pos: (72.0, 8.0)), Heal,
+        Wait(ticks: 30),
+    ],
+    expect: [
+        At(tick: 85, hero_alive: true, objectives_done_at_most: 0),
+        At(tick: 130, hero_alive: true, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

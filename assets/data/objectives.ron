@@ -41,8 +41,21 @@
 //               time is up).
 //   Wander:     cover `wander.tiles` tiles of ground on foot, in all (a
 //               teleport covers none).
-// The four blocks `cull`, `sprint`, `purge` and `wander` may be left out:
-// they then keep the shipped numbers.
+//   Shards:     find `shards.count` (at most 6) pieces of a broken mirror,
+//               each `shards.spread` tiles from one spot `shards.distance`
+//               tiles away.
+//   Captive:    stand within `captive.radius` world units of a caged eagle
+//               `captive.distance` tiles away for `captive.seconds`; a blow
+//               taken there sets the lock back to the start.
+//   Cache:      a sealed hoard `cache.distance` tiles away: stepping within
+//               `cache.radius` world units rouses `cache.guards` guards of
+//               one kind of the realm, `cache.spread` world units from it;
+//               as many monsters slain from inside that ring open it.
+//   Wisp:       follow a marsh light through `wisp.hops` (at most 5) places,
+//               the first `wisp.distance` tiles away, each next `wisp.step`
+//               tiles on, turning aside at most `wisp.turn` radians.
+// The blocks from `cull` to `wisp` may be left out: they then keep the
+// shipped numbers. A kind with a `realm` is drawn in that realm only.
 //
 // `reward`: each objective done gives at once this share of the embers the
 // hero's next level needs (0 for none). Finishing every one also opens the
@@ -71,6 +84,10 @@
         (kind: Sprint, weight: 2),
         (kind: Purge, weight: 2),
         (kind: Wander, weight: 2),
+        (kind: Shards, weight: 3),
+        (kind: Captive, weight: 3),
+        (kind: Cache, weight: 3),
+        (kind: Wisp, weight: 5, realm: Some(Marsh)),
     ],
     per_run: 3,
     relic_distance: (25.0, 40.0),
@@ -89,6 +106,10 @@
     sprint: (distance: (32.0, 52.0), minutes: (1, 2)),
     purge: (count: (10, 18), minutes: (5, 8)),
     wander: (tiles: (300, 500)),
+    shards: (count: (4, 6), distance: (20.0, 34.0), spread: (3.0, 9.0)),
+    captive: (distance: (16.0, 32.0), seconds: (5, 8), radius: 48.0),
+    cache: (distance: (16.0, 32.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0)),
+    wisp: (hops: (4, 5), distance: (12.0, 18.0), step: (7.0, 11.0), turn: 1.2),
     reward: 0.25,
     elite: (
         arrives_after: 30.0,

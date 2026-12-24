@@ -782,6 +782,9 @@ pub fn dump(world: &mut World) -> String {
         .iter()
         .map(|state| {
             let tile = |at: (i32, i32)| format!("[{},{}]", at.0, at.1);
+            let tiles = |at: &[(i32, i32)], count: u32| {
+                at.iter().take(count as usize).map(|&at| tile(at)).collect::<Vec<_>>().join(",")
+            };
             let what = match state.objective {
                 Objective::Relic { at } => format!("\"at\":{}", tile(at)),
                 Objective::Elite { kind, quirk } => {
@@ -792,9 +795,23 @@ pub fn dump(world: &mut World) -> String {
                     format!("\"at\":{},\"radius\":{},\"clock\":{}", tile(at), num(radius), num(state.clock))
                 }
                 Objective::Beacons { at, count } => {
-                    let tiles: Vec<String> = at.iter().take(count as usize).map(|&at| tile(at)).collect();
-                    format!("\"at\":[{}],\"lit\":{}", tiles.join(","), state.lit)
+                    format!("\"at\":[{}],\"lit\":{}", tiles(&at, count), state.lit)
                 }
+                Objective::Shards { at, count } => {
+                    format!("\"at\":[{}],\"found\":{}", tiles(&at, count), state.lit)
+                }
+                Objective::Captive { at, radius, .. } => {
+                    format!("\"at\":{},\"radius\":{},\"clock\":{}", tile(at), num(radius), num(state.clock))
+                }
+                Objective::Cache { at, radius, kind, .. } => {
+                    let roused = state.is_roused();
+                    format!(
+                        "\"at\":{},\"radius\":{},\"monster\":\"{kind:?}\",\"roused\":{roused}",
+                        tile(at),
+                        num(radius)
+                    )
+                }
+                Objective::Wisp { at, count } => format!("\"at\":[{}]", tiles(&at, count)),
                 Objective::Homecoming { ember, home, radius } => {
                     format!("\"ember\":{},\"home\":{},\"radius\":{}", tile(ember), tile(home), num(radius))
                 }

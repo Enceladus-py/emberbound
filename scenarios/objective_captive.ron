@@ -1,0 +1,25 @@
+// Run objectives: the caged eagle is freed by standing beside it unhurt for
+// two seconds. The cage is on tile (-26, -16) of seed 1's ground, whose
+// centre is (-408, -248). A blow a second and a half in sets the lock back,
+// so at two and a half seconds it is still shut; two more free it. The
+// monsters are smitten all along, so no other blow lands. A hunt the run
+// cannot finish keeps the chest shut.
+(
+    seed: 1,
+    ticks: 280,
+    objectives: [
+        Captive(at: (-26, -16), radius: 48.0, seconds: 2),
+        Hunter(kind: Slime, count: 400),
+    ],
+    commands: [
+        Teleport(pos: (-408.0, -248.0)), SmiteMonsters, Wait(ticks: 45),
+        SmiteMonsters, Wait(ticks: 45),
+        Hurt(amount: 5.0), SmiteMonsters, Wait(ticks: 30),
+        SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30),
+        SmiteMonsters, Wait(ticks: 30), SmiteMonsters, Wait(ticks: 30),
+    ],
+    expect: [
+        At(tick: 150, hero_alive: true, objectives_done_at_most: 0),
+        At(tick: 270, hero_alive: true, objectives_done_at_least: 1, objectives_done_at_most: 1),
+    ],
+)

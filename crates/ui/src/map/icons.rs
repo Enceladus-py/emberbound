@@ -80,6 +80,10 @@ pub(crate) fn kind_icon(kind: ObjectiveKind) -> MapIcon {
         ObjectiveKind::Sprint => MapIcon::Sprint,
         ObjectiveKind::Purge => MapIcon::Purge,
         ObjectiveKind::Wander => MapIcon::Wander,
+        ObjectiveKind::Shards => MapIcon::Shard,
+        ObjectiveKind::Captive => MapIcon::Cage,
+        ObjectiveKind::Cache => MapIcon::Hoard,
+        ObjectiveKind::Wisp => MapIcon::Wisp,
     }
 }
 
@@ -93,6 +97,10 @@ pub(crate) fn place_icon(place: &Place) -> MapIcon {
         Place::Home { .. } => MapIcon::Home,
         Place::Cull { .. } => MapIcon::Cull,
         Place::Stone { .. } => MapIcon::Sprint,
+        Place::Shard { .. } => MapIcon::Shard,
+        Place::Cage { .. } => MapIcon::Cage,
+        Place::Hoard { .. } => MapIcon::Hoard,
+        Place::Wisp { .. } => MapIcon::Wisp,
     }
 }
 

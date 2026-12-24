@@ -827,6 +827,10 @@ fn daily_order(kind: objective::ObjectiveKind) -> [&'static str; 2] {
         Sprint => ["Race to the far stone", "Uzak taşa yetiş"],
         Purge => ["Thin the horde in time", "Süre dolmadan sürüyü seyrelt"],
         Wander => ["Walk far", "Uzaklara yürü"],
+        Shards => ["Gather the mirror's shards", "Ayna kırıklarını topla"],
+        Captive => ["Free the caged eagle", "Kafesteki kartalı kurtar"],
+        Cache => ["Break open the guarded hoard", "Bekçili hazineyi aç"],
+        Wisp => ["Follow the marsh light", "Bataklık ışığını izle"],
     }
 }
 
@@ -1447,5 +1451,17 @@ fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 
         (Wander, 0) => ["Roam the land: {0}/{1} steps", "Diyarı dolaş: {0}/{1} adım"],
         (Wander, 1) => ["Nomad's road: {0}/{1} steps", "Göçer yolu: {0}/{1} adım"],
         (Wander, _) => ["The caravan road: {0}/{1} steps", "Kervan yolu: {0}/{1} adım"],
+        (Shards, 0) => ["Gather the mirror's shards: {0}/{1}", "Ayna kırıklarını topla: {0}/{1}"],
+        (Shards, 1) => ["The broken bronze mirror: {0}/{1}", "Kırık tunç ayna: {0}/{1}"],
+        (Shards, _) => ["Mend the kam's mirror: {0}/{1}", "Kamın aynasını onar: {0}/{1}"],
+        (Captive, 0) => ["Free the caged eagle: {0}/{1} s unhurt", "Kartalı kurtar: yara almadan {0}/{1} sn"],
+        (Captive, 1) => ["Break the eagle's lock: {0}/{1} s unhurt", "Kilidi kır: yara almadan {0}/{1} sn"],
+        (Captive, _) => ["Wings behind bars: {0}/{1} s unhurt", "Tutsak kanatlar: yara almadan {0}/{1} sn"],
+        (Cache, 0) => ["Slay the hoard's guards: {0}/{1}", "Hazinenin bekçilerini yen: {0}/{1}"],
+        (Cache, 1) => ["Open the sealed chest: {0}/{1} slain", "Mühürlü sandığı aç: {0}/{1} leş"],
+        (Cache, _) => ["The raiders' hoard: {0}/{1} slain", "Akıncı hazinesi: {0}/{1} leş"],
+        (Wisp, 0) => ["Follow the marsh light: {0}/{1}", "Bataklık ışığını izle: {0}/{1}"],
+        (Wisp, 1) => ["Chase the will-o'-wisp: {0}/{1}", "Gezgin alevin peşine düş: {0}/{1}"],
+        (Wisp, _) => ["The drowned lantern: {0}/{1}", "Boğulanların feneri: {0}/{1}"],
     }
 }

@@ -15,6 +15,7 @@
 //! * [`sentinel`] drives the bosses of the `Sentinel` pattern (the Tomb
 //!   guardian) and their beams, and [`burrower`] those of the `Burrower`
 //!   pattern (Sahrak, the Sand serpent).
+//! * [`guards`] raises the guards of a sealed hoard;
 //! * [`elite`] brings in the run's elite and splits it when it falls, and
 //!   [`split`] breaks the monsters that split (Kulzar's slimes) when they fall.
 //! * [`route`] is the walkers' path-finding towards the hero.
@@ -26,6 +27,7 @@ mod burrower;
 mod director;
 mod dragon;
 mod elite;
+mod guards;
 mod hero;
 mod hydra;
 mod ice_wall;

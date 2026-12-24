@@ -1,10 +1,12 @@
 //! Run objectives: three short side goals drawn at random when a run
-//! starts, from sixteen kinds (recover a relic, slay an elite, hunt a kind
+//! starts, from twenty kinds (recover a relic, slay an elite, hunt a kind
 //! of monster, kindle a shrine, light beacons, carry an ember home, stay
 //! unhurt, keep a killing frenzy going, land critical hits, slay an elder
 //! dragon in time, gather embers, rise in level in time, slay monsters in a
 //! marked ring, reach a far stone in time, purge a kind of monster in time,
-//! cover ground on foot), each with numbers of its own and one of a few
+//! cover ground on foot, gather scattered shards, free a caged eagle, break
+//! open a guarded hoard, follow a marsh light), each with numbers of its
+//! own and one of a few
 //! titles, and how a run's events move them on.
 //!
 //! The numbers are data: [`ObjectiveRules`] is read from
@@ -21,9 +23,9 @@ mod rules;
 pub use line::{elite_name, line};
 pub use planner::ObjectivePlanner;
 pub use rules::{
-    AscentRules, BeaconRules, CullRules, EliteRules, FrenzyRules, HomecomingRules, KindWeight, MAX_SPLITS,
-    ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, PurgeRules, SHIPPED_OBJECTIVES, ShrineRules,
-    SprintRules, WanderRules,
+    AscentRules, BeaconRules, CacheRules, CaptiveRules, CullRules, EliteRules, FrenzyRules, HomecomingRules,
+    KindWeight, MAX_SPLITS, ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, PurgeRules, SHIPPED_OBJECTIVES,
+    ShardRules, ShrineRules, SprintRules, WanderRules, WispRules,
 };
 
 use serde::{Deserialize, Serialize};
@@ -68,10 +70,18 @@ pub enum ObjectiveKind {
     Purge,
     /// Cover some distance on foot, in all.
     Wander,
+    /// Find the pieces of a broken mirror, scattered round one far spot.
+    Shards,
+    /// Stand by a caged eagle, unhurt, until its lock gives way.
+    Captive,
+    /// Rouse the guards of a sealed hoard and slay them beside it.
+    Cache,
+    /// Follow a marsh light that flits on each time the hero comes near.
+    Wisp,
 }
 
 impl ObjectiveKind {
-    pub const ALL: [ObjectiveKind; 16] = [
+    pub const ALL: [ObjectiveKind; 20] = [
         ObjectiveKind::Relic,
         ObjectiveKind::Elite,
         ObjectiveKind::Hunter,
@@ -88,6 +98,10 @@ impl ObjectiveKind {
         ObjectiveKind::Sprint,
         ObjectiveKind::Purge,
         ObjectiveKind::Wander,
+        ObjectiveKind::Shards,
+        ObjectiveKind::Captive,
+        ObjectiveKind::Cache,
+        ObjectiveKind::Wisp,
     ];
 
     /// How many titles the lexicon has for this kind (`Key::ObjectiveTitle`);
@@ -127,8 +141,15 @@ impl EliteTrait {
 /// The most beacons a Beacons objective lights.
 pub const MAX_BEACONS: usize = 4;
 
+/// The most pieces a Shards objective scatters.
+pub const MAX_SHARDS: usize = 6;
+
+/// The most places a Wisp's light leads through.
+pub const MAX_HOPS: usize = 5;
+
 /// How close (in world units) the hero must come to a tile's centre to take
-/// what lies there (a relic, a beacon, the ember, the far stone).
+/// what lies there (a relic, a beacon, the ember, the far stone, a shard)
+/// or to catch up with the marsh light.
 pub const REACH: f32 = 12.0;
 
 /// Faster than any hero goes, dashing and hastened (world units a second):
@@ -176,6 +197,19 @@ pub enum Objective {
     Purge { kind: MonsterKind, count: u32, minutes: u32 },
     /// `tiles` tiles of ground covered on foot, in all (teleports aside).
     Wander { tiles: u32 },
+    /// The first `count` tiles of `at` hold a piece each, taken by walking
+    /// over it.
+    Shards { at: [(i32, i32); MAX_SHARDS], count: u32 },
+    /// The cage on `at` opens once the hero has stood within `radius` world
+    /// units of it for `seconds`; a blow taken there sets the lock back.
+    Captive { at: (i32, i32), radius: f32, seconds: u32 },
+    /// The hoard on `at` opens once `count` monsters fell while the hero
+    /// stood within `radius` world units of it. Coming that near the first
+    /// time rouses its guards, `count` monsters of `kind`.
+    Cache { at: (i32, i32), radius: f32, kind: MonsterKind, count: u32 },
+    /// The marsh light waits on the first `count` tiles of `at` in turn,
+    /// and flits on to the next as the hero reaches it.
+    Wisp { at: [(i32, i32); MAX_HOPS], count: u32 },
 }
 
 impl Objective {
@@ -197,6 +231,10 @@ impl Objective {
             Objective::Sprint { .. } => ObjectiveKind::Sprint,
             Objective::Purge { .. } => ObjectiveKind::Purge,
             Objective::Wander { .. } => ObjectiveKind::Wander,
+            Objective::Shards { .. } => ObjectiveKind::Shards,
+            Objective::Captive { .. } => ObjectiveKind::Captive,
+            Objective::Cache { .. } => ObjectiveKind::Cache,
+            Objective::Wisp { .. } => ObjectiveKind::Wisp,
         }
     }
 
@@ -208,9 +246,14 @@ impl Objective {
             | Objective::Frenzy { count, .. }
             | Objective::Keen { count }
             | Objective::Cull { count, .. }
-            | Objective::Purge { count, .. } => count,
+            | Objective::Purge { count, .. }
+            | Objective::Shards { count, .. }
+            | Objective::Cache { count, .. }
+            | Objective::Wisp { count, .. } => count,
             Objective::Wander { tiles } => tiles,
-            Objective::Shrine { seconds, .. } | Objective::Untouched { seconds } => seconds,
+            Objective::Shrine { seconds, .. }
+            | Objective::Untouched { seconds }
+            | Objective::Captive { seconds, .. } => seconds,
             Objective::Embers { amount } => amount,
             // Picked up, then home.
             Objective::Homecoming { .. } => 2,
@@ -223,8 +266,9 @@ impl Objective {
     }
 
     /// Checks an objective set by hand (a scenario's) can be played: a
-    /// goal above 0, at most [`MAX_BEACONS`] beacons, a time limit and a
-    /// frenzy's gap above 0, a level above 1, and rings of some size. Drawn
+    /// goal above 0, at most [`MAX_BEACONS`] beacons, [`MAX_SHARDS`] shards
+    /// and [`MAX_HOPS`] places for a light, a time limit and a frenzy's gap
+    /// above 0, a level above 1, and rings of some size. Drawn
     /// objectives pass, as their rules are checked on load.
     pub fn check(&self) -> Result<(), String> {
         let refuse = |what: &str| Err(format!("{self:?}: {what}"));
@@ -235,6 +279,12 @@ impl Objective {
             Objective::Beacons { count, .. } if count as usize > MAX_BEACONS => {
                 refuse(&format!("at most {MAX_BEACONS} beacons"))
             }
+            Objective::Shards { count, .. } if count as usize > MAX_SHARDS => {
+                refuse(&format!("at most {MAX_SHARDS} shards"))
+            }
+            Objective::Wisp { count, .. } if count as usize > MAX_HOPS => {
+                refuse(&format!("at most {MAX_HOPS} places for the light"))
+            }
             Objective::Frenzy { gap: 0, .. } => refuse("the gap must be above 0 seconds"),
             Objective::Reckoning { minutes: 0 }
             | Objective::Ascent { minutes: 0, .. }
@@ -244,6 +294,8 @@ impl Objective {
             Objective::Shrine { radius, .. }
             | Objective::Homecoming { radius, .. }
             | Objective::Cull { radius, .. }
+            | Objective::Captive { radius, .. }
+            | Objective::Cache { radius, .. }
                 if !(radius.is_finite() && radius > 0.0) =>
             {
                 refuse("the radius must be above 0")
@@ -293,14 +345,16 @@ pub struct ObjectiveState {
     /// units covered.
     #[serde(default)]
     pub clock: f32,
-    /// The beacons lit, one bit each.
+    /// The beacons lit or the shards found, one bit each; for a Cache, 1
+    /// once its guards are roused.
     #[serde(default)]
     pub lit: u8,
     /// Its time ran out before it was done: it is missed for good.
     #[serde(default)]
     pub failed: bool,
     /// Where the hero stood at the last step (world units), for the kinds
-    /// that need it: a Cull counts a kill when the hero stood in its ring,
+    /// that need it: a Cull or a Cache counts a kill (and a Captive a blow)
+    /// when the hero stood in its ring,
     /// a Wander the ground covered since. `None` before the first step and
     /// while there is no hero.
     #[serde(default)]
@@ -352,7 +406,42 @@ impl ObjectiveState {
                 slain: (self.progress as f32 / count.max(1) as f32).clamp(0.0, 1.0),
             }],
             Objective::Sprint { at, .. } => vec![Place::Stone { at }],
+            Objective::Shards { at, count } => at
+                .iter()
+                .take((count as usize).min(MAX_SHARDS))
+                .enumerate()
+                .filter(|(index, _)| self.lit & (1 << index) == 0)
+                .map(|(_, &at)| Place::Shard { at })
+                .collect(),
+            Objective::Captive { at, radius, seconds } => {
+                vec![Place::Cage { at, radius, opened: (self.clock / seconds.max(1) as f32).clamp(0.0, 1.0) }]
+            }
+            Objective::Cache { at, radius, count, .. } => vec![Place::Hoard {
+                at,
+                radius,
+                slain: (self.progress as f32 / count.max(1) as f32).clamp(0.0, 1.0),
+            }],
+            Objective::Wisp { at, .. } => {
+                at.get(self.progress as usize).map(|&at| Place::Wisp { at }).into_iter().collect()
+            }
             _ => Vec::new(),
+        }
+    }
+
+    /// Whether the guards of a Cache's hoard have been roused.
+    pub fn is_roused(&self) -> bool {
+        matches!(self.objective, Objective::Cache { .. }) && self.lit != 0
+    }
+
+    /// Marks each of the first `count` tiles of `at` (at most 8) the hero
+    /// has come to, once each.
+    fn reach(&mut self, at: &[(i32, i32)], count: u32, hero: Option<(f32, f32)>) {
+        for (index, &tile) in at.iter().enumerate().take(count as usize) {
+            let bit = 1 << index;
+            if self.lit & bit == 0 && near(hero, tile, REACH) {
+                self.lit |= bit;
+                self.progress += 1;
+            }
         }
     }
 
@@ -383,12 +472,40 @@ impl ObjectiveState {
                 }
             }
             (Objective::Beacons { at, count }, ObjectiveEvent::Step { hero, .. }) => {
-                for (index, &tile) in at.iter().enumerate().take((count as usize).min(MAX_BEACONS)) {
-                    let bit = 1 << index;
-                    if self.lit & bit == 0 && near(hero, tile, REACH) {
-                        self.lit |= bit;
-                        self.progress += 1;
-                    }
+                self.reach(&at, count, hero);
+            }
+            (Objective::Shards { at, count }, ObjectiveEvent::Step { hero, .. }) => {
+                self.reach(&at, count, hero);
+            }
+            (Objective::Captive { at, radius, .. }, ObjectiveEvent::Hurt) => {
+                // Where the hero stood at the last step: this step's comes
+                // after its blows.
+                if near(self.last, at, radius) {
+                    self.clock = 0.0;
+                    self.progress = 0;
+                }
+            }
+            (Objective::Captive { at, radius, .. }, ObjectiveEvent::Step { seconds, hero, .. }) => {
+                self.last = hero;
+                if near(hero, at, radius) {
+                    self.clock += seconds;
+                    self.progress = whole(self.clock);
+                }
+            }
+            (Objective::Cache { at, radius, .. }, ObjectiveEvent::Slain { .. }) => {
+                if self.is_roused() && near(self.last, at, radius) {
+                    self.progress += 1;
+                }
+            }
+            (Objective::Cache { at, radius, .. }, ObjectiveEvent::Step { hero, .. }) => {
+                self.last = hero;
+                if near(hero, at, radius) {
+                    self.lit = 1;
+                }
+            }
+            (Objective::Wisp { at, .. }, ObjectiveEvent::Step { hero, .. }) => {
+                if at.get(self.progress as usize).is_some_and(|&tile| near(hero, tile, REACH)) {
+                    self.progress += 1;
                 }
             }
             (Objective::Homecoming { ember, home, radius }, ObjectiveEvent::Step { hero, .. }) => {
@@ -491,6 +608,16 @@ pub enum Place {
     Cull { at: (i32, i32), radius: f32, slain: f32 },
     /// The far stone a Sprint races to.
     Stone { at: (i32, i32) },
+    /// A piece of the mirror still to be found.
+    Shard { at: (i32, i32) },
+    /// The caged eagle and the ring to stand in (`radius` world units);
+    /// `opened` is how far the lock has given way, `0.0..=1.0`.
+    Cage { at: (i32, i32), radius: f32, opened: f32 },
+    /// The sealed hoard and the ring to fight its guards in (`radius` world
+    /// units); `slain` is how far along that is, `0.0..=1.0`.
+    Hoard { at: (i32, i32), radius: f32, slain: f32 },
+    /// Where the marsh light waits now.
+    Wisp { at: (i32, i32) },
 }
 
 impl Place {
@@ -503,7 +630,11 @@ impl Place {
             | Place::Ember { at }
             | Place::Home { at, .. }
             | Place::Cull { at, .. }
-            | Place::Stone { at } => at,
+            | Place::Stone { at }
+            | Place::Shard { at }
+            | Place::Cage { at, .. }
+            | Place::Hoard { at, .. }
+            | Place::Wisp { at } => at,
         }
     }
 
@@ -580,6 +711,10 @@ mod tests {
             Objective::Sprint { at: (30, 0), minutes: 1 },
             Objective::Purge { kind: MonsterKind::Bat, count: 1, minutes: 1 },
             Objective::Wander { tiles: 1 },
+            Objective::Shards { at: [(0, 0); MAX_SHARDS], count: MAX_SHARDS as u32 },
+            Objective::Captive { at: (3, 4), radius: 36.0, seconds: 1 },
+            Objective::Cache { at: (3, 4), radius: 72.0, kind: MonsterKind::Bat, count: 1 },
+            Objective::Wisp { at: [(0, 0); MAX_HOPS], count: MAX_HOPS as u32 },
         ];
         for objective in fine {
             assert_eq!(objective.check(), Ok(()), "{objective:?}");
@@ -607,6 +742,76 @@ mod tests {
             refused(Objective::Purge { kind: MonsterKind::Bat, count: 5, minutes: 0 }).contains("minutes")
         );
         assert!(refused(Objective::Wander { tiles: 0 }).contains("goal is 0"));
+        assert!(refused(Objective::Shards { at: [(0, 0); MAX_SHARDS], count: 7 }).contains("at most 6"));
+        assert!(refused(Objective::Wisp { at: [(0, 0); MAX_HOPS], count: 6 }).contains("at most 5"));
+        assert!(refused(Objective::Captive { at: (1, 1), radius: 0.0, seconds: 5 }).contains("radius"));
+        let cache = Objective::Cache { at: (1, 1), radius: -1.0, kind: MonsterKind::Bat, count: 5 };
+        assert!(refused(cache).contains("radius"));
+    }
+
+    #[test]
+    fn each_shard_is_found_once_and_leaves_the_ground() {
+        let at = [(5, 0), (-5, 0), (0, 5), (0, -5), (9, 9), (0, 0)];
+        let mut shards = RunObjectives(vec![ObjectiveState::new(Objective::Shards { at, count: 3 })]);
+        assert_eq!(shards.places().len(), 3, "only the first three tiles hold one");
+        assert!(shards.record(step(on((-5, 0)))).is_empty());
+        assert!(shards.record(step(on((-5, 0)))).is_empty(), "taken once");
+        assert_eq!(shards.places(), [Place::Shard { at: (5, 0) }, Place::Shard { at: (0, 5) }]);
+        shards.record(step(on((5, 0))));
+        assert_eq!(shards.record(step(on((0, 5)))), [0]);
+        assert!(shards.places().is_empty());
+    }
+
+    #[test]
+    fn a_blow_beside_the_cage_sets_its_lock_back_and_one_elsewhere_does_not() {
+        let captive = Objective::Captive { at: (10, 10), radius: 36.0, seconds: 2 };
+        let mut captive = ObjectiveState::new(captive);
+        let stand = |state: &mut ObjectiveState, tile, steps: u32| {
+            (0..steps).filter(|_| state.record(step(on(tile)))).count()
+        };
+        assert_eq!(stand(&mut captive, (10, 10), 90), 0);
+        assert_eq!(captive.progress, 1);
+        stand(&mut captive, (30, 10), 90);
+        captive.record(ObjectiveEvent::Hurt);
+        assert_eq!(captive.progress, 1, "away from the cage nothing is lost, nor won");
+        stand(&mut captive, (10, 10), 1);
+        captive.record(ObjectiveEvent::Hurt);
+        assert_eq!((captive.progress, captive.clock), (0, 0.0), "the lock springs back");
+        assert_eq!(stand(&mut captive, (11, 10), 121), 1, "two seconds unhurt free it");
+        assert!(captive.is_done() && captive.places().is_empty());
+    }
+
+    #[test]
+    fn a_hoards_guards_are_roused_by_coming_near_and_count_only_there() {
+        let cache = Objective::Cache { at: (10, 10), radius: 72.0, kind: MonsterKind::Goblin, count: 2 };
+        let mut cache = ObjectiveState::new(cache);
+        let slain = ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: false };
+        cache.record(step(on((30, 10))));
+        cache.record(slain);
+        assert!(!cache.is_roused() && cache.progress == 0);
+        cache.record(step(on((12, 10))));
+        assert!(cache.is_roused(), "now they come");
+        assert!(!cache.record(slain));
+        assert_eq!(cache.places(), [Place::Hoard { at: (10, 10), radius: 72.0, slain: 0.5 }]);
+        cache.record(step(on((30, 10))));
+        cache.record(slain);
+        assert_eq!(cache.progress, 1, "a kill far from the hoard opens nothing");
+        cache.record(step(on((10, 12))));
+        assert!(cache.record(slain));
+    }
+
+    #[test]
+    fn the_marsh_light_leads_from_place_to_place() {
+        let at = [(10, 0), (18, 4), (26, 0), (0, 0), (0, 0)];
+        let mut wisp = RunObjectives(vec![ObjectiveState::new(Objective::Wisp { at, count: 3 })]);
+        assert_eq!(wisp.places(), [Place::Wisp { at: (10, 0) }]);
+        assert!(wisp.record(step(on((18, 4)))).is_empty(), "it is not there yet");
+        assert_eq!(wisp.0[0].progress, 0);
+        wisp.record(step(on((10, 0))));
+        assert_eq!(wisp.places(), [Place::Wisp { at: (18, 4) }], "it flits on");
+        wisp.record(step(on((18, 4))));
+        assert_eq!(wisp.record(step(on((26, 0)))), [0]);
+        assert!(wisp.places().is_empty());
     }
 
     #[test]
