@@ -251,6 +251,91 @@ impl UiIcon {
     ];
 }
 
+/// Pictures for the maps: who and what is on them. Frame `icon as usize` of
+/// [`SpriteId::MapIcons`] shows it. The art crate knows nothing about runs;
+/// the UI picks the icon for each objective, monster and place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MapIcon {
+    /// The hero: an arrowhead pointing up, up and right, and right (flips
+    /// give the other five ways).
+    HeroUp,
+    HeroUpRight,
+    HeroRight,
+    /// A plain chevron pointing the same three ways: the screen's edge
+    /// pointers.
+    ArrowUp,
+    ArrowUpRight,
+    ArrowRight,
+    /// A small horned head.
+    Monster,
+    /// A dragon's head, burning.
+    Boss,
+    /// A golden crystal on its stone.
+    Relic,
+    /// A crowned monster.
+    Elite,
+    /// A target.
+    Hunter,
+    /// A flame in a ring of stones.
+    Shrine,
+    /// A brazier on a standing stone.
+    Beacon,
+    /// A glowing coal.
+    Ember,
+    /// A yurt: home.
+    Home,
+    /// A shield.
+    Untouched,
+    /// Two swords crossed.
+    Frenzy,
+    /// A four-pointed glint.
+    Keen,
+    /// A dragon's skull.
+    Reckoning,
+    /// Ember orbs.
+    Embers,
+    /// Two chevrons rising.
+    Ascent,
+    /// A banner.
+    Cull,
+    /// The tamga stone.
+    Sprint,
+    /// A skull with red eyes.
+    Purge,
+    /// A boot.
+    Wander,
+}
+
+impl MapIcon {
+    pub const ALL: [MapIcon; 25] = [
+        MapIcon::HeroUp,
+        MapIcon::HeroUpRight,
+        MapIcon::HeroRight,
+        MapIcon::ArrowUp,
+        MapIcon::ArrowUpRight,
+        MapIcon::ArrowRight,
+        MapIcon::Monster,
+        MapIcon::Boss,
+        MapIcon::Relic,
+        MapIcon::Elite,
+        MapIcon::Hunter,
+        MapIcon::Shrine,
+        MapIcon::Beacon,
+        MapIcon::Ember,
+        MapIcon::Home,
+        MapIcon::Untouched,
+        MapIcon::Frenzy,
+        MapIcon::Keen,
+        MapIcon::Reckoning,
+        MapIcon::Embers,
+        MapIcon::Ascent,
+        MapIcon::Cull,
+        MapIcon::Sprint,
+        MapIcon::Purge,
+        MapIcon::Wander,
+    ];
+}
+
 /// Pictures for the touch pad's attack and special buttons. Frame
 /// `glyph as usize` of [`SpriteId::PadGlyphs`] shows it. The UI picks one
 /// for the weapon in hand and one for the hero's signature move.

@@ -19,7 +19,7 @@ use bevy::window::PrimaryWindow;
 use emberbound_core::{GameState, InputMode, PadLayout, PlayerProfile};
 
 use crate::boon_strip::BoonStrip;
-use crate::minimap::MinimapSlot;
+use crate::map::minimap::MinimapSlot;
 
 /// The HUD root's padding and the gap between its columns, as
 /// `spawn_hud` lays them out, in design pixels.

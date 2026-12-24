@@ -10,7 +10,9 @@ mod touch;
 
 use bevy::prelude::*;
 use bevy::window::{WindowFocused, WindowOccluded};
-use emberbound_core::{CommandQueue, InputMode, MenuInput, RunPhase};
+use emberbound_core::{
+    CommandQueue, InputMode, MapButton, MenuInput, ObjectivesButton, PauseButton, RunPhase,
+};
 use emberbound_domain::command::Intent;
 
 pub struct InputPlugin;
@@ -63,10 +65,23 @@ fn combine(
     mode: Res<InputMode>,
     phase: Option<Res<State<RunPhase>>>,
     (window, camera, hero): mouse::AimQueries,
+    buttons: (Res<PauseButton>, Res<ObjectivesButton>, Res<MapButton>),
     mut queue: ResMut<CommandQueue>,
     mut menu: ResMut<MenuInput>,
+    mut button_press: Local<bool>,
 ) {
-    let (keyboard, keyboard_menu) = keyboard::read(&keys, &mouse);
+    let (mut keyboard, keyboard_menu) = keyboard::read(&keys, &mouse);
+    // A click on the HUD's buttons is no swing, from where it began until it
+    // lifts; a held attack aimed across them goes on.
+    if mouse.just_pressed(MouseButton::Left) {
+        *button_press =
+            window.single().ok().and_then(Window::cursor_position).is_some_and(|cursor| {
+                buttons.0.hits(cursor) || buttons.1.hits(cursor) || buttons.2.hits(cursor)
+            });
+    }
+    if *button_press {
+        keyboard.attack = keyboard::read(&keys, &ButtonInput::default()).0.attack;
+    }
     let touch = fingers.intent;
     let mouse_aim =
         mouse::aim(&time, &activity, *mode, window.single().ok(), camera.single().ok(), hero.single().ok());

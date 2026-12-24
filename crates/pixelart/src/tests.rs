@@ -82,6 +82,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         WarBanner | TamgaStone => (12, 16),
         BoonGlyphs => (24, 24),
         PadRing => (32, 32),
+        MapIcons => (11, 11),
         PadKnob | PadGlyphs | GearGlyphs | GearIcons | UiIcons => (16, 16),
         Hydra => (32, 32),
         HydraHead | HydraStump | HydraScar => (16, 16),
@@ -273,6 +274,29 @@ fn there_is_one_ui_icon_per_picture_and_each_is_its_own() {
         assert_eq!(frame.len(), 16 * 16 * 4, "{icon:?} is not 16x16");
         assert!(frame.chunks(4).filter(|px| px[3] > 0).count() > 30, "{icon:?} is nearly empty");
         for (other, icon2) in sheet.frames.iter().zip(UiIcon::ALL).skip(i + 1) {
+            assert_ne!(frame, other, "{icon:?} looks the same as {icon2:?}");
+        }
+    }
+}
+
+#[test]
+fn there_is_one_map_icon_per_picture_and_each_reads_on_any_ground() {
+    let sheet = sheet(SpriteId::MapIcons);
+    assert_eq!(sheet.frames.len(), MapIcon::ALL.len());
+    assert!(MapIcon::ALL.iter().enumerate().all(|(i, icon)| *icon as usize == i));
+    for (i, (frame, icon)) in sheet.frames.iter().zip(MapIcon::ALL).enumerate() {
+        let solid = |x: i32, y: i32| {
+            (0..11).contains(&x) && (0..11).contains(&y) && frame[((y * 11 + x) * 4 + 3) as usize] > 0
+        };
+        let luma =
+            |px: &[u8]| 0.2126 * f32::from(px[0]) + 0.7152 * f32::from(px[1]) + 0.0722 * f32::from(px[2]);
+        let painted: Vec<&[u8]> = frame.chunks(4).filter(|px| px[3] > 0).collect();
+        assert!(painted.len() > 20, "{icon:?} is nearly empty");
+        // Dark enough at its rim for snow, light enough within for basalt.
+        assert!(painted.iter().filter(|px| luma(px) < 45.0).count() > 10, "{icon:?} has no dark rim");
+        assert!(painted.iter().filter(|px| luma(px) > 90.0).count() > 4, "{icon:?} is all dark");
+        assert!((0..11).any(|y| (0..11).any(|x| solid(x, y))));
+        for (other, icon2) in sheet.frames.iter().zip(MapIcon::ALL).skip(i + 1) {
             assert_ne!(frame, other, "{icon:?} looks the same as {icon2:?}");
         }
     }

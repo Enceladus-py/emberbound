@@ -38,7 +38,8 @@ pub(super) fn read(
                 - keys.any_just_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) as i32,
         ),
         back: keys.any_just_pressed([KeyCode::Escape, KeyCode::Backspace, ANDROID_BACK]),
-        minimap: keys.just_pressed(KeyCode::KeyM),
+        map: keys.just_pressed(KeyCode::KeyM),
+        minimap: keys.just_pressed(KeyCode::KeyL),
         choice: [
             [KeyCode::Digit1, KeyCode::Numpad1],
             [KeyCode::Digit2, KeyCode::Numpad2],
@@ -97,7 +98,7 @@ mod tests {
         assert!(menu.pause && menu.back);
         assert_eq!(menu.choice, Some(1));
         let (_, menu) = read_with(&[], &[KeyCode::Enter, KeyCode::KeyM, KeyCode::ArrowUp]);
-        assert!(menu.confirm && menu.minimap);
+        assert!(menu.confirm && menu.map && !menu.minimap);
         assert!(!menu.skip, "only Tab skips");
         assert_eq!(menu.navigate, IVec2::Y);
         let (_, menu) = read_with(&[], &[KeyCode::Tab]);
