@@ -299,6 +299,7 @@ fn hint() -> impl Bundle {
             device_label(Key::HintKeyboard, Key::HintTouch, font::SMALL, theme::PARCHMENT),
             text_shadow(font::SMALL),
             HintText,
+            pointers::KeepClear,
         )],
     )
 }
@@ -355,7 +356,7 @@ fn update_run_facts(
 fn fade_hint(
     stats: Res<RunStats>,
     tutorial: Option<Res<TutorialRun>>,
-    mut hint: Single<(&mut TextColor, &mut TextShadow), With<HintText>>,
+    mut hint: Single<(&mut TextColor, &mut TextShadow, &mut Node), With<HintText>>,
 ) {
     let alpha = if tutorial.is_some() {
         0.0
@@ -365,6 +366,11 @@ fn fade_hint(
     if hint.0.0.alpha() != alpha {
         hint.0.0.set_alpha(alpha);
         hint.1.color.set_alpha(alpha * 0.8);
+    }
+    // Once gone it takes no room, so the pointers have the edge back.
+    let display = if alpha > 0.0 { Display::Flex } else { Display::None };
+    if hint.2.display != display {
+        hint.2.display = display;
     }
 }
 
@@ -391,5 +397,31 @@ fn pulse_vignette(
         if border.top != color {
             border.set_all(color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    /// The pointers keep clear of the hint while it can be read, and of
+    /// nothing once it has faded.
+    #[test]
+    fn the_hint_keeps_its_room_only_until_it_has_faded() {
+        let mut world = World::new();
+        world.init_resource::<RunStats>();
+        world.spawn(hint());
+        let mut display = |elapsed: f32| {
+            world.resource_mut::<RunStats>().elapsed = elapsed;
+            world.run_system_once(fade_hint).unwrap();
+            let mut kept = world.query_filtered::<&Node, (With<HintText>, With<pointers::KeepClear>)>();
+            kept.single(&world).unwrap().display
+        };
+        assert_eq!(display(0.0), Display::Flex);
+        assert_eq!(display(HINT_VISIBLE_SECONDS + HINT_FADE_SECONDS * 0.5), Display::Flex, "fading");
+        assert_eq!(display(HINT_VISIBLE_SECONDS + HINT_FADE_SECONDS + 0.1), Display::None);
+        assert_eq!(display(0.0), Display::Flex, "the next run");
     }
 }

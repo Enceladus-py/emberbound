@@ -272,11 +272,15 @@ mod tests {
         ] {
             assert_eq!(total(&mut app, key), expected, "{key:?}");
         }
-        let texts = texts(&mut app);
-        assert!(
-            texts.iter().any(|text| text.contains("17") && text.contains("512") && text.contains("12:34")),
-            "{texts:?}"
-        );
+        // Each part a label of its own, so none is broken in two.
+        let line = app
+            .world_mut()
+            .query_filtered::<&Children, With<crate::end_screens::BestLine>>()
+            .single(app.world())
+            .unwrap();
+        let parts: Vec<_> =
+            line.iter().map(|part| app.world().get::<Text>(part).unwrap().0.to_uppercase()).collect();
+        assert_eq!(parts, ["BEST", "3/3 BOSSES", "LEVEL 17", "512 SLAIN", "12:34"]);
     }
 
     #[test]

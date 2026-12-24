@@ -320,7 +320,7 @@ const COLUMN_GAP: f32 = 32.0;
 const WON_COLUMN: f32 = 12.0 * (ICON_SIZE + 6.0);
 
 /// "NEW BEST!" when the finished run set the record, otherwise the record
-/// to beat.
+/// to beat. Where that is too long for a line, it breaks between its parts.
 pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> impl Bundle {
     let (text, size, color) = match best {
         Some(_) if new_best => (say(lang, Key::NewBest), font::TITLE, theme::XP),
@@ -335,8 +335,26 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
         ),
         None => (String::new(), font::BODY, theme::MUTED),
     };
-    centered_label(text, size, color)
+    // The lexicon sets the parts two spaces apart.
+    let parts: Vec<String> = text.split("  ").map(|part| part.trim().to_owned()).collect();
+    (
+        BestLine,
+        Node {
+            max_width: percent(100),
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
+            column_gap: px(16),
+            ..default()
+        },
+        Children::spawn(SpawnIter(
+            parts.into_iter().map(move |part| (label(part, size, color), TextLayout::no_wrap())),
+        )),
+    )
 }
+
+/// The line of the best run, a label for each of its parts.
+#[derive(Component)]
+pub(crate) struct BestLine;
 
 /// The line of the achievements the run unlocked, filled in once the app
 /// has weighed the finished run (the frame after the screen appears).
@@ -592,6 +610,8 @@ fn objectives(run: &RunObjectives, lang: Lang) -> impl Bundle {
                 (
                     ObjectiveRow,
                     Node {
+                        // As wide as the widest, so the marks line up.
+                        align_self: AlignSelf::Stretch,
                         justify_content: JustifyContent::SpaceBetween,
                         column_gap: px(48),
                         min_width: px(420),

@@ -30,6 +30,8 @@ const INSET: Vec2 = Vec2::new(66.0, 62.0);
 const SIZE: f32 = 48.0;
 /// How far from the pointer's middle its arrow sits.
 const ARROW_OUT: f32 = 38.0;
+/// How far under a pointer's middle the distance written there ends.
+const AWAY_DOWN: f32 = SIZE / 2.0 + 24.0;
 /// Two pointers nearer each other than this would lie over each other.
 const APART: f32 = 92.0;
 /// The most that show at once.
@@ -150,9 +152,15 @@ fn edge_point(view: Rect, size: Vec2, target: Vec2, inset: Vec2) -> Option<Vec2>
 /// on none of the `taken` parts.
 fn clear_of(taken: &[Rect], point: Vec2, size: Vec2) -> Vec2 {
     let around = SIZE / 2.0 + 14.0;
+    let lies_on = |part: &Rect, at: Vec2| {
+        let mut part = part.inflate(around);
+        // The distance hangs under the pointer.
+        part.min.y -= AWAY_DOWN - around;
+        part.contains(at)
+    };
     (0..=24)
         .map(|step| point.lerp(size / 2.0, step as f32 / 30.0))
-        .find(|at| !taken.iter().any(|part| part.inflate(around).contains(*at)))
+        .find(|at| !taken.iter().any(|part| lies_on(part, *at)))
         .unwrap_or(point)
 }
 
@@ -346,6 +354,10 @@ mod tests {
         assert!(at.y > 120.0 && at.y < 250.0 && at.x < 944.0, "still that way: {at}");
         let free = Vec2::new(944.0, 400.0);
         assert_eq!(clear_of(&[column], free, SCREEN), free);
+        // Over a line of text along the bottom, its distance clears it too.
+        let hint = Rect::new(280.0, 620.0, 1000.0, 640.0);
+        let at = clear_of(&[hint], Vec2::new(480.0, 610.0), Vec2::new(1280.0, 720.0));
+        assert!(at.y + AWAY_DOWN <= hint.min.y, "{at}");
     }
 
     #[test]
