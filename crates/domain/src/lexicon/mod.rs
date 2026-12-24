@@ -601,8 +601,9 @@ pub enum Key {
     DragonDefiant,
     /// `{0}`: the companion's name.
     CompanionGrows,
-    /// `{0}` growth stage, `{1}` bolts per volley.
-    CompanionVolley,
+    /// `{0}` growth stage, `{1}` bolts per volley: what the dragon with this
+    /// breath breathes from now on.
+    CompanionVolley(Breath),
     Rekindled,
     /// `{0}`: the boon's title.
     BoonBurnsAway,
@@ -745,16 +746,16 @@ impl Key {
     pub fn all() -> Vec<Key> {
         use Key::{
             ActionBoons, ActionDash, ActionMove, ActionSword, Back, BestRun, BoonBurnsAway, BoonCurse,
-            BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName,
-            CompanionVolley, Curse, DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName,
-            FpsCounter, GameName, GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder,
-            HintKeyboard, HintTouch, HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons,
-            KeysDash, KeysMove, KeysSword, LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings,
-            Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain,
-            ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, RunSeed,
-            SettingHaptics, SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute,
-            SettingScreenShake, SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel,
-            StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
+            BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName, Curse,
+            DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName, FpsCounter, GameName,
+            GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder, HintKeyboard, HintTouch,
+            HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword,
+            LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings, Monster, New, NewBest, NewUpTo,
+            Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain, ProgressErased, Rekindled,
+            ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, RunSeed, SettingHaptics, SettingLanguage,
+            SettingLeftHanded, SettingMasterVolume, SettingMute, SettingScreenShake, SettingShowFps,
+            SettingStickSize, SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime, Tagline,
+            TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
             BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
@@ -863,7 +864,6 @@ impl Key {
             DragonEnrages,
             DragonDefiant,
             CompanionGrows,
-            CompanionVolley,
             Rekindled,
             BoonBurnsAway,
             Key::CompanionRevives,
@@ -1051,6 +1051,7 @@ impl Key {
                 Key::Companion(dragon),
                 Key::CompanionEpithet(dragon),
                 Key::BreathBlurb(dragon.breath()),
+                Key::CompanionVolley(dragon.breath()),
                 Key::BondBlurb(dragon.bond_perk()),
             ]
         }));
@@ -1445,5 +1446,16 @@ mod tests {
     fn english_uses_the_usual_rules() {
         assert_eq!(upper(Lang::En, "dragon fire"), "DRAGON FIRE");
         assert_eq!(upper(Lang::En, "ilik"), "ILIK");
+    }
+    /// The growth banner names what the dragon breathes: only Kivo's is
+    /// fire (#496).
+    #[test]
+    fn only_the_fire_breath_is_announced_as_fire() {
+        for dragon in DragonId::ALL {
+            let line = Key::CompanionVolley(dragon.breath());
+            let fiery = dragon.breath() == Breath::FireBolts;
+            assert_eq!(text(Lang::En, line).contains("fire"), fiery, "{dragon:?}");
+            assert_eq!(text(Lang::Tr, line).contains("ateş topu"), fiery, "{dragon:?}");
+        }
     }
 }

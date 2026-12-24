@@ -600,7 +600,24 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],
-        CompanionVolley => ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"],
+        CompanionVolley(breath) => match breath {
+            companion::Breath::FireBolts => {
+                ["{0} - spits {1} fire bolts per volley", "{0} - her atışta {1} ateş topu"]
+            }
+            companion::Breath::FrostShards => {
+                ["{0} - throws {1} ice shards per volley", "{0} - her atışta {1} buz kıymığı"]
+            }
+            companion::Breath::ChainLightning => {
+                ["{0} - looses {1} lightning bolts per volley", "{0} - her atışta {1} yıldırım"]
+            }
+            companion::Breath::SporeLobs => ["{0} - lobs {1} spores per volley", "{0} - her atışta {1} spor"],
+            companion::Breath::CurseBolts => {
+                ["{0} - casts {1} curse bolts per volley", "{0} - her atışta {1} lanet topu"]
+            }
+            companion::Breath::SweepingBeam => {
+                ["{0} - the beam sweeps {1} times as wide", "{0} - ışın {1} kat geniş tarıyor"]
+            }
+        },
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
         CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],

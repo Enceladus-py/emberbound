@@ -127,7 +127,7 @@ pub fn grow(
         title: fill(language.0, Key::CompanionGrows, &[&text(language.0, Key::Companion(hero_state.dragon))]),
         subtitle: fill(
             language.0,
-            Key::CompanionVolley,
+            Key::CompanionVolley(hero_state.dragon.breath()),
             &[&text(language.0, Key::GrowthStage(stage)), &growth.bolts(stage)],
         ),
     });
