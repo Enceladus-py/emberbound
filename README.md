@@ -39,7 +39,7 @@ the save keys, so existing saves still load.
 | Special move: the hero's signature, such as the Warrior's dash or the Ranger's Volley Roll (brief invulnerability) | `Shift` / `K` |
 | Pick a kut | `1` `2` `3` |
 | Pause / resume | `Esc` / `P` (`Enter` also resumes) |
-| Show / hide the minimap | `M` |
+| Open / close the large map | `M` |
 | Start / restart | `Enter` |
 
 ### On a phone or tablet

@@ -742,6 +742,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TextureAtlasLayout>>()
+            .init_resource::<UiScale>()
             .add_plugins((CorePlugin, crate::widgets::plugin, crate::hud::plugin));
         app.world_mut().spawn((
             Player,

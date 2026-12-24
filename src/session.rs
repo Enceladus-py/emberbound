@@ -397,7 +397,7 @@ const CARD_SETTLES: f32 = 0.4;
 /// Enter are its buttons' (Resume, Leave run). Losing window focus (another
 /// tab, app or notification) pauses too, so the hero is never left to die
 /// unattended. Boon choice is never paused. While the pause shows another
-/// screen ([`PauseScreen`]: the settings), presses are that screen's, also
+/// screen ([`PauseScreen`]: the settings, the large map), presses are that screen's, also
 /// the one that closes it, whichever system hears it first; and for
 /// [`CARD_SETTLES`] seconds after it a tap off the card is only the second of
 /// a double tap on that screen's Back. Each asks with a [`Command`], which

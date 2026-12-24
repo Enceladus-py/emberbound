@@ -454,6 +454,10 @@ pub enum SpriteId {
     /// 16x16 interface icons for menus and the HUD, one frame per [`UiIcon`],
     /// in its order, drawn in white and greys so the UI can tint them.
     UiIcons,
+    /// 11x11 icons for the maps, the arrows at the screen's edges and the
+    /// objectives, one frame per [`MapIcon`], in its order, in their own
+    /// colours.
+    MapIcons,
     // --- Sazkara's last boss (#194) ---
     /// Yedra, the Hydra: its scaled body heaving in black water, neck roots
     /// on its back (32x32, two frames).
@@ -539,7 +543,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 274] = [
+    pub const ALL: [SpriteId; 275] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -788,6 +792,7 @@ impl SpriteId {
         SpriteId::GearGlyphs,
         SpriteId::GearIcons,
         SpriteId::UiIcons,
+        SpriteId::MapIcons,
         SpriteId::Hydra,
         SpriteId::HydraHead,
         SpriteId::HydraStump,

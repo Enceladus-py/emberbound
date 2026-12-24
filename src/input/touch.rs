@@ -5,8 +5,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    AIM_DEAD_ZONE, GameState, ObjectivesButton, PadLayout, PauseButton, PlayerProfile, RunPhase, Stick,
-    ToggleObjectives, TouchPad,
+    AIM_DEAD_ZONE, GameState, MapButton, ObjectivesButton, OpenMap, PadLayout, PauseButton, PlayerProfile,
+    RunPhase, Stick, ToggleObjectives, TouchPad,
 };
 
 use super::TouchIntent;
@@ -71,9 +71,11 @@ pub(super) fn read_touches(
     profile: Res<PlayerProfile>,
     pause_button: Res<PauseButton>,
     objectives_button: Res<ObjectivesButton>,
+    map_button: Res<MapButton>,
     mut fingers: ResMut<Fingers>,
     mut pad: ResMut<TouchPad>,
     mut toggles: MessageWriter<ToggleObjectives>,
+    mut maps: MessageWriter<OpenMap>,
 ) {
     let layout = PadLayout::for_window_with(window.size(), &profile.settings);
     let screen = Screen(*state.get(), phase.map(|phase| *phase.get()));
@@ -93,6 +95,9 @@ pub(super) fn read_touches(
         } else if !screen.is_menu() && objectives_button.hits(position) {
             // The objectives fold or open; the sword stays still.
             toggles.write(ToggleObjectives);
+        } else if !screen.is_menu() && map_button.hits(position) {
+            // The large map opens, and the fight waits.
+            maps.write(OpenMap);
         } else if layout.in_stick_zone(position) {
             if fingers.stick.is_none() {
                 fingers.stick = Some((id, anchor));
@@ -263,6 +268,8 @@ mod tests {
                 .init_resource::<PauseButton>()
                 .init_resource::<ObjectivesButton>()
                 .add_message::<ToggleObjectives>()
+                .init_resource::<MapButton>()
+                .add_message::<OpenMap>()
                 .init_resource::<PlayerProfile>()
                 // Ordered as in `InputPlugin`.
                 .add_systems(PreUpdate, read_touches.after(bevy::input::InputSystems));
@@ -307,6 +314,24 @@ mod tests {
             touch(&mut app, 1, TouchPhase::Ended, landed);
             assert_eq!(pad(&app).stick, None);
             assert_eq!(app.world().resource::<Fingers>().intent.movement, Vec2::ZERO);
+        }
+
+        #[test]
+        fn a_finger_on_the_minimap_opens_the_map_and_never_swings() {
+            let mut app = app();
+            app.insert_state(GameState::InRun);
+            app.insert_state(RunPhase::Fighting);
+            app.insert_resource(MapButton(Some(Rect::new(650.0, 100.0, 750.0, 200.0))));
+            app.update();
+            let opened = |app: &mut App| app.world_mut().resource_mut::<Messages<OpenMap>>().drain().count();
+            touch(&mut app, 3, TouchPhase::Started, Vec2::new(700.0, 150.0));
+            assert_eq!(opened(&mut app), 1);
+            assert!(!app.world().resource::<Fingers>().intent.attack, "the sword stays still");
+            touch(&mut app, 3, TouchPhase::Ended, Vec2::new(700.0, 150.0));
+            assert_eq!(app.world().resource::<Fingers>().intent.tap, None, "nor does lifting it tap");
+            touch(&mut app, 4, TouchPhase::Started, Vec2::new(600.0, 150.0));
+            assert!(app.world().resource::<Fingers>().intent.attack, "beside it the sword swings");
+            assert_eq!(opened(&mut app), 0);
         }
 
         #[test]

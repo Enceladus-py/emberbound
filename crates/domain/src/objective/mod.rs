@@ -321,6 +321,41 @@ impl ObjectiveState {
         self.failed
     }
 
+    /// What it has lying in the world while it is open (a shrine's ring,
+    /// every beacon, lit or not, the ember or, once it is carried, its home,
+    /// a Cull's ring, a Sprint's stone); nothing once it is done or missed.
+    pub fn places(&self) -> Vec<Place> {
+        if self.is_done() || self.failed {
+            return Vec::new();
+        }
+        match self.objective {
+            Objective::Relic { at } => vec![Place::Relic { at }],
+            Objective::Shrine { at, radius, seconds } => vec![Place::Shrine {
+                at,
+                radius,
+                kindled: (self.clock / seconds.max(1) as f32).clamp(0.0, 1.0),
+            }],
+            Objective::Beacons { at, count } => at
+                .iter()
+                .take((count as usize).min(MAX_BEACONS))
+                .enumerate()
+                .map(|(index, &at)| Place::Beacon { at, lit: self.lit & (1 << index) != 0 })
+                .collect(),
+            Objective::Homecoming { ember, home, radius } => vec![if self.progress == 0 {
+                Place::Ember { at: ember }
+            } else {
+                Place::Home { at: home, radius }
+            }],
+            Objective::Cull { at, radius, count } => vec![Place::Cull {
+                at,
+                radius,
+                slain: (self.progress as f32 / count.max(1) as f32).clamp(0.0, 1.0),
+            }],
+            Objective::Sprint { at, .. } => vec![Place::Stone { at }],
+            _ => Vec::new(),
+        }
+    }
+
     /// Moves the objective on by `event`. Returns `true` when this event
     /// completed it; a completed or failed objective takes no more progress.
     pub fn record(&mut self, event: ObjectiveEvent) -> bool {
@@ -499,41 +534,9 @@ impl RunObjectives {
     }
 
     /// What the open objectives have lying in the world, in the order they
-    /// were drawn (a shrine's ring, every beacon, lit or not, the ember or,
-    /// once it is carried, its home, a Cull's ring, a Sprint's stone).
+    /// were drawn (see [`ObjectiveState::places`]).
     pub fn places(&self) -> Vec<Place> {
-        let mut places = Vec::new();
-        for state in self.0.iter().filter(|state| !state.is_done() && !state.failed) {
-            match state.objective {
-                Objective::Relic { at } => places.push(Place::Relic { at }),
-                Objective::Shrine { at, radius, seconds } => places.push(Place::Shrine {
-                    at,
-                    radius,
-                    kindled: (state.clock / seconds.max(1) as f32).clamp(0.0, 1.0),
-                }),
-                Objective::Beacons { at, count } => {
-                    places.extend(
-                        at.iter()
-                            .take((count as usize).min(MAX_BEACONS))
-                            .enumerate()
-                            .map(|(index, &at)| Place::Beacon { at, lit: state.lit & (1 << index) != 0 }),
-                    );
-                }
-                Objective::Homecoming { ember, home, radius } => places.push(if state.progress == 0 {
-                    Place::Ember { at: ember }
-                } else {
-                    Place::Home { at: home, radius }
-                }),
-                Objective::Cull { at, radius, count } => places.push(Place::Cull {
-                    at,
-                    radius,
-                    slain: (state.progress as f32 / count.max(1) as f32).clamp(0.0, 1.0),
-                }),
-                Objective::Sprint { at, .. } => places.push(Place::Stone { at }),
-                _ => {}
-            }
-        }
-        places
+        self.0.iter().flat_map(ObjectiveState::places).collect()
     }
 
     /// The centre (world units) of the nearest place the hero still has to

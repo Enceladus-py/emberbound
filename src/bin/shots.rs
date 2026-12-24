@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -10,7 +10,8 @@
 //! renderer). Each run is seeded, so the same build takes the same shots.
 //! With `camp`, only the Hearth camp's; with `forge`, only the skill tree's;
 //! with `resize`, the world as the window changes size; with `pause`, the
-//! pause card and the settings over a run, as a phone shows them.
+//! pause card and the settings over a run, as a phone shows them; with
+//! `map`, the minimap, the edge pointers and the large map.
 //!
 //! The menus are shown as a new player finds them; then the profile is one
 //! that has been played ([`Step::Played`]), so the runs carry a full belt,
@@ -192,6 +193,42 @@ fn pause() -> Vec<Step> {
     ]
 }
 
+/// The map: the minimap and the edge pointers in a fight, then the
+/// large map over it, on a touch screen: in the woods, on snow (in Turkish)
+/// and in the marsh.
+fn map() -> Vec<Step> {
+    let shot = |name: String| Step::Shot(format!("map-{name}"));
+    let walk = Intent { movement: (0.8, 0.3), attack: true, ..default() };
+    let mut steps = vec![Step::Wait(60), Step::Touch];
+    for (realm, lang) in
+        [(RealmId::Emberwood, Lang::En), (RealmId::Frostfang, Lang::Tr), (RealmId::Marsh, Lang::En)]
+    {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Speak(lang),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(11) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Send(vec![Command::Hold { intent: walk, ticks: 200 }, Command::SpawnHorde { count: 24 }]),
+            Step::Wait(150),
+            shot(format!("{}-hud", realm.slug())),
+            Step::Pause(PauseScreen::Map),
+            Step::Send(vec![Command::Pause]),
+            // All of its ground is worked out a few chunks a frame.
+            Step::Wait(90),
+            shot(format!("{}-large", realm.slug())),
+            Step::Send(vec![Command::Resume]),
+            Step::Wait(20),
+        ]);
+    }
+    steps.push(Step::Speak(Lang::En));
+    steps
+}
+
 /// The tour: every menu screen, then a fight in each realm.
 fn tour() -> Vec<Step> {
     let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
@@ -278,6 +315,7 @@ fn tour() -> Vec<Step> {
     steps.extend(long_run_end());
     steps.extend([Step::Go(GameState::MainMenu), Step::Wait(20), Step::Clear]);
     steps.extend(pause());
+    steps.extend(map());
     steps
 }
 
@@ -484,6 +522,7 @@ fn main() {
         Some("forge") => forge(),
         Some("resize") => resize(),
         Some("pause") => pause(),
+        Some("map") => map(),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");

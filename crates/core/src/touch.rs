@@ -77,6 +77,25 @@ impl ObjectivesButton {
     }
 }
 
+/// Where the HUD's minimap is drawn this frame, in logical window pixels: a
+/// finger that lands on it opens the large map ([`OpenMap`]) rather than
+/// swinging the sword. `None` while no minimap shows.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct MapButton(pub Option<Rect>);
+
+impl MapButton {
+    /// Whether a finger landing at `position` presses the minimap. It is
+    /// large, so only on it: a sword finger just beside it still swings.
+    pub fn hits(&self, position: Vec2) -> bool {
+        self.0.is_some_and(|rect| rect.contains(position))
+    }
+}
+
+/// The player asked for the large map: a tap or a click on the minimap.
+/// Presentation only: it pauses the run with a command.
+#[derive(Message, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OpenMap;
+
 /// Where the pause screen's card (Resume, Leave run) is drawn, in logical
 /// window pixels, while it shows: a tap on it is the card's buttons' to
 /// answer, and Enter presses the focused button, so neither resumes by
@@ -107,6 +126,8 @@ pub enum PauseScreen {
     Card,
     /// The settings, opened from the card.
     Settings,
+    /// The large map, opened from the fight ([`OpenMap`]).
+    Map,
 }
 
 /// The player asked to fold or open the objectives tracker: a tap or a
@@ -193,6 +214,8 @@ pub(crate) fn register(app: &mut App) {
         .init_resource::<ObjectivesButton>()
         .init_resource::<PauseCard>()
         .init_resource::<PauseScreen>()
+        .init_resource::<MapButton>()
+        .add_message::<OpenMap>()
         .add_message::<ToggleObjectives>();
 }
 

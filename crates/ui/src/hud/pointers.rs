@@ -1,55 +1,68 @@
-//! Off-screen pointers: a pulsing ember at the edge of the screen, on the
-//! line from the middle of the view towards the elder dragon, and a pale
-//! one towards the nearest place an objective still sends the hero to (a
-//! relic, shrine, beacon, ember or home), while they are out of sight.
+//! Arrows at the edges of the screen towards what is out of sight: the
+//! nearest boss, the nearest place an objective still sends the hero to,
+//! and every other such place (and the elite) once it is near. Each is its
+//! map icon with an arrow beside it and how far it is under it.
+//!
+//! They keep out of each other's way: at most [`MOST`] show, the nearest
+//! first, two that would lie over each other show as the nearer one, and
+//! none lies over the HUD's columns or under the thumbs.
 //!
 //! Presentation only: reads where things are and changes nothing in the
 //! run.
 
 use bevy::prelude::*;
-use emberbound_core::{Dragon, GameState, Health, MainCamera, RunStats};
+use bevy::window::PrimaryWindow;
+use emberbound_core::{GameState, InputMode, Language, MainCamera, PadLayout, PlayerProfile, SpriteLibrary};
+use emberbound_domain::lexicon::Key;
+use emberbound_domain::world::TILE_SIZE;
+use emberbound_pixelart::MapIcon;
 
-use crate::theme;
+use crate::map::icons::{ARROW, map_icon, place_icon, show_icon, turn_icon};
+use crate::map::sights::{Sights, paces};
+use crate::theme::{self, font};
+use crate::widgets::{label, say_with, set_text, text_shadow};
 
-/// How far in from the screen's edges the pointers sit, as a fraction of
-/// its width and height: clear of the rounded corners and the HUD's rim.
-const INSET: Vec2 = Vec2::new(0.035, 0.06);
-/// Side of a pointer, in design pixels.
-const SIZE: f32 = 14.0;
+/// How far in from the screen's edges the pointers' middles sit, in design
+/// pixels: room for the arrow outside the icon and the distance under it,
+/// clear of rounded corners.
+const INSET: Vec2 = Vec2::new(66.0, 62.0);
+/// Side of a pointer's round backing, in design pixels.
+const SIZE: f32 = 48.0;
+/// How far from the pointer's middle its arrow sits.
+const ARROW_OUT: f32 = 38.0;
+/// Two pointers nearer each other than this would lie over each other.
+const APART: f32 = 92.0;
+/// The most that show at once.
+const MOST: usize = 4;
+/// How near (in tiles) everything but the nearest place and the nearest
+/// boss must be to be pointed at.
+const NEAR: f32 = 32.0;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, point.run_if(in_state(GameState::InRun)));
+    app.add_systems(Update, (spawn, point).chain().run_if(in_state(GameState::InRun)));
 }
 
-/// What a pointer points at.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-enum Pointer {
-    Dragon,
-    /// The nearest objective place still to visit.
-    Relic,
-}
+/// A part of the HUD no pointer may lie over.
+#[derive(Component)]
+pub(super) struct KeepClear;
 
-/// The pointers, laid over the whole screen.
+/// The layer the pointers lie on, over the whole screen.
+#[derive(Component)]
+pub(super) struct Layer;
+
+/// One of the pool of pointers.
+#[derive(Component, Debug, Clone, Copy)]
+struct Pointer(usize);
+#[derive(Component)]
+struct Icon(usize);
+#[derive(Component)]
+struct Arrow(usize);
+#[derive(Component)]
+struct Away(usize);
+
 pub(super) fn pointers() -> impl Bundle {
-    let pointer = |target: Pointer, fill: Color, rim: Color| {
-        (
-            target,
-            Pickable::IGNORE,
-            Visibility::Hidden,
-            Node {
-                position_type: PositionType::Absolute,
-                width: px(SIZE),
-                height: px(SIZE),
-                margin: UiRect::new(px(-SIZE / 2.0), px(0), px(-SIZE / 2.0), px(0)),
-                border: px(2).all(),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(fill),
-            BorderColor::all(rim),
-        )
-    };
     (
+        Layer,
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
@@ -59,73 +72,217 @@ pub(super) fn pointers() -> impl Bundle {
             height: percent(100),
             ..default()
         },
-        children![
-            pointer(Pointer::Dragon, theme::EMBER, theme::FLAME),
-            pointer(Pointer::Relic, theme::PARCHMENT, theme::MUTED),
-        ],
     )
 }
 
-/// Where on the screen to point at `target`, from its top left in
-/// fractions of its size, when `view` (the world area on screen) does not
-/// hold it; `None` while it is in sight. The point lies on the line from
-/// the view's middle towards the target, kept `inset` from the edges.
-pub(crate) fn edge_point(view: Rect, target: Vec2, inset: Vec2) -> Option<Vec2> {
+fn spawn(mut commands: Commands, library: Res<SpriteLibrary>, layers: Query<Entity, Added<Layer>>) {
+    let centred = |side: f32| Node {
+        width: px(side),
+        height: px(side),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    for layer in &layers {
+        for index in 0..MOST {
+            commands.spawn((
+                Pointer(index),
+                Pickable::IGNORE,
+                Visibility::Hidden,
+                ChildOf(layer),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    border_radius: BorderRadius::MAX,
+                    ..centred(SIZE)
+                },
+                BackgroundColor(theme::NIGHT.with_alpha(0.55)),
+                children![
+                    (Icon(index), map_icon(&library, MapIcon::Relic, 3.2)),
+                    (
+                        Arrow(index),
+                        Pickable::IGNORE,
+                        UiTransform::default(),
+                        Node { position_type: PositionType::Absolute, ..centred(SIZE) },
+                        children![(Arrow(index), map_icon(&library, MapIcon::ArrowUp, 2.0))],
+                    ),
+                    (
+                        Pickable::IGNORE,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            top: px(SIZE + 3.0),
+                            justify_content: JustifyContent::Center,
+                            width: px(90),
+                            left: px((SIZE - 90.0) / 2.0),
+                            ..default()
+                        },
+                        children![(
+                            Away(index),
+                            label("", font::SMALL, theme::PARCHMENT),
+                            text_shadow(font::SMALL)
+                        )],
+                    ),
+                ],
+            ));
+        }
+    }
+}
+
+/// Where on the screen to point at `target`, from its top left in design
+/// pixels, when `view` (the area on screen, y up) does not hold it; `None`
+/// while it is in sight. The point lies on the line from the middle of a
+/// screen of `size` towards the target, kept `inset` from the edges.
+fn edge_point(view: Rect, size: Vec2, target: Vec2, inset: Vec2) -> Option<Vec2> {
     if view.width() <= 0.0 || view.height() <= 0.0 || view.contains(target) {
         return None;
     }
-    let half = view.half_size();
     // The target in the view's own units: -1..1 across it, y up.
-    let towards = (target - view.center()) / half;
-    let reach = (Vec2::ONE - inset * 2.0).max(Vec2::splat(0.0));
+    let towards = (target - view.center()) / view.half_size();
+    let reach = (Vec2::ONE - inset * 2.0 / size).max(Vec2::ZERO);
     // Shrink the direction until it touches the inset edge.
     let scale = (reach.x / towards.x.abs()).min(reach.y / towards.y.abs());
     let on_edge = towards * scale.min(1.0);
-    Some(Vec2::new(0.5 + on_edge.x * 0.5, 0.5 - on_edge.y * 0.5))
+    Some(Vec2::new(0.5 + on_edge.x * 0.5, 0.5 - on_edge.y * 0.5) * size)
 }
 
+/// `point`, drawn in towards the middle of a screen of `size` until it lies
+/// on none of the `taken` parts.
+fn clear_of(taken: &[Rect], point: Vec2, size: Vec2) -> Vec2 {
+    let around = SIZE / 2.0 + 14.0;
+    (0..=24)
+        .map(|step| point.lerp(size / 2.0, step as f32 / 30.0))
+        .find(|at| !taken.iter().any(|part| part.inflate(around).contains(*at)))
+        .unwrap_or(point)
+}
+
+/// Something out of sight worth pointing at, and where on the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Target {
+    icon: MapIcon,
+    /// How far it is, in tiles.
+    away: u32,
+    at: Vec2,
+}
+
+/// The first [`MOST`] of `targets`, leaving out any that would lie over one
+/// already kept.
+fn uncluttered(targets: impl IntoIterator<Item = Target>) -> Vec<Target> {
+    let mut kept: Vec<Target> = Vec::new();
+    for target in targets {
+        if kept.len() < MOST && kept.iter().all(|other| other.at.distance(target.at) >= APART) {
+            kept.push(target);
+        }
+    }
+    kept
+}
+
+/// The touch controls, in design pixels: none of a pointer under a thumb.
+fn pad_parts(pad: PadLayout, scale: f32) -> [Rect; 3] {
+    [
+        (pad.attack_center, pad.attack_radius),
+        (pad.dash_center, pad.dash_radius),
+        (pad.stick_home, pad.stick_radius),
+    ]
+    .map(|(centre, radius)| Rect::from_center_half_size(centre / scale, Vec2::splat(radius / scale)))
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn point(
     time: Res<Time>,
-    stats: Res<RunStats>,
-    dragons: Query<(&Transform, &Health), With<Dragon>>,
+    sights: Sights,
+    profile: Res<PlayerProfile>,
+    language: Res<Language>,
+    mode: Res<InputMode>,
+    ui_scale: Res<UiScale>,
+    window: Query<&Window, With<PrimaryWindow>>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
-    mut pointers: Query<(&Pointer, &mut Node, &mut Visibility, &mut BackgroundColor)>,
+    layer: Query<&ComputedNode, With<Layer>>,
+    parts: Query<(&ComputedNode, &UiGlobalTransform), With<KeepClear>>,
+    mut pointers: Query<(&Pointer, &mut UiTransform, &mut Visibility), Without<Arrow>>,
+    mut icons: Query<(&Icon, &mut ImageNode), Without<Arrow>>,
+    mut arrows: Query<(&Arrow, &mut UiTransform), (Without<Pointer>, Without<ImageNode>)>,
+    mut heads: Query<(&Arrow, &mut ImageNode), Without<Icon>>,
+    mut texts: Query<(&Away, &mut Text)>,
 ) {
-    // The screen, in the camera's own units, and the way from the world into
-    // them: the camera may be turned and squashed (an isometric view, #339).
-    let view = camera.single().ok().and_then(|(transform, projection)| match projection {
-        Projection::Orthographic(ortho) => Some((ortho.area, transform.to_matrix().inverse())),
-        _ => None,
-    });
-    let on_screen = |p: Vec2| view.map(|(_, into)| into.transform_point3(p.extend(0.0)).truncate());
-    // While several bosses stand (Kulzar's elders), the nearest one.
-    let centre = camera.single().map_or(Vec2::ZERO, |(transform, _)| transform.translation.truncate());
-    let dragon = dragons
+    let (Ok((eye, Projection::Orthographic(lens))), Ok(layer)) = (camera.single(), layer.single()) else {
+        return;
+    };
+    let per_design = layer.inverse_scale_factor();
+    let size = layer.size() * per_design;
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return;
+    }
+    let mut taken: Vec<Rect> = parts
         .iter()
-        .filter(|(_, health)| !health.is_dead())
-        .map(|(transform, _)| transform.translation.truncate())
-        .min_by(|a, b| a.distance_squared(centre).total_cmp(&b.distance_squared(centre)));
-    // The nearest place an objective still sends the hero to.
-    let relic = stats.objectives.nearest_place(centre.into()).map(Vec2::from);
-    let pulse = 0.55 + 0.45 * (time.elapsed_secs() * 5.0).sin();
-    for (pointer, mut node, mut visibility, mut fill) in &mut pointers {
-        let target = match pointer {
-            Pointer::Dragon => dragon,
-            Pointer::Relic => relic,
-        };
-        let at = view
-            .zip(target.and_then(on_screen))
-            .and_then(|((area, _), target)| edge_point(area, target, INSET));
-        let Some(at) = at else {
-            if *visibility != Visibility::Hidden {
-                *visibility = Visibility::Hidden;
-            }
+        .filter(|(node, _)| node.size() != Vec2::ZERO)
+        .map(|(node, transform)| {
+            let stretch = transform.to_scale_angle_translation().0.abs();
+            Rect::from_center_size(transform.translation * per_design, node.size() * stretch * per_design)
+        })
+        .collect();
+    if let (InputMode::Touch, Ok(window)) = (*mode, window.single()) {
+        let pad = PadLayout::for_window_with(window.size(), &profile.settings);
+        taken.extend(pad_parts(pad, ui_scale.0.max(0.01)));
+    }
+    // The way from the world into the camera's own units: it may be turned
+    // and squashed (an isometric view, #339).
+    let into = eye.to_matrix().inverse();
+    let hero = sights.hero().unwrap_or(eye.translation.truncate());
+    let target = |icon: MapIcon, world: Vec2| {
+        let seen = into.transform_point3(world.extend(0.0)).truncate();
+        let at = edge_point(lens.area, size, seen, INSET)?;
+        Some(Target { icon, away: paces(hero, world), at: clear_of(&taken, at, size) })
+    };
+    let near = |world: Vec2| hero.distance(world) <= NEAR * TILE_SIZE;
+    let boss = sights.bosses(hero).first().map(|&(at, _)| (MapIcon::Boss, at));
+    let places = sights.places(hero);
+    let goals = places
+        .iter()
+        .enumerate()
+        .filter(|&(index, &(at, _))| index == 0 || near(at))
+        .map(|(_, (at, place))| (place_icon(place), *at));
+    let elite = sights.elite().filter(|&at| near(at)).map(|at| (MapIcon::Elite, at));
+    let shown = uncluttered(
+        boss.into_iter().chain(goals).chain(elite).filter_map(|(icon, world)| target(icon, world)),
+    );
+
+    // On Low graphics they hold still.
+    let pulse =
+        if profile.settings.graphics.is_low() { 0.0 } else { 2.0 + 2.0 * (time.elapsed_secs() * 5.0).sin() };
+    let way = |target: &Target| (target.at - size / 2.0).normalize_or(Vec2::X);
+    for (&Pointer(index), mut transform, mut visibility) in &mut pointers {
+        let Some(target) = shown.get(index) else {
+            visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        *visibility = Visibility::Inherited;
-        node.left = percent(at.x * 100.0);
-        node.top = percent(at.y * 100.0);
-        fill.0.set_alpha(pulse);
+        visibility.set_if_neq(Visibility::Inherited);
+        let corner = (target.at - SIZE / 2.0).round();
+        let translation = Val2::px(corner.x, corner.y);
+        if transform.translation != translation {
+            transform.translation = translation;
+        }
+    }
+    for (&Icon(index), mut image) in &mut icons {
+        if let Some(target) = shown.get(index) {
+            show_icon(&mut image, target.icon);
+        }
+    }
+    for (&Arrow(index), mut transform) in &mut arrows {
+        if let Some(target) = shown.get(index) {
+            let out = (way(target) * (ARROW_OUT + pulse)).round();
+            transform.translation = Val2::px(out.x, out.y);
+        }
+    }
+    for (&Arrow(index), mut image) in &mut heads {
+        if let Some(target) = shown.get(index) {
+            turn_icon(&mut image, ARROW, way(target));
+        }
+    }
+    for (&Away(index), mut text) in &mut texts {
+        if let Some(target) = shown.get(index) {
+            set_text(&mut text, say_with(language.0, Key::Paces, &[&target.away]));
+        }
     }
 }
 
@@ -133,25 +290,43 @@ fn point(
 mod tests {
     use super::*;
 
+    const SCREEN: Vec2 = Vec2::new(1000.0, 500.0);
+
     fn view() -> Rect {
         Rect::from_center_half_size(Vec2::ZERO, Vec2::new(200.0, 100.0))
     }
 
     #[test]
     fn nothing_in_sight_is_pointed_at() {
-        assert_eq!(edge_point(view(), Vec2::new(150.0, -80.0), INSET), None);
+        assert_eq!(edge_point(view(), SCREEN, Vec2::new(150.0, -80.0), INSET), None);
     }
 
     #[test]
     fn pointers_sit_on_the_edge_towards_the_target() {
-        let right = edge_point(view(), Vec2::new(900.0, 0.0), Vec2::ZERO).expect("off to the right");
-        assert!((right - Vec2::new(1.0, 0.5)).length() < 1e-5);
-        let above = edge_point(view(), Vec2::new(0.0, 500.0), Vec2::ZERO).expect("off the top");
-        assert!((above - Vec2::new(0.5, 0.0)).length() < 1e-5);
-        let corner = edge_point(view(), Vec2::new(-400.0, -200.0), INSET).expect("off the corner");
-        assert!(corner.x < 0.5 && corner.y > 0.5, "down and to the left");
-        let slack = 1e-4;
-        assert!((INSET.x - slack..=1.0 - INSET.x + slack).contains(&corner.x));
-        assert!((INSET.y - slack..=1.0 - INSET.y + slack).contains(&corner.y));
+        let edge = |target, inset| edge_point(view(), SCREEN, target, inset).expect("out of sight");
+        assert!((edge(Vec2::new(900.0, 0.0), Vec2::ZERO) - Vec2::new(1000.0, 250.0)).length() < 1e-2);
+        assert!((edge(Vec2::new(0.0, 500.0), Vec2::ZERO) - Vec2::new(500.0, 0.0)).length() < 1e-2);
+        let corner = edge(Vec2::new(-400.0, -200.0), INSET);
+        assert!(corner.x < 500.0 && corner.y > 250.0, "down and to the left");
+        let room = Rect::from_corners(INSET - 0.1, SCREEN - INSET + 0.1);
+        assert!(room.contains(corner), "{corner}");
+    }
+
+    #[test]
+    fn a_pointer_steps_off_the_hud_towards_the_middle() {
+        let column = Rect::new(700.0, 0.0, 1000.0, 300.0);
+        let at = clear_of(&[column], Vec2::new(944.0, 120.0), SCREEN);
+        assert!(!column.inflate(SIZE / 2.0).contains(at), "{at}");
+        assert!(at.y > 120.0 && at.y < 250.0 && at.x < 944.0, "still that way: {at}");
+        let free = Vec2::new(944.0, 400.0);
+        assert_eq!(clear_of(&[column], free, SCREEN), free);
+    }
+
+    #[test]
+    fn two_that_would_overlap_show_as_the_first_and_few_show_at_all() {
+        let target = |x: f32| Target { icon: MapIcon::Relic, away: x as u32, at: Vec2::new(x, 52.0) };
+        let kept = uncluttered([target(100.0), target(130.0), target(300.0)]);
+        assert_eq!(kept, [target(100.0), target(300.0)]);
+        assert_eq!(uncluttered((0..9).map(|i| target(i as f32 * 100.0))).len(), MOST);
     }
 }

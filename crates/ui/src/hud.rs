@@ -6,7 +6,7 @@
 //! them (top-left), run facts with the objectives and the minimap under
 //! them (top-right), the dragon lure / boss bar of [`boss`] (top-centre)
 //! with the kill [`combo`] under it, [`pointers`] at the screen's edge
-//! towards the elder dragon and an open relic, a fading controls hint
+//! towards bosses and the objectives' places out of sight, a fading controls hint
 //! (bottom-centre; hidden while the first-run tutorial teaches the
 //! controls) and the low-health vignette.
 //!
@@ -40,7 +40,7 @@ use emberbound_domain::lexicon::Key;
 use emberbound_pixelart::UiIcon;
 
 use crate::boon_strip::BoonStrip;
-use crate::minimap::MinimapSlot;
+use crate::map::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::tutorial::TutorialRun;
@@ -126,11 +126,13 @@ fn spawn_hud(
             // between them give way, so on a narrow screen nothing is
             // pushed past its edges.
             (
+                pointers::KeepClear,
                 Node { flex_shrink: 0.0, ..column(8.0) },
                 children![vitals(&hero, growth, &library), (BoonStrip, boon_strip_node(VITALS_WIDTH))]
             ),
-            boss::dragon_bars(&library),
+            (pointers::KeepClear, boss::dragon_bars(&library)),
             (
+                pointers::KeepClear,
                 Node {
                     width: px(HUD_PANEL_WIDTH),
                     flex_shrink: 0.0,

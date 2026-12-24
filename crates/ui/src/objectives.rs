@@ -28,6 +28,7 @@ use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::objective::{ObjectiveState, Place, elite_name};
 use emberbound_domain::world::WorldMap;
 
+use crate::map::icons::{kind_icon, map_icon};
 use crate::theme::{self, font};
 use crate::widgets::{label, say, scrim, set_text};
 
@@ -64,6 +65,10 @@ const RING_SPACING: f32 = 25.0;
 fn ring_stones(radius: f32) -> usize {
     ((TAU * radius / RING_SPACING).round() as usize).max(RING_STONES)
 }
+
+/// The tracker's row (its icon and its line) for an objective.
+#[derive(Component)]
+struct ObjectiveRow;
 
 /// The tracker's line for the run's objective at this index.
 #[derive(Component)]
@@ -154,6 +159,7 @@ fn spawn_tracker(
     stats: Res<RunStats>,
     daily: Res<DailyRun>,
     language: Res<Language>,
+    library: Res<SpriteLibrary>,
     slot: Query<Entity, Added<ObjectivesSlot>>,
 ) {
     let Ok(slot) = slot.single() else { return };
@@ -198,12 +204,22 @@ fn spawn_tracker(
             (FoldMark, label("-", font::SMALL, theme::MUTED)),
         ],
     ));
-    for index in 0..stats.objectives.0.len() {
+    for (index, state) in stats.objectives.0.iter().enumerate() {
         commands.spawn((
-            label("", font::SMALL, theme::PARCHMENT),
-            wrapped(),
-            ObjectiveLine(index),
+            ObjectiveRow,
+            Node { width: percent(100), align_items: AlignItems::Center, column_gap: px(8), ..default() },
+            Pickable::IGNORE,
             ChildOf(tracker),
+            children![
+                map_icon(&library, kind_icon(state.objective.kind()), 2.0),
+                (
+                    label("", font::SMALL, theme::PARCHMENT),
+                    wrapped(),
+                    // It wraps in what the icon leaves of the panel.
+                    Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..default() },
+                    ObjectiveLine(index),
+                )
+            ],
         ));
     }
 }
@@ -273,7 +289,7 @@ fn fold_tracker(
     fold: Res<Fold>,
     stats: Res<RunStats>,
     dragons: Query<(), With<Dragon>>,
-    mut lines: Query<&mut Node, With<ObjectiveLine>>,
+    mut lines: Query<&mut Node, With<ObjectiveRow>>,
     mut counts: Query<&mut Text, (With<DoneCount>, Without<FoldMark>)>,
     mut marks: Query<&mut Text, (With<FoldMark>, Without<DoneCount>)>,
 ) {
