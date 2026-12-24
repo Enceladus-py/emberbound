@@ -66,6 +66,10 @@ elder dragons of Alaz.*
 
 ### Elder dragons
 
+Only Yosgar, Buzhan and Kulhan are dragons; Sahrak is a serpent and Yedra a
+hydra. Any text that speaks of bosses in general says "boss" (Turkish "boss",
+"bosslar"), never "dragon" or "elder".
+
 Each keeps its old title as an epithet, translated per language
 ("Yosgar, the Moss Wyrm" / "Yosgar, Yosun Ejderi").
 
