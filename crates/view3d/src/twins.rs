@@ -474,6 +474,13 @@ pub(crate) fn placement(
     }
 }
 
+/// Stretches a model, one unit a pixel of its `art`, to the `size` its sprite
+/// is drawn in: a struck body squashes, wider (and deeper) and shorter.
+fn drawn_as(size: Vec2, art: Vec2) -> Affine3A {
+    let by = size / art;
+    Affine3A::from_scale(Vec3::new(by.x, by.y, by.x))
+}
+
 /// A shot in flight as the screen shows it.
 #[derive(Debug, Clone, Copy)]
 struct Flight {
@@ -602,8 +609,9 @@ pub(crate) fn mirror(
         // out where it is dark.
         let light = if matches!(class, Class::Body | Class::Shot) { body_light.0 } else { 1.0 };
         let material = library.material(sprite.color, class.finish(), light, &mut materials);
-        let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
-        let place = placement(class, world, anchor.0, size, sprite.flip_y);
+        let art = sprites.size(id);
+        let size = sprite.custom_size.unwrap_or(art);
+        let place = placement(class, world, anchor.0, size, sprite.flip_y) * drawn_as(size, art);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
         let (place, gait) = match (class, gait) {
             (Class::Body, Some(gait)) if Class::lives(id) => {
@@ -887,6 +895,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A struck body squashes in 3D as its sprite does (#530): drawn wider
+    /// and shorter than its art, its model still covers exactly the sprite.
+    #[test]
+    fn a_squashed_sprite_squashes_its_twin() {
+        let (art, size) = (Vec2::splat(16.0), Vec2::new(20.0, 12.0));
+        let world = GlobalTransform::from(Transform::from_xyz(30.0, -12.0, 5.0));
+        let middle = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
+        let place = placement(Class::Body, &world, Vec2::ZERO, size, false) * drawn_as(size, art);
+        for (model, corner) in [
+            (Vec3::new(-8.0, 0.0, 0.0), Vec2::new(-10.0, -6.0)),
+            (Vec3::new(8.0, 16.0, 0.0), Vec2::new(10.0, 6.0)),
+        ] {
+            let landed = seen(place.transform_point3(model));
+            assert!((landed - middle - corner).length() < 1e-3, "{model} lands at {landed}");
+        }
+        assert_eq!(drawn_as(art, art), Affine3A::IDENTITY);
     }
 
     /// A twin turned or mirrored any way stays right handed, so its faces
