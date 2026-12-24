@@ -32,7 +32,9 @@ use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, text_shadow, title_beside_back};
+use crate::widgets::{
+    DeviceText, centered_label, label, say, say_with, set_text, text_shadow, title_beside_back,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::Realms), open)
@@ -450,7 +452,7 @@ fn card(
             ),
             (label(say(lang, Key::ElderLabel), font::SMALL, theme::EMBER), CardDetail),
             (BossChain, label(ruler, font::BODY, theme::PARCHMENT), CardDetail),
-            (BossChain, label(chain, font::SMALL, theme::MUTED), CardDetail),
+            (BossChain, centered_label(chain, font::SMALL, theme::MUTED), CardDetail),
             (
                 CardStatus,
                 label(status, status_size, status_color),
