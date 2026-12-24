@@ -6,10 +6,16 @@
 //! stops at silent). Rows
 //! that would do nothing on this device (touch controls on a keyboard) are
 //! left out.
+//!
+//! Over a paused run ([`PauseScreen::Settings`]) the same rows show on a veil
+//! over the frozen fight, but for the two that are about other runs (the
+//! tutorial, reset progress), and Back leads to the pause card. The run's
+//! state never changes, so nothing of it is lost.
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, GameState, InputMode, Language, MenuInput, PlayerProfile, SpriteLibrary,
+    ChangeScreen, GameState, InputMode, Language, MenuInput, PauseScreen, PlayerProfile, RunPhase,
+    SpriteLibrary,
 };
 use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::profile::{
@@ -29,11 +35,12 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnExit(GameState::Settings), |mut commands: Commands| {
             commands.remove_resource::<ResetArmed>();
         })
+        .add_systems(Update, over_the_run.run_if(resource_exists_and_changed::<PauseScreen>))
         .add_systems(
             Update,
             (adjust, go_back, disarm_reset, refresh_values, respawn_on_language)
                 .chain()
-                .run_if(in_state(GameState::Settings)),
+                .run_if(any_with_component::<SettingsRoot>),
         );
 }
 
@@ -87,6 +94,13 @@ impl Row {
         rows.extend([Row::Analytics, Row::SimpleMenu, Row::ShowFps, Row::Graphics]);
         rows.extend(Row::SOUND);
         rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
+        rows
+    }
+
+    /// The rows worth showing over a paused run: those that act on it.
+    fn shown_over_run(mode: InputMode) -> Vec<Row> {
+        let mut rows = Row::shown(mode);
+        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset));
         rows
     }
 
@@ -217,6 +231,25 @@ fn erased(profile: &Profile) -> Profile {
 #[derive(Component)]
 struct SettingsRoot;
 
+/// How dark the veil over a paused run is: the rows read, the fight still
+/// shows behind them.
+const VEIL: f32 = 0.88;
+
+/// Opens the settings over the paused run, or closes them again.
+fn over_the_run(
+    screen: Res<PauseScreen>,
+    phase: Option<Res<State<RunPhase>>>,
+    roots: Query<Entity, (With<SettingsRoot>, With<DespawnOnExit<RunPhase>>)>,
+    mut commands: Commands,
+) {
+    for root in &roots {
+        commands.entity(root).despawn();
+    }
+    if *screen == PauseScreen::Settings && phase.is_some_and(|phase| *phase.get() == RunPhase::Paused) {
+        commands.run_system_cached(spawn_settings);
+    }
+}
+
 /// The text showing a row's value.
 #[derive(Component)]
 struct RowValue(Row);
@@ -236,9 +269,11 @@ fn spawn_settings(
     profile: Res<PlayerProfile>,
     language: Res<Language>,
     library: Res<SpriteLibrary>,
+    state: Res<State<GameState>>,
 ) {
     let lang = language.0;
-    let shown = Row::shown(*mode);
+    let over_run = *state.get() == GameState::InRun;
+    let shown = if over_run { Row::shown_over_run(*mode) } else { Row::shown(*mode) };
     // Back is the corner pill, not a row: every screen keeps it there.
     let back = shown.iter().position(|&row| row == Row::Back).unwrap_or(shown.len()) as u32;
     let (sound, general): (Vec<_>, Vec<_>) = shown
@@ -247,60 +282,67 @@ fn spawn_settings(
         .filter(|&(_, row)| row != Row::Back)
         .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
         .partition(|(is_sound, _)| *is_sound);
-    commands
-        .spawn((
-            SettingsRoot,
-            DespawnOnExit(GameState::Settings),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(10),
-                padding: UiRect::top(px(TITLE_ROOM)),
-                ..default()
-            },
-            BackgroundColor(theme::NIGHT),
-        ))
-        .with_children(|root| {
+    let night = if over_run { theme::NIGHT.with_alpha(VEIL) } else { theme::NIGHT };
+    let mut root = commands.spawn_empty();
+    if over_run {
+        // Over the pause's own layers.
+        root.insert((DespawnOnExit(RunPhase::Paused), GlobalZIndex(theme::z::PAUSE_SCREEN)));
+    }
+    root.insert((
+        SettingsRoot,
+        DespawnOnExit(*state.get()),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(10),
+            padding: UiRect::top(px(TITLE_ROOM)),
+            ..default()
+        },
+        BackgroundColor(night),
+    ))
+    .with_children(|root| {
+        if !over_run {
             root.spawn(backdrop(&fire, MENU_DIM));
-            root.spawn((
-                label(say(lang, Key::SettingsTitle), font::TITLE, theme::EMBER),
-                TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
-                title_beside_back(),
-            ));
-            root.spawn((Row::Back, back_button(back, say(lang, Key::Back), &library)));
-            root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
-                .with_children(|columns| {
-                    columns.spawn(column()).with_children(|list| {
-                        for (_, row) in general {
-                            list.spawn(row);
-                        }
-                        // What sharing play stats sends, in plain words.
-                        list.spawn((
-                            label(say(lang, Key::AnalyticsNote), font::SMALL, theme::MUTED),
-                            Node { max_width: px(ROW_WIDTH), ..default() },
-                        ));
-                        list.spawn((
-                            Notice,
-                            label("", font::SMALL, theme::HEALTH),
-                            Node { max_width: px(ROW_WIDTH), ..default() },
-                        ));
-                    });
-                    columns.spawn(column()).with_children(|list| {
-                        for (_, row) in sound {
-                            list.spawn(row);
-                        }
-                        list.spawn(how_to_play(lang));
-                    });
+        }
+        root.spawn((
+            label(say(lang, Key::SettingsTitle), font::TITLE, theme::EMBER),
+            TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
+            title_beside_back(),
+        ));
+        root.spawn((Row::Back, back_button(back, say(lang, Key::Back), &library)));
+        root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
+            .with_children(|columns| {
+                columns.spawn(column()).with_children(|list| {
+                    for (_, row) in general {
+                        list.spawn(row);
+                    }
+                    // What sharing play stats sends, in plain words.
+                    list.spawn((
+                        label(say(lang, Key::AnalyticsNote), font::SMALL, theme::MUTED),
+                        Node { max_width: px(ROW_WIDTH), ..default() },
+                    ));
+                    list.spawn((
+                        Notice,
+                        label("", font::SMALL, theme::HEALTH),
+                        Node { max_width: px(ROW_WIDTH), ..default() },
+                    ));
                 });
-            root.spawn((
-                label("", font::SMALL, theme::MUTED),
-                DeviceText { keyboard: Key::MenuKeys, touch: None },
-            ));
-        });
+                columns.spawn(column()).with_children(|list| {
+                    for (_, row) in sound {
+                        list.spawn(row);
+                    }
+                    list.spawn(how_to_play(lang));
+                });
+            });
+        root.spawn((
+            label("", font::SMALL, theme::MUTED),
+            DeviceText { keyboard: Key::MenuKeys, touch: None },
+        ));
+    });
 }
 
 fn column() -> Node {
@@ -369,7 +411,7 @@ fn adjust(
     armed: Option<Res<ResetArmed>>,
     mut commands: Commands,
     mut profile: ResMut<PlayerProfile>,
-    mut screens: MessageWriter<ChangeScreen>,
+    mut leaving: Leaving,
     mut notice: Query<&mut Text, With<Notice>>,
     language: Res<Language>,
 ) {
@@ -381,9 +423,7 @@ fn adjust(
             }
         };
         match row {
-            Row::Back => {
-                screens.write(ChangeScreen(GameState::MainMenu));
-            }
+            Row::Back => leaving.leave(),
             Row::Reset if armed.is_some() => {
                 profile.0 = erased(&profile);
                 commands.remove_resource::<ResetArmed>();
@@ -399,9 +439,28 @@ fn adjust(
     }
 }
 
-fn go_back(intent: Res<MenuInput>, mut screens: MessageWriter<ChangeScreen>) {
+fn go_back(intent: Res<MenuInput>, mut leaving: Leaving) {
     if intent.back {
-        screens.write(ChangeScreen(GameState::MainMenu));
+        leaving.leave();
+    }
+}
+
+/// The way out of the settings: to the menu, or to the pause card when they
+/// are open over a run.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Leaving<'w> {
+    state: Res<'w, State<GameState>>,
+    pause: ResMut<'w, PauseScreen>,
+    screens: MessageWriter<'w, ChangeScreen>,
+}
+
+impl Leaving<'_> {
+    fn leave(&mut self) {
+        if *self.state.get() == GameState::InRun {
+            self.pause.set_if_neq(PauseScreen::Card);
+        } else {
+            self.screens.write(ChangeScreen(GameState::MainMenu));
+        }
     }
 }
 
@@ -441,10 +500,6 @@ fn respawn_on_language(
     language: Res<Language>,
     roots: Query<Entity, With<SettingsRoot>>,
     mut commands: Commands,
-    fire: Res<HearthFire>,
-    mode: Res<InputMode>,
-    profile: Res<PlayerProfile>,
-    library: Res<SpriteLibrary>,
 ) {
     if !language.is_changed() || language.is_added() {
         return;
@@ -452,7 +507,7 @@ fn respawn_on_language(
     for root in &roots {
         commands.entity(root).despawn();
     }
-    spawn_settings(commands, fire, mode, profile, language, library);
+    commands.run_system_cached(spawn_settings);
 }
 
 #[cfg(test)]
@@ -469,6 +524,16 @@ mod tests {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             assert_eq!(Row::shown(mode).first(), Some(&Row::Language));
             assert_eq!(Row::shown(mode).last(), Some(&Row::Back));
+        }
+    }
+
+    #[test]
+    fn over_a_run_the_same_rows_show_but_for_those_about_other_runs() {
+        for mode in [InputMode::Keyboard, InputMode::Touch] {
+            let over_run = Row::shown_over_run(mode);
+            let gone: Vec<Row> = Row::shown(mode).into_iter().filter(|row| !over_run.contains(row)).collect();
+            assert_eq!(gone, [Row::Tutorial, Row::Reset]);
+            assert_eq!(over_run.last(), Some(&Row::Back));
         }
     }
 

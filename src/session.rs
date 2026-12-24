@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     DailyRun, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest,
-    Owner, PauseCard, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats, Terrain,
-    Tuning, TuningReloaded, XpCollected,
+    Owner, PauseCard, PauseScreen, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunSetup, RunStats,
+    Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::boons::{Boon, BoonSet, Rarity};
@@ -392,19 +392,23 @@ fn apply_chosen_boon(
 /// that while the pause screen's card shows ([`PauseCard`]) a tap on it and
 /// Enter are its buttons' (Resume, Leave run). Losing window focus (another
 /// tab, app or notification) pauses too, so the hero is never left to die
-/// unattended. Boon choice is never paused. Each asks with a [`Command`],
+/// unattended. Boon choice is never paused. While the pause shows another
+/// screen ([`PauseScreen`]: the settings), presses are that screen's, also
+/// the one that closes it, whichever system hears it first. Each asks with a [`Command`],
 /// which `commands` carries out.
 fn toggle_pause(
     input: Res<MenuInput>,
     phase: Res<State<RunPhase>>,
     card: Res<PauseCard>,
+    screen: Res<PauseScreen>,
     mut queue: ResMut<CommandQueue>,
 ) {
+    let on_card = *screen == PauseScreen::Card && !screen.is_changed();
     let tap_resumes = input.tap.is_some_and(|tap| !card.covers(tap));
     let enter_resumes = input.confirm && !card.shown();
     let command = match phase.get() {
         RunPhase::Fighting if input.pause || input.unwatched => Command::Pause,
-        RunPhase::Paused if input.pause || enter_resumes || tap_resumes => Command::Resume,
+        RunPhase::Paused if on_card && (input.pause || enter_resumes || tap_resumes) => Command::Resume,
         _ => return,
     };
     if !queue.has_waiting(&command) {
@@ -1138,6 +1142,23 @@ mod tests {
         press(&mut app, |intent| intent.pause = true);
         press(&mut app, |intent| intent.tap = Some(Vec2::new(10.0, 10.0)));
         assert_eq!(phase(&app), RunPhase::Fighting);
+    }
+
+    #[test]
+    fn a_screen_over_the_pause_keeps_every_press_to_itself() {
+        let mut app = app();
+        press(&mut app, |intent| intent.pause = true);
+        app.insert_resource(PauseScreen::Settings);
+        press(&mut app, |intent| (intent.pause, intent.back) = (true, true));
+        press(&mut app, |intent| intent.confirm = true);
+        press(&mut app, |intent| intent.tap = Some(Vec2::new(10.0, 10.0)));
+        assert_eq!(phase(&app), RunPhase::Paused, "none of them resumes");
+        // The press that closes it, heard after the screen has gone.
+        app.insert_resource(PauseScreen::Card);
+        press(&mut app, |intent| (intent.pause, intent.back) = (true, true));
+        assert_eq!(phase(&app), RunPhase::Paused, "back lands on the pause card");
+        press(&mut app, |intent| intent.pause = true);
+        assert_eq!(phase(&app), RunPhase::Fighting, "the next one resumes");
     }
 
     #[test]
