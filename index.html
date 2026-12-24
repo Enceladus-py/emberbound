@@ -42,6 +42,9 @@
       })();
     </script>
     <link rel="manifest" href="manifest.webmanifest" />
+    <!-- Drawn as the page is built: crates/pixelart/examples/icon.rs. -->
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link data-trunk rel="copy-file" href="manifest.webmanifest" />
     <link data-trunk rel="rust" data-bin="emberbound" data-wasm-opt="s"
       data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue" />
@@ -154,6 +157,10 @@
         const WORDS = turkish
           ? { load: "KÖZLER ÜFLENİYOR", wake: "EJDER UYANIYOR", fail: "YÜKLENEMEDİ - YENİDEN DENEMEK İÇİN DOKUN" }
           : { load: "KINDLING THE EMBERS", wake: "WAKING THE DRAGON", fail: "COULD NOT LOAD - TAP TO TRY AGAIN" };
+        if (turkish) {
+          document.documentElement.lang = "tr";
+          document.querySelector("#rotate div").innerHTML = "CİHAZINI YAN ÇEVİR<span>ALAZ YATAY EKRANDA OYNANIR</span>";
+        }
 
         // --- How far it has come -------------------------------------------
         // The game's size once unpacked, stamped by scripts/stamp-wasm-size.sh
