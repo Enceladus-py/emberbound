@@ -395,6 +395,10 @@ pub enum Key {
     /// How to walk and talk in the camp, on a keyboard and by touch.
     HubHintKeys,
     HubHintTouch,
+    /// The credits, written in the stars at the camp's cliff (#447): who made
+    /// the game, then the thanks under it. The names are the same in both.
+    CreditsAuthor,
+    CreditsThanks,
     /// The setting that brings back the old grid menu.
     SettingSimpleMenu,
     /// The old Forge's upgrades' names (#64); Greed's names the gold
@@ -923,6 +927,8 @@ impl Key {
             Key::HubOpen,
             Key::HubHintKeys,
             Key::HubHintTouch,
+            Key::CreditsAuthor,
+            Key::CreditsThanks,
             Key::SettingSimpleMenu,
             Key::ForgeBuildTab,
             Key::ForgeTake,

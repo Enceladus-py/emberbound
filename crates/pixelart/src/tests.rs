@@ -78,6 +78,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         CampPortal => (24, 34),
         CampYurt => (40, 32),
         CampBottles => (8, 10),
+        CampTorch | CampTorchLit => (10, 26),
         WarBanner | TamgaStone => (12, 16),
         BoonGlyphs => (24, 24),
         PadRing => (32, 32),

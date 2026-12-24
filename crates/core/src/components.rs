@@ -80,6 +80,12 @@ pub enum Team {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShotSide(pub Team);
 
+/// A torch beside the Hearth camp's path (#447), standing at its transform,
+/// and how brightly it burns: 0 unlit, 1 in full. `ui` lights it, the 3D view
+/// casts its light.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TorchLight(pub f32);
+
 /// Intended velocity in world units per second. Integrated by `world`.
 /// Moving things are drawn smoothly between fixed steps ([`Interpolated`]).
 #[derive(Component, Debug, Clone, Copy, Default, Deref, DerefMut)]
