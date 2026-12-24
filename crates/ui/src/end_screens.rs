@@ -817,7 +817,7 @@ mod tests {
         );
     }
 
-    /// A Share button that can only fail is worse than none: off the web a
+    /// A Share button that can only fail is worse than none: on a computer a
     /// daily run's end screen has just the other two.
     #[test]
     fn a_daily_offers_to_share_only_where_it_can() {

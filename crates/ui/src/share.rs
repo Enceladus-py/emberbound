@@ -1,13 +1,13 @@
 //! Sends text out of the game: to the system share sheet where the device
-//! has one (phones), else to the clipboard. Used for a daily run's result.
+//! has one (phones, in the browser and in the Android app), else to the
+//! browser's clipboard. Used for a daily run's result.
 
 /// Whether the game has somewhere to send a text: a Share button shows only
-/// where it does. Off the web not yet (Android's share sheet would go through
-/// `MainActivity`).
-pub(crate) const AVAILABLE: bool = cfg!(target_arch = "wasm32");
+/// where it does: on the web and in the Android app.
+pub(crate) const AVAILABLE: bool = cfg!(any(target_arch = "wasm32", target_os = "android"));
 
 /// Hands `text` to the browser's share sheet, or failing that its
-/// clipboard. Whether either took it; off the web, never.
+/// clipboard. Whether either took it.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn share(text: &str) -> bool {
     use js_sys::{Function, Object, Reflect};
@@ -35,8 +35,15 @@ pub(crate) fn share(text: &str) -> bool {
         .is_some_and(|write| write.call1(&clipboard, &JsValue::from_str(text)).is_ok())
 }
 
-/// Off the web there is nowhere to send it yet: it goes to the log.
-#[cfg(not(target_arch = "wasm32"))]
+/// Has the activity open Android's share sheet with `text`
+/// (`MainActivity.share`). Whether it was asked.
+#[cfg(target_os = "android")]
+pub(crate) fn share(text: &str) -> bool {
+    emberbound_core::activity::send("share", text)
+}
+
+/// On a computer there is nowhere to send it: it goes to the log.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub(crate) fn share(text: &str) -> bool {
     bevy::log::info!("share: {text}");
     false

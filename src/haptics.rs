@@ -51,7 +51,7 @@ fn vibrate(ms: u32) {
 /// Asks the activity, which holds the phone's vibrator (`MainActivity.vibrate`).
 #[cfg(target_os = "android")]
 fn vibrate(ms: u32) {
-    crate::activity::call("vibrate", "(I)V", &[jni::objects::JValue::Int(ms as i32)]);
+    emberbound_core::activity::call("vibrate", Some(ms as i32));
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]

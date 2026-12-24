@@ -40,7 +40,7 @@ fn tell_page() {
 /// Has the activity take the loading screen away (`MainActivity.gameReady`).
 #[cfg(target_os = "android")]
 fn tell_page() {
-    crate::activity::call("gameReady", "()V", &[]);
+    emberbound_core::activity::call("gameReady", None);
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]

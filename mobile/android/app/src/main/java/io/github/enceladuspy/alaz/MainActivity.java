@@ -1,5 +1,6 @@
 package io.github.enceladuspy.alaz;
 
+import android.content.Intent;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.Process;
@@ -121,6 +122,15 @@ public class MainActivity extends GameActivity {
             vibrator.vibrate(VibrationEffect.createOneShot(
                     milliseconds, VibrationEffect.DEFAULT_AMPLITUDE));
         }
+    }
+
+    /** Opens the system's share sheet with `text`: called by the game, from
+     * its own thread (crates/ui/src/share.rs). */
+    public void share(String text) {
+        Intent send = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text);
+        runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
     }
 
     /** Ends the process with its activity. The game's event loop never ends by

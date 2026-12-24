@@ -31,6 +31,8 @@
 //! [`Interpolated`] entities are drawn between steps so motion stays smooth
 //! on fast screens.
 
+#[cfg(target_os = "android")]
+pub mod activity;
 mod components;
 mod dragon_charge;
 pub mod ground;
