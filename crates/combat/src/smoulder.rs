@@ -1,6 +1,7 @@
 //! Run variety: Smoulder. The hero's own blows set the monsters they do not
 //! slay smouldering; the burn bites on the run's clock until it is out. A
-//! new blow lights it afresh, so burns never add up. The burns are kept in
+//! new blow lights it afresh without putting its next bite off, so burns
+//! never add up and quick blows never starve them. The burns are kept in
 //! a resource, in the order they were lit, so no `Commands` are needed.
 
 use bevy::prelude::*;
@@ -43,7 +44,7 @@ pub fn kindle(
             continue;
         }
         match smouldering.0.iter_mut().find(|(burning, _)| *burning == blow.target) {
-            Some((_, lit)) => *lit = burn,
+            Some((_, lit)) => lit.relight(burn),
             None => smouldering.0.push((blow.target, burn)),
         }
     }
@@ -124,6 +125,21 @@ mod tests {
             assert!(!bite.attack.hero_blow, "a burn's bite lights nothing");
         }
         assert!(!app.world().resource::<Smouldering>().burns(monster), "out");
+    }
+
+    /// The Flame Tome strikes every 0.15 s, quicker than a burn's ticks: the
+    /// monster it holds in its fire still burns.
+    #[test]
+    fn a_monster_struck_without_pause_still_burns() {
+        let mut app = app(4.0);
+        let monster = app.world_mut().spawn(Transform::default()).id();
+        let mut struck = 0;
+        for _ in 0..30 {
+            land(&mut app, monster, false);
+            app.update();
+            struck += bites(&mut app).len();
+        }
+        assert!((5..=6).contains(&struck), "{struck} bites in 3 s of blows");
     }
 
     #[test]

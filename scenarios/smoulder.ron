@@ -1,0 +1,22 @@
+// Regression (#480): Smoulder burns a monster the hero strikes without pause.
+// Every blow lit the burn afresh and put its first bite off by another half
+// second, so under the Flame Tome (a blow every 0.15 s) it never bit. With
+// three stacks and the fire held for 3 s in an 80-monster horde, they make 17
+// kills at this seed; they made 12 while the burns never bit.
+(
+    seed: 2,
+    ticks: 180,
+    loadout: (Emberseer, Cinder, Emberwood),
+    weapon: FlameTome,
+    commands: [
+        GrantBoon(boon: Smoulder), GrantBoon(boon: Smoulder), GrantBoon(boon: Smoulder),
+        SpawnHorde(count: 80),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 179, hero_alive: true, kills_at_least: 15),
+    ],
+)
