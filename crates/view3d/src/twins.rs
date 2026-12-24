@@ -99,7 +99,7 @@ const CAMP_THINGS: [SpriteId; 23] = [
     SpriteId::CampYurt,
     SpriteId::CampBottles,
 ];
-/// How deep the hero and dragon breathe in the quiet of the camp, as a share
+/// How deep the dragon breathes in the quiet of the camp, as a share
 /// of a run's breath.
 const CAMP_BREATH: f32 = 0.4;
 
@@ -602,6 +602,10 @@ pub(crate) fn mirror(
             (Class::Body, Some(gait)) if Class::lives(id) => {
                 // On the screen, so a body leans the way it is seen to go.
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
+                // A hero's art breathes by itself, on whole pixels: stretched
+                // too, its rows would jump, the eyes with them. The same for
+                // every sheet they stand on, so a blow doesn't change their size.
+                let breath = if sprites.facings(id) > 1 { 0.0 } else { breath };
                 let motion = gait.step(on_screen, time.delta_secs(), breath);
                 (motion.over(place), None)
             }

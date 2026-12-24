@@ -169,6 +169,23 @@ const GLAIVE: [&str; 11] = [
     "................",
 ];
 
+/// What a figure wears below the chin (`rows`, drawn from frame row 8), with
+/// the line of the shoulders risen by `breath` pixels either side of the
+/// head, which is drawn over it. Collar, belt and arms stay as they are.
+pub(super) fn chest(rows: &Canvas, breath: i32) -> Canvas {
+    let mut out = Canvas::new(16, 16);
+    for rise in (0..=breath).rev() {
+        for x in 0..16 {
+            let color = rows.get(x, 0);
+            if color[3] > 0 {
+                out.set(x, 8 - rise, color);
+            }
+        }
+    }
+    out.blit(rows, 0, 8);
+    out
+}
+
 /// The legs, drawn under the body in each hero's own colours: `A` is the
 /// near leg and `Z` the far one (a shade darker, so the feet can be told
 /// apart as they take turns), `X` and `Q` their boots, and `H` and `J` the
