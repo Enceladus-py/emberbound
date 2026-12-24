@@ -455,11 +455,19 @@ fn turn_token(
     tuning: Res<Tuning>,
     hero: Res<CampHero>,
     profile: Res<PlayerProfile>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    (keys, mouse, touches): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Option<Res<ButtonInput<MouseButton>>>,
+        Option<Res<Touches>>,
+    ),
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
     mut tokens: Query<(&mut TalkToken, &mut ImageNode)>,
 ) {
+    // A touch that comes and goes within one slow frame never sends its
+    // release, so the token also comes up once nothing is down.
+    let down = mouse.is_some_and(|mouse| mouse.get_pressed().next().is_some())
+        || touches.is_some_and(|touches| touches.iter().next().is_some());
     let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
         || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
     let near = hero.at.and_then(|at| tuning.hub.in_reach(at, profile.stats.runs));
@@ -469,6 +477,9 @@ fn turn_token(
         (None, _) => TalkFace::Quiet,
     };
     for (mut token, mut image) in &mut tokens {
+        if token.held && !down {
+            token.held = false;
+        }
         let sunk = if tapped || token.held { TALK_SUNK } else { (token.sunk - time.delta_secs()).max(0.0) };
         if token.sunk != sunk {
             token.sunk = sunk;
@@ -912,10 +923,16 @@ pub(super) mod tests {
         app.world_mut().query::<&mut TalkToken>().single_mut(app.world_mut()).unwrap().sunk = 0.0;
         app.update();
         assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, false));
-        // A finger resting on it keeps it down.
+        // A press resting on it keeps it down, and it comes up once nothing
+        // is down, even if no release was sent.
+        app.init_resource::<ButtonInput<MouseButton>>();
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
         app.world_mut().query::<&mut TalkToken>().single_mut(app.world_mut()).unwrap().held = true;
         app.update();
         assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, true), "held");
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+        app.update();
+        assert!(!app.world_mut().query::<&TalkToken>().single(app.world()).unwrap().held, "let go");
     }
 
     /// From the start of the camp the Talk button hides nobody, and takes no
