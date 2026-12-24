@@ -355,8 +355,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             PotionId::EmberShield => {
                 ["Soaks up the first hits, 40% of health", "İlk darbeleri emer, canın %40'ı kadar"]
             }
-            PotionId::SwiftfootTonic => ["+10% speed all run", "Tur boyunca +%10 hız"],
-            PotionId::FuryFlask => ["+10% damage all run", "Tur boyunca +%10 hasar"],
+            PotionId::SwiftfootTonic => ["+10% speed all run", "+%10 hız, tur boyunca"],
+            PotionId::FuryFlask => ["+10% damage all run", "+%10 hasar, tur boyunca"],
             PotionId::LodestoneDust => ["Pulls orbs from 60% farther", "Kürecikleri %60 uzaktan çeker"],
         },
         MenuPotions => ["Potions", "İksirler"],
@@ -459,7 +459,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Rise again at half health for ¤{0}. Once a run.",
             "¤{0} karşılığında canının yarısıyla kalk. Turda bir kez.",
         ],
-        ReviveFor => ["Revive ¤{0}", "¤{0} ile diril"],
+        ReviveFor => ["Revive ¤{0}", "Diril: ¤{0}"],
         GiveUp => ["Give up", "Pes et"],
         WalletHolds => ["You have ¤{0}", "Kesende ¤{0} var"],
         CompanionEpithet(dragon) => match dragon {
