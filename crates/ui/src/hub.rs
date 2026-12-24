@@ -78,15 +78,20 @@ const BUBBLE_MARGIN: f32 = 12.0;
 const VEIL_FRAMES: u8 = 3;
 const VEIL_SECONDS: f32 = 0.22;
 const VEIL_STEP: f32 = 0.034;
-/// The Talk button: how many times its art's size, which makes it at least 56
-/// pixels on the smallest phone, whose UI is drawn at 0.54; how far in from
-/// the right, in percent of the screen, and from the bottom, so it sits under
-/// a resting right thumb on a wide phone, between the Tailor and the
-/// Chronicler; and how many seconds it stays sunk when pressed.
+/// The Talk button: how many times its art's size, about 60 pixels on a small
+/// phone; how far it is from the bottom; and how many seconds it stays sunk
+/// after a press, however short.
 const TALK_SCALE: f32 = 3.0;
-const TALK_RIGHT: f32 = 14.0;
 const TALK_BOTTOM: f32 = 40.0;
 const TALK_SUNK: f32 = 0.14;
+/// How far in from the right the Talk button sits, as a share of a wide
+/// phone's screen: under a resting thumb, between the Tailor and the
+/// Chronicler. On a squarer screen the Tailor stands there, so it moves out
+/// towards the corner, down to this many pixels.
+const TALK_INSET: f32 = 0.14;
+const TALK_CORNER: f32 = 24.0;
+/// The screens' width over height from which it is all the way out, and in.
+const TALK_SHAPES: (f32, f32) = (1.6, 2.0);
 
 /// Where the hero stands in the camp, who they are walking to, and who is
 /// talking to them. Kept between visits, so Back returns beside whoever
@@ -351,7 +356,8 @@ fn spawn_camp(
                 MenuItem { order: 0, adjustable: false },
                 Node {
                     position_type: PositionType::Absolute,
-                    right: percent(TALK_RIGHT),
+                    // Where [`place`] puts it on the screen's shape.
+                    right: px(TALK_CORNER),
                     bottom: px(TALK_BOTTOM),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -359,6 +365,8 @@ fn spawn_camp(
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
+                // Whether a finger is on it.
+                Interaction::default(),
             ));
             talk.with_children(|talk| {
                 token = Some(talk.spawn((TalkToken::default(), talk_token(&library))).id());
@@ -430,7 +438,7 @@ fn talk_token(library: &SpriteLibrary) -> impl Bundle + use<> {
 }
 
 /// Lights the Talk button's token near someone, shows the way in once they
-/// talk, and sinks it for a moment when pressed.
+/// talk, and sinks it while it is pressed.
 fn turn_token(
     time: Res<Time>,
     tuning: Res<Tuning>,
@@ -439,9 +447,12 @@ fn turn_token(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
+    fingers: Query<(&Item, &Interaction)>,
     mut tokens: Query<(&mut TalkToken, &mut ImageNode)>,
 ) {
+    let held = fingers.iter().any(|(item, on)| *item == Item::Talk && *on == Interaction::Pressed);
     let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
+        || held
         || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
     let near = hero.at.and_then(|at| tuning.hub.in_reach(at, profile.stats.runs));
     let face = match (near, hero.talking) {
@@ -732,6 +743,12 @@ fn place(
     let Some(lens) = Lens::of(window, ui_scale.map_or(1.0, |scale| scale.0), camera) else { return };
     let hub = &tuning.hub;
     for (item, mut node) in &mut items {
+        if *item == Item::Talk {
+            let right = px(talk_inset(lens.screen));
+            if node.right != right {
+                node.right = right;
+            }
+        }
         let &Item::Npc(npc) = item else { continue };
         let Some(spec) = hub.spec(npc) else { continue };
         let size = (target(npc) * lens.scale).max(Vec2::splat(TARGET_LEAST));
@@ -756,6 +773,13 @@ fn place(
             node.bottom = px(bottom);
         }
     }
+}
+
+/// How far from the right the Talk button is on a `screen` of this size.
+fn talk_inset(screen: Vec2) -> f32 {
+    let (square, wide) = TALK_SHAPES;
+    let share = ((screen.x / screen.y - square) / (wide - square)).clamp(0.0, 1.0);
+    TALK_CORNER.lerp(screen.x * TALK_INSET, share)
 }
 
 fn put(node: &mut Mut<Node>, at: Vec2) {
@@ -880,6 +904,36 @@ pub(super) mod tests {
         app.world_mut().query::<&mut TalkToken>().single_mut(app.world_mut()).unwrap().sunk = 0.0;
         app.update();
         assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, false));
+        // A finger resting on it keeps it down.
+        let mut buttons = app.world_mut().query::<(&Item, &mut Interaction)>();
+        for (item, mut on) in buttons.iter_mut(app.world_mut()) {
+            assert_eq!(*item, Item::Talk);
+            *on = Interaction::Pressed;
+        }
+        app.update();
+        assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, true), "held");
+    }
+
+    /// From the start of the camp the Talk button hides nobody, and takes no
+    /// one's taps, on any shape of screen; on a wide phone it is well in from
+    /// the corner.
+    #[test]
+    fn the_talk_button_stands_clear_of_the_tailor() {
+        let hub = HubTable::shipped();
+        for (width, height) in
+            [(1024.0, 768.0), (1180.0, 820.0), (1280.0, 800.0), (1280.0, 720.0), (2400.0, 1080.0)]
+        {
+            let screen = Vec2::new(width, height) * (720.0 / height);
+            let right = screen.x - talk_inset(screen);
+            let left = right - 120.0;
+            // As tall as `world`'s camera shows the turned view.
+            let reach = emberbound_core::ViewAngle::get().corner_reach(Vec2::new(width / height, 1.0));
+            let scale = screen.y / (444.0 / reach).clamp(140.0, 200.0);
+            let tailor = hub.spec(NpcId::Tailor).unwrap().at.0 - hub.start.0;
+            let edge = screen.x * 0.5 + (tailor + TARGET.x * 0.5) * scale;
+            assert!(left >= edge, "{width}x{height}: from {left}, the Tailor to {edge}");
+        }
+        assert!(talk_inset(Vec2::new(1600.0, 720.0)) > 200.0);
     }
 
     fn stand_by(app: &mut App, npc: NpcId) {
