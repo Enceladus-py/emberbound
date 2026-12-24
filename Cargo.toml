@@ -87,7 +87,7 @@ wasm-bindgen = "0.2"
 sys-locale = { version = "0.3", optional = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
-# Already in the tree through Bevy; used to call the activity's Java side (src/haptics.rs).
+# Already in the tree through Bevy; used to ask the phone for its language (src/language.rs).
 jni = "0.21"
 
 [features]

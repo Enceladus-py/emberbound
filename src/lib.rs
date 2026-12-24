@@ -18,8 +18,6 @@
 
 #[cfg(feature = "presentation")]
 pub mod achievements;
-#[cfg(all(target_os = "android", feature = "presentation"))]
-mod activity;
 #[cfg(feature = "presentation")]
 pub mod analytics;
 pub mod balance;

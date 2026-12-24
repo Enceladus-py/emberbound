@@ -2531,6 +2531,7 @@ dependencies = [
  "bevy",
  "emberbound_domain",
  "emberbound_pixelart",
+ "jni 0.21.1",
  "wgpu-types",
 ]
 
