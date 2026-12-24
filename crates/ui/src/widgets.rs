@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
-use emberbound_core::{InputMode, Language, SpriteId, SpriteLibrary};
+use emberbound_core::{InputMode, Language, PlayerProfile, SpriteId, SpriteLibrary};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_pixelart::{COIN, EM_PIXELS, UiIcon};
 
@@ -227,7 +227,8 @@ pub fn scrim(node: Node) -> impl Bundle {
 
 /// A text that reads differently for keyboard and touch players, e.g.
 /// "PRESS ENTER" versus "TAP TO START". Spawn it with a [`Text`]; the
-/// wording follows [`InputMode`] and the [`Language`].
+/// wording follows [`InputMode`], the [`Language`] and, for lines that name a
+/// thumb or a side, left-handed controls ([`Key::for_hand`]).
 #[derive(Component, Debug, Clone, Copy)]
 pub struct DeviceText {
     pub keyboard: Key,
@@ -243,16 +244,48 @@ pub fn device_label(keyboard: Key, touch: Key, size: f32, color: Color) -> impl 
 fn speak_to_device(
     mode: Res<InputMode>,
     language: Res<Language>,
+    profile: Res<PlayerProfile>,
     mut texts: Query<(Ref<DeviceText>, &mut Text)>,
 ) {
+    let changed = mode.is_changed() || language.is_changed() || profile.is_changed();
     for (words, mut text) in &mut texts {
-        if mode.is_changed() || language.is_changed() || words.is_added() {
+        if changed || words.is_added() {
             let key = match *mode {
                 InputMode::Keyboard => Some(words.keyboard),
-                InputMode::Touch => words.touch,
+                InputMode::Touch => words.touch.map(|key| key.for_hand(profile.settings.left_handed)),
             };
             set_text(&mut text, key.map(|key| say(language.0, key)).unwrap_or_default());
         }
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    /// The controls' lines name the player's own thumbs, and follow the
+    /// left-handed setting as it is switched.
+    #[test]
+    fn the_controls_hint_follows_the_left_handed_setting() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(InputMode::Touch)
+            .insert_resource(Language(Lang::En))
+            .init_resource::<PlayerProfile>()
+            .add_systems(Update, speak_to_device);
+        let hint = app
+            .world_mut()
+            .spawn(device_label(Key::KeysMove, Key::TouchMove, theme::font::SMALL, theme::PARCHMENT))
+            .id();
+        let shown = |app: &mut App| {
+            app.update();
+            app.world().get::<Text>(hint).unwrap().0.clone()
+        };
+        assert_eq!(shown(&mut app), "LEFT THUMB");
+        app.world_mut().resource_mut::<PlayerProfile>().settings.left_handed = true;
+        assert_eq!(shown(&mut app), "RIGHT THUMB");
+        app.world_mut().resource_mut::<PlayerProfile>().settings.left_handed = false;
+        assert_eq!(shown(&mut app), "LEFT THUMB");
     }
 }
 

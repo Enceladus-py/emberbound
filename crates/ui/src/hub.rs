@@ -3,7 +3,7 @@
 //! people of the camp round it at their work, and the hero walking among them
 //! with the stick or the keys, their dragon trotting behind. Near someone, a
 //! speech bubble with their name shows over them and the Talk button, a wooden
-//! token under the right thumb, lights up;
+//! token under the right thumb (the left with left-handed controls), lights up;
 //! Talk (or E, or Enter) has them greet the hero with one of their lines, and
 //! a second Talk opens their screen: the Smith the Forge, the Quartermaster
 //! the equipment, the Alchemist the potions, the Tailor the Shop, the
@@ -87,7 +87,8 @@ const TALK_SUNK: f32 = 0.14;
 /// How far in from the right the Talk button sits, as a share of a wide
 /// phone's screen: under a resting thumb, between the Tailor and the
 /// Chronicler. On a squarer screen the Tailor stands there, so it moves out
-/// towards the corner, down to this many pixels.
+/// towards the corner, down to this many pixels. With left-handed controls
+/// the right thumb walks, so all of this is mirrored to the left.
 const TALK_INSET: f32 = 0.14;
 const TALK_CORNER: f32 = 24.0;
 /// The screens' width over height from which it is all the way out, and in.
@@ -151,6 +152,9 @@ struct BubbleText;
 struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
+/// The line in the bottom corner that says how to walk and talk.
+#[derive(Component)]
+struct CornerHint;
 /// The Talk button's token: whether a finger or the mouse holds it down, and
 /// how many seconds more it stays sunk.
 #[derive(Component, Default)]
@@ -357,8 +361,11 @@ fn spawn_camp(
                     TextLayout::justify(Justify::Center)
                 )],
             ));
-            // Talk, bottom right, under the thumb: a token with its word below.
+            // Talk, at the bottom under the thumb that does not walk: a token
+            // with its word below.
             let mut token = None;
+            let left_handed = profile.settings.left_handed;
+            let (left, right) = at_side(left_handed, TALK_CORNER);
             let mut talk = root.spawn((
                 Item::Talk,
                 credits::Chrome,
@@ -366,7 +373,8 @@ fn spawn_camp(
                 Node {
                     position_type: PositionType::Absolute,
                     // Where [`place`] puts it on the screen's shape.
-                    right: px(TALK_CORNER),
+                    left,
+                    right,
                     bottom: px(TALK_BOTTOM),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -419,9 +427,12 @@ fn spawn_camp(
                     text_shadow(font::TITLE),
                 )],
             ));
+            // The hint keeps to the corner Talk leaves free.
+            let (left, right) = at_side(!left_handed, 24.0);
             root.spawn((
+                CornerHint,
                 credits::Chrome,
-                Node { position_type: PositionType::Absolute, bottom: px(14), left: px(24), ..default() },
+                Node { position_type: PositionType::Absolute, bottom: px(14), left, right, ..default() },
                 Pickable::IGNORE,
                 children![(
                     label("", font::SMALL, theme::MUTED),
@@ -763,9 +774,9 @@ fn place(
     let hub = &tuning.hub;
     for (item, mut node) in &mut items {
         if *item == Item::Talk {
-            let right = px(talk_inset(lens.screen));
-            if node.right != right {
-                node.right = right;
+            let sides = at_side(profile.settings.left_handed, talk_inset(lens.screen));
+            if (node.left, node.right) != sides {
+                (node.left, node.right) = sides;
             }
         }
         let &Item::Npc(npc) = item else { continue };
@@ -794,7 +805,13 @@ fn place(
     }
 }
 
-/// How far from the right the Talk button is on a `screen` of this size.
+/// The `left` and `right` of a node `inset` pixels in from the left or the
+/// right of the screen.
+fn at_side(left: bool, inset: f32) -> (Val, Val) {
+    if left { (px(inset), Val::Auto) } else { (Val::Auto, px(inset)) }
+}
+
+/// How far from its side the Talk button is on a `screen` of this size.
 fn talk_inset(screen: Vec2) -> f32 {
     let (square, wide) = TALK_SHAPES;
     let share = ((screen.x / screen.y - square) / (wide - square)).clamp(0.0, 1.0);
@@ -939,7 +956,7 @@ pub(super) mod tests {
     /// one's taps, on any shape of screen; on a wide phone it is well in from
     /// the corner.
     #[test]
-    fn the_talk_button_stands_clear_of_the_tailor() {
+    fn the_talk_button_stands_clear_of_the_tailor_and_the_alchemist() {
         let hub = HubTable::shipped();
         for (width, height) in
             [(1024.0, 768.0), (1180.0, 820.0), (1280.0, 800.0), (1280.0, 720.0), (2400.0, 1080.0)]
@@ -953,8 +970,41 @@ pub(super) mod tests {
             let tailor = hub.spec(NpcId::Tailor).unwrap().at.0 - hub.start.0;
             let edge = screen.x * 0.5 + (tailor + TARGET.x * 0.5) * scale;
             assert!(left >= edge, "{width}x{height}: from {left}, the Tailor to {edge}");
+            // Mirrored for left-handed controls, beside the Alchemist.
+            let alchemist = hub.spec(NpcId::Alchemist).unwrap().at.0 - hub.start.0;
+            let edge = screen.x * 0.5 + (alchemist - TARGET.x * 0.5) * scale;
+            assert!(screen.x - left <= edge, "{width}x{height}: to {}, from {edge}", screen.x - left);
         }
         assert!(talk_inset(Vec2::new(1600.0, 720.0)) > 200.0);
+    }
+
+    /// Left-handed players walk with the right thumb: Talk is under the
+    /// left, and the hint in the corner it leaves.
+    #[test]
+    fn the_talk_button_is_under_the_thumb_that_does_not_walk() {
+        let mut app = app();
+        app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
+        app.world_mut().spawn((
+            MainCamera,
+            Transform::default(),
+            Projection::Orthographic(OrthographicProjection::default_2d()),
+        ));
+        let sides = |app: &mut App, left_handed: bool| {
+            app.world_mut().resource_mut::<PlayerProfile>().settings.left_handed = left_handed;
+            // Settings is another screen: the camp opens anew after it.
+            for screen in [GameState::Settings, GameState::Hearth] {
+                app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+                app.update();
+            }
+            let mut items = app.world_mut().query::<(&Item, &Node)>();
+            let talk = items.iter(app.world()).find(|(item, _)| **item == Item::Talk).unwrap().1.clone();
+            let mut hints = app.world_mut().query_filtered::<&Node, With<CornerHint>>();
+            let hint = hints.single(app.world()).unwrap();
+            [(talk.left, talk.right), (hint.left, hint.right)]
+        };
+        let inset = px(talk_inset(Vec2::new(1280.0, 720.0)));
+        assert_eq!(sides(&mut app, false), [(Val::Auto, inset), (px(24), Val::Auto)]);
+        assert_eq!(sides(&mut app, true), [(inset, Val::Auto), (Val::Auto, px(24))]);
     }
 
     fn stand_by(app: &mut App, npc: NpcId) {

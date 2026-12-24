@@ -283,9 +283,10 @@ fn follow(
     }
 }
 
-/// The bubble's line: the prompt in the player's language, for their device.
-fn words(prompt: Prompt, mode: InputMode, lang: Lang, signature: Signature) -> String {
-    let line = Key::Tutorial(prompt.line(mode == InputMode::Touch));
+/// The bubble's line: the prompt in the player's language, for their device
+/// and the hand they play with.
+fn words(prompt: Prompt, mode: InputMode, left_handed: bool, lang: Lang, signature: Signature) -> String {
+    let line = Key::Tutorial(prompt.line(mode == InputMode::Touch)).for_hand(left_handed);
     match prompt {
         Prompt::Lesson(Lesson::Strike) => say_with(lang, line, &[&STRIKE_KILLS]),
         Prompt::Lesson(Lesson::Special) => say_with(lang, line, &[&say(lang, Key::Signature(signature))]),
@@ -299,6 +300,7 @@ fn show_bubble(
     cards: Query<(), With<IntroCard>>,
     mode: Res<InputMode>,
     language: Res<Language>,
+    profile: Res<PlayerProfile>,
     hero: Res<HeroState>,
     mut bubble: Query<&mut Node, With<Bubble>>,
     mut text: Query<&mut Text, With<BubbleText>>,
@@ -314,7 +316,8 @@ fn show_bubble(
         node.display = display;
     }
     if let (Some(prompt), Ok(mut text)) = (prompt, text.single_mut()) {
-        set_text(&mut text, words(prompt, *mode, language.0, hero.hero.signature()));
+        let left_handed = profile.settings.left_handed;
+        set_text(&mut text, words(prompt, *mode, left_handed, language.0, hero.hero.signature()));
     }
 }
 
@@ -448,6 +451,9 @@ mod tests {
         app.world_mut().resource_mut::<Language>().0 = Lang::Tr;
         app.update();
         assert_eq!(bubble(&mut app).as_deref(), Some("3 CANAVAR YEN: SAĞ TARAFI BASILI TUT"));
+        app.world_mut().resource_mut::<PlayerProfile>().settings.left_handed = true;
+        app.update();
+        assert_eq!(bubble(&mut app).as_deref(), Some("3 CANAVAR YEN: SOL TARAFI BASILI TUT"));
         assert!(events(&kept).iter().any(|event| event.contains(r#""lesson":"move","learned":1"#)));
         assert!(!app.world().resource::<PlayerProfile>().tutorial_done, "not done halfway");
     }
@@ -509,14 +515,15 @@ mod tests {
     fn the_special_prompt_names_the_heros_move() {
         let prompt = Prompt::Lesson(Lesson::Special);
         assert_eq!(
-            words(prompt, InputMode::Keyboard, Lang::En, Signature::Dash),
+            words(prompt, InputMode::Keyboard, false, Lang::En, Signature::Dash),
             "PRESS SHIFT OR K FOR YOUR SPECIAL: DASH"
         );
         assert!(
-            words(prompt, InputMode::Touch, Lang::En, Signature::Bulwark).starts_with("TAP THE SMALL BUTTON")
+            words(prompt, InputMode::Touch, false, Lang::En, Signature::Bulwark)
+                .starts_with("TAP THE SMALL BUTTON")
         );
         assert_eq!(
-            words(Prompt::Choose, InputMode::Touch, Lang::En, Signature::Dash),
+            words(Prompt::Choose, InputMode::Touch, false, Lang::En, Signature::Dash),
             "TAP A KUT TO TAKE IT. IT LASTS ALL RUN"
         );
     }
