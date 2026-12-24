@@ -17,11 +17,6 @@ pub enum Wave {
     /// White noise, resampled at the oscillator's pitch: low pitches rumble,
     /// high ones hiss.
     Noise,
-    /// Fire crackle: silence broken by random short pops, about `density`
-    /// a second.
-    Crackle {
-        density: f32,
-    },
 }
 
 /// Loudness over time, in seconds: rise, fall to the sustain level, hold it,
@@ -161,6 +156,23 @@ pub fn render(sound: &Sound, sample_rate: u32) -> Vec<i16> {
     to_pcm(render_mix(sound, sample_rate as f32))
 }
 
+/// Seconds of a loop's end laid over its start.
+const LOOP_OVERLAP: f32 = 0.5;
+
+/// Synthesises a steady `sound` into a loop with no seam: its last half
+/// second fades out over its first, which fades in, so the loop is that much
+/// shorter. Meant for noise, whose loudness stays level through such a fade.
+pub fn render_loop(sound: &Sound, sample_rate: u32) -> Vec<i16> {
+    let mut mix = render_mix(sound, sample_rate as f32);
+    let overlap = ((LOOP_OVERLAP * sample_rate as f32) as usize).min(mix.len() / 2);
+    let tail = mix.split_off(mix.len() - overlap);
+    for (at, (start, end)) in mix.iter_mut().zip(tail).enumerate() {
+        let share = at as f32 / overlap as f32;
+        *start = *start * share.sqrt() + end * (1.0 - share).sqrt();
+    }
+    to_pcm(mix)
+}
+
 /// `sound` mixed at `rate`, as floats, before clamping.
 pub(crate) fn render_mix(sound: &Sound, rate: f32) -> Vec<f32> {
     let mut mix = vec![0.0f32; (sound.length() * rate).ceil() as usize];
@@ -192,8 +204,6 @@ pub(crate) fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
     let mut phase = 0.0f32;
     let mut noise = random() * 2.0 - 1.0;
     let mut filtered = 0.0f32;
-    // Crackle: the pop being played, as samples left and its loudness.
-    let mut pop = (0usize, 0.0f32);
     let ratio = spec.end_hz / spec.start_hz.max(1e-3);
     let alpha = spec.lowpass_hz.map(|cutoff| 1.0 - (-TAU * cutoff / rate).exp());
 
@@ -228,17 +238,6 @@ pub(crate) fn render_voice(spec: &SoundSpec, rate: f32, seed: u64) -> Vec<f32> {
                         noise = random() * 2.0 - 1.0;
                     }
                     noise
-                }
-                Wave::Crackle { density } => {
-                    if pop.0 == 0 && random() < density / rate {
-                        pop = ((rate * (0.002 + 0.006 * random())) as usize, 0.4 + 0.6 * random());
-                    }
-                    if pop.0 > 0 {
-                        pop.0 -= 1;
-                        (random() * 2.0 - 1.0) * pop.1
-                    } else {
-                        0.0
-                    }
                 }
             };
             let mut sample = sample * spec.envelope.level(t) * spec.volume;
@@ -356,6 +355,22 @@ mod tests {
         levels.sort_unstable();
         levels.dedup();
         assert!(levels.len() <= 9, "3 bits leave at most 9 levels, got {}", levels.len());
+    }
+
+    #[test]
+    fn a_loop_of_noise_has_no_seam() {
+        let level = Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 3.0, release: 0.0 };
+        let sound = Sound::of(SoundSpec::tone(Wave::Noise, 300.0, level).lowpass(250.0));
+        let samples = render_loop(&sound, RATE);
+        assert_eq!(samples.len(), (2.5 * RATE as f32) as usize);
+        let jump = |a: i16, b: i16| (a as i32 - b as i32).abs();
+        let biggest = samples.windows(2).map(|w| jump(w[0], w[1])).max().unwrap();
+        assert!(jump(samples[samples.len() - 1], samples[0]) <= biggest, "no click");
+        // Nor a dip or a swell where the ends meet.
+        let loudness =
+            |part: &[i16]| (part.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / part.len() as f64).sqrt();
+        let (seam, rest) = (loudness(&samples[..RATE as usize / 2]), loudness(&samples[RATE as usize / 2..]));
+        assert!((0.75..1.33).contains(&(seam / rest)), "{seam} against {rest}");
     }
 
     #[test]
