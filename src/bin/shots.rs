@@ -564,7 +564,8 @@ fn long_run_end(suffix: &str) -> Vec<Step> {
         Step::Send(vec![Command::Resume]),
         Step::Wait(10),
         Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
-        Step::Wait(60),
+        // Until the offer is up: it takes no answer before.
+        Step::Wait(150),
         shot("revive"),
         Step::Send(vec![Command::GiveUp]),
         Step::Reach(GameState::GameOver),
