@@ -85,13 +85,13 @@ fn round(c: &mut Canvas, cy: f32, paint: impl Fn(f32, f32, f32) -> Option<Rgba>)
 /// `rows` in `body`, its lowest pixels in `shade` and its dots in `dots`,
 /// with its top left at `(x, y)`.
 fn sign(c: &mut Canvas, rows: &[&str], (x, y): (i32, i32), body: Rgba, shade: Rgba, dots: Rgba) {
-    let at = |column: usize, row: usize| rows.get(row).and_then(|line| line.as_bytes().get(column));
-    for row in 0..rows.len() {
-        for column in 0..rows[row].len() {
-            let color = match at(column, row) {
-                Some(b'x') if at(column, row + 1).is_none_or(|below| *below == b'.') => shade,
-                Some(b'x') => body,
-                Some(b'-') => dots,
+    for (row, line) in rows.iter().enumerate() {
+        for (column, pixel) in line.bytes().enumerate() {
+            let below = rows.get(row + 1).and_then(|line| line.as_bytes().get(column));
+            let color = match pixel {
+                b'x' if below.is_none_or(|below| *below == b'.') => shade,
+                b'x' => body,
+                b'-' => dots,
                 _ => continue,
             };
             c.set(x + column as i32, y + row as i32, color);
