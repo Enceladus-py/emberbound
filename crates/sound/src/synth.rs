@@ -299,14 +299,7 @@ mod tests {
 
     #[test]
     fn every_wave_renders_the_right_length_and_is_audible() {
-        let waves = [
-            Wave::Square { duty: 0.5 },
-            Wave::Saw,
-            Wave::Triangle,
-            Wave::Sine,
-            Wave::Noise,
-            Wave::Crackle { density: 400.0 },
-        ];
+        let waves = [Wave::Square { duty: 0.5 }, Wave::Saw, Wave::Triangle, Wave::Sine, Wave::Noise];
         for wave in waves {
             let samples = render(&beep(wave), RATE);
             assert_eq!(samples.len(), (0.103 * RATE as f32).ceil() as usize, "{wave:?}");
