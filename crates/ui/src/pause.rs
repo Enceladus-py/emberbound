@@ -9,6 +9,7 @@
 //! seconds sends [`Command::LeaveRun`]: the run ends as a fall, on its end
 //! screen, so a stray tap never loses it.
 
+use bevy::ecs::schedule::SystemCondition;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{CommandQueue, GameState, Language, PauseCard, PauseScreen, RunPhase, SpriteLibrary};
@@ -34,7 +35,8 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             (
                 (despawn_card, spawn_overlay).chain().run_if(
-                    resource_exists_and_changed::<PauseScreen>.or(resource_exists_and_changed::<Language>),
+                    resource_exists_and_changed::<PauseScreen>
+                        .or_eager(resource_exists_and_changed::<Language>),
                 ),
                 resume,
                 open_settings,
