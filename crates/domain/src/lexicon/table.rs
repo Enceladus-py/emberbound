@@ -447,7 +447,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         GoldEarned => ["Earned +¤{0}", "Kazanılan +¤{0}"],
         PayKills => ["Monsters", "Canavarlar"],
         PayMinutes => ["Minutes", "Dakikalar"],
-        PayDragons => ["Dragons", "Ejderhalar"],
+        PayDragons => ["Bosses", "Bosslar"],
         PayObjectives => ["Objectives", "Görevler"],
         PayClear => ["Realm cleared", "Diyar temizlendi"],
         ReviveHeadline => ["You fell", "Düştün"],
@@ -504,8 +504,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HudHealth => ["HP {0}/{1}", "Can {0}/{1}"],
         HudLevel => ["Lv {0}", "Sv {0}"],
         HudKills => ["Kills {0}", "Leş {0}"],
-        HudDragons => ["Dragons {0}/{1}", "Ejderha {0}/{1}"],
-        HudDragonsCleared => ["Dragons {0}, cleared", "Ejderha {0}, temiz"],
+        HudDragons => ["Bosses {0}/{1}", "Boss {0}/{1}"],
+        HudDragonsCleared => ["Bosses {0}, cleared", "Boss {0}, temiz"],
         HintKeyboard => [
             "Move: WASD / Arrows  -  Attack: Space / J / Click  -  Special: Shift / K  -  Pause: Esc",
             "Yürü: WASD / Oklar  -  Saldır: Boşluk / J / Tık  -  Özel: Shift / K  -  Duraklat: Esc",
@@ -532,7 +532,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         EliteName => ["{0} {1}", "{0} {1}"],
 
         LevelUp => ["Level up", "Seviye atladın"],
-        ChestOffer => ["Elder's hoard", "Kadim hazinesi"],
+        ChestOffer => ["Boss's hoard", "Boss hazinesi"],
         Evolution => ["Weapon evolution", "Silah evrimi"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
@@ -558,24 +558,21 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LeaveConfirm => ["Press again to leave", "Çıkmak için tekrar bas"],
 
         GameOverHeadline => ["The ember fades", "Köz söndü"],
-        GameOverVerdict => [
-            "{0} has fallen and the dragons rule the valley",
-            "{0} düştü, vadiye artık ejderhalar hükmediyor",
-        ],
-        VictoryVerdict => {
-            ["The elder dragons are slain and the valley is free", "Kadim ejderhalar öldü, vadi artık özgür"]
+        GameOverVerdict => {
+            ["{0} has fallen and darkness rules the land", "{0} düştü, diyara artık karanlık hükmediyor"]
         }
+        VictoryVerdict => ["The bosses are slain and the realm is free", "Bosslar öldü, diyar artık özgür"],
         PlayAgain => ["Play again", "Yeniden oyna"],
         MainMenu => ["Main menu", "Ana menü"],
         NewBest => ["New best!", "Yeni rekor!"],
         BestRun => [
-            "Best  {0}/{1} dragons  level {2}  {3} slain  {4}",
-            "Rekor  {0}/{1} ejderha  seviye {2}  {3} leş  {4}",
+            "Best  {0}/{1} bosses  level {2}  {3} slain  {4}",
+            "Rekor  {0}/{1} boss  seviye {2}  {3} leş  {4}",
         ],
         StatTime => ["Time", "Süre"],
         StatLevel => ["Level reached", "Ulaşılan seviye"],
         StatMonsters => ["Monsters slain", "Öldürülen canavar"],
-        StatDragons => ["Dragons slain", "Öldürülen ejderha"],
+        StatDragons => ["Bosses slain", "Öldürülen boss"],
         RunSeed => ["Seed {0}", "Tohum {0}"],
 
         DragonDescends => ["{0} descends", "{0} iniyor"],
@@ -682,9 +679,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
                 ["Tap a kut to take it. It lasts all run", "Almak için bir kuta dokun. Koşu boyunca sürer"]
             }
             Line::Cheer => ["Well done!", "Aferin!"],
-            Line::Ready => {
-                ["You are ready. Now find the elder dragons!", "Artık hazırsın. Şimdi kadim ejderhaları bul!"]
-            }
+            Line::Ready => ["You are ready. Now find the bosses!", "Artık hazırsın. Şimdi bossları bul!"],
         },
         GuardianWakes => ["{0} wakes in the sand", "{0} kumların içinde uyanıyor"],
         SerpentSurfaces => ["{0} bursts from the dunes", "{0} kum tepelerinden fırlıyor"],
@@ -694,7 +689,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "{0}: the elder you met in Yarpak, at home in the ash",
             "{0}: Yarpak'ta karşılaştığın kadim ejder, küllü yurdunda",
         ],
-        EldersReturn => ["The elders return, together", "Kadim ejderler birlikte geri döndü"],
+        EldersReturn => ["The bosses return, together", "Bosslar birlikte geri döndü"],
         RealmCleared => ["Realm cleared", "Diyar temizlendi"],
         EncoreBegins => [
             "Your win is kept. Fight on: the bosses return in pairs",
@@ -823,7 +818,7 @@ fn daily_order(kind: objective::ObjectiveKind) -> [&'static str; 2] {
         Untouched => ["Stay unhurt for a while", "Bir süre yara alma"],
         Frenzy => ["Slay a long chain", "Art arda düşman yen"],
         Keen => ["Land critical hits", "Kritik vuruşlar yap"],
-        Reckoning => ["Slay an elder dragon in time", "Süre dolmadan ejder yen"],
+        Reckoning => ["Slay a boss in time", "Süre dolmadan boss yen"],
         Embers => ["Gather embers", "Köz topla"],
         Ascent => ["Level up in time", "Süre dolmadan seviye atla"],
         Cull => ["Clear the marked ring", "İşaretli halkayı temizle"],
@@ -991,7 +986,7 @@ fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
         Stat::HaloDamage => ["ember halo damage", "köz halesi hasarı"],
         Stat::SkyfallDamage => ["falling star damage", "kayan yıldız hasarı"],
         Stat::RushHaste => ["attack speed per recent kill", "son öldürme başına saldırı hızı"],
-        Stat::BossDamage => ["damage to elder dragons", "kadim ejderhalara hasar"],
+        Stat::BossDamage => ["damage to bosses", "bosslara hasar"],
         Stat::WardSeconds => ["seconds for the ember ward to rekindle", "köz kalkanının yenilenme süresi"],
         Stat::ArcShare => ["of critical damage arcing on", "kritik hasarın sıçrayan payı"],
         Stat::LevelHeal => ["health healed per level", "seviye başına iyileşen can"],
@@ -1217,7 +1212,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
             "Each kill hastens your attacks by 8% for 3 seconds, up to 5 kills",
             "Her öldürme 3 saniyeliğine saldırılarını %8 hızlandırır, en çok 5 öldürme",
         ],
-        Boon::Dragonbane => ["+25% damage to elder dragons", "Kadim ejderhalara +%25 hasar"],
+        Boon::Dragonbane => ["+25% damage to bosses", "Bosslara +%25 hasar"],
         Boon::EmberWard => [
             "A ward of embers turns aside one blow, rekindling after 12 seconds",
             "Bir köz kalkanı bir darbeyi savuşturur, 12 saniye sonra yeniden yanar",
@@ -1356,15 +1351,13 @@ fn achievement_blurb(id: Feat) -> [&'static str; 2] {
         Feat::FirstVictory => ["Win a run", "Bir turu kazan"],
         Feat::Champion => ["Win {0} runs", "{0} tur kazan"],
         Feat::MonsterBane | Feat::LegionBreaker => ["Slay {0} monsters", "{0} canavar öldür"],
-        Feat::Dragonslayer => ["Slay {0} elder dragons", "{0} kadim ejderha öldür"],
+        Feat::Dragonslayer => ["Slay {0} bosses", "{0} boss öldür"],
         Feat::Hearthbound => ["Fight for {0} minutes in all", "Toplam {0} dakika savaş"],
         Feat::RisingFlame | Feat::Blazing => ["Reach level {0} in a run", "Bir turda {0}. seviyeye ulaş"],
         Feat::Cleaver => ["Slay {0} monsters in one run", "Tek turda {0} canavar öldür"],
         Feat::KutCollector => ["Hold {0} different kuts in one run", "Tek turda {0} farklı kut taşı"],
         Feat::CursedBargain => ["Take a cursed kut", "Lanetli bir kut al"],
-        Feat::SwiftHunter => {
-            ["Slay an elder dragon in the first {0} minutes", "İlk {0} dakikada bir kadim ejderha öldür"]
-        }
+        Feat::SwiftHunter => ["Slay a boss in the first {0} minutes", "İlk {0} dakikada bir boss öldür"],
         Feat::Untouchable => [
             "Win a run without a scratch after minute {0}",
             "{0}. dakikadan sonra hiç yara almadan bir tur kazan",
@@ -1429,11 +1422,9 @@ fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 
         (Keen, 0) => ["Land critical hits: {0}/{1}", "Kritik vuruş indir: {0}/{1}"],
         (Keen, 1) => ["Keen strikes: {0}/{1}", "Keskin darbeler: {0}/{1}"],
         (Keen, _) => ["Eagle's eye: {0}/{1} crits", "Kartal gözü: {0}/{1} kritik"],
-        (Reckoning, 0) => ["Slay an elder dragon within {0} min", "{0} dakika içinde bir ejderha yen"],
-        (Reckoning, 1) => ["The elder's reckoning: {0} min", "Kadimin hesabı: {0} dakika"],
-        (Reckoning, _) => {
-            ["Kam's omen: a dragon falls within {0} min", "Kamın kehaneti: {0} dakikada ejderha"]
-        }
+        (Reckoning, 0) => ["Slay a boss within {0} min", "{0} dakika içinde bir boss yen"],
+        (Reckoning, 1) => ["The boss's reckoning: {0} min", "Bossun hesabı: {0} dakika"],
+        (Reckoning, _) => ["Kam's omen: a boss falls within {0} min", "Kamın kehaneti: {0} dakikada boss"],
         (Embers, 0) => ["Gather embers: {0}/{1}", "Köz topla: {0}/{1}"],
         (Embers, 1) => ["Feed the hearth: {0}/{1} embers", "Ocağı besle: {0}/{1} köz"],
         (Embers, _) => ["Kut of the flame: {0}/{1} embers", "Alevin kutu: {0}/{1} köz"],

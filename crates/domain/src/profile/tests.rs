@@ -16,6 +16,7 @@ fn rich_profile() -> Profile {
         },
         settings: Settings {
             language: Lang::Tr,
+            language_picked: true,
             screen_shake: false,
             haptics: false,
             stick_size: StickSize::Large,

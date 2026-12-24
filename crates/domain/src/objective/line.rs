@@ -98,10 +98,7 @@ mod tests {
             line(Lang::En, &with(sample(ObjectiveKind::Frenzy), 7, 0)),
             "Frenzy: 7/20 slain, 2 s apart"
         );
-        assert_eq!(
-            line(Lang::En, &with(sample(ObjectiveKind::Reckoning), 0, 0)),
-            "Slay an elder dragon within 6 min"
-        );
+        assert_eq!(line(Lang::En, &with(sample(ObjectiveKind::Reckoning), 0, 0)), "Slay a boss within 6 min");
         assert_eq!(
             line(Lang::Tr, &with(sample(ObjectiveKind::Ascent), 0, 0)),
             "5 dakika içinde 8. seviyeye ulaş"

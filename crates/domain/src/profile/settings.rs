@@ -192,8 +192,12 @@ impl Volumes {
 /// The player's preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
-    /// Never detected: English until the player picks another.
+    /// The device's language ([`Settings::follow_device`]) until the player
+    /// picks one.
     pub language: Lang,
+    /// Whether the player picked the language: the device's never changes it
+    /// after that. A save from before this was kept counts as picked.
+    pub language_picked: bool,
     pub screen_shake: bool,
     pub haptics: bool,
     pub stick_size: StickSize,
@@ -215,6 +219,21 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// The player picks `language` on the Settings screen: it holds from then
+    /// on, whatever the device speaks.
+    pub fn choose_language(&mut self, language: Lang) {
+        self.language = language;
+        self.language_picked = true;
+    }
+
+    /// Speaks the device's language (English when the game doesn't have it)
+    /// while the player has not picked one.
+    pub fn follow_device(&mut self, device: Option<Lang>) {
+        if !self.language_picked {
+            self.language = device.unwrap_or_default();
+        }
+    }
+
     /// The player picks `quality` on the Settings screen: the game never
     /// changes it by itself after that.
     pub fn choose_graphics(&mut self, quality: GraphicsQuality) {
@@ -241,6 +260,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             language: Lang::En,
+            language_picked: false,
             screen_shake: true,
             haptics: true,
             stick_size: StickSize::Medium,
