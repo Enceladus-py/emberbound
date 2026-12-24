@@ -3,7 +3,7 @@
 //! boon cards and the pause screen show about them.
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, GameState, HeroState, Language, RunPhase};
+use emberbound_core::{Announce, GameState, HeroState, Language, PauseScreen, RunPhase};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::lexicon::{Key, Lang, fill, text};
 use emberbound_domain::progression::HeroStats;
@@ -18,22 +18,42 @@ pub(crate) fn plugin(app: &mut App) {
         Update,
         announce_awakenings.run_if(in_state(GameState::InRun)).run_if(resource_changed::<HeroState>),
     )
-    .add_systems(OnEnter(RunPhase::Paused), show_awake_on_pause);
+    .add_systems(OnEnter(RunPhase::Paused), show_awake_on_pause)
+    .add_systems(
+        Update,
+        show_awake_on_pause
+            .run_if(in_state(RunPhase::Paused))
+            .run_if(resource_exists_and_changed::<PauseScreen>),
+    );
 }
 
-/// Under the pause screen, the synergies awake this run, if any.
+/// The pause screen's line of synergies.
+#[derive(Component)]
+struct AwakeOnPause;
+
+/// Under the pause card, the synergies awake this run, if any; written anew
+/// when the card comes back, in the language it comes back in.
 fn show_awake_on_pause(
     mut commands: Commands,
     hero: Res<HeroState>,
     language: Res<Language>,
     intro: Query<(), With<IntroCard>>,
+    screen: Res<PauseScreen>,
+    shown: Query<Entity, With<AwakeOnPause>>,
 ) {
+    for line in &shown {
+        commands.entity(line).despawn();
+    }
+    if *screen != PauseScreen::Card {
+        return;
+    }
     // The tutorial's opening card freezes the fight and speaks for itself.
     if !intro.is_empty() {
         return;
     }
     let Some(line) = awake_line(&hero.stats, language.0) else { return };
     commands.spawn((
+        AwakeOnPause,
         DespawnOnExit(RunPhase::Paused),
         DespawnOnExit(GameState::InRun),
         // Over the pause screen's veil.

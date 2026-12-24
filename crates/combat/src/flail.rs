@@ -1,6 +1,8 @@
 //! The Wyrmcaller's Chain Flail: while she swings it, a spiked ball circles
 //! her at the weapon's reach and strikes every enemy of the horde it meets,
-//! each at most once per attack cooldown. Its blows are counted by
+//! each at most once per attack cooldown. The chain strikes too, so what
+//! clings to her inside the ball's circle (a leech) is struck. Its blows are
+//! counted by
 //! [`crate::sword`] (the swing cue, the strike pose, a Crescent Wave every
 //! few blows); this module flies the ball and lands its hits.
 
@@ -49,6 +51,14 @@ pub fn spawn(
     ));
 }
 
+/// How far `point` is from the chain between the hero at `origin` and the
+/// `ball`.
+fn from_chain(point: Vec2, origin: Vec2, ball: Vec2) -> f32 {
+    let chain = ball - origin;
+    let along = ((point - origin).dot(chain) / chain.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
+    point.distance(origin + chain * along)
+}
+
 /// Where the ball stands, `reach` from `origin` at `angle`.
 fn ball_at(origin: Vec2, angle: f32, reach: f32) -> Vec2 {
     origin + Vec2::from_angle(angle) * reach
@@ -57,7 +67,7 @@ fn ball_at(origin: Vec2, angle: f32, reach: f32) -> Vec2 {
 /// While the hero swings, flies the ball round her (`speed` world units a
 /// second along its circle, so a longer reach turns more slowly, and faster
 /// as cooldown boons shorten her attack cooldown) and strikes
-/// every enemy it touches that it has not struck within the attack
+/// every enemy it or its chain touches that it has not struck within the attack
 /// cooldown, throwing it away from her. Let go, the ball hangs still and
 /// hidden and strikes nothing.
 #[allow(clippy::type_complexity)]
@@ -105,7 +115,8 @@ pub fn whirl(
             if *team != Team::Horde || target_health.is_dead() {
                 continue;
             }
-            if at.translation.truncate().distance(ball) > weapon.spread + body.radius {
+            let at = at.translation.truncate();
+            if at.distance(ball) > weapon.spread + body.radius && from_chain(at, origin, ball) > body.radius {
                 continue;
             }
             if flail.struck.iter().any(|(struck, _)| *struck == target) {
@@ -184,7 +195,8 @@ mod tests {
             })
             .collect();
         let friend = spawn_target(&mut app, Team::Hero, Vec2::new(0.0, -reach));
-        // Inside the circle and well outside it: the ball never meets them.
+        // Clinging to her, inside the circle, the chain strikes it; well
+        // outside it, nothing does.
         let inside = spawn_target(&mut app, Team::Horde, Vec2::ZERO);
         let outside = spawn_target(&mut app, Team::Horde, Vec2::new(reach * 3.0, 0.0));
 
@@ -201,7 +213,7 @@ mod tests {
         for target in &around {
             assert!(hits.contains(target), "struck all around");
         }
-        assert!(!hits.contains(&friend) && !hits.contains(&inside) && !hits.contains(&outside));
+        assert!(!hits.contains(&friend) && hits.contains(&inside) && !hits.contains(&outside));
         // In one turn the ball met each of them once.
         for target in &around {
             assert_eq!(hits.iter().filter(|hit| *hit == target).count(), 1, "{turn} s a turn");

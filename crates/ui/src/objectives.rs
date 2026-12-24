@@ -73,6 +73,10 @@ struct ObjectiveLine(usize);
 #[derive(Component)]
 struct Tracker;
 
+/// The title line's words.
+#[derive(Component)]
+struct TrackerTitle(Key);
+
 /// The title line's count of objectives done, such as "1/3".
 #[derive(Component)]
 struct DoneCount;
@@ -185,7 +189,11 @@ fn spawn_tracker(
         Pickable::IGNORE,
         ChildOf(tracker),
         children![
-            (label(say(lang, title), font::SMALL, theme::EMBER), Node { flex_grow: 1.0, ..default() }),
+            (
+                TrackerTitle(title),
+                label(say(lang, title), font::SMALL, theme::EMBER),
+                Node { flex_grow: 1.0, ..default() }
+            ),
             (DoneCount, label("", font::SMALL, theme::PARCHMENT)),
             (FoldMark, label("-", font::SMALL, theme::MUTED)),
         ],
@@ -215,8 +223,14 @@ fn update_tracker(
     stats: Res<RunStats>,
     language: Res<Language>,
     mut lines: Query<(&ObjectiveLine, &mut Text, &mut TextColor)>,
+    mut titles: Query<(&TrackerTitle, &mut Text), Without<ObjectiveLine>>,
 ) {
     let lang = language.0;
+    if language.is_changed() {
+        for (title, mut shown) in &mut titles {
+            set_text(&mut shown, say(lang, title.0));
+        }
+    }
     for (ObjectiveLine(index), mut shown, mut color) in &mut lines {
         let Some(state) = stats.objectives.0.get(*index) else { continue };
         set_text(&mut shown, upper(lang, &line(lang, state)));
