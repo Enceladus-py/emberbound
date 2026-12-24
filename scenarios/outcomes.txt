@@ -12,9 +12,10 @@ bulwark_reflection.ron: InRun hero=140/140 lv=2 kills=6 slain=0 monsters=34 boss
 bulwark_wingbeat.ron: InRun hero=108/140 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 buzhan_true_form.ron: InRun hero=161/175 lv=30 kills=516 slain=5 cleared monsters=25 bosses=[FrostDrakeTrue@43%,FrostShaman@21%] objectives=2
 buzkar.ron: InRun hero=80/100 lv=5 kills=271 slain=3 cleared monsters=14 bosses=[] objectives=1
-chain_flail.ron: InRun hero=74/100 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
-chain_flail_fervor.ron: InRun hero=119/125 lv=4 kills=23 slain=0 monsters=17 bosses=[] objectives=1
-chain_flail_fury.ron: InRun hero=61/85 lv=7 kills=93 slain=0 monsters=67 bosses=[MossWyrm@100%] objectives=0
+chain_flail.ron: InRun hero=59/85 lv=3 kills=21 slain=0 monsters=19 bosses=[] objectives=0
+chain_flail_fervor.ron: InRun hero=64/85 lv=4 kills=22 slain=0 monsters=18 bosses=[] objectives=1
+chain_flail_finisher.ron: InRun hero=83/85 lv=6 kills=87 slain=0 monsters=73 bosses=[MossWyrm@100%] objectives=1
+chain_flail_fury.ron: InRun hero=85/85 lv=7 kills=92 slain=0 monsters=68 bosses=[MossWyrm@100%] objectives=0
 combo_finisher.ron: InRun hero=76/100 lv=2 kills=6 slain=0 monsters=18 bosses=[] objectives=0
 crossbow.ron: InRun hero=54/80 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 crossbow_reach.ron: InRun hero=54/80 lv=4 kills=42 slain=0 monsters=38 bosses=[] objectives=0

@@ -1,0 +1,23 @@
+// Regression (#507): every third blow of the Chain Flail is a combo finisher,
+// as with every other weapon: the ball flies further out, hits
+// `patterns.combo.damage` times as hard and throws further. Only its sound
+// said so. Whirling the ball for 10 s in a 160-monster horde, she makes 87
+// kills at this seed; with a ball that knows no finisher, 65.
+(
+    seed: 16,
+    ticks: 600,
+    loadout: (Wyrmcaller, Cinder, Emberwood),
+    weapon: ChainFlail,
+    commands: [
+        SpawnHorde(count: 160),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 599, hero_alive: true, kills_at_least: 80),
+    ],
+)

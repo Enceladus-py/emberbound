@@ -4,7 +4,7 @@
 //! clings to her inside the ball's circle (a leech) is struck. Its blows are
 //! counted by
 //! [`crate::sword`] (the swing cue, the strike pose, a Crescent Wave every
-//! few blows); this module flies the ball and lands its hits.
+//! few blows, the combo); this module flies the ball and lands its hits.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -68,7 +68,8 @@ fn ball_at(origin: Vec2, angle: f32, reach: f32) -> Vec2 {
 /// second along its circle, so a longer reach turns more slowly, and faster
 /// as cooldown boons and Asena's Fury shorten her attack cooldown) and strikes
 /// every enemy it or its chain touches that it has not struck within the attack
-/// cooldown, throwing it away from her. Let go, the ball hangs still and
+/// cooldown, throwing it away from her. While a combo finisher is the blow
+/// under way (#507), the ball flies further out and strikes harder. Let go, the ball hangs still and
 /// hidden and strikes nothing.
 #[allow(clippy::type_complexity)]
 pub fn whirl(
@@ -77,6 +78,7 @@ pub fn whirl(
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     fury: Res<crate::rush::Fury>,
+    swing: Res<crate::sword::SwingCooldown>,
     hero: Single<(&Transform, &Health), (With<Player>, Without<Flail>)>,
     mut flails: Query<(&mut Flail, &mut Transform, &mut Visibility, &mut Interpolated)>,
     targets: Query<(Entity, &Transform, &Team, &Health, &Body), (Without<Flail>, Without<Player>)>,
@@ -88,7 +90,9 @@ pub fn whirl(
     let stats = &hero_state.stats;
     let (_, weapon) = tuning.roster.specs(hero_state.hero, hero_state.weapon);
     let origin = hero_transform.translation.truncate();
-    let reach = stats.attack_reach;
+    let combo = &tuning.roster.patterns.combo;
+    let finisher = swing.finishing();
+    let reach = stats.attack_reach * if finisher { combo.reach } else { 1.0 };
     // Asena's Fury and Last Light shorten the cooldown as they do a swing's
     // (see `crate::sword::swing`): the quicker one wins.
     let cooldown =
@@ -114,6 +118,7 @@ pub fn whirl(
             *visibility = Visibility::Inherited;
         }
         let attack = stats.sword_attack(health.fraction());
+        let attack = if finisher { combo.finish(attack) } else { attack };
         for (target, at, team, target_health, body) in &targets {
             if *team != Team::Horde || target_health.is_dead() {
                 continue;
@@ -154,6 +159,7 @@ mod tests {
             .init_resource::<Assets<TextureAtlasLayout>>()
             .add_plugins(CorePlugin)
             .init_resource::<crate::rush::Fury>()
+            .init_resource::<crate::sword::SwingCooldown>()
             .add_systems(Update, whirl);
         let tuning = app.world().resource::<Tuning>().clone();
         *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, HeroId::Wyrmcaller, weapon);
@@ -222,6 +228,31 @@ mod tests {
         for target in &around {
             assert_eq!(hits.iter().filter(|hit| *hit == target).count(), 1, "{turn} s a turn");
         }
+    }
+
+    /// #507: during a combo's third blow the ball flies further out, hits
+    /// harder and throws further, as every other weapon's finisher does.
+    #[test]
+    fn a_finisher_swings_the_ball_harder_and_wider() {
+        let blow = |finisher: bool| {
+            let mut app = app(WeaponId::ChainFlail);
+            app.insert_resource(crate::sword::SwingCooldown::struck(finisher));
+            // A dragon the ball never misses.
+            let body = Body { radius: 60.0, walks: false };
+            app.world_mut().spawn((Team::Horde, body, Transform::default(), Health::full(500.0)));
+            app.update();
+            let mut balls = app.world_mut().query_filtered::<&Transform, With<Flail>>();
+            let ball = balls.single(app.world()).unwrap();
+            let out = ball.translation.truncate().length();
+            let hits = app.world_mut().resource_mut::<Messages<DamageRequest>>().drain().collect::<Vec<_>>();
+            assert_eq!(hits.len(), 1);
+            (hits[0].attack, out)
+        };
+        let combo = Roster::shipped().patterns.combo;
+        let ((plain, near), (finisher, far)) = (blow(false), blow(true));
+        assert_eq!(finisher.damage, plain.damage * combo.damage);
+        assert_eq!(finisher.knockback, plain.knockback * combo.knockback);
+        assert!((far - near * combo.reach).abs() < 0.01, "{far} beside {near}");
     }
 
     #[test]
