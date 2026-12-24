@@ -1,16 +1,21 @@
-name: Nightly APKs
+name: Android APKs
 
-# Every night there is something new on main, builds the two Android apps and
-# puts them on the `nightly` pre-release, in place of the night before's:
-# the game as players get it, and one with everything open. See docs/mobile.md.
+# Every merge to main builds the two Android apps and puts them on the
+# `nightly` pre-release (a fixed link), in place of the last ones: the game as
+# players get it, and one with everything open. See docs/mobile.md.
 on:
-  schedule:
-    - cron: "43 0 * * *"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "scenarios/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One at a time; of the merges that come meanwhile, only the last is built.
 concurrency:
   group: nightly
   cancel-in-progress: false
@@ -31,40 +36,33 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Is there anything new?
-        id: news
+        with:
+          # The build's number is how many commits main has.
+          fetch-depth: 0
+      - name: Number the build
         run: |
-          last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" --jq .object.sha 2>/dev/null || true)
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
-            echo "Nothing new since the last nightly." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.news.outputs.build
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-        if: steps.news.outputs.build
       - uses: actions/setup-java@v4
-        if: steps.news.outputs.build
         with:
           distribution: temurin
           java-version: "17"
       - name: Install the Android tools
-        if: steps.news.outputs.build
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
           cargo install cargo-ndk --locked
       - name: Build
-        if: steps.news.outputs.build
         working-directory: mobile/android
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
           ALAZ_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ALAZ_KEY_ALIAS: alaz
         run: |
-          # Signed with another key each night, no night could install over the last.
+          # Signed with another key each time, no build could install over the last.
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$ALAZ_KEYSTORE_PASSWORD" ]; then
             echo "::error::Set the secrets ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD (docs/mobile.md)."
             exit 1
@@ -72,7 +70,7 @@ jobs:
           export ALAZ_KEYSTORE="$RUNNER_TEMP/alaz.jks"
           trap 'rm -f "$ALAZ_KEYSTORE"' EXIT
           echo "$KEYSTORE_BASE64" | base64 --decode > "$ALAZ_KEYSTORE"
-          ./gradlew --no-daemon --console=plain assembleRelease -Pnightly="$(date -u +%Y%m%d)"
+          ./gradlew --no-daemon --console=plain assembleRelease -Pbuild="$BUILD"
           mkdir -p "$GITHUB_WORKSPACE/apks"
           cp app/build/outputs/apk/game/release/app-game-release.apk "$GITHUB_WORKSPACE/apks/alaz.apk"
           cp app/build/outputs/apk/everything/release/app-everything-release.apk "$GITHUB_WORKSPACE/apks/alaz-test.apk"
@@ -80,10 +78,9 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           done
       - name: Publish
-        if: steps.news.outputs.build
         run: |
           cat > notes.md <<END
-          Built $(date -u +%Y-%m-%d) from ${GITHUB_SHA:0:7}, for Android 8 and newer.
+          Version $VERSION, build $BUILD (shown in the settings). Built $(date -u +%Y-%m-%d) from ${GITHUB_SHA:0:7}, for Android 8 and newer.
 
           - **alaz.apk**: the game. Everything is earned by playing.
           - **alaz-test.apk**: for trying things out. Everything is open, with a full wallet.
@@ -92,4 +89,4 @@ jobs:
           END
           gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
           gh release create nightly apks/alaz.apk apks/alaz-test.apk --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "Nightly Android build" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "Android $VERSION-build.$BUILD" --notes-file notes.md

@@ -18,9 +18,13 @@ val cargoProfile = providers.gradleProperty("cargoProfile").getOrElse("release")
 // Cargo features, such as `-PcargoFeatures=cheats` for the debug keys.
 val cargoFeatures = providers.gradleProperty("cargoFeatures").getOrElse("")
 
-// A nightly build's date, `-Pnightly=20261224`: later nights install over
-// earlier ones.
-val nightly = providers.gradleProperty("nightly").getOrElse("")
+// The number of a build for others to install, `-Pbuild=512`: later ones
+// install over earlier ones.
+val buildNumber = providers.gradleProperty("build").getOrElse("")
+
+// The first nightly builds had their date for a version code (20261224):
+// numbered on from above it, so that these install over those.
+val firstVersionCode = 30_000_000
 
 // The key release APKs are signed with, from the environment; without it,
 // this computer's debug key, for trying a release out.
@@ -44,8 +48,12 @@ android {
         // The audio (AAudio) needs Android 8.
         minSdk = 26
         targetSdk = 35
-        versionName = gameVersion.drop(1).joinToString(".") + if (nightly.isEmpty()) "" else "-$nightly"
-        versionCode = nightly.toIntOrNull() ?: gameVersion.drop(1).fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = gameVersion.drop(1).joinToString(".") + if (buildNumber.isEmpty()) "" else "-build.$buildNumber"
+        versionCode = if (buildNumber.isEmpty()) {
+            gameVersion.drop(1).fold(0) { code, part -> code * 100 + part.toInt() }
+        } else {
+            firstVersionCode + buildNumber.toInt()
+        }
         ndk { abiFilters += abis }
     }
 
@@ -106,6 +114,7 @@ dependencies {
 abstract class CargoNdk @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Input abstract val abis: ListProperty<String>
     @get:Input abstract val cargoArguments: ListProperty<String>
+    @get:Input abstract val buildNumber: Property<String>
     @get:Internal abstract val repository: DirectoryProperty
     @get:Internal abstract val ndk: DirectoryProperty
     @get:OutputDirectory abstract val libraries: DirectoryProperty
@@ -117,6 +126,8 @@ abstract class CargoNdk @Inject constructor(private val exec: ExecOperations) : 
         exec.exec {
             workingDir = repository.get().asFile
             environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+            // Shown in the game's settings.
+            environment("ALAZ_BUILD", buildNumber.get())
             commandLine(
                 listOf("cargo", "ndk", "--platform", "26", "-o", libraries.get().asFile.path) +
                     abis.get().flatMap { listOf("-t", it) } + "build" + cargoArguments.get(),
@@ -130,6 +141,7 @@ val cargoNdk = tasks.register<CargoNdk>("cargoNdk") {
     repository.set(this@Build_gradle.repository)
     ndk.set(androidComponents.sdkComponents.ndkDirectory)
     abis.set(this@Build_gradle.abis)
+    buildNumber.set(this@Build_gradle.buildNumber)
     cargoArguments.set(
         listOf("-p", "emberbound_android", "--profile", cargoProfile, "--locked") +
             if (cargoFeatures.isEmpty()) emptyList() else listOf("--features", cargoFeatures),
