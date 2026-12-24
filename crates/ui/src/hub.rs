@@ -151,10 +151,19 @@ struct BubbleText;
 struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
-/// The Talk button's token, and how many seconds more it stays sunk.
+/// The Talk button's token: whether a finger or the mouse holds it down, and
+/// how many seconds more it stays sunk.
 #[derive(Component, Default)]
 struct TalkToken {
+    held: bool,
     sunk: f32,
+}
+
+/// Holds the Talk button's token down, or lets it up.
+fn hold(tokens: &mut Query<&mut TalkToken>, held: bool) {
+    for mut token in tokens {
+        token.held = held;
+    }
 }
 /// The night over the camp as it opens, the same as behind every menu, so
 /// leaving one the camp fades in instead of popping up piece by piece.
@@ -365,8 +374,6 @@ fn spawn_camp(
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
-                // Whether a finger is on it.
-                Interaction::default(),
             ));
             talk.with_children(|talk| {
                 token = Some(talk.spawn((TalkToken::default(), talk_token(&library))).id());
@@ -380,6 +387,10 @@ fn spawn_camp(
                 // It always has the focus, so it keeps no frame for it.
                 talk.insert(crate::menu::FocusRing(token));
             }
+            talk.observe(|_: On<PointerPress>, mut tokens: Query<&mut TalkToken>| hold(&mut tokens, true))
+                .observe(|_: On<PointerRelease>, mut tokens: Query<&mut TalkToken>| hold(&mut tokens, false))
+                .observe(|_: On<PointerOut>, mut tokens: Query<&mut TalkToken>| hold(&mut tokens, false))
+                .observe(|_: On<PointerCancel>, mut tokens: Query<&mut TalkToken>| hold(&mut tokens, false));
             root.spawn(daily_card(&library, &profile, &daily, lang));
             // Settings, top left; the wallet top right.
             root.spawn((
@@ -447,12 +458,9 @@ fn turn_token(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mut pressed: MessageReader<MenuPressed>,
     items: Query<&Item>,
-    fingers: Query<(&Item, &Interaction)>,
     mut tokens: Query<(&mut TalkToken, &mut ImageNode)>,
 ) {
-    let held = fingers.iter().any(|(item, on)| *item == Item::Talk && *on == Interaction::Pressed);
     let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
-        || held
         || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
     let near = hero.at.and_then(|at| tuning.hub.in_reach(at, profile.stats.runs));
     let face = match (near, hero.talking) {
@@ -461,7 +469,7 @@ fn turn_token(
         (None, _) => TalkFace::Quiet,
     };
     for (mut token, mut image) in &mut tokens {
-        let sunk = if tapped { TALK_SUNK } else { (token.sunk - time.delta_secs()).max(0.0) };
+        let sunk = if tapped || token.held { TALK_SUNK } else { (token.sunk - time.delta_secs()).max(0.0) };
         if token.sunk != sunk {
             token.sunk = sunk;
         }
@@ -905,11 +913,7 @@ pub(super) mod tests {
         app.update();
         assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, false));
         // A finger resting on it keeps it down.
-        let mut buttons = app.world_mut().query::<(&Item, &mut Interaction)>();
-        for (item, mut on) in buttons.iter_mut(app.world_mut()) {
-            assert_eq!(*item, Item::Talk);
-            *on = Interaction::Pressed;
-        }
+        app.world_mut().query::<&mut TalkToken>().single_mut(app.world_mut()).unwrap().held = true;
         app.update();
         assert_eq!(frame(&mut app), talk_frame(TalkFace::Open, true), "held");
     }
