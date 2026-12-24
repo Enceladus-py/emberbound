@@ -12,5 +12,5 @@
 # Set CARGO_TARGET_DIR to share one build cache between helpers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build -q --profile sim -p emberbound --no-default-features --bin sim
+cargo build -q --profile sim -p emberbound --no-default-features --features unlocked --bin sim
 exec "${CARGO_TARGET_DIR:-target}/sim/sim" "$@"

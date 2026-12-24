@@ -89,7 +89,8 @@ jni = "0.21"
 [features]
 default = ["presentation", "unlocked"]
 # While testing, every hero, weapon, dragon and realm can be picked whatever the profile owns. The web and
-# desktop builds have it for now; the Android app does not (crates/android), so there they are earned.
+# desktop builds have it for now, and so must a lean `sim` build (`--no-default-features --features unlocked`), so
+# that a script plays the hero it names; the Android app does not (crates/android), so there they are earned.
 unlocked = ["emberbound_domain/unlocked"]
 # Everything a player sees, hears and touches: the window, renderer, UI, sound and devices.
 # Without it (`--no-default-features`) only the headless gameplay and the `sim` tool build,
