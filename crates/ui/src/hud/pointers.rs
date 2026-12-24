@@ -30,6 +30,8 @@ const INSET: Vec2 = Vec2::new(66.0, 62.0);
 const SIZE: f32 = 48.0;
 /// How far from the pointer's middle its arrow sits.
 const ARROW_OUT: f32 = 38.0;
+/// The height of the line the distance is written on.
+const AWAY_LINE: f32 = 20.0;
 /// How far under a pointer's middle the distance written there ends.
 const AWAY_DOWN: f32 = SIZE / 2.0 + 24.0;
 /// Two pointers nearer each other than this would lie over each other.
@@ -164,6 +166,12 @@ fn clear_of(taken: &[Rect], point: Vec2, size: Vec2) -> Vec2 {
         .unwrap_or(point)
 }
 
+/// How far down a pointer that points `way` (y down) its distance is
+/// written, from its top: under it, or over it when the arrow is below.
+fn away_top(way: Vec2) -> f32 {
+    if way.y > 0.45 { -AWAY_LINE - 3.0 } else { SIZE + 3.0 }
+}
+
 /// Something out of sight worth pointing at, and where on the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Target {
@@ -228,7 +236,7 @@ fn point(
     mut icons: Query<(&Icon, &mut ImageNode), Without<Arrow>>,
     mut arrows: Query<(&Arrow, &mut UiTransform), (Without<Pointer>, Without<ImageNode>)>,
     mut heads: Query<(&Arrow, &mut ImageNode), Without<Icon>>,
-    mut texts: Query<(&Away, &mut Text)>,
+    mut texts: Query<(&Away, &mut Text, &mut Node)>,
 ) {
     let (Ok((eye, Projection::Orthographic(lens))), Ok(layer)) = (camera.single(), layer.single()) else {
         return;
@@ -304,9 +312,14 @@ fn point(
             turn_icon(&mut image, ARROW, way(target));
         }
     }
-    for (&Away(index), mut text) in &mut texts {
+    for (&Away(index), mut text, mut node) in &mut texts {
         if let Some(target) = shown.get(index) {
             set_text(&mut text, say_with(language.0, Key::Paces, &[&target.away]));
+            // Moved from its place under the pointer.
+            let top = px(away_top(way(target)) - away_top(Vec2::ZERO));
+            if node.top != top {
+                node.top = top;
+            }
         }
     }
 }
@@ -344,6 +357,21 @@ mod tests {
         assert!(corner.x < 500.0 && corner.y > 250.0, "down and to the left");
         let room = Rect::from_corners(INSET - 0.1, SCREEN - INSET + 0.1);
         assert!(room.contains(corner), "{corner}");
+    }
+
+    /// Whichever way it points, and at the far end of its pulse (#534).
+    #[test]
+    fn an_arrow_never_lies_over_the_distance() {
+        for degrees in 0..360 {
+            let way = Vec2::from_angle((degrees as f32).to_radians());
+            let top = away_top(way) - SIZE / 2.0;
+            // "128 M", the widest there is.
+            let distance = Rect::new(-24.0, top, 24.0, top + AWAY_LINE);
+            for out in [ARROW_OUT, ARROW_OUT + 4.0] {
+                let arrow = Rect::from_center_half_size(way * out, Vec2::splat(8.0));
+                assert!(arrow.intersect(distance).is_empty(), "{degrees} degrees");
+            }
+        }
     }
 
     #[test]
