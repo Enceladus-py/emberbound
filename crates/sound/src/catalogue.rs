@@ -233,13 +233,16 @@ pub fn sound(id: SoundId) -> Sound {
         // A small two-note chime: every kill drops an ember.
         EmberPickup => Sound::of(tone(Wave::Triangle, 1_320.0, soft(0.06)).volume(0.22))
             .and(0.035, tone(Wave::Triangle, 1_760.0, soft(0.09)).volume(0.19)),
-        // A rising arpeggio.
-        LevelUp => Sound::of(tone(SQUARE, 523.0, Envelope::blip(0.12)).volume(0.35))
-            .and(0.08, tone(SQUARE, 659.0, Envelope::blip(0.12)).volume(0.35))
-            .and(0.16, tone(SQUARE, 784.0, Envelope::blip(0.12)).volume(0.35))
-            .and(0.24, tone(SQUARE, 1_047.0, Envelope::blip(0.35)).vibrato(0.02, 7.0).volume(0.4)),
-        BoonPick => Sound::of(tone(Wave::Triangle, 660.0, Envelope::blip(0.25)).slide(1_320.0).volume(0.5))
-            .and(0.05, tone(Wave::Sine, 1_980.0, Envelope::blip(0.3)).vibrato(0.01, 9.0).volume(0.3)),
+        // A rising arpeggio, each note ringing on into the next, and a warm
+        // octave under the last: a small fanfare on bells, not on a horn (#502).
+        LevelUp => Sound::of(tone(Wave::Triangle, 523.0, soft(0.26)).volume(0.2))
+            .and(0.08, tone(Wave::Triangle, 659.0, soft(0.26)).volume(0.2))
+            .and(0.16, tone(Wave::Triangle, 784.0, soft(0.28)).volume(0.2))
+            .and(0.24, tone(Wave::Triangle, 1_047.0, soft(0.55)).vibrato(0.006, 6.0).volume(0.22))
+            .and(0.24, tone(Wave::Sine, 523.0, soft(0.6)).volume(0.16)),
+        // A quick rise, with a glint over it.
+        BoonPick => Sound::of(tone(Wave::Triangle, 660.0, soft(0.25)).slide(1_320.0).volume(0.26))
+            .and(0.05, tone(Wave::Sine, 1_980.0, soft(0.3)).vibrato(0.01, 9.0).volume(0.08)),
         // The slain fall by the dozen, so each goes softly, if louder than the
         // blow that struck it (#479).
         SlimeDeath => {
@@ -395,22 +398,35 @@ mod tests {
         }
     }
 
+    /// The loudness of a sound's steps: high notes weigh more, as they do to
+    /// the ear.
+    fn sharpness(id: SoundId) -> f32 {
+        let samples = id.samples(RATE);
+        samples.windows(2).map(|w| (w[1] as f32 - w[0] as f32).powi(2)).sum::<f32>().sqrt()
+    }
+
     /// Nothing in the thick of a fight carries much more than the blows, or
     /// has its weight in the piercing range (#479).
     #[test]
     fn a_fight_has_nothing_shrill_in_it() {
         use SoundId::*;
-        // The loudness of a sound's steps: high notes weigh more, as they do
-        // to the ear.
-        let sharpness = |id: SoundId| {
-            let samples = id.samples(RATE);
-            samples.windows(2).map(|w| (w[1] as f32 - w[0] as f32).powi(2)).sum::<f32>().sqrt()
-        };
         let blow = SoundId::ALL.into_iter().filter(|id| id.attack()).map(sharpness).fold(0.0, f32::max);
         for id in [SlimeDeath, BatDeath, GoblinDeath, WyrmlingDeath, EmberPickup, HeroHurt, Dash, Bulwark] {
             let sharp = sharpness(id);
             assert!(sharp < blow * 1.25, "{id:?} is sharp: {sharp} beside {blow}");
         }
+    }
+
+    /// A level gained and a kut picked are heard over the blows, but never
+    /// over an elder dragon (#502).
+    #[test]
+    fn a_reward_stands_out_without_blaring() {
+        let roar = sharpness(SoundId::DragonRoar);
+        for id in [SoundId::LevelUp, SoundId::BoonPick] {
+            let sharp = sharpness(id);
+            assert!(sharp < roar, "{id:?} is sharp: {sharp} beside the roar's {roar}");
+        }
+        assert!(sharpness(SoundId::LevelUp) > sharpness(SoundId::BladeSwing));
     }
 
     #[test]
