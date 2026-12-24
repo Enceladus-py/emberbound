@@ -1292,7 +1292,7 @@ mod tests {
         }
     }
 
-    /// Most bosses are no dragons (a captain, a hydra, a wurm): a line that
+    /// Most bosses are no dragons (a captain, a hydra, a serpent): a line that
     /// speaks of any boss, or of several, must not call them so. Names (the
     /// Dragonbane kut, the Dragonslayer feat) are left out, and so are the
     /// lines about a dragon who is one (Buzhan and Kulhan come home).
