@@ -610,11 +610,15 @@ const REST: Billow = Billow { sway: 0, lift: 0, flare: 0 };
 struct Bob {
     body: i32,
     head: i32,
+    /// How far the shoulders rise as a breath fills the chest, the head and
+    /// the hands keeping still.
+    chest: i32,
 }
 
-const UP: Bob = Bob { body: 0, head: 0 };
-const DOWN: Bob = Bob { body: 1, head: 0 };
-const JOLT: Bob = Bob { body: 0, head: 1 };
+const UP: Bob = Bob { body: 0, head: 0, chest: 0 };
+const DOWN: Bob = Bob { body: 1, head: 0, chest: 0 };
+const JOLT: Bob = Bob { body: 0, head: 1, chest: 0 };
+const INHALE: Bob = Bob { body: 0, head: 0, chest: 1 };
 
 /// The cape bent by `billow`: each row moves in proportion to how far down
 /// the cape it hangs, so the shoulders stay put and the hem moves most.
@@ -809,7 +813,7 @@ fn frame(
     draw_arm(&mut weapon, arm, side.shoulder, grip, wear);
     // The head (frame rows 1 to 7) bobs on its own over the shoulders.
     let mut body = Canvas::new(16, 16);
-    body.blit(&art_keyed(&dress.body[7..], wear.key), 0, 8);
+    body.blit(&super::hero::chest(&art_keyed(&dress.body[7..], wear.key), bob.chest), 0, 0);
     body.blit(&art_keyed(&dress.body[..7], wear.key), 0, 1 + bob.head);
 
     let mut out = Canvas::new(16, 16);
@@ -869,8 +873,9 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
     [Billow { sway: a, ..REST }, trail, Billow { sway: b, ..REST }, trail]
 }
 
-/// Idle, four frames a facing: standing, then breathing out a pixel lower
-/// with the cape stirring.
+/// Idle, four frames a facing: at rest, the shoulders rising with a breath,
+/// the cape stirring after them, and settling again. The head and
+/// the hands keep still, so the eyes never leave their place.
 pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
     let wear = wear(outfit);
     (0..SIDES.len())
@@ -878,13 +883,9 @@ pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
             let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
-            // Each breath held two frames, so at the walk's 8 fps he
-            // breathes twice a second rather than bobbing.
-            let (rest, breath) = (
-                frame(i, wear, arm, &side.legs[0], UP, REST, held, None),
-                frame(i, wear, arm, &side.legs[0], DOWN, stir, held, None),
-            );
-            [rest.clone(), rest, breath.clone(), breath]
+            // Breathing in lifts the shoulders; the cloth follows a frame later.
+            [(UP, REST), (INHALE, REST), (INHALE, stir), (UP, stir)]
+                .map(|(bob, billow)| frame(i, wear, arm, &side.legs[0], bob, billow, held, None))
         })
         .collect()
 }

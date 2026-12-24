@@ -104,6 +104,14 @@ pub fn facings(id: SpriteId) -> usize {
     sheets::facings(id)
 }
 
+/// How many frames a second `id` moves at when it stands breathing: a
+/// hero's idle, one slow breath every two seconds. `None` for everything
+/// else, which moves at the pace of whoever shows it.
+pub fn breath_fps(id: SpriteId) -> Option<f32> {
+    let standing = facings(id) > 1 && format!("{id:?}").starts_with("HeroIdle");
+    standing.then_some(2.0)
+}
+
 /// An outfit a hero can wear instead of their own look (a skin): drawn
 /// from every side like the hero's own look, holding the same weapons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

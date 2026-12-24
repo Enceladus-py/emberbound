@@ -2,9 +2,9 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs|storm]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle]`
 
-use emberbound_pixelart::{BoonGlyph, SpriteId, SpriteSheet, sheet};
+use emberbound_pixelart::{BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, outfit_sheet, sheet};
 use std::io::Write;
 
 const GRASS: [u8; 3] = [0x5a, 0xa8, 0x4e];
@@ -264,12 +264,40 @@ fn scene(scale: i32) -> Picture {
     picture
 }
 
+/// Every hero in each outfit, a row each, standing: from every side in
+/// turn, the frames of the cycle side by side. Compare them for what moves
+/// as they breathe.
+fn idle_sheet(scale: i32) -> Picture {
+    use SpriteId::*;
+    let heroes =
+        [HeroIdle, HeroIdleRanger, HeroIdleEmberseer, HeroIdleDuelist, HeroIdleBastion, HeroIdleWyrmcaller];
+    let looks: Vec<SpriteSheet> = heroes
+        .into_iter()
+        .flat_map(|id| {
+            std::iter::once(sheet(id))
+                .chain(Outfit::ALL.into_iter().filter_map(move |outfit| outfit_sheet(id, outfit)))
+        })
+        .collect();
+    let cell = 17 * scale;
+    let gap = 6 * scale;
+    let frames = looks[0].frames.len() as i32;
+    let width = frames * cell + FACINGS as i32 * gap;
+    let mut picture = Picture::new(width as usize, looks.len() * cell as usize);
+    for (row, look) in looks.iter().enumerate() {
+        for frame in 0..frames {
+            let side = frame / (frames / FACINGS as i32);
+            picture.draw(look, frame as usize, frame * cell + side * gap, row as i32 * cell, scale);
+        }
+    }
+    picture
+}
+
 fn main() -> std::io::Result<()> {
     use SpriteId::*;
     let mut args = std::env::args().skip(1);
     let path = args
         .next()
-        .expect("usage: preview <out.bmp> [all|actors|dragons|camp|forge|world|scene|glyphs|storm]");
+        .expect("usage: preview <out.bmp> [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -582,6 +610,9 @@ fn main() -> std::io::Result<()> {
         picture.append(boon_cards(4));
         picture.append(contact_sheet(&[FirePatch, MossPatch, SlashWave], 6, 1120));
         picture.append(contact_sheet(&[PadRing, PadKnob, PadGlyphs, GearGlyphs, GearIcons], 5, 1120));
+    }
+    if group == "idle" {
+        picture.append(idle_sheet(4));
     }
     if wants("storm") {
         picture.append(storm_sheet(6));

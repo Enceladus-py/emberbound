@@ -35,8 +35,8 @@ fn figure(body: &[&str; 16], parts: &[Part]) -> Canvas {
 
 /// An open mouth, on the row under the eyes.
 const MOUTH: Part = (&["mm"], 7, 5);
-/// Eyes turned to one side: laid over the face's own.
-const GLANCE: Part = (&["ofofff"], 5, 4);
+/// Eyes turned to one side: both a pixel over, laid over the face's own.
+const GLANCE: Part = (&["offoff"], 5, 4);
 
 /// The Smith: bald, a great brown beard, a leather apron over a red shirt.
 const SMITH: [&str; 16] = [

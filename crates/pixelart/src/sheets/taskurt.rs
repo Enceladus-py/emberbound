@@ -658,6 +658,19 @@ struct Billow {
 
 const REST: Billow = Billow { sway: 0, lift: 0, flare: 0 };
 
+/// How a frame moves him: everything above the hips sunk by `body`, and the
+/// shoulders risen by `chest` as a breath fills it, the head and the hands
+/// keeping still.
+#[derive(Clone, Copy)]
+struct Bob {
+    body: i32,
+    chest: i32,
+}
+
+const UP: Bob = Bob { body: 0, chest: 0 };
+const DOWN: Bob = Bob { body: 1, chest: 0 };
+const INHALE: Bob = Bob { body: 0, chest: 1 };
+
 /// The cloak bent by `billow`: each row moves in proportion to how far
 /// down the cloak it hangs, so the shoulders stay put and the hem moves
 /// most. `give` scales how far the hem follows (1 for a free cloak, less
@@ -868,7 +881,7 @@ fn frame(
     wear: &Wear,
     arm: Arm,
     legs: &[&str; 3],
-    dip: i32,
+    bob: Bob,
     billow: Billow,
     grip: Grip,
     swung_from: Option<Grip>,
@@ -876,6 +889,7 @@ fn frame(
 ) -> Canvas {
     let dress = wear.dress(side);
     let side = SIDES[side];
+    let dip = bob.body;
     let grip = fitted(arm, grip);
     let cloths: Vec<(&Cloth, Canvas)> = dress
         .cloths
@@ -914,7 +928,8 @@ fn frame(
     }
     cloth_layer(&mut out, false);
     out.blit(&art(legs).swapped(wear.legs), 0, 12);
-    out.blit(&art_keyed(&dress.body, wear.key), 0, 1 + dip);
+    out.blit(&super::hero::chest(&art_keyed(&dress.body[7..], wear.key), bob.chest), 0, dip);
+    out.blit(&art_keyed(&dress.body[..7], wear.key), 0, 1 + dip);
     if shield.layer == Layer::Mid {
         out.blit(&disc, 0, dip);
     }
@@ -966,8 +981,9 @@ fn walk_billows(side: &Side) -> [Billow; 4] {
     [Billow { sway: a, ..REST }, trail, Billow { sway: b, ..REST }, trail]
 }
 
-/// Idle, four frames a facing: standing, then breathing out a pixel lower
-/// with the cloak stirring, each held two frames.
+/// Idle, four frames a facing: at rest, the shoulders rising with a breath,
+/// the cloak stirring after them, and settling again. The head and
+/// the hands keep still, so the eyes never leave their place.
 pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
     let wear = wear(outfit);
     (0..SIDES.len())
@@ -975,11 +991,9 @@ pub fn idle(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
             let side = SIDES[i];
             let held = side.grips[weapon_index(arm)][0];
             let stir = Billow { sway: if side.trail == 0 { 1 } else { side.trail }, ..REST };
-            let (rest, breath) = (
-                frame(i, wear, arm, &side.legs[0], 0, REST, held, None, (0, 0)),
-                frame(i, wear, arm, &side.legs[0], 1, stir, held, None, (0, 0)),
-            );
-            [rest.clone(), rest, breath.clone(), breath]
+            // Breathing in lifts the shoulders; the cloth follows a frame later.
+            [(UP, REST), (INHALE, REST), (INHALE, stir), (UP, stir)]
+                .map(|(bob, billow)| frame(i, wear, arm, &side.legs[0], bob, billow, held, None, (0, 0)))
         })
         .collect()
 }
@@ -1000,7 +1014,7 @@ pub fn walk(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
                     wear,
                     arm,
                     &side.legs[1 + step],
-                    if step % 2 == 0 { 1 } else { 0 },
+                    if step % 2 == 0 { DOWN } else { UP },
                     billows[step],
                     held,
                     None,
@@ -1026,14 +1040,14 @@ pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
                 Billow { sway: 2 * side.trail, lift: 1, flare: 0 }
             };
             [
-                frame(i, wear, arm, &side.legs[0], 0, REST, grips[1], None, side.guard[0]),
-                frame(i, wear, arm, &side.legs[5], 1, flung, grips[2], Some(grips[1]), side.guard[1]),
+                frame(i, wear, arm, &side.legs[0], UP, REST, grips[1], None, side.guard[0]),
+                frame(i, wear, arm, &side.legs[5], DOWN, flung, grips[2], Some(grips[1]), side.guard[1]),
                 frame(
                     i,
                     wear,
                     arm,
                     &side.legs[5],
-                    1,
+                    DOWN,
                     Billow { sway: side.trail, ..REST },
                     grips[3],
                     None,
@@ -1145,8 +1159,8 @@ mod tests {
             for (i, side) in SIDES.iter().enumerate() {
                 let held = side.grips[0][0];
                 let billows = walk_billows(side);
-                let still = frame(i, wear, Arm::Mace, &side.legs[1], 0, REST, held, None, (0, 0));
-                let swayed = frame(i, wear, Arm::Mace, &side.legs[1], 0, billows[1], held, None, (0, 0));
+                let still = frame(i, wear, Arm::Mace, &side.legs[1], UP, REST, held, None, (0, 0));
+                let swayed = frame(i, wear, Arm::Mace, &side.legs[1], UP, billows[1], held, None, (0, 0));
                 assert_ne!(still.into_rgba(), swayed.into_rgba(), "{outfit:?} facing {i} doesn't sway");
             }
         }
