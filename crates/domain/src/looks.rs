@@ -4,7 +4,8 @@
 //! hood, Odhan's robe. A dye bought once can be worn by every hero, and each
 //! hero wears their own pick ([`Wardrobe`]). A [`Skin`] dresses one hero
 //! in a whole other outfit, drawn from every side like their own look and
-//! holding the same weapons. Looks never change how a run plays.
+//! holding the same weapons; it takes dyes too, and each skin remembers its
+//! own colour, so changing outfits never loses one. Looks never change how a run plays.
 //!
 //! Scales come from the daily challenge (the first run of each day, and
 //! more on every seventh day in a row, see [`daily_scales`]), and later from
@@ -176,11 +177,14 @@ pub enum LookError {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Wardrobe {
     pub owned: BTreeSet<Dye>,
-    /// A hero missing here wears their own colours.
+    /// The dye of each hero's own look: one missing here is in its own
+    /// colours.
     pub worn: BTreeMap<HeroId, Dye>,
     pub skins: BTreeSet<Skin>,
     /// A hero missing here wears their own look.
     pub outfit: BTreeMap<HeroId, Skin>,
+    /// The dye of each skin: one missing here is in its own colours.
+    pub tints: BTreeMap<Skin, Dye>,
 }
 
 impl Wardrobe {
@@ -188,9 +192,18 @@ impl Wardrobe {
         self.owned.contains(&dye)
     }
 
-    /// The dye `hero` wears, or `None` for their own colours.
+    /// The dye of what `hero` wears now, their own look or a skin, or `None`
+    /// for its own colours.
     pub fn worn_by(&self, hero: HeroId) -> Option<Dye> {
-        self.worn.get(&hero).copied()
+        self.colour_of(hero, self.skin_of(hero))
+    }
+
+    /// The dye `hero` wears on `look`: a skin, or their own look (`None`).
+    pub fn colour_of(&self, hero: HeroId, look: Option<Skin>) -> Option<Dye> {
+        match look {
+            Some(skin) => self.tints.get(&skin).copied(),
+            None => self.worn.get(&hero).copied(),
+        }
     }
 
     /// Buys `dye` out of `scales`.
@@ -207,19 +220,19 @@ impl Wardrobe {
         Ok(())
     }
 
-    /// Dresses `hero` in `dye`, or in their own colours for `None`.
+    /// Colours what `hero` wears now, their own look or a skin, in `dye`, or
+    /// gives it back its own colours for `None`.
     pub fn wear(&mut self, hero: HeroId, dye: Option<Dye>) -> Result<(), LookError> {
-        match dye {
-            Some(dye) if !self.owns(dye) => Err(LookError::NotOwned),
-            Some(dye) => {
-                self.worn.insert(hero, dye);
-                Ok(())
-            }
-            None => {
-                self.worn.remove(&hero);
-                Ok(())
-            }
+        if dye.is_some_and(|dye| !self.owns(dye)) {
+            return Err(LookError::NotOwned);
         }
+        match (self.skin_of(hero), dye) {
+            (Some(skin), Some(dye)) => self.tints.insert(skin, dye),
+            (Some(skin), None) => self.tints.remove(&skin),
+            (None, Some(dye)) => self.worn.insert(hero, dye),
+            (None, None) => self.worn.remove(&hero),
+        };
+        Ok(())
     }
 
     pub fn owns_skin(&self, skin: Skin) -> bool {
@@ -278,6 +291,9 @@ impl Wardrobe {
         for (hero, skin) in &self.outfit {
             lines.push(format!("looks.outfit.{}={}", hero.slug(), skin.slug()));
         }
+        for (skin, dye) in &self.tints {
+            lines.push(format!("looks.colour.{}={}", skin.slug(), dye.slug()));
+        }
         lines
     }
 
@@ -300,9 +316,18 @@ impl Wardrobe {
             }
             return true;
         }
+        if let Some(skin) = field.strip_prefix("colour.") {
+            if let (Some(skin), Some(dye)) = (Skin::from_slug(skin), Dye::from_slug(value))
+                && self.owns(dye)
+            {
+                self.tints.insert(skin, dye);
+            }
+            return true;
+        }
         if field == "dyes" {
             self.owned.extend(value.split(',').filter_map(Dye::from_slug));
             self.worn.retain(|_, dye| self.owned.contains(dye));
+            self.tints.retain(|_, dye| self.owned.contains(dye));
             return true;
         }
         let Some(hero) = HeroId::from_slug(field) else { return false };
@@ -373,6 +398,57 @@ mod tests {
     }
 
     #[test]
+    fn a_colour_stays_with_the_look_it_was_picked_for() {
+        let hero = HeroId::Warrior;
+        let mut wardrobe = Wardrobe::default();
+        let mut scales = 500;
+        for skin in [Skin::Ashsteppe, Skin::SkyWolf] {
+            wardrobe.buy_skin(skin, &mut scales).unwrap();
+        }
+        for dye in [Dye::Jade, Dye::Frost] {
+            wardrobe.buy(dye, &mut scales).unwrap();
+        }
+        wardrobe.wear(hero, Some(Dye::Jade)).unwrap();
+        // A skin starts in its own colours, and a colour keeps it on.
+        wardrobe.wear_skin(hero, Some(Skin::Ashsteppe)).unwrap();
+        assert_eq!(wardrobe.worn_by(hero), None);
+        wardrobe.wear(hero, Some(Dye::Frost)).unwrap();
+        assert_eq!(
+            (wardrobe.skin_of(hero), wardrobe.worn_by(hero)),
+            (Some(Skin::Ashsteppe), Some(Dye::Frost))
+        );
+        // Other looks keep theirs, and it is still there on coming back.
+        wardrobe.wear_skin(hero, Some(Skin::SkyWolf)).unwrap();
+        assert_eq!(wardrobe.worn_by(hero), None);
+        wardrobe.wear_skin(hero, None).unwrap();
+        assert_eq!(wardrobe.worn_by(hero), Some(Dye::Jade));
+        wardrobe.wear_skin(hero, Some(Skin::Ashsteppe)).unwrap();
+        assert_eq!(wardrobe.worn_by(hero), Some(Dye::Frost));
+        // Its own colours again, still on.
+        wardrobe.wear(hero, None).unwrap();
+        assert_eq!((wardrobe.skin_of(hero), wardrobe.worn_by(hero)), (Some(Skin::Ashsteppe), None));
+        assert_eq!(wardrobe.colour_of(hero, None), Some(Dye::Jade));
+    }
+
+    /// A save from before skins took colours: the skin shows in its own, as
+    /// it did, and the dye waits on the hero's own look.
+    #[test]
+    fn an_older_save_looks_as_it_did() {
+        let mut read = Wardrobe::default();
+        for (field, value) in
+            [("dyes", "jade"), ("warrior", "jade"), ("skins", "ashsteppe"), ("outfit.warrior", "ashsteppe")]
+        {
+            assert!(read.read(field, value));
+        }
+        assert_eq!(read.skin_of(HeroId::Warrior), Some(Skin::Ashsteppe));
+        assert_eq!(read.worn_by(HeroId::Warrior), None);
+        assert_eq!(read.colour_of(HeroId::Warrior, None), Some(Dye::Jade));
+        // A colour that isn't owned is dropped.
+        assert!(read.read("colour.ashsteppe", "night"));
+        assert_eq!(read.worn_by(HeroId::Warrior), None);
+    }
+
+    #[test]
     fn skins_survive_a_save() {
         let mut wardrobe = Wardrobe::default();
         let mut scales = 500;
@@ -380,6 +456,7 @@ mod tests {
         wardrobe.buy(Dye::Jade, &mut scales).unwrap();
         wardrobe.wear_skin(HeroId::Warrior, Some(Skin::AshenBastion)).unwrap();
         wardrobe.wear(HeroId::Warrior, Some(Dye::Jade)).unwrap();
+        assert_eq!(wardrobe.tints.len(), 1);
         let mut read = Wardrobe::default();
         for line in wardrobe.to_lines() {
             let (key, value) = line.split_once('=').unwrap();

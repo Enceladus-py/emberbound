@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_domain::looks::{Dye, Skin};
 use emberbound_domain::profile::HeroId;
-use emberbound_pixelart::{Outfit, Rgba, SpriteId, dyes};
+use emberbound_pixelart::{Outfit, Rgba, SpriteId, SpriteSheet, dyes};
 
 use crate::{PlayerProfile, SpriteLibrary, hero_cycle, hero_strike, hero_tumble};
 
@@ -41,6 +41,20 @@ pub fn skin_outfit(skin: Skin) -> Outfit {
         Skin::EmberPriestess => Outfit::EmberPriestess,
         Skin::MoonWyrm => Outfit::MoonWyrm,
     }
+}
+
+/// Sprite `id` in `outfit` (a skin) or, without one or for a sprite it isn't
+/// drawn for, the hero's own look, its cloth in `dye` (light, deep) or its
+/// own colours.
+pub fn look_sheet(id: SpriteId, outfit: Option<Outfit>, dye: Option<[Rgba; 2]>) -> SpriteSheet {
+    let dressed = outfit.and_then(|outfit| match dye {
+        Some(dye) => emberbound_pixelart::dyed_outfit_sheet(id, outfit, dye),
+        None => emberbound_pixelart::outfit_sheet(id, outfit),
+    });
+    dressed.unwrap_or_else(|| match dye {
+        Some(dye) => emberbound_pixelart::dyed_sheet(id, dye),
+        None => emberbound_pixelart::sheet(id),
+    })
 }
 
 /// Every sprite `hero` is drawn with: each weapon's idle, walk, strike and
@@ -93,6 +107,31 @@ mod tests {
                     "{skin:?}: {id:?}"
                 );
             }
+        }
+    }
+
+    /// A skin keeps its colour in the world: worn with a dye, the hero is
+    /// drawn in that skin and that dye.
+    #[test]
+    fn a_dyed_skin_is_worn_dyed() {
+        let mut app = App::new();
+        let library = crate::sprites::build_library(app.world_mut());
+        app.init_resource::<PlayerProfile>().insert_resource(library);
+        register(&mut app);
+        let (hero, skin, dye) = (HeroId::Warrior, Skin::SkyWolf, Dye::Jade);
+        {
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            profile.wardrobe.skins.insert(skin);
+            profile.wardrobe.owned.insert(dye);
+            profile.wardrobe.wear_skin(hero, Some(skin)).unwrap();
+            profile.wardrobe.wear(hero, Some(dye)).unwrap();
+        }
+        app.update();
+        let library = app.world().resource::<SpriteLibrary>();
+        for id in hero_sprites(hero) {
+            let dyed =
+                emberbound_pixelart::dyed_outfit_sheet(id, skin_outfit(skin), dye_colors(dye)).unwrap();
+            assert_eq!(library.pixels(id, 0), dyed.frames[0], "{id:?}");
         }
     }
 

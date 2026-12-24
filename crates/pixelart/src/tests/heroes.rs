@@ -110,7 +110,7 @@ fn each_outfit_differs_from_the_own_look_and_the_others() {
 }
 
 /// An outfit takes the world's finish like his own look: no dark outline
-/// round its shape, and no dye ever changes it.
+/// round its shape.
 #[test]
 fn outfits_are_finished_like_the_own_look() {
     for outfit in Outfit::ALL {
@@ -311,5 +311,59 @@ fn only_heroes_are_drawn_from_every_side() {
         let hero =
             ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
         assert_eq!(crate::facings(id) > 1, hero, "{id:?}");
+    }
+}
+
+/// Every outfit wears every dye, with every weapon: the shape stays, the cloth
+/// changes, and no two dyes look alike, nor like the outfit's own colours.
+#[test]
+fn every_outfit_wears_every_dye() {
+    use crate::{dyed_outfit_sheet, dyes, outfit_cloth};
+    let all = [dyes::EMBER, dyes::FROST, dyes::ROYAL, dyes::GILDED, dyes::NIGHT, dyes::JADE, dyes::ROSE];
+    for outfit in Outfit::ALL {
+        for id in wearers_sheets(outfit) {
+            if !format!("{id:?}").starts_with("HeroIdle") {
+                continue;
+            }
+            let mut looks = vec![outfit_sheet(id, outfit).unwrap()];
+            looks.extend(all.map(|dye| dyed_outfit_sheet(id, outfit, dye).unwrap()));
+            for (i, look) in looks.iter().enumerate() {
+                for (frame, own) in look.frames.iter().zip(&looks[0].frames) {
+                    assert!(
+                        frame.chunks(4).zip(own.chunks(4)).all(|(a, b)| a[3] == b[3]),
+                        "{outfit:?} {id:?}: dye {i} changes the shape"
+                    );
+                }
+                for (j, other) in looks.iter().enumerate().skip(i + 1) {
+                    assert!(
+                        look.frames.iter().zip(&other.frames).all(|(a, b)| a != b),
+                        "{outfit:?} {id:?}: dyes {i} and {j} look alike"
+                    );
+                }
+            }
+        }
+        // The swatch shown for its own colours is one of its real colours.
+        let own = outfit_cloth(outfit);
+        assert_ne!(own[0], own[1], "{outfit:?}");
+    }
+}
+
+/// Each colour a dye changes is really in the outfit's art.
+#[test]
+fn a_dye_names_only_colours_the_outfit_has() {
+    for outfit in Outfit::ALL {
+        // As drawn, before the world's finish shades the rim.
+        let frames: Vec<Vec<u8>> = wearers_sheets(outfit)
+            .into_iter()
+            .filter_map(sheets::drawn_by)
+            .flat_map(|(draw, _)| draw(Some(outfit)))
+            .map(|frame| frame.into_rgba())
+            .collect();
+        for (color, ..) in sheets::skin_dyes::parts(outfit) {
+            assert!(
+                frames.iter().any(|frame| frame.chunks(4).any(|pixel| pixel == color)),
+                "{outfit:?} has no {color:02x?}"
+            );
+        }
     }
 }

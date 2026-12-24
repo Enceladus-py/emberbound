@@ -307,6 +307,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             SkinTier::Legendary => ["Legendary", "Efsanevi"],
         },
         SkinsPressAgain => ["Press again to buy", "Almak için tekrar bas"],
+        SkinsPlayAs => ["Play as {0}", "{0} ile oyna"],
+        SkinsHeroLocked => ["Unlock {0} to play in this", "Bununla oynamak için {0} açılmalı"],
         ShopLooksFor => ["Looks for {0}", "{0} için görünüm"],
         ShopBuyFor => ["Buy: {0} Scales", "Al: {0} Pul"],
         ShopNeedScales => ["{0} Scales short", "{0} Pul eksik"],
