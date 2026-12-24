@@ -277,6 +277,13 @@ impl Burn {
         })
     }
 
+    /// A new blow lights the burn afresh with `fresh`: all of its bites are
+    /// to come again, but the next one falls when it was due, so quick blows
+    /// never put it off.
+    pub fn relight(&mut self, fresh: Burn) {
+        *self = Burn { until_tick: self.until_tick.min(fresh.until_tick), ..fresh };
+    }
+
     /// Lets `dt` seconds pass; returns how many bites fall due.
     pub fn tick(&mut self, dt: f32) -> u32 {
         let mut bites = 0;
@@ -495,6 +502,27 @@ mod tests {
         // A big step lets every bite due fall at once.
         let mut slow = Burn::lit(&stats, &powers).unwrap();
         assert_eq!(slow.tick(1.2), 2);
+    }
+
+    /// Blows that come quicker than the burn's ticks (the Flame Tome's,
+    /// most blades') light it afresh without putting its bites off.
+    #[test]
+    fn quick_blows_keep_a_burn_biting() {
+        let stats = with(&[Boon::Smoulder]);
+        let powers = powers();
+        let fresh = Burn::lit(&stats, &powers).unwrap();
+        let mut burn = fresh;
+        let mut bites = 0;
+        // Struck every 0.15 s for 3 s.
+        for _ in 0..20 {
+            burn.relight(fresh);
+            bites += burn.tick(0.15);
+        }
+        assert!((5..=6).contains(&bites), "{bites} bites in {} s", powers.smoulder_seconds);
+        // Relit, all of its bites are to come again.
+        burn.relight(fresh);
+        assert_eq!(burn.tick(powers.smoulder_seconds), 6);
+        assert!(burn.is_out());
     }
 
     #[test]
