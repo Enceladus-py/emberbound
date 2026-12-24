@@ -7,8 +7,9 @@ use emberbound_core::{
 };
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_sound::SoundId;
+use emberbound_sound::night::{FirePops, NightSounds};
 
-use crate::{Speaker, play_cues};
+use crate::{Ambience, Speaker, play_cues};
 
 /// Embers picked up within this many seconds of each other count as a run,
 /// and each one in a run chimes a little higher, up to the cap.
@@ -20,10 +21,8 @@ const HEARTBEAT_BELOW: f32 = 0.25;
 const HEARTBEAT_SECONDS: f32 = 0.9;
 
 pub(crate) fn register(app: &mut App) {
-    app.add_systems(
-        Update,
-        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, hearth_crackle, night_camp),
-    );
+    app.add_systems(Update, (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat))
+        .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
 }
 
 fn hits(mut hits: MessageReader<DamageApplied>, mut speaker: Speaker) {
@@ -151,13 +150,24 @@ fn heartbeat(
     }
 }
 
-/// The Hearth's crackle, looping behind the menus.
-#[derive(Component)]
-struct Crackle;
+/// Seconds the fire and the night take to fade in and out with their
+/// screens.
+const AMBIENCE_FADE_SECONDS: f32 = 1.2;
+/// The fire's bed plays twice over at these speeds: the two never line up
+/// the same way again while anyone listens.
+const FIRE_BED_SPEEDS: [f32; 2] = [1.0, 0.83];
 
-fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackle>>, mut speaker: Speaker) {
-    let wanted = matches!(
-        state.get(),
+/// The Hearth's fire, under the camp and every menu.
+#[derive(Component)]
+struct Fire;
+
+/// The camp's night sounds.
+#[derive(Component)]
+struct Night;
+
+fn by_the_fire(screen: &GameState) -> bool {
+    matches!(
+        screen,
         GameState::MainMenu
             | GameState::Settings
             | GameState::Forge
@@ -171,29 +181,148 @@ fn hearth_crackle(state: Res<State<GameState>>, loops: Query<Entity, With<Crackl
             | GameState::Heroes
             | GameState::Dragons
             | GameState::Realms
-    );
-    match (wanted, loops.is_empty()) {
-        (true, true) => speaker.start_loop(SoundId::FireCrackle, Crackle),
-        (false, false) => {
-            for entity in &loops {
-                speaker.commands.entity(entity).despawn();
-            }
+    )
+}
+
+/// The fire: a low bed that loops, and pops over it that never do.
+fn hearth_fire(
+    state: Res<State<GameState>>,
+    time: Res<Time>,
+    beds: Query<(), (With<Fire>, With<Ambience>)>,
+    mut pops: Local<FirePops>,
+    mut speaker: Speaker,
+) {
+    if !by_the_fire(state.get()) {
+        return;
+    }
+    if beds.is_empty() {
+        for speed in FIRE_BED_SPEEDS {
+            speaker.start_loop(SoundId::FireBed, speed, Fire);
         }
-        _ => {}
+    }
+    let pop = pops.tick(time.delta_secs(), &mut || speaker.rng.share());
+    if let Some(pop) = pop {
+        speaker.play_exactly(pop.id, pop.pitch, pop.loudness, ());
     }
 }
 
-/// The camp's night, looping while the hero walks it (#424).
-#[derive(Component)]
-struct NightCamp;
-
-fn night_camp(state: Res<State<GameState>>, loops: Query<Entity, With<NightCamp>>, mut speaker: Speaker) {
-    let wanted = *state.get() == GameState::Hearth;
-    if wanted && loops.is_empty() {
-        speaker.start_loop(SoundId::NightCamp, NightCamp);
-    } else if !wanted {
-        for entity in &loops {
-            speaker.commands.entity(entity).despawn();
+/// The camp's night: a sound now and then, far apart (#449).
+fn camp_night(
+    state: Res<State<GameState>>,
+    time: Res<Time>,
+    real: Res<Time<Real>>,
+    mut night: Local<Option<NightSounds>>,
+    mut speaker: Speaker,
+) {
+    if *state.get() != GameState::Hearth {
+        *night = None;
+        return;
+    }
+    if night.is_none() {
+        // The game opens here in its very first frame, when no time has
+        // passed yet to tell one start of the game from another.
+        if real.elapsed().is_zero() {
+            return;
         }
+        speaker.rng.stir(real.elapsed().as_nanos() as u64);
+    }
+    // Back at the camp: quiet at first, and in an order of its own.
+    let night = night.get_or_insert_default();
+    let play = night.tick(time.delta_secs(), &mut || speaker.rng.share());
+    if let Some(play) = play {
+        speaker.play_exactly(play.id, play.pitch, play.loudness, (Ambience { fade: 1.0 }, Night));
+    }
+}
+
+/// The fire and the night fade with the screens they belong to.
+fn fade_ambience(
+    state: Res<State<GameState>>,
+    time: Res<Time>,
+    mut sounds: Query<(Entity, &mut Ambience, Has<Night>)>,
+    mut commands: Commands,
+) {
+    let step = time.delta_secs() / AMBIENCE_FADE_SECONDS;
+    for (entity, mut ambience, night) in &mut sounds {
+        let wanted = if night { *state.get() == GameState::Hearth } else { by_the_fire(state.get()) };
+        if !wanted && ambience.fade <= step {
+            commands.entity(entity).despawn();
+        } else if !wanted {
+            ambience.fade -= step;
+        } else if ambience.fade < 1.0 {
+            ambience.fade = (ambience.fade + step).min(1.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use emberbound_core::PlayerProfile;
+    use emberbound_sound::night::NIGHT_SOUNDS;
+
+    use super::*;
+    use crate::{Hidden, Queued, SoundBank, SoundRng, Voice};
+
+    /// The camp's sounds over states and a silent bank, a tenth of a second
+    /// a frame.
+    fn camp_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
+            .init_state::<GameState>()
+            .init_resource::<PlayerProfile>()
+            .init_resource::<Hidden>()
+            .init_resource::<Queued>()
+            .insert_resource(SoundRng(1))
+            .insert_resource(SoundBank(SoundId::ALL.into_iter().map(|id| (id, Handle::default())).collect()))
+            .add_systems(First, |mut queued: ResMut<Queued>| queued.0.clear())
+            .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
+        app
+    }
+
+    fn go(app: &mut App, screen: GameState, seconds: f32) {
+        app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+        for _ in 0..(seconds * 10.0).round() as usize {
+            app.update();
+        }
+    }
+
+    /// The fade of each voice of `ids` there is.
+    fn fades(app: &mut App, ids: &[SoundId]) -> Vec<f32> {
+        let world = app.world_mut();
+        let mut voices = world.query::<(&Voice, &Ambience)>();
+        voices.iter(world).filter(|(voice, _)| ids.contains(&voice.id)).map(|(_, a)| a.fade).collect()
+    }
+
+    #[test]
+    fn the_fire_burns_under_every_menu_and_fades_out_for_a_run() {
+        let mut app = camp_app();
+        go(&mut app, GameState::MainMenu, 0.5);
+        let rising = fades(&mut app, &[SoundId::FireBed]);
+        assert!(rising.len() == 2 && rising.iter().all(|fade| *fade > 0.0 && *fade < 1.0), "{rising:?}");
+        go(&mut app, GameState::Hearth, 2.0);
+        assert_eq!(fades(&mut app, &[SoundId::FireBed]), [1.0, 1.0], "the same fire, not another");
+        go(&mut app, GameState::InRun, 0.6);
+        let falling = fades(&mut app, &[SoundId::FireBed]);
+        assert!(falling.len() == 2 && falling.iter().all(|fade| *fade > 0.0 && *fade < 1.0), "{falling:?}");
+        go(&mut app, GameState::InRun, 1.5);
+        assert!(fades(&mut app, &[SoundId::FireBed]).is_empty());
+    }
+
+    #[test]
+    fn the_night_is_heard_at_the_camp_only_and_fades_as_it_is_left() {
+        let mut app = camp_app();
+        go(&mut app, GameState::MainMenu, 60.0);
+        assert!(fades(&mut app, &NIGHT_SOUNDS).is_empty(), "nothing on a menu");
+        // No audio output, so what has played stays.
+        go(&mut app, GameState::Hearth, 60.0);
+        assert!(!fades(&mut app, &NIGHT_SOUNDS).is_empty());
+        go(&mut app, GameState::Heroes, 0.6);
+        assert!(fades(&mut app, &NIGHT_SOUNDS).iter().all(|fade| *fade > 0.0 && *fade < 1.0));
+        go(&mut app, GameState::Heroes, 1.5);
+        assert!(fades(&mut app, &NIGHT_SOUNDS).is_empty());
     }
 }

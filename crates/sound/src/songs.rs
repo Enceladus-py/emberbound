@@ -6,7 +6,7 @@ use crate::synth::Wave;
 /// Every piece of music in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TrackId {
-    /// The main menu over the Hearth: a slow lullaby in F, over the fire.
+    /// The camp and the menus: a slow, sparse lullaby in F, over the fire.
     Hearth,
     /// Emberwood Vale: a folk tune in G, with a combat layer of driving
     /// bass and busier drums.
@@ -45,6 +45,14 @@ impl TrackId {
         TrackId::Victory,
         TrackId::Defeat,
     ];
+
+    /// The rate this track is rendered at when the game's sounds are at
+    /// `rate`. The Hearth's is half of it: it is long, and its low, soft
+    /// voices have next to nothing above what half the rate can carry, so it
+    /// takes half the memory and half the time.
+    pub fn sample_rate(self, rate: u32) -> u32 {
+        if self == TrackId::Hearth { rate / 2 } else { rate }
+    }
 }
 
 /// The song for `id`.
@@ -66,40 +74,80 @@ const SQUARE: Wave = Wave::Square { duty: 0.5 };
 const PULSE: Wave = Wave::Square { duty: 0.25 };
 const THIN: Wave = Wave::Square { duty: 0.125 };
 
-// The Hearth: 3/4 in eighths, six steps a bar.
+// The Hearth: 3/4 in eighths, six steps a bar, about a second and a half a
+// half bar. Forty-eight bars, close to two and a half minutes (#449): the
+// lullaby comes in phrases with bars of rest between them, no two phrases
+// the same, over single long bass notes and a few plucked chord tones.
 
 static HEARTH: Song = Song {
-    bpm: 84.0,
+    bpm: 58.0,
     steps_per_beat: 2,
     arp_ticks: 1,
     looping: true,
     calm: Layer {
         band: Band {
-            lead: Instrument::new(Wave::Triangle, 0.34)
-                .shape(0.04, 0.25, 0.6, 0.4)
+            lead: Instrument::new(Wave::Triangle, 0.27)
+                .shape(0.09, 0.5, 0.55, 0.9)
                 .gate(0.95)
-                .vibrato(0.006, 5.0),
-            bass: Instrument::new(Wave::Triangle, 0.3).shape(0.02, 0.3, 0.5, 0.3).lowpass(500.0),
-            arp: Instrument::new(SQUARE, 0.1).shape(0.01, 0.2, 0.3, 0.25).lowpass(1_400.0),
+                .vibrato(0.004, 4.0)
+                .lowpass(1_500.0),
+            bass: Instrument::new(Wave::Triangle, 0.3).shape(0.35, 0.8, 0.6, 1.2).lowpass(380.0),
+            arp: Instrument::new(Wave::Sine, 0.18).shape(0.02, 0.45, 0.25, 0.9),
             drums: 0.0,
         },
         parts: &[
             Part {
-                lead: "C5 - - - A4 - | F4 - - - G4 A4 | G4 - - - E4 - | C4 - - - - - \
-                     | D5 - - - C5 Bb4 | A4 - - - F4 - | G4 - A4 - G4 E4 | F4 - - - - .",
-                bass: "F2 - - - C3 - | F2 - - - C3 - | C2 - - - G2 - | C2 - - - G2 - \
-                     | Bb2 - - - F2 - | F2 - - - C3 - | C2 - - - G2 - | F2 - - - C3 -",
-                arp: "F3 - - - - - | F3 - - - - - | C3 - - - - - | C3 - - - - - \
-                    | Bb2 - - - - - | F3 - - - - - | C3 - - - - - | F3 - - - - -",
+                lead: "C5 - - - - - | A4 - - - - . | . . . . G4 A4 | G4 - - - - - \
+                     | . . . . . . | D5 - - - C5 - | A4 - - - - - | . . . . . .",
+                bass: "F2 - - - - - | - - - - - - | Bb2 - - - - - | C3 - - - - - \
+                     | D2 - - - - - | Bb2 - - - - - | F2 - - - - - | C2 - - - - -",
+                arp: "F3 - - . . . | . . . . . . | Bb2 - - - . . | . . . . . . \
+                    | D3m - - - . . | . . . . . . | F3 - - . . . | . . C3 - - .",
                 drums: "",
             },
             Part {
-                lead: "A4 - - - D5 - | C5 - - - A4 - | Bb4 - - - D5 C5 | A4 - - - - - \
-                     | G4 - A4 - Bb4 - | A4 - - - F4 - | G4 - - - E4 - | F4 - - - - .",
-                bass: "D2 - - - A2 - | D2 - - - A2 - | Bb2 - - - F2 - | F2 - - - C3 - \
-                     | G2 - - - D3 - | F2 - - - C3 - | C2 - - - G2 - | F2 - - - C3 -",
-                arp: "D3m - - - - - | D3m - - - - - | Bb2 - - - - - | F3 - - - - - \
-                    | G2m - - - - - | F3 - - - - - | C3 - - - - - | F3 - - - - -",
+                lead: ". . A4 - C5 - | D5 - - - - - | C5 - - - - . | . . F4 - G4 - \
+                     | A4 - - - - - | G4 - - - - - | F4 - - - - - | . . . . . .",
+                bass: "F2 - - - - - | Bb2 - - - - - | F2 - - - - - | D2 - - - - - \
+                     | - - - - - - | C2 - - - - - | F2 - - - - - | - - - - - -",
+                arp: "F3 - - . . . | Bb2 - - . . . | . . . . . . | D3m - - . . . \
+                    | . . . . . . | C3 - - - - . | . . . . . . | F3 - - - . .",
+                drums: "",
+            },
+            Part {
+                lead: "F5 - - - - - | E5 - - - D5 - | A4 - - - - - | . . . . . . \
+                     | D5 - - - - - | C5 - - - Bb4 - | G4 - - - - - | . . . . . .",
+                bass: "D2 - - - - - | A2 - - - - - | F2 - - - - - | - - - - - - \
+                     | Bb2 - - - - - | C3 - - - - - | G2 - - - - - | C2 - - - - -",
+                arp: "D3m - - . . . | . . . . . . | F3 - - - . . | . . . F3 - - \
+                    | . . . . . . | C3 - - . . . | . . . . . . | C3 - - - - .",
+                drums: "",
+            },
+            Part {
+                lead: ". . . . . . | . . . . . . | . . . . . . | . . . . . . \
+                     | . . . . C5 - | A4 - - - - - | . . . . . . | . . . . G4 -",
+                bass: "F2 - - - - - | A2 - - - - - | Bb2 - - - - - | C3 - - - - - \
+                     | F2 - - - - - | - - - - - - | Bb2 - - - - - | C2 - - - - -",
+                arp: "F3 - - - - . | A2m - - - . . | Bb2 - - - - . | . . C3 - - . \
+                    | F3 - - . . . | . . . . . . | Bb2 - - - - - | . . . . . .",
+                drums: "",
+            },
+            Part {
+                lead: "A4 - - - - - | F4 - - - - . | . . G4 - A4 - | Bb4 - - - - - \
+                     | A4 - - - G4 - | D4 - - - - - | E4 - - - - - | . . . . . .",
+                bass: "F2 - - - - - | D2 - - - - - | C2 - - - - - | Bb2 - - - - - \
+                     | F2 - - - - - | Bb2 - - - - - | C2 - - - - - | - - - - - -",
+                arp: "F3 - - . . . | . . . D3m - - | . . . . . . | Bb2 - - - . . \
+                    | . . . . . . | Bb2 - - . . . | . . . . . . | C3 - - - . .",
+                drums: "",
+            },
+            Part {
+                lead: ". . C5 - - - | D5 - - - - - | . . . . . . | A4 - - - C5 - \
+                     | G4 - - - - - | . . . . . . | F4 - - - - - | . . . . . .",
+                bass: "F2 - - - - - | Bb2 - - - - - | - - - - - - | D2 - - - - - \
+                     | C2 - - - - - | - - - - - - | F2 - - - - - | - - - - - .",
+                arp: "F3 - - . . . | . . . . . . | Bb2 - - - . . | . . . . . . \
+                    | C3 - - - . . | . . . . . . | F3 - - - - . | . . . . . .",
                 drums: "",
             },
         ],
@@ -605,6 +653,7 @@ mod tests {
             }
             let seconds = rendered.calm.len() as f32 / RATE as f32;
             let expected = match (id, song.looping) {
+                (TrackId::Hearth, _) => 120.0..180.0,
                 (_, true) => 12.0..40.0,
                 (_, false) => 2.0..8.0,
             };
@@ -664,7 +713,7 @@ mod tests {
         let samples: usize = TrackId::ALL
             .iter()
             .map(|&id| {
-                let rendered = song(id).render(RATE).unwrap();
+                let rendered = song(id).render(id.sample_rate(RATE)).unwrap();
                 rendered.calm.len() + rendered.combat.map_or(0, |combat| combat.len())
             })
             .sum();

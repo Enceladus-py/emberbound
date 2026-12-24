@@ -1,6 +1,6 @@
 //! The game's sounds, each a short recipe for the synth.
 
-use crate::synth::{Envelope, Sound, SoundSpec, Wave};
+use crate::synth::{Envelope, Sound, SoundSpec, Wave, render, render_loop};
 
 /// Every sound in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,14 +35,19 @@ pub enum SoundId {
     /// Someone of the camp speaking (#424): three soft syllables, played at
     /// each one's own pitch.
     Talk,
-    /// The camp at night (#424): crickets over a breath of wind, made to loop.
-    NightCamp,
-    /// The Hearth's crackle, made to loop.
-    FireCrackle,
+    /// The camp's night sounds (#449), each heard once in a long while.
+    WindGust,
+    Owl,
+    LeafRustle,
+    LogSettle,
+    /// The Hearth's low, soft bed, made to loop.
+    FireBed,
+    /// One pop of the Hearth's fire, played over its bed at uneven times.
+    FirePop,
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 23] = [
+    pub const ALL: [SoundId; 27] = [
         SoundId::SwordSwing,
         SoundId::SwordHit,
         SoundId::CriticalHit,
@@ -64,9 +69,27 @@ impl SoundId {
         SoundId::UiTap,
         SoundId::Drink,
         SoundId::Talk,
-        SoundId::NightCamp,
-        SoundId::FireCrackle,
+        SoundId::WindGust,
+        SoundId::Owl,
+        SoundId::LeafRustle,
+        SoundId::LogSettle,
+        SoundId::FireBed,
+        SoundId::FirePop,
     ];
+
+    /// Made to loop, its end flowing into its start.
+    pub fn looping(self) -> bool {
+        self == SoundId::FireBed
+    }
+
+    /// The sound as mono 16-bit samples at `sample_rate`, ready to play.
+    pub fn samples(self, sample_rate: u32) -> Vec<i16> {
+        if self.looping() {
+            render_loop(&sound(self), sample_rate)
+        } else {
+            render(&sound(self), sample_rate)
+        }
+    }
 }
 
 const SQUARE: Wave = Wave::Square { duty: 0.5 };
@@ -165,44 +188,54 @@ pub fn sound(id: SoundId) -> Sound {
         Talk => Sound::of(tone(Wave::Triangle, 330.0, Envelope::blip(0.07)).slide(290.0).volume(0.5))
             .and(0.08, tone(Wave::Triangle, 390.0, Envelope::blip(0.06)).slide(420.0).volume(0.45))
             .and(0.16, tone(Wave::Triangle, 300.0, Envelope::blip(0.1)).slide(250.0).volume(0.5)),
-        // Two crickets chirping in turn; the wind is level from end to end,
-        // so it loops without a click.
-        NightCamp => {
-            let chirp =
-                |pitch| tone(Wave::Sine, pitch, Envelope::blip(0.045)).vibrato(0.02, 60.0).volume(0.16);
-            let wind = tone(
-                Wave::Noise,
-                140.0,
-                Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 2.0, release: 0.0 },
-            )
-            .lowpass(320.0)
-            .volume(0.14);
-            [0.2, 0.27, 0.34, 1.25, 1.32, 1.39].into_iter().fold(Sound::of(wind), |night, at| {
-                night.and(at, chirp(if at < 1.0 { 3_900.0 } else { 3_300.0 }))
-            })
+        // The camp's sounds are soft, low and far off: they sit under the
+        // music (#449).
+        // A breath of wind that swells and dies away.
+        WindGust => {
+            Sound::of(tone(Wave::Noise, 1_500.0, swell(1.7, 2.6)).slide(2_600.0).lowpass(420.0).volume(0.24))
+                .and(
+                    0.9,
+                    tone(Wave::Noise, 3_000.0, swell(1.2, 2.2)).slide(1_600.0).lowpass(700.0).volume(0.14),
+                )
         }
-        // Two seconds of pops over a low, soft rumble; level from end to end,
-        // so it loops without a click.
-        FireCrackle => Sound::of(
-            tone(
-                Wave::Crackle { density: 14.0 },
-                1.0,
-                Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 2.0, release: 0.0 },
-            )
-            .lowpass(3_500.0)
-            .volume(0.5),
-        )
-        .and(
-            0.0,
+        // Two hoots, the second longer and falling.
+        Owl => {
+            let hoot = |hz, release| {
+                tone(Wave::Sine, hz, Envelope { attack: 0.07, decay: 0.06, sustain: 0.8, hold: 0.1, release })
+                    .slide(hz * 0.94)
+                    .vibrato(0.008, 5.0)
+            };
+            Sound::of(hoot(330.0, 0.22).volume(0.085)).and(0.62, hoot(318.0, 0.6).volume(0.1))
+        }
+        // Three brushes of leaf on leaf.
+        LeafRustle => Sound::of(tone(Wave::Noise, 3_800.0, swell(0.35, 0.6)).lowpass(1_100.0).volume(0.14))
+            .and(0.5, tone(Wave::Noise, 3_200.0, swell(0.25, 0.7)).lowpass(900.0).volume(0.17))
+            .and(1.15, tone(Wave::Noise, 3_500.0, swell(0.3, 1.0)).lowpass(1_000.0).volume(0.11)),
+        // A burnt log slumps: a dull knock, a smaller one, a trickle of ash.
+        LogSettle => Sound::of(tone(Wave::Sine, 120.0, Envelope::blip(0.16)).slide(62.0).volume(0.22))
+            .and(0.0, tone(Wave::Noise, 700.0, Envelope::blip(0.07)).lowpass(600.0).volume(0.2))
+            .and(0.17, tone(Wave::Sine, 98.0, Envelope::blip(0.12)).slide(58.0).volume(0.14))
+            .and(0.2, tone(Wave::Noise, 1_800.0, swell(0.08, 0.7)).lowpass(700.0).volume(0.09)),
+        // A low, even rumble with nothing in it for the ear to hold on to:
+        // the pops come on their own ([`FirePop`]).
+        FireBed => Sound::of(
             tone(
                 Wave::Noise,
-                180.0,
-                Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 2.0, release: 0.0 },
+                4_000.0,
+                Envelope { attack: 0.0, decay: 0.0, sustain: 1.0, hold: 10.0, release: 0.0 },
             )
-            .lowpass(250.0)
-            .volume(0.12),
+            .lowpass(450.0)
+            .volume(0.1),
         ),
+        // A single soft pop.
+        FirePop => Sound::of(tone(Wave::Noise, 2_600.0, Envelope::blip(0.022)).lowpass(1_500.0).volume(0.34))
+            .and(0.0, tone(Wave::Sine, 210.0, Envelope::blip(0.03)).slide(120.0).volume(0.08)),
     }
+}
+
+/// A slow rise over `attack` seconds and a slower fall over `release`.
+const fn swell(attack: f32, release: f32) -> Envelope {
+    Envelope { attack, decay: 0.0, sustain: 1.0, hold: 0.0, release }
 }
 
 #[cfg(test)]
@@ -210,7 +243,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::synth::render;
+    use crate::night::NIGHT_SOUNDS;
 
     const RATE: u32 = 22_050;
 
@@ -219,9 +252,19 @@ mod tests {
         for id in SoundId::ALL {
             let samples = render(&sound(id), RATE);
             let seconds = samples.len() as f32 / RATE as f32;
-            assert!(seconds > 0.03 && seconds <= 2.0, "{id:?} lasts {seconds} s");
+            let longest = match id {
+                SoundId::FireBed => 10.0,
+                SoundId::WindGust => 5.0,
+                SoundId::LeafRustle => 3.0,
+                _ => 2.0,
+            };
+            assert!(seconds > 0.02 && seconds <= longest, "{id:?} lasts {seconds} s");
             let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
-            assert!(peak > 2_000, "{id:?} is too quiet ({peak})");
+            // The camp's own sounds are meant to be faint.
+            let ambience = id.looping() || id == SoundId::FirePop || NIGHT_SOUNDS.contains(&id);
+            let quietest = if ambience { 1_000 } else { 2_000 };
+            assert!(peak > quietest, "{id:?} is too quiet ({peak})");
+            assert!(!ambience || peak < 13_000, "{id:?} is too loud for the camp ({peak})");
             let clipped = samples.iter().filter(|s| s.unsigned_abs() >= i16::MAX as u16).count();
             assert!(clipped * 100 < samples.len(), "{id:?} clips on {clipped} samples");
         }
