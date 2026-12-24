@@ -264,7 +264,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         (spawn_horde, recall_strays)
             .chain()
-            .after(crate::elite::summon_elite)
+            .after(crate::guards::raise_guards)
             .run_if(hero_alive)
             .in_set(AiStep::Direct),
     );
