@@ -126,7 +126,7 @@ impl Models {
                 let size = sprites.size(id).as_uvec2();
                 let pixels = voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y);
                 let model = voxel::model(&pixels, size.x, size.y, false, Puff::for_size(size.x, size.y));
-                (!model.is_empty()).then(|| meshes.add(model.mesh()))
+                (!model.is_empty()).then(|| meshes.add(model.never_turned().mesh()))
             })
             .clone()
     }
@@ -223,6 +223,70 @@ pub(crate) struct Prop {
     foot: Vec3,
     /// How tall it stands now: 1 in full, down to [`CUT_HEIGHT`].
     height: f32,
+    /// How tall and how wide its model is, in 3D.
+    size: Vec2,
+}
+
+/// The part of the ground props must stand on for their shadows to be seen,
+/// in 3D: what the camera shows, and as far towards it and towards the sun
+/// as a prop of some size reaches in.
+#[derive(Debug, Clone, Copy)]
+struct ShadeView {
+    /// The middle of what the camera shows of the ground, and half its size.
+    middle: Vec2,
+    half: Vec2,
+}
+
+impl ShadeView {
+    /// What the 2D camera shows, `centre` and `view` as [`main_view`] gives.
+    fn of((centre, view): (Vec2, Vec2)) -> Self {
+        let middle = to_3d(centre, 0.0);
+        Self { middle: Vec2::new(middle.x, middle.z), half: view * Vec2::new(0.5, 0.5 / crate::SIN_PITCH) }
+    }
+
+    /// Whether the shadow of a prop of `size` standing at `foot` can fall on
+    /// anything the camera shows.
+    fn sees_shadow_of(self, foot: Vec3, size: Vec2) -> bool {
+        let travel = Mood::WOODS.travel;
+        // The furthest its shadow falls, along the ground, from its foot.
+        let fall = Vec2::new(travel.x, travel.z) * (size.y / -travel.y);
+        // It may fall on something as tall standing below the screen's edge,
+        // whose top still shows.
+        let below = size.y * COS_PITCH / crate::SIN_PITCH;
+        let spare = size.x * 0.5 + SHADE_SPARE;
+        let from = self.middle - self.half - fall.max(Vec2::ZERO) - spare;
+        let to = self.middle + self.half - fall.min(Vec2::ZERO) + Vec2::Y * below + spare;
+        (from.x..=to.x).contains(&foot.x) && (from.y..=to.y).contains(&foot.z)
+    }
+}
+
+/// Room round the view for the camera to move before a prop's shadow is
+/// needed (world units): it is given one a frame after it comes near.
+const SHADE_SPARE: f32 = 12.0;
+
+/// Lets only the props whose shadows can be seen throw one. The sun's shadow
+/// map covers far more than the screen, so without this the camp's forest is
+/// drawn into it several times over what shows (most of the camp's frame on
+/// a phone). On Low graphics the camp's forest, dark at its feet anyway,
+/// throws none.
+pub(crate) fn throw_shadows(
+    mut commands: Commands,
+    screen: Res<State<GameState>>,
+    profile: Res<PlayerProfile>,
+    camera: Query<(&Transform, &Projection), With<MainCamera>>,
+    props: Query<(Entity, &Prop, Has<NotShadowCaster>)>,
+) {
+    let Ok(camera) = camera.single() else { return };
+    let view = ShadeView::of(main_view(camera));
+    let none = *screen.get() == GameState::Hearth && profile.settings.graphics.is_low();
+    for (entity, prop, dark) in &props {
+        let throws = !none && view.sees_shadow_of(prop.foot, prop.size);
+        if throws && dark {
+            commands.entity(entity).remove::<NotShadowCaster>();
+        } else if !throws && !dark {
+            commands.entity(entity).insert(NotShadowCaster);
+        }
+    }
 }
 
 /// How low a prop in front of the hero sinks, as a share of its height.
@@ -597,7 +661,9 @@ fn dress_tile(
             Mesh3d(mesh),
             MeshMaterial3d(models.lit.clone()),
             Transform::from_translation(foot - origin).with_scale(upright()),
-            Prop { foot, height: 1.0 },
+            Prop { foot, height: 1.0, size: sprites.size(id) * Vec2::new(1.0, 1.0 / COS_PITCH) },
+            // Until [`throw_shadows`] finds its shadow can be seen.
+            NotShadowCaster,
             ChildOf(chunk),
         ));
         return;
@@ -802,6 +868,28 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A prop throws a shadow while any of it can show, and none well out of
+    /// the view or behind the way the shadows fall.
+    #[test]
+    fn only_shadows_that_can_be_seen_are_thrown() {
+        let view = ShadeView::of((Vec2::ZERO, Vec2::new(480.0, 216.0)));
+        let tree = Vec2::new(32.0, 58.0);
+        let sees = |x: f32, z: f32| view.sees_shadow_of(Vec3::new(x, 0.0, z), tree);
+        let half = 108.0 / crate::SIN_PITCH;
+        for (x, z) in [(0.0, 0.0), (239.0, -half), (-239.0, half)] {
+            assert!(sees(x, z), "on the screen: {x}, {z}");
+        }
+        // The shadows fall to the right and away: from the left and from
+        // below the screen they fall into it.
+        assert!(sees(-280.0, 0.0) && sees(0.0, half + 100.0));
+        assert!(!sees(300.0, 0.0) && !sees(0.0, -half - 60.0));
+        assert!(!sees(-340.0, 0.0) && !sees(0.0, half + 180.0));
+        // Every realm's sun shines the same way.
+        for mood in [Mood::SNOW, Mood::DUNES, Mood::MARSH, Mood::CALDERA, Mood::CAMP] {
+            assert_eq!(mood.travel, Mood::WOODS.travel);
+        }
+    }
 
     /// The chunk's ground, seen at the pitch, covers exactly its chunk of
     /// the 2D world.
