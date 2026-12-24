@@ -12,7 +12,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, Chilled, DamageRequest, FxKind, FxRequest, Health, HeroState, Player, RunStats, Team, Tuning,
+    Body, Chilled, DamageRequest, FxKind, FxRequest, Health, HeroState, Invulnerable, Player, RunStats, Team,
+    Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::powers::Pulse;
@@ -38,11 +39,18 @@ impl Clock {
     }
 }
 
-/// Who a power may reach: every standing monster of the horde, with where
-/// it stands and how wide it is.
-fn horde(
-    targets: &Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
-) -> Vec<(Entity, Vec2, f32)> {
+/// Those a power may strike: not the hero, nor what cannot be hurt now (a
+/// burrowed sand wurm, a hydra's body its heads guard).
+type Targets<'w, 's> = Query<
+    'w,
+    's,
+    (Entity, &'static Transform, &'static Team, &'static Health, &'static Body),
+    (Without<Player>, Without<Invulnerable>),
+>;
+
+/// Who a power may reach: every standing monster of the horde that can be
+/// hurt, with where it stands and how wide it is.
+fn horde(targets: &Targets) -> Vec<(Entity, Vec2, f32)> {
     targets
         .iter()
         .filter(|(_, _, team, health, _)| **team == Team::Horde && !health.is_dead())
@@ -59,7 +67,7 @@ pub fn thunder(
     stats: Res<RunStats>,
     mut clock: Local<Clock>,
     hero: Single<(&Transform, &Health), With<Player>>,
-    targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
+    targets: Targets,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
 ) {
@@ -96,7 +104,7 @@ pub fn frost_nova(
     stats: Res<RunStats>,
     mut clock: Local<Clock>,
     hero: Single<(&Transform, &Health), With<Player>>,
-    targets: Query<(Entity, &Transform, &Team, &Health, &Body), Without<Player>>,
+    targets: Targets,
     mut frost: ResMut<Frost>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
@@ -183,6 +191,19 @@ mod tests {
         assert!(blows.iter().all(|blow| blow.target == near && blow.attack.damage == 16.0));
         assert!(looks.iter().all(|look| look.kind == FxKind::SkyBolt && look.position.x == 40.0));
         assert_eq!(looks.len(), 2);
+    }
+
+    /// A burrowed sand wurm under the hero's feet draws no bolt away from the
+    /// monster next to it.
+    #[test]
+    fn thunder_passes_over_what_cannot_be_hurt() {
+        let mut app = app(16.0, 0.0);
+        let every = app.world().resource::<Tuning>().boons.powers.thunder_every;
+        let burrowed = spawn(&mut app, Team::Horde, 5.0);
+        app.world_mut().entity_mut(burrowed).insert(Invulnerable::seconds(100.0));
+        let open = spawn(&mut app, Team::Horde, 40.0);
+        let (blows, _) = play(&mut app, every + 0.05);
+        assert_eq!(blows.iter().map(|blow| blow.target).collect::<Vec<_>>(), vec![open]);
     }
 
     #[test]

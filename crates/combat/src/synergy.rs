@@ -16,8 +16,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorKind, Body, DamageApplied, DamageRequest, FxKind, FxRequest, Health, HeroState, Player,
-    SignatureUsed, Team, Tuning,
+    ActorKind, Body, DamageApplied, DamageRequest, FxKind, FxRequest, Health, HeroState, Invulnerable,
+    Player, SignatureUsed, Team, Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 
@@ -84,12 +84,12 @@ pub fn comet_trail(
 }
 
 /// Blood Moon: each critical hit that landed on the horde this step arcs on
-/// to the nearest other living foe in reach, for a share of its damage.
+/// to the nearest other living foe in reach that can be hurt, for a share of its damage.
 pub fn arc_crits(
     mut applied: MessageReader<DamageApplied>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
-    targets: Query<(Entity, &Transform, &Team, &Health)>,
+    targets: Query<(Entity, &Transform, &Team, &Health), Without<Invulnerable>>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
 ) {
@@ -254,6 +254,8 @@ mod tests {
         let struck = spawn(&mut app, Team::Horde, Vec2::new(0.0, 0.0));
         let nearest = spawn(&mut app, Team::Horde, Vec2::new(20.0, 0.0));
         spawn(&mut app, Team::Horde, Vec2::new(40.0, 0.0));
+        let burrowed = spawn(&mut app, Team::Horde, Vec2::new(10.0, 0.0));
+        app.world_mut().entity_mut(burrowed).insert(Invulnerable::seconds(100.0));
         spawn(&mut app, Team::Hero, Vec2::new(5.0, 0.0));
 
         landed(&mut app, struck, SLIME, 20.0, true);
