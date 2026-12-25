@@ -113,7 +113,7 @@ pub(super) const PAGES: [Page; 24] = [
         title: ["The Buried One", "Gömülü Olan"],
         text: [
             "A Gomul wurm is not hunting you. It hears your feet and thinks: rain. It comes up with its whole mouth open, as we all would. I cut this on a high rock, for it is hard to feel sorry for one from lower down.",
-            "Gomul solucanı seni avlamaz. Ayak sesini duyar, yağmur sanır. Hepimizin yapacağı gibi ağzını kocaman açıp yukarı çıkar. Bunu yüksek bir kayaya oydum, aşağıda dururken ona acımak zordur.",
+            "Gomul Kurdu seni avlamaz. Ayak sesini duyar, yağmur sanır. Hepimizin yapacağı gibi ağzını kocaman açıp yukarı çıkar. Bunu yüksek bir kayaya oydum, aşağıda dururken ona acımak zordur.",
         ],
     },
     Page {

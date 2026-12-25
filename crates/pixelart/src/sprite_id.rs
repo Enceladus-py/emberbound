@@ -378,6 +378,15 @@ pub enum SpriteId {
     CampGate,
     /// 24x24 board the daily challenge is posted on: fresh, then done.
     CampBoard,
+    /// 32x28 stairs down to the undercity under a stone arch (#549), a lamp
+    /// either side: two frames.
+    CampStairs,
+    /// 36x14 stone foot a foe's statue stands on in the undercity.
+    StatuePlinth,
+    /// 24x30 cloth over a statue of a foe not beaten yet.
+    StatueCloth,
+    /// 48x48 of the undercity's wall, tiling both ways.
+    HallWall,
     /// 24x34 light in the realm gate, in greys, tinted by the realm.
     CampPortal,
     /// 40x32 felt yurt.
@@ -569,7 +578,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 285] = [
+    pub const ALL: [SpriteId; 289] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -790,6 +799,10 @@ impl SpriteId {
         SpriteId::CampRoost,
         SpriteId::CampGate,
         SpriteId::CampBoard,
+        SpriteId::CampStairs,
+        SpriteId::StatuePlinth,
+        SpriteId::StatueCloth,
+        SpriteId::HallWall,
         SpriteId::CampPortal,
         SpriteId::CampYurt,
         SpriteId::CampBottles,

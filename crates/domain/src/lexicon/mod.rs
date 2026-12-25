@@ -18,6 +18,7 @@
 
 mod scrolls;
 mod table;
+mod undercity;
 
 /// The gold coin, written before an amount of gold. The pixel font draws it
 /// as a coin (`emberbound_pixelart::COIN` is the same character).
@@ -26,7 +27,7 @@ pub const COIN: char = '¤';
 use std::fmt::Display;
 
 use crate::achievements::AchievementId;
-use crate::bestiary::{BossKind, MonsterKind};
+use crate::bestiary::{BossKind, Foe, MonsterKind};
 use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
@@ -377,6 +378,19 @@ pub enum Key {
     ScrollSpare,
     /// The end screens' line: `{0}` scrolls found this run.
     ScrollsThisRun,
+
+    // The undercity (#549).
+    /// Over the undercity's halls.
+    MenuUndercity,
+    /// What a foe's plaque says.
+    FoeLore(Foe),
+    /// `{0}` foes of the hall's `{1}` beaten.
+    HallBeaten,
+    /// How many of a foe were slain: `{0}`.
+    FoeSlain,
+    /// A foe not beaten yet: its name, and its plaque.
+    FoeUnknown,
+    FoeUnknownBlurb,
 
     // Achievements.
     /// Achievements, as the Records screen's tab and over its list.
@@ -1133,6 +1147,11 @@ impl Key {
         keys.extend(ForgeUpgrade::ALL.into_iter().map(Key::ForgeUpgrade));
         keys.extend(ForgeNode::ALL.iter().map(|&node| Key::ForgeNodeName(node)));
         keys.extend([
+            Key::MenuUndercity,
+            Key::HallBeaten,
+            Key::FoeSlain,
+            Key::FoeUnknown,
+            Key::FoeUnknownBlurb,
             Key::MenuScrolls,
             Key::ScrollMissing,
             Key::ScrollsNone,
@@ -1141,6 +1160,7 @@ impl Key {
             Key::ScrollSpare,
             Key::ScrollsThisRun,
         ]);
+        keys.extend(Foe::all().map(Key::FoeLore));
         keys.extend(ScrollId::all().flat_map(|scroll| [Key::ScrollTitle(scroll), Key::ScrollText(scroll)]));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));
         keys.extend(

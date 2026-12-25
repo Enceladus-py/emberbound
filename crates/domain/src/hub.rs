@@ -40,6 +40,8 @@ slug_id! {
         NoticeBoard => "notice_board",
         /// Reads the lore scrolls found in runs (#548).
         Storyteller => "storyteller",
+        /// The stairs down to the undercity (#549).
+        Undercity => "undercity",
     }
 }
 
