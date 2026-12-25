@@ -1356,8 +1356,10 @@ mod tests {
         use emberbound_domain::bestiary::MonsterKind;
         use emberbound_domain::grudge::{Grudge, GrudgeName};
         let mut commands = Vec::new();
-        for _ in 0..19 {
-            commands.extend([Command::Heal, Command::Wait { ticks: 300 }, Command::SmiteMonsters]);
+        // Only healed, never smiting: enough kills would lure a boss, and the
+        // grudge elite waits for one to fall.
+        for _ in 0..66 {
+            commands.extend([Command::Heal, Command::Wait { ticks: 90 }]);
         }
         // Level-ups are answered whenever they come.
         commands.extend([Command::ChooseBoon { index: 0 }; 60]);

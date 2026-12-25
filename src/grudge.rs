@@ -55,7 +55,7 @@ pub(crate) fn track_grudge(
 
 #[cfg(test)]
 mod tests {
-    use emberbound_core::{CommandQueue, DailyRun, Elite, GameState, PlayerProfile};
+    use emberbound_core::{CommandQueue, DailyRun, Elite, GameState, PlayerProfile, RunPhase};
     use emberbound_domain::bestiary::{BossKind, MonsterKind};
     use emberbound_domain::command::Command;
     use emberbound_domain::grudge::{Grudge, GrudgeName};
@@ -160,10 +160,22 @@ mod tests {
         app.world_mut().resource_mut::<PlayerProfile>().gold = 100;
         fall_to(&mut app, Some(Foe::Monster(MonsterKind::Bat)));
         assert_eq!(app.world().resource::<RunStats>().grudge.killer, Some(MonsterKind::Bat));
-        push(&mut app, Command::Revive);
-        for _ in 0..120 {
+        // The offer comes once the fall's aftermath is over; before that the
+        // fight drops the answer.
+        let fallen = |app: &App| *app.world().resource::<State<RunPhase>>().get() == RunPhase::Fallen;
+        for _ in 0..200 {
+            if fallen(&app) {
+                break;
+            }
             app.update();
         }
+        assert!(fallen(&app), "a revive is offered");
+        push(&mut app, Command::Revive);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert!(!fallen(&app));
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 0, "the revive was paid");
         assert_eq!(app.world().resource::<RunStats>().grudge.killer, None);
         push(&mut app, Command::Pause);
         push(&mut app, Command::LeaveRun);
