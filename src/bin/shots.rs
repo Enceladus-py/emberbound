@@ -481,6 +481,11 @@ fn hunt() -> Vec<Step> {
 /// `hunt_*.ron` say.
 fn feast() -> Vec<Step> {
     let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
+    // An offer of kut freezes the fight; an answer can come too early.
+    let picked = || {
+        let answer = || [Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]), Step::Wait(2)];
+        (0..3).flat_map(move |_| answer())
+    };
     let mut steps = vec![Step::Wait(60), Step::LairsAwake];
     for (name, realm, dragon, (x, y)) in [
         ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-312.0, -136.0)),
@@ -504,15 +509,20 @@ fn feast() -> Vec<Step> {
             shot("guards"),
             Step::Send(vec![Command::SmiteMonsters, Command::Heal]),
             Step::Wait(30),
-            go(x, y),
         ]);
+        steps.extend(picked());
+        // Beside the morsel, so that it shows.
+        steps.push(go(x - 9.0, y - 9.0));
         for part in ["swoop", "bite", "bites", "gulp", "swell", "fed"] {
-            steps.extend([Step::Wait(12), shot(part)]);
+            // The guards' embers may bring another offer.
+            steps.extend([Step::Wait(8), Step::Send(vec![Command::ChooseBoon { index: 0 }; 2])]);
+            steps.extend([Step::Wait(4), shot(part)]);
         }
     }
-    // Grown up at once: the last level's kut is picked before it shows.
-    steps.extend([Step::Send(vec![Command::GrantEmbers { amount: 400 }, Command::Heal]), Step::Wait(20)]);
-    steps.push(Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]));
+    // Grown up at once; it shows when the kut are picked.
+    steps.extend([Step::Wait(60), Step::Send(vec![Command::GrantEmbers { amount: 400 }, Command::Heal])]);
+    steps.push(Step::Wait(5));
+    steps.extend(picked());
     for frame in 1..=7 {
         steps.extend([Step::Wait(9), Step::Shot(format!("feast-grows-{frame}"))]);
     }

@@ -15,7 +15,7 @@ use bevy::app::RunFixedMainLoopSystems;
 use bevy::color::Mix as _;
 use bevy::prelude::*;
 use emberbound_core::{
-    Companion, GameState, HeroState, RunSetup, RunStats, SpriteAnim, SpriteId, SpriteLibrary, Tuning,
+    Companion, GameState, HeroState, Player, RunSetup, RunStats, SpriteAnim, SpriteId, SpriteLibrary, Tuning,
     ViewAngle, companion_sprite, fed_tint, layer, meal_tint,
 };
 use emberbound_domain::companion::GrowthStage;
@@ -72,6 +72,8 @@ pub(crate) struct Feast {
     lair: Option<usize>,
     /// Where that morsel lies.
     at: Vec2,
+    /// The side of it the dragon sits on, on the screen: -1 left, 1 right.
+    side: f32,
     /// How far down it has swooped: 0 at the hero's side, 1 at the morsel.
     down: f32,
     /// How much of the morsel is eaten, 0 to 1.
@@ -117,6 +119,7 @@ fn watch(
     run: Res<RunStats>,
     tuning: Res<Tuning>,
     dragon: Query<&Flight, With<Companion>>,
+    hero: Query<&Transform, With<Player>>,
     mut feast: ResMut<Feast>,
 ) {
     let Ok(flight) = dragon.single() else { return };
@@ -131,9 +134,12 @@ fn watch(
     if let Some((index, eaten)) = eating {
         if feast.lair != Some(index) {
             feast.down = 0.0;
+            feast.at = WorldMap::tile_center(hunt.lairs[index].at.0, hunt.lairs[index].at.1).into();
+            // Across from the hero, and there it stays until it has eaten.
+            let hero = hero.single().map_or(Vec2::ZERO, |hero| hero.translation.truncate() - feast.at);
+            feast.side = if ViewAngle::get().to_screen(hero).x < 0.0 { 1.0 } else { -1.0 };
         }
         feast.lair = Some(index);
-        feast.at = WorldMap::tile_center(hunt.lairs[index].at.0, hunt.lairs[index].at.1).into();
         feast.eaten = eaten.min(1.0);
     }
 
@@ -179,14 +185,13 @@ fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<(&mut Transform, &mut Sprit
     let Ok((mut dragon, mut sprite)) = dragon.single_mut() else { return };
     let view = ViewAngle::get();
     let place = dragon.translation;
-    let from = view.to_screen(place.truncate() - feast.at);
-    // It sits on the side it came from and looks at its meal.
-    let side = if from.x < 0.0 { -1.0 } else { 1.0 };
+    let side = feast.side;
     let nod = if feast.gulp.is_none() { (feast.eaten * BITES * PI).sin().abs() * NOD } else { 0.0 };
     let sits = Vec2::new(ASIDE.x * side - nod * side, ASIDE.y - nod);
     let to = feast.at + view.to_ground(sits);
     dragon.translation = place.truncate().lerp(to, ease(feast.down)).extend(place.z);
     feast.moved = Some((place, dragon.translation));
+    // It looks at its meal.
     if feast.down > 0.5 && sprite.flip_x != (side > 0.0) {
         sprite.flip_x = side > 0.0;
     }
@@ -363,6 +368,21 @@ mod tests {
         }
         let near = place(&app, dragon).translation.truncate().distance(morsel);
         assert!(near < 16.0, "it sits by its meal: {near}");
+
+        // Its place by the hero drifts past the morsel: it stays on its side.
+        let sat = place(&app, dragon).translation;
+        for aside in [-60.0, 60.0] {
+            let place = morsel + ViewAngle::get().to_ground(Vec2::X * aside);
+            app.world_mut().resource_mut::<Feast>().moved = None;
+            app.world_mut().get_mut::<Transform>(dragon).unwrap().translation =
+                place.extend(home.translation.z);
+            app.update();
+            app.update();
+            let now = self::place(&app, dragon).translation;
+            assert!(now.truncate().distance(sat.truncate()) < 1.0, "{sat} then {now}");
+        }
+        app.world_mut().resource_mut::<Feast>().moved = None;
+        *app.world_mut().get_mut::<Transform>(dragon).unwrap() = home;
 
         lair(&mut app, LairState::Quiet, &[Meal::Bat]);
         for _ in 0..8 {

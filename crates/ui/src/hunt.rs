@@ -104,7 +104,8 @@ fn marks(hunt: &Hunt, rules: &HuntRules) -> Vec<LairMark> {
     marks
 }
 
-/// Draws the lairs anew whenever one changes, which is seldom.
+/// Draws what changed about the lairs. What stays is left alone: drawn anew,
+/// a den would blink, as the 3D view shows a sprite only a frame later.
 fn show_lairs(
     mut commands: Commands,
     stats: Res<RunStats>,
@@ -112,12 +113,14 @@ fn show_lairs(
     library: Res<SpriteLibrary>,
     shown: Query<(Entity, &LairMark)>,
 ) {
-    let wanted = marks(&stats.hunt, &tuning.hunt);
-    if shown.iter().count() == wanted.len() && shown.iter().all(|(_, mark)| wanted.contains(mark)) {
-        return;
-    }
-    for (entity, _) in &shown {
-        commands.entity(entity).despawn();
+    let mut wanted = marks(&stats.hunt, &tuning.hunt);
+    for (entity, mark) in &shown {
+        match wanted.iter().position(|other| other == mark) {
+            Some(index) => {
+                wanted.swap_remove(index);
+            }
+            None => commands.entity(entity).despawn(),
+        }
     }
     for mark in wanted {
         let place = (
@@ -302,5 +305,32 @@ mod tests {
         let third = told(vec![Meal::Slime, Meal::Bat]);
         assert_eq!(third.name, "DUSK CURSE");
         assert_eq!(third.loses.as_deref(), Some("INSTEAD OF: SPLITTING BREATH"));
+    }
+
+    #[test]
+    fn the_den_stays_up_as_the_morsel_goes() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            // The sprite library uploads into these; no renderer is needed.
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(emberbound_core::CorePlugin)
+            .add_systems(Update, show_lairs);
+        let mut drawn = |state| {
+            app.world_mut().resource_mut::<RunStats>().hunt.lairs = vec![lair(Meal::Bat, state)];
+            app.update();
+            let mut marks: Vec<(Entity, SpriteId)> = app
+                .world_mut()
+                .query::<(Entity, &LairMark)>()
+                .iter(app.world())
+                .map(|(e, m)| (e, m.sprite))
+                .collect();
+            marks.sort_by_key(|(_, sprite)| *sprite != SpriteId::Lair);
+            marks
+        };
+        let before = drawn(LairState::Ready { beside: 0.5 });
+        let after = drawn(LairState::Bare { left: 9.0 });
+        assert_eq!((before.len(), after.len()), (2, 1));
+        assert_eq!(before[0], after[0], "the same den, not a new one");
     }
 }

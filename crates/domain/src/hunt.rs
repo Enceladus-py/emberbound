@@ -663,8 +663,7 @@ mod tests {
         for &realm in RealmId::ALL {
             for seed in 1..=60u64 {
                 let seed = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                let mut ground =
-                    ChunkedWorld::with_terrain(seed, side * side, realms.spec(realm).terrain.clone());
+                let mut ground = ChunkedWorld::with_terrain(seed, side * side, realms.spec(realm).terrain);
                 let start = ground.spawn_point();
                 let (sx, sy) = WorldMap::tile_coords(start.0, start.1);
                 ground.load_around(sx, sy, PLANNING_CHUNKS);
