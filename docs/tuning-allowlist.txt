@@ -80,6 +80,22 @@ crates/combat/src/companion.rs COMPANION_FPS cosmetic: animation rate
 crates/combat/src/companion.rs COMPANION_Z cosmetic: z layer
 crates/combat/src/companion.rs SHADOW_SCALE cosmetic: shadow size
 crates/combat/src/companion.rs TURN_SPEED cosmetic: when the sprite flips
+crates/combat/src/feast.rs ASIDE cosmetic: where it sits by its meal as drawn
+crates/combat/src/feast.rs BITES cosmetic: bites as drawn
+crates/combat/src/feast.rs BURST_AT cosmetic: growing animation
+crates/combat/src/feast.rs FLICKERS cosmetic: growing animation
+crates/combat/src/feast.rs GROW cosmetic: growing animation
+crates/combat/src/feast.rs GROW_SWELL cosmetic: growing animation
+crates/combat/src/feast.rs GULP cosmetic: eating animation
+crates/combat/src/feast.rs HOLD cosmetic: eating animation
+crates/combat/src/feast.rs NOD cosmetic: eating animation
+crates/combat/src/feast.rs RETURN cosmetic: eating animation
+crates/combat/src/feast.rs SPARKS cosmetic: sparks drawn in
+crates/combat/src/feast.rs SPARKS_FROM cosmetic: sparks drawn in
+crates/combat/src/feast.rs SPARKS_TURN cosmetic: sparks drawn in
+crates/combat/src/feast.rs SWELL cosmetic: eating animation
+crates/combat/src/feast.rs SWOOP cosmetic: eating animation
+crates/combat/src/feast.rs TINT_STEPS cosmetic: colours kept as materials
 crates/combat/src/damage.rs DRAGON_BURST_RADIUS cosmetic: particles
 crates/combat/src/damage.rs DRAGON_DEATH_BURSTS cosmetic: particles
 crates/combat/src/damage.rs DRAGON_DEATH_SHAKE cosmetic: screen shake

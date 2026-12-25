@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated,
     Invulnerable, Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim,
-    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, fed_tint, layer,
+    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
@@ -33,7 +33,7 @@ const COMPANION_Z: f32 = layer::PROJECTILE - 1.0;
 const TURN_SPEED: f32 = 6.0;
 const SHADOW_SCALE: f32 = 0.7;
 /// The warm glow a rallied dragon is drawn in.
-const RALLY_TINT: Color = Color::srgb(1.0, 0.82, 0.45);
+pub(crate) const RALLY_TINT: Color = Color::srgb(1.0, 0.82, 0.45);
 
 /// Private flight state of the companion.
 #[derive(Component)]
@@ -48,6 +48,22 @@ pub struct Flight {
     rally: f32,
     /// Breaths taken this run, for the HUD's charge ring ([`show_charge`]).
     breaths: u32,
+}
+
+/// What its look follows ([`crate::feast`]).
+impl Flight {
+    pub(crate) fn stage(&self) -> GrowthStage {
+        self.stage
+    }
+
+    pub(crate) fn rallied(&self) -> bool {
+        self.rally > 0.0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_stage(&mut self, stage: GrowthStage) {
+        self.stage = stage;
+    }
 }
 
 /// The companion's shadow, kept on the ground while the body bobs. Its
@@ -151,16 +167,6 @@ pub fn rally(
         let Some(rally) = tuning.roster.rally() else { continue };
         flight.rally = rally.seconds;
         fx.write(FxRequest::at(FxKind::EmberBurst, transform.translation.truncate()));
-    }
-}
-
-/// Draws a rallied dragon in a warm glow, and one that has eaten (#567) in
-/// the colours of its meals. Presentation only.
-pub fn show_rally(run: Res<RunStats>, mut companion: Single<(&mut Sprite, &Flight), With<Companion>>) {
-    let (sprite, flight) = &mut *companion;
-    let tint = if flight.rally > 0.0 { RALLY_TINT } else { fed_tint(&run.hunt.held) };
-    if sprite.color != tint {
-        sprite.color = tint;
     }
 }
 
@@ -351,6 +357,7 @@ mod tests {
             .add_plugins(CorePlugin)
             // Filled for the HUD by the view plugin's `show_charge`.
             .init_resource::<DragonCharge>()
+            .init_resource::<crate::feast::Feast>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(DT)))
             .add_systems(Update, systems);
         let start = Vec2::from(app.world().resource::<Terrain>().tiles().spawn_point());
@@ -648,7 +655,7 @@ mod tests {
     /// Bolts spat over `seconds` at a target close by, with or without a
     /// Rally called first, and the bursts of embers seen meanwhile.
     fn volleys_over(seconds: f32, rallied: bool) -> (usize, usize, App, Entity) {
-        let (mut app, _, cinder) = app((rally, aim_and_fire, show_rally).chain());
+        let (mut app, _, cinder) = app((rally, aim_and_fire, crate::feast::show).chain());
         flight(&mut app, cinder).cooldown = 0.0;
         let at = muzzle(&app, cinder);
         spawn_actor(&mut app, at + Vec2::X * 20.0, Team::Horde, true);
@@ -693,7 +700,7 @@ mod tests {
     fn a_dragon_whistle_has_the_dragon_attack_more_often() {
         let seconds = 6.0;
         let (plain, ..) = volleys_over(seconds, false);
-        let (mut app, _, cinder) = app((rally, aim_and_fire, show_rally).chain());
+        let (mut app, _, cinder) = app((rally, aim_and_fire, crate::feast::show).chain());
         {
             let mut hero = app.world_mut().resource_mut::<HeroState>();
             hero.hero = HeroId::Wyrmcaller;

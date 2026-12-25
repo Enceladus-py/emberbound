@@ -1,0 +1,28 @@
+// The hunt in Buzkar (#580): each of its lesser foes has a lair: frost slimes, ice bats, snow
+// wolves and yetis. The hero visits all four after they wake, beats their guards and stands by each
+// morsel; the dragon friend ends with the powers of the last two.
+(
+    seed: 1,
+    ticks: 3200,
+    loadout: (Warrior, Cinder, Frostfang),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 340), SmiteMonsters, Heal,
+        // FrostSlime
+        Teleport(pos: (168.0, -440.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // IceBat
+        Teleport(pos: (-40.0, 360.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // SnowWolf
+        Teleport(pos: (408.0, 200.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // Yeti
+        Teleport(pos: (-312.0, -136.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2400, meals: []),
+        At(tick: 3199, meals: ["SnowWolf", "Yeti"]),
+    ],
+)

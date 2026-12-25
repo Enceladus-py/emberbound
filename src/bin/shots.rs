@@ -15,7 +15,8 @@
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
 //! objectives to find on the ground, near enough to see; with `hunt`, a lair,
-//! its morsel and the dragon fed; with `turkish`, the
+//! its morsel and the dragon fed; with `feast`, a lair of every other realm
+//! and the dragon eating and growing, step by step; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend.
 //!
@@ -220,7 +221,9 @@ fn camp() -> Vec<Step> {
 /// Out of the camp along the torch-lit path to the cliff (#447).
 fn cliff() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("cliff-{name}"));
-    let mut steps = vec![Step::Go(GameState::Hearth), Step::Wait(60), Step::Stroll(100.0, -6.0)];
+    let mut steps = vec![Step::Go(GameState::Hearth), Step::Wait(60)];
+    // Round the alchemist, for one who comes from the undercity.
+    steps.extend([Step::Stroll(-88.0, -42.0), Step::Stroll(0.0, -36.0), Step::Stroll(100.0, -6.0)]);
     let trail = emberbound_domain::hub::HubTable::shipped().trail;
     for (index, &(x, y)) in trail.path.iter().enumerate().skip(1) {
         steps.extend([Step::Stroll(x, y), shot(&format!("path-{index}"))]);
@@ -471,6 +474,49 @@ fn hunt() -> Vec<Step> {
         Step::Send(vec![Command::Resume]),
         Step::Wait(20),
     ]
+}
+
+/// A lair of every other realm (#580) and the dragon friend eating there and
+/// growing (#581), a few pictures of each. The lairs lie as the scenarios
+/// `hunt_*.ron` say.
+fn feast() -> Vec<Step> {
+    let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
+    let mut steps = vec![Step::Wait(60), Step::LairsAwake];
+    for (name, realm, dragon, (x, y)) in [
+        ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-312.0, -136.0)),
+        ("kumsar", RealmId::Sunscar, DragonId::Rime, (-40.0, 360.0)),
+        ("sazkara", RealmId::Marsh, DragonId::Volta, (520.0, 248.0)),
+        ("kulzar", RealmId::Caldera, DragonId::Mossback, (488.0, 120.0)),
+    ] {
+        let shot = |part: &str| Step::Shot(format!("feast-{name}-{part}"));
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon, realm },
+                Command::StartRun { seed: Some(1) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(60),
+            go(x - 40.0, y),
+            Step::Wait(30),
+            shot("guards"),
+            Step::Send(vec![Command::SmiteMonsters, Command::Heal]),
+            Step::Wait(30),
+            go(x, y),
+        ]);
+        for part in ["swoop", "bite", "bites", "gulp", "swell", "fed"] {
+            steps.extend([Step::Wait(12), shot(part)]);
+        }
+    }
+    // Grown up at once: the last level's kut is picked before it shows.
+    steps.extend([Step::Send(vec![Command::GrantEmbers { amount: 400 }, Command::Heal]), Step::Wait(20)]);
+    steps.push(Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]));
+    for frame in 1..=7 {
+        steps.extend([Step::Wait(9), Step::Shot(format!("feast-grows-{frame}"))]);
+    }
+    steps
 }
 
 /// Every menu screen, its name followed by `suffix`.
@@ -962,6 +1008,7 @@ fn main() {
         Some("map") => map(),
         Some("goals") => goals(),
         Some("hunt") => hunt(),
+        Some("feast") => feast(),
         Some("tutorial") => tutorial(),
         _ => tour(),
     };

@@ -8,6 +8,7 @@
 //! The numbers are data: `assets/data/hunt.ron`.
 
 use std::collections::BTreeMap;
+use std::f32::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +18,7 @@ use crate::math;
 use crate::ports::RandomSource;
 use crate::profile::RealmId;
 use crate::tuning::{TuningError, check_numbers};
-use crate::world::{TileSource, WorldMap};
+use crate::world::{FlowField, TILE_SIZE, TileSource, WorldMap};
 
 /// Mixed into the run's seed for the hunt's own dice, so they never shift the
 /// run's.
@@ -25,6 +26,8 @@ pub const HUNT_SALT: u64 = 0x4A97_0EA7_0D1E_0567;
 
 /// Spots tried for a lair before the run goes without it.
 const SPOT_TRIES: usize = 24;
+/// Turns looked at to each side when none of those was open.
+const SWEEP: i32 = 64;
 
 /// What the dragon friend can eat, by the foe it comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -33,10 +36,51 @@ pub enum Meal {
     Bat,
     Goblin,
     Wyrmling,
+    // Buzkar
+    FrostSlime,
+    IceBat,
+    SnowWolf,
+    Yeti,
+    // Kumsar
+    Scarab,
+    DuneScorpion,
+    MummyArcher,
+    SandWurm,
+    // Sazkara
+    BogToad,
+    Leech,
+    DrownedKnight,
+    Wisp,
+    // Kulzar
+    MagmaSlime,
+    Imp,
+    ObsidianGolem,
+    AshWraith,
 }
 
 impl Meal {
-    pub const ALL: [Meal; 4] = [Meal::Slime, Meal::Bat, Meal::Goblin, Meal::Wyrmling];
+    pub const ALL: [Meal; 20] = [
+        Meal::Slime,
+        Meal::Bat,
+        Meal::Goblin,
+        Meal::Wyrmling,
+        Meal::FrostSlime,
+        Meal::IceBat,
+        Meal::SnowWolf,
+        Meal::Yeti,
+        Meal::Scarab,
+        Meal::DuneScorpion,
+        Meal::MummyArcher,
+        Meal::SandWurm,
+        Meal::BogToad,
+        Meal::Leech,
+        Meal::DrownedKnight,
+        Meal::Wisp,
+        Meal::MagmaSlime,
+        Meal::Imp,
+        Meal::ObsidianGolem,
+        Meal::AshWraith,
+    ];
 
     /// Whose lair it lies in.
     pub fn kind(self) -> MonsterKind {
@@ -45,6 +89,22 @@ impl Meal {
             Meal::Bat => MonsterKind::Bat,
             Meal::Goblin => MonsterKind::Goblin,
             Meal::Wyrmling => MonsterKind::Wyrmling,
+            Meal::FrostSlime => MonsterKind::FrostSlime,
+            Meal::IceBat => MonsterKind::IceBat,
+            Meal::SnowWolf => MonsterKind::SnowWolf,
+            Meal::Yeti => MonsterKind::Yeti,
+            Meal::Scarab => MonsterKind::Scarab,
+            Meal::DuneScorpion => MonsterKind::DuneScorpion,
+            Meal::MummyArcher => MonsterKind::MummyArcher,
+            Meal::SandWurm => MonsterKind::SandWurm,
+            Meal::BogToad => MonsterKind::BogToad,
+            Meal::Leech => MonsterKind::Leech,
+            Meal::DrownedKnight => MonsterKind::DrownedKnight,
+            Meal::Wisp => MonsterKind::Wisp,
+            Meal::MagmaSlime => MonsterKind::MagmaSlime,
+            Meal::Imp => MonsterKind::Imp,
+            Meal::ObsidianGolem => MonsterKind::ObsidianGolem,
+            Meal::AshWraith => MonsterKind::AshWraith,
         }
     }
 }
@@ -58,16 +118,68 @@ pub enum Mix {
     NightMarket,
     DuskCurse,
     HoardFever,
+    // Buzkar
+    Hailstorm,
+    ColdHunt,
+    DeepWinter,
+    WhiteWind,
+    Icefall,
+    Blizzard,
+    // Kumsar
+    Plague,
+    ArrowStorm,
+    Sandstorm,
+    CursedTomb,
+    DeepSting,
+    BuriedSpear,
+    // Sazkara
+    BlackWater,
+    SunkenAnchor,
+    MarshLight,
+    OpenWound,
+    SoulThirst,
+    DrownedHost,
+    // Kulzar
+    BurningLaughter,
+    LavaFlow,
+    FallingAsh,
+    ForgeFury,
+    DarkBargain,
+    Gravestone,
 }
 
 impl Mix {
-    pub const ALL: [Mix; 6] = [
+    pub const ALL: [Mix; 30] = [
         Mix::Cloudburst,
         Mix::StickyFingers,
         Mix::MoltenRain,
         Mix::NightMarket,
         Mix::DuskCurse,
         Mix::HoardFever,
+        Mix::Hailstorm,
+        Mix::ColdHunt,
+        Mix::DeepWinter,
+        Mix::WhiteWind,
+        Mix::Icefall,
+        Mix::Blizzard,
+        Mix::Plague,
+        Mix::ArrowStorm,
+        Mix::Sandstorm,
+        Mix::CursedTomb,
+        Mix::DeepSting,
+        Mix::BuriedSpear,
+        Mix::BlackWater,
+        Mix::SunkenAnchor,
+        Mix::MarshLight,
+        Mix::OpenWound,
+        Mix::SoulThirst,
+        Mix::DrownedHost,
+        Mix::BurningLaughter,
+        Mix::LavaFlow,
+        Mix::FallingAsh,
+        Mix::ForgeFury,
+        Mix::DarkBargain,
+        Mix::Gravestone,
     ];
 
     /// The two meals it takes.
@@ -79,6 +191,30 @@ impl Mix {
             Mix::NightMarket => [Meal::Bat, Meal::Goblin],
             Mix::DuskCurse => [Meal::Bat, Meal::Wyrmling],
             Mix::HoardFever => [Meal::Goblin, Meal::Wyrmling],
+            Mix::Hailstorm => [Meal::FrostSlime, Meal::IceBat],
+            Mix::ColdHunt => [Meal::FrostSlime, Meal::SnowWolf],
+            Mix::DeepWinter => [Meal::FrostSlime, Meal::Yeti],
+            Mix::WhiteWind => [Meal::IceBat, Meal::SnowWolf],
+            Mix::Icefall => [Meal::IceBat, Meal::Yeti],
+            Mix::Blizzard => [Meal::SnowWolf, Meal::Yeti],
+            Mix::Plague => [Meal::Scarab, Meal::DuneScorpion],
+            Mix::ArrowStorm => [Meal::Scarab, Meal::MummyArcher],
+            Mix::Sandstorm => [Meal::Scarab, Meal::SandWurm],
+            Mix::CursedTomb => [Meal::DuneScorpion, Meal::MummyArcher],
+            Mix::DeepSting => [Meal::DuneScorpion, Meal::SandWurm],
+            Mix::BuriedSpear => [Meal::MummyArcher, Meal::SandWurm],
+            Mix::BlackWater => [Meal::BogToad, Meal::Leech],
+            Mix::SunkenAnchor => [Meal::BogToad, Meal::DrownedKnight],
+            Mix::MarshLight => [Meal::BogToad, Meal::Wisp],
+            Mix::OpenWound => [Meal::Leech, Meal::DrownedKnight],
+            Mix::SoulThirst => [Meal::Leech, Meal::Wisp],
+            Mix::DrownedHost => [Meal::DrownedKnight, Meal::Wisp],
+            Mix::BurningLaughter => [Meal::MagmaSlime, Meal::Imp],
+            Mix::LavaFlow => [Meal::MagmaSlime, Meal::ObsidianGolem],
+            Mix::FallingAsh => [Meal::MagmaSlime, Meal::AshWraith],
+            Mix::ForgeFury => [Meal::Imp, Meal::ObsidianGolem],
+            Mix::DarkBargain => [Meal::Imp, Meal::AshWraith],
+            Mix::Gravestone => [Meal::ObsidianGolem, Meal::AshWraith],
         }
     }
 
@@ -273,23 +409,50 @@ impl HuntRules {
             order.swap(last, rng.index(last + 1));
         }
         let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-        let slice = std::f32::consts::TAU / order.len() as f32;
+        let slice = TAU / order.len() as f32;
         let turn = rng.range(0.0, slice);
-        // The middle half of its part, so two never lie side by side.
-        let lairs = order.iter().enumerate().filter_map(|(part, &meal)| {
+        // Only where the hero can walk to, with open ground around.
+        let ways = FlowField::around(ground, (sx, sy), self.distance.1 as i32 + 16);
+        let open = |(x, y): (i32, i32)| {
+            ways.steps(x, y).is_some()
+                && (-1..=1).all(|dx| (-1..=1).all(|dy| ground.tile(x + dx, y + dy).is_walkable()))
+        };
+        let spot = |angle: f32, distance: f32| {
+            (
+                sx + (math::cos(angle) * distance).round() as i32,
+                sy + (math::sin(angle) * distance).round() as i32,
+            )
+        };
+        // Two never share a ring.
+        let apart = 3.0 * self.radius / TILE_SIZE;
+        let clear = |lairs: &[Lair], (x, y): (i32, i32)| {
+            lairs.iter().all(|lair| math::hypot((lair.at.0 - x) as f32, (lair.at.1 - y) as f32) > apart)
+        };
+        let mut lairs: Vec<Lair> = Vec::with_capacity(order.len());
+        for (part, &meal) in order.iter().enumerate() {
+            // The middle half of its part, so two never lie side by side.
             let from = turn + slice * (part as f32 + 0.25);
-            (0..SPOT_TRIES).find_map(|_| {
+            let tried = (0..SPOT_TRIES).find_map(|_| {
                 let angle = rng.range(from, from + slice * 0.5);
-                let distance = rng.range(self.distance.0, self.distance.1);
-                let at = (
-                    sx + (math::cos(angle) * distance).round() as i32,
-                    sy + (math::sin(angle) * distance).round() as i32,
-                );
-                let open = (-1..=1).all(|x| (-1..=1).all(|y| ground.tile(at.0 + x, at.1 + y).is_walkable()));
-                open.then_some(Lair { meal, at, state: LairState::Quiet })
-            })
-        });
-        Hunt { lairs: lairs.collect(), ..Hunt::default() }
+                let at = spot(angle, rng.range(self.distance.0, self.distance.1));
+                open(at).then_some(at)
+            });
+            // Where a lake or a wood leaves no room there, the nearest place
+            // that has some, turning away to both sides.
+            let at = tried.or_else(|| {
+                let steps = (self.distance.1 - self.distance.0) as i32;
+                let places = (0..=SWEEP).flat_map(|turned| (0..=steps).map(move |out| (turned, out)));
+                places
+                    .flat_map(|(turned, out)| [(turned, out), (-turned, out)])
+                    .map(|(turned, out)| {
+                        let angle = from + slice * 0.25 + PI * turned as f32 / SWEEP as f32;
+                        spot(angle, self.distance.0 + out as f32)
+                    })
+                    .find(|&at| open(at) && clear(&lairs, at))
+            });
+            lairs.extend(at.map(|at| Lair { meal, at, state: LairState::Quiet }));
+        }
+        Hunt { lairs, ..Hunt::default() }
     }
 
     /// How many guard a lair of `meal`.
@@ -419,10 +582,15 @@ impl Hunt {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
+    use crate::chunk::ChunkedWorld;
     use crate::companion::Companions;
+    use crate::objective::PLANNING_CHUNKS;
     use crate::ports::testing::TestRng;
     use crate::profile::DragonId;
+    use crate::realm::Realms;
     use crate::world::Tile;
 
     fn meadow() -> WorldMap {
@@ -452,10 +620,11 @@ mod tests {
         for seed in 1..200u64 {
             let rules = HuntRules::shipped();
             let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-            let hunt = rules.plan(RealmId::Emberwood, &meadow(), &mut rng);
+            let realm = RealmId::ALL[seed as usize % RealmId::ALL.len()];
+            let hunt = rules.plan(realm, &meadow(), &mut rng);
             let mut meals: Vec<Meal> = hunt.lairs.iter().map(|lair| lair.meal).collect();
             meals.sort();
-            assert_eq!(meals, Meal::ALL, "seed {seed}");
+            assert_eq!(meals, rules.realms[&realm], "seed {seed}");
             for (index, a) in hunt.lairs.iter().enumerate() {
                 for b in &hunt.lairs[index + 1..] {
                     let apart = f64::from((a.at.0 - b.at.0).pow(2) + (a.at.1 - b.at.1).pow(2)).sqrt();
@@ -463,8 +632,50 @@ mod tests {
                 }
             }
         }
-        let elsewhere = HuntRules::shipped().plan(RealmId::Marsh, &meadow(), &mut TestRng(5));
-        assert_eq!(elsewhere, Hunt::default(), "only Yarpak Woods has lairs so far");
+    }
+
+    /// Every lesser foe a realm sends has a lair there (#580), and any two of
+    /// a realm's meals make one mix.
+    #[test]
+    fn every_foe_of_every_realm_has_a_lair() {
+        let (rules, realms) = (HuntRules::shipped(), Realms::default());
+        for &realm in RealmId::ALL {
+            let meals = &rules.realms[&realm];
+            let homes: BTreeSet<MonsterKind> = meals.iter().map(|meal| meal.kind()).collect();
+            let sent =
+                realms.spec(realm).stages.iter().flat_map(|stage| &stage.monsters).map(|&(kind, _)| kind);
+            assert_eq!(homes, sent.collect(), "{realm:?}");
+            for (index, &a) in meals.iter().enumerate() {
+                for &b in &meals[index + 1..] {
+                    assert_eq!(Mix::of(&[a, b]).count(), 1, "{a:?} and {b:?}");
+                }
+            }
+        }
+        let places: usize = rules.realms.values().map(Vec::len).sum();
+        assert_eq!(places, Meal::ALL.len(), "and each lair is in one realm");
+    }
+
+    /// On the ground each realm really has, water, ice and lava included.
+    #[test]
+    fn every_lair_can_be_walked_to_in_every_realm() {
+        let (rules, realms) = (HuntRules::shipped(), Realms::default());
+        let side = 2 * PLANNING_CHUNKS as usize + 1;
+        for &realm in RealmId::ALL {
+            for seed in 1..=60u64 {
+                let seed = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let mut ground =
+                    ChunkedWorld::with_terrain(seed, side * side, realms.spec(realm).terrain.clone());
+                let start = ground.spawn_point();
+                let (sx, sy) = WorldMap::tile_coords(start.0, start.1);
+                ground.load_around(sx, sy, PLANNING_CHUNKS);
+                let hunt = rules.plan(realm, &ground, &mut TestRng(seed | 1));
+                assert_eq!(hunt.lairs.len(), rules.realms[&realm].len(), "{realm:?} {seed}");
+                let ways = FlowField::around(&ground, (sx, sy), rules.distance.1 as i32 + 16);
+                for lair in &hunt.lairs {
+                    assert!(ways.steps(lair.at.0, lair.at.1).is_some(), "{realm:?} {seed}: {lair:?}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -506,8 +717,10 @@ mod tests {
             assert_eq!(plain.in_breath(breath), (*breath, 0));
             for meal in Meal::ALL {
                 let power = rules.power(&[meal]);
-                let changed =
-                    power.in_breath(breath) != (*breath, 0) || power.haste > 1.0 || power.damage > 1.0;
+                let changed = power.in_breath(breath) != (*breath, 0)
+                    || power.haste > 1.0
+                    || power.damage > 1.0
+                    || power.pierce > 0;
                 assert!(changed, "{dragon:?} {meal:?}");
             }
         }

@@ -23,6 +23,9 @@ const DEN_BEHIND: f32 = 14.0;
 /// Stones in a lair's ring.
 const STONES: usize = 16;
 const MORSEL_FPS: f32 = 5.0;
+/// The bites a morsel is eaten in, and how much of it each takes.
+const BITES: f32 = 3.0;
+const BITE: f32 = 0.2;
 /// Above the morsel, in units up the screen: what it is called, what it does
 /// and what it would put out. Clear of the den behind it.
 const NAME_ABOVE: f32 = 44.0;
@@ -39,8 +42,10 @@ const MOTE_TURNS: f32 = 0.45;
 const MOTES: usize = 4;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::InRun), spawn_parts)
-        .add_systems(Update, (show_lairs, show_label, circle_motes).run_if(in_state(GameState::InRun)));
+    app.add_systems(OnEnter(GameState::InRun), spawn_parts).add_systems(
+        Update,
+        (show_lairs, nibble, show_label, circle_motes).run_if(in_state(GameState::InRun)),
+    );
 }
 
 /// One sprite of a lair.
@@ -131,6 +136,26 @@ fn show_lairs(
                 sprite.color = mark.tint;
                 commands.spawn((sprite, place));
             }
+        }
+    }
+}
+
+/// What is left of a morsel after `eaten` of it (0 to 1): a piece less with
+/// each bite the dragon takes.
+fn left_of(eaten: f32) -> f32 {
+    1.0 - (eaten.clamp(0.0, 1.0) * BITES).floor() * BITE
+}
+
+/// Makes the morsel smaller as the dragon eats it.
+fn nibble(stats: Res<RunStats>, tuning: Res<Tuning>, mut marks: Query<(&LairMark, &mut Transform)>) {
+    for (mark, mut transform) in marks.iter_mut().filter(|(mark, _)| mark.sprite == SpriteId::Morsel) {
+        let eaten = stats.hunt.lairs.iter().find_map(|lair| match lair.state {
+            LairState::Ready { beside } if middle(lair) == mark.at => Some(beside / tuning.hunt.stand),
+            _ => None,
+        });
+        let scale = Vec2::splat(left_of(eaten.unwrap_or(0.0))).extend(1.0);
+        if transform.scale != scale {
+            transform.scale = scale;
         }
     }
 }
