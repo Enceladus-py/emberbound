@@ -19,24 +19,30 @@ pub enum Policy {
     Kite,
     /// Closes in on the nearest threat, slashing, and dashes through it.
     Aggressive,
+    /// Fights as the kiting bot, and goes from lair to lair feeding its
+    /// dragon (#567).
+    Hunt,
 }
 
 /// Closer than this, a kiting bot backs away.
 const KITE_TOO_CLOSE: f32 = 40.0;
 /// Within this, a kiting bot circles; beyond it, it closes in.
 const KITE_RANGE: f32 = 90.0;
+/// Nearer than this to a lair's middle, a hunting bot is there.
+const LAIR_BESIDE: f32 = 10.0;
 /// An aggressive bot dashes when its target is between these distances.
 const DASH_FROM: f32 = 30.0;
 const DASH_TO: f32 = 80.0;
 
 impl Policy {
-    pub const ALL: [Policy; 3] = [Policy::Idle, Policy::Kite, Policy::Aggressive];
+    pub const ALL: [Policy; 4] = [Policy::Idle, Policy::Kite, Policy::Aggressive, Policy::Hunt];
 
     pub fn slug(self) -> &'static str {
         match self {
             Policy::Idle => "idle",
             Policy::Kite => "kite",
             Policy::Aggressive => "aggressive",
+            Policy::Hunt => "hunt",
         }
     }
 
@@ -46,13 +52,16 @@ impl Policy {
 
     /// What to do this tick.
     pub fn intent(self, sight: &Sight) -> Intent {
+        if self == Policy::Hunt {
+            return hunt(sight);
+        }
         let Some((target, distance)) = sight.nearest() else {
             return Intent::default();
         };
         let toward = unit((target.0 - sight.hero.0, target.1 - sight.hero.1));
         match self {
             Policy::Idle => Intent::default(),
-            Policy::Kite => {
+            Policy::Kite | Policy::Hunt => {
                 // Away from everything close, weighted by how close; around
                 // the nearest threat when nothing is; towards it when it is
                 // out of reach.
@@ -84,6 +93,26 @@ impl Policy {
             },
         }
     }
+}
+
+/// Kites, on the way to the nearest lair and round it: straight on while
+/// nothing is near, drifting there in a fight, and through it all to a
+/// morsel that lies waiting.
+fn hunt(sight: &Sight) -> Intent {
+    let fight = Policy::Kite.intent(sight);
+    let Some((x, y)) = sight.lair else { return fight };
+    let way = (x - sight.hero.0, y - sight.hero.1);
+    let away = math::hypot(way.0, way.1);
+    let near = sight.nearest().is_some_and(|(_, distance)| distance < KITE_RANGE);
+    let movement = if away < LAIR_BESIDE {
+        if near && !sight.morsel { fight.movement } else { (0.0, 0.0) }
+    } else if near && !sight.morsel {
+        let way = unit(way);
+        unit((fight.movement.0 + way.0 * 0.7, fight.movement.1 + way.1 * 0.7))
+    } else {
+        unit(way)
+    };
+    Intent { movement, ..fight }
 }
 
 /// Steps without progress before a pilot tries a way around.
@@ -191,6 +220,10 @@ pub struct Sight {
     pub hero: Point,
     /// Every monster and dragon, by position.
     pub threats: Vec<Point>,
+    /// The middle of the nearest lair worth going to (#567), and whether its
+    /// morsel lies there.
+    pub lair: Option<Point>,
+    pub morsel: bool,
 }
 
 impl Sight {
@@ -214,7 +247,7 @@ mod tests {
     use super::*;
 
     fn sight(threat: Point) -> Sight {
-        Sight { hero: (0.0, 0.0), threats: vec![(500.0, 500.0), threat] }
+        Sight { hero: (0.0, 0.0), threats: vec![(500.0, 500.0), threat], ..Sight::default() }
     }
 
     #[test]
@@ -272,5 +305,19 @@ mod tests {
         assert!(BoonPolicy::parse("priority:nope").unwrap_err().contains("nope"));
         assert!(BoonPolicy::parse("best").is_err());
         assert_eq!(Policy::from_slug("kite"), Some(Policy::Kite));
+    }
+
+    #[test]
+    fn a_hunting_bot_goes_to_the_lair_and_stands_by_its_morsel() {
+        let going =
+            |lair, morsel, threat| Policy::Hunt.intent(&Sight { lair, morsel, ..sight(threat) }).movement;
+        assert_eq!(
+            going(Some((0.0, 300.0)), false, (400.0, 0.0)),
+            (0.0, 1.0),
+            "nothing near: straight there"
+        );
+        assert_eq!(going(Some((0.0, 300.0)), true, (30.0, 0.0)), (0.0, 1.0), "to a morsel through a fight");
+        assert_eq!(going(Some((3.0, 0.0)), true, (30.0, 0.0)), (0.0, 0.0), "and stays by it");
+        assert_eq!(going(None, false, (30.0, 0.0)), Policy::Kite.intent(&sight((30.0, 0.0))).movement);
     }
 }

@@ -342,6 +342,10 @@ pub enum SpriteId {
     /// 10x12 marsh light of a Wisp objective: a cold flame over the water
     /// (it flickers).
     MarshLight,
+    /// 20x14 den of a lair (#567): dark, then with eyes aglow (two frames).
+    Lair,
+    /// 10x10 morsel a lair's guards leave, pale to be tinted (it glows).
+    Morsel,
     // --- The Hearth camp (#424) ---
     /// 16x16 Smith of the Hearth camp at work: idle, then talking.
     SmithIdle,
@@ -589,7 +593,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 293] = [
+    pub const ALL: [SpriteId; 295] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -791,6 +795,8 @@ impl SpriteId {
         SpriteId::EagleCage,
         SpriteId::SealedHoard,
         SpriteId::MarshLight,
+        SpriteId::Lair,
+        SpriteId::Morsel,
         SpriteId::SmithIdle,
         SpriteId::SmithTalk,
         SpriteId::QuartermasterIdle,

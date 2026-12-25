@@ -215,6 +215,9 @@ pub struct Conditions {
     pub synergies_at_most: Option<usize>,
     /// At least this many items of gear gathered in the field (#422).
     pub field_gear_at_least: Option<usize>,
+    /// The dragon friend holds the power of just these meals, the oldest
+    /// first (`"Slime"`, ...; #567).
+    pub meals: Option<Vec<String>>,
     /// At least this much of the run's gold spent at the goblin merchant (#558).
     pub gold_spent_at_least: Option<u64>,
     /// At most this many pickups lie in water, among trees or on rock (#436).
@@ -277,6 +280,8 @@ pub struct Snapshot {
     pub synergies: Vec<String>,
     /// The items of gear gathered in the field this run (#422).
     pub field_gear: Vec<String>,
+    /// The meals whose power the dragon friend holds (#567).
+    pub meals: Vec<String>,
     /// The run's gold spent at the goblin merchant (#558).
     pub gold_spent: u64,
     /// How many pickups lie on tiles nobody can walk on (#436).
@@ -392,6 +397,9 @@ impl Conditions {
         if let Some(most) = self.synergies_at_most.filter(|most| snapshot.synergies.len() > *most) {
             failures.push(format!("synergies are {:?}, expected at most {most}", snapshot.synergies));
         }
+        if let Some(meals) = self.meals.as_ref().filter(|meals| **meals != snapshot.meals) {
+            failures.push(format!("the dragon holds {:?}, expected {meals:?}", snapshot.meals));
+        }
         if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
             failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
         }
@@ -498,6 +506,7 @@ mod tests {
             objectives_done: 1,
             synergies: vec![],
             field_gear: vec![],
+            meals: vec![],
             gold_spent: 0,
             stranded_loot: 0,
             grudge_arrived: false,

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
+use emberbound_domain::hunt::Meal;
 use emberbound_domain::looks::{Dye, Skin};
 use emberbound_domain::profile::HeroId;
 use emberbound_pixelart::{Outfit, Rgba, SpriteId, SpriteSheet, dyes};
@@ -92,6 +93,25 @@ fn dress_heroes(
 
 pub(crate) fn register(app: &mut App) {
     app.add_systems(Update, dress_heroes.run_if(resource_changed::<PlayerProfile>));
+}
+
+/// The colour of a meal's power (#567): its morsel, its mote round the dragon
+/// friend and its dot in the HUD.
+pub fn meal_tint(meal: Meal) -> Color {
+    match meal {
+        Meal::Slime => Color::srgb_u8(0x98, 0xd6, 0x60),
+        Meal::Bat => Color::srgb_u8(0xb8, 0x84, 0xf0),
+        Meal::Goblin => Color::srgb_u8(0xfa, 0xcd, 0x4e),
+        Meal::Wyrmling => Color::srgb_u8(0xff, 0x6e, 0x50),
+    }
+}
+
+/// The dragon friend's colour once it has eaten: its own, leaning to those of
+/// the powers it `held`.
+pub fn fed_tint(held: &[Meal]) -> Color {
+    let Some((first, rest)) = held.split_first() else { return Color::WHITE };
+    let both = rest.iter().fold(meal_tint(*first), |tint, &meal| tint.mix(&meal_tint(meal), 0.5));
+    Color::WHITE.mix(&both, 0.6)
 }
 
 #[cfg(test)]

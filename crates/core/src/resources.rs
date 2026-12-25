@@ -8,6 +8,7 @@ use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::economy::{Payout, RunTally, payout};
 use emberbound_domain::gear::Equipped;
 use emberbound_domain::grudge::RunGrudge;
+use emberbound_domain::hunt::Hunt;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
@@ -170,7 +171,7 @@ pub struct HeroState {
 impl HeroState {
     /// How many times the kut picked now counts (#554): a boss chest's once.
     pub fn kut_doses(&self, tuning: &Tuning) -> u32 {
-        if self.chests > 0 { 1 } else { tuning.progression.kut_picks.doses_at(self.progress.level()) }
+        if self.chests > 0 { 1 } else { tuning.kut_picks(self.realm).doses_at(self.progress.level()) }
     }
 
     /// A fresh level 1 hero, as the tuning data starts one. A pick the
@@ -252,6 +253,11 @@ pub struct RunStats {
     /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
     /// by it as monsters die and the hero finds things.
     pub objectives: RunObjectives,
+    /// The run's lairs and what the dragon friend has eaten (#567). Laid out
+    /// by the app when the run starts, moved on by `monsters`; `combat` and
+    /// `ui` read what it holds. Here for the same reason as the objectives:
+    /// a resource of its own would renumber every entity.
+    pub hunt: Hunt,
     /// The death screen offered its revive this run, taken or not: it comes
     /// at most once a run. Maintained by the app.
     pub revive_offered: bool,

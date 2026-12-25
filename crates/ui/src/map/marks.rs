@@ -79,7 +79,7 @@ pub(super) fn spawn_marks(map: &mut ChildSpawnerCommands, library: &SpriteLibrar
 }
 
 /// What a map shows, in the order it is drawn: the monsters under all else,
-/// then the objectives' places, the elite, the bosses, and the hero on top.
+/// then the lairs, the objectives' places, the elite, the bosses, and the hero on top.
 /// Monsters off the map are left out; whatever the hero looks for waits on
 /// the map's edge, pointing the way. At most `monsters` monsters show, each
 /// at least half an icon from the next.
@@ -96,6 +96,7 @@ pub(super) fn drawn(view: &View, sights: &Sights, monsters: usize, size: f32) ->
         .filter(|mark| view.holds(mark.at))
         .collect();
     // The nearest last, so it lies on top where two meet.
+    drawn.extend(sights.lairs(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Lair, at)));
     drawn.extend(sights.places(hero).iter().rev().map(|(at, place)| pinned(place_icon(place), *at)));
     drawn.extend(sights.elite().into_iter().chain(sights.grudge()).map(|at| pinned(MapIcon::Elite, at)));
     drawn.extend(sights.bosses(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Boss, at)));

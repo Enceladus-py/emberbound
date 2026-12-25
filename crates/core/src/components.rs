@@ -18,6 +18,11 @@ pub struct Monster {
     pub xp_reward: u32,
 }
 
+/// Marks a guard of the lair at this index of [`crate::RunStats::hunt`]
+/// (#567). Spawned by `monsters`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LairGuard(pub usize);
+
 /// Marks an elite (a larger, tougher [`Monster`]): the Elite objective's, or
 /// the one that remembers the hero ([`GrudgeFoe`]). Spawned by `monsters`; the
 /// app counts the former's death for the objective.

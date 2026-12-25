@@ -4,7 +4,7 @@
 // item in from farther than his own reach: the run's finds (`RunFinds`, banked in
 // the profile when the run ends) hold it.
 (
-    seed: 16,
+    seed: 17,
     ticks: 900,
     belt: [LodestoneDust],
     commands: [

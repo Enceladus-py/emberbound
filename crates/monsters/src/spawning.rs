@@ -238,7 +238,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         (spawn_horde, recall_strays)
             .chain()
-            .after(crate::guards::raise_guards)
+            .after(crate::lairs::tend_lairs)
             .run_if(hero_alive)
             .in_set(AiStep::Direct),
     );

@@ -209,6 +209,14 @@ back; robbed lands forgot their friends (the monsters, whose embers are what
 the slain drop). Kulhan swallowed the mixed fire to return it, burned Kulzar,
 and shaped what he could into six eggs, the dragon friends. New lore keeps to it.
 
+### What the dragon eats (#567)
+
+Common phrases, translated (EN / TR). Meals: Splitting breath / Bölünen soluk
+(slime), Echoing breath / Yankılı soluk (bat), Thieving breath / Hırsız soluk
+(goblin), Elder breath / Ulu soluk (wyrmling). Mixes: Cloudburst / Sağanak,
+Sticky fingers / Yapışkan eller, Molten rain / Erimiş yağmur, Night market /
+Gece pazarı, Dusk curse / Alacakaranlık laneti, Hoard fever / Define ateşi.
+
 ### Grudge elites (#559)
 
 The names the monster that struck the hero down may come back under, the same

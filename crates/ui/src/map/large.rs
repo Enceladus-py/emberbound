@@ -15,7 +15,7 @@ use emberbound_core::{
     CommandQueue, GameState, HeroState, Language, MenuInput, OpenMap, PauseScreen, RunPhase, SpriteLibrary,
 };
 use emberbound_domain::command::Command;
-use emberbound_domain::lexicon::{Key, Lang, upper};
+use emberbound_domain::lexicon::{Key, Lang, text, upper};
 use emberbound_domain::objective::line;
 use emberbound_pixelart::MapIcon;
 
@@ -27,6 +27,8 @@ use super::{crisp, snapped};
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, say, say_with, text_shadow};
 
+/// The most entries the list beside the map has room for.
+const LIST_MOST: usize = 6;
 /// The map's height, and the least and most it is wide, in design pixels.
 const MAP_HEIGHT: f32 = 620.0;
 const MAP_WIDTH: (f32, f32) = (540.0, 1000.0);
@@ -269,7 +271,7 @@ struct Entry {
 }
 
 /// The bosses out, then the open objectives in the order they were drawn,
-/// each with how far its nearest place is.
+/// each with how far its nearest place is, then the lairs worth going to.
 fn entries(sights: &Sights, hero: Vec2, lang: Lang) -> Vec<Entry> {
     let away = |at: Vec2| say_with(lang, Key::Paces, &[&paces(hero, at)]);
     let mut entries: Vec<Entry> = sights
@@ -300,6 +302,21 @@ fn entries(sights: &Sights, hero: Vec2, lang: Lang) -> Vec<Entry> {
             boss: false,
         });
     }
+    // The nearest, as many as the list has room for; the map marks them all.
+    let room = LIST_MOST.saturating_sub(entries.len()).max(1);
+    entries.extend(sights.lairs(hero).into_iter().take(room).map(|(at, meal)| Entry {
+        icon: MapIcon::Lair,
+        text: upper(
+            lang,
+            &say_with(
+                lang,
+                Key::LairLine,
+                &[&text(lang, Key::Monster(meal.kind())), &text(lang, Key::MealPower(meal))],
+            ),
+        ),
+        away: Some(away(at)),
+        boss: false,
+    }));
     entries
 }
 

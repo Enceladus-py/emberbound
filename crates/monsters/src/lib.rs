@@ -32,6 +32,7 @@ mod guards;
 mod hero;
 mod hydra;
 mod ice_wall;
+mod lairs;
 mod merchant;
 mod posture;
 mod route;

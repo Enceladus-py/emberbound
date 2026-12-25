@@ -251,6 +251,17 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MenuRecords => ["Records", "Rekorlar"],
         MenuUndercity => ["The undercity", "Yeraltı şehri"],
         FoeLore(foe) => super::undercity::lore(foe),
+        MealName(meal) => super::hunt::meal_name(meal),
+        MealPower(meal) => super::hunt::meal_power(meal),
+        MixName(mix) => super::hunt::mix_name(mix),
+        MixPower(mix) => super::hunt::mix_power(mix),
+        LairsWake => ["The lairs stir", "İnler kıpırdanıyor"],
+        LairsWakeHint => {
+            ["Beat a lair's guards and feed your dragon", "Bir inin bekçilerini yen, ejderini doyur"]
+        }
+        DragonAte => ["{0} has eaten: {1}", "{0} yedi: {1}"],
+        LairLine => ["{0} lair: {1}", "{0} ini: {1}"],
+        MorselReplaces => ["instead of: {0}", "yerine geçeceği: {0}"],
         HallBeaten => ["{0} / {1} beaten", "{0} / {1} yenildi"],
         FoeSlain => ["Slain: {0}", "Yenilen: {0}"],
         FoeUnknown => ["Under the cloth", "Örtünün altında"],

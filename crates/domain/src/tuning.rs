@@ -12,11 +12,12 @@ use crate::encounter::Pacing;
 use crate::forge::ForgeTable;
 use crate::gear::GearTable;
 use crate::hub::HubTable;
+use crate::hunt::HuntRules;
 use crate::merchant::MerchantRules;
 use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
-use crate::profile::HeroId;
-use crate::progression::{HeroStats, Progression};
+use crate::profile::{HeroId, RealmId};
+use crate::progression::{HeroStats, KutPicks, Progression};
 use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
 use crate::synergy::SynergyTable;
@@ -52,6 +53,9 @@ pub struct Tables {
     pub forge: ForgeTable,
     /// The Hearth camp's people and places (#424).
     pub hub: HubTable,
+    /// Which realms have lairs, and what the dragon friend becomes by what it
+    /// eats there (#567).
+    pub hunt: HuntRules,
     /// When the goblin merchant comes, and what they sell (#558).
     pub merchant: MerchantRules,
 }
@@ -85,11 +89,13 @@ pub const POTIONS_FILE: &str = "potions.ron";
 pub const FORGE_FILE: &str = "forge.ron";
 /// The Hearth camp's file name in a data directory.
 pub const HUB_FILE: &str = "hub.ron";
+/// The hunt's file name in a data directory.
+pub const HUNT_FILE: &str = "hunt.ron";
 /// The goblin merchant's file name in a data directory.
 pub const MERCHANT_FILE: &str = "merchant.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 15] = [
+pub const FILES: [&str; 16] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -104,6 +110,7 @@ pub const FILES: [&str; 15] = [
     POTIONS_FILE,
     FORGE_FILE,
     HUB_FILE,
+    HUNT_FILE,
     MERCHANT_FILE,
 ];
 
@@ -163,10 +170,23 @@ impl Tables {
         if let Some(text) = read(HUB_FILE) {
             tables.hub = HubTable::from_ron(&text).map_err(|error| named(HUB_FILE, error))?;
         }
+        if let Some(text) = read(HUNT_FILE) {
+            tables.hunt = HuntRules::from_ron(&text).map_err(|error| named(HUNT_FILE, error))?;
+        }
         if let Some(text) = read(MERCHANT_FILE) {
             tables.merchant = MerchantRules::from_ron(&text).map_err(|error| named(MERCHANT_FILE, error))?;
         }
         Ok(tables)
+    }
+
+    /// Which levels offer a kut in `realm`: fewer where the dragon's meals are
+    /// the other big choices (#567).
+    pub fn kut_picks(&self, realm: RealmId) -> KutPicks {
+        let picks = self.progression.kut_picks;
+        if !self.hunt.realms.contains_key(&realm) {
+            return picks;
+        }
+        KutPicks { every_until: picks.every_until.min(self.hunt.kuts_every_until), ..picks }
     }
 
     /// The stats a run with this hero and weapon starts with, before any

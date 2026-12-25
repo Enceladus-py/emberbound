@@ -24,6 +24,7 @@ pub mod forge;
 pub mod gear;
 pub mod grudge;
 pub mod hub;
+pub mod hunt;
 pub mod lexicon;
 pub mod looks;
 pub mod math;

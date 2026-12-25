@@ -27,6 +27,7 @@ mod hearth;
 mod heroes;
 mod hub;
 mod hud;
+mod hunt;
 mod main_menu;
 mod map;
 mod menu;
@@ -76,7 +77,7 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             map::plugin,
-            objectives::plugin,
+            (objectives::plugin, hunt::plugin),
             pad::plugin,
             boons::plugin,
             pause::plugin,

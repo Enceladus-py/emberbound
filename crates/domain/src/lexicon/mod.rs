@@ -16,6 +16,7 @@
 //! coin, [`COIN`] (`¤`), right before the number (`¤{0}`, `+¤{0}`). The
 //! pixel font draws it as a coin and the UI paints it gold.
 
+mod hunt;
 mod scrolls;
 mod table;
 mod undercity;
@@ -34,6 +35,7 @@ use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName;
 use crate::hub::NpcId;
+use crate::hunt::{Meal, Mix};
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
@@ -762,6 +764,23 @@ pub enum Key {
     GuestArrives,
     /// Over the names of two that come together.
     GuestsArrive,
+    // The hunt (#567).
+    /// What the dragon's breath becomes by a meal, and what that does.
+    MealName(Meal),
+    MealPower(Meal),
+    /// What two meals held together make, and what that does.
+    MixName(Mix),
+    MixPower(Mix),
+    /// The lairs wake, early in a run, and what they are for.
+    LairsWake,
+    LairsWakeHint,
+    /// The dragon has eaten: `{0}` its name, `{1}` what its breath does now.
+    DragonAte,
+    /// A lair on the large map: `{0}` whose it is, `{1}` what its morsel
+    /// makes of the breath.
+    LairLine,
+    /// Over a morsel the hero stands near: `{0}` the power it puts out.
+    MorselReplaces,
     /// A dragon's lava floor begins.
     LavaFloorRises,
     /// `{0}`: the dragon's name, as its lava floor begins.
@@ -1083,6 +1102,11 @@ impl Key {
             Key::EldersReturn,
             Key::GuestArrives,
             Key::GuestsArrive,
+            Key::LairsWake,
+            Key::LairsWakeHint,
+            Key::DragonAte,
+            Key::LairLine,
+            Key::MorselReplaces,
             Key::RealmCleared,
             Key::EncoreBegins,
             Key::LavaFloorRises,

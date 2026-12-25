@@ -127,6 +127,7 @@ pub(crate) fn plugin(app: &mut App) {
                     crate::elite::summon_elite,
                     crate::elite::summon_grudge,
                     crate::guards::raise_guards,
+                    crate::lairs::tend_lairs,
                 )
                     .chain()
                     .run_if(hero_alive)

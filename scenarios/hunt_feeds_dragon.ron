@@ -1,0 +1,25 @@
+// The hunt (#567): at this seed the goblins' lair is at tile (31, 4), the
+// slimes' at (1, -24) and the bats' at (-3, 22). None wakes in the first 40 s.
+// Then each one the hero steps into raises its guards; with those beaten,
+// standing by the morsel feeds the dragon friend, and a third meal puts out
+// the oldest.
+(
+    seed: 1,
+    ticks: 3000,
+    commands: [
+        Teleport(pos: (504.0, 72.0)), Wait(ticks: 60), SmiteMonsters, Wait(ticks: 90),
+        Teleport(pos: (8.0, 8.0)),
+        Wait(ticks: 350), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 150),
+        SmiteMonsters, Heal,
+        Teleport(pos: (504.0, 72.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (24.0, -376.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-40.0, 360.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 149, meals: []),
+        At(tick: 2999, meals: ["Slime", "Bat"]),
+    ],
+)

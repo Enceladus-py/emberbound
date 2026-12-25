@@ -367,3 +367,61 @@ pub fn marsh_light() -> Vec<Canvas> {
     ];
     frames.iter().map(|rows| outlined_art(rows)).collect()
 }
+
+/// 20x14 den of a lair (#567): a mound with a dark mouth. Two frames: dark,
+/// then with eyes aglow in it.
+pub fn lair() -> Vec<Canvas> {
+    ['k', 'y']
+        .iter()
+        .map(|eye| {
+            let rows: Vec<String> = [
+                "....................",
+                ".......bbbbbb.......",
+                ".....bbBBBBBBbb.....",
+                "....bBBttBBBBBBb....",
+                "...bBBtBBBBBBBBBb...",
+                "..bBBBBkkkkkkBBBBb..",
+                "..bBBBkkkkkkkkBBBb..",
+                ".bBBBkkkkkkkkkkBBBb.",
+                ".bBBBkkXkkkkXkkBBBb.",
+                ".bBBkkkXkkkkXkkkBBb.",
+                ".bBBkkkkkkkkkkkkBBb.",
+                ".bbBkkkkkkkkkkkkBbb.",
+                "..bbwwkkkkkkkkwwbb..",
+                "....................",
+            ]
+            .iter()
+            .map(|row| row.replace('X', &eye.to_string()))
+            .collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            outlined_art(&rows)
+        })
+        .collect()
+}
+
+/// 10x10 morsel a lair's guards leave (#567), pale so that it takes its
+/// foe's colour. Three frames: a glow runs over it.
+pub fn morsel() -> Vec<Canvas> {
+    ['B', 't', 's']
+        .iter()
+        .map(|glow| {
+            let rows: Vec<String> = [
+                "..........",
+                "...YYYY...",
+                "..YwwYYY..",
+                ".YwwYYYsX.",
+                ".YwYYYsXX.",
+                ".YYYYssXX.",
+                "..sssXXX..",
+                "...XXsww..",
+                ".......ww.",
+                "..........",
+            ]
+            .iter()
+            .map(|row| row.replace('X', &glow.to_string()))
+            .collect();
+            let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+            outlined_art(&rows)
+        })
+        .collect()
+}
