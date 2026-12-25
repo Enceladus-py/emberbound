@@ -22,7 +22,7 @@ const ROOTS: f32 = 15.0;
 const TYING: f32 = 0.5;
 /// How far below the ribbon each line of its words stands: over it they would
 /// lie on the tree's crown, where nobody can read them.
-const BELOW: [f32; 3] = [26.0, 37.0, 46.0];
+const BELOW: [f32; 3] = [22.0, 29.5, 35.5];
 /// Its words are told from this near, in units.
 const TOLD_FROM: f32 = 75.0;
 /// Rasterised large and scaled down, as the damage numbers are.
@@ -123,7 +123,7 @@ fn grow_ribbons(stats: Res<RunStats>, tuning: Res<Tuning>, mut shown: Query<(&Pa
 }
 
 fn spawn_labels(mut commands: Commands) {
-    for index in 0..ABOVE.len() {
+    for index in 0..BELOW.len() {
         commands.spawn((
             Label(index),
             Text2d::default(),
