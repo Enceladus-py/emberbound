@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Armor, Body, ContactDamage, Dragon, Facing, Fog, GameState, Health, Knockback, ScreenShake,
-    SpriteId, Team, Velocity, Venomous, YSort,
+    SpriteId, Team, Velocity, Venomous, YSort, boss_sprite,
 };
 use emberbound_domain::bestiary::{BossKind, BossPattern};
 use emberbound_domain::lexicon::{Key, fill, text};
@@ -35,33 +35,12 @@ const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 const SHADOW_SPRITE_WIDTH: f32 = 12.0;
 const ARRIVAL_SHAKE: f32 = 0.6;
 
+/// What `kind` arrives as.
 fn sprite_of(kind: BossKind) -> SpriteId {
     match kind {
-        BossKind::MossWyrm => SpriteId::DragonMoss,
-        BossKind::FrostDrake => SpriteId::DragonFrost,
-        BossKind::AshenTyrant => SpriteId::DragonAshen,
-        BossKind::YetiChieftain => SpriteId::YetiChieftain,
-        BossKind::FrostShaman => SpriteId::FrostShaman,
-        BossKind::FrostDrakeTrue => SpriteId::DragonFrostTrue,
-        BossKind::DrownedCaptain => SpriteId::DrownedCaptain,
-        BossKind::BogWitch => SpriteId::BogWitch,
-        BossKind::LeechMother => SpriteId::LeechMother,
-        BossKind::Hydra => SpriteId::Hydra,
-        BossKind::ScorpionQueen => SpriteId::ScorpionQueen,
-        BossKind::TombGuardian => SpriteId::TombGuardian,
-        // It arrives under the sand, as a mound.
+        // Under the sand, as a mound.
         BossKind::SandSerpent => SpriteId::SandMound,
-        BossKind::ObsidianColossus => SpriteId::ObsidianColossus,
-        BossKind::ImpLord => SpriteId::ImpLord,
-        BossKind::WraithQueen => SpriteId::WraithQueen,
-        BossKind::AshenTyrantTrue => SpriteId::DragonAshenTrue,
-        // The encore's own (#359), each drawn at the build of the boss
-        // whose pattern it shares (#348).
-        BossKind::GoblinKing => SpriteId::GoblinKing,
-        BossKind::IceSentinel => SpriteId::IceSentinel,
-        BossKind::DuneBreaker => SpriteId::DuneBreaker,
-        BossKind::ReedWatcher => SpriteId::ReedWatcher,
-        BossKind::CinderCaller => SpriteId::CinderCaller,
+        other => boss_sprite(other),
     }
 }
 

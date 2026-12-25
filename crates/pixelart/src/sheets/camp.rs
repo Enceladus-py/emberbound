@@ -749,3 +749,95 @@ pub fn bottles() -> Vec<Canvas> {
         })
         .collect()
 }
+
+/// 32x28 stairs down to the undercity (#549): a stone arch over steps going
+/// down into the dark, a lamp either side. Two frames of the lamps' flicker.
+pub fn stairs() -> Vec<Canvas> {
+    (0..2)
+        .map(|frame| {
+            let mut c = Canvas::new(32, 28);
+            // The arch, lit from the left, its keystone a carved eye.
+            c.ellipse(15.5, 11.0, 13.0, 10.5, STONE);
+            c.fill_rect(3, 11, 26, 17, STONE);
+            c.fill_rect(3, 11, 2, 17, STONE_LIGHT);
+            c.fill_rect(27, 11, 2, 17, STONE_DARK);
+            for y in [15, 20, 25] {
+                c.fill_rect(3, y, 26, 1, STONE_DARK);
+            }
+            // The way down: the nearest step is the lightest.
+            c.ellipse(15.5, 12.0, 8.5, 7.0, COAL);
+            c.fill_rect(7, 12, 18, 16, COAL);
+            for (y, inset, tread, riser) in [
+                (14, 5, NIGHT_STEP, COAL),
+                (17, 3, STONE_DARK, NIGHT_STEP),
+                (20, 2, STONE, STONE_DARK),
+                (24, 0, STONE_LIGHT, STONE),
+            ] {
+                c.fill_rect(7 + inset, y, 18 - 2 * inset, 1, tread);
+                c.fill_rect(7 + inset, y + 1, 18 - 2 * inset, if y > 20 { 3 } else { 2 }, riser);
+            }
+            c.fill_rect(14, 1, 4, 5, STONE_LIGHT);
+            c.fill_rect(15, 3, 2, 1, GOLD);
+            for x in [1, 28] {
+                c.fill_rect(x, 14, 3, 1, BARK_DARK);
+                c.fill_rect(x, 11, 3, 3, ORANGE);
+                c.set(x + 1, 12, CREAM);
+                c.set(x + 1, 10 - frame, GOLD);
+                c.set(x + 1, 10, GOLD);
+            }
+            c
+        })
+        .collect()
+}
+
+/// The last step to be seen in the dark of the stairs.
+const NIGHT_STEP: Rgba = rgb(0x2f2b38);
+
+/// 36x14 foot of a statue: a slab, a block and a wider slab under it.
+pub fn plinth() -> Vec<Canvas> {
+    let mut c = Canvas::new(36, 14);
+    for (x, y, w, h) in [(3, 0, 30, 3), (5, 3, 26, 7), (0, 10, 36, 4)] {
+        c.fill_rect(x, y, w, h, STONE);
+        c.fill_rect(x, y, w, 1, STONE_LIGHT);
+        c.fill_rect(x + w - 2, y + 1, 2, h - 1, STONE_DARK);
+    }
+    c.fill_rect(5, 3, 26, 1, STONE_DARK);
+    vec![c]
+}
+
+/// 24x30 cloth hanging over a statue: a rounded top, folds, a ragged hem.
+pub fn cloth() -> Vec<Canvas> {
+    let mut c = Canvas::new(24, 30);
+    c.ellipse(11.5, 8.0, 7.5, 7.5, MAROON);
+    c.polygon(&[(4.0, 8.0), (19.0, 8.0), (23.0, 28.0), (1.0, 28.0)], MAROON);
+    for (from, to) in [((8.0, 5.0), (5.0, 27.0)), ((13.0, 9.0), (12.0, 27.0))] {
+        c.line(from, to, 1.0, RED);
+    }
+    for (from, to) in [((16.0, 7.0), (19.0, 27.0)), ((10.0, 13.0), (9.0, 27.0))] {
+        c.line(from, to, 1.0, CLOTH_SHADE);
+    }
+    for x in (2..23).step_by(4) {
+        c.fill_rect(x, 28, 2, 1, MAROON);
+    }
+    vec![c]
+}
+
+const CLOTH_SHADE: Rgba = rgb(0x551a30);
+
+/// 48x48 of the undercity's wall: four courses of dark dressed stone, each
+/// set half a block over from the last, so it tiles both ways.
+pub fn hall_wall() -> Vec<Canvas> {
+    const FACE: [Rgba; 3] = [rgb(0x2b2836), rgb(0x302c3c), rgb(0x272431)];
+    const EDGE: Rgba = rgb(0x3a3648);
+    let mut c = Canvas::filled(48, 48, rgb(0x1b1923));
+    for course in 0..4 {
+        for block in -1..2_i32 {
+            let (x, y) = (block * 24 + course % 2 * 12, course * 12);
+            // The two halves of a block cut by the edge are one stone.
+            let face = FACE[((block.rem_euclid(2) + course * 2) % 3) as usize];
+            c.fill_rect(x, y, 23, 11, face);
+            c.fill_rect(x, y, 23, 1, EDGE);
+        }
+    }
+    vec![c]
+}

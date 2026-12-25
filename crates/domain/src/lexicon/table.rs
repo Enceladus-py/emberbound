@@ -248,6 +248,15 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         }),
         MenuForge => ["Forge", "Ocak"],
         MenuRecords => ["Records", "Rekorlar"],
+        MenuUndercity => ["The undercity", "Yeraltı şehri"],
+        FoeLore(foe) => super::undercity::lore(foe),
+        HallBeaten => ["{0} / {1} beaten", "{0} / {1} yenildi"],
+        FoeSlain => ["Slain: {0}", "Yenilen: {0}"],
+        FoeUnknown => ["Under the cloth", "Örtünün altında"],
+        FoeUnknownBlurb => [
+            "You have not beaten this one yet. Do, and the cloth comes off.",
+            "Bunu henüz yenmedin. Yenersen örtüsü kalkar.",
+        ],
         MenuScrolls => ["Scrolls", "Parşömenler"],
         ScrollTitle(scroll) => super::scrolls::title(scroll),
         ScrollText(scroll) => super::scrolls::story(scroll),
@@ -898,6 +907,7 @@ fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
         RealmGate => ["Realm gate", "Diyar kapısı"],
         NoticeBoard => ["Daily board", "Günün panosu"],
         Storyteller => ["Storyteller", "Ozan"],
+        Undercity => ["Undercity", "Yeraltı şehri"],
     }
 }
 
@@ -926,6 +936,7 @@ fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
         (RealmGate, 0) => ["The gate hums with embers.", "Kapı közlerle uğulduyor."],
         (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
         (NoticeBoard, _) => ["Today's challenge is up.", "Günün sınavı asıldı."],
+        (Undercity, _) => ["Steps go down. Someone lit the lamps.", "Basamaklar iniyor. Kandiller yanık."],
         (Storyteller, 0) => ["Bring me what the wind tore out.", "Yelin kopardığı sayfaları getir."],
         (Storyteller, 1) => ["Sit. This one is about you.", "Otur. Bu senin hikâyen."],
         (Storyteller, _) => ["Every scroll is half a truth.", "Her parşömen yarım bir gerçek."],

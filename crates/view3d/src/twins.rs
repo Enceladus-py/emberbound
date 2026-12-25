@@ -74,7 +74,7 @@ const MARK_HEIGHT: f32 = 0.3;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
-const CAMP_THINGS: [SpriteId; 27] = [
+const CAMP_THINGS: [SpriteId; 28] = [
     SpriteId::SmithIdle,
     SpriteId::SmithTalk,
     SpriteId::QuartermasterIdle,
@@ -98,6 +98,7 @@ const CAMP_THINGS: [SpriteId; 27] = [
     SpriteId::CampRoost,
     SpriteId::CampGate,
     SpriteId::CampBoard,
+    SpriteId::CampStairs,
     SpriteId::CampYurt,
     SpriteId::CampBottles,
     SpriteId::CampTorch,
@@ -164,9 +165,8 @@ impl Class {
             | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle | TailorTalk
             | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk | KeeperIdle
             | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern
-            | CampRoost | CampGate | CampBoard | CampYurt | CampBottles | CampTorch | CampTorchLit => {
-                Self::Body
-            }
+            | CampRoost | CampGate | CampBoard | CampStairs | CampYurt | CampBottles | CampTorch
+            | CampTorchLit => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
