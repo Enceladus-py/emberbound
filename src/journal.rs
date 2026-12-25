@@ -48,6 +48,7 @@ pub struct Journal {
     pub rides: u32,
     pub weather: u32,
     pub meals: u32,
+    pub ribbons: u32,
     steps: u64,
 }
 
@@ -112,6 +113,7 @@ impl Journal {
         (self.dodges, self.crashes) = (stats.perfect_dodges, stats.crashes);
         (self.duets, self.rides) = (stats.duets, stats.rides);
         (self.weather, self.meals) = (stats.weather.risen, stats.hunt.fed);
+        self.ribbons = stats.wishes.tied;
         self.items = world.get_resource::<RunFinds>().map_or(0, |finds| finds.0.len());
     }
 }
@@ -120,7 +122,7 @@ impl Journal {
 pub fn csv(runs: &[BotRun]) -> String {
     let mut out = String::from(
         "bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,dragons_slain,last_hurt_by,quiet,longest_quiet_s,danger,\
-         crowd,kills_by_minute,objectives,items,dodges,crashes,duets,rides,weather,meals,boss_time,boss_hurt,hurt\n",
+         crowd,kills_by_minute,objectives,items,dodges,crashes,duets,rides,weather,meals,ribbons,boss_time,boss_hurt,hurt\n",
     );
     for run in runs {
         let (note, looks) = (&run.journal, run.journal.looks.max(1) as f32);
@@ -131,7 +133,7 @@ pub fn csv(runs: &[BotRun]) -> String {
         });
         let _ = writeln!(
             out,
-            "{},{pick},{},{},{},{:.0},{},{},{},{:.3},{:.1},{:.3},{:.1},{},{},{},{},{},{},{},{},{},{:.3},{:.0},{}",
+            "{},{pick},{},{},{},{:.0},{},{},{},{:.3},{:.1},{:.3},{:.1},{},{},{},{},{},{},{},{},{},{},{:.3},{:.0},{}",
             run.bot.label(),
             run.realm.map_or("", |realm| realm.slug()),
             run.seed,
@@ -153,6 +155,7 @@ pub fn csv(runs: &[BotRun]) -> String {
             note.rides,
             note.weather,
             note.meals,
+            note.ribbons,
             note.boss as f32 / looks,
             note.boss_hurt,
             hurt.join(" "),

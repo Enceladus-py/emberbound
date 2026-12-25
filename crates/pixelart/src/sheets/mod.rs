@@ -298,6 +298,8 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::SealedHoard => waymarks::sealed_hoard(),
         SpriteId::Lair => waymarks::lair(),
         SpriteId::Morsel => waymarks::morsel(),
+        SpriteId::WishingTree => waymarks::wishing_tree(),
+        SpriteId::WishRibbon => waymarks::wish_ribbon(),
         SpriteId::MarshLight => waymarks::marsh_light(),
         SpriteId::SmithIdle => camp::smith_idle(),
         SpriteId::SmithTalk => camp::smith_talk(),

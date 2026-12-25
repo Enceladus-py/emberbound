@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, BoonOffer, CommandQueue, Dragon, GameState, HeroState, Interpolated, Monster, Player,
-    PlayerProfile, RunPhase, RunStats, Tuning,
+    PlayerProfile, RunPhase, RunSeed, RunStats, Tuning,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
 use emberbound_domain::bestiary::BossKind;
@@ -304,6 +304,9 @@ fn see_bosses(world: &mut World, seen: &mut Vec<BossKind>) {
     }
 }
 
+/// A hunting bot goes to a wishing tree this near, in units.
+const RIBBON_NEAR: f32 = 500.0;
+
 /// What the hero can see: where it is and where every monster and dragon is.
 fn sight(world: &mut World) -> Sight {
     let at = |transform: &Transform, interpolated: Option<&Interpolated>| {
@@ -341,6 +344,18 @@ fn sight(world: &mut World) -> Sight {
         .filter(|&(_, morsel, _)| awake || morsel)
         .min_by(|a, b| b.1.cmp(&a.1).then(a.2.total_cmp(&b.2)));
     let morsel = lair.is_some_and(|(_, morsel, _)| morsel);
+    // A ribbon of the wishing tree (#615) near by is stood by as a morsel is.
+    let rules = &world.resource::<Tuning>().wishes;
+    let ribbon = world
+        .resource::<RunStats>()
+        .wishes
+        .tree
+        .filter(|_| awake && !morsel)
+        .map(|tree| tree.ribbon((world.resource::<RunSeed>().current % 2) as usize, rules))
+        .filter(|at| emberbound_domain::math::hypot(at.0 - hero.0, at.1 - hero.1) < RIBBON_NEAR);
+    if ribbon.is_some() {
+        return Sight { hero, threats, lair: ribbon, morsel: true };
+    }
     Sight { hero, threats, lair: lair.map(|(at, ..)| at), morsel }
 }
 

@@ -1,0 +1,7 @@
+// The wishing tree (#615).
+(
+    seed: 3,
+    ticks: 200,
+    commands: [Wait(ticks: 5), PlantTree],
+    expect: [ At(tick: 100, hero_alive: true) ],
+)

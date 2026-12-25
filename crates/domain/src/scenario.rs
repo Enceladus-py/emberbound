@@ -257,6 +257,10 @@ pub struct Conditions {
     pub weather: Option<String>,
     /// How often weather rolled in, at least.
     pub weather_risen_at_least: Option<u32>,
+    /// The wishing tree's bargain in force (`"Gale"`, ...; `""`: none; #615).
+    pub wish: Option<String>,
+    /// How many ribbons were tied, at least.
+    pub ribbons_tied_at_least: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -328,6 +332,9 @@ pub struct Snapshot {
     /// rolled in (#608).
     pub weather: String,
     pub weather_risen: u32,
+    /// The bargain in force, empty without one, and the ribbons tied so far.
+    pub wish: String,
+    pub ribbons_tied: u32,
 }
 
 impl Conditions {
@@ -465,6 +472,10 @@ impl Conditions {
         if let Some(weather) = self.weather.as_ref().filter(|weather| **weather != snapshot.weather) {
             failures.push(format!("weather is {:?}, expected {weather:?}", snapshot.weather));
         }
+        failures.extend(at_least(snapshot.ribbons_tied, self.ribbons_tied_at_least, "ribbons tied"));
+        if let Some(wish) = self.wish.as_ref().filter(|wish| **wish != snapshot.wish) {
+            failures.push(format!("wish is {:?}, expected {wish:?}", snapshot.wish));
+        }
         failures.extend(at_least(snapshot.rides, self.rides_at_least, "rides"));
         if let Some(most) = self.rides_at_most.filter(|most| snapshot.rides > *most) {
             failures.push(format!("rides is {}, expected <= {most}", snapshot.rides));
@@ -569,6 +580,8 @@ mod tests {
             lairs_moved: 0,
             weather: String::new(),
             weather_risen: 0,
+            wish: String::new(),
+            ribbons_tied: 0,
         }
     }
 

@@ -49,4 +49,5 @@ pub mod tuning;
 pub mod tutorial;
 pub mod undercity;
 pub mod weather;
+pub mod wishes;
 pub mod world;

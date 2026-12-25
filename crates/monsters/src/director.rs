@@ -74,6 +74,7 @@ pub(crate) fn direct(
     hero: HeroPos,
     vitals: Query<&Health, With<Player>>,
     monsters: Query<(), With<Monster>>,
+    crowd: Res<RunStats>,
     mut spawner: Spawner,
     mut announce: MessageWriter<Announce>,
     mut shake: ResMut<ScreenShake>,
@@ -82,6 +83,7 @@ pub(crate) fn direct(
     if let Ok(health) = vitals.single() {
         director.set_hero_health(health.fraction());
     }
+    director.set_crowd(crowd.wishes.now().foes);
     let orders = director.tick(time.delta_secs(), monsters.iter().len(), &mut *spawner.rng);
     // The bosses of a step come first, together, under one banner.
     let bosses: Vec<_> = orders
@@ -148,6 +150,8 @@ pub(crate) fn plugin(app: &mut App) {
                     crate::guards::raise_guards,
                     crate::lairs::tend_lairs,
                     crate::weather::roll_in,
+                    crate::wishes::tend_tree,
+                    crate::wishes::mend_by_kills,
                     crate::weather::come_down.before(crate::spawning::recall_strays),
                 )
                     .chain()

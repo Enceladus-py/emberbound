@@ -653,6 +653,8 @@ pub struct Director {
     trial: u32,
     /// The hero's health as a share of their most, as last told.
     hero_health: f32,
+    /// How many foes stand at once, as a share of the usual (#615).
+    crowd: f32,
     /// The run's realm's monster mix, as the run goes on.
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
@@ -713,6 +715,7 @@ impl Director {
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
             hero_health: 1.0,
+            crowd: 1.0,
             trial: 0,
             kills_since_dragon: 0,
             luring_for: 0.0,
@@ -934,6 +937,12 @@ impl Director {
         self.trial = trial;
     }
 
+    /// Has `share` times the usual number of lesser monsters stand at once
+    /// while no boss is out (a bargain of the wishing tree, #615).
+    pub fn set_crowd(&mut self, share: f32) {
+        self.crowd = share;
+    }
+
     /// Tells the director how hurt the hero is: their health as a share of
     /// their most. Below the [`Breather`]'s line, the horde eases off.
     pub fn set_hero_health(&mut self, fraction: f32) {
@@ -960,7 +969,7 @@ impl Director {
             + self.trial as f32 * self.pacing.trials.monster_cap)
             .min(cap.max as f32) as usize;
         let extra = self.tide_rules().map_or(0, |tides| tides.extra as usize);
-        eased(most + extra, ease)
+        eased(((most + extra) as f32 * self.crowd) as usize, ease)
     }
 
     /// The rules of the tide that runs now.

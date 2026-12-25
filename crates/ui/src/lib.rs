@@ -49,6 +49,7 @@ mod synergies;
 mod theme;
 mod tutorial;
 mod widgets;
+mod wishes;
 
 pub use hub::CampHero;
 
@@ -77,7 +78,7 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             map::plugin,
-            (objectives::plugin, hunt::plugin),
+            (objectives::plugin, hunt::plugin, wishes::plugin),
             pad::plugin,
             boons::plugin,
             pause::plugin,
