@@ -1,10 +1,11 @@
-//! The fog a boss veils the valley in (Sazkara's Bog witch, [`Fog`]):
-//! while such a boss lives, mist closes in round the hero until only its
+//! The fog a boss veils the valley in (Sazkara's Bog witch, [`Fog`]), and the
+//! mist that rolls in by itself (#608): while such a boss lives or it lasts, mist closes in round the hero until only its
 //! `view` can be seen, and when it falls the mist lifts. Purely cosmetic:
 //! it reads gameplay, never changes it.
 
 use bevy::prelude::*;
-use emberbound_core::{Dragon, Fog, GameState, Health, Player, SpriteId, SpriteLibrary, layer};
+use emberbound_core::{Dragon, Fog, GameState, Health, Player, RunStats, SpriteId, SpriteLibrary, layer};
+use emberbound_domain::weather::WeatherKind;
 use emberbound_pixelart::FOG_CLEAR;
 
 /// Seconds the fog takes to close in, or to lift.
@@ -13,8 +14,57 @@ const FADE_SECONDS: f32 = 1.5;
 /// above it).
 const FOG_Z: f32 = layer::FX + 5.0;
 
+/// Under the fog.
+const HAZE_Z: f32 = FOG_Z - 0.5;
+/// Wider than any view of the world.
+const HAZE_SIDE: f32 = 4_000.0;
+
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, veil.run_if(in_state(GameState::InRun)));
+    app.add_systems(Update, (veil, haze).run_if(in_state(GameState::InRun)));
+}
+
+/// The tint the weather lays over the view, over the actors and under the
+/// mist.
+#[derive(Component, Debug)]
+struct Haze;
+
+/// How the light changes at a weather's full strength.
+fn tint(kind: WeatherKind) -> Color {
+    match kind {
+        WeatherKind::Thunderstorm => Color::srgba(0.05, 0.08, 0.2, 0.34),
+        WeatherKind::Blizzard => Color::srgba(0.82, 0.88, 1.0, 0.12),
+        WeatherKind::Sandstorm => Color::srgba(0.85, 0.62, 0.32, 0.3),
+        WeatherKind::Mist => Color::NONE,
+        WeatherKind::EmberRain => Color::srgba(0.6, 0.12, 0.04, 0.16),
+    }
+}
+
+/// Lays the weather's tint over the view, as strong as the weather is.
+fn haze(
+    stats: Res<RunStats>,
+    hero: Query<&Transform, (With<Player>, Without<Haze>)>,
+    mut hazes: Query<(Entity, &mut Sprite, &mut Transform), With<Haze>>,
+    mut commands: Commands,
+) {
+    let Ok(hero) = hero.single() else { return };
+    let at = hero.translation.truncate().extend(HAZE_Z);
+    match (stats.weather.now, hazes.single_mut()) {
+        (Some(now), Ok((_, mut sprite, mut transform))) => {
+            let full = tint(now.spec.kind);
+            sprite.color = full.with_alpha(full.alpha() * now.strength());
+            transform.translation = at;
+        }
+        (Some(_), Err(_)) => {
+            commands.spawn((
+                Haze,
+                Sprite::from_color(Color::NONE, Vec2::splat(HAZE_SIDE)),
+                Transform::from_translation(at),
+                DespawnOnExit(GameState::InRun),
+            ));
+        }
+        (None, Ok((entity, ..))) => commands.entity(entity).despawn(),
+        (None, Err(_)) => {}
+    }
 }
 
 /// The fog sprite, `thickness` from 0 (lifted) to 1 (closed in).
@@ -28,14 +78,20 @@ struct Veil {
 fn veil(
     time: Res<Time<Real>>,
     library: Res<SpriteLibrary>,
+    stats: Res<RunStats>,
     bosses: Query<(&Fog, &Health), With<Dragon>>,
     hero: Query<&Transform, (With<Player>, Without<Veil>)>,
     mut veils: Query<(Entity, &mut Veil, &mut Sprite, &mut Transform)>,
     mut commands: Commands,
 ) {
-    // The narrowest view of the fogging bosses alive.
-    let view =
-        bosses.iter().filter(|(_, health)| !health.is_dead()).map(|(fog, _)| fog.view).min_by(f32::total_cmp);
+    // The narrowest view of the fogging bosses alive and the mist about.
+    let mist = stats.weather.now.filter(|now| now.left > FADE_SECONDS).and_then(|now| now.spec.sight);
+    let view = bosses
+        .iter()
+        .filter(|(_, health)| !health.is_dead())
+        .map(|(fog, _)| fog.view)
+        .chain(mist)
+        .min_by(f32::total_cmp);
     let Ok(hero) = hero.single() else { return };
     let at = hero.translation.truncate().extend(FOG_Z);
     let step = time.delta_secs() / FADE_SECONDS;
@@ -91,6 +147,35 @@ mod tests {
         let world = app.world_mut();
         let mut veils = world.query::<(&Veil, &Transform)>();
         veils.iter(world).next().map(|(veil, at)| (veil.thickness, at.translation, at.scale))
+    }
+
+    #[test]
+    fn the_weather_tints_the_view_while_it_lasts() {
+        use emberbound_core::GameRng;
+        use emberbound_domain::profile::RealmId;
+        use emberbound_domain::weather::WeatherRules;
+        let mut app = app();
+        let hazes = |app: &mut App| {
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            world
+                .query_filtered::<&Sprite, With<Haze>>()
+                .iter(world)
+                .map(|haze| haze.color.alpha())
+                .collect::<Vec<_>>()
+        };
+        assert!(hazes(&mut app).is_empty());
+        let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
+        let mut step = |app: &mut App, dt: f32| {
+            let mut stats = app.world_mut().resource_mut::<RunStats>();
+            stats.weather.step(dt, &rules, RealmId::Sunscar, false, false, &mut rng);
+        };
+        step(&mut app, rules.after);
+        step(&mut app, rules.lasts / 2.0);
+        assert_eq!(hazes(&mut app), [tint(WeatherKind::Sandstorm).alpha()]);
+        step(&mut app, rules.lasts);
+        assert!(hazes(&mut app).is_empty(), "gone with it");
     }
 
     #[test]

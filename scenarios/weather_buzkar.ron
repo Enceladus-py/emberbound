@@ -1,0 +1,24 @@
+// Weather (#608): blizzard over Frostfang, called for early, and over again 28
+// seconds later. Away from its fire the hero walks slower.
+(
+    seed: 1,
+    ticks: 1900,
+    loadout: (Warrior, Cinder, Frostfang),
+    commands: [
+        BringWeather, SpawnHorde(count: 20),
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        SpawnHorde(count: 20),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 600, weather: "Blizzard", hero_alive: true),
+        At(tick: 600, hero_pace_at_most: 0.76),
+        At(tick: 1800, weather: "", weather_risen_at_least: 1),
+    ],
+)

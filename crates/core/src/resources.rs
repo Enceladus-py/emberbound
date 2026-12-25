@@ -272,6 +272,9 @@ pub struct RunStats {
     /// `ui` read what it holds. Here for the same reason as the objectives:
     /// a resource of its own would renumber every entity.
     pub hunt: Hunt,
+    /// The weather over the realm (#608). Moved on by `monsters`; `world` slows
+    /// and pushes by it, `ui` and `view3d` show it. Here for the same reason.
+    pub weather: emberbound_domain::weather::Weather,
     /// The death screen offered its revive this run, taken or not: it comes
     /// at most once a run. Maintained by the app.
     pub revive_offered: bool,

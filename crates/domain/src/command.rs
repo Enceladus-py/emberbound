@@ -166,6 +166,8 @@ pub enum Command {
     SpawnHorde {
         count: u32,
     },
+    /// Bring the realm's weather in now (#608), unless a boss is out.
+    BringWeather,
     /// Move the hero to `pos`.
     Teleport {
         pos: Point,
@@ -196,6 +198,7 @@ impl Command {
                 | Command::GrantGear { .. }
                 | Command::GrantPotion { .. }
                 | Command::SpawnHorde { .. }
+                | Command::BringWeather
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
                 | Command::Hurt { .. }

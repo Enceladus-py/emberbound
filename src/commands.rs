@@ -216,6 +216,7 @@ pub(crate) struct CommandMessages<'w> {
     xp: MessageWriter<'w, XpCollected>,
     damage: MessageWriter<'w, DamageRequest>,
     horde: MessageWriter<'w, SpawnHorde>,
+    stats: ResMut<'w, RunStats>,
 }
 
 /// Drinks the belt's Healing Draught as the hero's health runs low (#421).
@@ -381,6 +382,10 @@ pub(crate) fn apply_commands(
             }
             Command::GrantBoon { boon } => {
                 grant(boon, &tuning, &mut hero, &mut player, &mut analytics);
+                Turn::Next
+            }
+            Command::BringWeather => {
+                sent.stats.weather.hasten();
                 Turn::Next
             }
             Command::SpawnHorde { count } => {

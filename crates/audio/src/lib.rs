@@ -25,6 +25,7 @@ use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowOccluded};
 use emberbound_core::{GameCue, HeroState, PlayerProfile};
 use emberbound_domain::profile::{Bus, Volumes};
+use emberbound_domain::weather::WeatherKind;
 use emberbound_sound::{SoundId, wav};
 use std::collections::HashMap;
 
@@ -144,6 +145,7 @@ fn voice_limit(id: SoundId) -> usize {
     match id {
         SoundId::Heartbeat
         | SoundId::DragonRoar
+        | SoundId::Gale
         | SoundId::Talk
         | SoundId::Owl
         | SoundId::LeafRustle
@@ -290,6 +292,8 @@ pub(crate) fn play_cues(
             GameCue::UiTap => SoundId::UiTap,
             GameCue::Drink => SoundId::Drink,
             GameCue::Trade => SoundId::Coins,
+            GameCue::Weather(WeatherKind::Thunderstorm) | GameCue::Thunder => SoundId::Thunder,
+            GameCue::Weather(_) => SoundId::Gale,
             GameCue::Talk { .. } => SoundId::Talk,
         };
         let pitch = match cue {
