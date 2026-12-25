@@ -19,7 +19,7 @@ use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::prelude::*;
 use emberbound_core::{
     AchievementUnlocked, ChangeScreen, GameState, Language, MenuInput, PlayerProfile, RunAchievements,
-    SpriteId, SpriteLibrary, Tuning,
+    RunPhase, SpriteId, SpriteLibrary, Tuning,
 };
 use emberbound_domain::achievements::{Achievement, AchievementId, Figure, Reward};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
@@ -37,7 +37,17 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Toasts>()
         .add_systems(OnEnter(GameState::Achievements), spawn_screen)
         .add_systems(Update, (choose, go_back, scroll_to_focus).run_if(in_state(GameState::Achievements)))
-        .add_systems(Update, (collect_toasts, show_next_toast, animate_toasts).chain());
+        // Kut on offer: their title is where a toast goes, so toasts wait.
+        .add_systems(
+            Update,
+            (
+                collect_toasts,
+                (show_next_toast, animate_toasts).chain().run_if(not(in_state(RunPhase::ChoosingBoon))),
+            )
+                .chain(),
+        )
+        .add_systems(OnEnter(RunPhase::ChoosingBoon), show_toasts::<false>)
+        .add_systems(OnExit(RunPhase::ChoosingBoon), show_toasts::<true>);
 }
 
 const LIST_WIDTH: f32 = 680.0;
@@ -417,6 +427,13 @@ fn show_next_toast(
     });
 }
 
+/// Hides the toast on screen while kut are on offer, and shows it again.
+fn show_toasts<const SHOWN: bool>(mut toasts: Query<&mut Visibility, With<Toast>>) {
+    for mut visibility in &mut toasts {
+        *visibility = if SHOWN { Visibility::Inherited } else { Visibility::Hidden };
+    }
+}
+
 /// Slides the toast in from the top, holds it and slides it away.
 fn animate_toasts(
     time: Res<Time>,
@@ -616,5 +633,42 @@ mod tests {
         let shown = texts(&mut app);
         assert!(shown.contains(&"CLEAVER".to_owned()), "{shown:?}");
         assert!(!shown.contains(&"BLAZING".to_owned()), "{shown:?}");
+    }
+
+    /// Regression (#578): a toast covered the "Level up" title.
+    #[test]
+    fn toasts_wait_while_kut_are_on_offer() {
+        fn phase(app: &mut App, phase: RunPhase) {
+            app.world_mut().resource_mut::<NextState<RunPhase>>().set(phase);
+            app.update();
+        }
+        fn toasts(app: &mut App) -> Vec<(f32, Visibility)> {
+            let mut toasts = app.world_mut().query::<(&Toast, &Visibility)>();
+            toasts.iter(app.world()).map(|(toast, &visibility)| (toast.age, visibility)).collect()
+        }
+        let mut app = app(|_| {});
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        phase(&mut app, RunPhase::ChoosingBoon);
+        app.world_mut().write_message(AchievementUnlocked { id: AchievementId::Blazing, at_run_end: false });
+        app.update();
+        app.update();
+        assert_eq!(toasts(&mut app), [], "waits for the pick");
+        let frame = std::time::Duration::from_millis(200);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame));
+        phase(&mut app, RunPhase::Fighting);
+        app.update();
+        let shown = toasts(&mut app);
+        assert!(matches!(shown[..], [(_, Visibility::Inherited)]), "{shown:?}");
+        phase(&mut app, RunPhase::ChoosingBoon);
+        let hidden = toasts(&mut app);
+        for _ in 0..50 {
+            app.update();
+        }
+        assert!(matches!(hidden[..], [(_, Visibility::Hidden)]), "{hidden:?}");
+        assert_eq!(toasts(&mut app), hidden, "its time stands still");
+        phase(&mut app, RunPhase::Fighting);
+        let back = toasts(&mut app);
+        assert!(matches!(back[..], [(_, Visibility::Inherited)]), "{back:?}");
     }
 }
