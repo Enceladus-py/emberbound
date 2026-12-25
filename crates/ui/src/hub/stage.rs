@@ -161,7 +161,7 @@ fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
     companion_sprite(hero.dragon, stage)
 }
 
-/// Their idle and talking sheets; the gate and the board have one.
+/// Their idle and talking sheets; the gate, the stairs and the board have one.
 fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
     match npc {
         NpcId::Smith => (SpriteId::SmithIdle, SpriteId::SmithTalk),
@@ -172,6 +172,7 @@ fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
         NpcId::Storyteller => (SpriteId::StorytellerIdle, SpriteId::StorytellerTalk),
         NpcId::DragonKeeper => (SpriteId::KeeperIdle, SpriteId::KeeperTalk),
         NpcId::RealmGate => (SpriteId::CampGate, SpriteId::CampGate),
+        NpcId::Undercity => (SpriteId::CampStairs, SpriteId::CampStairs),
         NpcId::NoticeBoard => (SpriteId::CampBoard, SpriteId::CampBoard),
     }
 }
@@ -638,7 +639,10 @@ mod tests {
         for &npc in NpcId::ALL {
             let (idle, talk) = sheets(npc);
             assert!(seen.insert(idle), "{npc:?}");
-            assert!(matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard) || seen.insert(talk), "{npc:?}");
+            assert!(
+                matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::Undercity) || seen.insert(talk),
+                "{npc:?}"
+            );
         }
     }
 

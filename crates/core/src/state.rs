@@ -26,6 +26,8 @@ pub enum GameState {
     Achievements,
     /// The lore scrolls found (#548), read at the storyteller in camp.
     Scrolls,
+    /// The undercity (#549): a statue for every foe beaten.
+    Undercity,
     /// The Shop, reached from the main menu: looks bought with Dragon
     /// Scales, and the store's products.
     Shop,

@@ -47,6 +47,7 @@ use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
+use emberbound_domain::realm::Realms;
 use emberbound_ui::CampHero;
 
 /// One step of the tour.
@@ -409,6 +410,7 @@ fn menus(suffix: &str) -> Vec<Step> {
         (GameState::Records, "records"),
         (GameState::Achievements, "achievements"),
         (GameState::Scrolls, "scrolls"),
+        (GameState::Undercity, "undercity"),
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
@@ -678,6 +680,11 @@ fn played(profile: &mut Profile) {
     profile.forge.points = 14;
     for (realm, found) in [(RealmId::Emberwood, 7), (RealmId::Marsh, 2)] {
         (profile.scrolls.found(realm)..found).for_each(|_| _ = profile.scrolls.find(realm));
+    }
+    // All but the last two of the first hall's foes stand in the undercity.
+    let hall = emberbound_domain::undercity::hall(&Realms::default(), RealmId::Emberwood);
+    for (place, &foe) in hall.iter().rev().skip(2).rev().enumerate() {
+        profile.slain.add(foe, 1280 >> place);
     }
 }
 

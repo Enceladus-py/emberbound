@@ -42,6 +42,7 @@ mod settings;
 mod share;
 mod shop;
 mod skins;
+mod undercity;
 // Run variety: synergies
 mod synergies;
 mod theme;
@@ -65,7 +66,7 @@ impl Plugin for UiPlugin {
             settings::plugin,
             forge::plugin,
             equipment::plugin,
-            (records::plugin, scrolls::plugin),
+            (records::plugin, scrolls::plugin, undercity::plugin),
             achievements::plugin,
             heroes::plugin,
             dragons::plugin,
