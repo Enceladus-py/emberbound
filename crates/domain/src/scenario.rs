@@ -231,6 +231,11 @@ pub struct Conditions {
     /// How many perfect dodges the hero has made (#555).
     pub perfect_dodges_at_least: Option<u32>,
     pub perfect_dodges_at_most: Option<u32>,
+    /// How many foes were knocked into something (#556).
+    pub crashes_at_least: Option<u32>,
+    pub crashes_at_most: Option<u32>,
+    /// How many dragon duets were struck (#557).
+    pub duets_at_least: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -291,6 +296,9 @@ pub struct Snapshot {
     pub grudge_settled: bool,
     /// Perfect dodges made this run (#555).
     pub perfect_dodges: u32,
+    /// Foes knocked into something (#556), and dragon duets (#557).
+    pub crashes: u32,
+    pub duets: u32,
 }
 
 impl Conditions {
@@ -421,6 +429,11 @@ impl Conditions {
         if let Some(least) = self.stranded_loot_at_least.filter(|least| stranded < *least) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at least {least}"));
         }
+        failures.extend(at_least(snapshot.crashes, self.crashes_at_least, "crashes"));
+        failures.extend(at_least(snapshot.duets, self.duets_at_least, "duets"));
+        if let Some(most) = self.crashes_at_most.filter(|most| snapshot.crashes > *most) {
+            failures.push(format!("crashes is {}, expected <= {most}", snapshot.crashes));
+        }
         failures.extend(at_least(snapshot.perfect_dodges, self.perfect_dodges_at_least, "perfect dodges"));
         if let Some(most) = self.perfect_dodges_at_most.filter(|most| snapshot.perfect_dodges > *most) {
             failures.push(format!("perfect dodges is {}, expected <= {most}", snapshot.perfect_dodges));
@@ -512,6 +525,8 @@ mod tests {
             grudge_arrived: false,
             grudge_settled: false,
             perfect_dodges: 0,
+            crashes: 0,
+            duets: 0,
         }
     }
 

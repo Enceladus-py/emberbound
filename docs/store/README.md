@@ -34,4 +34,3 @@ The same screenshots do for tablets there (16:9, sides of at least 1080 px). The
 - The developer's name and contact email, and how long play stats are kept: the blanks in the privacy policy.
 - Where the privacy policy is put up, and a link to it in the game's settings.
 - The app's ID, final with the first upload (#74), and a Google Play developer account.
-- Hide the shop's "On mobile soon" rows, or build the purchases (#76).

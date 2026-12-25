@@ -292,7 +292,7 @@ pub enum Key {
     /// `{0}` monsters slain, `{1}` of `{2}` bosses.
     ShareTally,
 
-    // The Shop: looks bought with Scales, and the store's products.
+    // The Shop: looks bought with Scales.
     /// The main menu's button for the Shop, and the Shop's title.
     MenuShop,
     /// `{0}` Dragon Scales held.
@@ -340,14 +340,6 @@ pub enum Key {
     GearSellConfirm,
     /// Sells every Common copy not worn.
     GearSellCommons,
-    /// A real-money product where the store isn't open yet.
-    ShopOnMobile,
-    /// The one-time pact and what it gives.
-    ProductPact,
-    ProductPactBlurb,
-    /// The packs of Scales and what they give.
-    ProductScales,
-    ProductScalesBlurb,
 
     // Records.
     /// Records, on the main menu and over its screen.
@@ -378,6 +370,8 @@ pub enum Key {
     ScrollPicked,
     /// The word over the hero for a perfect dodge (#555).
     PerfectDodge,
+    /// Rises where a dragon duet bursts.
+    DuetStruck,
     /// Over the hero when every scroll of the realm is found already: the
     /// copy sells for `{0}`.
     ScrollSpare,
@@ -1030,11 +1024,6 @@ impl Key {
             Key::ShopWear,
             Key::ShopWorn,
             Key::ShopEarnHint,
-            Key::ShopOnMobile,
-            Key::ProductPact,
-            Key::ProductPactBlurb,
-            Key::ProductScales,
-            Key::ProductScalesBlurb,
             Key::StatRuns,
             Key::StatVictories,
             Key::StatGoldEarned,
@@ -1224,6 +1213,7 @@ impl Key {
             Key::ScrollsFound,
             Key::ScrollPicked,
             Key::PerfectDodge,
+            Key::DuetStruck,
             Key::ScrollSpare,
             Key::ScrollsThisRun,
             Key::PaySpent,

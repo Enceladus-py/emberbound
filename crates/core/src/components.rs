@@ -284,6 +284,22 @@ impl Cursed {
     }
 }
 
+/// The monster is dazed after it crashed into something (#556): for
+/// `remaining` seconds it does not walk and its touch does no harm. `combat`
+/// lays it on and counts it down, `world` keeps it still, `ui` shows it.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Dazed {
+    pub remaining: f32,
+}
+
+/// The dragon friend's breath marked this foe (#557): the hero's own blow on
+/// it within `remaining` seconds sets off a burst. Kept by `combat`, shown by
+/// `ui`.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct DuetMark {
+    pub remaining: f32,
+}
+
 /// While present, damage requests against the entity are ignored.
 /// `combat` ticks the timer and removes the component when it finishes.
 #[derive(Component, Debug, Clone)]

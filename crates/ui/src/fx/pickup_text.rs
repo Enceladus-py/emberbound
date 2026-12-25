@@ -1,6 +1,6 @@
 //! The name of an item of gear (#422), a lore scroll (#548) or a ware bought
 //! of the goblin merchant (#558) gathered in a fight, or the word for a
-//! perfect dodge (#555), rising over the hero: `+ Ember Ring` in its rarity's
+//! perfect dodge (#555) or a dragon duet (#557), rising over the hero: `+ Ember Ring` in its rarity's
 //! colour. Never capped away like
 //! damage numbers, but at most two at once: a newer one pushes the older up,
 //! and a third drops the oldest.
@@ -8,8 +8,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 use emberbound_core::{
-    GameState, GearPickedUp, Language, PerfectDodged, Player, ScrollFound, Tuning, ViewAngle, WareBought,
-    layer,
+    DuetStruck, GameState, GearPickedUp, Language, PerfectDodged, Player, ScrollFound, Tuning, ViewAngle,
+    WareBought, layer,
 };
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::merchant::Ware;
@@ -48,6 +48,7 @@ fn spawn_names(
     mut scrolls: MessageReader<ScrollFound>,
     mut wares: MessageReader<WareBought>,
     mut dodged: MessageReader<PerfectDodged>,
+    mut duets: MessageReader<DuetStruck>,
     tuning: Res<Tuning>,
     language: Res<Language>,
     mut names: Query<(Entity, &mut PickupName)>,
@@ -74,6 +75,9 @@ fn spawn_names(
     }));
     frame.extend(
         dodged.read().map(|dodge| (text(lang, Key::PerfectDodge).to_string(), theme::XP, dodge.position)),
+    );
+    frame.extend(
+        duets.read().map(|duet| (text(lang, Key::DuetStruck).to_string(), theme::EMBER, duet.position)),
     );
     let new = frame.len().min(MOST);
     if new == 0 {

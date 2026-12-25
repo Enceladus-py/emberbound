@@ -1,0 +1,15 @@
+// The dragon duet (#557): Kivo's bolts mark foes, and the hero's sword on a
+// marked one sets off the burst.
+(
+    seed: 1,
+    ticks: 900,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Longsword,
+    commands: [
+        SpawnHorde(count: 30),
+        Hold(intent: (attack: true), ticks: 900),
+    ],
+    expect: [
+        At(tick: 900, duets_at_least: 1),
+    ],
+)

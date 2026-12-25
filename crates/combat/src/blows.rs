@@ -14,6 +14,7 @@ use emberbound_core::{ActorKind, DamageRequest};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::progression::HeroStats;
 
+use crate::duet::BreathLanded;
 use crate::ward::Ward;
 
 /// One of the hero's own blows landed. Only `combat` reads it.
@@ -85,6 +86,7 @@ pub fn release(
 pub struct Kut<'w> {
     ward: ResMut<'w, Ward>,
     landed: MessageWriter<'w, BlowLanded>,
+    breaths: MessageWriter<'w, BreathLanded>,
 }
 
 impl Kut<'_> {
@@ -97,6 +99,11 @@ impl Kut<'_> {
     /// Tells the kut of a blow of the hero's that landed.
     pub fn landed(&mut self, blow: BlowLanded) {
         self.landed.write(blow);
+    }
+
+    /// Tells the duet of a foe the dragon's breath hurt (#557).
+    pub fn breathed_on(&mut self, target: Entity) {
+        self.breaths.write(BreathLanded { target });
     }
 }
 

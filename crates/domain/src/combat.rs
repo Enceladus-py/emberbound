@@ -90,12 +90,23 @@ pub struct AttackProfile {
     /// written to data.
     #[serde(skip)]
     pub hero_blow: bool,
+    /// The dragon friend's breath, which marks a foe for the dragon duet
+    /// (#557). Never in data either.
+    #[serde(skip)]
+    pub dragon_blow: bool,
 }
 
 impl AttackProfile {
     /// A plain blow that never crits.
     pub const fn flat(damage: f32, knockback: f32) -> Self {
-        Self { damage, crit_chance: 0.0, crit_multiplier: 1.0, knockback, hero_blow: false }
+        Self {
+            damage,
+            crit_chance: 0.0,
+            crit_multiplier: 1.0,
+            knockback,
+            hero_blow: false,
+            dragon_blow: false,
+        }
     }
 }
 
@@ -183,6 +194,7 @@ mod tests {
             crit_multiplier: 2.0,
             knockback: 0.0,
             hero_blow: false,
+            dragon_blow: false,
         };
         let hit = resolve_hit(&attack, 0.0, &mut Fixed(0.1));
         assert!(hit.critical);

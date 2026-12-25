@@ -307,7 +307,7 @@ pub fn aim_and_fire(
     let aim = offset.normalize_or(Vec2::X);
     let bolts = growth.bolts(flight.stage) + more_bolts;
     let damage = stats.companion_damage * growth.damage(flight.stage) * power.damage;
-    let attack = AttackProfile::flat(damage, breath.knockback);
+    let attack = AttackProfile { dragon_blow: true, ..AttackProfile::flat(damage, breath.knockback) };
     if let Some(beam) = breath.beam {
         // A radiant breath sweeps a beam in place of bolts, wider as it grows.
         crate::beam::kindle(&mut commands, &library, Sweep::new(muzzle, aim, beam, bolts, attack));

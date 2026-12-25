@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, HeroState, LeveledUp,
-    PerfectDodged, Player, RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
+    ActorDied, ActorKind, BoonChosen, Crashed, DamageApplied, Dragon, DuetStruck, GameState, Health,
+    HeroState, LeveledUp, PerfectDodged, Player, RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
 };
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_sound::SoundId;
@@ -13,6 +13,8 @@ use emberbound_sound::night::{FirePops, NightSounds};
 
 use crate::{Ambience, Speaker, attacks, play_cues};
 
+/// How low a foe knocked into something thuds.
+const CRASH_PITCH: f32 = 0.7;
 /// Embers picked up within this many seconds of each other count as a run,
 /// and each one in a run chimes a little higher, up to the cap.
 const EMBER_RUN_SECONDS: f32 = 0.7;
@@ -25,7 +27,7 @@ const HEARTBEAT_SECONDS: f32 = 0.9;
 pub(crate) fn register(app: &mut App) {
     app.add_systems(
         Update,
-        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, dodges),
+        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, dodges, clashes),
     )
     .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
 }
@@ -149,6 +151,16 @@ fn milestones(
 fn dodges(mut dodged: MessageReader<PerfectDodged>, mut speaker: Speaker) {
     if dodged.read().count() > 0 {
         speaker.play(SoundId::EmberPickup, EMBER_PITCH_CAP);
+    }
+}
+
+/// A foe knocked into something thuds low (#556); a dragon duet booms (#557).
+fn clashes(mut crashed: MessageReader<Crashed>, mut duets: MessageReader<DuetStruck>, mut speaker: Speaker) {
+    if crashed.read().count() > 0 {
+        speaker.play(SoundId::BluntHit, CRASH_PITCH);
+    }
+    if duets.read().count() > 0 {
+        speaker.play(SoundId::FlameNova, 1.0);
     }
 }
 

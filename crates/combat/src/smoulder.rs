@@ -86,6 +86,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .add_message::<DamageRequest>()
             .init_resource::<HeroState>()
             .init_resource::<Tuning>()

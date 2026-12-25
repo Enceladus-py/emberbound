@@ -49,6 +49,7 @@ mod tests {
             .add_message::<Announce>()
             .add_message::<FxRequest>()
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .init_resource::<HeroState>()
             .init_resource::<Tuning>()
             .init_resource::<Rebirths>()

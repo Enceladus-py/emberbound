@@ -88,6 +88,8 @@ None of these needs an extra button or menu:
   they leave, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
 - **Perfect dodge**: turn a blow aside just as your special move begins, and time slows and your next
   strike lands harder.
+- **Knocked into things**: throw a foe into a tree, a rock or another foe, and it is hurt and dazed.
+- **Dragon duet**: strike the foe your dragon just ringed in gold, and it bursts over everything around.
 - **The goblin merchant**: may walk up with one ware. Stand beside them to buy it with the run's gold.
 - **The grudge**: the monster that struck you down remembers you, and comes back in your next run,
   bigger and under a name of its own.

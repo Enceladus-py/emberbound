@@ -71,6 +71,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .add_message::<FxRequest>()
             .add_message::<DamageRequest>()
             .init_resource::<HeroState>()

@@ -244,6 +244,10 @@ pub struct RunStats {
     pub dragons_slain: u32,
     /// Perfect dodges made (#555). Maintained by the app.
     pub perfect_dodges: u32,
+    /// Foes crashed into something (#556) and dragon duets struck (#557).
+    /// Maintained by the app.
+    pub crashes: u32,
+    pub duets: u32,
     /// How many of each foe were slain (#549). Maintained by the app.
     pub slain: emberbound_domain::bestiary::Slain,
     /// `0..=1` progress towards luring the next dragon. Maintained by `monsters`.

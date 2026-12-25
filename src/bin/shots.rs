@@ -16,7 +16,8 @@
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
 //! objectives to find on the ground, near enough to see; with `hunt`, a lair,
 //! its morsel and the dragon fed; with `feast`, a lair of every other realm
-//! and the dragon eating and growing, step by step; with `turkish`, the
+//! and the dragon eating and growing, step by step; with `clash`, foes thrown
+//! into each other and dragon duets; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend; with `store`, the eight
 //! scenes of the store page (`docs/store/`), and with `store-tr` those in
@@ -528,6 +529,34 @@ fn feast() -> Vec<Step> {
     for frame in 1..=7 {
         steps.extend([Step::Wait(9), Step::Shot(format!("feast-grows-{frame}"))]);
     }
+    steps
+}
+
+/// Foes knocked into each other and dragon duets (#556, #557): a horde under
+/// heavy blows, a picture every few steps.
+fn clash() -> Vec<Step> {
+    let mut steps = vec![
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![
+            Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            },
+            Command::StartRun { seed: Some(1) },
+        ]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(30),
+        Step::Send(vec![Command::SpawnHorde { count: 25 }]),
+    ];
+    for shot in 1..=16 {
+        steps.extend([fighting(14), Step::Wait(12), Step::Send(picks()), Step::Wait(2)]);
+        steps.push(Step::Shot(format!("clash-{shot:02}")));
+    }
+    steps.push(Step::Wait(10));
     steps
 }
 
@@ -1147,6 +1176,7 @@ fn main() {
         Some("goals") => goals(),
         Some("hunt") => hunt(),
         Some("feast") => feast(),
+        Some("clash") => clash(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),
         Some("store-tr") => store(Lang::Tr),

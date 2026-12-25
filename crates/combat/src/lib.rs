@@ -20,9 +20,11 @@ mod bloom;
 mod chill;
 mod companion;
 mod contact;
+mod crash;
 mod curse;
 mod damage;
 mod dodge;
+mod duet;
 mod feast;
 mod flail;
 mod lava;
@@ -79,6 +81,8 @@ impl Plugin for CombatPlugin {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
             .init_resource::<dodge::Dodging>()
+            .init_resource::<duet::Rest>()
+            .add_message::<duet::BreathLanded>()
             .init_resource::<wake::Trail>()
             // Run variety: the newer kut's state.
             .add_message::<blows::BlowLanded>()
@@ -101,6 +105,7 @@ impl Plugin for CombatPlugin {
                         sword::reset,
                         damage::reset_rebirths,
                         dodge::reset,
+                        duet::reset,
                         wake::reset,
                         shadowstep::reset,
                         synergy::reset_comet,
@@ -161,12 +166,11 @@ impl Plugin for CombatPlugin {
                         poison::wear,
                         curse::lift,
                         ward::recharge,
-                        dodge::judge,
+                        (crash::come_round, crash::collide, dodge::judge).chain(),
                         damage::resolve,
                         (lifesteal::drink, execute::judge, stormcall::arc, rimebite::chill, smoulder::kindle)
                             .chain(),
-                        synergy::arc_crits,
-                        synergy::burst_thorns,
+                        (duet::play, synergy::arc_crits, synergy::burst_thorns).chain(),
                         poison::sting,
                         loot::drop_loot,
                         wildfire::burst_corpses,

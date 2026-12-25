@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, Chilled, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity, ViewAngle,
+    Body, Chilled, Dazed, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity, ViewAngle,
 };
 use emberbound_domain::math;
 use emberbound_domain::world::{TileSource, slide};
@@ -34,7 +34,7 @@ fn walk(
 }
 
 /// Applies `(velocity + knockback) * dt` to everything that has a velocity,
-/// the velocity slowed while [`Chilled`] (knockback is not), each step
+/// the velocity slowed while [`Chilled`] and gone while [`Dazed`] (knockback is not), each step
 /// paced to the view ([`ViewAngle::pace`]) so that a speed looks the same
 /// on the screen whichever way it goes. Only bodies
 /// on foot collide with the terrain and with ice walls; the hero alone is
@@ -45,7 +45,15 @@ fn integrate_velocities(
     tuning: Res<Tuning>,
     walls: Query<(&Transform, &IceWall)>,
     mut movers: Query<
-        (&mut Transform, &Velocity, Option<&Knockback>, Option<&Body>, Option<&Chilled>, Has<Player>),
+        (
+            &mut Transform,
+            &Velocity,
+            Option<&Knockback>,
+            Option<&Body>,
+            Option<&Chilled>,
+            Has<Dazed>,
+            Has<Player>,
+        ),
         Without<IceWall>,
     >,
 ) {
@@ -54,8 +62,8 @@ fn integrate_velocities(
         walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
     let corner_assist = tuning.roster.movement.corner_assist;
     let view = ViewAngle::get();
-    for (mut transform, velocity, knockback, body, chilled, hero) in &mut movers {
-        let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
+    for (mut transform, velocity, knockback, body, chilled, dazed, hero) in &mut movers {
+        let pace = if dazed { 0.0 } else { chilled.map_or(1.0, |chill| 1.0 - chill.slow) };
         let delta = view.pace((velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt);
         if delta == Vec2::ZERO {
             continue;

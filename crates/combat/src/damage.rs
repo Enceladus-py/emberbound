@@ -264,6 +264,9 @@ pub fn resolve(
             position,
             fatal,
         });
+        if request.attack.dragon_blow && !is_hero && !fatal {
+            kut.breathed_on(request.target);
+        }
         // Run variety: the kut that answer the hero's own blows.
         if request.attack.hero_blow && !is_hero {
             // Only what the blow took counts: no lifesteal or lightning off
@@ -357,6 +360,7 @@ mod tests {
         crit_multiplier: 2.0,
         knockback: 0.0,
         hero_blow: false,
+        dragon_blow: false,
     };
 
     fn app() -> App {
@@ -374,6 +378,7 @@ mod tests {
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .init_resource::<crate::ward::Ward>()
             .init_resource::<emberbound_core::PotionEffects>()
             .init_resource::<emberbound_core::RunStats>()

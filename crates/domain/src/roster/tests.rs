@@ -61,6 +61,7 @@ fn the_warrior_keeps_todays_numbers() {
                 crit_multiplier: 2.0,
                 knockback: 120.0,
                 hero_blow: false,
+                dragon_blow: false,
             },
             cooldown: 0.42,
             reach: 28.0,
