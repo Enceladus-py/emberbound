@@ -194,20 +194,21 @@
                 dirt: 0.58,
                 layout: Dunes(wind: 35.0, spacing: 11.0, lane: 0.28),
             ),
-            // Kumsar's own monsters (#193): dune scorpions and scarab swarms
-            // first, then mummy archers, and sand wurms once a boss has
+            // Kumsar's own monsters (#193): scarab swarms first, then dune
+            // scorpions and mummy archers, and sand wurms once a boss has
             // fallen.
             stages: [
-                (dragons_slain: 0, after_seconds: 0.0, monsters: [(DuneScorpion, 1.5), (Scarab, 1.0)]),
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(Scarab, 1.0)]),
+                (dragons_slain: 0, after_seconds: 25.0, monsters: [(DuneScorpion, 1.0), (Scarab, 3.0)]),
                 (
                     dragons_slain: 0,
                     after_seconds: 45.0,
-                    monsters: [(DuneScorpion, 4.0), (Scarab, 1.5), (MummyArcher, 3.0)],
+                    monsters: [(DuneScorpion, 2.0), (Scarab, 3.0), (MummyArcher, 1.0)],
                 ),
                 (
                     dragons_slain: 0,
                     after_seconds: 110.0,
-                    monsters: [(DuneScorpion, 3.0), (Scarab, 1.5), (MummyArcher, 2.0), (Vulture, 2.0)],
+                    monsters: [(DuneScorpion, 3.0), (Scarab, 2.5), (MummyArcher, 1.5), (Vulture, 2.0)],
                 ),
                 (
                     dragons_slain: 0,
@@ -356,11 +357,12 @@
             // Kulzar's own monsters (#195): magma slimes and ash wraiths
             // first, then imps, and obsidian golems once a boss has fallen.
             stages: [
-                (dragons_slain: 0, after_seconds: 0.0, monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0)]),
+                (dragons_slain: 0, after_seconds: 0.0, monsters: [(AshWraith, 1.0)]),
+                (dragons_slain: 0, after_seconds: 25.0, monsters: [(MagmaSlime, 1.0), (AshWraith, 3.0)]),
                 (
                     dragons_slain: 0,
-                    after_seconds: 45.0,
-                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0)],
+                    after_seconds: 60.0,
+                    monsters: [(MagmaSlime, 2.0), (AshWraith, 3.0), (Imp, 1.0)],
                 ),
                 (
                     dragons_slain: 0,

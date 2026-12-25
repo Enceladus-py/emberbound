@@ -1,0 +1,39 @@
+// The wishing tree (#615): between bosses an old tree hung with ribbons stands
+// somewhere on the map. Two ribbons blow loose at its sides, each a bargain:
+// a gift and its price. The hero who stands by one ties it, and both last
+// until the next boss falls. Then the next tree stands somewhere else. Its
+// dice are its own (the run's seed with `WISH_SALT`). Every build embeds this
+// file; `sim --data <dir>` and the native hot reload read `<dir>/wishes.ron`.
+//
+//   after: seconds without a boss (of the run, or since the last fell) before
+//     a tree stands.
+//   distance: it stands this many tiles from the hero (least and most), and
+//     `apart` tiles from lairs and objectives where that can be had.
+//   sight: how near (world units) the hero finds it.
+//   aside: how far from the trunk each ribbon hangs, `reach`: how near the
+//     hero must stand to it, and `stand`: for how many seconds. None is tied
+//     while a boss is out.
+//   bargains: what each does, as shares of the usual (1.0, left out):
+//     blows: the hero's own damage.       wounds: the damage the hero takes.
+//     feet: walking speed.                special: how fast the special move
+//     breath: how often the dragon          is ready again.
+//       friend breathes (0.0: never).     embers: experience from embers.
+//     hearts: how often foes drop hearts. foes: how many foes stand at once.
+//     mends: health each kill gives back (0.0, left out).
+(
+    after: 55.0,
+    distance: (26.0, 40.0),
+    apart: 12.0,
+    sight: 150.0,
+    aside: 34.0,
+    reach: 15.0,
+    stand: 1.6,
+    bargains: {
+        Wrath: (blows: 1.6, wounds: 1.5),
+        Gale: (feet: 1.25, breath: 0.0),
+        Harvest: (embers: 1.8, foes: 1.5),
+        Dragonsong: (breath: 2.2, blows: 0.6),
+        Bloodroot: (mends: 1.5, hearts: 0.0, wounds: 1.15),
+        Feather: (special: 2.5, wounds: 1.3),
+    },
+)

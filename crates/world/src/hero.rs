@@ -141,6 +141,7 @@ fn update_dash(
     time: Res<Time>,
     intent: Res<PlayerIntent>,
     hero: Res<HeroState>,
+    run: Res<emberbound_core::RunStats>,
     tuning: Res<Tuning>,
     mut commands: Commands,
     mut cues: MessageWriter<GameCue>,
@@ -163,6 +164,8 @@ fn update_dash(
     let (entity, transform, health, facing, aim, cooldown, dash, invulnerable, guarding) = &mut *player;
     let dt = time.delta_secs();
 
+    // The wishing tree's bargain (#615) may bring it back sooner.
+    let haste = run.wishes.now().special;
     // Boons can shorten the cooldown mid-run, so re-read it every frame.
     cooldown.total = hero.stats.dash_cooldown;
     // The Bulwark's cooldown starts once it lowers, and the Rally's once
@@ -172,7 +175,7 @@ fn update_dash(
     let holding = blocking || cooldown.hold > 0.0;
     cooldown.hold = (cooldown.hold - dt).max(0.0);
     cooldown.remaining =
-        if holding { cooldown.total } else { (cooldown.remaining - dt).clamp(0.0, cooldown.total) };
+        if holding { cooldown.total } else { (cooldown.remaining - dt * haste).clamp(0.0, cooldown.total) };
     dash.remaining = (dash.remaining - dt).max(0.0);
     // The Bulwark lowers once its time is up.
     if let Some(guarding) = guarding.as_mut() {
@@ -241,6 +244,8 @@ fn steer_hero(
     tuning: Res<Tuning>,
     // The Swiftfoot Tonic (#421) quickens the walk, not a dash.
     potions: Res<emberbound_core::PotionEffects>,
+    // The wishing tree's bargain (#615) likewise.
+    run: Res<emberbound_core::RunStats>,
     mut player: Single<
         (&Health, &Dash, Option<&Aim>, &mut Velocity, &mut Facing, Option<&Riding>),
         With<Player>,
@@ -257,7 +262,12 @@ fn steer_hero(
         dash.direction * speed * tuning.roster.movement.dash_speed_factor
     } else {
         let swiftness = tuning.companions.spec(hero.dragon).swiftness;
-        steered.clamp_length_max(1.0) * speed * (1.0 + swiftness) * (1.0 + potions.swift) * carried
+        steered.clamp_length_max(1.0)
+            * speed
+            * (1.0 + swiftness)
+            * (1.0 + potions.swift)
+            * run.wishes.now().feet
+            * carried
     };
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.

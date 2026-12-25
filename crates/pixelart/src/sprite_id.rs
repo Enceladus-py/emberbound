@@ -357,6 +357,9 @@ pub enum SpriteId {
     Lair,
     /// 10x10 morsel a lair's guards leave, pale to be tinted (it glows).
     Morsel,
+    /// The wishing tree (#615), and a ribbon at its side.
+    WishingTree,
+    WishRibbon,
     // --- The Hearth camp (#424) ---
     /// 16x16 Smith of the Hearth camp at work: idle, then talking.
     SmithIdle,
@@ -604,7 +607,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 305] = [
+    pub const ALL: [SpriteId; 307] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -818,6 +821,8 @@ impl SpriteId {
         SpriteId::MarshLight,
         SpriteId::Lair,
         SpriteId::Morsel,
+        SpriteId::WishingTree,
+        SpriteId::WishRibbon,
         SpriteId::SmithIdle,
         SpriteId::SmithTalk,
         SpriteId::QuartermasterIdle,

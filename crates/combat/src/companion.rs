@@ -390,7 +390,10 @@ pub fn aim_and_fire(
     let (hero, weapon) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
     // What it ate (#567) changes how it breathes.
     let power = tuning.hunt.power(&run.hunt.held);
-    let haste = rally * tuning.roster.specs(hero, weapon).1.dragon_haste_factor() * power.haste;
+    let haste = rally
+        * tuning.roster.specs(hero, weapon).1.dragon_haste_factor()
+        * power.haste
+        * run.wishes.now().breath;
     flight.rally = (flight.rally - dt).max(0.0);
     flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
 

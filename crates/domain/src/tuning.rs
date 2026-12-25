@@ -23,6 +23,7 @@ use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
 use crate::synergy::SynergyTable;
 use crate::weather::WeatherRules;
+use crate::wishes::WishRules;
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -62,6 +63,8 @@ pub struct Tables {
     pub merchant: MerchantRules,
     /// What rolls in over each realm between bosses (#608).
     pub weather: WeatherRules,
+    /// Where the wishing tree stands, and what its bargains do (#615).
+    pub wishes: WishRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -99,6 +102,8 @@ pub const HUNT_FILE: &str = "hunt.ron";
 pub const MERCHANT_FILE: &str = "merchant.ron";
 /// The weather's file name in a data directory.
 pub const WEATHER_FILE: &str = "weather.ron";
+/// The wishing tree's file name in a data directory.
+pub const WISHES_FILE: &str = "wishes.ron";
 
 /// The file names in a data directory, one per table.
 pub const FILES: [&str; 17] = [
@@ -186,6 +191,9 @@ impl Tables {
         if let Some(text) = read(WEATHER_FILE) {
             tables.weather = WeatherRules::from_ron(&text).map_err(|error| named(WEATHER_FILE, error))?;
         }
+        if let Some(text) = read(WISHES_FILE) {
+            tables.wishes = WishRules::from_ron(&text).map_err(|error| named(WISHES_FILE, error))?;
+        }
         Ok(tables)
     }
 
@@ -208,6 +216,10 @@ impl Tables {
             let mut stages = realm.stages.clone();
             stages.iter_mut().for_each(|stage| stage.monsters.retain(|(kind, _)| foes.contains(kind)));
             stages.retain(|stage| !stage.monsters.is_empty());
+            // Foes who join a realm later come from the start then.
+            if let Some(first) = stages.first_mut() {
+                (first.dragons_slain, first.after_seconds) = (0, 0.0);
+            }
             // A realm with none of them keeps its own.
             if !stages.is_empty() {
                 realm.stages = stages;

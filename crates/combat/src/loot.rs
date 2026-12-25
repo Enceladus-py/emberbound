@@ -232,7 +232,7 @@ pub fn drop_loot(
                     loot.scatter_speed,
                 );
             }
-            if rng.chance(heart_chance) {
+            if rng.chance(heart_chance * run.wishes.now().hearts) {
                 spawn_pickup(
                     &mut commands,
                     &library,
@@ -438,6 +438,7 @@ pub fn collect(
     pickups: Query<(Entity, &Pickup)>,
     mut commands: Commands,
     mut collected: MessageWriter<XpCollected>,
+    run: Res<RunStats>,
     // Gear gathered (#422).
     (mut finds, mut picked, mut scrolls): (
         ResMut<RunFinds>,
@@ -457,7 +458,8 @@ pub fn collect(
         }
         match pickup.reward {
             Reward::Embers(amount) => {
-                collected.write(XpCollected { amount: hero_state.stats.xp_for(amount) });
+                let richer = (amount as f32 * run.wishes.now().embers).round() as u32;
+                collected.write(XpCollected { amount: hero_state.stats.xp_for(richer) });
             }
             Reward::Heart(amount) => hero_health.heal(amount),
             // A choice like a level-up's, of rare and legendary kut only

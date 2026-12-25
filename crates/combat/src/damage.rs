@@ -189,6 +189,16 @@ pub fn resolve(
         if request.attack.hero_blow && !is_hero && potions.fury > 0.0 {
             outcome.amount = (outcome.amount * (1.0 + potions.fury)).round();
         }
+        // The wishing tree's bargain (#615): blows given and wounds taken.
+        let bargain = kut.bargain();
+        let share = match (is_hero, request.attack.hero_blow) {
+            (true, _) => bargain.wounds,
+            (false, true) => bargain.blows,
+            _ => 1.0,
+        };
+        if share != 1.0 {
+            outcome.amount = (outcome.amount * share).round().max(1.0);
+        }
         // What a shield in the way lets through, never nothing.
         if through < 1.0 {
             outcome.amount = (outcome.amount * through).round().max(1.0);

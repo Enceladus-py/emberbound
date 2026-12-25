@@ -168,6 +168,8 @@ pub enum Command {
     },
     /// Bring the realm's weather in now (#608), unless a boss is out.
     BringWeather,
+    /// Have the next wishing tree stand now, if no boss is out (#615).
+    PlantTree,
     /// Move the hero to `pos`.
     Teleport {
         pos: Point,
@@ -199,6 +201,7 @@ impl Command {
                 | Command::GrantPotion { .. }
                 | Command::SpawnHorde { .. }
                 | Command::BringWeather
+                | Command::PlantTree
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
                 | Command::Hurt { .. }

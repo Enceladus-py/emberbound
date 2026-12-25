@@ -657,6 +657,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         lairs_open: stats.hunt.open().count(),
         weather: stats.weather.now.map(|now| format!("{:?}", now.spec.kind)).unwrap_or_default(),
         weather_risen: stats.weather.risen,
+        wish: stats.wishes.bound.map(|(wish, _)| format!("{wish:?}")).unwrap_or_default(),
+        ribbons_tied: stats.wishes.tied,
     }
 }
 
@@ -886,6 +888,14 @@ pub fn dump(world: &mut World) -> String {
         .collect();
     let held: Vec<String> = stats.hunt.held.iter().map(|meal| format!("\"{meal:?}\"")).collect();
     let _ = write!(out, "\"lairs\":[{}],\"meals\":[{}],", lairs.join(","), held.join(","));
+    let wishes = world.resource::<RunStats>().wishes;
+    if let Some(tree) = wishes.tree {
+        let ribbons = [0, 1].map(|index| {
+            let (x, y) = tree.ribbon(index, &world.resource::<Tuning>().wishes);
+            format!("{{\"wish\":\"{:?}\",\"at\":[{x:.0},{y:.0}]}}", tree.ribbons[index])
+        });
+        let _ = write!(out, "\"tree\":[{}],", ribbons.join(","));
+    }
     if let Some(grudge) = stats.grudge.foe {
         let RunGrudge { arrived, settled, .. } = stats.grudge;
         let _ = write!(

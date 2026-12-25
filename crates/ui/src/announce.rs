@@ -51,7 +51,7 @@ struct Pending(VecDeque<Announce>);
 
 /// The banner on screen and how long it has been there.
 #[derive(Component)]
-struct Banner {
+pub(crate) struct Banner {
     age: f32,
 }
 

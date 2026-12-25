@@ -165,12 +165,12 @@ impl Class {
             | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest
             | LoreScroll | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth
             | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard
-            | EagleCage | SealedHoard | MarshLight | Lair | Morsel | GearIcons | SmithIdle | SmithTalk
-            | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
-            | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
-            | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats
-            | CampLectern | CampRoost | CampGate | CampBoard | CampStairs | CampYurt | CampBottles
-            | CampTorch | CampTorchLit => Self::Body,
+            | EagleCage | SealedHoard | MarshLight | Lair | Morsel | WishingTree | WishRibbon | GearIcons
+            | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
+            | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle
+            | StorytellerTalk | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron
+            | CampVats | CampLectern | CampRoost | CampGate | CampBoard | CampStairs | CampYurt
+            | CampBottles | CampTorch | CampTorchLit => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -211,6 +211,8 @@ impl Class {
                 | MarshLight
                 | Lair
                 | Morsel
+                | WishingTree
+                | WishRibbon
                 | GearIcons
                 | IcePillar
                 | SandMound

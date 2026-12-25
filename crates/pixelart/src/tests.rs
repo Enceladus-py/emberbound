@@ -62,6 +62,8 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         Hearth => (16, 16),
         EmberCoal | MirrorShard | Morsel => (10, 10),
         Lair => (20, 14),
+        WishingTree => (30, 34),
+        WishRibbon => (12, 16),
         ShrineStone => (6, 6),
         ForgeNodes => (16, 16),
         ForgeStones | ForgeRims => (40, 40),

@@ -294,6 +294,7 @@ pub(crate) fn play_cues(
             GameCue::Trade => SoundId::Coins,
             GameCue::Weather(WeatherKind::Thunderstorm) | GameCue::Thunder => SoundId::Thunder,
             GameCue::Weather(_) => SoundId::Gale,
+            GameCue::Wish => SoundId::Rally,
             GameCue::Talk { .. } => SoundId::Talk,
         };
         let pitch = match cue {

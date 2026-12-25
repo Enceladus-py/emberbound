@@ -275,6 +275,9 @@ pub struct RunStats {
     /// The weather over the realm (#608). Moved on by `monsters`; `world` slows
     /// and pushes by it, `ui` and `view3d` show it. Here for the same reason.
     pub weather: emberbound_domain::weather::Weather,
+    /// The wishing tree and the bargain in force (#615). Moved on by
+    /// `monsters`; whoever a bargain touches reads it. Here for the same reason.
+    pub wishes: emberbound_domain::wishes::Wishes,
     /// The death screen offered its revive this run, taken or not: it comes
     /// at most once a run. Maintained by the app.
     pub revive_offered: bool,

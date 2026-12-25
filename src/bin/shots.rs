@@ -96,6 +96,10 @@ enum Step {
     FindsNear,
     /// Let the lairs of the hunt wake from the run's start.
     LairsAwake,
+    /// Put the hero so many units below the wishing tree's right ribbon.
+    ToTree { off: f32 },
+    /// From here on a boss comes as soon as its kills are in, however early.
+    BossesSoon,
     /// Have the dragon friend hold the powers of these meals.
     Fed(Vec<Meal>),
     /// Show this over the paused run.
@@ -643,6 +647,43 @@ fn clash() -> Vec<Step> {
     steps
 }
 
+/// The wishing tree (#615): from afar, by a ribbon as it is tied, and the
+/// cloth the hero wears then.
+fn wishes() -> Vec<Step> {
+    vec![
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![
+            Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            },
+            Command::StartRun { seed: Some(3) },
+        ]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(30),
+        Step::Send(vec![Command::PlantTree]),
+        Step::Wait(20),
+        Step::ToTree { off: 40.0 },
+        Step::Wait(40),
+        Step::Shot("wish-found".into()),
+        // Until the banner is gone, which hides the ribbon's words.
+        Step::Send(vec![Command::SmiteMonsters, Command::Heal]),
+        Step::Wait(200),
+        Step::Send(picks()),
+        Step::ToTree { off: 14.0 },
+        Step::Wait(12),
+        Step::Shot("wish-ribbon".into()),
+        Step::Wait(130),
+        Step::Send(vec![Command::Heal]),
+        Step::Shot("wish-tied".into()),
+        Step::Wait(10),
+    ]
+}
+
 /// The weather of every realm (#608), at its full strength over a horde.
 fn weather() -> Vec<Step> {
     let mut steps = Vec::new();
@@ -727,7 +768,7 @@ fn store(lang: Lang) -> Vec<Step> {
         answered().into_iter().chain(answered()).chain([Step::Shot(format!("store-{name}"))])
     };
     let horde = |count| Step::Send(vec![Command::Heal, Command::SpawnHorde { count }]);
-    let mut steps = vec![Step::Wait(120), Step::Touch, Step::Played, Step::Speak(lang)];
+    let mut steps = vec![Step::Wait(120), Step::Touch, Step::Played, Step::Speak(lang), Step::BossesSoon];
 
     // The Scorpion Queen, in the open desert.
     let kivo = [Boon::KinshipOfWyrms, Boon::TwinFlame];
@@ -939,17 +980,24 @@ fn tour() -> Vec<Step> {
                 Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
                 Step::Wait(20),
                 Step::Shot("lure".into()),
+                Step::BossesSoon,
                 Step::Send(vec![Command::SpawnHorde { count: 40 }, Command::SmiteMonsters, Command::Heal]),
-                Step::Wait(240),
-                Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
-                Step::Wait(20),
-                Step::Send(vec![Command::Heal]),
+            ]);
+            // Healed often: the horde is more than she can stand.
+            let stand = Step::Send(vec![Command::Revive, Command::Heal]);
+            for _ in 0..12 {
+                steps.extend([stand.clone(), Step::Wait(20), Step::Send(picks())]);
+            }
+            steps.extend([
+                Step::Wait(5),
+                stand.clone(),
                 Step::Wait(5),
                 Step::Shot("boss".into()),
                 Step::Send(vec![Command::SmiteDragon, Command::Heal]),
                 Step::Wait(30),
                 Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
                 Step::Wait(20),
+                stand,
                 // The fire a special move leaves on the ground (#552).
                 Step::Send(vec![
                     Command::GrantBoon { boon: Boon::EmberWake },
@@ -972,6 +1020,7 @@ fn tour() -> Vec<Step> {
     // The last: it changes what the runs after it draw.
     steps.extend(goals());
     steps.extend(hunt());
+    steps.extend(wishes());
     steps.extend(tutorial());
     steps
 }
@@ -1183,6 +1232,26 @@ fn run_tour(
             commands.queue(|world: &mut World| world.resource_mut::<Tuning>().0.hunt.wakes_after = 0.0);
             true
         }
+        Step::ToTree { off } => {
+            commands.queue(move |world: &mut World| {
+                let rules = &world.resource::<Tuning>().wishes;
+                if let Some((x, y)) =
+                    world.resource::<RunStats>().wishes.tree.map(|tree| tree.ribbon(1, rules))
+                {
+                    let pos = (x, y - off);
+                    world.resource_mut::<CommandQueue>().push_back(Command::Teleport { pos });
+                }
+            });
+            true
+        }
+        Step::BossesSoon => {
+            commands.queue(|world: &mut World| {
+                world.resource_mut::<Tuning>().rush_bosses();
+                // A run under way copied its pacing as it began.
+                world.write_message(emberbound_core::TuningReloaded);
+            });
+            true
+        }
         Step::Fed(meals) => {
             let held = meals.clone();
             commands.queue(|world: &mut World| world.resource_mut::<RunStats>().hunt.held = held);
@@ -1295,6 +1364,7 @@ fn main() {
         Some("clash") => clash(),
         Some("ride") => ride(),
         Some("weather") => weather(),
+        Some("wishes") => wishes(),
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),

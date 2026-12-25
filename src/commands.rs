@@ -388,6 +388,10 @@ pub(crate) fn apply_commands(
                 sent.stats.weather.hasten();
                 Turn::Next
             }
+            Command::PlantTree => {
+                sent.stats.wishes.hasten();
+                Turn::Next
+            }
             Command::SpawnHorde { count } => {
                 sent.horde.write(SpawnHorde { count });
                 Turn::Next

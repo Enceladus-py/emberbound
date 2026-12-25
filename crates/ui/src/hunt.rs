@@ -17,6 +17,7 @@ use emberbound_domain::hunt::{Challenge, Hunt, HuntRules, Lair, LairState, Mix};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::world::WorldMap;
 
+use crate::announce::Banner;
 use crate::theme;
 
 /// How far up the screen the den stands behind its morsel, in units.
@@ -246,10 +247,12 @@ fn show_label(
     language: Res<Language>,
     hero: Query<&Transform, (With<Player>, Without<Label>)>,
     guards: Query<(&LairGuard, &Transform), Without<Label>>,
+    // A banner says it louder, and in the same place.
+    banners: Query<(), With<Banner>>,
     mut labels: Query<(&Label, &mut Transform, &mut Visibility, &mut Text2d)>,
 ) {
     let (hunt, rules, lang) = (&stats.hunt, &tuning.hunt, language.0);
-    let told = hero.single().ok().and_then(|hero| {
+    let told = hero.single().ok().filter(|_| banners.is_empty()).and_then(|hero| {
         let hero = hero.translation.truncate();
         let near = |at: Vec2, rings: f32| at.distance(hero) <= rules.radius * rings;
         hunt.lairs.iter().enumerate().find_map(|(index, lair)| match lair.state {

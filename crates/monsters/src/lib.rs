@@ -41,6 +41,7 @@ mod spawning;
 mod split;
 mod summoner;
 mod weather;
+mod wishes;
 
 use bevy::prelude::*;
 use emberbound_core::{GameSet, Owner};

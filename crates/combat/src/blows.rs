@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use emberbound_core::{ActorKind, DamageRequest};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::progression::HeroStats;
+use emberbound_domain::wishes::Bargain;
 
 use crate::duet::BreathLanded;
 use crate::ward::Ward;
@@ -84,12 +85,18 @@ pub fn release(
 /// to tell of the hero's blows. One parameter, so `resolve` keeps room.
 #[derive(SystemParam)]
 pub struct Kut<'w> {
+    run: Res<'w, emberbound_core::RunStats>,
     ward: ResMut<'w, Ward>,
     landed: MessageWriter<'w, BlowLanded>,
     breaths: MessageWriter<'w, BreathLanded>,
 }
 
 impl Kut<'_> {
+    /// The wishing tree's bargain in force (#615).
+    pub fn bargain(&self) -> Bargain {
+        self.run.wishes.now()
+    }
+
     /// Whether the ember ward turns this blow on the hero aside (and so
     /// starts rekindling).
     pub fn ward_blocks(&mut self, stats: &HeroStats) -> bool {

@@ -38,6 +38,7 @@ mod haptics;
 mod hot_reload;
 #[cfg(feature = "presentation")]
 mod input;
+pub mod journal;
 #[cfg(feature = "presentation")]
 mod language;
 #[cfg(feature = "presentation")]
