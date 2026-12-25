@@ -282,7 +282,7 @@ mod tests {
     fn a_lair_shows_its_ring_while_worth_a_visit_and_its_morsel_once_won() {
         let rules = HuntRules::shipped();
         let count = |state, held: Vec<Meal>, sprite| {
-            let hunt = Hunt { lairs: vec![lair(Meal::Bat, state)], held, fed: 0 };
+            let hunt = Hunt { lairs: vec![lair(Meal::Bat, state)], held, ..Hunt::default() };
             marks(&hunt, &rules).iter().filter(|mark| mark.sprite == sprite).count()
         };
         assert_eq!(count(LairState::Quiet, vec![], SpriteId::ShrineStone), STONES);

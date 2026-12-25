@@ -423,52 +423,55 @@ impl HuntRules {
         for last in (1..order.len()).rev() {
             order.swap(last, rng.index(last + 1));
         }
-        let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
+        let start = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
         let slice = TAU / order.len() as f32;
         let turn = rng.range(0.0, slice);
-        // Only where the hero can walk to, with open ground around.
-        let ways = FlowField::around(ground, (sx, sy), self.distance.1 as i32 + 16);
-        let open = |(x, y): (i32, i32)| {
-            ways.steps(x, y).is_some()
-                && (-1..=1).all(|dx| (-1..=1).all(|dy| ground.tile(x + dx, y + dy).is_walkable()))
-        };
-        let spot = |angle: f32, distance: f32| {
-            (
-                sx + (math::cos(angle) * distance).round() as i32,
-                sy + (math::sin(angle) * distance).round() as i32,
-            )
-        };
-        // Two never share a ring.
-        let apart = 3.0 * self.radius / TILE_SIZE;
-        let clear = |lairs: &[Lair], (x, y): (i32, i32)| {
-            lairs.iter().all(|lair| math::hypot((lair.at.0 - x) as f32, (lair.at.1 - y) as f32) > apart)
-        };
+        let scout = Scout::new(self, ground, start);
         let mut lairs: Vec<Lair> = Vec::with_capacity(order.len());
         for (part, &meal) in order.iter().enumerate() {
             // The middle half of its part, so two never lie side by side.
             let from = turn + slice * (part as f32 + 0.25);
-            let tried = (0..SPOT_TRIES).find_map(|_| {
-                let angle = rng.range(from, from + slice * 0.5);
-                let at = spot(angle, rng.range(self.distance.0, self.distance.1));
-                (open(at) && clear_of(taken, at, self.apart)).then_some(at)
-            });
-            // Where a lake or a wood leaves no room there, the nearest place
-            // that has some, turning away to both sides.
-            let nearest = |taken: &[(i32, i32)]| {
-                let steps = (self.distance.1 - self.distance.0) as i32;
-                let places = (0..=SWEEP).flat_map(|turned| (0..=steps).map(move |out| (turned, out)));
-                places
-                    .flat_map(|(turned, out)| [(turned, out), (-turned, out)])
-                    .map(|(turned, out)| {
-                        let angle = from + slice * 0.25 + PI * turned as f32 / SWEEP as f32;
-                        spot(angle, self.distance.0 + out as f32)
-                    })
-                    .find(|&at| open(at) && clear(&lairs, at) && clear_of(taken, at, self.apart))
-            };
-            let at = tried.or_else(|| nearest(taken)).or_else(|| nearest(&[]));
+            let others: Vec<_> = lairs.iter().map(|lair| lair.at).collect();
+            let at = scout.place((from, slice * 0.5), false, &others, taken, rng);
             lairs.extend(at.map(|at| Lair { meal, at, state: LairState::Quiet }));
         }
         Hunt { lairs, ..Hunt::default() }
+    }
+
+    /// Moves the lairs `moving` (by index) to new places round the hero's
+    /// tile (#597): as far off as at the start, each in its own part of the
+    /// compass and clear of the others and of the tiles `taken`. One that
+    /// finds no walkable ground stays where it is. Returns whether any moved.
+    pub fn relocate(
+        &self,
+        hunt: &mut Hunt,
+        moving: &[usize],
+        ground: &dyn TileSource,
+        hero: (i32, i32),
+        taken: &[(i32, i32)],
+        rng: &mut dyn RandomSource,
+    ) -> bool {
+        if moving.is_empty() {
+            return false;
+        }
+        let scout = Scout::new(self, ground, hero);
+        let slice = TAU / moving.len() as f32;
+        let turn = rng.range(0.0, TAU);
+        let mut moved = false;
+        for (part, &index) in moving.iter().enumerate() {
+            // Those still to move are in nobody's way.
+            let others: Vec<_> = (0..hunt.lairs.len())
+                .filter(|other| *other != index && !moving[part..].contains(other))
+                .map(|other| hunt.lairs[other].at)
+                .collect();
+            let from = turn + slice * (part as f32 + 0.25);
+            if let Some(at) = scout.place((from, slice * 0.5), true, &others, taken, rng) {
+                hunt.lairs[index].at = at;
+                moved = true;
+            }
+        }
+        hunt.moves += u32::from(moved);
+        moved
     }
 
     /// How many guard a lair of `meal`.
@@ -481,6 +484,73 @@ impl HuntRules {
     pub fn power(&self, held: &[Meal]) -> Power {
         let own = held.iter().map(|meal| self.meals[meal].power);
         own.chain(Mix::of(held).map(|mix| self.mixes[&mix])).fold(Power::default(), Power::and)
+    }
+}
+
+/// Looks for places for lairs round a tile.
+struct Scout<'a> {
+    rules: &'a HuntRules,
+    ground: &'a dyn TileSource,
+    middle: (i32, i32),
+    /// Where the hero can walk to from there.
+    ways: FlowField,
+}
+
+impl<'a> Scout<'a> {
+    fn new(rules: &'a HuntRules, ground: &'a dyn TileSource, middle: (i32, i32)) -> Self {
+        let ways = FlowField::around(ground, middle, rules.distance.1 as i32 + 16);
+        Self { rules, ground, middle, ways }
+    }
+
+    /// Only where the hero can walk to, with open ground around.
+    fn open(&self, (x, y): (i32, i32)) -> bool {
+        self.ways.steps(x, y).is_some()
+            && (-1..=1).all(|dx| (-1..=1).all(|dy| self.ground.tile(x + dx, y + dy).is_walkable()))
+    }
+
+    fn spot(&self, angle: f32, distance: f32) -> (i32, i32) {
+        (
+            self.middle.0 + (math::cos(angle) * distance).round() as i32,
+            self.middle.1 + (math::sin(angle) * distance).round() as i32,
+        )
+    }
+
+    /// A place in the part of the compass that begins at `from` and is
+    /// `width` wide, clear of `taken` where that can be had. With `strict`
+    /// the first tries mind the `others` too; else the parts keep them apart.
+    fn place(
+        &self,
+        (from, width): (f32, f32),
+        strict: bool,
+        others: &[(i32, i32)],
+        taken: &[(i32, i32)],
+        rng: &mut dyn RandomSource,
+    ) -> Option<(i32, i32)> {
+        let (least, most) = self.rules.distance;
+        // Two never share a ring.
+        let apart = 3.0 * self.rules.radius / TILE_SIZE;
+        let clear = |(x, y): (i32, i32)| {
+            others.iter().all(|other| math::hypot((other.0 - x) as f32, (other.1 - y) as f32) > apart)
+        };
+        let tried = (0..SPOT_TRIES).find_map(|_| {
+            let angle = rng.range(from, from + width);
+            let at = self.spot(angle, rng.range(least, most));
+            (self.open(at) && clear_of(taken, at, self.rules.apart) && (!strict || clear(at))).then_some(at)
+        });
+        // Where a lake or a wood leaves no room there, the nearest place
+        // that has some, turning away to both sides.
+        let nearest = |taken: &[(i32, i32)]| {
+            let steps = (most - least) as i32;
+            let places = (0..=SWEEP).flat_map(|turned| (0..=steps).map(move |out| (turned, out)));
+            places
+                .flat_map(|(turned, out)| [(turned, out), (-turned, out)])
+                .map(|(turned, out)| {
+                    let angle = from + width * 0.5 + PI * turned as f32 / SWEEP as f32;
+                    self.spot(angle, least + out as f32)
+                })
+                .find(|&at| self.open(at) && clear(at) && clear_of(taken, at, self.rules.apart))
+        };
+        tried.or_else(|| nearest(taken)).or_else(|| nearest(&[]))
     }
 }
 
@@ -513,6 +583,9 @@ pub enum HuntEvent {
     Roused(usize),
     /// The last of them fell.
     Cleared(usize),
+    /// One eaten from fills again: time for a new place
+    /// ([`HuntRules::relocate`]).
+    Refilled(usize),
     /// The dragon ate; `lost` made room for it.
     Fed { meal: Meal, lost: Option<Meal>, mix: Option<Mix> },
 }
@@ -525,6 +598,10 @@ pub struct Hunt {
     pub held: Vec<Meal>,
     /// How often it was fed.
     pub fed: u32,
+    /// How many of the run's fallen bosses the lairs have moved for.
+    pub bosses: u32,
+    /// How often lairs moved.
+    pub moves: u32,
 }
 
 impl Hunt {
@@ -563,12 +640,25 @@ impl Hunt {
                     }
                 }
                 LairState::Ready { .. } => LairState::Ready { beside: 0.0 },
-                LairState::Bare { left } if left <= dt => LairState::Quiet,
+                LairState::Bare { left } if left <= dt => {
+                    events.push(HuntEvent::Refilled(index));
+                    LairState::Quiet
+                }
                 LairState::Bare { left } => LairState::Bare { left: left - dt },
                 same => same,
             };
         }
         events
+    }
+
+    /// The lairs to move once a boss has fallen (`slain` have in all): the
+    /// quiet ones. None while a boss is still `out`, or twice for one boss.
+    pub fn stirred(&mut self, slain: u32, out: bool) -> Vec<usize> {
+        if out || slain <= self.bosses {
+            return Vec::new();
+        }
+        self.bosses = slain;
+        (0..self.lairs.len()).filter(|&index| self.lairs[index].state == LairState::Quiet).collect()
     }
 
     fn feed(&mut self, meal: Meal, rules: &HuntRules) -> HuntEvent {
@@ -708,6 +798,36 @@ mod tests {
         }
     }
 
+    /// Within a run the lairs move: as far from the hero as at the start,
+    /// clear of each other and the objectives, and never one in use (#597).
+    #[test]
+    fn a_fallen_boss_moves_the_quiet_lairs_around_the_hero() {
+        let rules = HuntRules::shipped();
+        for seed in 1..200u64 {
+            let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut hunt = rules.plan(RealmId::Emberwood, &meadow(), &[], &mut rng);
+            hunt.lairs[2].state = LairState::Ready { beside: 0.0 };
+            let before = hunt.clone();
+            assert!(hunt.stirred(0, false).is_empty(), "no boss has fallen");
+            assert!(hunt.stirred(1, true).is_empty(), "another is still out");
+            let moving = hunt.stirred(1, false);
+            assert_eq!(moving, [0, 1, 3]);
+            assert!(hunt.stirred(1, false).is_empty(), "once a boss");
+            let (hero, taken) = ((104, 97), [(155, 100)]);
+            assert!(rules.relocate(&mut hunt, &moving, &meadow(), hero, &taken, &mut rng));
+            assert_eq!(hunt.moves, 1);
+            assert_eq!(hunt.lairs[2], before.lairs[2]);
+            for &index in &moving {
+                let at = hunt.lairs[index].at;
+                assert_ne!(at, before.lairs[index].at, "seed {seed}");
+                assert!(!clear_of(&[at], hero, 76.5) && clear_of(&[at], hero, 43.5), "seed {seed}: {at:?}");
+                assert!(clear_of(&taken, at, rules.apart), "seed {seed}: {at:?}");
+                let others: Vec<_> = (0..4).filter(|&o| o != index).map(|o| hunt.lairs[o].at).collect();
+                assert!(clear_of(&others, at, 3.0 * rules.radius / TILE_SIZE), "seed {seed}: {at:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_third_meal_puts_out_the_oldest_and_a_lair_fills_again() {
         let (mut hunt, rules) = hunt();
@@ -720,7 +840,8 @@ mod tests {
         );
         assert_eq!(hunt.held, meals[1..3]);
         assert_eq!(hunt.open().map(|lair| lair.meal).collect::<Vec<_>>(), [meals[3]]);
-        hunt.step(rules.refill, (0.0, 0.0), false, |_| 0, &rules);
+        let refilled = hunt.step(rules.refill, (0.0, 0.0), false, |_| 0, &rules);
+        assert_eq!(refilled, [0, 1, 2].map(HuntEvent::Refilled));
         assert_eq!(hunt.open().count(), 2, "the first one's power is gone, so its lair is worth a visit");
         let held = middle(&hunt, 1);
         assert!(hunt.step(0.1, held, false, |_| 0, &rules).is_empty(), "it holds that one already");

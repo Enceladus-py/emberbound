@@ -255,6 +255,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MealPower(meal) => super::hunt::meal_power(meal),
         MixName(mix) => super::hunt::mix_name(mix),
         MixPower(mix) => super::hunt::mix_power(mix),
+        LairsMove => ["The lairs have moved", "İnler yer değiştirdi"],
+        LairsMoveHint => ["Look for them on your map", "Yeni yerleri haritanda"],
         LairsWake => ["The lairs stir", "İnler kıpırdanıyor"],
         LairsWakeHint => {
             ["Beat a lair's guards and feed your dragon", "Bir inin bekçilerini yen, ejderini doyur"]

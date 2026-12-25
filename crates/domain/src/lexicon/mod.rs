@@ -767,6 +767,8 @@ pub enum Key {
     MixName(Mix),
     MixPower(Mix),
     /// The lairs wake, early in a run, and what they are for.
+    LairsMove,
+    LairsMoveHint,
     LairsWake,
     LairsWakeHint,
     /// The first ride of a run (#591), and how it goes: `{0}` the dragon.
@@ -1096,6 +1098,8 @@ impl Key {
             Key::EldersReturn,
             Key::GuestArrives,
             Key::GuestsArrive,
+            Key::LairsMove,
+            Key::LairsMoveHint,
             Key::LairsWake,
             Key::LairsWakeHint,
             Key::RideBegins,
