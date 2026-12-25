@@ -43,6 +43,10 @@ pub(crate) fn plugin(app: &mut App) {
 /// Stick movement past this counts as walking.
 const WALKING: f32 = 0.2;
 const BUTTON_WIDTH: f32 = 340.0;
+/// How far up the bubble stands in a fight, and while a kut is picked: there
+/// it keeps under the reroll and banish buttons (#546).
+const BUBBLE_BOTTOM: f32 = 64.0;
+const BUBBLE_BOTTOM_CHOOSING: f32 = 14.0;
 
 /// The tutorial of the run in progress; there only while it runs.
 #[derive(Resource, Debug)]
@@ -132,7 +136,7 @@ fn begin(
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
-            bottom: px(64),
+            bottom: px(BUBBLE_BOTTOM),
             left: px(0),
             width: percent(100),
             justify_content: JustifyContent::Center,
@@ -143,7 +147,8 @@ fn begin(
             panel(Node {
                 align_items: AlignItems::Center,
                 column_gap: px(12),
-                max_width: px(640),
+                // A lesson on one line, clear of the stick and the buttons.
+                max_width: px(720),
                 padding: UiRect::axes(px(14), px(8)),
                 ..default()
             }),
@@ -315,6 +320,10 @@ fn show_bubble(
     if node.display != display {
         node.display = display;
     }
+    let bottom = px(if choosing { BUBBLE_BOTTOM_CHOOSING } else { BUBBLE_BOTTOM });
+    if node.bottom != bottom {
+        node.bottom = bottom;
+    }
     if let (Some(prompt), Ok(mut text)) = (prompt, text.single_mut()) {
         let left_handed = profile.settings.left_handed;
         set_text(&mut text, words(prompt, *mode, left_handed, language.0, hero.hero.signature()));
@@ -394,6 +403,28 @@ mod tests {
 
     fn events(kept: &Kept) -> Vec<String> {
         kept.0.lock().unwrap().iter().map(GameEvent::to_json).collect()
+    }
+
+    /// The reroll and banish buttons lie where the bubble stands in a fight.
+    #[test]
+    fn the_bubble_makes_room_for_the_buttons_under_the_kuts() {
+        let (mut app, _) = app(false);
+        enter_run(&mut app);
+        carry_out_commands(&mut app);
+        press(&mut app, IntroButton::ShowMe);
+        carry_out_commands(&mut app);
+        app.update();
+        let bottom = |app: &mut App| {
+            app.world_mut().query_filtered::<&Node, With<Bubble>>().single(app.world()).unwrap().bottom
+        };
+        assert_eq!(bottom(&mut app), px(BUBBLE_BOTTOM));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::ChoosingBoon);
+        app.update();
+        assert!(bubble(&mut app).is_some_and(|words| words.contains("KUT")), "{:?}", bubble(&mut app));
+        assert_eq!(bottom(&mut app), px(BUBBLE_BOTTOM_CHOOSING));
+        app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Fighting);
+        app.update();
+        assert_eq!(bottom(&mut app), px(BUBBLE_BOTTOM));
     }
 
     #[test]

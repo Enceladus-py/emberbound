@@ -706,12 +706,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             Line::Embers => {
                 ["Gather the embers they drop to level up", "Seviye atlamak için düşen közleri topla"]
             }
-            Line::ChooseKeys => [
-                "Pick a kut with 1, 2 or 3. It lasts all run",
-                "1, 2 ya da 3 ile bir kut seç. Tur boyunca sürer",
-            ],
+            Line::ChooseKeys => {
+                ["Pick a kut with 1, 2 or 3. It lasts all run", "1, 2 ya da 3 ile kut seç, tur boyunca sürer"]
+            }
             Line::ChooseTouch => {
-                ["Tap a kut to take it. It lasts all run", "Almak için bir kuta dokun. Tur boyunca sürer"]
+                ["Tap a kut to take it. It lasts all run", "Bir kuta dokun, tur boyunca sürer"]
             }
             Line::Cheer => ["Well done!", "Aferin!"],
             Line::Ready => ["You are ready. Now find the bosses!", "Artık hazırsın. Şimdi bossları bul!"],

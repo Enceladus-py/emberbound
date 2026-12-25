@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|turkish]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|turkish|tutorial]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -15,7 +15,8 @@
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
 //! objectives to find on the ground, near enough to see; with `turkish`, the
-//! menus, a level-up and the ends of a run in Turkish.
+//! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
+//! player's first run, taught by the dragon friend.
 //!
 //! `frames` measures instead: what a frame of the camp, of its cliff and of a
 //! fight in the woods costs, on High and Low graphics, pass by pass ([`Measure`]). Two
@@ -80,6 +81,8 @@ enum Step {
     Touch,
     /// Pick a language, as in the settings.
     Speak(Lang),
+    /// The next run is a new player's first: it opens with the tutorial.
+    Newcomer,
     /// Runs from here on draw the finds (mirror shards, a caged eagle, a
     /// sealed hoard and, in the marsh, its light), all close by.
     FindsNear,
@@ -437,6 +440,46 @@ fn turkish() -> Vec<Step> {
     steps
 }
 
+/// A new player's first run on a touch screen, in English and Turkish: the
+/// dragon friend's offer, then its lessons, learned by walking, striking and
+/// dashing.
+fn tutorial() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(60), Step::Touch];
+    for (lang, suffix) in [(Lang::En, ""), (Lang::Tr, "-tr")] {
+        let shot = |name: &str| Step::Shot(format!("tutorial-{name}{suffix}"));
+        let hold = |intent| Step::Send(vec![Command::Hold { intent, ticks: 150 }]);
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Speak(lang),
+            Step::Newcomer,
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![Command::StartRun { seed: Some(7) }]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(40),
+            shot("offer"),
+            Step::Send(vec![Command::Resume]),
+            Step::Wait(40),
+            shot("move"),
+            hold(Intent { movement: (0.8, 0.3), ..default() }),
+            Step::Wait(150),
+            shot("strike"),
+            hold(Intent { attack: true, ..default() }),
+            Step::Wait(150),
+            hold(Intent { attack: true, ..default() }),
+            Step::Wait(150),
+            hold(Intent { movement: (0.8, 0.3), attack: true, dash: true, ..default() }),
+            Step::Wait(150),
+            shot("gather"),
+            Step::Send(vec![Command::GrantEmbers { amount: 12 }]),
+            Step::Wait(40),
+            shot("kut"),
+        ]);
+    }
+    steps.extend([Step::Speak(Lang::En), Step::Wait(10)]);
+    steps
+}
+
 /// The tour: every menu screen, then a fight in each realm.
 fn tour() -> Vec<Step> {
     let mut steps = vec![Step::Wait(120), Step::Shot("menu-main".into())];
@@ -514,6 +557,7 @@ fn tour() -> Vec<Step> {
     steps.extend(turkish());
     // The last: it changes what the runs after it draw.
     steps.extend(goals());
+    steps.extend(tutorial());
     steps
 }
 
@@ -707,6 +751,10 @@ fn run_tour(
             profile.settings.language = lang;
             true
         }
+        Step::Newcomer => {
+            profile.tutorial_done = false;
+            true
+        }
         Step::FindsNear => {
             commands.queue(|world: &mut World| {
                 let mut tuning = world.resource_mut::<Tuning>();
@@ -809,6 +857,7 @@ fn main() {
         Some("pause") => pause(),
         Some("map") => map(),
         Some("goals") => goals(),
+        Some("tutorial") => tutorial(),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");
