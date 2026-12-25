@@ -2,17 +2,42 @@
 //! has one (phones, in the browser and in the Android app), else to the
 //! browser's clipboard. Used for a daily run's result.
 
+use emberbound_domain::lexicon::Key;
+
 /// Whether the game has somewhere to send a text: a Share button shows only
 /// where it does: on the web and in the Android app.
 pub(crate) const AVAILABLE: bool = cfg!(any(target_arch = "wasm32", target_os = "android"));
 
+/// Where a text went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// Each device knows only some of them.
+#[allow(dead_code)]
+pub(crate) enum Sent {
+    /// To the share sheet, where the player still sends it or thinks
+    /// better of it: the game never hears which.
+    Sheet,
+    Clipboard,
+    Nowhere,
+}
+
+impl Sent {
+    /// What the Share button says then; None keeps its word, to press again.
+    pub(crate) fn says(self) -> Option<Key> {
+        match self {
+            Sent::Sheet => None,
+            Sent::Clipboard => Some(Key::ShareCopied),
+            Sent::Nowhere => Some(Key::ShareFailed),
+        }
+    }
+}
+
 /// Hands `text` to the browser's share sheet, or failing that its
-/// clipboard. Whether either took it.
+/// clipboard.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn share(text: &str) -> bool {
+pub(crate) fn share(text: &str) -> Sent {
     use js_sys::{Function, Object, Reflect};
     use wasm_bindgen::{JsCast, JsValue};
-    let Some(window) = web_sys::window() else { return false };
+    let Some(window) = web_sys::window() else { return Sent::Nowhere };
     let navigator: JsValue = window.navigator().into();
     let method = |on: &JsValue, name: &str| -> Option<Function> {
         Reflect::get(on, &JsValue::from_str(name)).ok()?.dyn_into::<Function>().ok()
@@ -24,27 +49,42 @@ pub(crate) fn share(text: &str) -> bool {
         if Reflect::set(&data, &JsValue::from_str("text"), &JsValue::from_str(text)).is_ok()
             && share.call1(&navigator, &data).is_ok()
         {
-            return true;
+            return Sent::Sheet;
         }
     }
-    let Ok(clipboard) = Reflect::get(&navigator, &JsValue::from_str("clipboard")) else { return false };
+    let Ok(clipboard) = Reflect::get(&navigator, &JsValue::from_str("clipboard")) else {
+        return Sent::Nowhere;
+    };
     if clipboard.is_undefined() || clipboard.is_null() {
-        return false;
+        return Sent::Nowhere;
     }
-    method(&clipboard, "writeText")
-        .is_some_and(|write| write.call1(&clipboard, &JsValue::from_str(text)).is_ok())
+    let copied = method(&clipboard, "writeText")
+        .is_some_and(|write| write.call1(&clipboard, &JsValue::from_str(text)).is_ok());
+    if copied { Sent::Clipboard } else { Sent::Nowhere }
 }
 
 /// Has the activity open Android's share sheet with `text`
-/// (`MainActivity.share`). Whether it was asked.
+/// (`MainActivity.share`).
 #[cfg(target_os = "android")]
-pub(crate) fn share(text: &str) -> bool {
-    emberbound_core::activity::send("share", text)
+pub(crate) fn share(text: &str) -> Sent {
+    if emberbound_core::activity::send("share", text) { Sent::Sheet } else { Sent::Nowhere }
 }
 
 /// On a computer there is nowhere to send it: it goes to the log.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub(crate) fn share(text: &str) -> bool {
+pub(crate) fn share(text: &str) -> Sent {
     bevy::log::info!("share: {text}");
-    false
+    Sent::Nowhere
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_button_claims_only_what_happened() {
+        assert_eq!(Sent::Sheet.says(), None, "the player may still close the sheet");
+        assert_eq!(Sent::Clipboard.says(), Some(Key::ShareCopied));
+        assert_eq!(Sent::Nowhere.says(), Some(Key::ShareFailed));
+    }
 }

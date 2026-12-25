@@ -272,9 +272,8 @@ pub enum Key {
     ScalesEarned,
     /// The end screen's button that shares a daily run's result.
     ShareButton,
-    /// The share button once the result went to the share sheet or the
-    /// clipboard.
-    ShareDone,
+    /// The share button once the result is on the clipboard, to paste.
+    ShareCopied,
     /// The share button when the device could take the result nowhere.
     ShareFailed,
     /// The shared result's first line: `{0}` the day's number, `{1}` its
@@ -917,7 +916,7 @@ impl Key {
             Key::DailyOrdersTally,
             Key::ScalesEarned,
             Key::ShareButton,
-            Key::ShareDone,
+            Key::ShareCopied,
             Key::ShareFailed,
             Key::ShareDaily,
             Key::ShareCleared,
