@@ -5,11 +5,12 @@
 //! where they stand, and the Wyrmcaller's Rally, a call to her dragon).
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use emberbound_core::{
     Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health, HeroState,
-    Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, RunSetup, SignatureUsed,
-    SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort, facing_toward, hero_cycle,
-    hero_strike, hero_tumble,
+    Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, Riding, RunSetup,
+    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort,
+    facing_toward, hero_cycle, hero_strike, hero_tumble,
 };
 use emberbound_domain::math;
 use emberbound_domain::roster::{Signature, WeaponPattern};
@@ -240,9 +241,15 @@ fn steer_hero(
     tuning: Res<Tuning>,
     // The Swiftfoot Tonic (#421) quickens the walk, not a dash.
     potions: Res<emberbound_core::PotionEffects>,
-    mut player: Single<(&Health, &Dash, Option<&Aim>, &mut Velocity, &mut Facing), With<Player>>,
+    mut player: Single<
+        (&Health, &Dash, Option<&Aim>, &mut Velocity, &mut Facing, Option<&Riding>),
+        With<Player>,
+    >,
 ) {
-    let (health, dash, aim, velocity, facing) = &mut *player;
+    let (health, dash, aim, velocity, facing, riding) = &mut *player;
+    // On the dragon friend's back (#591).
+    let carried = if riding.is_some() { tuning.progression.ride.speed } else { 1.0 };
+    let steered = riding.and_then(|riding| riding.onward).unwrap_or(intent.movement);
     let speed = hero.stats.speed(health.fraction());
     velocity.0 = if health.is_dead() {
         Vec2::ZERO
@@ -250,7 +257,7 @@ fn steer_hero(
         dash.direction * speed * tuning.roster.movement.dash_speed_factor
     } else {
         let swiftness = tuning.companions.spec(hero.dragon).swiftness;
-        intent.movement.clamp_length_max(1.0) * speed * (1.0 + swiftness) * (1.0 + potions.swift)
+        steered.clamp_length_max(1.0) * speed * (1.0 + swiftness) * (1.0 + potions.swift) * carried
     };
     // Without an aim of its own the strike follows facing, so facing must
     // keep following movement then, or a keyboard player could never turn.
@@ -310,11 +317,13 @@ fn animate_hero(
     mut cues: MessageReader<GameCue>,
     mut strike: ResMut<StrikePose>,
     mut player: Single<
-        (&Velocity, &Facing, &Dash, Option<&Health>, &mut Sprite, &mut SpriteAnim),
+        (&Velocity, &Facing, &Dash, Option<&Health>, Has<Riding>, &mut Sprite, &mut SpriteAnim),
         With<Player>,
     >,
 ) {
-    let (velocity, facing, dash, health, sprite, anim) = &mut *player;
+    let (velocity, facing, dash, health, riding, sprite, anim) = &mut *player;
+    // A rider sits: it is the dragon that runs.
+    let walks = velocity.0 != Vec2::ZERO && !*riding;
     let whirls = hero.weapon.pattern() == WeaponPattern::Orbit;
     strike.0 = (strike.0 - time.delta_secs()).max(0.0);
     if cues.read().any(|cue| *cue == GameCue::SwordSwing) {
@@ -340,8 +349,7 @@ fn animate_hero(
     }
     let striking =
         if whirls { intent.attack && !health.is_some_and(|health| health.is_dead()) } else { strike.0 > 0.0 };
-    let pose =
-        if striking { hero_strike(hero.weapon) } else { hero_cycle(hero.weapon, velocity.0 != Vec2::ZERO) };
+    let pose = if striking { hero_strike(hero.weapon) } else { hero_cycle(hero.weapon, walks) };
     library.switch(sprite, anim, pose);
     if library.facings(pose) > 1 {
         // Drawn from every side: the facing nearest where the hero looks
@@ -370,6 +378,35 @@ fn face_side(sprite: &mut Sprite, on_screen: Vec2) {
         if sprite.flip_x != flip {
             sprite.flip_x = flip;
         }
+    }
+}
+
+/// How high (world units) a rider sits on the dragon friend, and the seconds
+/// it takes to be lifted there or set down.
+const SEAT: f32 = 7.0;
+const SEAT_SECONDS: f32 = 0.2;
+
+/// Lifts the hero onto the dragon friend's back while it carries them (#591):
+/// drawn above where they stand, in both views. Presentation only.
+fn take_seat(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
+    player: Single<(&Sprite, &mut Anchor, Option<&Riding>), With<Player>>,
+    // How far onto its back, 0 to 1, and how high the dragon is.
+    mut up: Local<(f32, f32)>,
+) {
+    let (sprite, mut anchor, riding) = player.into_inner();
+    let step = time.delta_secs() / SEAT_SECONDS;
+    up.0 = if riding.is_some() { up.0 + step } else { up.0 - step }.clamp(0.0, 1.0);
+    let over = riding.map(|riding| riding.over);
+    up.1 = tuning.progression.ride.climbs(up.1, over, time.delta_secs());
+    let frame = || sprite.texture_atlas.as_ref()?.texture_rect(&layouts).map(|rect| rect.size().as_vec2());
+    // Drawn from its middle until its picture is there.
+    let Some(size) = sprite.custom_size.or_else(frame).filter(|size| size.y > 0.0) else { return };
+    let seat = Anchor(Vec2::new(0.0, -(up.0 * SEAT + up.1) / size.y));
+    if *anchor != seat {
+        *anchor = seat;
     }
 }
 
@@ -577,7 +614,10 @@ pub(crate) fn register_view(app: &mut App) {
         )
         .add_systems(
             Update,
-            animate_hero.before(emberbound_core::animate_sprites).run_if(in_state(GameState::InRun)),
+            (animate_hero, take_seat)
+                .chain()
+                .before(emberbound_core::animate_sprites)
+                .run_if(in_state(GameState::InRun)),
         );
 }
 

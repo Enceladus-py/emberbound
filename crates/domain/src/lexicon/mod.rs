@@ -768,6 +768,9 @@ pub enum Key {
     /// The lairs wake, early in a run, and what they are for.
     LairsWake,
     LairsWakeHint,
+    /// The first ride of a run (#591), and how it goes: `{0}` the dragon.
+    RideBegins,
+    RideHint,
     /// The dragon has eaten: `{0}` its name, `{1}` what its breath does now.
     DragonAte,
     /// A lair on the large map: `{0}` whose it is, `{1}` what its morsel
@@ -1093,6 +1096,8 @@ impl Key {
             Key::GuestsArrive,
             Key::LairsWake,
             Key::LairsWakeHint,
+            Key::RideBegins,
+            Key::RideHint,
             Key::DragonAte,
             Key::LairLine,
             Key::MorselReplaces,

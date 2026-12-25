@@ -645,6 +645,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         perfect_dodges: stats.perfect_dodges,
         crashes: stats.crashes,
         duets: stats.duets,
+        rides: stats.rides,
     }
 }
 
@@ -899,7 +900,7 @@ pub fn dump(world: &mut World) -> String {
     let next = stats.next_dragon.map_or("null".to_owned(), |kind| format!("\"{kind:?}\""));
     let _ = write!(
         out,
-        "\"dragons\":[{}],\"stats\":{{\"elapsed\":{},\"kills\":{},\"dragons_slain\":{},\"lure_progress\":{},\"next_dragon\":{next},\"purse\":{},\"gold_spent\":{},\"perfect_dodges\":{},\"crashes\":{},\"duets\":{}}}}}",
+        "\"dragons\":[{}],\"stats\":{{\"elapsed\":{},\"kills\":{},\"dragons_slain\":{},\"lure_progress\":{},\"next_dragon\":{next},\"purse\":{},\"gold_spent\":{},\"perfect_dodges\":{},\"crashes\":{},\"duets\":{},\"rides\":{}}}}}",
         dragons.join(","),
         num(stats.elapsed),
         stats.kills,
@@ -910,6 +911,7 @@ pub fn dump(world: &mut World) -> String {
         stats.perfect_dodges,
         stats.crashes,
         stats.duets,
+        stats.rides,
     );
     out
 }

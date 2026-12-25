@@ -248,6 +248,9 @@ pub struct RunStats {
     /// Maintained by the app.
     pub crashes: u32,
     pub duets: u32,
+    /// How often the dragon friend picked the hero up (#591). Maintained by
+    /// the app.
+    pub rides: u32,
     /// How many of each foe were slain (#549). Maintained by the app.
     pub slain: emberbound_domain::bestiary::Slain,
     /// `0..=1` progress towards luring the next dragon. Maintained by `monsters`.

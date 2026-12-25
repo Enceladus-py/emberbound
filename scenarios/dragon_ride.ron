@@ -1,0 +1,17 @@
+// Riding the dragon friend (#591): Karanu, the Wyrmcaller's and so a stage
+// ahead, picks the hero up after a run one way, and sets them down once they
+// stand; after another run they are up again.
+(
+    seed: 1,
+    ticks: 700,
+    loadout: (Wyrmcaller, Umbra, Emberwood),
+    commands: [
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 300), Wait(ticks: 60), Heal,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 300),
+    ],
+    expect: [
+        At(tick: 120, rides_at_most: 0),
+        At(tick: 300, rides_at_least: 1, rides_at_most: 1),
+        At(tick: 700, rides_at_least: 2),
+    ],
+)

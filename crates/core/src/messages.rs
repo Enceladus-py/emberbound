@@ -3,6 +3,7 @@ use emberbound_domain::bestiary::{BossKind, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{Bloom, Chill, Curse};
+use emberbound_domain::ride::RideEvent;
 use emberbound_domain::roster::Signature;
 use emberbound_pixelart::SpriteId;
 
@@ -119,6 +120,14 @@ pub struct PerfectDodged {
 /// where they met. `ui` shows it, `audio` sounds it, the app counts it.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct Crashed {
+    pub position: Vec2,
+}
+
+/// Written by `combat` when a ride on the dragon friend begins or ends (#591).
+/// `ui` shows it, `audio` sounds it, the app counts it.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct RideTurned {
+    pub event: RideEvent,
     pub position: Vec2,
 }
 
@@ -336,6 +345,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<PerfectDodged>()
         .add_message::<Crashed>()
         .add_message::<DuetStruck>()
+        .add_message::<RideTurned>()
         .add_message::<Lunge>()
         .add_message::<XpCollected>()
         .add_message::<LeveledUp>()

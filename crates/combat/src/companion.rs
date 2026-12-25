@@ -7,15 +7,18 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Companion, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated,
-    Invulnerable, Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim,
-    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
+    ActorKind, Announce, Body, Companion, DamageApplied, Dragon, DragonCharge, Facing, FxKind, FxRequest,
+    GameState, Health, HeroState, Interpolated, Invulnerable, Language, Player, RideTurned, Riding, RunStats,
+    ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning,
+    breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
 use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::math;
+use emberbound_domain::ride::{Ride, RideEvent};
 use emberbound_domain::roster::Signature;
+use emberbound_domain::world::{FlowField, TileSource, WorldMap};
 
 use crate::beam::Sweep;
 
@@ -46,6 +49,13 @@ pub struct Flight {
     cooldown: f32,
     /// Seconds the Wyrmcaller's Rally still lasts (0: not rallied).
     rally: f32,
+    /// Whether it carries the hero (#591), where the hero stood a step ago,
+    /// and how far from under them it still is.
+    ride: Ride,
+    hero_was: Option<Vec2>,
+    seat: Vec2,
+    /// How far the hero went in the last step.
+    hero_moved: Vec2,
     /// Breaths taken this run, for the HUD's charge ring ([`show_charge`]).
     breaths: u32,
 }
@@ -58,6 +68,10 @@ impl Flight {
 
     pub(crate) fn rallied(&self) -> bool {
         self.rally > 0.0
+    }
+
+    pub(crate) fn carries(&self) -> bool {
+        self.ride.riding()
     }
 
     #[cfg(test)]
@@ -104,6 +118,10 @@ pub fn spawn(
             velocity: Vec2::ZERO,
             cooldown: hero_state.stats.companion_cooldown,
             rally: 0.0,
+            ride: Ride::default(),
+            hero_was: None,
+            seat: Vec2::ZERO,
+            hero_moved: Vec2::ZERO,
             breaths: 0,
         },
         Interpolated::default(),
@@ -186,6 +204,91 @@ pub fn show_charge(
     }
 }
 
+/// Steps of its flight the carrying dragon looks ahead, to climb in time.
+/// Looks only.
+const LOOK_AHEAD: f32 = 10.0;
+/// Ground to be set down on goes on for at least this many tiles.
+const LEADS_ON: i32 = 14;
+
+/// Whether a walker at `from` can get [`LEADS_ON`] tiles away.
+fn leads_on(tiles: &dyn TileSource, from: Vec2) -> bool {
+    let (x, y) = WorldMap::tile_coords(from.x, from.y);
+    let ways = FlowField::around(tiles, (x, y), LEADS_ON);
+    (-LEADS_ON..=LEADS_ON).any(|along| {
+        [(along, LEADS_ON), (along, -LEADS_ON), (LEADS_ON, along), (-LEADS_ON, along)]
+            .iter()
+            .any(|(dx, dy)| ways.steps(x + dx, y + dy).is_some())
+    })
+}
+
+/// Picks the hero up once they have run one way long enough, and sets them
+/// down again ([`emberbound_domain::ride`], #591). A hatchling is too small to
+/// carry anyone, and while a boss is out the dragon friend fights.
+pub fn carry(
+    time: Res<Time>,
+    run: Res<RunStats>,
+    tuning: Res<Tuning>,
+    hero_state: Res<HeroState>,
+    language: Res<Language>,
+    terrain: Res<Terrain>,
+    mut hero: Single<
+        (Entity, &Transform, &Health, Option<&Body>, Option<&mut Riding>),
+        (With<Player>, Without<Companion>),
+    >,
+    bosses: Query<(), With<Dragon>>,
+    mut hits: MessageReader<DamageApplied>,
+    mut flight: Single<&mut Flight, With<Companion>>,
+    mut turned: MessageWriter<RideTurned>,
+    mut announce: MessageWriter<Announce>,
+    mut commands: Commands,
+) {
+    let (entity, at, health, body, riding) = &mut *hero;
+    let position = at.translation.truncate();
+    let moved = position - flight.hero_was.replace(position).unwrap_or(position);
+    flight.hero_moved = moved;
+    let hurt = hits.read().filter(|hit| hit.victim == ActorKind::Hero).count() > 0;
+    let able = flight.stage > GrowthStage::Hatchling && bosses.is_empty() && !health.is_dead();
+    let rules = &tuning.progression.ride;
+    let tiles = terrain.tiles();
+    let radius = body.map_or(0.0, |body| body.radius);
+    let fits = |at: Vec2| tiles.is_walkable_at(at.x, at.y, radius);
+    // Ground to be set down on leads somewhere: no clearing shut in by trees,
+    // no molten bank.
+    let ground = || {
+        fits(position)
+            && !crate::lava::scorches(&tuning, &hero_state, &terrain, position)
+            && leads_on(tiles, position)
+    };
+    let event = flight.ride.step(time.delta_secs(), moved.into(), hurt, able, ground, rules);
+    if let Some(riding) = riding {
+        let ahead = position + moved * LOOK_AHEAD;
+        let now =
+            Riding { onward: flight.ride.onward().map(Vec2::from), over: !fits(position) || !fits(ahead) };
+        if **riding != now {
+            **riding = now;
+        }
+    }
+    let Some(event) = event else { return };
+    if event == RideEvent::Mounted {
+        flight.seat = flight.ground - position;
+        commands.entity(*entity).insert(Riding::default());
+        // The first time in a run it says how.
+        if run.rides == 0 {
+            announce.write(Announce {
+                title: text(language.0, Key::RideBegins).into(),
+                subtitle: fill(
+                    language.0,
+                    Key::RideHint,
+                    &[&text(language.0, Key::Companion(hero_state.dragon))],
+                ),
+            });
+        }
+    } else {
+        commands.entity(*entity).remove::<Riding>();
+    }
+    turned.write(RideTurned { event, position });
+}
+
 /// Springs towards a wandering point behind the hero and hovers above it.
 pub fn follow(
     time: Res<Time>,
@@ -202,6 +305,23 @@ pub fn follow(
     let (hero_transform, facing) = *hero;
     let (transform, flight) = &mut *companion;
     let path = &tuning.companions.flight;
+
+    if flight.ride.riding() {
+        // Under the hero, wherever they steer.
+        let ride = &tuning.progression.ride;
+        // The hero goes on in this step after it, as far as in the last.
+        let under = hero_transform.translation.truncate() + flight.hero_moved;
+        flight.seat *= (1.0 - dt / ride.swoop).max(0.0);
+        let ground = under + flight.seat;
+        flight.velocity = (ground - flight.ground) / dt.max(f32::EPSILON);
+        flight.ground = ground;
+        transform.translation = (ground + Vec2::Y * ride.hover).extend(COMPANION_Z);
+        let (shadow_transform, offset) = &mut *shadow;
+        offset.previous = offset.current;
+        offset.current = -ride.hover - path.side_height;
+        shadow_transform.translation.y = offset.current;
+        return;
+    }
 
     // Stay behind the hero's back; a figure-eight (x at half the frequency
     // of y) keeps it from ever sitting still.
@@ -293,8 +413,10 @@ pub fn aim_and_fire(
         }
         return;
     };
-    // Faces its target's side of the screen, however the world is turned (#339).
-    sprite.flip_x = emberbound_core::ViewAngle::get().to_screen(offset).x < 0.0;
+    // Faces its target's side of the screen, however the world is turned (#339);
+    // carrying the hero, the way it goes.
+    let looks = if flight.ride.riding() { flight.velocity } else { offset };
+    sprite.flip_x = emberbound_core::ViewAngle::get().to_screen(looks).x < 0.0;
     if flight.cooldown > 0.0 {
         return;
     }
@@ -341,8 +463,11 @@ mod tests {
     use emberbound_core::CorePlugin;
 
     use super::*;
+    use emberbound_domain::bestiary::BossKind;
     use emberbound_domain::profile::{DragonId, HeroId};
     use emberbound_domain::roster::Roster;
+
+    use emberbound_domain::world::{TILE_SIZE, Tile};
 
     /// Seconds per frame.
     const DT: f32 = 0.05;
@@ -402,6 +527,78 @@ mod tests {
             let needed = hero_state.progress.xp_to_next();
             hero_state.progress.add_xp(needed);
         }
+    }
+
+    /// Runs the hero east for `frames`; whether the dragon carries them after.
+    fn run_east(app: &mut App, hero: Entity, frames: u32) -> bool {
+        for _ in 0..frames {
+            app.world_mut().get_mut::<Transform>(hero).unwrap().translation.x += 80.0 * DT;
+            app.update();
+        }
+        app.world().get::<Riding>(hero).is_some()
+    }
+
+    #[test]
+    fn a_grown_dragon_comes_under_a_running_hero_until_a_blow_or_a_boss() {
+        let (mut app, hero, cinder) = app((carry, follow).chain());
+        let meadow = WorldMap::from_tiles(400, 60, vec![Tile::Grass; 400 * 60]);
+        app.insert_resource(Terrain::Valley(meadow));
+        let start = Vec3::new(30.0 * TILE_SIZE, 30.0 * TILE_SIZE, 0.0);
+        app.world_mut().entity_mut(hero).insert((Health::full(10.0), Transform::from_translation(start)));
+        assert!(!run_east(&mut app, hero, 80), "a hatchling is too small");
+        flight(&mut app, cinder).set_stage(GrowthStage::Fledgling);
+        assert!(run_east(&mut app, hero, 40));
+        let apart = muzzle(&app, cinder) - muzzle(&app, hero);
+        assert!(apart.length() < 8.0, "it flies under the hero: {apart}");
+
+        app.world_mut().write_message(DamageApplied {
+            target: hero,
+            victim: ActorKind::Hero,
+            amount: 1.0,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal: false,
+        });
+        assert!(!run_east(&mut app, hero, 60), "thrown off, and it rests");
+        assert!(run_east(&mut app, hero, 80));
+        let boss = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 1 }).id();
+        assert!(!run_east(&mut app, hero, 80), "it fights the boss");
+        app.world_mut().despawn(boss);
+        assert!(run_east(&mut app, hero, 60));
+    }
+
+    #[test]
+    fn over_a_lake_it_flies_on_to_the_shore_and_over_a_clearing_shut_in_too() {
+        let (mut app, hero, cinder) = app((carry, follow).chain());
+        // Grass to column 40, a lake to 60 with an islet at 48, grass beyond.
+        let tile = |x: u32| if (40..60).contains(&x) && x != 48 { Tile::Water } else { Tile::Grass };
+        let lake = WorldMap::from_tiles(120, 60, (0..120 * 60).map(|i| tile(i % 120)).collect());
+        // The islet runs the height of the map, so close it off.
+        let mut tiles: Vec<Tile> = (0..120 * 60).map(|i| tile(i % 120)).collect();
+        for y in (0..60).filter(|y| !(28..33).contains(y)) {
+            tiles[y * 120 + 48] = Tile::Water;
+        }
+        assert!(leads_on(&lake, Vec2::new(30.5, 30.5) * TILE_SIZE));
+        app.insert_resource(Terrain::Valley(WorldMap::from_tiles(120, 60, tiles)));
+        app.world_mut().entity_mut(hero).insert((Health::full(10.0), Body { radius: 5.0, walks: true }));
+        app.world_mut().get_mut::<Transform>(hero).unwrap().translation =
+            (Vec2::new(24.5, 30.5) * TILE_SIZE).extend(0.0);
+        flight(&mut app, cinder).set_stage(GrowthStage::Fledgling);
+        let column = |app: &App| app.world().get::<Transform>(hero).unwrap().translation.x / TILE_SIZE;
+        while column(&app) < 42.0 {
+            run_east(&mut app, hero, 1);
+        }
+        let riding = |app: &App| app.world().get::<Riding>(hero).copied();
+        assert!(riding(&app).is_some_and(|riding| riding.over && riding.onward.is_none()));
+        // The player lets go above the water.
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(riding(&app).unwrap().onward, Some(Vec2::X));
+        while column(&app) < 59.5 {
+            assert!(run_east(&mut app, hero, 1), "down at column {}", column(&app));
+        }
+        assert!(!run_east(&mut app, hero, 6), "on the far shore");
     }
 
     #[test]

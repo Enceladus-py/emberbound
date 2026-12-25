@@ -14,9 +14,10 @@ use std::f32::consts::{PI, TAU};
 use bevy::app::RunFixedMainLoopSystems;
 use bevy::color::Mix as _;
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use emberbound_core::{
-    Companion, GameState, HeroState, Player, RunSetup, RunStats, SpriteAnim, SpriteId, SpriteLibrary, Tuning,
-    ViewAngle, companion_sprite, fed_tint, layer, meal_tint,
+    Companion, GameState, HeroState, Player, Riding, RunSetup, RunStats, SpriteAnim, SpriteId, SpriteLibrary,
+    Tuning, ViewAngle, companion_sprite, fed_tint, layer, meal_tint,
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::hunt::{LairState, Meal};
@@ -49,6 +50,9 @@ const GROW_TINT: Color = Color::srgb(1.0, 0.85, 0.4);
 const SPARKS: usize = 10;
 const SPARKS_FROM: f32 = 30.0;
 const SPARKS_TURN: f32 = 0.6 * TAU;
+/// Seconds to grow into carrying the hero, and how much larger it is then.
+const SPREAD: f32 = 0.25;
+const CARRY_SWELL: f32 = 0.35;
 /// Steps between two colours: each is a material the 3D view keeps.
 const TINT_STEPS: f32 = 6.0;
 
@@ -86,6 +90,10 @@ pub(crate) struct Feast {
     /// The shape it was seen in, and seconds into growing out of it.
     shape: Option<GrowthStage>,
     growing: Option<(GrowthStage, f32)>,
+    /// How far it has spread its wings to carry the hero (#591), 0 to 1.
+    carries: f32,
+    /// How high it flies with them.
+    up: f32,
     /// Its true place and where it was drawn instead.
     moved: Option<(Vec3, Vec3)>,
 }
@@ -120,7 +128,7 @@ fn watch(
     run: Res<RunStats>,
     tuning: Res<Tuning>,
     dragon: Query<&Flight, With<Companion>>,
-    hero: Query<&Transform, With<Player>>,
+    hero: Query<(&Transform, Option<&Riding>), With<Player>>,
     mut feast: ResMut<Feast>,
 ) {
     let Ok(flight) = dragon.single() else { return };
@@ -137,7 +145,7 @@ fn watch(
             feast.down = 0.0;
             feast.at = WorldMap::tile_center(hunt.lairs[index].at.0, hunt.lairs[index].at.1).into();
             // Across from the hero, and there it stays until it has eaten.
-            let hero = hero.single().map_or(Vec2::ZERO, |hero| hero.translation.truncate() - feast.at);
+            let hero = hero.single().map_or(Vec2::ZERO, |(hero, _)| hero.translation.truncate() - feast.at);
             feast.side = if ViewAngle::get().to_screen(hero).x < 0.0 { 1.0 } else { -1.0 };
         }
         feast.lair = Some(index);
@@ -158,6 +166,11 @@ fn watch(
             feast.gulp = None;
         }
     }
+
+    let riding = hero.single().ok().and_then(|(_, riding)| riding);
+    feast.up = tuning.progression.ride.climbs(feast.up, riding.map(|riding| riding.over), dt);
+    let spread = dt / SPREAD;
+    feast.carries = (feast.carries + if flight.carries() { spread } else { -spread }).clamp(0.0, 1.0);
 
     let stays = eating.is_some() || feast.gulp.is_some_and(|(_, since)| since < HOLD);
     feast.down = if stays { feast.down + dt / SWOOP } else { feast.down - dt / RETURN }.clamp(0.0, 1.0);
@@ -233,10 +246,10 @@ pub(crate) fn show(
     feast: Res<Feast>,
     hero: Res<HeroState>,
     library: Res<SpriteLibrary>,
-    mut dragon: Query<(&mut Transform, &mut Sprite, &mut SpriteAnim, &Flight), With<Companion>>,
+    mut dragon: Query<(&mut Transform, &mut Sprite, &mut Anchor, &mut SpriteAnim, &Flight), With<Companion>>,
 ) {
-    let Ok((mut transform, mut sprite, mut anim, flight)) = dragon.single_mut() else { return };
-    let mut scale = Vec2::ONE;
+    let Ok((mut transform, mut sprite, mut anchor, mut anim, flight)) = dragon.single_mut() else { return };
+    let mut scale = Vec2::splat(1.0 + CARRY_SWELL * ease(feast.carries));
     let mut tint = fed_tint(&feast.held);
     if let Some((meal, since)) = feast.gulp {
         let t = since / GULP;
@@ -263,6 +276,11 @@ pub(crate) fn show(
     library.switch(&mut sprite, &mut anim, companion_sprite(hero.dragon, shape));
     if sprite.color != tint {
         sprite.color = tint;
+    }
+    let tall = library.size(companion_sprite(hero.dragon, shape)).y * scale.y;
+    let up = Anchor(Vec2::new(0.0, -feast.up / tall));
+    if *anchor != up {
+        *anchor = up;
     }
     let scale = scale.extend(1.0);
     if transform.scale != scale {

@@ -292,6 +292,17 @@ pub struct Dazed {
     pub remaining: f32,
 }
 
+/// The dragon friend carries the hero (#591). `combat` puts it on and takes it
+/// off, `world` makes the hero faster and seats them higher.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct Riding {
+    /// The way the dragon goes of its own accord, whatever the player steers:
+    /// on to ground where it can set the hero down.
+    pub onward: Option<Vec2>,
+    /// Trees or water lie below, or just ahead.
+    pub over: bool,
+}
+
 /// The dragon friend's breath marked this foe (#557): the hero's own blow on
 /// it within `remaining` seconds sets off a burst. Kept by `combat`, shown by
 /// `ui`.

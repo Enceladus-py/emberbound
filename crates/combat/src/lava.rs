@@ -9,7 +9,7 @@
 //! any frame rate.
 
 use bevy::prelude::*;
-use emberbound_core::{DamageRequest, Health, HeroState, Player, Terrain, Tuning};
+use emberbound_core::{DamageRequest, Health, HeroState, Player, Riding, Terrain, Tuning};
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::world::{Tile, WorldMap};
 
@@ -26,7 +26,8 @@ pub(crate) fn scorches(tuning: &Tuning, hero: &HeroState, terrain: &Terrain, fee
 
 /// Burns the hero standing on a molten bank in a realm with lava.
 pub fn scorch(
-    hero: Single<(Entity, &Transform, &Health), With<Player>>,
+    // Not one the dragon friend carries over it (#591).
+    hero: Single<(Entity, &Transform, &Health), (With<Player>, Without<Riding>)>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     terrain: Res<Terrain>,

@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, BoonChosen, Crashed, DamageApplied, Dragon, DuetStruck, GameState, Health,
-    HeroState, LeveledUp, PerfectDodged, Player, RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
+    HeroState, LeveledUp, PerfectDodged, Player, RideTurned, RunPhase, SpawnProjectile, SpriteId, Team,
+    XpCollected,
 };
 use emberbound_domain::bestiary::MonsterKind;
+use emberbound_domain::ride::RideEvent;
 use emberbound_sound::SoundId;
 use emberbound_sound::night::{FirePops, NightSounds};
 
@@ -15,6 +17,8 @@ use crate::{Ambience, Speaker, attacks, play_cues};
 
 /// How low a foe knocked into something thuds.
 const CRASH_PITCH: f32 = 0.7;
+/// How low the wings beat that lift the hero.
+const WINGS_PITCH: f32 = 0.6;
 /// Embers picked up within this many seconds of each other count as a run,
 /// and each one in a run chimes a little higher, up to the cap.
 const EMBER_RUN_SECONDS: f32 = 0.7;
@@ -154,8 +158,17 @@ fn dodges(mut dodged: MessageReader<PerfectDodged>, mut speaker: Speaker) {
     }
 }
 
-/// A foe knocked into something thuds low (#556); a dragon duet booms (#557).
-fn clashes(mut crashed: MessageReader<Crashed>, mut duets: MessageReader<DuetStruck>, mut speaker: Speaker) {
+/// A foe knocked into something thuds low (#556); a dragon duet booms (#557);
+/// the dragon friend's wings beat as it picks the hero up (#591).
+fn clashes(
+    mut crashed: MessageReader<Crashed>,
+    mut duets: MessageReader<DuetStruck>,
+    mut rides: MessageReader<RideTurned>,
+    mut speaker: Speaker,
+) {
+    if rides.read().any(|ride| ride.event == RideEvent::Mounted) {
+        speaker.play(SoundId::Dash, WINGS_PITCH);
+    }
     if crashed.read().count() > 0 {
         speaker.play(SoundId::BluntHit, CRASH_PITCH);
     }
