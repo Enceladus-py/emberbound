@@ -133,6 +133,39 @@ impl Purchase {
     }
 }
 
+/// What a run made of the mechanics a player can pass by, so that play
+/// stats tell which are used (#574).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunUses {
+    /// How often the dragon friend was fed (#567).
+    pub meals: u32,
+    /// The gold spent at the goblin merchant (#558).
+    pub merchant_gold: u64,
+    pub perfect_dodges: u32,
+    pub grudge: GrudgeEnd,
+}
+
+/// What came of a run's grudge elite (#559).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum GrudgeEnd {
+    /// None was held, or the run ended before it came.
+    #[default]
+    Unmet,
+    /// It came, and still stood at the end.
+    Met,
+    Settled,
+}
+
+impl GrudgeEnd {
+    pub fn slug(self) -> &'static str {
+        match self {
+            GrudgeEnd::Unmet => "unmet",
+            GrudgeEnd::Met => "met",
+            GrudgeEnd::Settled => "settled",
+        }
+    }
+}
+
 /// Something that happened in the game, worth counting.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GameEvent {
@@ -152,6 +185,7 @@ pub enum GameEvent {
         dragons_slain: u32,
         objectives_done: u32,
         gold: u64,
+        used: RunUses,
     },
     /// The hero fell in `realm`, `seconds` into the run, at `level` (a
     /// revive may follow, so a run can have more than one).
@@ -230,6 +264,7 @@ impl GameEvent {
                 dragons_slain,
                 objectives_done,
                 gold,
+                used,
             } => vec![
                 ("outcome", text(outcome.slug())),
                 ("realm", text(realm.slug())),
@@ -239,6 +274,10 @@ impl GameEvent {
                 ("dragons_slain", Value::Int(dragons_slain.into())),
                 ("objectives_done", Value::Int(objectives_done.into())),
                 ("gold", gold_value(gold)),
+                ("meals", Value::Int(used.meals.into())),
+                ("merchant_gold", gold_value(used.merchant_gold)),
+                ("perfect_dodges", Value::Int(used.perfect_dodges.into())),
+                ("grudge", text(used.grudge.slug())),
             ],
             GameEvent::Death { cause, realm, seconds, level } => vec![
                 ("cause", text(cause.kind())),
@@ -366,10 +405,11 @@ mod tests {
             dragons_slain: 2,
             objectives_done: 1,
             gold: 717,
+            used: RunUses { meals: 3, merchant_gold: 45, perfect_dodges: 2, grudge: GrudgeEnd::Settled },
         };
         assert_eq!(
             end.to_json(),
-            r#"{"event":"run_end","outcome":"fallen","realm":"frostfang","seconds":402,"level":12,"kills":340,"dragons_slain":2,"objectives_done":1,"gold":717}"#
+            r#"{"event":"run_end","outcome":"fallen","realm":"frostfang","seconds":402,"level":12,"kills":340,"dragons_slain":2,"objectives_done":1,"gold":717,"meals":3,"merchant_gold":45,"perfect_dodges":2,"grudge":"settled"}"#
         );
         let boon = GameEvent::BoonPicked { boon: Boon::WhettedEdge, level: 3 };
         assert_eq!(boon.to_json(), r#"{"event":"boon_picked","boon":"whetted_edge","level":3}"#);
@@ -471,6 +511,7 @@ mod tests {
             dragons_slain: 3,
             objectives_done: 0,
             gold: 0,
+            used: RunUses::default(),
         };
         assert!(end.to_json().contains(r#""seconds":0"#));
         let end = GameEvent::RunEnd {
@@ -482,6 +523,7 @@ mod tests {
             dragons_slain: 3,
             objectives_done: 0,
             gold: 0,
+            used: RunUses::default(),
         };
         assert!(end.to_json().contains(r#""seconds":0"#));
     }

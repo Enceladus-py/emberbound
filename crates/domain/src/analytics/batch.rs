@@ -238,6 +238,7 @@ mod tests {
             dragons_slain: 0,
             objectives_done: 0,
             gold,
+            used: Default::default(),
         }
     }
 
