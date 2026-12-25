@@ -20,8 +20,9 @@ const BLOW_FPS: f32 = 6.0;
 const ROOTS: f32 = 15.0;
 /// How much larger a ribbon shows as it is being tied.
 const TYING: f32 = 0.5;
-/// Above a ribbon, in units up the screen: its name, its gift, its price.
-const ABOVE: [f32; 3] = [42.0, 35.0, 29.5];
+/// How far below the ribbon each line of its words stands: over it they would
+/// lie on the tree's crown, where nobody can read them.
+const BELOW: [f32; 3] = [26.0, 37.0, 46.0];
 /// Its words are told from this near, in units.
 const TOLD_FROM: f32 = 75.0;
 /// Rasterised large and scaled down, as the damage numbers are.
@@ -172,8 +173,9 @@ fn show_label(
             1 => (Key::WishGift(wish), theme::PARCHMENT, LINE_SCALE),
             _ => (Key::WishPrice(wish), theme::FLAME, LINE_SCALE),
         };
-        let over = at + view.to_ground(Vec2::Y * ABOVE[label.0]);
-        *transform = Transform { translation: over.extend(layer::FX + 1.0), rotation, scale: squash * scale };
+        let under = at + view.to_ground(Vec2::NEG_Y * BELOW[label.0]);
+        *transform =
+            Transform { translation: under.extend(layer::FX + 1.0), rotation, scale: squash * scale };
         color.set_if_neq(TextColor(dyed));
         // Laid out again only when it changes.
         let words = upper(lang, text(lang, key));
