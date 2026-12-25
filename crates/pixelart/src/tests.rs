@@ -56,7 +56,9 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         | Spark | WhistleNote => (8, 8),
         Shadow => (12, 4),
         Glow => (16, 16),
-        Relic | BossChest | LoreScroll | SealedHoard | Badge | BeaconCold | BeaconLit => (12, 12),
+        Relic | BossChest | LoreScroll | MerchantWares | SealedHoard | Badge | BeaconCold | BeaconLit => {
+            (12, 12)
+        }
         Hearth => (16, 16),
         EmberCoal | MirrorShard => (10, 10),
         ShrineStone => (6, 6),
@@ -66,7 +68,8 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         ForgeEmblems => (64, 64),
         SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk
         | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
-        | KeeperIdle | KeeperTalk | CampAnvil => (16, 16),
+        | KeeperIdle | KeeperTalk | CampAnvil | GoblinMerchant | GoblinMerchantIdle
+        | GoblinMerchantRefuse => (16, 16),
         CampFire => (32, 32),
         CampRack => (32, 20),
         CampCauldron => (20, 20),
@@ -362,6 +365,9 @@ fn animated_actors_have_at_least_two_frames() {
     for id in [
         HeroIdle,
         HeroWalk,
+        GoblinMerchant,
+        GoblinMerchantIdle,
+        GoblinMerchantRefuse,
         Slime,
         Bat,
         Goblin,

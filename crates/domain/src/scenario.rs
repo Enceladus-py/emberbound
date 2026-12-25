@@ -211,6 +211,8 @@ pub struct Conditions {
     pub synergies_at_most: Option<usize>,
     /// At least this many items of gear gathered in the field (#422).
     pub field_gear_at_least: Option<usize>,
+    /// At least this much of the run's gold spent at the goblin merchant (#558).
+    pub gold_spent_at_least: Option<u64>,
     /// At most this many pickups lie in water, among trees or on rock (#436).
     pub stranded_loot_at_most: Option<usize>,
     /// At least this many do: a check that a scenario strands some.
@@ -267,6 +269,8 @@ pub struct Snapshot {
     pub synergies: Vec<String>,
     /// The items of gear gathered in the field this run (#422).
     pub field_gear: Vec<String>,
+    /// The run's gold spent at the goblin merchant (#558).
+    pub gold_spent: u64,
     /// How many pickups lie on tiles nobody can walk on (#436).
     pub stranded_loot: usize,
     /// Perfect dodges made this run (#555).
@@ -380,6 +384,9 @@ impl Conditions {
         if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
             failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
         }
+        if let Some(least) = self.gold_spent_at_least.filter(|least| snapshot.gold_spent < *least) {
+            failures.push(format!("gold spent is {}, expected at least {least}", snapshot.gold_spent));
+        }
         let stranded = snapshot.stranded_loot;
         if let Some(most) = self.stranded_loot_at_most.filter(|most| stranded > *most) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at most {most}"));
@@ -472,6 +479,7 @@ mod tests {
             objectives_done: 1,
             synergies: vec![],
             field_gear: vec![],
+            gold_spent: 0,
             stranded_loot: 0,
             perfect_dodges: 0,
         }

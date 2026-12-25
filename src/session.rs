@@ -1530,4 +1530,21 @@ mod tests {
         let profile = app.world().resource::<PlayerProfile>();
         assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
     }
+
+    /// Gold spent at the goblin merchant (#558) comes off the run's pay,
+    /// once, and never out of the wallet.
+    #[test]
+    fn gold_spent_in_the_run_is_not_paid_out() {
+        let mut app = app_recording(Recorder::default());
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 7;
+        app.world_mut().resource_mut::<RunStats>().kills = 50;
+        assert!(app.world_mut().resource_mut::<RunStats>().spend(45));
+        spawn_hero(&mut app);
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7);
+        end_aftermath(&mut app);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.gold, profile.stats.gold_earned), (7 + 5, 5));
+    }
 }

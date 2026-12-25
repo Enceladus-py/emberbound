@@ -12,6 +12,7 @@ use crate::encounter::Pacing;
 use crate::forge::ForgeTable;
 use crate::gear::GearTable;
 use crate::hub::HubTable;
+use crate::merchant::MerchantRules;
 use crate::objective::ObjectiveRules;
 use crate::potions::PotionTable;
 use crate::profile::HeroId;
@@ -51,6 +52,8 @@ pub struct Tables {
     pub forge: ForgeTable,
     /// The Hearth camp's people and places (#424).
     pub hub: HubTable,
+    /// When the goblin merchant comes, and what they sell (#558).
+    pub merchant: MerchantRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -82,9 +85,11 @@ pub const POTIONS_FILE: &str = "potions.ron";
 pub const FORGE_FILE: &str = "forge.ron";
 /// The Hearth camp's file name in a data directory.
 pub const HUB_FILE: &str = "hub.ron";
+/// The goblin merchant's file name in a data directory.
+pub const MERCHANT_FILE: &str = "merchant.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 14] = [
+pub const FILES: [&str; 15] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -99,6 +104,7 @@ pub const FILES: [&str; 14] = [
     POTIONS_FILE,
     FORGE_FILE,
     HUB_FILE,
+    MERCHANT_FILE,
 ];
 
 impl Tables {
@@ -156,6 +162,9 @@ impl Tables {
         }
         if let Some(text) = read(HUB_FILE) {
             tables.hub = HubTable::from_ron(&text).map_err(|error| named(HUB_FILE, error))?;
+        }
+        if let Some(text) = read(MERCHANT_FILE) {
+            tables.merchant = MerchantRules::from_ron(&text).map_err(|error| named(MERCHANT_FILE, error))?;
         }
         Ok(tables)
     }
@@ -276,6 +285,10 @@ mod tests {
         let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
         tables.gear.equip(&crate::gear::Equipped::of([crate::gear::GearId::BoneCharm]), &mut stats);
         assert_eq!(stats.max_health, 130.0);
+
+        let edited = crate::merchant::SHIPPED_MERCHANT.replacen("price: 45", "price: 5", 1);
+        let tables = Tables::with_files(|file| (file == MERCHANT_FILE).then(|| edited.clone())).unwrap();
+        assert_eq!(tables.merchant.wares[0].price, 5);
 
         let edited = crate::synergy::SHIPPED_SYNERGIES.replacen("Plus(30.0)", "Plus(55.0)", 1);
         let tables = Tables::with_files(|file| (file == SYNERGIES_FILE).then(|| edited.clone())).unwrap();

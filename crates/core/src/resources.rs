@@ -258,9 +258,30 @@ pub struct RunStats {
     /// encore, and ends as a win when the hero falls (#358). Maintained by
     /// `monsters`.
     pub cleared: bool,
+    /// The run's gold spent at the goblin merchant (#558), never more than
+    /// it had earned by then ([`RunStats::purse`]). Maintained by `monsters`.
+    pub gold_spent: u64,
 }
 
 impl RunStats {
+    /// The gold gathered so far and not spent: what the run would pay if it
+    /// ended now, without the shares paid on top at its end (a clear, Greed,
+    /// a trial). Every part of it only grows, so what is spent of it never
+    /// takes the payout below zero.
+    pub fn purse(&self) -> u64 {
+        self.payout(false, 0).total()
+    }
+
+    /// Spends `price` of the run's gold. False, and nothing spent, if the
+    /// purse is short.
+    pub fn spend(&mut self, price: u64) -> bool {
+        let enough = self.purse() >= price;
+        if enough {
+            self.gold_spent += price;
+        }
+        enough
+    }
+
     /// The gold this run pays when it ends, part by part: `cleared` if the
     /// realm's last boss fell, with the Forge's Greed share in percent. The
     /// app pays it into the wallet when the run ends; the end screens show
@@ -273,6 +294,7 @@ impl RunStats {
             objectives_done: self.objectives.completed(),
             cleared,
             greed_percent,
+            spent: self.gold_spent,
         })
     }
 }
@@ -318,7 +340,8 @@ pub struct RunBelt(pub emberbound_domain::potions::Belt);
 pub struct PotionEffects(pub emberbound_domain::potions::BeltEffects);
 
 /// The items of gear gathered from the field in the run under way or the one
-/// just ended (#422), in the order gathered: `combat` keeps it (empty at
+/// just ended (#422), in the order gathered: `combat` keeps it, and `monsters`
+/// adds what the goblin merchant sells (empty at
 /// [`crate::RunSetup::Spawn`]); the app banks them in the profile when the
 /// run ends.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
@@ -600,6 +623,19 @@ mod tests {
         assert!(samples.iter().all(|v| (0.0..1.0).contains(v)));
         let mean = samples.iter().sum::<f32>() / samples.len() as f32;
         assert!((mean - 0.5).abs() < 0.02, "mean was {mean}");
+    }
+
+    #[test]
+    fn a_run_spends_only_the_gold_it_has_gathered() {
+        let mut stats = RunStats { kills: 50, elapsed: 65.0, ..default() };
+        assert_eq!(stats.purse(), 60);
+        assert!(!stats.spend(61));
+        assert!(stats.spend(45));
+        assert!(!stats.spend(45), "it is gone");
+        assert_eq!((stats.purse(), stats.gold_spent), (15, 45));
+        assert_eq!(stats.payout(false, 0).total(), 15);
+        stats.kills += 10;
+        assert_eq!(stats.payout(true, 0).total(), 70 + 35 - 45, "the clear's share counts all it earned");
     }
 
     #[test]

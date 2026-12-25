@@ -1,0 +1,39 @@
+// The wandering goblin merchant (#558): now and then in a run a peaceful
+// goblin with a pack walks up near the hero, sells the one thing they carry
+// for gold gathered in this run to a hero who stands beside them, and wanders
+// off. Their dice are their own (the run's seed with `MERCHANT_SALT`). Every
+// build embeds this file; `sim --data <dir>` and the native hot reload read
+// `<dir>/merchant.ron` instead.
+//
+//   visits: at most two a run, in order: each comes with `chance`, `from` to
+//     `to` seconds into the run (later if a boss is about or the one before is
+//     still there).
+//   wares: what they may carry, one a visit, drawn by `weight`, and its price
+//     in gold. Heal: back to full health. Reroll: one more reroll of a kut
+//     offer. Gear: an item, its rarity drawn as the field drops' is.
+//   speed: how fast they walk (units a second), and radius: their body's.
+//   beside: they stop this far from the hero, and the hero walks the rest.
+//   reach: how near the hero stands to trade, for `trade_after` seconds
+//     (longer than running straight past them takes).
+//   refusal: seconds they shake their head at a hero short of gold.
+//   stay: seconds they wait (or follow a hero who runs on) before they go.
+//   leave_within: seconds they take to walk out of view, at most.
+(
+    visits: [
+        (from: 120.0, to: 200.0, chance: 0.75),
+        (from: 330.0, to: 480.0, chance: 0.5),
+    ],
+    wares: [
+        (ware: Heal, price: 45, weight: 3.0),
+        (ware: Reroll, price: 60, weight: 3.0),
+        (ware: Gear, price: 90, weight: 3.0),
+    ],
+    speed: 58.0,
+    radius: 5.0,
+    beside: 56.0,
+    reach: 30.0,
+    trade_after: 0.9,
+    refusal: 1.2,
+    stay: 25.0,
+    leave_within: 12.0,
+)
