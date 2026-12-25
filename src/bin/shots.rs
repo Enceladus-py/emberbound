@@ -96,6 +96,8 @@ enum Step {
     FindsNear,
     /// Let the lairs of the hunt wake from the run's start.
     LairsAwake,
+    /// Have the run be this many seconds old (its light goes by that, #619).
+    Aged(f32),
     /// Put the hero so many units below the wishing tree's right ribbon.
     ToTree { off: f32 },
     /// From here on a boss comes as soon as its kills are in, however early.
@@ -647,6 +649,38 @@ fn clash() -> Vec<Step> {
     steps
 }
 
+/// Sunset and night in every realm (#619), over a horde.
+fn day() -> Vec<Step> {
+    let mut steps = Vec::new();
+    for &realm in RealmId::ALL {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(1) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(30),
+        ]);
+        for (name, seconds) in [("sunset", 600.0), ("night", 1_000.0)] {
+            steps.push(Step::Aged(seconds));
+            // The hour takes some seconds to come round.
+            for _ in 0..10 {
+                steps.extend([fighting(30), Step::Wait(45), Step::Send(picks())]);
+            }
+            steps.extend([
+                Step::Send(vec![Command::Heal, Command::SpawnHorde { count: 14 }]),
+                Step::Wait(30),
+                Step::Shot(format!("day-{}-{name}", format!("{realm:?}").to_lowercase())),
+            ]);
+        }
+    }
+    steps.push(Step::Wait(10));
+    steps
+}
+
 /// The wishing tree (#615): from afar, by a ribbon as it is tied, and the
 /// cloth the hero wears then.
 fn wishes() -> Vec<Step> {
@@ -1021,6 +1055,7 @@ fn tour() -> Vec<Step> {
     steps.extend(goals());
     steps.extend(hunt());
     steps.extend(wishes());
+    steps.extend(day());
     steps.extend(tutorial());
     steps
 }
@@ -1244,6 +1279,10 @@ fn run_tour(
             });
             true
         }
+        Step::Aged(seconds) => {
+            commands.queue(move |world: &mut World| world.resource_mut::<RunStats>().elapsed = seconds);
+            true
+        }
         Step::BossesSoon => {
             commands.queue(|world: &mut World| {
                 world.resource_mut::<Tuning>().rush_bosses();
@@ -1365,6 +1404,7 @@ fn main() {
         Some("ride") => ride(),
         Some("weather") => weather(),
         Some("wishes") => wishes(),
+        Some("day") => day(),
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),
