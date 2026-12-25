@@ -682,7 +682,7 @@ impl RunObjectives {
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
     }
 
-    /// Whether the run drew any and every one is done.
+    /// Whether the list holds any and every one is done.
     pub fn all_done(&self) -> bool {
         !self.0.is_empty() && self.0.iter().all(ObjectiveState::is_done)
     }

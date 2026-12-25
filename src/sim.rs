@@ -634,7 +634,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         dragons,
         dragon_health,
         ice_walls,
-        objectives_done: stats.objectives.completed(),
+        objectives_done: stats.objectives_done(),
         // Run variety: synergies
         synergies: hero.stats.awakened().iter().map(|synergy| format!("{synergy:?}")).collect(),
         meals: stats.hunt.held.iter().map(|meal| format!("{meal:?}")).collect(),

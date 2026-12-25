@@ -267,6 +267,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MixPower(mix) => super::hunt::mix_power(mix),
         LairsMove => ["The lairs have moved", "İnler yer değiştirdi"],
         LairsMoveHint => ["Look for them on your map", "Yeni yerleri haritanda"],
+        NewObjectives => ["New objectives", "Yeni hedefler"],
+        NewObjectivesHint => ["The old ones made way for others", "Eskilerin yerini başkaları aldı"],
         TideRises => ["A tide rises!", "Akın var!"],
         TideOf => ["{0} on every side", "Her yandan {0}"],
         LairsWake => ["The lairs stir", "İnler kıpırdanıyor"],

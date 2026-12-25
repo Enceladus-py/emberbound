@@ -50,6 +50,7 @@ impl Plugin for SessionPlugin {
                 (
                     track_run,
                     crate::objectives::track_objectives,
+                    crate::objectives::renew_objectives,
                     crate::grudge::track_grudge,
                     grant_levels,
                     raise_vitals,
@@ -543,7 +544,7 @@ fn finish_run(
             let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
             profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
         }
-        let objectives_done = stats.objectives.completed();
+        let objectives_done = stats.objectives_done();
         if let Some(day) = daily.day {
             // On a day with orders, the run's objectives are its orders.
             let orders = if Daily::of(day).orders.is_some() { objectives_done } else { 0 };

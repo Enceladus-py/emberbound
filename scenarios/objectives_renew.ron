@@ -1,0 +1,16 @@
+// New objectives (#603): the hunt is done, the first boss falls and a new
+// objective takes its place; the one done still counts.
+(
+    seed: 4,
+    boss_rush: true,
+    ticks: 700,
+    loadout: (Warrior, Cinder, Emberwood),
+    objectives: [Hunter(kind: Slime, count: 1), Keen(count: 5000)],
+    commands: [
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), SmiteDragon,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 699, dragons_slain_at_least: 1, objectives_done_at_least: 1),
+    ],
+)

@@ -14,11 +14,12 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, DailyRun, DamageApplied, Elite, GameRng, GameState, GrudgeFoe, HeroState,
-    LeveledUp, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
+    ActorDied, ActorKind, Announce, DailyRun, DamageApplied, Elite, GameRng, GameState, GrudgeFoe, HeroState,
+    Language, LeveledUp, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::daily::Daily;
 use emberbound_domain::hunt::HUNT_SALT;
+use emberbound_domain::lexicon::{Key, text};
 use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
 use emberbound_domain::world::{TileSource, WorldMap};
 
@@ -55,35 +56,42 @@ fn lay_out_places(
     daily: Res<DailyRun>,
     mut stats: ResMut<RunStats>,
 ) {
-    let wide = match &*terrain {
-        Terrain::Valley(_) => None,
-        Terrain::Endless(world) => {
-            let mut ground = world.clone();
-            let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-            ground.load_around(sx, sy, PLANNING_CHUNKS);
-            Some(ground)
+    with_wide_ground(&terrain, None, |ground| {
+        let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
+        let rules = &tuning.objectives.in_realm(hero.realm);
+        // An objective may name any kind the director sends before the
+        // realm's first boss falls.
+        let monsters = tuning.realms.spec(hero.realm).monsters(true);
+        stats.objectives = match daily.day.and_then(|day| Daily::of(day).orders) {
+            Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, &kinds),
+            None => ObjectivePlanner::roll(rules, &monsters, ground, &mut rng),
+        };
+
+        if tuning.hunt.realms.contains_key(&hero.realm) {
+            let taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
+            let mut rng = GameRng::new(seed.current ^ HUNT_SALT);
+            stats.hunt = tuning.hunt.plan(hero.realm, ground, &taken, &mut rng);
         }
-    };
-    let ground: &dyn TileSource = match (&*terrain, &wide) {
-        (_, Some(ground)) => ground,
-        (Terrain::Valley(map), None) => map,
-        (Terrain::Endless(world), None) => world,
-    };
+    });
+}
 
-    let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
-    let rules = &tuning.objectives.in_realm(hero.realm);
-    // An objective may name any kind the director sends before the
-    // realm's first boss falls.
-    let monsters = tuning.realms.spec(hero.realm).monsters(true);
-    stats.objectives = match daily.day.and_then(|day| Daily::of(day).orders) {
-        Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, &kinds),
-        None => ObjectivePlanner::roll(rules, &monsters, ground, &mut rng),
-    };
-
-    if tuning.hunt.realms.contains_key(&hero.realm) {
-        let taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
-        let mut rng = GameRng::new(seed.current ^ HUNT_SALT);
-        stats.hunt = tuning.hunt.plan(hero.realm, ground, &taken, &mut rng);
+/// Hands `plan` the run's ground, an endless one as a copy loaded farther
+/// out round the tile `at` (left out: where the run starts), so that the
+/// run's own ground is left exactly as it was.
+fn with_wide_ground<T>(
+    terrain: &Terrain,
+    at: Option<(i32, i32)>,
+    plan: impl FnOnce(&dyn TileSource) -> T,
+) -> T {
+    match terrain {
+        Terrain::Valley(map) => plan(map),
+        Terrain::Endless(world) => {
+            let mut wide = world.clone();
+            let start = wide.spawn_point();
+            let (x, y) = at.unwrap_or_else(|| WorldMap::tile_coords(start.0, start.1));
+            wide.load_around(x, y, PLANNING_CHUNKS);
+            plan(&wide)
+        }
     }
 }
 
@@ -134,7 +142,7 @@ pub(crate) fn track_objectives(
         level: hero.progress.level(),
     });
     // Objectives never come undone, so this turns true at most once a run.
-    let chest_was_open = stats.objectives.all_done();
+    let chest_was_open = stats.chest_open();
     let mut done = 0;
     for event in events {
         for index in stats.objectives.record(event) {
@@ -146,10 +154,47 @@ pub(crate) fn track_objectives(
         let reward = tuning.objectives.reward_embers(&hero.progress);
         crate::session::gain_xp(reward, &tuning, &mut hero, &mut pending, &mut leveled);
     }
-    if !chest_was_open && stats.objectives.all_done() {
+    if !chest_was_open && stats.chest_open() {
         info!("Every objective done: the chest grants a boon pick");
         pending.0 += 1;
     }
+}
+
+/// When a boss falls, the objectives done or missed make way for new ones
+/// (#603), drawn round the hero with dice of their own and from the kinds
+/// that come now. A daily's orders stay as they are.
+pub(crate) fn renew_objectives(
+    mut deaths: MessageReader<ActorDied>,
+    seed: Res<RunSeed>,
+    terrain: Res<Terrain>,
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
+    daily: Res<DailyRun>,
+    language: Res<Language>,
+    player: Query<&Transform, With<Player>>,
+    mut stats: ResMut<RunStats>,
+    mut announce: MessageWriter<Announce>,
+) {
+    let fell = deaths.read().filter(|death| matches!(death.kind, ActorKind::Dragon(_))).count() > 0;
+    let orders = daily.day.and_then(|day| Daily::of(day).orders).is_some();
+    let over = stats.objectives.0.iter().any(|state| state.is_done() || state.is_failed());
+    let Some(at) = player.single().ok().filter(|_| fell && over && !orders) else { return };
+    let at = WorldMap::tile_coords(at.translation.x, at.translation.y);
+    let monsters = tuning.realms.spec(hero.realm).monsters_at(stats.dragons_slain, stats.elapsed);
+    let rules = &tuning.objectives.in_realm(hero.realm);
+    // The clock is mixed in, so no two draws are the same.
+    let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT ^ u64::from(stats.elapsed.to_bits()));
+    let list = &mut stats.objectives;
+    let done = with_wide_ground(&terrain, Some(at), |ground| {
+        ObjectivePlanner::renew(list, rules, &monsters, ground, at, &mut rng)
+    });
+    let Some(done) = done else { return };
+    stats.objectives_past += done;
+    let lang = language.0;
+    announce.write(Announce {
+        title: text(lang, Key::NewObjectives).into(),
+        subtitle: text(lang, Key::NewObjectivesHint).into(),
+    });
 }
 
 #[cfg(test)]
@@ -325,6 +370,32 @@ mod tests {
         assert_eq!(pending_boons(&app), before + 1, "and opens once");
     }
 
+    /// A boss's fall brings new objectives for those done (#603); what was
+    /// done still counts, and the chest does not open again.
+    #[test]
+    fn a_boss_that_falls_brings_new_objectives_for_those_done() {
+        let mut app = crate::headless_app(3);
+        let open = Objective::Hunter { kind: MonsterKind::Slime, count: 500 };
+        set(&mut app, vec![Objective::Hunter { kind: MonsterKind::Bat, count: 1 }, open]);
+        app.update();
+        let boss = ActorKind::Dragon(emberbound_domain::bestiary::BossKind::MossWyrm);
+        die(&mut app, boss);
+        app.update();
+        assert_eq!(goals(&app).0[1].objective, open);
+        assert!(matches!(goals(&app).0[0].objective, Objective::Hunter { .. }), "nothing was done yet");
+
+        die(&mut app, ActorKind::Monster(MonsterKind::Bat));
+        die(&mut app, boss);
+        app.update();
+        let list = goals(&app);
+        assert_eq!(list.0[1].objective, open, "what is open stays");
+        assert_ne!(list.0[0].objective.kind(), ObjectiveKind::Hunter, "a new one of another kind");
+        assert_eq!(list.completed(), 0);
+        let stats = app.world().resource::<RunStats>();
+        assert_eq!(stats.objectives_done(), 1, "what was done still counts");
+        assert!(!stats.chest_open(), "one of two");
+    }
+
     #[test]
     fn a_run_without_objectives_has_no_chest() {
         let mut app = crate::headless_app(3);
@@ -473,7 +544,8 @@ mod tests {
         set(&mut app, vec![Objective::Reckoning { minutes: 5 }]);
         die(&mut app, ActorKind::Dragon(emberbound_domain::bestiary::BossKind::MossWyrm));
         app.update();
-        assert!(goals(&app).all_done());
+        // It made way for a new one at once (#603), and counts.
+        assert_eq!(app.world().resource::<RunStats>().objectives_done(), 1);
     }
 
     /// A run whose only objective is an elite of `kind` with `quirk`.

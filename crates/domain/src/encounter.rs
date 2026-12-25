@@ -534,7 +534,7 @@ pub fn validate_stages(name: &str, stages: &[Stage]) -> Result<(), TuningError> 
 
 /// The monster mix after `dragons_slain` dragons and `seconds` of the run:
 /// the last stage reached.
-fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
+pub(crate) fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
     stages
         .iter()
         .rfind(|stage| stage.dragons_slain <= dragons_slain && stage.after_seconds <= seconds)

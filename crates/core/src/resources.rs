@@ -261,6 +261,8 @@ pub struct RunStats {
     /// when the run starts (after [`crate::RunSetup::Reset`]) and moved on
     /// by it as monsters die and the hero finds things.
     pub objectives: RunObjectives,
+    /// Objectives done that made way for new ones when a boss fell (#603).
+    pub objectives_past: u32,
     /// The run's lairs and what the dragon friend has eaten (#567). Laid out
     /// by the app when the run starts, moved on by `monsters`; `combat` and
     /// `ui` read what it holds. Here for the same reason as the objectives:
@@ -315,6 +317,18 @@ impl RunStats {
         enough
     }
 
+    /// Every objective done this run, those replaced since included.
+    pub fn objectives_done(&self) -> u32 {
+        self.objectives_past + self.objectives.completed()
+    }
+
+    /// Whether as many objectives were done as the run's list holds: the
+    /// chest opens then, once a run.
+    pub fn chest_open(&self) -> bool {
+        let listed = self.objectives.0.len() as u32;
+        listed > 0 && self.objectives_done() >= listed
+    }
+
     /// The gold this run pays when it ends, part by part: `cleared` if the
     /// realm's last boss fell, with the Forge's Greed share in percent. The
     /// app pays it into the wallet when the run ends; the end screens show
@@ -324,7 +338,7 @@ impl RunStats {
             kills: self.kills,
             seconds: self.elapsed,
             dragons_slain: self.dragons_slain,
-            objectives_done: self.objectives.completed(),
+            objectives_done: self.objectives_done(),
             cleared,
             greed_percent,
             grudge: self.grudge.gold,
