@@ -105,6 +105,19 @@
     // standing still, to any, one outside that cone counting as
     // `behind_penalty` further away, so ahead wins near-ties.
     aim_assist: (margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0),
+    // A perfect dodge (left out, these same numbers): the hero's special
+    // move turns a blow aside within `window` seconds of its start, once a
+    // move. Time then runs at `slow_factor` for `slow_seconds` of the
+    // player's clock (looks only: a run takes the same steps), and the next
+    // strike of the hero's own that lands within `bonus_seconds` hits
+    // `bonus` harder (0.5: half as hard again).
+    perfect_dodge: (
+        window: 0.2,
+        slow_factor: 0.35,
+        slow_seconds: 0.35,
+        bonus: 0.5,
+        bonus_seconds: 2.0,
+    ),
     // Times a run may trade a boon offer for a fresh one.
     rerolls: 1,
     // Boons a run may strike from its offers for good.

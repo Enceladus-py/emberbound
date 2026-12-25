@@ -17,6 +17,7 @@ pub mod combo;
 pub mod command;
 pub mod companion;
 pub mod daily;
+pub mod dodge;
 pub mod economy;
 pub mod encounter;
 pub mod forge;

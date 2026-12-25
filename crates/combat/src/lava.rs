@@ -19,6 +19,11 @@ fn burns(terrain: &Terrain, position: Vec2) -> bool {
     terrain.tiles().tile(x, y) == Tile::Sand
 }
 
+/// Whether the hero's realm burns them where their `feet` stand.
+pub(crate) fn scorches(tuning: &Tuning, hero: &HeroState, terrain: &Terrain, feet: Vec2) -> bool {
+    tuning.realms.spec(hero.realm).lava.is_some() && burns(terrain, feet)
+}
+
 /// Burns the hero standing on a molten bank in a realm with lava.
 pub fn scorch(
     hero: Single<(Entity, &Transform, &Health), With<Player>>,
