@@ -189,6 +189,7 @@ fn reset_run(
     hero.realm = realm;
     // An Ember Trial only where it is open.
     hero.trial = profile.trial.min(profile.trials_open(realm, tuning.director.trials.most));
+    hero.returning = daily.day.is_none() && profile.realm(realm).best_time.is_some();
     analytics.record(GameEvent::RunStart { hero: hero.hero, dragon: hero.dragon, realm });
     // Unless a seed was asked for, the moment the player pressed start is
     // as good a seed as any.

@@ -149,6 +149,9 @@ pub struct HeroState {
     /// `emberbound_domain::encounter::Trials`). Set by the app when the run
     /// starts.
     pub trial: u32,
+    /// The realm was cleared before: its bosses come in another order (#605).
+    /// Never in a daily. Set by the app when the run starts.
+    pub returning: bool,
     /// The gear worn into the run (none for a fresh hero). Set by the app
     /// when the run starts, with [`HeroState::equip`].
     pub gear: Equipped,
@@ -185,6 +188,7 @@ impl HeroState {
             dragon: DragonId::default(),
             realm: RealmId::default(),
             trial: 0,
+            returning: false,
             gear: Equipped::default(),
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),

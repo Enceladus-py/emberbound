@@ -66,6 +66,9 @@ pub struct Replay {
     /// The Ember Trial picked for the run (0, a plain run, if absent).
     #[serde(default, skip_serializing_if = "is_none")]
     pub trial: u32,
+    /// The realm was cleared before the run (#605); not if absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cleared: bool,
     /// The day of the daily challenge the run was, if it was one: a day
     /// with orders plays them as its objectives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -257,6 +260,7 @@ mod tests {
             grudge: None,
             gold: 0,
             trial: 0,
+            cleared: false,
             daily: None,
             steps,
             hash: Some("00000000deadbeef".into()),
