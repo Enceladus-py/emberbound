@@ -7,7 +7,9 @@ name: Screenshots
 on:
   workflow_dispatch:
   push:
-    branches: ['shots/**']
+    # On main it only builds the tool, so that pull requests find its
+    # dependencies in the cache: they can't read each other's.
+    branches: ['shots/**', main]
   pull_request:
     paths:
       - 'crates/view3d/**'
@@ -50,6 +52,7 @@ jobs:
   shots:
     name: Screenshots (${{ matrix.name }})
     needs: build
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
