@@ -31,6 +31,10 @@ The same screenshots do for tablets there (16:9, sides of at least 1080 px). The
 
 ## Still to decide or do (the owner)
 
-- The developer's name and contact email, and how long play stats are kept: the blanks in the privacy policy.
-- Where the privacy policy is put up, and a link to it in the game's settings.
+- The developer's name (a studio name will do), a contact email and the date: the blanks in both privacy policies. Take out
+  their "Draft" line too. The next web build then puts the policy up beside the game
+  (`https://enceladus-py.github.io/emberbound/privacy.html`, `privacy-tr.html`) and Settings links to it; while a blank is
+  left, neither happens. To look at the pages before: `cargo run -p emberbound_domain --example privacy -- target/privacy --draft`.
+- Deploy the stats receiver again (`npx wrangler deploy` in `tools/stats-worker`), so it deletes stats older than the
+  12 months the policy promises. Before the policy goes up.
 - The app's ID, final with the first upload (#74), and a Google Play developer account.

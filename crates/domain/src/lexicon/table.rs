@@ -730,6 +730,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Percent => ["{0}%", "%{0}"],
         On => ["On", "Açık"],
         Off => ["Off", "Kapalı"],
+        PrivacyPolicy => ["Privacy policy", "Gizlilik politikası"],
         ResetProgress => ["Reset progress", "İlerlemeyi sıfırla"],
         ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
         ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],

@@ -18,3 +18,9 @@ command_arguments = ["-c", "sh \"$TRUNK_SOURCE_DIR/scripts/stamp-wasm-size.sh\""
 stage = "post_build"
 command = "sh"
 command_arguments = ["-c", "cargo run --quiet -p emberbound_pixelart --example icon -- \"$TRUNK_STAGING_DIR\""]
+
+# The privacy policy's page, once the policy has no blanks left (#593).
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", "cargo run --quiet -p emberbound_domain --example privacy -- \"$TRUNK_STAGING_DIR\""]

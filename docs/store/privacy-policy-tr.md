@@ -31,10 +31,13 @@ Ayarlar'da *İstatistikleri paylaş* seçeneği vardır. Sen açana kadar kapal�
   düşmanlar), düşüşler ve nedenleri, kutlar ve ekipman, başarımlar, kazanılan ve harcanan altın, eğitim adımları ve
   oyunun sürümü. Ad, hesap, cihaz ya da oyuncu kimliği içermez.
 
-İstatistikleri yalnızca oyunu dengelemek için kullanırız, başka kimseyle paylaşmayız. Geldikleri günle birlikte
-saklanırlar. Sunucuyu bizim için çalıştıran Cloudflare tarafından alınır ve saklanırlar. Her sunucu gibi, tarayıcın
+İstatistikleri yalnızca oyunu dengelemek için kullanırız. Geldikleri günle birlikte saklanırlar. Turların ne kadar
+sürdüğü gibi, tüm oyuncuların toplamları herkese açık gösterilebilir; tek bir tarayıcının gönderdikleri kimseyle
+paylaşılmaz. İstatistikler, sunucuyu bizim için
+çalıştıran Cloudflare tarafından alınır ve saklanır. Her sunucu gibi, tarayıcın
 bağlandığında internet adresini görür; biz bu adresi ne okur ne de saklarız. Bağlantı şifrelidir (HTTPS).
-İstatistikleri [ne kadar süre] saklarız. Kime ait olduklarını gösteren bir şey içermedikleri için tek bir oyuncunun
+İstatistikleri 12 ay saklar, sonra sileriz; toplamlar kalabilir, sunucunun kendi yedekleri de en geç bir ay sonra
+silinir. Kime ait olduklarını gösteren bir şey içermedikleri için tek bir oyuncunun
 verilerini bulup silemeyiz; ayarı kapatmak yenilerinin gönderilmesini durdurur.
 
 Tarayıcı sürümü GitHub Pages üzerinde barındırılır; GitHub, ziyaretçilerin internet adreslerini kendi politikası
@@ -42,7 +45,8 @@ uyarınca kaydedebilir.
 
 ## İzinler
 
-Android uygulaması tek bir izin ister: telefonu titreştirmek.
+Android uygulaması tek bir izin ister: telefonu titreştirmek. Ayarlar'daki *Gizlilik politikası* bu
+sayfayı telefonunun tarayıcısında açar.
 
 ## Çocuklar
 

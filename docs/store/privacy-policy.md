@@ -31,17 +31,19 @@ Settings has *Share play stats*. It is off until you turn it on, and you can tur
   beaten), falls and their cause, blessings and gear, achievements, gold earned and spent, steps of the tutorial, and the
   game's version. It carries no name, no account, no device or player ID.
 
-We use the stats only to balance the game, and share them with nobody else. They are kept with the day they arrived.
-They are received and stored by Cloudflare, which runs the server for us. Like any server it sees your internet address
-when your browser connects; we neither read nor keep it. The connection is encrypted (HTTPS). We keep the stats for
-[how long]. As nothing in them says whose they are, we cannot find or delete one player's; turning the setting off stops
-any more from being sent.
+We use the stats only to balance the game. They are kept with the day they arrived. Totals over all players, such as how
+long runs last, may be shown publicly; what a single browser sent is shared with nobody. The stats are received and
+stored by Cloudflare, which runs the server for us. Like any server it sees your internet address when your browser
+connects; we neither read nor keep it. The connection is encrypted (HTTPS). We keep the stats for 12 months and then
+delete them; the totals may stay, and the server's own backups run out up to a month later. As nothing in them says
+whose they are, we cannot find or delete one player's; turning the setting off stops any more from being sent.
 
 The browser version is hosted on GitHub Pages, which may log visitors' internet addresses under GitHub's own policy.
 
 ## Permissions
 
-The Android app asks for one permission: to vibrate the phone.
+The Android app asks for one permission: to vibrate the phone. *Privacy policy* in Settings opens this page in your
+phone's browser.
 
 ## Children
 

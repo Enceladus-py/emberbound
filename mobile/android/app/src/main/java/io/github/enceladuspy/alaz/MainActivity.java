@@ -1,7 +1,9 @@
 package io.github.enceladuspy.alaz;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
@@ -131,6 +133,19 @@ public class MainActivity extends GameActivity {
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, text);
         runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+    }
+
+    /** Opens a web page in the phone's browser: called by the game, from its
+     * own thread (crates/ui/src/share.rs). */
+    public void openPage(String address) {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(address));
+        runOnUiThread(() -> {
+            try {
+                startActivity(view);
+            } catch (ActivityNotFoundException noBrowser) {
+                Log.w("Alaz", "No browser for " + address);
+            }
+        });
     }
 
     /** Ends the process with its activity. The game's event loop never ends by
