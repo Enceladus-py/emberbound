@@ -6,11 +6,76 @@ use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use emberbound_domain::bestiary::{BossKind, Foe, MonsterKind};
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::profile::DragonId;
 use emberbound_domain::roster::WeaponId;
 use emberbound_pixelart::{self as pixelart, SpriteId};
 use wgpu_types::{Extent3d, TextureDimension, TextureFormat};
+
+/// How a lesser monster looks.
+pub fn monster_sprite(kind: MonsterKind) -> SpriteId {
+    match kind {
+        MonsterKind::Slime => SpriteId::Slime,
+        MonsterKind::Bat => SpriteId::Bat,
+        MonsterKind::Goblin => SpriteId::Goblin,
+        MonsterKind::Wyrmling => SpriteId::Wyrmling,
+        MonsterKind::FrostSlime => SpriteId::FrostSlime,
+        MonsterKind::IceBat => SpriteId::IceBat,
+        MonsterKind::Yeti => SpriteId::Yeti,
+        MonsterKind::SnowWolf => SpriteId::SnowWolf,
+        MonsterKind::Scarab => SpriteId::Scarab,
+        MonsterKind::MummyArcher => SpriteId::MummyArcher,
+        MonsterKind::DuneScorpion => SpriteId::DuneScorpion,
+        MonsterKind::SandWurm => SpriteId::SandWurm,
+        MonsterKind::BogToad => SpriteId::BogToad,
+        MonsterKind::Leech => SpriteId::Leech,
+        MonsterKind::DrownedKnight => SpriteId::DrownedKnight,
+        MonsterKind::Wisp => SpriteId::Wisp,
+        MonsterKind::MagmaSlime => SpriteId::MagmaSlime,
+        MonsterKind::Imp => SpriteId::Imp,
+        MonsterKind::ObsidianGolem => SpriteId::ObsidianGolem,
+        MonsterKind::AshWraith => SpriteId::AshWraith,
+    }
+}
+
+/// How a boss looks, out in the open.
+pub fn boss_sprite(kind: BossKind) -> SpriteId {
+    match kind {
+        BossKind::MossWyrm => SpriteId::DragonMoss,
+        BossKind::FrostDrake => SpriteId::DragonFrost,
+        BossKind::AshenTyrant => SpriteId::DragonAshen,
+        BossKind::YetiChieftain => SpriteId::YetiChieftain,
+        BossKind::FrostShaman => SpriteId::FrostShaman,
+        BossKind::FrostDrakeTrue => SpriteId::DragonFrostTrue,
+        BossKind::DrownedCaptain => SpriteId::DrownedCaptain,
+        BossKind::BogWitch => SpriteId::BogWitch,
+        BossKind::LeechMother => SpriteId::LeechMother,
+        BossKind::Hydra => SpriteId::Hydra,
+        BossKind::ScorpionQueen => SpriteId::ScorpionQueen,
+        BossKind::TombGuardian => SpriteId::TombGuardian,
+        BossKind::SandSerpent => SpriteId::SandSerpent,
+        BossKind::ObsidianColossus => SpriteId::ObsidianColossus,
+        BossKind::ImpLord => SpriteId::ImpLord,
+        BossKind::WraithQueen => SpriteId::WraithQueen,
+        BossKind::AshenTyrantTrue => SpriteId::DragonAshenTrue,
+        // The encore's own (#359), each drawn at the build of the boss
+        // whose pattern it shares (#348).
+        BossKind::GoblinKing => SpriteId::GoblinKing,
+        BossKind::IceSentinel => SpriteId::IceSentinel,
+        BossKind::DuneBreaker => SpriteId::DuneBreaker,
+        BossKind::ReedWatcher => SpriteId::ReedWatcher,
+        BossKind::CinderCaller => SpriteId::CinderCaller,
+    }
+}
+
+/// How `foe` looks, as its statue in the undercity shows it (#549).
+pub fn foe_sprite(foe: Foe) -> SpriteId {
+    match foe {
+        Foe::Monster(kind) => monster_sprite(kind),
+        Foe::Boss(kind) => boss_sprite(kind),
+    }
+}
 
 /// The hero's idle or walk cycle, holding `weapon`. Weapons without a sprite
 /// of their own yet show the sword.

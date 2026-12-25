@@ -7,9 +7,9 @@ use bevy::sprite::Anchor;
 use emberbound_core::{
     Armor, Body, ContactDamage, Dragon, Facing, GameRng, GameState, Health, HeroState, Interpolated,
     Knockback, Language, Monster, Player, SpawnHorde, SpriteId, SpriteLibrary, Team, Terrain, Tuning,
-    Velocity, YSort, layer,
+    Velocity, YSort, layer, monster_sprite,
 };
-use emberbound_domain::bestiary::{Behavior, MonsterKind, MonsterSpec};
+use emberbound_domain::bestiary::{Behavior, MonsterSpec};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::world::TILE_SIZE;
 
@@ -47,32 +47,6 @@ pub(crate) fn shadow(sprites: &SpriteLibrary, drop: f32, scale: f32) -> impl Bun
 /// depth origin near the hero) before it is first drawn.
 pub(crate) fn actor_transform(position: Vec2) -> Transform {
     Transform::from_translation(position.extend(layer::ACTORS))
-}
-
-pub(crate) fn sprite_of(kind: MonsterKind) -> SpriteId {
-    match kind {
-        MonsterKind::Slime => SpriteId::Slime,
-        MonsterKind::Bat => SpriteId::Bat,
-        MonsterKind::Goblin => SpriteId::Goblin,
-        MonsterKind::Wyrmling => SpriteId::Wyrmling,
-        MonsterKind::FrostSlime => SpriteId::FrostSlime,
-        MonsterKind::IceBat => SpriteId::IceBat,
-        MonsterKind::Yeti => SpriteId::Yeti,
-        MonsterKind::SnowWolf => SpriteId::SnowWolf,
-        MonsterKind::Scarab => SpriteId::Scarab,
-        MonsterKind::MummyArcher => SpriteId::MummyArcher,
-        MonsterKind::DuneScorpion => SpriteId::DuneScorpion,
-        // It dives on its first step and shows as a mound until it bursts.
-        MonsterKind::SandWurm => SpriteId::SandWurm,
-        MonsterKind::BogToad => SpriteId::BogToad,
-        MonsterKind::Leech => SpriteId::Leech,
-        MonsterKind::DrownedKnight => SpriteId::DrownedKnight,
-        MonsterKind::Wisp => SpriteId::Wisp,
-        MonsterKind::MagmaSlime => SpriteId::MagmaSlime,
-        MonsterKind::Imp => SpriteId::Imp,
-        MonsterKind::ObsidianGolem => SpriteId::ObsidianGolem,
-        MonsterKind::AshWraith => SpriteId::AshWraith,
-    }
 }
 
 /// Everything needed to place and build creatures.
@@ -134,7 +108,7 @@ impl Spawner<'_, '_> {
 
     /// Builds one lesser monster at `position`.
     pub fn spawn_monster(&mut self, spec: &MonsterSpec, position: Vec2) -> Entity {
-        let id = sprite_of(spec.kind);
+        let id = monster_sprite(spec.kind);
         let size = self.sprites.size(id);
         let (hover, fps) = if spec.flies { (FLYER_HOVER, FLAP_FPS) } else { (0.0, WALK_FPS) };
         // Flyers: the sprite is lifted off the body and the shadow sinks.
@@ -275,7 +249,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::bestiary::{Bestiary, BossKind};
+    use emberbound_domain::bestiary::{Bestiary, BossKind, MonsterKind};
     use emberbound_domain::encounter::{Director, Pacing};
     use emberbound_domain::profile::RealmId;
     use emberbound_domain::realm::Realms;
