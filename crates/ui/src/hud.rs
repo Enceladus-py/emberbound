@@ -44,13 +44,13 @@ use crate::map::minimap::MinimapSlot;
 use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::tutorial::TutorialRun;
-use crate::widgets::{clock, device_label, label, say_with, scrim, set_text, text_shadow, ui_icon};
+use crate::widgets::{
+    clock, device_label, hint_backing, label, say_with, scrim, set_text, text_shadow, ui_icon,
+};
 
 /// Seconds of run time after which the controls hint starts to fade.
 const HINT_VISIBLE_SECONDS: f32 = 12.0;
 const HINT_FADE_SECONDS: f32 = 1.5;
-/// How dark the hint's backing is: its letters must read on snow (#527).
-const HINT_BACKING: f32 = 0.55;
 /// Health fraction below which the screen edge pulses red.
 const LOW_HEALTH: f32 = 0.3;
 /// Width of the right-hand column: the run facts panel and the objectives
@@ -302,12 +302,7 @@ fn hint() -> impl Bundle {
             text_shadow(font::SMALL),
             HintText,
             pointers::KeepClear,
-            Node {
-                padding: UiRect::axes(px(10), px(4)),
-                border_radius: BorderRadius::all(px(6)),
-                ..default()
-            },
-            BackgroundColor(theme::NIGHT.with_alpha(HINT_BACKING)),
+            hint_backing(),
         )],
     )
 }
@@ -374,7 +369,7 @@ fn fade_hint(
     if hint.0.0.alpha() != alpha {
         hint.0.0.set_alpha(alpha);
         hint.1.color.set_alpha(alpha * 0.8);
-        hint.3.0.set_alpha(alpha * HINT_BACKING);
+        hint.3.0.set_alpha(alpha * theme::HINT_BACKING);
     }
     // Once gone it takes no room, so the pointers have the edge back.
     let display = if alpha > 0.0 { Display::Flex } else { Display::None };

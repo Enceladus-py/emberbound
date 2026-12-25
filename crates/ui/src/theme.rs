@@ -12,6 +12,8 @@ use bevy::window::PrimaryWindow;
 use emberbound_pixelart::pixel_font_ttf;
 
 pub const NIGHT: Color = Color::srgb_u8(0x12, 0x10, 0x1a);
+/// How much of [`NIGHT`] lies behind a hint over the world.
+pub const HINT_BACKING: f32 = 0.55;
 pub const PANEL: Color = Color::srgb_u8(0x1f, 0x1b, 0x2e);
 pub const PANEL_BORDER: Color = Color::srgb_u8(0x3a, 0x33, 0x52);
 /// A focused menu item.
