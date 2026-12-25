@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|turkish|tutorial]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|turkish|tutorial|store|store-tr]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -17,7 +17,9 @@
 //! objectives to find on the ground, near enough to see; with `hunt`, a lair,
 //! its morsel and the dragon fed; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
-//! player's first run, taught by the dragon friend.
+//! player's first run, taught by the dragon friend; with `store`, the eight
+//! scenes of the store page (`docs/store/`), and with `store-tr` those in
+//! Turkish.
 //!
 //! `frames` measures instead: what a frame of the camp, of its cliff and of a
 //! fight in the woods costs, on High and Low graphics, pass by pass ([`Measure`]). Two
@@ -471,6 +473,132 @@ fn hunt() -> Vec<Step> {
         Step::Send(vec![Command::Resume]),
         Step::Wait(20),
     ]
+}
+
+/// A run staged for the store page: the hero walks and fights until the hint
+/// at the foot of the screen is gone, then a horde comes.
+fn staged(hero: HeroId, dragon: DragonId, realm: RealmId, boons: &[Boon]) -> Vec<Step> {
+    let mut steps = vec![
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![
+            Command::SetLoadout { hero, weapon: None, dragon, realm },
+            Command::StartRun { seed: Some(7) },
+        ]),
+        Step::Reach(GameState::InRun),
+        Step::Send(boons.iter().map(|&boon| Command::GrantBoon { boon }).collect()),
+    ];
+    for _ in 0..16 {
+        steps.extend([fighting(55), Step::Wait(60), Step::Send(picks())]);
+    }
+    steps
+}
+
+/// The hero walks slowly and strikes, for so many ticks.
+fn fighting(ticks: u32) -> Step {
+    let intent = Intent { movement: (0.35, 0.1), attack: true, ..default() };
+    Step::Send(vec![Command::Heal, Command::Hold { intent, ticks }])
+}
+
+/// Answers the offers of a few level-ups.
+fn picks() -> Vec<Command> {
+    vec![Command::ChooseBoon { index: 0 }; 6]
+}
+
+/// A horde slain at once, which lures the next boss, and time for it to come.
+fn lure() -> [Step; 8] {
+    let slay = || Step::Send(vec![Command::SpawnHorde { count: 60 }, Command::SmiteMonsters, Command::Heal]);
+    [
+        slay(),
+        Step::Wait(60),
+        Step::Send(picks()),
+        slay(),
+        Step::Wait(60),
+        Step::Send(picks()),
+        Step::Wait(60),
+        Step::Send(picks()),
+    ]
+}
+
+/// The store page's scenes, in the order the page shows them.
+fn store(lang: Lang) -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("store-{name}"));
+    // The offer of a level just won would hide the fight: answered first,
+    // and once more, as an answer can be too early.
+    let clear = |name: &str| {
+        let answered = || [Step::Send(picks()), Step::Wait(3)];
+        answered().into_iter().chain(answered()).chain([Step::Shot(format!("store-{name}"))])
+    };
+    let horde = |count| Step::Send(vec![Command::Heal, Command::SpawnHorde { count }]);
+    let mut steps = vec![Step::Wait(120), Step::Touch, Step::Played, Step::Speak(lang)];
+
+    // The Scorpion Queen, in the open desert.
+    let kivo = [Boon::KinshipOfWyrms, Boon::TwinFlame];
+    steps.extend(staged(HeroId::Warrior, DragonId::Cinder, RealmId::Sunscar, &kivo));
+    steps.extend(lure());
+    // Healed often: the queen and the horde are more than she can stand.
+    let stand = Intent { attack: true, ..default() };
+    for _ in 0..12 {
+        steps.push(Step::Send(vec![
+            Command::Revive,
+            Command::Heal,
+            Command::Hold { intent: stand, ticks: 14 },
+        ]));
+        steps.push(Step::Wait(16));
+    }
+    steps.extend(clear("boss"));
+
+    // A crowd in the snow, in the marsh and by the lava.
+    for (name, hero, dragon, realm) in [
+        ("snow", HeroId::Emberseer, DragonId::Cinder, RealmId::Frostfang),
+        ("marsh", HeroId::Ranger, DragonId::Volta, RealmId::Marsh),
+        ("lava", HeroId::Bastion, DragonId::Rime, RealmId::Caldera),
+    ] {
+        steps.extend(staged(hero, dragon, realm, &[Boon::Wildfire, Boon::EmberHalo]));
+        steps.extend([horde(26), fighting(100), Step::Wait(85)]);
+        steps.extend(clear(name));
+    }
+
+    // The hunt: the dragon fed twice, so that it mixes two powers.
+    let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
+    steps.extend([
+        Step::LairsAwake,
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![
+            Command::SetLoadout {
+                hero: HeroId::Duelist,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            },
+            Command::StartRun { seed: Some(1) },
+        ]),
+        Step::Reach(GameState::InRun),
+    ]);
+    for _ in 0..14 {
+        steps.extend([fighting(55), Step::Wait(60), Step::Send(picks())]);
+    }
+    steps.extend([go(465.0, 72.0), Step::Wait(45)]);
+    steps.extend(clear("hunt"));
+
+    // A level-up's offer, over the fight.
+    steps.extend([
+        Step::Send(vec![Command::GrantEmbers { amount: 400 }, Command::Heal]),
+        Step::Wait(40),
+        shot("kut"),
+        Step::Clear,
+        Step::Go(GameState::Hearth),
+        Step::Wait(100),
+        shot("camp"),
+        Step::Go(GameState::Heroes),
+        Step::Wait(40),
+        shot("heroes"),
+        Step::Wait(10),
+    ]);
+    steps
 }
 
 /// Every menu screen, its name followed by `suffix`.
@@ -963,6 +1091,8 @@ fn main() {
         Some("goals") => goals(),
         Some("hunt") => hunt(),
         Some("tutorial") => tutorial(),
+        Some("store") => store(Lang::En),
+        Some("store-tr") => store(Lang::Tr),
         _ => tour(),
     };
     std::fs::create_dir_all(&out).expect("the shots folder");
