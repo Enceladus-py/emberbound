@@ -79,6 +79,8 @@ pub struct RunRecording {
     grudge: Option<Grudge>,
     /// The Ember Trial picked for the run.
     trial: u32,
+    /// The realm was cleared before the run (#605).
+    cleared: bool,
     /// The wallet when the run started (whether a fall offers the revive).
     gold: u64,
     /// The daily challenge's day, if the run is one.
@@ -101,6 +103,7 @@ impl RunRecording {
             belt: if self.belt.is_empty() { vec![] } else { self.belt.0.to_vec() },
             grudge: self.grudge,
             trial: self.trial,
+            cleared: self.cleared,
             daily: self.daily,
             gold: self.gold,
             steps: self.recorder.steps(),
@@ -142,6 +145,7 @@ fn start_recording(
         grudge: stats.grudge.foe,
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
+        cleared: profile.realm(profile.selected.realm).best_time.is_some(),
         gold: profile.gold,
         daily: daily.day,
         recorder: Recorder::default(),

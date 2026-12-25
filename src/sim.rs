@@ -669,7 +669,7 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     // The Ember Trial it was played at, open as it was then.
     let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
     profile.trial = replay.trial;
-    profile.open_trials(realm, replay.trial);
+    profile.open_trials(realm, replay.trial.max(u32::from(replay.cleared)));
     // A daily's day: one with orders plays them as its objectives.
     app.world_mut().resource_mut::<DailyRun>().day = replay.daily;
     // Queued with the start, so the run's very first step is a recorded one.
@@ -1374,6 +1374,34 @@ mod tests {
         assert!(!matches!(broke, Ok((hash, _)) if hash == live), "the wallet decides the revive");
     }
 
+    /// A realm cleared before sends its first bosses in another order, seed by
+    /// seed (#605); a first visit and a daily keep the listed one.
+    #[test]
+    fn a_cleared_realm_changes_the_order_of_its_bosses() {
+        use emberbound_domain::profile::RealmId;
+        let first = |cleared: bool, daily: Option<u32>, seed: u64| {
+            let mut app = crate::headless_gameplay();
+            if cleared {
+                app.world_mut().resource_mut::<PlayerProfile>().open_trials(RealmId::Emberwood, 1);
+            }
+            app.world_mut().resource_mut::<DailyRun>().day = daily;
+            let start = Command::StartRun { seed: Some(seed) };
+            app.world_mut().resource_mut::<CommandQueue>().push_back(start);
+            for _ in 0..5 {
+                app.update();
+            }
+            app.world().resource::<RunStats>().next_dragon.expect("a boss is lured")
+        };
+        let seen = |cleared, daily| {
+            let mut bosses: Vec<_> = (1..12).map(|seed| first(cleared, daily, seed)).collect();
+            bosses.dedup();
+            bosses.len()
+        };
+        assert_eq!(seen(false, None), 1, "a first visit");
+        assert_eq!(seen(true, Some(1)), 1, "a daily");
+        assert!(seen(true, None) > 1, "cleared before");
+    }
+
     #[test]
     fn a_replay_wears_the_belt_it_records() {
         use emberbound_domain::potions::PotionId;
@@ -1389,6 +1417,7 @@ mod tests {
             grudge: None,
             gold: 0,
             trial: 0,
+            cleared: false,
             daily: None,
             steps: 12,
             hash: None,

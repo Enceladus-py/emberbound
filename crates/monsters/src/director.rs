@@ -3,10 +3,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, GameSet, GameState, Health, HeroState, Monster, Owner, Player, RunSetup,
-    RunStats, ScreenShake, Tuning, TuningReloaded,
+    ActorDied, ActorKind, Announce, GameRng, GameSet, GameState, Health, HeroState, Monster, Owner, Player,
+    RunSeed, RunSetup, RunStats, ScreenShake, Tuning, TuningReloaded,
 };
-use emberbound_domain::encounter::{Director, SpawnOrder};
+use emberbound_domain::encounter::{BOSS_ORDER_SALT, Director, SpawnOrder};
 use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
@@ -20,11 +20,21 @@ pub(crate) struct RunDirector(pub(crate) Director);
 
 /// Starts the run's pacing from the tuning data in effect when it begins,
 /// with the monster mix and boss chain of the run's realm.
-fn reset_director(tuning: Res<Tuning>, hero: Res<HeroState>, mut director: ResMut<RunDirector>) {
+fn reset_director(
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
+    seed: Res<RunSeed>,
+    mut director: ResMut<RunDirector>,
+) {
     *director =
         RunDirector(Director::new(tuning.director.clone(), tuning.realms.spec(hero.realm), &tuning.bestiary));
     // An Ember Trial: a harder horde (and tougher bosses, see `spawn_dragon`).
     director.set_trial(hero.trial);
+    // A realm cleared before: its bosses in another order (#605), from dice
+    // of their own.
+    if hero.returning {
+        director.shuffle_bosses(&tuning.bestiary, &mut GameRng::new(seed.current ^ BOSS_ORDER_SALT));
+    }
 }
 
 /// Hands reloaded pacing (and the realm's reloaded mix and chain) to the

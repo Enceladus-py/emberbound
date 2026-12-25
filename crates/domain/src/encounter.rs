@@ -10,6 +10,9 @@ use crate::ports::RandomSource;
 use crate::realm::{RealmSpec, Realms};
 use crate::tuning::{TuningError, check_numbers};
 
+/// Mixed into the run's seed for the dice that put the bosses in order (#605).
+pub const BOSS_ORDER_SALT: u64 = 0xB055_0E5A_1170_0605;
+
 /// Something the director wants spawned.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SpawnOrder {
@@ -654,6 +657,9 @@ pub struct Director {
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
     bosses: Vec<BossStep>,
+    /// The leaders of the chain's steps in this run's own order (#605), with
+    /// the share of its listed health each has in its place; empty as listed.
+    order: Vec<(BossKind, f32)>,
     /// Who comes through the broken gate once the chain has fallen.
     gate: Gate,
     /// The kinds that arrive in groups (packs, swarms), and how many come
@@ -723,6 +729,7 @@ impl Director {
             tide_rose: false,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
+            order: Vec::new(),
             gate: Gate::new(realm, bestiary),
             pacing,
         }
@@ -737,6 +744,52 @@ impl Director {
         self.pack_sizes = pack_sizes(bestiary);
         self.stages = realm.stages.clone();
         self.bosses = realm.bosses.clone();
+        self.put_in_order();
+    }
+
+    /// Lets the chain's bosses come in an order drawn from `rng` (#605): those
+    /// that lead a step on their own, but for the last step's. The kills and
+    /// seconds of a step stay with its place, and so does the health its
+    /// listed boss has, so the run still builds up.
+    pub fn shuffle_bosses(&mut self, bestiary: &Bestiary, rng: &mut dyn RandomSource) {
+        let mut order: Vec<BossKind> = self.bosses.iter().map(|step| step.boss).collect();
+        let mut places = self.free_places();
+        while let Some(place) = places.pop() {
+            // Itself among those still to be dealt.
+            let other = rng.index(places.len() + 1);
+            order.swap(place, *places.get(other).unwrap_or(&place));
+        }
+        let health = |boss| bestiary.dragon(boss).max_health;
+        self.order = self
+            .bosses
+            .iter()
+            .zip(order)
+            .map(|(step, boss)| (boss, health(step.boss) / health(boss)))
+            .collect();
+        self.put_in_order();
+    }
+
+    /// The steps whose bosses may change places: one boss each, not the last.
+    fn free_places(&self) -> Vec<usize> {
+        let last = self.bosses.len().saturating_sub(1);
+        (0..last).filter(|&place| self.bosses[place].with.is_empty()).collect()
+    }
+
+    /// Puts the chain in this run's order; a reloaded chain of other bosses
+    /// stays as listed.
+    fn put_in_order(&mut self) {
+        let sorted = |bosses: Vec<BossKind>| {
+            let mut names: Vec<_> = bosses.iter().map(|boss| format!("{boss:?}")).collect();
+            names.sort();
+            names
+        };
+        let listed = sorted(self.bosses.iter().map(|step| step.boss).collect());
+        if listed != sorted(self.order.iter().map(|(boss, _)| *boss).collect()) {
+            self.order.clear();
+        }
+        for (step, (boss, _)) in self.bosses.iter_mut().zip(&self.order) {
+            step.boss = *boss;
+        }
     }
 
     /// Every kind of lesser monster the realm sends over the whole run, in
@@ -869,7 +922,11 @@ impl Director {
     pub fn boss_might(&self) -> (f32, f32) {
         let minutes = self.elapsed / 60.0 + self.beyond_the_gate();
         let growth = &self.pacing.bosses;
-        (growth.health + growth.health_per_minute * minutes, 1.0 + growth.damage_per_minute * minutes)
+        let place = self.order.get(self.step).filter(|_| !self.cleared).map_or(1.0, |(_, share)| *share);
+        (
+            (growth.health + growth.health_per_minute * minutes) * place,
+            1.0 + growth.damage_per_minute * minutes,
+        )
     }
 
     /// Plays the run at Ember Trial `trial` (0: a plain run).
@@ -1097,6 +1154,42 @@ mod tests {
             }
         }
         assert!(seen > 5);
+    }
+
+    #[test]
+    fn shuffled_bosses_keep_the_last_and_the_build_up() {
+        let (realms, bestiary) = (Realms::shipped(), Bestiary::shipped());
+        let health = |boss| bestiary.dragon(boss).max_health;
+        for &realm in RealmId::ALL {
+            let spec = realms.spec(realm);
+            let listed: Vec<BossKind> = spec.bosses.iter().map(|step| step.boss).collect();
+            let mut orders = Vec::new();
+            for seed in 1..60 {
+                let mut director = Director::new(Pacing::shipped(), spec, &bestiary);
+                let plain = director.boss_might();
+                director.shuffle_bosses(
+                    &bestiary,
+                    &mut TestRng(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15) | 1),
+                );
+                let order: Vec<BossKind> = director.bosses.iter().map(|step| step.boss).collect();
+                assert_eq!(order.last(), listed.last(), "{realm:?}");
+                for (now, was) in director.bosses.iter().zip(&spec.bosses) {
+                    assert_eq!((now.kills_to_lure, now.seconds), (was.kills_to_lure, was.seconds));
+                    assert_eq!(now.with, was.with);
+                    assert!(now.boss == was.boss || was.with.is_empty(), "{realm:?}: a rematch stays");
+                }
+                assert!(listed.iter().all(|boss| order.contains(boss)), "{order:?}");
+                let first = director.boss_might().0 * health(order[0]);
+                assert!((first - plain.0 * health(listed[0])).abs() < 0.1, "as tough as the listed first");
+                // A reload keeps the run's order.
+                director.set_pacing(Pacing::shipped(), spec, &bestiary);
+                assert_eq!(director.bosses.iter().map(|step| step.boss).collect::<Vec<_>>(), order);
+                if !orders.contains(&order) {
+                    orders.push(order);
+                }
+            }
+            assert!(orders.len() >= 2, "{realm:?}: {orders:?}");
+        }
     }
 
     #[test]
