@@ -37,7 +37,7 @@ pub(crate) fn run_result(stats: &RunStats, cleared: bool) -> RunResult {
     RunResult {
         seconds: stats.elapsed,
         dragons_slain: stats.dragons_slain,
-        objectives_done: stats.objectives.completed(),
+        objectives_done: stats.objectives_done(),
         objectives_total: stats.objectives.0.len() as u32,
         cleared,
     }

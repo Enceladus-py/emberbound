@@ -62,6 +62,10 @@ pub struct Pacing {
     /// Who comes once a realm is cleared (left out: the shipped numbers).
     #[serde(default)]
     pub gate: GateRules,
+    /// When one kind floods in on its own between bosses (#602; left out:
+    /// never).
+    #[serde(default)]
+    pub tides: Option<TideRules>,
     /// How bosses grow as the run goes on (left out: they never do).
     #[serde(default)]
     pub bosses: BossGrowth,
@@ -84,6 +88,28 @@ impl Default for BossGrowth {
     fn default() -> Self {
         Self { health: 1.0, health_per_minute: 0.0, damage_per_minute: 0.0 }
     }
+}
+
+/// A tide (#602): `after` seconds into a lure, and every `every` seconds of
+/// it from then on, one kind the realm sends at that time floods in on its
+/// own for `seconds`. Waves come `interval` times as far apart meanwhile, and
+/// `extra` more lesser monsters may stand at once. None rises while the hero
+/// is badly hurt ([`Breather`]), and a boss ends the one that runs.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TideRules {
+    pub after: f32,
+    pub every: f32,
+    pub seconds: f32,
+    pub interval: f32,
+    pub extra: u32,
+}
+
+/// The tide that runs now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Tide {
+    kind: MonsterKind,
+    left: f32,
 }
 
 /// The broken gate of a cleared realm (#553): every `kills_to_lure` kills
@@ -387,6 +413,23 @@ impl Pacing {
                 ("damage_per_minute", self.bosses.damage_per_minute, false),
             ],
         )?;
+        if let Some(tides) = self.tides {
+            check_numbers(
+                "tides",
+                &[
+                    ("after", tides.after, false),
+                    ("every", tides.every, true),
+                    ("seconds", tides.seconds, true),
+                    ("interval", tides.interval, true),
+                ],
+            )?;
+            if tides.seconds >= tides.every {
+                return fail(format!(
+                    "tides: seconds must be less than every, got {} and {}",
+                    tides.seconds, tides.every
+                ));
+            }
+        }
         if self.max_waves_per_tick == 0 {
             return fail("max_waves_per_tick must be at least 1".into());
         }
@@ -491,11 +534,24 @@ pub fn validate_stages(name: &str, stages: &[Stage]) -> Result<(), TuningError> 
 
 /// The monster mix after `dragons_slain` dragons and `seconds` of the run:
 /// the last stage reached.
-fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
+pub(crate) fn stage_of(stages: &[Stage], dragons_slain: u32, seconds: f32) -> &Stage {
     stages
         .iter()
         .rfind(|stage| stage.dragons_slain <= dragons_slain && stage.after_seconds <= seconds)
         .expect("validated: the first stage starts at 0")
+}
+
+/// One kind of `table` (never empty), as likely as its weight.
+fn pick(table: &[(MonsterKind, f32)], rng: &mut dyn RandomSource) -> MonsterKind {
+    let total: f32 = table.iter().map(|(_, w)| w).sum();
+    let mut roll = rng.range(0.0, total);
+    for (kind, weight) in table {
+        if roll < *weight {
+            return *kind;
+        }
+        roll -= weight;
+    }
+    table[table.len() - 1].0
 }
 
 /// Every kind of `bestiary` that arrives in a group (a pack hunter, a
@@ -622,6 +678,13 @@ pub struct Director {
     cleared: bool,
     /// The chain fell since [`Self::take_cleared`] last asked.
     just_cleared: bool,
+    tide: Option<Tide>,
+    /// The kind of the last tide: the next is of another.
+    last_tide: Option<MonsterKind>,
+    /// Seconds of this lure at which the next tide rises.
+    next_tide: f32,
+    /// A tide rose since [`Self::take_tide`] last asked.
+    tide_rose: bool,
 }
 
 impl Default for Director {
@@ -654,6 +717,10 @@ impl Director {
             standing: 0,
             cleared: false,
             just_cleared: false,
+            tide: None,
+            last_tide: None,
+            next_tide: pacing.tides.map_or(0.0, |tides| tides.after),
+            tide_rose: false,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
             gate: Gate::new(realm, bestiary),
@@ -718,6 +785,46 @@ impl Director {
     /// Whether the chain fell since the last time this was asked.
     pub fn take_cleared(&mut self) -> bool {
         std::mem::take(&mut self.just_cleared)
+    }
+
+    /// The kind that floods in now, if a tide runs.
+    pub fn tide(&self) -> Option<MonsterKind> {
+        self.tide.map(|tide| tide.kind)
+    }
+
+    /// The kind of a tide that rose since the last time this was asked.
+    pub fn take_tide(&mut self) -> Option<MonsterKind> {
+        std::mem::take(&mut self.tide_rose).then(|| self.tide()).flatten()
+    }
+
+    /// Runs the tides on by `dt` seconds of the lure.
+    fn turn_tide(&mut self, dt: f32, rng: &mut dyn RandomSource) {
+        let Some(rules) = self.pacing.tides else {
+            self.tide = None;
+            return;
+        };
+        if let Some(tide) = &mut self.tide {
+            tide.left -= dt;
+            if tide.left <= 0.0 {
+                self.tide = None;
+            }
+        }
+        if self.tide.is_some() || self.luring_for < self.next_tide || self.breathing() {
+            return;
+        }
+        // Counted from here, so one a hurt hero held back is not made up for.
+        self.next_tide = self.luring_for + rules.every;
+        let sent = &stage_of(&self.stages, self.dragons_slain, self.elapsed).monsters;
+        let others: Vec<(MonsterKind, f32)> =
+            sent.iter().copied().filter(|&(kind, _)| Some(kind) != self.last_tide).collect();
+        // A stage of a single kind is a tide already.
+        if sent.len() < 2 || others.is_empty() {
+            return;
+        }
+        let kind = pick(&others, rng);
+        self.tide = Some(Tide { kind, left: rules.seconds });
+        self.last_tide = Some(kind);
+        self.tide_rose = true;
     }
 
     /// The bosses of the current step that still stand while it is fought
@@ -795,7 +902,13 @@ impl Director {
             + self.elapsed / cap.plus_one_every
             + self.trial as f32 * self.pacing.trials.monster_cap)
             .min(cap.max as f32) as usize;
-        eased(most, ease)
+        let extra = self.tide_rules().map_or(0, |tides| tides.extra as usize);
+        eased(most + extra, ease)
+    }
+
+    /// The rules of the tide that runs now.
+    fn tide_rules(&self) -> Option<TideRules> {
+        self.pacing.tides.filter(|_| self.tide.is_some())
     }
 
     fn kills_needed(&self) -> u32 {
@@ -821,20 +934,15 @@ impl Director {
             - self.elapsed / interval.minus_one_every)
             .max(interval.min);
         let base = if self.dragon_active { base * interval.during_dragon } else { base };
+        let base = self.tide_rules().map_or(base, |tides| base * tides.interval);
         if self.breathing() { base * self.pacing.breather.interval } else { base }
     }
 
     fn pick_monster(&self, rng: &mut dyn RandomSource) -> MonsterKind {
-        let table = &stage_of(&self.stages, self.dragons_slain, self.elapsed).monsters;
-        let total: f32 = table.iter().map(|(_, w)| w).sum();
-        let mut roll = rng.range(0.0, total);
-        for (kind, weight) in table {
-            if roll < *weight {
-                return *kind;
-            }
-            roll -= weight;
+        if let Some(kind) = self.tide() {
+            return kind;
         }
-        table[table.len() - 1].0
+        pick(&stage_of(&self.stages, self.dragons_slain, self.elapsed).monsters, rng)
     }
 
     /// Advances the run by `dt` seconds and returns what should spawn now.
@@ -864,8 +972,13 @@ impl Director {
                 self.gate.draw(&self.pacing.gate, rng);
             }
             self.dragon_active = true;
+            self.tide = None;
             self.standing = bosses.len() as u32;
             orders.extend(bosses.into_iter().map(SpawnOrder::Dragon));
+        }
+
+        if !self.dragon_active {
+            self.turn_tide(dt, rng);
         }
 
         // The timer carries its overshoot into the next interval, so the
@@ -929,6 +1042,7 @@ impl Director {
         self.dragon_active = false;
         self.kills_since_dragon = 0;
         self.luring_for = 0.0;
+        self.next_tide = self.pacing.tides.map_or(0.0, |tides| tides.after);
         if self.cleared {
             self.gate.open();
             return false;
@@ -983,6 +1097,55 @@ mod tests {
             }
         }
         assert!(seen > 5);
+    }
+
+    #[test]
+    fn a_tide_brings_one_kind_and_the_next_another() {
+        let mut pacing = Pacing::shipped();
+        let rules = pacing.tides.expect("shipped");
+        // Never a boss: the lure lasts as long as the test.
+        let mut realm = woods();
+        realm.bosses[0].seconds = 10_000.0;
+        pacing.packs.chance = 0.0;
+        let (mut director, mut rng) = (Director::new(pacing, &realm, &Bestiary::shipped()), TestRng(7));
+        // Past the stages with a single kind.
+        director.elapsed = 400.0;
+        let calm = (director.monster_cap(), director.spawn_interval());
+        let mut tides = Vec::new();
+        while director.luring_for < rules.after + 3.0 * rules.every - 1.0 {
+            let orders = director.tick(0.1, 0, &mut rng);
+            tides.extend(director.take_tide());
+            if let Some(tide) = director.tide() {
+                assert!(director.monster_cap() > calm.0 && director.spawn_interval() < calm.1);
+                for order in orders {
+                    let (SpawnOrder::Monster { kind, .. } | SpawnOrder::Pack { kind, .. }) = order else {
+                        panic!("{order:?}");
+                    };
+                    assert_eq!(kind, tide);
+                }
+            }
+        }
+        assert_eq!(tides.len(), 3, "{tides:?}");
+        assert!(tides.windows(2).all(|pair| pair[0] != pair[1]), "{tides:?}");
+        assert_eq!(director.tide(), None, "each is over in time");
+    }
+
+    #[test]
+    fn a_tide_waits_for_a_hurt_hero_and_ends_with_a_boss() {
+        let (mut director, mut rng) = (Director::default(), TestRng(7));
+        let rules = Pacing::shipped().tides.expect("shipped");
+        director.elapsed = 400.0;
+        director.luring_for = rules.after;
+        director.set_hero_health(0.1);
+        director.tick(0.1, 0, &mut rng);
+        assert_eq!(director.tide(), None, "badly hurt");
+        director.set_hero_health(1.0);
+        director.tick(0.1, 0, &mut rng);
+        assert!(director.tide().is_some());
+        lure(&mut director, &mut rng);
+        assert_eq!(director.tide(), None, "a boss is out");
+        director.tick(rules.after, 0, &mut rng);
+        assert_eq!(director.tide(), None, "and none rises while it is");
     }
 
     #[test]
@@ -1445,6 +1608,7 @@ mod tests {
             Pacing::from_ron(&text),
             Ok(Pacing {
                 breather: Breather::default(),
+                tides: None,
                 trials: Trials::default(),
                 bosses: BossGrowth::default(),
                 ..pacing.clone()

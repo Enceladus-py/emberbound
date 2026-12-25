@@ -179,6 +179,13 @@ impl RealmSpec {
         kinds
     }
 
+    /// The kinds the waves bring after `dragons_slain` bosses and `seconds`
+    /// of a run.
+    pub fn monsters_at(&self, dragons_slain: u32, seconds: f32) -> Vec<crate::bestiary::MonsterKind> {
+        let stage = crate::encounter::stage_of(&self.stages, dragons_slain, seconds);
+        stage.monsters.iter().map(|(kind, _)| *kind).collect()
+    }
+
     /// The boss that leads the last step of the chain: in a realm whose
     /// last step is one boss, the one whose fall wins a run.
     pub fn final_boss(&self) -> Option<crate::bestiary::BossKind> {

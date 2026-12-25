@@ -72,6 +72,12 @@
         per_minute: 0.5,
         per_minute_squared: 0.1,
     ),
+    // Tides (#602; left out: none): `after` seconds into a lure, then every
+    // `every` seconds of it, one kind the realm sends at that time floods in
+    // alone for `seconds`, in waves `interval` times as far apart, with
+    // `extra` more lesser monsters allowed at once. None while the hero is
+    // badly hurt; a boss ends it.
+    tides: Some((after: 75.0, every: 95.0, seconds: 22.0, interval: 0.6, extra: 10)),
     // Bosses are tougher the later they come (#596): they have
     // `health` times their listed health, and each minute of the run gives
     // them this share of their listed health and damage more. After the clear

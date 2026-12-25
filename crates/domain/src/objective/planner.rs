@@ -7,7 +7,27 @@ use super::{
 use crate::bestiary::MonsterKind;
 use crate::math;
 use crate::ports::RandomSource;
-use crate::world::{TileSource, WorldMap};
+use crate::world::{Tile, TileSource, WorldMap};
+
+/// `ground` as if the run had started on the tile `start`.
+struct From<'a> {
+    ground: &'a dyn TileSource,
+    start: (i32, i32),
+}
+
+impl TileSource for From<'_> {
+    fn tile(&self, x: i32, y: i32) -> Tile {
+        self.ground.tile(x, y)
+    }
+
+    fn spawn_point(&self) -> (f32, f32) {
+        WorldMap::tile_center(self.start.0, self.start.1)
+    }
+
+    fn bounds(&self) -> Option<(f32, f32)> {
+        self.ground.bounds()
+    }
+}
 
 /// Draws a run's objectives.
 pub struct ObjectivePlanner;
@@ -40,20 +60,7 @@ impl ObjectivePlanner {
         let mut pool = rules.pool();
         let mut drawn = Vec::new();
         while drawn.len() < rules.per_run as usize && !pool.is_empty() {
-            let total: u32 = pool.iter().map(|(_, weight)| weight).sum();
-            let mut pick = rng.index(total as usize) as u32;
-            let index = pool
-                .iter()
-                .position(|&(_, weight)| {
-                    if pick < weight {
-                        true
-                    } else {
-                        pick -= weight;
-                        false
-                    }
-                })
-                .unwrap_or(pool.len() - 1);
-            let (kind, _) = pool.remove(index);
+            let kind = Self::pick_kind(&mut pool, rng);
             drawn.extend(Self::apart(kind, rules, monsters, ground, rng, &drawn));
         }
         RunObjectives(drawn)
@@ -76,6 +83,61 @@ impl ObjectivePlanner {
             drawn.extend(Self::apart(kind, rules, monsters, ground, rng, &drawn));
         }
         RunObjectives(drawn)
+    }
+
+    /// Puts a new objective in the place of each one done or missed (#603),
+    /// each of a kind not on the list, neither open nor just gone. What
+    /// they place lies as far from the hero's tile `hero` as a run's first
+    /// ones do from its start. None that runs against the run's clock is
+    /// drawn. One that finds no replacement stays. Returns how many of those
+    /// replaced were done, or `None` if none was replaced.
+    pub fn renew(
+        objectives: &mut RunObjectives,
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        hero: (i32, i32),
+        rng: &mut dyn RandomSource,
+    ) -> Option<u32> {
+        let ground = From { ground, start: hero };
+        let mut pool = rules.pool();
+        pool.retain(|(kind, _)| {
+            !kind.can_fail() && objectives.0.iter().all(|state| state.objective.kind() != *kind)
+        });
+        let mut done = None;
+        for index in 0..objectives.0.len() {
+            let old = objectives.0[index];
+            if !old.is_done() && !old.is_failed() {
+                continue;
+            }
+            while !pool.is_empty() {
+                let kind = Self::pick_kind(&mut pool, rng);
+                if let Some(new) = Self::apart(kind, rules, monsters, &ground, rng, &objectives.0) {
+                    objectives.0[index] = new;
+                    done = Some(done.unwrap_or(0) + u32::from(old.is_done()));
+                    break;
+                }
+            }
+        }
+        done
+    }
+
+    /// Takes one kind out of `pool` (never empty), as likely as its weight.
+    fn pick_kind(pool: &mut Vec<(ObjectiveKind, u32)>, rng: &mut dyn RandomSource) -> ObjectiveKind {
+        let total: u32 = pool.iter().map(|(_, weight)| weight).sum();
+        let mut pick = rng.index(total as usize) as u32;
+        let index = pool
+            .iter()
+            .position(|&(_, weight)| {
+                if pick < weight {
+                    true
+                } else {
+                    pick -= weight;
+                    false
+                }
+            })
+            .unwrap_or(pool.len() - 1);
+        pool.remove(index).0
     }
 
     /// An objective of `kind` whose places lie `rules.apart` tiles or more
@@ -279,7 +341,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::objective::KindWeight;
+    use crate::objective::{KindWeight, ObjectiveEvent};
     use crate::ports::testing::TestRng;
     use crate::world::Tile;
 
@@ -317,6 +379,42 @@ mod tests {
             drawn.dedup();
             assert_eq!(drawn.len(), 3, "seed {seed}: a kind repeats");
             assert_eq!(objectives.completed(), 0);
+        }
+    }
+
+    #[test]
+    fn the_done_and_the_missed_make_way_for_new_kinds_round_the_hero() {
+        let map = meadow(400);
+        let hero = (120, 260);
+        for seed in 1..200 {
+            let open = ObjectiveState::new(Objective::Keen { count: 5 });
+            let mut done = ObjectiveState::new(Objective::Hunter { kind: MonsterKind::Bat, count: 1 });
+            done.record(ObjectiveEvent::Slain { kind: MonsterKind::Bat, elite: false });
+            let mut missed = ObjectiveState::new(Objective::Reckoning { minutes: 1 });
+            missed.record(ObjectiveEvent::Step { seconds: 1.0, hero: None, elapsed: 90.0, level: 1 });
+            assert!(done.is_done() && missed.is_failed());
+            let mut list = RunObjectives(vec![done, open, missed]);
+            let rules = ObjectiveRules::shipped();
+            let renewed = ObjectivePlanner::renew(&mut list, &rules, &MONSTERS, &map, hero, &mut rng(seed));
+            assert_eq!(renewed, Some(1), "one of the two was done");
+            assert_eq!(list.0[1], open, "what is open stays");
+            let mut now = kinds(&list);
+            for kind in [now[0], now[2]] {
+                assert!(!kind.can_fail(), "{kind:?} runs against the clock");
+                assert!(kind != ObjectiveKind::Hunter, "a kind just done");
+            }
+            now.sort();
+            now.dedup();
+            assert_eq!(now.len(), 3, "seed {seed}: a kind repeats");
+            for place in list.places() {
+                let (x, y) = place.tile();
+                let off = math::hypot((x - hero.0) as f32, (y - hero.1) as f32);
+                assert!(off <= 92.0, "seed {seed}: {place:?} lies {off} tiles off");
+            }
+            // Nothing to replace: nothing changes.
+            let kept = list.clone();
+            let again = ObjectivePlanner::renew(&mut list, &rules, &MONSTERS, &map, hero, &mut rng(seed));
+            assert_eq!((again, list), (None, kept));
         }
     }
 

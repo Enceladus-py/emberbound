@@ -769,6 +769,13 @@ pub enum Key {
     /// The lairs wake, early in a run, and what they are for.
     LairsMove,
     LairsMoveHint,
+    /// New objectives after a boss (#603).
+    NewObjectives,
+    NewObjectivesHint,
+    /// A tide of one kind rises (#602).
+    TideRises,
+    /// `{0}` the kind.
+    TideOf,
     LairsWake,
     LairsWakeHint,
     /// The first ride of a run (#591), and how it goes: `{0}` the dragon.
@@ -1100,6 +1107,10 @@ impl Key {
             Key::GuestsArrive,
             Key::LairsMove,
             Key::LairsMoveHint,
+            Key::NewObjectives,
+            Key::NewObjectivesHint,
+            Key::TideRises,
+            Key::TideOf,
             Key::LairsWake,
             Key::LairsWakeHint,
             Key::RideBegins,

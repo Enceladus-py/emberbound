@@ -100,7 +100,7 @@ fn fill(feats: &mut RunFeats, stats: &RunStats, hero: &HeroState) {
     let held = || Boon::ALL.into_iter().filter(|&boon| hero.stats.stacks(boon) > 0);
     feats.boons_held = held().count() as u32;
     feats.cursed_boons = held().filter(|boon| boon.is_cursed()).count() as u32;
-    feats.objectives_done = stats.objectives.completed();
+    feats.objectives_done = stats.objectives_done();
     feats.objectives_total = stats.objectives.0.len() as u32;
 }
 

@@ -7,7 +7,7 @@ use emberbound_core::{
     RunStats, ScreenShake, Tuning, TuningReloaded,
 };
 use emberbound_domain::encounter::{Director, SpawnOrder};
-use emberbound_domain::lexicon::{Key, text};
+use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
 use crate::dragon::bring_in;
@@ -89,6 +89,14 @@ pub(crate) fn direct(
         announce.write(Announce {
             title: text(lang, Key::RealmCleared).into(),
             subtitle: text(lang, Key::EncoreBegins).into(),
+        });
+    }
+    // One kind floods in on its own for a while (#602).
+    if let Some(kind) = director.take_tide() {
+        let lang = spawner.language.0;
+        announce.write(Announce {
+            title: text(lang, Key::TideRises).into(),
+            subtitle: fill(lang, Key::TideOf, &[&text(lang, Key::Monster(kind))]),
         });
     }
     for order in orders {

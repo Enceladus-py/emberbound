@@ -29,7 +29,7 @@ use emberbound_domain::lexicon::{Key, fill, text, upper};
 use emberbound_domain::objective::{ObjectiveState, Place, elite_name};
 use emberbound_domain::world::WorldMap;
 
-use crate::map::icons::{kind_icon, map_icon};
+use crate::map::icons::{kind_icon, map_icon, show_icon};
 use crate::theme::{self, font};
 use crate::widgets::{label, say, scrim, set_text};
 
@@ -78,6 +78,10 @@ struct ObjectiveLine(usize);
 /// The tracker's panel: a tap or click on it folds or opens it.
 #[derive(Component)]
 struct Tracker;
+
+/// The icon of the run's objective at this index.
+#[derive(Component)]
+struct ObjectiveIcon(usize);
 
 /// The title line's words.
 #[derive(Component)]
@@ -130,28 +134,25 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(toggle_by_click);
 }
 
-/// Whether two lists are the same draw (and so can be compared line by
-/// line): not when a new run began between them.
-fn same_draw(before: &[ObjectiveState], now: &[ObjectiveState]) -> bool {
-    before.len() == now.len() && before.iter().zip(now).all(|(before, now)| before.objective == now.objective)
+/// The indices of the lines that name the same objective in both lists: not
+/// those of another run, or that made way for a new one (#603).
+fn same_lines<'a>(
+    before: &'a [ObjectiveState],
+    now: &'a [ObjectiveState],
+) -> impl Iterator<Item = usize> + 'a {
+    (0..now.len().min(before.len())).filter(|&index| before[index].objective == now[index].objective)
 }
 
 /// The indices of the objectives done in `now` that were open in `before`.
-/// Nothing when the two are different draws (a new run began).
+/// None that is not the same objective in both.
 fn newly_done(before: &[ObjectiveState], now: &[ObjectiveState]) -> Vec<usize> {
-    if !same_draw(before, now) {
-        return Vec::new();
-    }
-    (0..now.len()).filter(|&index| now[index].is_done() && !before[index].is_done()).collect()
+    same_lines(before, now).filter(|&index| now[index].is_done() && !before[index].is_done()).collect()
 }
 
 /// The indices of the objectives missed in `now` that were still open in
-/// `before`. Nothing when the two are different draws.
+/// `before`. None that is not the same objective in both.
 fn newly_failed(before: &[ObjectiveState], now: &[ObjectiveState]) -> Vec<usize> {
-    if !same_draw(before, now) {
-        return Vec::new();
-    }
-    (0..now.len()).filter(|&index| now[index].is_failed() && !before[index].is_failed()).collect()
+    same_lines(before, now).filter(|&index| now[index].is_failed() && !before[index].is_failed()).collect()
 }
 
 /// Fills the HUD's slot with a line per objective, once per run (the HUD,
@@ -213,7 +214,7 @@ fn spawn_tracker(
             Pickable::IGNORE,
             ChildOf(tracker),
             children![
-                map_icon(&library, kind_icon(state.objective.kind()), 2.0),
+                (map_icon(&library, kind_icon(state.objective.kind()), 2.0), ObjectiveIcon(index)),
                 (
                     label("", font::SMALL, theme::PARCHMENT),
                     wrapped(),
@@ -242,11 +243,17 @@ fn update_tracker(
     language: Res<Language>,
     mut lines: Query<(&ObjectiveLine, &mut Text, &mut TextColor)>,
     mut titles: Query<(&TrackerTitle, &mut Text), Without<ObjectiveLine>>,
+    mut icons: Query<(&ObjectiveIcon, &mut ImageNode)>,
 ) {
     let lang = language.0;
     if language.is_changed() {
         for (title, mut shown) in &mut titles {
             set_text(&mut shown, say(lang, title.0));
+        }
+    }
+    for (ObjectiveIcon(index), mut image) in &mut icons {
+        if let Some(state) = stats.objectives.0.get(*index) {
+            show_icon(&mut image, kind_icon(state.objective.kind()));
         }
     }
     for (ObjectiveLine(index), mut shown, mut color) in &mut lines {
@@ -329,18 +336,21 @@ fn place_tracker(
 }
 
 /// A banner for each objective done or missed since last frame; one for the
-/// lot when that finished them all, which also tells of the chest's boon
-/// pick.
+/// one that opens the chest, which also tells of its boon pick.
 fn announce_changes(
     stats: Res<RunStats>,
     language: Res<Language>,
     mut shown: Local<Vec<ObjectiveState>>,
+    mut chest: Local<bool>,
     mut announce: MessageWriter<Announce>,
 ) {
     let now = &stats.objectives;
     let done = newly_done(&shown, &now.0);
     let lang = language.0;
-    if !done.is_empty() && now.all_done() {
+    let was_open = std::mem::replace(&mut *chest, stats.chest_open());
+    let opened = stats.chest_open() && !was_open;
+    // Also when the boss's fall that did the last one has already replaced it.
+    if opened {
         announce.write(Announce {
             title: text(lang, Key::AllObjectivesDone).into(),
             subtitle: text(lang, Key::ChestFound).into(),
