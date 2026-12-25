@@ -13,6 +13,9 @@ pub const GOLD_PER_MINUTE: u64 = 10;
 pub const GOLD_PER_DRAGON: u64 = 150;
 /// Gold for each side objective finished.
 pub const GOLD_PER_OBJECTIVE: u64 = 75;
+/// Gold on top for each one past the run's first full list, which gave an item
+/// and a kut (#609).
+pub const GOLD_PER_LATE_OBJECTIVE: u64 = 50;
 /// A cleared realm pays this share of the rest on top, in percent (so the
 /// whole run pays 1.5×).
 pub const CLEAR_BONUS_PERCENT: u64 = 50;
@@ -25,6 +28,8 @@ pub struct RunTally {
     pub seconds: f32,
     pub dragons_slain: u32,
     pub objectives_done: u32,
+    /// How many of them were done past the first full list.
+    pub objectives_late: u32,
     /// The realm's last boss fell.
     pub cleared: bool,
     /// The Forge's Greed share on top of everything else, in percent.
@@ -71,7 +76,7 @@ impl Payout {
 }
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
-/// and objectives × 75, half as much again for a cleared realm, and Greed's
+/// and objectives × 75 (those past the first full list × 125), half as much again for a cleared realm, and Greed's
 /// share of all that on top. A settled grudge pays its own gold beside it, and
 /// what the run spent is taken off (no share counts either).
 pub fn payout(run: &RunTally) -> Payout {
@@ -80,7 +85,9 @@ pub fn payout(run: &RunTally) -> Payout {
         kills: u64::from(run.kills).saturating_mul(GOLD_PER_KILL),
         minutes: minutes.saturating_mul(GOLD_PER_MINUTE),
         dragons: u64::from(run.dragons_slain).saturating_mul(GOLD_PER_DRAGON),
-        objectives: u64::from(run.objectives_done).saturating_mul(GOLD_PER_OBJECTIVE),
+        objectives: u64::from(run.objectives_done)
+            .saturating_mul(GOLD_PER_OBJECTIVE)
+            .saturating_add(u64::from(run.objectives_late).saturating_mul(GOLD_PER_LATE_OBJECTIVE)),
         clear_bonus: 0,
         greed: 0,
         grudge: 0,
@@ -138,6 +145,12 @@ mod tests {
             Payout { kills: 240, minutes: 50, dragons: 150, objectives: 150, ..Payout::default() }
         );
         assert_eq!(paid.total(), 590);
+    }
+
+    #[test]
+    fn objectives_past_the_first_list_pay_more() {
+        let run = RunTally { objectives_done: 5, objectives_late: 2, ..RunTally::default() };
+        assert_eq!(payout(&run).objectives, 5 * 75 + 2 * 50);
     }
 
     #[test]

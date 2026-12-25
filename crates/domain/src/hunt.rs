@@ -1,10 +1,13 @@
 //! The hunt (#567): foes have lairs on the map, and the dragon friend becomes
-//! what it eats there. A lair's guards rise when the hero steps in; beaten,
-//! they leave a morsel, and the dragon fed with it takes on that foe's power
-//! for the run. It holds a few at once, and two held together mix.
+//! what it eats there. Between two bosses a pair of lairs stands open (#610),
+//! each with a [`Challenge`] of its own; the one the hero wins leaves a
+//! morsel, and the dragon fed with it takes on that foe's power for the run.
+//! Eating at one shuts the other, and the next pair opens once a boss has
+//! fallen. The dragon holds a few powers at once, and two held together mix.
 //!
-//! [`HuntRules::plan`] lays out a run's lairs, [`Hunt::step`] moves them on
-//! each gameplay step, and [`HuntRules::power`] is what the meals come to.
+//! [`HuntRules::plan`] lays out a run's first pair and [`HuntRules::open_pair`]
+//! every later one, [`Hunt::step`] moves them on each gameplay step, and
+//! [`HuntRules::power`] is what the meals come to.
 //! The numbers are data: `assets/data/hunt.ron`.
 
 use std::collections::BTreeMap;
@@ -12,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
-use crate::bestiary::MonsterKind;
+use crate::bestiary::{Behavior, MonsterKind, MonsterSpec};
 use crate::companion::{Chain, Chill, CompanionSpec, Curse};
 use crate::math;
 use crate::objective::{PLANNING_REACH, clear_of};
@@ -29,6 +32,8 @@ pub const HUNT_SALT: u64 = 0x4A97_0EA7_0D1E_0567;
 const SPOT_TRIES: usize = 24;
 /// Turns looked at to each side when none of those was open.
 const SWEEP: i32 = 64;
+/// How many lairs stand open at a time: a choice of one or the other.
+const PAIR: usize = 2;
 
 /// What the dragon friend can eat, by the foe it comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -108,6 +113,21 @@ impl Meal {
             Meal::AshWraith => MonsterKind::AshWraith,
         }
     }
+}
+
+/// What a lair asks of the hero (#610).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Challenge {
+    /// Stand in its ring for a while, as guards come in waves.
+    Hold,
+    /// Beat its one giant guard.
+    Giant,
+    /// Catch the meal, which runs away.
+    Runaway,
+}
+
+impl Challenge {
+    pub const ALL: [Challenge; 3] = [Challenge::Hold, Challenge::Giant, Challenge::Runaway];
 }
 
 /// What two meals held together make.
@@ -319,6 +339,94 @@ pub struct MealSpec {
     pub power: Power,
 }
 
+impl MealSpec {
+    /// How many guards there are of it, taken over many lairs.
+    fn crowd(&self) -> f32 {
+        (self.guards.0 + self.guards.1) as f32 * 0.5
+    }
+}
+
+/// Holding a lair's ground (`hunt.ron` explains each).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoldRules {
+    pub seconds: f32,
+    pub every: f32,
+    pub share: f32,
+    pub from: (f32, f32),
+    pub slips: f32,
+    pub leaves: f32,
+}
+
+/// A lair's one giant guard.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GiantRules {
+    pub health: f32,
+    pub damage: f32,
+    pub size: f32,
+    pub speed: f32,
+}
+
+impl GiantRules {
+    /// The giant's stats, from `base` (its kind's at the run's difficulty):
+    /// it stands for all the guards the lair would have had.
+    pub fn spec(&self, base: &MonsterSpec, meal: &MealSpec) -> MonsterSpec {
+        let mut spec = *base;
+        spec.max_health *= self.health * meal.crowd();
+        spec.contact_damage *= self.damage;
+        spec.speed *= self.speed;
+        spec.radius *= self.size;
+        spec.xp_reward = (spec.xp_reward as f32 * meal.crowd()).round() as u32;
+        spec
+    }
+}
+
+/// A meal that runs away.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunawayRules {
+    pub health: f32,
+    pub sees: f32,
+    pub sprint: (f32, f32),
+    pub tired: (f32, f32),
+    pub reach: f32,
+}
+
+impl RunawayRules {
+    /// The runaway's stats, from `base`: on foot, harmless and with none of
+    /// its kind's tricks, as all it does is run.
+    pub fn spec(&self, base: &MonsterSpec, meal: &MealSpec) -> MonsterSpec {
+        MonsterSpec {
+            kind: base.kind,
+            max_health: base.max_health * self.health * meal.crowd(),
+            speed: self.sprint.0,
+            contact_damage: 0.0,
+            armor: base.armor,
+            xp_reward: (base.xp_reward as f32 * meal.crowd()).round() as u32,
+            radius: base.radius,
+            flies: false,
+            behavior: Behavior::Chase,
+            ice_trail: None,
+            venom: None,
+            swarm: None,
+            latches: false,
+            shield: None,
+            splits: None,
+            evades: None,
+            bursts: None,
+            drums: None,
+        }
+    }
+
+    /// How fast it runs `ran` seconds into its flight: a sprint, then a
+    /// tired stretch, over and over.
+    pub fn speed(&self, ran: f32) -> f32 {
+        let turn = self.sprint.1 + self.tired.1;
+        if ran.rem_euclid(turn) < self.sprint.1 { self.sprint.0 } else { self.tired.0 }
+    }
+}
+
 /// The hunt's numbers, as read from `assets/data/hunt.ron`, which explains
 /// each.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -332,7 +440,9 @@ pub struct HuntRules {
     pub wakes_after: f32,
     pub reach: f32,
     pub stand: f32,
-    pub refill: f32,
+    pub hold: HoldRules,
+    pub giant: GiantRules,
+    pub runaway: RunawayRules,
     pub room: usize,
     pub kuts_every_until: u32,
     pub meals: BTreeMap<Meal, MealSpec>,
@@ -373,10 +483,35 @@ impl HuntRules {
                 ("wakes_after", self.wakes_after, false),
                 ("reach", self.reach, true),
                 ("stand", self.stand, true),
-                ("refill", self.refill, true),
+                ("hold seconds", self.hold.seconds, true),
+                ("hold every", self.hold.every, true),
+                ("hold share", self.hold.share, true),
+                ("hold from", self.hold.from.0, false),
+                ("hold slips", self.hold.slips, false),
+                ("hold leaves", self.hold.leaves, true),
+                ("giant health", self.giant.health, true),
+                ("giant damage", self.giant.damage, true),
+                ("giant size", self.giant.size, true),
+                ("giant speed", self.giant.speed, true),
+                ("runaway health", self.runaway.health, true),
+                ("runaway sees", self.runaway.sees, true),
+                ("runaway sprint", self.runaway.sprint.0, true),
+                ("runaway sprint seconds", self.runaway.sprint.1, true),
+                ("runaway tired", self.runaway.tired.0, false),
+                ("runaway tired seconds", self.runaway.tired.1, true),
+                ("runaway reach", self.runaway.reach, true),
             ],
         )?;
-        if self.distance.1 < self.distance.0 || self.spread.1 < self.spread.0 {
+        if self.hold.leaves < self.radius {
+            return fail("hold leaves must be at least the radius".into());
+        }
+        if self.realms.values().any(|meals| !meals.is_empty() && meals.len() < self.room + PAIR) {
+            return fail(format!("a realm needs {PAIR} meals more than the dragon has room for"));
+        }
+        if self.distance.1 < self.distance.0
+            || self.spread.1 < self.spread.0
+            || self.hold.from.1 < self.hold.from.0
+        {
             return fail("distance and spread go from the least to the most".into());
         }
         if self.distance.1 > PLANNING_REACH {
@@ -405,10 +540,8 @@ impl HuntRules {
         Ok(())
     }
 
-    /// Lays out the lairs of a run in `realm`: each in its own part of the
-    /// compass, so a hunt is a way to choose. One that finds no walkable
-    /// ground is left out. They keep `apart` from the tiles `taken` (the
-    /// objectives' places) where they can.
+    /// Lays out the first pair of lairs of a run in `realm`, round where it
+    /// starts (see [`HuntRules::open_pair`]).
     pub fn plan(
         &self,
         realm: RealmId,
@@ -416,68 +549,55 @@ impl HuntRules {
         taken: &[(i32, i32)],
         rng: &mut dyn RandomSource,
     ) -> Hunt {
-        let Some(meals) = self.realms.get(&realm).filter(|meals| !meals.is_empty()) else {
-            return Hunt::default();
-        };
-        let mut order = meals.clone();
-        for last in (1..order.len()).rev() {
-            order.swap(last, rng.index(last + 1));
-        }
         let start = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-        let slice = TAU / order.len() as f32;
+        Hunt { lairs: self.open_pair(realm, ground, start, &[], taken, rng), ..Hunt::default() }
+    }
+
+    /// A pair of lairs in `realm` round the tile `middle`: of meals not in
+    /// `held`, on opposite sides of the compass, and no two with the same
+    /// challenge, so a hunt is a way to choose. One that finds no walkable
+    /// ground is left out. They keep `apart` from the tiles `taken` (the
+    /// objectives' places) where they can.
+    pub fn open_pair(
+        &self,
+        realm: RealmId,
+        ground: &dyn TileSource,
+        middle: (i32, i32),
+        held: &[Meal],
+        taken: &[(i32, i32)],
+        rng: &mut dyn RandomSource,
+    ) -> Vec<Lair> {
+        let mut meals = self.realms.get(&realm).cloned().unwrap_or_default();
+        meals.retain(|meal| !held.contains(meal));
+        if meals.is_empty() {
+            return Vec::new();
+        }
+        let mut challenges = Challenge::ALL.to_vec();
+        let scout = Scout::new(self, ground, middle);
+        let slice = TAU / PAIR as f32;
         let turn = rng.range(0.0, slice);
-        let scout = Scout::new(self, ground, start);
-        let mut lairs: Vec<Lair> = Vec::with_capacity(order.len());
-        for (part, &meal) in order.iter().enumerate() {
+        let mut lairs: Vec<Lair> = Vec::with_capacity(PAIR);
+        for part in 0..PAIR.min(meals.len()) {
+            let meal = meals.swap_remove(rng.index(meals.len()));
+            let challenge = challenges.swap_remove(rng.index(challenges.len()));
             // The middle half of its part, so two never lie side by side.
             let from = turn + slice * (part as f32 + 0.25);
             let others: Vec<_> = lairs.iter().map(|lair| lair.at).collect();
-            let at = scout.place((from, slice * 0.5), false, &others, taken, rng);
-            lairs.extend(at.map(|at| Lair { meal, at, state: LairState::Quiet }));
+            let at = scout.place((from, slice * 0.5), &others, taken, rng);
+            lairs.extend(at.map(|at| Lair { meal, challenge, den: at, at, state: LairState::Quiet }));
         }
-        Hunt { lairs, ..Hunt::default() }
-    }
-
-    /// Moves the lairs `moving` (by index) to new places round the hero's
-    /// tile (#597): as far off as at the start, each in its own part of the
-    /// compass and clear of the others and of the tiles `taken`. One that
-    /// finds no walkable ground stays where it is. Returns whether any moved.
-    pub fn relocate(
-        &self,
-        hunt: &mut Hunt,
-        moving: &[usize],
-        ground: &dyn TileSource,
-        hero: (i32, i32),
-        taken: &[(i32, i32)],
-        rng: &mut dyn RandomSource,
-    ) -> bool {
-        if moving.is_empty() {
-            return false;
-        }
-        let scout = Scout::new(self, ground, hero);
-        let slice = TAU / moving.len() as f32;
-        let turn = rng.range(0.0, TAU);
-        let mut moved = false;
-        for (part, &index) in moving.iter().enumerate() {
-            // Those still to move are in nobody's way.
-            let others: Vec<_> = (0..hunt.lairs.len())
-                .filter(|other| *other != index && !moving[part..].contains(other))
-                .map(|other| hunt.lairs[other].at)
-                .collect();
-            let from = turn + slice * (part as f32 + 0.25);
-            if let Some(at) = scout.place((from, slice * 0.5), true, &others, taken, rng) {
-                hunt.lairs[index].at = at;
-                moved = true;
-            }
-        }
-        hunt.moves += u32::from(moved);
-        moved
+        lairs
     }
 
     /// How many guard a lair of `meal`.
     pub fn guards(&self, meal: Meal, rng: &mut dyn RandomSource) -> u32 {
         let (least, most) = self.meals[&meal].guards;
         least + rng.index((most - least + 1) as usize) as u32
+    }
+
+    /// How many come in a wave at a lair of `meal` that is to be held.
+    pub fn wave(&self, meal: Meal, rng: &mut dyn RandomSource) -> u32 {
+        ((self.guards(meal, rng) as f32 * self.hold.share).round() as u32).max(1)
     }
 
     /// What the meals `held` come to, their mixes included.
@@ -516,12 +636,11 @@ impl<'a> Scout<'a> {
     }
 
     /// A place in the part of the compass that begins at `from` and is
-    /// `width` wide, clear of `taken` where that can be had. With `strict`
-    /// the first tries mind the `others` too; else the parts keep them apart.
+    /// `width` wide, clear of the `others`, and of `taken` where that can be
+    /// had.
     fn place(
         &self,
         (from, width): (f32, f32),
-        strict: bool,
         others: &[(i32, i32)],
         taken: &[(i32, i32)],
         rng: &mut dyn RandomSource,
@@ -535,7 +654,7 @@ impl<'a> Scout<'a> {
         let tried = (0..SPOT_TRIES).find_map(|_| {
             let angle = rng.range(from, from + width);
             let at = self.spot(angle, rng.range(least, most));
-            (self.open(at) && clear_of(taken, at, self.rules.apart) && (!strict || clear(at))).then_some(at)
+            (self.open(at) && clear_of(taken, at, self.rules.apart) && clear(at)).then_some(at)
         });
         // Where a lake or a wood leaves no room there, the nearest place
         // that has some, turning away to both sides.
@@ -557,37 +676,60 @@ impl<'a> Scout<'a> {
 /// How things stand in a lair.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum LairState {
-    /// Its guards lie low.
+    /// Nobody has come yet.
     Quiet,
-    /// They are up, and some still stand.
+    /// The hero holds its ground: for `held` seconds so far, and `waves` of
+    /// guards have come.
+    Held { held: f32, waves: u32 },
+    /// Its giant is up, or its meal runs.
     Roused,
-    /// They are beaten and the morsel lies there; the hero has stood by it
-    /// for `beside` seconds.
+    /// It is won and the morsel lies there; the hero has stood by it for
+    /// `beside` seconds.
     Ready { beside: f32 },
-    /// Eaten from; guarded again in `left` seconds.
-    Bare { left: f32 },
+    /// Eaten from, or shut as the hero ate at the other.
+    Shut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Lair {
     pub meal: Meal,
-    /// The tile in its middle.
+    pub challenge: Challenge,
+    /// The tile of its den.
+    pub den: (i32, i32),
+    /// The tile to go to: the den's, or where its meal has run.
     pub at: (i32, i32),
     pub state: LairState,
+}
+
+impl Lair {
+    /// Whether the hero is about its challenge, or has won it and not eaten.
+    pub fn in_use(&self) -> bool {
+        !matches!(self.state, LairState::Quiet | LairState::Shut)
+    }
+}
+
+/// A lair's guards, as they stand in the world.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Guards {
+    /// How many still stand.
+    pub standing: usize,
+    /// Where one of them is (the runaway).
+    pub at: Option<(f32, f32)>,
 }
 
 /// Something that came of a step; lairs are named by their index.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HuntEvent {
-    /// The guards rise.
+    /// The hero stepped in: the first wave, the giant or the runaway is up.
     Roused(usize),
-    /// The last of them fell.
+    /// The next wave comes at a lair the hero holds.
+    Wave(usize),
+    /// Its challenge is won.
     Cleared(usize),
-    /// One eaten from fills again: time for a new place
-    /// ([`HuntRules::relocate`]).
-    Refilled(usize),
     /// The dragon ate; `lost` made room for it.
     Fed { meal: Meal, lost: Option<Meal>, mix: Option<Mix> },
+    /// The dragon ate at the other one.
+    Shut(usize),
 }
 
 /// A run's hunt: its lairs, and what the dragon has eaten.
@@ -598,67 +740,102 @@ pub struct Hunt {
     pub held: Vec<Meal>,
     /// How often it was fed.
     pub fed: u32,
-    /// How many of the run's fallen bosses the lairs have moved for.
+    /// How many of the run's fallen bosses the pairs have changed for.
     pub bosses: u32,
-    /// How often lairs moved.
-    pub moves: u32,
+    /// How many pairs have opened since the first.
+    pub opened: u32,
 }
 
 impl Hunt {
     /// Moves the lairs on by `dt` seconds. While `asleep` (early in the run,
-    /// or a boss is out) none is roused. `guards` counts the guards still
-    /// standing of each lair.
+    /// or a boss is out) none is roused. `guards` tells of each lair's guards.
     pub fn step(
         &mut self,
         dt: f32,
         hero: (f32, f32),
         asleep: bool,
-        guards: impl Fn(usize) -> usize,
+        guards: impl Fn(usize) -> Guards,
         rules: &HuntRules,
     ) -> Vec<HuntEvent> {
         let mut events = Vec::new();
-        for index in 0..self.lairs.len() {
-            let Lair { meal, at, state } = self.lairs[index];
-            let (x, y) = WorldMap::tile_center(at.0, at.1);
-            let away = ((x - hero.0).powi(2) + (y - hero.1).powi(2)).sqrt();
-            self.lairs[index].state = match state {
-                // One whose power the dragon holds is left in peace.
-                LairState::Quiet if away <= rules.radius && !asleep && !self.held.contains(&meal) => {
+        let away = |(x, y): (f32, f32)| ((x - hero.0).powi(2) + (y - hero.1).powi(2)).sqrt();
+        let mut eaten = None;
+        for (index, lair) in self.lairs.iter_mut().enumerate() {
+            let far = away(WorldMap::tile_center(lair.at.0, lair.at.1));
+            let won = |events: &mut Vec<HuntEvent>| {
+                events.push(HuntEvent::Cleared(index));
+                LairState::Ready { beside: 0.0 }
+            };
+            lair.state = match lair.state {
+                LairState::Quiet if far <= rules.radius && !asleep => {
                     events.push(HuntEvent::Roused(index));
-                    LairState::Roused
-                }
-                LairState::Roused if guards(index) == 0 => {
-                    events.push(HuntEvent::Cleared(index));
-                    LairState::Ready { beside: 0.0 }
-                }
-                LairState::Ready { beside } if away <= rules.reach => {
-                    if beside + dt < rules.stand {
-                        LairState::Ready { beside: beside + dt }
-                    } else {
-                        events.push(self.feed(meal, rules));
-                        LairState::Bare { left: rules.refill }
+                    match lair.challenge {
+                        Challenge::Hold => LairState::Held { held: 0.0, waves: 1 },
+                        Challenge::Giant | Challenge::Runaway => LairState::Roused,
                     }
                 }
-                LairState::Ready { .. } => LairState::Ready { beside: 0.0 },
-                LairState::Bare { left } if left <= dt => {
-                    events.push(HuntEvent::Refilled(index));
-                    LairState::Quiet
+                // Given up; the ground is to be held from the start again.
+                LairState::Held { .. } if far > rules.hold.leaves => LairState::Quiet,
+                LairState::Held { held, waves } if far > rules.radius => {
+                    LairState::Held { held: (held - rules.hold.slips * dt).max(0.0), waves }
                 }
-                LairState::Bare { left } => LairState::Bare { left: left - dt },
+                LairState::Held { held, waves } => {
+                    let held = held + dt;
+                    if held >= rules.hold.seconds {
+                        won(&mut events)
+                    } else if held >= waves as f32 * rules.hold.every {
+                        events.push(HuntEvent::Wave(index));
+                        LairState::Held { held, waves: waves + 1 }
+                    } else {
+                        LairState::Held { held, waves }
+                    }
+                }
+                LairState::Roused => {
+                    let Guards { standing, at } = guards(index);
+                    let runs = at.filter(|_| lair.challenge == Challenge::Runaway);
+                    if let Some(at) = runs {
+                        lair.at = WorldMap::tile_coords(at.0, at.1);
+                    }
+                    let caught = runs.is_some_and(|at| away(at) <= rules.runaway.reach);
+                    if standing == 0 || caught { won(&mut events) } else { LairState::Roused }
+                }
+                LairState::Ready { beside } if far <= rules.reach => {
+                    if beside + dt >= rules.stand {
+                        eaten = Some(index);
+                    }
+                    LairState::Ready { beside: beside + dt }
+                }
+                LairState::Ready { .. } => LairState::Ready { beside: 0.0 },
                 same => same,
             };
+        }
+        if let Some(eaten) = eaten {
+            events.push(self.feed(self.lairs[eaten].meal, rules));
+            for (index, lair) in self.lairs.iter_mut().enumerate() {
+                if index != eaten && lair.state != LairState::Shut {
+                    events.push(HuntEvent::Shut(index));
+                }
+                lair.state = LairState::Shut;
+            }
         }
         events
     }
 
-    /// The lairs to move once a boss has fallen (`slain` have in all): the
-    /// quiet ones. None while a boss is still `out`, or twice for one boss.
-    pub fn stirred(&mut self, slain: u32, out: bool) -> Vec<usize> {
-        if out || slain <= self.bosses {
-            return Vec::new();
+    /// Whether it is time for the next pair: a boss has fallen (`slain` have
+    /// in all) and none is still `out`. A pair the hero is busy with stays
+    /// until it is done with. True once for each boss.
+    pub fn turns(&mut self, slain: u32, out: bool) -> bool {
+        let due = !out && slain > self.bosses && !self.lairs.iter().any(Lair::in_use);
+        if due {
+            self.bosses = slain;
         }
-        self.bosses = slain;
-        (0..self.lairs.len()).filter(|&index| self.lairs[index].state == LairState::Quiet).collect()
+        due
+    }
+
+    /// Puts the next pair in place of the last.
+    pub fn renew(&mut self, pair: Vec<Lair>) {
+        self.lairs = pair;
+        self.opened += 1;
     }
 
     fn feed(&mut self, meal: Meal, rules: &HuntRules) -> HuntEvent {
@@ -675,14 +852,9 @@ impl Hunt {
         self.held.first().copied().filter(|_| self.held.len() >= rules.room)
     }
 
-    /// The lairs worth going to: not those eaten from, nor those whose power
-    /// the dragon holds.
+    /// The lairs worth going to: those not shut.
     pub fn open(&self) -> impl Iterator<Item = &Lair> {
-        self.lairs.iter().filter(|lair| match lair.state {
-            LairState::Bare { .. } => false,
-            LairState::Quiet => !self.held.contains(&lair.meal),
-            LairState::Roused | LairState::Ready { .. } => true,
-        })
+        self.lairs.iter().filter(|lair| lair.state != LairState::Shut)
     }
 }
 
@@ -691,6 +863,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::bestiary::Bestiary;
     use crate::chunk::ChunkedWorld;
     use crate::companion::Companions;
     use crate::objective::PLANNING_CHUNKS;
@@ -712,32 +885,40 @@ mod tests {
         WorldMap::tile_center(hunt.lairs[lair].at.0, hunt.lairs[lair].at.1)
     }
 
-    /// Rouses `lair`, beats its guards and feeds the dragon.
-    fn eat(hunt: &mut Hunt, rules: &HuntRules, lair: usize) -> HuntEvent {
+    const NONE: fn(usize) -> Guards = |_| Guards { standing: 0, at: None };
+    const THREE: fn(usize) -> Guards = |_| Guards { standing: 3, at: None };
+
+    /// A pair whose first lair sets `challenge`.
+    fn facing(challenge: Challenge) -> (Hunt, HuntRules) {
+        let (mut hunt, rules) = hunt();
+        hunt.lairs[0].challenge = challenge;
+        (hunt, rules)
+    }
+
+    /// Stands by the morsel of `lair` until the dragon has eaten.
+    fn eat(hunt: &mut Hunt, rules: &HuntRules, lair: usize) -> Vec<HuntEvent> {
+        hunt.lairs[lair].state = LairState::Ready { beside: 0.0 };
         let at = middle(hunt, lair);
-        assert_eq!(hunt.step(0.1, at, false, |_| 0, rules), [HuntEvent::Roused(lair)]);
-        assert!(hunt.step(0.1, at, false, |_| 3, rules).is_empty(), "guards still stand");
-        assert_eq!(hunt.step(0.1, at, false, |_| 0, rules), [HuntEvent::Cleared(lair)]);
-        (0..100).find_map(|_| hunt.step(0.1, at, false, |_| 0, rules).first().copied()).expect("fed")
+        (0..100).map(|_| hunt.step(0.1, at, false, NONE, rules)).find(|e| !e.is_empty()).expect("fed")
     }
 
     #[test]
-    fn each_foe_has_a_lair_of_its_own_well_apart() {
+    fn a_pair_is_two_lairs_well_apart_with_two_challenges() {
+        let mut seen = BTreeSet::new();
         for seed in 1..200u64 {
             let rules = HuntRules::shipped();
             let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
             let realm = RealmId::ALL[seed as usize % RealmId::ALL.len()];
-            let hunt = rules.plan(realm, &meadow(), &[], &mut rng);
-            let mut meals: Vec<Meal> = hunt.lairs.iter().map(|lair| lair.meal).collect();
-            meals.sort();
-            assert_eq!(meals, rules.realms[&realm], "seed {seed}");
-            for (index, a) in hunt.lairs.iter().enumerate() {
-                for b in &hunt.lairs[index + 1..] {
-                    let apart = f64::from((a.at.0 - b.at.0).pow(2) + (a.at.1 - b.at.1).pow(2)).sqrt();
-                    assert!(apart * 16.0 > f64::from(rules.radius) * 2.0, "seed {seed}: {a:?} {b:?}");
-                }
-            }
+            let held = &rules.realms[&realm][..seed as usize % 3];
+            let pair = rules.open_pair(realm, &meadow(), (100, 100), held, &[], &mut rng);
+            let [a, b] = pair[..] else { panic!("seed {seed}: {pair:?}") };
+            assert!(a.meal != b.meal && a.challenge != b.challenge, "seed {seed}: {pair:?}");
+            assert!(pair.iter().all(|lair| !held.contains(&lair.meal)), "seed {seed}: it holds {held:?}");
+            let apart = f64::from((a.at.0 - b.at.0).pow(2) + (a.at.1 - b.at.1).pow(2)).sqrt();
+            assert!(apart * 16.0 > f64::from(rules.radius) * 3.0, "seed {seed}: {pair:?}");
+            seen.extend(pair.iter().map(|lair| (lair.meal, lair.challenge)));
         }
+        assert!(seen.len() > 50, "of sixty, most come up: {}", seen.len());
     }
 
     /// Every lair of a realm is of a foe it sends (#580), and any two of a
@@ -779,7 +960,7 @@ mod tests {
                 let (sx, sy) = WorldMap::tile_coords(start.0, start.1);
                 ground.load_around(sx, sy, PLANNING_CHUNKS);
                 let hunt = rules.plan(realm, &ground, &[], &mut TestRng(seed | 1));
-                assert_eq!(hunt.lairs.len(), rules.realms[&realm].len(), "{realm:?} {seed}");
+                assert_eq!(hunt.lairs.len(), PAIR, "{realm:?} {seed}");
                 let ways = FlowField::around(&ground, (sx, sy), rules.distance.1 as i32 + 16);
                 for lair in &hunt.lairs {
                     assert!(ways.steps(lair.at.0, lair.at.1).is_some(), "{realm:?} {seed}: {lair:?}");
@@ -803,64 +984,122 @@ mod tests {
         }
     }
 
-    /// Within a run the lairs move: as far from the hero as at the start,
-    /// clear of each other and the objectives, and never one in use (#597).
     #[test]
-    fn a_fallen_boss_moves_the_quiet_lairs_around_the_hero() {
-        let rules = HuntRules::shipped();
-        for seed in 1..200u64 {
-            let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-            let mut hunt = rules.plan(RealmId::Emberwood, &meadow(), &[], &mut rng);
-            hunt.lairs[2].state = LairState::Ready { beside: 0.0 };
-            let before = hunt.clone();
-            assert!(hunt.stirred(0, false).is_empty(), "no boss has fallen");
-            assert!(hunt.stirred(1, true).is_empty(), "another is still out");
-            let moving = hunt.stirred(1, false);
-            assert_eq!(moving, [0, 1, 3]);
-            assert!(hunt.stirred(1, false).is_empty(), "once a boss");
-            let (hero, taken) = ((104, 97), [(155, 100)]);
-            assert!(rules.relocate(&mut hunt, &moving, &meadow(), hero, &taken, &mut rng));
-            assert_eq!(hunt.moves, 1);
-            assert_eq!(hunt.lairs[2], before.lairs[2]);
-            for &index in &moving {
-                let at = hunt.lairs[index].at;
-                assert_ne!(at, before.lairs[index].at, "seed {seed}");
-                assert!(!clear_of(&[at], hero, 76.5) && clear_of(&[at], hero, 43.5), "seed {seed}: {at:?}");
-                assert!(clear_of(&taken, at, rules.apart), "seed {seed}: {at:?}");
-                let others: Vec<_> = (0..4).filter(|&o| o != index).map(|o| hunt.lairs[o].at).collect();
-                assert!(clear_of(&others, at, 3.0 * rules.radius / TILE_SIZE), "seed {seed}: {at:?}");
-            }
+    fn a_fallen_boss_opens_the_next_pair_unless_the_hero_is_busy_with_this_one() {
+        let (mut hunt, rules) = hunt();
+        assert!(!hunt.turns(0, false), "no boss has fallen");
+        assert!(!hunt.turns(1, true), "another is still out");
+        hunt.lairs[1].state = LairState::Ready { beside: 0.0 };
+        assert!(!hunt.turns(1, false), "a morsel waits");
+        eat(&mut hunt, &rules, 1);
+        assert_eq!(hunt.open().count(), 0, "one meal between two bosses");
+        assert!(hunt.turns(1, false));
+        assert!(!hunt.turns(1, false), "once a boss");
+        let pair =
+            rules.open_pair(RealmId::Emberwood, &meadow(), (104, 97), &hunt.held, &[], &mut TestRng(5));
+        hunt.renew(pair);
+        assert_eq!((hunt.open().count(), hunt.opened), (2, 1));
+        for lair in &hunt.lairs {
+            assert!(!clear_of(&[lair.at], (104, 97), 76.5) && clear_of(&[lair.at], (104, 97), 43.5));
         }
     }
 
     #[test]
-    fn a_third_meal_puts_out_the_oldest_and_a_lair_fills_again() {
+    fn eating_at_one_lair_shuts_the_other_and_a_third_meal_puts_out_the_oldest() {
         let (mut hunt, rules) = hunt();
-        let meals: Vec<Meal> = hunt.lairs.iter().map(|lair| lair.meal).collect();
-        assert!(matches!(eat(&mut hunt, &rules, 0), HuntEvent::Fed { lost: None, mix: None, .. }));
-        assert!(matches!(eat(&mut hunt, &rules, 1), HuntEvent::Fed { lost: None, mix: Some(_), .. }));
-        assert_eq!(hunt.makes_room(&rules), Some(meals[0]));
-        assert!(
-            matches!(eat(&mut hunt, &rules, 2), HuntEvent::Fed { lost: Some(meal), .. } if meal == meals[0])
-        );
+        let meals = rules.realms[&RealmId::Emberwood].clone();
+        for (fed, &meal) in meals[..3].iter().enumerate() {
+            hunt.lairs[0] = Lair { meal, state: LairState::Quiet, ..hunt.lairs[0] };
+            hunt.lairs[1].state = LairState::Quiet;
+            let lost = (fed == 2).then_some(meals[0]);
+            let events = eat(&mut hunt, &rules, 0);
+            assert!(
+                matches!(events[..], [HuntEvent::Fed { meal: ate, lost: out, mix }, HuntEvent::Shut(1)]
+                    if ate == meal && out == lost && mix.is_some() == (fed > 0)),
+                "{events:?}"
+            );
+            assert_eq!(hunt.open().count(), 0);
+            let at = middle(&hunt, 1);
+            assert!(hunt.step(0.1, at, false, NONE, &rules).is_empty(), "it stays shut");
+        }
         assert_eq!(hunt.held, meals[1..3]);
-        assert_eq!(hunt.open().map(|lair| lair.meal).collect::<Vec<_>>(), [meals[3]]);
-        let refilled = hunt.step(rules.refill, (0.0, 0.0), false, |_| 0, &rules);
-        assert_eq!(refilled, [0, 1, 2].map(HuntEvent::Refilled));
-        assert_eq!(hunt.open().count(), 2, "the first one's power is gone, so its lair is worth a visit");
-        let held = middle(&hunt, 1);
-        assert!(hunt.step(0.1, held, false, |_| 0, &rules).is_empty(), "it holds that one already");
+    }
+
+    #[test]
+    fn a_giant_is_to_be_beaten() {
+        let (mut hunt, rules) = facing(Challenge::Giant);
+        let at = middle(&hunt, 0);
+        assert_eq!(hunt.step(0.1, at, false, NONE, &rules), [HuntEvent::Roused(0)]);
+        assert!(hunt.step(0.1, at, false, THREE, &rules).is_empty());
+        assert_eq!(hunt.step(0.1, at, false, NONE, &rules), [HuntEvent::Cleared(0)]);
+        let base = Bestiary::shipped().monster(hunt.lairs[0].meal.kind(), 1.0);
+        let giant = rules.giant.spec(&base, &rules.meals[&hunt.lairs[0].meal]);
+        assert!(giant.max_health > base.max_health * 3.0 && giant.radius > base.radius);
+    }
+
+    #[test]
+    fn ground_is_held_against_waves_and_slips_away_outside_the_ring() {
+        let (mut hunt, rules) = facing(Challenge::Hold);
+        let at = middle(&hunt, 0);
+        let outside = (at.0 + rules.radius + 1.0, at.1);
+        assert_eq!(hunt.step(0.5, at, false, NONE, &rules), [HuntEvent::Roused(0)]);
+        let mut events = Vec::new();
+        for _ in 0..20 {
+            events.extend(hunt.step(0.5, at, false, THREE, &rules));
+        }
+        let LairState::Held { held, waves } = hunt.lairs[0].state else { panic!("{hunt:?}") };
+        assert!((held - 10.0).abs() < 1e-3 && waves == 2 && events == [HuntEvent::Wave(0)]);
+        hunt.step(0.5, outside, false, THREE, &rules);
+        assert_eq!(hunt.lairs[0].state, LairState::Held { held: held - 0.5 * rules.hold.slips, waves });
+        while matches!(hunt.lairs[0].state, LairState::Held { .. }) {
+            events.extend(hunt.step(0.5, at, false, THREE, &rules));
+        }
+        let waves = events.iter().filter(|event| **event == HuntEvent::Wave(0)).count();
+        assert_eq!(waves, 3, "and the first: four in all");
+        assert_eq!(events.last(), Some(&HuntEvent::Cleared(0)), "won with guards still standing");
+
+        let (mut hunt, rules) = facing(Challenge::Hold);
+        hunt.step(0.5, at, false, NONE, &rules);
+        hunt.step(0.5, (at.0 + rules.hold.leaves + 1.0, at.1), false, THREE, &rules);
+        assert_eq!(hunt.lairs[0].state, LairState::Quiet, "given up");
+    }
+
+    #[test]
+    fn a_runaway_leads_the_way_until_it_is_caught_or_slain() {
+        let (mut hunt, rules) = facing(Challenge::Runaway);
+        let (den, start) = (hunt.lairs[0].den, middle(&hunt, 0));
+        hunt.step(0.1, start, false, NONE, &rules);
+        let ran = (start.0 + 160.0, start.1);
+        let runs = move |_| Guards { standing: 1, at: Some(ran) };
+        assert!(hunt.step(0.1, start, false, runs, &rules).is_empty());
+        assert_eq!((hunt.lairs[0].den, hunt.lairs[0].at), (den, (den.0 + 10, den.1)));
+        let slain = hunt.clone().step(0.1, start, false, NONE, &rules);
+        assert_eq!(slain, [HuntEvent::Cleared(0)]);
+        let near = (ran.0 + rules.runaway.reach - 1.0, ran.1);
+        assert_eq!(hunt.step(0.1, near, false, runs, &rules), [HuntEvent::Cleared(0)], "caught");
+        assert_eq!(hunt.lairs[0].at, (den.0 + 10, den.1), "the morsel lies where it was");
+    }
+
+    /// Any hero gains on it over a sprint and a rest.
+    #[test]
+    fn a_runaway_can_be_caught() {
+        let rules = HuntRules::shipped().runaway;
+        let (sprint, tired) = (rules.sprint, rules.tired);
+        let covered = sprint.0 * sprint.1 + tired.0 * tired.1;
+        assert!(sprint.0 > 86.0 && covered / (sprint.1 + tired.1) < 74.0, "{covered}");
+        assert_eq!((rules.speed(0.0), rules.speed(sprint.1 + 0.1)), (sprint.0, tired.0));
+        assert_eq!(rules.speed(sprint.1 + tired.1 + 0.1), sprint.0);
     }
 
     #[test]
     fn no_lair_wakes_while_a_boss_is_out_and_walking_past_a_morsel_eats_nothing() {
         let (mut hunt, rules) = hunt();
         let at = middle(&hunt, 0);
-        assert!(hunt.step(0.1, at, true, |_| 0, &rules).is_empty());
+        assert!(hunt.step(0.1, at, true, NONE, &rules).is_empty());
         hunt.lairs[0].state = LairState::Ready { beside: 0.0 };
         for _ in 0..20 {
-            assert!(hunt.step(rules.stand * 0.7, at, false, |_| 0, &rules).is_empty());
-            assert!(hunt.step(0.1, (at.0 + rules.reach + 1.0, at.1), false, |_| 0, &rules).is_empty());
+            assert!(hunt.step(rules.stand * 0.7, at, false, NONE, &rules).is_empty());
+            assert!(hunt.step(0.1, (at.0 + rules.reach + 1.0, at.1), false, NONE, &rules).is_empty());
         }
     }
 
@@ -888,7 +1127,7 @@ mod tests {
         }
         let volta = dragons.spec(DragonId::Volta);
         let fed = rules.power(&[Meal::Bat]).in_breath(volta).0;
-        assert_eq!(fed.chain.unwrap().leaps, volta.chain.unwrap().leaps + 2, "lightning leaps farther still");
+        assert_eq!(fed.chain.unwrap().leaps, volta.chain.unwrap().leaps + 3, "lightning leaps farther still");
     }
 
     #[test]
@@ -901,5 +1140,6 @@ mod tests {
         assert!(refused("guards: (8, 10)", "guards: (8, 3)"));
         assert!(refused("MoltenRain: (pierce: 2),", ""));
         assert!(refused("stand: 0.8", "stand: 0.0"));
+        assert!(refused("leaves: 200.0", "leaves: 20.0"));
     }
 }

@@ -653,7 +653,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         crashes: stats.crashes,
         duets: stats.duets,
         rides: stats.rides,
-        lairs_moved: stats.hunt.moves,
+        lairs_opened: stats.hunt.opened,
+        lairs_open: stats.hunt.open().count(),
         weather: stats.weather.now.map(|now| format!("{:?}", now.spec.kind)).unwrap_or_default(),
         weather_risen: stats.weather.risen,
     }
@@ -872,13 +873,14 @@ pub fn dump(world: &mut World) -> String {
         .map(|lair| {
             let state = match lair.state {
                 LairState::Quiet => "quiet",
+                LairState::Held { .. } => "held",
                 LairState::Roused => "roused",
                 LairState::Ready { .. } => "ready",
-                LairState::Bare { .. } => "bare",
+                LairState::Shut => "shut",
             };
             format!(
-                "{{\"meal\":\"{:?}\",\"at\":[{},{}],\"state\":\"{state}\"}}",
-                lair.meal, lair.at.0, lair.at.1
+                "{{\"meal\":\"{:?}\",\"challenge\":\"{:?}\",\"at\":[{},{}],\"state\":\"{state}\"}}",
+                lair.meal, lair.challenge, lair.at.0, lair.at.1
             )
         })
         .collect();

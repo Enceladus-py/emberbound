@@ -336,6 +336,11 @@ impl RunStats {
         listed > 0 && self.objectives_done() >= listed
     }
 
+    /// Objectives done past that: they pay more gold instead (#609).
+    pub fn objectives_late(&self) -> u32 {
+        if self.chest_open() { self.objectives_done() - self.objectives.0.len() as u32 } else { 0 }
+    }
+
     /// The gold this run pays when it ends, part by part: `cleared` if the
     /// realm's last boss fell, with the Forge's Greed share in percent. The
     /// app pays it into the wallet when the run ends; the end screens show
@@ -346,6 +351,7 @@ impl RunStats {
             seconds: self.elapsed,
             dragons_slain: self.dragons_slain,
             objectives_done: self.objectives_done(),
+            objectives_late: self.objectives_late(),
             cleared,
             greed_percent,
             grudge: self.grudge.gold,

@@ -6,7 +6,7 @@
 //! blinker while it fades; a latcher clings to the hero, a shield bearer
 //! turns its shield, a venomous skirmisher's spit leaves puddles, and an
 //! evader blinks away when struck, a drummer drives the others on, and a
-//! burster goes off beside the hero.
+//! burster goes off beside the hero. A lair's runaway only runs (`flee`).
 
 mod blink;
 mod bog;
@@ -15,6 +15,7 @@ mod burst;
 mod chase;
 mod crowd;
 mod drum;
+mod flee;
 mod frost;
 mod latch;
 mod lunge;
@@ -25,12 +26,13 @@ mod steering;
 mod swoop;
 
 use bevy::prelude::*;
-use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous, monster_sprite};
+use emberbound_core::{Elite, GameRng, LairGuard, Poisoned, Shielded, SpriteId, Venomous, monster_sprite};
 use emberbound_domain::bestiary::{Behavior, MonsterAi, MonsterKind, MonsterSpec};
 
 #[cfg(test)]
 pub(crate) use bog::Puddle;
 pub(crate) use bog::spill;
+pub(crate) use flee::Runaway;
 pub(crate) use latch::Latcher;
 pub(crate) use pack::PackHunt;
 
@@ -127,6 +129,11 @@ fn fading_looks(kind: MonsterKind) -> (SpriteId, SpriteId) {
     }
 }
 
+/// How much larger than its kind a monster is drawn.
+fn drawn_size(elite: Option<&Elite>, guard: Option<&LairGuard>) -> f32 {
+    elite.map(|elite| elite.size).or(guard.map(|guard| guard.size)).unwrap_or(1.0)
+}
+
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
@@ -134,6 +141,7 @@ pub(crate) fn plugin(app: &mut App) {
             (
                 drum::beat,
                 chase::chase,
+                flee::flee,
                 swoop::swoop,
                 skirmish::skirmish,
                 lunge::lunge,

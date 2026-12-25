@@ -1,6 +1,33 @@
 //! What the dragon friend's meals and their mixes are called and do (#567).
 
-use crate::hunt::{Meal, Mix};
+use crate::hunt::{Challenge, Meal, Mix};
+
+/// What a lair asks, in a word or two.
+pub(super) fn asks(challenge: Challenge) -> [&'static str; 2] {
+    match challenge {
+        Challenge::Hold => ["hold the ground", "yerini koru"],
+        Challenge::Giant => ["beat the giant", "devi yen"],
+        Challenge::Runaway => ["catch the meal", "avı yakala"],
+    }
+}
+
+/// The banner's title as a lair wakes.
+pub(super) fn calls(challenge: Challenge) -> [&'static str; 2] {
+    match challenge {
+        Challenge::Hold => ["Hold the ground!", "Yerini koru!"],
+        Challenge::Giant => ["A giant wakes!", "Bir dev uyandı!"],
+        Challenge::Runaway => ["The meal runs!", "Av kaçıyor!"],
+    }
+}
+
+/// And how to win it: `{0}` the seconds ground is held for.
+pub(super) fn how(challenge: Challenge) -> [&'static str; 2] {
+    match challenge {
+        Challenge::Hold => ["Stay in the ring for {0} seconds", "{0} saniye çemberin içinde kal"],
+        Challenge::Giant => ["Beat it and feed your dragon", "Onu yen, ejderini doyur"],
+        Challenge::Runaway => ["Catch it when it tires", "Yorulunca yetişip yakala"],
+    }
+}
 
 pub(super) fn meal_name(meal: Meal) -> [&'static str; 2] {
     match meal {
@@ -33,12 +60,12 @@ pub(super) fn meal_power(meal: Meal) -> [&'static str; 2] {
         Meal::Bat => ["shots leap to more foes", "atışlar başka düşmanlara sıçrar"],
         Meal::Goblin => ["quicker breath, more embers", "daha hızlı soluk, daha çok köz"],
         Meal::Wyrmling => ["bigger, harder shots", "daha iri, daha sert atışlar"],
-        Meal::FrostSlime => ["one more shot, and they slow", "bir atış daha, hem de yavaşlatır"],
+        Meal::FrostSlime => ["more shots, and they slow", "daha çok atış, hem de yavaşlatır"],
         Meal::IceBat => ["shots leap to more foes", "atışlar başka düşmanlara sıçrar"],
         Meal::SnowWolf => ["much quicker breath", "çok daha hızlı soluk"],
         Meal::Yeti => ["bigger, harder shots", "daha iri, daha sert atışlar"],
         Meal::Scarab => ["more shots a breath", "her solukta daha çok atış"],
-        Meal::DuneScorpion => ["one more shot, and they weaken", "bir atış daha, hem de zayıflatır"],
+        Meal::DuneScorpion => ["more shots, and they weaken", "daha çok atış, hem de zayıflatır"],
         Meal::MummyArcher => ["shots pass through foes", "atışlar düşmanların içinden geçer"],
         Meal::SandWurm => ["bigger, harder shots", "daha iri, daha sert atışlar"],
         Meal::BogToad => ["bigger shots that slow", "yavaşlatan daha iri atışlar"],

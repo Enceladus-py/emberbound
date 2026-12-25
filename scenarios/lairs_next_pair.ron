@@ -1,0 +1,21 @@
+// The next pair of lairs opens once a boss has fallen (#610), also when the hero ate at neither of
+// the last: the Moss Wyrm is lured and smitten, and two new ones stand open.
+(
+    seed: 1,
+    ticks: 137,
+    boss_rush: true,
+    foes: [Slime],
+    loadout: (Warrior, Cinder, Emberwood),
+    commands: [
+        GrantBoon(boon: WardensVigor), Wait(ticks: 5),
+        // The boss falls, and the next pair opens.
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10), SmiteDragon,
+        Heal, Wait(ticks: 60), SmiteDragon, Heal, Wait(ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 4, lairs_open: 2, dragons_slain_at_least: 0),
+        At(tick: 136, dragons_slain_at_least: 1, lairs_open: 2, lairs_opened_at_least: 1),
+    ],
+)

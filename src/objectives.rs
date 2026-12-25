@@ -14,8 +14,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Announce, DailyRun, DamageApplied, Elite, GameRng, GameState, GrudgeFoe, HeroState,
-    Language, LeveledUp, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
+    ActorDied, ActorKind, Announce, DailyRun, DamageApplied, Elite, GameRng, GameState, GearPickedUp,
+    GrudgeFoe, HeroState, Language, LeveledUp, Player, RunFinds, RunSeed, RunSetup, RunStats, Terrain,
+    Tuning, XpCollected,
 };
 use emberbound_domain::daily::Daily;
 use emberbound_domain::hunt::HUNT_SALT;
@@ -25,6 +26,8 @@ use emberbound_domain::world::{TileSource, WorldMap};
 
 /// Mixed into the run's seed for the objectives' own random source.
 const OBJECTIVE_SALT: u64 = 0x0B1E_C71F_E5A1_7000;
+/// The same for the item the chest holds (#609).
+const CHEST_SALT: u64 = 0x0B1E_C71F_E5A1_0609;
 
 pub struct ObjectivesPlugin;
 
@@ -100,8 +103,10 @@ fn with_wide_ground<T>(
 /// `GameSet::Cleanup`), so its mark tells it from the common monsters of its
 /// kind (the grudge elite counts as one of them). Each objective done gives a burst of embers at once (the rules'
 /// `reward`), straight into the hero's experience, so it counts towards no
-/// Embers objective; finishing the last one opens the chest: one free boon
-/// pick, offered like a level-up's.
+/// Embers objective; finishing as many as the list holds opens the chest,
+/// once a run: one free boon pick, offered like a level-up's, and a good item
+/// (#609), from dice of its own. Those done after that pay more gold
+/// ([`RunStats::objectives_late`]).
 pub(crate) fn track_objectives(
     time: Res<Time>,
     mut deaths: MessageReader<ActorDied>,
@@ -114,6 +119,7 @@ pub(crate) fn track_objectives(
     mut stats: ResMut<RunStats>,
     mut pending: ResMut<crate::session::PendingBoons>,
     mut leveled: MessageWriter<LeveledUp>,
+    (seed, mut finds, mut geared): (Res<RunSeed>, ResMut<RunFinds>, MessageWriter<GearPickedUp>),
 ) {
     let mut events: Vec<ObjectiveEvent> = deaths
         .read()
@@ -155,8 +161,14 @@ pub(crate) fn track_objectives(
         crate::session::gain_xp(reward, &tuning, &mut hero, &mut pending, &mut leveled);
     }
     if !chest_was_open && stats.chest_open() {
-        info!("Every objective done: the chest grants a boon pick");
+        info!("Every objective done: the chest grants a boon pick and an item");
         pending.0 += 1;
+        let mut dice = GameRng::new(seed.current ^ CHEST_SALT ^ u64::from(stats.elapsed.to_bits()));
+        if let Some(item) = tuning.gear.prize(stats.elapsed, &mut dice) {
+            finds.0.push(item);
+            let position = player.single().map_or(Vec2::ZERO, |at| at.translation.truncate());
+            geared.write(GearPickedUp { item, position });
+        }
     }
 }
 
@@ -355,10 +367,15 @@ mod tests {
         die(&mut app, ActorKind::Monster(MonsterKind::Bat));
         app.update();
         assert_eq!(pending_boons(&app), before, "one of two done opens nothing");
+        let finds = |app: &App| app.world().resource::<RunFinds>().0.clone();
+        assert!(finds(&app).is_empty());
         die(&mut app, ActorKind::Monster(MonsterKind::Slime));
         app.update();
         assert!(goals(&app).all_done());
         assert_eq!(pending_boons(&app), before + 1, "the chest is one boon pick");
+        let found = finds(&app);
+        let gear = &app.world().resource::<Tuning>().gear;
+        assert!(found.len() == 1 && gear.rarity(found[0]) >= gear.field_drops.prize, "and a good item");
         // Back to fighting, so the step reads these deaths while the pick waits.
         app.world_mut()
             .resource_mut::<NextState<emberbound_core::RunPhase>>()
@@ -368,6 +385,7 @@ mod tests {
         app.update();
         assert_eq!(goals(&app).0[0].progress, 1, "the step ran");
         assert_eq!(pending_boons(&app), before + 1, "and opens once");
+        assert_eq!(finds(&app), found);
     }
 
     /// A boss's fall brings new objectives for those done (#603); what was

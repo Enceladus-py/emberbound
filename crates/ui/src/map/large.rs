@@ -20,7 +20,7 @@ use emberbound_domain::objective::line;
 use emberbound_pixelart::MapIcon;
 
 use super::ground::{Area, MapGround};
-use super::icons::{kind_icon, map_icon};
+use super::icons::{kind_icon, lair_icon, map_icon};
 use super::marks::{MarkParts, View, drawn, show, spawn_marks};
 use super::sights::{Sights, paces, place_at};
 use super::{crisp, snapped};
@@ -304,14 +304,18 @@ fn entries(sights: &Sights, hero: Vec2, lang: Lang) -> Vec<Entry> {
     }
     // The nearest, as many as the list has room for; the map marks them all.
     let room = LIST_MOST.saturating_sub(entries.len()).max(1);
-    entries.extend(sights.lairs(hero).into_iter().take(room).map(|(at, meal)| Entry {
-        icon: MapIcon::Lair,
+    entries.extend(sights.lairs(hero).into_iter().take(room).map(|(at, lair)| Entry {
+        icon: lair_icon(lair.challenge),
         text: upper(
             lang,
             &say_with(
                 lang,
                 Key::LairLine,
-                &[&text(lang, Key::Monster(meal.kind())), &text(lang, Key::MealPower(meal))],
+                &[
+                    &text(lang, Key::Monster(lair.meal.kind())),
+                    &text(lang, Key::LairAsks(lair.challenge)),
+                    &text(lang, Key::MealPower(lair.meal)),
+                ],
             ),
         ),
         away: Some(away(at)),

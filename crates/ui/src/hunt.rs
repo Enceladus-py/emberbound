@@ -1,5 +1,6 @@
-//! What the hunt (#567) shows on the field: each lair's den, its ring of
-//! stones while it is worth a visit, the morsel its guards leave with what it
+//! What the hunt (#567, #610) shows on the field: each lair's den, its ring of
+//! stones while it is worth a visit (lit one by one as its ground is held),
+//! what it asks of the hero, the morsel it leaves with what it
 //! would make of the dragon friend's breath, and a mote round the dragon for
 //! each power it holds. Presentation only: the lairs are `RunStats::hunt`'s.
 
@@ -9,10 +10,10 @@ use bevy::color::Mix as _;
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 use emberbound_core::{
-    Companion, GameState, Language, Player, RunStats, SpriteId, SpriteLibrary, Tuning, ViewAngle, layer,
-    meal_tint,
+    Companion, GameState, LairGuard, Language, Player, RunStats, SpriteId, SpriteLibrary, Tuning, ViewAngle,
+    layer, meal_tint,
 };
-use emberbound_domain::hunt::{Hunt, HuntRules, Lair, LairState, Mix};
+use emberbound_domain::hunt::{Challenge, Hunt, HuntRules, Lair, LairState, Mix};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::world::WorldMap;
 
@@ -31,6 +32,8 @@ const BITE: f32 = 0.2;
 const NAME_ABOVE: f32 = 44.0;
 const DOES_ABOVE: f32 = 37.0;
 const LOSES_ABOVE: f32 = 31.5;
+/// What a lair asks is told from this many of its rings away.
+const TOLD_FROM: f32 = 2.0;
 /// Rasterised large and scaled down, as the damage numbers are.
 const FONT_SIZE: f32 = 40.0;
 const NAME_SCALE: f32 = 0.18;
@@ -58,7 +61,7 @@ struct LairMark {
     tint: Color,
 }
 
-/// A line over the nearest morsel.
+/// A line over the nearest morsel, lair or runaway.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum Label {
     Name,
@@ -74,16 +77,31 @@ fn middle(lair: &Lair) -> Vec2 {
     WorldMap::tile_center(lair.at.0, lair.at.1).into()
 }
 
+fn den(lair: &Lair) -> Vec2 {
+    WorldMap::tile_center(lair.den.0, lair.den.1).into()
+}
+
+/// How many stones of `lair`'s ring are lit, if it shows one: as much of it as
+/// the hero has held its ground, or all while its giant is up.
+fn lit(lair: &Lair, rules: &HuntRules) -> Option<usize> {
+    match (lair.state, lair.challenge) {
+        (LairState::Quiet, _) => Some(0),
+        (LairState::Held { held, .. }, _) => Some((held / rules.hold.seconds * STONES as f32) as usize),
+        (LairState::Roused, Challenge::Giant) => Some(STONES),
+        _ => None,
+    }
+}
+
 fn marks(hunt: &Hunt, rules: &HuntRules) -> Vec<LairMark> {
     let mut marks = Vec::new();
     let behind = ViewAngle::get().to_ground(Vec2::Y * DEN_BEHIND);
     for lair in &hunt.lairs {
         let (at, tint) = (middle(lair), meal_tint(lair.meal));
-        let roused = lair.state == LairState::Roused;
+        let up = matches!(lair.state, LairState::Held { .. } | LairState::Roused);
         marks.push(LairMark {
             sprite: SpriteId::Lair,
-            at: at + behind,
-            frame: Some(usize::from(roused)),
+            at: den(lair) + behind,
+            frame: Some(usize::from(up)),
             tint: Color::WHITE,
         });
         if matches!(lair.state, LairState::Ready { .. }) {
@@ -91,12 +109,11 @@ fn marks(hunt: &Hunt, rules: &HuntRules) -> Vec<LairMark> {
             let tint = tint.mix(&Color::WHITE, 0.3);
             marks.push(LairMark { sprite: SpriteId::Morsel, at, frame: None, tint });
         }
-        let awaits = lair.state == LairState::Quiet && !hunt.held.contains(&lair.meal);
-        if roused || awaits {
+        if let Some(lit) = lit(lair, rules) {
             marks.extend((0..STONES).map(|stone| LairMark {
                 sprite: SpriteId::ShrineStone,
-                at: at + Vec2::from_angle(TAU * stone as f32 / STONES as f32) * rules.radius,
-                frame: Some(usize::from(roused)),
+                at: den(lair) + Vec2::from_angle(TAU * stone as f32 / STONES as f32) * rules.radius,
+                frame: Some(usize::from(stone < lit)),
                 tint,
             }));
         }
@@ -180,7 +197,7 @@ fn spawn_parts(mut commands: Commands, library: Res<SpriteLibrary>) {
     }
 }
 
-/// What a morsel's label tells.
+/// What a label tells.
 #[derive(Debug, PartialEq)]
 struct Offer {
     name: String,
@@ -207,20 +224,49 @@ fn offer(hunt: &Hunt, lair: &Lair, rules: &HuntRules, lang: Lang) -> Offer {
     }
 }
 
+/// What `lair` asks before it is won, and what it would give, or how long its
+/// ground is still to be held.
+fn task(lair: &Lair, rules: &HuntRules, lang: Lang) -> Offer {
+    let does = match lair.state {
+        LairState::Held { held, .. } => {
+            fill(lang, Key::LairHoldLeft, &[&((rules.hold.seconds - held).ceil() as u32)])
+        }
+        _ => text(lang, Key::MealPower(lair.meal)).into(),
+    };
+    Offer {
+        name: upper(lang, text(lang, Key::LairAsks(lair.challenge))),
+        does: upper(lang, &does),
+        loses: None,
+    }
+}
+
 fn show_label(
     stats: Res<RunStats>,
     tuning: Res<Tuning>,
     language: Res<Language>,
     hero: Query<&Transform, (With<Player>, Without<Label>)>,
+    guards: Query<(&LairGuard, &Transform), Without<Label>>,
     mut labels: Query<(&Label, &mut Transform, &mut Visibility, &mut Text2d)>,
 ) {
-    let near = hero.single().ok().and_then(|hero| {
+    let (hunt, rules, lang) = (&stats.hunt, &tuning.hunt, language.0);
+    let told = hero.single().ok().and_then(|hero| {
         let hero = hero.translation.truncate();
-        stats.hunt.lairs.iter().find(|lair| {
-            matches!(lair.state, LairState::Ready { .. }) && middle(lair).distance(hero) <= tuning.hunt.radius
+        let near = |at: Vec2, rings: f32| at.distance(hero) <= rules.radius * rings;
+        hunt.lairs.iter().enumerate().find_map(|(index, lair)| match lair.state {
+            LairState::Ready { .. } if near(middle(lair), 1.0) => {
+                Some((middle(lair), offer(hunt, lair, rules, lang)))
+            }
+            LairState::Quiet | LairState::Held { .. } if near(den(lair), TOLD_FROM) => {
+                Some((den(lair), task(lair, rules, lang)))
+            }
+            // Over the runaway itself, so it is told from the others.
+            LairState::Roused if lair.challenge == Challenge::Runaway => {
+                let (_, at) = guards.iter().find(|(guard, _)| guard.lair == Some(index))?;
+                Some((at.translation.truncate(), task(lair, rules, lang)))
+            }
+            _ => None,
         })
     });
-    let told = near.map(|lair| (middle(lair), offer(&stats.hunt, lair, &tuning.hunt, language.0)));
     let view = ViewAngle::get();
     let (rotation, squash) = view.camera();
     for (label, mut transform, mut visibility, mut line) in &mut labels {
@@ -275,22 +321,25 @@ mod tests {
     use super::*;
 
     fn lair(meal: Meal, state: LairState) -> Lair {
-        Lair { meal, at: (4, 5), state }
+        Lair { meal, challenge: Challenge::Hold, den: (4, 5), at: (4, 5), state }
     }
 
     #[test]
     fn a_lair_shows_its_ring_while_worth_a_visit_and_its_morsel_once_won() {
         let rules = HuntRules::shipped();
-        let count = |state, held: Vec<Meal>, sprite| {
-            let hunt = Hunt { lairs: vec![lair(Meal::Bat, state)], held, ..Hunt::default() };
+        let count = |state, sprite| {
+            let hunt = Hunt { lairs: vec![lair(Meal::Bat, state)], ..Hunt::default() };
             marks(&hunt, &rules).iter().filter(|mark| mark.sprite == sprite).count()
         };
-        assert_eq!(count(LairState::Quiet, vec![], SpriteId::ShrineStone), STONES);
-        assert_eq!(count(LairState::Quiet, vec![Meal::Bat], SpriteId::ShrineStone), 0, "held already");
-        assert_eq!(count(LairState::Bare { left: 3.0 }, vec![], SpriteId::ShrineStone), 0);
-        assert_eq!(count(LairState::Bare { left: 3.0 }, vec![], SpriteId::Lair), 1, "the den stays");
-        assert_eq!(count(LairState::Ready { beside: 0.0 }, vec![], SpriteId::Morsel), 1);
-        assert_eq!(count(LairState::Roused, vec![], SpriteId::Morsel), 0);
+        assert_eq!(count(LairState::Quiet, SpriteId::ShrineStone), STONES);
+        assert_eq!(count(LairState::Shut, SpriteId::ShrineStone), 0);
+        assert_eq!(count(LairState::Shut, SpriteId::Lair), 1, "the den stays");
+        assert_eq!(count(LairState::Ready { beside: 0.0 }, SpriteId::Morsel), 1);
+        assert_eq!(count(LairState::Roused, SpriteId::Morsel), 0);
+        let half = LairState::Held { held: rules.hold.seconds * 0.5, waves: 2 };
+        assert_eq!(lit(&lair(Meal::Bat, half), &rules), Some(STONES / 2), "lit as it is held");
+        let told = task(&lair(Meal::Bat, half), &rules, Lang::En);
+        assert_eq!((&*told.name, &*told.does), ("HOLD THE GROUND", "15 S LEFT"));
     }
 
     #[test]
@@ -329,7 +378,7 @@ mod tests {
             marks
         };
         let before = drawn(LairState::Ready { beside: 0.5 });
-        let after = drawn(LairState::Bare { left: 9.0 });
+        let after = drawn(LairState::Shut);
         assert_eq!((before.len(), after.len()), (2, 1));
         assert_eq!(before[0], after[0], "the same den, not a new one");
     }
