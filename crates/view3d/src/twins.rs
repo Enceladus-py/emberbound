@@ -258,6 +258,28 @@ enum Finish {
     Glow,
     /// Unlit but solid: bright whatever the light, its dark edge kept.
     Bright,
+    /// Lit and see-through: a body fading out or in.
+    Faint,
+}
+
+/// The model of one frame.
+#[derive(Debug, Clone)]
+struct Model {
+    mesh: Handle<Mesh>,
+    /// Whether its art is faint all through ([`voxel::is_faint`]), so it
+    /// is drawn see-through.
+    faint: bool,
+}
+
+impl Model {
+    /// How a model of `class` shows.
+    fn finish(&self, class: Class) -> Finish {
+        match class.finish() {
+            Finish::Glow => Finish::Glow,
+            _ if self.faint => Finish::Faint,
+            solid => solid,
+        }
+    }
 }
 
 /// A material: its tint as sRGB bytes, how it shows, and how much more
@@ -281,7 +303,7 @@ impl Default for BodyLight {
 #[derive(Resource, Default)]
 pub(crate) struct Library {
     /// `None` for a frame with nothing in it.
-    models: HashMap<ModelKey, Option<Handle<Mesh>>>,
+    models: HashMap<ModelKey, Option<Model>>,
     materials: HashMap<MaterialKey, Handle<StandardMaterial>>,
 }
 
@@ -292,7 +314,7 @@ impl Library {
         class: Class,
         sprites: &SpriteLibrary,
         meshes: &mut Assets<Mesh>,
-    ) -> Option<Handle<Mesh>> {
+    ) -> Option<Model> {
         self.models
             .entry(key)
             .or_insert_with(|| {
@@ -306,8 +328,11 @@ impl Library {
                 } else {
                     voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)
                 };
-                let model = voxel::model(&pixels, size.x, size.y, flip, class.puff(size));
-                (!model.is_empty()).then(|| meshes.add(model.mesh()))
+                // See-through, a puffed body would show its own far steps.
+                let faint = voxel::is_faint(&pixels);
+                let puff = if faint { Puff::FLAT } else { class.puff(size) };
+                let model = voxel::model(&pixels, size.x, size.y, flip, puff);
+                (!model.is_empty()).then(|| Model { mesh: meshes.add(model.mesh()), faint })
             })
             .clone()
     }
@@ -319,7 +344,8 @@ impl Library {
         light: f32,
         materials: &mut Assets<StandardMaterial>,
     ) -> Handle<StandardMaterial> {
-        let light = if finish == Finish::Lit { light } else { 1.0 };
+        let lit = matches!(finish, Finish::Lit | Finish::Faint);
+        let light = if lit { light } else { 1.0 };
         let tint = coarse_fade(tint);
         let key = (tint.to_srgba().to_u8_array(), finish, (light * 100.0).round() as u16);
         self.materials
@@ -331,11 +357,12 @@ impl Library {
                     // material only tints them (a hit flash, a chill).
                     // Brighter than white takes more light than the ground.
                     base_color: if key.2 == 100 { tint } else { brighter(tint, light) },
-                    unlit: finish != Finish::Lit,
+                    unlit: !lit,
                     perceptual_roughness: 0.9,
                     reflectance: 0.15,
                     alpha_mode: match (finish, alpha) {
                         (Finish::Glow, _) => AlphaMode::Add,
+                        (Finish::Faint, _) => AlphaMode::Blend,
                         (_, 255) => AlphaMode::Opaque,
                         (_, _) => AlphaMode::Blend,
                     },
@@ -590,7 +617,7 @@ pub(crate) fn mirror(
         twins.hidden.push(entity);
         let index = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
         let index = index % sprites.frames(id).max(1);
-        let Some(mesh) = library.model(
+        let Some(model) = library.model(
             (id, sprites.revision(id), index, sprite.flip_x ^ sprite.flip_y),
             class,
             &sprites,
@@ -601,7 +628,8 @@ pub(crate) fn mirror(
         // Bodies and shots take more light than the ground, so they stand
         // out where it is dark.
         let light = if matches!(class, Class::Body | Class::Shot) { body_light.0 } else { 1.0 };
-        let material = library.material(sprite.color, class.finish(), light, &mut materials);
+        let material = library.material(sprite.color, model.finish(class), light, &mut materials);
+        let mesh = model.mesh;
         let size = sprite.custom_size.unwrap_or_else(|| sprites.size(id));
         let place = placement(class, world, anchor.0, size, sprite.flip_y);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
@@ -683,7 +711,7 @@ pub(crate) fn mirror(
     // The glows round shots in flight: one mesh, a material for each side.
     if !keep_glows.is_empty() {
         let key = (SpriteId::ShotGlow, sprites.revision(SpriteId::ShotGlow), 0, false);
-        if let Some(mesh) = library.model(key, Class::Mote, &sprites, &mut meshes) {
+        if let Some(Model { mesh, .. }) = library.model(key, Class::Mote, &sprites, &mut meshes) {
             for (shot, place, material, visibility) in keep_glows {
                 if let Some((glow, seen)) = glows.0.get_mut(&shot)
                     && let Ok((mut material_now, mut transform, mut shows)) = glowing.get_mut(*glow)
@@ -769,6 +797,43 @@ mod tests {
         assert!(materials.len() <= 32, "{} materials", materials.len());
         let solid = library.material(Color::WHITE, Finish::Lit, 1.0, &mut materials);
         assert_eq!(materials.get(&solid).unwrap().alpha_mode, AlphaMode::Opaque);
+    }
+
+    /// Nothing the world shows is lost on the way to 3D: every frame with a
+    /// pixel in it has a model, and one drawn faint (a wisp or an imp fading,
+    /// the glow round a rallied dragon) is see-through, never solid.
+    #[test]
+    fn every_frame_of_the_world_has_a_model() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(emberbound_core::CorePlugin);
+        app.update();
+        let sprites = app.world().resource::<SpriteLibrary>();
+        let mut library = Library::default();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut faint = Vec::new();
+        for id in SpriteId::ALL {
+            let class = Class::of(id);
+            if matches!(class, Class::Flat | Class::Hidden) {
+                continue;
+            }
+            for frame in 0..sprites.frames(id) {
+                let drawn = sprites.pixels(id, frame).as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0);
+                let model = library.model((id, 0, frame, false), class, sprites, &mut meshes);
+                assert_eq!(model.is_some(), drawn, "{id:?} frame {frame}");
+                if model.is_some_and(|model| model.finish(class) == Finish::Faint) {
+                    faint.push(id);
+                }
+            }
+        }
+        faint.dedup();
+        assert_eq!(faint, [SpriteId::WispFaded, SpriteId::ImpFaded]);
+        let mut materials = Assets::<StandardMaterial>::default();
+        let fading = library.material(Color::WHITE, Finish::Faint, 1.3, &mut materials);
+        let fading = materials.get(&fading).unwrap();
+        assert!(fading.alpha_mode == AlphaMode::Blend && !fading.unlit);
     }
 
     /// Only the living breathe (#424): nothing of the camp sways but the hero

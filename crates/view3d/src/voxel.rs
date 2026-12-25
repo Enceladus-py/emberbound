@@ -138,6 +138,21 @@ pub(crate) fn linear(pixel: &[u8]) -> [f32; 4] {
     srgb.to_linear().to_f32_array()
 }
 
+/// A pixel more solid than this is part of the shape; what is fainter is
+/// left out (a stray blur at a blade's edge).
+const SOLID: u8 = 127;
+
+/// Whether a frame is faint all through: hardly a pixel of it is solid. A
+/// wisp or an imp fading out is, the glow round a dragon, the last of a slam's
+/// ring. Such a frame is drawn as see-through as its art, where any
+/// other is solid.
+pub(crate) fn is_faint(pixels: &[u8]) -> bool {
+    let alphas = || pixels.as_chunks::<4>().0.iter().map(|pixel| pixel[3]);
+    let seen = alphas().filter(|&alpha| alpha > 0).count();
+    let solid = alphas().filter(|&alpha| alpha > SOLID).count();
+    solid * 10 < seen
+}
+
 /// The flat art's outline colour (`pixelart`'s `OUTLINE`, a deep plum).
 const OUTLINE: [u8; 3] = [0x2b, 0x1b, 0x33];
 
@@ -163,11 +178,13 @@ pub(crate) fn peel_outline(pixels: &[u8], w: u32, h: u32) -> Vec<u8> {
 
 /// How thick each pixel of an RGBA8 image `w` by `h` (top row first) is,
 /// row-major from the top: 0 where it is transparent, else puffed by how
-/// many steps it is from the nearest transparent pixel or the border.
+/// many steps it is from the nearest transparent pixel or the border. In a
+/// frame faint all through ([`is_faint`]) every pixel that shows counts.
 pub(crate) fn thickness(pixels: &[u8], w: u32, h: u32, puff: Puff) -> Vec<f32> {
     let (w, h) = (w as i32, h as i32);
+    let least = if is_faint(pixels) { 0 } else { SOLID };
     let opaque =
-        |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && pixels[((y * w + x) * 4 + 3) as usize] > 127;
+        |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && pixels[((y * w + x) * 4 + 3) as usize] > least;
     // Steps from the outside, by a two-pass chamfer (4-neighbour) distance.
     let far = (w + h) as u32;
     let mut steps = vec![0u32; (w * h) as usize];
@@ -205,9 +222,11 @@ pub(crate) fn thickness(pixels: &[u8], w: u32, h: u32, puff: Puff) -> Vec<f32> {
 
 /// The voxel model of one frame: `pixels` RGBA8, `w` by `h`, top row first;
 /// mirrored left to right when `flip`. Centred on `x = 0` and on `z = 0`,
-/// standing on `y = 0`.
+/// standing on `y = 0`. Its colours are solid, but for a frame faint all
+/// through ([`is_faint`]), whose corners carry its pixels' own alpha.
 pub(crate) fn model(pixels: &[u8], w: u32, h: u32, flip: bool, puff: Puff) -> Builder {
     let deep = thickness(pixels, w, h, puff);
+    let faint = is_faint(pixels);
     let (wi, hi) = (w as i32, h as i32);
     // Pixel (x, y) of the image, mirrored if asked.
     let at = |x: i32, y: i32| -> Option<(f32, [f32; 4])> {
@@ -217,7 +236,13 @@ pub(crate) fn model(pixels: &[u8], w: u32, h: u32, flip: bool, puff: Puff) -> Bu
         let sx = if flip { wi - 1 - x } else { x };
         let i = (y * wi + sx) as usize;
         let t = deep[i];
-        (t > 0.0).then(|| (t, linear(&pixels[i * 4..i * 4 + 4])))
+        (t > 0.0).then(|| {
+            let mut color = linear(&pixels[i * 4..i * 4 + 4]);
+            if faint {
+                color[3] = pixels[i * 4 + 3] as f32 / 255.0;
+            }
+            (t, color)
+        })
     };
     let half_w = w as f32 * 0.5;
     // Model space corner of pixel column x, row y (rows count down from the top).
@@ -322,6 +347,23 @@ fn runs<T: PartialEq + Copy>(end: i32, value: impl Fn(i32) -> Option<T>) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A frame drawn faint all through keeps every pixel, as see-through as
+    /// it is drawn; a faint pixel in a solid frame is left out.
+    #[test]
+    fn a_faint_frame_is_built_as_see_through_as_its_art() {
+        let faint = [[200, 80, 40, 70], [200, 80, 40, 110]].concat();
+        assert!(is_faint(&faint));
+        let built = model(&faint, 2, 1, false, Puff::FLAT);
+        let alphas: Vec<u8> = built.colors.iter().map(|color| (color[3] * 255.0).round() as u8).collect();
+        assert!(alphas.contains(&70) && alphas.contains(&110), "{alphas:?}");
+
+        let blurred = [[200, 80, 40, 255], [200, 80, 40, 110]].concat();
+        assert!(!is_faint(&blurred));
+        assert_eq!(thickness(&blurred, 2, 1, Puff::FLAT), [1.0, 0.0]);
+        assert!(model(&blurred, 2, 1, false, Puff::FLAT).colors.iter().all(|color| color[3] == 1.0));
+        assert!(!is_faint(&[0; 8]), "nothing to see is not faint");
+    }
 
     /// A `w` by `h` image with the pixels marked `#` opaque red.
     fn image(rows: &[&str]) -> (Vec<u8>, u32, u32) {
