@@ -189,6 +189,26 @@ form, the elder met in Yarpak Woods, and takes an epithet of his home.
 | The elders' rematch | **Yosgar**, **Buzhan**, **Sahrak** | their own (above) | the elders, met again all at once | yes |
 | Kulhan's true form | **Kulhan** | the Ash Lord / Kül Hanı | the elder's own name (*kül* + *han*, "the ash lord"), at home in Kulzar | yes |
 
+### People of the scrolls (#548)
+
+Met only in the lore scrolls (`crates/domain/src/lexicon/scrolls/`).
+
+| Name | Built from | Who |
+|---|---|---|
+| **Otana** | *od/ot* (fire) + *ana* (mother) | the first to sit beside the flame |
+| **Ardil** | *ardıl* (the one who comes after) | the novice who gathers the scrolls; Yarpak's voice |
+| **Erkor** | *er* (man) + *kor* (ember) | the last master of the Alazar |
+| **Alkor** | *al* (red) + *kor* (ember) | Kulhan's rider |
+| **Karsin** | *kar* (snow) | the snow watch's letter writer; Buzkar's voice |
+| **Sarkit** | *sarkıt* (icicle) | the old hand of the snow watch |
+| **Oyman** | *oy-* (to carve) | the grave carver; Kumsar's voice |
+
+The story they tell: the first flame, Alaz, lent five embers to five keepers.
+The Alazar locked it away and it dimmed; they sent Kulhan to call the embers
+back; robbed lands forgot their friends (the monsters, whose embers are what
+the slain drop). Kulhan swallowed the mixed fire to return it, burned Kulzar,
+and shaped what he could into six eggs, the dragon friends. New lore keeps to it.
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

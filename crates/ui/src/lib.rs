@@ -37,6 +37,7 @@ mod potions;
 mod realms;
 mod records;
 mod revive;
+mod scrolls;
 mod settings;
 mod share;
 mod shop;
@@ -64,7 +65,7 @@ impl Plugin for UiPlugin {
             settings::plugin,
             forge::plugin,
             equipment::plugin,
-            records::plugin,
+            (records::plugin, scrolls::plugin),
             achievements::plugin,
             heroes::plugin,
             dragons::plugin,

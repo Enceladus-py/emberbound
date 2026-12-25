@@ -61,6 +61,8 @@ fn rich_profile() -> Profile {
         .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None, trials: 0 });
     profile.slain.add(Foe::Monster(MonsterKind::Bat), 900);
     profile.slain.add(Foe::Boss(BossKind::MossWyrm), 4);
+    profile.scrolls.find(RealmId::Marsh);
+    profile.scrolls.find(RealmId::Marsh);
     profile.unlock_achievement(AchievementId::FirstSteps, 1);
     profile.unlock_achievement(AchievementId::Untouchable, 40);
     profile.owned_gear.extend([GearId::BoneCharm, GearId::SwiftBoots, GearId::FuryBracers]);

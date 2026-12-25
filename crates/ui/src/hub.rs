@@ -194,6 +194,7 @@ pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
         NpcId::Alchemist => GameState::Potions,
         NpcId::Tailor => GameState::Shop,
         NpcId::Chronicler => GameState::Records,
+        NpcId::Storyteller => GameState::Scrolls,
         NpcId::DragonKeeper => GameState::Dragons,
         NpcId::RealmGate => GameState::Heroes,
         NpcId::NoticeBoard => return None,
@@ -672,6 +673,7 @@ fn voice(npc: NpcId) -> GameCue {
         NpcId::NoticeBoard => GameCue::UiTap,
         // The gate hums low; the people from the Smith's rumble up.
         NpcId::RealmGate => GameCue::Talk { voice: 0 },
+        NpcId::Storyteller => GameCue::Talk { voice: 7 },
         _ => GameCue::Talk { voice: npc as u8 + 1 },
     }
 }

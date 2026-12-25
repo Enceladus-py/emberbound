@@ -38,6 +38,8 @@ slug_id! {
         RealmGate => "realm_gate",
         /// The board the daily challenge is posted on.
         NoticeBoard => "notice_board",
+        /// Reads the lore scrolls found in runs (#548).
+        Storyteller => "storyteller",
     }
 }
 
@@ -555,7 +557,7 @@ mod tests {
         let hub = HubTable::shipped();
         let smith = hub.spec(NpcId::Smith).unwrap().at;
         assert_eq!(hub.in_reach((smith.0 + 10.0, smith.1), 0), Some(NpcId::Smith));
-        assert_eq!(hub.in_reach((smith.0 + hub.reach + 1.0, smith.1), 0), None);
+        assert_eq!(hub.in_reach((smith.0 - hub.reach - 1.0, smith.1), 0), None);
     }
 
     #[test]

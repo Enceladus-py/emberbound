@@ -289,6 +289,15 @@ pub struct RunAchievements(pub Vec<emberbound_domain::achievements::AchievementI
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunGear(pub Vec<emberbound_domain::gear::Found>);
 
+/// The lore scrolls found in the run under way or the one just ended (#548),
+/// and the gold its spares pay when it ends. Kept by the app's scrolls
+/// plugin (and initialised by `ui`), never by gameplay.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunScrolls {
+    pub found: Vec<emberbound_domain::scrolls::ScrollId>,
+    pub spare_gold: u64,
+}
+
 /// The potions the run under way wears, one a belt slot (#421): the
 /// profile's belt as far as its satchel holds them, used up by the app as the
 /// run starts.

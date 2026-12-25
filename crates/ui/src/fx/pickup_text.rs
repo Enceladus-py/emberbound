@@ -1,12 +1,12 @@
-//! The name of an item of gear gathered in a fight (#422), rising over the
-//! hero in its rarity's colour: `+ Ember Ring`. Never capped away like
+//! The name of an item of gear (#422) or a lore scroll (#548) gathered in a
+//! fight, rising over the hero: `+ Ember Ring` in its rarity's colour. Never capped away like
 //! damage numbers, but at most two at once: a newer one pushes the older up,
 //! and a third drops the oldest.
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{GameState, GearPickedUp, Language, Player, Tuning, ViewAngle, layer};
-use emberbound_domain::lexicon::{Key, text, upper};
+use emberbound_core::{GameState, GearPickedUp, Language, Player, ScrollFound, Tuning, ViewAngle, layer};
+use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 
 use crate::end_screens::gear_rarity_color;
 use crate::theme;
@@ -25,7 +25,8 @@ const SCALE: f32 = 0.22;
 const MOST: usize = 2;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, (spawn_names, float_names).chain().run_if(in_state(GameState::InRun)));
+    app.add_message::<ScrollFound>()
+        .add_systems(Update, (spawn_names, float_names).chain().run_if(in_state(GameState::InRun)));
 }
 
 #[derive(Component)]
@@ -38,13 +39,22 @@ struct PickupName {
 fn spawn_names(
     mut commands: Commands,
     mut picked: MessageReader<GearPickedUp>,
+    mut scrolls: MessageReader<ScrollFound>,
     tuning: Res<Tuning>,
     language: Res<Language>,
     mut names: Query<(Entity, &mut PickupName)>,
 ) {
     // Several can come in one frame (a Lodestone's pull): only the newest
     // few are shown, each pushing the older ones up a line.
-    let frame: Vec<GearPickedUp> = picked.read().copied().collect();
+    let lang = language.0;
+    let mut frame: Vec<(String, Color, Vec2)> = picked
+        .read()
+        .map(|found| {
+            let line = format!("+ {}", text(lang, Key::GearName(found.item)));
+            (line, gear_rarity_color(tuning.gear.rarity(found.item)), found.position)
+        })
+        .collect();
+    frame.extend(scrolls.read().map(|scroll| (scroll_line(scroll, lang), theme::XP, scroll.position)));
     let new = frame.len().min(MOST);
     if new == 0 {
         return;
@@ -55,18 +65,25 @@ fn spawn_names(
             commands.entity(entity).despawn();
         }
     }
-    for (index, found) in frame[frame.len() - new..].iter().enumerate() {
-        let lang = language.0;
-        let line = upper(lang, &format!("+ {}", text(lang, Key::GearName(found.item))));
+    let shown = frame.len() - new;
+    for (index, (line, color, position)) in frame.drain(shown..).enumerate() {
         commands.spawn((
             DespawnOnExit(GameState::InRun),
             PickupName { age: 0.0, line: new - 1 - index },
-            Text2d::new(line),
+            Text2d::new(upper(lang, &line)),
             theme::text_font(FONT_SIZE),
-            TextColor(gear_rarity_color(tuning.gear.rarity(found.item))),
+            TextColor(color),
             Text2dShadow { offset: Vec2::new(5.0, -5.0), color: Color::BLACK.with_alpha(0.85) },
-            Transform::from_translation(found.position.extend(layer::FX + 2.0)),
+            Transform::from_translation(position.extend(layer::FX + 2.0)),
         ));
+    }
+}
+
+/// A scroll's title, or what a spare one pays.
+fn scroll_line(scroll: &ScrollFound, lang: Lang) -> String {
+    match scroll.found {
+        Ok(id) => fill(lang, Key::ScrollPicked, &[&text(lang, Key::ScrollTitle(id))]),
+        Err(gold) => fill(lang, Key::ScrollSpare, &[&gold]),
     }
 }
 

@@ -84,6 +84,10 @@
         ashore_speed: 90.0,
         // Chests a slain boss leaves: each deals rare and legendary kut only.
         boss_chests: 1,
+        // Lore scrolls (#548): the chance a lesser monster, an elite and a
+        // boss leaves one, and the gold one pays once its realm's are all
+        // found. They draw from the drops' own random source.
+        scrolls: (monster: 0.0004, elite: 0.05, boss: 0.25, spare_gold: 60),
     ),
     // How the sword turns to an enemy by itself when the player does not aim
     // (left out, these same numbers): to one within the sword's reach plus

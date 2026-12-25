@@ -4,8 +4,9 @@
 //! head and what they hold: the Smith, bald and broad, with a hammer; the
 //! Quartermaster under a fur cap, a ledger in hand; the Alchemist in a tall
 //! green hat, stirring; the Tailor, a rose headscarf and a bolt of cloth; the
-//! Chronicler, white-bearded over an open book; and the Dragon keeper, in a
-//! horned hood, holding up a fish. Each idles at their work and, spoken to,
+//! Chronicler, white-bearded over an open book; the Storyteller, blue-capped,
+//! playing a lute; and the Dragon keeper, in a horned hood, holding up a
+//! fish. Each idles at their work and, spoken to,
 //! gestures while they talk. Like all that stands in
 //! the world they have no dark outline: their own shades end them (#434).
 
@@ -217,6 +218,49 @@ pub fn chronicler_talk() -> Vec<Canvas> {
         figure(&CHRONICLER, &[book, (&["mm"], 7, 5), (&["..f", ".ff", "Pp.", "p.."], 12, 6)]),
         figure(&CHRONICLER, &[book, (&["Ppff", "pp.."], 12, 8)]),
     ]
+}
+
+/// The Storyteller (#548): a blue cap with a red feather, a brown beard and
+/// a long blue coat, playing a lute.
+const STORYTELLER: [&str; 16] = [
+    "................",
+    "......UUUUu..R..",
+    ".....UUuuuunRr..",
+    "....UUuuuuuun...",
+    "....BfoffofB....",
+    "....bffffffb....",
+    "....bBBBBBBb....",
+    "...UuBBBBbun....",
+    "..UUutBBbuunn...",
+    "..UUuuuuuuunn...",
+    "..UUuuuuuuun....",
+    "..UuuyyyyOnn....",
+    "...Uuuuuuunn....",
+    "..UUuuuuuuunn...",
+    "..UUuuuuuuunn...",
+    "................",
+];
+/// The lute across the lap, its neck up to the right.
+const LUTE: Part = (
+    &["........bk", ".......bb.", "..tt..fbf.", ".tsst.b...", "tskktb....", "tsskb.....", ".tttb....."],
+    3,
+    7,
+);
+
+pub fn storyteller_idle() -> Vec<Canvas> {
+    let down: Part = (&["ff", ".f"], 5, 11);
+    let up: Part = (&["ff", "f."], 6, 9);
+    vec![
+        figure(&STORYTELLER, &[LUTE, up]),
+        figure(&STORYTELLER, &[LUTE, down]),
+        figure(&STORYTELLER, &[GLANCE, LUTE, up]),
+        figure(&STORYTELLER, &[GLANCE, LUTE, down]),
+    ]
+}
+
+pub fn storyteller_talk() -> Vec<Canvas> {
+    let raised: Part = (&["f..", "ff.", ".Uu", "..u"], 1, 6);
+    vec![figure(&STORYTELLER, &[LUTE, MOUTH, raised]), figure(&STORYTELLER, &[LUTE, (&["ff"], 6, 10)])]
 }
 
 /// The Dragon keeper: a scaled orange hood with two horns, a scarred leather

@@ -16,6 +16,7 @@
 //! coin, [`COIN`] (`¤`), right before the number (`¤{0}`, `+¤{0}`). The
 //! pixel font draws it as a coin and the UI paints it gold.
 
+mod scrolls;
 mod table;
 
 /// The gold coin, written before an amount of gold. The pixel font draws it
@@ -35,6 +36,7 @@ use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
 use crate::roster::{Signature, WeaponId};
+use crate::scrolls::ScrollId;
 use crate::synergy::Synergy;
 use crate::tutorial::TutorialLine;
 
@@ -356,6 +358,25 @@ pub enum Key {
     NoRunsYet,
     /// The Records screen's tab of lifetime totals.
     TabStats,
+
+    // The storyteller's scrolls (#548).
+    /// Over the scroll screen.
+    MenuScrolls,
+    ScrollTitle(ScrollId),
+    ScrollText(ScrollId),
+    /// A scroll not found yet, in the list.
+    ScrollMissing,
+    /// Under a realm with no scroll found yet: how to find some.
+    ScrollsNone,
+    /// `{0}` scrolls found of `{1}`.
+    ScrollsFound,
+    /// Over the hero when a scroll is gathered: `{0}` its title.
+    ScrollPicked,
+    /// Over the hero when every scroll of the realm is found already: the
+    /// copy sells for `{0}`.
+    ScrollSpare,
+    /// The end screens' line: `{0}` scrolls found this run.
+    ScrollsThisRun,
 
     // Achievements.
     /// Achievements, as the Records screen's tab and over its list.
@@ -1111,6 +1132,16 @@ impl Key {
         keys.extend((0..3).map(Key::CardHotkey));
         keys.extend(ForgeUpgrade::ALL.into_iter().map(Key::ForgeUpgrade));
         keys.extend(ForgeNode::ALL.iter().map(|&node| Key::ForgeNodeName(node)));
+        keys.extend([
+            Key::MenuScrolls,
+            Key::ScrollMissing,
+            Key::ScrollsNone,
+            Key::ScrollsFound,
+            Key::ScrollPicked,
+            Key::ScrollSpare,
+            Key::ScrollsThisRun,
+        ]);
+        keys.extend(ScrollId::all().flat_map(|scroll| [Key::ScrollTitle(scroll), Key::ScrollText(scroll)]));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));
         keys.extend(
             NpcId::ALL
@@ -1288,7 +1319,8 @@ mod tests {
         let words = |line: &str| {
             line.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).collect::<Vec<_>>()
         };
-        for key in Key::all() {
+        // A story may say "altına" and mean "under it".
+        for key in Key::all().into_iter().filter(|key| !matches!(key, Key::ScrollText(_))) {
             for lang in Lang::ALL {
                 let line = text(lang, key);
                 let named = words(line)
@@ -1350,7 +1382,9 @@ mod tests {
                 swap(text(Lang::Tr, key), ("sol", "sağ")).replace("Sağda", "Solda").replace("Sol ", "Sağ ")
             );
         }
-        for key in Key::all().into_iter().filter(|key| key.for_hand(true) == *key) {
+        // A story's thumbs are no controls.
+        let lines = Key::all().into_iter().filter(|key| !matches!(key, Key::ScrollText(_)));
+        for key in lines.filter(|key| key.for_hand(true) == *key) {
             let twin = Key::all().into_iter().any(|other| other != key && other.for_hand(true) == key);
             let names_a_side = sides(text(Lang::En, key), &["thumb", "right side", "left side"]);
             assert!(twin || !names_a_side, "{key:?} names a side but has no left-handed twin");

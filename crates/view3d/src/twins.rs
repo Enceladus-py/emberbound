@@ -74,7 +74,7 @@ const MARK_HEIGHT: f32 = 0.3;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
-const CAMP_THINGS: [SpriteId; 25] = [
+const CAMP_THINGS: [SpriteId; 27] = [
     SpriteId::SmithIdle,
     SpriteId::SmithTalk,
     SpriteId::QuartermasterIdle,
@@ -85,6 +85,8 @@ const CAMP_THINGS: [SpriteId; 25] = [
     SpriteId::TailorTalk,
     SpriteId::ChroniclerIdle,
     SpriteId::ChroniclerTalk,
+    SpriteId::StorytellerIdle,
+    SpriteId::StorytellerTalk,
     SpriteId::KeeperIdle,
     SpriteId::KeeperTalk,
     SpriteId::CampFire,
@@ -155,13 +157,14 @@ impl Class {
             | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
-            | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | Relic | Hearth
-            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard
-            | EagleCage | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk
+            | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | LoreScroll
+            | Relic | Hearth | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone
+            | MirrorShard | EagleCage | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk
             | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
-            | TailorTalk | ChroniclerIdle | ChroniclerTalk | KeeperIdle | KeeperTalk | CampFire
-            | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate
-            | CampBoard | CampYurt | CampBottles | CampTorch | CampTorchLit => Self::Body,
+            | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
+            | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats
+            | CampLectern | CampRoost | CampGate | CampBoard | CampYurt | CampBottles | CampTorch
+            | CampTorchLit => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -186,6 +189,7 @@ impl Class {
             EmberOrb
                 | Heart
                 | BossChest
+                | LoreScroll
                 | Relic
                 | Hearth
                 | EmberCoal

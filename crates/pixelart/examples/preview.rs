@@ -541,6 +541,8 @@ fn main() -> std::io::Result<()> {
                 TailorTalk,
                 ChroniclerIdle,
                 ChroniclerTalk,
+                StorytellerIdle,
+                StorytellerTalk,
                 KeeperIdle,
                 KeeperTalk,
                 CampFire,

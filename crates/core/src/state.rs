@@ -24,6 +24,8 @@ pub enum GameState {
     /// Achievements, the Records screen's other tab: every achievement,
     /// unlocked or not, with its progress.
     Achievements,
+    /// The lore scrolls found (#548), read at the storyteller in camp.
+    Scrolls,
     /// The Shop, reached from the main menu: looks bought with Dragon
     /// Scales, and the store's products.
     Shop,
