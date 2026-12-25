@@ -4,6 +4,7 @@
 //! the patches lie and burn is the progression's `ember_wake`.
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use emberbound_core::SpriteId;
 use emberbound_core::{
     Body, DamageRequest, DashCooldown, GameState, Health, HeroState, Player, SpriteLibrary, Team, Tuning,
@@ -105,6 +106,8 @@ fn ring(center: Vec2, patches: u32, radius: f32) -> impl Iterator<Item = Vec2> {
 fn spawn_patch(commands: &mut Commands, library: &SpriteLibrary, at: Vec2, damage: f32, wake: &EmberWake) {
     commands.spawn((
         library.animated(SpriteId::FirePatch, PATCH_FPS),
+        // The flames rise from where they burn.
+        Anchor::BOTTOM_CENTER,
         Transform::from_translation(at.extend(PATCH_Z)),
         FirePatch {
             damage,
