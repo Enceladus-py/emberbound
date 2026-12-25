@@ -573,6 +573,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ChestOffer => ["Boss's hoard", "Boss hazinesi"],
         Evolution => ["Weapon evolution", "Silah evrimi"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
+        ChooseBoonDoses => {
+            ["Level {0}  -  choose a kut, it counts x{1}", "Seviye {0}  -  bir kut seç, x{1} sayılır"]
+        }
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
         BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
         BanishPick => ["Pick a card to banish", "Kovulacak kartı seç"],
@@ -756,9 +759,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         EldersReturn => ["The bosses return, together", "Bosslar birlikte geri döndü"],
         RealmCleared => ["Realm cleared", "Diyar temizlendi"],
         EncoreBegins => [
-            "Your win is kept. Fight on: the bosses return in pairs",
-            "Zaferin kayıtlı. Savaşmaya devam et: bosslar ikişer döner",
+            "Your win is kept. The gate breaks: bosses of every realm come through",
+            "Zaferin kayıtlı. Kapı kırıldı: her diyarın bossları geliyor",
         ],
+        GuestArrives => {
+            ["{0} of {1} comes through the broken gate", "{1} diyarından {0} kırık kapıdan geçti"]
+        }
+        GuestsArrive => ["Two through the gate", "Kapıdan iki boss geçti"],
         LavaFloorRises => ["The ground melts", "Toprak eriyor"],
         LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],

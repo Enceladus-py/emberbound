@@ -206,6 +206,8 @@ fn camp() -> Vec<Step> {
     for &npc in NpcId::ALL.iter().filter(|&&npc| npc != NpcId::DragonKeeper) {
         steps.extend([Step::Visit(npc), Step::Wait(150), shot(npc.slug())]);
     }
+    // Down there, where most of the first hall was beaten by now.
+    steps.extend([Step::Go(GameState::Undercity), Step::Wait(40), shot("undercity-hall")]);
     steps.extend(cliff());
     // The last shot is saved a frame or two after it is taken.
     steps.push(Step::Wait(10));
@@ -549,6 +551,19 @@ fn tour() -> Vec<Step> {
                 Step::Wait(5),
                 Step::Shot("boss".into()),
                 Step::Send(vec![Command::SmiteDragon, Command::Heal]),
+                Step::Wait(30),
+                Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
+                Step::Wait(20),
+                // The fire a special move leaves on the ground (#552).
+                Step::Send(vec![
+                    Command::GrantBoon { boon: Boon::EmberWake },
+                    Command::Hold {
+                        intent: Intent { movement: (0.8, 0.3), dash: true, ..default() },
+                        ticks: 20,
+                    },
+                ]),
+                Step::Wait(30),
+                Step::Shot("ground-fire".into()),
                 Step::Wait(30),
             ]);
         }

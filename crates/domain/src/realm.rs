@@ -150,13 +150,12 @@ pub struct RealmSpec {
     /// The last stage reached (by bosses slain, then by seconds) applies.
     pub stages: Vec<Stage>,
     /// The realm's bosses in the order they are fought, each with the kills
-    /// that lure it out. The last one's fall clears the realm, and the chain
-    /// starts over as an encore (#358). A chain is as long as the realm
-    /// needs.
+    /// that lure it out. The last one's fall clears the realm, and bosses
+    /// of every realm come through its broken gate (#553). A chain is as
+    /// long as the realm needs.
     pub bosses: Vec<BossStep>,
-    /// The encore's own bosses (#359): in the encore, each step of the
-    /// chain brings one more boss beside its own, these in turn and then
-    /// the next step's lead (left out, the next step's lead only).
+    /// The encore's own bosses (#359): once the realm is cleared they are
+    /// the first through its broken gate.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub encore: Vec<crate::bestiary::BossKind>,
     /// Whether the banks of its rivers are lava that burns (Kulzar's).
@@ -355,6 +354,16 @@ impl Realms {
     /// the file does not list.
     pub fn resolve(&self, realm: RealmId) -> RealmId {
         if self.is_playable(realm) { realm } else { RealmId::Emberwood }
+    }
+
+    /// The realm `boss` is at home in: the first whose chain or encore
+    /// brings it.
+    pub fn home_of(&self, boss: crate::bestiary::BossKind) -> Option<RealmId> {
+        RealmId::ALL.iter().copied().find(|realm| {
+            self.realms.get(realm).is_some_and(|spec| {
+                spec.encore.contains(&boss) || spec.bosses.iter().any(|step| step.bosses().any(|b| b == boss))
+            })
+        })
     }
 
     /// The spec of a pick, after [`Realms::resolve`].
