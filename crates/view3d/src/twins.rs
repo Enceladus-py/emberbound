@@ -125,6 +125,10 @@ pub(crate) enum Class {
     Sweep,
     /// Lies on the ground, glowing: slams, fire, aim marks.
     Mark,
+    /// Lies on the ground, bright but solid: where a boss is about to
+    /// charge. A glow only adds light, so on snow or sand its red would wash
+    /// out to near white (#521); this keeps its colour on any ground.
+    Warning,
     /// Lies on the ground, lit like the ground and not glowing: puddles of
     /// venom, moss and ice. They stay a while and can sit under the hero,
     /// so they keep the scene's light instead of adding to it.
@@ -163,8 +167,9 @@ impl Class {
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
             | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
-            GroundSlam | FlameNova | HammerQuake | MeteorMark | ChargeLane | FirePatch | HydraScar
-            | AimMark | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
+            GroundSlam | FlameNova | HammerQuake | MeteorMark | FirePatch | HydraScar | AimMark
+            | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
+            ChargeLane => Self::Warning,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
             Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt | CampPortal => Self::Mote,
             Shadow => Self::Hidden,
@@ -214,7 +219,7 @@ impl Class {
     fn finish(self) -> Finish {
         match self {
             Self::Body | Self::Shot | Self::Stain => Finish::Lit,
-            Self::Glowing => Finish::Bright,
+            Self::Glowing | Self::Warning => Finish::Bright,
             _ => Finish::Glow,
         }
     }
@@ -887,6 +892,9 @@ mod tests {
         assert_eq!(Class::of(Firebolt), Class::Glowing);
         assert_eq!(Class::of(PoisonPuddle), Class::Stain);
         assert_eq!(Class::of(FirePatch), Class::Mark);
+        // The line of a charge stays red on snow: solid, not a glow (#521).
+        assert_eq!(Class::of(ChargeLane), Class::Warning);
+        assert_eq!(Class::Warning.finish(), Finish::Bright);
         assert_eq!(Class::of(PadKnob), Class::Flat);
         // Kulzar's bosses stand in the world; their hazards lie on the ground.
         for id in [ObsidianColossus, ImpLord, WraithQueen, DragonAshenTrue] {
