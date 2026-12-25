@@ -299,7 +299,7 @@ pub fn sound(id: SoundId) -> Sound {
             .and(0.08, tone(Wave::Triangle, 2_100.0, Envelope::blip(0.06)).slide(2_000.0).volume(0.35))
             .and(0.16, tone(Wave::Triangle, 2_600.0, Envelope::blip(0.16)).slide(2_500.0).volume(0.4)),
         Gale => Sound::of(air(0.7, 1.3).band(240.0, 520.0).volume(0.7))
-            .and(0.5, air(0.5, 1.2).band(420.0, 200.0).volume(0.5)),
+            .and(0.4, air(0.5, 1.0).band(420.0, 200.0).volume(0.5)),
         Thunder => Sound::of(air(0.006, 0.18).band(900.0, 260.0).volume(0.5))
             .and(0.02, tone(Wave::Sine, 88.0, soft(0.6)).slide(42.0).volume(0.34))
             .and(0.08, air(0.05, 0.6).band(220.0, 120.0).volume(0.6)),

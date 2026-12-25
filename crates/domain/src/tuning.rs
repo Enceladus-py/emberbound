@@ -311,7 +311,7 @@ mod tests {
         stats.apply(Boon::WhettedEdge, &tables.boons);
         assert_eq!(stats.attack.damage, 27.0);
 
-        let edited = SHIPPED_COMPANIONS.replacen("slow: 0.3", "slow: 0.5", 1);
+        let edited = SHIPPED_COMPANIONS.replacen("slow: 0.35", "slow: 0.5", 1);
         let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.companions.spec(DragonId::Rime).chill.unwrap().slow, 0.5);
 

@@ -148,7 +148,7 @@ pub(crate) fn plugin(app: &mut App) {
                     crate::guards::raise_guards,
                     crate::lairs::tend_lairs,
                     crate::weather::roll_in,
-                    crate::weather::come_down,
+                    crate::weather::come_down.before(crate::spawning::recall_strays),
                 )
                     .chain()
                     .run_if(hero_alive)

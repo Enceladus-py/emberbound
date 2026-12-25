@@ -36,7 +36,7 @@
         // signature, the Flame Nova, stays put and throws back everything
         // close in a ring of fire.
         Emberseer: (
-            max_health: 70.0,
+            max_health: 75.0,
             move_speed: 76.0,
             armor: 0.0,
             signature_cooldown: 3.0,
@@ -71,14 +71,14 @@
         // stage ahead, and her signature, the Rally, has it attack twice as
         // fast for a while.
         Wyrmcaller: (
-            max_health: 85.0,
+            max_health: 98.0,
             move_speed: 78.0,
             armor: 0.0,
             // Counted from the Rally's end, so cooldown boons (Wingbeat)
             // can never keep it up for good.
-            signature_cooldown: 9.0,
+            signature_cooldown: 8.0,
             // For `seconds` her dragon attacks `haste` times as often.
-            rally: Some((seconds: 3.0, haste: 2.0)),
+            rally: Some((seconds: 4.0, haste: 2.0)),
         ),
     },
     // How a move that carries the hero goes, and the hero's body, shared by
@@ -204,9 +204,9 @@
         ),
         // A weak poke with a bone staff: a short thrust in a line.
         BoneStaff: (
-            attack: (damage: 11.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 140.0),
+            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 140.0),
             cooldown: 0.5,
-            reach: 40.0,
+            reach: 44.0,
             // For a thrust, half the line's width in world units.
             spread: 8.0,
         ),
@@ -229,15 +229,15 @@
         // `combo.damage` times as hard (#507): with the plain blows at 13,
         // three make as much as three of 15.5 did before.
         ChainFlail: (
-            attack: (damage: 13.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 110.0),
+            attack: (damage: 16.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
             cooldown: 0.5,
             // The radius of the ball's circle around her.
-            reach: 18.0,
+            reach: 22.0,
             // For an orbit, the ball's radius in world units.
             spread: 9.0,
             // How fast the ball flies round its circle, in world units per
             // second: about one turn every 0.57 s at this reach.
-            speed: 200.0,
+            speed: 245.0,
         ),
         // Arrows that fly far and pierce one enemy.
         Longbow: (
@@ -275,11 +275,11 @@
         ),
         // Slow orbs of fire that seek the nearest enemy as they fly.
         EmberStaff: (
-            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 70.0),
+            attack: (damage: 21.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 70.0),
             cooldown: 0.8,
             reach: 130.0,
             spread: 5.0,
-            speed: 120.0,
+            speed: 145.0,
         ),
         // A short cone of fire, breathed again and again while held: many
         // small burns close by.

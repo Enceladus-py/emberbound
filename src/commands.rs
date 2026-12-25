@@ -656,6 +656,7 @@ mod tests {
             .init_resource::<RunRecording>()
             .init_resource::<Tuning>()
             .init_resource::<AnalyticsSink>()
+            .init_resource::<RunStats>()
             .init_resource::<RunBelt>()
             .init_resource::<PotionEffects>()
             .add_message::<XpCollected>()
