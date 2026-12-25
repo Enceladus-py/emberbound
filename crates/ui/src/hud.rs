@@ -300,6 +300,8 @@ fn hint() -> impl Bundle {
         children![(
             device_label(Key::HintKeyboard, Key::HintTouch, font::SMALL, theme::PARCHMENT),
             text_shadow(font::SMALL),
+            // At some sizes its measure rounds short and the last word fell off.
+            TextLayout::no_wrap(),
             HintText,
             pointers::KeepClear,
             hint_backing(),

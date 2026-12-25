@@ -71,9 +71,10 @@ pub mod z {
 
 /// Window height the layouts are designed for.
 const DESIGN_HEIGHT: f32 = 720.0;
-/// Narrowest design width that still fits every layout; narrower windows
-/// (portrait phones) shrink the UI further instead of clipping it.
-const DESIGN_MIN_WIDTH: f32 = 960.0;
+/// Narrowest design width that still fits every layout, the skins screen's
+/// being the widest; narrower windows (tablets, portrait phones) shrink the
+/// UI further instead of clipping it (#542).
+const DESIGN_MIN_WIDTH: f32 = 1240.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(Startup, load_pixel_font).add_systems(PreUpdate, fit_ui_to_window);
@@ -107,5 +108,15 @@ mod tests {
         assert_eq!(ui_scale(1280.0, 720.0), 1.0);
         assert_eq!(ui_scale(1920.0, 1080.0), 1.5);
         assert!((ui_scale(844.0, 390.0) - 390.0 / DESIGN_HEIGHT).abs() < 1e-6);
+    }
+
+    /// A tablet's window is narrower than the design's: it is fitted by its
+    /// width, so no screen runs off the sides (#542).
+    #[test]
+    fn tablets_are_fitted_by_width() {
+        for (width, height) in [(1024.0, 768.0), (1180.0, 820.0), (1280.0, 800.0)] {
+            let design_width = width / ui_scale(width, height);
+            assert!(design_width >= DESIGN_MIN_WIDTH - 0.01, "{width}x{height}: {design_width}");
+        }
     }
 }
