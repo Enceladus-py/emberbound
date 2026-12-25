@@ -50,11 +50,11 @@ fn hang_signs(
     arrived: Query<(Entity, &Merchant), Added<Merchant>>,
 ) {
     for (over, merchant) in &arrived {
-        let hidden = (Visibility::Hidden, DespawnOnExit(GameState::InRun));
+        let hidden = || (Visibility::Hidden, DespawnOnExit(GameState::InRun));
         commands.spawn((
             Sign { over, part: Part::Ware },
             library.sprite_frame(SpriteId::MerchantWares, frame(merchant.call.ware)),
-            hidden,
+            hidden(),
         ));
         for part in [Part::Price, Part::Words] {
             commands.spawn((
@@ -63,7 +63,7 @@ fn hang_signs(
                 theme::text_font(FONT_SIZE),
                 TextColor(theme::PARCHMENT),
                 Text2dShadow { offset: Vec2::new(5.0, -5.0), color: Color::BLACK.with_alpha(0.85) },
-                hidden,
+                hidden(),
             ));
         }
     }
