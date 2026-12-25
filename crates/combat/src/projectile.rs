@@ -42,6 +42,16 @@ pub struct Projectile {
     curse: Option<Curse>,
 }
 
+impl Projectile {
+    /// Whether this shot, at `position`, meets one of `team` at `at`, `radius` wide.
+    pub(crate) fn meets(&self, team: Team, position: Vec2, at: Vec2, radius: f32) -> bool {
+        self.team != team
+            && !self.spent
+            && !self.lifetime.is_finished()
+            && position.distance(at) < self.radius + radius
+    }
+}
+
 pub fn launch(
     mut requests: MessageReader<SpawnProjectile>,
     library: Res<SpriteLibrary>,
