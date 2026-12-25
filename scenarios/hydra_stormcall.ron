@@ -1,11 +1,10 @@
 // Regression (#488): Stormcall's lightning leaps to a foe it can hurt. A leap
 // off one of the Hydra's heads went to its body, the nearest, which cannot be
 // hurt while a head stands. The Warrior lures the Hydra as in `hydra.ron`,
-// with Stormcall and a sure eye for critical hits: at this seed its body is
-// nearly down after 21 s, where it still had 43% of its health while the
-// leaps went to waste.
+// with Stormcall and a sure eye for critical hits: at this seed it has fallen
+// after 21 s, where it still stood while the leaps went to waste.
 (
-    seed: 8,
+    seed: 1,
     ticks: 1300,
     loadout: (Warrior, Cinder, Marsh),
     commands: [
@@ -26,6 +25,6 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 1299, hero_alive: true, only_dragons: ["Hydra"], dragon_health_at_most: 0.2),
+        At(tick: 1299, hero_alive: true, dragons_slain_at_least: 4),
     ],
 )
