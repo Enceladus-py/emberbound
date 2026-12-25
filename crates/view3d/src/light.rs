@@ -12,10 +12,13 @@
 use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
 use emberbound_core::ground::GroundLook;
-use emberbound_core::{GameState, HeroState, PlayerProfile};
+use emberbound_core::{GameState, HeroState, PlayerProfile, RunStats};
 use emberbound_domain::profile::RealmId;
 
-use crate::CAMERA_FAR;
+use crate::finish::Finish;
+use crate::lamps::Lantern;
+use crate::twins::BodyLight;
+use crate::{CAMERA_FAR, StageCamera};
 
 /// Shadow map size: small enough for phones, sharp enough at a texel per
 /// world unit.
@@ -242,6 +245,55 @@ impl Mood {
         body: 1.7,
     };
 
+    /// This light with the day `hour` on (#619): 0.0 as the realm has it,
+    /// [`SUNSET`] and [`NIGHT`]. The sun keeps its place, so the shadows baked
+    /// into the ground stay true; it turns red and then a pale moon. The night
+    /// is one to see by: the bodies on the field take more light, the darks
+    /// are lifted and the hero lights a lantern.
+    pub(crate) fn at(self, hour: f32) -> Self {
+        let sunset = Self {
+            sun: self.sun * 0.95,
+            sun_color: self.sun_color.mix(&Color::srgb(1.0, 0.56, 0.34), 0.6),
+            sky_color: self.sky_color.mix(&Color::srgb(0.74, 0.52, 0.86), 0.4),
+            glow: self.glow + Vec4::new(0.02, 0.0, -0.01, 0.0),
+            body: self.body.max(1.1),
+            ..self
+        };
+        let night = Self {
+            sun: self.sun * 0.78,
+            sun_color: self.sun_color.mix(&Color::srgb(0.68, 0.78, 1.0), 0.85),
+            sky_color: self.sky_color.mix(&Color::srgb(0.46, 0.55, 0.96), 0.6),
+            void: self.void.mix(&Color::srgb(0.05, 0.07, 0.12), 0.6),
+            lift: self.lift.max(0.12),
+            shade: self.shade + Vec4::new(-0.005, 0.0, 0.015, 0.0),
+            body: self.body.max(1.3),
+            lantern: self.lantern.max(1_100.0),
+            ..self
+        };
+        if hour <= SUNSET {
+            self.mix(&sunset, hour.max(0.0) / SUNSET)
+        } else {
+            sunset.mix(&night, ((hour - SUNSET) / (NIGHT - SUNSET)).min(1.0))
+        }
+    }
+
+    /// What changes with the hour, `share` of the way to `to`.
+    fn mix(self, to: &Self, share: f32) -> Self {
+        let ease = |a: f32, b: f32| a + (b - a) * share;
+        Self {
+            sun: ease(self.sun, to.sun),
+            sun_color: self.sun_color.mix(&to.sun_color, share),
+            sky_color: self.sky_color.mix(&to.sky_color, share),
+            void: self.void.mix(&to.void, share),
+            lift: ease(self.lift, to.lift),
+            shade: self.shade.lerp(to.shade, share),
+            glow: self.glow.lerp(to.glow, share),
+            body: ease(self.body, to.body),
+            lantern: ease(self.lantern, to.lantern),
+            ..self
+        }
+    }
+
     /// The light on `screen`: the camp's own, or in a run its `realm`'s.
     pub(crate) fn on(screen: GameState, realm: RealmId) -> Self {
         if screen == GameState::Hearth { Self::CAMP } else { Self::of(realm) }
@@ -257,6 +309,90 @@ impl Mood {
             _ => Self::WOODS,
         }
     }
+}
+
+/// The hours of a run's day: the sun going down, and the night.
+const SUNSET: f32 = 1.0;
+const NIGHT: f32 = 2.0;
+/// When the light starts to turn, in seconds of the run, when the sun goes
+/// down and when it is night. A run goes on for some twenty minutes.
+const TURNS: f32 = 240.0;
+const GOES_DOWN: f32 = 600.0;
+const DARK: f32 = 900.0;
+/// The most the hour moves in a second: the dawn of a cleared realm takes a
+/// few breaths.
+const HURRY: f32 = 0.15;
+/// The light is set anew for a change of the hour this large, not each frame.
+const STEP: f32 = 0.01;
+/// The bodies' light goes in steps this large: each is a set of materials.
+const BODY_STEP: f32 = 0.1;
+
+/// The hour of this run's day, and the one the light was last set for.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Day {
+    hour: f32,
+    lit: f32,
+}
+
+/// The hour a run is to have `elapsed` seconds in. Dawn breaks over a realm
+/// once it is cleared.
+fn hour(elapsed: f32, cleared: bool) -> f32 {
+    if cleared {
+        return 0.0;
+    }
+    if elapsed <= GOES_DOWN {
+        SUNSET * ((elapsed - TURNS) / (GOES_DOWN - TURNS)).max(0.0)
+    } else {
+        SUNSET + (NIGHT - SUNSET) * ((elapsed - GOES_DOWN) / (DARK - GOES_DOWN)).min(1.0)
+    }
+}
+
+/// Lets the day wear on over a run (#619), from the realm's own light through
+/// a red sunset into the night, so twenty minutes don't all look the same.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wear_on(
+    time: Res<Time>,
+    stats: Res<RunStats>,
+    hero: Res<HeroState>,
+    mut day: ResMut<Day>,
+    mut sky: ResMut<GlobalAmbientLight>,
+    mut body: ResMut<BodyLight>,
+    mut suns: Query<&mut DirectionalLight>,
+    mut lanterns: Query<(&mut PointLight, &mut Visibility), With<Lantern>>,
+    mut cameras: Query<&mut Camera, With<StageCamera>>,
+    mut finishes: ResMut<Assets<Finish>>,
+) {
+    let (to, most) = (hour(stats.elapsed, stats.cleared), HURRY * time.delta_secs());
+    let now = day.hour + (to - day.hour).clamp(-most, most);
+    if now != day.hour {
+        day.hour = now;
+    }
+    // The last bit too, so it comes to rest where it should.
+    if (now - day.lit).abs() < STEP && (now != to || now == day.lit) {
+        return;
+    }
+    day.lit = now;
+    let mood = Mood::of(hero.realm).at(now);
+    for mut sun in &mut suns {
+        (sun.illuminance, sun.color) = (mood.sun, mood.sun_color);
+    }
+    (sky.brightness, sky.color) = (mood.sky, mood.sky_color);
+    body.0 = (mood.body / BODY_STEP).round() * BODY_STEP;
+    for (mut light, mut visibility) in &mut lanterns {
+        light.intensity = crate::lamps::lantern_light(&mood);
+        visibility.set_if_neq(lantern_shows(&mood));
+    }
+    for mut camera in &mut cameras {
+        camera.clear_color = ClearColorConfig::Custom(mood.void);
+    }
+    for (_, finish) in finishes.iter_mut() {
+        *finish = Finish::new(finish.stage.clone(), mood);
+    }
+}
+
+/// A lantern that gives no light costs none.
+pub(crate) fn lantern_shows(mood: &Mood) -> Visibility {
+    if mood.lantern > 0.0 { Visibility::Inherited } else { Visibility::Hidden }
 }
 
 /// Lights the run's realm.
@@ -287,7 +423,8 @@ pub(crate) fn set_up(
     ));
     commands.insert_resource(GlobalAmbientLight { color: mood.sky_color, brightness: mood.sky, ..default() });
     commands.insert_resource(DirectionalLightShadowMap { size: shadow_map(&profile) });
-    commands.insert_resource(crate::twins::BodyLight(mood.body));
+    commands.insert_resource(BodyLight(mood.body));
+    commands.insert_resource(Day::default());
 }
 
 /// The shadow map's side for the player's graphics quality.
@@ -322,6 +459,28 @@ mod tests {
             assert!(sun.red > sun.blue && sky.blue > sky.red, "warm light, cool shade");
             assert!(mood.sun > mood.sky, "the sun leads");
         }
+    }
+
+    /// The day of a run (#619): as the realm has it, a red sunset, then a cool
+    /// night in which all that matters still shows; dawn once it is cleared.
+    #[test]
+    fn the_day_wears_on_into_a_night_to_see_by() {
+        assert_eq!((hour(0.0, false), hour(TURNS, false)), (0.0, 0.0));
+        assert_eq!((hour(GOES_DOWN, false), hour(DARK, false)), (SUNSET, NIGHT));
+        assert_eq!((hour(5_000.0, false), hour(5_000.0, true)), (NIGHT, 0.0));
+        for mood in [Mood::WOODS, Mood::SNOW, Mood::DUNES, Mood::MARSH, Mood::CALDERA] {
+            let (sunset, night) = (mood.at(SUNSET), mood.at(NIGHT));
+            assert_eq!((mood.at(0.0).sun, mood.at(0.0).body), (mood.sun, mood.body), "as the realm has it");
+            let warmth = |mood: &Mood| mood.sun_color.to_srgba().red - mood.sun_color.to_srgba().blue;
+            assert!(warmth(&sunset) > warmth(&mood) && warmth(&night) < 0.0, "red, then the moon");
+            for dark in [sunset, night] {
+                assert!(dark.sun > dark.sky && dark.sun >= Mood::CAMP.sun, "lit well enough to play by");
+                assert!((1.0..1.6).contains(&dark.body) && dark.body >= mood.body);
+                assert_eq!(dark.travel, mood.travel);
+            }
+            assert!(night.lantern > 0.0 && lantern_shows(&night) == Visibility::Inherited);
+        }
+        assert_eq!(lantern_shows(&Mood::WOODS), Visibility::Hidden);
     }
 
     /// Kulzar (#195) has a light of its own: only its ground glows, and

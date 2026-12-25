@@ -57,6 +57,11 @@ fn lumens(lux: f32, distance: f32) -> f32 {
     lux * 4.0 * std::f32::consts::PI * distance * distance
 }
 
+/// The power of the lantern in this light.
+pub(crate) fn lantern_light(mood: &Mood) -> f32 {
+    lumens(mood.lantern, LANTERN_HEIGHT)
+}
+
 /// The hero's lantern.
 #[derive(Component, Debug)]
 pub(crate) struct Lantern;
@@ -112,16 +117,18 @@ pub(crate) fn set_up(
         HeroRing,
         DespawnOnExit(*screen.get()),
     ));
-    if mood.lantern > 0.0 {
+    // In a run it is lit once the night falls (#619), if not before.
+    if *screen.get() == GameState::InRun {
         commands.spawn((
             PointLight {
-                intensity: lumens(mood.lantern, LANTERN_HEIGHT),
+                intensity: lantern_light(&mood),
                 range: LANTERN_RANGE,
                 color: FLAME,
                 shadow_maps_enabled: false,
                 ..default()
             },
             Transform::default(),
+            crate::light::lantern_shows(&mood),
             Lantern,
             DespawnOnExit(*screen.get()),
         ));
