@@ -34,6 +34,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The web build's job (deploy.yml) is called `build` too: without a
+          # key of its own this one took that cache, and never kept one.
+          key: shots
+          # Only main's helps the next pull request.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system libraries
         run: |
           sudo apt-get update
