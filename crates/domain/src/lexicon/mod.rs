@@ -557,6 +557,8 @@ pub enum Key {
     Evolution,
     /// `{0}`: level.
     ChooseBoon,
+    /// A later, bigger pick: `{0}` the level, `{1}` how often it counts.
+    ChooseBoonDoses,
     /// The boon screen's button that trades the offer for a fresh one:
     /// `{0}` rerolls left this run.
     RerollBoons,
@@ -862,6 +864,7 @@ impl Key {
             Key::ChestOffer,
             Key::Evolution,
             ChooseBoon,
+            Key::ChooseBoonDoses,
             Key::RerollBoons,
             Key::BanishBoons,
             Key::BanishPick,

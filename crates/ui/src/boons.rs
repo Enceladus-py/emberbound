@@ -188,7 +188,12 @@ fn spawn_overlay(
                 TextShadow { color: theme::FLAME.with_alpha(0.7), ..text_shadow(HEADER_SIZE) }
             ),
             label(
-                say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]),
+                match hero.kut_doses(&tuning) {
+                    1 => say_with(language.0, Key::ChooseBoon, &[&hero.progress.level()]),
+                    doses => {
+                        say_with(language.0, Key::ChooseBoonDoses, &[&hero.progress.level(), &doses])
+                    }
+                },
                 font::SMALL,
                 theme::MUTED
             ),

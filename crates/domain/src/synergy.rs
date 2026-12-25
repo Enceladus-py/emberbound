@@ -343,6 +343,16 @@ impl SynergyTable {
         self.awaken(stats)
     }
 
+    /// Lays `effects` on the stats for good, `times` over, under the awake
+    /// synergies' own: what a level without a kut gives (#554).
+    pub fn boost(&self, stats: &mut HeroStats, effects: &[Effect], times: u32) {
+        Self::lift(stats);
+        for _ in 0..times {
+            effects.iter().for_each(|effect| effect.apply(stats));
+        }
+        self.lay(stats);
+    }
+
     /// Awakens every synergy the hero's kuts now complete that is not awake
     /// yet, in [`Synergy::ALL`] order, and lays every awake synergy's effects
     /// on the stats as the kuts left them. Returns those it awakened. Kuts

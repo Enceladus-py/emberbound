@@ -564,6 +564,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ChestOffer => ["Boss's hoard", "Boss hazinesi"],
         Evolution => ["Weapon evolution", "Silah evrimi"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
+        ChooseBoonDoses => {
+            ["Level {0}  -  choose a kut, it counts x{1}", "Seviye {0}  -  bir kut seç, x{1} sayılır"]
+        }
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
         BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
         BanishPick => ["Pick a card to banish", "Kovulacak kartı seç"],

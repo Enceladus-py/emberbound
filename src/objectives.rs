@@ -129,11 +129,7 @@ pub(crate) fn track_objectives(
     }
     for _ in 0..done {
         let reward = tuning.objectives.reward_embers(&hero.progress);
-        let gained = hero.progress.add_xp(reward);
-        if gained > 0 {
-            pending.0 += gained;
-            leveled.write(LeveledUp { level: hero.progress.level() });
-        }
+        crate::session::gain_xp(reward, &tuning, &mut hero, &mut pending, &mut leveled);
     }
     if !chest_was_open && stats.objectives.all_done() {
         info!("Every objective done: the chest grants a boon pick");

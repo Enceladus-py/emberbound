@@ -408,6 +408,8 @@ mod tests {
             }
             let mut done_at = None;
             let mut finished = false;
+            let mut picks = 0;
+            let mut owed_before = 0;
             for frame in 0..20_000 {
                 let phase = app.world().get_resource::<State<RunPhase>>().map(|phase| *phase.get());
                 let stats = app.world().resource::<RunStats>().clone();
@@ -419,6 +421,9 @@ mod tests {
                     done_at = Some(frame);
                 }
                 let owed = app.world().resource::<crate::session::PendingBoons>().0;
+                // A pick answered settles one; the run stands still for it.
+                picks += u32::saturating_sub(owed_before, owed);
+                owed_before = owed;
                 let hero = {
                     let world = app.world_mut();
                     let at =
@@ -469,9 +474,9 @@ mod tests {
             assert!(done_at.is_some(), "seed {seed}: the objectives were never all done: {left:?}");
             assert!(finished, "seed {seed}: the driver never settled every pick");
             let hero = *app.world().resource::<HeroState>();
-            let picks: u32 = Boon::ALL.iter().map(|boon| u32::from(hero.stats.stacks(*boon))).sum();
-            let level_ups = hero.progress.level() - 1;
-            assert_eq!(picks, level_ups + 1, "seed {seed}: one pick per level-up, and one chest");
+            let level = hero.progress.level();
+            let offered = app.world().resource::<Tuning>().progression.kut_picks.picks(level, level - 1);
+            assert_eq!(picks, offered + 1, "seed {seed}: every pick its levels owe, and one chest");
         }
     }
 }

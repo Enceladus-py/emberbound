@@ -167,6 +167,11 @@ pub struct HeroState {
 }
 
 impl HeroState {
+    /// How many times the kut picked now counts (#554): a boss chest's once.
+    pub fn kut_doses(&self, tuning: &Tuning) -> u32 {
+        if self.chests > 0 { 1 } else { tuning.progression.kut_picks.doses_at(self.progress.level()) }
+    }
+
     /// A fresh level 1 hero, as the tuning data starts one. A pick the
     /// roster cannot play yet plays what `Roster::resolve` makes of it.
     pub fn new(tuning: &Tuning, hero: HeroId, weapon: WeaponId) -> Self {
