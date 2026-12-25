@@ -249,23 +249,25 @@ impl Mood {
     /// [`SUNSET`] and [`NIGHT`]. The sun keeps its place, so the shadows baked
     /// into the ground stay true; it turns red and then a pale moon. The night
     /// is one to see by: the bodies on the field take more light, the darks
-    /// are lifted and the hero lights a lantern.
+    /// are lifted and the hero lights a lantern. A realm dark of itself, where
+    /// that burns all day, changes only a little.
     pub(crate) fn at(self, hour: f32) -> Self {
+        let much = if self.lantern > 0.0 { DARK_REALM } else { 1.0 };
         let sunset = Self {
-            sun: self.sun * 0.95,
-            sun_color: self.sun_color.mix(&Color::srgb(1.0, 0.56, 0.34), 0.6),
-            sky_color: self.sky_color.mix(&Color::srgb(0.74, 0.52, 0.86), 0.4),
-            glow: self.glow + Vec4::new(0.02, 0.0, -0.01, 0.0),
+            sun: self.sun * (1.0 - 0.05 * much),
+            sun_color: self.sun_color.mix(&Color::srgb(1.0, 0.58, 0.38), 0.48 * much),
+            sky_color: self.sky_color.mix(&Color::srgb(0.74, 0.54, 0.86), 0.35 * much),
+            glow: self.glow + Vec4::new(0.015, 0.0, -0.005, 0.0) * much,
             body: self.body.max(1.1),
             ..self
         };
         let night = Self {
-            sun: self.sun * 0.78,
-            sun_color: self.sun_color.mix(&Color::srgb(0.68, 0.78, 1.0), 0.85),
-            sky_color: self.sky_color.mix(&Color::srgb(0.46, 0.55, 0.96), 0.6),
-            void: self.void.mix(&Color::srgb(0.05, 0.07, 0.12), 0.6),
+            sun: self.sun * (1.0 - 0.22 * much),
+            sun_color: self.sun_color.mix(&Color::srgb(0.68, 0.78, 1.0), 0.85 * much),
+            sky_color: self.sky_color.mix(&Color::srgb(0.46, 0.55, 0.96), 0.6 * much),
+            void: self.void.mix(&Color::srgb(0.05, 0.07, 0.12), 0.6 * much),
             lift: self.lift.max(0.12),
-            shade: self.shade + Vec4::new(-0.005, 0.0, 0.015, 0.0),
+            shade: self.shade + Vec4::new(-0.005, 0.0, 0.015, 0.0) * much,
             body: self.body.max(1.3),
             lantern: self.lantern.max(1_100.0),
             ..self
@@ -311,6 +313,8 @@ impl Mood {
     }
 }
 
+/// How much of the day's change a realm dark of itself sees.
+const DARK_REALM: f32 = 0.3;
 /// The hours of a run's day: the sun going down, and the night.
 const SUNSET: f32 = 1.0;
 const NIGHT: f32 = 2.0;
@@ -472,7 +476,10 @@ mod tests {
             let (sunset, night) = (mood.at(SUNSET), mood.at(NIGHT));
             assert_eq!((mood.at(0.0).sun, mood.at(0.0).body), (mood.sun, mood.body), "as the realm has it");
             let warmth = |mood: &Mood| mood.sun_color.to_srgba().red - mood.sun_color.to_srgba().blue;
-            assert!(warmth(&sunset) > warmth(&mood) && warmth(&night) < 0.0, "red, then the moon");
+            assert!(warmth(&sunset) > warmth(&mood) && warmth(&night) < warmth(&mood), "red, then the moon");
+            if mood.lantern > 0.0 {
+                assert!(night.sun > mood.sun * 0.9, "a dark realm gets hardly darker");
+            }
             for dark in [sunset, night] {
                 assert!(dark.sun > dark.sky && dark.sun >= Mood::CAMP.sun, "lit well enough to play by");
                 assert!((1.0..1.6).contains(&dark.body) && dark.body >= mood.body);
