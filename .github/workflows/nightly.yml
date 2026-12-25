@@ -72,7 +72,7 @@ jobs:
           export ALAZ_KEYSTORE="$RUNNER_TEMP/alaz.jks"
           trap 'rm -f "$ALAZ_KEYSTORE"' EXIT
           echo "$KEYSTORE_BASE64" | base64 --decode > "$ALAZ_KEYSTORE"
-          ./gradlew --no-daemon --console=plain assembleRelease -Pbuild="$BUILD"
+          "$GITHUB_WORKSPACE/scripts/gradle.sh" assembleRelease -Pbuild="$BUILD"
           mkdir -p "$GITHUB_WORKSPACE/apks"
           cp app/build/outputs/apk/game/release/app-game-release.apk "$GITHUB_WORKSPACE/apks/alaz.apk"
           cp app/build/outputs/apk/everything/release/app-everything-release.apk "$GITHUB_WORKSPACE/apks/alaz-test.apk"
