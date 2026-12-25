@@ -267,6 +267,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Bu diyardan parşömen yok. Güçlü düşmanlar ve bosslar bazen düşürür.",
         ],
         ScrollsFound => ["{0} / {1} found", "{0} / {1} bulundu"],
+        PerfectDodge => ["Perfect!", "Kusursuz!"],
         ScrollPicked => ["Scroll: {0}", "Parşömen: {0}"],
         ScrollSpare => ["Old scroll, sold +¤{0}", "Eski parşömen, satıldı +¤{0}"],
         ScrollsThisRun => ["New scrolls: {0}", "Yeni parşömen: {0}"],

@@ -1,11 +1,13 @@
 //! The name of an item of gear (#422) or a lore scroll (#548) gathered in a
-//! fight, rising over the hero: `+ Ember Ring` in its rarity's colour. Never capped away like
+//! fight, or the word for a perfect dodge (#555), rising over the hero: `+ Ember Ring` in its rarity's colour. Never capped away like
 //! damage numbers, but at most two at once: a newer one pushes the older up,
 //! and a third drops the oldest.
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{GameState, GearPickedUp, Language, Player, ScrollFound, Tuning, ViewAngle, layer};
+use emberbound_core::{
+    GameState, GearPickedUp, Language, PerfectDodged, Player, ScrollFound, Tuning, ViewAngle, layer,
+};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 
 use crate::end_screens::gear_rarity_color;
@@ -40,6 +42,7 @@ fn spawn_names(
     mut commands: Commands,
     mut picked: MessageReader<GearPickedUp>,
     mut scrolls: MessageReader<ScrollFound>,
+    mut dodged: MessageReader<PerfectDodged>,
     tuning: Res<Tuning>,
     language: Res<Language>,
     mut names: Query<(Entity, &mut PickupName)>,
@@ -55,6 +58,9 @@ fn spawn_names(
         })
         .collect();
     frame.extend(scrolls.read().map(|scroll| (scroll_line(scroll, lang), theme::XP, scroll.position)));
+    frame.extend(
+        dodged.read().map(|dodge| (text(lang, Key::PerfectDodge).to_string(), theme::XP, dodge.position)),
+    );
     let new = frame.len().min(MOST);
     if new == 0 {
         return;

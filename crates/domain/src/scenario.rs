@@ -223,6 +223,9 @@ pub struct Conditions {
     pub grudge_arrived: Option<bool>,
     /// Whether it has been beaten in this run.
     pub grudge_settled: Option<bool>,
+    /// How many perfect dodges the hero has made (#555).
+    pub perfect_dodges_at_least: Option<u32>,
+    pub perfect_dodges_at_most: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -277,6 +280,8 @@ pub struct Snapshot {
     /// Whether the grudge elite has come, and whether it was beaten (#559).
     pub grudge_arrived: bool,
     pub grudge_settled: bool,
+    /// Perfect dodges made this run (#555).
+    pub perfect_dodges: u32,
 }
 
 impl Conditions {
@@ -401,6 +406,10 @@ impl Conditions {
         if let Some(least) = self.stranded_loot_at_least.filter(|least| stranded < *least) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at least {least}"));
         }
+        failures.extend(at_least(snapshot.perfect_dodges, self.perfect_dodges_at_least, "perfect dodges"));
+        if let Some(most) = self.perfect_dodges_at_most.filter(|most| snapshot.perfect_dodges > *most) {
+            failures.push(format!("perfect dodges is {}, expected <= {most}", snapshot.perfect_dodges));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -485,6 +494,7 @@ mod tests {
             stranded_loot: 0,
             grudge_arrived: false,
             grudge_settled: false,
+            perfect_dodges: 0,
         }
     }
 
