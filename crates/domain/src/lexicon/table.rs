@@ -286,6 +286,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         WishName(wish) => super::wishes::name(wish),
         WishGift(wish) => super::wishes::gift(wish),
         WishPrice(wish) => super::wishes::price(wish),
+        YearName(year) => super::calendar::name(year),
+        YearOmen(year) => super::calendar::omen(year),
         TideRises => ["A tide rises!", "Akın var!"],
         TideOf => ["{0} on every side", "Her yandan {0}"],
         LairsWake => ["Two lairs open", "İki in açıldı"],

@@ -33,6 +33,7 @@ use emberbound_core::{
     Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
+use emberbound_domain::calendar::Year;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::ForgeBuild;
@@ -77,6 +78,8 @@ pub struct RunRecording {
     belt: Belt,
     /// The grudge the run started with (#559).
     grudge: Option<Grudge>,
+    /// The animal's year the run passes in (#624).
+    year: Option<Year>,
     /// The Ember Trial picked for the run.
     trial: u32,
     /// The realm was cleared before the run (#605).
@@ -102,6 +105,7 @@ impl RunRecording {
             forge: self.forge.bought(),
             belt: if self.belt.is_empty() { vec![] } else { self.belt.0.to_vec() },
             grudge: self.grudge,
+            year: self.year,
             trial: self.trial,
             cleared: self.cleared,
             daily: self.daily,
@@ -143,6 +147,7 @@ fn start_recording(
         forge: profile.forge.active().clone(),
         belt: belt.0,
         grudge: stats.grudge.foe,
+        year: stats.wishes.year.map(|(year, _)| year),
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         cleared: profile.realm(profile.selected.realm).best_time.is_some(),

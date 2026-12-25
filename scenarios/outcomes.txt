@@ -146,4 +146,6 @@ wish_left.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=8 bosses=[] obje
 wish_tied.ron: InRun hero=100/100 lv=1 kills=64 slain=1 monsters=4 bosses=[] objectives=1
 wraith_queen.ron: InRun hero=170/170 lv=10 kills=250 slain=3 monsters=29 bosses=[] objectives=1
 wyrmcaller.ron: InRun hero=72/98 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
+year_dog.ron: InRun hero=60/100 lv=1 kills=40 slain=0 monsters=3 bosses=[] objectives=1
+year_none.ron: InRun hero=40/100 lv=1 kills=40 slain=0 monsters=3 bosses=[] objectives=1
 yeti_chieftain.ron: InRun hero=159/180 lv=13 kills=118 slain=1 monsters=15 bosses=[] objectives=1

@@ -59,6 +59,9 @@ pub struct Replay {
     /// The grudge the run started with (#559); none if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grudge: Option<crate::grudge::Grudge>,
+    /// The animal's year it passed in (#624); none if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<crate::calendar::Year>,
     /// The gold in the wallet when the run started, which decides whether a
     /// fall offers the revive; none if absent.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -258,6 +261,7 @@ mod tests {
             forge: vec![],
             belt: vec![],
             grudge: None,
+            year: None,
             gold: 0,
             trial: 0,
             cleared: false,

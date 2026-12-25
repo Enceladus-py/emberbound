@@ -16,6 +16,7 @@
 //! coin, [`COIN`] (`¤`), right before the number (`¤{0}`, `+¤{0}`). The
 //! pixel font draws it as a coin and the UI paints it gold.
 
+mod calendar;
 mod hunt;
 mod scrolls;
 mod table;
@@ -32,6 +33,7 @@ use std::fmt::Display;
 use crate::achievements::AchievementId;
 use crate::bestiary::{BossKind, Foe, MonsterKind};
 use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
+use crate::calendar::Year;
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
@@ -800,6 +802,9 @@ pub enum Key {
     WishName(Wish),
     WishGift(Wish),
     WishPrice(Wish),
+    /// The animal's year a run passes in (#624), and what it brings.
+    YearName(Year),
+    YearOmen(Year),
     /// A tide of one kind rises (#602).
     TideRises,
     /// `{0}` the kind.
@@ -1180,6 +1185,7 @@ impl Key {
         for wish in Wish::ALL {
             keys.extend([Key::WishName(wish), Key::WishGift(wish), Key::WishPrice(wish)]);
         }
+        keys.extend(Year::ALL.into_iter().flat_map(|year| [Key::YearName(year), Key::YearOmen(year)]));
         keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
         keys.extend(GrudgeName::ALL.map(Key::GrudgeName));
         keys.extend(
@@ -1371,7 +1377,10 @@ pub fn number(lang: Lang, value: f32) -> String {
 /// A stat's value as the player reads it: a share as a percentage
 /// ([`Stat::is_share`]), anything else as a [`number`].
 pub fn stat_value(lang: Lang, stat: Stat, value: f32) -> String {
-    if stat.is_share() {
+    if stat == Stat::WardSeconds && value == 0.0 {
+        // No ward at all, not one that is back at once.
+        "-".to_owned()
+    } else if stat.is_share() {
         fill(lang, Key::Percent, &[&number(lang, value * 100.0)])
     } else {
         number(lang, value)
@@ -1437,6 +1446,8 @@ mod tests {
         assert_eq!(number(Lang::En, -0.001), "0");
         assert_eq!(stat_value(Lang::Tr, Stat::CritChance, 0.05), "%5");
         assert_eq!(stat_value(Lang::En, Stat::MaxHealth, 108.0), "108");
+        assert_eq!(stat_value(Lang::En, Stat::WardSeconds, 0.0), "-");
+        assert_eq!(stat_value(Lang::En, Stat::WardSeconds, 25.0), "25");
     }
 
     #[test]

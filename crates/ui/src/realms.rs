@@ -27,6 +27,7 @@ use emberbound_domain::profile::{Loadout, Profile, RealmId, TESTING_UNLOCK_ALL};
 use emberbound_domain::realm::{Realms, TerrainMix};
 use emberbound_domain::world::Tile;
 
+use crate::calendar::year_line;
 use crate::carousel::{self, CARD_WIDTH, CardBody, CardDetail, Carousel};
 use crate::dragons::waiting;
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
@@ -140,6 +141,10 @@ struct Maps(Vec<Handle<Image>>);
 
 #[derive(Component)]
 struct Title;
+
+/// The line of the year the next run passes in (#624).
+#[derive(Component)]
+struct NextYear;
 /// A button's caption.
 #[derive(Component)]
 struct Caption(Part);
@@ -348,6 +353,12 @@ fn open(
     });
     commands.entity(root).add_child(carousel);
     commands.entity(root).with_children(|screen| {
+        // The year the run will pass in (#624); empty in a player's first runs.
+        screen.spawn((
+            NextYear,
+            label("", font::SMALL, theme::XP),
+            Node { min_height: px(font::SMALL * LINE_HEIGHT), ..default() },
+        ));
         screen.spawn((
             Node { column_gap: px(14), align_items: AlignItems::Center, ..default() },
             children![(button(Part::Begin), RowEntry), button(Part::Trial)],
@@ -573,7 +584,10 @@ fn refresh(
     mut bodies: Query<(Entity, &CardBody, &mut Drawn)>,
     parts: Query<(Entity, &Part)>,
     mut focus: ResMut<MenuFocus>,
-    mut texts: Query<(&mut Text, &mut TextColor, Option<&Caption>), Or<(With<Caption>, With<Title>)>>,
+    mut texts: Query<
+        (&mut Text, &mut TextColor, Option<&Caption>, Has<NextYear>),
+        Or<(With<Caption>, With<Title>, With<NextYear>)>,
+    >,
 ) {
     let (Some(on_show), Some(maps)) = (on_show, maps) else { return };
     if !(on_show.is_changed()
@@ -591,8 +605,12 @@ fn refresh(
     {
         focus.0 = Some(begin);
     }
-    for (mut text, mut color, caption) in &mut texts {
+    for (mut text, mut color, caption, next_year) in &mut texts {
         let (shown, shown_color) = match caption {
+            _ if next_year => {
+                let year = tuning.calendar.year(profile.stats.runs);
+                (year.map(|year| year_line(year, lang)).unwrap_or_default(), theme::XP)
+            }
             Some(Caption(Part::Begin)) => {
                 let ready = playable(on_show.0, &tuning, &profile);
                 (say(lang, Key::BeginRun), if ready { theme::EMBER } else { theme::MUTED })

@@ -24,6 +24,7 @@ use emberbound_core::{
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
+use emberbound_domain::calendar::Year;
 use emberbound_domain::command::Command;
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::GearId;
@@ -373,6 +374,7 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
     let belt: Vec<_> = scenario.belt.iter().copied().map(Some).collect();
     belt_fixture(&mut app, &belt);
     app.world_mut().resource_mut::<PlayerProfile>().grudge = scenario.grudge;
+    year_fixture(&mut app, scenario.year);
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -662,6 +664,12 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
     }
 }
 
+/// Has the next run pass in `year` (#624): the profile has played as many.
+fn year_fixture(app: &mut App, year: Option<Year>) {
+    let runs = year.map_or(0, |year| app.world().resource::<Tuning>().calendar.runs_before(year));
+    app.world_mut().resource_mut::<PlayerProfile>().stats.runs = runs;
+}
+
 /// Plays `replay` headless and returns the state hash and the state dump
 /// at its end, to compare with what the game recorded.
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
@@ -670,6 +678,7 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
     belt_fixture(&mut app, &replay.belt);
     app.world_mut().resource_mut::<PlayerProfile>().grudge = replay.grudge;
+    year_fixture(&mut app, replay.year);
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // The Ember Trial it was played at, open as it was then.
@@ -895,6 +904,9 @@ pub fn dump(world: &mut World) -> String {
             format!("{{\"wish\":\"{:?}\",\"at\":[{x:.0},{y:.0}]}}", tree.ribbons[index])
         });
         let _ = write!(out, "\"tree\":[{}],", ribbons.join(","));
+    }
+    if let Some((year, _)) = wishes.year {
+        let _ = write!(out, "\"year\":\"{year:?}\",");
     }
     if let Some(grudge) = stats.grudge.foe {
         let RunGrudge { arrived, settled, .. } = stats.grudge;
@@ -1430,6 +1442,7 @@ mod tests {
             forge: vec![],
             belt: vec![None, Some(PotionId::HealingDraught), None],
             grudge: None,
+            year: None,
             gold: 0,
             trial: 0,
             cleared: false,
@@ -1482,6 +1495,31 @@ mod tests {
         if let Ok((without, _)) = play_replay(&Replay { grudge: None, ..read }) {
             assert_ne!(without, live, "without it another run");
         }
+    }
+
+    #[test]
+    fn a_run_passes_in_its_year_and_replays_in_it() {
+        let play = |runs: u32, day: Option<u32>| {
+            let mut app = crate::headless_gameplay();
+            app.world_mut().resource_mut::<PlayerProfile>().stats.runs = runs;
+            app.world_mut().resource_mut::<DailyRun>().day = day;
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            queue.push_back(Command::StartRun { seed: Some(5) });
+            queue.extend([Command::Heal, Command::Wait { ticks: 300 }]);
+            for _ in 0..320 {
+                app.update();
+            }
+            let year = app.world().resource::<RunStats>().wishes.year.map(|(year, _)| year);
+            let hash = state_hash(app.world_mut());
+            (year, hash, app.world().resource::<crate::commands::RunRecording>().replay(Some(hash)))
+        };
+        let runs = Tuning::default().calendar.runs_before(Year::Horse);
+        let (year, live, recorded) = play(runs, None);
+        assert_eq!((year, recorded.year), (Some(Year::Horse), Some(Year::Horse)));
+        let read = Replay::from_ron(&recorded.to_ron(), crate::GAME_VERSION).unwrap();
+        assert_eq!(play_replay(&read).unwrap().0, live);
+        assert_eq!(play(0, None).0, None, "a player's first runs have none");
+        assert_eq!(play(runs, Some(20_000)).0, None, "nor has a daily");
     }
 
     #[test]
