@@ -22,7 +22,7 @@ mod steering;
 mod swoop;
 
 use bevy::prelude::*;
-use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous};
+use emberbound_core::{GameRng, Poisoned, Shielded, SpriteId, Venomous, monster_sprite};
 use emberbound_domain::bestiary::{Behavior, MonsterAi, MonsterKind, MonsterSpec};
 
 #[cfg(test)]
@@ -105,7 +105,7 @@ fn fading_looks(kind: MonsterKind) -> (SpriteId, SpriteId) {
         MonsterKind::Wisp => (SpriteId::Wisp, SpriteId::WispFaded),
         MonsterKind::Imp => (SpriteId::Imp, SpriteId::ImpFaded),
         // An evader without a faded look keeps its own while it fades.
-        other => (crate::spawning::sprite_of(other), crate::spawning::sprite_of(other)),
+        other => (monster_sprite(other), monster_sprite(other)),
     }
 }
 
