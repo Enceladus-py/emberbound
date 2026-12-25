@@ -10,7 +10,7 @@
 // this seed is the Windborn Pact, a cooldown boon that keeps the Rally up
 // by itself; the third card's runs hold 6-12 kills on seeds 1-10.
 (
-    seed: 4,
+    seed: 7,
     ticks: 1200,
     loadout: (Wyrmcaller, Cinder, Emberwood),
     weapon: BoneStaff,

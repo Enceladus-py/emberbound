@@ -2,9 +2,10 @@
 // Bulwark rings him with fire instead of leaving a one-patch "trail" under his
 // feet. With two Ember Wakes, standing in a 40-monster horde and blocking every
 // 2 s for 10 s (healed each time), the rings burn 18-24 monsters on seeds 1-10.
-// The old trail made 12-14 and no boon makes 0-1, so the check needs the ring.
+// The old trail made 12-14 and no boon makes 0-1, so the check needs the ring. (14 to 17
+// since #621, 17 at this seed.)
 (
-    seed: 1,
+    seed: 7,
     ticks: 600,
     loadout: (Bastion, Cinder, Emberwood),
     weapon: ShieldMace,

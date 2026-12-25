@@ -118,6 +118,10 @@ pub struct CompanionSpec {
     pub bolt_lifetime: f32,
     /// Angle between neighbouring bolts of one volley, in radians.
     pub spread: f32,
+    /// How many foes a bolt burns through before it stops (Cinder's, #621),
+    /// besides what the hero's kuts add.
+    #[serde(default)]
+    pub pierce: u32,
     /// How a frost breath slows what it hits (Rime's); none for the others.
     #[serde(default)]
     pub chill: Option<Chill>,
@@ -725,6 +729,7 @@ mod tests {
                 bolt_lifetime: 1.2,
                 spread: 0.16,
                 chill: None,
+                pierce: 1,
                 contact_ward: 0.0,
                 chain: None,
                 swiftness: 0.0,

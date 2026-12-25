@@ -17,9 +17,9 @@
     expect: [
         At(tick: 60, until: 400, monsters_near: (kind: "AshWraith", within: 16.0, at_least: 3)),
         At(tick: 300, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
-        At(tick: 450, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
+        At(tick: 436, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
         At(tick: 599, monsters_near: (kind: "MagmaSlime", within: 32.0, at_most: 0)),
-        At(tick: 450, monsters_near: (kind: "ObsidianGolem", within: 32.0, at_most: 0)),
+        At(tick: 436, monsters_near: (kind: "ObsidianGolem", within: 32.0, at_most: 0)),
         At(tick: 599, monsters_near: (kind: "ObsidianGolem", within: 32.0, at_most: 0)),
         At(tick: 599, hero_alive: true),
     ],

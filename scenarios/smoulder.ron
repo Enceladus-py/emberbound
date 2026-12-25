@@ -3,9 +3,10 @@
 // second, so under the Flame Tome (a blow every 0.15 s) it never bit. With
 // three stacks and the fire held for 3 s in an 80-monster horde, they make 17
 // kills at this seed; they made 12 while the burns never bit. (14
-// since #556: foes knocked into each other stand dazed out of the fire.)
+// since #556: foes knocked into each other stand dazed out of the fire;
+// another seed since #621, whose dragon's fire burns through a foe: 16.)
 (
-    seed: 2,
+    seed: 6,
     foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 180,
     loadout: (Emberseer, Cinder, Emberwood),

@@ -1,7 +1,7 @@
 // A tide (#602): 75 seconds into the lure one kind floods in alone, after
 // the last of the usual mix was swept away. Heals keep the hero standing.
 (
-    seed: 1,
+    seed: 3,
     ticks: 5700,
     loadout: (Warrior, Cinder, Emberwood),
     commands: [

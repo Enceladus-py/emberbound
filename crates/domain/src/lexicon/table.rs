@@ -546,7 +546,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         BreathBlurb(breath) => match breath {
             companion::Breath::FireBolts => {
-                ["Spits fire bolts at your foes", "Düşmanlarına ateş topları tükürür"]
+                ["Fire bolts that burn through a foe", "Düşmanı delip geçen ateş topları"]
             }
             companion::Breath::FrostShards => {
                 ["Ice shards that slow your foes", "Düşmanları yavaşlatan buz kıymıkları"]
