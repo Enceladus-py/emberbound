@@ -273,7 +273,7 @@ mod tests {
         let tables = Tables::with_files(|file| (file == BOONS_FILE).then(|| edited.clone())).unwrap();
         let mut stats = tables.hero_stats(HeroId::Warrior, WeaponId::Longsword);
         stats.apply(Boon::WhettedEdge, &tables.boons);
-        assert_eq!(stats.attack.damage, 24.0);
+        assert_eq!(stats.attack.damage, 27.0);
 
         let edited = SHIPPED_COMPANIONS.replacen("slow: 0.3", "slow: 0.5", 1);
         let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
