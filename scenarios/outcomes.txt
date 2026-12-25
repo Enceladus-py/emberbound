@@ -131,6 +131,11 @@ volta.ron: InRun hero=85/85 lv=2 kills=9 slain=0 monsters=31 bosses=[] objective
 warhammer.ron: InRun hero=121/140 lv=2 kills=19 slain=0 monsters=21 bosses=[] objectives=0
 warrior.ron: InRun hero=87/100 lv=2 kills=12 slain=0 monsters=28 bosses=[] objectives=0
 warrior_dash.ron: InRun hero=60/100 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
+weather_buzkar.ron: InRun hero=48/100 lv=1 kills=0 slain=0 monsters=40 bosses=[] objectives=0
+weather_kulzar.ron: InRun hero=92/100 lv=3 kills=25 slain=0 monsters=27 bosses=[] objectives=0
+weather_kumsar.ron: InRun hero=5/100 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
+weather_sazkara.ron: InRun hero=42/100 lv=1 kills=1 slain=0 monsters=39 bosses=[] objectives=0
+weather_yarpak.ron: InRun hero=41/100 lv=1 kills=7 slain=0 monsters=33 bosses=[] objectives=0
 will_o_wisp.ron: InRun hero=53/100 lv=2 kills=13 slain=0 monsters=3 bosses=[] objectives=0
 wraith_queen.ron: InRun hero=130/130 lv=11 kills=264 slain=3 monsters=28 bosses=[] objectives=1
 wyrmcaller.ron: InRun hero=59/85 lv=2 kills=14 slain=0 monsters=26 bosses=[] objectives=0
