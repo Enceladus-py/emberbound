@@ -22,6 +22,7 @@ mod rules;
 
 pub use line::{elite_name, line};
 pub use planner::ObjectivePlanner;
+pub(crate) use planner::clear_of;
 pub use rules::{
     AscentRules, BeaconRules, CacheRules, CaptiveRules, CullRules, EliteRules, FrenzyRules, HomecomingRules,
     KindWeight, MAX_SPLITS, ObjectiveRules, PLANNING_CHUNKS, PLANNING_REACH, PurgeRules, SHIPPED_OBJECTIVES,

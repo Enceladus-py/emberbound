@@ -10,13 +10,13 @@
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
         Wait(ticks: 340), SmiteMonsters, Heal,
         // MagmaSlime
-        Teleport(pos: (72.0, -488.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (136.0, -1016.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // Imp
-        Teleport(pos: (88.0, 392.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-104.0, 728.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // ObsidianGolem
-        Teleport(pos: (488.0, 120.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (952.0, 392.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // AshWraith
-        Teleport(pos: (-376.0, -8.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-792.0, 184.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

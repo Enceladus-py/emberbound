@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::bestiary::MonsterKind;
 use crate::companion::{Chain, Chill, CompanionSpec, Curse};
 use crate::math;
+use crate::objective::{PLANNING_REACH, clear_of};
 use crate::ports::RandomSource;
 use crate::profile::RealmId;
 use crate::tuning::{TuningError, check_numbers};
@@ -325,6 +326,7 @@ pub struct MealSpec {
 pub struct HuntRules {
     pub realms: BTreeMap<RealmId, Vec<Meal>>,
     pub distance: (f32, f32),
+    pub apart: f32,
     pub radius: f32,
     pub spread: (f32, f32),
     pub wakes_after: f32,
@@ -365,6 +367,7 @@ impl HuntRules {
             "hunt",
             &[
                 ("distance", self.distance.0, true),
+                ("apart", self.apart, false),
                 ("radius", self.radius, true),
                 ("spread", self.spread.0, false),
                 ("wakes_after", self.wakes_after, false),
@@ -375,6 +378,11 @@ impl HuntRules {
         )?;
         if self.distance.1 < self.distance.0 || self.spread.1 < self.spread.0 {
             return fail("distance and spread go from the least to the most".into());
+        }
+        if self.distance.1 > PLANNING_REACH {
+            return fail(format!(
+                "distance must be at most {PLANNING_REACH} tiles (the ground loaded to plan on)"
+            ));
         }
         if self.room == 0 || self.kuts_every_until == 0 {
             return fail("room and kuts_every_until must be at least 1".into());
@@ -399,8 +407,15 @@ impl HuntRules {
 
     /// Lays out the lairs of a run in `realm`: each in its own part of the
     /// compass, so a hunt is a way to choose. One that finds no walkable
-    /// ground is left out.
-    pub fn plan(&self, realm: RealmId, ground: &dyn TileSource, rng: &mut dyn RandomSource) -> Hunt {
+    /// ground is left out. They keep `apart` from the tiles `taken` (the
+    /// objectives' places) where they can.
+    pub fn plan(
+        &self,
+        realm: RealmId,
+        ground: &dyn TileSource,
+        taken: &[(i32, i32)],
+        rng: &mut dyn RandomSource,
+    ) -> Hunt {
         let Some(meals) = self.realms.get(&realm).filter(|meals| !meals.is_empty()) else {
             return Hunt::default();
         };
@@ -435,11 +450,11 @@ impl HuntRules {
             let tried = (0..SPOT_TRIES).find_map(|_| {
                 let angle = rng.range(from, from + slice * 0.5);
                 let at = spot(angle, rng.range(self.distance.0, self.distance.1));
-                open(at).then_some(at)
+                (open(at) && clear_of(taken, at, self.apart)).then_some(at)
             });
             // Where a lake or a wood leaves no room there, the nearest place
             // that has some, turning away to both sides.
-            let at = tried.or_else(|| {
+            let nearest = |taken: &[(i32, i32)]| {
                 let steps = (self.distance.1 - self.distance.0) as i32;
                 let places = (0..=SWEEP).flat_map(|turned| (0..=steps).map(move |out| (turned, out)));
                 places
@@ -448,8 +463,9 @@ impl HuntRules {
                         let angle = from + slice * 0.25 + PI * turned as f32 / SWEEP as f32;
                         spot(angle, self.distance.0 + out as f32)
                     })
-                    .find(|&at| open(at) && clear(&lairs, at))
-            });
+                    .find(|&at| open(at) && clear(&lairs, at) && clear_of(taken, at, self.apart))
+            };
+            let at = tried.or_else(|| nearest(taken)).or_else(|| nearest(&[]));
             lairs.extend(at.map(|at| Lair { meal, at, state: LairState::Quiet }));
         }
         Hunt { lairs, ..Hunt::default() }
@@ -594,12 +610,12 @@ mod tests {
     use crate::world::Tile;
 
     fn meadow() -> WorldMap {
-        WorldMap::from_tiles(128, 128, vec![Tile::Grass; 128 * 128])
+        WorldMap::from_tiles(200, 200, vec![Tile::Grass; 200 * 200])
     }
 
     fn hunt() -> (Hunt, HuntRules) {
         let rules = HuntRules::shipped();
-        (rules.plan(RealmId::Emberwood, &meadow(), &mut TestRng(77)), rules)
+        (rules.plan(RealmId::Emberwood, &meadow(), &[], &mut TestRng(77)), rules)
     }
 
     fn middle(hunt: &Hunt, lair: usize) -> (f32, f32) {
@@ -621,7 +637,7 @@ mod tests {
             let rules = HuntRules::shipped();
             let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
             let realm = RealmId::ALL[seed as usize % RealmId::ALL.len()];
-            let hunt = rules.plan(realm, &meadow(), &mut rng);
+            let hunt = rules.plan(realm, &meadow(), &[], &mut rng);
             let mut meals: Vec<Meal> = hunt.lairs.iter().map(|lair| lair.meal).collect();
             meals.sort();
             assert_eq!(meals, rules.realms[&realm], "seed {seed}");
@@ -667,12 +683,27 @@ mod tests {
                 let start = ground.spawn_point();
                 let (sx, sy) = WorldMap::tile_coords(start.0, start.1);
                 ground.load_around(sx, sy, PLANNING_CHUNKS);
-                let hunt = rules.plan(realm, &ground, &mut TestRng(seed | 1));
+                let hunt = rules.plan(realm, &ground, &[], &mut TestRng(seed | 1));
                 assert_eq!(hunt.lairs.len(), rules.realms[&realm].len(), "{realm:?} {seed}");
                 let ways = FlowField::around(&ground, (sx, sy), rules.distance.1 as i32 + 16);
                 for lair in &hunt.lairs {
                     assert!(ways.steps(lair.at.0, lair.at.1).is_some(), "{realm:?} {seed}: {lair:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn lairs_lie_far_off_and_keep_clear_of_the_objectives() {
+        let rules = HuntRules::shipped();
+        for seed in 1..200u64 {
+            let mut rng = TestRng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            // Somewhere about where a lair may lie, one in each direction.
+            let taken = [(155, 100), (100, 160), (42, 100), (100, 45)];
+            for lair in rules.plan(RealmId::Emberwood, &meadow(), &taken, &mut rng).lairs {
+                assert!(clear_of(&taken, lair.at, rules.apart), "seed {seed}: {lair:?}");
+                assert!(!clear_of(&[lair.at], (100, 100), 75.0 + 1.5), "seed {seed}: {lair:?}");
+                assert!(clear_of(&[lair.at], (100, 100), 45.0 - 1.5), "seed {seed}: {lair:?}");
             }
         }
     }

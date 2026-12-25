@@ -23,6 +23,9 @@ pub struct ObjectiveRules {
     /// Spots tried for anything placed on the ground (a relic, a shrine, a
     /// beacon, the ember) before the objective is left out.
     pub relic_tries: u32,
+    /// How many tiles the places of two objectives keep between them, where
+    /// that can be had.
+    pub apart: f32,
     /// How many monsters a Hunter objective asks for: least and most.
     pub hunter_count: (u32, u32),
     /// The ember shrine.
@@ -160,7 +163,7 @@ pub struct CullRules {
 
 impl Default for CullRules {
     fn default() -> Self {
-        Self { distance: (14.0, 26.0), radius: 64.0, count: (15, 25) }
+        Self { distance: (40.0, 62.0), radius: 64.0, count: (15, 25) }
     }
 }
 
@@ -176,7 +179,7 @@ pub struct SprintRules {
 
 impl Default for SprintRules {
     fn default() -> Self {
-        Self { distance: (32.0, 52.0), minutes: (1, 2) }
+        Self { distance: (65.0, 90.0), minutes: (1, 2) }
     }
 }
 
@@ -225,7 +228,7 @@ pub struct ShardRules {
 
 impl Default for ShardRules {
     fn default() -> Self {
-        Self { count: (4, 6), distance: (20.0, 34.0), spread: (3.0, 9.0) }
+        Self { count: (4, 6), distance: (42.0, 65.0), spread: (3.0, 9.0) }
     }
 }
 
@@ -243,7 +246,7 @@ pub struct CaptiveRules {
 
 impl Default for CaptiveRules {
     fn default() -> Self {
-        Self { distance: (16.0, 32.0), seconds: (5, 8), radius: 48.0 }
+        Self { distance: (38.0, 65.0), seconds: (5, 8), radius: 48.0 }
     }
 }
 
@@ -265,7 +268,7 @@ pub struct CacheRules {
 
 impl Default for CacheRules {
     fn default() -> Self {
-        Self { distance: (16.0, 32.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0) }
+        Self { distance: (38.0, 65.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0) }
     }
 }
 
@@ -285,7 +288,7 @@ pub struct WispRules {
 
 impl Default for WispRules {
     fn default() -> Self {
-        Self { hops: (4, 5), distance: (12.0, 18.0), step: (7.0, 11.0), turn: 1.2 }
+        Self { hops: (4, 5), distance: (28.0, 38.0), step: (10.0, 14.0), turn: 1.2 }
     }
 }
 
@@ -366,7 +369,7 @@ impl Default for ObjectiveRules {
 /// Chunks of ground loaded on each side of the start's chunk (on a copy of
 /// an endless realm's ground) before anything is placed: ground that is
 /// not loaded reads as trees, so a place drawn past it never is walkable.
-pub const PLANNING_CHUNKS: i32 = 2;
+pub const PLANNING_CHUNKS: i32 = 3;
 
 /// The farthest from the start anything may be placed, in tiles: the
 /// ground loaded for planning reaches this far in every direction,
@@ -452,6 +455,7 @@ impl ObjectiveRules {
             return Err(TuningError("objectives: the weights must add up to at most 65535".into()));
         }
         distances("objectives: relic_distance", self.relic_distance)?;
+        check_numbers("objectives", &[("apart", self.apart, false)])?;
         if self.relic_tries == 0 {
             return Err(TuningError("objectives: relic_tries must be above 0".into()));
         }
@@ -569,10 +573,10 @@ mod tests {
         assert!(refused("(kind: Hunter,", "(kind: Relic,").contains("repeat"));
         assert!(refused("per_run: 3", "per_run: 20").contains("per_run"));
         assert!(
-            refused("relic_distance: (25.0, 40.0)", "relic_distance: (50.0, 40.0)")
+            refused("relic_distance: (45.0, 70.0)", "relic_distance: (80.0, 70.0)")
                 .contains("relic_distance")
         );
-        assert!(refused("relic_distance: (25.0, 40.0)", "relic_distance: (-1.0, 40.0)").contains("least"));
+        assert!(refused("relic_distance: (45.0, 70.0)", "relic_distance: (-1.0, 40.0)").contains("least"));
         assert!(refused("relic_tries: 32", "relic_tries: 0").contains("relic_tries"));
         assert!(refused("hunter_count: (20, 40)", "hunter_count: (0, 40)").contains("hunter_count"));
         assert!(refused("hunter_count: (20, 40)", "hunter_count: (41, 40)").contains("hunter_count"));
@@ -584,15 +588,15 @@ mod tests {
         assert!(refused("seconds: (10, 20)", "seconds: (0, 20)").contains("shrine.seconds"));
         assert!(refused("count: (2, 4)", "count: (2, 5)").contains("beacons.count"));
         assert!(refused("count: (2, 4)", "count: (0, 4)").contains("beacons.count"));
-        assert!(refused("distance: (12.0, 30.0)", "distance: (30.0, 12.0)").contains("beacons.distance"));
-        assert!(refused("distance: (12.0, 30.0)", "distance: (12.0, 65.0)").contains("at most 64 tiles"));
+        assert!(refused("distance: (32.0, 55.0)", "distance: (55.0, 32.0)").contains("beacons.distance"));
+        assert!(refused("distance: (32.0, 55.0)", "distance: (32.0, 97.0)").contains("at most 96 tiles"));
         assert!(
-            refused("relic_distance: (25.0, 40.0)", "relic_distance: (25.0, 200.0)")
-                .contains("relic_distance must be at most 64")
+            refused("relic_distance: (45.0, 70.0)", "relic_distance: (25.0, 200.0)")
+                .contains("relic_distance must be at most 96")
         );
         assert!(
             ObjectiveRules::from_ron(
-                &SHIPPED_OBJECTIVES.replace("relic_distance: (25.0, 40.0)", "relic_distance: (25.0, 64.0)")
+                &SHIPPED_OBJECTIVES.replace("relic_distance: (45.0, 70.0)", "relic_distance: (25.0, 96.0)")
             )
             .is_ok(),
             "the planning reach itself is fine"
@@ -612,10 +616,10 @@ mod tests {
         assert!(refused("arrives_after: 30.0", "arrives_after: -1.0").contains("arrives_after"));
         assert!(refused("swift_speed: 1.6", "swift_speed: inf").contains("swift_speed"));
         assert!(refused("splits_into: 3", "splits_into: 33").contains("splits_into"));
-        assert!(refused("distance: (14.0, 26.0)", "distance: (26.0, 14.0)").contains("cull.distance"));
+        assert!(refused("distance: (40.0, 62.0)", "distance: (62.0, 40.0)").contains("cull.distance"));
         assert!(refused("radius: 64.0", "radius: 0.0").contains("cull"));
         assert!(refused("count: (15, 25)", "count: (0, 25)").contains("cull.count"));
-        assert!(refused("distance: (32.0, 52.0)", "distance: (32.0, 80.0)").contains("sprint.distance"));
+        assert!(refused("distance: (65.0, 90.0)", "distance: (32.0, 97.0)").contains("sprint.distance"));
         assert!(refused("minutes: (1, 2)", "minutes: (0, 2)").contains("sprint.minutes"));
         assert!(refused("count: (10, 18)", "count: (18, 10)").contains("purge.count"));
         assert!(refused("(10, 18), minutes: (5, 8)", "(10, 18), minutes: (0, 8)").contains("purge.minutes"));
@@ -626,7 +630,7 @@ mod tests {
         assert!(refused("guards: (8, 14)", "guards: (14, 8)").contains("cache.guards"));
         assert!(refused("spread: (20.0, 60.0)", "spread: (60.0, 20.0)").contains("spread"));
         assert!(refused("hops: (4, 5)", "hops: (4, 6)").contains("wisp.hops"));
-        assert!(refused("step: (7.0, 11.0)", "step: (7.0, 20.0)").contains("every step"));
+        assert!(refused("step: (10.0, 14.0)", "step: (7.0, 20.0)").contains("every step"));
     }
 
     #[test]

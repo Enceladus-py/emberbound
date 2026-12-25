@@ -17,6 +17,11 @@ fn between(rng: &mut dyn RandomSource, (least, most): (u32, u32)) -> u32 {
     least + rng.index((most.saturating_sub(least) + 1) as usize) as u32
 }
 
+/// Whether `at` lies `apart` tiles or more from each of `taken`.
+pub(crate) fn clear_of(taken: &[(i32, i32)], at: (i32, i32), apart: f32) -> bool {
+    taken.iter().all(|other| math::hypot((other.0 - at.0) as f32, (other.1 - at.1) as f32) >= apart)
+}
+
 impl ObjectivePlanner {
     /// Draws `rules.per_run` objectives of different kinds, each kind with
     /// its weight among those left, then its numbers and one of its titles.
@@ -49,7 +54,7 @@ impl ObjectivePlanner {
                 })
                 .unwrap_or(pool.len() - 1);
             let (kind, _) = pool.remove(index);
-            drawn.extend(Self::titled(kind, rules, monsters, ground, rng));
+            drawn.extend(Self::apart(kind, rules, monsters, ground, rng, &drawn));
         }
         RunObjectives(drawn)
     }
@@ -66,9 +71,35 @@ impl ObjectivePlanner {
         rng: &mut dyn RandomSource,
         kinds: &[ObjectiveKind],
     ) -> RunObjectives {
-        RunObjectives(
-            kinds.iter().filter_map(|&kind| Self::titled(kind, rules, monsters, ground, rng)).collect(),
-        )
+        let mut drawn = Vec::new();
+        for &kind in kinds {
+            drawn.extend(Self::apart(kind, rules, monsters, ground, rng, &drawn));
+        }
+        RunObjectives(drawn)
+    }
+
+    /// An objective of `kind` whose places lie `rules.apart` tiles or more
+    /// from those of the ones `drawn` before it, or, if none of
+    /// `rules.relic_tries` draws does, the last of them.
+    fn apart(
+        kind: ObjectiveKind,
+        rules: &ObjectiveRules,
+        monsters: &[MonsterKind],
+        ground: &dyn TileSource,
+        rng: &mut dyn RandomSource,
+        drawn: &[ObjectiveState],
+    ) -> Option<ObjectiveState> {
+        let taken: Vec<(i32, i32)> =
+            drawn.iter().flat_map(ObjectiveState::places).map(|place| place.tile()).collect();
+        let mut last = None;
+        for _ in 0..rules.relic_tries {
+            let state = Self::titled(kind, rules, monsters, ground, rng)?;
+            if state.places().iter().all(|place| clear_of(&taken, place.tile(), rules.apart)) {
+                return Some(state);
+            }
+            last = Some(state);
+        }
+        last
     }
 
     /// One objective of `kind` with its numbers, then one of its titles,
@@ -264,7 +295,7 @@ mod tests {
     }
 
     fn roll(seed: u64) -> RunObjectives {
-        ObjectivePlanner::roll(&ObjectiveRules::shipped(), &MONSTERS, &meadow(128), &mut rng(seed))
+        ObjectivePlanner::roll(&ObjectiveRules::shipped(), &MONSTERS, &meadow(200), &mut rng(seed))
     }
 
     fn kinds(objectives: &RunObjectives) -> Vec<ObjectiveKind> {
@@ -319,7 +350,7 @@ mod tests {
         ];
         rules.per_run = 1;
         let firsts: Vec<ObjectiveKind> = (1..400)
-            .map(|seed| ObjectivePlanner::roll(&rules, &MONSTERS, &meadow(128), &mut rng(seed)))
+            .map(|seed| ObjectivePlanner::roll(&rules, &MONSTERS, &meadow(200), &mut rng(seed)))
             .map(|draw| draw.0[0].objective.kind())
             .collect();
         let keen = firsts.iter().filter(|kind| **kind == ObjectiveKind::Keen).count();
@@ -331,7 +362,7 @@ mod tests {
     #[test]
     fn numbers_stay_within_the_rules() {
         let rules = ObjectiveRules::shipped();
-        let map = meadow(128);
+        let map = meadow(200);
         let start = WorldMap::tile_coords(map.spawn_point().0, map.spawn_point().1);
         let within = |range: (u32, u32), value: u32| (range.0..=range.1).contains(&value);
         let far = |range: (f32, f32), at| {
@@ -421,6 +452,28 @@ mod tests {
         }
     }
 
+    /// Going to an objective is a journey, and each a journey of its own.
+    #[test]
+    fn places_are_far_off_and_apart() {
+        let rules = ObjectiveRules::shipped();
+        let map = meadow(200);
+        for seed in 1..400 {
+            let drawn = roll(seed).0;
+            for (index, state) in drawn.iter().enumerate() {
+                for place in state.places() {
+                    assert!(distance_from_start(&map, place.tile()) > 26.0, "seed {seed}: {state:?}");
+                    for other in &drawn[index + 1..] {
+                        let theirs: Vec<_> = other.places().iter().map(|place| place.tile()).collect();
+                        assert!(
+                            clear_of(&theirs, place.tile(), rules.apart),
+                            "seed {seed}: {state:?} {other:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn beacons_are_spread_round_the_start() {
         let rules = ObjectiveRules { per_run: 1, ..ObjectiveRules::shipped() };
@@ -429,7 +482,7 @@ mod tests {
             beacons: crate::objective::BeaconRules { count: (4, 4), ..rules.beacons.clone() },
             ..rules
         };
-        let map = meadow(128);
+        let map = meadow(200);
         let (sx, sy) = WorldMap::tile_coords(map.spawn_point().0, map.spawn_point().1);
         for seed in 1..30 {
             let draw = ObjectivePlanner::roll(&rules, &MONSTERS, &map, &mut rng(seed));
@@ -449,13 +502,13 @@ mod tests {
     fn places_land_only_on_walkable_ground() {
         // A lake with a dry ring around the start: only the ring can hold
         // anything placed.
-        let size = 128;
+        let size = 200;
         let centre = (size / 2) as i32;
         let tiles = (0..size * size)
             .map(|i| {
                 let (x, y) = ((i % size) as i32 - centre, (i / size) as i32 - centre);
                 let distance = ((x * x + y * y) as f32).sqrt();
-                if distance < 3.0 || (24.0..34.0).contains(&distance) { Tile::Grass } else { Tile::Water }
+                if distance < 3.0 || (45.0..60.0).contains(&distance) { Tile::Grass } else { Tile::Water }
             })
             .collect();
         let map = WorldMap::from_tiles(size, size, tiles);
@@ -499,23 +552,23 @@ mod tests {
         let rules = ObjectiveRules::shipped();
         let asked = [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Hunter, ObjectiveKind::Ascent];
         for seed in 1..60 {
-            let draw = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(seed), &asked);
+            let draw = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(seed), &asked);
             assert_eq!(kinds(&draw), asked, "seed {seed}");
             assert!(draw.0.iter().all(|state| state.title < state.objective.kind().titles()));
-            let again = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(seed), &asked);
+            let again = ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(seed), &asked);
             assert_eq!(draw, again, "the same seed draws the same");
         }
         // One the run can't have is left out, and the rest still come.
-        let draw = ObjectivePlanner::roll_kinds(&rules, &[], &meadow(128), &mut rng(3), &asked);
+        let draw = ObjectivePlanner::roll_kinds(&rules, &[], &meadow(200), &mut rng(3), &asked);
         assert_eq!(kinds(&draw), [ObjectiveKind::Keen, ObjectiveKind::Relic, ObjectiveKind::Ascent]);
-        assert!(ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(128), &mut rng(3), &[]).0.is_empty());
+        assert!(ObjectivePlanner::roll_kinds(&rules, &MONSTERS, &meadow(200), &mut rng(3), &[]).0.is_empty());
     }
 
     #[test]
     fn without_a_roster_no_elite_hunt_or_purge_is_drawn() {
         for seed in 1..100 {
             let objectives =
-                ObjectivePlanner::roll(&ObjectiveRules::shipped(), &[], &meadow(128), &mut rng(seed));
+                ObjectivePlanner::roll(&ObjectiveRules::shipped(), &[], &meadow(200), &mut rng(seed));
             assert_eq!(objectives.0.len(), 3);
             assert!(
                 kinds(&objectives).iter().all(|kind| {
