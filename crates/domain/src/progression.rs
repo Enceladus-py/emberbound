@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::boons::{Boon, BoonTable, Change, Effect, Stat};
+use crate::clash::{Crash, Duet};
 use crate::combat::AttackProfile;
 use crate::dodge::PerfectDodge;
 use crate::profile::HeroId;
@@ -51,6 +52,12 @@ pub struct Progression {
     /// numbers).
     #[serde(default)]
     pub perfect_dodge: PerfectDodge,
+    /// What a foe knocked into something suffers (#556), and the dragon duet
+    /// (#557; both left out, the shipped numbers).
+    #[serde(default)]
+    pub crash: Crash,
+    #[serde(default)]
+    pub duet: Duet,
     /// How many times a run may trade a boon offer for a fresh one (left
     /// out, one).
     #[serde(default = "one_reroll")]
@@ -719,6 +726,8 @@ impl Progression {
         if cone_degrees > 180.0 {
             return fail(format!("aim_assist: cone_degrees must be 180 or less, got {cone_degrees}"));
         }
+        self.crash.validate()?;
+        self.duet.validate()?;
         self.perfect_dodge.validate()
     }
 

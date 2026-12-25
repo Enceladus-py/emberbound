@@ -6,9 +6,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
-    DailyRun, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp, MenuInput, NewBest,
-    Owner, PauseCard, PauseScreen, PerfectDodged, Player, PlayerProfile, Poisoned, RunPhase, RunSeed,
-    RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
+    Crashed, DailyRun, DuetStruck, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp,
+    MenuInput, NewBest, Owner, PauseCard, PauseScreen, PerfectDodged, Player, PlayerProfile, Poisoned,
+    RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::bestiary::Foe;
@@ -242,10 +242,13 @@ fn track_run(
     mut stats: ResMut<RunStats>,
     mut deaths: MessageReader<ActorDied>,
     mut dodged: MessageReader<PerfectDodged>,
+    (mut crashed, mut duets): (MessageReader<Crashed>, MessageReader<DuetStruck>),
     mut aftermath: ResMut<Aftermath>,
 ) {
     stats.elapsed += time.delta_secs();
     stats.perfect_dodges += dodged.read().count() as u32;
+    stats.crashes += crashed.read().count() as u32;
+    stats.duets += duets.read().count() as u32;
     for death in deaths.read() {
         let outcome = match death.kind {
             // One a summoner raised is no kill: no gold, no achievement.

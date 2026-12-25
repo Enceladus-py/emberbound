@@ -1,0 +1,15 @@
+// Foes knocked into things (#556): the maul's heavy swings throw a pack of
+// slimes into each other.
+(
+    seed: 1,
+    ticks: 900,
+    loadout: (Warrior, Cinder, Emberwood),
+    weapon: Greatsword,
+    commands: [
+        SpawnHorde(count: 30),
+        Hold(intent: (attack: true), ticks: 900),
+    ],
+    expect: [
+        At(tick: 900, crashes_at_least: 1),
+    ],
+)

@@ -5,8 +5,8 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorKind, Chilled, Cursed, DamageApplied, GameState, Guarding, Health, Invulnerable, Lunging, Player,
-    Poisoned,
+    ActorKind, Chilled, Cursed, DamageApplied, Dazed, GameState, Guarding, Health, Invulnerable, Lunging,
+    Player, Poisoned,
 };
 
 const FLASH_SECONDS: f32 = 0.09;
@@ -17,6 +17,8 @@ const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
 /// An actor cursed by a shadow breath, between hit flashes (a chill shows
 /// over it).
 const CURSE_TINT: Color = Color::srgb(0.72, 0.5, 0.85);
+/// A monster dazed by a crash, between hit flashes, over any other tint.
+const DAZE_TINT: Color = Color::srgb(0.62, 0.62, 0.68);
 /// The hero poisoned by a dune scorpion, between hit flashes.
 const POISON_TINT: Color = Color::srgb(0.62, 1.0, 0.5);
 /// Blinks per second while the hero is invulnerable.
@@ -71,21 +73,25 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
     });
 }
 
-/// Tints the chilled in frost and the cursed in shadow, and gives the
+/// Tints the dazed grey, the chilled in frost and the cursed in shadow, and gives the
 /// thawed and the lifted their own colours back, except while a hit flash
 /// shows.
 fn show_chill(
     flashes: Res<Flashes>,
-    mut actors: Query<(Entity, &mut Sprite, Has<Chilled>, Has<Cursed>), (With<Health>, Without<Player>)>,
+    mut actors: Query<
+        (Entity, &mut Sprite, Has<Chilled>, Has<Cursed>, Has<Dazed>),
+        (With<Health>, Without<Player>),
+    >,
 ) {
-    for (entity, mut sprite, chilled, cursed) in &mut actors {
+    for (entity, mut sprite, chilled, cursed, dazed) in &mut actors {
         if flashes.0.contains_key(&entity) {
             continue;
         }
-        let tint = match (chilled, cursed) {
-            (true, _) => CHILL_TINT,
-            (false, true) => CURSE_TINT,
-            (false, false) => Color::WHITE,
+        let tint = match (dazed, chilled, cursed) {
+            (true, ..) => DAZE_TINT,
+            (_, true, _) => CHILL_TINT,
+            (_, _, true) => CURSE_TINT,
+            _ => Color::WHITE,
         };
         if sprite.color != tint {
             sprite.color = tint;

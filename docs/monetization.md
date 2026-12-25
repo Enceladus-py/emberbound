@@ -68,8 +68,8 @@ Wyrmwarden's Pact owners get each of these rewards without the ad.
   (`Wardrobe` in the profile). The dye redraws the hero's sprites
   everywhere, the 3D view included; how each skin takes a dye is
   `crates/pixelart/src/sheets/skin_dyes.rs`.
-- The Shop screen, from the main menu: the dyes, the Scales held, and the
-  real-money products reading "On mobile soon" while the store is `NoStore`.
+- The Shop screen, from the main menu: the dyes and the Scales held. The
+  real-money products show only once they can be bought (#76).
 - Gold economy, revive for gold, the Forge, gear, the daily challenge.
 
 ## Next steps in code (no accounts needed)

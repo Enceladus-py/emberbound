@@ -1,0 +1,17 @@
+// Foes knocked into things (#556): the Twin Daggers' light blows shove a
+// crowd, but too softly to hurt anyone against anyone else. The one crash is
+// the throw of a dragon duet's burst; were soft shoves enough (`speed: 20`),
+// it would be many.
+(
+    seed: 1,
+    ticks: 600,
+    loadout: (Duelist, Cinder, Emberwood),
+    weapon: TwinDaggers,
+    commands: [
+        SpawnHorde(count: 30),
+        Hold(intent: (attack: true), ticks: 600),
+    ],
+    expect: [
+        At(tick: 600, crashes_at_most: 1),
+    ],
+)

@@ -42,6 +42,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .init_resource::<HeroState>()
             .init_resource::<FollowUps>()
             .add_systems(Update, judge);
@@ -88,6 +89,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .add_message::<emberbound_core::DamageRequest>()
             .init_resource::<HeroState>()
             .init_resource::<FollowUps>()

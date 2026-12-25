@@ -118,6 +118,17 @@
         bonus: 0.5,
         bonus_seconds: 2.0,
     ),
+    // A foe knocked into something (left out, these same numbers): a monster
+    // thrown at `speed` or faster that comes within `reach` of a tree, a
+    // rock, a ruin, water or another foe takes `damage` times the hero's blow
+    // and stands dazed for `daze` seconds, and so does the foe it meets (a
+    // boss is hurt, not dazed). A dazed one crashes no more.
+    crash: (speed: 110.0, reach: 2.5, damage: 0.4, daze: 0.7),
+    // The dragon duet (left out, these same numbers): the dragon's breath
+    // marks one foe for `seconds`. The hero's own blow on it bursts over
+    // `radius` for `damage` times the hero's and the dragon's blow together,
+    // throwing back with `knockback`; then no new mark for `rest` seconds.
+    duet: (seconds: 2.0, rest: 5.0, damage: 0.7, radius: 30.0, knockback: 150.0),
     // Times a run may trade a boon offer for a fresh one.
     rerolls: 1,
     // Boons a run may strike from its offers for good.

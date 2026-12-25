@@ -1,5 +1,5 @@
 //! The Shop (#64, #76), reached from the main menu: looks bought with
-//! Dragon Scales, and the store's real-money products.
+//! Dragon Scales.
 //!
 //! On the left the selected hero stands in the look they wear, over the
 //! Scales held and how to earn more. On the right, buttons to the Skins
@@ -11,10 +11,9 @@
 //! the hero, and pressing it again buys it. Buying a dye dresses the hero
 //! in it at once; a dye bought once can be worn by every hero. A dye recolours what
 //! the hero wears, their own look or a skin, which stays on and remembers
-//! its colour; "own colours" gives it back its own. Under the tiles, the store's products with exactly
-//! what they give; with no store on this platform (`NoStore`, the web
-//! build) they read "On mobile soon" and can't be pressed. Back, or the
-//! back input, returns to the main menu.
+//! its colour; "own colours" gives it back its own. Back, or the back input,
+//! returns to the main menu. Real-money products (#76, docs/monetization.md)
+//! show here only once they can be bought.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -30,8 +29,7 @@ use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, MenuRow};
 use crate::theme::{self, font};
 use crate::widgets::{
-    DeviceText, centered_label, label, panel, say, say_with, set_text, sprite_image, text_shadow,
-    title_beside_back,
+    DeviceText, centered_label, label, say, say_with, set_text, sprite_image, text_shadow, title_beside_back,
 };
 
 pub(crate) fn plugin(app: &mut App) {
@@ -51,7 +49,7 @@ const TILE_HEIGHT: f32 = 118.0;
 const TILES_PER_ROW: usize = 4;
 const SWATCH: f32 = 26.0;
 const HERO_SCALE: f32 = 8.0;
-const PRODUCTS_WIDTH: f32 = 4.0 * TILE_WIDTH + 3.0 * 10.0;
+const ROWS_WIDTH: f32 = 4.0 * TILE_WIDTH + 3.0 * 10.0;
 
 /// What a tile offers: a colour (the hero's own colours, or a dye).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,7 +240,7 @@ fn spawn_shop(
                     TextLayout::justify(Justify::Center),
                 ));
             });
-            // The tiles, the products and Back.
+            // The tiles and Back.
             root.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(10), ..default() })
                 .with_children(|list| {
                     list.spawn(Node { column_gap: px(10), ..default() }).with_children(|line| {
@@ -288,21 +286,6 @@ fn spawn_shop(
                             }
                         });
                     }
-                    list.spawn(panel(Node {
-                        width: px(PRODUCTS_WIDTH),
-                        padding: UiRect::axes(px(16), px(8)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(6),
-                        ..default()
-                    }))
-                    .with_children(|products| {
-                        for (name, blurb) in [
-                            (Key::ProductPact, Key::ProductPactBlurb),
-                            (Key::ProductScales, Key::ProductScalesBlurb),
-                        ] {
-                            products.spawn(product_row(name, blurb, lang));
-                        }
-                    });
                     list.spawn(Node {
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -372,7 +355,7 @@ fn shop_button(order: u32, name: String, owned: String) -> impl Bundle {
         MenuItem { order, adjustable: false },
         MenuRow(0),
         Node {
-            width: px((PRODUCTS_WIDTH - 10.0) / 2.0),
+            width: px((ROWS_WIDTH - 10.0) / 2.0),
             height: px(SKINS_HEIGHT),
             padding: UiRect::axes(px(16), px(8)),
             border: px(3).all(),
@@ -383,31 +366,6 @@ fn shop_button(order: u32, name: String, owned: String) -> impl Bundle {
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
         children![label(name, font::BODY, theme::EMBER), label(owned, font::SMALL, theme::MUTED)],
-    )
-}
-
-/// A store product: its name and what it gives on the left, and that it
-/// comes on mobile on the right (in the app itself, only that it comes).
-fn product_row(name: Key, blurb: Key, lang: Lang) -> impl Bundle {
-    let on_mobile = cfg!(any(target_os = "android", target_os = "ios"));
-    let soon = if on_mobile { Key::ComingSoon } else { Key::ShopOnMobile };
-    (
-        Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: px(12),
-            ..default()
-        },
-        children![
-            (
-                Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, ..default() },
-                children![
-                    label(say(lang, name), font::BODY, theme::PARCHMENT),
-                    label(say(lang, blurb), font::SMALL, theme::MUTED),
-                ],
-            ),
-            label(say(lang, soon), font::SMALL, theme::EMBER),
-        ],
     )
 }
 

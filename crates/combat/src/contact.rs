@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, ContactDamage, DamageRequest, Health, HeroState, Invulnerable, Player, Team, Tuning,
+    Body, ContactDamage, DamageRequest, Dazed, Health, HeroState, Invulnerable, Player, Team, Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 
@@ -12,12 +12,16 @@ use emberbound_domain::combat::AttackProfile;
 /// first toucher of an unshielded hero is struck back, because `resolve`
 /// lets just one hit on the hero land per frame. The dragon's bond may
 /// ward off a share of every touch (Rime's `contact_ward`). How hard a touch
-/// and Thornhide's answer shove is the progression's `hurt`.
+/// and Thornhide's answer shove is the progression's `hurt`. The dazed (#556)
+/// touch nobody.
 pub fn touch(
     hero: Single<(Entity, &Transform, &Body, &Health, Has<Invulnerable>), With<Player>>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
-    horde: Query<(Entity, &Transform, &Team, &ContactDamage, &Body, &Health), Without<Player>>,
+    horde: Query<
+        (Entity, &Transform, &Team, &ContactDamage, &Body, &Health),
+        (Without<Player>, Without<Dazed>),
+    >,
     mut damage: MessageWriter<DamageRequest>,
 ) {
     let (target, hero_transform, hero_body, hero_health, shielded) = *hero;
@@ -84,6 +88,7 @@ mod tests {
             .init_resource::<ScreenShake>()
             .init_resource::<Language>()
             .add_message::<crate::blows::BlowLanded>()
+            .add_message::<crate::duet::BreathLanded>()
             .init_resource::<crate::ward::Ward>()
             .init_resource::<emberbound_core::PotionEffects>()
             .init_resource::<emberbound_core::RunStats>()

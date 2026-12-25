@@ -48,6 +48,7 @@ mod tests {
         crit_multiplier: 2.2,
         knockback: 50.0,
         hero_blow: true,
+        dragon_blow: false,
     };
 
     #[test]
