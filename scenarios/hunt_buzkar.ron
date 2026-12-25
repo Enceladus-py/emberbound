@@ -10,13 +10,13 @@
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
         Wait(ticks: 340), SmiteMonsters, Heal,
         // FrostSlime
-        Teleport(pos: (168.0, -440.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (504.0, -1064.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // IceBat
-        Teleport(pos: (-40.0, 360.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-344.0, 1112.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // SnowWolf
-        Teleport(pos: (408.0, 200.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (1064.0, 408.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // Yeti
-        Teleport(pos: (-312.0, -136.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-1064.0, 8.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

@@ -10,13 +10,13 @@
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
         Wait(ticks: 340), SmiteMonsters, Heal,
         // Leech
-        Teleport(pos: (-152.0, 328.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-104.0, 728.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // Wisp
-        Teleport(pos: (-488.0, -104.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (-984.0, -216.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // BogToad
-        Teleport(pos: (168.0, -520.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (280.0, -968.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         // DrownedKnight
-        Teleport(pos: (520.0, 248.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Teleport(pos: (728.0, -72.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

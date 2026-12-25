@@ -34,15 +34,20 @@ impl Plugin for ObjectivesPlugin {
         // it counts the step's kills.
         app.add_systems(
             OnEnter(GameState::InRun),
-            (roll_objectives, lay_out_lairs).chain().after(RunSetup::Reset).before(RunSetup::Spawn),
+            lay_out_places.after(RunSetup::Reset).before(RunSetup::Spawn),
         );
     }
 }
 
+/// Draws the run's objectives, then puts the realm's lairs (#567) on the map
+/// clear of them (#589), each from dice of their own. An endless realm is
+/// planned on one copy loaded farther out, so the run's own ground (and so
+/// the run) is left exactly as it was.
+///
 /// A daily with orders ([`Daily::orders`]) plays exactly those as its
 /// objectives, with numbers and places drawn from its seed like any run's,
 /// so every player gets the same; any other run draws its own.
-fn roll_objectives(
+fn lay_out_places(
     seed: Res<RunSeed>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
@@ -50,51 +55,36 @@ fn roll_objectives(
     daily: Res<DailyRun>,
     mut stats: ResMut<RunStats>,
 ) {
+    let wide = match &*terrain {
+        Terrain::Valley(_) => None,
+        Terrain::Endless(world) => {
+            let mut ground = world.clone();
+            let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
+            ground.load_around(sx, sy, PLANNING_CHUNKS);
+            Some(ground)
+        }
+    };
+    let ground: &dyn TileSource = match (&*terrain, &wide) {
+        (_, Some(ground)) => ground,
+        (Terrain::Valley(map), None) => map,
+        (Terrain::Endless(world), None) => world,
+    };
+
     let mut rng = GameRng::new(seed.current ^ OBJECTIVE_SALT);
     let rules = &tuning.objectives.in_realm(hero.realm);
     // An objective may name any kind the director sends before the
     // realm's first boss falls.
     let monsters = tuning.realms.spec(hero.realm).monsters(true);
-    let orders = daily.day.and_then(|day| Daily::of(day).orders);
-    let mut plan = |ground: &dyn TileSource| match &orders {
-        Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, kinds),
+    stats.objectives = match daily.day.and_then(|day| Daily::of(day).orders) {
+        Some(kinds) => ObjectivePlanner::roll_kinds(rules, &monsters, ground, &mut rng, &kinds),
         None => ObjectivePlanner::roll(rules, &monsters, ground, &mut rng),
     };
-    stats.objectives = match &*terrain {
-        Terrain::Valley(map) => plan(map),
-        Terrain::Endless(world) => {
-            // Plan on a copy loaded farther out, so the run's own ground
-            // (and so the run) is left exactly as it was.
-            let mut ground = world.clone();
-            let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-            ground.load_around(sx, sy, PLANNING_CHUNKS);
-            plan(&ground)
-        }
-    };
-}
 
-/// Puts the realm's lairs on the map (#567), from dice of their own.
-fn lay_out_lairs(
-    seed: Res<RunSeed>,
-    terrain: Res<Terrain>,
-    tuning: Res<Tuning>,
-    hero: Res<HeroState>,
-    mut stats: ResMut<RunStats>,
-) {
-    if !tuning.hunt.realms.contains_key(&hero.realm) {
-        return;
+    if tuning.hunt.realms.contains_key(&hero.realm) {
+        let taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
+        let mut rng = GameRng::new(seed.current ^ HUNT_SALT);
+        stats.hunt = tuning.hunt.plan(hero.realm, ground, &taken, &mut rng);
     }
-    let mut rng = GameRng::new(seed.current ^ HUNT_SALT);
-    stats.hunt = match &*terrain {
-        Terrain::Valley(map) => tuning.hunt.plan(hero.realm, map, &mut rng),
-        // On a copy, as the objectives are.
-        Terrain::Endless(world) => {
-            let mut ground = world.clone();
-            let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
-            ground.load_around(sx, sy, PLANNING_CHUNKS);
-            tuning.hunt.plan(hero.realm, &ground, &mut rng)
-        }
-    };
 }
 
 /// Moves the objectives on by the step's deaths, blows, embers and the
@@ -235,9 +225,9 @@ mod tests {
                 let (x, y) = place.tile();
                 let at = Vec2::from(WorldMap::tile_center(x, y));
                 let distance = at.distance(start) / emberbound_domain::world::TILE_SIZE;
-                // The nearest lie 12 tiles out (a shrine, beacons), the
-                // farthest 52 (a Sprint's stone), give or take a tile.
-                assert!((9.0..=53.0).contains(&distance), "seed {seed}: {place:?} {distance} tiles out");
+                // The nearest lie 32 tiles out (beacons, a broken mirror), the
+                // farthest 90 (a Sprint's stone), give or take a tile.
+                assert!((30.0..=92.0).contains(&distance), "seed {seed}: {place:?} {distance} tiles out");
                 assert!(ground.tile_at(x, y).is_walkable(), "seed {seed}: {place:?}");
                 placed += 1;
             }

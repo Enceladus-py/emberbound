@@ -7,6 +7,8 @@
 //   realms: the lairs of each realm, by whose they are.
 //   distance: a lair lies this many tiles from the start (least and most),
 //     each in its own part of the compass.
+//   apart: and this many or more from the objectives' places, where that can
+//     be had.
 //   radius: how near (world units) the hero rouses the guards; they rise
 //     `spread` units from its middle. None are roused while a boss is out.
 //   wakes_after: seconds of the run before any does, so nobody blunders into
@@ -34,7 +36,8 @@
         Marsh: [BogToad, Leech, DrownedKnight, Wisp],
         Caldera: [MagmaSlime, Imp, ObsidianGolem, AshWraith],
     },
-    distance: (22.0, 36.0),
+    distance: (45.0, 75.0),
+    apart: 24.0,
     radius: 70.0,
     spread: (18.0, 56.0),
     wakes_after: 40.0,

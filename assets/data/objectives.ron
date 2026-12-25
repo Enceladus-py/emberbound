@@ -8,8 +8,10 @@
 // ranges below (least and most, both included) and one of its titles (the
 // lexicon's `ObjectiveTitle`). A kind the run can't have (nothing to hunt,
 // no walkable ground for what it places) is left out and the draw goes on.
-// Distances are in tiles from where the hero starts; anything placed lands
-// on walkable ground (the planner tries `relic_tries` spots for each thing).
+// Distances are in tiles from where the hero starts (they walk about 5 tiles a
+// second, and a screen is about 24 wide); anything placed lands on walkable
+// ground (the planner tries `relic_tries` spots for each thing), and `apart`
+// tiles or more from the other objectives' places where that can be had.
 //   Relic:      walk over a relic `relic_distance` tiles away.
 //   Elite:      slay one named, larger monster of the realm, with one extra
 //               trait (see `elite`).
@@ -90,26 +92,27 @@
         (kind: Wisp, weight: 5, realm: Some(Marsh)),
     ],
     per_run: 3,
-    relic_distance: (25.0, 40.0),
+    relic_distance: (45.0, 70.0),
     relic_tries: 32,
+    apart: 24.0,
     hunter_count: (20, 40),
-    shrine: (distance: (12.0, 24.0), seconds: (10, 20), radius: 40.0),
-    beacons: (count: (2, 4), distance: (12.0, 30.0)),
-    homecoming: (distance: (25.0, 40.0), radius: 32.0),
+    shrine: (distance: (35.0, 60.0), seconds: (10, 20), radius: 40.0),
+    beacons: (count: (2, 4), distance: (32.0, 55.0)),
+    homecoming: (distance: (45.0, 65.0), radius: 32.0),
     untouched_seconds: (25, 45),
     frenzy: (count: (15, 30), gap: (2, 3)),
     keen_count: (10, 20),
     reckoning_minutes: (5, 8),
     embers: (200, 400),
     ascent: (level: (7, 10), minutes: (5, 7)),
-    cull: (distance: (14.0, 26.0), radius: 64.0, count: (15, 25)),
-    sprint: (distance: (32.0, 52.0), minutes: (1, 2)),
+    cull: (distance: (40.0, 62.0), radius: 64.0, count: (15, 25)),
+    sprint: (distance: (65.0, 90.0), minutes: (1, 2)),
     purge: (count: (10, 18), minutes: (5, 8)),
     wander: (tiles: (300, 500)),
-    shards: (count: (4, 6), distance: (20.0, 34.0), spread: (3.0, 9.0)),
-    captive: (distance: (16.0, 32.0), seconds: (5, 8), radius: 48.0),
-    cache: (distance: (16.0, 32.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0)),
-    wisp: (hops: (4, 5), distance: (12.0, 18.0), step: (7.0, 11.0), turn: 1.2),
+    shards: (count: (4, 6), distance: (42.0, 65.0), spread: (3.0, 9.0)),
+    captive: (distance: (38.0, 65.0), seconds: (5, 8), radius: 48.0),
+    cache: (distance: (38.0, 65.0), radius: 72.0, guards: (8, 14), spread: (20.0, 60.0)),
+    wisp: (hops: (4, 5), distance: (28.0, 38.0), step: (10.0, 14.0), turn: 1.2),
     reward: 0.25,
     elite: (
         arrives_after: 30.0,
