@@ -25,29 +25,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  shots:
-    name: Screenshots
+  build:
+    name: Build the screenshot tool
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      # The harness profile: a release build's link-time optimisation takes
+      # minutes and changes no picture.
+      - run: cargo build --profile sim --bin shots
+        env:
+          CARGO_INCREMENTAL: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shots-tool
+          path: target/sim/shots
+          retention-days: 1
+
+  shots:
+    name: Screenshots (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: landscape, size: 1280x720, view: '' }
+          # A phone held sideways (the game plays in landscape).
+          - { name: phone, size: 844x390, view: '' }
+          # The same phone, straight from above (the view before #339), to compare.
+          - { name: phone-flat, size: 844x390, view: flat }
+    steps:
       - name: Install system libraries and a software renderer
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
             xvfb mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2
-      - run: cargo build --release --bin shots
+      - uses: actions/download-artifact@v7
+        with:
+          name: shots-tool
+          path: tool
       - name: Take the screenshots
         env:
           WGPU_BACKEND: vulkan
           WINIT_UNIX_BACKEND: x11
+          EMBERBOUND_VIEW: ${{ matrix.view }}
         run: |
-          timeout 900 xvfb-run -s "-screen 0 1280x720x24" ./target/release/shots shots/landscape 1280x720
-          # A phone held sideways (the game plays in landscape).
-          timeout 900 xvfb-run -s "-screen 0 844x390x24" ./target/release/shots shots/phone 844x390 || true
-          # The same phone, straight from above (the view before #339), to compare.
-          EMBERBOUND_VIEW=flat timeout 900 xvfb-run -s "-screen 0 844x390x24" ./target/release/shots shots/phone-flat 844x390 || true
+          chmod +x tool/shots
+          timeout 900 xvfb-run -s "-screen 0 ${{ matrix.size }}x24" ./tool/shots shots/${{ matrix.name }} ${{ matrix.size }}
           ls -R shots
       # The pictures, base64 in the log too, for readers that can reach the
       # log but not the artifact store.
@@ -59,8 +89,9 @@ jobs:
             echo
             echo "END-SHOT $f"
           done
+      # `gh run download <run> -p 'shots-*'` fetches all three.
       - uses: actions/upload-artifact@v7
         with:
-          name: shots
+          name: shots-${{ matrix.name }}
           path: shots
           retention-days: 14
