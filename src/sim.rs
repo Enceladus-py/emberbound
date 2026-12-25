@@ -649,6 +649,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         crashes: stats.crashes,
         duets: stats.duets,
         rides: stats.rides,
+        lairs_moved: stats.hunt.moves,
     }
 }
 

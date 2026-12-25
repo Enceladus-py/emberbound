@@ -88,6 +88,7 @@ None of these needs an extra button or menu:
   over trees, water and the horde. Then it rests a while.
 - **The hunt**: four lairs lie on the map of every realm. Beat a lair's guards and stand by the morsel
   they leave, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
+  The lairs move whenever a boss falls.
 - **Perfect dodge**: turn a blow aside just as your special move begins, and time slows and your next
   strike lands harder.
 - **Knocked into things**: throw a foe into a tree, a rock or another foe, and it is hurt and dazed.

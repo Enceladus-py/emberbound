@@ -15,7 +15,8 @@
 //     one as the run begins.
 //   reach: how near the morsel the hero stands, for `stand` seconds, to feed
 //     the dragon.
-//   refill: seconds until a lair that was eaten from has guards again.
+//   refill: seconds until a lair that was eaten from has guards again, in a
+//     new place (they also move whenever a boss falls).
 //   room: how many powers the dragon holds; one more puts out the oldest.
 //   kuts_every_until: in these realms the last level (of those one after
 //     another) that offers a kut, in place of the progression's

@@ -7,9 +7,11 @@
 use bevy::prelude::*;
 use emberbound_core::{
     Announce, Dragon, FxKind, FxRequest, GameCue, GameRng, Health, HeroState, LairGuard, RunSeed, RunStats,
+    Terrain,
 };
-use emberbound_domain::hunt::{HUNT_SALT, HuntEvent, Meal, Mix};
+use emberbound_domain::hunt::{HUNT_SALT, Hunt, HuntEvent, HuntRules, Meal, Mix};
 use emberbound_domain::lexicon::{Key, Lang, fill, text};
+use emberbound_domain::objective::PLANNING_CHUNKS;
 use emberbound_domain::profile::DragonId;
 use emberbound_domain::world::WorldMap;
 
@@ -27,6 +29,29 @@ fn banner(lang: Lang, dragon: DragonId, meal: Meal, mix: Option<Mix>) -> Announc
     Announce {
         title: text(lang, name).into(),
         subtitle: fill(lang, Key::DragonAte, &[&text(lang, Key::Companion(dragon)), &text(lang, tells)]),
+    }
+}
+
+/// Moves the lairs `moving` to new places round the hero (#597). They are
+/// looked for on a copy of the ground loaded farther out, as at the start of
+/// the run, so the run's own stays as it was.
+fn move_lairs(
+    rules: &HuntRules,
+    hunt: &mut Hunt,
+    moving: &[usize],
+    terrain: &Terrain,
+    hero: Vec2,
+    taken: &[(i32, i32)],
+    rng: &mut GameRng,
+) -> bool {
+    let hero = WorldMap::tile_coords(hero.x, hero.y);
+    match terrain {
+        Terrain::Valley(map) => rules.relocate(hunt, moving, map, hero, taken, rng),
+        Terrain::Endless(world) => {
+            let mut wide = world.clone();
+            wide.load_around(hero.0, hero.1, PLANNING_CHUNKS);
+            rules.relocate(hunt, moving, &wide, hero, taken, rng)
+        }
     }
 }
 
@@ -62,14 +87,35 @@ pub(crate) fn tend_lairs(
         |lair: usize| guards.iter().filter(|(of, health)| of.0 == lair && !health.is_dead()).count();
     let rules = &spawner.tuning.hunt;
     let asleep = !bosses.is_empty() || stats.elapsed < rules.wakes_after;
+    // The clock is mixed into the hunt's dice, so no two times are the same.
+    let salt = HUNT_SALT ^ u64::from(stats.elapsed.to_bits());
+    let taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
+    let slain = stats.dragons_slain;
+    let moving = stats.hunt.stirred(slain, !bosses.is_empty());
+    if !moving.is_empty()
+        && move_lairs(
+            rules,
+            &mut stats.hunt,
+            &moving,
+            &spawner.terrain,
+            at,
+            &taken,
+            &mut GameRng::new(seed.current ^ salt),
+        )
+    {
+        let lang = spawner.language.0;
+        announce.write(Announce {
+            title: text(lang, Key::LairsMove).into(),
+            subtitle: text(lang, Key::LairsMoveHint).into(),
+        });
+    }
     let events = stats.hunt.step(time.delta_secs(), at.into(), asleep, standing, rules);
     for event in events {
         match event {
             HuntEvent::Roused(index) => {
                 let lair = stats.hunt.lairs[index];
-                // The clock is mixed in, so a lair filled again differs.
-                let salt = HUNT_SALT ^ u64::from(stats.elapsed.to_bits()) ^ index as u64;
-                let runs_dice = std::mem::replace(&mut *spawner.rng, GameRng::new(seed.current ^ salt));
+                let dice = GameRng::new(seed.current ^ salt ^ index as u64);
+                let runs_dice = std::mem::replace(&mut *spawner.rng, dice);
                 let middle = Vec2::from(WorldMap::tile_center(lair.at.0, lair.at.1));
                 let spec = spawner.tuning.bestiary.monster(lair.meal.kind(), director.difficulty());
                 let spread = spawner.tuning.hunt.spread;
@@ -90,6 +136,11 @@ pub(crate) fn tend_lairs(
             HuntEvent::Cleared(index) => {
                 let (x, y) = stats.hunt.lairs[index].at;
                 fx.write(FxRequest::at(FxKind::EmberBurst, WorldMap::tile_center(x, y).into()));
+            }
+            HuntEvent::Refilled(index) => {
+                let mut dice = GameRng::new(seed.current ^ salt ^ index as u64);
+                let rules = &spawner.tuning.hunt;
+                move_lairs(rules, &mut stats.hunt, &[index], &spawner.terrain, at, &taken, &mut dice);
             }
             HuntEvent::Fed { meal, mix, .. } => {
                 announce.write(banner(spawner.language.0, hero_state.dragon, meal, mix));

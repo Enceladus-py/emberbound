@@ -53,9 +53,9 @@ halberd.ron: InRun hero=121/140 lv=2 kills=19 slain=0 monsters=21 bosses=[] obje
 hatchling_carries_nobody.ron: InRun hero=88/100 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 hunt_buzkar.ron: InRun hero=100/100 lv=2 kills=28 slain=0 monsters=10 bosses=[] objectives=0
 hunt_feeds_dragon.ron: InRun hero=94/100 lv=3 kills=43 slain=0 monsters=8 bosses=[] objectives=1
-hunt_kulzar.ron: InRun hero=102/115 lv=3 kills=32 slain=1 monsters=5 bosses=[] objectives=1
-hunt_kumsar.ron: InRun hero=67/115 lv=3 kills=55 slain=1 monsters=9 bosses=[] objectives=1
-hunt_sazkara.ron: InRun hero=100/100 lv=3 kills=45 slain=1 monsters=8 bosses=[] objectives=0
+hunt_kulzar.ron: InRun hero=103/115 lv=3 kills=32 slain=0 monsters=8 bosses=[] objectives=1
+hunt_kumsar.ron: InRun hero=102/115 lv=3 kills=67 slain=0 monsters=9 bosses=[] objectives=1
+hunt_sazkara.ron: InRun hero=99/100 lv=3 kills=51 slain=0 monsters=8 bosses=[] objectives=0
 hydra.ron: InRun hero=137/185 lv=14 kills=401 slain=4 cleared monsters=14 bosses=[ReedWatcher@72%] objectives=2
 hydra_stormcall.ron: InRun hero=145/145 lv=16 kills=326 slain=4 cleared monsters=8 bosses=[] objectives=2
 imp.ron: InRun hero=140/140 lv=2 kills=5 slain=0 monsters=36 bosses=[] objectives=0
@@ -67,6 +67,7 @@ knocked_into_foes.ron: GameOver hero=- lv=1 kills=13 slain=0 monsters=0 bosses=[
 kulzar.ron: InRun hero=115/115 lv=8 kills=494 slain=7 cleared monsters=18 bosses=[] objectives=2
 kulzar_lava.ron: InRun hero=88/100 lv=1 kills=17 slain=0 monsters=0 bosses=[] objectives=0
 kumsar.ron: InRun hero=49/140 lv=10 kills=264 slain=3 cleared monsters=28 bosses=[] objectives=2
+lairs_move.ron: InRun hero=80/125 lv=1 kills=60 slain=1 monsters=14 bosses=[] objectives=1
 leech.ron: InRun hero=73/100 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 leech_mother.ron: InRun hero=81/109 lv=13 kills=222 slain=3 monsters=17 bosses=[] objectives=2
 loot_ashore.ron: InRun hero=91/100 lv=2 kills=121 slain=0 monsters=9 bosses=[] objectives=1

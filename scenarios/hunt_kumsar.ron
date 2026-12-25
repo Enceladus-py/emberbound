@@ -4,7 +4,6 @@
 // powers of the last two.
 (
     seed: 1,
-    boss_rush: true,
     ticks: 3300,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
