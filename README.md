@@ -96,6 +96,7 @@ None of these needs an extra button or menu:
   strike lands harder.
 - **Knocked into things**: throw a foe into a tree, a rock or another foe, and it is hurt and dazed.
 - **Dragon duet**: strike the foe your dragon just ringed in gold, and it bursts over everything around.
+- **The day wears on**: a run begins in the realm's own light, sees the sun go down and ends by moonlight. Clear the realm and dawn breaks.
 - **The wishing tree**: a white birch hung with ribbons stands somewhere between two bosses. Tie one of its two ribbons for a gift with a price, until the next boss falls, or walk on.
 - **Weather**: every few minutes something rolls in for half a minute, on you and your foes alike:
   lightning, a blizzard, a sandstorm, mist or a rain of embers. The marks on the ground say where to not stand.
