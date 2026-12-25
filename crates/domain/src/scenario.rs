@@ -211,7 +211,7 @@ pub struct Conditions {
     pub objectives_done_at_least: Option<u32>,
     pub objectives_done_at_most: Option<u32>,
     /// The share of their speed the hero walks at: 1.0, or less while
-    /// chilled (a frost slime's ice, a frost breath).
+    /// chilled (a frost slime's ice, a frost breath) or in a blizzard.
     pub hero_pace_at_least: Option<f32>,
     pub hero_pace_at_most: Option<f32>,
     /// Whether the hero is poisoned (a dune scorpion's venom).
@@ -253,6 +253,10 @@ pub struct Conditions {
     #[serde(default)]
     pub lairs_moved_at_least: Option<u32>,
     pub rides_at_most: Option<u32>,
+    /// The weather over the hero (`"Blizzard"`, ...; `""`: none; #608).
+    pub weather: Option<String>,
+    /// How often weather rolled in, at least.
+    pub weather_risen_at_least: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -320,6 +324,10 @@ pub struct Snapshot {
     pub rides: u32,
     /// How often lairs moved.
     pub lairs_moved: u32,
+    /// The weather over the hero, empty without any, and how often some
+    /// rolled in (#608).
+    pub weather: String,
+    pub weather_risen: u32,
 }
 
 impl Conditions {
@@ -453,6 +461,10 @@ impl Conditions {
         failures.extend(at_least(snapshot.crashes, self.crashes_at_least, "crashes"));
         failures.extend(at_least(snapshot.duets, self.duets_at_least, "duets"));
         failures.extend(at_least(snapshot.lairs_moved, self.lairs_moved_at_least, "times the lairs moved"));
+        failures.extend(at_least(snapshot.weather_risen, self.weather_risen_at_least, "times weather rose"));
+        if let Some(weather) = self.weather.as_ref().filter(|weather| **weather != snapshot.weather) {
+            failures.push(format!("weather is {:?}, expected {weather:?}", snapshot.weather));
+        }
         failures.extend(at_least(snapshot.rides, self.rides_at_least, "rides"));
         if let Some(most) = self.rides_at_most.filter(|most| snapshot.rides > *most) {
             failures.push(format!("rides is {}, expected <= {most}", snapshot.rides));
@@ -555,6 +567,8 @@ mod tests {
             duets: 0,
             rides: 0,
             lairs_moved: 0,
+            weather: String::new(),
+            weather_risen: 0,
         }
     }
 

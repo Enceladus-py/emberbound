@@ -259,6 +259,10 @@ pub enum GameCue {
     Drink,
     /// The goblin merchant sold their ware (`monsters`, #558).
     Trade,
+    /// Weather rolls in (`monsters`, #608).
+    Weather(emberbound_domain::weather::WeatherKind),
+    /// Lightning struck (`monsters`, #608).
+    Thunder,
     /// Someone of the camp speaks, each in a `voice` of their own (`ui`, #424).
     Talk { voice: u8 },
 }

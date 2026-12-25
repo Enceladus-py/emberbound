@@ -20,6 +20,7 @@ mod hunt;
 mod scrolls;
 mod table;
 mod undercity;
+mod weather;
 
 /// The gold coin, written before an amount of gold. The pixel font draws it
 /// as a coin (`emberbound_pixelart::COIN` is the same character).
@@ -43,6 +44,7 @@ use crate::roster::{Signature, WeaponId};
 use crate::scrolls::ScrollId;
 use crate::synergy::Synergy;
 use crate::tutorial::TutorialLine;
+use crate::weather::WeatherKind;
 
 /// A language the game's text can be shown in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -772,6 +774,9 @@ pub enum Key {
     /// New objectives after a boss (#603).
     NewObjectives,
     NewObjectivesHint,
+    /// Weather rolls in (#608), and what to do about it.
+    WeatherName(WeatherKind),
+    WeatherHint(WeatherKind),
     /// A tide of one kind rises (#602).
     TideRises,
     /// `{0}` the kind.
@@ -1142,6 +1147,7 @@ impl Key {
         keys.extend(Bus::ALL.map(Key::SettingVolume));
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
+        keys.extend(WeatherKind::ALL.into_iter().flat_map(|k| [Key::WeatherName(k), Key::WeatherHint(k)]));
         keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
         keys.extend(GrudgeName::ALL.map(Key::GrudgeName));
         keys.extend(

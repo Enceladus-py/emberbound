@@ -59,6 +59,7 @@ mod life;
 mod light;
 mod sky;
 mod steps;
+mod storm;
 mod terrain;
 mod twins;
 mod voxel;
@@ -128,6 +129,7 @@ impl Plugin for View3dPlugin {
                     terrain::bend_grass,
                     terrain::cut_away,
                     terrain::throw_shadows,
+                    storm::blow,
                     ambience::drift,
                     lamps::follow_hero,
                     lamps::place,

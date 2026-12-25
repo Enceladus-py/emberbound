@@ -269,6 +269,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LairsMoveHint => ["Look for them on your map", "Yeni yerleri haritanda"],
         NewObjectives => ["New objectives", "Yeni hedefler"],
         NewObjectivesHint => ["The old ones made way for others", "Eskilerin yerini başkaları aldı"],
+        WeatherName(kind) => super::weather::name(kind),
+        WeatherHint(kind) => super::weather::hint(kind),
         TideRises => ["A tide rises!", "Akın var!"],
         TideOf => ["{0} on every side", "Her yandan {0}"],
         LairsWake => ["The lairs stir", "İnler kıpırdanıyor"],

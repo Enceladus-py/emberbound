@@ -1,0 +1,49 @@
+// Weather (#608): between bosses something rolls in over the realm for a while
+// and changes the fight, for the hero and the foes alike. Its dice are its
+// own (the run's seed with `WEATHER_SALT`). Every build embeds this file;
+// `sim --data <dir>` and the native hot reload read `<dir>/weather.ron`.
+//
+//   after: seconds without a boss before the first weather of a run.
+//   every: seconds from its end to the next (least and most).
+//   lasts: seconds it lasts, and `gathers`: how long it takes to reach its
+//     full strength and to die down again.
+//   realms: what each realm's weather does. A realm left out has none.
+//     kind: its name, look and sound.
+//     wind: how fast it pushes everyone on foot or wing (units a second), in
+//       one direction for as long as it lasts.
+//     slows: the share of their speed it takes from the hero and from foes.
+//     fire: a fire is lit about `away` units from the hero; within
+//       `warmth` units of it nobody is slowed.
+//     sight: how far the hero sees. Foes farther off than this are lost in it:
+//       only they are slowed.
+//     strikes: every `every` seconds something comes down up to `around`
+//       units from the hero, on a spot marked `warning` seconds before. It
+//       hurts all within `radius`: the hero by `damage`, a foe by `foes` of
+//       its most health, and throws them back by `knockback`.
+// A boss's coming ends the weather, and none rises while the hero is badly
+// hurt (the director's `breather`) or a tide runs.
+(
+    after: 115.0,
+    every: (110.0, 170.0),
+    lasts: 28.0,
+    gathers: 2.5,
+    realms: {
+        // Few bolts, wide apart and heavy.
+        Emberwood: (
+            kind: Thunderstorm,
+            strikes: Some((every: 0.9, around: 110.0, warning: 0.9, radius: 20.0, damage: 14.0, foes: 0.7, knockback: 120.0)),
+        ),
+        Frostfang: (
+            kind: Blizzard,
+            slows: (hero: 0.25, foes: 0.4),
+            fire: Some((away: 70.0, warmth: 46.0)),
+        ),
+        Sunscar: (kind: Sandstorm, wind: 26.0),
+        Marsh: (kind: Mist, sight: Some(72.0), slows: (hero: 0.0, foes: 0.55)),
+        // Many small ones.
+        Caldera: (
+            kind: EmberRain,
+            strikes: Some((every: 0.35, around: 100.0, warning: 0.8, radius: 14.0, damage: 9.0, foes: 0.35, knockback: 60.0)),
+        ),
+    },
+)

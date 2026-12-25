@@ -941,7 +941,7 @@ impl Director {
     }
 
     /// Whether the hero is hurt enough for the [`Breather`].
-    fn breathing(&self) -> bool {
+    pub fn breathing(&self) -> bool {
         self.hero_health < self.pacing.breather.below
     }
 

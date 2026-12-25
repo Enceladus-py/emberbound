@@ -4,7 +4,7 @@
 ash_lord.ron: InRun hero=199/225 lv=19 kills=467 slain=7 cleared monsters=47 bosses=[] objectives=1
 ash_wraith.ron: InRun hero=89/100 lv=1 kills=0 slain=0 monsters=16 bosses=[] objectives=0
 aurelion.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
-aurelion_beam.ron: InRun hero=85/85 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
+aurelion_beam.ron: InRun hero=98/98 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
 bastion.ron: InRun hero=121/140 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
 bog_witch.ron: InRun hero=135/135 lv=13 kills=132 slain=2 monsters=5 bosses=[] objectives=2
 boss_waits.ron: InRun hero=101/125 lv=2 kills=181 slain=0 monsters=9 bosses=[] objectives=1
@@ -13,18 +13,18 @@ bulwark_reflection.ron: InRun hero=129/140 lv=1 kills=6 slain=0 monsters=34 boss
 bulwark_wingbeat.ron: InRun hero=108/140 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 buzhan_true_form.ron: InRun hero=205/250 lv=21 kills=575 slain=5 cleared monsters=29 bosses=[BogWitch@88%] objectives=3
 buzkar.ron: InRun hero=105/105 lv=5 kills=270 slain=3 cleared monsters=14 bosses=[] objectives=1
-chain_flail.ron: InRun hero=44/85 lv=2 kills=18 slain=0 monsters=22 bosses=[] objectives=0
-chain_flail_fervor.ron: InRun hero=66/85 lv=3 kills=24 slain=0 monsters=16 bosses=[] objectives=1
-chain_flail_finisher.ron: InRun hero=79/100 lv=4 kills=78 slain=0 monsters=82 bosses=[] objectives=1
-chain_flail_fury.ron: InRun hero=69/90 lv=5 kills=92 slain=0 monsters=68 bosses=[] objectives=0
+chain_flail.ron: InRun hero=52/78 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
+chain_flail_fervor.ron: InRun hero=77/98 lv=3 kills=23 slain=0 monsters=17 bosses=[] objectives=1
+chain_flail_finisher.ron: InRun hero=77/103 lv=5 kills=85 slain=0 monsters=75 bosses=[] objectives=1
+chain_flail_fury.ron: InRun hero=77/103 lv=5 kills=96 slain=0 monsters=64 bosses=[] objectives=0
 combo_finisher.ron: InRun hero=74/100 lv=1 kills=8 slain=0 monsters=16 bosses=[] objectives=0
 crossbow.ron: InRun hero=80/80 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
 crossbow_reach.ron: InRun hero=60/80 lv=3 kills=37 slain=0 monsters=43 bosses=[] objectives=0
 dragon_duet.ron: GameOver hero=- lv=1 kills=10 slain=0 monsters=0 bosses=[] objectives=0
 dragon_fight.ron: InRun hero=126/150 lv=25 kills=1281 slain=6 cleared monsters=18 bosses=[FrostShaman@31%] objectives=1
-dragon_ride.ron: InRun hero=85/85 lv=4 kills=50 slain=0 monsters=9 bosses=[] objectives=1
-dragon_whistle.ron: InRun hero=59/85 lv=2 kills=12 slain=0 monsters=28 bosses=[] objectives=0
-dragon_whistle_boons.ron: InRun hero=135/150 lv=9 kills=33 slain=0 monsters=10 bosses=[] objectives=0
+dragon_ride.ron: InRun hero=98/98 lv=4 kills=50 slain=0 monsters=9 bosses=[] objectives=1
+dragon_whistle.ron: InRun hero=87/98 lv=2 kills=12 slain=0 monsters=28 bosses=[] objectives=0
+dragon_whistle_boons.ron: InRun hero=154/168 lv=10 kills=41 slain=0 monsters=5 bosses=[] objectives=1
 drowned_captain.ron: InRun hero=123/135 lv=13 kills=141 slain=1 monsters=7 bosses=[BogWitch@100%] objectives=2
 drowned_knight.ron: InRun hero=66/67 lv=9 kills=118 slain=0 monsters=14 bosses=[] objectives=1
 duelist.ron: InRun hero=55/75 lv=2 kills=13 slain=0 monsters=27 bosses=[] objectives=1
@@ -33,9 +33,9 @@ elders_rematch.ron: InRun hero=205/205 lv=14 kills=571 slain=6 monsters=8 bosses
 ember_halo.ron: InRun hero=58/100 lv=2 kills=18 slain=0 monsters=22 bosses=[] objectives=0
 ember_wake_ring.ron: InRun hero=127/140 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
 ember_ward.ron: InRun hero=70/100 lv=1 kills=0 slain=0 monsters=5 bosses=[] objectives=0
-emberseer.ron: InRun hero=70/70 lv=2 kills=12 slain=0 monsters=28 bosses=[] objectives=0
+emberseer.ron: InRun hero=50/75 lv=2 kills=13 slain=0 monsters=27 bosses=[] objectives=0
 first_minute.ron: InRun hero=70/100 lv=1 kills=8 slain=0 monsters=12 bosses=[] objectives=0
-flame_tome.ron: InRun hero=59/85 lv=2 kills=14 slain=0 monsters=26 bosses=[] objectives=0
+flame_tome.ron: InRun hero=64/90 lv=2 kills=14 slain=0 monsters=26 bosses=[] objectives=0
 ford_off_centre.ron: InRun hero=100/100 lv=1 kills=3 slain=0 monsters=6 bosses=[] objectives=1
 forge.ron: InRun hero=82/112 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
 forge_glass_ember.ron: InRun hero=47/80 lv=2 kills=19 slain=0 monsters=21 bosses=[] objectives=0
@@ -72,8 +72,8 @@ leech.ron: InRun hero=73/100 lv=1 kills=0 slain=0 monsters=9 bosses=[] objective
 leech_mother.ron: InRun hero=141/154 lv=13 kills=222 slain=3 monsters=13 bosses=[] objectives=3
 loot_ashore.ron: InRun hero=92/100 lv=1 kills=122 slain=0 monsters=9 bosses=[] objectives=1
 magma_slime.ron: InRun hero=100/100 lv=1 kills=16 slain=0 monsters=1 bosses=[] objectives=0
-meteor_rod.ron: InRun hero=44/70 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
-meteor_rod_reach.ron: InRun hero=49/70 lv=4 kills=61 slain=0 monsters=19 bosses=[] objectives=1
+meteor_rod.ron: InRun hero=49/75 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
+meteor_rod_reach.ron: InRun hero=54/75 lv=4 kills=61 slain=0 monsters=19 bosses=[] objectives=1
 mossback.ron: InRun hero=41/100 lv=1 kills=0 slain=0 monsters=6 bosses=[] objectives=0
 new_foes.ron: InRun hero=156/200 lv=4 kills=53 slain=0 monsters=35 bosses=[] objectives=1
 no_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
@@ -98,7 +98,7 @@ perfect_dodge_late.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=5 bosse
 phoenix_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
 potion_fury.ron: InRun hero=74/100 lv=2 kills=17 slain=0 monsters=23 bosses=[] objectives=0
 potion_heal.ron: InRun hero=20/125 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
-rally_wingbeat.ron: InRun hero=61/85 lv=1 kills=4 slain=0 monsters=36 bosses=[] objectives=0
+rally_wingbeat.ron: InRun hero=46/98 lv=1 kills=7 slain=0 monsters=33 bosses=[] objectives=0
 ranger.ron: InRun hero=60/80 lv=1 kills=11 slain=0 monsters=29 bosses=[] objectives=0
 ranger_no_roll.ron: InRun hero=67/80 lv=1 kills=5 slain=0 monsters=35 bosses=[] objectives=0
 revive.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
@@ -112,7 +112,7 @@ sazkara.ron: InRun hero=96/110 lv=6 kills=387 slain=4 cleared monsters=33 bosses
 scalemail.ron: InRun hero=80/100 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
 scorpion_queen.ron: InRun hero=123/135 lv=13 kills=157 slain=1 monsters=3 bosses=[TombGuardian@89%] objectives=1
 second_wind.ron: InRun hero=70/80 lv=2 kills=0 slain=0 monsters=4 bosses=[] objectives=0
-smoulder.ron: InRun hero=57/70 lv=2 kills=15 slain=0 monsters=65 bosses=[] objectives=0
+smoulder.ron: InRun hero=62/75 lv=2 kills=15 slain=0 monsters=65 bosses=[] objectives=0
 snow_wolves.ron: InRun hero=87/100 lv=1 kills=0 slain=0 monsters=20 bosses=[] objectives=0
 soft_blows_crash_nobody.ron: GameOver hero=- lv=1 kills=7 slain=0 monsters=0 bosses=[] objectives=0
 spear.ron: InRun hero=74/100 lv=2 kills=11 slain=0 monsters=29 bosses=[] objectives=0
@@ -126,12 +126,17 @@ throwing_knives.ron: InRun hero=62/75 lv=2 kills=10 slain=0 monsters=30 bosses=[
 thunderhead.ron: InRun hero=87/100 lv=1 kills=4 slain=0 monsters=36 bosses=[] objectives=0
 tide.ron: InRun hero=145/175 lv=2 kills=27 slain=0 monsters=25 bosses=[] objectives=0
 tomb_guardian.ron: InRun hero=113/152 lv=15 kills=240 slain=2 monsters=16 bosses=[] objectives=2
-umbra.ron: InRun hero=59/85 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
-volta.ron: InRun hero=85/85 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
+umbra.ron: InRun hero=72/98 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
+volta.ron: InRun hero=98/98 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
 warhammer.ron: InRun hero=121/140 lv=2 kills=19 slain=0 monsters=21 bosses=[] objectives=0
 warrior.ron: InRun hero=87/100 lv=2 kills=12 slain=0 monsters=28 bosses=[] objectives=0
 warrior_dash.ron: InRun hero=60/100 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0
+weather_buzkar.ron: InRun hero=48/100 lv=1 kills=0 slain=0 monsters=40 bosses=[] objectives=0
+weather_kulzar.ron: InRun hero=92/100 lv=3 kills=25 slain=0 monsters=27 bosses=[] objectives=0
+weather_kumsar.ron: InRun hero=5/100 lv=2 kills=15 slain=0 monsters=25 bosses=[] objectives=0
+weather_sazkara.ron: InRun hero=42/100 lv=1 kills=1 slain=0 monsters=39 bosses=[] objectives=0
+weather_yarpak.ron: InRun hero=41/100 lv=1 kills=7 slain=0 monsters=33 bosses=[] objectives=0
 will_o_wisp.ron: InRun hero=53/100 lv=2 kills=13 slain=0 monsters=3 bosses=[] objectives=0
 wraith_queen.ron: InRun hero=130/130 lv=11 kills=264 slain=3 monsters=28 bosses=[] objectives=1
-wyrmcaller.ron: InRun hero=59/85 lv=2 kills=14 slain=0 monsters=26 bosses=[] objectives=0
+wyrmcaller.ron: InRun hero=78/98 lv=2 kills=16 slain=0 monsters=24 bosses=[] objectives=0
 yeti_chieftain.ron: InRun hero=168/180 lv=13 kills=132 slain=1 monsters=4 bosses=[FrostShaman@100%] objectives=1

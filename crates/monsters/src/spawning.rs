@@ -169,7 +169,7 @@ impl Spawner<'_, '_> {
 
 /// Creatures the hero has left far behind quietly re-enter from the ring
 /// instead of being lost somewhere in the valley.
-fn recall_strays(
+pub(crate) fn recall_strays(
     hero: HeroPos,
     mut strays: Query<
         (&mut Transform, &Body, Option<&mut Interpolated>),
