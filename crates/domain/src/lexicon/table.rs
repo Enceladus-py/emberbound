@@ -266,7 +266,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         DailyOrdersTally => ["Daily orders {0}/{1}", "Günün buyrukları {0}/{1}"],
         ScalesEarned => ["+{0} Dragon Scales", "+{0} Ejder Pulu"],
         ShareButton => ["Share", "Paylaş"],
-        ShareDone => ["Shared!", "Paylaşıldı!"],
+        ShareCopied => ["Copied!", "Kopyalandı!"],
         ShareFailed => ["Can't share here", "Burada paylaşılamıyor"],
         ShareDaily => ["Alaz daily #{0} - {1}", "Alaz günün sınavı #{0} - {1}"],
         ShareCleared => ["Cleared in {0}", "{0} içinde temizlendi"],

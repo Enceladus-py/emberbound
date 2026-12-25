@@ -69,8 +69,9 @@ fn choose(
     for press in pressed.read() {
         next = match choices.get(press.item) {
             Ok(After::Share) => {
-                if let Ok((share, children)) = shares.get(press.item) {
-                    let key = if crate::share::share(&share.0) { Key::ShareDone } else { Key::ShareFailed };
+                if let Ok((share, children)) = shares.get(press.item)
+                    && let Some(key) = crate::share::share(&share.0).says()
+                {
                     for child in children.iter() {
                         if let Ok(mut text) = texts.get_mut(child) {
                             set_text(&mut text, say(language.0, key));
