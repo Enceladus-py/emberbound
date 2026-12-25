@@ -56,6 +56,9 @@ pub struct Replay {
     /// `None`); none if absent (#421).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub belt: Vec<Option<crate::potions::PotionId>>,
+    /// The grudge the run started with (#559); none if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grudge: Option<crate::grudge::Grudge>,
     /// The gold in the wallet when the run started, which decides whether a
     /// fall offers the revive; none if absent.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -251,6 +254,7 @@ mod tests {
             gear: vec![],
             forge: vec![],
             belt: vec![],
+            grudge: None,
             gold: 0,
             trial: 0,
             daily: None,

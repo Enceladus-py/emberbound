@@ -54,6 +54,10 @@ pub struct Scenario {
     /// satchel as a fixture, #421); none if absent.
     #[serde(default)]
     pub belt: Vec<crate::potions::PotionId>,
+    /// The grudge the run starts with, e.g. `(kind: Bat, name: Kindar)`
+    /// (given to the profile as a fixture, #559); none if absent.
+    #[serde(default)]
+    pub grudge: Option<crate::grudge::Grudge>,
     /// The run's objectives, in place of the ones its seed draws (so a
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]
@@ -215,6 +219,10 @@ pub struct Conditions {
     pub stranded_loot_at_most: Option<usize>,
     /// At least this many do: a check that a scenario strands some.
     pub stranded_loot_at_least: Option<usize>,
+    /// Whether the grudge elite has come (#559).
+    pub grudge_arrived: Option<bool>,
+    /// Whether it has been beaten in this run.
+    pub grudge_settled: Option<bool>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -266,6 +274,9 @@ pub struct Snapshot {
     pub field_gear: Vec<String>,
     /// How many pickups lie on tiles nobody can walk on (#436).
     pub stranded_loot: usize,
+    /// Whether the grudge elite has come, and whether it was beaten (#559).
+    pub grudge_arrived: bool,
+    pub grudge_settled: bool,
 }
 
 impl Conditions {
@@ -375,6 +386,14 @@ impl Conditions {
         if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
             failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
         }
+        for (what, wanted, is) in [
+            ("grudge_arrived", self.grudge_arrived, snapshot.grudge_arrived),
+            ("grudge_settled", self.grudge_settled, snapshot.grudge_settled),
+        ] {
+            if wanted.is_some_and(|wanted| wanted != is) {
+                failures.push(format!("{what} is {is}, expected {}", !is));
+            }
+        }
         let stranded = snapshot.stranded_loot;
         if let Some(most) = self.stranded_loot_at_most.filter(|most| stranded > *most) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at most {most}"));
@@ -464,7 +483,21 @@ mod tests {
             synergies: vec![],
             field_gear: vec![],
             stranded_loot: 0,
+            grudge_arrived: false,
+            grudge_settled: false,
         }
+    }
+
+    #[test]
+    fn the_grudge_is_checked_both_ways() {
+        let come = Snapshot { grudge_arrived: true, ..snapshot() };
+        let wanted = |arrived, settled| Conditions {
+            grudge_arrived: Some(arrived),
+            grudge_settled: Some(settled),
+            ..Default::default()
+        };
+        assert!(wanted(true, false).failures(&come).is_empty());
+        assert_eq!(wanted(false, true).failures(&come).len(), 2);
     }
 
     // Run variety: synergies

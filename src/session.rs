@@ -16,6 +16,7 @@ use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::daily::Daily;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
+use emberbound_domain::grudge::{GRUDGE_SALT, Grudge, RunGrudge};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 use emberbound_domain::roster::WeaponPattern;
@@ -45,7 +46,14 @@ impl Plugin for SessionPlugin {
             .add_systems(OnEnter(GameState::InRun), reset_run.in_set(RunSetup::Reset))
             .add_systems(
                 FixedUpdate,
-                (track_run, crate::objectives::track_objectives, grant_levels, offer_next_boon, finish_run)
+                (
+                    track_run,
+                    crate::objectives::track_objectives,
+                    crate::grudge::track_grudge,
+                    grant_levels,
+                    offer_next_boon,
+                    finish_run,
+                )
                     .chain()
                     .in_set(GameSet::Resolve.of(Owner::App)),
             )
@@ -111,6 +119,8 @@ impl DeathScreen<'_, '_> {
         }
         if let Ok((hero, mut health)) = self.player.single_mut() {
             health.revive(REVIVE_HEALTH);
+            // Whoever struck them down did not end the run.
+            self.stats.grudge.killer = None;
             // A paid revive starts clean: a scorpion's poison doesn't follow the hero back.
             self.commands
                 .entity(hero)
@@ -153,6 +163,7 @@ fn reset_run(
     mut aftermath: ResMut<Aftermath>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
+    daily: Res<DailyRun>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     // A hero, weapon, dragon or realm the player can't pick (a damaged save,
@@ -183,6 +194,8 @@ fn reset_run(
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless_in(rng.next_u64(), tuning.realms.spec(realm).terrain);
     *stats = RunStats::default();
+    // The daily challenge is the same for everyone: no grudge (#559).
+    stats.grudge.foe = profile.grudge.filter(|_| daily.day.is_none());
     offer.0.clear();
     pending.0 = 0;
     aftermath.0 = None;
@@ -442,6 +455,7 @@ fn run_bonus_percent(profile: &PlayerProfile, hero: &HeroState, tuning: &Tuning)
 fn finish_run(
     time: Res<Time>,
     tuning: Res<Tuning>,
+    seed: Res<RunSeed>,
     mut stats: ResMut<RunStats>,
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
@@ -473,6 +487,11 @@ fn finish_run(
         };
         new_best.0 = profile.record_run(run);
         profile.slain.merge(&stats.slain);
+        if daily.day.is_none() {
+            let RunGrudge { settled, killer, .. } = stats.grudge;
+            let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
+            profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
+        }
         let objectives_done = stats.objectives.completed();
         if let Some(day) = daily.day {
             // On a day with orders, the run's objectives are its orders.

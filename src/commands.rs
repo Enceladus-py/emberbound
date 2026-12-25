@@ -29,14 +29,15 @@ use bevy::prelude::*;
 use emberbound_core::{
     AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, CommandQueue, DailyRun, DamageRequest, Dragon,
     GameRng, GameSet, GameState, Health, HeroState, HydraHead, Interpolated, Monster, Owner, Player,
-    PlayerIntent, PlayerProfile, PotionEffects, RunBelt, RunPhase, RunSeed, RunSetup, SpawnHorde, Tuning,
-    XpCollected, fighting,
+    PlayerIntent, PlayerProfile, PotionEffects, RunBelt, RunPhase, RunSeed, RunSetup, RunStats, SpawnHorde,
+    Tuning, XpCollected, fighting,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::ForgeBuild;
 use emberbound_domain::gear::{Equipped, GearId, Slot};
+use emberbound_domain::grudge::Grudge;
 use emberbound_domain::potions::{Belt, BeltEffects, PotionId};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
@@ -74,6 +75,8 @@ pub struct RunRecording {
     forge: ForgeBuild,
     /// The potions in the run's belt (#421).
     belt: Belt,
+    /// The grudge the run started with (#559).
+    grudge: Option<Grudge>,
     /// The Ember Trial picked for the run.
     trial: u32,
     /// The wallet when the run started (whether a fall offers the revive).
@@ -96,6 +99,7 @@ impl RunRecording {
             gear: self.gear.items().collect(),
             forge: self.forge.bought(),
             belt: if self.belt.is_empty() { vec![] } else { self.belt.0.to_vec() },
+            grudge: self.grudge,
             trial: self.trial,
             daily: self.daily,
             gold: self.gold,
@@ -124,6 +128,7 @@ fn start_recording(
     tuning: Res<Tuning>,
     daily: Res<DailyRun>,
     belt: Res<RunBelt>,
+    stats: Res<RunStats>,
     mut recording: ResMut<RunRecording>,
 ) {
     // What the run was set up with: run setup wears exactly the profile's
@@ -134,6 +139,7 @@ fn start_recording(
         gear: profile.equipped,
         forge: profile.forge.active().clone(),
         belt: belt.0,
+        grudge: stats.grudge.foe,
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         gold: profile.gold,

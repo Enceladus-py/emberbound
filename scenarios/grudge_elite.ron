@@ -1,0 +1,36 @@
+// The grudge elite (#559): the Karbori wolf that struck the hero down in the
+// last run comes back in Yarpak Woods, where none lives, after 90 s of
+// fighting, and only once. The hero just stands and heals until then, so no
+// boss is lured. The smite at tick 5820 beats it: the grudge is settled, and
+// it leaves an item of gear for sure, which Lodestone Dust in the belt draws in
+// from where it circled the hero.
+(
+    seed: 5,
+    ticks: 6200,
+    grudge: (kind: SnowWolf, name: Kindar),
+    belt: [LodestoneDust, LodestoneDust, LodestoneDust],
+    commands: [
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90),
+        Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 90), Heal, Wait(ticks: 60),
+        SmiteMonsters, Heal, Wait(ticks: 360),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 5399, hero_alive: true, grudge_arrived: false),
+        At(tick: 5403, until: 5800, hero_alive: true, grudge_arrived: true, grudge_settled: false, dragons: 0),
+        At(tick: 5830, until: 6200, grudge_settled: true, field_gear_at_least: 1),
+        At(tick: 6200, hero_alive: true, monsters_at_least: 1, grudge_settled: true),
+    ],
+)

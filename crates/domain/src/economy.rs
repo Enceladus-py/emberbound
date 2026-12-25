@@ -29,6 +29,8 @@ pub struct RunTally {
     pub cleared: bool,
     /// The Forge's Greed share on top of everything else, in percent.
     pub greed_percent: u64,
+    /// What a grudge settled pays (#559); 0 for none.
+    pub grudge: u64,
 }
 
 /// The gold a run earned, part by part.
@@ -42,6 +44,8 @@ pub struct Payout {
     pub clear_bonus: u64,
     /// The Forge's Greed bonus, on all of the above.
     pub greed: u64,
+    /// For the grudge settled, as it is: no bonus counts on it.
+    pub grudge: u64,
 }
 
 impl Payout {
@@ -53,12 +57,13 @@ impl Payout {
             .saturating_add(self.objectives)
             .saturating_add(self.clear_bonus)
             .saturating_add(self.greed)
+            .saturating_add(self.grudge)
     }
 }
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
 /// and objectives × 75, half as much again for a cleared realm, and Greed's
-/// share of all that on top.
+/// share of all that on top. A settled grudge pays its own gold beside it.
 pub fn payout(run: &RunTally) -> Payout {
     let minutes = if run.seconds.is_finite() { (run.seconds.max(0.0) / 60.0) as u64 } else { 0 };
     let mut payout = Payout {
@@ -68,11 +73,13 @@ pub fn payout(run: &RunTally) -> Payout {
         objectives: u64::from(run.objectives_done).saturating_mul(GOLD_PER_OBJECTIVE),
         clear_bonus: 0,
         greed: 0,
+        grudge: 0,
     };
     if run.cleared {
         payout.clear_bonus = payout.total().saturating_mul(CLEAR_BONUS_PERCENT) / 100;
     }
     payout.greed = payout.total().saturating_mul(run.greed_percent) / 100;
+    payout.grudge = run.grudge;
     payout
 }
 
@@ -123,6 +130,14 @@ mod tests {
     }
 
     #[test]
+    fn a_settled_grudge_pays_its_own_gold_with_no_bonus_on_it() {
+        let run = RunTally { kills: 100, cleared: true, greed_percent: 10, ..RunTally::default() };
+        let settled = payout(&RunTally { grudge: 150, ..run });
+        assert_eq!(settled, Payout { grudge: 150, ..payout(&run) });
+        assert_eq!(settled.total(), payout(&run).total() + 150);
+    }
+
+    #[test]
     fn a_clear_pays_half_as_much_again() {
         let run = RunTally {
             kills: 501,
@@ -147,6 +162,7 @@ mod tests {
             objectives_done: 3,
             cleared: true,
             greed_percent: 15,
+            grudge: 0,
         };
         let paid = payout(&run);
         // 15% of the 2064 a plain clear pays, rounded down.

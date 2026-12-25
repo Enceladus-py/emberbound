@@ -31,6 +31,7 @@ use crate::boons::{Aspect, Boon, Change, Effect, Rarity, Stat};
 use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
+use crate::grudge::GrudgeName;
 use crate::hub::NpcId;
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
@@ -476,6 +477,7 @@ pub enum Key {
     PayDragons,
     PayObjectives,
     PayClear,
+    PayGrudge,
 
     // The death screen's revive offer.
     ReviveHeadline,
@@ -534,6 +536,10 @@ pub enum Key {
     EliteTrait(EliteTrait),
     /// `{0}` its trait, `{1}` its kind.
     EliteName,
+    /// The name a grudge elite bears (#559).
+    GrudgeName(GrudgeName),
+    /// `{0}` its name, `{1}` its kind.
+    GrudgeTitle,
 
     // Boon choice.
     LevelUp,
@@ -631,6 +637,12 @@ pub enum Key {
     CompanionRevives,
     /// Over the elite's name when it comes.
     EliteArrives,
+    /// Over the grudge elite's name when it comes (#559).
+    GrudgeArrives,
+    /// When it is beaten, over [`Key::GrudgeFalls`].
+    GrudgeSettled,
+    /// `{0}` its name, `{1}` the gold it pays.
+    GrudgeFalls,
     /// Over the line of the objective just done.
     ObjectiveDone,
     /// Over the line of an objective whose time ran out.
@@ -839,6 +851,7 @@ impl Key {
             Key::HomecomingFind,
             Key::HomecomingCarry,
             Key::EliteName,
+            Key::GrudgeTitle,
             LevelUp,
             Key::ChestOffer,
             Key::Evolution,
@@ -888,6 +901,9 @@ impl Key {
             BoonBurnsAway,
             Key::CompanionRevives,
             Key::EliteArrives,
+            Key::GrudgeArrives,
+            Key::GrudgeSettled,
+            Key::GrudgeFalls,
             Key::ObjectiveDone,
             Key::ObjectiveFailed,
             Key::AllObjectivesDone,
@@ -1011,6 +1027,7 @@ impl Key {
             Key::PayDragons,
             Key::PayObjectives,
             Key::PayClear,
+            Key::PayGrudge,
             Key::ReviveHeadline,
             Key::ReviveOffer,
             Key::ReviveFor,
@@ -1053,6 +1070,7 @@ impl Key {
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend(EliteTrait::ALL.map(Key::EliteTrait));
+        keys.extend(GrudgeName::ALL.map(Key::GrudgeName));
         keys.extend(
             ObjectiveKind::ALL
                 .iter()
@@ -1164,6 +1182,7 @@ impl Key {
                 | Key::Hero(_)
                 | Key::Companion(_)
                 | Key::RealmElder(_)
+                | Key::GrudgeName(_)
         )
     }
 }

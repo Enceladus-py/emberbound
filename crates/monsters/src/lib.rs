@@ -16,7 +16,7 @@
 //!   guardian) and their beams, and [`burrower`] those of the `Burrower`
 //!   pattern (Sahrak, the Sand serpent).
 //! * [`guards`] raises the guards of a sealed hoard;
-//! * [`elite`] brings in the run's elite and splits it when it falls, and
+//! * [`elite`] brings in the run's elite (and the grudge elite) and splits it when it falls, and
 //!   [`split`] breaks the monsters that split (Kulzar's slimes) when they fall.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.

@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use emberbound_domain::bestiary::{BossKind, MonsterKind, Venom};
 use emberbound_domain::combat;
+use emberbound_domain::grudge::Grudge;
 use emberbound_domain::math;
 use emberbound_domain::objective::EliteTrait;
 
@@ -17,14 +18,22 @@ pub struct Monster {
     pub xp_reward: u32,
 }
 
-/// Marks the run's elite (a [`Monster`] of the Elite objective) and its
-/// trait. Spawned by `monsters`; the app counts its death for the objective.
+/// Marks an elite (a larger, tougher [`Monster`]): the Elite objective's, or
+/// the one that remembers the hero ([`GrudgeFoe`]). Spawned by `monsters`; the
+/// app counts the former's death for the objective.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Elite {
-    pub quirk: EliteTrait,
+    /// Its extra trait; the grudge elite has none.
+    pub quirk: Option<EliteTrait>,
     /// How much larger than its kind it is drawn.
     pub size: f32,
 }
+
+/// Marks the [`Elite`] that struck the hero down in the last run and came back
+/// (#559), with the name it bears. Spawned by `monsters`; its death settles the
+/// grudge (the app) and drops an item of gear for sure (`combat`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GrudgeFoe(pub Grudge);
 
 /// A lesser monster a summoner boss raised, and the boss that raised it
 /// (each summoner counts only its own against its cap). Spawned by

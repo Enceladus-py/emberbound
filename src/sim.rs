@@ -27,6 +27,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::GearId;
+use emberbound_domain::grudge::RunGrudge;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
@@ -364,6 +365,7 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
     );
     let belt: Vec<_> = scenario.belt.iter().copied().map(Some).collect();
     belt_fixture(&mut app, &belt);
+    app.world_mut().resource_mut::<PlayerProfile>().grudge = scenario.grudge;
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -635,6 +637,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
             .map(|item| format!("{item:?}"))
             .collect(),
         stranded_loot,
+        grudge_arrived: stats.grudge.arrived,
+        grudge_settled: stats.grudge.settled,
     }
 }
 
@@ -645,6 +649,7 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let (hero, dragon, realm) = replay.loadout;
     pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
     belt_fixture(&mut app, &replay.belt);
+    app.world_mut().resource_mut::<PlayerProfile>().grudge = replay.grudge;
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // The Ember Trial it was played at, open as it was then.
@@ -843,6 +848,14 @@ pub fn dump(world: &mut World) -> String {
         })
         .collect();
     let _ = write!(out, "\"objectives\":[{}],", objectives.join(","));
+    if let Some(grudge) = stats.grudge.foe {
+        let RunGrudge { arrived, settled, .. } = stats.grudge;
+        let _ = write!(
+            out,
+            "\"grudge\":{{\"monster\":\"{:?}\",\"name\":\"{:?}\",\"arrived\":{arrived},\"settled\":{settled}}},",
+            grudge.kind, grudge.name
+        );
+    }
     let next = stats.next_dragon.map_or("null".to_owned(), |kind| format!("\"{kind:?}\""));
     let _ = write!(
         out,
@@ -1319,6 +1332,7 @@ mod tests {
             gear: vec![],
             forge: vec![],
             belt: vec![None, Some(PotionId::HealingDraught), None],
+            grudge: None,
             gold: 0,
             trial: 0,
             daily: None,
@@ -1335,6 +1349,37 @@ mod tests {
         assert_eq!(play_replay(&replay).unwrap().0, drunk, "the same every time");
         let (dry, _) = play_replay(&Replay { belt: vec![], ..replay }).unwrap();
         assert_ne!(dry, drunk, "no belt, no potion");
+    }
+
+    #[test]
+    fn a_replay_brings_the_grudge_it_records() {
+        use emberbound_domain::bestiary::MonsterKind;
+        use emberbound_domain::grudge::{Grudge, GrudgeName};
+        let mut commands = Vec::new();
+        for _ in 0..19 {
+            commands.extend([Command::Heal, Command::Wait { ticks: 300 }, Command::SmiteMonsters]);
+        }
+        // Level-ups are answered whenever they come.
+        commands.extend([Command::ChooseBoon { index: 0 }; 60]);
+        let grudge = Grudge { kind: MonsterKind::Yeti, name: GrudgeName::Kindar };
+        let (live, recorded) = {
+            let mut app = crate::headless_gameplay();
+            app.world_mut().resource_mut::<PlayerProfile>().grudge = Some(grudge);
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            queue.push_back(Command::StartRun { seed: Some(5) });
+            queue.extend(commands);
+            for _ in 0..5_800 {
+                app.update();
+            }
+            assert!(app.world().resource::<RunStats>().grudge.arrived, "{}", dump(app.world_mut()));
+            let hash = state_hash(app.world_mut());
+            (hash, app.world().resource::<crate::commands::RunRecording>().replay(Some(hash)))
+        };
+        assert_eq!(recorded.grudge, Some(grudge));
+        let read = Replay::from_ron(&recorded.to_ron(), crate::GAME_VERSION).unwrap();
+        assert_eq!(play_replay(&read).unwrap().0, live);
+        let (without, _) = play_replay(&Replay { grudge: None, ..read }).unwrap();
+        assert_ne!(without, live, "without it another run");
     }
 
     #[test]

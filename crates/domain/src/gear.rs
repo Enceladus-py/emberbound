@@ -548,6 +548,13 @@ impl GearTable {
         if chance <= 0.0 || rng.next_f32() >= chance {
             return None;
         }
+        self.sure_drop(seconds, rng)
+    }
+
+    /// The item a foe that always drops one leaves `seconds` into a run (a
+    /// grudge elite, #559): [`GearTable::field_drop`] without the chance.
+    pub fn sure_drop(&self, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
+        let rules = &self.field_drops;
         let minutes = (seconds.max(0.0) / 60.0).floor().min(120.0);
         let weight = |rarity| rules.weights.get(rarity) + rules.weights_per_minute.get(rarity) * minutes;
         let weights = PerRarity {

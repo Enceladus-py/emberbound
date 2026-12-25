@@ -55,6 +55,10 @@ pub struct Pacing {
     /// What each Ember Trial adds to a run (left out: the shipped numbers).
     #[serde(default)]
     pub trials: Trials,
+    /// The elite that remembers the hero (#559; left out: the shipped
+    /// numbers).
+    #[serde(default)]
+    pub grudge: crate::grudge::GrudgeRules,
 }
 
 /// Ember Trials: harder runs of a realm already cleared, one step at a
@@ -341,6 +345,7 @@ impl Pacing {
             return fail("packs: chance must be between 0.0 and 1.0 and size at least 1".into());
         }
         self.spawning.validate()?;
+        self.grudge.validate()?;
         let Trials { most, difficulty, monster_cap, boss_health, gold_percent: _ } = self.trials;
         check_numbers(
             "trials",

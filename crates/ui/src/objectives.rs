@@ -21,10 +21,11 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    Announce, DailyRun, Dragon, Elite, GameState, Language, Monster, ObjectivesButton, RunStats, SpriteId,
-    SpriteLibrary, ToggleObjectives, layer,
+    Announce, DailyRun, Dragon, Elite, GameState, GrudgeFoe, Language, Monster, ObjectivesButton, RunStats,
+    SpriteId, SpriteLibrary, ToggleObjectives, layer,
 };
-use emberbound_domain::lexicon::{Key, text, upper};
+use emberbound_domain::grudge::RunGrudge;
+use emberbound_domain::lexicon::{Key, fill, text, upper};
 use emberbound_domain::objective::{ObjectiveState, Place, elite_name};
 use emberbound_domain::world::WorldMap;
 
@@ -120,6 +121,7 @@ pub(crate) fn plugin(app: &mut App) {
                 place_tracker,
                 announce_changes,
                 announce_elite,
+                announce_settled,
                 show_waymarks,
             )
                 .chain()
@@ -362,19 +364,44 @@ fn announce_changes(
     }
 }
 
-/// A banner when the run's elite comes onto the field.
+/// A banner when the run's elite comes onto the field, or the one that
+/// remembers the hero (#559).
 fn announce_elite(
     language: Res<Language>,
-    arrived: Query<(&Monster, &Elite), Added<Elite>>,
+    arrived: Query<(&Monster, &Elite, Option<&GrudgeFoe>), Added<Elite>>,
     mut announce: MessageWriter<Announce>,
 ) {
     let lang = language.0;
-    for (monster, elite) in &arrived {
+    for (monster, elite, grudge) in &arrived {
+        let kind = text(lang, Key::Monster(monster.kind));
+        let (title, subtitle) = match (grudge, elite.quirk) {
+            (Some(&GrudgeFoe(grudge)), _) => {
+                let name = text(lang, Key::GrudgeName(grudge.name));
+                (Key::GrudgeArrives, fill(lang, Key::GrudgeTitle, &[&name, &kind]))
+            }
+            (None, Some(quirk)) => (Key::EliteArrives, elite_name(lang, monster.kind, quirk)),
+            (None, None) => (Key::EliteArrives, kind.to_owned()),
+        };
+        announce.write(Announce { title: text(lang, title).into(), subtitle });
+    }
+}
+
+/// A banner when the hero settles the grudge, with the gold it pays.
+fn announce_settled(
+    stats: Res<RunStats>,
+    language: Res<Language>,
+    mut told: Local<bool>,
+    mut announce: MessageWriter<Announce>,
+) {
+    let RunGrudge { foe, settled, gold, .. } = stats.grudge;
+    if let Some(foe) = foe.filter(|_| settled && !*told) {
+        let lang = language.0;
         announce.write(Announce {
-            title: text(lang, Key::EliteArrives).into(),
-            subtitle: elite_name(lang, monster.kind, elite.quirk),
+            title: text(lang, Key::GrudgeSettled).into(),
+            subtitle: fill(lang, Key::GrudgeFalls, &[&text(lang, Key::GrudgeName(foe.name)), &gold]),
         });
     }
+    *told = settled;
 }
 
 /// A ring of `stones` stones around `centre`, `radius` world units out;
