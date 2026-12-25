@@ -192,6 +192,10 @@ pub struct Profile {
     pub selected: Loadout,
     pub settings: Settings,
     pub stats: LifetimeStats,
+    /// How many of each monster and boss were slain (#549), saved as
+    /// `slain.<foe>=<count>`. Counted since they were first kept, so they
+    /// may add up to less than `stats`.
+    pub slain: crate::bestiary::Slain,
     pub best_run: Option<BestRun>,
     /// The achievements unlocked (`crate::achievements`), saved as
     /// `achievement.<slug>=<run>`.
@@ -243,6 +247,7 @@ impl Default for Profile {
             selected: Loadout::default(),
             settings: Settings::default(),
             stats: LifetimeStats::default(),
+            slain: crate::bestiary::Slain::default(),
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,

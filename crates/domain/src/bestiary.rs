@@ -18,6 +18,7 @@ pub use boss_rules::{
 
 mod bosses;
 mod monsters;
+mod slain;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -31,6 +32,8 @@ pub use self::monsters::{
     Behavior, Evade, IceTrail, MAX_BEAMS, MAX_CRACKS, MAX_HEADS, MAX_ISLANDS, MAX_METEORS, MAX_PACK,
     MAX_PORTALS, MAX_SPLIT, MonsterKind, MonsterSpec, Shield, Split, Venom,
 };
+
+pub use self::slain::{Foe, Slain};
 
 /// How monster stats grow with difficulty, per point above 1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

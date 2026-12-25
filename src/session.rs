@@ -11,6 +11,7 @@ use emberbound_core::{
     Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
+use emberbound_domain::bestiary::Foe;
 use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::daily::Daily;
@@ -233,14 +234,16 @@ fn track_run(
         let outcome = match death.kind {
             // One a summoner raised is no kill: no gold, no achievement.
             ActorKind::Monster(_) if death.raised => None,
-            ActorKind::Monster(_) => {
+            ActorKind::Monster(kind) => {
                 stats.kills += 1;
+                stats.slain.add(Foe::Monster(kind), 1);
                 None
             }
             // The fall that ends the realm's chain clears it, but the run
             // goes on as an encore (#358; `monsters` marks it cleared).
-            ActorKind::Dragon(_) => {
+            ActorKind::Dragon(kind) => {
                 stats.dragons_slain += 1;
+                stats.slain.add(Foe::Boss(kind), 1);
                 None
             }
             // A hero who cleared the realm falls a winner.
@@ -469,6 +472,7 @@ fn finish_run(
             chain: tuning.realms.spec(hero.realm).chain_length(),
         };
         new_best.0 = profile.record_run(run);
+        profile.slain.merge(&stats.slain);
         let objectives_done = stats.objectives.completed();
         if let Some(day) = daily.day {
             // On a day with orders, the run's objectives are its orders.
@@ -1021,6 +1025,8 @@ mod tests {
         app.update();
         let stats = app.world().resource::<RunStats>().clone();
         assert_eq!((stats.kills, stats.dragons_slain), (2, 1));
+        let slain: Vec<_> = stats.slain.iter().collect();
+        assert_eq!(slain, [(Foe::Monster(MonsterKind::Slime), 2), (Foe::Boss(BossKind::MossWyrm), 1)]);
         assert_eq!(outcome(&app), None, "an earlier dragon does not end the run");
 
         // A monster a summoner raised is no kill.
@@ -1325,6 +1331,8 @@ mod tests {
         assert!(best.elapsed > 0.0);
         let stats = app.world().resource::<PlayerProfile>().stats;
         assert_eq!((stats.runs, stats.kills), (1, 1), "the run counts towards the lifetime stats");
+        let slain: u64 = app.world().resource::<PlayerProfile>().slain.iter().map(|(_, count)| count).sum();
+        assert_eq!(slain, 1, "and so does each foe");
     }
 
     #[test]

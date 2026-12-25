@@ -110,6 +110,10 @@ impl Profile {
         lines.push(format!("stats.gold_earned={}", t.gold_earned));
         lines.push(format!("stats.seconds_played={}", t.seconds_played));
 
+        for (foe, count) in self.slain.iter() {
+            lines.push(format!("slain.{}={count}", foe.slug()));
+        }
+
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
         }
@@ -333,6 +337,14 @@ impl Profile {
                     None => self.unknown.remember(key, value),
                 }
             }
+            _ if key.starts_with("slain.") => match crate::bestiary::Foe::from_slug(&key["slain.".len()..]) {
+                Some(foe) => {
+                    if let Ok(count) = value.parse() {
+                        self.slain.set(foe, count);
+                    }
+                }
+                None => self.unknown.remember(key, value),
+            },
             _ if key.starts_with("equipped.") => {
                 let slot = Slot::from_slug(&key["equipped.".len()..]);
                 match (slot, GearId::from_slug(value)) {
