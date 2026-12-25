@@ -11,6 +11,7 @@ use crate::clash::{Crash, Duet};
 use crate::combat::AttackProfile;
 use crate::dodge::PerfectDodge;
 use crate::profile::HeroId;
+use crate::ride::RideRules;
 use crate::roster::{HeroSpec, Roster, WeaponId, WeaponSpec};
 use crate::synergy::{Awakened, Layer};
 use crate::tuning::{TuningError, check_numbers};
@@ -58,6 +59,9 @@ pub struct Progression {
     pub crash: Crash,
     #[serde(default)]
     pub duet: Duet,
+    /// Riding the dragon friend (#591; left out, the shipped numbers).
+    #[serde(default)]
+    pub ride: RideRules,
     /// How many times a run may trade a boon offer for a fresh one (left
     /// out, one).
     #[serde(default = "one_reroll")]
@@ -728,6 +732,7 @@ impl Progression {
         }
         self.crash.validate()?;
         self.duet.validate()?;
+        self.ride.validate()?;
         self.perfect_dodge.validate()
     }
 

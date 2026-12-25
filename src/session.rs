@@ -8,7 +8,7 @@ use emberbound_core::{
     ActorDied, ActorKind, AnalyticsSink, Armor, BoonChosen, BoonOffer, BoonStep, ChangeScreen, CommandQueue,
     Crashed, DailyRun, DuetStruck, GameRng, GameSet, GameState, Health, HeroState, Invulnerable, LeveledUp,
     MenuInput, NewBest, Owner, PauseCard, PauseScreen, PerfectDodged, Player, PlayerProfile, Poisoned,
-    RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
+    RideTurned, RunPhase, RunSeed, RunSetup, RunStats, Terrain, Tuning, TuningReloaded, XpCollected,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome};
 use emberbound_domain::bestiary::Foe;
@@ -19,6 +19,7 @@ use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_pri
 use emberbound_domain::grudge::{GRUDGE_SALT, Grudge, RunGrudge};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
+use emberbound_domain::ride::RideEvent;
 use emberbound_domain::roster::WeaponPattern;
 
 const BOONS_PER_OFFER: usize = 3;
@@ -242,13 +243,18 @@ fn track_run(
     mut stats: ResMut<RunStats>,
     mut deaths: MessageReader<ActorDied>,
     mut dodged: MessageReader<PerfectDodged>,
-    (mut crashed, mut duets): (MessageReader<Crashed>, MessageReader<DuetStruck>),
+    (mut crashed, mut duets, mut rides): (
+        MessageReader<Crashed>,
+        MessageReader<DuetStruck>,
+        MessageReader<RideTurned>,
+    ),
     mut aftermath: ResMut<Aftermath>,
 ) {
     stats.elapsed += time.delta_secs();
     stats.perfect_dodges += dodged.read().count() as u32;
     stats.crashes += crashed.read().count() as u32;
     stats.duets += duets.read().count() as u32;
+    stats.rides += rides.read().filter(|ride| ride.event == RideEvent::Mounted).count() as u32;
     for death in deaths.read() {
         let outcome = match death.kind {
             // One a summoner raised is no kill: no gold, no achievement.

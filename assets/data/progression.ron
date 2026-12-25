@@ -129,6 +129,30 @@
     // `radius` for `damage` times the hero's and the dragon's blow together,
     // throwing back with `knockback`; then no new mark for `rest` seconds.
     duet: (seconds: 2.0, rest: 5.0, damage: 0.7, radius: 30.0, knockback: 150.0),
+    // Riding the dragon friend (left out, these same numbers): a hero who runs
+    // `after` seconds one way (turning at most `turn` radians from it) without
+    // being hurt is picked up by a dragon past its first stage, and goes
+    // `speed` times as fast, over trees and water too, for at most `most`
+    // seconds. Slower than `still` (units a second) is standing; `halt`
+    // seconds of it set them down. A blow throws them off, and the dragon
+    // carries again after `rest` seconds. A ride that ends above trees or
+    // water goes straight on to open ground. Never while a boss is out. The
+    // dragon comes under the hero in about `swoop` seconds and flies `hover`
+    // above where they stand. Looks only: how high it is seen (`lift`: over
+    // open ground, over trees and water) and how fast it climbs (`climb`).
+    ride: (
+        after: 2.5,
+        turn: 0.6,
+        speed: 1.6,
+        still: 30.0,
+        halt: 0.3,
+        rest: 6.0,
+        most: 10.0,
+        swoop: 0.12,
+        hover: -2.0,
+        lift: (2.0, 18.0),
+        climb: 70.0,
+    ),
     // Times a run may trade a boon offer for a fresh one.
     rerolls: 1,
     // Boons a run may strike from its offers for good.

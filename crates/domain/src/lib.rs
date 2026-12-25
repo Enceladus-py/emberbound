@@ -39,6 +39,7 @@ pub mod progression;
 pub mod realm;
 pub mod records;
 pub mod replay;
+pub mod ride;
 pub mod roster;
 pub mod scenario;
 pub mod scrolls;

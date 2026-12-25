@@ -236,6 +236,9 @@ pub struct Conditions {
     pub crashes_at_most: Option<u32>,
     /// How many dragon duets were struck (#557).
     pub duets_at_least: Option<u32>,
+    /// How often the dragon friend picked the hero up (#591).
+    pub rides_at_least: Option<u32>,
+    pub rides_at_most: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -299,6 +302,8 @@ pub struct Snapshot {
     /// Foes knocked into something (#556), and dragon duets (#557).
     pub crashes: u32,
     pub duets: u32,
+    /// Rides on the dragon friend (#591).
+    pub rides: u32,
 }
 
 impl Conditions {
@@ -431,6 +436,10 @@ impl Conditions {
         }
         failures.extend(at_least(snapshot.crashes, self.crashes_at_least, "crashes"));
         failures.extend(at_least(snapshot.duets, self.duets_at_least, "duets"));
+        failures.extend(at_least(snapshot.rides, self.rides_at_least, "rides"));
+        if let Some(most) = self.rides_at_most.filter(|most| snapshot.rides > *most) {
+            failures.push(format!("rides is {}, expected <= {most}", snapshot.rides));
+        }
         if let Some(most) = self.crashes_at_most.filter(|most| snapshot.crashes > *most) {
             failures.push(format!("crashes is {}, expected <= {most}", snapshot.crashes));
         }
@@ -527,6 +536,7 @@ mod tests {
             perfect_dodges: 0,
             crashes: 0,
             duets: 0,
+            rides: 0,
         }
     }
 

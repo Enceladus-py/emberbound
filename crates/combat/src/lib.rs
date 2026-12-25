@@ -132,7 +132,13 @@ impl Plugin for CombatPlugin {
                     (aim::aim, shadowstep::prime, rush::wear, sword::swing, volley::loose, nova::blast)
                         .chain()
                         .in_set(GameSet::Input.of(Owner::Combat)),
-                    (companion::grow, companion::rally, companion::follow, companion::aim_and_fire)
+                    (
+                        companion::grow,
+                        companion::rally,
+                        companion::carry,
+                        companion::follow,
+                        companion::aim_and_fire,
+                    )
                         .chain()
                         .in_set(GameSet::Ai.of(Owner::Combat)),
                     (loot::find_shore, loot::drift).chain().in_set(GameSet::Movement.of(Owner::Combat)),

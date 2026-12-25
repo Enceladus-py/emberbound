@@ -492,7 +492,7 @@ pub(crate) fn placement(
             // A sprite drawn above its own middle (a flyer) hovers: its
             // body stands on the ground under it, its model lifted.
             let hover =
-                if anchor.y < 0.0 && anchor.y > -0.5 { -anchor.y * size.y * along_y.length() } else { 0.0 };
+                if anchor.y < 0.0 && anchor.y != -0.5 { -anchor.y * size.y * along_y.length() } else { 0.0 };
             let upright = |v: Vec2| Vec3::new(v.x, v.y / COS_PITCH, 0.0);
             let feet = crate::to_3d(origin, hover / COS_PITCH) + crate::on_screen(offset - Vec2::Y * hover);
             Affine3A::from_cols(

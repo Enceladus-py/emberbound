@@ -17,7 +17,8 @@
 //! objectives to find on the ground, near enough to see; with `hunt`, a lair,
 //! its morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
-//! into each other and dragon duets; with `turkish`, the
+//! into each other and dragon duets; with `ride`, the hero carried by three
+//! dragons; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend; with `store`, the eight
 //! scenes of the store page (`docs/store/`), and with `store-tr` those in
@@ -437,34 +438,34 @@ fn hunt() -> Vec<Step> {
         Step::Reach(GameState::InRun),
         Step::Wait(60),
         shot("start"),
-        go(414.0, 72.0),
+        go(574.0, 328.0),
         Step::Wait(50),
         shot("lair"),
-        go(465.0, 72.0),
+        go(625.0, 328.0),
         Step::Wait(25),
         shot("guards"),
         win(),
         Step::Wait(30),
         shot("morsel"),
-        go(504.0, 72.0),
+        go(664.0, 328.0),
         Step::Wait(30),
         pick(),
         Step::Wait(75),
         shot("fed"),
-        go(24.0, -376.0),
+        go(232.0, -984.0),
         Step::Wait(10),
         win(),
         // Back beside the morsel, wherever the guards knocked the hero.
-        go(24.0, -376.0),
+        go(232.0, -984.0),
         Step::Wait(30),
         pick(),
         Step::Wait(80),
         shot("mix"),
         Step::Speak(Lang::Tr),
-        go(-40.0, 325.0),
+        go(184.0, 773.0),
         Step::Wait(25),
         win(),
-        go(-40.0, 325.0),
+        go(184.0, 773.0),
         Step::Wait(30),
         pick(),
         Step::Wait(150),
@@ -491,10 +492,10 @@ fn feast() -> Vec<Step> {
     };
     let mut steps = vec![Step::Wait(60), Step::LairsAwake];
     for (name, realm, dragon, (x, y)) in [
-        ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-312.0, -136.0)),
-        ("kumsar", RealmId::Sunscar, DragonId::Rime, (-40.0, 360.0)),
-        ("sazkara", RealmId::Marsh, DragonId::Volta, (520.0, 248.0)),
-        ("kulzar", RealmId::Caldera, DragonId::Mossback, (488.0, 120.0)),
+        ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-1064.0, 8.0)),
+        ("kumsar", RealmId::Sunscar, DragonId::Rime, (-104.0, 728.0)),
+        ("sazkara", RealmId::Marsh, DragonId::Volta, (728.0, -72.0)),
+        ("kulzar", RealmId::Caldera, DragonId::Mossback, (952.0, 392.0)),
     ] {
         let shot = |part: &str| Step::Shot(format!("feast-{name}-{part}"));
         steps.extend([
@@ -528,6 +529,46 @@ fn feast() -> Vec<Step> {
     steps.extend(picked());
     for frame in 1..=7 {
         steps.extend([Step::Wait(9), Step::Shot(format!("feast-grows-{frame}"))]);
+    }
+    steps
+}
+
+/// The dragon friend picks the hero up and carries them (#591), one after
+/// another at each of its two larger sizes.
+fn ride() -> Vec<Step> {
+    let run = |x: f32, y: f32| {
+        let intent = Intent { movement: (x, y), attack: true, ..default() };
+        Step::Send(vec![Command::SmiteMonsters, Command::Heal, Command::Hold { intent, ticks: 600 }])
+    };
+    let mut steps = Vec::new();
+    for (name, hero, dragon, embers) in [
+        ("kivo", HeroId::Warrior, DragonId::Cinder, 120),
+        ("buzhan", HeroId::Duelist, DragonId::Rime, 900),
+        ("yosun", HeroId::Ranger, DragonId::Mossback, 900),
+        ("karanu", HeroId::Wyrmcaller, DragonId::Umbra, 120),
+    ] {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero, weapon: None, dragon, realm: RealmId::Emberwood },
+                Command::StartRun { seed: Some(1) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(30),
+            Step::Send(vec![Command::GrantEmbers { amount: embers }]),
+        ]);
+        for _ in 0..12 {
+            steps.extend([Step::Send(picks()), Step::Wait(3)]);
+        }
+        steps.extend([Step::Clear, run(1.0, 0.0)]);
+        steps.push(Step::Wait(115));
+        for shot in 1..=7 {
+            steps.extend([Step::Wait(10), Step::Shot(format!("ride-{name}-{shot}"))]);
+        }
+        steps.extend([Step::Clear, run(-0.4, -1.0), Step::Wait(60), Step::Shot(format!("ride-{name}-back"))]);
+        steps.push(Step::Clear);
     }
     steps
 }
@@ -666,7 +707,7 @@ fn store(lang: Lang) -> Vec<Step> {
     for _ in 0..14 {
         steps.extend([fighting(55), Step::Wait(60), Step::Send(picks())]);
     }
-    steps.extend([go(465.0, 72.0), Step::Wait(45)]);
+    steps.extend([go(625.0, 328.0), Step::Wait(45)]);
     steps.extend(clear("hunt"));
 
     // A level-up's offer, over the fight.
@@ -1177,6 +1218,7 @@ fn main() {
         Some("hunt") => hunt(),
         Some("feast") => feast(),
         Some("clash") => clash(),
+        Some("ride") => ride(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),
         Some("store-tr") => store(Lang::Tr),

@@ -259,6 +259,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LairsWakeHint => {
             ["Beat a lair's guards and feed your dragon", "Bir inin bekçilerini yen, ejderini doyur"]
         }
+        RideBegins => ["On dragonback!", "Ejder sırtında!"],
+        RideHint => [
+            "Run one way and {0} carries you until a blow lands",
+            "Tek yöne koş: {0} darbe yiyene dek seni taşır",
+        ],
         DragonAte => ["{0} has eaten: {1}", "{0} yedi: {1}"],
         LairLine => ["{0} lair: {1}", "{0} ini: {1}"],
         MorselReplaces => ["instead of: {0}", "yerine geçeceği: {0}"],

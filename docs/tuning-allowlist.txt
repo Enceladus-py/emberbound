@@ -53,6 +53,8 @@ crates/world/src/hero.rs GLINT_OFFSET cosmetic: where a primed weapon glints
 crates/world/src/hero.rs GLINT_TWINKLE cosmetic: the glint's twinkle
 crates/world/src/hero.rs RAPID_COOLDOWN cosmetic: when the strike pose is held between blows
 crates/world/src/hero.rs RAPID_SLACK cosmetic: how long the strike pose is held
+crates/world/src/hero.rs SEAT cosmetic: how high a rider is drawn
+crates/world/src/hero.rs SEAT_SECONDS cosmetic: animation time
 crates/world/src/hero.rs SHADOW_OFFSET_Y cosmetic: where the shadow is drawn
 crates/world/src/hero.rs SHADOW_OFFSET_Z cosmetic: z layer
 crates/world/src/hero.rs STRIKE_SECONDS cosmetic: how long the strike pose shows
@@ -78,11 +80,14 @@ crates/combat/src/bloom.rs PATCH_FPS cosmetic: animation rate
 crates/combat/src/bloom.rs PATCH_Z cosmetic: z layer
 crates/combat/src/companion.rs COMPANION_FPS cosmetic: animation rate
 crates/combat/src/companion.rs COMPANION_Z cosmetic: z layer
+crates/combat/src/companion.rs LEADS_ON engine: search window for ground to be set down on
+crates/combat/src/companion.rs LOOK_AHEAD cosmetic: when the carrying dragon climbs
 crates/combat/src/companion.rs SHADOW_SCALE cosmetic: shadow size
 crates/combat/src/companion.rs TURN_SPEED cosmetic: when the sprite flips
 crates/combat/src/feast.rs ASIDE cosmetic: where it sits by its meal as drawn
 crates/combat/src/feast.rs BITES cosmetic: bites as drawn
 crates/combat/src/feast.rs BURST_AT cosmetic: growing animation
+crates/combat/src/feast.rs CARRY_SWELL cosmetic: sprite size
 crates/combat/src/feast.rs FLICKERS cosmetic: growing animation
 crates/combat/src/feast.rs GROW cosmetic: growing animation
 crates/combat/src/feast.rs GROW_SWELL cosmetic: growing animation
@@ -93,6 +98,7 @@ crates/combat/src/feast.rs RETURN cosmetic: eating animation
 crates/combat/src/feast.rs SPARKS cosmetic: sparks drawn in
 crates/combat/src/feast.rs SPARKS_FROM cosmetic: sparks drawn in
 crates/combat/src/feast.rs SPARKS_TURN cosmetic: sparks drawn in
+crates/combat/src/feast.rs SPREAD cosmetic: animation time
 crates/combat/src/feast.rs SWELL cosmetic: eating animation
 crates/combat/src/feast.rs SWOOP cosmetic: eating animation
 crates/combat/src/feast.rs TINT_STEPS cosmetic: colours kept as materials

@@ -4,7 +4,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, Chilled, Dazed, GameSet, IceWall, Knockback, Owner, Player, Terrain, Tuning, Velocity, ViewAngle,
+    Body, Chilled, Dazed, GameSet, IceWall, Knockback, Owner, Player, Riding, Terrain, Tuning, Velocity,
+    ViewAngle,
 };
 use emberbound_domain::math;
 use emberbound_domain::world::{TileSource, slide};
@@ -53,6 +54,7 @@ fn integrate_velocities(
             Option<&Chilled>,
             Has<Dazed>,
             Has<Player>,
+            Has<Riding>,
         ),
         Without<IceWall>,
     >,
@@ -62,7 +64,7 @@ fn integrate_velocities(
         walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
     let corner_assist = tuning.roster.movement.corner_assist;
     let view = ViewAngle::get();
-    for (mut transform, velocity, knockback, body, chilled, dazed, hero) in &mut movers {
+    for (mut transform, velocity, knockback, body, chilled, dazed, hero, riding) in &mut movers {
         let pace = if dazed { 0.0 } else { chilled.map_or(1.0, |chill| 1.0 - chill.slow) };
         let delta = view.pace((velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt);
         if delta == Vec2::ZERO {
@@ -70,7 +72,8 @@ fn integrate_velocities(
         }
         let position = transform.translation.truncate();
         let moved = match body {
-            Some(body) if body.walks => {
+            // The dragon friend carries the hero over all of it.
+            Some(body) if body.walks && !riding => {
                 let assist = if hero { corner_assist } else { 0.0 };
                 walk(terrain.tiles(), &walls, position, delta, body.radius, assist)
             }

@@ -21,6 +21,7 @@ crossbow.ron: InRun hero=59/80 lv=3 kills=20 slain=0 monsters=20 bosses=[] objec
 crossbow_reach.ron: InRun hero=54/80 lv=4 kills=43 slain=0 monsters=37 bosses=[] objectives=0
 dragon_duet.ron: InRun hero=32/100 lv=2 kills=6 slain=0 monsters=24 bosses=[] objectives=0
 dragon_fight.ron: InRun hero=30/126 lv=26 kills=1262 slain=6 cleared monsters=25 bosses=[] objectives=2
+dragon_ride.ron: InRun hero=79/85 lv=1 kills=2 slain=0 monsters=9 bosses=[] objectives=0
 dragon_whistle.ron: InRun hero=74/85 lv=2 kills=11 slain=0 monsters=29 bosses=[] objectives=0
 dragon_whistle_boons.ron: InRun hero=71/71 lv=10 kills=45 slain=0 monsters=3 bosses=[] objectives=1
 drowned_captain.ron: InRun hero=146/177 lv=17 kills=139 slain=1 monsters=5 bosses=[BogWitch@96%] objectives=2
@@ -48,6 +49,7 @@ goblin_merchant.ron: InRun hero=85/104 lv=6 kills=111 slain=1 monsters=26 bosses
 greatsword.ron: InRun hero=100/100 lv=2 kills=6 slain=0 monsters=34 bosses=[] objectives=0
 grudge_elite.ron: InRun hero=92/100 lv=5 kills=31 slain=0 monsters=12 bosses=[] objectives=0
 halberd.ron: InRun hero=121/140 lv=3 kills=21 slain=0 monsters=19 bosses=[] objectives=0
+hatchling_carries_nobody.ron: InRun hero=88/100 lv=1 kills=0 slain=0 monsters=9 bosses=[] objectives=0
 hunt_buzkar.ron: InRun hero=97/100 lv=2 kills=30 slain=0 monsters=9 bosses=[] objectives=0
 hunt_feeds_dragon.ron: InRun hero=100/100 lv=4 kills=46 slain=0 monsters=3 bosses=[] objectives=1
 hunt_kulzar.ron: InRun hero=120/125 lv=4 kills=31 slain=0 monsters=4 bosses=[ObsidianColossus@100%] objectives=1
