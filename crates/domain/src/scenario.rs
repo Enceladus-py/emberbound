@@ -62,6 +62,11 @@ pub struct Scenario {
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]
     pub objectives: Option<Vec<Objective>>,
+    /// Bosses come after their kills alone, with their listed health and
+    /// damage, however early it is: for scenarios about a boss, so they need
+    /// not play the minutes before one (#596).
+    #[serde(default)]
+    pub boss_rush: bool,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).

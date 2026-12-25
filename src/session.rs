@@ -957,12 +957,13 @@ mod tests {
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
     }
 
-    /// Past the early levels only each third stops the run, for a kut that
-    /// counts twice; the others make the hero a little stronger (#554).
+    /// Past the early levels only each fourth stops the run, for a kut that
+    /// counts for several; the others make the hero a little stronger (#554).
     #[test]
-    fn a_later_level_gives_a_boost_or_a_kut_that_counts_twice() {
+    fn a_later_level_gives_a_boost_or_a_kut_that_counts_for_several() {
         let mut app = app();
         let hero = spawn_hero(&mut app);
+        let picks = app.world().resource::<Tuning>().progression.kut_picks;
         let (to_eighth, level) = xp_for_levels(7);
         assert_eq!(level, 8);
         app.world_mut().resource_mut::<HeroState>().progress.add_xp(to_eighth);
@@ -974,17 +975,18 @@ mod tests {
         assert_eq!(drain::<LeveledUp>(&mut app).len(), 1);
         let stats = app.world().resource::<HeroState>().stats;
         assert!(stats.attack.damage > before.attack.damage);
-        assert_eq!(stats.max_health, before.max_health + 8.0);
+        assert_eq!(stats.max_health, before.max_health + 2.0 * picks.boost.max_health);
         assert_eq!(app.world().get::<Health>(hero).unwrap().max(), stats.max_health);
 
-        let to_eleventh = xp_for_levels(10).0 - xp_for_levels(9).0;
-        app.world_mut().write_message(XpCollected { amount: to_eleventh });
+        let to_twelfth = xp_for_levels(11).0 - xp_for_levels(9).0;
+        app.world_mut().write_message(XpCollected { amount: to_twelfth });
         app.update();
         app.update();
         assert_eq!((pending(&app), phase(&app)), (1, RunPhase::ChoosingBoon));
         choose(&mut app, Boon::Scalemail);
         app.update();
-        assert_eq!(app.world().resource::<HeroState>().stats.stacks(Boon::Scalemail), 2);
+        let stacks = app.world().resource::<HeroState>().stats.stacks(Boon::Scalemail);
+        assert_eq!(u32::from(stacks), picks.doses);
     }
 
     /// Levels up in a frame of `steps` gameplay steps and reports what the

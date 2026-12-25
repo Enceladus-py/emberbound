@@ -10,6 +10,7 @@
 // sand. Its fall wins the run (by 60 s on seeds 1-10).
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4200,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [

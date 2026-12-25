@@ -1,17 +1,21 @@
-// Riding the dragon friend (#591): Karanu, the Wyrmcaller's and so a stage
-// ahead, picks the hero up after a run one way, and sets them down once they
-// stand; after another run they are up again.
+// Riding the dragon friend (#591, #595): Karanu, the Wyrmcaller's and so a
+// stage ahead, picks the hero up after a second's run one way, right through
+// a horde whose blows change nothing, and sets them down once they stand.
+// Then it rests for 20 s, however they run, and carries them again.
 (
     seed: 1,
-    ticks: 700,
+    ticks: 1700,
     loadout: (Wyrmcaller, Umbra, Emberwood),
     commands: [
-        Hold(intent: (movement: (1.0, 0.0)), ticks: 300), Wait(ticks: 60), Heal,
-        Hold(intent: (movement: (-1.0, 0.0)), ticks: 300),
+        SpawnHorde(count: 40),
+        Hold(intent: (movement: (1.0, 0.0)), ticks: 200), SmiteMonsters, Wait(ticks: 60), Heal,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 300), Heal, Hold(intent: (movement: (1.0, 0.0)), ticks: 300), Heal,
+        Hold(intent: (movement: (-1.0, 0.0)), ticks: 300), Heal, Hold(intent: (movement: (1.0, 0.0)), ticks: 500), Heal,
     ],
     expect: [
-        At(tick: 120, rides_at_most: 0),
-        At(tick: 300, rides_at_least: 1, rides_at_most: 1),
-        At(tick: 700, rides_at_least: 2),
+        At(tick: 40, rides_at_most: 0),
+        At(tick: 150, rides_at_least: 1),
+        At(tick: 1200, hero_alive: true, rides_at_most: 1),
+        At(tick: 1699, hero_alive: true, rides_at_least: 2),
     ],
 )

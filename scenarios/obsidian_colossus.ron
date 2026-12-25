@@ -1,5 +1,5 @@
 // Kulzar's first boss (#195): Kordag, the Obsidian Colossus. A high-level
-// Warrior (2000 embers up front) on Kulzar's ground strikes down a horde to
+// Warrior (700 embers up front) on Kulzar's ground strikes down a horde to
 // lure the colossus out, then fights it in place, swinging and healed every
 // 3 s, through its charges, its rings of burning ash and the lava cracks its
 // slams split open (they glow a moment, then burn the hero standing on one
@@ -9,10 +9,11 @@
 // asked here).
 (
     seed: 1,
+    boss_rush: true,
     ticks: 3780,
     loadout: (Warrior, Cinder, Caldera),
     commands: [
-        GrantEmbers(amount: 2000),
+        GrantEmbers(amount: 700),
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters,
         Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal,
         Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal, Hold(intent: (attack: true), ticks: 180), Heal,

@@ -12,6 +12,7 @@
 // Sahrak to come.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4300,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [

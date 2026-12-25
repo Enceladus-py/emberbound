@@ -12,6 +12,7 @@
     weapon: Spear,
     objectives: [Elite(kind: DrownedKnight, quirk: Swift)],
     commands: [
+        GrantEmbers(amount: 700),
         GrantBoon(boon: WhettedEdge), GrantBoon(boon: WhettedEdge), GrantBoon(boon: WhettedEdge),
         GrantBoon(boon: Fervor), GrantBoon(boon: Fervor), GrantBoon(boon: Fervor),
         Heal, Hold(intent: (attack: true), ticks: 60), Heal, Hold(intent: (attack: true), ticks: 60),

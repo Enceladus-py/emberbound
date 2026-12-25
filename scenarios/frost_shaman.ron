@@ -8,6 +8,7 @@
 // smitten. Checked to hold for seeds 1-10.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 960,
     loadout: (Warrior, Cinder, Frostfang),
     commands: [

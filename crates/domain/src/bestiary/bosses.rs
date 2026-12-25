@@ -541,6 +541,35 @@ impl BossKind {
 }
 
 impl BossSpec {
+    /// This boss with `health` times its health (a hydra's heads and stumps
+    /// too) and every blow of it `damage` times as hard.
+    #[must_use]
+    pub fn grown(mut self, health: f32, damage: f32) -> Self {
+        self.max_health *= health;
+        self.contact_damage *= damage;
+        match &mut self.pattern {
+            BossPattern::Dragon(pattern) => {
+                pattern.breath_damage *= damage;
+                pattern.meteors.iter_mut().for_each(|meteors| meteors.damage *= damage);
+                pattern.lava_floor.iter_mut().for_each(|floor| floor.damage *= damage);
+            }
+            BossPattern::Brute(pattern) => {
+                pattern.shard_damage *= damage;
+                pattern.lava_cracks.iter_mut().for_each(|cracks| cracks.damage *= damage);
+            }
+            BossPattern::Summoner(pattern) => pattern.bolt_damage *= damage,
+            BossPattern::Hydra(pattern) => {
+                pattern.head_health *= health;
+                pattern.stump_health *= health;
+                pattern.bite_damage *= damage;
+                pattern.spit_damage *= damage;
+            }
+            BossPattern::Sentinel(pattern) => pattern.beam_damage *= damage,
+            BossPattern::Burrower(pattern) => pattern.spit_damage *= damage,
+        }
+        self
+    }
+
     pub fn phase(&self, health_fraction: f32) -> DragonPhase {
         if health_fraction < self.enrage_below { DragonPhase::Enraged } else { DragonPhase::Stalking }
     }

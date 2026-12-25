@@ -5,6 +5,7 @@
 // the profile when the run ends) hold it.
 (
     seed: 17,
+    boss_rush: true,
     ticks: 900,
     belt: [LodestoneDust],
     commands: [

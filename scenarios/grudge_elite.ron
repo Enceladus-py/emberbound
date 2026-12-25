@@ -6,6 +6,7 @@
 // from where it circled the hero.
 (
     seed: 5,
+    boss_rush: true,
     ticks: 6200,
     grudge: (kind: SnowWolf, name: Kindar),
     belt: [LodestoneDust, LodestoneDust, LodestoneDust],

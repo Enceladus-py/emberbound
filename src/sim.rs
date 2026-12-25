@@ -354,6 +354,9 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
     if let Some(tables) = tuning {
         app.insert_resource(Tuning(tables.clone()));
     }
+    if scenario.boss_rush {
+        app.world_mut().resource_mut::<Tuning>().rush_bosses();
+    }
     let (hero, dragon, realm) = scenario.loadout.unwrap_or_else(|| {
         let Loadout { hero, dragon, realm, .. } = Loadout::default();
         (hero, dragon, realm)

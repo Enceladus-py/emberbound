@@ -5,9 +5,10 @@
 // 1-10 (with 3000 embers the hero falls on seed 4).
 (
     seed: 1,
+    boss_rush: true,
     ticks: 21600,
     commands: [
-        GrantEmbers(amount: 6000),
+        GrantEmbers(amount: 12000),
         Heal, SpawnHorde(count: 20), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, Hold(intent: (attack: true), ticks: 300),
         Heal, SpawnHorde(count: 20), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, Hold(intent: (attack: true), ticks: 300),
         Heal, SpawnHorde(count: 20), Wait(ticks: 2), SmiteMonsters, Hold(intent: (attack: true), ticks: 298), Heal, Hold(intent: (attack: true), ticks: 300),

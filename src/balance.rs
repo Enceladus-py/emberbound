@@ -138,6 +138,11 @@ pub struct BotRun {
     pub dragons_slain: u32,
     /// Bosses of the realm's chain that came to fight (slain or not).
     pub bosses_reached: u32,
+    /// The seconds at which each first came, and at which the chain fell.
+    pub boss_seconds: Vec<u32>,
+    pub cleared: Option<u32>,
+    /// Kut picks in the run up to the clear.
+    pub picks_to_clear: usize,
     /// The boons picked, in order.
     pub picks: Vec<Boon>,
     /// How often the dragon friend was fed (#567).
@@ -194,6 +199,9 @@ pub fn play(
         kills: 0,
         dragons_slain: 0,
         bosses_reached: 0,
+        boss_seconds: Vec::new(),
+        cleared: None,
+        picks_to_clear: 0,
         picks: Vec::new(),
         meals: 0,
     };
@@ -250,6 +258,14 @@ pub fn play(
         see_bosses(app.world_mut(), &mut bosses_seen);
         run.meals = run.meals.max(app.world().resource::<RunStats>().hunt.fed);
         run.bosses_reached = bosses_seen.len() as u32;
+        let stats = app.world().resource::<RunStats>();
+        if bosses_seen.len() > run.boss_seconds.len() {
+            run.boss_seconds.resize(bosses_seen.len(), stats.elapsed as u32);
+        }
+        if stats.cleared && run.cleared.is_none() {
+            run.cleared = Some(stats.elapsed as u32);
+            run.picks_to_clear = run.picks.len();
+        }
         for event in recorder.take() {
             match event {
                 GameEvent::BoonPicked { boon, .. } => run.picks.push(boon),
@@ -679,7 +695,11 @@ pub fn csv(runs: &[BotRun]) -> String {
     let mut out = String::from(if picked { "bot,hero,weapon,dragon," } else { "bot," });
     out.push_str(if realmed { "realm," } else { "" });
     out.push_str("seed,outcome,seconds,level,kills,dragons_slain,");
-    out.push_str(if realmed { "bosses_reached,picks\n" } else { "picks\n" });
+    out.push_str(if realmed {
+        "bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"
+    } else {
+        "picks\n"
+    });
     for run in runs {
         let outcome = run.outcome.map_or("timeout", RunOutcome::slug);
         let picks: Vec<String> = run.picks.iter().map(|boon| boon_slug(*boon)).collect();
@@ -693,7 +713,12 @@ pub fn csv(runs: &[BotRun]) -> String {
         let (realm, reached) = match (realmed, run.realm) {
             (false, _) => (String::new(), String::new()),
             (true, realm) => {
-                (format!(",{}", realm.map_or("", RealmId::slug)), format!("{},", run.bosses_reached))
+                let came: Vec<String> = run.boss_seconds.iter().map(u32::to_string).collect();
+                let cleared = run.cleared.map(|at| at.to_string()).unwrap_or_default();
+                (
+                    format!(",{}", realm.map_or("", RealmId::slug)),
+                    format!("{},{},{cleared},{},", run.bosses_reached, came.join(" "), run.picks_to_clear),
+                )
             }
         };
         let _ = writeln!(
@@ -731,6 +756,9 @@ mod tests {
             kills: seed as u32 * 10,
             dragons_slain: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
             bosses_reached: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
+            boss_seconds: Vec::new(),
+            cleared: None,
+            picks_to_clear: 0,
             picks: picks.to_vec(),
             meals: 0,
         }
@@ -839,7 +867,7 @@ mod tests {
         assert_eq!(realm_markdown(&summarize_realms(&again, &tables), None), realm_markdown(&realms, None));
         let table = csv(&again);
         assert_eq!(table, csv(&runs));
-        assert!(table.starts_with("bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,picks\n"), "{table}");
+        assert!(table.starts_with("bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"), "{table}");
         assert!(table.contains("\naggressive/first,warrior,spear,cinder,caldera,3,"), "{table}");
     }
 
@@ -893,12 +921,12 @@ mod tests {
         let table = csv(&runs);
         assert!(
             table.starts_with(
-                "bot,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,picks\n"
+                "bot,realm,seed,outcome,seconds,level,kills,dragons_slain,bosses_reached,boss_seconds,cleared,picks_to_clear,picks\n"
             ),
             "{table}"
         );
-        assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,3,\n"), "{table}");
-        assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,\n"), "{table}");
+        assert!(table.contains("\nkite/first,sunscar,1,victory,600.0,1,10,3,3,,,0,\n"), "{table}");
+        assert!(table.contains("\nkite/first,marsh,4,timeout,1200.0,4,40,0,0,,,0,\n"), "{table}");
         assert!(summarize(&runs).iter().any(|summary| summary.bot == "kite/first @marsh"));
     }
 

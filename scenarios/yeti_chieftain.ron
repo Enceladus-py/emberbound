@@ -9,6 +9,7 @@
 // every seed. It is given 60 s.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 3600,
     loadout: (Warrior, Cinder, Frostfang),
     commands: [

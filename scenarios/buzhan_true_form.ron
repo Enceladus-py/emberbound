@@ -11,6 +11,7 @@
 // seeds and later on two. The fight runs on to 330 s.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 19800,
     loadout: (Warrior, Cinder, Frostfang),
     commands: [

@@ -12,7 +12,7 @@
     weapon: DragonWhistle,
     commands: [
         SpawnHorde(count: 40),
-        GrantEmbers(amount: 400),
+        GrantEmbers(amount: 800),
         Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
         Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),
         Heal, Hold(intent: (dash: true), ticks: 1), Hold(intent: (attack: true), ticks: 59),

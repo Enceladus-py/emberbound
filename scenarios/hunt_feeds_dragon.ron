@@ -5,6 +5,7 @@
 // the oldest.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 3000,
     commands: [
         Teleport(pos: (664.0, 328.0)), Wait(ticks: 60), SmiteMonsters, Wait(ticks: 90),

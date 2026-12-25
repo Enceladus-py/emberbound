@@ -1053,15 +1053,16 @@ impl HeroStats {
 mod tests {
     use super::*;
 
-    /// Every level early on stops for a kut, later only each third (#554).
+    /// Every level early on stops for a kut, later only each fourth
+    /// (#554, #596).
     #[test]
     fn later_levels_offer_fewer_kuts_that_count_more() {
         let picks = Progression::shipped().kut_picks;
         let offered: Vec<u32> = (2..=20).filter(|&level| picks.picks_at(level)).collect();
-        assert_eq!(offered, [2, 3, 4, 5, 6, 7, 8, 11, 14, 17, 20]);
-        assert_eq!((picks.doses_at(8), picks.doses_at(11)), (1, 2));
+        assert_eq!(offered, [2, 3, 4, 8, 12, 16, 20]);
+        assert_eq!((picks.doses_at(4), picks.doses_at(8)), (1, 3));
         assert_eq!(picks.picks(4, 3), 3, "levels 2, 3 and 4 at once");
-        assert_eq!(picks.picks(12, 4), 1, "of 9 to 12 only the 11th");
+        assert_eq!(picks.picks(12, 4), 1, "of 9 to 12 only the 12th");
     }
 
     #[test]
@@ -1079,7 +1080,7 @@ mod tests {
     fn levels_get_more_expensive() {
         let progress = Progress::default();
         assert!((1..30).all(|l| progress.xp_required(l + 1) > progress.xp_required(l)));
-        assert_eq!([1, 2, 10].map(|l| progress.xp_required(l)), [12, 20, 156]);
+        assert_eq!([1, 2, 10].map(|l| progress.xp_required(l)), [18, 32, 288]);
     }
 
     #[test]
@@ -1311,7 +1312,7 @@ mod tests {
     #[test]
     fn a_new_curve_keeps_level_and_xp() {
         let mut progress = Progress::default();
-        progress.add_xp(15);
+        progress.add_xp(21);
         progress.set_curve(XpCurve { base: 100, per_level: 0, per_level_squared: 0 });
         assert_eq!((progress.level(), progress.xp(), progress.xp_to_next()), (2, 3, 100));
         progress.set_curve(XpCurve { base: 1, per_level: 0, per_level_squared: 0 });

@@ -62,22 +62,57 @@ pub struct Pacing {
     /// Who comes once a realm is cleared (left out: the shipped numbers).
     #[serde(default)]
     pub gate: GateRules,
+    /// How bosses grow as the run goes on (left out: they never do).
+    #[serde(default)]
+    pub bosses: BossGrowth,
+}
+
+/// How much tougher bosses are the later they come (#596): `health`
+/// times their listed health, for each minute of the run
+/// `health_per_minute` of it more, and
+/// `damage_per_minute` of their listed damage. After the clear each point the
+/// gate adds to the difficulty counts as a minute too.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BossGrowth {
+    pub health: f32,
+    pub health_per_minute: f32,
+    pub damage_per_minute: f32,
+}
+
+impl Default for BossGrowth {
+    fn default() -> Self {
+        Self { health: 1.0, health_per_minute: 0.0, damage_per_minute: 0.0 }
+    }
 }
 
 /// The broken gate of a cleared realm (#553): every `kills_to_lure` kills
 /// it lets bosses of any realm in, `alone` times one and from then on two
-/// together, each drawn from the `choose_from` weakest not met yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// together, each drawn from the `choose_from` weakest not met yet, and
+/// not before `seconds` have passed. Out here it gets ever harder (#596): `m`
+/// minutes after the clear the difficulty has grown by `per_minute * m +
+/// per_minute_squared * m * m` on top of the run's own.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GateRules {
     pub kills_to_lure: u32,
     pub alone: u32,
     pub choose_from: u32,
+    pub seconds: f32,
+    pub per_minute: f32,
+    pub per_minute_squared: f32,
 }
 
 impl Default for GateRules {
     fn default() -> Self {
-        Self { kills_to_lure: 60, alone: 4, choose_from: 4 }
+        Self {
+            kills_to_lure: 60,
+            alone: 4,
+            choose_from: 4,
+            seconds: 60.0,
+            per_minute: 0.5,
+            per_minute_squared: 0.1,
+        }
     }
 }
 
@@ -260,9 +295,10 @@ impl Spawning {
 
 /// One step of a realm's chain: a boss, any others that come with it (Kulzar's
 /// rematch of the elders brings three at once), and the kills (since the
-/// previous step's bosses fell) that lure them out. The step is over when
-/// every boss of it has fallen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// previous step's bosses fell) that lure them out, though never before
+/// `seconds` have passed since then (#596). The step is over when every boss
+/// of it has fallen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BossStep {
     pub boss: BossKind,
@@ -270,12 +306,14 @@ pub struct BossStep {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<BossKind>,
     pub kills_to_lure: u32,
+    #[serde(default)]
+    pub seconds: f32,
 }
 
 impl BossStep {
     /// A step of one boss.
     pub fn alone(boss: BossKind, kills_to_lure: u32) -> Self {
-        Self { boss, with: Vec::new(), kills_to_lure }
+        Self { boss, with: Vec::new(), kills_to_lure, seconds: 0.0 }
     }
 
     /// Every boss of the step: the one that leads it, then the ones with it.
@@ -333,6 +371,22 @@ impl Pacing {
         if self.gate.kills_to_lure == 0 || self.gate.choose_from == 0 {
             return fail("gate: kills_to_lure and choose_from must be at least 1".into());
         }
+        check_numbers(
+            "gate",
+            &[
+                ("seconds", self.gate.seconds, false),
+                ("per_minute", self.gate.per_minute, false),
+                ("per_minute_squared", self.gate.per_minute_squared, false),
+            ],
+        )?;
+        check_numbers(
+            "bosses",
+            &[
+                ("health", self.bosses.health, true),
+                ("health_per_minute", self.bosses.health_per_minute, false),
+                ("damage_per_minute", self.bosses.damage_per_minute, false),
+            ],
+        )?;
         if self.max_waves_per_tick == 0 {
             return fail("max_waves_per_tick must be at least 1".into());
         }
@@ -552,6 +606,10 @@ pub struct Director {
     elapsed: f32,
     spawn_timer: f32,
     kills_since_dragon: u32,
+    /// Seconds since the run began or the last step's bosses fell.
+    luring_for: f32,
+    /// Seconds since the chain fell.
+    cleared_for: f32,
     dragon_active: bool,
     /// Every boss slain so far, of every step.
     dragons_slain: u32,
@@ -588,6 +646,8 @@ impl Director {
             hero_health: 1.0,
             trial: 0,
             kills_since_dragon: 0,
+            luring_for: 0.0,
+            cleared_for: 0.0,
             dragon_active: false,
             dragons_slain: 0,
             step: 0,
@@ -677,7 +737,10 @@ impl Director {
         if self.dragon_active || self.is_complete() {
             return 1.0;
         }
-        (self.kills_since_dragon as f32 / self.kills_needed() as f32).min(1.0)
+        let kills = self.kills_since_dragon as f32 / self.kills_needed() as f32;
+        let seconds = self.seconds_needed();
+        let time = if seconds > 0.0 { self.luring_for / seconds } else { 1.0 };
+        kills.min(time).min(1.0)
     }
 
     /// Overall difficulty scalar fed into the bestiary.
@@ -686,6 +749,20 @@ impl Director {
         1.0 + self.dragons_slain as f32 * curve.per_dragon
             + self.elapsed / curve.plus_one_every
             + self.trial as f32 * self.pacing.trials.difficulty
+            + self.beyond_the_gate()
+    }
+
+    /// What the time since the clear adds to the difficulty.
+    fn beyond_the_gate(&self) -> f32 {
+        let (minutes, gate) = (self.cleared_for / 60.0, &self.pacing.gate);
+        minutes * (gate.per_minute + gate.per_minute_squared * minutes)
+    }
+
+    /// How many times its listed health and damage a boss has that comes now.
+    pub fn boss_might(&self) -> (f32, f32) {
+        let minutes = self.elapsed / 60.0 + self.beyond_the_gate();
+        let growth = &self.pacing.bosses;
+        (growth.health + growth.health_per_minute * minutes, 1.0 + growth.damage_per_minute * minutes)
     }
 
     /// Plays the run at Ember Trial `trial` (0: a plain run).
@@ -729,6 +806,14 @@ impl Director {
         self.bosses.get(self.step.min(last)).map_or(1, |step| step.kills_to_lure)
     }
 
+    /// The least seconds between the last step's end and the next's bosses.
+    fn seconds_needed(&self) -> f32 {
+        if self.cleared {
+            return self.pacing.gate.seconds;
+        }
+        self.bosses.get(self.step).map_or(0.0, |step| step.seconds)
+    }
+
     fn spawn_interval(&self) -> f32 {
         let interval = &self.pacing.spawn_interval;
         let base = (interval.base
@@ -760,9 +845,16 @@ impl Director {
             return orders;
         }
         self.elapsed += dt;
+        if self.cleared {
+            self.cleared_for += dt;
+        }
+        if !self.dragon_active {
+            self.luring_for += dt;
+        }
 
         if !self.dragon_active
             && self.kills_since_dragon >= self.kills_needed()
+            && self.luring_for >= self.seconds_needed()
             && self.step < self.bosses.len()
         {
             let bosses = self.step_bosses();
@@ -836,6 +928,7 @@ impl Director {
         }
         self.dragon_active = false;
         self.kills_since_dragon = 0;
+        self.luring_for = 0.0;
         if self.cleared {
             self.gate.open();
             return false;
@@ -862,10 +955,16 @@ mod tests {
         Realms::shipped().spec(RealmId::Emberwood).clone()
     }
 
-    fn lure(director: &mut Director, rng: &mut TestRng) -> BossKind {
-        for _ in 0..200 {
+    /// Kills and time enough for any lure.
+    fn ripen(director: &mut Director) {
+        for _ in 0..400 {
             director.monster_killed();
         }
+        director.luring_for = 1000.0;
+    }
+
+    fn lure(director: &mut Director, rng: &mut TestRng) -> BossKind {
+        ripen(director);
         director
             .tick(0.1, 0, rng)
             .into_iter()
@@ -930,9 +1029,7 @@ mod tests {
     /// Lures the next step and fells every boss of it; who came.
     fn meet(director: &mut Director, rng: &mut TestRng) -> Vec<BossKind> {
         let named = director.next_dragon();
-        for _ in 0..200 {
-            director.monster_killed();
-        }
+        ripen(director);
         let bosses: Vec<_> = director
             .tick(0.1, 0, rng)
             .into_iter()
@@ -1012,16 +1109,14 @@ mod tests {
         let mut realm = woods();
         realm.bosses = vec![
             BossStep::alone(YetiChieftain, 2),
-            BossStep { boss: MossWyrm, with: vec![FrostDrake, SandSerpent], kills_to_lure: 3 },
+            BossStep { boss: MossWyrm, with: vec![FrostDrake, SandSerpent], kills_to_lure: 3, seconds: 0.0 },
             BossStep::alone(AshenTyrantTrue, 4),
         ];
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(5));
         assert_eq!(lure(&mut director, &mut rng), YetiChieftain);
         assert!(!director.dragon_slain());
-        for _ in 0..200 {
-            director.monster_killed();
-        }
+        ripen(&mut director);
         let bosses: Vec<_> = director
             .tick(0.1, 0, &mut rng)
             .into_iter()
@@ -1130,6 +1225,48 @@ mod tests {
         assert!(director.difficulty() > before);
     }
 
+    /// #596: quick kills alone bring no boss, nor does time alone; the bar
+    /// shows the slower of the two.
+    #[test]
+    fn a_boss_waits_for_both_the_kills_and_the_time() {
+        let mut realm = woods();
+        realm.bosses[0] = BossStep { seconds: 100.0, ..BossStep::alone(BossKind::MossWyrm, 10) };
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(7));
+        let mut lured = |director: &mut Director, dt| {
+            director.tick(dt, 99, &mut rng).contains(&SpawnOrder::Dragon(BossKind::MossWyrm))
+        };
+        (0..9).for_each(|_| director.monster_killed());
+        assert!(!lured(&mut director, 50.0));
+        assert!((director.lure_progress() - 0.5).abs() < 1e-5, "the time is behind");
+        assert!(!lured(&mut director, 60.0));
+        assert!((director.lure_progress() - 0.9).abs() < 1e-5, "the kills are");
+        director.monster_killed();
+        assert!(lured(&mut director, 0.1));
+    }
+
+    /// #596: after the clear every minute adds more than the one before.
+    #[test]
+    fn a_cleared_realm_gets_ever_harder() {
+        let mut realm = woods();
+        realm.bosses.truncate(1);
+        let (mut director, mut rng) =
+            (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(7));
+        let first = director.boss_might();
+        lure(&mut director, &mut rng);
+        director.dragon_slain();
+        let mut after = Vec::new();
+        for _ in 0..4 {
+            after.push((director.difficulty(), director.boss_might().0));
+            (0..600).for_each(|_| drop(director.tick(0.1, 99, &mut rng)));
+        }
+        assert!(after[0].1 >= first.0);
+        for minutes in after.windows(3) {
+            assert!(minutes[2].0 - minutes[1].0 > minutes[1].0 - minutes[0].0, "{after:?}");
+            assert!(minutes[2].1 > minutes[1].1, "bosses too");
+        }
+    }
+
     #[test]
     fn the_shipped_pacing_loads_and_reads_back() {
         let pacing = Pacing::shipped();
@@ -1153,6 +1290,7 @@ mod tests {
     fn an_edited_realm_changes_the_run() {
         let mut realm = woods();
         realm.bosses[0].kills_to_lure = 2;
+        realm.bosses[0].seconds = 0.0;
         realm.stages[0].monsters = vec![(MonsterKind::Bat, 1.0)];
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(7));
@@ -1305,7 +1443,12 @@ mod tests {
         // (The breather after it goes too, and is off when left out.)
         assert_eq!(
             Pacing::from_ron(&text),
-            Ok(Pacing { breather: Breather::default(), trials: Trials::default(), ..pacing.clone() })
+            Ok(Pacing {
+                breather: Breather::default(),
+                trials: Trials::default(),
+                bosses: BossGrowth::default(),
+                ..pacing.clone()
+            })
         );
 
         // A partial block keeps the shipped numbers it leaves out.

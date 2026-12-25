@@ -10,7 +10,7 @@
     // A long hitch or a resume fires the waves that were due, up to this many.
     max_waves_per_tick: 3,
     // Fed into the bestiary: 1.0 + per_dragon * slain + seconds / plus_one_every.
-    difficulty: (per_dragon: 0.3, plus_one_every: 300.0),
+    difficulty: (per_dragon: 0.3, plus_one_every: 420.0),
     // Lesser monsters alive at once: base + per_dragon * slain + seconds /
     // plus_one_every, at most `max`; while a dragon is out, `during_dragon`.
     monster_cap: (
@@ -60,6 +60,21 @@
     // Once a realm's chain has fallen its gate breaks: every `kills_to_lure`
     // kills bosses of any realm come through, `alone` times one, then two
     // together, each drawn from the `choose_from` weakest not met yet. The
-    // realm's own `encore` boss (realms.ron) comes first.
-    gate: (kills_to_lure: 60, alone: 4, choose_from: 4),
+    // realm's own `encore` boss (realms.ron) comes first. None comes before
+    // `seconds` have passed since the last fell. Out here it gets ever harder
+    // (#596): m minutes after the clear the difficulty has grown by
+    // per_minute * m + per_minute_squared * m * m on top of the run's own.
+    gate: (
+        kills_to_lure: 60,
+        alone: 4,
+        choose_from: 4,
+        seconds: 60.0,
+        per_minute: 0.5,
+        per_minute_squared: 0.1,
+    ),
+    // Bosses are tougher the later they come (#596): they have
+    // `health` times their listed health, and each minute of the run gives
+    // them this share of their listed health and damage more. After the clear
+    // each point the gate adds counts as a minute too.
+    bosses: (health: 2.4, health_per_minute: 0.06, damage_per_minute: 0.03),
 )

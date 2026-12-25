@@ -1,5 +1,5 @@
 // Kulzar's third boss (#195): Yeltun, the Ash Wraith Queen. A high-level
-// Warrior (2000 embers up front) lures and smites the Obsidian colossus and
+// Warrior (700 embers up front) lures and smites the Obsidian colossus and
 // the Imp lord, then lures the queen with a third horde. She drifts at the
 // hero (a sentinel, too slow to catch one who keeps moving) and, when her
 // rest is over, sweeps gales of ash round herself that burn whoever they
@@ -8,10 +8,11 @@
 // on every seed and falls within 70 s.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4200,
     loadout: (Warrior, Cinder, Caldera),
     commands: [
-        GrantEmbers(amount: 2000),
+        GrantEmbers(amount: 700),
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
         Wait(ticks: 10),
         SpawnHorde(count: 70), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 30), SmiteDragon,

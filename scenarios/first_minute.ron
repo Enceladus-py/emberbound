@@ -6,6 +6,7 @@
 // unhealed idle hero falls at about 24 s. Checked to hold for seeds 1-10.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 3600,
     commands: [
         Wait(ticks: 300), Heal,

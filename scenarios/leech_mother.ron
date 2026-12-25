@@ -8,6 +8,7 @@
 // Thunderhead and Frost Nova joined the draw, #373, #374).
 (
     seed: 1,
+    boss_rush: true,
     ticks: 1100,
     loadout: (Warrior, Cinder, Marsh),
     commands: [

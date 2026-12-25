@@ -11,6 +11,7 @@
 // the end of the run is not.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 5400,
     loadout: (Warrior, Cinder, Marsh),
     commands: [

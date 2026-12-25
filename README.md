@@ -84,8 +84,8 @@ the card shows how many you already have.
 
 None of these needs an extra button or menu:
 
-- **Riding your dragon**: once it has grown, run one way for a few seconds without being hit and it
-  carries you, fast, over trees and water. A blow throws you off.
+- **Riding your dragon**: once it has grown, run one way for a second and it carries you, fast,
+  over trees, water and the horde. Then it rests a while.
 - **The hunt**: four lairs lie on the map of every realm. Beat a lair's guards and stand by the morsel
   they leave, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
 - **Perfect dodge**: turn a blow aside just as your special move begins, and time slows and your next

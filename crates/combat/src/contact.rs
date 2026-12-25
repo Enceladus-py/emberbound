@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, ContactDamage, DamageRequest, Dazed, Health, HeroState, Invulnerable, Player, Team, Tuning,
+    Body, ContactDamage, DamageRequest, Dazed, Health, HeroState, Invulnerable, Player, Riding, Team, Tuning,
 };
 use emberbound_domain::combat::AttackProfile;
 
@@ -13,9 +13,10 @@ use emberbound_domain::combat::AttackProfile;
 /// lets just one hit on the hero land per frame. The dragon's bond may
 /// ward off a share of every touch (Rime's `contact_ward`). How hard a touch
 /// and Thornhide's answer shove is the progression's `hurt`. The dazed (#556)
-/// touch nobody.
+/// touch nobody, and nothing on foot reaches a hero the dragon friend
+/// carries (#595).
 pub fn touch(
-    hero: Single<(Entity, &Transform, &Body, &Health, Has<Invulnerable>), With<Player>>,
+    hero: Single<(Entity, &Transform, &Body, &Health, Has<Invulnerable>, Has<Riding>), With<Player>>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     horde: Query<
@@ -24,7 +25,7 @@ pub fn touch(
     >,
     mut damage: MessageWriter<DamageRequest>,
 ) {
-    let (target, hero_transform, hero_body, hero_health, shielded) = *hero;
+    let (target, hero_transform, hero_body, hero_health, shielded, riding) = *hero;
     let thorns = hero_state.stats.thorns;
     let ward = 1.0 - tuning.companions.spec(hero_state.dragon).contact_ward;
     let hurt = &tuning.progression.hurt;
@@ -34,7 +35,7 @@ pub fn touch(
     let hero_position = hero_transform.translation.truncate();
     let mut retaliated = false;
     for (attacker, transform, team, contact, body, health) in &horde {
-        if *team != Team::Horde || health.is_dead() {
+        if *team != Team::Horde || health.is_dead() || (riding && body.walks) {
             continue;
         }
         let origin = transform.translation.truncate();
