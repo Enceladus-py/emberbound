@@ -217,6 +217,9 @@ pub struct Conditions {
     pub stranded_loot_at_most: Option<usize>,
     /// At least this many do: a check that a scenario strands some.
     pub stranded_loot_at_least: Option<usize>,
+    /// How many perfect dodges the hero has made (#555).
+    pub perfect_dodges_at_least: Option<u32>,
+    pub perfect_dodges_at_most: Option<u32>,
 }
 
 /// A count of the lesser monsters near the hero (see
@@ -270,6 +273,8 @@ pub struct Snapshot {
     pub gold_spent: u64,
     /// How many pickups lie on tiles nobody can walk on (#436).
     pub stranded_loot: usize,
+    /// Perfect dodges made this run (#555).
+    pub perfect_dodges: u32,
 }
 
 impl Conditions {
@@ -389,6 +394,10 @@ impl Conditions {
         if let Some(least) = self.stranded_loot_at_least.filter(|least| stranded < *least) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at least {least}"));
         }
+        failures.extend(at_least(snapshot.perfect_dodges, self.perfect_dodges_at_least, "perfect dodges"));
+        if let Some(most) = self.perfect_dodges_at_most.filter(|most| snapshot.perfect_dodges > *most) {
+            failures.push(format!("perfect dodges is {}, expected <= {most}", snapshot.perfect_dodges));
+        }
         if let Some(near) = &self.monsters_near {
             let count = snapshot
                 .monsters
@@ -472,6 +481,7 @@ mod tests {
             field_gear: vec![],
             gold_spent: 0,
             stranded_loot: 0,
+            perfect_dodges: 0,
         }
     }
 

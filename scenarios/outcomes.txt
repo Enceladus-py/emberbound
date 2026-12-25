@@ -30,7 +30,7 @@ elders_rematch.ron: InRun hero=102/115 lv=17 kills=566 slain=6 monsters=15 bosse
 ember_halo.ron: InRun hero=53/100 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 ember_wake_ring.ron: InRun hero=141/165 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 ember_ward.ron: InRun hero=70/100 lv=1 kills=0 slain=0 monsters=5 bosses=[] objectives=0
-emberseer.ron: InRun hero=59/70 lv=2 kills=7 slain=0 monsters=33 bosses=[] objectives=0
+emberseer.ron: InRun hero=57/70 lv=2 kills=9 slain=0 monsters=31 bosses=[] objectives=0
 first_minute.ron: InRun hero=67/100 lv=2 kills=8 slain=0 monsters=12 bosses=[] objectives=0
 flame_tome.ron: InRun hero=49/70 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 ford_off_centre.ron: InRun hero=100/100 lv=1 kills=3 slain=0 monsters=6 bosses=[] objectives=1
@@ -79,6 +79,8 @@ objective_untouched.ron: InRun hero=99/100 lv=1 kills=16 slain=0 monsters=0 boss
 objective_wander_sprint.ron: InRun hero=100/100 lv=1 kills=14 slain=0 monsters=1 bosses=[] objectives=2
 objective_wisp.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=7 bosses=[] objectives=1
 obsidian_colossus.ron: InRun hero=77/115 lv=17 kills=91 slain=1 monsters=17 bosses=[] objectives=1
+perfect_dodge.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
+perfect_dodge_late.ron: InRun hero=100/100 lv=1 kills=0 slain=0 monsters=5 bosses=[] objectives=0
 phoenix_feather.ron: GameOver hero=- lv=1 kills=0 slain=0 monsters=0 bosses=[] objectives=0
 potion_fury.ron: InRun hero=48/100 lv=3 kills=16 slain=0 monsters=24 bosses=[] objectives=0
 potion_heal.ron: InRun hero=20/125 lv=1 kills=0 slain=0 monsters=4 bosses=[] objectives=0

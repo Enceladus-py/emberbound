@@ -107,6 +107,14 @@ pub struct SignatureUsed {
     pub aim: Vec2,
 }
 
+/// Written by `combat` when the hero's special move turned a blow aside at
+/// the last moment (#555). `ui` slows time and shows it, `audio` sounds it,
+/// the app counts it.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct PerfectDodged {
+    pub position: Vec2,
+}
+
 /// Written by `combat` when a blow carries the hero with it (the Katana's
 /// dash-cut): `world` moves them `distance` world units along `direction`
 /// (a unit vector), at dash speed and through terrain collision, from the
@@ -311,6 +319,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<ActorDied>()
         .add_message::<SpawnProjectile>()
         .add_message::<SignatureUsed>()
+        .add_message::<PerfectDodged>()
         .add_message::<Lunge>()
         .add_message::<XpCollected>()
         .add_message::<LeveledUp>()

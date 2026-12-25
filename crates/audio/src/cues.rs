@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, HeroState, LeveledUp, Player,
-    RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
+    ActorDied, ActorKind, BoonChosen, DamageApplied, Dragon, GameState, Health, HeroState, LeveledUp,
+    PerfectDodged, Player, RunPhase, SpawnProjectile, SpriteId, Team, XpCollected,
 };
 use emberbound_domain::bestiary::MonsterKind;
 use emberbound_sound::SoundId;
@@ -23,8 +23,11 @@ const HEARTBEAT_BELOW: f32 = 0.25;
 const HEARTBEAT_SECONDS: f32 = 0.9;
 
 pub(crate) fn register(app: &mut App) {
-    app.add_systems(Update, (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat))
-        .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
+    app.add_systems(
+        Update,
+        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, dodges),
+    )
+    .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
 }
 
 fn hits(
@@ -139,6 +142,13 @@ fn milestones(
     }
     if boons.read().count() > 0 {
         speaker.play(SoundId::BoonPick, 1.0);
+    }
+}
+
+/// A perfect dodge (#555) rings soft and high.
+fn dodges(mut dodged: MessageReader<PerfectDodged>, mut speaker: Speaker) {
+    if dodged.read().count() > 0 {
+        speaker.play(SoundId::EmberPickup, EMBER_PITCH_CAP);
     }
 }
 
