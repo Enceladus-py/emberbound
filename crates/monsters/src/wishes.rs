@@ -41,7 +41,7 @@ fn next_tree(
 /// What the banner says of a bargain: its name, then its gift and price.
 fn banner(lang: Lang, wish: Wish) -> Announce {
     let line = format!("{} {}", text(lang, Key::WishGift(wish)), text(lang, Key::WishPrice(wish)));
-    Announce { title: text(lang, Key::WishName(wish)).into(), subtitle: line.into() }
+    Announce { title: text(lang, Key::WishName(wish)).into(), subtitle: line }
 }
 
 /// Moves the run's wishing tree on by a step.
