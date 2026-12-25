@@ -556,6 +556,7 @@ fn finish_run(
             dragons_slain: run.dragons_slain,
             objectives_done,
             gold: paid.total(),
+            used: stats.uses(),
         });
         next.set(*outcome);
         aftermath.0 = None;
@@ -1477,8 +1478,17 @@ mod tests {
             GameEvent::RunStart { hero: loadout.hero, dragon: loadout.dragon, realm: loadout.realm }
         );
         assert_eq!(events[2], GameEvent::BoonPicked { boon: Boon::Scalemail, level: 2 });
-        let GameEvent::RunEnd { outcome, realm, level, kills, dragons_slain, seconds, objectives_done, gold } =
-            events[3]
+        let GameEvent::RunEnd {
+            outcome,
+            realm,
+            level,
+            kills,
+            dragons_slain,
+            seconds,
+            objectives_done,
+            gold,
+            ..
+        } = events[3]
         else {
             panic!("the run ends last")
         };

@@ -22,6 +22,9 @@ pub struct VersionTotals {
     /// Seconds of every run that ended.
     pub run_seconds: Vec<u64>,
     pub realms: BTreeMap<String, RealmTotals>,
+    /// The mechanics a player can pass by (#574), over the runs of builds
+    /// that count them.
+    pub uses: UseTotals,
     /// Falls by `realm/cause/by`.
     pub deaths: BTreeMap<String, u64>,
     /// Falls by the minute of the run they came in (10 and later together).
@@ -45,6 +48,19 @@ pub struct RealmTotals {
     /// Runs that slew at least the realm's first boss.
     pub first_boss_slain: u64,
     pub seconds: Vec<u64>,
+}
+
+/// How far the runs used the mechanics a player can pass by: each a count of
+/// runs that did at all, and how often over all of them.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct UseTotals {
+    /// Runs that say; older builds don't.
+    pub runs: u64,
+    pub meals: (u64, u64),
+    pub merchant_gold: (u64, u64),
+    pub perfect_dodges: (u64, u64),
+    pub grudges_met: u64,
+    pub grudges_settled: u64,
 }
 
 /// Every version's totals, and the lines that were not batches.
@@ -127,6 +143,26 @@ impl VersionTotals {
                     realm.first_boss_slain += 1;
                 }
                 self.run_seconds.push(number("seconds"));
+                if event.get("meals").is_some() {
+                    let uses = &mut self.uses;
+                    uses.runs += 1;
+                    for (key, (runs, total)) in [
+                        ("meals", &mut uses.meals),
+                        ("merchant_gold", &mut uses.merchant_gold),
+                        ("perfect_dodges", &mut uses.perfect_dodges),
+                    ] {
+                        *runs += u64::from(number(key) > 0);
+                        *total += number(key);
+                    }
+                    match event["grudge"].as_str() {
+                        Some("met") => uses.grudges_met += 1,
+                        Some("settled") => {
+                            uses.grudges_met += 1;
+                            uses.grudges_settled += 1;
+                        }
+                        _ => {}
+                    }
+                }
             }
             Some("death") => {
                 *self.falls_by_minute.entry((number("seconds") / 60).min(10)).or_default() += 1;
@@ -170,6 +206,22 @@ impl VersionTotals {
                     spread(&totals.seconds)
                 );
             }
+        }
+        if self.uses.runs > 0 {
+            let UseTotals { runs, meals, merchant_gold, perfect_dodges, .. } = self.uses;
+            out.push_str("\n| used in a run | runs | a run (mean) |\n|---|---|---|\n");
+            for (what, (any, total)) in
+                [("meals", meals), ("merchant gold", merchant_gold), ("perfect dodges", perfect_dodges)]
+            {
+                let _ =
+                    writeln!(out, "| {what} | {} | {:.1} |", share(any, runs), total as f64 / runs as f64);
+            }
+            let _ = writeln!(
+                out,
+                "\nGrudge elites: met in {} runs, settled in {}.",
+                share(self.uses.grudges_met, runs),
+                share(self.uses.grudges_settled, self.uses.grudges_met)
+            );
         }
         if !self.falls_by_minute.is_empty() {
             out.push_str("\n| minute of the fall | falls |\n|---|---|\n");
@@ -227,7 +279,7 @@ fn spread(seconds: &[u64]) -> String {
 mod tests {
     use super::*;
     use emberbound_domain::analytics::Analytics;
-    use emberbound_domain::analytics::{Collector, DeathCause, GameEvent, RunOutcome};
+    use emberbound_domain::analytics::{Collector, DeathCause, GameEvent, GrudgeEnd, RunOutcome, RunUses};
     use emberbound_domain::bestiary::MonsterKind;
     use emberbound_domain::profile::RealmId;
 
@@ -251,6 +303,7 @@ mod tests {
             dragons_slain,
             objectives_done: 0,
             gold: 120,
+            used: Default::default(),
         }
     }
 
@@ -285,6 +338,24 @@ mod tests {
         let report = totals.report();
         assert!(report.contains("| marsh | 2 | 50% (1) | 0% (0) |"), "{report}");
         assert!(report.contains("1 lines were not batches"), "{report}");
+    }
+
+    #[test]
+    fn the_uses_count_only_runs_that_tell_them() {
+        let mut fed = run_end(RealmId::Emberwood, 100.0, 0, RunOutcome::Fallen);
+        if let GameEvent::RunEnd { used, .. } = &mut fed {
+            *used = RunUses { meals: 3, merchant_gold: 0, perfect_dodges: 1, grudge: GrudgeEnd::Settled };
+        }
+        let new = game_batch(&[fed, run_end(RealmId::Marsh, 50.0, 0, RunOutcome::Fallen)]);
+        // As a build before these counts wrote it.
+        let old = r#"{"schema":1,"game_version":"0.1.1","summary":{"runs_ended":1},"events":[{"event":"run_end","realm":"marsh","seconds":9}]}"#;
+        let totals = Totals::from_lines(&format!("{new}\n{old}"));
+        let version = &totals.versions["0.1.1"];
+        assert_eq!((version.runs_ended, version.uses.runs), (3, 2));
+        assert_eq!((version.uses.meals, version.uses.perfect_dodges), ((1, 3), (1, 1)));
+        let report = totals.report();
+        assert!(report.contains("| meals | 50% (1) | 1.5 |"), "{report}");
+        assert!(report.contains("Grudge elites: met in 50% (1) runs, settled in 100% (1)."), "{report}");
     }
 
     #[test]

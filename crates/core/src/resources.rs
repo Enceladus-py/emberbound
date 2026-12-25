@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
+use emberbound_domain::analytics::{GrudgeEnd, RunUses};
 use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::boons::{Boon, BoonSet};
 use emberbound_domain::chunk::{ChunkedWorld, chunk_coords};
@@ -274,6 +275,21 @@ pub struct RunStats {
 }
 
 impl RunStats {
+    /// What the run made of the mechanics a player can pass by, for the
+    /// play stats.
+    pub fn uses(&self) -> RunUses {
+        RunUses {
+            meals: self.hunt.fed,
+            merchant_gold: self.gold_spent,
+            perfect_dodges: self.perfect_dodges,
+            grudge: match self.grudge {
+                RunGrudge { settled: true, .. } => GrudgeEnd::Settled,
+                RunGrudge { arrived: true, .. } => GrudgeEnd::Met,
+                _ => GrudgeEnd::Unmet,
+            },
+        }
+    }
+
     /// The gold gathered so far and not spent: what the run would pay if it
     /// ended now, without the shares paid on top at its end (a clear, Greed,
     /// a trial). Every part of it only grows, so what is spent of it never
@@ -726,5 +742,17 @@ mod tests {
         queue.push_back(Command::ChooseBoon { index: 2 });
         assert!(queue.has_waiting(&Command::ChooseBoon { index: 0 }));
         assert!(!queue.has_waiting(&Command::Pause));
+    }
+
+    #[test]
+    fn a_runs_uses_say_what_came_of_each_mechanic() {
+        let mut stats = RunStats { gold_spent: 45, perfect_dodges: 2, ..Default::default() };
+        assert_eq!(stats.uses().grudge, GrudgeEnd::Unmet);
+        stats.hunt.fed = 3;
+        stats.grudge.arrived = true;
+        let met = RunUses { meals: 3, merchant_gold: 45, perfect_dodges: 2, grudge: GrudgeEnd::Met };
+        assert_eq!(stats.uses(), met);
+        stats.grudge.settled = true;
+        assert_eq!(stats.uses().grudge, GrudgeEnd::Settled);
     }
 }
