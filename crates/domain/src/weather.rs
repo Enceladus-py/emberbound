@@ -91,6 +91,17 @@ pub struct WeatherSpec {
     pub strikes: Option<Strikes>,
 }
 
+/// The weather a boss calls down once it is hurt (#617).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fury {
+    /// The share of its health it calls it at, or below.
+    pub below: f32,
+    pub lasts: f32,
+    /// The share of its most health a strike takes from a boss.
+    pub hurts: f32,
+}
+
 /// The weather's numbers, as read from `assets/data/weather.ron`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -99,6 +110,7 @@ pub struct WeatherRules {
     pub every: (f32, f32),
     pub lasts: f32,
     pub gathers: f32,
+    pub fury: Fury,
     pub realms: BTreeMap<RealmId, WeatherSpec>,
 }
 
@@ -134,12 +146,17 @@ impl WeatherRules {
                 ("every", self.every.1, true),
                 ("lasts", self.lasts, true),
                 ("gathers", self.gathers, true),
+                ("fury.lasts", self.fury.lasts, true),
+                ("fury.hurts", self.fury.hurts, false),
             ],
         )?;
+        if !(0.0..1.0).contains(&self.fury.below) {
+            return fail(format!("weather: fury.below must be in 0.0..1.0, got {}", self.fury.below));
+        }
         if self.every.0 > self.every.1 {
             return fail("weather: every must be (least, most)".into());
         }
-        if self.gathers * 2.0 > self.lasts {
+        if self.gathers * 2.0 > self.lasts.min(self.fury.lasts) {
             return fail("weather: gathers must be at most half of lasts".into());
         }
         for (realm, spec) in &self.realms {
@@ -179,6 +196,8 @@ impl WeatherRules {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Now {
     pub spec: WeatherSpec,
+    /// A boss called it down (#617): it lasts until that falls, at most.
+    pub fury: bool,
     /// Seconds since it rolled in, and until it is over.
     pub age: f32,
     pub left: f32,
@@ -219,6 +238,8 @@ pub struct Weather {
     /// bring the next.
     calm: f32,
     wait: Option<f32>,
+    /// Whether the boss out now has called its weather.
+    called: bool,
 }
 
 impl Weather {
@@ -227,29 +248,41 @@ impl Weather {
         self.wait = Some(0.0);
     }
 
-    /// Moves the weather on by `dt` seconds. `boss` ends it; `held` keeps the
-    /// next from rising (a tide runs, the hero is badly hurt).
+    /// Moves the weather on by `dt` seconds. `boss` is the
+    /// share of its health a boss that is out has left (the least, of several):
+    /// its coming ends the weather, and once hurt enough it calls its own
+    /// down, once a fight. `held` keeps the next from rising (a tide runs, the
+    /// hero is badly hurt).
     pub fn step(
         &mut self,
         dt: f32,
         rules: &WeatherRules,
         realm: RealmId,
-        boss: bool,
+        boss: Option<f32>,
         held: bool,
         rng: &mut dyn RandomSource,
     ) -> Vec<WeatherEvent> {
         let mut events = Vec::new();
+        self.called &= boss.is_some();
         let Some(now) = &mut self.now else {
-            let Some(&spec) = rules.realms.get(&realm).filter(|_| !boss) else { return events };
-            self.calm += dt;
-            if held || self.calm < self.wait.unwrap_or(rules.after) {
+            let Some(&spec) = rules.realms.get(&realm) else { return events };
+            let fury = boss.is_some();
+            let due = if let Some(share) = boss {
+                !self.called && share > 0.0 && share <= rules.fury.below
+            } else {
+                self.calm += dt;
+                self.calm >= self.wait.unwrap_or(rules.after)
+            };
+            if held || !due {
                 return events;
             }
+            self.called = fury;
             let way = rng.range(0.0, std::f32::consts::TAU);
             self.now = Some(Now {
                 spec,
+                fury,
                 age: 0.0,
-                left: rules.lasts,
+                left: if fury { rules.fury.lasts } else { rules.lasts },
                 heading: (math::cos(way), math::sin(way)),
                 fire: None,
                 next_strike: rules.gathers,
@@ -260,10 +293,12 @@ impl Weather {
         };
         now.age += dt;
         now.left -= dt;
-        if boss {
+        // One a boss's coming ends, the other its fall.
+        let over = boss.is_some() != now.fury;
+        if over {
             now.left = now.left.min(now.gathers);
         }
-        if let Some(strikes) = now.spec.strikes.filter(|_| !boss && now.left > now.gathers) {
+        if let Some(strikes) = now.spec.strikes.filter(|_| !over && now.left > now.gathers) {
             now.next_strike -= dt;
             if now.next_strike <= 0.0 {
                 now.next_strike += strikes.every;
@@ -318,7 +353,7 @@ mod tests {
     fn run(weather: &mut Weather, realm: RealmId, seconds: f32, boss: bool, held: bool) -> Vec<WeatherEvent> {
         let (rules, mut rng) = (WeatherRules::shipped(), dice());
         (0..(seconds / DT) as u32)
-            .flat_map(|_| weather.step(DT, &rules, realm, boss, held, &mut rng))
+            .flat_map(|_| weather.step(DT, &rules, realm, boss.then_some(1.0), held, &mut rng))
             .collect()
     }
 
@@ -360,6 +395,28 @@ mod tests {
         assert!(weather.now.is_some());
         let events = run(&mut weather, RealmId::Caldera, rules.gathers + 0.5, true, false);
         assert_eq!(events, [WeatherEvent::Clears], "nothing more comes down");
+    }
+
+    #[test]
+    fn a_hurt_boss_calls_its_weather_once_and_its_fall_ends_it() {
+        let (rules, mut rng, mut weather) = (WeatherRules::shipped(), dice(), Weather::default());
+        let mut go = |weather: &mut Weather, seconds: f32, boss: Option<f32>, held: bool| -> Vec<_> {
+            (0..(seconds / DT) as u32)
+                .flat_map(|_| weather.step(DT, &rules, RealmId::Emberwood, boss, held, &mut rng))
+                .filter(|event| !matches!(event, WeatherEvent::Strike(_)))
+                .collect()
+        };
+        let hurt = Some(rules.fury.below);
+        assert!(go(&mut weather, 60.0, Some(rules.fury.below + 0.05), false).is_empty(), "not hurt enough");
+        assert!(go(&mut weather, 5.0, hurt, true).is_empty(), "the hero is badly hurt");
+        let rises = WeatherEvent::Rises(WeatherKind::Thunderstorm);
+        assert_eq!(go(&mut weather, 1.0, hurt, false), [rises]);
+        assert!(weather.now.unwrap().fury);
+        assert_eq!(go(&mut weather, 200.0, Some(0.1), false), [WeatherEvent::Clears], "once a fight");
+        go(&mut weather, 1.0, None, false);
+        assert_eq!(go(&mut weather, rules.gathers, hurt, false), [rises], "the next boss calls it anew");
+        let ends = go(&mut weather, rules.gathers + 0.5, None, false);
+        assert_eq!(ends, [WeatherEvent::Clears], "and its fall ends it");
     }
 
     #[test]

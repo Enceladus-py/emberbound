@@ -20,6 +20,10 @@
 //       units from the hero, on a spot marked `warning` seconds before. It
 //       hurts all within `radius`: the hero by `damage`, a foe by `foes` of
 //       its most health, and throws them back by `knockback`.
+//   fury (#617): a boss with this share of its health left, or less (`below`),
+//     calls the realm's weather down, once a fight. It `lasts` so many seconds
+//     at most, and is over when the boss falls. A strike `hurts` a boss by this
+//     share of its most health, so it can be led under one.
 // A boss's coming ends the weather, and none rises while the hero is badly
 // hurt (the director's `breather`) or a tide runs.
 (
@@ -27,6 +31,7 @@
     every: (110.0, 170.0),
     lasts: 28.0,
     gathers: 2.5,
+    fury: (below: 0.45, lasts: 24.0, hurts: 0.04),
     realms: {
         // Few bolts, wide apart and heavy.
         Emberwood: (

@@ -689,6 +689,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         BlizzardCloses => ["A blizzard closes in", "Tipi bastırıyor"],
         BlizzardSweeps => ["{0} sweeps frost across the snow", "{0} karı ayazla süpürüyor"],
+        BossCallsWeather => ["{0} calls the sky down", "{0} göğü çağırıyor"],
         DragonEnrages => ["{0} enrages", "{0} öfkeleniyor"],
         DragonDefiant => ["{0} will not fall quietly", "{0} sessizce düşmeyecek"],
         CompanionGrows => ["{0} grows!", "{0} büyüyor!"],

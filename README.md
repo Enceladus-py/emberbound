@@ -99,6 +99,7 @@ None of these needs an extra button or menu:
 - **The wishing tree**: a white birch hung with ribbons stands somewhere between two bosses. Tie one of its two ribbons for a gift with a price, until the next boss falls, or walk on.
 - **Weather**: every few minutes something rolls in for half a minute, on you and your foes alike:
   lightning, a blizzard, a sandstorm, mist or a rain of embers. The marks on the ground say where to not stand.
+  A wounded boss calls it down on the fight; lead it under the marks.
 - **The goblin merchant**: may walk up with one ware. Stand beside them to buy it with the run's gold.
 - **The grudge**: the monster that struck you down remembers you, and comes back in your next run,
   bigger and under a name of its own.

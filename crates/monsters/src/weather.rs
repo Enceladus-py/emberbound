@@ -11,7 +11,7 @@ use emberbound_core::{
     Tuning, YSort, layer,
 };
 use emberbound_domain::combat::AttackProfile;
-use emberbound_domain::lexicon::{Key, text};
+use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::math;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::weather::{Strikes, WEATHER_SALT, WeatherEvent, WeatherKind};
@@ -56,7 +56,7 @@ pub(crate) fn roll_in(
     director: Res<RunDirector>,
     hero_state: Res<HeroState>,
     hero: HeroPos,
-    bosses: Query<(), With<Dragon>>,
+    bosses: Query<(&Dragon, &Health)>,
     fires: Query<Entity, With<WeatherFire>>,
     mut stats: ResMut<RunStats>,
     mut announce: MessageWriter<Announce>,
@@ -68,13 +68,24 @@ pub(crate) fn roll_in(
     // The clock is mixed in, so no two steps throw the same.
     let mut rng = GameRng::new(seed.current ^ WEATHER_SALT ^ u64::from(stats.elapsed.to_bits()));
     let (rules, realm) = (&tuning.weather, hero_state.realm);
-    let events = stats.weather.step(time.delta_secs(), rules, realm, !bosses.is_empty(), held, &mut rng);
+    // The boss hurt the most calls its weather down (#617).
+    let boss = bosses
+        .iter()
+        .map(|(boss, health)| (boss.kind, health.0.fraction()))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let events =
+        stats.weather.step(time.delta_secs(), rules, realm, boss.map(|(_, share)| share), held, &mut rng);
     for event in events {
         match event {
             WeatherEvent::Rises(kind) => {
                 let lang = language.0;
                 announce.write(Announce {
-                    title: text(lang, Key::WeatherName(kind)).into(),
+                    title: match boss {
+                        Some((boss, _)) => {
+                            fill(lang, Key::BossCallsWeather, &[&text(lang, Key::DragonName(boss))])
+                        }
+                        None => text(lang, Key::WeatherName(kind)).into(),
+                    },
                     subtitle: text(lang, Key::WeatherHint(kind)).into(),
                 });
                 cues.write(GameCue::Weather(kind));
@@ -127,7 +138,8 @@ pub(crate) fn come_down(
     sprites: Res<SpriteLibrary>,
     mut falling: Query<(Entity, &Transform, &mut Falling)>,
     hero: Query<(Entity, &Transform, &Body), With<Player>>,
-    foes: Query<Foe, With<Monster>>,
+    foes: Query<(Foe, Has<Dragon>), Or<(With<Monster>, With<Dragon>)>>,
+    tuning: Res<Tuning>,
     mut damage: MessageWriter<DamageRequest>,
     mut fx: MessageWriter<FxRequest>,
     mut cues: MessageWriter<GameCue>,
@@ -150,9 +162,10 @@ pub(crate) fn come_down(
                 damage.write(DamageRequest { target, attack, origin: at });
             }
         }
-        for (target, there, body, health, armor) in &foes {
+        for ((target, there, body, health, armor), boss) in &foes {
             if hit(there, body) && !health.is_dead() {
-                let attack = AttackProfile::flat(health.0.max() * strikes.foes + armor.0, strikes.knockback);
+                let share = if boss { tuning.weather.fury.hurts } else { strikes.foes };
+                let attack = AttackProfile::flat(health.0.max() * share + armor.0, strikes.knockback);
                 damage.write(DamageRequest { target, attack, origin: at });
             }
         }
