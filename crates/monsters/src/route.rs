@@ -14,7 +14,7 @@ const DIRECT_DISTANCE: f32 = 26.0;
 /// Tiles on each side of the hero the route covers: 32 tiles is 512 units,
 /// beyond the 420-unit leash, so every creature in play has a route and
 /// the whole window lies in the terrain kept loaded around the hero.
-const ROUTE_RADIUS: i32 = 32;
+pub(crate) const ROUTE_RADIUS: i32 = 32;
 
 /// The walking route to the hero from anywhere near them. Rebuilt only
 /// when the hero steps onto another tile.
@@ -22,6 +22,12 @@ const ROUTE_RADIUS: i32 = 32;
 pub(crate) struct Trail(Option<FlowField>);
 
 impl Trail {
+    /// Whether a walker at `position` can get to the hero on foot.
+    pub fn reaches(&self, position: Vec2) -> bool {
+        let (x, y) = WorldMap::tile_coords(position.x, position.y);
+        self.0.as_ref().is_some_and(|field| field.steps(x, y).is_some())
+    }
+
     /// Unit heading a walker at `position` should take to reach `hero`,
     /// going around obstacles. Falls back to a straight line when no route
     /// exists (e.g. the walker was shoved somewhere cut off).
@@ -41,7 +47,7 @@ fn forget(mut trail: ResMut<Trail>) {
     trail.0 = None;
 }
 
-fn track_hero(hero: HeroPos, terrain: Res<Terrain>, mut trail: ResMut<Trail>) {
+pub(crate) fn track_hero(hero: HeroPos, terrain: Res<Terrain>, mut trail: ResMut<Trail>) {
     let tile = WorldMap::tile_coords(hero.translation.x, hero.translation.y);
     if trail.0.as_ref().is_none_or(|field| field.target() != tile) {
         trail.0 = Some(FlowField::around(terrain.tiles(), tile, ROUTE_RADIUS));

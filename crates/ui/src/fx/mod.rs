@@ -6,6 +6,7 @@ mod aim;
 mod damage_numbers;
 mod flash;
 mod fog;
+mod merchant;
 mod particles;
 mod pickup_text;
 mod recoil;
@@ -19,6 +20,7 @@ pub(crate) fn plugin(app: &mut App) {
         damage_numbers::plugin,
         flash::plugin,
         fog::plugin,
+        merchant::plugin,
         particles::plugin,
         pickup_text::plugin,
         recoil::plugin,

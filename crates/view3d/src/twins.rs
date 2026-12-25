@@ -158,13 +158,15 @@ impl Class {
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
             | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | LoreScroll
-            | Relic | Hearth | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone
-            | MirrorShard | EagleCage | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk
-            | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
-            | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
-            | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats
-            | CampLectern | CampRoost | CampGate | CampBoard | CampYurt | CampBottles | CampTorch
-            | CampTorchLit => Self::Body,
+            | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth | EmberCoal
+            | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard | EagleCage
+            | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk | QuartermasterIdle
+            | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle | TailorTalk
+            | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk | KeeperIdle
+            | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern
+            | CampRoost | CampGate | CampBoard | CampYurt | CampBottles | CampTorch | CampTorchLit => {
+                Self::Body
+            }
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -895,6 +897,9 @@ mod tests {
             ObsidianGolem,
             AshWraith,
             Heart,
+            GoblinMerchant,
+            GoblinMerchantIdle,
+            GoblinMerchantRefuse,
         ] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");
         }
@@ -907,6 +912,8 @@ mod tests {
         assert_eq!(Class::of(ChargeLane), Class::Warning);
         assert_eq!(Class::Warning.finish(), Finish::Bright);
         assert_eq!(Class::of(PadKnob), Class::Flat);
+        // The sign over the merchant's head (#558) is read, not stood on the ground.
+        assert_eq!(Class::of(MerchantWares), Class::Flat);
         // Kulzar's bosses stand in the world; their hazards lie on the ground.
         for id in [ObsidianColossus, ImpLord, WraithQueen, DragonAshenTrue] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");

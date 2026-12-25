@@ -476,6 +476,18 @@ pub enum Key {
     PayDragons,
     PayObjectives,
     PayClear,
+    /// What the run spent at the goblin merchant.
+    PaySpent,
+
+    // The wandering goblin merchant (#558).
+    /// What they say as they come, `0` to `GREETINGS - 1`.
+    MerchantGreeting(u8),
+    /// To a hero short of gold, and once their ware is sold.
+    MerchantRefusal,
+    MerchantThanks,
+    /// Over the hero: what was bought.
+    WareHeal,
+    WareReroll,
 
     // The death screen's revive offer.
     ReviveHeadline,
@@ -1140,7 +1152,13 @@ impl Key {
             Key::ScrollPicked,
             Key::ScrollSpare,
             Key::ScrollsThisRun,
+            Key::PaySpent,
+            Key::MerchantRefusal,
+            Key::MerchantThanks,
+            Key::WareHeal,
+            Key::WareReroll,
         ]);
+        keys.extend((0..crate::merchant::GREETINGS).map(Key::MerchantGreeting));
         keys.extend(ScrollId::all().flat_map(|scroll| [Key::ScrollTitle(scroll), Key::ScrollText(scroll)]));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));
         keys.extend(

@@ -209,6 +209,12 @@ back; robbed lands forgot their friends (the monsters, whose embers are what
 the slain drop). Kulhan swallowed the mixed fire to return it, burned Kulzar,
 and shaped what he could into six eggs, the dragon friends. New lore keeps to it.
 
+### The goblin merchant (#558)
+
+No name of their own: "Goblin trader" / "Goblin tüccar". The goblins traded
+with people once; they "count in threes and cheat in twos", and what this one
+says plays on it.
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

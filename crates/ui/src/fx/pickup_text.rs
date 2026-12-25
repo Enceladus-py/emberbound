@@ -1,12 +1,16 @@
-//! The name of an item of gear (#422) or a lore scroll (#548) gathered in a
+//! The name of an item of gear (#422), a lore scroll (#548) or a ware bought
+//! of the goblin merchant (#558) gathered in a
 //! fight, rising over the hero: `+ Ember Ring` in its rarity's colour. Never capped away like
 //! damage numbers, but at most two at once: a newer one pushes the older up,
 //! and a third drops the oldest.
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{GameState, GearPickedUp, Language, Player, ScrollFound, Tuning, ViewAngle, layer};
+use emberbound_core::{
+    GameState, GearPickedUp, Language, Player, ScrollFound, Tuning, ViewAngle, WareBought, layer,
+};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::merchant::Ware;
 
 use crate::end_screens::gear_rarity_color;
 use crate::theme;
@@ -40,6 +44,7 @@ fn spawn_names(
     mut commands: Commands,
     mut picked: MessageReader<GearPickedUp>,
     mut scrolls: MessageReader<ScrollFound>,
+    mut wares: MessageReader<WareBought>,
     tuning: Res<Tuning>,
     language: Res<Language>,
     mut names: Query<(Entity, &mut PickupName)>,
@@ -55,6 +60,15 @@ fn spawn_names(
         })
         .collect();
     frame.extend(scrolls.read().map(|scroll| (scroll_line(scroll, lang), theme::XP, scroll.position)));
+    frame.extend(wares.read().filter_map(|bought| {
+        let line = match bought.ware {
+            Ware::Heal => Key::WareHeal,
+            Ware::Reroll => Key::WareReroll,
+            // Named as the item it turned out to be.
+            Ware::Gear => return None,
+        };
+        Some((text(lang, line).to_owned(), theme::MOSS, bought.position))
+    }));
     let new = frame.len().min(MOST);
     if new == 0 {
         return;

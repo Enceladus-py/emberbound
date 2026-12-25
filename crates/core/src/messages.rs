@@ -224,6 +224,8 @@ pub enum GameCue {
     UiTap,
     /// The hero's healing draught went down (the app, #421).
     Drink,
+    /// The goblin merchant sold their ware (`monsters`, #558).
+    Trade,
     /// Someone of the camp speaks, each in a `voice` of their own (`ui`, #424).
     Talk { voice: u8 },
 }
@@ -246,6 +248,15 @@ impl GameCue {
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct GearPickedUp {
     pub item: emberbound_domain::gear::GearId,
+    pub position: Vec2,
+}
+
+/// The goblin merchant (#558) sold `ware` to the hero, who stood at
+/// `position`. Written by `monsters`; the HUD says what it was. An item of
+/// gear writes [`GearPickedUp`] too.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct WareBought {
+    pub ware: emberbound_domain::merchant::Ware,
     pub position: Vec2,
 }
 
@@ -312,6 +323,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<GameCue>()
         .add_message::<GearPickedUp>()
         .add_message::<ScrollPickedUp>()
+        .add_message::<WareBought>()
         .add_message::<TuningReloaded>();
 }
 
