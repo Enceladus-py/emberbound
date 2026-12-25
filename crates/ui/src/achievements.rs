@@ -47,6 +47,13 @@ const LIST_HEIGHT: f32 = 330.0;
 const LINE_PIXELS: f32 = 40.0;
 const BADGE_SCALE: f32 = 4.0;
 /// Seconds a toast fades in, stays and fades out.
+/// How far down a notice stands: under the boss bar and the Forge's tabs and
+/// points, and over the banners (#544).
+const TOAST_TOP: f32 = 98.0;
+/// The most room a notice takes.
+const TOAST_HEIGHT: f32 = 80.0;
+// It ends over the banners on the least tall layout, 720 design pixels.
+const _: () = assert!(TOAST_TOP + TOAST_HEIGHT < crate::announce::TOP / 100.0 * 720.0);
 const TOAST_IN: f32 = 0.25;
 const TOAST_HOLD: f32 = 2.6;
 const TOAST_OUT: f32 = 0.45;
@@ -374,7 +381,7 @@ fn show_next_toast(
         Pickable::IGNORE,
         Node {
             position_type: PositionType::Absolute,
-            top: px(10),
+            top: px(TOAST_TOP),
             width: percent(100),
             justify_content: JustifyContent::Center,
             ..default()
@@ -425,7 +432,7 @@ fn animate_toasts(
         }
         let shown =
             (toast.age / TOAST_IN).clamp(0.0, 1.0).min(((total - toast.age) / TOAST_OUT).clamp(0.0, 1.0));
-        transform.translation.y = px(-80.0 * (1.0 - shown));
+        transform.translation.y = px(-(TOAST_TOP + TOAST_HEIGHT) * (1.0 - shown));
     }
 }
 

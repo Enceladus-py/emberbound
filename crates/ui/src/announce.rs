@@ -20,7 +20,7 @@ const FADE_OUT: f32 = 0.5;
 const SLIDE: f32 = 14.0;
 /// How far down the screen the banner's top sits: under the boss bar, its
 /// name and its phase marks, and above the hero in the middle.
-const TOP: f32 = 26.0;
+pub(crate) const TOP: f32 = 26.0;
 /// How round the panel's corners are.
 const RADIUS: f32 = 12.0;
 
