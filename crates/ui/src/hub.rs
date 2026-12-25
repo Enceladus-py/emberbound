@@ -42,7 +42,9 @@ use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
 use crate::potions::PotionsReturn;
 use crate::theme::{self, font};
-use crate::widgets::{DeviceText, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon};
+use crate::widgets::{
+    DeviceText, hint_backing, label, say, say_with, set_text, sprite_image, text_shadow, ui_icon,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
@@ -435,8 +437,9 @@ fn spawn_camp(
                 Node { position_type: PositionType::Absolute, bottom: px(14), left, right, ..default() },
                 Pickable::IGNORE,
                 children![(
-                    label("", font::SMALL, theme::MUTED),
+                    label("", font::SMALL, theme::PARCHMENT),
                     text_shadow(font::SMALL),
+                    hint_backing(),
                     DeviceText { keyboard: Key::HubHintKeys, touch: Some(Key::HubHintTouch) },
                 )],
             ));

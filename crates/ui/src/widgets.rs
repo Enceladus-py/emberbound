@@ -75,6 +75,15 @@ pub fn shadowed_label(text: impl Into<String>, size: f32, color: Color) -> impl 
     (label(text, size, color), text_shadow(size))
 }
 
+/// The dark patch behind a line of help that lies over the world: its
+/// letters must read on snow (#527) and over the camp's stalls (#540).
+pub(crate) fn hint_backing() -> impl Bundle {
+    (
+        Node { padding: UiRect::axes(px(10), px(4)), border_radius: BorderRadius::all(px(6)), ..default() },
+        BackgroundColor(theme::NIGHT.with_alpha(theme::HINT_BACKING)),
+    )
+}
+
 /// A chunky drop shadow one font pixel down and right.
 pub fn text_shadow(size: f32) -> TextShadow {
     TextShadow { offset: Vec2::splat(size / EM_PIXELS as f32), color: Color::BLACK.with_alpha(0.8) }
