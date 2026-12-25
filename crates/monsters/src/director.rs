@@ -81,7 +81,8 @@ pub(crate) fn direct(
             _ => None,
         })
         .collect();
-    bring_in(&mut spawner, &bosses, director.cleared(), hero_pos, &mut announce, &mut shake);
+    let might = director.boss_might();
+    bring_in(&mut spawner, &bosses, director.cleared(), might, hero_pos, &mut announce, &mut shake);
     // The chain fell: the realm is cleared and its gate breaks (#553).
     if director.take_cleared() {
         let lang = spawner.language.0;

@@ -1,6 +1,6 @@
-//! Riding the dragon friend (#591): a hero who runs one way for a while
-//! without being hurt is picked up by the grown dragon and carried fast. A
-//! blow throws them off, standing still sets them down. When it begins and
+//! Riding the dragon friend (#591): a hero who runs one way for a moment
+//! is picked up by the grown, rested dragon and carried fast over the horde.
+//! Blows change nothing (#595); standing still or enough time ends it. When it begins and
 //! ends; `combat` runs it, `world` makes the hero faster.
 
 use serde::{Deserialize, Serialize};
@@ -29,13 +29,13 @@ pub struct RideRules {
 impl Default for RideRules {
     fn default() -> Self {
         Self {
-            after: 2.5,
+            after: 1.0,
             turn: 0.6,
             speed: 1.6,
             still: 30.0,
             halt: 0.3,
-            rest: 6.0,
-            most: 10.0,
+            rest: 20.0,
+            most: 8.0,
             swoop: 0.12,
             hover: -2.0,
             lift: (2.0, 18.0),
@@ -81,10 +81,8 @@ impl RideRules {
 pub enum RideEvent {
     /// The dragon picks the hero up.
     Mounted,
-    /// It sets them down: they stood still, or a boss came.
+    /// It sets them down: they stood still, a boss came or time was up.
     SetDown,
-    /// A blow threw them off.
-    Thrown,
 }
 
 /// Where a run or a ride stands.
@@ -97,10 +95,8 @@ pub struct Ride {
     run: f32,
     /// Seconds a rider has stood still.
     halted: f32,
-    /// The ride is over as soon as there is ground to be set down on, and
-    /// whether a blow ended it.
+    /// The ride is over as soon as there is ground to be set down on.
     leaving: bool,
-    thrown: bool,
     /// Seconds until the dragon carries again.
     rest: f32,
 }
@@ -117,14 +113,13 @@ impl Ride {
     }
 
     /// A step of `dt` seconds in which the hero `moved` that far (world
-    /// units) and was `hurt` or not. `able`: the dragon can carry them now.
+    /// units). `able`: the dragon can carry them now.
     /// `ground` tells whether the hero could stand, and walk on, where they
     /// are; it is asked only when a ride is to end.
     pub fn step(
         &mut self,
         dt: f32,
         moved: (f32, f32),
-        hurt: bool,
         able: bool,
         ground: impl FnOnce() -> bool,
         rules: &RideRules,
@@ -137,16 +132,14 @@ impl Ride {
             self.run += dt;
             self.halted = if runs { 0.0 } else { self.halted + dt };
             self.heading = way;
-            self.thrown |= hurt;
-            self.leaving |= self.thrown || !able || self.halted > rules.halt || self.run > rules.most;
+            self.leaving |= !able || self.halted > rules.halt || self.run > rules.most;
             if !self.leaving || !ground() {
                 return None;
             }
-            let thrown = self.thrown;
-            *self = Self { rest: if thrown { rules.rest } else { 0.0 }, ..Self::default() };
-            return Some(if thrown { RideEvent::Thrown } else { RideEvent::SetDown });
+            *self = Self { rest: rules.rest, ..Self::default() };
+            return Some(RideEvent::SetDown);
         }
-        if hurt || !runs {
+        if !runs {
             self.run = 0.0;
             return None;
         }
@@ -174,42 +167,45 @@ mod tests {
     fn run(ride: &mut Ride, angle: f32, seconds: f32) -> Vec<RideEvent> {
         let moved = (math::cos(angle) * 8.0, math::sin(angle) * 8.0);
         let steps = (seconds / DT).round() as u32;
-        (0..steps).filter_map(|_| ride.step(DT, moved, false, true, || true, &RideRules::default())).collect()
+        (0..steps).filter_map(|_| ride.step(DT, moved, true, || true, &RideRules::default())).collect()
     }
 
     fn mounted() -> Ride {
         let mut ride = Ride::default();
-        assert_eq!(run(&mut ride, 0.0, 3.0), [RideEvent::Mounted]);
+        assert_eq!(run(&mut ride, 0.0, 1.5), [RideEvent::Mounted]);
         ride
     }
 
+    /// Stands until set down.
+    fn halt(ride: &mut Ride) {
+        let rules = RideRules::default();
+        let down = (0..5).find_map(|_| ride.step(DT, (0.0, 0.0), true, || true, &rules));
+        assert_eq!(down, Some(RideEvent::SetDown));
+    }
+
     #[test]
-    fn running_one_way_is_what_calls_the_dragon() {
+    fn a_short_run_one_way_is_what_calls_the_dragon() {
         let mut ride = Ride::default();
-        assert!(run(&mut ride, 0.0, 2.0).is_empty(), "not long enough");
+        assert!(run(&mut ride, 0.0, 0.6).is_empty(), "not long enough");
         assert!(run(&mut ride, 0.4, 0.2).is_empty(), "a small turn keeps the run");
-        assert_eq!(run(&mut ride, -0.3, 0.6), [RideEvent::Mounted]);
-        // Round in circles, never.
+        assert_eq!(run(&mut ride, -0.3, 0.4), [RideEvent::Mounted]);
+        // Dodging this way and that, never.
         let mut ride = Ride::default();
         for turn in 0..60 {
-            assert!(run(&mut ride, turn as f32 * 0.7, 1.0).is_empty(), "turn {turn}");
+            assert!(run(&mut ride, turn as f32 * 0.7, 0.6).is_empty(), "turn {turn}");
         }
     }
 
     #[test]
-    fn a_rider_may_turn_but_not_stand_or_be_hurt() {
+    fn a_rider_may_turn_but_not_stand_and_then_the_dragon_rests() {
         let rules = RideRules::default();
         let mut ride = mounted();
         assert!(run(&mut ride, 3.0, 4.0).is_empty());
-        assert_eq!(ride.step(DT, (0.0, 0.0), false, true, || true, &rules), None, "a slip of the thumb");
-        let down = (0..5).find_map(|_| ride.step(DT, (0.0, 0.0), false, true, || true, &rules));
-        assert_eq!(down, Some(RideEvent::SetDown));
-        assert_eq!(run(&mut ride, 0.0, 2.6), [RideEvent::Mounted], "and up again after a run");
-
-        assert_eq!(ride.step(DT, (8.0, 0.0), true, true, || true, &rules), Some(RideEvent::Thrown));
+        assert_eq!(ride.step(DT, (0.0, 0.0), true, || true, &rules), None, "a slip of the thumb");
+        halt(&mut ride);
         assert!(!ride.riding());
-        assert!(run(&mut ride, 0.0, 5.0).is_empty(), "it rests after a fall");
-        assert_eq!(run(&mut ride, 0.0, 1.5), [RideEvent::Mounted]);
+        assert!(run(&mut ride, 0.0, rules.rest - 1.0).is_empty(), "it rests");
+        assert_eq!(run(&mut ride, 0.0, 1.5), [RideEvent::Mounted], "and carries again");
     }
 
     #[test]
@@ -218,31 +214,25 @@ mod tests {
         let mut ride = mounted();
         run(&mut ride, 1.0, 0.5);
         assert_eq!(ride.onward(), None);
-        assert_eq!(ride.step(DT, (0.0, 8.0), true, true, || false, &rules), None, "hurt above a lake");
-        assert_eq!(ride.onward(), Some((0.0, 1.0)), "straight on");
         for _ in 0..200 {
-            assert_eq!(ride.step(DT, (0.0, 8.0), false, true, || false, &rules), None);
+            assert_eq!(ride.step(DT, (0.0, 8.0), true, || false, &rules), None);
         }
-        assert_eq!(ride.step(DT, (0.0, 8.0), false, true, || true, &rules), Some(RideEvent::Thrown));
+        assert_eq!(ride.onward(), Some((0.0, 1.0)), "time is up above a lake: straight on");
+        assert_eq!(ride.step(DT, (0.0, 8.0), true, || true, &rules), Some(RideEvent::SetDown));
         assert_eq!(ride.onward(), None);
         // No ride is for ever.
-        assert_eq!(run(&mut mounted(), 0.0, 9.0), []);
-        assert_eq!(run(&mut mounted(), 0.0, 10.5), [RideEvent::SetDown]);
+        assert_eq!(run(&mut mounted(), 0.0, rules.most - 1.0), []);
+        assert_eq!(run(&mut mounted(), 0.0, rules.most + 0.5), [RideEvent::SetDown]);
     }
 
     #[test]
     fn a_dragon_that_cannot_carries_nobody() {
         let rules = RideRules::default();
         let mut ride = mounted();
-        assert_eq!(ride.step(DT, (8.0, 0.0), false, false, || true, &rules), Some(RideEvent::SetDown));
-        for _ in 0..60 {
-            assert_eq!(ride.step(DT, (8.0, 0.0), false, false, || true, &rules), None);
+        assert_eq!(ride.step(DT, (8.0, 0.0), false, || true, &rules), Some(RideEvent::SetDown));
+        for _ in 0..600 {
+            assert_eq!(ride.step(DT, (8.0, 0.0), false, || true, &rules), None);
         }
-        // A blow starts the run afresh.
-        let mut ride = Ride::default();
-        run(&mut ride, 0.0, 2.0);
-        ride.step(DT, (8.0, 0.0), true, true, || true, &rules);
-        assert!(run(&mut ride, 0.0, 2.0).is_empty());
     }
 
     #[test]

@@ -8,6 +8,7 @@
 // horde lures the Ash Lord. Checked to hold for seeds 1-10.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 1400,
     loadout: (Warrior, Cinder, Caldera),
     commands: [

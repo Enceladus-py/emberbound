@@ -10,6 +10,7 @@
 // for seeds 1-10.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4800,
     loadout: (Warrior, Cinder, Marsh),
     commands: [

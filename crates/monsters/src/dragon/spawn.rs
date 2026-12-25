@@ -48,17 +48,19 @@ fn sprite_of(kind: BossKind) -> SpriteId {
 /// the boss's own banner when it comes alone, one banner naming them all
 /// when several come together (Kulzar's elders, #195).
 /// `guests` come through a cleared realm's broken gate, each named with
-/// their home (#553).
+/// their home (#553). `might`: how many times their listed health and damage
+/// they have by now.
 pub(crate) fn bring_in(
     spawner: &mut Spawner,
     kinds: &[BossKind],
     guests: bool,
+    might: (f32, f32),
     hero: Vec2,
     announce: &mut MessageWriter<Announce>,
     shake: &mut ScreenShake,
 ) {
     let lang = spawner.language.0;
-    let arrivals: Vec<Key> = kinds.iter().map(|&kind| spawn_dragon(spawner, kind, hero)).collect();
+    let arrivals: Vec<Key> = kinds.iter().map(|&kind| spawn_dragon(spawner, kind, might, hero)).collect();
     match (kinds, arrivals.as_slice()) {
         ([], _) => return,
         ([kind], _) if guests => announce.write(Announce {
@@ -94,14 +96,14 @@ fn boss_health(spawner: &Spawner) -> f32 {
 /// Brings a boss in from just off-screen and says how it arrives: a dragon
 /// flies in, a brute stomps in from open ground where it finds some.
 /// Neither is stopped by the terrain (a brute wades through it).
-fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, hero: Vec2) -> Key {
-    let spec = spawner.tuning.bestiary.dragon(kind);
+fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: Vec2) -> Key {
+    let spec = spawner.tuning.bestiary.dragon(kind).grown(might.0 * boss_health(spawner), might.1);
     let id = sprite_of(kind);
     let shadow_scale = spec.radius * 2.0 * SHADOW_WIDTH_FACTOR / SHADOW_SPRITE_WIDTH;
     let shadow_drop = spawner.sprites.size(id).y * 0.5;
     let body = (
         Dragon { kind, xp_reward: spec.xp_reward },
-        Health::full(spec.max_health * boss_health(spawner)),
+        Health::full(spec.max_health),
         Armor(spec.armor),
         Team::Horde,
         ContactDamage::new(spec.contact_damage),

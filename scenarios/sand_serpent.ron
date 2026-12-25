@@ -14,6 +14,7 @@
 // it is given 120 s.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 7200,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [

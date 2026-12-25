@@ -361,7 +361,7 @@
     dragons: [
         (
             kind: MossWyrm,
-            max_health: 300.0,
+            max_health: 450.0,
             speed: 34.0,
             contact_damage: 12.0,
             armor: 1.0,
@@ -456,7 +456,7 @@
         // the hero's way. Fragile once reached.
         (
             kind: FrostShaman,
-            max_health: 460.0,
+            max_health: 320.0,
             speed: 40.0,
             contact_damage: 14.0,
             armor: 0.0,
@@ -548,7 +548,7 @@
         // she raises bog toads and leeches.
         (
             kind: BogWitch,
-            max_health: 980.0,
+            max_health: 520.0,
             speed: 34.0,
             contact_damage: 16.0,
             armor: 2.0,
@@ -577,7 +577,7 @@
         // that cling to the hero (three at most), so shake them off.
         (
             kind: LeechMother,
-            max_health: 1500.0,
+            max_health: 1000.0,
             speed: 26.0,
             contact_damage: 22.0,
             armor: 3.0,
@@ -754,7 +754,7 @@
         // raises Odcin imps out of them.
         (
             kind: ImpLord,
-            max_health: 1150.0,
+            max_health: 560.0,
             speed: 36.0,
             contact_damage: 18.0,
             armor: 2.0,
@@ -783,7 +783,7 @@
         // anything and sweeps gales of burning ash.
         (
             kind: WraithQueen,
-            max_health: 1300.0,
+            max_health: 1000.0,
             speed: 22.0,
             contact_damage: 22.0,
             armor: 3.0,

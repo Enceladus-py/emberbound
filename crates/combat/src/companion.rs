@@ -7,10 +7,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorKind, Announce, Body, Companion, DamageApplied, Dragon, DragonCharge, Facing, FxKind, FxRequest,
-    GameState, Health, HeroState, Interpolated, Invulnerable, Language, Player, RideTurned, Riding, RunStats,
-    ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning,
-    breath_sprite, companion_sprite, layer,
+    Announce, Body, Companion, Dragon, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState,
+    Interpolated, Invulnerable, Language, Player, RideTurned, Riding, RunStats, ShotFlight, SignatureUsed,
+    SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite,
+    companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
@@ -236,7 +236,6 @@ pub fn carry(
         (With<Player>, Without<Companion>),
     >,
     bosses: Query<(), With<Dragon>>,
-    mut hits: MessageReader<DamageApplied>,
     mut flight: Single<&mut Flight, With<Companion>>,
     mut turned: MessageWriter<RideTurned>,
     mut announce: MessageWriter<Announce>,
@@ -246,7 +245,6 @@ pub fn carry(
     let position = at.translation.truncate();
     let moved = position - flight.hero_was.replace(position).unwrap_or(position);
     flight.hero_moved = moved;
-    let hurt = hits.read().filter(|hit| hit.victim == ActorKind::Hero).count() > 0;
     let able = flight.stage > GrowthStage::Hatchling && bosses.is_empty() && !health.is_dead();
     let rules = &tuning.progression.ride;
     let tiles = terrain.tiles();
@@ -259,7 +257,7 @@ pub fn carry(
             && !crate::lava::scorches(&tuning, &hero_state, &terrain, position)
             && leads_on(tiles, position)
     };
-    let event = flight.ride.step(time.delta_secs(), moved.into(), hurt, able, ground, rules);
+    let event = flight.ride.step(time.delta_secs(), moved.into(), able, ground, rules);
     if let Some(riding) = riding {
         let ahead = position + moved * LOOK_AHEAD;
         let now =
@@ -539,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grown_dragon_comes_under_a_running_hero_until_a_blow_or_a_boss() {
+    fn a_grown_dragon_comes_under_a_running_hero_until_a_boss() {
         let (mut app, hero, cinder) = app((carry, follow).chain());
         let meadow = WorldMap::from_tiles(400, 60, vec![Tile::Grass; 400 * 60]);
         app.insert_resource(Terrain::Valley(meadow));
@@ -547,24 +545,14 @@ mod tests {
         app.world_mut().entity_mut(hero).insert((Health::full(10.0), Transform::from_translation(start)));
         assert!(!run_east(&mut app, hero, 80), "a hatchling is too small");
         flight(&mut app, cinder).set_stage(GrowthStage::Fledgling);
-        assert!(run_east(&mut app, hero, 40));
+        assert!(run_east(&mut app, hero, 20));
         let apart = muzzle(&app, cinder) - muzzle(&app, hero);
         assert!(apart.length() < 8.0, "it flies under the hero: {apart}");
 
-        app.world_mut().write_message(DamageApplied {
-            target: hero,
-            victim: ActorKind::Hero,
-            amount: 1.0,
-            critical: false,
-            position: Vec2::ZERO,
-            fatal: false,
-        });
-        assert!(!run_east(&mut app, hero, 60), "thrown off, and it rests");
-        assert!(run_east(&mut app, hero, 80));
         let boss = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 1 }).id();
         assert!(!run_east(&mut app, hero, 80), "it fights the boss");
         app.world_mut().despawn(boss);
-        assert!(run_east(&mut app, hero, 60));
+        assert!(!run_east(&mut app, hero, 40), "it rests after a ride");
     }
 
     #[test]

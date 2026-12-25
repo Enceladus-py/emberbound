@@ -11,6 +11,7 @@
 // the horde before her sting lands).
 (
     seed: 2,
+    boss_rush: true,
     ticks: 4200,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [

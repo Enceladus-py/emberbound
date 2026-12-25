@@ -9,6 +9,7 @@
 // the fall of the Ash Lord, the last, wins the run.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4800,
     loadout: (Warrior, Cinder, Caldera),
     commands: [

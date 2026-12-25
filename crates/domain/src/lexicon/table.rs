@@ -261,8 +261,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         }
         RideBegins => ["On dragonback!", "Ejder sırtında!"],
         RideHint => [
-            "Run one way and {0} carries you until a blow lands",
-            "Tek yöne koş: {0} darbe yiyene dek seni taşır",
+            "Rested, {0} carries you over the horde when you run",
+            "{0} dinlenince, koştuğunda seni sürünün üstünden taşır",
         ],
         DragonAte => ["{0} has eaten: {1}", "{0} yedi: {1}"],
         LairLine => ["{0} lair: {1}", "{0} ini: {1}"],

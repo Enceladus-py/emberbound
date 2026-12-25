@@ -9,6 +9,7 @@
 // unguarded body); the fall of the last wins the run.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 4600,
     loadout: (Warrior, Cinder, Marsh),
     commands: [

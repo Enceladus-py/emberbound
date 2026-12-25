@@ -231,6 +231,7 @@ mod tests {
         let mut lunges = 0;
         for seed in 1..=10u64 {
             let mut app = crate::headless_gameplay();
+            app.world_mut().resource_mut::<emberbound_core::Tuning>().rush_bosses();
             let mut commands = vec![
                 Command::SetLoadout {
                     hero: HeroId::Duelist,

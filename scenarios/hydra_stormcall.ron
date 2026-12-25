@@ -5,6 +5,7 @@
 // after 22 s, where it still stood while the leaps went to waste.
 (
     seed: 3,
+    boss_rush: true,
     ticks: 1356,
     loadout: (Warrior, Cinder, Marsh),
     commands: [

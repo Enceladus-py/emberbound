@@ -11,6 +11,7 @@
 // this plays seed 2, and seeds 2-10 hold.
 (
     seed: 2,
+    boss_rush: true,
     ticks: 1260,
     loadout: (Warrior, Cinder, Caldera),
     commands: [

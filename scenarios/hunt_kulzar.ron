@@ -3,6 +3,7 @@
 // by each morsel; the dragon friend ends with the powers of the last two.
 (
     seed: 1,
+    boss_rush: true,
     ticks: 3200,
     loadout: (Warrior, Cinder, Caldera),
     commands: [

@@ -179,6 +179,16 @@ impl Tables {
         Ok(tables)
     }
 
+    /// Bosses come after their kills alone, with their listed health and
+    /// damage (`Scenario::boss_rush`, #596).
+    pub fn rush_bosses(&mut self) {
+        self.director.bosses = Default::default();
+        self.director.gate.seconds = 0.0;
+        for step in self.realms.realms.values_mut().flat_map(|realm| &mut realm.bosses) {
+            step.seconds = 0.0;
+        }
+    }
+
     /// Which levels offer a kut in `realm`: fewer where the dragon's meals are
     /// the other big choices (#567).
     pub fn kut_picks(&self, realm: RealmId) -> KutPicks {
