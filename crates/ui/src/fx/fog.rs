@@ -169,7 +169,7 @@ mod tests {
         let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
         let mut step = |app: &mut App, dt: f32| {
             let mut stats = app.world_mut().resource_mut::<RunStats>();
-            stats.weather.step(dt, &rules, RealmId::Sunscar, false, false, &mut rng);
+            stats.weather.step(dt, &rules, RealmId::Sunscar, None, false, &mut rng);
         };
         step(&mut app, rules.after);
         step(&mut app, rules.lasts / 2.0);

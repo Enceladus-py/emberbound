@@ -362,7 +362,7 @@ mod tests {
             let half = rules.lasts / 2.0;
             for dt in [rules.after, half] {
                 let mut stats = app.world_mut().resource_mut::<RunStats>();
-                stats.weather.step(dt, &rules, realm, false, false, &mut rng);
+                stats.weather.step(dt, &rules, realm, None, false, &mut rng);
             }
             let (start, body) = (at(1, 1), Body { radius: 1.0, walks: false });
             let walker = app.world_mut().spawn((

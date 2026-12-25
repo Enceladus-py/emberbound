@@ -653,6 +653,8 @@ pub enum Key {
     BlizzardSweeps,
     /// `{0}`: the dragon's name.
     DragonEnrages,
+    /// `{0}`: the boss that calls the weather down (#617).
+    BossCallsWeather,
     /// `{0}`: the dragon's epithet.
     DragonDefiant,
     /// `{0}`: the companion's name.
@@ -866,16 +868,16 @@ impl Key {
     pub fn all() -> Vec<Key> {
         use Key::{
             ActionBoons, ActionDash, ActionMove, ActionSword, Back, BestRun, BoonBurnsAway, BoonCurse,
-            BoonDescription, BoonTitle, BossEnraged, ChooseBoon, CompanionGrows, CompanionName, Curse,
-            DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName, FpsCounter, GameName,
-            GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder, HintKeyboard, HintTouch,
-            HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons, KeysDash, KeysMove, KeysSword,
-            LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings, Monster, New, NewBest, NewUpTo,
-            Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain, PrivacyPolicy, ProgressErased,
-            Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch, RunSeed, SettingHaptics,
-            SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute, SettingScreenShake,
-            SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel, StatMonsters, StatTime,
-            Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
+            BoonDescription, BoonTitle, BossCallsWeather, BossEnraged, ChooseBoon, CompanionGrows,
+            CompanionName, Curse, DragonDefiant, DragonDescends, DragonEnrages, DragonEpithet, DragonName,
+            FpsCounter, GameName, GameOverHeadline, GameOverVerdict, GoldAmount, HeroName, HeroOrder,
+            HintKeyboard, HintTouch, HowToPlay, HudDragons, HudHealth, HudKills, HudLevel, KeysBoons,
+            KeysDash, KeysMove, KeysSword, LevelUp, LureStirs, MainMenu, MenuKeys, MenuPlay, MenuSettings,
+            Monster, New, NewBest, NewUpTo, Off, On, OncePerRun, Owned, OwnedOf, Paused, Percent, PlayAgain,
+            PrivacyPolicy, ProgressErased, Rekindled, ResetConfirm, ResetProgress, ResumeKeys, ResumeTouch,
+            RunSeed, SettingHaptics, SettingLanguage, SettingLeftHanded, SettingMasterVolume, SettingMute,
+            SettingScreenShake, SettingShowFps, SettingStickSize, SettingsTitle, StatDragons, StatLevel,
+            StatMonsters, StatTime, Tagline, TouchBoons, TouchDash, TouchMove, TouchSword, VictoryVerdict,
         };
         use Key::{
             BeginRun, BondLabel, BreathLabel, ComingSoon, ElderLabel, Hero, HeroEpithet, MenuDragons,
@@ -984,6 +986,7 @@ impl Key {
             Key::BlizzardCloses,
             Key::BlizzardSweeps,
             DragonEnrages,
+            BossCallsWeather,
             DragonDefiant,
             CompanionGrows,
             Rekindled,
@@ -1562,6 +1565,7 @@ mod tests {
             Key::BossEnraged,
             Key::DragonDescends,
             Key::DragonEnrages,
+            Key::BossCallsWeather,
             Key::DragonDefiant,
             Key::EldersReturn,
             Key::RealmCleared,
