@@ -42,7 +42,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(leave_card);
 }
 
-const CARD_WIDTH: f32 = 300.0;
+const CARD_WIDTH: f32 = 316.0;
 const CARD_PADDING: f32 = 16.0;
 const ICON_SCALE: f32 = 2.0;
 /// The most stacks shown as pips under a card; more read as words.

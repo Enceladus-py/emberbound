@@ -8,7 +8,7 @@
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
 //!     [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...]
 //!     [--gear common|rare|epic|legendary|item,...] [--seeds N..]
-//!     [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]
+//!     [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]
 //! ```
 //!
 //! `balance` lets bots (`emberbound::balance`) play `--runs` seeded runs each,
@@ -29,7 +29,8 @@
 //! `--forge blade|hearth|ember|node,...` starts every run with that Forge
 //! build (a whole branch by its name, or nodes by slug), so builds compare.
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
-//! shows the change from them; `--csv` writes one line per run.
+//! shows the change from them; `--csv` writes one line per run,
+//! `--journal` what each was like (see `emberbound::journal`).
 //!
 //! The script may also be a scenario file (`scenarios/*.ron`): its commands
 //! are played from its seed for its ticks (`--seed`/`--ticks` still win; the
@@ -71,7 +72,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--forge blade|node,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--forge blade|node,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -387,6 +388,7 @@ struct BalanceArgs {
     data: Option<String>,
     baseline: Option<String>,
     csv: Option<String>,
+    journal: Option<String>,
 }
 
 fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
@@ -406,7 +408,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
     let mut all_realms = false;
     let mut gear_rarity = None;
     let (mut policies, mut boons) = (vec![Policy::Kite, Policy::Aggressive], BoonPolicy::First);
-    let (mut data, mut baseline, mut csv) = (None, None, None);
+    let (mut data, mut baseline, mut csv, mut journal) = (None, None, None, None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().cloned().ok_or(format!("{name} needs a value"));
@@ -510,6 +512,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             "--data" => data = Some(value("--data")?),
             "--baseline" => baseline = Some(value("--baseline")?),
             "--csv" => csv = Some(value("--csv")?),
+            "--journal" => journal = Some(value("--journal")?),
             other => return Err(format!("unknown balance option {other}\n{USAGE}")),
         }
     }
@@ -519,7 +522,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
             plan.bots.push(bot);
         }
     }
-    Ok(BalanceArgs { plan, all_loadouts, all_realms, gear_rarity, data, baseline, csv })
+    Ok(BalanceArgs { plan, all_loadouts, all_realms, gear_rarity, data, baseline, csv, journal })
 }
 
 /// `sim balance`: bots play seeded runs and the results are reported.
@@ -600,6 +603,12 @@ fn balance(args: &[String]) -> ExitCode {
     }
     if let Some(path) = &args.csv
         && let Err(error) = std::fs::write(path, balance::csv(&runs))
+    {
+        eprintln!("{path}: {error}");
+        return ExitCode::from(1);
+    }
+    if let Some(path) = &args.journal
+        && let Err(error) = std::fs::write(path, emberbound::journal::csv(&runs))
     {
         eprintln!("{path}: {error}");
         return ExitCode::from(1);

@@ -800,7 +800,7 @@ mod tests {
             kinds
         };
         let dunes = realms.spec(RealmId::Sunscar);
-        assert_eq!(kinds(dunes, 0), [DuneScorpion, Scarab]);
+        assert_eq!((kinds(dunes, 0), kinds(dunes, 1)), (vec![Scarab], vec![DuneScorpion, Scarab]));
         let all = kinds(dunes, dunes.stages.len() - 1);
         assert_eq!(all, [BurstBeetle, DuneScorpion, MummyArcher, SandWurm, Scarab, Vulture]);
         for other in [RealmId::Emberwood, RealmId::Frostfang] {
@@ -909,7 +909,7 @@ mod tests {
             kinds
         };
         let caldera = realms.spec(RealmId::Caldera);
-        assert_eq!(kinds(caldera, 0), [AshWraith, MagmaSlime]);
+        assert_eq!((kinds(caldera, 0), kinds(caldera, 1)), (vec![AshWraith], vec![AshWraith, MagmaSlime]));
         let all = kinds(caldera, caldera.stages.len() - 1);
         assert_eq!(all, [AshWraith, CinderBomb, EmberHound, Imp, MagmaSlime, ObsidianGolem]);
         for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {

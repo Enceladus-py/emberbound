@@ -147,6 +147,8 @@ pub struct BotRun {
     pub picks: Vec<Boon>,
     /// How often the dragon friend was fed (#567).
     pub meals: u32,
+    /// What the run was like.
+    pub journal: crate::journal::Journal,
 }
 
 /// Plays one run of `bot` with `pick` (the default loadout if `None`) in
@@ -204,7 +206,9 @@ pub fn play(
         picks_to_clear: 0,
         picks: Vec::new(),
         meals: 0,
+        journal: Default::default(),
     };
+    let mut hits = bevy::ecs::message::MessageCursor::default();
     let mut pilot = Pilot::new(bot.policy);
     let mut bosses_seen: Vec<BossKind> = Vec::new();
     let mut loadout_checked = pick.is_none() && realm.is_none() && gear.is_empty();
@@ -255,6 +259,7 @@ pub fn play(
             }
         }
         app.update();
+        run.journal.note(app.world_mut(), &mut hits);
         see_bosses(app.world_mut(), &mut bosses_seen);
         run.meals = run.meals.max(app.world().resource::<RunStats>().hunt.fed);
         run.bosses_reached = bosses_seen.len() as u32;
@@ -761,6 +766,7 @@ mod tests {
             picks_to_clear: 0,
             picks: picks.to_vec(),
             meals: 0,
+            journal: Default::default(),
         }
     }
 

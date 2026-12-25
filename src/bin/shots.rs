@@ -95,6 +95,8 @@ enum Step {
     FindsNear,
     /// Let the lairs of the hunt wake from the run's start.
     LairsAwake,
+    /// From here on a boss comes as soon as its kills are in, however early.
+    BossesSoon,
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
@@ -720,7 +722,7 @@ fn store(lang: Lang) -> Vec<Step> {
         answered().into_iter().chain(answered()).chain([Step::Shot(format!("store-{name}"))])
     };
     let horde = |count| Step::Send(vec![Command::Heal, Command::SpawnHorde { count }]);
-    let mut steps = vec![Step::Wait(120), Step::Touch, Step::Played, Step::Speak(lang)];
+    let mut steps = vec![Step::Wait(120), Step::Touch, Step::Played, Step::Speak(lang), Step::BossesSoon];
 
     // The Scorpion Queen, in the open desert.
     let kivo = [Boon::KinshipOfWyrms, Boon::TwinFlame];
@@ -932,17 +934,24 @@ fn tour() -> Vec<Step> {
                 Step::Send(vec![Command::ChooseBoon { index: 0 }; 6]),
                 Step::Wait(20),
                 Step::Shot("lure".into()),
+                Step::BossesSoon,
                 Step::Send(vec![Command::SpawnHorde { count: 40 }, Command::SmiteMonsters, Command::Heal]),
-                Step::Wait(240),
-                Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
-                Step::Wait(20),
-                Step::Send(vec![Command::Heal]),
+            ]);
+            // Healed often: the horde is more than she can stand.
+            let stand = Step::Send(vec![Command::Revive, Command::Heal]);
+            for _ in 0..12 {
+                steps.extend([stand.clone(), Step::Wait(20), Step::Send(picks())]);
+            }
+            steps.extend([
+                Step::Wait(5),
+                stand.clone(),
                 Step::Wait(5),
                 Step::Shot("boss".into()),
                 Step::Send(vec![Command::SmiteDragon, Command::Heal]),
                 Step::Wait(30),
                 Step::Send(vec![Command::ChooseBoon { index: 0 }; 8]),
                 Step::Wait(20),
+                stand,
                 // The fire a special move leaves on the ground (#552).
                 Step::Send(vec![
                     Command::GrantBoon { boon: Boon::EmberWake },
@@ -1174,6 +1183,14 @@ fn run_tour(
         }
         Step::LairsAwake => {
             commands.queue(|world: &mut World| world.resource_mut::<Tuning>().0.hunt.wakes_after = 0.0);
+            true
+        }
+        Step::BossesSoon => {
+            commands.queue(|world: &mut World| {
+                for realm in world.resource_mut::<Tuning>().0.realms.realms.values_mut() {
+                    realm.bosses.iter_mut().for_each(|boss| boss.seconds = 0.0);
+                }
+            });
             true
         }
         Step::FindsNear => {
