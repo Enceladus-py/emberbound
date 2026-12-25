@@ -265,15 +265,21 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         MealPower(meal) => super::hunt::meal_power(meal),
         MixName(mix) => super::hunt::mix_name(mix),
         MixPower(mix) => super::hunt::mix_power(mix),
-        LairsMove => ["The lairs have moved", "İnler yer değiştirdi"],
-        LairsMoveHint => ["Look for them on your map", "Yeni yerleri haritanda"],
+        LairAsks(challenge) => super::hunt::asks(challenge),
+        LairCalls(challenge) => super::hunt::calls(challenge),
+        LairHow(challenge) => super::hunt::how(challenge),
+        LairHoldLeft => ["{0} s left", "{0} sn kaldı"],
+        LairsOpen => ["Two new lairs open", "İki yeni in açıldı"],
+        LairsOpenHint => ["Look for them on your map", "Yerleri haritanda"],
+        LairShuts => ["The other lair shuts", "Öbür in kapandı"],
+        LairShutsHint => ["New ones open once a boss falls", "Bir boss yenilince yenileri açılır"],
         NewObjectives => ["New objectives", "Yeni hedefler"],
         NewObjectivesHint => ["The old ones made way for others", "Eskilerin yerini başkaları aldı"],
         TideRises => ["A tide rises!", "Akın var!"],
         TideOf => ["{0} on every side", "Her yandan {0}"],
-        LairsWake => ["The lairs stir", "İnler kıpırdanıyor"],
+        LairsWake => ["Two lairs open", "İki in açıldı"],
         LairsWakeHint => {
-            ["Beat a lair's guards and feed your dragon", "Bir inin bekçilerini yen, ejderini doyur"]
+            ["Win one to feed your dragon; the other shuts", "Birini kazan, ejderini doyur; öbürü kapanır"]
         }
         RideBegins => ["On dragonback!", "Ejder sırtında!"],
         RideHint => [
@@ -281,7 +287,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "{0} dinlenince, koştuğunda seni sürünün üstünden taşır",
         ],
         DragonAte => ["{0} has eaten: {1}", "{0} yedi: {1}"],
-        LairLine => ["{0} lair: {1}", "{0} ini: {1}"],
+        LairLine => ["{0} lair: {1}. Reward: {2}", "{0} ini: {1}. Ödül: {2}"],
         MorselReplaces => ["instead of: {0}", "yerine geçeceği: {0}"],
         HallBeaten => ["{0} / {1} beaten", "{0} / {1} yenildi"],
         FoeSlain => ["Slain: {0}", "Yenilen: {0}"],
@@ -703,7 +709,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ObjectiveDone => ["Objective complete", "Görev tamam"],
         ObjectiveFailed => ["Objective missed", "Görev kaçtı"],
         AllObjectivesDone => ["Every objective complete", "Bütün görevler tamam"],
-        ChestFound => ["Chest found: choose a kut", "Sandık bulundu: bir kut seç"],
+        ChestFound => {
+            ["Chest found: an item, and a kut to choose", "Sandık bulundu: bir ekipman ve seçeceğin bir kut"]
+        }
         ObjectivesTally => ["Objectives {0}/{1}", "Görevler {0}/{1}"],
         ObjectiveMet => ["Done", "Tamamlandı"],
         ObjectiveMissed => ["Missed", "Tamamlanmadı"],

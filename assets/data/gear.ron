@@ -14,20 +14,18 @@
 // two common boons. Some rarer items carry a small drawback, so equipping
 // is a choice of build.
 //
-// `drops` (#139) is how items are found. A run rolls for one item when it
-// ends, and once more for each objective it completed. A run that ends
-// before `min_seconds` finds nothing (unless it cleared its realm), so
-// quitting early can't farm items.
-//   chance, chance_per_minute, chance_per_dragon: the run's own roll, which
-//     grows with full minutes survived and elder dragons slain (at most 1).
-//     A realm clear always finds an item.
-//   objective_chance: each completed objective's roll. Completing every
-//     objective of a run makes the first of these sure and at least
-//     `all_objectives_floor`.
+// `drops` (#139) is how items are found once a run has ended: a fallen hero
+// rolls for one. A cleared run rolls for none, as its last boss left one
+// (`field_drops`), unless `pity_runs` is due. A run that ends before
+// `min_seconds` finds nothing (unless it cleared its realm), so quitting
+// early can't farm items.
+//   chance, chance_per_minute, chance_per_dragon: the roll, which grows with
+//     full minutes survived and elder dragons slain (at most 1).
 //   weights, weights_per_minute, weights_per_dragon: how likely each rarity
 //     is: the base weights, plus these per full minute and per elder dragon.
 //   pity_runs: after this many runs (of at least `min_seconds`) in a row
-//     without an Epic or Legendary item, the next item found is at least Epic.
+//     without an Epic or Legendary item, the next item found at a run's end is
+//     at least Epic, and a cleared run is sure to find it.
 //   sell_gold: what a copy of an item sells for, by rarity (#422); a copy
 //     found past the stack of 99 is sold at once.
 (
@@ -111,24 +109,29 @@
     drops: (
         min_seconds: 60.0,
         chance: 0.15,
-        chance_per_minute: 0.04,
+        chance_per_minute: 0.03,
         chance_per_dragon: 0.15,
-        objective_chance: 0.2,
-        all_objectives_floor: Rare,
         weights: (common: 60.0, rare: 28.0, epic: 10.0, legendary: 2.0),
         weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.6, legendary: 0.2),
         weights_per_dragon: (common: 0.0, rare: 6.0, epic: 4.0, legendary: 2.0),
         pity_runs: 8,
         sell_gold: (common: 20, rare: 40, epic: 80, legendary: 160),
     ),
-    // How the slain drop items as glowing pickups in a fight (#422): the
-    // chance a lesser monster, an elite and a boss drops one, then its
-    // rarity by these weights plus the next for each full minute of the run.
-    // These draw from the drops' own random source, never the run's.
+    // The items of the run itself (#422, #609), aimed at 2 to 4 for a cleared
+    // run. Lesser monsters drop none.
+    //   elite: the chance an elite drops one (the grudge elite always does).
+    //   boss: the chance that one of the bosses between the realm's first and
+    //     its last drops one, shared out among them. The first drops none, and
+    //     neither do those of the encore.
+    //   prize: the least rarity of what the realm's last boss always drops,
+    //     and of what the first full list of objectives gives.
+    //   weights, weights_per_minute: how likely each rarity is: the first,
+    //     plus the next for each full minute of the run.
+    // These draw from dice of their own, never the run's.
     field_drops: (
-        monster: 0.001,
         elite: 0.1,
         boss: 0.4,
+        prize: Rare,
         weights: (common: 70.0, rare: 24.0, epic: 5.0, legendary: 1.0),
         weights_per_minute: (common: 0.0, rare: 1.0, epic: 0.5, legendary: 0.15),
     ),

@@ -14,8 +14,8 @@
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
-//! objectives to find on the ground, near enough to see; with `hunt`, a lair,
-//! its morsel and the dragon fed; with `feast`, a lair of every other realm
+//! objectives to find on the ground, near enough to see; with `hunt`, the lairs'
+//! challenges, a morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
 //! into each other and dragon duets; with `ride`, the hero carried by three
 //! dragons; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
@@ -42,13 +42,14 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
 use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
-    CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, Tuning,
+    CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunStats, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
 use emberbound_domain::hub::NpcId;
+use emberbound_domain::hunt::Meal;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
@@ -95,6 +96,8 @@ enum Step {
     FindsNear,
     /// Let the lairs of the hunt wake from the run's start.
     LairsAwake,
+    /// Have the dragon friend hold the powers of these meals.
+    Fed(Vec<Meal>),
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
@@ -411,78 +414,82 @@ fn goals() -> Vec<Step> {
     steps
 }
 
-/// The hunt (#567): a lair, its guards, the morsel they leave, the dragon
-/// fed, and a third morsel that would put out the oldest power. The lairs lie
-/// as `scenarios/hunt_feeds_dragon.ron` says.
+/// The hunt (#567, #610): each of a lair's three challenges, the morsel, the
+/// dragon fed, a meal that would put out the oldest power, and the lairs on
+/// the map. They lie as `scenarios/lair_*.ron` say.
 fn hunt() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("hunt-{name}"));
     let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
     let win = || Step::Send(vec![Command::SmiteMonsters, Command::Heal]);
     // A level-up's offer freezes the fight until it is answered.
     let pick = || Step::Send(vec![Command::ChooseBoon { index: 0 }; 2]);
-    vec![
-        Step::Wait(60),
-        Step::LairsAwake,
-        Step::Go(GameState::MainMenu),
-        Step::Wait(20),
-        Step::Clear,
-        Step::Send(vec![
-            Command::SetLoadout {
-                hero: HeroId::Warrior,
-                weapon: None,
-                dragon: DragonId::Cinder,
-                realm: RealmId::Emberwood,
-            },
-            Command::StartRun { seed: Some(1) },
-        ]),
-        Step::Reach(GameState::InRun),
-        Step::Wait(60),
+    let start = |seed: u64| {
+        let loadout = Command::SetLoadout {
+            hero: HeroId::Warrior,
+            weapon: None,
+            dragon: DragonId::Cinder,
+            realm: RealmId::Emberwood,
+        };
+        [
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![loadout, Command::StartRun { seed: Some(seed) }]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(60),
+        ]
+    };
+    let mut steps = vec![Step::Wait(60), Step::LairsAwake];
+    // A giant goblin's.
+    steps.extend(start(3));
+    steps.extend([
         shot("start"),
-        go(574.0, 328.0),
+        go(-482.0, -648.0),
         Step::Wait(50),
         shot("lair"),
-        go(625.0, 328.0),
-        Step::Wait(25),
-        shot("guards"),
+        go(-440.0, -648.0),
+        Step::Wait(35),
+        shot("giant"),
         win(),
         Step::Wait(30),
         shot("morsel"),
-        go(664.0, 328.0),
+        go(-392.0, -648.0),
         Step::Wait(30),
         pick(),
         Step::Wait(75),
         shot("fed"),
-        go(232.0, -984.0),
-        Step::Wait(10),
-        win(),
-        // Back beside the morsel, wherever the guards knocked the hero.
-        go(232.0, -984.0),
-        Step::Wait(30),
-        pick(),
-        Step::Wait(80),
-        shot("mix"),
-        Step::Speak(Lang::Tr),
-        go(184.0, 773.0),
-        Step::Wait(25),
-        win(),
-        go(184.0, 773.0),
-        Step::Wait(30),
-        pick(),
-        Step::Wait(150),
-        shot("replaces-tr"),
-        Step::Speak(Lang::En),
+    ]);
+    // Bats' ground to hold, and a slime that runs.
+    steps.extend(start(1));
+    steps.extend([
+        go(-936.0, -152.0),
+        Step::Wait(240),
+        go(-936.0, -152.0),
+        Step::Wait(20),
+        shot("hold"),
         Step::Pause(PauseScreen::Map),
         Step::Send(vec![Command::Pause]),
         Step::Wait(90),
         shot("map"),
         Step::Send(vec![Command::Resume]),
         Step::Wait(20),
-    ]
+        Step::Speak(Lang::Tr),
+        Step::Fed(vec![Meal::Goblin, Meal::Wyrmling]),
+        go(808.0, -488.0),
+        Step::Wait(50),
+        shot("runaway-tr"),
+        win(),
+        pick(),
+        Step::Wait(150),
+        shot("replaces-tr"),
+        Step::Speak(Lang::En),
+    ]);
+    steps
 }
 
 /// A lair of every other realm (#580) and the dragon friend eating there and
-/// growing (#581), a few pictures of each. The lairs lie as the scenarios
-/// `hunt_*.ron` say.
+/// growing (#581), a few pictures of each: the giants' of the scenarios
+/// `hunt_*.ron`.
 fn feast() -> Vec<Step> {
     let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
     // An offer of kut freezes the fight; an answer can come too early.
@@ -492,10 +499,10 @@ fn feast() -> Vec<Step> {
     };
     let mut steps = vec![Step::Wait(60), Step::LairsAwake];
     for (name, realm, dragon, (x, y)) in [
-        ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-1064.0, 8.0)),
-        ("kumsar", RealmId::Sunscar, DragonId::Rime, (-104.0, 728.0)),
-        ("sazkara", RealmId::Marsh, DragonId::Volta, (728.0, -72.0)),
-        ("kulzar", RealmId::Caldera, DragonId::Mossback, (952.0, 392.0)),
+        ("buzkar", RealmId::Frostfang, DragonId::Cinder, (-712.0, -936.0)),
+        ("kumsar", RealmId::Sunscar, DragonId::Rime, (-392.0, -648.0)),
+        ("sazkara", RealmId::Marsh, DragonId::Volta, (-616.0, -568.0)),
+        ("kulzar", RealmId::Caldera, DragonId::Mossback, (-728.0, -952.0)),
     ] {
         let shot = |part: &str| Step::Shot(format!("feast-{name}-{part}"));
         steps.extend([
@@ -504,13 +511,13 @@ fn feast() -> Vec<Step> {
             Step::Clear,
             Step::Send(vec![
                 Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon, realm },
-                Command::StartRun { seed: Some(1) },
+                Command::StartRun { seed: Some(3) },
             ]),
             Step::Reach(GameState::InRun),
             Step::Wait(60),
             go(x - 40.0, y),
             Step::Wait(30),
-            shot("guards"),
+            shot("giant"),
             Step::Send(vec![Command::SmiteMonsters, Command::Heal]),
             Step::Wait(30),
         ]);
@@ -735,14 +742,14 @@ fn store(lang: Lang) -> Vec<Step> {
                 dragon: DragonId::Cinder,
                 realm: RealmId::Emberwood,
             },
-            Command::StartRun { seed: Some(1) },
+            Command::StartRun { seed: Some(3) },
         ]),
         Step::Reach(GameState::InRun),
     ]);
     for _ in 0..14 {
         steps.extend([fighting(55), Step::Wait(60), Step::Send(picks())]);
     }
-    steps.extend([go(625.0, 328.0), Step::Wait(45)]);
+    steps.extend([Step::Fed(vec![Meal::Slime, Meal::Bat]), go(-440.0, -648.0), Step::Wait(45)]);
     steps.extend(clear("hunt"));
 
     // A level-up's offer, over the fight.
@@ -1146,6 +1153,11 @@ fn run_tour(
         }
         Step::LairsAwake => {
             commands.queue(|world: &mut World| world.resource_mut::<Tuning>().0.hunt.wakes_after = 0.0);
+            true
+        }
+        Step::Fed(meals) => {
+            let held = meals.clone();
+            commands.queue(|world: &mut World| world.resource_mut::<RunStats>().hunt.held = held);
             true
         }
         Step::FindsNear => {

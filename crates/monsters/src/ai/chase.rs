@@ -5,6 +5,7 @@ use emberbound_core::{Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
 
 use super::Brain;
+use super::flee::Runaway;
 use super::steering::Detour;
 use crate::hero::HeroPos;
 use crate::route::Trail;
@@ -18,7 +19,7 @@ pub(super) fn chase(
     hero: HeroPos,
     trail: Res<Trail>,
     tuning: Res<Tuning>,
-    mut chasers: Query<(&Transform, &Brain, &mut Detour, &mut Velocity), With<Monster>>,
+    mut chasers: Query<(&Transform, &Brain, &mut Detour, &mut Velocity), (With<Monster>, Without<Runaway>)>,
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();

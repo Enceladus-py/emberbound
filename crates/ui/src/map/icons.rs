@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{SpriteId, SpriteLibrary};
+use emberbound_domain::hunt::Challenge;
 use emberbound_domain::objective::{ObjectiveKind, Place};
 use emberbound_pixelart::MapIcon;
 
@@ -84,6 +85,15 @@ pub(crate) fn kind_icon(kind: ObjectiveKind) -> MapIcon {
         ObjectiveKind::Captive => MapIcon::Cage,
         ObjectiveKind::Cache => MapIcon::Hoard,
         ObjectiveKind::Wisp => MapIcon::Wisp,
+    }
+}
+
+/// The picture of a lair, by what it asks (#610).
+pub(crate) fn lair_icon(challenge: Challenge) -> MapIcon {
+    match challenge {
+        Challenge::Hold => MapIcon::LairHold,
+        Challenge::Giant => MapIcon::LairGiant,
+        Challenge::Runaway => MapIcon::LairRunaway,
     }
 }
 

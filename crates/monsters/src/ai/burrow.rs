@@ -11,7 +11,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, ContactDamage, Elite, Invulnerable, Monster, SpriteAnim, SpriteId, SpriteLibrary, Tuning, Velocity,
+    Body, ContactDamage, Elite, Invulnerable, LairGuard, Monster, SpriteAnim, SpriteId, SpriteLibrary,
+    Tuning, Velocity,
 };
 use emberbound_domain::bestiary::Behavior;
 use emberbound_domain::math;
@@ -78,6 +79,7 @@ type Wurm<'a> = (
     Option<&'a mut Sprite>,
     Option<&'a mut SpriteAnim>,
     Option<&'a Elite>,
+    Option<&'a LairGuard>,
 );
 
 pub(super) fn burrow(
@@ -104,6 +106,7 @@ pub(super) fn burrow(
         sprite,
         anim,
         elite,
+        guard,
     ) in &mut wurms
     {
         let Behavior::Burrow { burrow_speed, windup, surface_time } = brain.behavior else { continue };
@@ -163,8 +166,8 @@ pub(super) fn burrow(
         if let (Some(id), Some(mut sprite), Some(mut anim)) = (show, sprite, anim) {
             sprites.switch(&mut sprite, &mut anim, id);
         }
-        // An elite keeps its size through the tremble.
-        let size = elite.map_or(1.0, |elite| elite.size);
+        // An elite or a giant keeps its size through the tremble.
+        let size = super::drawn_size(elite, guard);
         let scale = Vec3::new(size * (1.0 + tremble), size * (1.0 - tremble * 0.5), 1.0);
         if transform.scale != scale {
             transform.scale = scale;

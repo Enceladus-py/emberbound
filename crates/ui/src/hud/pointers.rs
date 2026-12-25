@@ -17,7 +17,7 @@ use emberbound_domain::lexicon::Key;
 use emberbound_domain::world::TILE_SIZE;
 use emberbound_pixelart::MapIcon;
 
-use crate::map::icons::{ARROW, map_icon, place_icon, show_icon, turn_icon};
+use crate::map::icons::{ARROW, lair_icon, map_icon, place_icon, show_icon, turn_icon};
 use crate::map::sights::{Sights, paces};
 use crate::theme::{self, font};
 use crate::widgets::{label, say_with, set_text, text_shadow};
@@ -275,14 +275,15 @@ fn point(
         .enumerate()
         .filter(|&(index, &(at, _))| index == 0 || near(at))
         .map(|(_, (at, place))| (place_icon(place), *at));
-    // The hunt (#567) is what there is to choose between fights: its nearest
-    // lair is always pointed at, but not while a boss is out.
-    let lair = sights.lairs(hero).first().filter(|_| boss.is_none()).map(|&(at, _)| (MapIcon::Lair, at));
+    // The hunt (#567) is what there is to choose between fights: both open
+    // lairs are always pointed at, but not while a boss is out.
+    let lairs = sights.lairs(hero);
+    let lairs = lairs.iter().filter(|_| boss.is_none()).map(|(at, lair)| (lair_icon(lair.challenge), *at));
     let elite =
         sights.elite().into_iter().chain(sights.grudge()).find(|&at| near(at)).map(|at| (MapIcon::Elite, at));
     let shown = uncluttered(
         boss.into_iter()
-            .chain(lair)
+            .chain(lairs)
             .chain(ranked(goals, elite))
             .filter_map(|(icon, world)| target(icon, world)),
     );

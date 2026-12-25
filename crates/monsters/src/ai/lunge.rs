@@ -1,7 +1,7 @@
 //! `Behavior::Lunge`: close in, wind up visibly, dash in a straight line.
 
 use bevy::prelude::*;
-use emberbound_core::{ContactDamage, Elite, Monster, Tuning, Velocity};
+use emberbound_core::{ContactDamage, Elite, LairGuard, Monster, Tuning, Velocity};
 use emberbound_domain::bestiary::Behavior;
 use emberbound_domain::math;
 
@@ -53,6 +53,7 @@ pub(super) fn lunge(
             &mut Velocity,
             &mut ContactDamage,
             Option<&Elite>,
+            Option<&LairGuard>,
         ),
         With<Monster>,
     >,
@@ -60,7 +61,8 @@ pub(super) fn lunge(
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
     let (ai, steering) = (&tuning.bestiary.ai.lunge, &tuning.bestiary.ai.steering);
-    for (mut transform, brain, mut detour, mut state, mut velocity, mut contact, elite) in &mut lungers {
+    for (mut transform, brain, mut detour, mut state, mut velocity, mut contact, elite, guard) in &mut lungers
+    {
         let Behavior::Lunge { windup, lunge_speed, lunge_time, knockback } = brain.behavior else { continue };
         let position = transform.translation.truncate();
         let offset = hero_pos - position;
@@ -110,8 +112,8 @@ pub(super) fn lunge(
         if contact.shove != shove {
             contact.shove = shove;
         }
-        // An elite keeps its size through the squash and stretch.
-        let size = elite.map_or(1.0, |elite| elite.size);
+        // An elite or a giant keeps its size through the squash and stretch.
+        let size = super::drawn_size(elite, guard);
         let scale = (scale.truncate() * size).extend(1.0);
         if transform.scale != scale {
             transform.scale = scale;

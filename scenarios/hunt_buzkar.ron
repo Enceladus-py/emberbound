@@ -1,28 +1,35 @@
-// The hunt in Buzkar (#580): each of its lesser foes has a lair: frost slimes, ice bats, snow
-// wolves and yetis. The hero visits all four after they wake, beats their guards and stands by each
-// morsel; the dragon friend ends with the powers of the last two.
+// The hunt in Buzkar (#567, #580, #610), twice. The hero wins one of the two open lairs and feeds
+// the dragon friend, which shuts the other; a boss falls, a new pair opens, and the hero wins one
+// of those.
 (
-    seed: 1,
-    ticks: 3200,
+    seed: 3,
+    ticks: 2752,
+    boss_rush: true,
     loadout: (Warrior, Cinder, Frostfang),
     commands: [
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 340), SmiteMonsters, Heal,
-        // FrostSlime
-        Teleport(pos: (504.0, -1064.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // IceBat
-        Teleport(pos: (-344.0, 1112.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // SnowWolf
-        Teleport(pos: (1064.0, 408.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // Yeti
-        Teleport(pos: (-1064.0, 8.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        // SnowWolf: Giant
+        Teleport(pos: (-712.0, -936.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-712.0, -936.0)), Wait(ticks: 65), Heal,
+        // The boss falls, and the next pair opens.
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10), SmiteDragon,
+        Heal, Wait(ticks: 60), SmiteDragon, Heal, Wait(ticks: 60),
+        // IceBat: Giant
+        Teleport(pos: (-472.0, -136.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-472.0, -136.0)), Wait(ticks: 65), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 2400, meals: []),
-        At(tick: 3199, meals: ["SnowWolf", "Yeti"]),
+        At(tick: 2439, meals: [], lairs_open: 2),
+        At(tick: 2529, lairs_open: 0),
+        At(tick: 2661, lairs_open: 2),
+        At(tick: 2751, meals: ["SnowWolf", "IceBat"], lairs_opened_at_least: 1),
     ],
 )

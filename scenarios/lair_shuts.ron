@@ -1,0 +1,33 @@
+// Eating at one lair shuts the other (#610): the hero wins the giant's lair, then stands in the
+// other for longer than its ground takes to hold, and nothing comes of it.
+(
+    seed: 3,
+    ticks: 4510,
+    loadout: (Warrior, Cinder, Emberwood),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        // Goblin: Giant
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 65), Heal,
+        // The other one is shut: standing in it brings nobody and feeds no one.
+        Teleport(pos: (648.0, 392.0)), Wait(ticks: 180), SmiteMonsters, Heal, Wait(ticks: 180),
+        SmiteMonsters, Heal, Wait(ticks: 180), SmiteMonsters, Heal, Wait(ticks: 180), SmiteMonsters,
+        Heal, Wait(ticks: 180), SmiteMonsters, Heal, Wait(ticks: 180), SmiteMonsters, Heal,
+        Wait(ticks: 180), SmiteMonsters, Heal, Wait(ticks: 180), SmiteMonsters, Heal,
+        Wait(ticks: 180), SmiteMonsters, Heal, Wait(ticks: 180), SmiteMonsters, Heal,
+        Wait(ticks: 180), SmiteMonsters, Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2439, lairs_open: 2),
+        At(tick: 2529, lairs_open: 0),
+        At(tick: 4509, meals: ["Goblin"], lairs_open: 0),
+    ],
+)

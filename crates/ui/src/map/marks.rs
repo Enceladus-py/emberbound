@@ -6,7 +6,7 @@ use emberbound_core::SpriteLibrary;
 use emberbound_pixelart::MapIcon;
 
 use super::ground::{Area, plane};
-use super::icons::{HERO, IconSize, SIDE, map_icon, place_icon, show_icon, turn_icon};
+use super::icons::{HERO, IconSize, SIDE, lair_icon, map_icon, place_icon, show_icon, turn_icon};
 use super::sights::Sights;
 use super::{crisp, snapped};
 
@@ -96,7 +96,7 @@ pub(super) fn drawn(view: &View, sights: &Sights, monsters: usize, size: f32) ->
         .filter(|mark| view.holds(mark.at))
         .collect();
     // The nearest last, so it lies on top where two meet.
-    drawn.extend(sights.lairs(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Lair, at)));
+    drawn.extend(sights.lairs(hero).iter().rev().map(|(at, lair)| pinned(lair_icon(lair.challenge), *at)));
     drawn.extend(sights.places(hero).iter().rev().map(|(at, place)| pinned(place_icon(place), *at)));
     drawn.extend(sights.elite().into_iter().chain(sights.grudge()).map(|at| pinned(MapIcon::Elite, at)));
     drawn.extend(sights.bosses(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Boss, at)));

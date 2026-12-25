@@ -86,9 +86,12 @@ None of these needs an extra button or menu:
 
 - **Riding your dragon**: once it has grown, run one way for a second and it carries you, fast,
   over trees, water and the horde. Then it rests a while.
-- **The hunt**: four lairs lie on the map of every realm. Beat a lair's guards and stand by the morsel
-  they leave, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
-  The lairs move whenever a boss falls.
+- **The hunt**: between two bosses a pair of lairs stands open. One may ask you to hold its ground,
+  another to beat a giant, another to catch a meal that runs away; the map shows which. Win one, stand by
+  the morsel, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
+  Eating at one lair shuts the other, so choose; the next two open once a boss has fallen.
+- **Items** are few and worth having: a cleared realm gives two to four. Its last boss always leaves a good
+  one, and so does your first full list of objectives; those you finish after that pay more gold.
 - **Perfect dodge**: turn a blow aside just as your special move begins, and time slows and your next
   strike lands harder.
 - **Knocked into things**: throw a foe into a tree, a rock or another foe, and it is hurt and dazed.

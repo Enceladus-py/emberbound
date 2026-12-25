@@ -1,6 +1,6 @@
 //! Gear drops (#139), as the app finds them: when a run ends, a frame
 //! system weighs what it did ([`RunResult`]: time, elder dragons,
-//! objectives, a clear) with the gear table's drop rules
+//! a clear) with the gear table's drop rules
 //! (`Tuning::gear`, [`emberbound_domain::gear::GearTable::roll_drops`]),
 //! keeps the items in the profile with what the hero gathered in the field
 //! (#422; a copy past the stack becomes gold, and the pity count is saved
@@ -34,13 +34,7 @@ impl Plugin for GearDropsPlugin {
 
 /// What the run that just ended did, as the drop rules weigh it.
 pub(crate) fn run_result(stats: &RunStats, cleared: bool) -> RunResult {
-    RunResult {
-        seconds: stats.elapsed,
-        dragons_slain: stats.dragons_slain,
-        objectives_done: stats.objectives_done(),
-        objectives_total: stats.objectives.0.len() as u32,
-        cleared,
-    }
+    RunResult { seconds: stats.elapsed, dragons_slain: stats.dragons_slain, cleared }
 }
 
 /// The random source a run's drops draw from.
