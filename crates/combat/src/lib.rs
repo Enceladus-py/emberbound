@@ -22,6 +22,7 @@ mod companion;
 mod contact;
 mod curse;
 mod damage;
+mod dodge;
 mod flail;
 mod lava;
 mod loot;
@@ -77,6 +78,7 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<sword::SwingCooldown>()
             .init_resource::<damage::Rebirths>()
+            .init_resource::<dodge::Dodging>()
             .init_resource::<wake::Trail>()
             // Run variety: the newer kut's state.
             .add_message::<blows::BlowLanded>()
@@ -98,6 +100,7 @@ impl Plugin for CombatPlugin {
                     (
                         sword::reset,
                         damage::reset_rebirths,
+                        dodge::reset,
                         wake::reset,
                         shadowstep::reset,
                         synergy::reset_comet,
@@ -133,7 +136,7 @@ impl Plugin for CombatPlugin {
                         smoulder::burn,
                         projectile::launch,
                         projectile::home,
-                        projectile::reflect,
+                        (dodge::begin, dodge::see_shots, projectile::reflect).chain(),
                         projectile::strike,
                         beam::sweep,
                         projectile::turn_back,
@@ -158,6 +161,7 @@ impl Plugin for CombatPlugin {
                         poison::wear,
                         curse::lift,
                         ward::recharge,
+                        dodge::judge,
                         damage::resolve,
                         (lifesteal::drink, execute::judge, stormcall::arc, rimebite::chill, smoulder::kindle)
                             .chain(),
@@ -172,6 +176,7 @@ impl Plugin for CombatPlugin {
                         bloom::mend,
                         regen::regenerate,
                         second_wind::breathe,
+                        dodge::remember,
                     )
                         .chain()
                         .in_set(GameSet::Resolve.of(Owner::Combat)),

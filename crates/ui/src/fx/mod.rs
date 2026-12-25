@@ -1,9 +1,10 @@
 //! World-space feedback during a run: the aim pointer, damage numbers, hit
-//! flashes, hit reactions, particle effects, the Dragon Whistle's cue and a
+//! flashes, a perfect dodge, hit reactions, particle effects, the Dragon Whistle's cue and a
 //! boss's fog. Purely cosmetic; everything is run-scoped.
 
 mod aim;
 mod damage_numbers;
+mod dodge;
 mod flash;
 mod fog;
 mod particles;
@@ -17,6 +18,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((
         aim::plugin,
         damage_numbers::plugin,
+        dodge::plugin,
         flash::plugin,
         fog::plugin,
         particles::plugin,

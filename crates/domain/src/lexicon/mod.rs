@@ -373,6 +373,8 @@ pub enum Key {
     ScrollsFound,
     /// Over the hero when a scroll is gathered: `{0}` its title.
     ScrollPicked,
+    /// The word over the hero for a perfect dodge (#555).
+    PerfectDodge,
     /// Over the hero when every scroll of the realm is found already: the
     /// copy sells for `{0}`.
     ScrollSpare,
@@ -1157,6 +1159,7 @@ impl Key {
             Key::ScrollsNone,
             Key::ScrollsFound,
             Key::ScrollPicked,
+            Key::PerfectDodge,
             Key::ScrollSpare,
             Key::ScrollsThisRun,
         ]);
