@@ -5,6 +5,7 @@
 // kills at this seed; with a ball that knows no finisher, about 60.
 (
     seed: 16,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 600,
     loadout: (Wyrmcaller, Cinder, Emberwood),
     weapon: ChainFlail,

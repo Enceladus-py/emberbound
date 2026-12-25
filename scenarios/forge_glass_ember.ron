@@ -5,6 +5,7 @@
 // (at this seed, 6 kills by tick 120 with the build, 3 without).
 (
     seed: 22,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 300,
     loadout: (Warrior, Cinder, Emberwood),
     weapon: Longsword,

@@ -29,8 +29,8 @@ pub use self::bosses::{
     SummonerPattern, VenomPools,
 };
 pub use self::monsters::{
-    Behavior, Evade, IceTrail, MAX_BEAMS, MAX_CRACKS, MAX_HEADS, MAX_ISLANDS, MAX_METEORS, MAX_PACK,
-    MAX_PORTALS, MAX_SPLIT, MonsterKind, MonsterSpec, Shield, Split, Venom,
+    Behavior, Burst, Drum, Evade, IceTrail, MAX_BEAMS, MAX_CRACKS, MAX_HEADS, MAX_ISLANDS, MAX_METEORS,
+    MAX_PACK, MAX_PORTALS, MAX_SPLIT, MonsterKind, MonsterSpec, Shield, Split, Venom,
 };
 
 pub use self::slain::{Foe, Slain};

@@ -7,6 +7,7 @@
 (
     seed: 12,
     boss_rush: true,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 11400,
     commands: [
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,

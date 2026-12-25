@@ -22,6 +22,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::bestiary::MonsterKind;
 use crate::command::Command;
 use crate::forge::ForgeNode;
 use crate::gear::GearId;
@@ -67,6 +68,11 @@ pub struct Scenario {
     /// not play the minutes before one (#596).
     #[serde(default)]
     pub boss_rush: bool,
+    /// The only kinds of monster the realm sends, so a scenario that counts
+    /// blows and kills keeps its foes as realms gain new ones (#598); all
+    /// the realm's if absent.
+    #[serde(default)]
+    pub foes: Option<Vec<MonsterKind>>,
     /// How many ticks to play.
     pub ticks: u64,
     /// Played from the start of the run (see `command`).

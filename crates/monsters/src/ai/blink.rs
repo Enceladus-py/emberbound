@@ -311,7 +311,7 @@ mod tests {
             .world_mut()
             .spawn((
                 Monster { kind: MonsterKind::Wisp, xp_reward: 1 },
-                Brain { behavior: behavior(), speed: 30.0 },
+                Brain::new(behavior(), 30.0),
                 Blinking::new(rest),
                 Velocity::default(),
                 ContactDamage::new(9.0),

@@ -190,6 +190,16 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         | Imp
         | ImpFaded
         | AshWraith
+        | Boar
+        | Drummer
+        | IceThrower
+        | FrostSprite
+        | Vulture
+        | BurstBeetle
+        | Mosquito
+        | Crocodile
+        | EmberHound
+        | CinderBomb
         | TileGrass
         | TileTallGrass
         | TileFlowers
@@ -393,6 +403,16 @@ fn animated_actors_have_at_least_two_frames() {
         ImpFaded,
         ObsidianGolem,
         AshWraith,
+        Boar,
+        Drummer,
+        IceThrower,
+        FrostSprite,
+        Vulture,
+        BurstBeetle,
+        Mosquito,
+        Crocodile,
+        EmberHound,
+        CinderBomb,
         DragonMoss,
         DragonFrost,
         DragonAshen,

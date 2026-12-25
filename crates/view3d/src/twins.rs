@@ -157,14 +157,15 @@ impl Class {
             | AurelionHatchling | AurelionFledgling | AurelionDrake | Slime | Bat | Goblin | Wyrmling
             | FrostSlime | IceBat | Yeti | SnowWolf | Scarab | MummyArcher | DuneScorpion | SandWurm
             | SandMound | BogToad | Leech | DrownedKnight | Wisp | WispFaded | MagmaSlime | Imp
-            | ImpFaded | ObsidianGolem | AshWraith | DragonMoss | DragonFrost | DragonAshen
-            | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch | LeechMother
-            | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
-            | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
-            | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | LoreScroll
-            | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth | EmberCoal
-            | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard | EagleCage
-            | SealedHoard | MarshLight | Lair | Morsel | GearIcons | SmithIdle | SmithTalk
+            | ImpFaded | ObsidianGolem | AshWraith | Boar | Drummer | IceThrower | FrostSprite | Vulture
+            | BurstBeetle | Mosquito | Crocodile | EmberHound | CinderBomb | DragonMoss | DragonFrost
+            | DragonAshen | YetiChieftain | FrostShaman | DragonFrostTrue | DrownedCaptain | BogWitch
+            | LeechMother | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent
+            | IcePillar | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing
+            | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest
+            | LoreScroll | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth
+            | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard
+            | EagleCage | SealedHoard | MarshLight | Lair | Morsel | GearIcons | SmithIdle | SmithTalk
             | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
             | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
             | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats
@@ -902,6 +903,16 @@ mod tests {
             ImpFaded,
             ObsidianGolem,
             AshWraith,
+            Boar,
+            Drummer,
+            IceThrower,
+            FrostSprite,
+            Vulture,
+            BurstBeetle,
+            Mosquito,
+            Crocodile,
+            EmberHound,
+            CinderBomb,
             Heart,
             GoblinMerchant,
             GoblinMerchantIdle,

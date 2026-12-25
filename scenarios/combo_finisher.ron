@@ -9,6 +9,7 @@
 // have closed in on the hero by the first blow, which it does on few seeds.
 (
     seed: 7,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 330,
     weapon: Longsword,
     commands: [

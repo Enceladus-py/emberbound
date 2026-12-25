@@ -252,6 +252,11 @@ pub fn ice_bat() -> Vec<Canvas> {
 /// eye, a pale ruff and belly, a bushy tail held up behind. Its legs
 /// reach out, then pass under it.
 pub fn snow_wolf() -> Vec<Canvas> {
+    snow_wolf_rows().iter().map(|rows| outlined_art(rows)).collect()
+}
+
+/// The snow wolf's two frames, before they are coloured and outlined.
+pub(super) fn snow_wolf_rows() -> [[&'static str; 16]; 2] {
     const REACHING: [&str; 16] = [
         "................",
         "................",
@@ -288,7 +293,7 @@ pub fn snow_wolf() -> Vec<Canvas> {
         "..kk...kk.kk..kk",
         "................",
     ];
-    vec![outlined_art(&REACHING), outlined_art(&PASSING)]
+    [REACHING, PASSING]
 }
 
 /// Buzkar's yeti (20x20): a grey-furred brute with short cream horns, a

@@ -384,9 +384,9 @@ mod tests {
     fn a_realms_monsters_are_listed_once_each_in_order() {
         let woods = Realms::shipped();
         let woods = woods.spec(RealmId::Emberwood);
-        use MonsterKind::{Bat, Goblin, Slime, Wyrmling};
-        assert_eq!(woods.monsters(true), [Slime, Bat, Goblin]);
-        assert_eq!(woods.monsters(false), [Slime, Bat, Goblin, Wyrmling]);
+        use MonsterKind::{Bat, Boar, Drummer, Goblin, Slime, Wyrmling};
+        assert_eq!(woods.monsters(true), [Slime, Bat, Goblin, Boar, Drummer]);
+        assert_eq!(woods.monsters(false), [Slime, Bat, Goblin, Boar, Drummer, Wyrmling]);
     }
 
     /// Regression: Emberwood's ground is the valley's, number for number.
@@ -409,7 +409,7 @@ mod tests {
             [(BossKind::MossWyrm, 50), (BossKind::FrostDrake, 60), (BossKind::AshenTyrant, 75)]
         );
         assert_eq!(woods.final_boss(), Some(BossKind::AshenTyrant));
-        assert_eq!(woods.stages.len(), 4);
+        assert_eq!(woods.stages.len(), 6);
         assert_eq!(woods.stages[0].monsters, [(MonsterKind::Slime, 1.0)]);
         let text = ron::ser::to_string_pretty(&realms, Default::default()).unwrap();
         assert_eq!(Realms::from_ron(&text), Ok(realms));
@@ -478,7 +478,7 @@ mod tests {
         };
         assert_eq!(snow.stages[0].monsters, [(FrostSlime, 1.0)]);
         let all = kinds(snow, snow.stages.len() - 1);
-        assert_eq!(all, [FrostSlime, IceBat, SnowWolf, Yeti]);
+        assert_eq!(all, [FrostSlime, FrostSprite, IceBat, IceThrower, SnowWolf, Yeti]);
         assert!(all.iter().all(|kind| !kinds(woods, woods.stages.len() - 1).contains(kind)));
         let first_elder = snow.stages.iter().position(|stage| stage.dragons_slain > 0).unwrap();
         assert!(!kinds(snow, first_elder - 1).contains(&Yeti), "no yetis before a boss falls");
@@ -795,7 +795,7 @@ mod tests {
         let dunes = realms.spec(RealmId::Sunscar);
         assert_eq!(kinds(dunes, 0), [DuneScorpion, Scarab]);
         let all = kinds(dunes, dunes.stages.len() - 1);
-        assert_eq!(all, [DuneScorpion, MummyArcher, SandWurm, Scarab]);
+        assert_eq!(all, [BurstBeetle, DuneScorpion, MummyArcher, SandWurm, Scarab, Vulture]);
         for other in [RealmId::Emberwood, RealmId::Frostfang] {
             let spec = realms.spec(other);
             assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");
@@ -848,7 +848,7 @@ mod tests {
         assert_eq!(kinds(marsh, 0), [Leech]);
         assert_eq!(kinds(marsh, 1), [BogToad, Leech]);
         let all = kinds(marsh, marsh.stages.len() - 1);
-        assert_eq!(all, [BogToad, DrownedKnight, Leech, Wisp]);
+        assert_eq!(all, [BogToad, Crocodile, DrownedKnight, Leech, Mosquito, Wisp]);
         for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar] {
             let spec = realms.spec(other);
             assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");
@@ -904,7 +904,7 @@ mod tests {
         let caldera = realms.spec(RealmId::Caldera);
         assert_eq!(kinds(caldera, 0), [AshWraith, MagmaSlime]);
         let all = kinds(caldera, caldera.stages.len() - 1);
-        assert_eq!(all, [AshWraith, Imp, MagmaSlime, ObsidianGolem]);
+        assert_eq!(all, [AshWraith, CinderBomb, EmberHound, Imp, MagmaSlime, ObsidianGolem]);
         for other in [RealmId::Emberwood, RealmId::Frostfang, RealmId::Sunscar, RealmId::Marsh] {
             let spec = realms.spec(other);
             assert!(all.iter().all(|kind| !kinds(spec, spec.stages.len() - 1).contains(kind)), "{other:?}");

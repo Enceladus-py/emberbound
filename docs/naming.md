@@ -130,6 +130,21 @@ Like Sazkara's, each keeps a plain description after its coined name
 | Obsidian golem | **Karkaya** Golem | *kara* (black) + *kaya* (rock): "the black rock" | yes |
 | Ash wraith | **Kulyel** Wraith | *kül* (ash) + *yel* (wind): "the ash-wind", which drifts through anything | yes |
 
+### Newer monsters, two a realm (#598)
+
+| Working name | Realm | Name | Built from | In game |
+|---|---|---|---|---|
+| Boar | Yarpak | **Aziban** Boar | *azı* (tusk) + *yaban* (wild): "the tusked wild one" | yes |
+| Goblin drummer | Yarpak | **Davcin** Drummer | *davul* (drum) + *cin* (jinn): "the drum-jinn" | yes |
+| Icicle thrower | Buzkar | **Buzatan** Imp | *buz* (ice) + *atan* (thrower): "the ice-thrower" | yes |
+| Frost sprite | Buzkar | **Ayazper** Sprite | *ayaz* (frost) + *peri* (fairy): "the frost-fairy" | yes |
+| Vulture | Kumsar | **Leskan** Vulture | *leş* (carrion) + *kanat* (wing): "the carrion-wing" | yes |
+| Bursting beetle | Kumsar | **Patbit** Beetle | *patla-* (to burst) + *bit* (mite, as in Kumbit): "the bursting mite" | yes |
+| Mosquito | Sazkara | **Vizkan** Mosquito | *vız* (buzz) + *kan* (blood): "buzz-blood" | yes |
+| Crocodile | Sazkara | **Batdis** Crocodile | *batak* (bog) + *diş* (tooth): "the bog-tooth" | yes |
+| Ember hound | Kulzar | **Korit** Hound | *kor* (ember) + *it* (dog): "the ember-dog" | yes |
+| Cinder bomb | Kulzar | **Kulpat** Cinder | *kül* (ash) + *patla-* (to burst): "the bursting ash" | yes |
+
 ### Bosses of Buzkar (#192)
 
 Buzkar's own boss chain: the Yeti chieftain, the Frost shaman and Buzhan's

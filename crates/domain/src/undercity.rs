@@ -46,7 +46,7 @@ mod tests {
         all.sort();
         assert_eq!(foes, all);
         for &realm in RealmId::ALL {
-            assert!((6..=9).contains(&hall(&realms, realm).len()), "{realm:?} fits its hall");
+            assert!((6..=12).contains(&hall(&realms, realm).len()), "{realm:?} fits its hall");
         }
     }
 }

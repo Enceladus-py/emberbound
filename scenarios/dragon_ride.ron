@@ -11,6 +11,7 @@
         Hold(intent: (movement: (1.0, 0.0)), ticks: 200), SmiteMonsters, Wait(ticks: 60), Heal,
         Hold(intent: (movement: (-1.0, 0.0)), ticks: 300), Heal, Hold(intent: (movement: (1.0, 0.0)), ticks: 300), Heal,
         Hold(intent: (movement: (-1.0, 0.0)), ticks: 300), Heal, Hold(intent: (movement: (1.0, 0.0)), ticks: 500), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
         At(tick: 40, rides_at_most: 0),

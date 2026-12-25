@@ -6,6 +6,7 @@ use std::fmt;
 
 use crate::achievements::AchievementTable;
 use crate::bestiary::Bestiary;
+use crate::bestiary::MonsterKind;
 use crate::boons::BoonTable;
 use crate::companion::Companions;
 use crate::encounter::Pacing;
@@ -189,6 +190,19 @@ impl Tables {
         }
     }
 
+    /// Every realm sends only `foes`, of those it does (`Scenario::foes`).
+    pub fn only_foes(&mut self, foes: &[MonsterKind]) {
+        for realm in self.realms.realms.values_mut() {
+            let mut stages = realm.stages.clone();
+            stages.iter_mut().for_each(|stage| stage.monsters.retain(|(kind, _)| foes.contains(kind)));
+            stages.retain(|stage| !stage.monsters.is_empty());
+            // A realm with none of them keeps its own.
+            if !stages.is_empty() {
+                realm.stages = stages;
+            }
+        }
+    }
+
     /// Which levels offer a kut in `realm`: fewer where the dragon's meals are
     /// the other big choices (#567).
     pub fn kut_picks(&self, realm: RealmId) -> KutPicks {
@@ -239,7 +253,7 @@ pub(crate) fn check_numbers(name: &str, numbers: &[(&str, f32, bool)]) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bestiary::{MonsterKind, SHIPPED_BESTIARY};
+    use crate::bestiary::SHIPPED_BESTIARY;
     use crate::boons::{Boon, SHIPPED_BOONS};
     use crate::companion::SHIPPED_COMPANIONS;
     use crate::encounter::SHIPPED_PACING;

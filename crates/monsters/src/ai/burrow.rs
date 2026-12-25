@@ -205,7 +205,7 @@ mod tests {
             .world_mut()
             .spawn((
                 Monster { kind: MonsterKind::SandWurm, xp_reward: 1 },
-                Brain { behavior: behavior(), speed: 28.0 },
+                Brain::new(behavior(), 28.0),
                 Body { radius: 8.0, walks: true },
                 Detour::new(&mut rng),
                 Burrowing::new(),

@@ -242,7 +242,7 @@ mod tests {
                 app.world_mut()
                     .spawn((
                         Monster { kind: MonsterKind::SnowWolf, xp_reward: 1 },
-                        Brain { behavior: spec.behavior, speed: spec.speed },
+                        Brain::new(spec.behavior, spec.speed),
                         Detour::new(&mut rng),
                         Velocity::default(),
                         Transform::from_translation(spot.extend(0.0)),

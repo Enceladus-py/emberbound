@@ -9,6 +9,7 @@
 // by 18 s on seeds 1-10).
 (
     seed: 1,
+    foes: [SandWurm, DuneScorpion, MummyArcher, Scarab],
     ticks: 1500,
     loadout: (Warrior, Cinder, Sunscar),
     commands: [

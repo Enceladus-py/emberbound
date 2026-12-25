@@ -57,15 +57,26 @@
             stages: [
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
                 (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                // The newer foes (#598) come in before the first boss does.
+                (
+                    dragons_slain: 0,
+                    after_seconds: 110.0,
+                    monsters: [(Slime, 4.0), (Bat, 3.0), (Goblin, 2.0), (Boar, 1.5)],
+                ),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 210.0,
+                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Boar, 1.5), (Drummer, 0.6)],
+                ),
                 (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 1.0)],
+                    monsters: [(Slime, 3.0), (Bat, 3.0), (Goblin, 3.0), (Boar, 2.0), (Drummer, 0.6), (Wyrmling, 1.0)],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Wyrmling, 3.0)],
+                    monsters: [(Slime, 1.0), (Bat, 3.0), (Goblin, 3.0), (Boar, 2.0), (Drummer, 0.8), (Wyrmling, 3.0)],
                 ),
             ],
             // Yosgar, Buzhan, then Kulhan.
@@ -106,14 +117,44 @@
                     monsters: [(FrostSlime, 6.0), (IceBat, 3.0), (SnowWolf, 1.0)],
                 ),
                 (
+                    dragons_slain: 0,
+                    after_seconds: 110.0,
+                    monsters: [(FrostSlime, 4.0), (IceBat, 3.0), (SnowWolf, 1.0), (IceThrower, 1.5)],
+                ),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 210.0,
+                    monsters: [
+                        (FrostSlime, 3.0),
+                        (IceBat, 3.0),
+                        (SnowWolf, 1.5),
+                        (IceThrower, 1.5),
+                        (FrostSprite, 1.5),
+                    ],
+                ),
+                (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(FrostSlime, 3.0), (IceBat, 3.0), (SnowWolf, 2.0), (Yeti, 1.0)],
+                    monsters: [
+                        (FrostSlime, 3.0),
+                        (IceBat, 3.0),
+                        (SnowWolf, 2.0),
+                        (IceThrower, 1.5),
+                        (FrostSprite, 1.5),
+                        (Yeti, 1.0),
+                    ],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(FrostSlime, 1.0), (IceBat, 3.0), (SnowWolf, 3.0), (Yeti, 3.0)],
+                    monsters: [
+                        (FrostSlime, 1.0),
+                        (IceBat, 2.0),
+                        (SnowWolf, 3.0),
+                        (IceThrower, 2.0),
+                        (FrostSprite, 2.0),
+                        (Yeti, 3.0),
+                    ],
                 ),
             ],
             // Buzkar's own chain (#192): Bozbek, the Yeti chieftain;
@@ -164,14 +205,44 @@
                     monsters: [(DuneScorpion, 4.0), (Scarab, 1.5), (MummyArcher, 3.0)],
                 ),
                 (
+                    dragons_slain: 0,
+                    after_seconds: 110.0,
+                    monsters: [(DuneScorpion, 3.0), (Scarab, 1.5), (MummyArcher, 2.0), (Vulture, 2.0)],
+                ),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 210.0,
+                    monsters: [
+                        (DuneScorpion, 3.0),
+                        (Scarab, 1.5),
+                        (MummyArcher, 2.0),
+                        (Vulture, 1.5),
+                        (BurstBeetle, 1.5),
+                    ],
+                ),
+                (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(DuneScorpion, 3.0), (Scarab, 1.5), (MummyArcher, 3.0), (SandWurm, 1.5)],
+                    monsters: [
+                        (DuneScorpion, 3.0),
+                        (Scarab, 1.5),
+                        (MummyArcher, 2.5),
+                        (Vulture, 1.5),
+                        (BurstBeetle, 1.5),
+                        (SandWurm, 1.5),
+                    ],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(DuneScorpion, 2.0), (Scarab, 2.0), (MummyArcher, 3.0), (SandWurm, 3.0)],
+                    monsters: [
+                        (DuneScorpion, 2.0),
+                        (Scarab, 2.0),
+                        (MummyArcher, 2.5),
+                        (Vulture, 2.0),
+                        (BurstBeetle, 2.0),
+                        (SandWurm, 3.0),
+                    ],
                 ),
             ],
             // Kumsar's own chain (#193): Akratun, the Scorpion Queen, then
@@ -215,14 +286,38 @@
                     monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.0)],
                 ),
                 (
+                    dragons_slain: 0,
+                    after_seconds: 100.0,
+                    monsters: [(Leech, 3.0), (BogToad, 2.0), (Wisp, 2.0), (Mosquito, 0.8)],
+                ),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 180.0,
+                    monsters: [(Leech, 3.0), (BogToad, 2.0), (Wisp, 2.0), (Mosquito, 0.8), (Crocodile, 0.8)],
+                ),
+                (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.5), (DrownedKnight, 1.5)],
+                    monsters: [
+                        (Leech, 3.0),
+                        (BogToad, 2.5),
+                        (Wisp, 2.0),
+                        (Mosquito, 0.8),
+                        (Crocodile, 1.0),
+                        (DrownedKnight, 1.5),
+                    ],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(Leech, 2.0), (BogToad, 3.0), (Wisp, 3.0), (DrownedKnight, 3.0)],
+                    monsters: [
+                        (Leech, 2.0),
+                        (BogToad, 2.5),
+                        (Wisp, 2.5),
+                        (Mosquito, 1.0),
+                        (Crocodile, 1.5),
+                        (DrownedKnight, 3.0),
+                    ],
                 ),
             ],
             // Sazkara's own chain (#194), four bosses long: Bogbas, the
@@ -268,14 +363,44 @@
                     monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0)],
                 ),
                 (
+                    dragons_slain: 0,
+                    after_seconds: 90.0,
+                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.0), (Imp, 2.0), (EmberHound, 0.6)],
+                ),
+                (
+                    dragons_slain: 0,
+                    after_seconds: 150.0,
+                    monsters: [
+                        (MagmaSlime, 3.0),
+                        (AshWraith, 2.0),
+                        (Imp, 2.0),
+                        (EmberHound, 0.6),
+                        (CinderBomb, 1.2),
+                    ],
+                ),
+                (
                     dragons_slain: 1,
                     after_seconds: 0.0,
-                    monsters: [(MagmaSlime, 3.0), (AshWraith, 2.5), (Imp, 2.5), (ObsidianGolem, 1.5)],
+                    monsters: [
+                        (MagmaSlime, 3.0),
+                        (AshWraith, 2.0),
+                        (Imp, 2.0),
+                        (EmberHound, 0.7),
+                        (CinderBomb, 1.5),
+                        (ObsidianGolem, 1.5),
+                    ],
                 ),
                 (
                     dragons_slain: 2,
                     after_seconds: 0.0,
-                    monsters: [(MagmaSlime, 2.0), (AshWraith, 3.0), (Imp, 3.0), (ObsidianGolem, 3.0)],
+                    monsters: [
+                        (MagmaSlime, 2.0),
+                        (AshWraith, 2.5),
+                        (Imp, 2.5),
+                        (EmberHound, 0.8),
+                        (CinderBomb, 1.5),
+                        (ObsidianGolem, 3.0),
+                    ],
                 ),
             ],
             // Kulzar's own chain (#195), the gauntlet, five steps long:

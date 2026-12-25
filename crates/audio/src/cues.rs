@@ -94,27 +94,37 @@ fn death_sound(kind: ActorKind) -> Option<SoundId> {
             | MonsterKind::Scarab
             | MonsterKind::BogToad
             | MonsterKind::Leech
-            | MonsterKind::MagmaSlime,
+            | MonsterKind::MagmaSlime
+            | MonsterKind::BurstBeetle
+            | MonsterKind::CinderBomb,
         ) => SoundId::SlimeDeath,
         ActorKind::Monster(
             MonsterKind::Bat
             | MonsterKind::IceBat
             | MonsterKind::Wisp
             | MonsterKind::Imp
-            | MonsterKind::AshWraith,
+            | MonsterKind::AshWraith
+            | MonsterKind::FrostSprite
+            | MonsterKind::Vulture
+            | MonsterKind::Mosquito,
         ) => SoundId::BatDeath,
         ActorKind::Monster(
             MonsterKind::Goblin
             | MonsterKind::SnowWolf
             | MonsterKind::MummyArcher
-            | MonsterKind::DuneScorpion,
+            | MonsterKind::DuneScorpion
+            | MonsterKind::Drummer
+            | MonsterKind::IceThrower
+            | MonsterKind::EmberHound,
         ) => SoundId::GoblinDeath,
         ActorKind::Monster(
             MonsterKind::Wyrmling
             | MonsterKind::Yeti
             | MonsterKind::SandWurm
             | MonsterKind::DrownedKnight
-            | MonsterKind::ObsidianGolem,
+            | MonsterKind::ObsidianGolem
+            | MonsterKind::Boar
+            | MonsterKind::Crocodile,
         ) => SoundId::WyrmlingDeath,
         ActorKind::Dragon(_) => SoundId::DragonRoar,
         ActorKind::Hero => return None,

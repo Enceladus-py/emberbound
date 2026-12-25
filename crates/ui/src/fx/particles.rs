@@ -124,7 +124,7 @@ fn play_requests(
                 };
                 commands.spawn((DespawnOnExit(GameState::InRun), Flare, library.one_shot(sprite, fps), at));
             }
-            FxKind::ChainArc | FxKind::SkyBolt | FxKind::FrostRing => {
+            FxKind::ChainArc | FxKind::SkyBolt | FxKind::FrostRing | FxKind::DrumRing => {
                 if live_flares >= budget.flares {
                     continue;
                 }
@@ -133,13 +133,11 @@ fn play_requests(
                 // The sky bolt stands on the spot it strikes, the others
                 // lie round their middle.
                 let anchor = if sprite == SpriteId::SkyBolt { Anchor::BOTTOM_CENTER } else { Anchor::CENTER };
-                commands.spawn((
-                    DespawnOnExit(GameState::InRun),
-                    Flare,
-                    library.one_shot(sprite, fps),
-                    anchor,
-                    transform,
-                ));
+                let (mut look, frames) = library.one_shot(sprite, fps);
+                if request.kind == FxKind::DrumRing {
+                    look.color = DRUM_COLOR;
+                }
+                commands.spawn((DespawnOnExit(GameState::InRun), Flare, (look, frames), anchor, transform));
             }
             FxKind::EmberBurst => {
                 let wanted = rng.range(budget.burst.0, budget.burst.1) as usize;
@@ -169,7 +167,7 @@ fn span(kind: FxKind, from: Vec2, to: Option<Vec2>) -> (SpriteId, f32, Transform
                 .with_scale(Vec3::new((gap.length() / ARC_LENGTH).max(0.25), 1.0, 1.0));
             (SpriteId::ChainArc, ARC_FPS, transform)
         }
-        FxKind::FrostRing => {
+        FxKind::FrostRing | FxKind::DrumRing => {
             let reach = (to.distance(from) / FROST_REACH).max(0.25);
             let transform =
                 Transform::from_translation(from.extend(layer::FX)).with_scale(Vec3::splat(reach));
@@ -178,6 +176,9 @@ fn span(kind: FxKind, from: Vec2, to: Option<Vec2>) -> (SpriteId, f32, Transform
         _ => (SpriteId::SkyBolt, BOLT_FPS, Transform::from_translation(from.extend(layer::FX))),
     }
 }
+
+/// The ring of a goblin's drum: war-red.
+const DRUM_COLOR: Color = Color::srgba(1.0, 0.45, 0.25, 0.8);
 
 /// A level-up throws an even ring of golden embers out from the hero.
 fn ring_on_level_up(

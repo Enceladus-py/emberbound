@@ -6,6 +6,7 @@ mod dragons;
 mod effects;
 mod encore_bosses;
 mod evrenya;
+mod foes;
 mod forge_tree;
 mod gear;
 mod glyphs;
@@ -220,6 +221,16 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::ImpFaded => monsters::imp_faded(),
         SpriteId::ObsidianGolem => monsters::obsidian_golem(),
         SpriteId::AshWraith => monsters::ash_wraith(),
+        SpriteId::Boar => foes::boar(),
+        SpriteId::Drummer => foes::drummer(),
+        SpriteId::IceThrower => foes::ice_thrower(),
+        SpriteId::FrostSprite => foes::frost_sprite(),
+        SpriteId::Vulture => foes::vulture(),
+        SpriteId::BurstBeetle => foes::burst_beetle(),
+        SpriteId::Mosquito => foes::mosquito(),
+        SpriteId::Crocodile => foes::crocodile(),
+        SpriteId::EmberHound => foes::ember_hound(),
+        SpriteId::CinderBomb => foes::cinder_bomb(),
         SpriteId::DragonMoss => dragons::moss(),
         SpriteId::DragonFrost => dragons::frost(),
         SpriteId::DragonAshen => dragons::ashen(),
@@ -591,8 +602,8 @@ const JADE_SCALES: [Rgba; 5] = [rgb(0x22685a), rgb(0x3f9e86), rgb(0x2f8270), rgb
 fn accent(id: SpriteId) -> Option<[Rgba; 5]> {
     use SpriteId::*;
     match id {
-        Goblin | GoblinKing => Some(VIOLET_SKIN),
-        Wyrmling | DragonMoss => Some(TEAL_SCALES),
+        Goblin | GoblinKing | Drummer => Some(VIOLET_SKIN),
+        Wyrmling | DragonMoss | Crocodile => Some(TEAL_SCALES),
         BogToad => Some(MAGENTA_HIDE),
         MossbackHatchling | MossbackFledgling | MossbackDrake | AlchemistIdle | AlchemistTalk
         | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse => Some(JADE_SCALES),
@@ -637,6 +648,16 @@ fn is_character(id: SpriteId) -> bool {
                 | DrownedKnight
                 | Wisp
                 | WispFaded
+                | Boar
+                | Drummer
+                | IceThrower
+                | FrostSprite
+                | Vulture
+                | BurstBeetle
+                | Mosquito
+                | Crocodile
+                | EmberHound
+                | CinderBomb
                 | YetiChieftain
                 | FrostShaman
                 | DrownedCaptain
