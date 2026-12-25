@@ -56,14 +56,14 @@ fn the_warrior_keeps_todays_numbers() {
         *weapon,
         WeaponSpec {
             attack: AttackProfile {
-                damage: 12.0,
+                damage: 13.5,
                 crit_chance: 0.05,
                 crit_multiplier: 2.0,
                 knockback: 120.0,
                 hero_blow: false,
             },
             cooldown: 0.42,
-            reach: 26.0,
+            reach: 28.0,
             spread: 75.0,
             slam_every: 0,
             speed: 0.0,

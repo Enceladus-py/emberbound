@@ -177,10 +177,10 @@
         ),
         // A wide sword arc.
         Longsword: (
-            attack: (damage: 12.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
+            attack: (damage: 13.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
             // Seconds between blows, and how far a blow reaches.
             cooldown: 0.42,
-            reach: 26.0,
+            reach: 28.0,
             // How wide a blow is: for an arc, half its sweep in degrees.
             spread: 75.0,
         ),

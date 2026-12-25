@@ -969,7 +969,7 @@ mod tests {
         assert_eq!(texts(&mut app, TileNote(2)), "X1");
         assert_eq!(
             details(&mut app),
-            ["COPPER RING", "COMMON RING", "+5% ATTACK DAMAGE", "ATTACK DAMAGE: 12 > 12.6"]
+            ["COPPER RING", "COMMON RING", "+5% ATTACK DAMAGE", "ATTACK DAMAGE: 13.5 > 14.17"]
         );
         assert_eq!(caption(&mut app), "EQUIP");
 
@@ -981,7 +981,7 @@ mod tests {
                 "LEGENDARY RING",
                 "+12% ATTACK DAMAGE",
                 "-5% MOVEMENT SPEED",
-                "ATTACK DAMAGE: 12 > 13.44",
+                "ATTACK DAMAGE: 13.5 > 15.12",
                 "MOVEMENT SPEED: 83.46 > 79.29",
             ],
             "the speed already counts the Swift Boots worn"

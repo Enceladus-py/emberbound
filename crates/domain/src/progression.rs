@@ -1092,8 +1092,8 @@ mod tests {
         let text = ron::ser::to_string_pretty(&progression, Default::default()).unwrap();
         assert_eq!(Progression::from_ron(&text), Ok(progression));
         let stats = HeroStats::default();
-        assert_eq!((stats.max_health, stats.move_speed, stats.attack.damage), (100.0, 78.0, 12.0));
-        assert_eq!((stats.attack_cooldown, stats.attack_reach, stats.dash_cooldown), (0.42, 26.0, 1.6));
+        assert_eq!((stats.max_health, stats.move_speed, stats.attack.damage), (100.0, 78.0, 13.5));
+        assert_eq!((stats.attack_cooldown, stats.attack_reach, stats.dash_cooldown), (0.42, 28.0, 1.6));
         assert_eq!((stats.pickup_radius, stats.companion_damage, stats.heart_chance), (34.0, 6.0, 0.06));
         assert_eq!(stats.last_stand_boost, LastStand { below: 0.35, damage: 1.5, speed: 1.15 });
     }
@@ -1109,7 +1109,7 @@ mod tests {
         let mut stats = progression.hero_stats(hero, weapon);
         assert_eq!(stats.pickup_radius, 50.0);
         stats.last_stand = true;
-        assert_eq!(stats.sword_attack(0.1).damage, 36.0);
+        assert_eq!(stats.sword_attack(0.1).damage, 40.5);
         let mut progress = progression.progress();
         assert_eq!(progress.add_xp(5), 5);
         assert_eq!(progress.level(), 6);
