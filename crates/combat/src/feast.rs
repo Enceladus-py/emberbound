@@ -20,6 +20,7 @@ use emberbound_core::{
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::hunt::{LairState, Meal};
+use emberbound_domain::math;
 use emberbound_domain::world::WorldMap;
 
 use crate::companion::{Flight, RALLY_TINT};
@@ -186,7 +187,7 @@ fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<(&mut Transform, &mut Sprit
     let view = ViewAngle::get();
     let place = dragon.translation;
     let side = feast.side;
-    let nod = if feast.gulp.is_none() { (feast.eaten * BITES * PI).sin().abs() * NOD } else { 0.0 };
+    let nod = if feast.gulp.is_none() { math::sin(feast.eaten * BITES * PI).abs() * NOD } else { 0.0 };
     let sits = Vec2::new(ASIDE.x * side - nod * side, ASIDE.y - nod);
     let to = feast.at + view.to_ground(sits);
     dragon.translation = place.truncate().lerp(to, ease(feast.down)).extend(place.z);
@@ -200,7 +201,7 @@ fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<(&mut Transform, &mut Sprit
 /// How wide and how tall it is drawn, `t` of the way through its gulp: the
 /// belly swells as the bite goes down, twice, the second time less.
 fn belly(t: f32) -> Vec2 {
-    let swell = (t * 2.0 * PI).sin().abs() * (1.0 - t) * SWELL;
+    let swell = math::sin(t * 2.0 * PI).abs() * (1.0 - t) * SWELL;
     Vec2::new(1.0 + swell, 1.0 + swell * 0.5)
 }
 
