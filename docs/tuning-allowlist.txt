@@ -185,6 +185,9 @@ crates/monsters/src/hydra.rs GUARD_SECONDS engine: forever sentinel, lifted by h
 crates/monsters/src/hydra.rs HEAD_FPS cosmetic: animation rate
 crates/monsters/src/ice_wall.rs GLINT_FPS cosmetic: animation rate
 crates/monsters/src/ice_wall.rs PILLAR_DUST cosmetic: particles
+crates/monsters/src/merchant.rs FLIP_DEAD_ZONE cosmetic: when the sprite flips
+crates/monsters/src/merchant.rs SPOT_ATTEMPTS engine: spawn spot search limit in one step
+crates/monsters/src/merchant.rs WALK_FPS cosmetic: animation rate
 crates/monsters/src/posture.rs FLIP_DEAD_ZONE cosmetic: when the sprite flips
 crates/monsters/src/route.rs DIRECT_DISTANCE engine: route search, where a walker stops following the route
 crates/monsters/src/route.rs ROUTE_RADIUS engine: route search window

@@ -43,7 +43,9 @@ frost_slime.ron: InRun hero=87/100 lv=1 kills=0 slain=0 monsters=16 bosses=[] ob
 gear.ron: InRun hero=78/108 lv=1 kills=0 slain=0 monsters=1 bosses=[] objectives=0
 gear_drop_pickup.ron: InRun hero=120/152 lv=24 kills=72 slain=1 monsters=9 bosses=[] objectives=0
 glaive.ron: InRun hero=67/80 lv=2 kills=14 slain=0 monsters=26 bosses=[] objectives=0
+goblin_merchant.ron: InRun hero=85/104 lv=6 kills=111 slain=1 monsters=26 bosses=[] objectives=0
 greatsword.ron: InRun hero=89/100 lv=2 kills=8 slain=0 monsters=32 bosses=[] objectives=0
+grudge_elite.ron: InRun hero=92/100 lv=5 kills=31 slain=0 monsters=12 bosses=[] objectives=0
 halberd.ron: InRun hero=116/140 lv=3 kills=20 slain=0 monsters=20 bosses=[] objectives=0
 hunt_feeds_dragon.ron: InRun hero=100/100 lv=4 kills=46 slain=0 monsters=4 bosses=[] objectives=1
 hydra.ron: InRun hero=145/173 lv=18 kills=416 slain=4 cleared monsters=11 bosses=[ReedWatcher@97%] objectives=2

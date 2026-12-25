@@ -55,6 +55,8 @@ pub enum SoundId {
     UiTap,
     /// A potion drunk in a run (#421): a gulp and a bright fizz.
     Drink,
+    /// Coins changing hands (#558): three light clinks.
+    Coins,
     /// Someone of the camp speaking (#424): three soft syllables, played at
     /// each one's own pitch.
     Talk,
@@ -69,7 +71,7 @@ pub enum SoundId {
 }
 
 impl SoundId {
-    pub const ALL: [SoundId; 39] = [
+    pub const ALL: [SoundId; 40] = [
         SoundId::BladeSwing,
         SoundId::LightSwing,
         SoundId::HeavySwing,
@@ -103,6 +105,7 @@ impl SoundId {
         SoundId::Heartbeat,
         SoundId::UiTap,
         SoundId::Drink,
+        SoundId::Coins,
         SoundId::Talk,
         SoundId::Owl,
         SoundId::LeafRustle,
@@ -285,6 +288,10 @@ pub fn sound(id: SoundId) -> Sound {
             0.1,
             tone(Wave::Triangle, 600.0, Envelope::blip(0.25)).slide(1_400.0).vibrato(0.05, 14.0).volume(0.35),
         ),
+        // Counted out in threes, the last the brightest.
+        Coins => Sound::of(tone(Wave::Triangle, 1_900.0, Envelope::blip(0.06)).slide(1_800.0).volume(0.35))
+            .and(0.08, tone(Wave::Triangle, 2_100.0, Envelope::blip(0.06)).slide(2_000.0).volume(0.35))
+            .and(0.16, tone(Wave::Triangle, 2_600.0, Envelope::blip(0.16)).slide(2_500.0).volume(0.4)),
         Talk => Sound::of(tone(Wave::Triangle, 330.0, Envelope::blip(0.07)).slide(290.0).volume(0.5))
             .and(0.08, tone(Wave::Triangle, 390.0, Envelope::blip(0.06)).slide(420.0).volume(0.45))
             .and(0.16, tone(Wave::Triangle, 300.0, Envelope::blip(0.1)).slide(250.0).volume(0.5)),

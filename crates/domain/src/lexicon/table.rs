@@ -8,6 +8,7 @@ use crate::achievements::AchievementId as Feat;
 use crate::bestiary::{BossKind, MonsterKind};
 use crate::boons::{self, Boon};
 use crate::gear::{self, GearId, Slot};
+use crate::grudge::GrudgeName as Vengeful;
 use crate::looks::{Dye, Skin, SkinTier};
 use crate::potions::PotionId;
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -486,7 +487,16 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PayMinutes => ["Minutes", "Dakikalar"],
         PayDragons => ["Bosses", "Bosslar"],
         PayObjectives => ["Objectives", "Görevler"],
+        PayGrudge => ["Grudge settled", "Hesap görüldü"],
         PayClear => ["Realm cleared", "Diyar temizlendi"],
+        PaySpent => ["Goblin trader", "Goblin tüccar"],
+        MerchantGreeting(0) => ["One, two, three... a bargain!", "Bir, iki, üç... kelepir!"],
+        MerchantGreeting(1) => ["I count in threes, friend!", "Ben üçer sayarım, dostum!"],
+        MerchantGreeting(_) => ["No cheating! Only in twos.", "Hile yok! Sadece ikişer."],
+        MerchantRefusal => ["Count again!", "Bir daha say!"],
+        MerchantThanks => ["Two, two, two. Done!", "İki, iki, iki. Tamam!"],
+        WareHeal => ["+ Full health", "+ Tam can"],
+        WareReroll => ["+1 reroll", "+1 yeniden çekme"],
         ReviveHeadline => ["You fell", "Düştün"],
         ReviveOffer => [
             "Rise again at half health for ¤{0}. Once a run.",
@@ -571,6 +581,21 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             objective::EliteTrait::Shielded => ["Shielded", "Kalkanlı"],
         },
         EliteName => ["{0} {1}", "{0} {1}"],
+        GrudgeName(name) => same(match name {
+            Vengeful::Kindar => "Kindar",
+            Vengeful::Unutmaz => "Unutmaz",
+            Vengeful::Kankor => "Kankor",
+            Vengeful::Izbul => "Izbul",
+            Vengeful::Dishan => "Dishan",
+            Vengeful::Penkan => "Penkan",
+            Vengeful::Hincar => "Hincar",
+            Vengeful::Yaralp => "Yaralp",
+            Vengeful::Dinmez => "Dinmez",
+            Vengeful::Kovgun => "Kovgun",
+            Vengeful::Donbek => "Donbek",
+            Vengeful::Azgur => "Azgur",
+        }),
+        GrudgeTitle => ["{0} the {1}", "{0}, {1}"],
 
         LevelUp => ["Level up", "Seviye atladın"],
         ChestOffer => ["Boss's hoard", "Boss hazinesi"],
@@ -657,6 +682,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         Rekindled => ["Rekindled", "Yeniden alevlendin"],
         BoonBurnsAway => ["The {0} burns away", "{0} yanıp kül oldu"],
         CompanionRevives => ["{0} lifts you back up", "{0} seni yeniden ayağa kaldırdı"],
+        GrudgeArrives => ["It remembers you", "Seni hatırlıyor"],
+        GrudgeSettled => ["Grudge settled", "Hesap görüldü"],
+        GrudgeFalls => ["{0} has fallen: +¤{1}", "{0} düştü: +¤{1}"],
         EliteArrives => ["An elite approaches", "Seçkin bir düşman yaklaşıyor"],
         ObjectiveDone => ["Objective complete", "Görev tamam"],
         ObjectiveFailed => ["Objective missed", "Görev kaçtı"],

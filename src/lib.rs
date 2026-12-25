@@ -31,6 +31,7 @@ pub mod data_dir;
 mod diagnostics;
 #[cfg(feature = "presentation")]
 mod gear_drops;
+mod grudge;
 #[cfg(feature = "presentation")]
 mod haptics;
 #[cfg(all(feature = "presentation", not(target_arch = "wasm32")))]

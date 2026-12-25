@@ -278,7 +278,8 @@ fn point(
     // The hunt (#567) is what there is to choose between fights: its nearest
     // lair is always pointed at, but not while a boss is out.
     let lair = sights.lairs(hero).first().filter(|_| boss.is_none()).map(|&(at, _)| (MapIcon::Lair, at));
-    let elite = sights.elite().filter(|&at| near(at)).map(|at| (MapIcon::Elite, at));
+    let elite =
+        sights.elite().into_iter().chain(sights.grudge()).find(|&at| near(at)).map(|at| (MapIcon::Elite, at));
     let shown = uncluttered(
         boss.into_iter()
             .chain(lair)

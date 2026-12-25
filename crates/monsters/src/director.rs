@@ -122,7 +122,13 @@ pub(crate) fn plugin(app: &mut App) {
                 (observe_deaths, crate::elite::split_elites, crate::split::split_the_fallen, sync_run_stats)
                     .chain()
                     .in_set(GameSet::Resolve.of(Owner::Monsters)),
-                (direct, crate::elite::summon_elite, crate::guards::raise_guards, crate::lairs::tend_lairs)
+                (
+                    direct,
+                    crate::elite::summon_elite,
+                    crate::elite::summon_grudge,
+                    crate::guards::raise_guards,
+                    crate::lairs::tend_lairs,
+                )
                     .chain()
                     .run_if(hero_alive)
                     .in_set(AiStep::Direct),

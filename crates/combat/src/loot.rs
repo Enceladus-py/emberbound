@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, Dragon, Elite, FxRng, GameRng, GameState, GearPickedUp, Health, HeroState, Interpolated,
-    Monster, Player, RunFinds, RunSeed, RunStats, ScrollPickedUp, SpriteId, SpriteLibrary, Terrain, Tuning,
-    XpCollected, gear_icon_frame, layer,
+    ActorDied, Dragon, Elite, FxRng, GameRng, GameState, GearPickedUp, GrudgeFoe, Health, HeroState,
+    Interpolated, Monster, Player, RunFinds, RunSeed, RunStats, ScrollPickedUp, SpriteId, SpriteLibrary,
+    Terrain, Tuning, XpCollected, gear_icon_frame, layer,
 };
 use emberbound_domain::chunk::CHUNK_SIZE;
 use emberbound_domain::gear::{FIELD_DROP_SALT, Fallen, GearId};
@@ -140,7 +140,7 @@ fn spawn_pickup(
 /// so their reward components are still there to read.
 pub fn drop_loot(
     mut deaths: MessageReader<ActorDied>,
-    monsters: Query<(&Monster, Has<Elite>)>,
+    monsters: Query<(&Monster, Has<Elite>, Has<GrudgeFoe>)>,
     dragons: Query<&Dragon>,
     library: Res<SpriteLibrary>,
     hero_state: Res<HeroState>,
@@ -168,14 +168,19 @@ pub fn drop_loot(
         // Gear first, from its own dice; it lies where the foe fell, so
         // the run's dice roll as they would without it.
         let fallen_as = match (monsters.get(death.entity), dragons.get(death.entity)) {
-            (Ok((_, true)), _) => Some(Fallen::Elite),
+            (Ok((_, true, _)), _) => Some(Fallen::Elite),
             (Ok(_), _) => Some(Fallen::Monster),
             (_, Ok(_)) => Some(Fallen::Boss),
             _ => None,
         };
-        if let Some(item) =
-            fallen_as.and_then(|fallen| tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.gear))
-        {
+        // The one that held a grudge (#559) always leaves an item.
+        let sure = matches!(monsters.get(death.entity), Ok((.., true)));
+        let item = match fallen_as {
+            Some(_) if sure => tuning.gear.field_item(run.elapsed, &mut field_rng.gear),
+            Some(fallen) => tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.gear),
+            None => None,
+        };
+        if let Some(item) = item {
             let mut look = library.sprite_frame(SpriteId::GearIcons, gear_icon_frame(item));
             look.color = rarity_glow(tuning.gear.rarity(item));
             commands.spawn((
@@ -207,7 +212,7 @@ pub fn drop_loot(
                 DespawnOnExit(GameState::InRun),
             ));
         }
-        if let Ok((monster, _)) = monsters.get(death.entity) {
+        if let Ok((monster, ..)) = monsters.get(death.entity) {
             let orbs = 1 + rng.index(loot.monster_orbs_max as usize) as u32;
             let times = if double_embers > 0.0 && rng.chance(double_embers) { 2 } else { 1 };
             for share in (0..times).flat_map(|_| shares(monster.xp_reward, orbs)) {
@@ -581,6 +586,27 @@ mod tests {
         assert!(rewards(&mut app).is_empty(), "no embers and no heart");
         let mut untouched = GameRng::new(7);
         assert_eq!(app.world_mut().resource_mut::<GameRng>().next_u64(), untouched.next_u64());
+    }
+
+    #[test]
+    fn a_beaten_grudge_always_drops_an_item_of_gear() {
+        use emberbound_domain::grudge::{Grudge, GrudgeName};
+        let kind = MonsterKind::Bat;
+        for (grudge, wanted) in [(true, 1), (false, 0)] {
+            let mut app = app();
+            let mut tuning = app.world_mut().resource_mut::<Tuning>();
+            tuning.gear.field_drops.elite = 0.0;
+            let foe = (Monster { kind, xp_reward: 9 }, Elite { quirk: None, size: 1.7 });
+            let foe = app.world_mut().spawn(foe).id();
+            if grudge {
+                let grudge = Grudge { kind, name: GrudgeName::Kindar };
+                app.world_mut().entity_mut(foe).insert(GrudgeFoe(grudge));
+            }
+            kill(&mut app, foe, ActorKind::Monster(kind));
+            app.update();
+            let gear = rewards(&mut app).iter().filter(|r| matches!(r, Reward::Gear(_))).count();
+            assert_eq!(gear, wanted);
+        }
     }
 
     #[test]

@@ -16,8 +16,9 @@
 //!   guardian) and their beams, and [`burrower`] those of the `Burrower`
 //!   pattern (Sahrak, the Sand serpent).
 //! * [`guards`] raises the guards of a sealed hoard;
-//! * [`elite`] brings in the run's elite and splits it when it falls, and
+//! * [`elite`] brings in the run's elite (and the grudge elite) and splits it when it falls, and
 //!   [`split`] breaks the monsters that split (Kulzar's slimes) when they fall.
+//! * [`merchant`] brings in the wandering goblin merchant, who is no monster.
 //! * [`route`] is the walkers' path-finding towards the hero.
 //! * [`hero`] and [`posture`] hold what all of the above share.
 
@@ -32,6 +33,7 @@ mod hero;
 mod hydra;
 mod ice_wall;
 mod lairs;
+mod merchant;
 mod posture;
 mod route;
 mod sentinel;
@@ -65,6 +67,8 @@ enum AiStep {
     Burrower,
     /// Corrections on top of the chosen velocities (crowding, facing).
     Settle,
+    /// The goblin merchant comes, trades and goes.
+    Merchant,
 }
 
 pub struct MonstersPlugin;
@@ -84,6 +88,7 @@ impl Plugin for MonstersPlugin {
                 AiStep::Sentinel,
                 AiStep::Burrower,
                 AiStep::Settle,
+                AiStep::Merchant,
             )
                 .chain()
                 .in_set(GameSet::Ai.of(Owner::Monsters)),
@@ -100,5 +105,6 @@ impl Plugin for MonstersPlugin {
         burrower::plugin(app);
         posture::plugin(app);
         route::plugin(app);
+        merchant::plugin(app);
     }
 }

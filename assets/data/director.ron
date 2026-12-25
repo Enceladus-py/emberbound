@@ -50,6 +50,13 @@
     // and `monster_cap` lesser monsters, gives bosses `boss_health` more of
     // their health and pays `gold_percent` more gold. There are `most`.
     trials: (most: 10, difficulty: 0.3, monster_cap: 2.0, boss_health: 0.2, gold_percent: 20),
+    // The grudge elite (#559; left out, these same numbers): the lesser
+    // monster that struck the hero down in the last run comes back once,
+    // after `arrives_after` seconds of fighting (later while a boss is out),
+    // with `health`, `damage` (touch and shots), `size` and `xp` times its
+    // kind's. Beaten, it drops an item of gear for sure and pays `gold` when
+    // the run ends.
+    grudge: (arrives_after: 90.0, health: 8.0, damage: 1.3, size: 1.7, xp: 8.0, gold: 150),
     // Once a realm's chain has fallen its gate breaks: every `kills_to_lure`
     // kills bosses of any realm come through, `alone` times one, then two
     // together, each drawn from the `choose_from` weakest not met yet. The

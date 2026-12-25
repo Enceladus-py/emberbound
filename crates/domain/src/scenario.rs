@@ -54,6 +54,10 @@ pub struct Scenario {
     /// satchel as a fixture, #421); none if absent.
     #[serde(default)]
     pub belt: Vec<crate::potions::PotionId>,
+    /// The grudge the run starts with, e.g. `(kind: Bat, name: Kindar)`
+    /// (given to the profile as a fixture, #559); none if absent.
+    #[serde(default)]
+    pub grudge: Option<crate::grudge::Grudge>,
     /// The run's objectives, in place of the ones its seed draws (so a
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]
@@ -214,10 +218,16 @@ pub struct Conditions {
     /// The dragon friend holds the power of just these meals, the oldest
     /// first (`"Slime"`, ...; #567).
     pub meals: Option<Vec<String>>,
+    /// At least this much of the run's gold spent at the goblin merchant (#558).
+    pub gold_spent_at_least: Option<u64>,
     /// At most this many pickups lie in water, among trees or on rock (#436).
     pub stranded_loot_at_most: Option<usize>,
     /// At least this many do: a check that a scenario strands some.
     pub stranded_loot_at_least: Option<usize>,
+    /// Whether the grudge elite has come (#559).
+    pub grudge_arrived: Option<bool>,
+    /// Whether it has been beaten in this run.
+    pub grudge_settled: Option<bool>,
     /// How many perfect dodges the hero has made (#555).
     pub perfect_dodges_at_least: Option<u32>,
     pub perfect_dodges_at_most: Option<u32>,
@@ -272,8 +282,13 @@ pub struct Snapshot {
     pub field_gear: Vec<String>,
     /// The meals whose power the dragon friend holds (#567).
     pub meals: Vec<String>,
+    /// The run's gold spent at the goblin merchant (#558).
+    pub gold_spent: u64,
     /// How many pickups lie on tiles nobody can walk on (#436).
     pub stranded_loot: usize,
+    /// Whether the grudge elite has come, and whether it was beaten (#559).
+    pub grudge_arrived: bool,
+    pub grudge_settled: bool,
     /// Perfect dodges made this run (#555).
     pub perfect_dodges: u32,
 }
@@ -388,6 +403,17 @@ impl Conditions {
         if let Some(least) = self.field_gear_at_least.filter(|least| snapshot.field_gear.len() < *least) {
             failures.push(format!("gear gathered is {:?}, expected at least {least}", snapshot.field_gear));
         }
+        for (what, wanted, is) in [
+            ("grudge_arrived", self.grudge_arrived, snapshot.grudge_arrived),
+            ("grudge_settled", self.grudge_settled, snapshot.grudge_settled),
+        ] {
+            if wanted.is_some_and(|wanted| wanted != is) {
+                failures.push(format!("{what} is {is}, expected {}", !is));
+            }
+        }
+        if let Some(least) = self.gold_spent_at_least.filter(|least| snapshot.gold_spent < *least) {
+            failures.push(format!("gold spent is {}, expected at least {least}", snapshot.gold_spent));
+        }
         let stranded = snapshot.stranded_loot;
         if let Some(most) = self.stranded_loot_at_most.filter(|most| stranded > *most) {
             failures.push(format!("{stranded} pickups lie out of reach, expected at most {most}"));
@@ -481,9 +507,24 @@ mod tests {
             synergies: vec![],
             field_gear: vec![],
             meals: vec![],
+            gold_spent: 0,
             stranded_loot: 0,
+            grudge_arrived: false,
+            grudge_settled: false,
             perfect_dodges: 0,
         }
+    }
+
+    #[test]
+    fn the_grudge_is_checked_both_ways() {
+        let come = Snapshot { grudge_arrived: true, ..snapshot() };
+        let wanted = |arrived, settled| Conditions {
+            grudge_arrived: Some(arrived),
+            grudge_settled: Some(settled),
+            ..Default::default()
+        };
+        assert!(wanted(true, false).failures(&come).is_empty());
+        assert_eq!(wanted(false, true).failures(&come).len(), 2);
     }
 
     // Run variety: synergies

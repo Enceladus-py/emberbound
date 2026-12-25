@@ -198,6 +198,9 @@ pub struct Profile {
     pub slain: crate::bestiary::Slain,
     /// The lore scrolls found (#548), saved as `scrolls.<realm>=<count>`.
     pub scrolls: crate::scrolls::Scrolls,
+    /// The foe that remembers the hero (#559), saved as
+    /// `grudge=<kind>:<name>`; it comes back in the next run.
+    pub grudge: Option<crate::grudge::Grudge>,
     pub best_run: Option<BestRun>,
     /// The achievements unlocked (`crate::achievements`), saved as
     /// `achievement.<slug>=<run>`.
@@ -251,6 +254,7 @@ impl Default for Profile {
             stats: LifetimeStats::default(),
             slain: crate::bestiary::Slain::default(),
             scrolls: crate::scrolls::Scrolls::default(),
+            grudge: None,
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,

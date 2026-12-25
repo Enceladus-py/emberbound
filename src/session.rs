@@ -16,6 +16,7 @@ use emberbound_domain::boons::{Boon, BoonSet, Rarity};
 use emberbound_domain::command::Command;
 use emberbound_domain::daily::Daily;
 use emberbound_domain::economy::{REVIVE_COVER_SECONDS, REVIVE_HEALTH, revive_price};
+use emberbound_domain::grudge::{GRUDGE_SALT, Grudge, RunGrudge};
 use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 use emberbound_domain::roster::WeaponPattern;
@@ -48,6 +49,7 @@ impl Plugin for SessionPlugin {
                 (
                     track_run,
                     crate::objectives::track_objectives,
+                    crate::grudge::track_grudge,
                     grant_levels,
                     raise_vitals,
                     offer_next_boon,
@@ -118,6 +120,8 @@ impl DeathScreen<'_, '_> {
         }
         if let Ok((hero, mut health)) = self.player.single_mut() {
             health.revive(REVIVE_HEALTH);
+            // Whoever struck them down did not end the run.
+            self.stats.grudge.killer = None;
             // A paid revive starts clean: a scorpion's poison doesn't follow the hero back.
             self.commands
                 .entity(hero)
@@ -160,6 +164,7 @@ fn reset_run(
     mut aftermath: ResMut<Aftermath>,
     profile: Res<PlayerProfile>,
     tuning: Res<Tuning>,
+    daily: Res<DailyRun>,
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     // A hero, weapon, dragon or realm the player can't pick (a damaged save,
@@ -190,6 +195,8 @@ fn reset_run(
     *rng = GameRng::new(seed);
     *terrain = Terrain::endless_in(rng.next_u64(), tuning.realms.spec(realm).terrain);
     *stats = RunStats::default();
+    // The daily challenge is the same for everyone: no grudge (#559).
+    stats.grudge.foe = profile.grudge.filter(|_| daily.day.is_none());
     offer.0.clear();
     pending.0 = 0;
     aftermath.0 = None;
@@ -490,6 +497,7 @@ fn run_bonus_percent(profile: &PlayerProfile, hero: &HeroState, tuning: &Tuning)
 fn finish_run(
     time: Res<Time>,
     tuning: Res<Tuning>,
+    seed: Res<RunSeed>,
     mut stats: ResMut<RunStats>,
     hero: Res<HeroState>,
     mut profile: ResMut<PlayerProfile>,
@@ -521,6 +529,11 @@ fn finish_run(
         };
         new_best.0 = profile.record_run(run);
         profile.slain.merge(&stats.slain);
+        if daily.day.is_none() {
+            let RunGrudge { settled, killer, .. } = stats.grudge;
+            let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
+            profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
+        }
         let objectives_done = stats.objectives.completed();
         if let Some(day) = daily.day {
             // On a day with orders, the run's objectives are its orders.
@@ -1529,5 +1542,22 @@ mod tests {
         assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
         let profile = app.world().resource::<PlayerProfile>();
         assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
+    }
+
+    /// Gold spent at the goblin merchant (#558) comes off the run's pay,
+    /// once, and never out of the wallet.
+    #[test]
+    fn gold_spent_in_the_run_is_not_paid_out() {
+        let mut app = app_recording(Recorder::default());
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 7;
+        app.world_mut().resource_mut::<RunStats>().kills = 50;
+        assert!(app.world_mut().resource_mut::<RunStats>().spend(45));
+        spawn_hero(&mut app);
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7);
+        end_aftermath(&mut app);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.gold, profile.stats.gold_earned), (7 + 5, 5));
     }
 }

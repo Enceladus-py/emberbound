@@ -126,7 +126,7 @@ mod tests {
     fn the_runs_elite_breaks_up_its_own_way() {
         let mut app = app(split_the_fallen);
         let elite = died(&mut app, MonsterKind::MagmaSlime, false);
-        app.world_mut().entity_mut(elite).insert(Elite { quirk: EliteTrait::Swift, size: 1.5 });
+        app.world_mut().entity_mut(elite).insert(Elite { quirk: Some(EliteTrait::Swift), size: 1.5 });
         app.update();
         let left = monsters(&mut app);
         assert!(left.is_empty(), "{left:?}");

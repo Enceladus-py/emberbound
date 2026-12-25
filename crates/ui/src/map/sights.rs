@@ -3,7 +3,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use emberbound_core::{Dragon, Elite, Facing, Health, Monster, Player, RunStats};
+use emberbound_core::{Dragon, Elite, Facing, GrudgeFoe, Health, Monster, Player, RunStats};
 use emberbound_domain::bestiary::BossKind;
 use emberbound_domain::hunt::Meal;
 use emberbound_domain::objective::Place;
@@ -16,7 +16,8 @@ pub(crate) struct Sights<'w, 's> {
     pub stats: Res<'w, RunStats>,
     hero: Query<'w, 's, (&'static Transform, Option<&'static Facing>), With<Player>>,
     dragons: Query<'w, 's, (&'static Transform, &'static Dragon, &'static Health)>,
-    elites: Query<'w, 's, &'static Transform, (With<Elite>, With<Monster>)>,
+    elites: Query<'w, 's, &'static Transform, (With<Elite>, With<Monster>, Without<GrudgeFoe>)>,
+    grudges: Query<'w, 's, &'static Transform, (With<GrudgeFoe>, With<Monster>)>,
     monsters: Query<'w, 's, &'static Transform, (With<Monster>, Without<Elite>)>,
 }
 
@@ -46,8 +47,14 @@ impl Sights<'_, '_> {
         found
     }
 
+    /// The Elite objective's.
     pub fn elite(&self) -> Option<Vec2> {
         self.elites.iter().next().map(ground)
+    }
+
+    /// The elite that remembers the hero (#559).
+    pub fn grudge(&self) -> Option<Vec2> {
+        self.grudges.iter().next().map(ground)
     }
 
     /// At most `most` of the monsters, the nearest to `from` first, no two

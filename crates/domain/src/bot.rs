@@ -247,7 +247,7 @@ mod tests {
     use super::*;
 
     fn sight(threat: Point) -> Sight {
-        Sight { hero: (0.0, 0.0), threats: vec![(500.0, 500.0), threat] }
+        Sight { hero: (0.0, 0.0), threats: vec![(500.0, 500.0), threat], ..Sight::default() }
     }
 
     #[test]
@@ -305,5 +305,19 @@ mod tests {
         assert!(BoonPolicy::parse("priority:nope").unwrap_err().contains("nope"));
         assert!(BoonPolicy::parse("best").is_err());
         assert_eq!(Policy::from_slug("kite"), Some(Policy::Kite));
+    }
+
+    #[test]
+    fn a_hunting_bot_goes_to_the_lair_and_stands_by_its_morsel() {
+        let going =
+            |lair, morsel, threat| Policy::Hunt.intent(&Sight { lair, morsel, ..sight(threat) }).movement;
+        assert_eq!(
+            going(Some((0.0, 300.0)), false, (400.0, 0.0)),
+            (0.0, 1.0),
+            "nothing near: straight there"
+        );
+        assert_eq!(going(Some((0.0, 300.0)), true, (30.0, 0.0)), (0.0, 1.0), "to a morsel through a fight");
+        assert_eq!(going(Some((3.0, 0.0)), true, (30.0, 0.0)), (0.0, 0.0), "and stays by it");
+        assert_eq!(going(None, false, (30.0, 0.0)), Policy::Kite.intent(&sight((30.0, 0.0))).movement);
     }
 }

@@ -298,6 +298,17 @@ pub enum SpriteId {
     /// 12x12 lore scroll (#548): rolled parchment under a red ribbon, with a
     /// gleam that runs along it.
     LoreScroll,
+    /// 16x16 wandering goblin merchant (#558), facing right: jade-skinned
+    /// under a straw hat, a great pack on their back. Walking.
+    GoblinMerchant,
+    /// The same, standing: beckoning the hero over.
+    GoblinMerchantIdle,
+    /// The same, shaking their head.
+    GoblinMerchantRefuse,
+    /// 12x12 signs of what the merchant carries, a frame a ware in the order
+    /// of the domain's `merchant::Ware`: a red draught, a die, a chest. Shown
+    /// over their head.
+    MerchantWares,
     /// 12x12 relic of a run objective: an ember crystal on a plinth (glints).
     Relic,
     /// 16x16 ember hearth of a run objective: a shrine's heart, and home for
@@ -582,7 +593,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 291] = [
+    pub const ALL: [SpriteId; 295] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -768,6 +779,10 @@ impl SpriteId {
         SpriteId::Heart,
         SpriteId::BossChest,
         SpriteId::LoreScroll,
+        SpriteId::GoblinMerchant,
+        SpriteId::GoblinMerchantIdle,
+        SpriteId::GoblinMerchantRefuse,
+        SpriteId::MerchantWares,
         SpriteId::Relic,
         SpriteId::Hearth,
         SpriteId::EmberCoal,
