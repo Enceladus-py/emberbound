@@ -1153,46 +1153,51 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
     match item {
         GearId::CopperRing => ["+5% attack damage", "+%5 saldırı hasarı"],
         GearId::EmberRing => ["+5% critical chance", "+%5 kritik vuruş şansı"],
-        GearId::AlazarSignet => {
-            ["+12% attack damage, but 5% slower", "+%12 saldırı hasarı, ama %5 daha yavaş"]
-        }
+        GearId::AlazarSignet => [
+            "+12% attack damage, and a star falls where your special move ends",
+            "+%12 saldırı hasarı; özel hamlenin bittiği yere yıldız düşer",
+        ],
         GearId::BoneCharm => ["+8 max health", "+8 azami can"],
         GearId::HearthAmulet => ["Regenerate 0.5 health per second", "Saniyede 0,5 can yenilenir"],
-        GearId::WyrmheartAmulet => {
-            ["+12 max health, +15% dragon bolt damage", "+12 azami can, +%15 ejder ateşi hasarı"]
-        }
+        GearId::WyrmheartAmulet => [
+            "+15% dragon bolt damage, and its bolts pierce one more foe",
+            "+%15 ejder ateşi hasarı; atışları bir düşmanı daha deler",
+        ],
         GearId::LeatherBoots => ["+4% movement speed", "+%4 hareket hızı"],
         GearId::SwiftBoots => ["+7% movement speed", "+%7 hareket hızı"],
         GearId::WindstriderBoots => [
-            "+8% movement speed, and your special move recharges 12% faster",
-            "+%8 hareket hızı ve özel hamlen %12 daha hızlı dolar",
+            "+8% movement speed, and your special move leaves a trail of fire",
+            "+%8 hareket hızı; özel hamlen ardında ateşten iz bırakır",
         ],
         GearId::IronBracers => ["+0.5 armor", "+0,5 zırh"],
         GearId::ThornguardBracers => [
             "+0.5 armor, and monsters that touch you take 5 damage",
             "+0,5 zırh ve sana dokunan canavarlar 5 hasar alır",
         ],
-        GearId::FuryBracers => {
-            ["Attack 8% faster, but -8 max health", "%8 daha hızlı saldır, ama -8 azami can"]
-        }
+        GearId::FuryBracers => [
+            "Attack 8% faster, and faster still for each fresh kill",
+            "%8 daha hızlı saldır; her yeni leşle daha da hızlan",
+        ],
         GearId::IronBand => ["Attacks 2% faster", "%2 daha hızlı saldırı"],
         GearId::BoneRing => ["+2% critical chance", "+%2 kritik vuruş şansı"],
         GearId::SilverRing => ["+7% attack damage", "+%7 saldırı hasarı"],
         GearId::StormRing => ["+6% reach", "+%6 menzil"],
         GearId::FangRing => ["+20% critical damage", "+%20 kritik hasar"],
         GearId::BlazeRing => ["+10% attack damage, -5 max health", "+%10 saldırı hasarı, -5 azami can"],
-        GearId::WyrmEyeRing => {
-            ["+6% critical chance, +6% attack damage", "+%6 kritik vuruş şansı, +%6 saldırı hasarı"]
-        }
+        GearId::WyrmEyeRing => [
+            "+6% critical chance, and critical hits leap to another foe",
+            "+%6 kritik vuruş şansı; kritikler başka düşmana sıçrar",
+        ],
         GearId::FeatherCharm => ["+5 pickup reach", "+5 toplama menzili"],
         GearId::ClayAmulet => ["+6 max health", "+6 azami can"],
         GearId::SpiritTotem => ["+8% dragon bolt damage", "+%8 ejder ateşi hasarı"],
         GearId::MoonPendant => ["Regenerate 0.25 health per second", "Saniyede 0,25 can yenilenir"],
         GearId::SunPendant => ["+6% experience", "+%6 deneyim"],
         GearId::DragonTooth => ["Your dragon breathes 8% faster", "Ejderin %8 daha sık ateş eder"],
-        GearId::PhoenixAmulet => {
-            ["+10 max health, regenerate 0.4 health per second", "+10 azami can, saniyede 0,4 can yenilenir"]
-        }
+        GearId::PhoenixAmulet => [
+            "+10 max health, and a ward takes one blow every 25 seconds",
+            "+10 azami can; bir siper 25 saniyede bir darbeyi savuşturur",
+        ],
         GearId::TravelerBoots => {
             ["+3% movement speed, +3 pickup reach", "+%3 hareket hızı, +3 toplama menzili"]
         }
@@ -1207,8 +1212,8 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
         }
         GearId::IronGreaves => ["+1 armor, 4% slower", "+1 zırh, %4 daha yavaş"],
         GearId::StormStriders => [
-            "+10% movement speed, your special move recharges 8% faster",
-            "+%10 hareket hızı, özel hamlen %8 daha hızlı dolar",
+            "+10% movement speed, and lightning strikes near you",
+            "+%10 hareket hızı; yakınına yıldırımlar düşer",
         ],
         GearId::LeatherBracers => ["+0.3 armor", "+0,3 zırh"],
         GearId::CordWraps => ["Attacks 2% faster", "%2 daha hızlı saldırı"],
@@ -1216,7 +1221,10 @@ fn gear_blurb(item: GearId) -> [&'static str; 2] {
         GearId::HunterBracers => ["+3% critical chance, +3% reach", "+%3 kritik vuruş şansı, +%3 menzil"],
         GearId::BloodBracers => ["+5% attack damage, -0.3 armor", "+%5 saldırı hasarı, -0,3 zırh"],
         GearId::WardenBracers => ["+1 armor, +6 max health", "+1 zırh, +6 azami can"],
-        GearId::AshenGauntlets => ["+8% attack damage, +1 armor", "+%8 saldırı hasarı, +1 zırh"],
+        GearId::AshenGauntlets => [
+            "+8% attack damage, and your blows set foes alight",
+            "+%8 saldırı hasarı; darbelerin düşmanı tutuşturur",
+        ],
     }
 }
 
