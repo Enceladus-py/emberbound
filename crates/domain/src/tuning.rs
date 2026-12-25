@@ -192,6 +192,8 @@ impl Tables {
 
     /// Every realm sends only `foes`, of those it does (`Scenario::foes`).
     pub fn only_foes(&mut self, foes: &[MonsterKind]) {
+        // Nor any tide of one of them (#602).
+        self.director.tides = None;
         for realm in self.realms.realms.values_mut() {
             let mut stages = realm.stages.clone();
             stages.iter_mut().for_each(|stage| stage.monsters.retain(|(kind, _)| foes.contains(kind)));
