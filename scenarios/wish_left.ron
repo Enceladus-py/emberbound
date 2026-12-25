@@ -1,0 +1,11 @@
+// The wishing tree (#615): the hero stands at the trunk, between the ribbons,
+// and by one of them too briefly. None is tied.
+(
+    seed: 3,
+    ticks: 500,
+    commands: [
+        Wait(ticks: 5), PlantTree, Wait(ticks: 5), Teleport(pos: (-8.0, -504.0)), Wait(ticks: 150), Heal,
+        Teleport(pos: (-42.0, -504.0)), Wait(ticks: 60), Teleport(pos: (0.0, -200.0)), Heal,
+    ],
+    expect: [ At(tick: 450, wish: "", hero_alive: true) ],
+)

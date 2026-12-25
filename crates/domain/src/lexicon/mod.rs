@@ -37,7 +37,7 @@ use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName;
 use crate::hub::NpcId;
-use crate::hunt::{Meal, Mix};
+use crate::hunt::{Challenge, Meal, Mix};
 use crate::objective::{EliteTrait, ObjectiveKind};
 use crate::potions::PotionId;
 use crate::profile::{Bus, DragonId, GraphicsQuality, HeroId, HudSize, RealmId, StickSize};
@@ -770,9 +770,20 @@ pub enum Key {
     /// What two meals held together make, and what that does.
     MixName(Mix),
     MixPower(Mix),
-    /// The lairs wake, early in a run, and what they are for.
-    LairsMove,
-    LairsMoveHint,
+    /// The next pair of lairs opens after a boss (#610).
+    LairsOpen,
+    LairsOpenHint,
+    /// The dragon ate at one lair, and the other shuts.
+    LairShuts,
+    LairShutsHint,
+    /// What a lair asks of the hero, in a word or two.
+    LairAsks(Challenge),
+    /// The banner as a lair wakes, and how to win it: `{0}` the seconds its
+    /// ground is held for.
+    LairCalls(Challenge),
+    LairHow(Challenge),
+    /// Over a lair whose ground the hero holds: `{0}` the seconds left.
+    LairHoldLeft,
     /// New objectives after a boss (#603).
     NewObjectives,
     NewObjectivesHint,
@@ -791,6 +802,7 @@ pub enum Key {
     TideRises,
     /// `{0}` the kind.
     TideOf,
+    /// The first pair opens, early in a run, and what they are for.
     LairsWake,
     LairsWakeHint,
     /// The first ride of a run (#591), and how it goes: `{0}` the dragon.
@@ -798,8 +810,8 @@ pub enum Key {
     RideHint,
     /// The dragon has eaten: `{0}` its name, `{1}` what its breath does now.
     DragonAte,
-    /// A lair on the large map: `{0}` whose it is, `{1}` what its morsel
-    /// makes of the breath.
+    /// A lair on the large map: `{0}` whose it is, `{1}` what it asks, `{2}`
+    /// what its morsel makes of the breath.
     LairLine,
     /// Over a morsel the hero stands near: `{0}` the power it puts out.
     MorselReplaces,
@@ -1120,8 +1132,11 @@ impl Key {
             Key::EldersReturn,
             Key::GuestArrives,
             Key::GuestsArrive,
-            Key::LairsMove,
-            Key::LairsMoveHint,
+            Key::LairsOpen,
+            Key::LairsOpenHint,
+            Key::LairShuts,
+            Key::LairShutsHint,
+            Key::LairHoldLeft,
             Key::NewObjectives,
             Key::NewObjectivesHint,
             Key::TideRises,

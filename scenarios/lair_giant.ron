@@ -1,0 +1,24 @@
+// A lair with one giant guard (#610): with it slain, its morsel feeds the dragon friend.
+(
+    seed: 3,
+    ticks: 2570,
+    foes: [Slime],
+    loadout: (Warrior, Cinder, Emberwood),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 60), Heal, SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 65),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2499, meals: [], monsters_near: (within: 90.0, kind: "Goblin", at_least: 1)),
+        At(tick: 2569, meals: ["Goblin"], lairs_open: 0),
+    ],
+)

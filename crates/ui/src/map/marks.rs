@@ -6,7 +6,7 @@ use emberbound_core::SpriteLibrary;
 use emberbound_pixelart::MapIcon;
 
 use super::ground::{Area, plane};
-use super::icons::{HERO, IconSize, SIDE, map_icon, place_icon, show_icon, turn_icon};
+use super::icons::{HERO, IconSize, SIDE, lair_icon, map_icon, place_icon, show_icon, turn_icon};
 use super::sights::Sights;
 use super::{crisp, snapped};
 
@@ -95,8 +95,18 @@ pub(super) fn drawn(view: &View, sights: &Sights, monsters: usize, size: f32) ->
         .map(|world| mark(MapIcon::Monster, view.spot(world)))
         .filter(|mark| view.holds(mark.at))
         .collect();
+    // The wishing tree (#615) is come upon: it shows where the map holds it,
+    // and the way to it only once it was found.
+    if let Some(tree) = sights.stats.wishes.tree {
+        let spot = mark(MapIcon::Wish, view.spot(tree.at.into()));
+        if tree.found {
+            drawn.push(pinned(MapIcon::Wish, tree.at.into()));
+        } else if view.holds(spot.at) {
+            drawn.push(spot);
+        }
+    }
     // The nearest last, so it lies on top where two meet.
-    drawn.extend(sights.lairs(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Lair, at)));
+    drawn.extend(sights.lairs(hero).iter().rev().map(|(at, lair)| pinned(lair_icon(lair.challenge), *at)));
     drawn.extend(sights.places(hero).iter().rev().map(|(at, place)| pinned(place_icon(place), *at)));
     drawn.extend(sights.elite().into_iter().chain(sights.grudge()).map(|at| pinned(MapIcon::Elite, at)));
     drawn.extend(sights.bosses(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Boss, at)));

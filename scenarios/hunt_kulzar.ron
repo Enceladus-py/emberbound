@@ -1,28 +1,36 @@
-// The hunt in Kulzar (#580): each of its lesser foes has a lair: magma slimes, imps, obsidian
-// golems and ash wraiths. The hero visits all four after they wake, beats their guards and stands
-// by each morsel; the dragon friend ends with the powers of the last two.
+// The hunt in Kulzar (#567, #580, #610), twice. The hero wins one of the two open lairs and feeds
+// the dragon friend, which shuts the other; a boss falls, a new pair opens, and the hero wins one
+// of those.
 (
-    seed: 1,
-    ticks: 3200,
+    seed: 3,
+    ticks: 2752,
+    boss_rush: true,
+    foes: [MagmaSlime],
     loadout: (Warrior, Cinder, Caldera),
     commands: [
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 340), SmiteMonsters, Heal,
-        // MagmaSlime
-        Teleport(pos: (136.0, -1016.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // Imp
-        Teleport(pos: (-104.0, 728.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // ObsidianGolem
-        Teleport(pos: (952.0, 392.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // AshWraith
-        Teleport(pos: (-792.0, 184.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        // ObsidianGolem: Giant
+        Teleport(pos: (-728.0, -952.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-728.0, -952.0)), Wait(ticks: 65), Heal,
+        // The boss falls, and the next pair opens.
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10), SmiteDragon,
+        Heal, Wait(ticks: 60), SmiteDragon, Heal, Wait(ticks: 60),
+        // Imp: Giant
+        Teleport(pos: (-1112.0, 168.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-1112.0, 168.0)), Wait(ticks: 65), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 2400, meals: []),
-        At(tick: 3199, meals: ["ObsidianGolem", "AshWraith"]),
+        At(tick: 2439, meals: [], lairs_open: 2),
+        At(tick: 2529, lairs_open: 0),
+        At(tick: 2661, lairs_open: 2),
+        At(tick: 2751, meals: ["ObsidianGolem", "Imp"], lairs_opened_at_least: 1),
     ],
 )

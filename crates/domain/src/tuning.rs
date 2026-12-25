@@ -216,6 +216,10 @@ impl Tables {
             let mut stages = realm.stages.clone();
             stages.iter_mut().for_each(|stage| stage.monsters.retain(|(kind, _)| foes.contains(kind)));
             stages.retain(|stage| !stage.monsters.is_empty());
+            // Foes who join a realm later come from the start then.
+            if let Some(first) = stages.first_mut() {
+                (first.dragons_slain, first.after_seconds) = (0, 0.0);
+            }
             // A realm with none of them keeps its own.
             if !stages.is_empty() {
                 realm.stages = stages;

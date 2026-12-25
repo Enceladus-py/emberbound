@@ -161,6 +161,9 @@ pub fn drop_loot(
     // its fight can't be stalled to farm.
     // In order of place, not of writing: deaths are written in the order
     // blows were struck, and each draws from the run's rng (#396).
+    // The bosses slain before this step: the app counts these later in it.
+    let mut bosses = run.dragons_slain;
+    let chain = tuning.realms.spec(hero_state.realm).chain_length();
     let mut fallen: Vec<&ActorDied> = deaths.read().filter(|death| !death.raised).collect();
     fallen.sort_by(|a, b| a.position.x.total_cmp(&b.position.x).then(a.position.y.total_cmp(&b.position.y)));
     for death in fallen {
@@ -175,10 +178,13 @@ pub fn drop_loot(
         };
         // The one that held a grudge (#559) always leaves an item.
         let sure = matches!(monsters.get(death.entity), Ok((.., true)));
+        bosses += u32::from(fallen_as == Some(Fallen::Boss));
+        let (gear, dice) = (&tuning.gear, &mut field_rng.gear);
         let item = match fallen_as {
-            Some(_) if sure => tuning.gear.field_item(run.elapsed, &mut field_rng.gear),
-            Some(fallen) => tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.gear),
-            None => None,
+            Some(_) if sure => gear.field_item(run.elapsed, dice),
+            Some(Fallen::Elite) => gear.elite_drop(run.elapsed, dice),
+            Some(Fallen::Boss) => gear.boss_drop(bosses, chain, run.elapsed, dice),
+            Some(Fallen::Monster) | None => None,
         };
         if let Some(item) = item {
             let mut look = library.sprite_frame(SpriteId::GearIcons, gear_icon_frame(item));

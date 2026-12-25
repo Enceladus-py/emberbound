@@ -312,14 +312,18 @@ pub enum MapIcon {
     Hoard,
     /// A cold flame.
     Wisp,
-    /// A den with eyes in it.
-    Lair,
+    /// A den with an hourglass in it: ground to hold.
+    LairHold,
+    /// A den with one great eye in it.
+    LairGiant,
+    /// A morsel in flight.
+    LairRunaway,
     /// The wishing tree (#615).
     Wish,
 }
 
 impl MapIcon {
-    pub const ALL: [MapIcon; 31] = [
+    pub const ALL: [MapIcon; 33] = [
         MapIcon::HeroUp,
         MapIcon::HeroUpRight,
         MapIcon::HeroRight,
@@ -349,7 +353,9 @@ impl MapIcon {
         MapIcon::Cage,
         MapIcon::Hoard,
         MapIcon::Wisp,
-        MapIcon::Lair,
+        MapIcon::LairHold,
+        MapIcon::LairGiant,
+        MapIcon::LairRunaway,
         MapIcon::Wish,
     ];
 }

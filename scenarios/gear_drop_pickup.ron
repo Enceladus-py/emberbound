@@ -1,17 +1,28 @@
-// Gear in the field (#422): a boss often drops an item where it falls (at
-// this seed it does), a bright pickup in its rarity's colour. A high-level Warrior lures and
-// smites the Moss Wyrm beside him, and Lodestone Dust in the belt draws the
-// item in from farther than his own reach: the run's finds (`RunFinds`, banked in
-// the profile when the run ends) hold it.
+// Gear in the field (#422, #609): the last boss of the realm always leaves a good item where it
+// falls, a bright pickup in its rarity's colour; at this seed neither of the two before it does. A
+// high-level Warrior lures and smites each, and walks to where it fell: the run's finds
+// (`RunFinds`, banked in the profile when the run ends) hold the item.
 (
-    seed: 17,
+    seed: 19,
+    ticks: 487,
     boss_rush: true,
-    ticks: 900,
-    belt: [LodestoneDust],
+    foes: [Slime],
+    loadout: (Warrior, Cinder, Emberwood),
     commands: [
         GrantEmbers(amount: 6000),
+        // Boss 1 falls, and the hero goes where it fell.
+        Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 430),
+        Wait(ticks: 1), Teleport(pos: (150.5, -150.5)), Heal, Wait(ticks: 120), Heal,
+        // Boss 2 falls, and the hero goes where it fell.
+        Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 1), Teleport(pos: (219.4, -317.3)), Heal, Wait(ticks: 120), Heal,
+        // Boss 3 falls, and the hero goes where it fell.
+        Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10),
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal, SmiteDragon,
+        Wait(ticks: 1), Teleport(pos: (157.9, -511.3)), Heal, Wait(ticks: 120), Heal,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
@@ -32,9 +43,11 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 0, until: 300, dragons_slain_at_least: 1),
-        At(tick: 899, field_gear_at_least: 1),
+        At(tick: 486, cleared: true, field_gear_at_least: 1),
     ],
 )

@@ -26,7 +26,7 @@ fn next_tree(
     rng: &mut GameRng,
 ) -> Option<Tree> {
     let mut taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
-    taken.extend(stats.hunt.lairs.iter().map(|lair| lair.at));
+    taken.extend(stats.hunt.lairs.iter().map(|lair| lair.den));
     match terrain {
         Terrain::Valley(map) => tuning.wishes.plant(map, at.into(), &taken, rng),
         Terrain::Endless(world) => {
@@ -61,7 +61,9 @@ pub(crate) fn tend_tree(
 ) {
     let (at, rules, lang) = (hero.translation.truncate(), &tuning.wishes, language.0);
     if stats.wishes.due(rules) && bosses.is_empty() {
-        let mut dice = GameRng::new(seed.current ^ WISH_SALT ^ u64::from(stats.elapsed.to_bits()));
+        // The bosses slain are mixed in, so no two stretches throw the same.
+        let mut dice =
+            GameRng::new(seed.current ^ WISH_SALT.wrapping_mul(u64::from(stats.dragons_slain) + 1));
         let tree = next_tree(&stats, &tuning, &terrain, at, &mut dice);
         stats.wishes.stand(tree);
     }

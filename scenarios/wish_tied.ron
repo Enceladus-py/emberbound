@@ -1,7 +1,20 @@
-// The wishing tree (#615).
+// The wishing tree (#615): the hero stands by the right ribbon, the Bloodroot.
+// It holds until the boss falls, and then comes loose.
 (
     seed: 3,
-    ticks: 200,
-    commands: [Wait(ticks: 5), PlantTree],
-    expect: [ At(tick: 100, hero_alive: true) ],
+    ticks: 460,
+    boss_rush: true,
+    foes: [Slime],
+    commands: [
+        Wait(ticks: 5), PlantTree, Wait(ticks: 5), Teleport(pos: (26.0, -504.0)), Wait(ticks: 130), Heal,
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10), SmiteDragon,
+        Heal, Wait(ticks: 60), SmiteDragon, Heal, Wait(ticks: 60),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 60, wish: ""),
+        At(tick: 140, wish: "Bloodroot", ribbons_tied_at_least: 1),
+        At(tick: 440, wish: "", ribbons_tied_at_least: 1, dragons_slain_at_least: 1),
+    ],
 )

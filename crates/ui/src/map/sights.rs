@@ -5,7 +5,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use emberbound_core::{Dragon, Elite, Facing, GrudgeFoe, Health, Monster, Player, RunStats};
 use emberbound_domain::bestiary::BossKind;
-use emberbound_domain::hunt::Meal;
+use emberbound_domain::hunt::Lair;
 use emberbound_domain::objective::Place;
 use emberbound_domain::world::{TILE_SIZE, WorldMap};
 
@@ -65,13 +65,13 @@ impl Sights<'_, '_> {
     }
 
     /// The lairs worth going to (#567), the nearest to `from` first, each
-    /// with its middle in world units.
-    pub fn lairs(&self, from: Vec2) -> Vec<(Vec2, Meal)> {
+    /// with the place to go to in world units.
+    pub fn lairs(&self, from: Vec2) -> Vec<(Vec2, Lair)> {
         let mut found: Vec<_> = self
             .stats
             .hunt
             .open()
-            .map(|lair| (Vec2::from(WorldMap::tile_center(lair.at.0, lair.at.1)), lair.meal))
+            .map(|lair| (Vec2::from(WorldMap::tile_center(lair.at.0, lair.at.1)), *lair))
             .collect();
         found.sort_by(|a, b| a.0.distance_squared(from).total_cmp(&b.0.distance_squared(from)));
         found

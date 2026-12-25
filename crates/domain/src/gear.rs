@@ -10,8 +10,9 @@
 //! embeds. An item's identity (its slot, name and description, which the
 //! lexicon holds) stays in code.
 //!
-//! Items are found (#139) when a run ends: [`GearTable::roll_drops`] weighs
-//! what the run did ([`RunResult`]) under the table's [`DropRules`], and
+//! Items are found in the run itself (#422, #609: [`FieldDrops`]) and, by a
+//! fallen hero, when it ends (#139): [`GearTable::roll_drops`] weighs what the
+//! run did ([`RunResult`]) under the table's [`DropRules`], and
 //! [`crate::profile::Profile::receive_drops`] keeps what was found (an item
 //! already owned is worth gold instead).
 
@@ -226,15 +227,19 @@ pub enum Fallen {
     Boss,
 }
 
-/// How the slain drop items as glowing pickups in a fight (#422; see
-/// `assets/data/gear.ron`). The default drops nothing.
+/// How items are found in the run itself (#422, #609; see
+/// `assets/data/gear.ron`): from the slain as glowing pickups, and for the
+/// first full list of objectives. The default drops nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldDrops {
-    /// The chance a lesser monster, an elite and a boss drops an item.
-    pub monster: f32,
+    /// The chance an elite drops an item.
     pub elite: f32,
+    /// The chance that one of the bosses between the realm's first and its
+    /// last does, shared out among them.
     pub boss: f32,
+    /// The least rarity of a prize ([`GearTable::prize`]).
+    pub prize: Rarity,
     /// How likely each rarity is: these, plus the next for each full minute
     /// of the run.
     pub weights: PerRarity<f32>,
@@ -268,24 +273,18 @@ impl<T: Copy> PerRarity<T> {
 pub struct DropRules {
     /// A run that ends sooner (without clearing its realm) finds nothing.
     pub min_seconds: f32,
-    /// The run's own roll: this chance, plus the next two for each full
-    /// minute survived and each elder dragon slain, at most 1. A clear is
-    /// always 1.
+    /// A fallen hero's roll: this chance, plus the next two for each full
+    /// minute survived and each elder dragon slain, at most 1.
     pub chance: f32,
     pub chance_per_minute: f32,
     pub chance_per_dragon: f32,
-    /// Each completed objective's roll.
-    pub objective_chance: f32,
-    /// Completing every objective makes the first objective roll sure, and
-    /// at least this rare.
-    pub all_objectives_floor: Rarity,
     /// How likely each rarity is: these, plus the next two for each full
     /// minute survived and each elder dragon slain.
     pub weights: PerRarity<f32>,
     pub weights_per_minute: PerRarity<f32>,
     pub weights_per_dragon: PerRarity<f32>,
     /// After this many runs in a row without an Epic or Legendary item, the
-    /// next item found is at least Epic.
+    /// next item found at a run's end is at least Epic.
     pub pity_runs: u32,
     /// What a copy of an item sells for (#422), by rarity; a copy found
     /// past [`STACK_CAP`] is sold at once for it.
@@ -298,8 +297,6 @@ pub struct DropRules {
 pub struct RunResult {
     pub seconds: f32,
     pub dragons_slain: u32,
-    pub objectives_done: u32,
-    pub objectives_total: u32,
     /// The realm's last elder dragon fell.
     pub cleared: bool,
 }
@@ -501,9 +498,9 @@ impl Default for FieldDrops {
     fn default() -> Self {
         let none = PerRarity { common: 1.0, rare: 0.0, epic: 0.0, legendary: 0.0 };
         FieldDrops {
-            monster: 0.0,
             elite: 0.0,
             boss: 0.0,
+            prize: Rarity::Common,
             weights: none,
             weights_per_minute: PerRarity::default(),
         }
@@ -513,7 +510,7 @@ impl Default for FieldDrops {
 impl FieldDrops {
     fn validate(&self) -> Result<(), TuningError> {
         let error = |what: String| Err(TuningError(format!("gear field_drops: {what}")));
-        for (name, chance) in [("monster", self.monster), ("elite", self.elite), ("boss", self.boss)] {
+        for (name, chance) in [("elite", self.elite), ("boss", self.boss)] {
             if !(0.0..=1.0).contains(&chance) {
                 return error(format!("{name} must be from 0 to 1, got {chance}"));
             }
@@ -534,26 +531,46 @@ impl FieldDrops {
 }
 
 impl GearTable {
-    /// Whether `fallen` drops an item `seconds` into a run, and which: a
-    /// chance by who fell, then a rarity by the weights (growing with the
-    /// minutes), then an item of it. Draws only from `rng`, which must be
-    /// the drops' own source, never the run's.
-    pub fn field_drop(&self, fallen: Fallen, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
-        let rules = &self.field_drops;
-        let chance = match fallen {
-            Fallen::Monster => rules.monster,
-            Fallen::Elite => rules.elite,
-            Fallen::Boss => rules.boss,
-        };
-        if chance <= 0.0 || rng.next_f32() >= chance {
-            return None;
-        }
-        self.field_item(seconds, rng)
+    /// Whether an elite drops an item `seconds` into a run, and which. Draws
+    /// only from `rng`, which must be the drops' own source, never the run's.
+    pub fn elite_drop(&self, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
+        rng.chance(self.field_drops.elite).then(|| self.field_item(seconds, rng)).flatten()
     }
 
-    /// An item as the field gives them `seconds` into a run: its rarity by the
-    /// field drops' weights, then an item of it.
+    /// The same for the `nth` boss (from 1) to fall in a realm whose chain
+    /// holds `chain`: the last leaves a prize, the first (and those of the
+    /// encore) nothing, and those between share one chance.
+    pub fn boss_drop(
+        &self,
+        nth: u32,
+        chain: u32,
+        seconds: f32,
+        rng: &mut dyn RandomSource,
+    ) -> Option<GearId> {
+        if nth == chain {
+            return self.prize(seconds, rng);
+        }
+        if nth <= 1 || nth > chain {
+            return None;
+        }
+        let share = self.field_drops.boss / (chain - 2) as f32;
+        rng.chance(share).then(|| self.field_item(seconds, rng)).flatten()
+    }
+
+    /// An item as the field gives them `seconds` into a run.
     pub fn field_item(&self, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
+        self.item(seconds, Rarity::Common, rng)
+    }
+
+    /// A good one: what the realm's last boss leaves, and what the first full
+    /// list of objectives gives.
+    pub fn prize(&self, seconds: f32, rng: &mut dyn RandomSource) -> Option<GearId> {
+        self.item(seconds, self.field_drops.prize, rng)
+    }
+
+    /// An item of at least `floor`: its rarity by the field drops' weights,
+    /// then an item of it.
+    fn item(&self, seconds: f32, floor: Rarity, rng: &mut dyn RandomSource) -> Option<GearId> {
         let rules = &self.field_drops;
         let minutes = (seconds.max(0.0) / 60.0).floor().min(120.0);
         let weight = |rarity| rules.weights.get(rarity) + rules.weights_per_minute.get(rarity) * minutes;
@@ -563,7 +580,7 @@ impl GearTable {
             epic: weight(Rarity::Epic),
             legendary: weight(Rarity::Legendary),
         };
-        let rarity = self.pick_rarity(&weights, Rarity::Common, rng);
+        let rarity = self.pick_rarity(&weights, floor, rng);
         let items: Vec<GearId> = self.of_rarity(rarity).collect();
         (!items.is_empty()).then(|| items[(rng.next_f32() * items.len() as f32) as usize % items.len()])
     }
@@ -579,7 +596,6 @@ impl DropRules {
             ("chance", self.chance),
             ("chance_per_minute", self.chance_per_minute),
             ("chance_per_dragon", self.chance_per_dragon),
-            ("objective_chance", self.objective_chance),
         ];
         for (name, chance) in chances {
             if !(0.0..=1.0).contains(&chance) {
@@ -620,11 +636,11 @@ impl GearTable {
         self.drops.sell_gold.get(self.rarity(item))
     }
 
-    /// The chance of the run's own roll.
-    pub fn run_chance(&self, run: &RunResult) -> f32 {
+    /// The chance of the roll at the run's end, given `pity`.
+    pub fn run_chance(&self, run: &RunResult, pity: u32) -> f32 {
         let rules = &self.drops;
         if run.cleared {
-            return 1.0;
+            return if pity >= rules.pity_runs { 1.0 } else { 0.0 };
         }
         if run.seconds < rules.min_seconds {
             return 0.0;
@@ -675,46 +691,29 @@ impl GearTable {
         open.iter().copied().find(|&rarity| weights.get(rarity) > 0.0 || total == 0.0).unwrap_or(open[0])
     }
 
-    /// What a finished run finds, given `pity` (runs in a row without an
-    /// Epic or Legendary item before this one). A pure function of the run,
-    /// the pity and `rng`: the same seed and run find the same items.
+    /// What a finished run finds at its end, given `pity` (runs in a row
+    /// without an Epic or Legendary item before this one). A pure function of
+    /// the run, the pity and `rng`: the same seed and run find the same items.
     ///
-    /// The run rolls once for itself ([`GearTable::run_chance`]) and once
-    /// for each objective it completed; completing all makes the first of
-    /// those sure, and at least `all_objectives_floor`. Each roll that finds
-    /// something draws a rarity ([`GearTable::rarity_weights`]) and an item
-    /// of it; once `pity` reaches `pity_runs`, the first item found is at
-    /// least Epic. A run shorter than `min_seconds` that didn't clear its
-    /// realm finds nothing and leaves the pity as it was.
+    /// The run rolls once ([`GearTable::run_chance`]); a roll that finds
+    /// something draws a rarity ([`GearTable::rarity_weights`]) and an item of
+    /// it, at least Epic once `pity` reaches `pity_runs`. A run shorter than
+    /// `min_seconds` that didn't clear its realm finds nothing and leaves the
+    /// pity as it was.
     pub fn roll_drops(&self, run: &RunResult, pity: u32, rng: &mut dyn RandomSource) -> Drops {
         let rules = &self.drops;
         if !run.cleared && run.seconds < rules.min_seconds {
             return Drops { items: Vec::new(), pity };
         }
-        let all_done = run.objectives_total > 0 && run.objectives_done >= run.objectives_total;
-        let mut rolls = vec![(self.run_chance(run), Rarity::Common)];
-        rolls.extend((0..run.objectives_done.min(16)).map(|i| match i {
-            0 if all_done => (1.0, rules.all_objectives_floor),
-            _ => (rules.objective_chance, Rarity::Common),
-        }));
-        let weights = self.rarity_weights(run);
-        let (mut items, mut pity, mut lucky) = (Vec::new(), pity, false);
-        for (chance, floor) in rolls {
-            if rng.next_f32() >= chance {
-                continue;
-            }
-            let floor = if !lucky && pity >= rules.pity_runs { floor.max(Rarity::Epic) } else { floor };
-            let rarity = self.pick_rarity(&weights, floor, rng);
-            let choices: Vec<GearId> = self.of_rarity(rarity).collect();
-            items.push(choices[rng.index(choices.len())]);
-            if rarity >= Rarity::Epic {
-                (lucky, pity) = (true, 0);
-            }
+        let dry = Drops { items: Vec::new(), pity: pity.saturating_add(1) };
+        if rng.next_f32() >= self.run_chance(run, pity) {
+            return dry;
         }
-        if !lucky {
-            pity = pity.saturating_add(1);
-        }
-        Drops { items, pity }
+        let floor = if pity >= rules.pity_runs { Rarity::Epic } else { Rarity::Common };
+        let rarity = self.pick_rarity(&self.rarity_weights(run), floor, rng);
+        let choices: Vec<GearId> = self.of_rarity(rarity).collect();
+        let items = vec![choices[rng.index(choices.len())]];
+        if rarity >= Rarity::Epic { Drops { items, pity: 0 } } else { Drops { items, ..dry } }
     }
 }
 
@@ -744,23 +743,56 @@ mod tests {
         }
     }
 
+    /// A cleared run finds 2 to 4 items (#609), whatever its realm: the grudge
+    /// elite comes in every other one, and an elite is among its objectives.
     #[test]
-    fn bosses_drop_often_in_a_fight_and_monsters_seldom() {
+    fn a_cleared_run_finds_two_to_four_items() {
+        use crate::realm::Realms;
+        let gear = GearTable::shipped();
+        for &realm in crate::profile::RealmId::ALL {
+            let chain = Realms::shipped().spec(realm).chain_length();
+            // The pity runs on from run to run, as in the profile.
+            let (mut rng, mut pity) = (TestRng(realm as u64 + 5), 0);
+            let runs: Vec<usize> = (0..2_000)
+                .map(|n| {
+                    let mut found: Vec<GearId> = (1..=chain + 4)
+                        .filter_map(|nth| gear.boss_drop(nth, chain, 900.0, &mut rng))
+                        .collect();
+                    found.extend(gear.prize(600.0, &mut rng));
+                    found.extend(gear.elite_drop(400.0, &mut rng));
+                    found.extend((n % 2 == 0).then(|| gear.field_item(200.0, &mut rng)).flatten());
+                    let run = RunResult { cleared: true, ..run(1300.0, chain) };
+                    let lucky = found.iter().any(|&item| gear.rarity(item) >= Rarity::Epic);
+                    let end = gear.roll_drops(&run, if lucky { 0 } else { pity }, &mut rng);
+                    pity = if lucky { 0 } else { end.pity };
+                    found.extend(end.items);
+                    let good = found.iter().filter(|&&item| gear.rarity(item) >= Rarity::Rare).count();
+                    assert!(good >= 2, "{realm:?}: {found:?}");
+                    found.len()
+                })
+                .collect();
+            let mean = runs.iter().sum::<usize>() as f32 / runs.len() as f32;
+            let within = runs.iter().filter(|found| (2..=4).contains(*found)).count();
+            assert!((2.5..3.5).contains(&mean), "{realm:?}: {mean} a run");
+            assert!(within >= 1_900, "{realm:?}: {within} of 2000 runs");
+        }
+    }
+
+    #[test]
+    fn the_last_boss_leaves_a_prize_and_the_first_nothing() {
         let gear = GearTable::shipped();
         let mut rng = TestRng(7);
-        let bosses = (0..1_000).filter(|_| gear.field_drop(Fallen::Boss, 300.0, &mut rng).is_some()).count();
-        assert!((300..500).contains(&bosses), "two bosses in five: {bosses}");
-        let monsters =
-            (0..10_000).filter(|_| gear.field_drop(Fallen::Monster, 300.0, &mut rng).is_some()).count();
-        let expected = gear.field_drops.monster * 10_000.0;
-        assert!((monsters as f32) < expected * 2.0 + 10.0 && monsters > 0, "{monsters} of 10000");
-        let elites = (0..1_000).filter(|_| gear.field_drop(Fallen::Elite, 0.0, &mut rng).is_some()).count();
-        assert!(elites > monsters / 10, "elites drop far more often");
-        let never =
-            GearTable { field_drops: FieldDrops { boss: 0.0, ..gear.field_drops.clone() }, ..gear.clone() };
-        assert_eq!(never.field_drop(Fallen::Boss, 0.0, &mut rng), None);
+        for _ in 0..1_000 {
+            assert_eq!(gear.boss_drop(1, 3, 300.0, &mut rng), None);
+            assert_eq!(gear.boss_drop(4, 3, 300.0, &mut rng), None, "the encore");
+            let last = gear.boss_drop(3, 3, 0.0, &mut rng).expect("always");
+            assert!(gear.rarity(last) >= gear.field_drops.prize);
+        }
+        assert!(gear.boss_drop(1, 1, 300.0, &mut rng).is_some(), "the only one is the last");
+        let between = (0..1_000).filter(|_| gear.boss_drop(2, 3, 300.0, &mut rng).is_some()).count();
+        assert!((330..470).contains(&between), "two in five: {between}");
         let (a, b) = (&mut TestRng(3), &mut TestRng(3));
-        assert_eq!(gear.field_drop(Fallen::Boss, 90.0, a), gear.field_drop(Fallen::Boss, 90.0, b), "seeded");
+        assert_eq!(gear.boss_drop(2, 3, 90.0, a), gear.boss_drop(2, 3, 90.0, b), "seeded");
     }
 
     #[test]
@@ -843,7 +875,7 @@ mod tests {
     #[test]
     fn a_death_in_the_first_minute_finds_nothing() {
         let gear = GearTable::shipped();
-        let early = RunResult { objectives_done: 3, objectives_total: 3, ..run(59.9, 0) };
+        let early = run(59.9, 0);
         for seed in 1..500 {
             let drops = gear.roll_drops(&early, 5, &mut TestRng(seed));
             assert_eq!(drops, Drops { items: Vec::new(), pity: 5 }, "nothing, and no pity counted");
@@ -853,12 +885,14 @@ mod tests {
     }
 
     #[test]
-    fn a_realm_clear_always_finds_an_item() {
+    fn a_realm_clear_rolls_for_nothing_more_but_what_pity_owes() {
         let gear = GearTable::shipped();
         let clear = RunResult { cleared: true, ..run(900.0, 3) };
-        assert_eq!(gear.run_chance(&clear), 1.0);
-        for seed in 1..2000 {
-            assert!(!gear.roll_drops(&clear, 0, &mut TestRng(seed)).items.is_empty(), "seed {seed}");
+        for seed in 1..500 {
+            let drops = gear.roll_drops(&clear, 2, &mut TestRng(seed));
+            assert_eq!(drops, Drops { items: Vec::new(), pity: 3 });
+            let owed = gear.roll_drops(&clear, gear.drops.pity_runs, &mut TestRng(seed));
+            assert!(owed.items.len() == 1 && gear.rarity(owed.items[0]) >= Rarity::Epic);
         }
     }
 
@@ -867,10 +901,10 @@ mod tests {
         let gear = GearTable::shipped();
         let chances: Vec<f32> = [run(60.0, 0), run(300.0, 0), run(300.0, 1), run(600.0, 2)]
             .iter()
-            .map(|r| gear.run_chance(r))
+            .map(|r| gear.run_chance(r, 0))
             .collect();
         assert!(chances.windows(2).all(|pair| pair[0] < pair[1]), "{chances:?}");
-        assert_eq!(gear.run_chance(&run(60.0 * 200.0, 50)), 1.0, "at most sure");
+        assert_eq!(gear.run_chance(&run(60.0 * 200.0, 50), 0), 1.0, "at most sure");
         // Rarer items grow likelier too.
         let rare_share = |r: &RunResult| {
             let w = gear.rarity_weights(r);
@@ -880,29 +914,9 @@ mod tests {
     }
 
     #[test]
-    fn every_objective_rolls_and_all_of_them_guarantee_a_rare() {
-        let gear = GearTable::shipped();
-        // Fixed(0.0) says yes to every roll and draws the commonest rarity
-        // and first item allowed.
-        let some = RunResult { objectives_done: 2, objectives_total: 3, ..run(120.0, 0) };
-        let drops = gear.roll_drops(&some, 0, &mut Fixed(0.0));
-        assert_eq!(drops.items, [GearId::CopperRing; 3], "the run's roll and one per objective");
-        let all = RunResult { objectives_done: 3, objectives_total: 3, ..run(120.0, 0) };
-        let drops = gear.roll_drops(&all, 0, &mut Fixed(0.0));
-        assert_eq!(
-            drops.items,
-            [GearId::CopperRing, GearId::EmberRing, GearId::CopperRing, GearId::CopperRing]
-        );
-        for seed in 1..2000 {
-            let drops = gear.roll_drops(&all, 0, &mut TestRng(seed));
-            assert!(drops.items.iter().any(|&item| gear.rarity(item) >= Rarity::Rare), "seed {seed}");
-        }
-    }
-
-    #[test]
     fn the_same_seed_and_run_find_the_same_items() {
         let gear = GearTable::shipped();
-        let r = RunResult { objectives_done: 1, objectives_total: 3, ..run(480.0, 1) };
+        let r = run(480.0, 1);
         let mut found = 0;
         for seed in 1..300 {
             let first = gear.roll_drops(&r, 2, &mut TestRng(seed));
@@ -961,12 +975,6 @@ mod tests {
         assert_eq!(lucky, Drops { items: vec![GearId::HearthAmulet], pity: 0 });
         // A run that finds nothing keeps the pity waiting for the next item.
         assert_eq!(gear.roll_drops(&r, n, &mut Fixed(0.999)).pity, n + 1);
-        // Only the first item of a run is upgraded.
-        let all = RunResult { objectives_done: 3, objectives_total: 3, ..r };
-        let drops = gear.roll_drops(&all, n, &mut Fixed(0.0));
-        assert_eq!(gear.rarity(drops.items[0]), Rarity::Epic);
-        assert_eq!(drops.items[1..], [GearId::EmberRing, GearId::CopperRing, GearId::CopperRing]);
-        assert_eq!(drops.pity, 0);
     }
 
     #[test]

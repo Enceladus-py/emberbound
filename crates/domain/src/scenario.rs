@@ -249,9 +249,11 @@ pub struct Conditions {
     pub duets_at_least: Option<u32>,
     /// How often the dragon friend picked the hero up (#591).
     pub rides_at_least: Option<u32>,
-    /// How often the lairs of the hunt moved, at least (#597).
-    #[serde(default)]
-    pub lairs_moved_at_least: Option<u32>,
+    /// How many pairs of lairs have opened since the run's first, at least
+    /// (#610).
+    pub lairs_opened_at_least: Option<u32>,
+    /// How many lairs stand open.
+    pub lairs_open: Option<usize>,
     pub rides_at_most: Option<u32>,
     /// The weather over the hero (`"Blizzard"`, ...; `""`: none; #608).
     pub weather: Option<String>,
@@ -326,8 +328,9 @@ pub struct Snapshot {
     pub duets: u32,
     /// Rides on the dragon friend (#591).
     pub rides: u32,
-    /// How often lairs moved.
-    pub lairs_moved: u32,
+    /// Pairs of lairs opened since the first, and the lairs open now (#610).
+    pub lairs_opened: u32,
+    pub lairs_open: usize,
     /// The weather over the hero, empty without any, and how often some
     /// rolled in (#608).
     pub weather: String,
@@ -467,7 +470,10 @@ impl Conditions {
         }
         failures.extend(at_least(snapshot.crashes, self.crashes_at_least, "crashes"));
         failures.extend(at_least(snapshot.duets, self.duets_at_least, "duets"));
-        failures.extend(at_least(snapshot.lairs_moved, self.lairs_moved_at_least, "times the lairs moved"));
+        failures.extend(at_least(snapshot.lairs_opened, self.lairs_opened_at_least, "pairs of lairs opened"));
+        if let Some(open) = self.lairs_open.filter(|open| snapshot.lairs_open != *open) {
+            failures.push(format!("{} lairs are open, expected {open}", snapshot.lairs_open));
+        }
         failures.extend(at_least(snapshot.weather_risen, self.weather_risen_at_least, "times weather rose"));
         if let Some(weather) = self.weather.as_ref().filter(|weather| **weather != snapshot.weather) {
             failures.push(format!("weather is {:?}, expected {weather:?}", snapshot.weather));
@@ -577,7 +583,8 @@ mod tests {
             crashes: 0,
             duets: 0,
             rides: 0,
-            lairs_moved: 0,
+            lairs_opened: 0,
+            lairs_open: 2,
             weather: String::new(),
             weather_risen: 0,
             wish: String::new(),

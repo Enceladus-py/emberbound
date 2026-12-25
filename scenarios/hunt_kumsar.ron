@@ -1,34 +1,36 @@
-// The hunt in Kumsar (#580): each of its lesser foes has a lair: scarabs, dune scorpions, mummy
-// archers and sand wurms (which burrow: one under the sand still guards). The hero visits all four
-// after they wake, beats their guards and stands by each morsel; the dragon friend ends with the
-// powers of the last two.
+// The hunt in Kumsar (#567, #580, #610), twice. The hero wins one of the two open lairs and feeds
+// the dragon friend, which shuts the other; a boss falls, a new pair opens, and the hero wins one
+// of those.
 (
-    seed: 1,
-    ticks: 3300,
+    seed: 3,
+    ticks: 2752,
+    boss_rush: true,
+    foes: [Scarab],
     loadout: (Warrior, Cinder, Sunscar),
     commands: [
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
-        Wait(ticks: 340), SmiteMonsters, Heal,
-        // Scarab
-        Teleport(pos: (232.0, -984.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // DuneScorpion
-        Teleport(pos: (-104.0, 728.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // MummyArcher
-        Teleport(pos: (664.0, 328.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
-        // SandWurm: smitten again and again until each has come up, then back to the morsel.
-        Teleport(pos: (-1016.0, -120.0)), Heal, Wait(ticks: 5),
-        SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30),
-        SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal,
-        Teleport(pos: (-1016.0, -120.0)), Wait(ticks: 30), Heal, Wait(ticks: 35), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        // MummyArcher: Giant
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-392.0, -648.0)), Wait(ticks: 65), Heal,
+        // The boss falls, and the next pair opens.
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Heal, Wait(ticks: 10), SmiteDragon,
+        Heal, Wait(ticks: 60), SmiteDragon, Heal, Wait(ticks: 60),
+        // DuneScorpion: Giant
+        Teleport(pos: (-152.0, 152.0)), Wait(ticks: 20), SmiteMonsters, Heal, Wait(ticks: 5),
+        Teleport(pos: (-152.0, 152.0)), Wait(ticks: 65), Heal,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
-        Wait(ticks: 10), Heal, Wait(ticks: 10), Heal, Wait(ticks: 10), Heal, Wait(ticks: 10), Heal,
-        Wait(ticks: 10), Heal, Wait(ticks: 10), Heal, Wait(ticks: 10), Heal, Wait(ticks: 10), Heal,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 2400, meals: []),
-        At(tick: 3299, meals: ["MummyArcher", "SandWurm"]),
+        At(tick: 2439, meals: [], lairs_open: 2),
+        At(tick: 2529, lairs_open: 0),
+        At(tick: 2661, lairs_open: 2),
+        At(tick: 2751, meals: ["MummyArcher", "DuneScorpion"], lairs_opened_at_least: 1),
     ],
 )

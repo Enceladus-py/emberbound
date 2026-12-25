@@ -11,6 +11,7 @@ use emberbound_core::{
 use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::wishes::{Tree, Wish, WishRules};
 
+use crate::announce::Banner;
 use crate::theme;
 
 const SWAY_FPS: f32 = 3.0;
@@ -147,12 +148,15 @@ fn show_label(
     tuning: Res<Tuning>,
     language: Res<Language>,
     hero: Query<&Transform, (With<Player>, Without<Label>)>,
+    // A banner stands in the same place.
+    banners: Query<(), With<Banner>>,
     mut labels: Query<(&Label, &mut Transform, &mut Visibility, &mut Text2d, &mut TextColor)>,
 ) {
     let lang = language.0;
     let told = hero
         .single()
         .ok()
+        .filter(|_| banners.is_empty())
         .zip(stats.wishes.tree.as_ref())
         .and_then(|(hero, tree)| told(tree, hero.translation.truncate(), &tuning.wishes));
     let view = ViewAngle::get();

@@ -1,0 +1,25 @@
+// A meal that runs away (#610): it leaves its lair as the hero steps in, so the hero goes after it.
+// Caught by hand, not slain, it feeds the dragon friend.
+(
+    seed: 1,
+    ticks: 2749,
+    foes: [Slime],
+    loadout: (Warrior, Cinder, Emberwood),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
+        Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 40), SmiteMonsters, Heal,
+        Teleport(pos: (808.0, -488.0)), Wait(ticks: 240), Heal, Teleport(pos: (696.0, -392.0)),
+        Wait(ticks: 4), Heal, Teleport(pos: (696.0, -392.0)), Wait(ticks: 65),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2679, meals: []),
+        At(tick: 2748, meals: ["Slime"], lairs_open: 0),
+    ],
+)

@@ -340,7 +340,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use emberbound_core::CorePlugin;
-    use emberbound_domain::hunt::{Hunt, Lair};
+    use emberbound_domain::hunt::{Challenge, Hunt, Lair};
 
     use super::*;
     use crate::companion;
@@ -372,7 +372,8 @@ mod tests {
     }
 
     fn lair(app: &mut App, state: LairState, held: &[Meal]) {
-        let lairs = vec![Lair { meal: Meal::Bat, at: MORSEL, state }];
+        let lairs =
+            vec![Lair { meal: Meal::Bat, challenge: Challenge::Giant, den: MORSEL, at: MORSEL, state }];
         app.world_mut().resource_mut::<RunStats>().hunt = Hunt { lairs, held: held.to_vec(), ..default() };
     }
 
