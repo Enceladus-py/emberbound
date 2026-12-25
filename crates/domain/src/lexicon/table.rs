@@ -275,6 +275,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LairShutsHint => ["New ones open once a boss falls", "Bir boss yenilince yenileri açılır"],
         NewObjectives => ["New objectives", "Yeni hedefler"],
         NewObjectivesHint => ["The old ones made way for others", "Eskilerin yerini başkaları aldı"],
+        WeatherName(kind) => super::weather::name(kind),
+        WeatherHint(kind) => super::weather::hint(kind),
         TideRises => ["A tide rises!", "Akın var!"],
         TideOf => ["{0} on every side", "Her yandan {0}"],
         LairsWake => ["Two lairs open", "İki in açıldı"],

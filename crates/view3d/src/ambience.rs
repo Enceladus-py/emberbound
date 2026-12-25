@@ -66,8 +66,17 @@ pub(crate) struct Mote {
     margin: f32,
 }
 
+impl Mote {
+    /// A speck of the weather (`crate::storm`), somewhere in the view.
+    pub(crate) fn new(seed: u32, height: f32, top: f32, drift: Vec2, sink: f32, margin: f32) -> Self {
+        let at = Vec2::new(roll(seed + 2) - 0.5, roll(seed + 3) - 0.5);
+        let phase = roll(seed + 5) * std::f32::consts::TAU;
+        Self { at, height, top, drift, sink, phase, placed: false, margin }
+    }
+}
+
 /// A number in `[0, 1)` from a seed, steady and cheap.
-fn roll(seed: u32) -> f32 {
+pub(crate) fn roll(seed: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
     x ^= x >> 15;
     x = x.wrapping_mul(0x2C1B_3C6D);
@@ -184,7 +193,7 @@ fn lies_flat(air: Air) -> bool {
 
 /// A white disc whose edge fades out softly, for patches of light and
 /// banks of fog that must have no hard rim.
-fn soft_disc() -> Image {
+pub(crate) fn soft_disc() -> Image {
     const SIDE: u32 = 64;
     let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
     for y in 0..SIDE {

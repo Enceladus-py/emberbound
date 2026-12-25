@@ -5,6 +5,7 @@
     seed: 3,
     ticks: 2752,
     boss_rush: true,
+    foes: [MagmaSlime],
     loadout: (Warrior, Cinder, Caldera),
     commands: [
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),

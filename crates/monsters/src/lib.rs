@@ -40,6 +40,7 @@ mod sentinel;
 mod spawning;
 mod split;
 mod summoner;
+mod weather;
 
 use bevy::prelude::*;
 use emberbound_core::{GameSet, Owner};

@@ -1,0 +1,23 @@
+// Weather (#608): sandstorm over Sunscar, called for early, and over again 28
+// seconds later.
+(
+    seed: 1,
+    ticks: 1900,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        BringWeather, SpawnHorde(count: 20),
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal, Wait(ticks: 60), Heal,
+        SpawnHorde(count: 20),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 600, weather: "Sandstorm", hero_alive: true),
+        At(tick: 1800, weather: "", weather_risen_at_least: 1),
+    ],
+)

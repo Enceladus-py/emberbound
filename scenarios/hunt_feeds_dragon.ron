@@ -5,6 +5,7 @@
     seed: 3,
     ticks: 2974,
     boss_rush: true,
+    foes: [Slime],
     loadout: (Warrior, Cinder, Emberwood),
     commands: [
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),

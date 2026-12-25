@@ -586,19 +586,28 @@ pub fn fog_veil() -> Vec<Canvas> {
                 continue;
             }
             let depth = ((d - clear) / (thick - clear)).clamp(0.0, 1.0);
-            let wisp = hash(x as u32 / 3, y as u32 / 2, 91) % 5;
-            let base = if wisp == 0 {
-                STONE_LIGHT
-            } else if wisp < 3 {
-                STONE
-            } else {
-                GREEN_DEEP
+            // Slow swells of grey, no hard-edged wisp: the veil is drawn
+            // several times its size, where each would show as a tile.
+            let swell = swell(x as f32 / 14.0, y as f32 / 9.0);
+            let shade = |channel: usize| {
+                let (dark, light) = (f32::from(STONE[channel]), f32::from(STONE_LIGHT[channel]));
+                (dark + (light - dark) * swell * 0.6) as u8
             };
-            let alpha = 40.0 + 175.0 * depth - if wisp == 0 { 20.0 } else { 0.0 };
-            fog.set(x, y, [base[0], base[1], base[2], alpha.max(0.0) as u8]);
+            let alpha = (30.0 + 175.0 * depth) * (0.85 + 0.15 * swell);
+            fog.set(x, y, [shade(0), shade(1), shade(2), alpha as u8]);
         }
     }
     vec![fog]
+}
+
+/// Smooth noise from 0 to 1, one hill or hollow a unit.
+fn swell(x: f32, y: f32) -> f32 {
+    let (left, top) = (x.floor(), y.floor());
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (across, down) = (ease(x - left), ease(y - top));
+    let corner = |dx: u32, dy: u32| (hash(left as u32 + dx, top as u32 + dy, 91) % 101) as f32 / 100.0;
+    let row = |dy: u32| corner(0, dy) + (corner(1, dy) - corner(0, dy)) * across;
+    row(0) + (row(1) - row(0)) * down
 }
 
 pub fn ember_orb() -> Vec<Canvas> {

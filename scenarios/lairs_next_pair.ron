@@ -4,6 +4,7 @@
     seed: 1,
     ticks: 137,
     boss_rush: true,
+    foes: [Slime],
     loadout: (Warrior, Cinder, Emberwood),
     commands: [
         GrantBoon(boon: WardensVigor), Wait(ticks: 5),

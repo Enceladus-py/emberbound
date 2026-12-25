@@ -4,8 +4,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Body, Chilled, Dazed, GameSet, IceWall, Knockback, Owner, Player, Riding, Terrain, Tuning, Velocity,
-    ViewAngle,
+    Body, Chilled, Dazed, GameSet, IceWall, Knockback, Owner, Player, Riding, RunStats, Terrain, Tuning,
+    Velocity, ViewAngle,
 };
 use emberbound_domain::math;
 use emberbound_domain::world::{TileSource, slide};
@@ -39,11 +39,14 @@ fn walk(
 /// paced to the view ([`ViewAngle::pace`]) so that a speed looks the same
 /// on the screen whichever way it goes. Only bodies
 /// on foot collide with the terrain and with ice walls; the hero alone is
-/// eased into gaps (the roster's `corner_assist`).
+/// eased into gaps (the roster's `corner_assist`). The weather (#608) slows
+/// and pushes everybody with a body, but not a hero on dragonback.
 fn integrate_velocities(
     time: Res<Time>,
     terrain: Res<Terrain>,
     tuning: Res<Tuning>,
+    stats: Option<Res<RunStats>>,
+    hero: Query<Entity, With<Player>>,
     walls: Query<(&Transform, &IceWall)>,
     mut movers: Query<
         (
@@ -64,9 +67,22 @@ fn integrate_velocities(
         walls.iter().map(|(transform, wall)| (transform.translation.truncate(), wall.radius)).collect();
     let corner_assist = tuning.roster.movement.corner_assist;
     let view = ViewAngle::get();
+    let weather = stats.map(|stats| stats.weather).filter(|weather| weather.now.is_some());
+    let hero_at = hero
+        .single()
+        .ok()
+        .and_then(|hero| movers.get(hero).ok())
+        .map_or(Vec2::ZERO, |(transform, ..)| transform.translation.truncate());
     for (mut transform, velocity, knockback, body, chilled, dazed, hero, riding) in &mut movers {
         let pace = if dazed { 0.0 } else { chilled.map_or(1.0, |chill| 1.0 - chill.slow) };
-        let delta = view.pace((velocity.0 * pace + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt);
+        let (pace, push) = match weather.filter(|_| body.is_some() && !riding) {
+            Some(weather) => {
+                let at = transform.translation.truncate();
+                (pace * weather.pace(at.into(), hero_at.into(), hero), Vec2::from(weather.push()))
+            }
+            None => (pace, Vec2::ZERO),
+        };
+        let delta = view.pace((velocity.0 * pace + push + knockback.map_or(Vec2::ZERO, |k| k.0)) * dt);
         if delta == Vec2::ZERO {
             continue;
         }
@@ -332,6 +348,37 @@ mod tests {
         assert!((walked(plain).x - across).abs() < 1e-4, "{}", walked(plain));
         assert!((walked(chilled).x - 0.7 * across).abs() < 1e-4, "30% slower: {}", walked(chilled));
         assert!((walked(shoved).y - up).abs() < 1e-4, "knockback is not slowed: {}", walked(shoved));
+    }
+
+    #[test]
+    fn a_sandstorm_pushes_everyone_and_a_blizzard_slows_them() {
+        use emberbound_core::GameRng;
+        use emberbound_domain::profile::RealmId;
+        use emberbound_domain::weather::WeatherRules;
+        let walked = |realm: RealmId, velocity: Vec2| {
+            let mut app = app(OPEN);
+            app.init_resource::<RunStats>();
+            let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
+            let half = rules.lasts / 2.0;
+            for dt in [rules.after, half] {
+                let mut stats = app.world_mut().resource_mut::<RunStats>();
+                stats.weather.step(dt, &rules, realm, false, false, &mut rng);
+            }
+            let (start, body) = (at(1, 1), Body { radius: 1.0, walks: false });
+            let walker = app.world_mut().spawn((
+                Transform::from_translation(start.extend(0.0)),
+                Velocity(velocity),
+                body,
+            ));
+            let walker = walker.id();
+            app.update();
+            (position(&app, walker) - start).length()
+        };
+        assert!(walked(RealmId::Sunscar, Vec2::ZERO) > 0.3, "blown along where it stands");
+        assert_eq!(walked(RealmId::Frostfang, Vec2::ZERO), 0.0);
+        let (cold, calm) =
+            (walked(RealmId::Frostfang, Vec2::X * 50.0), ViewAngle::get().pace(Vec2::X * 50.0));
+        assert!(cold < 0.65 * calm.length(), "{cold}");
     }
 
     /// Walking right and walking down the screen at one speed cover the

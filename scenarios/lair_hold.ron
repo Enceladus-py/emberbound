@@ -4,6 +4,7 @@
 (
     seed: 1,
     ticks: 4420,
+    foes: [Slime],
     loadout: (Warrior, Cinder, Emberwood),
     commands: [
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),

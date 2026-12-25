@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|foes|turkish|tutorial|store|store-tr]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|foes|weather|turkish|tutorial|store|store-tr]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -18,7 +18,7 @@
 //! challenges, a morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
 //! into each other and dragon duets; with `ride`, the hero carried by three
-//! dragons; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
+//! dragons; with `weather`, each realm's; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend; with `store`, the eight
 //! scenes of the store page (`docs/store/`), and with `store-tr` those in
@@ -638,6 +638,34 @@ fn clash() -> Vec<Step> {
     for shot in 1..=16 {
         steps.extend([fighting(14), Step::Wait(12), Step::Send(picks()), Step::Wait(2)]);
         steps.push(Step::Shot(format!("clash-{shot:02}")));
+    }
+    steps.push(Step::Wait(10));
+    steps
+}
+
+/// The weather of every realm (#608), at its full strength over a horde.
+fn weather() -> Vec<Step> {
+    let mut steps = Vec::new();
+    for &realm in RealmId::ALL {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(1) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(30),
+            Step::Send(vec![Command::BringWeather, Command::SpawnHorde { count: 14 }]),
+        ]);
+        for shot in 1..=5 {
+            for _ in 0..3 {
+                steps.extend([fighting(14), Step::Wait(16), Step::Send(picks())]);
+            }
+            steps.push(Step::Wait(2));
+            steps.push(Step::Shot(format!("weather-{}-{shot}", format!("{realm:?}").to_lowercase())));
+        }
     }
     steps.push(Step::Wait(10));
     steps
@@ -1266,6 +1294,7 @@ fn main() {
         Some("feast") => feast(),
         Some("clash") => clash(),
         Some("ride") => ride(),
+        Some("weather") => weather(),
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),

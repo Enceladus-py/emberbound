@@ -96,6 +96,8 @@ None of these needs an extra button or menu:
   strike lands harder.
 - **Knocked into things**: throw a foe into a tree, a rock or another foe, and it is hurt and dazed.
 - **Dragon duet**: strike the foe your dragon just ringed in gold, and it bursts over everything around.
+- **Weather**: every few minutes something rolls in for half a minute, on you and your foes alike:
+  lightning, a blizzard, a sandstorm, mist or a rain of embers. The marks on the ground say where to not stand.
 - **The goblin merchant**: may walk up with one ware. Stand beside them to buy it with the run's gold.
 - **The grudge**: the monster that struck you down remembers you, and comes back in your next run,
   bigger and under a name of its own.

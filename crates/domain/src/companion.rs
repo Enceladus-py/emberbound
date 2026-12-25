@@ -768,7 +768,7 @@ mod tests {
         let companions = Companions::shipped();
         assert!(companions.is_playable(DragonId::Rime));
         let rime = companions.spec(DragonId::Rime);
-        assert_eq!(rime.chill, Some(Chill { slow: 0.3, seconds: 2.0 }));
+        assert_eq!(rime.chill, Some(Chill { slow: 0.35, seconds: 2.0 }));
         assert_eq!(rime.contact_ward, 0.1);
         assert_eq!(DragonId::Rime.breath(), Breath::FrostShards);
         assert_eq!(DragonId::Rime.bond_perk(), BondPerk::ContactWard);

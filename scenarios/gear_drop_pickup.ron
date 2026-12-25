@@ -6,22 +6,23 @@
     seed: 19,
     ticks: 487,
     boss_rush: true,
+    foes: [Slime],
     loadout: (Warrior, Cinder, Emberwood),
     commands: [
         GrantEmbers(amount: 6000),
         // Boss 1 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (207.5, -3.8)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (150.5, -150.5)), Heal, Wait(ticks: 120), Heal,
         // Boss 2 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (-23.2, -23.0)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (219.4, -317.3)), Heal, Wait(ticks: 120), Heal,
         // Boss 3 falls, and the hero goes where it fell.
         Heal, SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal,
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10),
         SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 20), Heal, SmiteDragon,
-        Wait(ticks: 1), Teleport(pos: (-24.2, 204.7)), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 1), Teleport(pos: (157.9, -511.3)), Heal, Wait(ticks: 120), Heal,
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

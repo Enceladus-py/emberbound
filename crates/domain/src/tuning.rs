@@ -22,6 +22,7 @@ use crate::progression::{HeroStats, KutPicks, Progression};
 use crate::realm::Realms;
 use crate::roster::{Roster, WeaponId};
 use crate::synergy::SynergyTable;
+use crate::weather::WeatherRules;
 
 /// Every tuning table the game reads.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -59,6 +60,8 @@ pub struct Tables {
     pub hunt: HuntRules,
     /// When the goblin merchant comes, and what they sell (#558).
     pub merchant: MerchantRules,
+    /// What rolls in over each realm between bosses (#608).
+    pub weather: WeatherRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -94,9 +97,11 @@ pub const HUB_FILE: &str = "hub.ron";
 pub const HUNT_FILE: &str = "hunt.ron";
 /// The goblin merchant's file name in a data directory.
 pub const MERCHANT_FILE: &str = "merchant.ron";
+/// The weather's file name in a data directory.
+pub const WEATHER_FILE: &str = "weather.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 16] = [
+pub const FILES: [&str; 17] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -113,6 +118,7 @@ pub const FILES: [&str; 16] = [
     HUB_FILE,
     HUNT_FILE,
     MERCHANT_FILE,
+    WEATHER_FILE,
 ];
 
 impl Tables {
@@ -177,6 +183,9 @@ impl Tables {
         if let Some(text) = read(MERCHANT_FILE) {
             tables.merchant = MerchantRules::from_ron(&text).map_err(|error| named(MERCHANT_FILE, error))?;
         }
+        if let Some(text) = read(WEATHER_FILE) {
+            tables.weather = WeatherRules::from_ron(&text).map_err(|error| named(WEATHER_FILE, error))?;
+        }
         Ok(tables)
     }
 
@@ -192,8 +201,9 @@ impl Tables {
 
     /// Every realm sends only `foes`, of those it does (`Scenario::foes`).
     pub fn only_foes(&mut self, foes: &[MonsterKind]) {
-        // Nor any tide of one of them (#602).
+        // Nor any tide of one of them (#602), nor weather (#608).
         self.director.tides = None;
+        self.weather.realms.clear();
         for realm in self.realms.realms.values_mut() {
             let mut stages = realm.stages.clone();
             stages.iter_mut().for_each(|stage| stage.monsters.retain(|(kind, _)| foes.contains(kind)));
@@ -301,7 +311,7 @@ mod tests {
         stats.apply(Boon::WhettedEdge, &tables.boons);
         assert_eq!(stats.attack.damage, 27.0);
 
-        let edited = SHIPPED_COMPANIONS.replacen("slow: 0.3", "slow: 0.5", 1);
+        let edited = SHIPPED_COMPANIONS.replacen("slow: 0.35", "slow: 0.5", 1);
         let tables = Tables::with_files(|file| (file == DRAGONS_FILE).then(|| edited.clone())).unwrap();
         assert_eq!(tables.companions.spec(DragonId::Rime).chill.unwrap().slow, 0.5);
 

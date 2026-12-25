@@ -593,8 +593,9 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         .iter(world)
         .next()
         .map_or((None, 1.0, false), |(transform, chilled, poisoned)| {
-            let pace = chilled.map_or(1.0, |chill| 1.0 - chill.slow);
-            (Some(transform.translation.truncate()), pace, poisoned)
+            let at = transform.translation.truncate();
+            let weather = stats.weather.pace(at.into(), at.into(), true);
+            (Some(at), chilled.map_or(1.0, |chill| 1.0 - chill.slow) * weather, poisoned)
         });
     let (monsters, monster_distances) = world
         .query::<(&Monster, &Transform)>()
@@ -654,6 +655,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         rides: stats.rides,
         lairs_opened: stats.hunt.opened,
         lairs_open: stats.hunt.open().count(),
+        weather: stats.weather.now.map(|now| format!("{:?}", now.spec.kind)).unwrap_or_default(),
+        weather_risen: stats.weather.risen,
     }
 }
 
