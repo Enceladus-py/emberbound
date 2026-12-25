@@ -86,6 +86,7 @@ const GLYPHS: &[Glyph] = &[
     marked("Ğğ", ".###./...../.###./#...#/#..../#.###/#...#/.####"),
     marked("İ", ".#./.../###/.#./.#./.#./.#./###"),
     marked("Öö", ".#.#./...../.###./#...#/#...#/#...#/#...#/.###."),
+    marked("Ââ", ".###./...../.###./#...#/#####/#...#/#...#/#...#"),
     g("Şş", ".####/#..../#..../.###./....#/....#/####./..#../.##.."),
     marked("Üü", ".#.#./...../#...#/#...#/#...#/#...#/#...#/.###."),
     g("0", ".###./#...#/#..##/#.#.#/##..#/#...#/.###."),
@@ -130,7 +131,8 @@ const GLYPHS: &[Glyph] = &[
 /// each one's width, how many of its rows rise above the capitals, and its
 /// rows as bits, the leftmost pixel the highest.
 pub(crate) fn page_glyphs() -> Vec<(char, usize, u16, Vec<u32>)> {
-    let wanted = |c: &char| c.is_uppercase() || c.is_ascii_digit() || " .:%!-".contains(*c);
+    // The page never writes "Â", which only the lore scrolls use.
+    let wanted = |c: &char| (c.is_uppercase() && *c != 'Â') || c.is_ascii_digit() || " .:%!-".contains(*c);
     GLYPHS
         .iter()
         .flat_map(|glyph| glyph.chars.chars().filter(wanted).map(move |c| (c, glyph)))
@@ -465,7 +467,7 @@ mod tests {
     #[test]
     fn turkish_letters_have_glyphs() {
         let drawn: Vec<char> = GLYPHS.iter().flat_map(|g| g.chars.chars()).collect();
-        for c in "ÇĞİIÖŞÜçğıiöşü".chars() {
+        for c in "ÇĞİIÖŞÜÂçğıiöşüâ".chars() {
             assert!(drawn.contains(&c), "{c} falls back to the missing box");
         }
     }

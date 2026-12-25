@@ -248,6 +248,18 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         }),
         MenuForge => ["Forge", "Ocak"],
         MenuRecords => ["Records", "Rekorlar"],
+        MenuScrolls => ["Scrolls", "Parşömenler"],
+        ScrollTitle(scroll) => super::scrolls::title(scroll),
+        ScrollText(scroll) => super::scrolls::story(scroll),
+        ScrollMissing => ["Not found yet", "Henüz bulunmadı"],
+        ScrollsNone => [
+            "No scroll of this realm yet. Strong foes and bosses sometimes drop one.",
+            "Bu diyardan parşömen yok. Güçlü düşmanlar ve bosslar bazen düşürür.",
+        ],
+        ScrollsFound => ["{0} / {1} found", "{0} / {1} bulundu"],
+        ScrollPicked => ["Scroll: {0}", "Parşömen: {0}"],
+        ScrollSpare => ["Old scroll, sold +¤{0}", "Eski parşömen, satıldı +¤{0}"],
+        ScrollsThisRun => ["New scrolls: {0}", "Yeni parşömen: {0}"],
         MenuDaily => ["Daily challenge", "Günün sınavı"],
         TrialOff => ["No trial", "Sınavsız"],
         TrialLevel => ["Ember Trial {0}", "Köz Sınavı {0}"],
@@ -877,6 +889,7 @@ fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
         DragonKeeper => ["Dragon keeper", "Ejder bakıcısı"],
         RealmGate => ["Realm gate", "Diyar kapısı"],
         NoticeBoard => ["Daily board", "Günün panosu"],
+        Storyteller => ["Storyteller", "Ozan"],
     }
 }
 
@@ -905,6 +918,9 @@ fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
         (RealmGate, 0) => ["The gate hums with embers.", "Kapı közlerle uğulduyor."],
         (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
         (NoticeBoard, _) => ["Today's challenge is up.", "Günün sınavı asıldı."],
+        (Storyteller, 0) => ["Bring me what the wind tore out.", "Yelin kopardığı sayfaları getir."],
+        (Storyteller, 1) => ["Sit. This one is about you.", "Otur. Bu senin hikâyen."],
+        (Storyteller, _) => ["Every scroll is half a truth.", "Her parşömen yarım bir gerçek."],
     }
 }
 

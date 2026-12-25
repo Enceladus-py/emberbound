@@ -350,6 +350,40 @@ pub struct Loot {
     /// level-up's choice of rare and legendary kut only (left out, one).
     #[serde(default = "Loot::default_boss_chests")]
     pub boss_chests: u32,
+    /// How rarely the slain leave a lore scroll (#548; left out, the shipped numbers).
+    #[serde(default)]
+    pub scrolls: ScrollDrops,
+}
+
+/// How rarely the slain leave a lore scroll (#548). These draw from the
+/// field drops' own random source, never the run's.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScrollDrops {
+    /// The chance a lesser monster, an elite and a boss leaves one.
+    pub monster: f32,
+    pub elite: f32,
+    pub boss: f32,
+    /// The gold one pays once every scroll of its realm is found.
+    pub spare_gold: u64,
+}
+
+impl Default for ScrollDrops {
+    fn default() -> Self {
+        Self { monster: 0.0004, elite: 0.05, boss: 0.25, spare_gold: 60 }
+    }
+}
+
+impl ScrollDrops {
+    /// Whether `fallen` leaves a scroll.
+    pub fn roll(&self, fallen: crate::gear::Fallen, rng: &mut dyn crate::ports::RandomSource) -> bool {
+        let chance = match fallen {
+            crate::gear::Fallen::Monster => self.monster,
+            crate::gear::Fallen::Elite => self.elite,
+            crate::gear::Fallen::Boss => self.boss,
+        };
+        chance > 0.0 && rng.next_f32() < chance
+    }
 }
 
 impl Loot {
@@ -406,6 +440,7 @@ impl Default for Loot {
             max_ember_orbs: Self::default_max_ember_orbs(),
             ashore_speed: Self::default_ashore_speed(),
             boss_chests: Self::default_boss_chests(),
+            scrolls: ScrollDrops::default(),
         }
     }
 }
@@ -569,6 +604,13 @@ impl Progression {
         }
         if loot.dragon_hearts > 64 {
             return fail(format!("loot: dragon_hearts must be 64 or fewer, got {}", loot.dragon_hearts));
+        }
+        let scrolls = &loot.scrolls;
+        for (name, chance) in [("monster", scrolls.monster), ("elite", scrolls.elite), ("boss", scrolls.boss)]
+        {
+            if !(0.0..=1.0).contains(&chance) {
+                return fail(format!("loot: scrolls: {name} must be from 0 to 1, got {chance}"));
+            }
         }
         if loot.boss_chests > 4 {
             return fail(format!("loot: boss_chests must be 4 or fewer, got {}", loot.boss_chests));
@@ -1093,6 +1135,7 @@ mod tests {
                 max_ember_orbs: 250,
                 ashore_speed: 90.0,
                 boss_chests: 1,
+                scrolls: ScrollDrops { monster: 0.0004, elite: 0.05, boss: 0.25, spare_gold: 60 },
             }
         );
         assert_eq!(AimAssist::default(), AimAssist { margin: 12.0, cone_degrees: 60.0, behind_penalty: 8.0 });

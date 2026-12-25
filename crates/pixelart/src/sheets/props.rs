@@ -581,6 +581,31 @@ pub fn boss_chest() -> Vec<Canvas> {
         .collect()
 }
 
+/// A lore scroll (#548): rolled parchment under a red ribbon, its two knobs
+/// showing. Four frames: rest, then a gleam running along it.
+pub fn lore_scroll() -> Vec<Canvas> {
+    ["SSSrRSSS", "wYSrRSSS", "SSYrRwSS", "SSSrRYwS"]
+        .iter()
+        .map(|top| {
+            let top = format!(".B{top}B.");
+            outlined_art(&[
+                "............",
+                "............",
+                "............",
+                &top,
+                "BtSSSrRSSStB",
+                "BtSSSrRSSStB",
+                ".BsssmrsssB.",
+                "....rr.r....",
+                "....r...r...",
+                "............",
+                "............",
+                "............",
+            ])
+        })
+        .collect()
+}
+
 /// The run's relic: an ember crystal on a stone plinth, glinting as it
 /// waits to be taken. Four frames: rest, a glint top-right, the crystal's
 /// heart flaring, a glint lower-left.

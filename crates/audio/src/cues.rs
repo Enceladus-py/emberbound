@@ -202,6 +202,7 @@ fn by_the_fire(screen: &GameState) -> bool {
             | GameState::Equipment
             | GameState::Records
             | GameState::Achievements
+            | GameState::Scrolls
             | GameState::Shop
             | GameState::Skins
             | GameState::Potions

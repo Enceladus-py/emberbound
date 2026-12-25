@@ -47,6 +47,8 @@ mod profile;
 mod query;
 #[cfg(feature = "presentation")]
 mod replays;
+#[cfg(feature = "presentation")]
+mod scrolls;
 mod session;
 pub mod sim;
 mod synergies;
@@ -109,6 +111,7 @@ impl PluginGroup for PresentationPlugins {
             .add(analytics::AnalyticsPlugin)
             .add(daily::DailyPlugin)
             .add(gear_drops::GearDropsPlugin)
+            .add(scrolls::ScrollsPlugin)
             .add(language::LanguagePlugin)
             .add(diagnostics::DiagnosticsPlugin)
             .add(replays::ReplaysPlugin)

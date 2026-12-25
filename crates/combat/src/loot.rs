@@ -3,13 +3,14 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, Dragon, Elite, FxRng, GameRng, GameState, GearPickedUp, Health, HeroState, Interpolated,
-    Monster, Player, RunFinds, RunSeed, RunStats, SpriteId, SpriteLibrary, Terrain, Tuning, XpCollected,
-    gear_icon_frame, layer,
+    Monster, Player, RunFinds, RunSeed, RunStats, ScrollPickedUp, SpriteId, SpriteLibrary, Terrain, Tuning,
+    XpCollected, gear_icon_frame, layer,
 };
 use emberbound_domain::chunk::CHUNK_SIZE;
 use emberbound_domain::gear::{FIELD_DROP_SALT, Fallen, GearId};
 use emberbound_domain::math;
 use emberbound_domain::ports::RandomSource;
+use emberbound_domain::scrolls::SCROLL_DROP_SALT;
 use emberbound_domain::world::{FlowField, WorldMap};
 
 // How many orbs drop, how they pop out and fly to the hero, and how many
@@ -31,6 +32,8 @@ enum Reward {
     Chest,
     /// An item of gear (#422), banked in the profile when the run ends.
     Gear(GearId),
+    /// A lore scroll (#548); the app finds which.
+    Scroll,
 }
 
 /// An item's pickup is drawn in its rarity's bright colour, so it glows
@@ -49,11 +52,15 @@ fn rarity_glow(rarity: emberbound_domain::gear::Rarity) -> Color {
 /// when the run starts, so whether the slain drop gear never draws from the
 /// run's [`GameRng`].
 #[derive(Resource, Default)]
-pub struct FieldDropRng(GameRng);
+pub struct FieldDropRng {
+    gear: GameRng,
+    scrolls: GameRng,
+}
 
 /// Seeds the field drops for the new run and forgets the last run's finds.
 pub fn reset_field_drops(seed: Res<RunSeed>, mut rng: ResMut<FieldDropRng>, mut finds: ResMut<RunFinds>) {
-    rng.0 = GameRng::new(seed.current ^ FIELD_DROP_SALT);
+    rng.gear = GameRng::new(seed.current ^ FIELD_DROP_SALT);
+    rng.scrolls = GameRng::new(seed.current ^ SCROLL_DROP_SALT);
     finds.0.clear();
 }
 
@@ -111,6 +118,7 @@ fn spawn_pickup(
         Reward::Heart(_) => SpriteId::Heart,
         Reward::Chest => SpriteId::BossChest,
         Reward::Gear(_) => SpriteId::GearIcons,
+        Reward::Scroll => SpriteId::LoreScroll,
     };
     commands.spawn((
         library.animated(sprite, PICKUP_FPS),
@@ -165,7 +173,7 @@ pub fn drop_loot(
             _ => None,
         };
         if let Some(item) =
-            fallen_as.and_then(|fallen| tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.0))
+            fallen_as.and_then(|fallen| tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.gear))
         {
             let mut look = library.sprite_frame(SpriteId::GearIcons, gear_icon_frame(item));
             look.color = rarity_glow(tuning.gear.rarity(item));
@@ -174,6 +182,21 @@ pub fn drop_loot(
                 Transform::from_translation(at.extend(layer::PICKUP)),
                 Pickup {
                     reward: Reward::Gear(item),
+                    position: at,
+                    velocity: Vec2::ZERO,
+                    phase: fx_rng.range(0.0, std::f32::consts::TAU),
+                    rest: Rest::default(),
+                },
+                Interpolated::default(),
+                DespawnOnExit(GameState::InRun),
+            ));
+        }
+        if fallen_as.is_some_and(|fallen| loot.scrolls.roll(fallen, &mut field_rng.scrolls)) {
+            commands.spawn((
+                library.animated(SpriteId::LoreScroll, PICKUP_FPS),
+                Transform::from_translation(at.extend(layer::PICKUP)),
+                Pickup {
+                    reward: Reward::Scroll,
                     position: at,
                     velocity: Vec2::ZERO,
                     phase: fx_rng.range(0.0, std::f32::consts::TAU),
@@ -373,7 +396,7 @@ pub fn fold_far_orbs(
         .iter()
         .filter_map(|(entity, pickup, _)| match pickup.reward {
             Reward::Embers(amount) => Some((entity, pickup.position, amount)),
-            Reward::Heart(_) | Reward::Chest | Reward::Gear(_) => None,
+            Reward::Heart(_) | Reward::Chest | Reward::Gear(_) | Reward::Scroll => None,
         })
         .collect();
     let cap = tuning.progression.loot.max_ember_orbs as usize;
@@ -404,7 +427,11 @@ pub fn collect(
     mut commands: Commands,
     mut collected: MessageWriter<XpCollected>,
     // Gear gathered (#422).
-    (mut finds, mut picked): (ResMut<RunFinds>, MessageWriter<GearPickedUp>),
+    (mut finds, mut picked, mut scrolls): (
+        ResMut<RunFinds>,
+        MessageWriter<GearPickedUp>,
+        MessageWriter<ScrollPickedUp>,
+    ),
 ) {
     let (hero_transform, hero_health) = &mut *hero;
     if hero_health.is_dead() {
@@ -428,6 +455,7 @@ pub fn collect(
                 finds.0.push(item);
                 picked.write(GearPickedUp { item, position: pickup.position });
             }
+            Reward::Scroll => _ = scrolls.write(ScrollPickedUp { position: pickup.position }),
         }
         commands.entity(entity).try_despawn();
     }
@@ -826,5 +854,28 @@ mod tests {
         assert!(app.world().get_entity(heart).is_ok());
         assert!(drain::<XpCollected>(&mut app).is_empty());
         assert!(app.world().get::<Health>(hero).unwrap().is_dead());
+    }
+
+    /// A boss that leaves a lore scroll (#548): walked over, it is handed to
+    /// the app once and gone.
+    #[test]
+    fn a_scroll_is_gathered_once() {
+        let mut app = app();
+        app.world_mut().resource_mut::<Tuning>().progression.loot.scrolls.boss = 1.0;
+        spawn_hero(&mut app);
+        let dragon = app.world_mut().spawn(Dragon { kind: BossKind::MossWyrm, xp_reward: 120 }).id();
+        kill(&mut app, dragon, ActorKind::Dragon(BossKind::MossWyrm));
+        app.update();
+        let scrolls = |app: &mut App| {
+            let mut pickups = app.world_mut().query::<&Pickup>();
+            pickups.iter(app.world()).filter(|pickup| matches!(pickup.reward, Reward::Scroll)).count()
+        };
+        assert_eq!(scrolls(&mut app), 1);
+        let mut hero = app.world_mut().query_filtered::<&mut Transform, With<Player>>();
+        hero.single_mut(app.world_mut()).unwrap().translation = Vec3::new(500.0, 500.0, 0.0);
+        app.update();
+        app.update();
+        assert_eq!(scrolls(&mut app), 0);
+        assert_eq!(app.world().resource::<Messages<ScrollPickedUp>>().len(), 1);
     }
 }

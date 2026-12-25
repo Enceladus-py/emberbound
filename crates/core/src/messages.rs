@@ -249,6 +249,22 @@ pub struct GearPickedUp {
     pub position: Vec2,
 }
 
+/// The hero gathered a lore scroll (#548), at `position`. Written by
+/// `combat`; the app finds which one it is.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct ScrollPickedUp {
+    pub position: Vec2,
+}
+
+/// Written by the app once it has kept a gathered scroll; the HUD names it
+/// over the hero. Registered by the app's scrolls plugin and by `ui`.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct ScrollFound {
+    /// Which one, or the gold a spare pays when the run ends.
+    pub found: Result<emberbound_domain::scrolls::ScrollId, u64>,
+    pub position: Vec2,
+}
+
 /// Written by `ui` when the player picks another screen from a menu (Play,
 /// Settings, Back...). The app makes the transition.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,6 +311,7 @@ pub(crate) fn register(app: &mut App) {
         .add_message::<StartDaily>()
         .add_message::<GameCue>()
         .add_message::<GearPickedUp>()
+        .add_message::<ScrollPickedUp>()
         .add_message::<TuningReloaded>();
 }
 

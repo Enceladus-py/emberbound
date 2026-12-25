@@ -196,6 +196,8 @@ pub struct Profile {
     /// `slain.<foe>=<count>`. Counted since they were first kept, so they
     /// may add up to less than `stats`.
     pub slain: crate::bestiary::Slain,
+    /// The lore scrolls found (#548), saved as `scrolls.<realm>=<count>`.
+    pub scrolls: crate::scrolls::Scrolls,
     pub best_run: Option<BestRun>,
     /// The achievements unlocked (`crate::achievements`), saved as
     /// `achievement.<slug>=<run>`.
@@ -248,6 +250,7 @@ impl Default for Profile {
             settings: Settings::default(),
             stats: LifetimeStats::default(),
             slain: crate::bestiary::Slain::default(),
+            scrolls: crate::scrolls::Scrolls::default(),
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,

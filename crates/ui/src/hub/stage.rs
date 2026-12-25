@@ -169,6 +169,7 @@ fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
         NpcId::Alchemist => (SpriteId::AlchemistIdle, SpriteId::AlchemistTalk),
         NpcId::Tailor => (SpriteId::TailorIdle, SpriteId::TailorTalk),
         NpcId::Chronicler => (SpriteId::ChroniclerIdle, SpriteId::ChroniclerTalk),
+        NpcId::Storyteller => (SpriteId::StorytellerIdle, SpriteId::StorytellerTalk),
         NpcId::DragonKeeper => (SpriteId::KeeperIdle, SpriteId::KeeperTalk),
         NpcId::RealmGate => (SpriteId::CampGate, SpriteId::CampGate),
         NpcId::NoticeBoard => (SpriteId::CampBoard, SpriteId::CampBoard),

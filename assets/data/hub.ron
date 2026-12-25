@@ -32,6 +32,7 @@
         (npc: Chronicler, at: (124.0, -26.0), greetings: 2),
         (npc: DragonKeeper, at: (106.0, 30.0), greetings: 3),
         (npc: RealmGate, at: (0.0, 50.0), greetings: 2),
+        (npc: Storyteller, at: (-40.0, 36.0), greetings: 3),
         (npc: NoticeBoard, at: (38.0, 38.0), greetings: 1),
     ],
     props: [

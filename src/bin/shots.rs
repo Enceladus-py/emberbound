@@ -408,6 +408,7 @@ fn menus(suffix: &str) -> Vec<Step> {
         (GameState::Forge, "forge"),
         (GameState::Records, "records"),
         (GameState::Achievements, "achievements"),
+        (GameState::Scrolls, "scrolls"),
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
@@ -675,6 +676,9 @@ fn played(profile: &mut Profile) {
     }
     profile.forge = ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::BladeEdge, ForgeNode::BladeHaste]));
     profile.forge.points = 14;
+    for (realm, found) in [(RealmId::Emberwood, 7), (RealmId::Marsh, 2)] {
+        (profile.scrolls.found(realm)..found).for_each(|_| _ = profile.scrolls.find(realm));
+    }
 }
 
 fn run_tour(

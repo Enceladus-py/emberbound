@@ -213,7 +213,9 @@ fn the_camps_people_move_their_eyes_as_one() {
         seen.retain(|&(_, y)| Some(y) == row);
         seen
     };
-    for id in [SmithIdle, QuartermasterIdle, AlchemistIdle, TailorIdle, ChroniclerIdle, KeeperIdle] {
+    for id in
+        [SmithIdle, QuartermasterIdle, AlchemistIdle, TailorIdle, ChroniclerIdle, StorytellerIdle, KeeperIdle]
+    {
         let frames = sheet(id).frames;
         let rest = eyes(&frames[0]);
         assert_eq!(rest.len(), 2, "{id:?}: {rest:?}");

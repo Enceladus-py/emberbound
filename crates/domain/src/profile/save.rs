@@ -114,6 +114,10 @@ impl Profile {
             lines.push(format!("slain.{}={count}", foe.slug()));
         }
 
+        for (realm, found) in self.scrolls.iter() {
+            lines.push(format!("scrolls.{}={found}", realm.slug()));
+        }
+
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
         }
@@ -341,6 +345,14 @@ impl Profile {
                 Some(foe) => {
                     if let Ok(count) = value.parse() {
                         self.slain.set(foe, count);
+                    }
+                }
+                None => self.unknown.remember(key, value),
+            },
+            _ if key.starts_with("scrolls.") => match RealmId::from_slug(&key["scrolls.".len()..]) {
+                Some(realm) => {
+                    if let Ok(found) = value.parse() {
+                        self.scrolls.set(realm, found);
                     }
                 }
                 None => self.unknown.remember(key, value),

@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use emberbound_core::{
     ChangeScreen, DailyRun, GameState, HeroState, Language, MenuInput, NewBest, PlayerProfile,
-    RunAchievements, RunGear, RunSeed, RunStats, SpriteLibrary, StartDaily, Tuning,
+    RunAchievements, RunGear, RunScrolls, RunSeed, RunStats, SpriteLibrary, StartDaily, Tuning,
 };
 use emberbound_domain::economy::Payout;
 use emberbound_domain::forge::ForgeUpgrade;
@@ -493,21 +493,29 @@ fn find_row(library: &SpriteLibrary, found: &Found, index: usize, lang: Lang) ->
 fn list_run_gear(
     mut commands: Commands,
     found: Option<Res<RunGear>>,
+    scrolls: Option<Res<RunScrolls>>,
     library: Res<SpriteLibrary>,
     language: Res<Language>,
     mut blocks: Query<(Entity, Ref<RunFinds>, &mut Node)>,
 ) {
     let Some(found) = found else { return };
     let lang = language.0;
+    let scrolls = scrolls.map_or(0, |run| run.found.len());
     for (block, marker, mut node) in &mut blocks {
         if !(found.is_changed() || marker.is_added()) {
             continue;
         }
-        let shown = if found.0.is_empty() { Display::None } else { Display::Flex };
+        let nothing = found.0.is_empty() && scrolls == 0;
+        let shown = if nothing { Display::None } else { Display::Flex };
         if node.display != shown {
             node.display = shown;
         }
         commands.entity(block).despawn_related::<Children>();
+        // Lore scrolls (#548), kept already when they were gathered.
+        if scrolls > 0 {
+            let line = say_with(lang, Key::ScrollsThisRun, &[&scrolls]);
+            commands.spawn((label(line, font::BODY, theme::XP), ChildOf(block)));
+        }
         if found.0.is_empty() {
             continue;
         }
