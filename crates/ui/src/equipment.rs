@@ -980,11 +980,10 @@ mod tests {
                 "ALAZAR SIGNET",
                 "LEGENDARY RING",
                 "+12% ATTACK DAMAGE",
-                "-5% MOVEMENT SPEED",
+                "+16 FALLING STAR DAMAGE",
                 "ATTACK DAMAGE: 13.5 > 15.12",
-                "MOVEMENT SPEED: 83.46 > 79.29",
-            ],
-            "the speed already counts the Swift Boots worn"
+                "FALLING STAR DAMAGE: 0 > 16",
+            ]
         );
 
         press(&mut app, Item::Slot(Slot::Boots));
