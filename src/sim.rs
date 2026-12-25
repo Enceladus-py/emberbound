@@ -27,6 +27,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::command::Command;
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::GearId;
+use emberbound_domain::hunt::LairState;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Replay, tick_count};
@@ -628,6 +629,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         objectives_done: stats.objectives.completed(),
         // Run variety: synergies
         synergies: hero.stats.awakened().iter().map(|synergy| format!("{synergy:?}")).collect(),
+        meals: stats.hunt.held.iter().map(|meal| format!("{meal:?}")).collect(),
         field_gear: world
             .resource::<emberbound_core::RunFinds>()
             .0
@@ -844,6 +846,25 @@ pub fn dump(world: &mut World) -> String {
         })
         .collect();
     let _ = write!(out, "\"objectives\":[{}],", objectives.join(","));
+    let lairs: Vec<String> = stats
+        .hunt
+        .lairs
+        .iter()
+        .map(|lair| {
+            let state = match lair.state {
+                LairState::Quiet => "quiet",
+                LairState::Roused => "roused",
+                LairState::Ready { .. } => "ready",
+                LairState::Bare { .. } => "bare",
+            };
+            format!(
+                "{{\"meal\":\"{:?}\",\"at\":[{},{}],\"state\":\"{state}\"}}",
+                lair.meal, lair.at.0, lair.at.1
+            )
+        })
+        .collect();
+    let held: Vec<String> = stats.hunt.held.iter().map(|meal| format!("\"{meal:?}\"")).collect();
+    let _ = write!(out, "\"lairs\":[{}],\"meals\":[{}],", lairs.join(","), held.join(","));
     let next = stats.next_dragon.map_or("null".to_owned(), |kind| format!("\"{kind:?}\""));
     let _ = write!(
         out,

@@ -25,6 +25,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::bot::{BoonPolicy, Pilot, Policy, Sight};
 use emberbound_domain::command::Command;
 use emberbound_domain::gear::{Equipped, GearId};
+use emberbound_domain::hunt::LairState;
 use emberbound_domain::profile::{DragonId, HeroId, Loadout, RealmId};
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
@@ -139,6 +140,8 @@ pub struct BotRun {
     pub bosses_reached: u32,
     /// The boons picked, in order.
     pub picks: Vec<Boon>,
+    /// How often the dragon friend was fed (#567).
+    pub meals: u32,
 }
 
 /// Plays one run of `bot` with `pick` (the default loadout if `None`) in
@@ -192,6 +195,7 @@ pub fn play(
         dragons_slain: 0,
         bosses_reached: 0,
         picks: Vec::new(),
+        meals: 0,
     };
     let mut pilot = Pilot::new(bot.policy);
     let mut bosses_seen: Vec<BossKind> = Vec::new();
@@ -244,6 +248,7 @@ pub fn play(
         }
         app.update();
         see_bosses(app.world_mut(), &mut bosses_seen);
+        run.meals = run.meals.max(app.world().resource::<RunStats>().hunt.fed);
         run.bosses_reached = bosses_seen.len() as u32;
         for event in recorder.take() {
             match event {
@@ -296,7 +301,26 @@ fn sight(world: &mut World) -> Sight {
         .collect();
     // Query order is not part of the contract; keep ties deterministic.
     threats.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    Sight { hero, threats }
+    // A lair whose morsel waits first, then the nearest; none while they
+    // sleep, as they do early on and while a boss is out.
+    let awake = world.resource::<RunStats>().elapsed >= world.resource::<Tuning>().hunt.wakes_after
+        && world.query_filtered::<(), With<Dragon>>().iter(world).next().is_none();
+    let lair = world
+        .resource::<RunStats>()
+        .hunt
+        .open()
+        .map(|lair| {
+            let at = emberbound_domain::world::WorldMap::tile_center(lair.at.0, lair.at.1);
+            (
+                at,
+                matches!(lair.state, LairState::Ready { .. }),
+                emberbound_domain::math::hypot(at.0 - hero.0, at.1 - hero.1),
+            )
+        })
+        .filter(|&(_, morsel, _)| awake || morsel)
+        .min_by(|a, b| b.1.cmp(&a.1).then(a.2.total_cmp(&b.2)));
+    let morsel = lair.is_some_and(|(_, morsel, _)| morsel);
+    Sight { hero, threats, lair: lair.map(|(at, ..)| at), morsel }
 }
 
 /// What to play: every bot with every pick in every realm on `runs` seeds
@@ -379,6 +403,8 @@ pub struct Summary {
     pub level: [u32; 3],
     pub kills_median: u32,
     pub dragons_mean: f32,
+    /// How often the dragon friend was fed (#567).
+    pub meals_mean: f32,
     /// Runs lost, by the minute they were lost in.
     pub deaths_by_minute: BTreeMap<u32, usize>,
     /// For each boon picked at least once: (runs that picked it, of those
@@ -451,6 +477,7 @@ pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
                 seconds: [10, 50, 90].map(|p| percentile(&seconds, p)),
                 level: [10, 50, 90].map(|p| percentile(&levels, p)),
                 kills_median: percentile(&kills, 50),
+                meals_mean: mine.iter().map(|run| run.meals as f32).sum::<f32>() / count as f32,
                 dragons_mean: mine.iter().map(|run| run.dragons_slain as f32).sum::<f32>() / count as f32,
                 deaths_by_minute,
                 boons: boons
@@ -501,6 +528,9 @@ pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
         if summary.deaths_by_minute.is_empty() {
             out.push_str("No run was lost.\n");
         } else {
+            if summary.meals_mean > 0.0 {
+                let _ = writeln!(out, "Meals eaten (mean): {:.2}\n", summary.meals_mean);
+            }
             out.push_str("Runs lost, by minute:\n\n| minute | runs lost | |\n|---|---|---|\n");
             for (minute, count) in &summary.deaths_by_minute {
                 let _ = writeln!(out, "| {minute}-{} | {count} | {} |", minute + 1, "#".repeat(*count));
@@ -702,6 +732,7 @@ mod tests {
             dragons_slain: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
             bosses_reached: u32::from(outcome == Some(RunOutcome::Victory)) * 3,
             picks: picks.to_vec(),
+            meals: 0,
         }
     }
 

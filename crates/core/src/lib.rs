@@ -48,7 +48,7 @@ mod view;
 pub use components::*;
 pub use dragon_charge::DragonCharge;
 pub use interpolate::{FIXED_HZ, Interpolated};
-pub use looks::{dye_colors, hero_sprites, look_sheet, skin_outfit};
+pub use looks::{dye_colors, fed_tint, hero_sprites, look_sheet, meal_tint, skin_outfit};
 pub use messages::*;
 pub use resources::*;
 pub use sprites::*;

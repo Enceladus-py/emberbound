@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|turkish|tutorial]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|turkish|tutorial]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -14,7 +14,8 @@
 //! with `resize`, the world as the window changes size; with `pause`, the
 //! pause card and the settings over a run, as a phone shows them; with
 //! `map`, the minimap, the edge pointers and the large map; with `goals`, the
-//! objectives to find on the ground, near enough to see; with `turkish`, the
+//! objectives to find on the ground, near enough to see; with `hunt`, a lair,
+//! its morsel and the dragon fed; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend.
 //!
@@ -87,6 +88,8 @@ enum Step {
     /// Runs from here on draw the finds (mirror shards, a caged eagle, a
     /// sealed hoard and, in the marsh, its light), all close by.
     FindsNear,
+    /// Let the lairs of the hunt wake from the run's start.
+    LairsAwake,
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
@@ -401,6 +404,75 @@ fn goals() -> Vec<Step> {
     steps
 }
 
+/// The hunt (#567): a lair, its guards, the morsel they leave, the dragon
+/// fed, and a third morsel that would put out the oldest power. The lairs lie
+/// as `scenarios/hunt_feeds_dragon.ron` says.
+fn hunt() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("hunt-{name}"));
+    let go = |x: f32, y: f32| Step::Send(vec![Command::Teleport { pos: (x, y) }, Command::Heal]);
+    let win = || Step::Send(vec![Command::SmiteMonsters, Command::Heal]);
+    // A level-up's offer freezes the fight until it is answered.
+    let pick = || Step::Send(vec![Command::ChooseBoon { index: 0 }; 2]);
+    vec![
+        Step::Wait(60),
+        Step::LairsAwake,
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        Step::Send(vec![
+            Command::SetLoadout {
+                hero: HeroId::Warrior,
+                weapon: None,
+                dragon: DragonId::Cinder,
+                realm: RealmId::Emberwood,
+            },
+            Command::StartRun { seed: Some(1) },
+        ]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(60),
+        shot("start"),
+        go(414.0, 72.0),
+        Step::Wait(50),
+        shot("lair"),
+        go(465.0, 72.0),
+        Step::Wait(25),
+        shot("guards"),
+        win(),
+        Step::Wait(30),
+        shot("morsel"),
+        go(504.0, 72.0),
+        Step::Wait(30),
+        pick(),
+        Step::Wait(75),
+        shot("fed"),
+        go(24.0, -376.0),
+        Step::Wait(10),
+        win(),
+        // Back beside the morsel, wherever the guards knocked the hero.
+        go(24.0, -376.0),
+        Step::Wait(30),
+        pick(),
+        Step::Wait(80),
+        shot("mix"),
+        Step::Speak(Lang::Tr),
+        go(-40.0, 325.0),
+        Step::Wait(25),
+        win(),
+        go(-40.0, 325.0),
+        Step::Wait(30),
+        pick(),
+        Step::Wait(150),
+        shot("replaces-tr"),
+        Step::Speak(Lang::En),
+        Step::Pause(PauseScreen::Map),
+        Step::Send(vec![Command::Pause]),
+        Step::Wait(90),
+        shot("map"),
+        Step::Send(vec![Command::Resume]),
+        Step::Wait(20),
+    ]
+}
+
 /// Every menu screen, its name followed by `suffix`.
 fn menus(suffix: &str) -> Vec<Step> {
     let screens = [
@@ -575,6 +647,7 @@ fn tour() -> Vec<Step> {
     steps.extend(turkish());
     // The last: it changes what the runs after it draw.
     steps.extend(goals());
+    steps.extend(hunt());
     steps.extend(tutorial());
     steps
 }
@@ -696,8 +769,9 @@ fn played(profile: &mut Profile) {
     for (realm, found) in [(RealmId::Emberwood, 7), (RealmId::Marsh, 2)] {
         (profile.scrolls.found(realm)..found).for_each(|_| _ = profile.scrolls.find(realm));
     }
-    // All but the last two of the first hall's foes stand in the undercity.
-    let hall = emberbound_domain::undercity::hall(&Realms::default(), RealmId::Emberwood);
+    // All but the last two of the last hall's foes stand in the undercity: the
+    // hall the menus' tour leaves open.
+    let hall = emberbound_domain::undercity::hall(&Realms::default(), RealmId::Caldera);
     for (place, &foe) in hall.iter().rev().skip(2).rev().enumerate() {
         profile.slain.add(foe, 1280 >> place);
     }
@@ -779,6 +853,10 @@ fn run_tour(
         }
         Step::Newcomer => {
             profile.tutorial_done = false;
+            true
+        }
+        Step::LairsAwake => {
+            commands.queue(|world: &mut World| world.resource_mut::<Tuning>().0.hunt.wakes_after = 0.0);
             true
         }
         Step::FindsNear => {
@@ -883,6 +961,7 @@ fn main() {
         Some("pause") => pause(),
         Some("map") => map(),
         Some("goals") => goals(),
+        Some("hunt") => hunt(),
         Some("tutorial") => tutorial(),
         _ => tour(),
     };

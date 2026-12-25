@@ -18,6 +18,7 @@ use emberbound_core::{
     RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::daily::Daily;
+use emberbound_domain::hunt::HUNT_SALT;
 use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
 use emberbound_domain::world::{TileSource, WorldMap};
 
@@ -33,7 +34,7 @@ impl Plugin for ObjectivesPlugin {
         // it counts the step's kills.
         app.add_systems(
             OnEnter(GameState::InRun),
-            roll_objectives.after(RunSetup::Reset).before(RunSetup::Spawn),
+            (roll_objectives, lay_out_lairs).chain().after(RunSetup::Reset).before(RunSetup::Spawn),
         );
     }
 }
@@ -68,6 +69,30 @@ fn roll_objectives(
             let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
             ground.load_around(sx, sy, PLANNING_CHUNKS);
             plan(&ground)
+        }
+    };
+}
+
+/// Puts the realm's lairs on the map (#567), from dice of their own.
+fn lay_out_lairs(
+    seed: Res<RunSeed>,
+    terrain: Res<Terrain>,
+    tuning: Res<Tuning>,
+    hero: Res<HeroState>,
+    mut stats: ResMut<RunStats>,
+) {
+    if !tuning.hunt.realms.contains_key(&hero.realm) {
+        return;
+    }
+    let mut rng = GameRng::new(seed.current ^ HUNT_SALT);
+    stats.hunt = match &*terrain {
+        Terrain::Valley(map) => tuning.hunt.plan(hero.realm, map, &mut rng),
+        // On a copy, as the objectives are.
+        Terrain::Endless(world) => {
+            let mut ground = world.clone();
+            let (sx, sy) = WorldMap::tile_coords(ground.spawn_point().0, ground.spawn_point().1);
+            ground.load_around(sx, sy, PLANNING_CHUNKS);
+            tuning.hunt.plan(hero.realm, &ground, &mut rng)
         }
     };
 }

@@ -153,9 +153,10 @@ pub fn drop_loot(
 ) {
     let (heart_chance, heart_heal) = (hero_state.stats.heart_chance, hero_state.stats.heart_heal);
     let loot = &tuning.progression.loot;
-    // Umbra's bond: a slain monster sometimes drops its embers twice. The
+    // Umbra's bond (or what the dragon ate, #567): a slain monster sometimes drops its embers twice. The
     // die is only cast when it can come up, so other runs draw as before.
-    let double_embers = tuning.companions.spec(hero_state.dragon).double_embers;
+    let double_embers = tuning.companions.spec(hero_state.dragon).double_embers
+        + tuning.hunt.power(&run.hunt.held).double_embers;
     // A monster a summoner raised drops nothing (no embers, no heart), so
     // its fight can't be stalled to farm.
     // In order of place, not of writing: deaths are written in the order

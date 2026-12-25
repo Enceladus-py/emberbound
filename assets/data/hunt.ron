@@ -1,0 +1,54 @@
+// The hunt (#567): in the realms listed here the foes have lairs on the map.
+// The hero who steps into one rouses its guards; with those beaten a morsel
+// lies there, and standing by it feeds the dragon friend, whose breath takes
+// on that foe's power for the run. Every build embeds this file; `sim --data
+// <dir>` and the native hot reload read `<dir>/hunt.ron` instead.
+//
+//   realms: the lairs of each realm, by whose they are.
+//   distance: a lair lies this many tiles from the start (least and most),
+//     each in its own part of the compass.
+//   radius: how near (world units) the hero rouses the guards; they rise
+//     `spread` units from its middle. None are roused while a boss is out.
+//   wakes_after: seconds of the run before any does, so nobody blunders into
+//     one as the run begins.
+//   reach: how near the morsel the hero stands, for `stand` seconds, to feed
+//     the dragon.
+//   refill: seconds until a lair that was eaten from has guards again.
+//   room: how many powers the dragon holds; one more puts out the oldest.
+//   kuts_every_until: in these realms the last level (of those one after
+//     another) that offers a kut, in place of the progression's
+//     `kut_picks.every_until`: the meals are the other big choices.
+//   meals: each foe's `guards` (least and most) and `power`.
+//   mixes: what two meals held together give on top of their own.
+//
+// A power, each part left out changing nothing: `bolts` more a volley,
+// `damage`, `haste` and `size` times the breath's own, `pierce` more foes
+// passed through, `leaps` more foes leapt to within `leap_range` (for a breath
+// that cannot leap, as many more bolts), `chill` and `curse` as a dragon's in
+// dragons.ron, and `double_embers` more chance that the slain drop twice.
+(
+    realms: { Emberwood: [Slime, Bat, Goblin, Wyrmling] },
+    distance: (22.0, 36.0),
+    radius: 70.0,
+    spread: (18.0, 56.0),
+    wakes_after: 40.0,
+    reach: 20.0,
+    stand: 0.8,
+    refill: 90.0,
+    room: 2,
+    kuts_every_until: 5,
+    meals: {
+        Slime: (guards: (8, 10), power: (bolts: 2)),
+        Bat: (guards: (7, 9), power: (leaps: 2, leap_range: 70.0)),
+        Goblin: (guards: (5, 6), power: (haste: 1.3, double_embers: 0.2)),
+        Wyrmling: (guards: (3, 4), power: (damage: 1.6, size: 1.5)),
+    },
+    mixes: {
+        Cloudburst: (bolts: 1, leaps: 1, leap_range: 70.0),
+        StickyFingers: (chill: Some((slow: 0.35, seconds: 1.5))),
+        MoltenRain: (pierce: 2),
+        NightMarket: (haste: 1.2, double_embers: 0.2),
+        DuskCurse: (curse: Some((per_stack: 0.08, stacks: 3, seconds: 3.0))),
+        HoardFever: (damage: 1.25, haste: 1.15),
+    },
+)

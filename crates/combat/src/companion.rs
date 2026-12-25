@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     Announce, Companion, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState, Interpolated,
     Invulnerable, Language, Player, RunStats, ShotFlight, SignatureUsed, SpawnProjectile, SpriteAnim,
-    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, layer,
+    SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite, companion_sprite, fed_tint, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
@@ -154,10 +154,11 @@ pub fn rally(
     }
 }
 
-/// Draws a rallied dragon in a warm glow. Presentation only.
-pub fn show_rally(mut companion: Single<(&mut Sprite, &Flight), With<Companion>>) {
+/// Draws a rallied dragon in a warm glow, and one that has eaten (#567) in
+/// the colours of its meals. Presentation only.
+pub fn show_rally(run: Res<RunStats>, mut companion: Single<(&mut Sprite, &Flight), With<Companion>>) {
     let (sprite, flight) = &mut *companion;
-    let tint = if flight.rally > 0.0 { RALLY_TINT } else { Color::WHITE };
+    let tint = if flight.rally > 0.0 { RALLY_TINT } else { fed_tint(&run.hunt.held) };
     if sprite.color != tint {
         sprite.color = tint;
     }
@@ -246,6 +247,7 @@ pub fn aim_and_fire(
     time: Res<Time>,
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
+    run: Res<RunStats>,
     mut companion: Single<(&Transform, &mut Sprite, &mut Flight), With<Companion>>,
     // A burrowed sand wurm can't be hurt, so the dragon friend doesn't waste breath on its mound.
     horde: Query<(&Transform, &Team, &Health), (Without<Companion>, Without<Invulnerable>)>,
@@ -262,7 +264,9 @@ pub fn aim_and_fire(
         _ => 1.0,
     };
     let (hero, weapon) = tuning.roster.resolve(hero_state.hero, hero_state.weapon);
-    let haste = rally * tuning.roster.specs(hero, weapon).1.dragon_haste_factor();
+    // What it ate (#567) changes how it breathes.
+    let power = tuning.hunt.power(&run.hunt.held);
+    let haste = rally * tuning.roster.specs(hero, weapon).1.dragon_haste_factor() * power.haste;
     flight.rally = (flight.rally - dt).max(0.0);
     flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
 
@@ -291,12 +295,13 @@ pub fn aim_and_fire(
 
     let stats = &hero_state.stats;
     // How the bolts fly comes from the dragon in play (`dragons.ron`).
-    let breath = tuning.companions.spec(hero_state.dragon);
+    let (breath, more_bolts) = power.in_breath(tuning.companions.spec(hero_state.dragon));
     flight.cooldown = stats.companion_cooldown;
     flight.breaths = flight.breaths.wrapping_add(1);
     let aim = offset.normalize_or(Vec2::X);
-    let bolts = growth.bolts(flight.stage);
-    let attack = AttackProfile::flat(stats.companion_damage * growth.damage(flight.stage), breath.knockback);
+    let bolts = growth.bolts(flight.stage) + more_bolts;
+    let damage = stats.companion_damage * growth.damage(flight.stage) * power.damage;
+    let attack = AttackProfile::flat(damage, breath.knockback);
     if let Some(beam) = breath.beam {
         // A radiant breath sweeps a beam in place of bolts, wider as it grows.
         crate::beam::kindle(&mut commands, &library, Sweep::new(muzzle, aim, beam, bolts, attack));
@@ -312,8 +317,8 @@ pub fn aim_and_fire(
             attack,
             radius: breath.bolt_radius,
             lifetime: breath.bolt_lifetime,
-            pierce: stats.companion_pierce,
-            flight: breath_flight(breath),
+            pierce: stats.companion_pierce + power.pierce,
+            flight: breath_flight(&breath),
             chill: breath.chill,
             curse: breath.curse,
         });

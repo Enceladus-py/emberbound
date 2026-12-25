@@ -10,7 +10,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    DragonCharge, GameState, HeroState, PlayerProfile, SpriteId, SpriteLibrary, Tuning, companion_sprite,
+    DragonCharge, GameState, HeroState, PlayerProfile, RunStats, SpriteId, SpriteLibrary, Tuning,
+    companion_sprite, meal_tint,
 };
 use emberbound_domain::companion::{Growth, GrowthStage};
 use emberbound_domain::profile::DragonId;
@@ -32,8 +33,10 @@ const BADGE_FPS: f32 = 6.0;
 
 pub(super) fn plugin(app: &mut App) {
     // The combat view plugin fills it; also here so the HUD never waits on it.
-    app.init_resource::<DragonCharge>()
-        .add_systems(Update, (update_badge, update_charge_ring).run_if(in_state(GameState::InRun)));
+    app.init_resource::<DragonCharge>().add_systems(
+        Update,
+        (update_badge, update_charge_ring, show_meals).run_if(in_state(GameState::InRun)),
+    );
 }
 
 /// The ring around the window, and what it remembers of the breaths.
@@ -91,6 +94,10 @@ struct Badge {
 /// One growth stage's pip, lit once it is reached.
 #[derive(Component, Debug)]
 struct Pip(usize);
+
+/// The dot of the power at this index of what the dragon has eaten (#567).
+#[derive(Component, Debug)]
+struct MealDot(usize);
 
 /// How many stages `stage` has reached, counting the first.
 pub(crate) fn stages_reached(stage: GrowthStage) -> usize {
@@ -159,8 +166,25 @@ pub(super) fn badge(library: &SpriteLibrary, hero: &HeroState, growth: &Growth) 
                 ],
             ),
             (Pickable::IGNORE, Node { column_gap: px(4), ..default() }, children![pip(0), pip(1), pip(2)],),
+            (Pickable::IGNORE, Node { column_gap: px(4), ..default() }, children![meal_dot(0), meal_dot(1)]),
         ],
     )
+}
+
+fn meal_dot(index: usize) -> impl Bundle {
+    (
+        MealDot(index),
+        Pickable::IGNORE,
+        Node { width: px(10), height: px(10), border_radius: BorderRadius::MAX, ..default() },
+        BackgroundColor(Color::NONE),
+    )
+}
+
+fn show_meals(stats: Res<RunStats>, mut dots: Query<(&MealDot, &mut BackgroundColor)>) {
+    for (dot, mut fill) in &mut dots {
+        let wanted = stats.hunt.held.get(dot.0).map_or(Color::NONE, |&meal| meal_tint(meal));
+        fill.set_if_neq(BackgroundColor(wanted));
+    }
 }
 
 /// The charge ring, laid over the window's edge; hidden until it charges.

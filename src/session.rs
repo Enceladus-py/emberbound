@@ -279,7 +279,7 @@ pub(crate) fn gain_xp(
     if gained == 0 {
         return;
     }
-    let (level, rules) = (hero.progress.level(), tuning.progression.kut_picks);
+    let (level, rules) = (hero.progress.level(), tuning.kut_picks(hero.realm));
     let picks = rules.picks(level, gained);
     pending.0 += picks;
     if picks < gained {

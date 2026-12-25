@@ -474,7 +474,7 @@ mod tests {
             assert!(finished, "seed {seed}: the driver never settled every pick");
             let hero = *app.world().resource::<HeroState>();
             let level = hero.progress.level();
-            let offered = app.world().resource::<Tuning>().progression.kut_picks.picks(level, level - 1);
+            let offered = app.world().resource::<Tuning>().kut_picks(hero.realm).picks(level, level - 1);
             assert_eq!(picks, offered + 1, "seed {seed}: every pick its levels owe, and one chest");
         }
     }
