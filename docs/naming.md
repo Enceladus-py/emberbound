@@ -217,6 +217,26 @@ Common phrases, translated (EN / TR). Meals: Splitting breath / Bölünen soluk
 Sticky fingers / Yapışkan eller, Molten rain / Erimiş yağmur, Night market /
 Gece pazarı, Dusk curse / Alacakaranlık laneti, Hoard fever / Define ateşi.
 
+Buzkar. Meals: Rime breath / Kırağılı soluk, Shattering breath / Çatlayan soluk, Pack
+breath / Sürü soluğu, Avalanche breath / Çığ soluğu. Mixes: Hailstorm / Dolu fırtınası,
+Cold hunt / Soğuk av, Deep winter / Kara kış, White wind / Ak yel, Icefall / Buz çöküşü,
+Blizzard / Tipi.
+
+Kumsar. Meals: Swarming breath / Kaynaşan soluk, Venomous breath / Zehirli soluk,
+Piercing breath / Delici soluk, Devouring breath / Yutan soluk. Mixes: Plague / Salgın,
+Arrow storm / Ok yağmuru, Sandstorm / Kum fırtınası, Cursed tomb / Lanetli mezar, Deep
+sting / Derin iğne, Buried spear / Gömülü mızrak.
+
+Sazkara. Meals: Mire breath / Balçık soluğu, Bleeding breath / Kanatan soluk, Iron
+breath / Demir soluk, Ghostlight breath / Hayalet soluk. Mixes: Black water / Kara su,
+Sunken anchor / Batık çapa, Marsh light / Bataklık ışığı, Open wound / Açık yara, Soul
+thirst / Can susuzluğu, Drowned host / Boğulmuş ordu.
+
+Kulzar. Meals: Erupting breath / Püsküren soluk, Gleeful breath / Şen soluk, Stone
+breath / Taş soluk, Withering breath / Solduran soluk. Mixes: Burning laughter / Yanan
+kahkaha, Lava flow / Lav akışı, Falling ash / Yağan kül, Forge fury / Ocak öfkesi, Dark
+bargain / Karanlık pazarlık, Gravestone / Mezar taşı.
+
 ### Grudge elites (#559)
 
 The names the monster that struck the hero down may come back under, the same

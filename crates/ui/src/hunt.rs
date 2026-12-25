@@ -23,6 +23,9 @@ const DEN_BEHIND: f32 = 14.0;
 /// Stones in a lair's ring.
 const STONES: usize = 16;
 const MORSEL_FPS: f32 = 5.0;
+/// The bites a morsel is eaten in, and how much of it each takes.
+const BITES: f32 = 3.0;
+const BITE: f32 = 0.2;
 /// Above the morsel, in units up the screen: what it is called, what it does
 /// and what it would put out. Clear of the den behind it.
 const NAME_ABOVE: f32 = 44.0;
@@ -39,8 +42,10 @@ const MOTE_TURNS: f32 = 0.45;
 const MOTES: usize = 4;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::InRun), spawn_parts)
-        .add_systems(Update, (show_lairs, show_label, circle_motes).run_if(in_state(GameState::InRun)));
+    app.add_systems(OnEnter(GameState::InRun), spawn_parts).add_systems(
+        Update,
+        (show_lairs, nibble, show_label, circle_motes).run_if(in_state(GameState::InRun)),
+    );
 }
 
 /// One sprite of a lair.
@@ -99,7 +104,8 @@ fn marks(hunt: &Hunt, rules: &HuntRules) -> Vec<LairMark> {
     marks
 }
 
-/// Draws the lairs anew whenever one changes, which is seldom.
+/// Draws what changed about the lairs. What stays is left alone: drawn anew,
+/// a den would blink, as the 3D view shows a sprite only a frame later.
 fn show_lairs(
     mut commands: Commands,
     stats: Res<RunStats>,
@@ -107,12 +113,14 @@ fn show_lairs(
     library: Res<SpriteLibrary>,
     shown: Query<(Entity, &LairMark)>,
 ) {
-    let wanted = marks(&stats.hunt, &tuning.hunt);
-    if shown.iter().count() == wanted.len() && shown.iter().all(|(_, mark)| wanted.contains(mark)) {
-        return;
-    }
-    for (entity, _) in &shown {
-        commands.entity(entity).despawn();
+    let mut wanted = marks(&stats.hunt, &tuning.hunt);
+    for (entity, mark) in &shown {
+        match wanted.iter().position(|other| other == mark) {
+            Some(index) => {
+                wanted.swap_remove(index);
+            }
+            None => commands.entity(entity).despawn(),
+        }
     }
     for mark in wanted {
         let place = (
@@ -131,6 +139,26 @@ fn show_lairs(
                 sprite.color = mark.tint;
                 commands.spawn((sprite, place));
             }
+        }
+    }
+}
+
+/// What is left of a morsel after `eaten` of it (0 to 1): a piece less with
+/// each bite the dragon takes.
+fn left_of(eaten: f32) -> f32 {
+    1.0 - (eaten.clamp(0.0, 1.0) * BITES).floor() * BITE
+}
+
+/// Makes the morsel smaller as the dragon eats it.
+fn nibble(stats: Res<RunStats>, tuning: Res<Tuning>, mut marks: Query<(&LairMark, &mut Transform)>) {
+    for (mark, mut transform) in marks.iter_mut().filter(|(mark, _)| mark.sprite == SpriteId::Morsel) {
+        let eaten = stats.hunt.lairs.iter().find_map(|lair| match lair.state {
+            LairState::Ready { beside } if middle(lair) == mark.at => Some(beside / tuning.hunt.stand),
+            _ => None,
+        });
+        let scale = Vec2::splat(left_of(eaten.unwrap_or(0.0))).extend(1.0);
+        if transform.scale != scale {
+            transform.scale = scale;
         }
     }
 }
@@ -277,5 +305,32 @@ mod tests {
         let third = told(vec![Meal::Slime, Meal::Bat]);
         assert_eq!(third.name, "DUSK CURSE");
         assert_eq!(third.loses.as_deref(), Some("INSTEAD OF: SPLITTING BREATH"));
+    }
+
+    #[test]
+    fn the_den_stays_up_as_the_morsel_goes() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            // The sprite library uploads into these; no renderer is needed.
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(emberbound_core::CorePlugin)
+            .add_systems(Update, show_lairs);
+        let mut drawn = |state| {
+            app.world_mut().resource_mut::<RunStats>().hunt.lairs = vec![lair(Meal::Bat, state)];
+            app.update();
+            let mut marks: Vec<(Entity, SpriteId)> = app
+                .world_mut()
+                .query::<(Entity, &LairMark)>()
+                .iter(app.world())
+                .map(|(e, m)| (e, m.sprite))
+                .collect();
+            marks.sort_by_key(|(_, sprite)| *sprite != SpriteId::Lair);
+            marks
+        };
+        let before = drawn(LairState::Ready { beside: 0.5 });
+        let after = drawn(LairState::Bare { left: 9.0 });
+        assert_eq!((before.len(), after.len()), (2, 1));
+        assert_eq!(before[0], after[0], "the same den, not a new one");
     }
 }

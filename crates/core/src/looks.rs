@@ -103,6 +103,22 @@ pub fn meal_tint(meal: Meal) -> Color {
         Meal::Bat => Color::srgb_u8(0xb8, 0x84, 0xf0),
         Meal::Goblin => Color::srgb_u8(0xfa, 0xcd, 0x4e),
         Meal::Wyrmling => Color::srgb_u8(0xff, 0x6e, 0x50),
+        Meal::FrostSlime => Color::srgb_u8(0x8c, 0xd8, 0xf0),
+        Meal::IceBat => Color::srgb_u8(0x8a, 0x9c, 0xf8),
+        Meal::SnowWolf => Color::srgb_u8(0xd8, 0xe0, 0xea),
+        Meal::Yeti => Color::srgb_u8(0xf0, 0xb0, 0x6a),
+        Meal::Scarab => Color::srgb_u8(0x5c, 0x8c, 0xe8),
+        Meal::DuneScorpion => Color::srgb_u8(0xf0, 0x5a, 0x48),
+        Meal::MummyArcher => Color::srgb_u8(0xf0, 0xdc, 0xa8),
+        Meal::SandWurm => Color::srgb_u8(0xe0, 0x90, 0x40),
+        Meal::BogToad => Color::srgb_u8(0xa8, 0xc8, 0x50),
+        Meal::Leech => Color::srgb_u8(0xe8, 0x60, 0x88),
+        Meal::DrownedKnight => Color::srgb_u8(0x6c, 0xb0, 0xb8),
+        Meal::Wisp => Color::srgb_u8(0xd0, 0xf4, 0xff),
+        Meal::MagmaSlime => Color::srgb_u8(0xff, 0x8a, 0x3c),
+        Meal::Imp => Color::srgb_u8(0xf0, 0x50, 0x58),
+        Meal::ObsidianGolem => Color::srgb_u8(0x9c, 0x8c, 0xb4),
+        Meal::AshWraith => Color::srgb_u8(0xd4, 0xd0, 0xcc),
     }
 }
 

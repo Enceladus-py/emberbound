@@ -1,0 +1,28 @@
+// The hunt in Sazkara (#580): each of its lesser foes has a lair: leeches, wisps, bog toads and
+// drowned knights. The hero visits all four after they wake, beats their guards and stands by each
+// morsel; the dragon friend ends with the powers of the last two.
+(
+    seed: 1,
+    ticks: 3200,
+    loadout: (Warrior, Cinder, Marsh),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 340), SmiteMonsters, Heal,
+        // Leech
+        Teleport(pos: (-152.0, 328.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // Wisp
+        Teleport(pos: (-488.0, -104.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // BogToad
+        Teleport(pos: (168.0, -520.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // DrownedKnight
+        Teleport(pos: (520.0, 248.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2400, meals: []),
+        At(tick: 3199, meals: ["BogToad", "DrownedKnight"]),
+    ],
+)

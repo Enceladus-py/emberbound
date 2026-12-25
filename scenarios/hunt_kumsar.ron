@@ -1,0 +1,32 @@
+// The hunt in Kumsar (#580): each of its lesser foes has a lair: scarabs, dune scorpions, mummy
+// archers and sand wurms (which burrow: one under the sand still guards). The hero visits all four
+// after they wake, beats their guards and stands by each morsel; the dragon friend ends with the
+// powers of the last two.
+(
+    seed: 1,
+    ticks: 3300,
+    loadout: (Warrior, Cinder, Sunscar),
+    commands: [
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,
+        Wait(ticks: 340), SmiteMonsters, Heal,
+        // Scarab
+        Teleport(pos: (72.0, -488.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // DuneScorpion
+        Teleport(pos: (-40.0, 360.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // MummyArcher
+        Teleport(pos: (488.0, 120.0)), Wait(ticks: 5), SmiteMonsters, Heal, Wait(ticks: 65), SmiteDragon,
+        // SandWurm: smitten again and again until each has come up, then back to the morsel.
+        Teleport(pos: (-376.0, 88.0)), Heal, Wait(ticks: 5),
+        SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30),
+        SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal, Wait(ticks: 30), SmiteMonsters, Heal,
+        Teleport(pos: (-376.0, 88.0)), Wait(ticks: 65),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 2400, meals: []),
+        At(tick: 3299, meals: ["MummyArcher", "SandWurm"]),
+    ],
+)
