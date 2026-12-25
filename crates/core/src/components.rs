@@ -341,3 +341,10 @@ pub struct HydraHead {
     pub hydra: Entity,
     pub kind: BossKind,
 }
+
+/// The wandering goblin merchant (#558), on their visit. No [`Team`], no
+/// [`Health`], no [`Monster`]: nothing can hurt them, they hurt no one, and
+/// they count as nothing slain. `monsters` drives them; `ui` shows their ware,
+/// its price and what they say.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Deref, DerefMut)]
+pub struct Merchant(pub emberbound_domain::merchant::Visit);

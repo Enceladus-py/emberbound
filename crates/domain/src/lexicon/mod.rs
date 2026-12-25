@@ -494,6 +494,18 @@ pub enum Key {
     PayObjectives,
     PayClear,
     PayGrudge,
+    /// What the run spent at the goblin merchant.
+    PaySpent,
+
+    // The wandering goblin merchant (#558).
+    /// What they say as they come, `0` to `GREETINGS - 1`.
+    MerchantGreeting(u8),
+    /// To a hero short of gold, and once their ware is sold.
+    MerchantRefusal,
+    MerchantThanks,
+    /// Over the hero: what was bought.
+    WareHeal,
+    WareReroll,
 
     // The death screen's revive offer.
     ReviveHeadline,
@@ -565,6 +577,8 @@ pub enum Key {
     Evolution,
     /// `{0}`: level.
     ChooseBoon,
+    /// A later, bigger pick: `{0}` the level, `{1}` how often it counts.
+    ChooseBoonDoses,
     /// The boon screen's button that trades the offer for a fresh one:
     /// `{0}` rerolls left this run.
     RerollBoons,
@@ -743,6 +757,11 @@ pub enum Key {
     RealmCleared,
     /// The run goes on after the clear: the bosses come back in pairs.
     EncoreBegins,
+    /// A boss comes through the broken gate: `{0}` its epithet, `{1}` its
+    /// home realm.
+    GuestArrives,
+    /// Over the names of two that come together.
+    GuestsArrive,
     /// A dragon's lava floor begins.
     LavaFloorRises,
     /// `{0}`: the dragon's name, as its lava floor begins.
@@ -872,6 +891,7 @@ impl Key {
             Key::ChestOffer,
             Key::Evolution,
             ChooseBoon,
+            Key::ChooseBoonDoses,
             Key::RerollBoons,
             Key::BanishBoons,
             Key::BanishPick,
@@ -1061,6 +1081,8 @@ impl Key {
             Key::WraithDrifts,
             Key::AshLordReturns,
             Key::EldersReturn,
+            Key::GuestArrives,
+            Key::GuestsArrive,
             Key::RealmCleared,
             Key::EncoreBegins,
             Key::LavaFloorRises,
@@ -1180,7 +1202,13 @@ impl Key {
             Key::PerfectDodge,
             Key::ScrollSpare,
             Key::ScrollsThisRun,
+            Key::PaySpent,
+            Key::MerchantRefusal,
+            Key::MerchantThanks,
+            Key::WareHeal,
+            Key::WareReroll,
         ]);
+        keys.extend((0..crate::merchant::GREETINGS).map(Key::MerchantGreeting));
         keys.extend(Foe::all().map(Key::FoeLore));
         keys.extend(ScrollId::all().flat_map(|scroll| [Key::ScrollTitle(scroll), Key::ScrollText(scroll)]));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));

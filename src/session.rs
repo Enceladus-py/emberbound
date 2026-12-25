@@ -51,6 +51,7 @@ impl Plugin for SessionPlugin {
                     crate::objectives::track_objectives,
                     crate::grudge::track_grudge,
                     grant_levels,
+                    raise_vitals,
                     offer_next_boon,
                     finish_run,
                 )
@@ -271,18 +272,52 @@ fn track_run(
     }
 }
 
+/// Gives the hero `amount` experience. Each level it brings owes a kut or,
+/// later in the run, mostly a small boost at once
+/// ([`emberbound_domain::progression::KutPicks`], #554).
+pub(crate) fn gain_xp(
+    amount: u32,
+    tuning: &Tuning,
+    hero: &mut HeroState,
+    pending: &mut PendingBoons,
+    leveled: &mut MessageWriter<LeveledUp>,
+) {
+    let gained = hero.progress.add_xp(amount);
+    if gained == 0 {
+        return;
+    }
+    let (level, rules) = (hero.progress.level(), tuning.progression.kut_picks);
+    let picks = rules.picks(level, gained);
+    pending.0 += picks;
+    if picks < gained {
+        tuning.synergies.boost(&mut hero.stats, &rules.boost.effects(), gained - picks);
+    }
+    leveled.write(LeveledUp { level });
+}
+
+/// The health a level's boost gave shows at once.
+fn raise_vitals(
+    mut levels: MessageReader<LeveledUp>,
+    hero: Res<HeroState>,
+    mut player: Query<&mut Health, With<Player>>,
+) {
+    if levels.read().count() > 0
+        && let Ok(mut health) = player.single_mut()
+        && health.max() != hero.stats.max_health
+    {
+        health.set_max(hero.stats.max_health);
+    }
+}
+
 fn grant_levels(
     mut collected: MessageReader<XpCollected>,
+    tuning: Res<Tuning>,
     mut hero: ResMut<HeroState>,
     mut pending: ResMut<PendingBoons>,
     mut leveled: MessageWriter<LeveledUp>,
 ) {
     for xp in collected.read() {
-        let gained = hero.progress.add_xp(xp.amount);
-        if gained > 0 {
-            pending.0 += gained;
-            leveled.write(LeveledUp { level: hero.progress.level() });
-        }
+        gain_xp(xp.amount, &tuning, &mut hero, &mut pending, &mut leveled);
     }
     // A boss chest gathered: one more offer, of rare and legendary kut.
     if hero.chests > hero.chests_queued {
@@ -387,7 +422,12 @@ fn apply_chosen_boon(
         return;
     }
     analytics.record(GameEvent::BoonPicked { boon, level: hero.progress.level() });
-    crate::synergies::take(&tuning, &mut hero, boon, &mut analytics);
+    for dose in 0..hero.kut_doses(&tuning) {
+        // A kut at its limit takes no more, but the first always counts.
+        if dose == 0 || hero.stats.can_take(boon, &tuning.boons) {
+            crate::synergies::take(&tuning, &mut hero, boon, &mut analytics);
+        }
+    }
     if let Ok((mut health, mut armor)) = player.single_mut() {
         health.set_max(hero.stats.max_health);
         armor.0 = hero.stats.armor;
@@ -905,6 +945,36 @@ mod tests {
         assert_eq!(offer(&app).len(), BOONS_PER_OFFER);
         app.update();
         assert_eq!(phase(&app), RunPhase::ChoosingBoon);
+    }
+
+    /// Past the early levels only each third stops the run, for a kut that
+    /// counts twice; the others make the hero a little stronger (#554).
+    #[test]
+    fn a_later_level_gives_a_boost_or_a_kut_that_counts_twice() {
+        let mut app = app();
+        let hero = spawn_hero(&mut app);
+        let (to_eighth, level) = xp_for_levels(7);
+        assert_eq!(level, 8);
+        app.world_mut().resource_mut::<HeroState>().progress.add_xp(to_eighth);
+        let before = app.world().resource::<HeroState>().stats;
+        app.world_mut().write_message(XpCollected { amount: xp_for_levels(9).0 - to_eighth });
+        app.update();
+
+        assert_eq!(pending(&app), 0, "levels 9 and 10 stop nothing");
+        assert_eq!(drain::<LeveledUp>(&mut app).len(), 1);
+        let stats = app.world().resource::<HeroState>().stats;
+        assert!(stats.attack.damage > before.attack.damage);
+        assert_eq!(stats.max_health, before.max_health + 8.0);
+        assert_eq!(app.world().get::<Health>(hero).unwrap().max(), stats.max_health);
+
+        let to_eleventh = xp_for_levels(10).0 - xp_for_levels(9).0;
+        app.world_mut().write_message(XpCollected { amount: to_eleventh });
+        app.update();
+        app.update();
+        assert_eq!((pending(&app), phase(&app)), (1, RunPhase::ChoosingBoon));
+        choose(&mut app, Boon::Scalemail);
+        app.update();
+        assert_eq!(app.world().resource::<HeroState>().stats.stacks(Boon::Scalemail), 2);
     }
 
     /// Levels up in a frame of `steps` gameplay steps and reports what the
@@ -1472,5 +1542,22 @@ mod tests {
         assert_eq!((paid.kills, paid.objectives, paid.clear_bonus), (GOLD_PER_KILL, GOLD_PER_OBJECTIVE, 0));
         let profile = app.world().resource::<PlayerProfile>();
         assert_eq!((profile.gold, profile.stats.gold_earned), (7 + paid.total(), paid.total()));
+    }
+
+    /// Gold spent at the goblin merchant (#558) comes off the run's pay,
+    /// once, and never out of the wallet.
+    #[test]
+    fn gold_spent_in_the_run_is_not_paid_out() {
+        let mut app = app_recording(Recorder::default());
+        app.world_mut().resource_mut::<PlayerProfile>().gold = 7;
+        app.world_mut().resource_mut::<RunStats>().kills = 50;
+        assert!(app.world_mut().resource_mut::<RunStats>().spend(45));
+        spawn_hero(&mut app);
+        die(&mut app, ActorKind::Hero);
+        app.update();
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, 7);
+        end_aftermath(&mut app);
+        let profile = app.world().resource::<PlayerProfile>();
+        assert_eq!((profile.gold, profile.stats.gold_earned), (7 + 5, 5));
     }
 }

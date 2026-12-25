@@ -27,6 +27,7 @@ pub mod hub;
 pub mod lexicon;
 pub mod looks;
 pub mod math;
+pub mod merchant;
 pub mod objective;
 pub mod ports;
 pub mod potions;

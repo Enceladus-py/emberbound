@@ -126,7 +126,7 @@ pub(crate) enum Class {
     Glowing,
     /// Lies flat at waist height, glowing: a blade's or a flame's sweep.
     Sweep,
-    /// Lies on the ground, glowing: slams, fire, aim marks.
+    /// Lies on the ground, glowing: slams, aim marks.
     Mark,
     /// Lies on the ground, bright but solid: where a boss is about to
     /// charge. A glow only adds light, so on snow or sand its red would wash
@@ -138,6 +138,9 @@ pub(crate) enum Class {
     Stain,
     /// Floats facing the camera, glowing: sparks, puffs, notes.
     Mote,
+    /// Stands on the ground facing the camera, bright but solid: flames
+    /// (#552). Lying down they looked like a picture on the floor.
+    Flame,
 }
 
 impl Class {
@@ -159,21 +162,23 @@ impl Class {
             | Hydra | HydraHead | HydraStump | ScorpionQueen | TombGuardian | SandSerpent | IcePillar
             | ObsidianColossus | ImpLord | WraithQueen | DragonAshenTrue | GoblinKing | IceSentinel
             | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest | LoreScroll
-            | Relic | Hearth | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone
-            | MirrorShard | EagleCage | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk
-            | QuartermasterIdle | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle
-            | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk
-            | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats
-            | CampLectern | CampRoost | CampGate | CampBoard | CampStairs | CampYurt | CampBottles
-            | CampTorch | CampTorchLit => Self::Body,
+            | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth | EmberCoal
+            | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard | EagleCage
+            | SealedHoard | MarshLight | GearIcons | SmithIdle | SmithTalk | QuartermasterIdle
+            | QuartermasterTalk | AlchemistIdle | AlchemistTalk | TailorIdle | TailorTalk
+            | ChroniclerIdle | ChroniclerTalk | StorytellerIdle | StorytellerTalk | KeeperIdle
+            | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron | CampVats | CampLectern
+            | CampRoost | CampGate | CampBoard | CampStairs | CampYurt | CampBottles | CampTorch
+            | CampTorchLit => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
             SlashArc | ComboArc | ThrustStreak | FlameCone | ShieldBash | SlashWave | HalberdSpin
             | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
-            GroundSlam | FlameNova | HammerQuake | MeteorMark | FirePatch | HydraScar | AimMark
-            | AimPointer | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
+            GroundSlam | FlameNova | HammerQuake | MeteorMark | HydraScar | AimMark | AimPointer
+            | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
             ChargeLane => Self::Warning,
+            FirePatch => Self::Flame,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
             Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt | CampPortal => Self::Mote,
             Shadow => Self::Hidden,
@@ -224,7 +229,7 @@ impl Class {
     fn finish(self) -> Finish {
         match self {
             Self::Body | Self::Shot | Self::Stain => Finish::Lit,
-            Self::Glowing | Self::Warning => Finish::Bright,
+            Self::Glowing | Self::Warning | Self::Flame => Finish::Bright,
             _ => Finish::Glow,
         }
     }
@@ -478,7 +483,7 @@ pub(crate) fn placement(
         Class::Shot | Class::Glowing => {
             standing(&Flight::of(world, anchor, size, flip_y), size.y, SHOT_SCALE, 0.0, 0.0)
         }
-        Class::Body | Class::Mote => {
+        Class::Body | Class::Mote | Class::Flame => {
             // Standing things face the screen however the ground is turned
             // (#339): their own axes and the step down to their feet are
             // the screen's, from where their middle shows.
@@ -896,6 +901,9 @@ mod tests {
             ObsidianGolem,
             AshWraith,
             Heart,
+            GoblinMerchant,
+            GoblinMerchantIdle,
+            GoblinMerchantRefuse,
         ] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");
         }
@@ -903,11 +911,15 @@ mod tests {
         assert_eq!(Class::of(Arrow), Class::Shot);
         assert_eq!(Class::of(Firebolt), Class::Glowing);
         assert_eq!(Class::of(PoisonPuddle), Class::Stain);
-        assert_eq!(Class::of(FirePatch), Class::Mark);
+        // Fire on the ground stands up, and stays fire on snow (#552).
+        assert_eq!(Class::of(FirePatch), Class::Flame);
+        assert_eq!(Class::Flame.finish(), Finish::Bright);
         // The line of a charge stays red on snow: solid, not a glow (#521).
         assert_eq!(Class::of(ChargeLane), Class::Warning);
         assert_eq!(Class::Warning.finish(), Finish::Bright);
         assert_eq!(Class::of(PadKnob), Class::Flat);
+        // The sign over the merchant's head (#558) is read, not stood on the ground.
+        assert_eq!(Class::of(MerchantWares), Class::Flat);
         // Kulzar's bosses stand in the world; their hazards lie on the ground.
         for id in [ObsidianColossus, ImpLord, WraithQueen, DragonAshenTrue] {
             assert_eq!(Class::of(id), Class::Body, "{id:?}");

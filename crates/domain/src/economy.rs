@@ -31,6 +31,8 @@ pub struct RunTally {
     pub greed_percent: u64,
     /// What a grudge settled pays (#559); 0 for none.
     pub grudge: u64,
+    /// Gold spent in the run itself, at the goblin merchant (#558).
+    pub spent: u64,
 }
 
 /// The gold a run earned, part by part.
@@ -46,11 +48,18 @@ pub struct Payout {
     pub greed: u64,
     /// For the grudge settled, as it is: no bonus counts on it.
     pub grudge: u64,
+    /// What the run spent of it before it ended (#558).
+    pub spent: u64,
 }
 
 impl Payout {
-    /// All the gold the run earned.
+    /// The gold the run pays: all it earned but what it spent.
     pub fn total(&self) -> u64 {
+        self.earned().saturating_sub(self.spent)
+    }
+
+    /// All the gold the run earned.
+    fn earned(&self) -> u64 {
         self.kills
             .saturating_add(self.minutes)
             .saturating_add(self.dragons)
@@ -63,7 +72,8 @@ impl Payout {
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
 /// and objectives × 75, half as much again for a cleared realm, and Greed's
-/// share of all that on top. A settled grudge pays its own gold beside it.
+/// share of all that on top. A settled grudge pays its own gold beside it, and
+/// what the run spent is taken off (no share counts either).
 pub fn payout(run: &RunTally) -> Payout {
     let minutes = if run.seconds.is_finite() { (run.seconds.max(0.0) / 60.0) as u64 } else { 0 };
     let mut payout = Payout {
@@ -74,11 +84,12 @@ pub fn payout(run: &RunTally) -> Payout {
         clear_bonus: 0,
         greed: 0,
         grudge: 0,
+        spent: run.spent,
     };
     if run.cleared {
-        payout.clear_bonus = payout.total().saturating_mul(CLEAR_BONUS_PERCENT) / 100;
+        payout.clear_bonus = payout.earned().saturating_mul(CLEAR_BONUS_PERCENT) / 100;
     }
-    payout.greed = payout.total().saturating_mul(run.greed_percent) / 100;
+    payout.greed = payout.earned().saturating_mul(run.greed_percent) / 100;
     payout.grudge = run.grudge;
     payout
 }
@@ -162,13 +173,22 @@ mod tests {
             objectives_done: 3,
             cleared: true,
             greed_percent: 15,
-            grudge: 0,
+            ..RunTally::default()
         };
         let paid = payout(&run);
         // 15% of the 2064 a plain clear pays, rounded down.
         assert_eq!(paid.greed, 309);
         assert_eq!(paid.total(), 2373);
         assert_eq!(payout(&RunTally { greed_percent: 25, ..RunTally::default() }).total(), 0);
+    }
+
+    #[test]
+    fn gold_spent_in_the_run_is_taken_off_once_and_never_below_zero() {
+        let run = RunTally { kills: 200, cleared: true, greed_percent: 10, spent: 60, ..RunTally::default() };
+        let (plain, paid) = (payout(&RunTally { spent: 0, ..run }), payout(&run));
+        assert_eq!((paid.clear_bonus, paid.greed), (plain.clear_bonus, plain.greed), "the shares stay whole");
+        assert_eq!(paid.total(), plain.total() - 60);
+        assert_eq!(payout(&RunTally { spent: 1_000, ..run }).total(), 0);
     }
 
     #[test]

@@ -230,6 +230,12 @@ Karbori Kurdu").
 | **Donbek** | *dön-* (to return) + *bek* (chief): "the chief who returns" |
 | **Azgur** | *azgın* (fierce) + *gür* (strong) |
 
+### The goblin merchant (#558)
+
+No name of their own: "Goblin trader" / "Goblin tüccar". The goblins traded
+with people once; they "count in threes and cheat in twos", and what this one
+says plays on it.
+
 ### Systems and currencies
 
 | Working name | Name | Built from | In game |

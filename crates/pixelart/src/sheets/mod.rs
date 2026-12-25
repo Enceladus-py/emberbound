@@ -14,6 +14,7 @@ mod hydra;
 mod kulzar_bosses;
 mod kumsar_bosses;
 mod map_icons;
+mod merchant;
 mod monsters;
 mod odhan;
 mod pad;
@@ -344,6 +345,10 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::Heart => effects::heart(),
         SpriteId::BossChest => props::boss_chest(),
         SpriteId::LoreScroll => props::lore_scroll(),
+        SpriteId::GoblinMerchant => merchant::walk(),
+        SpriteId::GoblinMerchantIdle => merchant::idle(),
+        SpriteId::GoblinMerchantRefuse => merchant::refuse(),
+        SpriteId::MerchantWares => merchant::wares(),
         SpriteId::Spark => effects::spark(),
         SpriteId::Puff => effects::puff(),
         SpriteId::Shadow => effects::shadow(),
@@ -579,16 +584,16 @@ const JADE_SCALES: [Rgba; 5] = [rgb(0x22685a), rgb(0x3f9e86), rgb(0x2f8270), rgb
 
 /// The accent a green character is drawn in instead: goblins and their
 /// king violet, the wyrmling and its elder, the moss dragon, teal, the bog
-/// toad magenta, and the Mossback companions and the Alchemist jade.
+/// toad magenta, and the Mossback companions, the Alchemist and the goblin
+/// merchant (a friend, unlike their violet kin) jade.
 fn accent(id: SpriteId) -> Option<[Rgba; 5]> {
     use SpriteId::*;
     match id {
         Goblin | GoblinKing => Some(VIOLET_SKIN),
         Wyrmling | DragonMoss => Some(TEAL_SCALES),
         BogToad => Some(MAGENTA_HIDE),
-        MossbackHatchling | MossbackFledgling | MossbackDrake | AlchemistIdle | AlchemistTalk => {
-            Some(JADE_SCALES)
-        }
+        MossbackHatchling | MossbackFledgling | MossbackDrake | AlchemistIdle | AlchemistTalk
+        | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse => Some(JADE_SCALES),
         _ => None,
     }
 }
@@ -607,7 +612,7 @@ fn is_character(id: SpriteId) -> bool {
     use SpriteId::*;
     let name = format!("{id:?}");
     name.starts_with("Hero")
-        || ["Companion", "Rime", "Volta", "Mossback", "Umbra", "Aurelion", "Dragon"]
+        || ["Companion", "Rime", "Volta", "Mossback", "Umbra", "Aurelion", "Dragon", "GoblinMerchant"]
             .iter()
             .any(|kin| name.starts_with(kin))
         || matches!(
@@ -784,6 +789,9 @@ mod tests {
             MossbackDrake,
             AlchemistIdle,
             AlchemistTalk,
+            GoblinMerchant,
+            GoblinMerchantIdle,
+            GoblinMerchantRefuse,
         ] {
             for frame in sheet(id).frames {
                 for px in frame.chunks(4).filter(|px| px[3] > 0) {

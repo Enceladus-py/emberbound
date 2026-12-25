@@ -1,14 +1,18 @@
-//! The name of an item of gear (#422) or a lore scroll (#548) gathered in a
-//! fight, or the word for a perfect dodge (#555), rising over the hero: `+ Ember Ring` in its rarity's colour. Never capped away like
+//! The name of an item of gear (#422), a lore scroll (#548) or a ware bought
+//! of the goblin merchant (#558) gathered in a fight, or the word for a
+//! perfect dodge (#555), rising over the hero: `+ Ember Ring` in its rarity's
+//! colour. Never capped away like
 //! damage numbers, but at most two at once: a newer one pushes the older up,
 //! and a third drops the oldest.
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 use emberbound_core::{
-    GameState, GearPickedUp, Language, PerfectDodged, Player, ScrollFound, Tuning, ViewAngle, layer,
+    GameState, GearPickedUp, Language, PerfectDodged, Player, ScrollFound, Tuning, ViewAngle, WareBought,
+    layer,
 };
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
+use emberbound_domain::merchant::Ware;
 
 use crate::end_screens::gear_rarity_color;
 use crate::theme;
@@ -42,6 +46,7 @@ fn spawn_names(
     mut commands: Commands,
     mut picked: MessageReader<GearPickedUp>,
     mut scrolls: MessageReader<ScrollFound>,
+    mut wares: MessageReader<WareBought>,
     mut dodged: MessageReader<PerfectDodged>,
     tuning: Res<Tuning>,
     language: Res<Language>,
@@ -58,6 +63,15 @@ fn spawn_names(
         })
         .collect();
     frame.extend(scrolls.read().map(|scroll| (scroll_line(scroll, lang), theme::XP, scroll.position)));
+    frame.extend(wares.read().filter_map(|bought| {
+        let line = match bought.ware {
+            Ware::Heal => Key::WareHeal,
+            Ware::Reroll => Key::WareReroll,
+            // Named as the item it turned out to be.
+            Ware::Gear => return None,
+        };
+        Some((text(lang, line).to_owned(), theme::MOSS, bought.position))
+    }));
     frame.extend(
         dodged.read().map(|dodge| (text(lang, Key::PerfectDodge).to_string(), theme::XP, dodge.position)),
     );

@@ -47,9 +47,12 @@ fn sprite_of(kind: BossKind) -> SpriteId {
 /// Brings in the bosses of a step of the chain with a banner and a rumble:
 /// the boss's own banner when it comes alone, one banner naming them all
 /// when several come together (Kulzar's elders, #195).
+/// `guests` come through a cleared realm's broken gate, each named with
+/// their home (#553).
 pub(crate) fn bring_in(
     spawner: &mut Spawner,
     kinds: &[BossKind],
+    guests: bool,
     hero: Vec2,
     announce: &mut MessageWriter<Announce>,
     shake: &mut ScreenShake,
@@ -58,12 +61,20 @@ pub(crate) fn bring_in(
     let arrivals: Vec<Key> = kinds.iter().map(|&kind| spawn_dragon(spawner, kind, hero)).collect();
     match (kinds, arrivals.as_slice()) {
         ([], _) => return,
+        ([kind], _) if guests => announce.write(Announce {
+            title: text(lang, Key::DragonName(*kind)).into(),
+            subtitle: {
+                let home = spawner.tuning.realms.home_of(*kind).unwrap_or_default();
+                let names = [text(lang, Key::DragonEpithet(*kind)), text(lang, Key::Realm(home))];
+                fill(lang, Key::GuestArrives, &[&names[0], &names[1]])
+            },
+        }),
         ([kind], [arrives]) => announce.write(Announce {
             title: text(lang, Key::DragonName(*kind)).into(),
             subtitle: fill(lang, *arrives, &[&text(lang, Key::DragonEpithet(*kind))]),
         }),
         _ => announce.write(Announce {
-            title: text(lang, Key::EldersReturn).into(),
+            title: text(lang, if guests { Key::GuestsArrive } else { Key::EldersReturn }).into(),
             subtitle: kinds
                 .iter()
                 .map(|&kind| text(lang, Key::DragonName(kind)))

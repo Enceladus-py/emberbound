@@ -19,6 +19,16 @@
         heart_chance: 0.06,
         heart_heal: 20.0,
     ),
+    // Fewer, bigger kut picks: every level up to `every_until` offers a kut,
+    // after that each `then_every`th, and a kut taken then counts `doses`
+    // times. A level in between stops nothing and gives `boost` at once:
+    // attack damage times `damage`, and `max_health` more.
+    kut_picks: (
+        every_until: 8,
+        then_every: 3,
+        doses: 2,
+        boost: (damage: 1.04, max_health: 4.0),
+    ),
     // With the Last Stand boon, below `below` of max health the sword hits
     // `damage` times harder and the hero walks `speed` times faster.
     last_stand: (below: 0.35, damage: 1.5, speed: 1.15),

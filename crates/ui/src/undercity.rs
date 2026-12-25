@@ -163,7 +163,10 @@ fn spawn_screen(
                             },
                             BackgroundColor(theme::PANEL),
                             BorderColor::all(theme::PANEL_BORDER),
-                            children![label(say(lang, Key::Realm(realm)), font::BODY, theme::PARCHMENT)],
+                            children![(
+                                label(say(lang, Key::Realm(realm)), font::BODY, theme::PARCHMENT),
+                                TextLayout::justify(Justify::Center),
+                            )],
                         ));
                         if realm == visit.realm {
                             tab.insert(RowEntry);

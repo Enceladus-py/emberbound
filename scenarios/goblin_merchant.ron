@@ -1,0 +1,46 @@
+// The wandering goblin merchant (#558): at this seed one walks up to the
+// Warrior after some 165 seconds, a reroll in the pack for 60 gold. The horde
+// and the Moss Wyrm he smites early on are the gold he pays with. He steps up
+// beside them, the crowd smitten first so that no blow shoves him off, and
+// the trade is made by itself, once; then they are gone.
+// Heals keep him standing while he waits.
+(
+    seed: 12,
+    ticks: 11400,
+    commands: [
+        SpawnHorde(count: 60), Wait(ticks: 2), SmiteMonsters, Wait(ticks: 10), SmiteDragon,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
+        SmiteMonsters, Hold(intent: (movement: (-0.99, 0.15)), ticks: 24), Wait(ticks: 60), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, 
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+        ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
+    ],
+    expect: [
+        At(tick: 10100, screen: "InRun", hero_alive: true),
+        At(tick: 10260, until: 10400, gold_spent_at_least: 60),
+        At(tick: 11399, hero_alive: true, gold_spent_at_least: 60),
+    ],
+)

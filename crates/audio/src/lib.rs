@@ -289,6 +289,7 @@ pub(crate) fn play_cues(
             GameCue::DragonRoar => SoundId::DragonRoar,
             GameCue::UiTap => SoundId::UiTap,
             GameCue::Drink => SoundId::Drink,
+            GameCue::Trade => SoundId::Coins,
             GameCue::Talk { .. } => SoundId::Talk,
         };
         let pitch = match cue {

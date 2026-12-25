@@ -19,8 +19,8 @@ use std::time::Instant;
 use emberbound_combat::Pickup;
 use emberbound_core::{
     AnalyticsSink, Chilled, CommandQueue, DailyRun, Dragon, GameRng, GameSet, GameState, Health, HeroState,
-    IceWall, Interpolated, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats, Terrain,
-    Tuning, fighting,
+    IceWall, Interpolated, Merchant, Monster, Player, PlayerProfile, Poisoned, RunPhase, RunSeed, RunStats,
+    Terrain, Tuning, fighting,
 };
 use emberbound_domain::analytics::{Analytics, GameEvent, Value, boon_slug};
 use emberbound_domain::boons::Boon;
@@ -636,6 +636,7 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
             .iter()
             .map(|item| format!("{item:?}"))
             .collect(),
+        gold_spent: stats.gold_spent,
         stranded_loot,
         grudge_arrived: stats.grudge.arrived,
         grudge_settled: stats.grudge.settled,
@@ -857,15 +858,32 @@ pub fn dump(world: &mut World) -> String {
             grudge.kind, grudge.name
         );
     }
+    let merchant = world.query::<(&Merchant, &Transform, Option<&Interpolated>)>().iter(world).next().map_or(
+        "null".to_owned(),
+        |(merchant, transform, interpolated)| {
+            let at = position(transform, interpolated);
+            format!(
+                "{{\"x\":{},\"y\":{},\"errand\":\"{:?}\",\"ware\":\"{:?}\",\"price\":{}}}",
+                num(at.x),
+                num(at.y),
+                merchant.errand,
+                merchant.call.ware,
+                merchant.call.price
+            )
+        },
+    );
+    let _ = write!(out, "\"merchant\":{merchant},");
     let next = stats.next_dragon.map_or("null".to_owned(), |kind| format!("\"{kind:?}\""));
     let _ = write!(
         out,
-        "\"dragons\":[{}],\"stats\":{{\"elapsed\":{},\"kills\":{},\"dragons_slain\":{},\"lure_progress\":{},\"next_dragon\":{next},\"perfect_dodges\":{}}}}}",
+        "\"dragons\":[{}],\"stats\":{{\"elapsed\":{},\"kills\":{},\"dragons_slain\":{},\"lure_progress\":{},\"next_dragon\":{next},\"purse\":{},\"gold_spent\":{},\"perfect_dodges\":{}}}}}",
         dragons.join(","),
         num(stats.elapsed),
         stats.kills,
         stats.dragons_slain,
         num(stats.lure_progress),
+        stats.purse(),
+        stats.gold_spent,
         stats.perfect_dodges,
     );
     out

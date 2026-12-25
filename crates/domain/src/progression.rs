@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::boons::{Boon, BoonTable};
+use crate::boons::{Boon, BoonTable, Change, Effect, Stat};
 use crate::combat::AttackProfile;
 use crate::dodge::PerfectDodge;
 use crate::profile::HeroId;
@@ -59,6 +59,72 @@ pub struct Progression {
     /// one).
     #[serde(default = "one_reroll")]
     pub banishes: u32,
+    /// Which levels stop the run for a kut (left out, the shipped numbers).
+    #[serde(default)]
+    pub kut_picks: KutPicks,
+}
+
+/// Fewer, bigger kut picks (#554): every level up to `every_until` offers a
+/// kut, after that each `then_every`th, and a kut taken then counts `doses`
+/// times. A level in between stops nothing and gives `boost` at once.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KutPicks {
+    pub every_until: u32,
+    pub then_every: u32,
+    pub doses: u32,
+    pub boost: LevelBoost,
+}
+
+/// What a level without a kut gives: attack damage times `damage`, and
+/// `max_health` more.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelBoost {
+    pub damage: f32,
+    pub max_health: f32,
+}
+
+impl LevelBoost {
+    /// It as changes to the hero's stats.
+    pub fn effects(self) -> [Effect; 2] {
+        let effect = |stat, change| Effect { stat, change, at_least: None, at_most: None };
+        [
+            effect(Stat::Damage, Change::Times(self.damage)),
+            effect(Stat::MaxHealth, Change::Plus(self.max_health)),
+        ]
+    }
+}
+
+impl Default for KutPicks {
+    fn default() -> Self {
+        Self { every_until: 8, then_every: 3, doses: 2, boost: LevelBoost { damage: 1.04, max_health: 4.0 } }
+    }
+}
+
+impl KutPicks {
+    /// Whether reaching `level` offers a kut.
+    pub fn picks_at(&self, level: u32) -> bool {
+        level <= self.every_until || (level - self.every_until).is_multiple_of(self.then_every)
+    }
+
+    /// How many kuts the levels gained up to `level` offer, the last
+    /// `gained` ones.
+    pub fn picks(&self, level: u32, gained: u32) -> u32 {
+        (level + 1 - gained..=level).filter(|&reached| self.picks_at(reached)).count() as u32
+    }
+
+    /// How many times a kut taken at `level` counts.
+    pub fn doses_at(&self, level: u32) -> u32 {
+        if level > self.every_until { self.doses } else { 1 }
+    }
+
+    fn validate(&self) -> Result<(), TuningError> {
+        if self.then_every == 0 || self.doses == 0 {
+            return Err(TuningError("kut_picks: then_every and doses must be at least 1".into()));
+        }
+        self.boost.effects().iter().try_for_each(|effect| effect.validate("kut_picks"))
+    }
 }
 
 fn one_reroll() -> u32 {
@@ -516,6 +582,7 @@ impl Progression {
         if self.xp_curve.base == 0 {
             return fail("xp_curve: base must be at least 1".into());
         }
+        self.kut_picks.validate()?;
         let hero = &self.hero;
         check_numbers(
             "hero",
@@ -971,6 +1038,17 @@ impl HeroStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every level early on stops for a kut, later only each third (#554).
+    #[test]
+    fn later_levels_offer_fewer_kuts_that_count_more() {
+        let picks = Progression::shipped().kut_picks;
+        let offered: Vec<u32> = (2..=20).filter(|&level| picks.picks_at(level)).collect();
+        assert_eq!(offered, [2, 3, 4, 5, 6, 7, 8, 11, 14, 17, 20]);
+        assert_eq!((picks.doses_at(8), picks.doses_at(11)), (1, 2));
+        assert_eq!(picks.picks(4, 3), 3, "levels 2, 3 and 4 at once");
+        assert_eq!(picks.picks(12, 4), 1, "of 9 to 12 only the 11th");
+    }
 
     #[test]
     fn xp_carries_over_and_can_grant_several_levels() {

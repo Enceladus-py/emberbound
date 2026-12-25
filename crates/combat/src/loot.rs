@@ -175,7 +175,7 @@ pub fn drop_loot(
         // The one that held a grudge (#559) always leaves an item.
         let sure = matches!(monsters.get(death.entity), Ok((.., true)));
         let item = match fallen_as {
-            Some(_) if sure => tuning.gear.sure_drop(run.elapsed, &mut field_rng.gear),
+            Some(_) if sure => tuning.gear.field_item(run.elapsed, &mut field_rng.gear),
             Some(fallen) => tuning.gear.field_drop(fallen, run.elapsed, &mut field_rng.gear),
             None => None,
         };

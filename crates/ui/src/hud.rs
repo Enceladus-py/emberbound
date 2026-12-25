@@ -349,7 +349,7 @@ fn update_run_facts(
     // Counted against the run's realm's own chain (Sazkara's is four long).
     let chain = tuning.realms.spec(hero.realm).chain_length();
     let line = if stats.cleared {
-        // The encore goes on past the chain (#358).
+        // The fight goes on past the chain (#358, #553).
         stats.dragons_slain.to_string()
     } else {
         format!("{}/{}", stats.dragons_slain, chain)

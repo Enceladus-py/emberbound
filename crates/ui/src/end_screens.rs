@@ -735,6 +735,7 @@ fn count_up(mut commands: Commands, time: Res<Time>, mut figures: Query<(Entity,
 }
 
 /// The parts of a run's gold that paid anything, as (name, gold).
+/// What it spent (#558) is a row of its own, [`spent_row`].
 fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
     [
         (say(lang, Key::PayKills), paid.kills),
@@ -750,8 +751,26 @@ fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
     .collect()
 }
 
+/// A row of the gold column: a part's name and its figure beside it.
+fn gold_row() -> Node {
+    Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(24), ..default() }
+}
+
+/// The row for what the run spent at the goblin merchant (#558), if it did.
+fn spent_row(paid: Payout, lang: Lang) -> Option<impl Bundle> {
+    (paid.spent > 0).then(|| {
+        (
+            gold_row(),
+            children![
+                label(say(lang, Key::PaySpent), font::SMALL, theme::MUTED),
+                label(format!("-{}", paid.spent), font::SMALL, theme::PARCHMENT),
+            ],
+        )
+    })
+}
+
 /// "Gold earned +N" over a row for each part of the run's gold that paid
-/// anything.
+/// anything, and one for what it spent.
 fn gold(paid: Payout, lang: Lang) -> impl Bundle {
     (
         GoldBlock,
@@ -763,7 +782,7 @@ fn gold(paid: Payout, lang: Lang) -> impl Bundle {
             )),
             SpawnIter(gold_parts(paid, lang).into_iter().map(|(name, gold)| {
                 (
-                    Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(24), ..default() },
+                    gold_row(),
                     children![
                         label(name, font::SMALL, theme::MUTED),
                         (
@@ -773,6 +792,7 @@ fn gold(paid: Payout, lang: Lang) -> impl Bundle {
                     ],
                 )
             })),
+            SpawnIter(spent_row(paid, lang).into_iter()),
         )),
     )
 }
@@ -1037,6 +1057,20 @@ mod tests {
             gold_texts(&mut app),
             ["EARNED +¤107", "MONSTERS", "+12", "MINUTES", "+20", "OBJECTIVES", "+75"]
         );
+    }
+
+    #[test]
+    fn gold_spent_at_the_merchant_is_a_row_and_off_the_total() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        {
+            let mut stats = app.world_mut().resource_mut::<RunStats>();
+            stats.kills = 80;
+            assert!(stats.spend(45));
+        }
+        app.world_mut().run_system_once(spawn_game_over).unwrap();
+        app.update();
+        assert_eq!(gold_texts(&mut app), ["EARNED +¤35", "MONSTERS", "+80", "GOBLIN TRADER", "-45"]);
     }
 
     #[test]

@@ -478,6 +478,14 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PayObjectives => ["Objectives", "Görevler"],
         PayGrudge => ["Grudge settled", "Hesap görüldü"],
         PayClear => ["Realm cleared", "Diyar temizlendi"],
+        PaySpent => ["Goblin trader", "Goblin tüccar"],
+        MerchantGreeting(0) => ["One, two, three... a bargain!", "Bir, iki, üç... kelepir!"],
+        MerchantGreeting(1) => ["I count in threes, friend!", "Ben üçer sayarım, dostum!"],
+        MerchantGreeting(_) => ["No cheating! Only in twos.", "Hile yok! Sadece ikişer."],
+        MerchantRefusal => ["Count again!", "Bir daha say!"],
+        MerchantThanks => ["Two, two, two. Done!", "İki, iki, iki. Tamam!"],
+        WareHeal => ["+ Full health", "+ Tam can"],
+        WareReroll => ["+1 reroll", "+1 yeniden çekme"],
         ReviveHeadline => ["You fell", "Düştün"],
         ReviveOffer => [
             "Rise again at half health for ¤{0}. Once a run.",
@@ -582,6 +590,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ChestOffer => ["Boss's hoard", "Boss hazinesi"],
         Evolution => ["Weapon evolution", "Silah evrimi"],
         ChooseBoon => ["Level {0}  -  choose a kut", "Seviye {0}  -  bir kut seç"],
+        ChooseBoonDoses => {
+            ["Level {0}  -  choose a kut, it counts x{1}", "Seviye {0}  -  bir kut seç, x{1} sayılır"]
+        }
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
         BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
         BanishPick => ["Pick a card to banish", "Kovulacak kartı seç"],
@@ -768,9 +779,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         EldersReturn => ["The bosses return, together", "Bosslar birlikte geri döndü"],
         RealmCleared => ["Realm cleared", "Diyar temizlendi"],
         EncoreBegins => [
-            "Your win is kept. Fight on: the bosses return in pairs",
-            "Zaferin kayıtlı. Savaşmaya devam et: bosslar ikişer döner",
+            "Your win is kept. The gate breaks: bosses of every realm come through",
+            "Zaferin kayıtlı. Kapı kırıldı: her diyarın bossları geliyor",
         ],
+        GuestArrives => {
+            ["{0} of {1} comes through the broken gate", "{1} diyarından {0} kırık kapıdan geçti"]
+        }
+        GuestsArrive => ["Two through the gate", "Kapıdan iki boss geçti"],
         LavaFloorRises => ["The ground melts", "Toprak eriyor"],
         LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],

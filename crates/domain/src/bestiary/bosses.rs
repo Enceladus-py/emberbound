@@ -492,6 +492,16 @@ pub struct BurrowerPattern {
 }
 
 impl BossKind {
+    /// Who this is, whatever form they come in: an elder's true form is the
+    /// same elder.
+    pub fn elder(self) -> BossKind {
+        match self {
+            BossKind::FrostDrakeTrue => BossKind::FrostDrake,
+            BossKind::AshenTyrantTrue => BossKind::AshenTyrant,
+            other => other,
+        }
+    }
+
     /// Every boss. The ones a realm fights, and the order they are fought
     /// in, are its boss chain (`realms.ron`).
     pub const ALL: [BossKind; 22] = [
