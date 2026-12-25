@@ -158,6 +158,7 @@ fn spawn_screen(
                                 padding: UiRect::axes(px(8), px(10)),
                                 border: px(3).all(),
                                 justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
                             BackgroundColor(theme::PANEL),
