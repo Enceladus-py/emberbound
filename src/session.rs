@@ -948,7 +948,7 @@ mod tests {
         assert_eq!(pending(&app), 0, "levels 9 and 10 stop nothing");
         assert_eq!(drain::<LeveledUp>(&mut app).len(), 1);
         let stats = app.world().resource::<HeroState>().stats;
-        assert!(stats.attack_damage > before.attack_damage);
+        assert!(stats.attack.damage > before.attack.damage);
         assert_eq!(stats.max_health, before.max_health + 8.0);
         assert_eq!(app.world().get::<Health>(hero).unwrap().max(), stats.max_health);
 

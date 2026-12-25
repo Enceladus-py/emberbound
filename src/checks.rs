@@ -381,7 +381,6 @@ mod tests {
     #[test]
     fn finishing_every_objective_opens_the_chest_once() {
         use emberbound_core::Tuning;
-        use emberbound_domain::boons::Boon;
         use emberbound_domain::objective::{Objective, ObjectiveKind};
 
         let driven = [
