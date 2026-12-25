@@ -6,6 +6,10 @@ name = "alaz-stats"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# Once a day, what is older than the privacy policy's 12 months is deleted.
+[triggers]
+crons = ["15 2 * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "alaz-stats"

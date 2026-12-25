@@ -34,6 +34,7 @@ pub mod objective;
 pub mod ports;
 pub mod potions;
 pub mod powers;
+pub mod privacy;
 pub mod profile;
 pub mod progression;
 pub mod realm;

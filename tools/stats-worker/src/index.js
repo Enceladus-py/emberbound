@@ -8,6 +8,9 @@
 //                 That day's batches, one JSON document a line, for the
 //                 nightly totals (tools/stats). Needs the header
 //                 `Authorization: Bearer <EXPORT_TOKEN>`.
+//
+// Once a day (wrangler.toml) it deletes the batches older than the 12 months
+// the privacy policy promises (docs/store/privacy-policy.md).
 
 const MAX_BODY = 64 * 1024;
 const MAX_EVENTS = 512;
@@ -32,7 +35,13 @@ export default {
     }
     return new Response("not found", { status: 404 });
   },
+
+  async scheduled(event, env) {
+    await env.DB.prepare(DELETE_OLD).run();
+  },
 };
+
+export const DELETE_OLD = "DELETE FROM batches WHERE day < date('now', '-12 months')";
 
 async function receive(request, env) {
   const declared = Number(request.headers.get("Content-Length") || "0");

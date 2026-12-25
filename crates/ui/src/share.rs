@@ -77,6 +77,26 @@ pub(crate) fn share(text: &str) -> Sent {
     Sent::Nowhere
 }
 
+/// Opens a web page beside the game: a new tab of the browser, or the
+/// phone's browser (`MainActivity.openPage`). Whether it was asked for.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn open_page(address: &str) -> bool {
+    web_sys::window()
+        .is_some_and(|window| matches!(window.open_with_url_and_target(address, "_blank"), Ok(Some(_))))
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn open_page(address: &str) -> bool {
+    emberbound_core::activity::send("openPage", address)
+}
+
+/// On a computer the address goes to the log.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+pub(crate) fn open_page(address: &str) -> bool {
+    bevy::log::info!("page: {address}");
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

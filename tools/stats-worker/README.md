@@ -4,7 +4,8 @@ A Cloudflare Worker that keeps the play stats players choose to share (#71).
 The game sends a batch now and then, only for a player who turned "Share
 play stats" on in Settings. A batch holds what happened in the game (runs,
 falls, gold, purchases) and the game's version; no player, device or install
-ID. The Worker never reads or keeps the sender's address.
+ID. The Worker never reads or keeps the sender's address. Batches older than
+12 months are deleted once a day, as the privacy policy says.
 
 Each night the `Play stats` workflow (`.github/workflows/stats.yml`) fetches
 the day before and writes its totals (run length, first-boss wins by realm,

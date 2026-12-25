@@ -18,6 +18,7 @@ use emberbound_core::{
     SpriteLibrary,
 };
 use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::privacy;
 use emberbound_domain::profile::{
     Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
 };
@@ -58,6 +59,9 @@ fn version_line(version: &str, build: Option<&str>) -> String {
     }
 }
 
+/// The privacy policy has a page to link to, and the device a browser for it.
+const PRIVACY_LINKED: bool = crate::share::AVAILABLE && privacy::READY;
+
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
 /// Two columns of this fit the 960 design pixel minimum width.
@@ -94,6 +98,9 @@ enum Row {
     /// Plays the first-run tutorial in the next run (on until it has played).
     Tutorial,
     Reset,
+    /// Opens the privacy policy's page (#593): the stores want it linked in
+    /// the app. Beside the title.
+    Privacy,
     Back,
 }
 
@@ -107,14 +114,18 @@ impl Row {
         }
         rows.extend([Row::Analytics, Row::SimpleMenu, Row::ShowFps, Row::Graphics]);
         rows.extend(Row::SOUND);
-        rows.extend([Row::Tutorial, Row::Reset, Row::Back]);
+        rows.extend([Row::Tutorial, Row::Reset]);
+        if PRIVACY_LINKED {
+            rows.push(Row::Privacy);
+        }
+        rows.push(Row::Back);
         rows
     }
 
     /// The rows worth showing over a paused run: those that act on it.
     fn shown_over_run(mode: InputMode) -> Vec<Row> {
         let mut rows = Row::shown(mode);
-        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset));
+        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset | Row::Privacy));
         rows
     }
 
@@ -154,6 +165,7 @@ impl Row {
             Row::Mute => Key::SettingMute,
             Row::Tutorial => Key::SettingTutorial,
             Row::Reset => Key::ResetProgress,
+            Row::Privacy => Key::PrivacyPolicy,
             Row::Back => Key::Back,
         }
     }
@@ -190,12 +202,12 @@ impl Row {
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
             Row::Tutorial => flag(!profile.tutorial_done),
-            Row::Reset | Row::Back => None,
+            Row::Reset | Row::Privacy | Row::Back => None,
         }
     }
 
     fn adjustable(self) -> bool {
-        !matches!(self, Row::Reset | Row::Back)
+        !matches!(self, Row::Reset | Row::Privacy | Row::Back)
     }
 }
 
@@ -226,7 +238,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
-        Row::Tutorial | Row::Reset | Row::Back => {}
+        Row::Tutorial | Row::Reset | Row::Privacy | Row::Back => {}
     }
 }
 
@@ -290,10 +302,11 @@ fn spawn_settings(
     let shown = if over_run { Row::shown_over_run(*mode) } else { Row::shown(*mode) };
     // Back is the corner pill, not a row: every screen keeps it there.
     let back = shown.iter().position(|&row| row == Row::Back).unwrap_or(shown.len()) as u32;
+    let policy = shown.iter().position(|&row| row == Row::Privacy);
     let (sound, general): (Vec<_>, Vec<_>) = shown
         .into_iter()
         .enumerate()
-        .filter(|&(_, row)| row != Row::Back)
+        .filter(|&(_, row)| !matches!(row, Row::Back | Row::Privacy))
         .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
         .partition(|(is_sound, _)| *is_sound);
     let night = if over_run { theme::NIGHT.with_alpha(VEIL) } else { theme::NIGHT };
@@ -346,6 +359,9 @@ fn spawn_settings(
                     label(build_version(), font::SMALL, theme::MUTED),
                 ],
             ));
+            if let Some(order) = policy {
+                root.spawn(policy_button(order as u32, lang));
+            }
         }
         root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
             .with_children(|columns| {
@@ -380,6 +396,26 @@ fn spawn_settings(
 
 fn column() -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(5), ..default() }
+}
+
+/// A small button between the title and the credits: the columns below fill
+/// a phone's height, and this fits the 960 design pixel minimum width.
+fn policy_button(order: u32, lang: Lang) -> impl Bundle {
+    (
+        Row::Privacy,
+        MenuItem { order, adjustable: false },
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(22),
+            left: px(396),
+            padding: UiRect::axes(px(10), px(6)),
+            border: px(2).all(),
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![label(say(lang, Row::Privacy.name()), font::SMALL, theme::PARCHMENT)],
+    )
 }
 
 fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundle + use<> {
@@ -465,6 +501,9 @@ fn adjust(
             Row::Reset => {
                 commands.insert_resource(ResetArmed(Timer::from_seconds(RESET_ARM_SECONDS, TimerMode::Once)));
                 say_notice(&mut notice, Key::ResetConfirm);
+            }
+            Row::Privacy => {
+                crate::share::open_page(&privacy::address(language.0));
             }
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
