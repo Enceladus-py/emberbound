@@ -199,6 +199,8 @@ pub enum FxKind {
     /// A thin ring of frost spreading out from `position` until it reaches
     /// the request's `to` (Frost Nova).
     FrostRing,
+    /// The same ring in the colour of war: how far a drum carries (#598).
+    DrumRing,
 }
 
 /// Ask `ui` to play an effect at a world position. Anyone may write this.

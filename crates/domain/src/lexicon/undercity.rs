@@ -92,6 +92,46 @@ fn monster(kind: MonsterKind) -> [&'static str; 2] {
             "What the wind kept of someone. It goes through walls, looking for the one that was home.",
             "Yelin birinden geriye sakladığı. Duvarlardan geçer, hangisi eviydi diye bakar.",
         ],
+        MonsterKind::Boar => [
+            "It has never gone round anything. The oldest trees in the wood lean a little, all one way.",
+            "Ömründe hiçbir şeyin çevresinden dolaşmadı. Ormanın yaşlı ağaçları hep aynı yana biraz eğiktir.",
+        ],
+        MonsterKind::Drummer => [
+            "Cannot fight and knows it. But the others run faster when he plays, so nobody tells him.",
+            "Dövüşemez, kendi de bilir. Ama o çalınca ötekiler daha hızlı koşar, kimse yüzüne vurmaz.",
+        ],
+        MonsterKind::IceThrower => [
+            "Picks icicles as others pick fruit, and is just as careful to choose the ripe ones.",
+            "Başkası nasıl meyve toplarsa o da buz sarkıtı toplar, olgununu seçmeye de özen gösterir.",
+        ],
+        MonsterKind::FrostSprite => [
+            "Breath on a cold morning that did not go away. It comes close because you are warm.",
+            "Soğuk sabahta dağılmayan bir soluk. Sokulması senin sıcaklığındandır.",
+        ],
+        MonsterKind::Vulture => [
+            "Patient for a hundred years, then the desert ran out of dead. Now it does not wait.",
+            "Yüz yıl sabretti, sonra çölde ölü kalmadı. Artık beklemiyor.",
+        ],
+        MonsterKind::BurstBeetle => [
+            "It drank the noon sun and cannot hold it. It only wants company when it goes.",
+            "Öğle güneşini içti, tutamıyor. Giderken yalnız kalmak istemez, o kadar.",
+        ],
+        MonsterKind::Mosquito => [
+            "One is nothing. They know this, and so there is never one.",
+            "Biri hiçtir. Bunu bilirler, o yüzden hiçbir zaman bir tane değildirler.",
+        ],
+        MonsterKind::Crocodile => [
+            "Old as the river and quieter. The log you meant to step on has been watching you.",
+            "Irmak kadar yaşlı, ondan sessiz. Üstüne basacağın kütük deminden beri sana bakıyor.",
+        ],
+        MonsterKind::EmberHound => [
+            "They guarded a house that burned. They still run round it, and you are standing in it.",
+            "Yanan bir evi beklerlerdi. Hâlâ çevresinde koşarlar, sen de tam içinde duruyorsun.",
+        ],
+        MonsterKind::CinderBomb => [
+            "A coal that would not go out. Let it come close, step back, and see who else was near.",
+            "Sönmek bilmeyen bir köz. Bırak yaklaşsın, geri çekil, yanında kim varmış gör.",
+        ],
     }
 }
 

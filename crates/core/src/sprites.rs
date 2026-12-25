@@ -36,6 +36,16 @@ pub fn monster_sprite(kind: MonsterKind) -> SpriteId {
         MonsterKind::Imp => SpriteId::Imp,
         MonsterKind::ObsidianGolem => SpriteId::ObsidianGolem,
         MonsterKind::AshWraith => SpriteId::AshWraith,
+        MonsterKind::Boar => SpriteId::Boar,
+        MonsterKind::Drummer => SpriteId::Drummer,
+        MonsterKind::IceThrower => SpriteId::IceThrower,
+        MonsterKind::FrostSprite => SpriteId::FrostSprite,
+        MonsterKind::Vulture => SpriteId::Vulture,
+        MonsterKind::BurstBeetle => SpriteId::BurstBeetle,
+        MonsterKind::Mosquito => SpriteId::Mosquito,
+        MonsterKind::Crocodile => SpriteId::Crocodile,
+        MonsterKind::EmberHound => SpriteId::EmberHound,
+        MonsterKind::CinderBomb => SpriteId::CinderBomb,
     }
 }
 

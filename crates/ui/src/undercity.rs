@@ -29,15 +29,15 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Plinths side by side.
-const ACROSS: usize = 5;
-const PLACE: Vec2 = Vec2::new(122.0, 212.0);
+const ACROSS: usize = 6;
+const PLACE: Vec2 = Vec2::new(104.0, 212.0);
 /// The room a statue has over its plinth, and the most a small foe is
 /// magnified to fill it.
-const STATUE: Vec2 = Vec2::new(112.0, 128.0);
+const STATUE: Vec2 = Vec2::new(100.0, 128.0);
 const LARGEST: f32 = 4.0;
 const PIXEL: f32 = 3.0;
 const TAB_WIDTH: f32 = 196.0;
-const PLAQUE_WIDTH: f32 = 440.0;
+const PLAQUE_WIDTH: f32 = 420.0;
 const PLAQUE_HEIGHT: f32 = 440.0;
 const LAMP_FPS: f32 = 7.0;
 

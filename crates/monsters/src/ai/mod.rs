@@ -5,13 +5,16 @@
 //! itself and puts its bite away while it is under the sand, and so does a
 //! blinker while it fades; a latcher clings to the hero, a shield bearer
 //! turns its shield, a venomous skirmisher's spit leaves puddles, and an
-//! evader blinks away when struck.
+//! evader blinks away when struck, a drummer drives the others on, and a
+//! burster goes off beside the hero.
 
 mod blink;
 mod bog;
 mod burrow;
+mod burst;
 mod chase;
 mod crowd;
+mod drum;
 mod frost;
 mod latch;
 mod lunge;
@@ -40,6 +43,14 @@ pub(crate) struct Brain {
     pub behavior: Behavior,
     /// Walking / flying speed in world units per second.
     pub speed: f32,
+    /// How many times as fast a drum drives it on right now (in `speed`).
+    pub haste: f32,
+}
+
+impl Brain {
+    pub fn new(behavior: Behavior, speed: f32) -> Self {
+        Self { behavior, speed, haste: 1.0 }
+    }
 }
 
 /// Gives a freshly spawned monster its brain and the private state its
@@ -50,7 +61,7 @@ pub(crate) fn attach_brain(
     ai: &MonsterAi,
     rng: &mut GameRng,
 ) {
-    entity.insert(Brain { behavior: spec.behavior, speed: spec.speed });
+    entity.insert(Brain::new(spec.behavior, spec.speed));
     match spec.behavior {
         Behavior::Chase => entity.insert(steering::Detour::new(rng)),
         Behavior::Swoop => entity.insert(swoop::Weave::new(rng)),
@@ -59,6 +70,7 @@ pub(crate) fn attach_brain(
                 MonsterKind::MummyArcher => SpriteId::Arrow,
                 MonsterKind::BogToad => SpriteId::VenomSpit,
                 MonsterKind::Imp => SpriteId::AshFlame,
+                MonsterKind::IceThrower => SpriteId::IceShard,
                 _ => SpriteId::SlingStone,
             };
             // A venomous skirmisher's spit leaves puddles of its venom.
@@ -91,6 +103,12 @@ pub(crate) fn attach_brain(
     if let Some(evade) = spec.evades {
         entity.insert(blink::Evading::new(evade, fading_looks(spec.kind)));
     }
+    if let Some(burst) = spec.bursts {
+        entity.insert(burst::Fuse::new(burst));
+    }
+    if let Some(drum) = spec.drums {
+        entity.insert(drum::Drummer::new(drum));
+    }
     if let Some(shield) = spec.shield {
         // Raised at the hero on its first step.
         let (arc, turn) = (shield.arc.to_radians(), shield.turn.to_radians());
@@ -114,6 +132,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         (
             (
+                drum::beat,
                 chase::chase,
                 swoop::swoop,
                 skirmish::skirmish,
@@ -126,6 +145,7 @@ pub(crate) fn plugin(app: &mut App) {
                 shield::turn_shields,
                 frost::freeze,
                 bog::fester,
+                burst::burst,
             )
                 .chain()
                 .in_set(AiStep::Horde),

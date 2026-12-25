@@ -170,6 +170,17 @@ pub enum SpriteId {
     ImpFaded,
     ObsidianGolem,
     AshWraith,
+    // --- Newer lesser monsters, two a realm (16x16, #598) ---
+    Boar,
+    Drummer,
+    IceThrower,
+    FrostSprite,
+    Vulture,
+    BurstBeetle,
+    Mosquito,
+    Crocodile,
+    EmberHound,
+    CinderBomb,
     // --- Elder dragons (48x48, 48x48, 64x64) ---
     DragonMoss,
     DragonFrost,
@@ -593,7 +604,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 295] = [
+    pub const ALL: [SpriteId; 305] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -704,6 +715,16 @@ impl SpriteId {
         SpriteId::ImpFaded,
         SpriteId::ObsidianGolem,
         SpriteId::AshWraith,
+        SpriteId::Boar,
+        SpriteId::Drummer,
+        SpriteId::IceThrower,
+        SpriteId::FrostSprite,
+        SpriteId::Vulture,
+        SpriteId::BurstBeetle,
+        SpriteId::Mosquito,
+        SpriteId::Crocodile,
+        SpriteId::EmberHound,
+        SpriteId::CinderBomb,
         SpriteId::DragonMoss,
         SpriteId::DragonFrost,
         SpriteId::DragonAshen,

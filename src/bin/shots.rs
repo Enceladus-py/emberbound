@@ -2,7 +2,7 @@
 //! menu screen and of a fight in each realm, then quits.
 //!
 //! ```bash
-//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|turkish|tutorial|store|store-tr]
+//! cargo run --release --bin shots -- [OUT_DIR] [WIDTHxHEIGHT] [camp|forge|resize|pause|map|goals|hunt|foes|turkish|tutorial|store|store-tr]
 //! ```
 //!
 //! For looking at the game where nobody can play it, such as on CI (the
@@ -18,7 +18,7 @@
 //! its morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
 //! into each other and dragon duets; with `ride`, the hero carried by three
-//! dragons; with `turkish`, the
+//! dragons; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend; with `store`, the eight
 //! scenes of the store page (`docs/store/`), and with `store-tr` those in
@@ -570,6 +570,41 @@ fn ride() -> Vec<Step> {
         steps.extend([Step::Clear, run(-0.4, -1.0), Step::Wait(60), Step::Shot(format!("ride-{name}-back"))]);
         steps.push(Step::Clear);
     }
+    steps
+}
+
+/// A horde of every realm closing in (#598), then the halls their statues
+/// stand in.
+fn foes() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(60), Step::Played];
+    for &realm in RealmId::ALL {
+        steps.extend([
+            Step::Go(GameState::MainMenu),
+            Step::Wait(20),
+            Step::Clear,
+            Step::Send(vec![
+                Command::SetLoadout { hero: HeroId::Warrior, weapon: None, dragon: DragonId::Cinder, realm },
+                Command::StartRun { seed: Some(5) },
+            ]),
+            Step::Reach(GameState::InRun),
+            Step::Wait(30),
+            Step::Send(vec![Command::SpawnHorde { count: 60 }]),
+        ]);
+        for shot in 1..=3 {
+            steps.extend([
+                Step::Wait(40),
+                Step::Send(vec![Command::Heal]),
+                Step::Shot(format!("foes-{realm:?}-{shot}").to_lowercase()),
+            ]);
+        }
+        steps.push(Step::Clear);
+    }
+    steps.extend([
+        Step::Go(GameState::Undercity),
+        Step::Wait(40),
+        Step::Shot("foes-hall".into()),
+        Step::Wait(10),
+    ]);
     steps
 }
 
@@ -1219,6 +1254,7 @@ fn main() {
         Some("feast") => feast(),
         Some("clash") => clash(),
         Some("ride") => ride(),
+        Some("foes") => foes(),
         Some("tutorial") => tutorial(),
         Some("store") => store(Lang::En),
         Some("store-tr") => store(Lang::Tr),

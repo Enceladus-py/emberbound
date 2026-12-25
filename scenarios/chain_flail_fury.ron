@@ -5,6 +5,7 @@
 // this seed (92 since #507); she made 74 while the ball ignored the rush.
 (
     seed: 2,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 600,
     loadout: (Wyrmcaller, Cinder, Emberwood),
     weapon: ChainFlail,

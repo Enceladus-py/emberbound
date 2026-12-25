@@ -73,7 +73,8 @@ fn kumsar_monsters_hunt_in_their_own_ways() {
     assert!(scorpion.venom.is_some_and(|venom| venom.per_second > 0.0 && venom.seconds > 0.0));
     assert!(matches!(spec(MonsterKind::SandWurm).behavior, Behavior::Burrow { .. }));
     for kind in MonsterKind::ALL {
-        assert_eq!(spec(kind).swarm.is_some(), kind == MonsterKind::Scarab, "{kind:?}");
+        let swarms = matches!(kind, MonsterKind::Scarab | MonsterKind::Mosquito);
+        assert_eq!(spec(kind).swarm.is_some(), swarms, "{kind:?}");
         // Sazkara's bog toads and leeches (#194) are venomous too.
         let venomous = matches!(kind, MonsterKind::DuneScorpion | MonsterKind::BogToad | MonsterKind::Leech);
         assert_eq!(spec(kind).venom.is_some(), venomous, "{kind:?}");
@@ -148,6 +149,33 @@ fn kulzar_monsters_hunt_in_their_own_ways() {
         assert_eq!(spec(kind).splits.is_some(), kind == MonsterKind::MagmaSlime, "{kind:?}");
         assert_eq!(spec(kind).evades.is_some(), kind == MonsterKind::Imp, "{kind:?}");
     }
+}
+
+/// The newer foes (#598): only the drummer drives the others on, and only the
+/// beetle and the cinder bomb burst, harder as the run does.
+#[test]
+fn the_newer_foes_drum_and_burst() {
+    let bestiary = Bestiary::shipped();
+    let spec = |kind| bestiary.monster(kind, 1.0);
+    let bursters = [MonsterKind::BurstBeetle, MonsterKind::CinderBomb];
+    for kind in MonsterKind::ALL {
+        assert_eq!(spec(kind).drums.is_some(), kind == MonsterKind::Drummer, "{kind:?}");
+        assert_eq!(spec(kind).bursts.is_some(), bursters.contains(&kind), "{kind:?}");
+    }
+    for kind in bursters {
+        let (early, late) = (spec(kind).bursts.unwrap(), bestiary.monster(kind, 3.0).bursts.unwrap());
+        assert!(late.damage > early.damage);
+        assert!(early.radius > early.within, "{kind:?}: whoever stands still is hit");
+    }
+    assert!(spec(MonsterKind::Mosquito).swarm.is_some());
+    assert!(spec(MonsterKind::EmberHound).group_size().is_some());
+
+    let beetle = b_index(MonsterKind::BurstBeetle);
+    let dud = Burst { within: 20.0, fuse: 0.0, radius: 30.0, damage: 5.0, knockback: 0.0 };
+    assert!(refused(|b| b.monsters[beetle].bursts = Some(dud)).contains("bursts fuse"));
+    let drummer = b_index(MonsterKind::Drummer);
+    let slow = Drum { radius: 50.0, haste: 0.5, every: 1.0 };
+    assert!(refused(|b| b.monsters[drummer].drums = Some(slow)).contains("haste"));
 }
 
 #[test]

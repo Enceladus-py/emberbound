@@ -4,6 +4,7 @@
 // the rolls; if both ever pass with too small a gap, move ranger.ron's seed.
 (
     seed: 34,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 600,
     loadout: (Ranger, Cinder, Emberwood),
     weapon: Longbow,

@@ -139,6 +139,10 @@ crates/monsters/src/ai/blink.rs FADE_SHIELD engine: a shield outlasting the fade
 crates/monsters/src/ai/bog.rs FADE_STEPS cosmetic: fade
 crates/monsters/src/ai/bog.rs PUDDLE_FPS cosmetic: animation rate
 crates/monsters/src/ai/bog.rs PUDDLE_Z cosmetic: z layer
+crates/monsters/src/ai/burst.rs IMPACT_FPS cosmetic: animation rate
+crates/monsters/src/ai/burst.rs IMPACT_SHAKE cosmetic: screen shake
+crates/monsters/src/ai/burst.rs MARK_FPS cosmetic: animation rate
+crates/monsters/src/ai/burst.rs MARK_Z cosmetic: z layer
 crates/monsters/src/ai/burrow.rs TREMBLE cosmetic: telegraph tremble
 crates/monsters/src/ai/burrow.rs TREMBLE_RATE cosmetic: telegraph tremble
 crates/monsters/src/ai/burrow.rs UNDER_SHIELD_SLACK engine: a shield outlasting the dive, taken off by hand

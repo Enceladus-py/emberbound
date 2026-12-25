@@ -494,7 +494,14 @@ mod tests {
             .collect();
         assert!(monsters.len() > 100, "only {} of 120 spawned", monsters.len());
         // The woods' monsters, and only those.
-        let woods = [MonsterKind::Slime, MonsterKind::Bat, MonsterKind::Goblin, MonsterKind::Wyrmling];
+        let woods = [
+            MonsterKind::Slime,
+            MonsterKind::Bat,
+            MonsterKind::Goblin,
+            MonsterKind::Wyrmling,
+            MonsterKind::Boar,
+            MonsterKind::Drummer,
+        ];
         for kind in MonsterKind::ALL {
             let found = monsters.iter().any(|(k, _)| *k == kind);
             assert_eq!(found, woods.contains(&kind), "{kind:?} in the woods' horde: {found}");
@@ -529,7 +536,14 @@ mod tests {
         let kinds: Vec<MonsterKind> =
             world.query::<&Monster>().iter(world).map(|monster| monster.kind).collect();
         assert!(kinds.len() > 50, "only {} of 60 spawned", kinds.len());
-        let buzkar = [MonsterKind::FrostSlime, MonsterKind::IceBat, MonsterKind::Yeti, MonsterKind::SnowWolf];
+        let buzkar = [
+            MonsterKind::FrostSlime,
+            MonsterKind::IceBat,
+            MonsterKind::Yeti,
+            MonsterKind::SnowWolf,
+            MonsterKind::IceThrower,
+            MonsterKind::FrostSprite,
+        ];
         for kind in MonsterKind::ALL {
             assert_eq!(kinds.contains(&kind), buzkar.contains(&kind), "{kind:?}");
         }

@@ -1380,9 +1380,9 @@ mod tests {
     #[test]
     fn the_roster_is_every_kind_of_the_realm_in_order() {
         use MonsterKind::*;
-        assert_eq!(Director::default().roster(), [Slime, Bat, Goblin, Wyrmling]);
+        assert_eq!(Director::default().roster(), [Slime, Bat, Goblin, Boar, Drummer, Wyrmling]);
         let snow = Director::new(Pacing::shipped(), &snowfields(), &Bestiary::shipped());
-        assert_eq!(snow.roster(), [FrostSlime, IceBat, SnowWolf, Yeti]);
+        assert_eq!(snow.roster(), [FrostSlime, IceBat, SnowWolf, IceThrower, FrostSprite, Yeti]);
     }
 
     /// Regression: the woods have no pack hunter, so their waves draw the

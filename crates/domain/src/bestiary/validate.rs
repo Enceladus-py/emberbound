@@ -63,6 +63,24 @@ impl Bestiary {
                     ));
                 }
             }
+            if let Some(burst) = spec.bursts {
+                numbers.extend([
+                    ("bursts within", burst.within, true),
+                    ("bursts fuse", burst.fuse, true),
+                    ("bursts radius", burst.radius, true),
+                    ("bursts damage", burst.damage, true),
+                    ("bursts knockback", burst.knockback, false),
+                ]);
+            }
+            if let Some(drum) = spec.drums {
+                numbers.extend([("drums radius", drum.radius, true), ("drums every", drum.every, true)]);
+                if !(1.0..=2.0).contains(&drum.haste) {
+                    return fail(format!(
+                        "{:?}: a drum's haste must be 1.0 to 2.0, got {}",
+                        spec.kind, drum.haste
+                    ));
+                }
+            }
             if let Some(split) = spec.splits {
                 if split.into == 0 || split.into > MAX_SPLIT {
                     return fail(format!(

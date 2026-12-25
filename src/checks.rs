@@ -224,14 +224,18 @@ mod tests {
     /// cuts; every lunge must finish clear of the dragon's body.
     #[test]
     fn a_katana_cut_never_ends_inside_a_dragon() {
-        use emberbound_core::{Body, Dragon, Lunging};
+        use emberbound_core::{Body, Dragon, Knockback, Lunging};
         use emberbound_domain::profile::{DragonId, HeroId, RealmId};
         use emberbound_domain::roster::WeaponId;
 
         let mut lunges = 0;
         for seed in 1..=10u64 {
             let mut app = crate::headless_gameplay();
-            app.world_mut().resource_mut::<emberbound_core::Tuning>().rush_bosses();
+            let mut tuning = app.world_mut().resource_mut::<emberbound_core::Tuning>();
+            tuning.rush_bosses();
+            // Nothing about that shoves the hero into the dragon mid-cut, as
+            // a boar would.
+            tuning.only_foes(&[emberbound_domain::bestiary::MonsterKind::Slime]);
             let mut commands = vec![
                 Command::SetLoadout {
                     hero: HeroId::Duelist,
@@ -254,8 +258,11 @@ mod tests {
             commands.extend((0..30).map(|_| Command::ChooseBoon { index: 0 }));
             app.world_mut().resource_mut::<CommandQueue>().extend(commands);
             let mut was_lunging = false;
-            // How far clear of the dragon the hero stood as the lunge began.
+            // How far clear of the dragon the hero stood as the lunge began,
+            // and where the dragon was: one that walks into the end of a cut
+            // did so itself.
             let mut start_gap = 0.0;
+            let mut stood = Vec2::ZERO;
             let mut fought = 0;
             for _ in 0..2_000 {
                 app.update();
@@ -269,8 +276,15 @@ mod tests {
                         .map(|(t, b, l, h)| (t.translation.truncate(), b.radius, l, h.is_dead()))
                 };
                 let dragon = {
-                    let mut query = app.world_mut().query_filtered::<(&Transform, &Body), With<Dragon>>();
-                    query.iter(app.world()).next().map(|(t, b)| (t.translation.truncate(), b.radius))
+                    // Blows do not throw it along the cut (Ram's Horn, three
+                    // at a time, would).
+                    let world = app.world_mut();
+                    let mut query =
+                        world.query_filtered::<(&Transform, &Body, &mut Knockback), With<Dragon>>();
+                    query.iter_mut(world).next().map(|(t, b, mut thrown)| {
+                        thrown.0 = Vec2::ZERO;
+                        (t.translation.truncate(), b.radius)
+                    })
                 };
                 let (Some((at, radius, lunging, dead)), Some((centre, dragon_radius))) = (hero, dragon)
                 else {
@@ -286,10 +300,12 @@ mod tests {
                 let gap = at.distance(centre) - radius - dragon_radius;
                 if lunging && !was_lunging {
                     start_gap = gap;
+                    stood = centre;
                 }
                 if was_lunging && !lunging && start_gap >= 0.0 {
                     lunges += 1;
-                    assert!(gap >= 0.0, "seed {seed}: a cut ended {:.1} inside the dragon", -gap);
+                    let clear = gap.max(at.distance(stood) - radius - dragon_radius);
+                    assert!(clear >= 0.0, "seed {seed}: a cut ended {:.1} inside the dragon", -clear);
                 }
                 was_lunging = lunging;
                 // Close to cutting range, then stand and cut at it.

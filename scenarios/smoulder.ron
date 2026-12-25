@@ -6,6 +6,7 @@
 // since #556: foes knocked into each other stand dazed out of the fire.)
 (
     seed: 2,
+    foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 180,
     loadout: (Emberseer, Cinder, Emberwood),
     weapon: FlameTome,

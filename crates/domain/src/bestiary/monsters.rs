@@ -119,32 +119,67 @@ pub struct Evade {
     pub rest: f32,
 }
 
+/// A monster that goes off (#598): once within `within` of the hero it
+/// stops, and `fuse` seconds later it bursts and is gone, dealing `damage` to
+/// the hero and to every other monster within `radius`. Felled sooner, it
+/// never does.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Burst {
+    pub within: f32,
+    pub fuse: f32,
+    pub radius: f32,
+    pub damage: f32,
+    pub knockback: f32,
+}
+
+/// A monster whose drum drives the others on (#598): those within `radius`
+/// of it move `haste` times as fast. It beats every `every` seconds, which
+/// shows how far it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Drum {
+    pub radius: f32,
+    pub haste: f32,
+    pub every: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum MonsterKind {
     Slime,
     Bat,
     Goblin,
     Wyrmling,
+    Boar,
+    Drummer,
     // Buzkar's (#191).
     FrostSlime,
     IceBat,
     Yeti,
     SnowWolf,
+    IceThrower,
+    FrostSprite,
     // Kumsar's (#193).
     Scarab,
     MummyArcher,
     DuneScorpion,
     SandWurm,
+    Vulture,
+    BurstBeetle,
     // Sazkara's (#194).
     BogToad,
     Leech,
     DrownedKnight,
     Wisp,
+    Mosquito,
+    Crocodile,
     // Kulzar's (#195).
     MagmaSlime,
     Imp,
     ObsidianGolem,
     AshWraith,
+    EmberHound,
+    CinderBomb,
 }
 
 /// The largest pack a pack hunter (or swarm) may come in.
@@ -203,6 +238,12 @@ pub struct MonsterSpec {
     /// How it blinks away when struck, if it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evades: Option<Evade>,
+    /// How it bursts near the hero, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bursts: Option<Burst>,
+    /// The drum it drives the others on with, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drums: Option<Drum>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -210,27 +251,37 @@ fn is_false(value: &bool) -> bool {
 }
 
 impl MonsterKind {
-    pub const ALL: [MonsterKind; 20] = [
+    pub const ALL: [MonsterKind; 30] = [
         MonsterKind::Slime,
         MonsterKind::Bat,
         MonsterKind::Goblin,
         MonsterKind::Wyrmling,
+        MonsterKind::Boar,
+        MonsterKind::Drummer,
         MonsterKind::FrostSlime,
         MonsterKind::IceBat,
         MonsterKind::Yeti,
         MonsterKind::SnowWolf,
+        MonsterKind::IceThrower,
+        MonsterKind::FrostSprite,
         MonsterKind::Scarab,
         MonsterKind::MummyArcher,
         MonsterKind::DuneScorpion,
         MonsterKind::SandWurm,
+        MonsterKind::Vulture,
+        MonsterKind::BurstBeetle,
         MonsterKind::BogToad,
         MonsterKind::Leech,
         MonsterKind::DrownedKnight,
         MonsterKind::Wisp,
+        MonsterKind::Mosquito,
+        MonsterKind::Crocodile,
         MonsterKind::MagmaSlime,
         MonsterKind::Imp,
         MonsterKind::ObsidianGolem,
         MonsterKind::AshWraith,
+        MonsterKind::EmberHound,
+        MonsterKind::CinderBomb,
     ];
 }
 
@@ -273,11 +324,13 @@ impl MonsterSpec {
             }
             other => other,
         };
+        let harder = 1.0 + (d - 1.0) * scaling.contact_damage;
         MonsterSpec {
             max_health: (self.max_health * d).round(),
             speed: self.speed * speed_scale,
-            contact_damage: (self.contact_damage * (1.0 + (d - 1.0) * scaling.contact_damage)).round(),
+            contact_damage: (self.contact_damage * harder).round(),
             behavior,
+            bursts: self.bursts.map(|burst| Burst { damage: (burst.damage * harder).round(), ..burst }),
             ..*self
         }
     }
