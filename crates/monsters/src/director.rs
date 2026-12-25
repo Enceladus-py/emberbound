@@ -81,8 +81,8 @@ pub(crate) fn direct(
             _ => None,
         })
         .collect();
-    bring_in(&mut spawner, &bosses, hero_pos, &mut announce, &mut shake);
-    // The chain fell: the realm is cleared and the encore begins (#358).
+    bring_in(&mut spawner, &bosses, director.cleared(), hero_pos, &mut announce, &mut shake);
+    // The chain fell: the realm is cleared and its gate breaks (#553).
     if director.take_cleared() {
         let lang = spawner.language.0;
         announce.write(Announce {

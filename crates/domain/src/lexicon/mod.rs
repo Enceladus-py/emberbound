@@ -729,6 +729,11 @@ pub enum Key {
     RealmCleared,
     /// The run goes on after the clear: the bosses come back in pairs.
     EncoreBegins,
+    /// A boss comes through the broken gate: `{0}` its epithet, `{1}` its
+    /// home realm.
+    GuestArrives,
+    /// Over the names of two that come together.
+    GuestsArrive,
     /// A dragon's lava floor begins.
     LavaFloorRises,
     /// `{0}`: the dragon's name, as its lava floor begins.
@@ -1042,6 +1047,8 @@ impl Key {
             Key::WraithDrifts,
             Key::AshLordReturns,
             Key::EldersReturn,
+            Key::GuestArrives,
+            Key::GuestsArrive,
             Key::RealmCleared,
             Key::EncoreBegins,
             Key::LavaFloorRises,

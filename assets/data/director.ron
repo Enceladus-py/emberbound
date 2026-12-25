@@ -50,4 +50,9 @@
     // and `monster_cap` lesser monsters, gives bosses `boss_health` more of
     // their health and pays `gold_percent` more gold. There are `most`.
     trials: (most: 10, difficulty: 0.3, monster_cap: 2.0, boss_health: 0.2, gold_percent: 20),
+    // Once a realm's chain has fallen its gate breaks: every `kills_to_lure`
+    // kills bosses of any realm come through, `alone` times one, then two
+    // together, each drawn from the `choose_from` weakest not met yet. The
+    // realm's own `encore` boss (realms.ron) comes first.
+    gate: (kills_to_lure: 60, alone: 4, choose_from: 4),
 )

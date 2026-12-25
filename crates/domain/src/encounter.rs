@@ -55,6 +55,26 @@ pub struct Pacing {
     /// What each Ember Trial adds to a run (left out: the shipped numbers).
     #[serde(default)]
     pub trials: Trials,
+    /// Who comes once a realm is cleared (left out: the shipped numbers).
+    #[serde(default)]
+    pub gate: GateRules,
+}
+
+/// The broken gate of a cleared realm (#553): every `kills_to_lure` kills
+/// it lets bosses of any realm in, `alone` times one and from then on two
+/// together, each drawn from the `choose_from` weakest not met yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GateRules {
+    pub kills_to_lure: u32,
+    pub alone: u32,
+    pub choose_from: u32,
+}
+
+impl Default for GateRules {
+    fn default() -> Self {
+        Self { kills_to_lure: 60, alone: 4, choose_from: 4 }
+    }
 }
 
 /// Ember Trials: harder runs of a realm already cleared, one step at a
@@ -306,6 +326,9 @@ impl Pacing {
     pub fn validate(&self) -> Result<(), TuningError> {
         let fail = |message: String| Err(TuningError(message));
         check_numbers("director", &[("first_wave_after", self.first_wave_after, false)])?;
+        if self.gate.kills_to_lure == 0 || self.gate.choose_from == 0 {
+            return fail("gate: kills_to_lure and choose_from must be at least 1".into());
+        }
         if self.max_waves_per_tick == 0 {
             return fail("max_waves_per_tick must be at least 1".into());
         }
@@ -422,6 +445,89 @@ fn pack_sizes(bestiary: &Bestiary) -> Vec<(MonsterKind, (u32, u32))> {
     bestiary.monsters.iter().filter_map(|spec| Some((spec.kind, spec.group_size()?))).collect()
 }
 
+/// The realm's gate, broken once its chain has fallen (#553): who may still
+/// come through, who comes next and who is here.
+#[derive(Debug, Clone, PartialEq)]
+struct Gate {
+    /// The realm's own encore bosses (#359): they come first, in turn.
+    hosts: Vec<BossKind>,
+    /// Those not met yet this time round, the weakest first.
+    waiting: Vec<BossKind>,
+    /// Every boss, the weakest first: who waits once all were met.
+    all: Vec<BossKind>,
+    next: Vec<BossKind>,
+    here: Vec<BossKind>,
+    /// Times bosses were drawn, and the pairs that came.
+    draws: u32,
+    pairs: Vec<[BossKind; 2]>,
+}
+
+impl Gate {
+    fn new(realm: &RealmSpec, bestiary: &Bestiary) -> Self {
+        let mut all = BossKind::ALL.to_vec();
+        let health = |kind: &BossKind| bestiary.dragon(*kind).max_health;
+        all.sort_by(|a, b| health(a).total_cmp(&health(b)));
+        // The chain was only just fought, and the hosts come on their own.
+        let known: Vec<BossKind> =
+            realm.bosses.iter().flat_map(BossStep::bosses).chain(realm.encore.iter().copied()).collect();
+        let waiting = all.iter().copied().filter(|kind| !known.contains(kind)).collect();
+        Self {
+            hosts: realm.encore.clone(),
+            waiting,
+            all,
+            next: Vec::new(),
+            here: Vec::new(),
+            draws: 0,
+            pairs: Vec::new(),
+        }
+    }
+
+    /// Settles who comes next: one, and after `rules.alone` of those two
+    /// together.
+    fn draw(&mut self, rules: &GateRules, rng: &mut dyn RandomSource) {
+        let first = if self.hosts.is_empty() { self.take(rules, None, rng) } else { self.hosts.remove(0) };
+        self.next = vec![first];
+        if self.draws >= rules.alone {
+            let second = self.take(rules, Some(first), rng);
+            self.next.push(second);
+            self.pairs.push([first, second]);
+        }
+        self.draws += 1;
+    }
+
+    /// Takes one of the weakest `rules.choose_from` waiting; one to come
+    /// `beside` another must suit it. If none waiting does, all wait again.
+    fn take(&mut self, rules: &GateRules, beside: Option<BossKind>, rng: &mut dyn RandomSource) -> BossKind {
+        let mut fit = self.fitting(beside);
+        if fit.is_empty() {
+            let here = |kind: &BossKind| self.here.contains(kind) || self.next.contains(kind);
+            self.waiting = self.all.iter().copied().filter(|kind| !here(kind)).collect();
+            fit = self.fitting(beside);
+        }
+        let among = fit.len().min(rules.choose_from as usize);
+        // Only once every pair there is has come does one come again.
+        let place = if among == 0 { 0 } else { fit[rng.index(among)] };
+        self.waiting.remove(place)
+    }
+
+    /// The places among those waiting of the ones who may come `beside`
+    /// another: not the same elder, nor one they came with before.
+    fn fitting(&self, beside: Option<BossKind>) -> Vec<usize> {
+        let suits = |kind: BossKind| {
+            beside.is_none_or(|other| {
+                kind.elder() != other.elder()
+                    && !self.pairs.iter().any(|pair| pair.contains(&kind) && pair.contains(&other))
+            })
+        };
+        (0..self.waiting.len()).filter(|&place| suits(self.waiting[place])).collect()
+    }
+
+    /// Lets in the ones settled on.
+    fn open(&mut self) {
+        self.here = std::mem::take(&mut self.next);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Director {
     pacing: Pacing,
@@ -433,8 +539,8 @@ pub struct Director {
     stages: Vec<Stage>,
     /// The run's realm's bosses, in the order they are fought.
     bosses: Vec<BossStep>,
-    /// The bosses only the encore brings (#359).
-    encore_bosses: Vec<BossKind>,
+    /// Who comes through the broken gate once the chain has fallen.
+    gate: Gate,
     /// The kinds that arrive in groups (packs, swarms), and how many come
     /// in one (at least, at most), from the bestiary.
     pack_sizes: Vec<(MonsterKind, (u32, u32))>,
@@ -444,13 +550,13 @@ pub struct Director {
     dragon_active: bool,
     /// Every boss slain so far, of every step.
     dragons_slain: u32,
-    /// The step of the chain being lured or fought.
+    /// The step of the chain being lured or fought; its last once cleared.
     step: usize,
     /// The bosses of the step being fought that still stand.
     standing: u32,
-    /// Times the whole chain has fallen: from the first, the realm is
-    /// cleared and the chain starts over as an encore (#358).
-    encores: u32,
+    /// The whole chain has fallen: the realm is cleared, and bosses of
+    /// every realm come through its broken gate (#358, #553).
+    cleared: bool,
     /// The chain fell since [`Self::take_cleared`] last asked.
     just_cleared: bool,
 }
@@ -481,11 +587,11 @@ impl Director {
             dragons_slain: 0,
             step: 0,
             standing: 0,
-            encores: 0,
+            cleared: false,
             just_cleared: false,
             stages: realm.stages.clone(),
             bosses: realm.bosses.clone(),
-            encore_bosses: realm.encore.clone(),
+            gate: Gate::new(realm, bestiary),
             pacing,
         }
     }
@@ -499,7 +605,6 @@ impl Director {
         self.pack_sizes = pack_sizes(bestiary);
         self.stages = realm.stages.clone();
         self.bosses = realm.bosses.clone();
-        self.encore_bosses = realm.encore.clone();
     }
 
     /// Every kind of lesser monster the realm sends over the whole run, in
@@ -529,35 +634,20 @@ impl Director {
     /// The boss that will appear next (or is being fought right now): the
     /// one that leads the chain's current step.
     pub fn next_dragon(&self) -> Option<BossKind> {
-        self.bosses.get(self.step).map(|step| step.boss)
+        self.step_bosses().first().copied()
     }
-    /// The bosses the current step brings: the chain's own, and in an
-    /// encore one more: the realm's encore bosses and the lead of the step
-    /// after this one (the first's, after the last) take turns, step by
-    /// step and encore by encore. One already among them is not doubled.
+    /// The bosses the current step brings: the chain's own, and once it has
+    /// fallen the guests come through the broken gate.
     pub fn step_bosses(&self) -> Vec<BossKind> {
-        let Some(step) = self.bosses.get(self.step) else { return Vec::new() };
-        let mut bosses: Vec<BossKind> = step.bosses().collect();
-        if self.encores > 0 {
-            let next = self.bosses[(self.step + 1) % self.bosses.len()].boss;
-            let turn = (self.step + self.encores as usize - 1) % (self.encore_bosses.len() + 1);
-            let extra = self.encore_bosses.get(turn).copied().unwrap_or(next);
-            if !bosses.contains(&extra) {
-                bosses.push(extra);
-            }
+        if self.cleared {
+            return self.gate.here.clone();
         }
-        bosses
+        self.bosses.get(self.step).map(|step| step.bosses().collect()).unwrap_or_default()
     }
 
-    /// Whether the realm is cleared: its whole chain has fallen at least
-    /// once this run.
+    /// Whether the realm is cleared: its whole chain has fallen this run.
     pub fn cleared(&self) -> bool {
-        self.encores > 0
-    }
-
-    /// Times the whole chain has fallen this run.
-    pub fn encores(&self) -> u32 {
-        self.encores
+        self.cleared
     }
 
     /// Whether the chain fell since the last time this was asked.
@@ -627,6 +717,9 @@ impl Director {
     }
 
     fn kills_needed(&self) -> u32 {
+        if self.cleared {
+            return self.pacing.gate.kills_to_lure;
+        }
         let last = self.bosses.len().saturating_sub(1);
         self.bosses.get(self.step.min(last)).map_or(1, |step| step.kills_to_lure)
     }
@@ -668,6 +761,11 @@ impl Director {
             && self.step < self.bosses.len()
         {
             let bosses = self.step_bosses();
+            // Who comes next is settled now, so the lure can name them the
+            // moment these fall.
+            if self.cleared || self.step + 1 == self.bosses.len() {
+                self.gate.draw(&self.pacing.gate, rng);
+            }
             self.dragon_active = true;
             self.standing = bosses.len() as u32;
             orders.extend(bosses.into_iter().map(SpawnOrder::Dragon));
@@ -719,8 +817,9 @@ impl Director {
 
     /// Call when a boss of the step being fought dies. The step is over once
     /// every boss of it has fallen: the next is lured from then on. After
-    /// the chain's last step the realm is cleared and the chain starts over
-    /// as an encore (#358). Returns `true` if that fall ended the chain.
+    /// the chain's last step the realm is cleared and its gate breaks: the
+    /// guests it lets in are fought from then on (#358, #553). Returns
+    /// `true` if that fall ended the chain.
     pub fn dragon_slain(&mut self) -> bool {
         if !self.dragon_active {
             return false;
@@ -731,13 +830,17 @@ impl Director {
             return false;
         }
         self.dragon_active = false;
-        self.step += 1;
         self.kills_since_dragon = 0;
-        if self.step < self.bosses.len() {
+        if self.cleared {
+            self.gate.open();
             return false;
         }
-        self.step = 0;
-        self.encores += 1;
+        if self.step + 1 < self.bosses.len() {
+            self.step += 1;
+            return false;
+        }
+        self.cleared = true;
+        self.gate.open();
         self.just_cleared = true;
         true
     }
@@ -819,25 +922,80 @@ mod tests {
         }
     }
 
-    /// A one-boss chain is cleared when that boss falls, and comes again
-    /// as an encore, on the same count of kills (#358).
+    /// Lures the next step and fells every boss of it; who came.
+    fn meet(director: &mut Director, rng: &mut TestRng) -> Vec<BossKind> {
+        let named = director.next_dragon();
+        for _ in 0..200 {
+            director.monster_killed();
+        }
+        let bosses: Vec<_> = director
+            .tick(0.1, 0, rng)
+            .into_iter()
+            .filter_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
+            .collect();
+        assert_eq!(named, bosses.first().copied(), "the lure names who comes");
+        assert_eq!(director.bosses_standing() as usize, bosses.len());
+        for _ in &bosses {
+            director.dragon_slain();
+        }
+        assert!(!director.dragon_active());
+        bosses
+    }
+
+    /// A one-boss chain is cleared when that boss falls, and the next to
+    /// come is another (#358, #553).
     #[test]
-    fn a_one_boss_chain_clears_on_that_boss_and_comes_again() {
+    fn a_one_boss_chain_clears_on_that_boss_and_the_gate_breaks() {
         let mut realm = woods();
         realm.bosses = vec![BossStep::alone(BossKind::FrostDrake, 5)];
         realm.encore.clear();
         let (mut director, mut rng) =
             (Director::new(Pacing::shipped(), &realm, &Bestiary::shipped()), TestRng(11));
-        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
         assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
         assert!(!director.cleared());
         assert!(director.dragon_slain(), "the only boss of the chain clears the realm");
         assert!(director.cleared() && director.take_cleared() && !director.take_cleared());
-        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake), "the encore");
-        assert_eq!(director.step_bosses(), [BossKind::FrostDrake], "no second of the same");
-        assert_eq!(lure(&mut director, &mut rng), BossKind::FrostDrake);
-        assert!(director.dragon_slain());
-        assert_eq!(director.encores(), 2);
+        assert_eq!(director.lure_progress(), 0.0);
+        assert_ne!(meet(&mut director, &mut rng), [BossKind::FrostDrake]);
+    }
+
+    /// Through the broken gate of every realm (#553): its own encore boss
+    /// first, then the others one by one and later in pairs. None comes
+    /// again before all were met, no pair twice, and no elder beside
+    /// themself.
+    #[test]
+    fn the_gate_brings_every_boss_before_one_comes_again() {
+        for (seed, &realm) in RealmId::ALL.iter().enumerate() {
+            let spec = Realms::shipped().spec(realm).clone();
+            let (mut director, mut rng) =
+                (Director::new(Pacing::shipped(), &spec, &Bestiary::shipped()), TestRng(seed as _));
+            let mut met: Vec<BossKind> = Vec::new();
+            for _ in &spec.bosses {
+                met.extend(meet(&mut director, &mut rng));
+            }
+            assert!(director.cleared());
+            let alone = Pacing::shipped().gate.alone as usize;
+            let mut pairs: Vec<Vec<BossKind>> = Vec::new();
+            for visit in 0..40 {
+                let mut came = meet(&mut director, &mut rng);
+                assert_eq!(came.len(), if visit < alone { 1 } else { 2 }, "{realm:?}: visit {visit}");
+                if visit == 0 {
+                    assert_eq!(came, spec.encore, "{realm:?}: the host comes first");
+                }
+                for kind in &came {
+                    let round = BossKind::ALL.iter().all(|each| met.contains(each));
+                    assert!(round || !met.contains(kind), "{realm:?}: {kind:?} comes again too soon");
+                    met.push(*kind);
+                }
+                if let [one, other] = came[..] {
+                    assert_ne!(one.elder(), other.elder());
+                    came.sort();
+                    assert!(!pairs.contains(&came), "{realm:?}: {came:?} came before");
+                    pairs.push(came);
+                }
+            }
+            assert!(BossKind::ALL.iter().all(|kind| met.contains(kind)), "{realm:?} meets them all");
+        }
     }
 
     /// A step of several bosses (Kulzar's rematch, #195) brings them all at
@@ -885,11 +1043,10 @@ mod tests {
         assert!(director.cleared());
     }
 
-    /// The three elders in order clear the woods; the encore then brings
-    /// each with one more, the Goblin King and the next elder in turn
-    /// (#358, #359), and the horde never stops.
+    /// The three elders in order clear the woods; the Goblin King is the
+    /// first through the gate (#358, #359, #553), and the horde never stops.
     #[test]
-    fn three_dragons_in_order_then_an_encore_of_pairs() {
+    fn three_dragons_in_order_then_the_goblin_king() {
         let (mut director, mut rng) = (Director::default(), TestRng(11));
         assert_eq!(lure(&mut director, &mut rng), BossKind::MossWyrm);
         assert!(director.dragon_active());
@@ -906,25 +1063,8 @@ mod tests {
         assert!(director.dragon_slain());
         assert!(director.cleared());
         assert!(!director.tick(1.0, 0, &mut rng).is_empty(), "the horde keeps coming");
-        for _ in 0..200 {
-            director.monster_killed();
-        }
-        let pair: Vec<_> = director
-            .tick(0.1, 0, &mut rng)
-            .into_iter()
-            .filter_map(|o| if let SpawnOrder::Dragon(d) = o { Some(d) } else { None })
-            .collect();
-        assert_eq!(pair, [BossKind::MossWyrm, BossKind::GoblinKing], "the encore's own first");
-        assert_eq!(director.bosses_standing(), 2);
-        assert!(!director.dragon_slain());
-        assert!(!director.dragon_slain());
-        assert_eq!(director.next_dragon(), Some(BossKind::FrostDrake));
-        assert_eq!(
-            director.step_bosses(),
-            [BossKind::FrostDrake, BossKind::AshenTyrant],
-            "then the next elder"
-        );
-        assert_eq!(director.encores(), 1);
+        assert_eq!(meet(&mut director, &mut rng), [BossKind::GoblinKing], "the woods' own first");
+        assert!(director.cleared());
     }
 
     /// Ticks a fresh director for `seconds` at a fixed `dt` with an empty
