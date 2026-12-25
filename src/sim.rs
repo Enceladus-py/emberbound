@@ -1478,8 +1478,10 @@ mod tests {
         assert_eq!(recorded.grudge, Some(grudge));
         let read = Replay::from_ron(&recorded.to_ron(), crate::GAME_VERSION).unwrap();
         assert_eq!(play_replay(&read).unwrap().0, live);
-        let (without, _) = play_replay(&Replay { grudge: None, ..read }).unwrap();
-        assert_ne!(without, live, "without it another run");
+        // Another run may level up at other times than the recorded picks.
+        if let Ok((without, _)) = play_replay(&Replay { grudge: None, ..read }) {
+            assert_ne!(without, live, "without it another run");
+        }
     }
 
     #[test]
