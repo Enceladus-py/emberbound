@@ -54,8 +54,9 @@ enum Action {
     /// Standing still, its beams showing faintly from angle `start`;
     /// sweeps when `left` runs out.
     Windup { left: f32, start: f32 },
-    /// Sweeping its beams from `start` for `left` more seconds.
-    Sweep { left: f32, start: f32 },
+    /// Sweeping its beams from `start` for `left` more of its `seconds`,
+    /// kept as they were when it began: rage must not move the beams.
+    Sweep { left: f32, seconds: f32, start: f32 },
 }
 
 /// A sentinel's state machine and timers (all in seconds).
@@ -94,15 +95,14 @@ impl SentinelBrain {
         if self.enraged { self.pattern.enraged_haste } else { 1.0 }
     }
 
-    /// How long a sweep takes now.
+    /// How long a sweep that begins now takes.
     fn sweep_seconds(&self) -> f32 {
         self.pattern.sweep_seconds / self.haste()
     }
 
-    /// Where beam `index` points (radians) `elapsed` seconds into a sweep
-    /// that started at `start`.
-    fn beam_angle(&self, start: f32, elapsed: f32, index: u32) -> f32 {
-        let progress = (elapsed / self.sweep_seconds().max(f32::EPSILON)).clamp(0.0, 1.0);
+    /// Where beam `index` points (radians) in a sweep that started at
+    /// `start` and has come `progress` of its way (0 to 1).
+    fn beam_angle(&self, start: f32, progress: f32, index: u32) -> f32 {
         let turned = self.pattern.sweep_degrees.to_radians() * progress * self.turn;
         start + turned + TAU * index as f32 / self.beams.max(1) as f32
     }
@@ -110,13 +110,18 @@ impl SentinelBrain {
     /// Where each beam points now, if it shows: faintly while winding up,
     /// burning while sweeping.
     fn beams_now(&self) -> Option<(f32, impl Iterator<Item = f32> + '_)> {
-        let (start, elapsed, alpha) = match self.action {
+        let (start, progress, alpha) = match self.action {
             Action::Plod => return None,
             Action::Windup { start, .. } => (start, 0.0, WINDUP_ALPHA),
-            Action::Sweep { left, start } => (start, self.sweep_seconds() - left, SWEEP_ALPHA),
+            Action::Sweep { left, seconds, start } => (start, swept(left, seconds), SWEEP_ALPHA),
         };
-        Some((alpha, (0..self.beams).map(move |index| self.beam_angle(start, elapsed, index))))
+        Some((alpha, (0..self.beams).map(move |index| self.beam_angle(start, progress, index))))
     }
+}
+
+/// How much of a sweep of `seconds` is behind it with `left` to go, 0 to 1.
+fn swept(left: f32, seconds: f32) -> f32 {
+    ((seconds - left) / seconds.max(f32::EPSILON)).clamp(0.0, 1.0)
 }
 
 /// Whether a beam from `origin` along `angle`, `reach` long and `width`
@@ -222,7 +227,8 @@ fn act(
             }
             Action::Windup { left, start } if left <= dt => {
                 velocity.0 = Vec2::ZERO;
-                Action::Sweep { left: brain.sweep_seconds(), start }
+                let seconds = brain.sweep_seconds();
+                Action::Sweep { left: seconds, seconds, start }
             }
             Action::Windup { left, start } => {
                 velocity.0 = Vec2::ZERO;
@@ -233,16 +239,16 @@ fn act(
                 brain.turn = -brain.turn;
                 Action::Plod
             }
-            Action::Sweep { left, start } => {
+            Action::Sweep { left, seconds, start } => {
                 velocity.0 = Vec2::ZERO;
-                Action::Sweep { left: left - dt, start }
+                Action::Sweep { left: left - dt, seconds, start }
             }
         };
 
-        if let Action::Sweep { left, start } = brain.action {
-            let elapsed = brain.sweep_seconds() - left;
+        if let Action::Sweep { left, seconds, start } = brain.action {
+            let progress = swept(left, seconds);
             let burned = (0..brain.beams).any(|index| {
-                let angle = brain.beam_angle(start, elapsed, index);
+                let angle = brain.beam_angle(start, progress, index);
                 beam_touches(
                     position,
                     angle,
@@ -439,6 +445,33 @@ mod tests {
         for _ in 0..200 {
             app.update();
             assert!(burns(&mut app).is_empty());
+        }
+    }
+
+    /// Rage quickens the sweeps to come: one under way keeps its pace, so
+    /// its beams never jump back over ground they have passed (#536).
+    #[test]
+    fn beams_do_not_jump_when_it_enrages_mid_sweep() {
+        let mut app = sentinel_app();
+        let (spec, pattern) = guardian();
+        let sentinel = spawn(&mut app, Vec2::new(60.0, 0.0), |brain| brain.sweep_in = 0.0);
+        let first_beam = |app: &App| brain(app, sentinel).beams_now().and_then(|(_, mut beams)| beams.next());
+        while !matches!(brain(&app, sentinel).action, Action::Sweep { .. }) {
+            app.update();
+        }
+        for _ in 0..(pattern.sweep_seconds * 0.5 / DT) as usize {
+            app.update();
+        }
+        let step = pattern.sweep_degrees.to_radians() * DT / pattern.sweep_seconds;
+        let mut before = first_beam(&app).expect("still sweeping");
+        let wound = spec.max_health * (1.0 - spec.enrage_below) + 1.0;
+        app.world_mut().get_mut::<Health>(sentinel).unwrap().damage(wound);
+        app.update();
+        assert!(brain(&app, sentinel).enraged);
+        while let Some(now) = first_beam(&app) {
+            assert!((0.0..=step * 1.5).contains(&(now - before)), "from {before} to {now}");
+            before = now;
+            app.update();
         }
     }
 
