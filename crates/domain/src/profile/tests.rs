@@ -1,4 +1,5 @@
 use super::*;
+use crate::bestiary::{BossKind, Foe, MonsterKind};
 use crate::forge::ForgeNode;
 
 mod progress;
@@ -58,6 +59,8 @@ fn rich_profile() -> Profile {
     profile
         .realm_progress
         .insert(RealmId::Frostfang, RealmProgress { objectives_done: 2, best_time: None, trials: 0 });
+    profile.slain.add(Foe::Monster(MonsterKind::Bat), 900);
+    profile.slain.add(Foe::Boss(BossKind::MossWyrm), 4);
     profile.unlock_achievement(AchievementId::FirstSteps, 1);
     profile.unlock_achievement(AchievementId::Untouchable, 40);
     profile.owned_gear.extend([GearId::BoneCharm, GearId::SwiftBoots, GearId::FuryBracers]);

@@ -309,6 +309,13 @@ fn a_save_without_scales_writes_no_scales_line() {
 }
 
 #[test]
+fn slain_counts_are_read_and_a_newer_builds_foe_is_kept() {
+    let profile = Profile::from_text("slain.bat=7\nslain.moss_wyrm=x\nslain.sky_whale=3\n");
+    assert_eq!(profile.slain.iter().collect::<Vec<_>>(), [(Foe::Monster(MonsterKind::Bat), 7)]);
+    assert!(profile.to_text().contains("slain.sky_whale=3"), "kept for the newer build");
+}
+
+#[test]
 fn a_newer_format_still_loads() {
     let text =
         format!("version=99\nwallet.shards=5\n{}", rich_profile().to_text().replace("version=1\n", ""));

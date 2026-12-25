@@ -74,11 +74,7 @@ pub const CAUSE_BOSS_REACH: f32 = 160.0;
 pub const CAUSE_MONSTER_REACH: f32 = 96.0;
 
 /// A foe near the hero, for [`likely_cause`].
-#[derive(Debug, Clone, Copy)]
-pub enum Foe {
-    Monster(MonsterKind),
-    Boss(BossKind),
-}
+pub use crate::bestiary::Foe;
 
 /// What most likely felled a hero, from the foes around at the fatal blow
 /// (each with its distance) and whether the hero was poisoned: the nearest

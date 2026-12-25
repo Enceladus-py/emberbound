@@ -234,6 +234,8 @@ pub struct RunStats {
     pub kills: u32,
     /// Elder dragons slain. Maintained by the app.
     pub dragons_slain: u32,
+    /// How many of each foe were slain (#549). Maintained by the app.
+    pub slain: emberbound_domain::bestiary::Slain,
     /// `0..=1` progress towards luring the next dragon. Maintained by `monsters`.
     pub lure_progress: f32,
     /// Next dragon to appear (or the one being fought). Maintained by `monsters`.
