@@ -109,7 +109,7 @@ mod tests {
     fn elites_dragons_and_the_kutless_are_spared() {
         let mut app = app(0.08);
         let elite = wounded(&mut app, 5.0);
-        app.world_mut().entity_mut(elite).insert(Elite { quirk: EliteTrait::Swift, size: 1.3 });
+        app.world_mut().entity_mut(elite).insert(Elite { quirk: Some(EliteTrait::Swift), size: 1.3 });
         land(&mut app, elite, ActorKind::Monster(MonsterKind::Slime));
         assert_eq!(owed(&mut app), 0, "an elite stands");
         let dragon = wounded(&mut app, 5.0);

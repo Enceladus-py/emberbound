@@ -14,8 +14,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, DailyRun, DamageApplied, Elite, GameRng, GameState, HeroState, LeveledUp, Player,
-    RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
+    ActorDied, ActorKind, DailyRun, DamageApplied, Elite, GameRng, GameState, GrudgeFoe, HeroState,
+    LeveledUp, Player, RunSeed, RunSetup, RunStats, Terrain, Tuning, XpCollected,
 };
 use emberbound_domain::daily::Daily;
 use emberbound_domain::objective::{ObjectiveEvent, ObjectivePlanner, PLANNING_CHUNKS};
@@ -75,7 +75,7 @@ fn roll_objectives(
 /// Moves the objectives on by the step's deaths, blows, embers and the
 /// hero's place. A slain elite is still about (it is buried in
 /// `GameSet::Cleanup`), so its mark tells it from the common monsters of its
-/// kind. Each objective done gives a burst of embers at once (the rules'
+/// kind (the grudge elite counts as one of them). Each objective done gives a burst of embers at once (the rules'
 /// `reward`), straight into the hero's experience, so it counts towards no
 /// Embers objective; finishing the last one opens the chest: one free boon
 /// pick, offered like a level-up's.
@@ -84,7 +84,7 @@ pub(crate) fn track_objectives(
     mut deaths: MessageReader<ActorDied>,
     mut hits: MessageReader<DamageApplied>,
     mut embers: MessageReader<XpCollected>,
-    elites: Query<(), With<Elite>>,
+    elites: Query<(), (With<Elite>, Without<GrudgeFoe>)>,
     player: Query<&Transform, With<Player>>,
     tuning: Res<Tuning>,
     mut hero: ResMut<HeroState>,

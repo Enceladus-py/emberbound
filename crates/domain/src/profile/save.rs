@@ -118,6 +118,10 @@ impl Profile {
             lines.push(format!("scrolls.{}={found}", realm.slug()));
         }
 
+        if let Some(grudge) = self.grudge {
+            lines.push(format!("grudge={}", grudge.slug()));
+        }
+
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
         }
@@ -145,7 +149,9 @@ impl Profile {
         lines.extend(self.daily.to_lines());
         lines.extend(self.wardrobe.to_lines());
         lines.extend(self.satchel.to_lines());
-        lines.extend(unknown.lines.iter().map(|(key, value)| format!("{key}={value}")));
+        // A newer build's grudge is kept until this one holds its own.
+        let kept = unknown.lines.iter().filter(|(key, _)| self.grudge.is_none() || key != "grudge");
+        lines.extend(kept.map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
     }
@@ -248,6 +254,10 @@ impl Profile {
             "gold" => set(&mut self.gold, value),
             "achievement_gold" => set(&mut self.achievement_gold, value),
             "gear_pity" => set(&mut self.gear_pity, value),
+            "grudge" => match crate::grudge::Grudge::from_slug(value) {
+                Some(grudge) => self.grudge = Some(grudge),
+                None => self.unknown.remember(key, value),
+            },
             "tutorial_done" => set_flag(&mut self.tutorial_done, value),
             "scales" => set(&mut self.scales, value),
             "heroes" => {

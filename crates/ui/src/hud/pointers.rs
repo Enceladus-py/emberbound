@@ -275,7 +275,8 @@ fn point(
         .enumerate()
         .filter(|&(index, &(at, _))| index == 0 || near(at))
         .map(|(_, (at, place))| (place_icon(place), *at));
-    let elite = sights.elite().filter(|&at| near(at)).map(|at| (MapIcon::Elite, at));
+    let elite =
+        sights.elite().into_iter().chain(sights.grudge()).find(|&at| near(at)).map(|at| (MapIcon::Elite, at));
     let shown = uncluttered(
         boss.into_iter().chain(ranked(goals, elite)).filter_map(|(icon, world)| target(icon, world)),
     );

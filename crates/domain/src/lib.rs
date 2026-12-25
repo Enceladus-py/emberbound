@@ -22,6 +22,7 @@ pub mod economy;
 pub mod encounter;
 pub mod forge;
 pub mod gear;
+pub mod grudge;
 pub mod hub;
 pub mod lexicon;
 pub mod looks;

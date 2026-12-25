@@ -97,7 +97,7 @@ pub(super) fn drawn(view: &View, sights: &Sights, monsters: usize, size: f32) ->
         .collect();
     // The nearest last, so it lies on top where two meet.
     drawn.extend(sights.places(hero).iter().rev().map(|(at, place)| pinned(place_icon(place), *at)));
-    drawn.extend(sights.elite().map(|at| pinned(MapIcon::Elite, at)));
+    drawn.extend(sights.elite().into_iter().chain(sights.grudge()).map(|at| pinned(MapIcon::Elite, at)));
     drawn.extend(sights.bosses(hero).iter().rev().map(|&(at, _)| pinned(MapIcon::Boss, at)));
     drawn.push(Drawn {
         icon: MapIcon::HeroUp,

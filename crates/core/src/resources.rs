@@ -7,6 +7,7 @@ use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::economy::{Payout, RunTally, payout};
 use emberbound_domain::gear::Equipped;
+use emberbound_domain::grudge::RunGrudge;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::RunObjectives;
 use emberbound_domain::ports::RandomSource;
@@ -258,6 +259,9 @@ pub struct RunStats {
     /// encore, and ends as a win when the hero falls (#358). Maintained by
     /// `monsters`.
     pub cleared: bool,
+    /// The grudge the run started with (#559) and what came of it. Set and
+    /// settled by the app; `monsters` marks it arrived.
+    pub grudge: RunGrudge,
     /// The run's gold spent at the goblin merchant (#558), never more than
     /// it had earned by then ([`RunStats::purse`]). Maintained by `monsters`.
     pub gold_spent: u64,
@@ -294,6 +298,7 @@ impl RunStats {
             objectives_done: self.objectives.completed(),
             cleared,
             greed_percent,
+            grudge: self.grudge.gold,
             spent: self.gold_spent,
         })
     }

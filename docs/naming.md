@@ -209,6 +209,27 @@ back; robbed lands forgot their friends (the monsters, whose embers are what
 the slain drop). Kulhan swallowed the mixed fire to return it, burned Kulzar,
 and shaped what he could into six eggs, the dragon friends. New lore keeps to it.
 
+### Grudge elites (#559)
+
+The names the monster that struck the hero down may come back under, the same
+in every language, before its kind ("Kindar the Karbori Wolf" / "Kindar,
+Karbori Kurdu").
+
+| Name | Built from |
+|---|---|
+| **Kindar** | *kin* (grudge) + *-dar* (holder): "the grudge-holder" |
+| **Unutmaz** | *unut-* (to forget): "does not forget" |
+| **Kankor** | *kan* (blood) + *kor* (ember) |
+| **Izbul** | *iz* (trail) + *bul-* (to find): "finds the trail" |
+| **Dishan** | *diş* (tooth) + *han*: "the fang lord" |
+| **Penkan** | *pençe* (claw) + *kan* (blood) |
+| **Hincar** | *hınç* (rancour) + *-ar* |
+| **Yaralp** | *yara* (wound) + *alp* (warrior) |
+| **Dinmez** | *din-* (to die down): "never dies down" |
+| **Kovgun** | *kov-* (to chase) |
+| **Donbek** | *dön-* (to return) + *bek* (chief): "the chief who returns" |
+| **Azgur** | *azgın* (fierce) + *gür* (strong) |
+
 ### The goblin merchant (#558)
 
 No name of their own: "Goblin trader" / "Goblin tüccar". The goblins traded

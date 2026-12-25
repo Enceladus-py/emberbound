@@ -744,6 +744,7 @@ fn gold_parts(paid: Payout, lang: Lang) -> Vec<(String, u64)> {
         (say(lang, Key::PayObjectives), paid.objectives),
         (say(lang, Key::PayClear), paid.clear_bonus),
         (say(lang, Key::ForgeUpgrade(ForgeUpgrade::Greed)), paid.greed),
+        (say(lang, Key::PayGrudge), paid.grudge),
     ]
     .into_iter()
     .filter(|(_, gold)| *gold > 0)

@@ -29,6 +29,8 @@ pub struct RunTally {
     pub cleared: bool,
     /// The Forge's Greed share on top of everything else, in percent.
     pub greed_percent: u64,
+    /// What a grudge settled pays (#559); 0 for none.
+    pub grudge: u64,
     /// Gold spent in the run itself, at the goblin merchant (#558).
     pub spent: u64,
 }
@@ -44,6 +46,8 @@ pub struct Payout {
     pub clear_bonus: u64,
     /// The Forge's Greed bonus, on all of the above.
     pub greed: u64,
+    /// For the grudge settled, as it is: no bonus counts on it.
+    pub grudge: u64,
     /// What the run spent of it before it ended (#558).
     pub spent: u64,
 }
@@ -62,12 +66,14 @@ impl Payout {
             .saturating_add(self.objectives)
             .saturating_add(self.clear_bonus)
             .saturating_add(self.greed)
+            .saturating_add(self.grudge)
     }
 }
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
 /// and objectives × 75, half as much again for a cleared realm, and Greed's
-/// share of all that on top; less what the run spent (which no share counts).
+/// share of all that on top. A settled grudge pays its own gold beside it, and
+/// what the run spent is taken off (no share counts either).
 pub fn payout(run: &RunTally) -> Payout {
     let minutes = if run.seconds.is_finite() { (run.seconds.max(0.0) / 60.0) as u64 } else { 0 };
     let mut payout = Payout {
@@ -77,12 +83,14 @@ pub fn payout(run: &RunTally) -> Payout {
         objectives: u64::from(run.objectives_done).saturating_mul(GOLD_PER_OBJECTIVE),
         clear_bonus: 0,
         greed: 0,
+        grudge: 0,
         spent: run.spent,
     };
     if run.cleared {
         payout.clear_bonus = payout.earned().saturating_mul(CLEAR_BONUS_PERCENT) / 100;
     }
     payout.greed = payout.earned().saturating_mul(run.greed_percent) / 100;
+    payout.grudge = run.grudge;
     payout
 }
 
@@ -130,6 +138,14 @@ mod tests {
             Payout { kills: 240, minutes: 50, dragons: 150, objectives: 150, ..Payout::default() }
         );
         assert_eq!(paid.total(), 590);
+    }
+
+    #[test]
+    fn a_settled_grudge_pays_its_own_gold_with_no_bonus_on_it() {
+        let run = RunTally { kills: 100, cleared: true, greed_percent: 10, ..RunTally::default() };
+        let settled = payout(&RunTally { grudge: 150, ..run });
+        assert_eq!(settled, Payout { grudge: 150, ..payout(&run) });
+        assert_eq!(settled.total(), payout(&run).total() + 150);
     }
 
     #[test]

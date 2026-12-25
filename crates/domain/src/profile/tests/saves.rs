@@ -393,3 +393,24 @@ fn damage_is_not_kept_as_unknown_data() {
         Profile::from_text("nonsense\n=5\n\u{0}=\u{0}\n☃=☃\nheroes=wiz ard,,\u{7}\nnew.key=a\u{1b}b\n");
     assert_eq!(profile, Profile::default());
 }
+
+#[test]
+fn the_grudge_is_saved_and_an_old_save_holds_none() {
+    use crate::bestiary::MonsterKind;
+    use crate::grudge::{Grudge, GrudgeName};
+
+    let grudge = Grudge { kind: MonsterKind::SnowWolf, name: GrudgeName::Yaralp };
+    let mut profile = Profile { grudge: Some(grudge), ..Profile::default() };
+    let saved = profile.to_text();
+    assert!(saved.contains("grudge=snow_wolf:yaralp\n"));
+    assert_eq!(Profile::from_text(&saved), profile);
+    profile.grudge = None;
+    assert!(!profile.to_text().contains("grudge"));
+    assert_eq!(Profile::from_text("version=1\ngold=5\n").grudge, None);
+    // A newer build's foe is kept for it, until this one holds a grudge.
+    let mut newer = Profile::from_text("grudge=sky_whale:kindar\n");
+    assert_eq!(newer.grudge, None);
+    assert!(newer.to_text().contains("grudge=sky_whale:kindar\n"));
+    newer.grudge = Some(grudge);
+    assert_eq!(Profile::from_text(&newer.to_text()).grudge, Some(grudge));
+}
