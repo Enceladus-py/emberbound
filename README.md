@@ -5,14 +5,16 @@ A pixel-art dragon action RPG that runs in the browser, written in Rust with
 
 *Alaz* is Turkish for "flame". You are Tamrin, last of the Alazar ("those of
 the flame"), bonded to a hatchling dragon called Kivo. Cut through the
-monsters of a procedurally generated valley, gather their embers, choose a
-kut (a blessing) every level, and lure out and slay three elder dragons:
-Yosgar the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant.
+monsters of a procedurally generated valley, gather their embers, choose kut
+(blessings) as you level, and lure out and slay three elder dragons: Yosgar
+the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant. Four
+harder realms with bosses of their own lie beyond Yarpak Woods.
 Kivo grows up alongside you. Between runs you walk the Hearth camp round
 the fire and talk to its people: the Smith for the Forge's skill tree, the
 Quartermaster for your gear, the Alchemist for potions, the Dragon keeper
-for the dragon at your side, and the realm gate to set out; what you pick
-shows in the camp (Settings has a Simple menu for the old grid).
+for the dragon at your side, and the realm gate to set out; the stairs lead
+down to the undercity, where every foe you have beaten stands in stone. What
+you pick shows in the camp (Settings has a Simple menu for the old grid).
 Your best run is remembered and shown on the end screens (in the browser's
 local storage on the web, in `emberbound-best-run.txt` natively).
 
@@ -59,7 +61,8 @@ browser allows it.
 
 ## Kut (boons)
 
-Every level offers three kut, blessings for the rest of the run. They come in three rarities, and the
+Gaining a level offers three kut, blessings for the rest of the run: every level at first, later every
+third, when the one you pick counts twice (the levels between make you a little stronger). They come in three rarities, and the
 rarer ones change how a run plays rather than just its numbers:
 
 - **Common** (grey): steady upgrades such as Whetted Edge (+25% attack
@@ -76,6 +79,19 @@ rarer ones change how a run plays rather than just its numbers:
 
 Legendaries become likelier as you level. Most kut stack up to a limit;
 the card shows how many you already have.
+
+## What a run may hold
+
+None of these needs an extra button or menu:
+
+- **The hunt** (Yarpak Woods): four lairs lie on the map. Beat a lair's guards and stand by the morsel
+  they leave, and your dragon takes on that foe's power for the run. It holds two, and each pair makes a mix.
+- **Perfect dodge**: turn a blow aside just as your special move begins, and time slows and your next
+  strike lands harder.
+- **The goblin merchant**: may walk up with one ware. Stand beside them to buy it with the run's gold.
+- **The grudge**: the monster that struck you down remembers you, and comes back in your next run,
+  bigger and under a name of its own.
+- **Lore scrolls**: the slain leave one now and then, a piece of the history of Alaz.
 
 ## Run it
 
