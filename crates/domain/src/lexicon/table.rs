@@ -279,9 +279,10 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         WeatherHint(kind) => super::weather::hint(kind),
         WishTree => ["A wishing tree", "Dilek ağacı"],
         WishTreeHint => [
-            "Stand by a ribbon to tie it: a gift, for a price",
-            "Bir çaputun yanında dur, bağla: her armağanın bedeli var",
+            "Stand in a ribbon's ring to tie it: a gift, for a price",
+            "Bir çaputun halkasında dur, bağla: her armağanın bedeli var",
         ],
+        WishStand => ["Stand in the ring to tie it", "Bağlamak için halkada dur"],
         WishOver => ["The ribbon comes loose", "Çaput çözüldü"],
         WishName(wish) => super::wishes::name(wish),
         WishGift(wish) => super::wishes::gift(wish),

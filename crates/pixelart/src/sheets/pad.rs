@@ -100,6 +100,22 @@ pub fn charge_ring() -> Vec<Canvas> {
         .collect()
 }
 
+/// The ring round a wishing ribbon (32x32), broad and white so it reads in any
+/// tint on any ground: frame `i` is lit as far round as [`charge_ring`]'s.
+pub fn wish_ring() -> Vec<Canvas> {
+    use std::f32::consts::TAU;
+    let steps = crate::CHARGE_RING_FRAMES;
+    (0..steps)
+        .map(|i| {
+            round(32, |d, x, y| {
+                let turn = (x as f32 + 0.5 - 16.0).atan2(16.0 - (y as f32 + 0.5)) / TAU;
+                let lit = turn.rem_euclid(1.0) < (i + 1) as f32 / steps as f32;
+                (lit && (12.5..=16.0).contains(&d)).then_some(WHITE)
+            })
+        })
+        .collect()
+}
+
 /// A 16x16 knob: a bevelled, outlined disc.
 pub fn knob() -> Vec<Canvas> {
     vec![round(16, |d, x, y| match d {
