@@ -33,6 +33,9 @@ const BITE: f32 = 0.2;
 const NAME_ABOVE: f32 = 44.0;
 const DOES_ABOVE: f32 = 37.0;
 const LOSES_ABOVE: f32 = 31.5;
+/// The highest a name stands over the hero, in units up the screen: under
+/// the boss bar and the clock (#632).
+const HIGHEST: f32 = 80.0;
 /// What a lair asks is told from this many of its rings away.
 const TOLD_FROM: f32 = 2.0;
 /// Rasterised large and scaled down, as the damage numbers are.
@@ -241,6 +244,14 @@ fn task(lair: &Lair, rules: &HuntRules, lang: Lang) -> Offer {
     }
 }
 
+/// `at`, or as far up the screen towards it as leaves the words over it in
+/// sight of a hero at `hero`.
+fn below_the_bars(view: ViewAngle, hero: Vec2, at: Vec2) -> Vec2 {
+    let mut away = view.to_screen(at - hero);
+    away.y = away.y.min(HIGHEST - NAME_ABOVE);
+    hero + view.to_ground(away)
+}
+
 fn show_label(
     stats: Res<RunStats>,
     tuning: Res<Tuning>,
@@ -283,7 +294,8 @@ fn show_label(
             continue;
         };
         visibility.set_if_neq(Visibility::Inherited);
-        let over = at + view.to_ground(Vec2::Y * above);
+        let from = hero.single().map_or(at, |hero| hero.translation.truncate());
+        let over = below_the_bars(view, from, at) + view.to_ground(Vec2::Y * above);
         *transform = Transform { translation: over.extend(layer::FX + 1.0), rotation, scale: squash * scale };
         // Laid out again only when it changes.
         if line.0 != *words {
@@ -325,6 +337,16 @@ mod tests {
 
     fn lair(meal: Meal, state: LairState) -> Lair {
         Lair { meal, challenge: Challenge::Hold, den: (4, 5), at: (4, 5), state }
+    }
+
+    #[test]
+    fn a_lairs_words_stay_below_the_bars() {
+        let (view, hero) = (ViewAngle::ISOMETRIC, Vec2::new(300.0, -40.0));
+        let up = |at: Vec2| view.to_screen(at - hero);
+        let near = hero + view.to_ground(Vec2::new(10.0, 20.0));
+        assert!(below_the_bars(view, hero, near).distance(near) < 0.01);
+        let far = below_the_bars(view, hero, hero + view.to_ground(Vec2::new(30.0, 90.0)));
+        assert!((up(far) - Vec2::new(30.0, HIGHEST - NAME_ABOVE)).length() < 0.01);
     }
 
     #[test]

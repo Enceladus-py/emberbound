@@ -327,7 +327,7 @@ fn entries(sights: &Sights, hero: Vec2, lang: Lang) -> Vec<Entry> {
 fn row(library: &SpriteLibrary, entry: Entry) -> impl Bundle + use<> {
     let color = if entry.boss { theme::FLAME } else { theme::PARCHMENT };
     (
-        Node { column_gap: px(12), align_items: AlignItems::FlexStart, ..default() },
+        Node { column_gap: px(12), align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() },
         Pickable::IGNORE,
         children![
             map_icon(library, entry.icon, ICON),
@@ -335,8 +335,9 @@ fn row(library: &SpriteLibrary, entry: Entry) -> impl Bundle + use<> {
                 Node {
                     flex_direction: FlexDirection::Column,
                     row_gap: px(6),
-                    flex_shrink: 1.0,
-                    max_width: px(LIST_WIDTH - 56.0),
+                    // Set, not at most: a text measured wider than it is laid
+                    // out loses a line, and the next runs over it (#632).
+                    width: px(LIST_WIDTH - 56.0),
                     ..default()
                 },
                 Pickable::IGNORE,
