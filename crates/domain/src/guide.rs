@@ -12,8 +12,33 @@ use std::collections::BTreeSet;
 
 use crate::hub::NpcId;
 
-/// How many pages the opening story has.
-pub const STORY_PAGES: u8 = 6;
+/// Who speaks a line of the opening story.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Speaker {
+    Storyteller,
+    Tamrin,
+    Kivo,
+}
+
+/// Who speaks each line of the opening story, in order. The words are
+/// `Key::StoryText`.
+pub const STORY: [Speaker; 8] = [
+    Speaker::Storyteller,
+    Speaker::Storyteller,
+    Speaker::Storyteller,
+    Speaker::Tamrin,
+    Speaker::Kivo,
+    Speaker::Storyteller,
+    Speaker::Tamrin,
+    Speaker::Storyteller,
+];
+
+/// How many lines the opening story has.
+pub const STORY_PAGES: u8 = STORY.len() as u8;
+
+/// The most letters a line of it has: it is heard before the first run, so
+/// it is a few words to tap through, not pages to read.
+pub const STORY_LETTERS: usize = 110;
 
 /// What a player has been shown of the camp.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -107,6 +132,15 @@ mod tests {
         assert!(!guide.meet(NpcId::Smith), "the second talk is a greeting like any other");
         assert!(guide.knows(NpcId::Smith) && !guide.knows(NpcId::Tailor));
         assert!(Guide::known().knows_all() && !guide.knows_all());
+    }
+
+    #[test]
+    fn the_story_is_told_in_short_lines() {
+        use crate::lexicon::{Key, Lang, text};
+        for (line, lang) in (0..STORY_PAGES).flat_map(|line| Lang::ALL.map(|lang| (line, lang))) {
+            let letters = text(lang, Key::StoryText(line)).chars().count();
+            assert!((1..=STORY_LETTERS).contains(&letters), "{lang:?} {line}: {letters}");
+        }
     }
 
     #[test]

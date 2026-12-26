@@ -1,12 +1,13 @@
 //! The newcomers' guide, over the camp: the opening story the first time the
-//! camp opens, a card on which each of its people introduces themselves the
-//! first time they are talked to, and the guide's pages, from the button
-//! beside Settings. While one is open the hero stands still. The rules and
+//! camp opens and the introduction of each of its people the first time they
+//! are talked to, both spoken in scenes ([`super::scene`]), and the guide's
+//! pages, from the button beside Settings. While one is open the hero stands
+//! still. The rules and
 //! what a player has seen are `emberbound_domain::guide`, the words the
 //! lexicon's.
 
 use bevy::prelude::*;
-use emberbound_core::{GameState, Language, MenuInput, PlayerProfile, Tuning};
+use emberbound_core::{GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning};
 use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang};
@@ -19,7 +20,10 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<CampGuide>()
         .add_systems(
             Update,
-            (turn.before(super::choose), (lay_out, show_marks).after(super::walk))
+            (
+                turn.before(super::choose),
+                (lay_out, super::scene::speak, show_marks).chain().after(super::walk),
+            )
                 .run_if(in_state(GameState::Hearth)),
         )
         .add_systems(
@@ -32,7 +36,6 @@ pub(super) fn plugin(app: &mut App) {
 const INK: Color = Color::srgb_u8(0x3a, 0x24, 0x22);
 const FADED_INK: Color = Color::srgb_u8(0x7c, 0x5a, 0x48);
 const PAGE_WIDTH: f32 = 760.0;
-const STORY_HEIGHT: f32 = 340.0;
 const TOPIC_HEIGHT: f32 = 470.0;
 const TAB_WIDTH: f32 = 220.0;
 const BUTTON_WIDTH: f32 = 200.0;
@@ -49,11 +52,20 @@ pub enum GuidePage {
 #[derive(Resource, Debug, Default)]
 pub struct CampGuide {
     pub open: Option<GuidePage>,
+    /// The line being spoken stands whole: until then a press only
+    /// finishes it.
+    pub whole: bool,
     /// One was open as the frame began, so its presses are not the camp's.
     busy: bool,
 }
 
 impl CampGuide {
+    /// Opens `page` (or closes the one open), its line yet to be spoken.
+    pub fn show(&mut self, page: Option<GuidePage>) {
+        self.open = page;
+        self.whole = false;
+    }
+
     /// Whether the camp's own buttons and the hero's feet rest.
     pub(super) fn holds(&self) -> bool {
         self.busy || self.open.is_some()
@@ -62,8 +74,9 @@ impl CampGuide {
 
 /// What a button on a page does.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-enum Turn {
-    /// To the next page of the story, or away with the last one.
+pub(super) enum Turn {
+    /// Finishes the line being spoken, then on to the next, or away with
+    /// the last one.
     On,
     Close,
     Open(GuidePage),
@@ -73,7 +86,7 @@ enum Turn {
 #[derive(Component)]
 struct Sheet(GuidePage);
 #[derive(Component)]
-struct Main;
+pub(super) struct Main;
 
 /// The "!" over someone not met yet, or over a sign that leads to one.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +147,10 @@ fn turn(
         turned = Some(Turn::On);
     }
     let Some(turned) = turned else { return };
+    if turned == Turn::On && !guide.whole {
+        guide.whole = true;
+        return;
+    }
     let next = match (turned, page) {
         (Turn::Open(next), _) => Some(next),
         (Turn::On, GuidePage::Story(at)) if at + 1 < STORY_PAGES => Some(GuidePage::Story(at + 1)),
@@ -146,7 +163,7 @@ fn turn(
             _ => {}
         }
     }
-    guide.open = next;
+    guide.show(next);
 }
 
 /// Lays the open page over the camp, and takes the one before away.
@@ -155,7 +172,9 @@ fn lay_out(
     guide: Res<CampGuide>,
     profile: Res<PlayerProfile>,
     language: Res<Language>,
+    library: Res<SpriteLibrary>,
     sheets: Query<(Entity, &Sheet)>,
+    mut cues: MessageWriter<GameCue>,
 ) {
     if sheets.iter().next().map(|(_, sheet)| sheet.0) == guide.open {
         return;
@@ -165,6 +184,9 @@ fn lay_out(
     }
     let Some(page) = guide.open else { return };
     let lang = language.0;
+    if let GuidePage::Story(line) = page {
+        cues.write(super::scene::voice(line));
+    }
     commands
         .spawn((
             Sheet(page),
@@ -178,35 +200,15 @@ fn lay_out(
                 column_gap: px(16),
                 ..default()
             },
-            BackgroundColor(theme::NIGHT.with_alpha(0.72)),
+            BackgroundColor(theme::NIGHT.with_alpha(match page {
+                GuidePage::Meet(_) => 0.4,
+                _ => 0.72,
+            })),
             GlobalZIndex(theme::z::TUTORIAL),
         ))
         .with_children(|root| match page {
-            GuidePage::Story(at) => {
-                let last = at + 1 == STORY_PAGES;
-                root.spawn(column()).with_children(|side| {
-                    let title = say(lang, Key::StoryTitle(at));
-                    side.spawn(parchment(title, say(lang, Key::StoryText(at)), STORY_HEIGHT));
-                    side.spawn(row()).with_children(|row| {
-                        if !last {
-                            let skip = button(101, say(lang, Key::GuideSkip), font::BODY, BUTTON_WIDTH);
-                            row.spawn((Turn::Close, skip));
-                        }
-                        let count = say_with(lang, Key::GuidePage, &[&(at + 1), &STORY_PAGES]);
-                        row.spawn((label(count, font::BODY, theme::PARCHMENT), text_shadow(font::BODY)));
-                        let on = if last { Key::GuideDone } else { Key::GuideNext };
-                        row.spawn((Turn::On, Main, button(100, say(lang, on), font::BODY, BUTTON_WIDTH)));
-                    });
-                });
-            }
-            GuidePage::Meet(npc) => {
-                root.spawn(column()).with_children(|side| {
-                    let title = say(lang, Key::NpcName(npc));
-                    side.spawn(parchment(title, say(lang, Key::NpcIntroduction(npc)), 0.0));
-                    let on = say(lang, Key::GuideDone);
-                    side.spawn((Turn::On, Main, button(100, on, font::BODY, BUTTON_WIDTH)));
-                });
-            }
+            GuidePage::Story(line) => super::scene::story(root, &library, lang, line),
+            GuidePage::Meet(npc) => super::scene::introduction(root, &library, lang, npc),
             GuidePage::Topic(topic) => {
                 let runs = profile.camp_runs();
                 root.spawn(Node { row_gap: px(6), ..column() }).with_children(|tabs| {
@@ -242,10 +244,6 @@ fn column() -> Node {
         row_gap: px(14),
         ..default()
     }
-}
-
-fn row() -> Node {
-    Node { align_items: AlignItems::Center, column_gap: px(24), ..default() }
 }
 
 fn tab(topic: Topic, order: u32, title: String, color: Color) -> impl Bundle {
@@ -341,6 +339,8 @@ mod tests {
             assert_eq!(open(&app), Some(GuidePage::Story(page)));
             assert!(!app.world().resource::<PlayerProfile>().guide.story);
             turn(&mut app, Turn::On);
+            assert_eq!(open(&app), Some(GuidePage::Story(page)), "the first press finishes the line");
+            turn(&mut app, Turn::On);
         }
         assert_eq!(open(&app), None);
         assert!(app.world().resource::<PlayerProfile>().guide.story);
@@ -376,6 +376,7 @@ mod tests {
         assert_eq!(open(&app), Some(GuidePage::Meet(NpcId::RealmGate)));
         press(&mut app, Item::Talk);
         assert!(screens(&mut app).is_empty(), "the page has the presses");
+        turn(&mut app, Turn::On);
         turn(&mut app, Turn::On);
         app.update();
         assert_eq!(open(&app), None);
@@ -414,9 +415,6 @@ mod tests {
             };
             for topic in Topic::ALL {
                 assert!(lines(Key::GuideText(topic)) * font::BODY * 1.35 < TOPIC_HEIGHT - 90.0, "{topic:?}");
-            }
-            for page in 0..STORY_PAGES {
-                assert!(lines(Key::StoryText(page)) * font::BODY * 1.35 < STORY_HEIGHT - 90.0, "{page}");
             }
         }
     }

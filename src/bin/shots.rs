@@ -234,9 +234,12 @@ fn camp() -> Vec<Step> {
         Step::Go(GameState::Hearth),
         Step::Wait(60),
         shot("story"),
-        Step::Guide(Some(GuidePage::Story(STORY_PAGES - 1))),
-        Step::Wait(10),
-        shot("story-last"),
+    ];
+    for line in 0..STORY_PAGES {
+        steps.extend([Step::Guide(Some(GuidePage::Story(line))), Step::Wait(10)]);
+        steps.push(shot(&format!("story-{}", line + 1)));
+    }
+    steps.extend([
         Step::Guide(None),
         Step::Wait(10),
         shot("new"),
@@ -270,7 +273,7 @@ fn camp() -> Vec<Step> {
         Step::Go(GameState::Hearth),
         Step::Wait(60),
         shot("keeper-after-picking-another-dragon"),
-    ];
+    ]);
     // Everyone else, a place at a time: the walks take most of the tour.
     use NpcId::*;
     for npc in [SparkBowl, Quartermaster, Smith, RealmGate, NoticeBoard, Storyteller] {
@@ -1037,7 +1040,8 @@ fn turkish() -> Vec<Step> {
         (GuidePage::Meet(NpcId::DragonKeeper), "introduction"),
         (GuidePage::Topic(Topic::Fight), "guide"),
     ] {
-        steps.extend([Step::Guide(Some(page)), Step::Wait(10), Step::Shot(format!("camp-{name}-tr"))]);
+        // The first scene's backdrop waits for its shader.
+        steps.extend([Step::Guide(Some(page)), Step::Wait(40), Step::Shot(format!("camp-{name}-tr"))]);
     }
     steps.push(Step::Guide(None));
     steps.extend(menus("-tr"));
@@ -1424,7 +1428,10 @@ fn run_tour(
         Step::Guide(page) => {
             commands.queue(move |world: &mut World| {
                 world.resource_mut::<PlayerProfile>().guide.story = true;
-                world.resource_mut::<CampGuide>().open = page;
+                let mut guide = world.resource_mut::<CampGuide>();
+                guide.show(page);
+                // Spoken to its end, whatever the machine's pace.
+                guide.whole = true;
             });
             true
         }
