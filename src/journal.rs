@@ -49,10 +49,36 @@ pub struct Journal {
     pub weather: u32,
     pub meals: u32,
     pub ribbons: u32,
+    /// The seconds each boss stood, in the order they came.
+    pub fights: Vec<(String, f32)>,
+    /// How far ahead of a usual run the hero was (`Director::hero_ahead`), at
+    /// the end of each minute.
+    pub ahead: Vec<f32>,
+    /// Which bosses stand now, and their place in `fights`.
+    standing: Vec<(Entity, usize)>,
     steps: u64,
 }
 
 impl Journal {
+    /// Counts the step for every boss that stands.
+    fn time_bosses(&mut self, world: &mut World) {
+        let here: Vec<(Entity, String)> = world
+            .query::<(Entity, &Dragon)>()
+            .iter(world)
+            .map(|(entity, boss)| (entity, format!("{:?}", boss.kind)))
+            .collect();
+        self.standing.retain(|(boss, _)| here.iter().any(|(entity, _)| entity == boss));
+        for (entity, kind) in here {
+            let place = self.standing.iter().find(|(boss, _)| *boss == entity).map(|(_, place)| *place);
+            let place = place.unwrap_or_else(|| {
+                self.fights.push((kind, 0.0));
+                self.standing.push((entity, self.fights.len() - 1));
+                self.fights.len() - 1
+            });
+            self.fights[place].1 += 1.0 / 60.0;
+        }
+    }
+
     /// Notes what the step just played brought.
     pub(crate) fn note(&mut self, world: &mut World, cursor: &mut MessageCursor<DamageApplied>) {
         let hurt: f32 = cursor
@@ -61,6 +87,10 @@ impl Journal {
             .map(|hit| hit.amount)
             .sum();
         self.steps += 1;
+        self.time_bosses(world);
+        if self.steps.is_multiple_of(60 * 60) {
+            self.ahead.push(emberbound_monsters::hero_ahead(world));
+        }
         let look = self.steps.is_multiple_of(LOOK_EVERY);
         if hurt <= 0.0 && !look {
             return;
@@ -122,18 +152,21 @@ impl Journal {
 pub fn csv(runs: &[BotRun]) -> String {
     let mut out = String::from(
         "bot,hero,weapon,dragon,realm,seed,outcome,seconds,level,dragons_slain,last_hurt_by,quiet,longest_quiet_s,danger,\
-         crowd,kills_by_minute,objectives,items,dodges,crashes,duets,rides,weather,meals,ribbons,boss_time,boss_hurt,hurt\n",
+         crowd,kills_by_minute,objectives,items,dodges,crashes,duets,rides,weather,meals,ribbons,boss_time,boss_hurt,hurt,fights,ahead\n",
     );
     for run in runs {
         let (note, looks) = (&run.journal, run.journal.looks.max(1) as f32);
         let kills: Vec<String> = note.kills.iter().map(u32::to_string).collect();
         let hurt: Vec<String> = note.hurt.iter().map(|(by, amount)| format!("{by}:{amount:.0}")).collect();
+        let fights: Vec<String> =
+            note.fights.iter().map(|(boss, seconds)| format!("{boss}:{seconds:.1}")).collect();
+        let ahead: Vec<String> = note.ahead.iter().map(|times| format!("{times:.1}")).collect();
         let pick = run.pick.map_or(",,".to_owned(), |pick| {
             format!("{},{},{}", pick.hero.slug(), pick.weapon.slug(), pick.dragon.slug())
         });
         let _ = writeln!(
             out,
-            "{},{pick},{},{},{},{:.0},{},{},{},{:.3},{:.1},{:.3},{:.1},{},{},{},{},{},{},{},{},{},{},{:.3},{:.0},{}",
+            "{},{pick},{},{},{},{:.0},{},{},{},{:.3},{:.1},{:.3},{:.1},{},{},{},{},{},{},{},{},{},{},{:.3},{:.0},{},{},{}",
             run.bot.label(),
             run.realm.map_or("", |realm| realm.slug()),
             run.seed,
@@ -159,6 +192,8 @@ pub fn csv(runs: &[BotRun]) -> String {
             note.boss as f32 / looks,
             note.boss_hurt,
             hurt.join(" "),
+            fights.join(" "),
+            ahead.join(" "),
         );
     }
     out
@@ -174,7 +209,7 @@ mod tests {
     #[test]
     fn a_run_keeps_a_journal_with_a_cell_for_each_column() {
         let bot = Bot { policy: Policy::Aggressive, boons: BoonPolicy::First };
-        let run = play(&bot, None, None, &[], &[], 3, &Tables::shipped(), 60 * 40);
+        let run = play(&bot, None, None, &[], &[], 3, &Tables::shipped(), 60 * 40, false);
         let note = &run.journal;
         assert!(note.looks > 10 && note.crowd > 0, "{note:?}");
         assert!(note.hurt.values().sum::<f32>() > 0.0, "a bot that never steps back is hit: {note:?}");

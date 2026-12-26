@@ -24,6 +24,7 @@
 
 mod chase;
 mod credits;
+pub(crate) mod guide;
 mod herd;
 mod stage;
 
@@ -35,11 +36,13 @@ use emberbound_core::{
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::daily::{Daily, status_line};
+use emberbound_domain::guide::Topic;
 use emberbound_domain::hub::{HubTable, NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang, upper};
 use emberbound_domain::ports::RandomSource;
 use emberbound_pixelart::{TalkFace, UiIcon, talk_frame};
 
+use self::guide::{CampGuide, GuidePage, Mark};
 use crate::dragons::DragonsReturn;
 use crate::menu::{MenuItem, MenuPressed};
 use crate::potions::PotionsReturn;
@@ -51,7 +54,7 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
         .init_resource::<DragonsReturn>()
-        .add_plugins((stage::plugin, credits::plugin, chase::plugin, herd::plugin))
+        .add_plugins((stage::plugin, credits::plugin, chase::plugin, herd::plugin, guide::plugin))
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
@@ -181,6 +184,8 @@ enum Item {
     Sign(usize),
     Talk,
     Settings,
+    /// Opens the newcomers' guide ([`guide`]).
+    Guide,
 }
 
 #[derive(Component)]
@@ -240,7 +245,7 @@ pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
     })
 }
 
-/// How far up `npc`'s tap target the first visit's mark floats, in percent:
+/// How far up `npc`'s tap target the mark of someone new floats, in percent:
 /// over a person's head, but low in the gate's arch, whose top is off the
 /// screen from where the hero starts.
 fn mark_height(npc: NpcId) -> f32 {
@@ -290,9 +295,12 @@ fn spawn_camp(
     language: Res<Language>,
     daily: Res<DailyRun>,
     mut hero: ResMut<CampHero>,
+    mut guide: ResMut<CampGuide>,
 ) {
     let lang = language.0;
     let hub = &tuning.hub;
+    // A new player hears the story first.
+    guide.open = (!profile.guide.story).then_some(GuidePage::Story(0));
     if hero.at.is_none() {
         hero.at = Some(hub.start);
     }
@@ -303,7 +311,7 @@ fn spawn_camp(
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
     hero.playing = false;
-    let runs = profile.stats.runs;
+    let runs = profile.camp_runs();
     commands.spawn((
         DespawnOnExit(GameState::Hearth),
         Veil { frames: VEIL_FRAMES, left: 1.0 },
@@ -332,8 +340,6 @@ fn spawn_camp(
         ))
         .with_children(|root| {
             for spec in hub.shown(runs) {
-                // A first-time player is shown the gate and the Smith.
-                let hint = runs == 0 && matches!(spec.npc, NpcId::RealmGate | NpcId::Smith);
                 let mut npc_item = root.spawn((
                     Item::Npc(spec.npc),
                     MenuItem { order: 10 + spec.npc as u32, adjustable: false },
@@ -351,20 +357,7 @@ fn spawn_camp(
                     // Its focus shows on a ring of its own, so the figure
                     // keeps no box round it.
                     ring = Some(npc.spawn((Node::default(), Pickable::IGNORE)).id());
-                    if hint {
-                        // Over their head.
-                        npc.spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                bottom: percent(mark_height(spec.npc)),
-                                width: px(200),
-                                justify_content: JustifyContent::Center,
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                            children![(label("!", font::TITLE, theme::XP), text_shadow(font::TITLE))],
-                        ));
-                    }
+                    npc.spawn(guide::mark(Mark::Npc(spec.npc), mark_height(spec.npc)));
                     // Their name under their feet, on one line.
                     npc.spawn((
                         NameOf(spec.npc),
@@ -386,7 +379,8 @@ fn spawn_camp(
                     npc_item.insert(crate::menu::FocusRing(ring));
                 }
             }
-            for (index, sign) in hub.signs.iter().enumerate() {
+            let signs = hub.signs.iter().enumerate().filter(|(_, sign)| hub.sign_shown(sign, runs));
+            for (index, sign) in signs {
                 let mut sign_item = root.spawn((
                     Item::Sign(index),
                     MenuItem { order: 40 + index as u32, adjustable: false },
@@ -401,6 +395,9 @@ fn spawn_camp(
                 sign_item.with_children(|post| {
                     // As people have, so no box hides the post.
                     ring = Some(post.spawn((Node::default(), Pickable::IGNORE)).id());
+                    if sign.to != PlaceId::Hearth {
+                        post.spawn(guide::mark(Mark::Place(sign.to), 100.0));
+                    }
                     // Where it leads, under its foot, as people's names are.
                     post.spawn((
                         Node {
@@ -511,6 +508,12 @@ fn spawn_camp(
                     ui_icon(&library, UiIcon::Settings, 2.0, theme::PARCHMENT),
                     say(lang, Key::MenuSettings),
                 ));
+                corner.spawn(pill(
+                    Item::Guide,
+                    2,
+                    ui_icon(&library, UiIcon::Star, 2.0, theme::XP),
+                    guide::caption(lang),
+                ));
             });
             root.spawn((
                 credits::Chrome,
@@ -582,7 +585,7 @@ fn turn_token(
         || touches.is_some_and(|touches| touches.iter().next().is_some());
     let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
         || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
-    let near = hero.near(&tuning.hub, profile.stats.runs);
+    let near = hero.near(&tuning.hub, profile.camp_runs());
     let face = match (near, hero.talking) {
         (Some(npc), Some((talking, _))) if talking == npc => TalkFace::Open,
         (Some(_), _) => TalkFace::Near,
@@ -730,6 +733,7 @@ fn keep_talk_focused(items: Query<(Entity, &Item)>, focus: Option<ResMut<crate::
 
 /// What a press of Talk (or E, or a tap on whoever is in reach) does: the
 /// first greets, the second opens their screen.
+#[allow(clippy::too_many_arguments)]
 fn talk(
     hero: &mut CampHero,
     near: Option<NpcId>,
@@ -738,6 +742,7 @@ fn talk(
     (screens, daily): (&mut MessageWriter<ChangeScreen>, &mut MessageWriter<StartDaily>),
     cues: &mut MessageWriter<GameCue>,
     (potions_return, dragons_return): (&mut PotionsReturn, &mut DragonsReturn),
+    met: (&PlayerProfile, &mut CampGuide),
 ) {
     let Some(npc) = near else { return };
     match hero.talking {
@@ -754,13 +759,26 @@ fn talk(
                 None => _ = daily.write(StartDaily),
             }
         }
-        _ => {
-            let lines = hub.spec(npc).map_or(1, |spec| spec.greetings).max(1);
-            // Cosmetic: which line never changes anything else.
-            let line = rng.index(usize::from(lines)) as u8;
-            hero.talking = Some((npc, line));
-            cues.write(voice(npc));
-        }
+        _ => greet(hero, npc, hub, rng, cues, met),
+    }
+}
+
+/// `npc` greets the hero with one of their lines, or, the first time, says
+/// who they are.
+fn greet(
+    hero: &mut CampHero,
+    npc: NpcId,
+    hub: &HubTable,
+    rng: &mut FxRng,
+    cues: &mut MessageWriter<GameCue>,
+    (profile, guide): (&PlayerProfile, &mut CampGuide),
+) {
+    let lines = hub.spec(npc).map_or(1, |spec| spec.greetings).max(1);
+    // Cosmetic: which line never changes anything else.
+    hero.talking = Some((npc, rng.index(usize::from(lines)) as u8));
+    cues.write(voice(npc));
+    if !profile.guide.knows(npc) {
+        guide.open = Some(GuidePage::Meet(npc));
     }
 }
 
@@ -791,9 +809,15 @@ fn choose(
     mut potions_return: ResMut<PotionsReturn>,
     mut dragons_return: ResMut<DragonsReturn>,
     mut cues: MessageWriter<GameCue>,
+    mut guide: ResMut<CampGuide>,
 ) {
+    if guide.holds() {
+        // The open page has the presses.
+        pressed.clear();
+        return;
+    }
     let hub = &tuning.hub;
-    let near = hero.near(hub, profile.stats.runs);
+    let near = hero.near(hub, profile.camp_runs());
     let mut wants_talk = keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
     for press in pressed.read() {
         match items.get(press.item) {
@@ -805,13 +829,23 @@ fn choose(
                     hero.go(sign.to);
                 }
             }
+            Ok(Item::Guide) => guide.open = Some(GuidePage::Topic(Topic::Camp)),
             Ok(Item::Settings) => _ = screens.write(ChangeScreen(GameState::Settings)),
             Err(_) => {}
         }
     }
     if wants_talk {
         let returns = (&mut *potions_return, &mut *dragons_return);
-        talk(&mut hero, near, hub, &mut rng, (&mut screens, &mut daily), &mut cues, returns);
+        talk(
+            &mut hero,
+            near,
+            hub,
+            &mut rng,
+            (&mut screens, &mut daily),
+            &mut cues,
+            returns,
+            (&profile, &mut guide),
+        );
     }
 }
 
@@ -825,7 +859,11 @@ fn walk(
     mut hero: ResMut<CampHero>,
     mut rng: ResMut<FxRng>,
     mut cues: MessageWriter<GameCue>,
+    mut guide: ResMut<CampGuide>,
 ) {
+    if guide.holds() {
+        return;
+    }
     let hub = &tuning.hub;
     let Some(at) = hero.at else { return };
     let dt = time.delta_secs().min(0.1);
@@ -853,9 +891,7 @@ fn walk(
                 if let Goal::Npc(target) = target
                     && hero.talking.is_none_or(|(npc, _)| npc != target)
                 {
-                    let lines = hub.spec(target).map_or(1, |spec| spec.greetings).max(1);
-                    hero.talking = Some((target, rng.index(usize::from(lines)) as u8));
-                    cues.write(voice(target));
+                    greet(&mut hero, target, hub, &mut rng, &mut cues, (&profile, &mut guide));
                 }
                 None
             }
@@ -866,7 +902,7 @@ fn walk(
     if let Some(next) = next {
         hero.at = Some(next);
     }
-    let near = hero.near(hub, profile.stats.runs);
+    let near = hero.near(hub, profile.camp_runs());
     if hero.talking.is_some_and(|(npc, _)| Some(npc) != near) {
         hero.talking = None;
     }
@@ -945,7 +981,7 @@ fn place(
         let (size, foot) = match *item {
             Item::Npc(npc) => (target(npc), hub.spec(npc).map(|spec| spec.at)),
             Item::Sign(index) => (TARGET, hub.signs.get(index).map(|sign| sign.at)),
-            Item::Talk | Item::Settings => continue,
+            Item::Talk | Item::Settings | Item::Guide => continue,
         };
         let Some(foot) = foot else { continue };
         let size = (size * lens.scale).max(Vec2::splat(TARGET_LEAST));
@@ -956,7 +992,7 @@ fn place(
             node.height = px(size.y);
         }
     }
-    let near = hero.near(hub, profile.stats.runs);
+    let near = hero.near(hub, profile.camp_runs());
     if let (Some(spec), Ok(mut node)) = (near.and_then(|npc| hub.spec(npc)), bubble.single_mut()) {
         let over = if spec.npc == NpcId::RealmGate { GATE_TARGET.y } else { BUBBLE_OVER };
         let head = lens.show(Vec2::from(spec.at) + Vec2::Y * over);
@@ -1026,7 +1062,7 @@ fn show_bubble(
 ) {
     let hub = &tuning.hub;
     let lang: Lang = language.0;
-    let near = hero.near(hub, profile.stats.runs);
+    let near = hero.near(hub, profile.camp_runs());
     for mut visibility in &mut bubble {
         let shown = if near.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         visibility.set_if_neq(shown);
@@ -1075,7 +1111,17 @@ pub(super) mod tests {
 
     use super::*;
 
+    /// The camp of someone who knows everyone in it.
     pub(super) fn app() -> App {
+        camp(emberbound_domain::guide::Guide::known())
+    }
+
+    /// The camp as a new player finds it.
+    pub(super) fn newcomer() -> App {
+        camp(default())
+    }
+
+    fn camp(guide: emberbound_domain::guide::Guide) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_resource::<Assets<Image>>()
@@ -1084,20 +1130,21 @@ pub(super) mod tests {
             .add_message::<MenuPressed>()
             .init_resource::<PotionsReturn>()
             .add_plugins((crate::hearth::plugin, plugin));
+        app.world_mut().resource_mut::<PlayerProfile>().guide = guide;
         app.update();
         app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Hearth);
         app.update();
         app
     }
 
-    fn press(app: &mut App, wanted: Item) {
+    pub(super) fn press(app: &mut App, wanted: Item) {
         let mut items = app.world_mut().query::<(Entity, &Item)>();
         let item = items.iter(app.world()).find(|(_, item)| **item == wanted).map(|(entity, _)| entity);
         app.world_mut().write_message(MenuPressed { item: item.unwrap(), step: 1 });
         app.update();
     }
 
-    fn screens(app: &mut App) -> Vec<ChangeScreen> {
+    pub(super) fn screens(app: &mut App) -> Vec<ChangeScreen> {
         app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
     }
 
@@ -1233,7 +1280,7 @@ pub(super) mod tests {
         assert_eq!(sides(&mut app, true), (inset, Val::Auto));
     }
 
-    fn stand_by(app: &mut App, npc: NpcId) {
+    pub(super) fn stand_by(app: &mut App, npc: NpcId) {
         let at = app.world().resource::<Tuning>().hub.spec(npc).unwrap().at;
         app.world_mut().resource_mut::<CampHero>().at = Some((at.0 + 5.0, at.1));
         app.update();
@@ -1439,19 +1486,22 @@ pub(super) mod tests {
         assert_eq!((posted.day, *shown), (today, Visibility::Inherited));
     }
 
+    /// Whoever is new has a mark, and people arrive as runs are played.
     #[test]
-    fn a_first_visit_points_out_the_gate_and_the_smith() {
-        let marks = |app: &mut App| {
-            let mut texts = app.world_mut().query::<&Text>();
-            texts.iter(app.world()).filter(|text| text.0 == "!").count()
+    fn a_new_player_finds_a_few_people_and_more_come() {
+        let people = |app: &mut App| {
+            let mut items = app.world_mut().query::<&Item>();
+            items.iter(app.world()).filter(|item| matches!(item, Item::Npc(_))).count()
         };
-        let mut app = app();
-        assert_eq!(marks(&mut app), 2);
+        let mut app = newcomer();
+        let hub = HubTable::shipped();
+        assert_eq!(people(&mut app), hub.shown(0).count());
         app.world_mut().resource_mut::<PlayerProfile>().stats.runs = 1;
-        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Forge);
-        app.update();
-        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::Hearth);
-        app.update();
-        assert_eq!(marks(&mut app), 0, "played once, they know the way");
+        for screen in [GameState::Forge, GameState::Hearth] {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+            app.update();
+        }
+        assert_eq!(people(&mut app), hub.shown(1).count());
+        assert!(hub.shown(1).count() > hub.shown(0).count());
     }
 }

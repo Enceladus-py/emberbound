@@ -25,6 +25,9 @@ pub enum Policy {
     /// Knows the reach of the weapon in hand: steps in as far as its blows
     /// land, circles there, and kites while badly hurt (#642).
     Duel,
+    /// Leaves the fight to its dragon: feeds it at the lairs, keeps away from
+    /// everything and never strikes a blow. No such run should go well.
+    Trust,
 }
 
 /// Closer than this, a kiting bot backs away.
@@ -46,7 +49,8 @@ const DASH_FROM: f32 = 30.0;
 const DASH_TO: f32 = 80.0;
 
 impl Policy {
-    pub const ALL: [Policy; 5] = [Policy::Idle, Policy::Kite, Policy::Aggressive, Policy::Hunt, Policy::Duel];
+    pub const ALL: [Policy; 6] =
+        [Policy::Idle, Policy::Kite, Policy::Aggressive, Policy::Hunt, Policy::Duel, Policy::Trust];
 
     pub fn slug(self) -> &'static str {
         match self {
@@ -55,6 +59,7 @@ impl Policy {
             Policy::Aggressive => "aggressive",
             Policy::Hunt => "hunt",
             Policy::Duel => "duel",
+            Policy::Trust => "trust",
         }
     }
 
@@ -70,13 +75,16 @@ impl Policy {
         if self == Policy::Duel {
             return duel(sight);
         }
+        if self == Policy::Trust {
+            return Intent { attack: false, ..hunt(sight) };
+        }
         let Some((target, distance)) = sight.nearest() else {
             return Intent::default();
         };
         let toward = unit((target.0 - sight.hero.0, target.1 - sight.hero.1));
         match self {
             Policy::Idle => Intent::default(),
-            Policy::Kite | Policy::Hunt | Policy::Duel => {
+            Policy::Kite | Policy::Hunt | Policy::Duel | Policy::Trust => {
                 // Away from everything close, weighted by how close; around
                 // the nearest threat when nothing is; towards it when it is
                 // out of reach.

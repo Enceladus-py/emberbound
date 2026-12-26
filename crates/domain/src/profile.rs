@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::achievements::AchievementId;
 use crate::forge::{ForgeBuilds, ForgeError, ForgeTable};
 use crate::gear::{Drops, Equipped, Found, GearId, GearTable, Slot};
+use crate::guide::Guide;
 use crate::lexicon::Lang;
 use crate::looks::{Dye, Skin};
 use crate::potions::PotionId;
@@ -220,6 +221,9 @@ pub struct Profile {
     /// `tutorial_done=`; a save from before the tutorial counts it done once
     /// a run was played, so returning players never see it.
     pub tutorial_done: bool,
+    /// What the camp's guide has shown (`crate::guide`). A save from before it
+    /// counts everything as shown once a run was played.
+    pub guide: Guide,
     /// The gear owned (`crate::gear`), shared by every hero, with how many
     /// copies of each (#422), saved as `gear=<slug>:<count>,...`.
     pub owned_gear: crate::gear::Inventory,
@@ -266,6 +270,7 @@ impl Default for Profile {
             achievements: BTreeMap::new(),
             achievement_gold: 0,
             tutorial_done: false,
+            guide: Guide::default(),
             daily: crate::daily::DailyRecord::default(),
             wardrobe: crate::looks::Wardrobe::default(),
             satchel: crate::potions::Satchel::default(),
@@ -291,9 +296,17 @@ impl Profile {
             None => {
                 let best_run = legacy_best_run.and_then(BestRun::from_text);
                 // An older build's record means the game was played before.
-                Profile { best_run, tutorial_done: best_run.is_some(), ..Profile::default() }
+                let played = best_run.is_some();
+                let guide = if played { Guide::known() } else { Guide::default() };
+                Profile { best_run, tutorial_done: played, guide, ..Profile::default() }
             }
         }
+    }
+
+    /// The runs the camp goes by, for who has arrived and which pages of the
+    /// guide are open: a player who knows everyone never sees them leave.
+    pub fn camp_runs(&self) -> u32 {
+        if self.guide.knows_all() { u32::MAX } else { self.stats.runs }
     }
 
     /// Whether the hero can be picked.
@@ -651,6 +664,7 @@ impl Profile {
         let camp = tables.hub.npcs.iter().map(|npc| npc.after_runs).max().unwrap_or(0);
         self.stats.runs = self.stats.runs.max(camp);
         self.tutorial_done = true;
+        self.guide = Guide::known();
     }
 
     /// Adds a finished run in `realm` to its progress: the objectives done

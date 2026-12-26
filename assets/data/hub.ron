@@ -25,17 +25,17 @@
 // speed: the hero's walk, in camp units a second.
 (
     npcs: [
-        (npc: Smith, at: (-104.0, 30.0), greetings: 3),
-        (npc: Quartermaster, at: (-118.0, -34.0), greetings: 3),
-        (npc: Alchemist, at: (84.0, -200.0), greetings: 3),
-        (npc: Tailor, at: (172.0, -200.0), greetings: 3),
-        (npc: Chronicler, at: (-176.0, -204.0), greetings: 2),
+        (npc: Smith, at: (-104.0, 30.0), greetings: 3, after_runs: 1),
+        (npc: Quartermaster, at: (-118.0, -34.0), greetings: 3, after_runs: 1),
+        (npc: Alchemist, at: (84.0, -200.0), greetings: 3, after_runs: 2),
+        (npc: Tailor, at: (172.0, -200.0), greetings: 3, after_runs: 4),
+        (npc: Chronicler, at: (-176.0, -204.0), greetings: 2, after_runs: 3),
         (npc: DragonKeeper, at: (-318.0, 22.0), greetings: 3),
         (npc: RealmGate, at: (0.0, 50.0), greetings: 2),
-        (npc: Undercity, at: (-125.0, -194.0), greetings: 1),
-        (npc: SparkBowl, at: (-440.0, -32.0), greetings: 3),
+        (npc: Undercity, at: (-125.0, -194.0), greetings: 1, after_runs: 3),
+        (npc: SparkBowl, at: (-440.0, -32.0), greetings: 3, after_runs: 2),
         (npc: Storyteller, at: (84.0, -36.0), greetings: 3),
-        (npc: NoticeBoard, at: (92.0, 28.0), greetings: 1),
+        (npc: NoticeBoard, at: (92.0, 28.0), greetings: 1, after_runs: 3),
     ],
     props: [
         (prop: Fire, at: (0.0, 0.0), blocks: 19.0),

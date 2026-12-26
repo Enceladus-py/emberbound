@@ -139,6 +139,11 @@ impl Profile {
             lines.push(format!("achievement_gold={}", self.achievement_gold));
         }
         lines.push(format!("tutorial_done={}", flag(self.tutorial_done)));
+        lines.push(format!("guide.story={}", flag(self.guide.story)));
+        if !self.guide.met.is_empty() {
+            let met: Vec<&str> = self.guide.met.iter().map(|npc| npc.slug()).collect();
+            lines.push(format!("guide.met={}", met.join(",")));
+        }
         if !self.owned_gear.is_empty() || !unknown.gear.is_empty() {
             let counts: Vec<String> =
                 self.owned_gear.counts().map(|(id, count)| format!("{}:{count}", id.slug())).collect();
@@ -180,11 +185,12 @@ impl Profile {
         let mut profile = Profile::default();
         let mut best_run = String::new();
         let mut best_run_extra = Vec::new();
-        let mut tutorial_saved = false;
+        let (mut tutorial_saved, mut guide_saved) = (false, false);
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
             tutorial_saved |= key == "tutorial_done";
+            guide_saved |= key == "guide.story";
             match key.strip_prefix("best_run.") {
                 Some(field) if BestRun::FIELDS.contains(&field) => {
                     best_run.push_str(&format!("{field}={value}\n"))
@@ -208,6 +214,10 @@ impl Profile {
             // Saved before the tutorial: a player with runs behind them
             // already knows how to play.
             profile.tutorial_done = profile.stats.runs > 0;
+        }
+        if !guide_saved && profile.stats.runs > 0 {
+            // Likewise the guide: they know everyone in camp.
+            profile.guide = crate::guide::Guide::known();
         }
         // The realm needs the tuning's threshold: run setup checks it.
         profile.selected = profile.playable_with(profile.selected, None, TESTING_UNLOCK_ALL);
@@ -274,6 +284,8 @@ impl Profile {
                 None => self.unknown.remember(key, value),
             },
             "tutorial_done" => set_flag(&mut self.tutorial_done, value),
+            "guide.story" => set_flag(&mut self.guide.story, value),
+            "guide.met" => self.guide.met.extend(ids(value).filter_map(crate::hub::NpcId::from_slug)),
             "scales" => set(&mut self.scales, value),
             "heroes" => {
                 for slug in ids(value) {

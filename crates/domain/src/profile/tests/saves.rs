@@ -237,7 +237,9 @@ fn the_old_best_run_is_migrated_into_a_new_profile() {
     let profile = Profile::load(None, Some(&old.to_text()));
     assert_eq!(profile.best_run, Some(old));
     assert!(profile.tutorial_done, "someone played before");
-    assert_eq!(Profile { best_run: None, tutorial_done: false, ..profile }, Profile::default());
+    assert!(profile.guide.story && profile.guide.knows_all());
+    let guide = crate::guide::Guide::default();
+    assert_eq!(Profile { best_run: None, tutorial_done: false, guide, ..profile }, Profile::default());
 }
 
 #[test]
@@ -429,4 +431,25 @@ fn the_shade_is_saved_and_an_old_save_holds_none() {
     let newer = Profile::from_text("shade=lightsaber:keen_eye\n");
     assert_eq!(newer.shade, None);
     assert!(newer.to_text().contains("shade=lightsaber:keen_eye\n"));
+}
+
+#[test]
+fn the_guide_remembers_who_was_met_and_spares_returning_players() {
+    use crate::hub::NpcId;
+
+    let mut fresh = Profile::default();
+    assert!(!Profile::from_text(&fresh.to_text()).guide.story, "a new player hears the story");
+    fresh.guide.story = true;
+    fresh.guide.meet(NpcId::RealmGate);
+    fresh.guide.meet(NpcId::Smith);
+    fresh.stats.runs = 3;
+    let read = Profile::from_text(&fresh.to_text());
+    assert_eq!(read.guide, fresh.guide);
+    assert_eq!(read.camp_runs(), 3, "the others are still to come");
+
+    let old = Profile::from_text("stats.runs=1\n");
+    assert_eq!(old.stats.runs, 1);
+    assert!(old.guide.story && old.guide.knows_all(), "played before there was a guide");
+    let hub = crate::hub::HubTable::shipped();
+    assert_eq!(hub.shown(old.camp_runs()).count(), hub.npcs.len(), "nobody they knew is gone");
 }
