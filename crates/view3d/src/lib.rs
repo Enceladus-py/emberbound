@@ -68,6 +68,7 @@ use bevy::camera::visibility::VisibilitySystems;
 use bevy::camera::{RenderTarget, ScalingMode};
 use bevy::image::ImageSampler;
 use bevy::light::ShadowFilteringMethod;
+use bevy::light::cluster::GlobalClusterSettings;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::{DebandDither, Msaa, Tonemapping};
@@ -153,6 +154,16 @@ impl Plugin for View3dPlugin {
                 .run_if(world_shown)
                 .run_if(shown),
         );
+    }
+
+    fn finish(&self, app: &mut App) {
+        // On an iPad the GPU sorting the lights is one of the two jobs that may have crashed it: the CPU
+        // does it, as on Android. Bevy's own plugin, added earlier, has made the setting by now.
+        if cfg!(target_os = "ios")
+            && let Some(mut clusters) = app.world_mut().get_resource_mut::<GlobalClusterSettings>()
+        {
+            clusters.gpu_clustering = None;
+        }
     }
 }
 

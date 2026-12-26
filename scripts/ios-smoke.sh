@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plays the first minute of target/ios/simulator/Alaz.app in a simulator as a new player:
-# taps through the opening story, walks and talks a little, with a screenshot of each step.
+# starts the first run and taps through its boons, with a screenshot of each step.
 # Fails if the game stops. Pictures and logs go to the folder given.
 #
 #   scripts/ios-smoke.sh ios-run/ipad iPad    # or iPhone
@@ -61,16 +61,12 @@ y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
 tap() { axe tap -x "$x" -y "$y" --udid "$device" > /dev/null; }
 
 step opening 20
-# Eight lines: a tap finishes each, another goes on.
-for line in 1 2 3 4 5 6 7 8; do
+# A new player starts in a run. Tapping the middle picks a boon when one is offered.
+for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
     tap
-    step "story-$line" 2
-    tap
-    sleep 2
+    step "run-$part" 10
 done
-step camp 3
-step camp-later 15
-# Again from the start, now that the story is told.
+# Again from the start.
 xcrun simctl terminate "$device" "$id"
 launched="$(xcrun simctl launch "$device" "$id")"
 pid="${launched##*: }"
