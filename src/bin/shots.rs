@@ -1128,6 +1128,12 @@ fn long_run_end(suffix: &str) -> Vec<Step> {
         shot("pause"),
         Step::Send(vec![Command::Resume]),
         Step::Wait(10),
+        // Again: a hero may outlive a blow (a moment's mercy, a rebirth); once
+        // they are down it does nothing (#632).
+        Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
+        Step::Wait(90),
+        Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
+        Step::Wait(90),
         Step::Send(vec![Command::Hurt { amount: 100_000.0 }]),
         // Until the offer is up: it takes no answer before.
         Step::Wait(150),
