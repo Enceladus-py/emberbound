@@ -198,6 +198,8 @@ pub struct Profile {
     pub slain: crate::bestiary::Slain,
     /// The lore scrolls found (#548), saved as `scrolls.<realm>=<count>`.
     pub scrolls: crate::scrolls::Scrolls,
+    /// The bond with each dragon (#650), saved as `bond.<dragon>=<best>:<runs>`.
+    pub bonds: BTreeMap<DragonId, crate::bond::Bond>,
     /// The foe that remembers the hero (#559), saved as
     /// `grudge=<kind>:<name>`; it comes back in the next run.
     pub grudge: Option<crate::grudge::Grudge>,
@@ -257,6 +259,7 @@ impl Default for Profile {
             stats: LifetimeStats::default(),
             slain: crate::bestiary::Slain::default(),
             scrolls: crate::scrolls::Scrolls::default(),
+            bonds: BTreeMap::new(),
             grudge: None,
             shade: None,
             best_run: None,
@@ -556,6 +559,11 @@ impl Profile {
     /// Progress in `realm`, zero if never played.
     pub fn realm(&self, realm: RealmId) -> RealmProgress {
         self.realm_progress.get(&realm).copied().unwrap_or_default()
+    }
+
+    /// The bond with `dragon`: none yet if they never played or ran together.
+    pub fn bond(&self, dragon: DragonId) -> crate::bond::Bond {
+        self.bonds.get(&dragon).copied().unwrap_or_default()
     }
 
     /// Adds a finished run to the lifetime totals and weighs it against the

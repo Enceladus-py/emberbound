@@ -101,7 +101,7 @@ fn fire() -> Vec2 {
 }
 
 /// Where camp point `at` is in the world, however the view turns it.
-fn to_world(at: Vec2) -> Vec2 {
+pub(super) fn to_world(at: Vec2) -> Vec2 {
     fire() + ViewAngle::get().to_ground(at)
 }
 
@@ -127,7 +127,7 @@ enum Shows {
 #[derive(Component, Debug)]
 pub(super) struct Dragon {
     pub(super) shown: SpriteId,
-    at: Vec2,
+    pub(super) at: Vec2,
 }
 /// One of the path's torches, by its place in the row.
 #[derive(Component, Debug, Clone, Copy)]
@@ -166,7 +166,7 @@ fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
     companion_sprite(hero.dragon, stage)
 }
 
-/// Their idle and talking sheets; the gate, the stairs and the board have one.
+/// Their idle and talking sheets; the gate, the stairs, the board and the bowl have one.
 fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
     match npc {
         NpcId::Smith => (SpriteId::SmithIdle, SpriteId::SmithTalk),
@@ -179,6 +179,7 @@ fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
         NpcId::RealmGate => (SpriteId::CampGate, SpriteId::CampGate),
         NpcId::Undercity => (SpriteId::CampStairs, SpriteId::CampStairs),
         NpcId::NoticeBoard => (SpriteId::CampBoard, SpriteId::CampBoard),
+        NpcId::SparkBowl => (SpriteId::Hearth, SpriteId::Hearth),
     }
 }
 
@@ -278,6 +279,7 @@ fn raise(
             NpcId::RealmGate => 1.5,
             // Its frames are today's challenge, open or done: `dress` picks.
             NpcId::NoticeBoard => 0.0,
+            NpcId::SparkBowl => PROP_FPS,
             _ => IDLE_FPS,
         };
         let folk = stand(&mut commands, &library, sheets(spec.npc).0, fps, at);
@@ -482,7 +484,8 @@ fn fly_dragon(
     let Some(at) = camp.at.map(Vec2::from) else { return };
     let (dragon, transform, anchor, sprite) = &mut *dragon;
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
-    let goal = beside_hero(&tuning.hub, at, ahead);
+    // In the meadow's game it flies where the hero ran (#650).
+    let goal = if camp.playing { at } else { beside_hero(&tuning.hub, at, ahead) };
     let ease = 1.0 - (-DRAGON_RATE * time.delta_secs()).exp();
     dragon.at = dragon.at.lerp(goal, ease);
     let to = to_world(dragon.at + Vec2::Y * HERO_MIDDLE);
@@ -505,9 +508,9 @@ fn gesture(
     mut folk: Query<(&Folk, &mut Sprite, &mut SpriteAnim)>,
 ) {
     let hub = &tuning.hub;
-    let near = camp.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    let near = camp.near(hub, profile.stats.runs);
     for (&Folk(npc), mut sprite, mut anim) in &mut folk {
-        if matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard) {
+        if matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::SparkBowl) {
             continue;
         }
         let Some(spec) = hub.spec(npc) else { continue };
@@ -678,7 +681,8 @@ mod tests {
             let (idle, talk) = sheets(npc);
             assert!(seen.insert(idle), "{npc:?}");
             assert!(
-                matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::Undercity) || seen.insert(talk),
+                matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::Undercity | NpcId::SparkBowl)
+                    || seen.insert(talk),
                 "{npc:?}"
             );
         }

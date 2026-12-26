@@ -685,6 +685,10 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     app.world_mut().resource_mut::<PlayerProfile>().grudge = replay.grudge;
     year_fixture(&mut app, replay.year);
     app.world_mut().resource_mut::<PlayerProfile>().shade = replay.shade;
+    if replay.hearts > 0 {
+        let bond = app.world().resource::<Tuning>().bond.with_hearts(replay.hearts);
+        app.world_mut().resource_mut::<PlayerProfile>().bonds.insert(replay.loadout.1, bond);
+    }
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // The Ember Trial it was played at, open as it was then.
@@ -1457,6 +1461,7 @@ mod tests {
             grudge: None,
             year: None,
             shade: None,
+            hearts: 0,
             gold: 0,
             trial: 0,
             cleared: false,

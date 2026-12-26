@@ -22,6 +22,7 @@
 //! setting shows the old grid menu (`crate::main_menu`) instead. Menus only:
 //! nothing here runs in a run.
 
+mod chase;
 mod credits;
 mod stage;
 
@@ -49,7 +50,7 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
         .init_resource::<DragonsReturn>()
-        .add_plugins((stage::plugin, credits::plugin))
+        .add_plugins((stage::plugin, credits::plugin, chase::plugin))
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
@@ -113,6 +114,8 @@ pub struct CampHero {
     torches: u32,
     /// The place they were last in, whose name was shown.
     place: Option<PlaceId>,
+    /// The dragon chases sparks in the meadow (#650): nobody talks meanwhile.
+    playing: bool,
 }
 
 /// Who or where a tap sends the hero.
@@ -126,6 +129,23 @@ impl CampHero {
     /// Walks the hero over to `npc`, who greets them, as a tap on them does.
     pub fn visit(&mut self, npc: NpcId) {
         self.head_for(Some(Goal::Npc(npc)));
+    }
+
+    /// Starts the game in the meadow (#650), as the spark bowl does.
+    pub fn play(&mut self) {
+        self.playing = true;
+        self.talking = None;
+        self.head_for(None);
+    }
+
+    /// Who is near enough to talk to; nobody in the middle of a game.
+    fn near(&self, hub: &HubTable, runs: u32) -> Option<NpcId> {
+        self.at.filter(|_| !self.playing).and_then(|at| hub.in_reach(at, runs))
+    }
+
+    /// Whether they are where the last tap sent them.
+    pub fn arrived(&self) -> bool {
+        self.target.is_none()
     }
 
     /// Walks the hero over to `place`, as a tap on its signpost does.
@@ -203,7 +223,7 @@ struct DailyCard {
 }
 
 /// The screen talking to `npc` opens; none for the daily board, which starts
-/// today's challenge.
+/// today's challenge, and the spark bowl, which starts its game.
 pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
     Some(match npc {
         NpcId::Smith => GameState::Forge,
@@ -215,7 +235,7 @@ pub(crate) fn opens(npc: NpcId) -> Option<GameState> {
         NpcId::Undercity => GameState::Undercity,
         NpcId::DragonKeeper => GameState::Dragons,
         NpcId::RealmGate => GameState::Heroes,
-        NpcId::NoticeBoard => return None,
+        NpcId::NoticeBoard | NpcId::SparkBowl => return None,
     })
 }
 
@@ -281,6 +301,7 @@ fn spawn_camp(
     hero.head_for(None);
     // A screen visited is a talk ended: back here, they greet anew.
     hero.talking = None;
+    hero.playing = false;
     let runs = profile.stats.runs;
     commands.spawn((
         DespawnOnExit(GameState::Hearth),
@@ -560,7 +581,7 @@ fn turn_token(
         || touches.is_some_and(|touches| touches.iter().next().is_some());
     let tapped = pressed.read().any(|press| matches!(items.get(press.item), Ok(Item::Talk)))
         || keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
-    let near = hero.at.and_then(|at| tuning.hub.in_reach(at, profile.stats.runs));
+    let near = hero.near(&tuning.hub, profile.stats.runs);
     let face = match (near, hero.talking) {
         (Some(npc), Some((talking, _))) if talking == npc => TalkFace::Open,
         (Some(_), _) => TalkFace::Near,
@@ -728,6 +749,7 @@ fn talk(
             }
             match opens(npc) {
                 Some(screen) => _ = screens.write(ChangeScreen(screen)),
+                None if npc == NpcId::SparkBowl => hero.play(),
                 None => _ = daily.write(StartDaily),
             }
         }
@@ -748,7 +770,7 @@ fn voice(npc: NpcId) -> GameCue {
         NpcId::NoticeBoard => GameCue::UiTap,
         // The gate and the stairs hum low; the people from the Smith's
         // rumble up.
-        NpcId::RealmGate | NpcId::Undercity => GameCue::Talk { voice: 0 },
+        NpcId::RealmGate | NpcId::Undercity | NpcId::SparkBowl => GameCue::Talk { voice: 0 },
         NpcId::Storyteller => GameCue::Talk { voice: 7 },
         _ => GameCue::Talk { voice: npc as u8 + 1 },
     }
@@ -770,7 +792,7 @@ fn choose(
     mut cues: MessageWriter<GameCue>,
 ) {
     let hub = &tuning.hub;
-    let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    let near = hero.near(hub, profile.stats.runs);
     let mut wants_talk = keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE));
     for press in pressed.read() {
         match items.get(press.item) {
@@ -843,7 +865,7 @@ fn walk(
     if let Some(next) = next {
         hero.at = Some(next);
     }
-    let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    let near = hero.near(hub, profile.stats.runs);
     if hero.talking.is_some_and(|(npc, _)| Some(npc) != near) {
         hero.talking = None;
     }
@@ -933,7 +955,7 @@ fn place(
             node.height = px(size.y);
         }
     }
-    let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    let near = hero.near(hub, profile.stats.runs);
     if let (Some(spec), Ok(mut node)) = (near.and_then(|npc| hub.spec(npc)), bubble.single_mut()) {
         let over = if spec.npc == NpcId::RealmGate { GATE_TARGET.y } else { BUBBLE_OVER };
         let head = lens.show(Vec2::from(spec.at) + Vec2::Y * over);
@@ -1003,12 +1025,13 @@ fn show_bubble(
 ) {
     let hub = &tuning.hub;
     let lang: Lang = language.0;
-    let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
+    let near = hero.near(hub, profile.stats.runs);
     for mut visibility in &mut bubble {
         let shown = if near.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         visibility.set_if_neq(shown);
     }
-    let reading = matches!(hero.talking, Some((npc, _)) if Some(npc) == near && opens(npc).is_none());
+    let reading =
+        near == Some(NpcId::NoticeBoard) && hero.talking.is_some_and(|(npc, _)| npc == NpcId::NoticeBoard);
     for mut visibility in &mut card {
         visibility.set_if_neq(if reading { Visibility::Inherited } else { Visibility::Hidden });
     }
@@ -1226,6 +1249,7 @@ pub(super) mod tests {
             press(&mut app, Item::Talk);
             match opens(npc) {
                 Some(screen) => assert_eq!(screens(&mut app), [ChangeScreen(screen)], "{npc:?}"),
+                None if npc == NpcId::SparkBowl => assert!(app.world().resource::<CampHero>().playing),
                 None => assert_eq!(npc, NpcId::NoticeBoard),
             }
         }

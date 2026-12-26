@@ -19,8 +19,8 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary,
-    Tuning, companion_sprite,
+    ChangeScreen, CommandQueue, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteId,
+    SpriteLibrary, Tuning, companion_sprite,
 };
 use emberbound_domain::command::Command;
 use emberbound_domain::companion::{Element, GrowthStage};
@@ -104,7 +104,7 @@ impl Part {
 /// What a card was last drawn from; it is drawn again only when this
 /// changes (or the tuning does).
 #[derive(Component, Debug, Clone, PartialEq, Default)]
-struct Drawn(Option<(Standing, bool, Lang)>);
+struct Drawn(Option<(Standing, bool, u32, Lang)>);
 
 #[derive(Component)]
 struct Title;
@@ -286,10 +286,36 @@ fn button(part: Part, (caption, color): (String, Color)) -> impl Bundle {
 
 /// What a dragon's card shows: the hatchling, its name, breath and bond,
 /// and whether it can be picked (or what it costs).
+/// The bond's hearts, up the card's right edge beside the dragon: those not
+/// won yet are dark.
+fn hearts_row(hearts: u32, most: u32, library: &SpriteLibrary) -> impl Bundle + use<> {
+    let row: Vec<_> = (0..most)
+        .map(|heart| {
+            let tint = if heart < hearts { Color::WHITE } else { Color::srgba(0.55, 0.6, 0.8, 0.45) };
+            tinted_sprite_image(library, SpriteId::Heart, 3.0, 2.0, tint)
+        })
+        .collect();
+    (
+        CardDetail,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(12),
+            right: px(12),
+            flex_direction: FlexDirection::ColumnReverse,
+            row_gap: px(4),
+            ..default()
+        },
+        Pickable::IGNORE,
+        Children::spawn(SpawnIter(row.into_iter())),
+    )
+}
+
 fn card(
     dragon: DragonId,
     standing: Standing,
     selected: bool,
+    // The hearts of the bond with it, and the most there are (#650).
+    (hearts, most): (u32, u32),
     library: &SpriteLibrary,
     lang: Lang,
 ) -> impl Bundle {
@@ -351,6 +377,7 @@ fn card(
                     ),
                 ],
             ),
+            hearts_row(hearts, most, library),
             label(say(lang, Key::Companion(dragon)), font::TITLE, theme::PARCHMENT),
             // The cards peeking in show just who each dragon is (#340).
             (label(say(lang, Key::CompanionEpithet(dragon)), font::SMALL, theme::MUTED), CardDetail),
@@ -543,14 +570,16 @@ fn refresh(
         let dragon = DragonId::ALL[index];
         let shown = standing(dragon, &profile, &tuning, unlock_all);
         let selected = profile.selected.dragon == dragon;
-        let key = Drawn(Some((shown, selected, lang)));
+        let hearts = tuning.bond.hearts(profile.bond(dragon));
+        let key = Drawn(Some((shown, selected, hearts, lang)));
         if *drawn == key && !tuning.is_changed() {
             continue;
         }
         *drawn = key;
         let mut body = commands.entity(body);
         body.despawn_related::<Children>();
-        body.with_child(card(dragon, shown, selected, &library, lang));
+        let bond = (hearts, tuning.bond.most_hearts());
+        body.with_child(card(dragon, shown, selected, bond, &library, lang));
     }
 }
 

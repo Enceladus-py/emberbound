@@ -433,6 +433,17 @@ pub enum Key {
     NpcName(NpcId),
     /// A part of the camp (#649), on its signpost and as the hero walks in.
     PlaceName(crate::hub::PlaceId),
+    /// The game in the meadow (#650): `{0}` sparks caught, `{1}` seconds left.
+    ChaseScore,
+    /// `{0}`: the sparks the dragon's next heart needs.
+    ChaseNext,
+    /// Every heart the game gives is won.
+    ChaseAll,
+    /// What a game came to: `{0}` sparks, `{1}` the most so far.
+    ChaseResult,
+    /// Hearts won: `{0}` the dragon, `{1}` how many, `{2}` how many percent
+    /// stronger its breath is for them.
+    ChaseWon,
     /// One of their greetings, `0` to `MAX_GREETINGS - 1`.
     NpcGreeting(NpcId, u8),
     /// The camp's Talk button.
@@ -1104,6 +1115,11 @@ impl Key {
             Key::GearFound,
             Key::GearDuplicate,
             Key::HubTalk,
+            Key::ChaseScore,
+            Key::ChaseNext,
+            Key::ChaseAll,
+            Key::ChaseResult,
+            Key::ChaseWon,
             Key::HubOpen,
             Key::HubHintKeys,
             Key::HubHintTouch,

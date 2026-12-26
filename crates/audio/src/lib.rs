@@ -295,11 +295,14 @@ pub(crate) fn play_cues(
             GameCue::Weather(WeatherKind::Thunderstorm) | GameCue::Thunder => SoundId::Thunder,
             GameCue::Weather(_) => SoundId::Gale,
             GameCue::Wish => SoundId::Rally,
+            GameCue::Spark { .. } => SoundId::EmberPickup,
             GameCue::Talk { .. } => SoundId::Talk,
         };
         let pitch = match cue {
             // From the Smith's rumble up, a step a voice.
             GameCue::Talk { voice } => 0.7 + 0.12 * f32::from(*voice),
+            // Each spark a little higher, as embers in a run are.
+            GameCue::Spark { streak } => (1.0 + 0.03 * f32::from(*streak)).min(1.6),
             _ => 1.0,
         };
         speaker.play(id, pitch);

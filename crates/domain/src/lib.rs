@@ -9,6 +9,7 @@
 pub mod achievements;
 pub mod analytics;
 pub mod bestiary;
+pub mod bond;
 pub mod boons;
 pub mod bot;
 pub mod calendar;

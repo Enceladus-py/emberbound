@@ -33,6 +33,7 @@
         (npc: DragonKeeper, at: (-318.0, 22.0), greetings: 3),
         (npc: RealmGate, at: (0.0, 50.0), greetings: 2),
         (npc: Undercity, at: (-125.0, -194.0), greetings: 1),
+        (npc: SparkBowl, at: (-440.0, -32.0), greetings: 3),
         (npc: Storyteller, at: (84.0, -36.0), greetings: 3),
         (npc: NoticeBoard, at: (92.0, 28.0), greetings: 1),
     ],

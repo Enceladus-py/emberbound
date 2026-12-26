@@ -297,6 +297,7 @@ says plays on it.
 | Gold (#64) | **Altun** | gold (Old Turkic) | |
 | Dragon Scales (premium) | **Pul** | both "scale" and "coin" | |
 | The Forge | **Ocak** | hearth/forge; also the menu's fire (#59) | yes (TR; EN "Forge") |
+| Spark bowl (#650) | EN Spark bowl, TR Kıvılcım çanağı | common nouns, translated; what the dragons play with; "hearts" are TR "kalp" | |
 | The camp's places (#649) | EN The hearth, Dragon meadow, Bazaar, Old stones; TR Ocak başı, Ejder otlağı, Pazar yeri, Eski taşlar | common nouns, translated; the old stones are balbals, as in the undercity | |
 | Wyrmwarden's Pact (#76) | **Tamga Pact** | clan seal; echoes Tamrin | |
 | In-run embers (XP) | EN "embers", TR "köz" | common noun, translated | yes |
