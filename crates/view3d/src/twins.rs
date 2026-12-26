@@ -178,7 +178,7 @@ impl Class {
             | BulwarkWard | Lightning | SunBeam | TombBeam | AshGale | ChainArc => Self::Sweep,
             GroundSlam | FlameNova | HammerQuake | MeteorMark | HydraScar | AimMark | AimPointer
             | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
-            ChargeLane => Self::Warning,
+            ChargeLane | Hoofprint => Self::Warning,
             FirePatch => Self::Flame,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
             Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt | CampPortal => Self::Mote,

@@ -219,8 +219,10 @@ impl Tables {
 
     /// Every realm sends only `foes`, of those it does (`Scenario::foes`).
     pub fn only_foes(&mut self, foes: &[MonsterKind]) {
-        // Nor any tide of one of them (#602), nor weather (#608).
+        // Nor any tide of one of them (#602), nor weather (#608), nor a herd
+        // (#633).
         self.director.tides = None;
+        self.director.herd.horses = 0;
         self.weather.realms.clear();
         for realm in self.realms.realms.values_mut() {
             let mut stages = realm.stages.clone();

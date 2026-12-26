@@ -30,9 +30,9 @@ pub fn say_with(lang: Lang, key: Key, args: &[&dyn std::fmt::Display]) -> String
 
 /// The highest a word on the field stands over the hero, in units up the
 /// screen: under the boss bar and the clock (#632).
-const HIGHEST: f32 = 80.0;
+const HIGHEST: f32 = 58.0;
 /// The farthest its middle stands to their side: clear of the screen's edges.
-const ASIDE: f32 = 140.0;
+const ASIDE: f32 = 110.0;
 
 /// Where words about `at` hang, `above` it up the screen, as seen by a hero at
 /// `hero`: at `at`, or as near to it as keeps them in sight.

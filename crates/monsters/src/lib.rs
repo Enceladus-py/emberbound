@@ -29,6 +29,7 @@ mod director;
 mod dragon;
 mod elite;
 mod guards;
+mod herd;
 mod hero;
 mod hydra;
 mod ice_wall;

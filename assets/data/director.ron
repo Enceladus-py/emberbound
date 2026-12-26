@@ -57,6 +57,31 @@
     // kind's. Beaten, it drops an item of gear for sure and pays `gold` when
     // the run ends.
     grudge: (arrives_after: 90.0, health: 8.0, damage: 1.3, size: 1.7, xp: 8.0, gold: 150),
+    // The wild herd (#633; left out, these same numbers): `first` seconds into
+    // the run, and then every so often (`every`, least and most), a track
+    // shows across the field, its middle at most `aside` from the hero and at
+    // least the share `open` of it open ground. It is twice `reach` long and
+    // twice `width` wide. After `warning` seconds `horses` run along it at
+    // `speed`, their rows `spacing` apart; one within `hoof` of a horse takes
+    // `damage` (the hero), or the share `foes` or `bosses` of their health.
+    // What flies is safe, and so is a hero on dragonback. `horses: 0`: none.
+    herd: (
+        first: 75.0,
+        every: (80.0, 130.0),
+        warning: 2.2,
+        horses: 15,
+        speed: 210.0,
+        spacing: 26.0,
+        reach: 270.0,
+        width: 30.0,
+        aside: 24.0,
+        open: 0.7,
+        hoof: 9.0,
+        damage: 14.0,
+        foes: 0.7,
+        bosses: 0.05,
+        knockback: 170.0,
+    ),
     // The balbal (#627; left out, these same numbers): a hero who fell after
     // `least_seconds` with a kut leaves a stone in the next run. It stands
     // `after` seconds into it, `distance` tiles from the hero (least, most)

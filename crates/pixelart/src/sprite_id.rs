@@ -362,6 +362,10 @@ pub enum SpriteId {
     WishRibbon,
     /// The balbal, a carved stone for a fallen hero (#627).
     Balbal,
+    /// A horse of the wild herd, at a gallop (#633).
+    Horse,
+    /// A hoofprint: the herd will run here.
+    Hoofprint,
     // --- The Hearth camp (#424) ---
     /// 16x16 Smith of the Hearth camp at work: idle, then talking.
     SmithIdle,
@@ -609,7 +613,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 308] = [
+    pub const ALL: [SpriteId; 310] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -826,6 +830,8 @@ impl SpriteId {
         SpriteId::WishingTree,
         SpriteId::WishRibbon,
         SpriteId::Balbal,
+        SpriteId::Horse,
+        SpriteId::Hoofprint,
         SpriteId::SmithIdle,
         SpriteId::SmithTalk,
         SpriteId::QuartermasterIdle,

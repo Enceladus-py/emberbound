@@ -25,6 +25,7 @@ pub mod encounter;
 pub mod forge;
 pub mod gear;
 pub mod grudge;
+pub mod herd;
 pub mod hub;
 pub mod hunt;
 pub mod lexicon;

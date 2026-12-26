@@ -25,6 +25,7 @@ mod forge;
 mod fps;
 mod fx;
 mod hearth;
+mod herd;
 mod heroes;
 mod hub;
 mod hud;
@@ -80,7 +81,14 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             map::plugin,
-            (objectives::plugin, hunt::plugin, wishes::plugin, calendar::plugin, balbal::plugin),
+            (
+                objectives::plugin,
+                hunt::plugin,
+                wishes::plugin,
+                calendar::plugin,
+                balbal::plugin,
+                herd::plugin,
+            ),
             pad::plugin,
             boons::plugin,
             pause::plugin,
