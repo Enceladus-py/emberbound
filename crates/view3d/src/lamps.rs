@@ -40,6 +40,8 @@ const LAMP_CHANCE: usize = 600;
 /// How high a lamp's flame burns, and how far its light reaches.
 const LAMP_HEIGHT: f32 = 18.0;
 const LAMP_RANGE: f32 = 110.0;
+/// The side of the flame's cube in a lamp's lantern.
+const FLAME_SIDE: f32 = 4.0;
 /// How far past the view lamps are kept, so they light the edge before
 /// they come into it.
 const LAMP_MARGIN: f32 = 40.0;
@@ -84,6 +86,29 @@ pub(crate) struct Lamps {
     flame: Handle<StandardMaterial>,
     lux: f32,
     standing: HashMap<IVec2, Entity>,
+}
+
+/// A lamp's wood, its foot at the origin: the post, and round the flame a
+/// lantern's sill, corner bars, roof and knob. One mesh, so a lamp costs no
+/// more to draw than a bare post.
+fn lamp_post() -> Mesh {
+    let mut lamp =
+        Mesh::from(Cuboid::new(2.0, LAMP_HEIGHT, 2.0)).translated_by(Vec3::new(0.0, LAMP_HEIGHT / 2.0, 0.0));
+    let top = LAMP_HEIGHT + FLAME_SIDE;
+    let bar = FLAME_SIDE / 2.0 + 0.5;
+    let mut parts = vec![
+        (Vec3::new(7.0, 1.0, 7.0), Vec3::new(0.0, LAMP_HEIGHT - 0.5, 0.0)),
+        (Vec3::new(8.0, 1.5, 8.0), Vec3::new(0.0, top + 0.75, 0.0)),
+        (Vec3::new(4.0, 1.5, 4.0), Vec3::new(0.0, top + 2.25, 0.0)),
+    ];
+    for (x, z) in [(-bar, -bar), (-bar, bar), (bar, -bar), (bar, bar)] {
+        parts.push((Vec3::new(1.0, FLAME_SIDE, 1.0), Vec3::new(x, LAMP_HEIGHT + FLAME_SIDE / 2.0, z)));
+    }
+    for (size, at) in parts {
+        let part = Mesh::from(Cuboid::from_size(size)).translated_by(at);
+        lamp.merge(&part).expect("cuboids have the same attributes");
+    }
+    lamp
 }
 
 /// Lights the hero with a lantern and readies the lamps, where the run's
@@ -135,8 +160,8 @@ pub(crate) fn set_up(
     }
     if mood.lamps > 0.0 {
         commands.insert_resource(Lamps {
-            post: meshes.add(Cuboid::new(2.0, LAMP_HEIGHT, 2.0)),
-            head: meshes.add(Cuboid::from_length(4.0)),
+            post: meshes.add(lamp_post()),
+            head: meshes.add(Cuboid::from_length(FLAME_SIDE)),
             wood: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.32, 0.24, 0.2),
                 perceptual_roughness: 0.9,
@@ -321,12 +346,12 @@ pub(crate) fn place(
                         (
                             Mesh3d(lamps.post.clone()),
                             MeshMaterial3d(lamps.wood.clone()),
-                            Transform::from_xyz(0.0, LAMP_HEIGHT / 2.0, 0.0),
+                            Transform::default(),
                         ),
                         (
                             Mesh3d(lamps.head.clone()),
                             MeshMaterial3d(lamps.flame.clone()),
-                            Transform::from_xyz(0.0, LAMP_HEIGHT + 2.0, 0.0),
+                            Transform::from_xyz(0.0, LAMP_HEIGHT + FLAME_SIDE / 2.0, 0.0),
                             NotShadowCaster,
                             NotShadowReceiver,
                         ),
@@ -395,6 +420,19 @@ mod tests {
         app.world_mut().get_mut::<TorchLight>(dark).unwrap().0 = 0.5;
         let two = lights(&mut app);
         assert!(two.len() == 2 && two[1] > 0.0 && two[1] < two[0], "{two:?}");
+    }
+
+    /// The lantern frames its flame and stands on the ground.
+    #[test]
+    fn a_lamp_stands_on_the_ground_and_roofs_its_flame() {
+        use bevy::mesh::VertexAttributeValues;
+        let mesh = lamp_post();
+        let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no positions")
+        };
+        let heights = || points.iter().map(|point| point[1]);
+        assert_eq!(heights().fold(f32::MAX, f32::min), 0.0);
+        assert!(heights().fold(f32::MIN, f32::max) > LAMP_HEIGHT + FLAME_SIDE);
     }
 
     /// A view on a phone in landscape has a few lamps near it, not dozens
