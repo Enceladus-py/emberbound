@@ -38,8 +38,9 @@ Both hold the same library, built without the `unlocked` feature: `MainActivity`
 
 ### A build for every merge
 
-`.github/workflows/nightly.yml` builds both after every merge to `main` that touches more than docs and scenarios, and
-puts `alaz.apk` and `alaz-test.apk` on the [`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly)
+`.github/workflows/android.yml` builds both after every merge to `main` that touches more than docs and scenarios, and
+puts `alaz.apk` and `alaz-test.apk` on the
+[`android-latest` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/android-latest)
 (the link stays the same). When merges come faster than builds, only the last is built. They
 are signed with the key in the repository secrets `ANDROID_KEYSTORE` (the `.jks` file in base64, its key named `alaz`)
 and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of that key**: with another one, no phone takes an update, and
@@ -47,7 +48,7 @@ uninstalling deletes the save. Google Play is #74.
 
 **Versions** (#446). `version` in the root `Cargo.toml` is the only place the version is written. A build's number is how
 many commits `main` has (`-Pbuild=512`): its `versionName` is `0.9.0-build.512`, which the game's settings show too, and
-its `versionCode` 30,000,000 and the number, as the first nightly builds took their date for one. The number is not part
+its `versionCode` 30,000,000 and the number, as the first builds took their date for one. The number is not part
 of `GAME_VERSION`: replays are refused when that differs.
 
 **A release**: change `version` in `Cargo.toml` and in `scenarios/replays/*.ron`, run `cargo update --workspace` for the
@@ -153,7 +154,9 @@ An early build, to see that the game runs: the release through TestFlight is #75
 `scripts/ios-app.sh` builds the game's own program (`src/main.rs`) for iOS and puts it in an app folder with
 `mobile/ios/Info.plist`; the game needs no other files.
 
-`.github/workflows/ios.yml` runs by hand (*Actions → iOS → Run workflow*) and on pull requests that change these files.
+`.github/workflows/ios.yml` runs by hand (*Actions → iOS → Run workflow*), on pull requests that change these files, and
+each night if `main` has changed. From `main`, once the app has run in the simulator, it puts `Alaz-unsigned.ipa` on the
+[`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly) (the link stays the same).
 It needs no Apple account, and keeps for 14 days:
 
 | Artifact | What it is |

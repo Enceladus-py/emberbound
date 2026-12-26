@@ -22,7 +22,7 @@ val cargoFeatures = providers.gradleProperty("cargoFeatures").getOrElse("")
 // install over earlier ones.
 val buildNumber = providers.gradleProperty("build").getOrElse("")
 
-// The first nightly builds had their date for a version code (20261224):
+// The first builds had their date for a version code (20261224):
 // numbered on from above it, so that these install over those.
 val firstVersionCode = 30_000_000
 

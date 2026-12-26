@@ -62,7 +62,7 @@ jobs:
       - run: ./target/sim/sim --check
 
   # The Android app's own code, Rust and Java, which nothing else compiles
-  # before a merge builds the APKs (nightly.yml). Checked, not built or packed.
+  # before a merge builds the APKs (android.yml). Checked, not built or packed.
   android:
     name: Android code
     runs-on: ubuntu-latest
