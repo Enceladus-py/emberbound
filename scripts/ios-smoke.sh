@@ -22,9 +22,15 @@ device="$(echo "$listed" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 
-launched="$(SIMCTL_CHILD_RUST_BACKTRACE=1 xcrun simctl launch "$device" "$id")"
-echo "$launched"
-pid="${launched##*: }"
+# Starts the game; what it prints, a panic's message too, goes to files of that name.
+launch() {
+    local launched
+    launched="$(SIMCTL_CHILD_RUST_BACKTRACE=1 xcrun simctl launch \
+        --stdout="$out/$1-stdout.txt" --stderr="$out/$1-stderr.txt" "$device" "$id")"
+    echo "$launched"
+    pid="${launched##*: }"
+}
+launch first-start
 
 shots=0
 # Waits, checks the game still runs, and takes a picture of the step just made.
@@ -68,8 +74,7 @@ for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
 done
 # Again from the start.
 xcrun simctl terminate "$device" "$id"
-launched="$(xcrun simctl launch "$device" "$id")"
-pid="${launched##*: }"
+launch second-start
 step reopened 20
 finish
 echo "The game ran through on the $kind."
