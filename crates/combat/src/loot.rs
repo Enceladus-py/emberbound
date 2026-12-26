@@ -20,8 +20,10 @@ use emberbound_domain::world::{FlowField, WorldMap};
 
 const PICKUP_FPS: f32 = 8.0;
 const BOB_HEIGHT: f32 = 1.5;
-/// A folded orb is drawn a little larger, so it reads as a richer prize.
-const FOLDED_SCALE: f32 = 1.5;
+/// An ember orb is drawn small, so the many on the ground leave the fight in
+/// sight; a folded one larger, so it reads as a richer prize.
+const EMBER_SCALE: f32 = 0.7;
+const FOLDED_SCALE: f32 = 1.1;
 const BOB_SPEED: f32 = 4.0;
 
 #[derive(Clone, Copy)]
@@ -120,9 +122,10 @@ fn spawn_pickup(
         Reward::Gear(_) => SpriteId::GearIcons,
         Reward::Scroll => SpriteId::LoreScroll,
     };
+    let scale = if matches!(reward, Reward::Embers(_)) { EMBER_SCALE } else { 1.0 };
     commands.spawn((
         library.animated(sprite, PICKUP_FPS),
-        Transform::from_translation(origin.extend(layer::PICKUP)),
+        Transform::from_translation(origin.extend(layer::PICKUP)).with_scale(Vec3::new(scale, scale, 1.0)),
         Pickup {
             reward,
             position: origin,

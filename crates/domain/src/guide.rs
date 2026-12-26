@@ -36,7 +36,7 @@ pub const STORY: [Speaker; 8] = [
 /// How many lines the opening story has.
 pub const STORY_PAGES: u8 = STORY.len() as u8;
 
-/// The most letters a line of it has: it is heard before the first run, so
+/// The most letters a line of it has: it is heard once, after the first run, so
 /// it is a few words to tap through, not pages to read.
 pub const STORY_LETTERS: usize = 110;
 

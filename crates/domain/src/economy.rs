@@ -17,8 +17,8 @@ pub const GOLD_PER_OBJECTIVE: u64 = 75;
 /// and a kut (#609).
 pub const GOLD_PER_LATE_OBJECTIVE: u64 = 50;
 /// A cleared realm pays this share of the rest on top, in percent (so the
-/// whole run pays 1.5×).
-pub const CLEAR_BONUS_PERCENT: u64 = 50;
+/// whole run pays 1.75×).
+pub const CLEAR_BONUS_PERCENT: u64 = 75;
 
 /// What a finished run did, as far as gold goes.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -76,7 +76,7 @@ impl Payout {
 }
 
 /// The gold `run` earned: kills × 1, full minutes × 10, elder dragons × 150
-/// and objectives × 75 (those past the first full list × 125), half as much again for a cleared realm, and Greed's
+/// and objectives × 75 (those past the first full list × 125), three quarters as much again for a cleared realm, and Greed's
 /// share of all that on top. A settled grudge pays its own gold beside it, and
 /// what the run spent is taken off (no share counts either).
 pub fn payout(run: &RunTally) -> Payout {
@@ -162,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clear_pays_half_as_much_again() {
+    fn a_clear_pays_three_quarters_as_much_again() {
         let run = RunTally {
             kills: 501,
             seconds: 1200.0,
@@ -172,9 +172,9 @@ mod tests {
             ..RunTally::default()
         };
         let paid = payout(&run);
-        // 501 + 200 + 450 + 225 = 1376, and half of it rounded down.
-        assert_eq!(paid.clear_bonus, 688);
-        assert_eq!(paid.total(), 2064);
+        // 501 + 200 + 450 + 225 = 1376, and three quarters of it.
+        assert_eq!(paid.clear_bonus, 1032);
+        assert_eq!(paid.total(), 2408);
     }
 
     #[test]
@@ -189,9 +189,9 @@ mod tests {
             ..RunTally::default()
         };
         let paid = payout(&run);
-        // 15% of the 2064 a plain clear pays, rounded down.
-        assert_eq!(paid.greed, 309);
-        assert_eq!(paid.total(), 2373);
+        // 15% of the 2408 a plain clear pays, rounded down.
+        assert_eq!(paid.greed, 361);
+        assert_eq!(paid.total(), 2769);
         assert_eq!(payout(&RunTally { greed_percent: 25, ..RunTally::default() }).total(), 0);
     }
 

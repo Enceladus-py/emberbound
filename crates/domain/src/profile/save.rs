@@ -91,6 +91,9 @@ impl Profile {
             lines.push("settings.simple_menu=1".to_owned());
         }
         lines.push(format!("settings.analytics={}", flag(s.analytics)));
+        if s.analytics_asked {
+            lines.push("settings.analytics_asked=1".to_owned());
+        }
         lines.push(format!("settings.volume.master={}", s.volumes.master));
         for bus in Bus::ALL {
             lines.push(format!("settings.volume.{}={}", bus.slug(), s.volumes.bus(bus)));
@@ -348,6 +351,7 @@ impl Profile {
             "settings.show_fps" => set_flag(&mut self.settings.show_fps, value),
             "settings.simple_menu" => set_flag(&mut self.settings.simple_menu, value),
             "settings.analytics" => set_flag(&mut self.settings.analytics, value),
+            "settings.analytics_asked" => set_flag(&mut self.settings.analytics_asked, value),
             "settings.volume.master" => set_volume(&mut self.settings.volumes.master, value),
             "settings.muted" => set_flag(&mut self.settings.volumes.muted, value),
             "settings.graphics" => set_some(&mut self.settings.graphics, GraphicsQuality::from_slug(value)),

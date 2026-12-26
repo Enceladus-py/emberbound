@@ -191,6 +191,11 @@ impl Movement {
     fn default_lunge_max_seconds() -> f32 {
         0.25
     }
+    /// The most steps of `step` seconds a lunge lasts (`lunge_max_seconds`).
+    pub fn lunge_max_steps(&self, step: f32) -> f32 {
+        (self.lunge_max_seconds / step).floor().max(1.0)
+    }
+
     fn default_lunge_cover_seconds() -> f32 {
         0.125
     }

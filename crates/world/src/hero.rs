@@ -71,9 +71,7 @@ fn take_lunge(
     // Paced to the view, a lunge up or down the screen crosses more ground a
     // step ([`ViewAngle::pace`]).
     let speed = speed * emberbound_core::ViewAngle::get().stretch(lunge.direction);
-    let steps = (lunge.distance / speed / step)
-        .floor()
-        .clamp(1.0, (movement.lunge_max_seconds / step).floor().max(1.0));
+    let steps = (lunge.distance / speed / step).floor().clamp(1.0, movement.lunge_max_steps(step));
     dash.direction = lunge.direction.normalize_or(facing.0);
     dash.keep_facing = true;
     dash.lunge = true;

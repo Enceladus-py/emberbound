@@ -219,9 +219,11 @@ mod tests {
 
     /// Regression: a Katana cut aimed at an elder dragon never ends inside
     /// it (where its touch lands the moment the lunge's cover runs out). Cuts
-    /// that start with the dragon already on her (it charged into her) are
-    /// not the cut's doing and are left out. A driver chases the first dragon of seeds 1-10 to cutting range and
-    /// cuts; every lunge must finish clear of the dragon's body.
+    /// that start with the dragon already on her (it charged into her), or while
+    /// a blow still throws her back, are not the cut's doing and are left out.
+    /// A driver chases the first dragon of seeds 1-30 to cutting range and
+    /// cuts, with kuts that take the reach past what a lunge covers (seeds 8
+    /// and 23); every lunge must finish clear of the dragon's body.
     #[test]
     fn a_katana_cut_never_ends_inside_a_dragon() {
         use emberbound_core::{Body, Dragon, Knockback, Lunging};
@@ -229,7 +231,7 @@ mod tests {
         use emberbound_domain::roster::WeaponId;
 
         let mut lunges = 0;
-        for seed in 1..=10u64 {
+        for seed in 1..=30u64 {
             let mut app = crate::headless_gameplay();
             let mut tuning = app.world_mut().resource_mut::<emberbound_core::Tuning>();
             tuning.rush_bosses();
@@ -269,11 +271,10 @@ mod tests {
                 let hero = {
                     let mut query = app
                         .world_mut()
-                        .query_filtered::<(&Transform, &Body, Has<Lunging>, &Health), With<Player>>();
-                    query
-                        .single(app.world())
-                        .ok()
-                        .map(|(t, b, l, h)| (t.translation.truncate(), b.radius, l, h.is_dead()))
+                        .query_filtered::<(&Transform, &Body, Has<Lunging>, &Health, &Knockback), With<Player>>();
+                    query.single(app.world()).ok().map(|(t, b, l, h, k)| {
+                        (t.translation.truncate(), b.radius, l, h.is_dead(), k.0 != Vec2::ZERO)
+                    })
                 };
                 let dragon = {
                     // Blows do not throw it along the cut (Ram's Horn, three
@@ -286,7 +287,8 @@ mod tests {
                         (t.translation.truncate(), b.radius)
                     })
                 };
-                let (Some((at, radius, lunging, dead)), Some((centre, dragon_radius))) = (hero, dragon)
+                let (Some((at, radius, lunging, dead, thrown)), Some((centre, dragon_radius))) =
+                    (hero, dragon)
                 else {
                     if fought > 0 {
                         break;
@@ -299,7 +301,7 @@ mod tests {
                 fought += 1;
                 let gap = at.distance(centre) - radius - dragon_radius;
                 if lunging && !was_lunging {
-                    start_gap = gap;
+                    start_gap = if thrown { -1.0 } else { gap };
                     stood = centre;
                 }
                 if was_lunging && !lunging && start_gap >= 0.0 {

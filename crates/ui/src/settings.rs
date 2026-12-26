@@ -232,7 +232,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Haptics => settings.haptics = !settings.haptics,
         Row::StickSize => settings.stick_size = cycle(&StickSize::ALL, settings.stick_size, step),
         Row::LeftHanded => settings.left_handed = !settings.left_handed,
-        Row::Analytics => settings.analytics = !settings.analytics,
+        Row::Analytics => settings.choose_analytics(!settings.analytics),
         Row::ShowFps => settings.show_fps = !settings.show_fps,
         Row::SimpleMenu => settings.simple_menu = !settings.simple_menu,
         Row::Volume => volume(&mut settings.volumes.master),

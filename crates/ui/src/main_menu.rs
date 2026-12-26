@@ -62,8 +62,10 @@ fn spawn_menu(
 ) {
     // The game opens into the Hearth camp (#424), and every Back to the
     // main menu lands there, unless the Simple menu setting asks for this.
+    // A new player is put straight into a first run with the hero and dragon
+    // everyone starts with; the camp and its story come after it.
     if !profile.settings.simple_menu {
-        next.set(GameState::Hearth);
+        next.set(if profile.is_newcomer() { GameState::InRun } else { GameState::Hearth });
         return;
     }
     let lang = language.0;
@@ -413,6 +415,29 @@ mod tests {
         *app.world_mut().resource_mut::<MenuInput>() = MenuInput::default();
         app.update();
         app.world_mut().resource_mut::<Messages<ChangeScreen>>().drain().collect()
+    }
+
+    /// Where the game opens for `profile`.
+    fn opens(profile: emberbound_domain::profile::Profile) -> GameState {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(CorePlugin)
+            .add_plugins((crate::menu::plugin, crate::hearth::plugin, plugin));
+        app.world_mut().resource_mut::<PlayerProfile>().0 = profile;
+        app.update();
+        app.update();
+        *app.world().resource::<State<GameState>>().get()
+    }
+
+    #[test]
+    fn a_new_player_starts_in_a_run_and_everyone_else_in_the_camp() {
+        use emberbound_domain::profile::Profile;
+        assert_eq!(opens(Profile::default()), GameState::InRun);
+        let left = Profile { tutorial_done: true, ..Profile::default() };
+        assert_eq!(opens(left), GameState::Hearth, "left the first run early");
+        assert_eq!(opens(Profile::from_text("stats.runs=1\n")), GameState::Hearth);
     }
 
     #[test]

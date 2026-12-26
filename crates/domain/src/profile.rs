@@ -303,6 +303,18 @@ impl Profile {
         }
     }
 
+    /// Whether nothing was played or seen yet: the game then opens into a
+    /// first run, and the camp and its story wait for the end of it.
+    pub fn is_newcomer(&self) -> bool {
+        self.stats.runs == 0 && !self.tutorial_done && !self.guide.story
+    }
+
+    /// Whether to ask the player to share their play stats: once, after a
+    /// run, if they have not chosen by themselves.
+    pub fn asks_to_share(&self) -> bool {
+        self.stats.runs > 0 && !self.settings.analytics && !self.settings.analytics_asked
+    }
+
     /// The runs the camp goes by, for who has arrived and which pages of the
     /// guide are open: a player who knows everyone never sees them leave.
     pub fn camp_runs(&self) -> u32 {

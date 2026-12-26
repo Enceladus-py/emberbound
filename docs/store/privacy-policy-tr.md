@@ -25,6 +25,7 @@ gideceğini sen seçersin.
 ## Oyun istatistikleri (sen açmadıkça kapalı)
 
 Ayarlar'da *İstatistikleri paylaş* seçeneği vardır. Sen açana kadar kapalıdır ve istediğin zaman kapatabilirsin.
+Tarayıcı sürümü ilk turundan sonra bir kez de sorar; evet demedikçe hiçbir şey gönderilmez.
 
 - **Android'de** ayar ne olursa olsun hiçbir şey gönderilmez.
 - **Tarayıcıda**, açık olduğu sürece oyunda olanlar bize gönderilir: turlar (kahraman, diyar, süre, seviye, yenilen
