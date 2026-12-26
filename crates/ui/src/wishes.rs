@@ -1,6 +1,7 @@
 //! What the wishing tree (#615) shows on the field: the birch, its two loose
-//! ribbons, what the nearer one gives and takes, and, once one is tied, the
-//! cloth that flutters by the hero for as long as the bargain holds.
+//! ribbons, each in a ring on the ground that fills while the hero stands in
+//! it, what the nearer one gives and takes, and, once one is tied, a small
+//! ring in its colour at the hero's feet for as long as the bargain holds.
 //! Presentation only: the tree is `RunStats::wishes`'s.
 
 use bevy::prelude::*;
@@ -10,6 +11,7 @@ use emberbound_core::{
 };
 use emberbound_domain::lexicon::{Key, text, upper};
 use emberbound_domain::wishes::{Tree, Wish, WishRules};
+use emberbound_pixelart::{CHARGE_RING_FRAMES, charge_ring_frame};
 
 use crate::announce::Banner;
 use crate::theme;
@@ -22,21 +24,31 @@ const ROOTS: f32 = 15.0;
 const TYING: f32 = 0.5;
 /// How far below the ribbon each line of its words stands: over it they would
 /// lie on the tree's crown, where nobody can read them.
-const BELOW: [f32; 3] = [22.0, 29.5, 35.5];
+const BELOW: [f32; 4] = [24.0, 31.5, 37.5, 43.5];
 /// Its words are told from this near, in units.
 const TOLD_FROM: f32 = 75.0;
 /// Rasterised large and scaled down, as the damage numbers are.
 const FONT_SIZE: f32 = 40.0;
 const NAME_SCALE: f32 = 0.18;
 const LINE_SCALE: f32 = 0.12;
-/// Where the tied cloth flutters, off the hero, and its size.
-const WORN_AT: Vec2 = Vec2::new(-9.0, 13.0);
-const WORN_SCALE: f32 = 0.6;
+/// Rings lie on the ground under everything, this far below the middle of who
+/// stands in them: at their feet.
+const RING_Z: f32 = layer::SHADOW + 0.3;
+const FEET: f32 = 7.0;
+/// How far out the ring's art is lit, in its pixels.
+const RING_ART: f32 = 16.0;
+/// How strongly the part of a ribbon's ring still to fill shows, and how much
+/// that wavers, and how fast.
+const EMPTY: f32 = 0.4;
+const WAVER: f32 = 0.12;
+const WAVER_RATE: f32 = 4.0;
+/// The radius of the ring at the hero's feet once a ribbon is tied.
+const WORN_RADIUS: f32 = 8.0;
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(OnEnter(GameState::InRun), spawn_labels).add_systems(
         Update,
-        (show_tree, grow_ribbons, show_label, wear_ribbon).run_if(in_state(GameState::InRun)),
+        (show_tree, grow_ribbons, fill_rings, show_label, wear_ribbon).run_if(in_state(GameState::InRun)),
     );
 }
 
@@ -47,11 +59,20 @@ struct Part {
     ribbon: Option<usize>,
 }
 
-/// The cloth by the hero, and which it is.
+/// The ring round the ribbon at `ribbon`: the whole of it, faint, or the part
+/// already filled.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+struct Ring {
+    ribbon: usize,
+    filled: bool,
+}
+
+/// The ring at the hero's feet, and which ribbon is tied.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 struct Worn(Wish);
 
-/// A line over the nearer ribbon: its name, its gift or its price.
+/// A line under the nearer ribbon: its name, its gift, its price, or how to
+/// tie it.
 #[derive(Component, Debug, Clone, Copy)]
 struct Label(usize);
 
@@ -81,10 +102,15 @@ fn show_tree(
     stats: Res<RunStats>,
     tuning: Res<Tuning>,
     library: Res<SpriteLibrary>,
-    shown: Query<(Entity, &Part)>,
+    shown: Query<(Entity, &Part, Has<Ring>)>,
 ) {
     let mut wanted = parts(stats.wishes.tree.as_ref(), &tuning.wishes);
-    for (entity, part) in &shown {
+    for (entity, part, _) in shown.iter().filter(|(.., ring)| *ring) {
+        if !wanted.contains(part) {
+            commands.entity(entity).despawn();
+        }
+    }
+    for (entity, part, _) in shown.iter().filter(|(.., ring)| !*ring) {
         match wanted.iter().position(|other| other == part) {
             Some(index) => {
                 wanted.swap_remove(index);
@@ -103,18 +129,84 @@ fn show_tree(
             sprite.color = dye(tree.ribbons[index]);
         }
         let place = Transform::from_translation(at.extend(layer::PICKUP));
-        commands.spawn((part, sprite, animation, YSort, place, DespawnOnExit(GameState::InRun)));
+        let mut shown = commands.spawn((part, sprite, animation, YSort, place));
+        shown.insert(DespawnOnExit(GameState::InRun));
+        if let Some((ribbon, tree)) = part.ribbon.zip(stats.wishes.tree) {
+            for filled in [false, true] {
+                let color = dye(tree.ribbons[ribbon]).with_alpha(if filled { 1.0 } else { EMPTY });
+                let z = RING_Z + if filled { 0.1 } else { 0.0 };
+                commands.spawn((
+                    part,
+                    Ring { ribbon, filled },
+                    whole_ring(&library, color),
+                    ring_place(part.at, z, tuning.wishes.reach),
+                    if filled { Visibility::Hidden } else { Visibility::Inherited },
+                    DespawnOnExit(GameState::InRun),
+                ));
+            }
+        }
+    }
+}
+
+/// The ring's art, lit all round.
+fn whole_ring(library: &SpriteLibrary, color: Color) -> Sprite {
+    let mut sprite = library.sprite(SpriteId::WishRing);
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = CHARGE_RING_FRAMES - 1;
+    }
+    sprite.color = color;
+    sprite
+}
+
+/// A ring of `radius` on the ground at the feet of who stands at `at`, turned
+/// so that it begins at the top of the screen.
+fn ring_place(at: Vec2, z: f32, radius: f32) -> Transform {
+    let view = ViewAngle::get();
+    Transform {
+        translation: (at + view.to_ground(Vec2::NEG_Y * FEET)).extend(z),
+        rotation: Quat::from_rotation_z(view.turn),
+        scale: Vec2::splat(radius / RING_ART).extend(1.0),
+    }
+}
+
+/// How far the ribbon at `index` is tied, from 0 to 1.
+fn tied(tree: Option<&Tree>, index: usize, rules: &WishRules) -> f32 {
+    tree.and_then(|tree| tree.beside)
+        .filter(|&(which, _)| which == index)
+        .map_or(0.0, |(_, seconds)| (seconds / rules.stand).clamp(0.0, 1.0))
+}
+
+/// Each ribbon's ring fills while the hero stands in it, and wavers while it
+/// waits.
+fn fill_rings(
+    time: Res<Time>,
+    stats: Res<RunStats>,
+    tuning: Res<Tuning>,
+    mut rings: Query<(&Ring, &mut Sprite, &mut Visibility)>,
+) {
+    let empty = EMPTY + WAVER * (time.elapsed_secs() * WAVER_RATE).sin();
+    for (ring, mut sprite, mut visibility) in &mut rings {
+        if !ring.filled {
+            sprite.color.set_alpha(empty);
+            continue;
+        }
+        let lit = charge_ring_frame(tied(stats.wishes.tree.as_ref(), ring.ribbon, &tuning.wishes));
+        visibility.set_if_neq(if lit.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        if let Some((lit, atlas)) = lit.zip(sprite.texture_atlas.as_mut()) {
+            atlas.index = lit;
+        }
     }
 }
 
 /// The ribbon the hero stands by swells until it is tied.
-fn grow_ribbons(stats: Res<RunStats>, tuning: Res<Tuning>, mut shown: Query<(&Part, &mut Transform)>) {
-    let beside = stats.wishes.tree.and_then(|tree| tree.beside);
+fn grow_ribbons(
+    stats: Res<RunStats>,
+    tuning: Res<Tuning>,
+    mut shown: Query<(&Part, &mut Transform), Without<Ring>>,
+) {
     for (part, mut transform) in &mut shown {
         let Some(index) = part.ribbon else { continue };
-        let along = beside
-            .filter(|&(which, _)| which == index)
-            .map_or(0.0, |(_, seconds)| (seconds / tuning.wishes.stand).clamp(0.0, 1.0));
+        let along = tied(stats.wishes.tree.as_ref(), index, &tuning.wishes);
         let scale = Vec2::splat(1.0 + TYING * along).extend(1.0);
         if transform.scale != scale {
             transform.scale = scale;
@@ -171,7 +263,8 @@ fn show_label(
         let (key, dyed, scale) = match label.0 {
             0 => (Key::WishName(wish), dye(wish), NAME_SCALE),
             1 => (Key::WishGift(wish), theme::PARCHMENT, LINE_SCALE),
-            _ => (Key::WishPrice(wish), theme::FLAME, LINE_SCALE),
+            2 => (Key::WishPrice(wish), theme::FLAME, LINE_SCALE),
+            _ => (Key::WishStand, theme::EMBER, LINE_SCALE),
         };
         let under = at + view.to_ground(Vec2::NEG_Y * BELOW[label.0]);
         *transform =
@@ -185,7 +278,7 @@ fn show_label(
     }
 }
 
-/// Keeps the tied cloth fluttering by the hero.
+/// Keeps a small ring in the tied ribbon's colour at the hero's feet.
 fn wear_ribbon(
     mut commands: Commands,
     stats: Res<RunStats>,
@@ -195,21 +288,18 @@ fn wear_ribbon(
 ) {
     let bound = stats.wishes.bound.map(|(wish, _)| wish);
     let Ok(hero) = hero.single() else { return };
-    let off = ViewAngle::get().to_ground(WORN_AT);
-    let at = (hero.translation.truncate() + off).extend(hero.translation.z - 0.01);
+    let place = ring_place(hero.translation.truncate(), RING_Z, WORN_RADIUS);
     let mut found = false;
     for (entity, cloth, mut transform) in &mut worn {
         if Some(cloth.0) == bound {
-            (transform.translation, found) = (at, true);
+            (*transform, found) = (place, true);
         } else {
             commands.entity(entity).despawn();
         }
     }
     if let Some(wish) = bound.filter(|_| !found) {
-        let (mut sprite, animation) = library.animated(SpriteId::WishRibbon, BLOW_FPS);
-        sprite.color = dye(wish);
-        let place = Transform::from_translation(at).with_scale(Vec2::splat(WORN_SCALE).extend(1.0));
-        commands.spawn((Worn(wish), sprite, animation, place, DespawnOnExit(GameState::InRun)));
+        let ring = whole_ring(&library, dye(wish));
+        commands.spawn((Worn(wish), ring, place, DespawnOnExit(GameState::InRun)));
     }
 }
 
@@ -228,6 +318,16 @@ mod tests {
             (told_at(80.0), told_at(120.0), told_at(400.0)),
             (Some(Wish::Gale), Some(Wish::Wrath), None)
         );
+    }
+
+    #[test]
+    fn only_the_ring_the_hero_stands_in_fills() {
+        let rules = WishRules::shipped();
+        let beside = Some((1, rules.stand / 2.0));
+        let tree = Tree { at: (0.0, 0.0), ribbons: [Wish::Gale, Wish::Wrath], found: true, beside };
+        assert_eq!((tied(Some(&tree), 0, &rules), tied(Some(&tree), 1, &rules)), (0.0, 0.5));
+        assert_eq!(charge_ring_frame(tied(Some(&tree), 0, &rules)), None);
+        assert_eq!(tied(None, 1, &rules), 0.0);
     }
 
     #[test]

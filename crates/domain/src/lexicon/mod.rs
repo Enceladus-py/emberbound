@@ -811,6 +811,8 @@ pub enum Key {
     /// of its bargains is called, gives and takes, and that one is over.
     WishTree,
     WishTreeHint,
+    /// Under a loose ribbon's words: how to tie it.
+    WishStand,
     WishOver,
     WishName(Wish),
     WishGift(Wish),
@@ -1211,7 +1213,7 @@ impl Key {
         keys.extend(WeatherKind::ALL.into_iter().flat_map(|k| [Key::WeatherName(k), Key::WeatherHint(k)]));
         keys.extend([Key::Herd, Key::HerdHint]);
         keys.extend([Key::Balbal, Key::BalbalHint, Key::ShadeRises, Key::ShadeHolds, Key::ShadeBeaten]);
-        keys.extend([Key::WishTree, Key::WishTreeHint, Key::WishOver]);
+        keys.extend([Key::WishTree, Key::WishTreeHint, Key::WishStand, Key::WishOver]);
         for wish in Wish::ALL {
             keys.extend([Key::WishName(wish), Key::WishGift(wish), Key::WishPrice(wish)]);
         }

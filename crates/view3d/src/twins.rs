@@ -71,6 +71,8 @@ const PULSE: f32 = 0.12;
 const SWEEP_HEIGHT: f32 = 5.0;
 /// Marks on the ground lie just above it, so they never flicker with it.
 const MARK_HEIGHT: f32 = 0.3;
+/// A ring to stand in lies over most of the grass.
+const RING_HEIGHT: f32 = 4.0;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
@@ -136,6 +138,9 @@ pub(crate) enum Class {
     /// charge. A glow only adds light, so on snow or sand its red would wash
     /// out to near white (#521); this keeps its colour on any ground.
     Warning,
+    /// Lies over the grass, bright but solid: the ring that shows where to
+    /// stand must not vanish in tall grass (#659).
+    Ring,
     /// Lies on the ground, lit like the ground and not glowing: puddles of
     /// venom, moss and ice. They stay a while and can sit under the hero,
     /// so they keep the scene's light instead of adding to it.
@@ -170,11 +175,12 @@ impl Class {
             | LoreScroll | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth
             | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard
             | EagleCage | SealedHoard | MarshLight | Lair | Morsel | WishingTree | WishRibbon | Balbal
-            | GearIcons | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
-            | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle
-            | StorytellerTalk | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron
-            | CampVats | CampLectern | CampRoost | CampGate | CampBoard | CampStairs | CampYurt
-            | CampBottles | CampTorch | CampTorchLit | CampSign | CampStall | CampHay => Self::Body,
+            | Horse | GearIcons | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk
+            | AlchemistIdle | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk
+            | StorytellerIdle | StorytellerTalk | KeeperIdle | KeeperTalk | CampFire | CampAnvil
+            | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate | CampBoard
+            | CampStairs | CampYurt | CampBottles | CampTorch | CampTorchLit | CampSign | CampStall
+            | CampHay => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -183,6 +189,7 @@ impl Class {
             GroundSlam | FlameNova | HammerQuake | MeteorMark | HydraScar | AimMark | AimPointer
             | LavaCrack | ImpPortal | LavaFlood | SafeRing | FrostRing => Self::Mark,
             ChargeLane | Hoofprint => Self::Warning,
+            WishRing => Self::Ring,
             FirePatch => Self::Flame,
             MossPatch | IcePatch | PoisonPuddle => Self::Stain,
             Spark | Puff | WhistleNote | Glow | ComboBurst | SkyBolt | CampPortal => Self::Mote,
@@ -239,7 +246,7 @@ impl Class {
     fn finish(self) -> Finish {
         match self {
             Self::Body | Self::Shot | Self::Stain => Finish::Lit,
-            Self::Glowing | Self::Warning | Self::Flame => Finish::Bright,
+            Self::Glowing | Self::Warning | Self::Ring | Self::Flame => Finish::Bright,
             _ => Finish::Glow,
         }
     }
@@ -511,7 +518,11 @@ pub(crate) fn placement(
             )
         }
         _ => {
-            let height = if class == Class::Sweep { SWEEP_HEIGHT } else { MARK_HEIGHT };
+            let height = match class {
+                Class::Sweep => SWEEP_HEIGHT,
+                Class::Ring => RING_HEIGHT,
+                _ => MARK_HEIGHT,
+            };
             // Lying things lie on the 2D world's ground, turned as it is.
             // Raised `height`, it shows `height cos PITCH` higher: laid that
             // much lower on the screen, it shows where the sprite is.
@@ -948,6 +959,54 @@ mod tests {
             assert_eq!(Class::of(id), Class::Mark, "{id:?}");
         }
         assert_eq!(Class::of(AshGale), Class::Sweep);
+        // The herd stands (#659): a sprite of the field that no class names is
+        // left flat, and looks painted on the ground. Only the interface and
+        // what the terrain draws may be.
+        assert_eq!(Class::of(Horse), Class::Body);
+        let flat = |id: &SpriteId| Class::of(*id) == Class::Flat && !format!("{id:?}").starts_with("Tile");
+        let left: Vec<SpriteId> = SpriteId::ALL.iter().copied().filter(flat).collect();
+        let meant = [
+            Tree,
+            Rock,
+            Ruin,
+            SnowPine,
+            SnowRock,
+            SnowRuin,
+            Cactus,
+            SandRock,
+            BleachedBones,
+            DrownedTree,
+            MarshRock,
+            SunkenRuin,
+            CharredTree,
+            BasaltRock,
+            AshenRuin,
+            MerchantWares,
+            StatuePlinth,
+            StatueCloth,
+            HallWall,
+            ForgeNodes,
+            ForgeStones,
+            ForgeRims,
+            ForgeHalo,
+            ForgeEmblems,
+            Badge,
+            FogVeil,
+            ShotGlow,
+            BoonGlyphs,
+            PadRing,
+            PadKnob,
+            PadGlyphs,
+            GearGlyphs,
+            UiIcons,
+            MapIcons,
+            CooldownSweep,
+            ChargeRing,
+            TalkButton,
+        ];
+        for id in left {
+            assert!(meant.contains(&id), "{id:?} would lie flat: give it a class");
+        }
         assert_eq!(Class::of(TileGrass), Class::Flat);
         // Kulzar's ground is drawn by the terrain, not twinned.
         for id in [TileLava, TileMoltenBank, CharredTree, BasaltRock, AshenRuin] {

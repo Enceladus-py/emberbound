@@ -423,6 +423,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
+        SpriteId::WishRing => pad::wish_ring(),
         SpriteId::TalkButton => talk::button(),
     };
     let frames = match (dye, cloth_parts(id)) {

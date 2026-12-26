@@ -99,6 +99,8 @@ enum Step {
     LairsAwake,
     /// Have the run be this many seconds old (its light goes by that, #619).
     Aged(f32),
+    /// Moves the hero this far over the ground.
+    Aside(Vec2),
     /// Put the hero so many units below the wishing tree's right ribbon.
     ToTree { off: f32 },
     /// Have a hero with this weapon have fallen last (#627).
@@ -777,12 +779,19 @@ fn wishes() -> Vec<Step> {
         Step::Send(vec![Command::SmiteMonsters, Command::Heal]),
         Step::Wait(200),
         Step::Send(picks()),
+        // Nobody by who would push the hero out of the ring.
+        Step::Send(vec![Command::SmiteMonsters]),
         Step::ToTree { off: 14.0 },
-        Step::Wait(12),
+        Step::Wait(60),
         Step::Shot("wish-ribbon".into()),
         Step::Wait(130),
         Step::Send(vec![Command::Heal]),
         Step::Shot("wish-tied".into()),
+        // Out of the tall grass, until the banner is gone.
+        Step::Aside(Vec2::new(-26.0, -26.0)),
+        Step::Send(vec![Command::SmiteMonsters]),
+        Step::Wait(150),
+        Step::Shot("wish-worn".into()),
         // A run starts only from outside one.
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
@@ -1376,6 +1385,16 @@ fn run_tour(
         }
         Step::LairsAwake => {
             commands.queue(|world: &mut World| world.resource_mut::<Tuning>().0.hunt.wakes_after = 0.0);
+            true
+        }
+        Step::Aside(by) => {
+            commands.queue(move |world: &mut World| {
+                let mut hero = world.query_filtered::<&Transform, With<emberbound_core::Player>>();
+                if let Ok(hero) = hero.single(world) {
+                    let pos = (hero.translation.truncate() + by).into();
+                    world.resource_mut::<CommandQueue>().push_back(Command::Teleport { pos });
+                }
+            });
             true
         }
         Step::ToTree { off } => {

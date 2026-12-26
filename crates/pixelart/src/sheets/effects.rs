@@ -717,9 +717,20 @@ pub fn aim_mark() -> Vec<Canvas> {
     ])]
 }
 
-/// 8x8 hoofprint (#633), open at the heel, for a herd that runs right.
+/// 12x12 hoofprint (#633), open at the heel, for a herd that runs right.
 pub fn hoofprint() -> Vec<Canvas> {
     vec![art(&[
-        "........", "..OOOO..", ".OO..yO.", "......yO", "......yO", ".OO..yO.", "..OOOO..", "........",
+        "............",
+        "..OOOOOO....",
+        ".OyyyyyyOO..",
+        ".OOOOOyyyyO.",
+        "......OOyyO.",
+        ".......OyyO.",
+        ".......OyyO.",
+        "......OOyyO.",
+        ".OOOOOyyyyO.",
+        ".OyyyyyyOO..",
+        "..OOOOOO....",
+        "............",
     ])]
 }

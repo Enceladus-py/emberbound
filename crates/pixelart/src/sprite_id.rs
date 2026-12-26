@@ -366,6 +366,9 @@ pub enum SpriteId {
     Horse,
     /// A hoofprint: the herd will run here.
     Hoofprint,
+    /// A ring on the ground, white to be tinted, that fills clockwise over
+    /// [`crate::CHARGE_RING_FRAMES`] frames: a wishing ribbon being tied.
+    WishRing,
     // --- The Hearth camp (#424) ---
     /// 16x16 Smith of the Hearth camp at work: idle, then talking.
     SmithIdle,
@@ -619,7 +622,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 313] = [
+    pub const ALL: [SpriteId; 314] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -838,6 +841,7 @@ impl SpriteId {
         SpriteId::Balbal,
         SpriteId::Horse,
         SpriteId::Hoofprint,
+        SpriteId::WishRing,
         SpriteId::SmithIdle,
         SpriteId::SmithTalk,
         SpriteId::QuartermasterIdle,
