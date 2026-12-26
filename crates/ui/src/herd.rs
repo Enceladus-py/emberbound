@@ -165,4 +165,32 @@ mod tests {
         assert!(alpha(rules.warning * 0.9, rules.reach) > 0.4);
         assert!(prints_along(&rules) < 40);
     }
+
+    #[test]
+    fn prints_show_first_and_then_every_horse() {
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins((emberbound_core::CorePlugin, plugin));
+        app.world_mut().resource_mut::<NextState<GameState>>().set(GameState::InRun);
+        app.update();
+        let rules = app.world().resource::<Tuning>().director.herd;
+        let seen = |app: &mut App, age: f32| {
+            let herd = Herd { middle: (0.0, 0.0), way: (1.0, 0.0), age };
+            app.world_mut().resource_mut::<RunStats>().herd.now = Some(herd);
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let prints = world.query::<&Print>().iter(world).count();
+            (prints, world.query::<&Horse>().iter(world).count())
+        };
+        assert_eq!(seen(&mut app, 1.0), (3 * prints_along(&rules), 0));
+        assert_eq!(seen(&mut app, rules.warning + 1.3), (0, rules.horses));
+        app.world_mut().resource_mut::<RunStats>().herd.now = None;
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&Horse>().iter(world).count(), 0);
+    }
 }

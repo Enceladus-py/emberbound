@@ -103,6 +103,8 @@ enum Step {
     ToTree { off: f32 },
     /// Have a hero with this weapon have fallen last (#627).
     Fallen(WeaponId),
+    /// Wait until the wild herd's track has shown for this many seconds (#633).
+    HerdAt(f32),
     /// Stand this far below the balbal.
     ToStone { off: f32 },
     /// From here on a boss comes as soon as its kills are in, however early.
@@ -744,15 +746,13 @@ fn wishes() -> Vec<Step> {
         Step::Reach(GameState::InRun),
         Step::Wait(30),
         Step::Send(vec![Command::CallHerd, Command::SpawnHorde { count: 14 }]),
-        Step::Wait(90),
+        Step::HerdAt(1.6),
         Step::Shot("herd-track".into()),
-        Step::Wait(70),
-        Step::Send(vec![Command::Heal]),
-        Step::Wait(30),
+        Step::HerdAt(3.1),
         Step::Shot("herd-1".into()),
-        Step::Wait(18),
+        Step::HerdAt(3.6),
         Step::Shot("herd-2".into()),
-        Step::Wait(18),
+        Step::HerdAt(4.1),
         Step::Shot("herd-3".into()),
         Step::Wait(10),
     ]
@@ -1241,7 +1241,7 @@ fn run_tour(
     mut profile: ResMut<PlayerProfile>,
     mut camp: ResMut<CampHero>,
     tuning: Res<Tuning>,
-    (time, diagnostics): (Res<Time<Real>>, Res<DiagnosticsStore>),
+    (time, diagnostics, run): (Res<Time<Real>>, Res<DiagnosticsStore>, Res<RunStats>),
     casters: Query<(), (With<Mesh3d>, With<ChildOf>, Without<NotShadowCaster>)>,
     mut window: Single<&mut Window, With<bevy::window::PrimaryWindow>>,
     mut exit: MessageWriter<AppExit>,
@@ -1329,6 +1329,8 @@ fn run_tour(
             profile.shade = Some(emberbound_domain::shade::Shade { weapon, boon: Boon::WhettedEdge });
             true
         }
+        // One that has gone by is not waited for.
+        Step::HerdAt(age) => run.herd.now.map_or(run.herd.came > 0, |herd| herd.age >= age),
         Step::ToStone { off } => {
             commands.queue(move |world: &mut World| {
                 if let Some((x, y)) = world.resource::<RunStats>().shade.stone {
