@@ -64,6 +64,8 @@ use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy::time::TimeUpdateStrategy;
+#[cfg(feature = "presentation")]
+use bevy::window::WindowMode;
 use emberbound_core::{CommandQueue, GameState};
 use emberbound_domain::command::Command;
 
@@ -169,6 +171,13 @@ pub fn play_edition(edition: Edition) {
                         canvas: Some("#game".into()),
                         fit_canvas_to_parent: true,
                         prevent_default_event_handling: true,
+                        // On iOS a windowed game is laid out at the size it asks
+                        // for, however small the screen.
+                        mode: if cfg!(target_os = "ios") {
+                            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+                        } else {
+                            WindowMode::Windowed
+                        },
                         ..default()
                     }),
                     ..default()
