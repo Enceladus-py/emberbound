@@ -161,13 +161,17 @@ It needs no Apple account, and keeps for 14 days:
 | `ios-simulator-run` | Screenshots and logs of the game's first minute in an iPhone simulator. The job fails if the game stops |
 | `alaz-unsigned-ipa` | The app for a real iPhone, which must be signed before it installs |
 
-On a Mac with Xcode:
+On a Mac with Xcode 26:
 
 ```bash
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios
 scripts/ios-app.sh simulator && scripts/ios-smoke.sh ios-run
 scripts/ios-app.sh device
 ```
+
+**Not Xcode 27 yet.** Apple wants apps built with it to use UIKit's scene life cycle
+([TN3187](https://developer.apple.com/documentation/technotes/tn3187-migrating-to-the-uikit-scene-based-life-cycle)), which
+winit 0.30 does not, so they may not start. Check when Bevy is updated; until then the workflow stays on `macos-26`.
 
 **Signing.** An iPhone takes only apps signed with a certificate from Apple; a key of our own, as on Android, does not
 do. With a free Apple ID, a tool such as Sideloadly or AltStore signs the `.ipa` for your own phone, for 7 days at a
