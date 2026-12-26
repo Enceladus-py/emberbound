@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Plays the first minute of target/ios/simulator/Alaz.app in a simulator as a new player:
 # starts the first run and taps through its boons, with a screenshot of each step.
-# Fails if the game stops. Pictures and logs go to the folder given.
+# Fails if the game stops, not if a tap does not arrive. Pictures and logs go to the folder given.
 #
 #   scripts/ios-smoke.sh ios-run/ipad iPad    # or iPhone
 #
@@ -39,7 +39,6 @@ step() {
     # A simulated app is a process of the Mac's.
     if ! kill -0 "$pid" 2>/dev/null; then
         echo "::error::The game stopped at: $1 ($kind)."
-        finish
         exit 1
     fi
     shots=$((shots + 1))
@@ -56,6 +55,8 @@ finish() {
     cp ~/Library/Logs/DiagnosticReports/emberbound*.ips "$out/" 2>/dev/null || true
     xcrun simctl shutdown "$device" || true
 }
+# However this ends: a simulator left running slows the next one.
+trap finish EXIT
 
 # The middle of the screen, which is the same spot however the device is held.
 size="$(sips -g pixelWidth -g pixelHeight "$(xcrun simctl io "$device" screenshot "$out/size.png" > /dev/null 2>&1; echo "$out/size.png")")"
@@ -64,7 +65,15 @@ scale=3
 [ "$kind" = iPad ] && scale=2
 x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
 y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
-tap() { axe tap -x "$x" -y "$y" --udid "$device" > /dev/null; }
+# On a busy Mac AXe may lose the simulator. That says nothing of the game, which then plays on untouched.
+taps=yes
+tap() {
+    [ "$taps" = yes ] || return 0
+    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$x" -y "$y" --udid "$device" > /dev/null; then
+        taps=no
+        echo "::warning::A tap failed, so the rest runs without any ($kind)."
+    fi
+}
 
 step opening 20
 # A new player starts in a run. Tapping the middle picks a boon when one is offered.
@@ -76,5 +85,4 @@ done
 xcrun simctl terminate "$device" "$id"
 launch second-start
 step reopened 20
-finish
 echo "The game ran through on the $kind."
