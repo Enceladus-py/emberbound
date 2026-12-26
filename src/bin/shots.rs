@@ -134,7 +134,7 @@ enum Step {
 /// How many frames [`Step::Measure`] times.
 const MEASURED: u32 = 300;
 
-/// The camp, its cliff and a fight in the woods, on High and Low.
+/// The camp, its places, its cliff and a fight in the woods, on High and Low.
 fn frames() -> Vec<Step> {
     let mut steps = vec![Step::Wait(60), Step::Played];
     for quality in [GraphicsQuality::High, GraphicsQuality::Low] {
@@ -145,8 +145,15 @@ fn frames() -> Vec<Step> {
             Step::Go(GameState::Hearth),
             Step::Wait(200),
             Step::Measure(format!("camp, {quality:?}")),
-            Step::Stroll(100.0, -6.0),
         ]);
+        for place in [PlaceId::Meadow, PlaceId::Bazaar, PlaceId::Hearth] {
+            steps.extend([Step::Head(place), Step::Arrive]);
+            if place != PlaceId::Hearth {
+                let name = format!("{}, {quality:?}", place.slug());
+                steps.extend([Step::Wait(120), Step::Measure(name)]);
+            }
+        }
+        steps.push(Step::Stroll(100.0, -6.0));
         let hub = emberbound_domain::hub::HubTable::shipped();
         let walk = |&(x, y): &(f32, f32)| Step::Stroll(x, y);
         steps.extend(hub.trail.path.iter().skip(1).map(walk));

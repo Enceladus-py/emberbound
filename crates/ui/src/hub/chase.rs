@@ -17,6 +17,7 @@ use emberbound_domain::ports::RandomSource;
 use emberbound_domain::profile::DragonId;
 
 use super::{CampHero, stage};
+use crate::achievements::TopBoard;
 use crate::theme::{self, font};
 use crate::widgets::{label, panel, say, say_with, set_text, text_shadow};
 
@@ -94,6 +95,7 @@ fn open(mut commands: Commands, mut meadow: ResMut<Meadow>) {
         .with_children(|root| {
             root.spawn((
                 Board,
+                TopBoard,
                 Visibility::Hidden,
                 Pickable::IGNORE,
                 panel(Node {
