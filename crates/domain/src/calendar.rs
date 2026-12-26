@@ -128,10 +128,10 @@ mod tests {
 
     #[test]
     fn a_calendar_without_every_animal_is_refused() {
-        let text = SHIPPED_CALENDAR.replace("        Pig: (embers: 1.6, feet: 0.93),\n", "");
-        let text = text.replace("        Pig: (embers: 1.6, feet: 0.93),\r\n", "");
+        let text = SHIPPED_CALENDAR.replace("        Pig: (embers: 1.6, feet: 0.87),\n", "");
+        let text = text.replace("        Pig: (embers: 1.6, feet: 0.87),\r\n", "");
         assert!(Calendar::from_ron(&text).unwrap_err().to_string().contains("Pig is missing"));
-        let text = SHIPPED_CALENDAR.replace("wounds: 0.75", "wounds: 0.0");
+        let text = SHIPPED_CALENDAR.replace("wounds: 0.82", "wounds: 0.0");
         assert!(Calendar::from_ron(&text).unwrap_err().to_string().contains("Ox"));
     }
 }

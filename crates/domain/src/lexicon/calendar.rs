@@ -29,15 +29,16 @@ pub(super) fn omen(year: Year) -> [&'static str; 2] {
             ["The dragon breathes more, you strike softer", "Ejder sık üfler, sen hafif vurursun"]
         }
         Year::Snake => {
-            ["Your special move is back sooner, but few hearts", "Özel hamle çabuk dolar, ama kalp az"]
+            ["Your special move is back sooner, but fewer hearts", "Özel hamle çabuk dolar, ama kalp azalır"]
         }
         Year::Horse => {
             ["Very quick feet, but a slower special move", "Adımın çok hızlı, ama özel hamle geç dolar"]
         }
         Year::Sheep => ["Twice the hearts, but softer blows", "Kalp iki kat, ama vuruşun hafif"],
-        Year::Monkey => {
-            ["Your special move twice as often, but deeper wounds", "Özel hamle iki kat sık, ama yaran derin"]
-        }
+        Year::Monkey => [
+            "Your special move twice as often, but wounds a little deeper",
+            "Özel hamle iki kat sık, ama yaran biraz derin",
+        ],
         Year::Rooster => ["Fewer foes, but fewer hearts", "Düşman az, ama kalp de az"],
         Year::Dog => ["Every kill mends you, but few hearts", "Her leş can verir, ama kalp az"],
         Year::Pig => ["Richer embers, but slower feet", "Köz bereketli, ama adımın ağır"],

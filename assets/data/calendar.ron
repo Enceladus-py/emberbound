@@ -10,17 +10,17 @@
 (
     after_runs: 3,
     years: {
-        Mouse: (embers: 1.5, foes: 1.25),
-        Ox: (wounds: 0.75, feet: 0.92),
+        Mouse: (embers: 1.5, foes: 1.45),
+        Ox: (wounds: 0.82, feet: 0.9),
         Leopard: (blows: 1.3, wounds: 1.25),
         Hare: (feet: 1.18, blows: 0.9),
         Dragon: (breath: 1.6, blows: 0.85),
-        Snake: (special: 1.6, hearts: 0.5),
+        Snake: (special: 1.6, hearts: 0.75),
         Horse: (feet: 1.25, special: 0.75),
-        Sheep: (hearts: 2.0, blows: 0.92),
-        Monkey: (special: 2.0, wounds: 1.2),
+        Sheep: (hearts: 2.0, blows: 0.82),
+        Monkey: (special: 2.0, wounds: 1.08),
         Rooster: (foes: 0.75, hearts: 0.6),
         Dog: (mends: 0.5, hearts: 0.4),
-        Pig: (embers: 1.6, feet: 0.93),
+        Pig: (embers: 1.6, feet: 0.87),
     },
 )
