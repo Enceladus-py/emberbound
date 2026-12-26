@@ -33,7 +33,8 @@ fn tint(kind: WeatherKind) -> Color {
     match kind {
         WeatherKind::Thunderstorm => Color::srgba(0.05, 0.08, 0.2, 0.34),
         WeatherKind::Blizzard => Color::srgba(0.82, 0.88, 1.0, 0.12),
-        WeatherKind::Sandstorm => Color::srgba(0.85, 0.62, 0.32, 0.3),
+        // Browner than the sand: a pale one washes the outlines out.
+        WeatherKind::Sandstorm => Color::srgba(0.42, 0.22, 0.06, 0.3),
         WeatherKind::Mist => Color::NONE,
         WeatherKind::EmberRain => Color::srgba(0.6, 0.12, 0.04, 0.16),
     }
