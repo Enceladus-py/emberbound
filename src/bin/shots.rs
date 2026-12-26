@@ -119,6 +119,8 @@ enum Step {
     Visit(NpcId),
     /// Walks the camp's hero to a place, as a tap on its sign does.
     Head(PlaceId),
+    /// Wait until the camp's hero is where a visit or a sign sent them.
+    Arrive,
     /// Starts the game in the meadow, as the spark bowl does.
     Chase,
     /// Walk the hero to a place in the camp or on its path.
@@ -200,6 +202,10 @@ fn log_cost(name: &str, frames: u32, seconds: f32, casters: usize, diagnostics: 
     );
 }
 
+/// Frames for the camera to catch up with the camp's hero, and the bubble to
+/// show.
+const SETTLE: u32 = 45;
+
 /// The Hearth camp (#424): as a new player finds it, talking to everyone, and
 /// back from the Dragon keeper's screen with other picks made.
 fn camp() -> Vec<Step> {
@@ -215,7 +221,8 @@ fn camp() -> Vec<Step> {
         Step::Visit(NpcId::DragonKeeper),
         Step::Wait(20),
         shot("walk"),
-        Step::Wait(420),
+        Step::Arrive,
+        Step::Wait(SETTLE),
         shot("keeper"),
         Step::Go(GameState::Dragons),
         Step::Wait(20),
@@ -231,12 +238,16 @@ fn camp() -> Vec<Step> {
         Step::Wait(60),
         shot("keeper-after-picking-another-dragon"),
     ];
-    for &npc in NpcId::ALL.iter().filter(|&&npc| npc != NpcId::DragonKeeper) {
-        // Far enough for a walk from one end of the camp to the other.
-        steps.extend([Step::Visit(npc), Step::Wait(420), shot(npc.slug())]);
+    // Everyone else, a place at a time: the walks take most of the tour.
+    use NpcId::*;
+    for npc in [SparkBowl, Quartermaster, Smith, RealmGate, NoticeBoard, Storyteller] {
+        steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
+        if npc == SparkBowl {
+            steps.extend([Step::Chase, Step::Wait(80), shot("chase")]);
+        }
     }
-    for &place in PlaceId::ALL {
-        steps.extend([Step::Head(place), Step::Wait(520), shot(&format!("place-{}", place.slug()))]);
+    for npc in [Alchemist, Tailor, Chronicler, Undercity] {
+        steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
     }
     // Down there, where most of the first hall was beaten by now.
     steps.extend([Step::Go(GameState::Undercity), Step::Wait(40), shot("undercity-hall")]);
@@ -250,7 +261,13 @@ fn camp() -> Vec<Step> {
 fn meadow() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("meadow-{name}"));
     let mut steps = vec![Step::Wait(60), Step::Go(GameState::Hearth), Step::Wait(60)];
-    steps.extend([Step::Visit(NpcId::SparkBowl), Step::Wait(520), shot("bowl"), Step::Chase]);
+    steps.extend([
+        Step::Visit(NpcId::SparkBowl),
+        Step::Arrive,
+        Step::Wait(SETTLE),
+        shot("bowl"),
+        Step::Chase,
+    ]);
     steps.push(Step::Wait(90));
     // Round and round, through whatever is lit there.
     for lap in 0..3 {
@@ -275,7 +292,7 @@ fn cliff() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("cliff-{name}"));
     let mut steps = vec![Step::Go(GameState::Hearth), Step::Wait(60)];
     // Back to the fire, for one who comes from the undercity.
-    steps.extend([Step::Head(PlaceId::Hearth), Step::Wait(420)]);
+    steps.extend([Step::Head(PlaceId::Hearth), Step::Arrive]);
     steps.extend([Step::Stroll(36.0, -22.0), Step::Stroll(100.0, -6.0)]);
     let trail = emberbound_domain::hub::HubTable::shipped().trail;
     for (index, &(x, y)) in trail.path.iter().enumerate().skip(1) {
@@ -1439,6 +1456,7 @@ fn run_tour(
             camp.go(place);
             true
         }
+        Step::Arrive => camp.arrived() || tour.frames > 1_200,
         Step::Chase => {
             camp.play();
             true

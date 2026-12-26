@@ -143,6 +143,11 @@ impl CampHero {
         self.at.filter(|_| !self.playing).and_then(|at| hub.in_reach(at, runs))
     }
 
+    /// Whether they are where the last tap sent them.
+    pub fn arrived(&self) -> bool {
+        self.target.is_none()
+    }
+
     /// Walks the hero over to `place`, as a tap on its signpost does.
     pub fn go(&mut self, place: PlaceId) {
         self.head_for(Some(Goal::Place(place)));
