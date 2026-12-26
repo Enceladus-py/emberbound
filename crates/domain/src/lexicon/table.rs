@@ -492,6 +492,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         },
         ForgeNodeName(node) => forge_node(node),
         NpcName(npc) => npc_name(npc),
+        PlaceName(place) => place_name(place),
         NpcGreeting(npc, line) => npc_greeting(npc, line),
         HubTalk => ["Talk", "Konuş"],
         HubOpen => ["Go on", "Devam"],
@@ -978,6 +979,16 @@ fn daily_order(kind: objective::ObjectiveKind) -> [&'static str; 2] {
         Captive => ["Free the caged eagle", "Kafesteki kartalı kurtar"],
         Cache => ["Break open the guarded hoard", "Bekçili hazineyi aç"],
         Wisp => ["Follow the marsh light", "Bataklık ışığını izle"],
+    }
+}
+
+fn place_name(place: crate::hub::PlaceId) -> [&'static str; 2] {
+    use crate::hub::PlaceId::*;
+    match place {
+        Hearth => ["The hearth", "Ocak başı"],
+        Meadow => ["Dragon meadow", "Ejder otlağı"],
+        Bazaar => ["Bazaar", "Pazar yeri"],
+        Stones => ["Old stones", "Eski taşlar"],
     }
 }
 

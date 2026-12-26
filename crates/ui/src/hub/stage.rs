@@ -64,6 +64,11 @@ const BOB_RATE: f32 = 3.4;
 /// How much of the hero's way from the fire the camera follows, and how
 /// quickly.
 const LEASH: Vec2 = Vec2::new(0.62, 0.7);
+/// How far out of the hearth it lets the hero go, and between which shares of
+/// another place's reach.
+const LET_GO: f32 = 70.0;
+const HELD_TO: f32 = 1.5;
+const HELD_OVER: f32 = 0.6;
 /// How far up the screen from there it looks, so the gate is in sight from
 /// where the hero starts.
 const LOOK_UP: f32 = 20.0;
@@ -188,6 +193,9 @@ fn prop_sprite(prop: CampProp) -> (SpriteId, f32) {
         CampProp::Lectern => (SpriteId::CampLectern, PROP_FPS),
         CampProp::Roost => (SpriteId::CampRoost, 0.0),
         CampProp::Yurt => (SpriteId::CampYurt, 0.0),
+        CampProp::Stall => (SpriteId::CampStall, 0.0),
+        CampProp::Hay => (SpriteId::CampHay, 0.0),
+        CampProp::Balbal => (SpriteId::Balbal, 0.0),
     }
 }
 
@@ -247,6 +255,22 @@ fn raise(
         let (id, fps) = if lit { (SpriteId::CampTorchLit, TORCH_FPS) } else { (SpriteId::CampTorch, 0.0) };
         let torch = stand(&mut commands, &library, id, fps, foot.into());
         commands.entity(torch).insert((Torch(index), TorchLight(if lit { 1.0 } else { 0.0 })));
+    }
+    for &foot in &hub.lamps {
+        let lamp = stand(&mut commands, &library, SpriteId::CampTorchLit, TORCH_FPS, foot.into());
+        commands.entity(lamp).insert(TorchLight(1.0));
+    }
+    for sign in &hub.signs {
+        let post = library.sprite(SpriteId::CampSign);
+        // Its arm points where it leads.
+        let left = hub.arrival(sign.to).is_some_and(|to| to.0 < sign.at.0);
+        commands.spawn((
+            Sprite { flip_x: left, ..post },
+            Anchor::BOTTOM_CENTER,
+            Transform::from_translation(to_world(sign.at.into()).extend(layer::ACTORS)),
+            YSort,
+            DespawnOnExit(GameState::Hearth),
+        ));
     }
     for spec in hub.shown(profile.stats.runs) {
         let at = Vec2::from(spec.at);
@@ -494,8 +518,10 @@ fn gesture(
             *sprite = library.sprite(id);
             *anim = SpriteAnim::looping(library.frames(id), fps);
         }
-        // Drawn facing right; at work they face the fire, and their props.
-        let towards = if near == Some(npc) { camp.at.map_or(0.0, |at| at.0) } else { 0.0 };
+        // Drawn facing right; at work they face the middle of their place, and
+        // their props.
+        let middle = hub.middle_of(spec.at).0;
+        let towards = if near == Some(npc) { camp.at.map_or(middle, |at| at.0) } else { middle };
         let flip = towards < spec.at.0;
         if sprite.flip_x != flip {
             sprite.flip_x = flip;
@@ -591,10 +617,22 @@ fn catch_fire(
 /// The camp point the camera looks at with the hero at `at`: between them and
 /// the fire, so the fire stays in sight; and along the path more and more at
 /// them, until on the cliff they stand low under the sky.
-fn aim(hub: &HubTable, at: Vec2) -> Vec2 {
+pub(super) fn aim(hub: &HubTable, at: Vec2) -> Vec2 {
     let along = hub.along_trail(at.into());
-    let sky = along * along * (3.0 - 2.0 * along);
-    at * LEASH.lerp(Vec2::ONE, along) + Vec2::Y * LOOK_UP.lerp(LOOK_AT_SKY, sky)
+    if along > 0.0 {
+        let sky = along * along * (3.0 - 2.0 * along);
+        return at * LEASH.lerp(Vec2::ONE, along) + Vec2::Y * LOOK_UP.lerp(LOOK_AT_SKY, sky);
+    }
+    // Each place holds the camera towards its middle, less and less for one
+    // who leaves it: on the ways between, it looks at the hero (#649).
+    let hold = |middle: Vec2, share: f32| (middle - at) * (Vec2::ONE - LEASH) * share.clamp(0.0, 1.0);
+    let hearth = hold(Vec2::ZERO, 1.0 - hub.beyond_hearth(at.into()) / LET_GO);
+    let places: Vec2 = hub
+        .places
+        .iter()
+        .map(|place| hold(place.at.into(), (HELD_TO - place.out(at.into())) / HELD_OVER))
+        .sum();
+    at + hearth + places + Vec2::Y * LOOK_UP
 }
 
 /// The camera leans after the hero.
