@@ -26,16 +26,20 @@
         // `shot_range` times its distance. Its first shot comes after
         // `first_shot` (least, most) of its cooldown. A shot knocks back
         // `shot_knockback`, is `shot_radius` wide and flies `shot_lifetime`.
+        // It stands and stretches for `raise` seconds before each throw, and
+        // none does so within `turns` seconds of another (#626).
         skirmish: (
             retreat_fraction: 0.7,
             approach_fraction: 1.05,
-            shot_range: 1.6,
+            shot_range: 1.3,
             strafe_weight: 0.45,
             strafe_switch: (1.5, 3.5),
             first_shot: (0.4, 1.2),
             shot_knockback: 60.0,
             shot_radius: 3.0,
             shot_lifetime: 2.0,
+            raise: 0.35,
+            turns: 0.45,
         ),
         // A lunger winds up within `trigger_distance` and rests
         // `recover_seconds` after a dash.

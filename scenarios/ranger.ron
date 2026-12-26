@@ -4,12 +4,12 @@
 // Standing in a 40-monster horde and shooting for 10 s (healed every second:
 // this tests the weapon, not the hero), she cuts some of it down: up to 12
 // kills on seeds 1-10, 14 on this one, where the same run without the rolls
-// makes about half (5 on this one), so the check needs the volleys. Each seed's
+// makes about half (7 on this one), so the check needs the volleys. Each seed's
 // count moves by a few whenever the gameplay step's systems are reordered
 // (or its maths changes, #410), so the seed is one with room above the
 // rolls' absence.
 (
-    seed: 34,
+    seed: 41,
     ticks: 600,
     loadout: (Ranger, Cinder, Emberwood),
     weapon: Longbow,

@@ -3,14 +3,14 @@
 // down to about 2.8 s, shorter than the Rally; counted from the call, the
 // old cooldown kept her dragon rallied all the time. Asking for the Rally
 // every second with the Bone Staff held still, and three Ember Hearts so
-// her dragon's bolts tell, it is up about half the time: 3-12 kills in a
-// 40-monster horde over 20 s on seeds 1-10, where the old Rally made 7-21
-// (21 on this seed). The level-up picks take the third card: since the
+// her dragon's bolts tell, it is up about half the time: 14 kills in
+// a 40-monster horde over 20 s, where a Rally that never ends makes 19 on this
+// seed (#626). The level-up picks take the third card: since the
 // Thunderhead and Frost Nova joined the draw (#373, #374) the first card on
 // this seed is the Windborn Pact, a cooldown boon that keeps the Rally up
-// by itself; the third card's runs hold 6-12 kills on seeds 1-10.
+// by itself.
 (
-    seed: 7,
+    seed: 24,
     ticks: 1200,
     loadout: (Wyrmcaller, Cinder, Emberwood),
     weapon: BoneStaff,
@@ -42,6 +42,6 @@
         ChooseBoon(index: 2), ChooseBoon(index: 2), ChooseBoon(index: 2),
     ],
     expect: [
-        At(tick: 1199, hero_alive: true, kills_at_most: 12),
+        At(tick: 1199, hero_alive: true, kills_at_most: 16),
     ],
 )

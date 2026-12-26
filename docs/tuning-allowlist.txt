@@ -155,6 +155,7 @@ crates/monsters/src/ai/lunge.rs DASH_STRETCH cosmetic: squash and stretch
 crates/monsters/src/ai/lunge.rs SQUASH cosmetic: squash and stretch
 crates/monsters/src/ai/lunge.rs TREMBLE cosmetic: telegraph tremble
 crates/monsters/src/ai/lunge.rs TREMBLE_RATE cosmetic: telegraph tremble
+crates/monsters/src/ai/skirmish.rs STRETCH cosmetic: squash and stretch
 crates/monsters/src/brute.rs CALL_DUST cosmetic: particles
 crates/monsters/src/brute.rs CHARGE_STRETCH cosmetic: squash and stretch
 crates/monsters/src/brute.rs CRACK_FADE_STEPS cosmetic: fade

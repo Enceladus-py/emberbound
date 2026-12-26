@@ -1,0 +1,9 @@
+// Throwers (#626): thirty goblins round a hero who only stands there. They throw
+// one after another, not all at once, so he outlasts the seven seconds.
+(
+    seed: 5,
+    ticks: 420,
+    foes: [Goblin],
+    commands: [ GrantBoon(boon: WardensVigor), SpawnHorde(count: 30), Heal ],
+    expect: [ At(tick: 419, hero_alive: true) ],
+)

@@ -34,7 +34,7 @@
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
     ],
     expect: [
-        At(tick: 5600, monsters_near: (within: 600, kind: "Bat", at_least: 15)),
+        At(tick: 5600, monsters_near: (within: 600, kind: "Goblin", at_least: 15)),
         At(tick: 5600, monsters_near: (within: 600, kind: "Slime", at_most: 0)),
     ],
 )

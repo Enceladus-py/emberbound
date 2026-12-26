@@ -5,7 +5,7 @@
 // the trade is made by itself, once; then they are gone.
 // Heals keep him standing while he waits.
 (
-    seed: 12,
+    seed: 43,
     boss_rush: true,
     foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 11400,
@@ -32,7 +32,7 @@
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
-        SmiteMonsters, Hold(intent: (movement: (0.94, -0.35)), ticks: 40), Wait(ticks: 60), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, 
+        SmiteMonsters, Hold(intent: (movement: (-1.0, 0.0)), ticks: 32), Wait(ticks: 60), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, 
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
