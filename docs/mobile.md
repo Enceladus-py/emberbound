@@ -151,7 +151,7 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 
 An early build, to see that the game runs: the release through TestFlight is #75. There is no Xcode project.
 `scripts/ios-app.sh` builds the game's own program (`src/main.rs`) for iOS and puts it in an app folder with
-`mobile/ios/Info.plist` and `assets`.
+`mobile/ios/Info.plist`; the game needs no other files.
 
 `.github/workflows/ios.yml` runs by hand (*Actions → iOS → Run workflow*) and on pull requests that change these files.
 It needs no Apple account, and keeps for 14 days:

@@ -26,8 +26,6 @@ app="$out/Alaz.app"
 rm -rf "$out"
 mkdir -p "$app"
 cp "${CARGO_TARGET_DIR:-target}/$target/$profile/emberbound" "$app/"
-# Bevy looks for `assets` beside the program.
-cp -R assets "$app/assets"
 cp mobile/ios/Info.plist "$app/Info.plist"
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"

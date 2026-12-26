@@ -31,6 +31,8 @@ for seconds in 10 20 40 60; do
         break
     fi
     xcrun simctl io "$device" screenshot "$out/after-${seconds}s.png"
+    # Taken as the phone is held upright: turned to how the game is played.
+    sips -r 270 "$out/after-${seconds}s.png" > /dev/null
 done
 
 xcrun simctl spawn "$device" log show --last 5m --style compact \
