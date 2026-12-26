@@ -515,6 +515,71 @@ pub fn roost() -> Vec<Canvas> {
     vec![c]
 }
 
+/// 16x20 signpost: a pointed board on a post, its arm to the right.
+pub fn sign() -> Vec<Canvas> {
+    let mut c = Canvas::new(16, 20);
+    c.fill_rect(6, 2, 3, 17, BARK);
+    c.fill_rect(8, 2, 1, 17, BARK_DARK);
+    c.polygon(&[(1.0, 4.0), (12.0, 4.0), (15.5, 7.0), (12.0, 10.0), (1.0, 10.0)], TAN);
+    c.fill_rect(1, 4, 11, 1, SAND);
+    c.fill_rect(1, 9, 11, 1, BARK);
+    c.fill_rect(3, 7, 7, 1, BARK_DARK);
+    c.fill_rect(5, 17, 5, 2, STONE);
+    c.fill_rect(5, 18, 5, 1, STONE_DARK);
+    vec![c]
+}
+
+/// 40x32 trader's stall: a striped awning on two poles over a table of
+/// bottles, cloth and fruit.
+pub fn stall() -> Vec<Canvas> {
+    let mut c = Canvas::new(40, 32);
+    for x in [3, 35] {
+        c.fill_rect(x, 8, 2, 23, BARK_DARK);
+    }
+    // The shade behind, then the table.
+    c.fill_rect(5, 12, 30, 9, BARK_DARK);
+    c.fill_rect(4, 20, 32, 3, TAN);
+    c.fill_rect(4, 20, 32, 1, SAND);
+    c.fill_rect(5, 23, 30, 8, BARK);
+    for x in [12, 20, 28] {
+        c.fill_rect(x, 23, 1, 8, BARK_DARK);
+    }
+    // The wares.
+    for (x, color) in [(7, RED), (11, SKY), (15, GREEN)] {
+        c.fill_rect(x, 17, 3, 3, color);
+        c.fill_rect(x + 1, 15, 1, 2, SAND_LIGHT);
+    }
+    c.fill_rect(20, 17, 6, 3, VIOLET);
+    c.fill_rect(20, 17, 6, 1, VIOLET_LIGHT);
+    for x in [28, 30, 32] {
+        c.ellipse(x as f32 + 0.5, 18.5, 1.3, 1.3, ORANGE);
+    }
+    // The awning, scalloped along its edge.
+    for stripe in 0..10 {
+        let (x, color) = (stripe * 4, if stripe % 2 == 0 { RED } else { CREAM });
+        c.fill_rect(x, 2, 4, 9, color);
+        c.fill_rect(x + 1, 11, 2, 1, color);
+    }
+    c.fill_rect(0, 2, 40, 1, SAND_LIGHT);
+    c.fill_rect(0, 9, 40, 1, MAROON);
+    vec![c]
+}
+
+/// 20x14 bale of hay, bound twice.
+pub fn hay() -> Vec<Canvas> {
+    let mut c = Canvas::new(20, 14);
+    c.ellipse(10.0, 8.0, 9.0, 5.5, GOLD);
+    c.fill_rect(2, 7, 16, 6, SAND);
+    c.fill_rect(2, 11, 16, 2, TAN);
+    for x in (3..18).step_by(3) {
+        c.line((x as f32, 5.0), (x as f32 + 1.0, 11.0), 1.0, SAND_LIGHT);
+    }
+    for x in [6, 13] {
+        c.fill_rect(x, 3, 1, 10, BARK);
+    }
+    vec![c]
+}
+
 /// 40x48 realm gate: a great arch of old stones carved with tamgas that
 /// glow. Two frames: the marks pulse.
 pub fn gate() -> Vec<Canvas> {

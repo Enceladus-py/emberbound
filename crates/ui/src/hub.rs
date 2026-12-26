@@ -33,8 +33,8 @@ use emberbound_core::{
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::daily::{Daily, status_line};
-use emberbound_domain::hub::{HubTable, NpcId};
-use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::hub::{HubTable, NpcId, PlaceId};
+use emberbound_domain::lexicon::{Key, Lang, upper};
 use emberbound_domain::ports::RandomSource;
 use emberbound_pixelart::{TalkFace, UiIcon, talk_frame};
 
@@ -54,7 +54,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
             Update,
-            (choose, walk, place, turn_card, show_bubble, turn_token)
+            (choose, walk, place, turn_card, show_bubble, turn_token, name_place)
                 .chain()
                 .run_if(in_state(GameState::Hearth)),
         )
@@ -104,19 +104,33 @@ pub struct CampHero {
     /// Camp units from the fire; `None` until the camp is first entered.
     at: Option<(f32, f32)>,
     /// Tapped to walk to, and the way there round what is between.
-    target: Option<NpcId>,
+    target: Option<Goal>,
     way: Option<(f32, f32)>,
     /// Greeted by, and with which line.
     talking: Option<(NpcId, u8)>,
     /// The path's torches lit so far, a bit each: they stay lit behind the
     /// hero until the camp opens anew with them back in it.
     torches: u32,
+    /// The place they were last in, whose name was shown.
+    place: Option<PlaceId>,
+}
+
+/// Who or where a tap sends the hero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Goal {
+    Npc(NpcId),
+    Place(PlaceId),
 }
 
 impl CampHero {
     /// Walks the hero over to `npc`, who greets them, as a tap on them does.
     pub fn visit(&mut self, npc: NpcId) {
-        self.head_for(Some(npc));
+        self.head_for(Some(Goal::Npc(npc)));
+    }
+
+    /// Walks the hero over to `place`, as a tap on its signpost does.
+    pub fn go(&mut self, place: PlaceId) {
+        self.head_for(Some(Goal::Place(place)));
     }
 
     /// Walks the hero a step of `length` camp units towards `to`, as the
@@ -129,9 +143,9 @@ impl CampHero {
         way.length() <= length
     }
 
-    /// Sets out for `npc`, or stops, forgetting the way of any walk before.
-    fn head_for(&mut self, npc: Option<NpcId>) {
-        self.target = npc;
+    /// Sets out for `goal`, or stops, forgetting the way of any walk before.
+    fn head_for(&mut self, goal: Option<Goal>) {
+        self.target = goal;
         self.way = None;
     }
 }
@@ -141,6 +155,9 @@ impl CampHero {
 enum Item {
     /// Someone of the camp: tapped, the hero walks over and talks.
     Npc(NpcId),
+    /// A signpost, by its place in the table: tapped, the hero walks where it
+    /// leads.
+    Sign(usize),
     Talk,
     Settings,
 }
@@ -347,6 +364,56 @@ fn spawn_camp(
                     npc_item.insert(crate::menu::FocusRing(ring));
                 }
             }
+            for (index, sign) in hub.signs.iter().enumerate() {
+                let mut sign_item = root.spawn((
+                    Item::Sign(index),
+                    MenuItem { order: 40 + index as u32, adjustable: false },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                ));
+                let mut ring = None;
+                sign_item.with_children(|post| {
+                    // As people have, so no box hides the post.
+                    ring = Some(post.spawn((Node::default(), Pickable::IGNORE)).id());
+                    // Where it leads, under its foot, as people's names are.
+                    post.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            top: percent(100),
+                            width: px(200),
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                        children![(
+                            label(say(lang, Key::PlaceName(sign.to)), font::SMALL, theme::XP),
+                            text_shadow(font::SMALL),
+                        )],
+                    ));
+                });
+                if let Some(ring) = ring {
+                    sign_item.insert(crate::menu::FocusRing(ring));
+                }
+            }
+            // The name of a place, as the hero walks in.
+            root.spawn((
+                PlaceTitle { shown: f32::INFINITY },
+                Visibility::Hidden,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(TITLE_DOWN),
+                    left: px(0),
+                    right: px(0),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![(label("", font::TITLE, theme::XP), text_shadow(font::TITLE))],
+            ));
             // The speech bubble, over whoever is in reach.
             root.spawn((
                 Bubble,
@@ -571,7 +638,7 @@ fn daily_card(
         }),
         children![
             (label(say(lang, Key::MenuDaily), font::BODY, theme::EMBER), text_shadow(font::BODY)),
-            line(emberbound_domain::lexicon::upper(lang, &status), theme::XP),
+            line(upper(lang, &status), theme::XP),
             (
                 Node { align_items: AlignItems::Center, column_gap: px(12), ..default() },
                 Pickable::IGNORE,
@@ -709,7 +776,12 @@ fn choose(
         match items.get(press.item) {
             Ok(Item::Talk) => wants_talk = true,
             Ok(&Item::Npc(npc)) if near == Some(npc) => wants_talk = true,
-            Ok(&Item::Npc(npc)) => hero.head_for(Some(npc)),
+            Ok(&Item::Npc(npc)) => hero.visit(npc),
+            Ok(&Item::Sign(index)) => {
+                if let Some(sign) = hub.signs.get(index) {
+                    hero.go(sign.to);
+                }
+            }
             Ok(Item::Settings) => _ = screens.write(ChangeScreen(GameState::Settings)),
             Err(_) => {}
         }
@@ -746,12 +818,18 @@ fn walk(
         hero.head_for(None);
         Some(hub.walk(at, (movement.x * hub.speed * dt, movement.y * hub.speed * dt)))
     } else if let Some(target) = hero.target {
-        match hub.step_towards(at, target, dt, &mut hero.way) {
+        let step = match target {
+            Goal::Npc(npc) => hub.step_towards(at, npc, dt, &mut hero.way),
+            Goal::Place(place) => hub.arrival(place).and_then(|to| hub.step_to(at, to, dt, &mut hero.way)),
+        };
+        match step {
             Some(next) => Some(next),
             None => {
-                // Arrived: they greet the hero.
+                // Arrived: whoever is there greets the hero.
                 hero.head_for(None);
-                if hero.talking.is_none_or(|(npc, _)| npc != target) {
+                if let Goal::Npc(target) = target
+                    && hero.talking.is_none_or(|(npc, _)| npc != target)
+                {
                     let lines = hub.spec(target).map_or(1, |spec| spec.greetings).max(1);
                     hero.talking = Some((target, rng.index(usize::from(lines)) as u8));
                     cues.write(voice(target));
@@ -768,6 +846,54 @@ fn walk(
     let near = hero.at.and_then(|at| hub.in_reach(at, profile.stats.runs));
     if hero.talking.is_some_and(|(npc, _)| Some(npc) != near) {
         hero.talking = None;
+    }
+}
+
+/// The name of the place the hero walked into, and for how long it has shown.
+#[derive(Component, Debug)]
+struct PlaceTitle {
+    shown: f32,
+}
+/// How far down the screen it stands, how long it stays and how long it takes
+/// to fade in and out.
+const TITLE_DOWN: f32 = 96.0;
+const TITLE_SECONDS: f32 = 2.4;
+const TITLE_FADE: f32 = 0.4;
+
+/// Names each place as the hero comes into it, but not the one the camp
+/// opens in.
+fn name_place(
+    time: Res<Time>,
+    tuning: Res<Tuning>,
+    language: Res<Language>,
+    mut hero: ResMut<CampHero>,
+    mut titles: Query<(&mut PlaceTitle, &mut Visibility, &Children)>,
+    mut words: Query<(&mut Text, &mut TextColor)>,
+) {
+    let here = hero.at.and_then(|at| tuning.hub.place_at(at));
+    let came = here.is_some() && here != hero.place;
+    let first = hero.place.is_none();
+    if came {
+        hero.place = here;
+    }
+    for (mut title, mut visibility, children) in &mut titles {
+        title.shown += time.delta_secs();
+        if came && !first {
+            title.shown = 0.0;
+        }
+        let shown = title.shown < TITLE_SECONDS;
+        visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        if !shown {
+            continue;
+        }
+        let fade = (title.shown / TITLE_FADE).min((TITLE_SECONDS - title.shown) / TITLE_FADE).clamp(0.0, 1.0);
+        for &child in children {
+            let Ok((mut text, mut color)) = words.get_mut(child) else { continue };
+            if let Some(place) = here.filter(|_| came) {
+                text.0 = upper(language.0, &say(language.0, Key::PlaceName(place)));
+            }
+            color.0 = theme::XP.with_alpha(fade);
+        }
     }
 }
 
@@ -793,10 +919,14 @@ fn place(
                 (node.left, node.right) = sides;
             }
         }
-        let &Item::Npc(npc) = item else { continue };
-        let Some(spec) = hub.spec(npc) else { continue };
-        let size = (target(npc) * lens.scale).max(Vec2::splat(TARGET_LEAST));
-        let feet = lens.show(spec.at.into());
+        let (size, foot) = match *item {
+            Item::Npc(npc) => (target(npc), hub.spec(npc).map(|spec| spec.at)),
+            Item::Sign(index) => (TARGET, hub.signs.get(index).map(|sign| sign.at)),
+            Item::Talk | Item::Settings => continue,
+        };
+        let Some(foot) = foot else { continue };
+        let size = (size * lens.scale).max(Vec2::splat(TARGET_LEAST));
+        let feet = lens.show(foot.into());
         put(&mut node, feet - Vec2::new(size.x * 0.5, size.y));
         if node.width != px(size.x) {
             node.width = px(size.x);
@@ -1006,28 +1136,44 @@ pub(super) mod tests {
         assert!(!app.world_mut().query::<&TalkToken>().single(app.world()).unwrap().held, "let go");
     }
 
-    /// From the start of the camp the Talk button hides nobody, and takes no
-    /// one's taps, on any shape of screen; on a wide phone it is well in from
-    /// the corner.
+    /// From the start of the camp the Talk button hides nobody and no sign, and
+    /// takes no one's taps, on any shape of screen and for either hand; on a
+    /// wide phone it is well in from the corner.
     #[test]
-    fn the_talk_button_stands_clear_of_the_tailor_and_the_alchemist() {
+    fn the_talk_button_stands_clear_of_everyone_round_the_fire() {
+        // The token and its caption, and a name under someone's feet.
+        let (button, name) = (Vec2::new(120.0, 124.0), 24.0);
         let hub = HubTable::shipped();
+        let people = hub.npcs.iter().map(|spec| (Vec2::from(spec.at), target(spec.npc)));
+        let signs = hub.signs.iter().map(|sign| (Vec2::from(sign.at), TARGET));
+        let round_the_fire: Vec<_> = people
+            .chain(signs)
+            .filter(|(at, _)| hub.place_at((*at).into()) == Some(PlaceId::Hearth))
+            .collect();
+        assert!(round_the_fire.len() >= 8);
         for (width, height) in
             [(1024.0, 768.0), (1180.0, 820.0), (1280.0, 800.0), (1280.0, 720.0), (2400.0, 1080.0)]
         {
             let screen = Vec2::new(width, height) * (720.0 / height);
-            let right = screen.x - talk_inset(screen);
-            let left = right - 120.0;
             // As tall as `world`'s camera shows the turned view.
             let reach = emberbound_core::ViewAngle::get().corner_reach(Vec2::new(width / height, 1.0));
             let scale = screen.y / (444.0 / reach).clamp(140.0, 200.0);
-            let tailor = hub.spec(NpcId::Tailor).unwrap().at.0 - hub.start.0;
-            let edge = screen.x * 0.5 + (tailor + TARGET.x * 0.5) * scale;
-            assert!(left >= edge, "{width}x{height}: from {left}, the Tailor to {edge}");
-            // Mirrored for left-handed controls, beside the Alchemist.
-            let alchemist = hub.spec(NpcId::Alchemist).unwrap().at.0 - hub.start.0;
-            let edge = screen.x * 0.5 + (alchemist - TARGET.x * 0.5) * scale;
-            assert!(screen.x - left <= edge, "{width}x{height}: to {}, from {edge}", screen.x - left);
+            let lens = Lens { middle: stage::aim(&hub, hub.start.into()), screen, scale };
+            let top = screen.y - TALK_BOTTOM - button.y;
+            let left = screen.x - talk_inset(screen) - button.x;
+            for &(at, size) in &round_the_fire {
+                let feet = lens.show(at);
+                let half = size.x * scale * 0.5;
+                let above = feet.y + name <= top;
+                let clear = above || feet.x + half <= left || feet.x - half >= left + button.x;
+                // Mirrored for left-handed controls.
+                let (from, to) = (screen.x - left - button.x, screen.x - left);
+                let mirrored = above || feet.x + half <= from || feet.x - half >= to;
+                assert!(
+                    clear && mirrored,
+                    "{width}x{height}: {at} shows at {feet}, the button from {left}, {top}"
+                );
+            }
         }
         assert!(talk_inset(Vec2::new(1600.0, 720.0)) > 200.0);
     }
@@ -1125,6 +1271,52 @@ pub(super) mod tests {
         press(&mut app, Item::Talk);
         press(&mut app, Item::Talk);
         assert_eq!(app.world().resource::<PotionsReturn>().0, GameState::Hearth);
+    }
+
+    /// The camp shows through everyone's and every sign's tap area.
+    #[test]
+    fn no_box_hides_a_figure_or_a_sign() {
+        let mut app = app();
+        app.update();
+        app.update();
+        let mut boxes = app.world_mut().query::<(&Item, &BackgroundColor)>();
+        let over: Vec<_> = boxes
+            .iter(app.world())
+            .filter(|(item, _)| matches!(item, Item::Npc(_) | Item::Sign(_)))
+            .map(|(_, fill)| fill.0)
+            .collect();
+        assert!(over.len() > HubTable::shipped().signs.len());
+        assert!(over.iter().all(|&fill| fill == Color::NONE), "{over:?}");
+    }
+
+    /// A tap on a sign walks the hero there, and the place is named as they
+    /// come in; the one the camp opens in is not.
+    #[test]
+    fn a_sign_leads_to_its_place_which_is_named_on_the_way_in() {
+        let mut app = app();
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(16),
+        ));
+        let title = |app: &mut App| {
+            let mut titles = app.world_mut().query::<(&PlaceTitle, &Visibility, &Children)>();
+            let (_, shown, children) = titles.single(app.world()).unwrap();
+            (*shown == Visibility::Inherited).then(|| app.world().get::<Text>(children[0]).unwrap().0.clone())
+        };
+        app.update();
+        assert_eq!(title(&mut app), None);
+        let hub = HubTable::shipped();
+        let sign = hub.signs.iter().position(|sign| sign.to == PlaceId::Meadow).unwrap();
+        press(&mut app, Item::Sign(sign));
+        for _ in 0..600 {
+            app.update();
+            if title(&mut app).is_some() {
+                break;
+            }
+        }
+        let at = app.world().resource::<CampHero>().at.unwrap();
+        assert_eq!(hub.place_at(at), Some(PlaceId::Meadow));
+        let lang = app.world().resource::<Language>().0;
+        assert_eq!(title(&mut app), Some(upper(lang, &say(lang, Key::PlaceName(PlaceId::Meadow)))));
     }
 
     #[test]

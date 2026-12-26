@@ -15,7 +15,9 @@
 //!
 //! Out of the camp's right edge a path leads through the woods to a cliff
 //! under the open sky (#447), where the credits are written in the stars: the
-//! [`Trail`], data as well.
+//! [`Trail`], data as well. Other paths lead to the camp's other places
+//! (#649): the dragon meadow, the bazaar and the old stones, each a clearing
+//! of its own ([`Place`]) with a signpost at both ends of its way.
 //!
 //! The camp is menus only: nothing here runs in a run's gameplay step.
 
@@ -45,6 +47,56 @@ slug_id! {
     }
 }
 
+slug_id! {
+    /// A part of the camp (#649).
+    PlaceId {
+        /// Round the great fire, where the hero starts.
+        #[default]
+        Hearth => "hearth",
+        /// Where the dragons play.
+        Meadow => "meadow",
+        /// Where potions and clothes are sold.
+        Bazaar => "bazaar",
+        /// Where the past is kept: the undercity's stairs and the records.
+        Stones => "stones",
+    }
+}
+
+/// A clearing of its own, and the way there from the hearth. In camp units.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub place: PlaceId,
+    /// The middle of its oval, where a walk there ends, and how far it
+    /// reaches each way.
+    pub at: (f32, f32),
+    pub half: (f32, f32),
+    /// The path's middle, point by point, from the hearth into the oval, as
+    /// wide as the trail to the cliff.
+    pub way: Vec<(f32, f32)>,
+}
+
+impl Place {
+    /// How far out of its oval `at` is, as a share of the way from its middle
+    /// to its edge: 1 on the edge.
+    pub fn out(&self, at: (f32, f32)) -> f32 {
+        let (dx, dy) = ((at.0 - self.at.0) / self.half.0, (at.1 - self.at.1) / self.half.1);
+        (dx * dx + dy * dy).sqrt()
+    }
+
+    fn off_way(&self, at: (f32, f32)) -> f32 {
+        off_path(&self.way, at)
+    }
+}
+
+/// A signpost: a tap on it walks the hero to the place it names.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sign {
+    pub to: PlaceId,
+    pub at: (f32, f32),
+}
+
 /// The most greeting lines an NPC may have (the lexicon has this many).
 pub const MAX_GREETINGS: u8 = 3;
 
@@ -61,6 +113,12 @@ pub enum CampProp {
     Lectern,
     Roost,
     Yurt,
+    /// A trader's stall under an awning.
+    Stall,
+    /// A bale of hay.
+    Hay,
+    /// An old stone with a face.
+    Balbal,
 }
 
 /// One prop's place.
@@ -145,7 +203,7 @@ impl Trail {
     /// How far `at` is from the path's middle, steps up the screen counted
     /// double.
     fn off_path(&self, at: (f32, f32)) -> f32 {
-        self.path.windows(2).map(|pair| to_segment(at, pair[0], pair[1])).fold(f32::INFINITY, f32::min)
+        off_path(&self.path, at)
     }
 
     /// Whether the hero can walk at `at`, on the path or the ledge.
@@ -175,6 +233,17 @@ pub struct HubTable {
     pub half_size: (f32, f32),
     /// The path out of the camp's right edge, and the cliff it leads to.
     pub trail: Trail,
+    /// The camp's other places, and the signposts to and from them.
+    #[serde(default)]
+    pub places: Vec<Place>,
+    #[serde(default)]
+    pub signs: Vec<Sign>,
+    /// How far across a signpost blocks the way.
+    #[serde(default)]
+    pub sign_blocks: f32,
+    /// The feet of the torches that always burn there and along the ways.
+    #[serde(default)]
+    pub lamps: Vec<(f32, f32)>,
     /// Where the hero first stands.
     pub start: (f32, f32),
     /// How near the hero must stand to talk.
@@ -230,7 +299,7 @@ impl HubTable {
             if !(1..=MAX_GREETINGS).contains(&spec.greetings) {
                 return Err(TuningError(format!("{name}: greetings must be 1 to {MAX_GREETINGS}")));
             }
-            if !self.in_camp(spec.at) {
+            if !self.in_camp(spec.at) && !self.places.iter().any(|place| place.out(spec.at) <= 1.0) {
                 return Err(TuningError(format!("{name}: stands outside the camp")));
             }
         }
@@ -241,6 +310,7 @@ impl HubTable {
             }
         }
         self.validate_trail()?;
+        self.validate_places()?;
         if !self.in_camp(self.start) || !self.open(self.start) {
             return Err(TuningError("hub: start is outside the camp, or on something".to_owned()));
         }
@@ -281,10 +351,71 @@ impl HubTable {
         Ok(())
     }
 
-    /// Whether `at` is where the hero may walk: the camp, the path out of it
-    /// or the ledge at its end.
+    /// Checks the hero can walk the way to each place and stand in its middle.
+    fn validate_places(&self) -> Result<(), TuningError> {
+        for (index, place) in self.places.iter().enumerate() {
+            let wrong = |what: &str| Err(TuningError(format!("hub: {:?}: {what}", place.place)));
+            check_numbers("hub: places", &[("half.0", place.half.0, true), ("half.1", place.half.1, true)])?;
+            if place.place == PlaceId::Hearth
+                || self.places[..index].iter().any(|other| other.place == place.place)
+            {
+                return wrong("is listed twice");
+            }
+            if place.way.len() < 2 || !place.way.first().is_some_and(|&at| self.in_camp(at)) {
+                return wrong("the way must start in the camp");
+            }
+            if !place.way.last().is_some_and(|&at| place.out(at) <= 1.0) {
+                return wrong("the way must end in the place");
+            }
+            if !place.way.windows(2).all(|pair| self.clear(pair[0], pair[1])) || !self.open(place.at) {
+                return wrong("something stands in the way");
+            }
+        }
+        for sign in &self.signs {
+            if self.arrival(sign.to).is_none() || !(sign.at.0.is_finite() && sign.at.1.is_finite()) {
+                return Err(TuningError(format!("hub: a sign to {:?}: leads nowhere", sign.to)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `at` is where the hero may walk: the camp, the paths out of it
+    /// and what they lead to.
     fn inside(&self, at: (f32, f32)) -> bool {
-        self.in_camp(at) || self.trail.walkable(at)
+        self.in_camp(at) || self.trail.walkable(at) || self.elsewhere(at)
+    }
+
+    /// Whether `at` is in one of the camp's other places, or on the way there.
+    fn elsewhere(&self, at: (f32, f32)) -> bool {
+        self.places.iter().any(|place| {
+            place.out(at) <= 1.0 || (!self.in_camp(at) && place.off_way(at) <= self.trail.half_width)
+        })
+    }
+
+    /// `place`'s row, if it is one of the places away from the hearth.
+    pub fn place(&self, place: PlaceId) -> Option<&Place> {
+        self.places.iter().find(|spec| spec.place == place)
+    }
+
+    /// Which place `at` is in; `None` on the ways between them.
+    pub fn place_at(&self, at: (f32, f32)) -> Option<PlaceId> {
+        let there = self.places.iter().find(|place| place.out(at) <= 1.0).map(|place| place.place);
+        there.or_else(|| self.in_camp(at).then_some(PlaceId::Hearth))
+    }
+
+    /// The middle of the place `at` is in or nearly in: the fire at the hearth.
+    pub fn middle_of(&self, at: (f32, f32)) -> (f32, f32) {
+        self.places.iter().find(|place| place.out(at) <= NEARLY).map_or((0.0, 0.0), |place| place.at)
+    }
+
+    /// Where a walk to `place` ends.
+    pub fn arrival(&self, place: PlaceId) -> Option<(f32, f32)> {
+        if place == PlaceId::Hearth { Some(self.start) } else { self.place(place).map(|spec| spec.at) }
+    }
+
+    /// How far beyond the hearth's edge `at` is.
+    pub fn beyond_hearth(&self, (x, y): (f32, f32)) -> f32 {
+        (x.abs() - self.half_size.0).max(y.abs() - self.half_size.1).max(0.0)
     }
 
     fn in_camp(&self, (x, y): (f32, f32)) -> bool {
@@ -326,11 +457,15 @@ impl HubTable {
         self.inside(at)
             && self.npcs.iter().all(|npc| clear(npc.at, self.npc_blocks))
             && self.props.iter().all(|prop| clear(prop.at, prop.blocks))
+            && self.signs.iter().all(|sign| clear(sign.at, self.sign_blocks))
     }
 
     /// How far along the way from the camp's right edge to the ledge `at` is:
-    /// 0 in the camp, 1 on the ledge.
+    /// 0 in the camp and its other places, 1 on the ledge.
     pub fn along_trail(&self, at: (f32, f32)) -> f32 {
+        if self.elsewhere(at) {
+            return 0.0;
+        }
         let (edge, ledge) = (self.half_size.0, self.trail.ledge.0);
         ((at.0 - edge) / (ledge - edge).max(1.0)).clamp(0.0, 1.0)
     }
@@ -340,7 +475,7 @@ impl HubTable {
     pub fn walk(&self, at: (f32, f32), step: (f32, f32)) -> (f32, f32) {
         // Out on the path the hero is eased round its bends, so a steady push
         // to the right leads all the way to the cliff.
-        let assist = if self.along_trail(at) > 0.0 { TRAIL_ASSIST } else { 0.0 };
+        let assist = if self.in_camp(at) { 0.0 } else { TRAIL_ASSIST };
         let (x, y) = slide(|x, y| self.open((x, y)), at, step, assist);
         if self.inside((x, y)) {
             return (x, y);
@@ -350,16 +485,16 @@ impl HubTable {
     }
 
     /// Where the hero stands to talk to whoever is at `foot`: before them, a
-    /// little to the fire's side.
-    fn before(foot: (f32, f32)) -> (f32, f32) {
-        let aside = if foot.0.abs() < 1.0 { 0.0 } else { -foot.0.signum() * BEFORE.0 };
+    /// little to the side the middle of their place is on.
+    fn before(&self, foot: (f32, f32)) -> (f32, f32) {
+        let across = foot.0 - self.middle_of(foot).0;
+        let aside = if across.abs() < 1.0 { 0.0 } else { -across.signum() * BEFORE.0 };
         (foot.0 + aside, foot.1 - BEFORE.1)
     }
 
     /// One step of `seconds` from `at` to where `npc` is talked to (tap to
     /// walk), round whatever is in the way; `None` once there (or for an NPC
-    /// the camp lacks).
-    /// `way` is the walk's own, kept between its steps: the corner it is
+    /// the camp lacks). `way` is the walk's own, kept between its steps: the corner it is
     /// making for, so the way round is only searched at corners.
     pub fn step_towards(
         &self,
@@ -368,7 +503,17 @@ impl HubTable {
         seconds: f32,
         way: &mut Option<(f32, f32)>,
     ) -> Option<(f32, f32)> {
-        let goal = Self::before(self.spec(npc)?.at);
+        self.step_to(at, self.before(self.spec(npc)?.at), seconds, way)
+    }
+
+    /// [`HubTable::step_towards`], to the point `goal`.
+    pub fn step_to(
+        &self,
+        at: (f32, f32),
+        goal: (f32, f32),
+        seconds: f32,
+        way: &mut Option<(f32, f32)>,
+    ) -> Option<(f32, f32)> {
         let (dx, dy) = (goal.0 - at.0, goal.1 - at.1);
         let left = (dx * dx + dy * dy).sqrt();
         if left <= 0.5 {
@@ -416,14 +561,27 @@ impl HubTable {
         })
     }
 
+    /// The corners of everywhere the hero can walk, on the way's grid.
+    fn bounds(&self) -> ((f32, f32), (f32, f32)) {
+        let (w, h) = self.half_size;
+        let (mut low, mut high) = ((-w, -h), (w.max(self.trail.ledge.0 + self.trail.ledge_half.0), h));
+        for place in &self.places {
+            let ((x, y), (across, up)) = (place.at, place.half);
+            low = (low.0.min(x - across), low.1.min(y - up));
+            high = (high.0.max(x + across), high.1.max(y + up));
+        }
+        // On the hearth's own grid, wherever the places lie.
+        let snap = |low: f32, from: f32| from - ((from - low) / GRID).ceil() * GRID;
+        ((snap(low.0, -w), snap(low.1, -h)), high)
+    }
+
     /// The point in sight of `at` that the shortest way to `goal` leads
     /// through, found on a coarse grid of the camp and its path; `None` if there is no way.
     fn way_round(&self, at: (f32, f32), goal: (f32, f32)) -> Option<(f32, f32)> {
-        let (w, h) = self.half_size;
-        // The camp's own grid, drawn out to the right as far as the ledge.
-        let right = w.max(self.trail.ledge.0 + self.trail.ledge_half.0);
-        let (columns, rows) = (((w + right) / GRID) as i32 + 1, (2.0 * h / GRID) as i32 + 1);
-        let point = |(x, y): (i32, i32)| (x as f32 * GRID - w, y as f32 * GRID - h);
+        // The hearth's own grid, drawn out as far as the ledge and the places.
+        let (low, high) = self.bounds();
+        let (columns, rows) = (((high.0 - low.0) / GRID) as i32 + 1, ((high.1 - low.1) / GRID) as i32 + 1);
+        let point = |(x, y): (i32, i32)| (x as f32 * GRID + low.0, y as f32 * GRID + low.1);
         let index = |(x, y): (i32, i32)| (y * columns + x) as usize;
         let gap = |a: (f32, f32), b: (f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
         // How far each open point is from the goal, spreading out from it.
@@ -438,8 +596,17 @@ impl HubTable {
                 }
             }
         }
+        // Nothing further from the goal than the hero is on the shortest way.
+        let mut reach = f32::INFINITY;
         while let Some(cell) = edge.pop_front() {
             let so_far = far[index(cell)];
+            if so_far > reach {
+                continue;
+            }
+            let short = gap(point(cell), at);
+            if short < GRID * 1.5 && self.clear(point(cell), at) {
+                reach = reach.min(so_far + short);
+            }
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let next = (cell.0 + dx, cell.1 + dy);
                 if !(0..columns).contains(&next.0) || !(0..rows).contains(&next.1) {
@@ -459,6 +626,15 @@ impl HubTable {
             .filter(|&(spot, _)| gap(at, spot) > 0.01 && gap(at, spot) < SIGHT && self.clear(at, spot))
             .min_by(|a, b| (a.1 + gap(at, a.0)).total_cmp(&(b.1 + gap(at, b.0))))
             .map(|(spot, _)| spot)
+    }
+
+    /// Whether the woods keep clear of `at` for `place`: its oval and its way,
+    /// and room before them, so no tree stands between them and the player.
+    fn place_cleared(&self, place: &Place, at: (f32, f32)) -> bool {
+        [0.0, TRAIL_FRONT].iter().any(|&front| {
+            let at = (at.0, at.1 + front);
+            place.out(at) <= PLACE_EDGE || place.off_way(at) <= self.trail.half_width + TRAIL_EDGE
+        })
     }
 
     /// The camp's ground: a clearing in the woods, with trodden paths from
@@ -481,15 +657,20 @@ impl HubTable {
                 let trodden = {
                     let (dx, dy) = (at.0, at.1 * 2.0);
                     dx * dx + dy * dy < HEARTH_FLOOR * HEARTH_FLOOR
-                        || self.npcs.iter().any(|npc| to_segment(at, (0.0, 0.0), npc.at) < PATH)
+                        || self.npcs.iter().any(|npc| to_segment(at, self.middle_of(npc.at), npc.at) < PATH)
                         || self.trail.off_path(at) < PATH
+                        || self.places.iter().any(|place| place.off_way(at) < PATH)
                 };
-                let out = if self.trail.cleared(at) { 0.0 } else { out };
+                let place = self.places.iter().find(|place| self.place_cleared(place, at));
+                let out = if self.trail.cleared(at) || place.is_some() { 0.0 } else { out };
+                let blooms = place.is_some_and(|place| place.place == PlaceId::Meadow);
                 tiles.push(match (out, roll) {
                     _ if self.trail.past_rim(at) > 0.0 => Tile::Grass,
                     _ if trodden => Tile::Dirt,
                     (out, 0..=61) if out > 1.0 => Tile::Tree,
                     (out, 62..=67) if out > 1.0 => Tile::Rock,
+                    (_, 0..=22) if blooms => Tile::Flowers,
+                    (_, 23..=48) if blooms => Tile::TallGrass,
                     (_, 68..=78) => Tile::TallGrass,
                     (_, 79..=84) => Tile::Flowers,
                     _ => Tile::Grass,
@@ -521,8 +702,18 @@ const PATH: f32 = 14.0;
 const TRAIL_EDGE: f32 = 18.0;
 const LEDGE_EDGE: f32 = 1.7;
 const TRAIL_FRONT: f32 = 14.0;
+/// How far past a place's oval, as a share of it, its woods begin; and how far
+/// past it someone still belongs to it.
+const PLACE_EDGE: f32 = 1.22;
+const NEARLY: f32 = 1.1;
 /// How far sideways a push along the path may ease the hero round a bend.
 const TRAIL_ASSIST: f32 = 4.0;
+
+/// How far `at` is from the path through `points`, steps up the screen counted
+/// double.
+fn off_path(points: &[(f32, f32)], at: (f32, f32)) -> f32 {
+    points.windows(2).map(|pair| to_segment(at, pair[0], pair[1])).fold(f32::INFINITY, f32::min)
+}
 
 /// How far `at` is from the line between `start` and `end`, in camp units
 /// with steps up the screen counted double, as the ground is seen aslant.
@@ -565,7 +756,7 @@ mod tests {
     #[test]
     fn walking_stays_in_the_camp_and_tap_to_walk_arrives() {
         let hub = HubTable::shipped();
-        let mut corner = (0.0, -80.0);
+        let mut corner = (70.0, -80.0);
         for _ in 0..600 {
             corner = hub.walk(corner, (1.0, -1.0));
         }
@@ -614,8 +805,8 @@ mod tests {
             at = go(at, point);
         }
         assert_eq!(hub.along_trail(at), 0.0);
-        // The rest of the camp's edges are as closed as they were.
-        let mut left = (-100.0, 0.0);
+        // Off the ways, the camp's edges are as closed as they were.
+        let mut left = (-100.0, 70.0);
         (0..400).for_each(|_| left = hub.walk(left, (-1.0, 0.0)));
         assert!(left.0 >= -hub.half_size.0);
     }
@@ -634,7 +825,7 @@ mod tests {
             .chain([hub.trail.ledge, (470.0, 0.0)])
             .filter(|&at| hub.open(at))
             .collect();
-        for seconds in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 90.0, 1.0 / 120.0] {
+        let walk_all = &|seconds: f32| {
             for (&start, &to) in starts.iter().flat_map(|start| NpcId::ALL.iter().map(move |to| (start, to)))
             {
                 let (mut at, mut way, mut walked) = (start, None, 0.0);
@@ -646,7 +837,12 @@ mod tests {
                 }
                 assert_eq!(hub.in_reach(at, 0), Some(to));
             }
-        }
+        };
+        std::thread::scope(|threads| {
+            for seconds in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 90.0, 1.0 / 120.0] {
+                threads.spawn(move || walk_all(seconds));
+            }
+        });
     }
 
     #[test]
@@ -705,6 +901,48 @@ mod tests {
         }
     }
 
+    /// Every sign leads where it says, by a tap and by the stick alone.
+    #[test]
+    fn every_place_is_walked_to_and_back() {
+        let hub = HubTable::shipped();
+        assert_eq!(hub.places.len(), PlaceId::ALL.len() - 1);
+        let tap = |from: (f32, f32), to: PlaceId| {
+            let (mut at, mut way, mut walked) = (from, None, 0.0);
+            while let Some(next) = hub.step_to(at, hub.arrival(to).unwrap(), 1.0 / 60.0, &mut way) {
+                assert!(hub.roomy(next, -GRAZE), "to {to:?}: walked into something at {next:?}");
+                at = next;
+                walked += 1.0 / 60.0;
+                assert!(walked < 14.0, "to {to:?}: stuck at {at:?}");
+            }
+            assert_eq!(hub.place_at(at), Some(to));
+            assert_eq!(hub.along_trail(at), 0.0, "{to:?} is not on the way to the cliff");
+            at
+        };
+        for &from in PlaceId::ALL {
+            let there = tap(hub.start, from);
+            PlaceId::ALL.iter().for_each(|&to| _ = tap(there, to));
+        }
+        for place in &hub.places {
+            let mut at = place.way[0];
+            for &to in &place.way {
+                for _ in 0..400 {
+                    let (dx, dy) = (to.0 - at.0, to.1 - at.1);
+                    let left = (dx * dx + dy * dy).sqrt();
+                    if left < 1.0 {
+                        break;
+                    }
+                    at = hub.walk(at, (dx / left, dy / left));
+                    assert!(hub.open(at), "{at:?}");
+                }
+            }
+            assert_eq!(hub.place_at(at), Some(place.place));
+            let signs = |to: PlaceId, from: PlaceId| {
+                hub.signs.iter().any(|sign| sign.to == to && hub.place_at(sign.at) == Some(from))
+            };
+            assert!(signs(place.place, PlaceId::Hearth) && signs(PlaceId::Hearth, place.place));
+        }
+    }
+
     #[test]
     fn nobody_walks_through_the_fire_or_a_person() {
         let hub = HubTable::shipped();
@@ -745,7 +983,7 @@ mod tests {
         // A new keeper of the potions shop, placed by data alone, who shows
         // after the first run.
         let text = SHIPPED_HUB.replacen(
-            "(npc: Alchemist, at: (-64.0, -64.0), greetings: 3),",
+            "(npc: Alchemist, at: (84.0, -200.0), greetings: 3),",
             "(npc: Alchemist, at: (160.0, 84.0), greetings: 1, after_runs: 1),",
             1,
         );

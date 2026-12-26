@@ -9,8 +9,8 @@ monsters of a procedurally generated valley, gather their embers, choose kut
 (blessings) as you level, and lure out and slay three elder dragons: Yosgar
 the Moss Wyrm, Buzhan the Frost Drake and Kulhan the Ashen Tyrant. Four
 harder realms with bosses of their own lie beyond Yarpak Woods.
-Kivo grows up alongside you. Between runs you walk the Hearth camp round
-the fire and talk to its people: the Smith for the Forge's skill tree, the
+Kivo grows up alongside you. Between runs you walk the Hearth camp, from
+the fire to the dragon meadow, the bazaar and the old stones, and talk to its people: the Smith for the Forge's skill tree, the
 Quartermaster for your gear, the Alchemist for potions, the Dragon keeper
 for the dragon at your side, and the realm gate to set out; the stairs lead
 down to the undercity, where every foe you have beaten stands in stone. What

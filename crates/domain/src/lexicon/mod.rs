@@ -431,6 +431,8 @@ pub enum Key {
     MenuForge,
     /// Someone in the Hearth camp (#424): their name.
     NpcName(NpcId),
+    /// A part of the camp (#649), on its signpost and as the hero walks in.
+    PlaceName(crate::hub::PlaceId),
     /// One of their greetings, `0` to `MAX_GREETINGS - 1`.
     NpcGreeting(NpcId, u8),
     /// The camp's Talk button.
@@ -1304,6 +1306,7 @@ impl Key {
         keys.extend(Foe::all().map(Key::FoeLore));
         keys.extend(ScrollId::all().flat_map(|scroll| [Key::ScrollTitle(scroll), Key::ScrollText(scroll)]));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcName(npc)));
+        keys.extend(crate::hub::PlaceId::ALL.iter().map(|&place| Key::PlaceName(place)));
         keys.extend(
             NpcId::ALL
                 .iter()
