@@ -83,6 +83,8 @@ pub struct RunRecording {
     shade: Option<Shade>,
     /// The animal's year the run passes in (#624).
     year: Option<Year>,
+    /// The hearts of the bond with its dragon (#650).
+    hearts: u32,
     /// The Ember Trial picked for the run.
     trial: u32,
     /// The realm was cleared before the run (#605).
@@ -110,6 +112,7 @@ impl RunRecording {
             grudge: self.grudge,
             year: self.year,
             shade: self.shade,
+            hearts: self.hearts,
             trial: self.trial,
             cleared: self.cleared,
             daily: self.daily,
@@ -140,6 +143,7 @@ fn start_recording(
     daily: Res<DailyRun>,
     belt: Res<RunBelt>,
     stats: Res<RunStats>,
+    hero: Res<HeroState>,
     mut recording: ResMut<RunRecording>,
 ) {
     // What the run was set up with: run setup wears exactly the profile's
@@ -153,6 +157,7 @@ fn start_recording(
         grudge: stats.grudge.foe,
         shade: stats.shade.held,
         year: stats.wishes.year.map(|(year, _)| year),
+        hearts: hero.hearts,
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
         cleared: profile.realm(profile.selected.realm).best_time.is_some(),

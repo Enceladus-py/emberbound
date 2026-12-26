@@ -44,6 +44,8 @@ slug_id! {
         Storyteller => "storyteller",
         /// The stairs down to the undercity (#549).
         Undercity => "undercity",
+        /// The bowl of embers in the meadow: the dragon's game (#650).
+        SparkBowl => "spark_bowl",
     }
 }
 
@@ -413,6 +415,14 @@ impl HubTable {
         if place == PlaceId::Hearth { Some(self.start) } else { self.place(place).map(|spec| spec.at) }
     }
 
+    /// Somewhere open in `place`, by dice that each give -1 to 1.
+    pub fn spot_in(&self, place: PlaceId, mut dice: impl FnMut() -> f32) -> Option<(f32, f32)> {
+        let spec = self.place(place)?;
+        (0..SPOT_TRIES)
+            .map(|_| (spec.at.0 + dice() * spec.half.0, spec.at.1 + dice() * spec.half.1))
+            .find(|&at| spec.out(at) <= SPOT_OUT && self.roomy(at, SPOT_BERTH))
+    }
+
     /// How far beyond the hearth's edge `at` is.
     pub fn beyond_hearth(&self, (x, y): (f32, f32)) -> f32 {
         (x.abs() - self.half_size.0).max(y.abs() - self.half_size.1).max(0.0)
@@ -691,6 +701,11 @@ const GRAZE: f32 = 0.05;
 const BERTH: f32 = 0.6;
 const GRID: f32 = 6.0;
 const SIGHT: f32 = 60.0;
+/// How many throws [`HubTable::spot_in`] has, how far out of the oval's middle
+/// it takes one, and the room it leaves round everything.
+const SPOT_TRIES: usize = 40;
+const SPOT_OUT: f32 = 0.82;
+const SPOT_BERTH: f32 = 6.0;
 /// How far the clearing reaches past where the hero can walk.
 const EDGE: f32 = 34.0;
 /// The bare ground round the fire, and half a path's width.

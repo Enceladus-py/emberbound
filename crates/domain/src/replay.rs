@@ -65,6 +65,9 @@ pub struct Replay {
     /// The animal's year it passed in (#624); none if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<crate::calendar::Year>,
+    /// The hearts of the bond with its dragon (#650); none if absent.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub hearts: u32,
     /// The gold in the wallet when the run started, which decides whether a
     /// fall offers the revive; none if absent.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -266,6 +269,7 @@ mod tests {
             grudge: None,
             year: None,
             shade: None,
+            hearts: 0,
             gold: 0,
             trial: 0,
             cleared: false,

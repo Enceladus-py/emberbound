@@ -118,6 +118,10 @@ impl Profile {
             lines.push(format!("scrolls.{}={found}", realm.slug()));
         }
 
+        for (dragon, bond) in &self.bonds {
+            lines.push(format!("bond.{}={}", dragon.slug(), bond.to_text()));
+        }
+
         if let Some(grudge) = self.grudge {
             lines.push(format!("grudge={}", grudge.slug()));
         }
@@ -374,6 +378,14 @@ impl Profile {
                 Some(realm) => {
                     if let Ok(found) = value.parse() {
                         self.scrolls.set(realm, found);
+                    }
+                }
+                None => self.unknown.remember(key, value),
+            },
+            _ if key.starts_with("bond.") => match DragonId::from_slug(&key["bond.".len()..]) {
+                Some(dragon) => {
+                    if let Some(bond) = crate::bond::Bond::from_text(value) {
+                        self.bonds.insert(dragon, bond);
                     }
                 }
                 None => self.unknown.remember(key, value),

@@ -155,6 +155,8 @@ pub struct HeroState {
     /// The gear worn into the run (none for a fresh hero). Set by the app
     /// when the run starts, with [`HeroState::equip`].
     pub gear: Equipped,
+    /// The hearts of the bond with the dragon, set with [`HeroState::befriend`].
+    pub hearts: u32,
     pub stats: HeroStats,
     pub progress: Progress,
     /// Boon offers the run may still trade for fresh ones
@@ -190,6 +192,7 @@ impl HeroState {
             trial: 0,
             returning: false,
             gear: Equipped::default(),
+            hearts: 0,
             stats: tuning.hero_stats(hero, weapon),
             progress: tuning.progression.progress(),
             rerolls: tuning.progression.rerolls,
@@ -198,6 +201,13 @@ impl HeroState {
             chests: 0,
             chests_queued: 0,
         }
+    }
+
+    /// Brings the `hearts` of the bond with the dragon into the run (#650).
+    /// Call it once, on a fresh hero.
+    pub fn befriend(&mut self, tuning: &Tuning, hearts: u32) {
+        self.hearts = hearts;
+        tuning.bond.strengthen(hearts, &mut self.stats);
     }
 
     /// Wears `gear` into the run: its items' effects change the starting

@@ -181,6 +181,11 @@ fn reset_run(
     profile.forge.active().strengthen(&tuning.forge, &mut hero.stats);
     // A dragon the tuning does not list yet plays as Cinder.
     hero.dragon = tuning.companions.resolve(loadout.dragon);
+    // The daily challenge is the same for everyone: no hearts (#650).
+    if daily.day.is_none() {
+        let hearts = tuning.bond.hearts(profile.bond(hero.dragon));
+        hero.befriend(&tuning, hearts);
+    }
     // Likewise a realm it does not list yet plays as Emberwood, and so does
     // one the player has not opened (a damaged save, say).
     let realm = if profile.has_realm(loadout.realm, tuning.realms.objectives_to_unlock) {
@@ -231,6 +236,7 @@ fn adopt_reloaded_progression(
     let mut start = tuning.hero_stats(hero.hero, hero.weapon);
     tuning.gear.equip(&hero.gear, &mut start);
     profile.forge.active().strengthen(&tuning.forge, &mut start);
+    tuning.bond.strengthen(hero.hearts, &mut start);
     // The synergies the kuts complete stay awake (run variety).
     hero.stats = tuning.synergies.rebuild(&hero.stats, start, &tuning.boons);
     hero.progress.set_curve(tuning.progression.xp_curve);
@@ -549,6 +555,9 @@ fn finish_run(
         };
         new_best.0 = profile.record_run(run);
         profile.slain.merge(&stats.slain);
+        if stats.elapsed >= tuning.bond.run_seconds {
+            profile.bonds.entry(hero.dragon).or_default().runs += 1;
+        }
         if daily.day.is_none() {
             let RunGrudge { settled, killer, .. } = stats.grudge;
             let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
@@ -766,6 +775,35 @@ mod tests {
         app.world_mut().write_message(TuningReloaded);
         app.update();
         assert_eq!(app.world().resource::<HeroState>().stats.max_health, plain.max_health + 8.0);
+    }
+
+    /// The bond's hearts strengthen the dragon's breath (#650), a reload keeps
+    /// that, and the daily challenge, the same for everyone, has none.
+    #[test]
+    fn hearts_strengthen_the_breath_but_not_in_the_daily_challenge() {
+        let breath = |hearts: u32, day: Option<u32>| {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .init_resource::<Assets<Image>>()
+                .init_resource::<Assets<TextureAtlasLayout>>()
+                .add_plugins((CorePlugin, SessionPlugin, crate::commands::CommandsPlugin));
+            app.world_mut().resource_mut::<DailyRun>().day = day;
+            let bond = app.world().resource::<Tuning>().bond.with_hearts(hearts);
+            let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
+            let dragon = profile.selected.dragon;
+            profile.bonds.insert(dragon, bond);
+            app.world_mut().write_message(ChangeScreen(GameState::InRun));
+            app.update();
+            app.update();
+            let before = app.world().resource::<HeroState>().stats.companion_damage;
+            app.world_mut().write_message(TuningReloaded);
+            app.update();
+            assert_eq!(app.world().resource::<HeroState>().stats.companion_damage, before);
+            before
+        };
+        let times = Tuning::default().bond.breath_times(3);
+        assert!(times > 1.0 && (breath(3, None) - breath(0, None) * times).abs() < 1e-4);
+        assert_eq!(breath(3, Some(20_000)), breath(0, Some(20_000)));
     }
 
     /// A hero the roster cannot play yet starts the run as the Warrior,

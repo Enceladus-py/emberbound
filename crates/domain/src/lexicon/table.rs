@@ -495,6 +495,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PlaceName(place) => place_name(place),
         NpcGreeting(npc, line) => npc_greeting(npc, line),
         HubTalk => ["Talk", "Konuş"],
+        ChaseScore => ["{0} sparks - {1} s", "{0} kıvılcım - {1} sn"],
+        ChaseNext => ["{0} sparks win a heart", "{0} kıvılcım bir kalp kazandırır"],
+        ChaseAll => ["Every heart of the meadow is won", "Otlağın bütün kalpleri kazanıldı"],
+        ChaseResult => ["{0} sparks - best {1}", "{0} kıvılcım - en iyi {1}"],
+        ChaseWon => ["{0}: +{1} heart, breath +{2}% for good", "{0}: +{1} kalp, nefesi kalıcı olarak +%{2}"],
         HubOpen => ["Go on", "Devam"],
         HubHintKeys => ["Move with WASD, talk with E or Enter", "WASD ile yürü, E ya da Enter ile konuş"],
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
@@ -1005,6 +1010,7 @@ fn npc_name(npc: crate::hub::NpcId) -> [&'static str; 2] {
         NoticeBoard => ["Daily board", "Günün panosu"],
         Storyteller => ["Storyteller", "Ozan"],
         Undercity => ["Undercity", "Yeraltı şehri"],
+        SparkBowl => ["Spark bowl", "Kıvılcım çanağı"],
     }
 }
 
@@ -1034,6 +1040,9 @@ fn npc_greeting(npc: crate::hub::NpcId, line: u8) -> [&'static str; 2] {
         (RealmGate, _) => ["Beyond: the realms.", "Ötede: diyarlar."],
         (NoticeBoard, _) => ["Today's challenge is up.", "Günün sınavı asıldı."],
         (Undercity, _) => ["Steps go down. Someone lit the lamps.", "Basamaklar iniyor. Kandiller yanık."],
+        (SparkBowl, 0) => ["Your dragon wants to play.", "Ejderin oynamak istiyor."],
+        (SparkBowl, 1) => ["Run, and it flies behind you.", "Koş, o da ardından uçsun."],
+        (SparkBowl, _) => ["Bright sparks count for three.", "Parlak kıvılcım üç sayılır."],
         (Storyteller, 0) => ["Bring me what the wind tore out.", "Yelin kopardığı sayfaları getir."],
         (Storyteller, 1) => ["Sit. This one is about you.", "Otur. Bu senin hikâyen."],
         (Storyteller, _) => ["Every scroll is half a truth.", "Her parşömen yarım bir gerçek."],

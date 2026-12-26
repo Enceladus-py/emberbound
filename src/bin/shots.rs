@@ -119,6 +119,8 @@ enum Step {
     Visit(NpcId),
     /// Walks the camp's hero to a place, as a tap on its sign does.
     Head(PlaceId),
+    /// Starts the game in the meadow, as the spark bowl does.
+    Chase,
     /// Walk the hero to a place in the camp or on its path.
     Stroll(f32, f32),
     /// Draw in this graphics quality.
@@ -241,6 +243,30 @@ fn camp() -> Vec<Step> {
     steps.extend(cliff());
     // The last shot is saved a frame or two after it is taken.
     steps.push(Step::Wait(10));
+    steps
+}
+
+/// The dragon meadow and its game (#650), and the hearts on the dragons' cards.
+fn meadow() -> Vec<Step> {
+    let shot = |name: &str| Step::Shot(format!("meadow-{name}"));
+    let mut steps = vec![Step::Wait(60), Step::Go(GameState::Hearth), Step::Wait(60)];
+    steps.extend([Step::Visit(NpcId::SparkBowl), Step::Wait(520), shot("bowl"), Step::Chase]);
+    steps.push(Step::Wait(90));
+    // Round and round, through whatever is lit there.
+    for lap in 0..3 {
+        for (x, y) in [(-340.0, -40.0), (-390.0, -20.0), (-450.0, -5.0), (-400.0, 10.0)] {
+            steps.push(Step::Stroll(x, y));
+        }
+        steps.push(shot(&format!("chase-{lap}")));
+    }
+    steps.extend([
+        Step::Wait(1_320),
+        shot("result"),
+        Step::Played,
+        Step::Go(GameState::Dragons),
+        Step::Wait(40),
+    ]);
+    steps.extend([shot("dragons"), Step::Wait(10)]);
     steps
 }
 
@@ -1215,6 +1241,9 @@ fn played(profile: &mut Profile) {
     profile.gold = 1_250;
     profile.unlocked_heroes.extend(HeroId::ALL);
     profile.unlocked_dragons.extend(DragonId::ALL);
+    // Three of the five hearts, on every dragon (#650).
+    let bond = emberbound_domain::bond::BondRules::shipped().with_hearts(3);
+    profile.bonds.extend(DragonId::ALL.iter().map(|&dragon| (dragon, bond)));
     for item in [GearId::EmberRing, GearId::PhoenixAmulet, GearId::SwiftBoots, GearId::IronBracers] {
         profile.owned_gear.extend([item]);
         profile.equipped.wear(item);
@@ -1410,6 +1439,10 @@ fn run_tour(
             camp.go(place);
             true
         }
+        Step::Chase => {
+            camp.play();
+            true
+        }
         // As fast as the hero walks at 60 frames a second.
         Step::Stroll(x, y) => {
             camp.stroll(&tuning.hub, (x, y), tuning.hub.speed / 60.0) || tour.frames > 1_200
@@ -1476,6 +1509,7 @@ fn main() {
         Some("ride") => ride(),
         Some("weather") => weather(),
         Some("wishes") => wishes(),
+        Some("meadow") => meadow(),
         Some("day") => day(),
         Some("foes") => foes(),
         Some("tutorial") => tutorial(),

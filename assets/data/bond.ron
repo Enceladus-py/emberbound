@@ -1,0 +1,28 @@
+// The bond with each dragon friend (#650): a game in the camp's meadow and
+// runs played side by side earn it hearts, each once and for good. Every
+// build embeds this file; `sim --data <dir>` reads `<dir>/bond.ron` instead.
+(
+    // Points in one game for a bronze, a silver and a gold medal: a heart each.
+    medals: (15, 30, 50),
+    // Runs together for a heart each, and the seconds one must last to count.
+    runs: (3, 10),
+    run_seconds: 60.0,
+    // The share each heart adds to what the dragon's breath does.
+    breath: 0.04,
+    // The game: the dragon chases sparks behind the hero.
+    chase: (
+        seconds: 30.0,
+        // How near a spark the dragon must fly, steps up the screen counted
+        // double.
+        reach: 20.0,
+        // Sparks at once, seconds between two, and how long one burns.
+        at_once: 3,
+        every: 0.45,
+        burns: 5.0,
+        // Every fifth is golden: it circles, and is worth three.
+        golden_every: 5,
+        golden_worth: 3,
+        golden_circle: 16.0,
+        golden_turn: 2.4,
+    ),
+)

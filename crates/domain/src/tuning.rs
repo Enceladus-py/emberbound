@@ -7,6 +7,7 @@ use std::fmt;
 use crate::achievements::AchievementTable;
 use crate::bestiary::Bestiary;
 use crate::bestiary::MonsterKind;
+use crate::bond::BondRules;
 use crate::boons::BoonTable;
 use crate::calendar::Calendar;
 use crate::companion::Companions;
@@ -68,6 +69,8 @@ pub struct Tables {
     pub wishes: WishRules,
     /// What the year a run passes in does to it (#624).
     pub calendar: Calendar,
+    /// How the bond with a dragon grows, and what it gives (#650).
+    pub bond: BondRules,
 }
 
 /// The bestiary's file name in a data directory.
@@ -109,9 +112,11 @@ pub const WEATHER_FILE: &str = "weather.ron";
 pub const WISHES_FILE: &str = "wishes.ron";
 /// The calendar's file name in a data directory.
 pub const CALENDAR_FILE: &str = "calendar.ron";
+/// The dragon bond's file name in a data directory.
+pub const BOND_FILE: &str = "bond.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 19] = [
+pub const FILES: [&str; 20] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -131,6 +136,7 @@ pub const FILES: [&str; 19] = [
     WEATHER_FILE,
     WISHES_FILE,
     CALENDAR_FILE,
+    BOND_FILE,
 ];
 
 impl Tables {
@@ -203,6 +209,9 @@ impl Tables {
         }
         if let Some(text) = read(CALENDAR_FILE) {
             tables.calendar = Calendar::from_ron(&text).map_err(|error| named(CALENDAR_FILE, error))?;
+        }
+        if let Some(text) = read(BOND_FILE) {
+            tables.bond = BondRules::from_ron(&text).map_err(|error| named(BOND_FILE, error))?;
         }
         Ok(tables)
     }
