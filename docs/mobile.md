@@ -146,3 +146,31 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **App ID**: `io.github.enceladuspy.alaz`, with `.test` for the test edition and `.debug` for debug APKs. The ID for the stores is still to be chosen (#74).
 - **`androidx.games:games-activity`** must stay the version the `android-activity` crate in `Cargo.lock` was made for:
   its README names it. Check it when Bevy is updated.
+
+## iOS
+
+An early build, to see that the game runs: the release through TestFlight is #75. There is no Xcode project.
+`scripts/ios-app.sh` builds the game's own program (`src/main.rs`) for iOS and puts it in an app folder with
+`mobile/ios/Info.plist` and `assets`.
+
+`.github/workflows/ios.yml` runs by hand (*Actions → iOS → Run workflow*) and on pull requests that change these files.
+It needs no Apple account, and keeps for 14 days:
+
+| Artifact | What it is |
+|---|---|
+| `ios-simulator-run` | Screenshots and logs of the game's first minute in an iPhone simulator. The job fails if the game stops |
+| `alaz-unsigned-ipa` | The app for a real iPhone, which must be signed before it installs |
+
+On a Mac with Xcode:
+
+```bash
+rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+scripts/ios-app.sh simulator && scripts/ios-smoke.sh ios-run
+scripts/ios-app.sh device
+```
+
+**Signing.** An iPhone takes only apps signed with a certificate from Apple; a key of our own, as on Android, does not
+do. With a free Apple ID, a tool such as Sideloadly or AltStore signs the `.ipa` for your own phone, for 7 days at a
+time. Builds for others (TestFlight, the App Store) need the paid Apple Developer Program.
+
+**Still missing** (#75): an icon, a loading screen, safe areas, vibration, sharing, and the silent switch.
