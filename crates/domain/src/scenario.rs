@@ -270,6 +270,10 @@ pub struct Conditions {
     pub weather: Option<String>,
     /// How often weather rolled in, at least.
     pub weather_risen_at_least: Option<u32>,
+    /// The wild herds that came, and the foes they ran over (#633).
+    pub herds_at_least: Option<u32>,
+    pub trampled_at_least: Option<u32>,
+    pub trampled_at_most: Option<u32>,
     /// The wishing tree's bargain in force (`"Gale"`, ...; `""`: none; #615).
     pub wish: Option<String>,
     /// How many ribbons were tied, at least.
@@ -349,6 +353,8 @@ pub struct Snapshot {
     /// rolled in (#608).
     pub weather: String,
     pub weather_risen: u32,
+    pub herds: u32,
+    pub trampled: u32,
     /// The bargain in force, empty without one, and the ribbons tied so far.
     pub wish: String,
     pub ribbons_tied: u32,
@@ -491,6 +497,11 @@ impl Conditions {
             failures.push(format!("{} lairs are open, expected {open}", snapshot.lairs_open));
         }
         failures.extend(at_least(snapshot.weather_risen, self.weather_risen_at_least, "times weather rose"));
+        failures.extend(at_least(snapshot.herds, self.herds_at_least, "herds"));
+        failures.extend(at_least(snapshot.trampled, self.trampled_at_least, "foes trampled"));
+        if let Some(most) = self.trampled_at_most.filter(|&most| snapshot.trampled > most) {
+            failures.push(format!("foes trampled is {}, expected <= {most}", snapshot.trampled));
+        }
         if let Some(weather) = self.weather.as_ref().filter(|weather| **weather != snapshot.weather) {
             failures.push(format!("weather is {:?}, expected {weather:?}", snapshot.weather));
         }
@@ -605,6 +616,8 @@ mod tests {
             lairs_open: 2,
             weather: String::new(),
             weather_risen: 0,
+            herds: 0,
+            trampled: 0,
             wish: String::new(),
             ribbons_tied: 0,
         }

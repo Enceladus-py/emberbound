@@ -172,6 +172,9 @@ pub enum Command {
     PlantTree,
     /// Have the balbal of the hero who fell last stand now (#627).
     SetBalbal,
+    /// Have a wild herd come now (#633), unless the hero is badly hurt or a
+    /// tide runs.
+    CallHerd,
     /// Move the hero to `pos`.
     Teleport {
         pos: Point,
@@ -205,6 +208,7 @@ impl Command {
                 | Command::BringWeather
                 | Command::PlantTree
                 | Command::SetBalbal
+                | Command::CallHerd
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
                 | Command::Hurt { .. }

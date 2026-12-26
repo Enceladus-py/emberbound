@@ -398,6 +398,10 @@ pub(crate) fn apply_commands(
                 sent.stats.weather.hasten();
                 Turn::Next
             }
+            Command::CallHerd => {
+                sent.stats.herd.hasten();
+                Turn::Next
+            }
             Command::SetBalbal => {
                 sent.stats.shade.hasten();
                 Turn::Next

@@ -14,6 +14,7 @@ mod pickup_text;
 mod recoil;
 mod whistle;
 
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::prelude::*;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -29,7 +30,15 @@ pub(crate) fn plugin(app: &mut App) {
         pickup_text::plugin,
         recoil::plugin,
         whistle::plugin,
-    ));
+    ))
+    .add_systems(Startup, keep_text_laid_out);
+}
+
+/// An empty text that is always in sight. Bevy lays out changed words on the
+/// field only if some `Text2d` was in sight the frame before, and else forgets
+/// that they changed: they would come up with what they last said (#634).
+fn keep_text_laid_out(mut commands: Commands) {
+    commands.spawn((Text2d::default(), NoFrustumCulling));
 }
 
 #[cfg(test)]

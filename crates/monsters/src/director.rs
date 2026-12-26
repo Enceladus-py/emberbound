@@ -153,6 +153,7 @@ pub(crate) fn plugin(app: &mut App) {
                     crate::wishes::tend_tree,
                     crate::wishes::mend_by_kills,
                     crate::shade::tend_balbal,
+                    crate::herd::run_herd,
                     crate::weather::come_down.before(crate::spawning::recall_strays),
                 )
                     .chain()

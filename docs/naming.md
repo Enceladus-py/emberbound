@@ -252,6 +252,11 @@ breath / Taş soluk, Withering breath / Solduran soluk. Mixes: Burning laughter 
 kahkaha, Lava flow / Lav akışı, Falling ash / Yağan kül, Forge fury / Ocak öfkesi, Dark
 bargain / Karanlık pazarlık, Gravestone / Mezar taşı.
 
+### The wild herd (#633)
+
+**Yılkı** is the herd of horses left to run wild on the steppe. English says
+*wild herd*.
+
 ### The balbal (#627)
 
 **Balbal** is the carved stone the old Turks set for the fallen; it keeps its

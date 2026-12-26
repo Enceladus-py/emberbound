@@ -662,6 +662,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         lairs_open: stats.hunt.open().count(),
         weather: stats.weather.now.map(|now| format!("{:?}", now.spec.kind)).unwrap_or_default(),
         weather_risen: stats.weather.risen,
+        herds: stats.herd.came,
+        trampled: stats.herd.trampled,
         wish: stats.wishes.bound.map(|(wish, _)| format!("{wish:?}")).unwrap_or_default(),
         ribbons_tied: stats.wishes.tied,
     }
@@ -908,6 +910,10 @@ pub fn dump(world: &mut World) -> String {
             format!("{{\"wish\":\"{:?}\",\"at\":[{x:.0},{y:.0}]}}", tree.ribbons[index])
         });
         let _ = write!(out, "\"tree\":[{}],", ribbons.join(","));
+    }
+    if let Some(herd) = stats.herd.now {
+        let ((x, y), (a, b)) = (herd.middle, herd.way);
+        let _ = write!(out, "\"herd\":{{\"middle\":[{x:.0},{y:.0}],\"way\":[{a:.2},{b:.2}]}},");
     }
     if let Some((x, y)) = stats.shade.stone {
         let _ = write!(out, "\"balbal\":[{x:.0},{y:.0}],");

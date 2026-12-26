@@ -286,6 +286,8 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         WishName(wish) => super::wishes::name(wish),
         WishGift(wish) => super::wishes::gift(wish),
         WishPrice(wish) => super::wishes::price(wish),
+        Herd => ["The ground trembles", "Yer titriyor"],
+        HerdHint => ["A wild herd! Off its track", "Yılkı geliyor! Yolundan çekil"],
         Balbal => ["Your balbal", "Senin balbalın"],
         BalbalHint => [
             "A stone for your last fall. Come near, and your shade rises",

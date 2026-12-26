@@ -66,6 +66,9 @@ pub struct Pacing {
     /// the shipped numbers).
     #[serde(default)]
     pub shade: crate::shade::ShadeRules,
+    /// The wild herd (#633; left out: the shipped numbers).
+    #[serde(default)]
+    pub herd: crate::herd::HerdRules,
     /// Who comes once a realm is cleared (left out: the shipped numbers).
     #[serde(default)]
     pub gate: GateRules,
@@ -474,6 +477,7 @@ impl Pacing {
         self.spawning.validate()?;
         self.grudge.validate()?;
         self.shade.validate()?;
+        self.herd.validate()?;
         let Trials { most, difficulty, monster_cap, boss_health, gold_percent: _ } = self.trials;
         check_numbers(
             "trials",

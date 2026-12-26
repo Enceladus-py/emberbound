@@ -332,19 +332,17 @@ fn row(library: &SpriteLibrary, entry: Entry) -> impl Bundle + use<> {
         children![
             map_icon(library, entry.icon, ICON),
             (
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(6),
-                    // Set, not at most: a text measured wider than it is laid
-                    // out loses a line, and the next runs over it (#632).
-                    width: px(LIST_WIDTH - 56.0),
-                    ..default()
-                },
+                Node { width: px(LIST_WIDTH - 56.0), ..default() },
                 Pickable::IGNORE,
-                children![
+                // One text, so the distance always comes after the last line: as
+                // two, a long Turkish line lay over it (#632).
+                children![(
                     label(entry.text, font::SMALL, color),
-                    label(entry.away.unwrap_or_default(), font::SMALL, theme::XP),
-                ],
+                    Children::spawn(SpawnIter(entry.away.into_iter().map(|away| {
+                        let away = TextSpan::new(format!("\n{away}"));
+                        (away, theme::text_font(font::SMALL), TextColor(theme::XP))
+                    }))),
+                )],
             ),
         ],
     )
