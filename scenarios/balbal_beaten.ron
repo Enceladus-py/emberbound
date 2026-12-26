@@ -1,0 +1,17 @@
+// The balbal (#627): the hero who fell last bore a longsword. The hero comes
+// to their stone, the shade rises, and beaten it gives back a Whetted Edge.
+(
+    seed: 3,
+    ticks: 200,
+    foes: [Slime],
+    shade: (weapon: Longsword, boon: WhettedEdge),
+    commands: [
+        Wait(ticks: 5), SetBalbal, Wait(ticks: 5), Teleport(pos: (-456.0, -120.0)), Wait(ticks: 20), Heal,
+        Wait(ticks: 40), SmiteMonsters,
+    ],
+    expect: [
+        At(tick: 9, shade_risen: false),
+        At(tick: 60, shade_risen: true, shade_beaten: false, hero_alive: true),
+        At(tick: 120, until: 200, shade_risen: true, shade_beaten: true, hero_alive: true),
+    ],
+)

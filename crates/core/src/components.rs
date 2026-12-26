@@ -4,6 +4,7 @@ use emberbound_domain::combat;
 use emberbound_domain::grudge::Grudge;
 use emberbound_domain::math;
 use emberbound_domain::objective::EliteTrait;
+use emberbound_domain::shade::Shade;
 
 /// The hero. Exactly one exists during a run. Spawned by `world` with at
 /// least: `Transform`, `Sprite`, [`Health`], [`Armor`], [`Team::Hero`],
@@ -44,6 +45,12 @@ pub struct Elite {
 /// grudge (the app) and drops an item of gear for sure (`combat`).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrudgeFoe(pub Grudge);
+
+/// Marks the shade of the hero who fell last (#627), risen at their balbal.
+/// Spawned by `monsters`, drawn as that hero in shadow. Its death is no kill
+/// ([`crate::ActorDied::raised`]); the app gives back the kut it held.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShadeFoe(pub Shade);
 
 /// A lesser monster a summoner boss raised, and the boss that raised it
 /// (each summoner counts only its own against its cap). Spawned by

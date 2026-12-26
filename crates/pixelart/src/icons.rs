@@ -320,10 +320,12 @@ pub enum MapIcon {
     LairRunaway,
     /// The wishing tree (#615).
     Wish,
+    /// The balbal of the hero who fell last (#627).
+    Balbal,
 }
 
 impl MapIcon {
-    pub const ALL: [MapIcon; 33] = [
+    pub const ALL: [MapIcon; 34] = [
         MapIcon::HeroUp,
         MapIcon::HeroUpRight,
         MapIcon::HeroRight,
@@ -357,6 +359,7 @@ impl MapIcon {
         MapIcon::LairGiant,
         MapIcon::LairRunaway,
         MapIcon::Wish,
+        MapIcon::Balbal,
     ];
 }
 

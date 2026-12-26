@@ -55,6 +55,7 @@ use emberbound_domain::objective::ObjectiveKind;
 use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_domain::realm::Realms;
+use emberbound_domain::roster::WeaponId;
 use emberbound_ui::CampHero;
 
 /// One step of the tour.
@@ -100,6 +101,10 @@ enum Step {
     Aged(f32),
     /// Put the hero so many units below the wishing tree's right ribbon.
     ToTree { off: f32 },
+    /// Have a hero with this weapon have fallen last (#627).
+    Fallen(WeaponId),
+    /// Stand this far below the balbal.
+    ToStone { off: f32 },
     /// From here on a boss comes as soon as its kills are in, however early.
     BossesSoon,
     /// Have the dragon friend hold the powers of these meals.
@@ -714,6 +719,23 @@ fn wishes() -> Vec<Step> {
         Step::Wait(130),
         Step::Send(vec![Command::Heal]),
         Step::Shot("wish-tied".into()),
+        // A run starts only from outside one.
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
+        Step::Clear,
+        // The balbal (#627): the stone, and the shade beside it.
+        Step::Fallen(WeaponId::Longbow),
+        Step::Send(vec![Command::StartRun { seed: Some(3) }]),
+        Step::Reach(GameState::InRun),
+        Step::Wait(30),
+        Step::Send(vec![Command::SetBalbal]),
+        Step::Wait(20),
+        Step::ToStone { off: 60.0 },
+        Step::Wait(40),
+        Step::Shot("balbal-found".into()),
+        Step::ToStone { off: 24.0 },
+        Step::Wait(30),
+        Step::Shot("balbal-shade".into()),
         Step::Wait(10),
     ]
 }
@@ -1273,6 +1295,19 @@ fn run_tour(
                 if let Some((x, y)) =
                     world.resource::<RunStats>().wishes.tree.map(|tree| tree.ribbon(1, rules))
                 {
+                    let pos = (x, y - off);
+                    world.resource_mut::<CommandQueue>().push_back(Command::Teleport { pos });
+                }
+            });
+            true
+        }
+        Step::Fallen(weapon) => {
+            profile.shade = Some(emberbound_domain::shade::Shade { weapon, boon: Boon::WhettedEdge });
+            true
+        }
+        Step::ToStone { off } => {
+            commands.queue(move |world: &mut World| {
+                if let Some((x, y)) = world.resource::<RunStats>().shade.stone {
                     let pos = (x, y - off);
                     world.resource_mut::<CommandQueue>().push_back(Command::Teleport { pos });
                 }

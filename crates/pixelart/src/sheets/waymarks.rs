@@ -426,6 +426,35 @@ pub fn morsel() -> Vec<Canvas> {
         .collect()
 }
 
+/// 14x22 balbal (#627): a standing stone carved as a man, moustached, who
+/// holds a cup before him, moss at his foot.
+pub fn balbal() -> Vec<Canvas> {
+    vec![outlined_art(&[
+        "..............",
+        ".....3332.....",
+        "....333322....",
+        "...33333221...",
+        "...31133112...",
+        "...33k33k21...",
+        "...33322221...",
+        "...31112111...",
+        "...3k332k21...",
+        "....333221....",
+        "...33222211...",
+        "..3333222211..",
+        "..3323222121..",
+        "..331yyyy121..",
+        "..3331yy1121..",
+        "..33222yy211..",
+        "..3322222211..",
+        "..3311111111..",
+        "..3322222211..",
+        "..G322222G11..",
+        ".lGG22G11GGGl.",
+        "..............",
+    ])]
+}
+
 /// 30x34 wishing tree (#615): a white birch hung with cloth ribbons, which
 /// sway over four frames.
 pub fn wishing_tree() -> Vec<Canvas> {

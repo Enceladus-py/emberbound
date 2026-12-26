@@ -14,6 +14,7 @@
 
 mod achievements;
 mod announce;
+mod balbal;
 mod boon_strip;
 mod boons;
 mod carousel;
@@ -79,7 +80,7 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             map::plugin,
-            (objectives::plugin, hunt::plugin, wishes::plugin, calendar::plugin),
+            (objectives::plugin, hunt::plugin, wishes::plugin, calendar::plugin, balbal::plugin),
             pad::plugin,
             boons::plugin,
             pause::plugin,

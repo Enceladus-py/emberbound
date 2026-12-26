@@ -170,6 +170,8 @@ pub enum Command {
     BringWeather,
     /// Have the next wishing tree stand now, if no boss is out (#615).
     PlantTree,
+    /// Have the balbal of the hero who fell last stand now (#627).
+    SetBalbal,
     /// Move the hero to `pos`.
     Teleport {
         pos: Point,
@@ -202,6 +204,7 @@ impl Command {
                 | Command::SpawnHorde { .. }
                 | Command::BringWeather
                 | Command::PlantTree
+                | Command::SetBalbal
                 | Command::Teleport { .. }
                 | Command::SetHealth { .. }
                 | Command::Hurt { .. }

@@ -42,6 +42,7 @@ use emberbound_domain::grudge::Grudge;
 use emberbound_domain::potions::{Belt, BeltEffects, PotionId};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
+use emberbound_domain::shade::Shade;
 
 pub struct CommandsPlugin;
 
@@ -78,6 +79,8 @@ pub struct RunRecording {
     belt: Belt,
     /// The grudge the run started with (#559).
     grudge: Option<Grudge>,
+    /// The shade whose stone stands in the run (#627).
+    shade: Option<Shade>,
     /// The animal's year the run passes in (#624).
     year: Option<Year>,
     /// The Ember Trial picked for the run.
@@ -106,6 +109,7 @@ impl RunRecording {
             belt: if self.belt.is_empty() { vec![] } else { self.belt.0.to_vec() },
             grudge: self.grudge,
             year: self.year,
+            shade: self.shade,
             trial: self.trial,
             cleared: self.cleared,
             daily: self.daily,
@@ -147,6 +151,7 @@ fn start_recording(
         forge: profile.forge.active().clone(),
         belt: belt.0,
         grudge: stats.grudge.foe,
+        shade: stats.shade.held,
         year: stats.wishes.year.map(|(year, _)| year),
         // As run setup plays it: at most the realm's open trial.
         trial: profile.trial.min(profile.trials_open(profile.selected.realm, tuning.director.trials.most)),
@@ -391,6 +396,10 @@ pub(crate) fn apply_commands(
             }
             Command::BringWeather => {
                 sent.stats.weather.hasten();
+                Turn::Next
+            }
+            Command::SetBalbal => {
+                sent.stats.shade.hasten();
                 Turn::Next
             }
             Command::PlantTree => {

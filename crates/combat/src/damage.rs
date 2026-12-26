@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use emberbound_core::{
     ActorDied, ActorKind, Announce, Armor, Body, Cursed, DamageApplied, DamageRequest, Dragon, FxKind,
     FxRequest, GameRng, Health, HeroState, HydraHead, Invulnerable, Knockback, Language, Monster, Player,
-    Raised, ScreenShake, Shielded, Team, Tuning,
+    Raised, ScreenShake, ShadeFoe, Shielded, Team, Tuning,
 };
 use emberbound_domain::boons::Boon;
 use emberbound_domain::combat::resolve_hit;
@@ -59,7 +59,8 @@ type Victim = (
     Option<&'static Dragon>,
     Option<&'static Cursed>,
     Option<&'static Shielded>,
-    Has<Raised>,
+    // No kill, either of them: one a boss raised, the hero's own shade.
+    (Has<Raised>, Has<ShadeFoe>),
     Option<&'static HydraHead>,
 );
 
@@ -138,7 +139,7 @@ pub fn resolve(
             dragon,
             cursed,
             shielded,
-            raised,
+            (raised, shade),
             head,
         )) = victims.get_mut(request.target)
         else {
@@ -305,7 +306,7 @@ pub fn resolve(
             continue;
         }
 
-        died.write(ActorDied { entity: request.target, kind, position, raised });
+        died.write(ActorDied { entity: request.target, kind, position, raised: raised || shade });
         match kind {
             ActorKind::Hero => {}
             ActorKind::Monster(_) => {

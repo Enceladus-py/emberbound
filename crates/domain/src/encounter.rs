@@ -62,6 +62,10 @@ pub struct Pacing {
     /// numbers).
     #[serde(default)]
     pub grudge: crate::grudge::GrudgeRules,
+    /// The stone of the hero who fell last, and their shade (#627; left out:
+    /// the shipped numbers).
+    #[serde(default)]
+    pub shade: crate::shade::ShadeRules,
     /// Who comes once a realm is cleared (left out: the shipped numbers).
     #[serde(default)]
     pub gate: GateRules,
@@ -469,6 +473,7 @@ impl Pacing {
         }
         self.spawning.validate()?;
         self.grudge.validate()?;
+        self.shade.validate()?;
         let Trials { most, difficulty, monster_cap, boss_health, gold_percent: _ } = self.trials;
         check_numbers(
             "trials",

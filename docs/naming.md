@@ -252,6 +252,11 @@ breath / Taş soluk, Withering breath / Solduran soluk. Mixes: Burning laughter 
 kahkaha, Lava flow / Lav akışı, Falling ash / Yağan kül, Forge fury / Ocak öfkesi, Dark
 bargain / Karanlık pazarlık, Gravestone / Mezar taşı.
 
+### The balbal (#627)
+
+**Balbal** is the carved stone the old Turks set for the fallen; it keeps its
+name in English too. What rises there is *your shade* / *gölgen*.
+
 ### Grudge elites (#559)
 
 The names the monster that struck the hero down may come back under, the same

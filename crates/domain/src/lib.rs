@@ -45,6 +45,7 @@ pub mod ride;
 pub mod roster;
 pub mod scenario;
 pub mod scrolls;
+pub mod shade;
 pub mod synergy;
 pub mod tuning;
 pub mod tutorial;

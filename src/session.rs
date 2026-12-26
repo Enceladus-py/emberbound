@@ -21,6 +21,7 @@ use emberbound_domain::profile::Profile;
 use emberbound_domain::records::BestRun;
 use emberbound_domain::ride::RideEvent;
 use emberbound_domain::roster::WeaponPattern;
+use emberbound_domain::shade::{RunShade, Shade};
 
 const BOONS_PER_OFFER: usize = 3;
 /// Seconds the world lingers after the hero falls or the last dragon dies.
@@ -52,6 +53,7 @@ impl Plugin for SessionPlugin {
                     crate::objectives::track_objectives,
                     crate::objectives::renew_objectives,
                     crate::grudge::track_grudge,
+                    crate::shade::win_back,
                     grant_levels,
                     raise_vitals,
                     offer_next_boon,
@@ -200,6 +202,8 @@ fn reset_run(
     *stats = RunStats::default();
     // The daily challenge is the same for everyone: no grudge (#559).
     stats.grudge.foe = profile.grudge.filter(|_| daily.day.is_none());
+    // Nor has it a balbal (#627).
+    stats.shade = RunShade::new(profile.shade.filter(|_| daily.day.is_none()));
     // Nor has it a year (#624).
     let year = tuning.calendar.year(profile.stats.runs).filter(|_| daily.day.is_none());
     stats.wishes.year = year.map(|year| tuning.calendar.bargain(year));
@@ -547,6 +551,10 @@ fn finish_run(
             let RunGrudge { settled, killer, .. } = stats.grudge;
             let mut dice = GameRng::new(seed.current ^ GRUDGE_SALT);
             profile.grudge = Grudge::after(profile.grudge, settled, killer, &mut dice);
+            let lasted = stats.elapsed >= tuning.director.shade.least_seconds;
+            let fell = (*outcome == GameState::GameOver && lasted)
+                .then(|| Shade::of(hero.weapon, &hero.stats, &tuning.boons));
+            profile.shade = stats.shade.after(profile.shade, fell.flatten());
         }
         let objectives_done = stats.objectives_done();
         if let Some(day) = daily.day {

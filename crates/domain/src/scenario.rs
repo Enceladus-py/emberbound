@@ -59,6 +59,10 @@ pub struct Scenario {
     /// (given to the profile as a fixture, #559); none if absent.
     #[serde(default)]
     pub grudge: Option<crate::grudge::Grudge>,
+    /// The shade whose stone stands in the run, e.g. `(weapon: Longsword,
+    /// boon: WhettedEdge)` (#627); none if absent.
+    #[serde(default)]
+    pub shade: Option<crate::shade::Shade>,
     /// The animal's year the run passes in, e.g. `Leopard` (#624); none if
     /// absent.
     #[serde(default)]
@@ -243,6 +247,9 @@ pub struct Conditions {
     pub grudge_arrived: Option<bool>,
     /// Whether it has been beaten in this run.
     pub grudge_settled: Option<bool>,
+    /// Whether the hero's own shade has risen (#627), and was beaten.
+    pub shade_risen: Option<bool>,
+    pub shade_beaten: Option<bool>,
     /// How many perfect dodges the hero has made (#555).
     pub perfect_dodges_at_least: Option<u32>,
     pub perfect_dodges_at_most: Option<u32>,
@@ -325,6 +332,9 @@ pub struct Snapshot {
     /// Whether the grudge elite has come, and whether it was beaten (#559).
     pub grudge_arrived: bool,
     pub grudge_settled: bool,
+    /// Whether the hero's own shade has risen, and was beaten (#627).
+    pub shade_risen: bool,
+    pub shade_beaten: bool,
     /// Perfect dodges made this run (#555).
     pub perfect_dodges: u32,
     /// Foes knocked into something (#556), and dragon duets (#557).
@@ -457,6 +467,8 @@ impl Conditions {
         for (what, wanted, is) in [
             ("grudge_arrived", self.grudge_arrived, snapshot.grudge_arrived),
             ("grudge_settled", self.grudge_settled, snapshot.grudge_settled),
+            ("shade_risen", self.shade_risen, snapshot.shade_risen),
+            ("shade_beaten", self.shade_beaten, snapshot.shade_beaten),
         ] {
             if wanted.is_some_and(|wanted| wanted != is) {
                 failures.push(format!("{what} is {is}, expected {}", !is));
@@ -583,6 +595,8 @@ mod tests {
             stranded_loot: 0,
             grudge_arrived: false,
             grudge_settled: false,
+            shade_risen: false,
+            shade_beaten: false,
             perfect_dodges: 0,
             crashes: 0,
             duets: 0,

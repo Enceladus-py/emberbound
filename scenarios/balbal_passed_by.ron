@@ -1,0 +1,10 @@
+// The balbal (#627): a hero who keeps away from the stone meets no shade,
+// even within sight of it.
+(
+    seed: 3,
+    ticks: 300,
+    foes: [Slime],
+    shade: (weapon: Longbow, boon: KeenEye),
+    commands: [ Wait(ticks: 5), SetBalbal, Wait(ticks: 5), Teleport(pos: (-376.0, -136.0)), Wait(ticks: 90), Heal ],
+    expect: [ At(tick: 300, shade_risen: false, shade_beaten: false, hero_alive: true) ],
+)
