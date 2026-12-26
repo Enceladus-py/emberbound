@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
-use emberbound_core::{InputMode, Language, PlayerProfile, SpriteId, SpriteLibrary};
+use emberbound_core::{InputMode, Language, PlayerProfile, SpriteId, SpriteLibrary, ViewAngle};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_pixelart::{COIN, EM_PIXELS, UiIcon};
 
@@ -26,6 +26,19 @@ pub fn say(lang: Lang, key: Key) -> String {
 /// [`say`] with the line's placeholders filled by `args`.
 pub fn say_with(lang: Lang, key: Key, args: &[&dyn std::fmt::Display]) -> String {
     upper(lang, &fill(lang, key, args))
+}
+
+/// The highest a word on the field stands over the hero, in units up the
+/// screen: under the boss bar and the clock (#632).
+const HIGHEST: f32 = 80.0;
+/// The farthest its middle stands to their side: clear of the screen's edges.
+const ASIDE: f32 = 140.0;
+
+/// Where words about `at` hang, `above` it up the screen, as seen by a hero at
+/// `hero`: at `at`, or as near to it as keeps them in sight.
+pub(crate) fn in_sight(view: ViewAngle, hero: Vec2, at: Vec2, above: f32) -> Vec2 {
+    let away = view.to_screen(at - hero);
+    hero + view.to_ground(Vec2::new(away.x.clamp(-ASIDE, ASIDE), away.y.min(HIGHEST - above)))
 }
 
 #[cfg(test)]
@@ -716,5 +729,26 @@ mod coin_tests {
         let painted = runs(&mut app, label);
         assert_eq!(app.world().get::<TextFont>(painted[1].2).unwrap(), &theme::text_font(32.0));
         assert!(hidden(app.world().get::<TextFont>(label).unwrap()));
+    }
+}
+
+#[cfg(test)]
+mod sight_tests {
+    use super::*;
+
+    #[test]
+    fn words_on_the_field_stay_in_sight() {
+        let (view, hero) = (ViewAngle::ISOMETRIC, Vec2::new(300.0, -40.0));
+        let seen = |x: f32, y: f32| {
+            let at = hero + view.to_ground(Vec2::new(x, y));
+            view.to_screen(in_sight(view, hero, at, 30.0) - hero)
+        };
+        for ((x, y), kept) in [
+            ((10.0, 20.0), Vec2::new(10.0, 20.0)),
+            ((30.0, 90.0), Vec2::new(30.0, HIGHEST - 30.0)),
+            ((-400.0, -90.0), Vec2::new(-ASIDE, -90.0)),
+        ] {
+            assert!((seen(x, y) - kept).length() < 0.01, "{x} {y}");
+        }
     }
 }

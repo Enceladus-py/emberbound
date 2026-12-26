@@ -4,11 +4,14 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
-use emberbound_core::{GameState, Language, Merchant, RunStats, SpriteId, SpriteLibrary, ViewAngle, layer};
+use emberbound_core::{
+    GameState, Language, Merchant, Player, RunStats, SpriteId, SpriteLibrary, ViewAngle, layer,
+};
 use emberbound_domain::lexicon::{Key, Lang, fill, text, upper};
 use emberbound_domain::merchant::{Errand, Ware};
 
 use crate::theme;
+use crate::widgets::in_sight;
 
 /// Above their feet, in units up the screen: the price, the sign, the words.
 const PRICE_ABOVE: f32 = 14.0;
@@ -95,6 +98,7 @@ fn show_signs(
     stats: Res<RunStats>,
     language: Res<Language>,
     merchants: Query<(&Transform, &Merchant), Without<Sign>>,
+    hero: Query<&Transform, (With<Player>, Without<Sign>)>,
     mut signs: Query<(Entity, &Sign, &mut Transform, &mut Visibility, Option<(&mut Text2d, &mut TextColor)>)>,
 ) {
     let lang = language.0;
@@ -112,7 +116,11 @@ fn show_signs(
             Part::Price => (PRICE_ABOVE, PRICE_SCALE, selling),
             Part::Words => (WORDS_ABOVE, WORDS_SCALE, said.is_some()),
         };
-        let over = at.translation.truncate() + view.to_ground(Vec2::Y * above);
+        let mut at = at.translation.truncate();
+        if let (Part::Words, Ok(hero)) = (sign.part, hero.single()) {
+            at = in_sight(view, hero.translation.truncate(), at, WORDS_ABOVE);
+        }
+        let over = at + view.to_ground(Vec2::Y * above);
         *transform = Transform { translation: over.extend(layer::FX + 1.0), rotation, scale: squash * scale };
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
         let Some((mut line, mut color)) = label else { continue };
