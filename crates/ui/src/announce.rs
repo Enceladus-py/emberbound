@@ -1,7 +1,7 @@
 //! Announcement banners: centred titles for dragon arrivals and the like,
 //! on a compact rounded panel a third of the way down the screen, well
 //! under the boss bar (#405). Simultaneous announcements queue up and play
-//! one after another.
+//! one after another, each making way sooner for the next.
 
 use std::collections::VecDeque;
 
@@ -14,6 +14,9 @@ use crate::widgets::{centered_label, text_shadow};
 
 const FADE_IN: f32 = 0.35;
 const HOLD: f32 = 2.2;
+/// How long it holds when another waits (#631): long enough to read, and the
+/// next doesn't speak of what is long over.
+const BRISK_HOLD: f32 = 1.2;
 const FADE_OUT: f32 = 0.5;
 /// Design pixels the banner rises while fading in: from below, so it never
 /// passes over the boss bar.
@@ -131,6 +134,7 @@ fn banner_text(text: String, size: f32, color: Color) -> impl Bundle {
 
 fn animate(
     time: Res<Time>,
+    pending: Res<Pending>,
     mut commands: Commands,
     mut banners: Query<(Entity, &mut Banner, &mut UiTransform)>,
     mut panels: Query<(&mut BackgroundColor, &mut BorderColor), With<BannerPanel>>,
@@ -139,7 +143,7 @@ fn animate(
     let Ok((entity, mut banner, mut transform)) = banners.single_mut() else {
         return;
     };
-    banner.age += time.delta_secs();
+    banner.age = grown(banner.age, time.delta_secs(), !pending.0.is_empty());
     if banner.age >= FADE_IN + HOLD + FADE_OUT {
         commands.entity(entity).despawn();
         return;
@@ -161,6 +165,13 @@ fn animate(
     }
 }
 
+/// The banner's age `dt` later: with another `waiting`, one that has been read
+/// goes straight on to fading out.
+fn grown(age: f32, dt: f32, waiting: bool) -> f32 {
+    let read = (FADE_IN + BRISK_HOLD..FADE_IN + HOLD).contains(&age);
+    if waiting && read { FADE_IN + HOLD } else { age + dt }
+}
+
 fn hide_banners(mut banners: Query<&mut Visibility, With<Banner>>) {
     for mut visibility in &mut banners {
         *visibility = Visibility::Hidden;
@@ -170,5 +181,26 @@ fn hide_banners(mut banners: Query<&mut Visibility, With<Banner>>) {
 fn show_banners(mut banners: Query<&mut Visibility, With<Banner>>) {
     for mut visibility in &mut banners {
         *visibility = Visibility::Inherited;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Seconds a banner stays up.
+    fn stays(waiting: bool) -> f32 {
+        let (mut age, mut ticks) = (0.0, 0);
+        while age < FADE_IN + HOLD + FADE_OUT {
+            age = grown(age, 0.01, waiting);
+            ticks += 1;
+        }
+        ticks as f32 * 0.01
+    }
+
+    #[test]
+    fn a_banner_makes_way_sooner_when_another_waits() {
+        assert!((stays(false) - (FADE_IN + HOLD + FADE_OUT)).abs() < 0.05);
+        assert!((stays(true) - (FADE_IN + BRISK_HOLD + FADE_OUT)).abs() < 0.05);
     }
 }
