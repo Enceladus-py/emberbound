@@ -37,17 +37,16 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Toasts>()
         .add_systems(OnEnter(GameState::Achievements), spawn_screen)
         .add_systems(Update, (choose, go_back, scroll_to_focus).run_if(in_state(GameState::Achievements)))
-        // Kut on offer: their title is where a toast goes, so toasts wait.
+        // While something else stands where a toast goes, toasts wait.
         .add_systems(
             Update,
             (
                 collect_toasts,
-                (show_next_toast, animate_toasts).chain().run_if(not(in_state(RunPhase::ChoosingBoon))),
+                hide_toasts.run_if(top_taken),
+                (reveal_toasts, show_next_toast, animate_toasts).chain().run_if(not(top_taken)),
             )
                 .chain(),
-        )
-        .add_systems(OnEnter(RunPhase::ChoosingBoon), show_toasts::<false>)
-        .add_systems(OnExit(RunPhase::ChoosingBoon), show_toasts::<true>);
+        );
 }
 
 const LIST_WIDTH: f32 = 680.0;
@@ -427,10 +426,28 @@ fn show_next_toast(
     });
 }
 
-/// Hides the toast on screen while kut are on offer, and shows it again.
-fn show_toasts<const SHOWN: bool>(mut toasts: Query<&mut Visibility, With<Toast>>) {
+/// A board that stands where a toast goes: toasts wait while it is shown.
+#[derive(Component)]
+pub(crate) struct TopBoard;
+
+/// Whether kut on offer, whose title is where a toast goes, or a
+/// [`TopBoard`] take the toasts' place.
+fn top_taken(phase: Option<Res<State<RunPhase>>>, boards: Query<&Visibility, With<TopBoard>>) -> bool {
+    phase.is_some_and(|phase| *phase.get() == RunPhase::ChoosingBoon)
+        || boards.iter().any(|board| *board != Visibility::Hidden)
+}
+
+/// Hides the toast on screen; its time stands still meanwhile.
+fn hide_toasts(mut toasts: Query<&mut Visibility, With<Toast>>) {
     for mut visibility in &mut toasts {
-        *visibility = if SHOWN { Visibility::Inherited } else { Visibility::Hidden };
+        visibility.set_if_neq(Visibility::Hidden);
+    }
+}
+
+/// Shows it again.
+fn reveal_toasts(mut toasts: Query<&mut Visibility, With<Toast>>) {
+    for mut visibility in &mut toasts {
+        visibility.set_if_neq(Visibility::Inherited);
     }
 }
 
@@ -668,6 +685,17 @@ mod tests {
         assert!(matches!(hidden[..], [(_, Visibility::Hidden)]), "{hidden:?}");
         assert_eq!(toasts(&mut app), hidden, "its time stands still");
         phase(&mut app, RunPhase::Fighting);
+        let back = toasts(&mut app);
+        assert!(matches!(back[..], [(_, Visibility::Inherited)]), "{back:?}");
+        // So it is under a board that stands there, until that is gone.
+        let board = app.world_mut().spawn((TopBoard, Visibility::Inherited)).id();
+        app.update();
+        let under = toasts(&mut app);
+        assert!(matches!(under[..], [(_, Visibility::Hidden)]), "{under:?}");
+        app.update();
+        assert_eq!(toasts(&mut app), under, "its time stands still");
+        *app.world_mut().get_mut::<Visibility>(board).unwrap() = Visibility::Hidden;
+        app.update();
         let back = toasts(&mut app);
         assert!(matches!(back[..], [(_, Visibility::Inherited)]), "{back:?}");
     }

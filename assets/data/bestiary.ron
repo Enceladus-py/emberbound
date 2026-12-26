@@ -188,14 +188,14 @@
         ),
         (
             kind: MummyArcher,
-            max_health: 26.0,
+            max_health: 22.0,
             speed: 30.0,
             contact_damage: 6.0,
             armor: 1.0,
             xp_reward: 4,
             radius: 6.0,
             flies: false,
-            behavior: Skirmish(preferred_distance: 96.0, shot_cooldown: 2.4, shot_damage: 8.0, shot_speed: 130.0),
+            behavior: Skirmish(preferred_distance: 96.0, shot_cooldown: 2.8, shot_damage: 8.0, shot_speed: 120.0),
         ),
         // A dune scorpion's touch poisons: the hero loses `per_second` health
         // a second for `seconds` (never below 1 health).

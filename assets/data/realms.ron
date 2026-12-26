@@ -203,12 +203,12 @@
                 (
                     dragons_slain: 0,
                     after_seconds: 45.0,
-                    monsters: [(DuneScorpion, 2.0), (Scarab, 3.0), (MummyArcher, 1.0)],
+                    monsters: [(DuneScorpion, 2.0), (Scarab, 3.0), (MummyArcher, 0.5)],
                 ),
                 (
                     dragons_slain: 0,
                     after_seconds: 110.0,
-                    monsters: [(DuneScorpion, 3.0), (Scarab, 2.5), (MummyArcher, 1.5), (Vulture, 2.0)],
+                    monsters: [(DuneScorpion, 2.0), (Scarab, 3.0), (MummyArcher, 1.0), (Vulture, 2.0)],
                 ),
                 (
                     dragons_slain: 0,
@@ -230,7 +230,7 @@
                         (MummyArcher, 2.5),
                         (Vulture, 1.5),
                         (BurstBeetle, 1.5),
-                        (SandWurm, 1.5),
+                        (SandWurm, 1.0),
                     ],
                 ),
                 (
