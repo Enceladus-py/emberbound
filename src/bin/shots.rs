@@ -48,7 +48,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
-use emberbound_domain::hub::NpcId;
+use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::hunt::Meal;
 use emberbound_domain::lexicon::Lang;
 use emberbound_domain::objective::ObjectiveKind;
@@ -117,6 +117,8 @@ enum Step {
     Dress(emberbound_domain::looks::Skin, Option<emberbound_domain::looks::Dye>),
     /// Walk the hero over to someone of the camp, who greets them.
     Visit(NpcId),
+    /// Walks the camp's hero to a place, as a tap on its sign does.
+    Head(PlaceId),
     /// Walk the hero to a place in the camp or on its path.
     Stroll(f32, f32),
     /// Draw in this graphics quality.
@@ -211,7 +213,7 @@ fn camp() -> Vec<Step> {
         Step::Visit(NpcId::DragonKeeper),
         Step::Wait(20),
         shot("walk"),
-        Step::Wait(100),
+        Step::Wait(420),
         shot("keeper"),
         Step::Go(GameState::Dragons),
         Step::Wait(20),
@@ -228,7 +230,11 @@ fn camp() -> Vec<Step> {
         shot("keeper-after-picking-another-dragon"),
     ];
     for &npc in NpcId::ALL.iter().filter(|&&npc| npc != NpcId::DragonKeeper) {
-        steps.extend([Step::Visit(npc), Step::Wait(150), shot(npc.slug())]);
+        // Far enough for a walk from one end of the camp to the other.
+        steps.extend([Step::Visit(npc), Step::Wait(420), shot(npc.slug())]);
+    }
+    for &place in PlaceId::ALL {
+        steps.extend([Step::Head(place), Step::Wait(520), shot(&format!("place-{}", place.slug()))]);
     }
     // Down there, where most of the first hall was beaten by now.
     steps.extend([Step::Go(GameState::Undercity), Step::Wait(40), shot("undercity-hall")]);
@@ -242,8 +248,9 @@ fn camp() -> Vec<Step> {
 fn cliff() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("cliff-{name}"));
     let mut steps = vec![Step::Go(GameState::Hearth), Step::Wait(60)];
-    // Round the alchemist, for one who comes from the undercity.
-    steps.extend([Step::Stroll(-88.0, -42.0), Step::Stroll(0.0, -36.0), Step::Stroll(100.0, -6.0)]);
+    // Back to the fire, for one who comes from the undercity.
+    steps.extend([Step::Head(PlaceId::Hearth), Step::Wait(420)]);
+    steps.extend([Step::Stroll(36.0, -22.0), Step::Stroll(100.0, -6.0)]);
     let trail = emberbound_domain::hub::HubTable::shipped().trail;
     for (index, &(x, y)) in trail.path.iter().enumerate().skip(1) {
         steps.extend([Step::Stroll(x, y), shot(&format!("path-{index}"))]);
@@ -1397,6 +1404,10 @@ fn run_tour(
         }
         Step::Visit(npc) => {
             camp.visit(npc);
+            true
+        }
+        Step::Head(place) => {
+            camp.go(place);
             true
         }
         // As fast as the hero walks at 60 frames a second.
