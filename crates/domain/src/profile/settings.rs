@@ -208,6 +208,9 @@ pub struct Settings {
     pub simple_menu: bool,
     /// Share anonymous play stats (#71). Off until the player turns it on.
     pub analytics: bool,
+    /// Whether the player chose about the play stats: they are asked once,
+    /// in the camp after their first run ([`super::Profile::asks_to_share`]).
+    pub analytics_asked: bool,
     pub volumes: Volumes,
     /// High unless the player or the game's one look at the frame rate
     /// lowered it (#70). A save from before it loads as High, unset.
@@ -219,6 +222,12 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// The player shares their play stats, or not: they are not asked again.
+    pub fn choose_analytics(&mut self, share: bool) {
+        self.analytics = share;
+        self.analytics_asked = true;
+    }
+
     /// The player picks `language` on the Settings screen: it holds from then
     /// on, whatever the device speaks.
     pub fn choose_language(&mut self, language: Lang) {
@@ -268,6 +277,7 @@ impl Default for Settings {
             show_fps: false,
             simple_menu: false,
             analytics: false,
+            analytics_asked: false,
             volumes: Volumes::default(),
             graphics: GraphicsQuality::High,
             graphics_set_by: QualitySetBy::Default,

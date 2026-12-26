@@ -397,7 +397,15 @@ pub fn swing(
             .map(|(_, transform, _, body)| (transform.translation.truncate() - origin, body.radius))
             .collect();
         let hero_radius = hero_body.map_or(tuning.roster.movement.body_radius, |body| body.radius);
-        let distance = clear_landing(facing, reach, hero_radius, &bodies, patterns.dash_cut.landing_margin);
+        // Kuts can stretch the reach past what a lunge covers in its time
+        // (`world`'s `take_lunge`): she lands clear of where it stops.
+        let movement = &tuning.roster.movement;
+        let speed = (hero_state.stats.speed(health.fraction()) * movement.dash_speed_factor).max(1.0);
+        let step = time.delta_secs().max(f32::EPSILON);
+        let carry =
+            speed * emberbound_core::ViewAngle::get().stretch(facing) * step * movement.lunge_max_steps(step);
+        let margin = patterns.dash_cut.landing_margin;
+        let distance = clear_landing(facing, reach.min(carry), hero_radius, &bodies, margin);
         // Backing away, she cuts where she stands: the blade never carries
         // her into what she is leaving (#468).
         let backing_away = intent.movement.dot(facing) < 0.0;

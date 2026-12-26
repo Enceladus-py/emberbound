@@ -131,6 +131,12 @@ impl CommandQueue {
     }
 }
 
+/// There from the start where this build can send play stats somewhere (the
+/// web game with a stats receiver): only there is the player asked to share
+/// them.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct CanSendStats;
+
 /// Who the hero is, and their stats and progression, for the current run.
 /// Reset by the app on [`crate::RunSetup::Reset`]; boons are applied by the app.
 #[derive(Resource, Debug, Clone, Copy, Default)]
@@ -714,7 +720,7 @@ mod tests {
         assert_eq!((stats.purse(), stats.gold_spent), (15, 45));
         assert_eq!(stats.payout(false, 0).total(), 15);
         stats.kills += 10;
-        assert_eq!(stats.payout(true, 0).total(), 70 + 35 - 45, "the clear's share counts all it earned");
+        assert_eq!(stats.payout(true, 0).total(), 70 + 52 - 45, "the clear's share counts all it earned");
     }
 
     #[test]

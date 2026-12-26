@@ -413,7 +413,7 @@ mod tests {
         let chain: Vec<_> = woods.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
         assert_eq!(
             chain,
-            [(BossKind::MossWyrm, 50), (BossKind::FrostDrake, 60), (BossKind::AshenTyrant, 75)]
+            [(BossKind::MossWyrm, 40), (BossKind::FrostDrake, 50), (BossKind::AshenTyrant, 65)]
         );
         assert_eq!(woods.final_boss(), Some(BossKind::AshenTyrant));
         assert_eq!(woods.stages.len(), 6);
@@ -501,7 +501,7 @@ mod tests {
         let chain: Vec<_> = snow.bosses.iter().map(|step| (step.boss, step.kills_to_lure)).collect();
         assert_eq!(
             chain,
-            [(BossKind::YetiChieftain, 50), (BossKind::FrostShaman, 60), (BossKind::FrostDrakeTrue, 75)]
+            [(BossKind::YetiChieftain, 40), (BossKind::FrostShaman, 50), (BossKind::FrostDrakeTrue, 65)]
         );
         assert_eq!(snow.final_boss(), Some(BossKind::FrostDrakeTrue));
         assert!(!woods.bosses.iter().any(|step| chain.iter().any(|(boss, _)| *boss == step.boss)));
@@ -943,10 +943,10 @@ mod tests {
         assert!(marsh.bosses.iter().all(|step| step.with.is_empty()));
         assert_eq!(marsh.final_boss(), Some(Hydra));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
-        // Its first boss comes sooner than the woods' (#72), the rest alike.
-        assert_eq!(lures(marsh)[..3], [40, 60, 75]);
+        // The kills it takes are the woods'.
+        assert_eq!(lures(marsh)[..3], [40, 50, 65]);
         assert_eq!(lures(marsh)[1..3], lures(woods)[1..]);
-        assert_eq!(marsh.bosses[3].kills_to_lure, 90);
+        assert_eq!(marsh.bosses[3].kills_to_lure, 75);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Marsh) {
             assert!(
                 spec.bosses.iter().flat_map(BossStep::bosses).all(|boss| !chain.contains(&boss)),
@@ -968,8 +968,8 @@ mod tests {
         assert_eq!(chain, [ScorpionQueen, TombGuardian, SandSerpent]);
         assert_eq!(dunes.final_boss(), Some(SandSerpent));
         let lures = |spec: &RealmSpec| spec.bosses.iter().map(|step| step.kills_to_lure).collect::<Vec<_>>();
-        // Its first boss comes sooner than the woods' (#72), the rest alike.
-        assert_eq!(lures(dunes), [40, 60, 75]);
+        // The kills it takes are the woods'.
+        assert_eq!(lures(dunes), [40, 50, 65]);
         assert_eq!(lures(dunes)[1..], lures(woods)[1..]);
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Sunscar) {
             let fought = spec.bosses.iter().flat_map(BossStep::bosses).filter(|boss| chain.contains(boss));
@@ -1010,7 +1010,7 @@ mod tests {
         assert!(!rematch_last.wins_on(SandSerpent, 5), "two of the elders still stand");
         assert!(rematch_last.wins_on(SandSerpent, 6));
         let lures: Vec<_> = caldera.bosses.iter().map(|step| step.kills_to_lure).collect();
-        assert_eq!(lures, [30, 60, 75, 90, 105]);
+        assert_eq!(lures, [30, 50, 60, 70, 75]);
         let own = [ObsidianColossus, ImpLord, WraithQueen, AshenTyrantTrue];
         for (realm, spec) in realms.realms.iter().filter(|(realm, _)| **realm != RealmId::Caldera) {
             assert!(

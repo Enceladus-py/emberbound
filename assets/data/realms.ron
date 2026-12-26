@@ -22,7 +22,7 @@
 // arrives as a whole pack. `bosses` is the realm's boss chain in the order
 // it is fought, each lured out by `kills_to_lure` kills since the previous
 // boss fell, though never before `seconds` have passed since then: together
-// they make a clear take about 20 minutes (#596). A step may bring other
+// they make a clear take about 12 minutes, 15 in the longer chains. A step may bring other
 // bosses `with` it, fought at the same time; the next step is lured only once
 // every boss of it has fallen. A chain may be as long as the realm needs (most hold three, Sazkara's four,
 // Kulzar's five steps). The run is won when the last boss of the chain falls.
@@ -56,12 +56,12 @@
             // The monster mix grows nastier with every elder slain.
             stages: [
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(Slime, 1.0)]),
-                (dragons_slain: 0, after_seconds: 25.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.0)]),
+                (dragons_slain: 0, after_seconds: 15.0, monsters: [(Slime, 6.0), (Bat, 3.0), (Goblin, 1.5)]),
                 // The newer foes (#598) come in before the first boss does.
                 (
                     dragons_slain: 0,
                     after_seconds: 110.0,
-                    monsters: [(Slime, 4.0), (Bat, 3.0), (Goblin, 2.0), (Boar, 1.5)],
+                    monsters: [(Slime, 5.0), (Bat, 3.0), (Goblin, 2.0), (Boar, 0.8)],
                 ),
                 (
                     dragons_slain: 0,
@@ -81,9 +81,9 @@
             ],
             // Yosgar, Buzhan, then Kulhan.
             bosses: [
-                (boss: MossWyrm, kills_to_lure: 50, seconds: 330.0),
-                (boss: FrostDrake, kills_to_lure: 60, seconds: 390.0),
-                (boss: AshenTyrant, kills_to_lure: 75, seconds: 420.0),
+                (boss: MossWyrm, kills_to_lure: 40, seconds: 150.0),
+                (boss: FrostDrake, kills_to_lure: 50, seconds: 180.0),
+                (boss: AshenTyrant, kills_to_lure: 65, seconds: 210.0),
             ],
             // The first through its broken gate, once the chain has fallen (#359, #553).
             encore: [GoblinKing],
@@ -161,9 +161,9 @@
             // Kamayaz, the Frost shaman; then Buzhan, the elder met in
             // Yarpak Woods, in his true form at home.
             bosses: [
-                (boss: YetiChieftain, kills_to_lure: 50, seconds: 330.0),
-                (boss: FrostShaman, kills_to_lure: 60, seconds: 390.0),
-                (boss: FrostDrakeTrue, kills_to_lure: 75, seconds: 420.0),
+                (boss: YetiChieftain, kills_to_lure: 40, seconds: 150.0),
+                (boss: FrostShaman, kills_to_lure: 50, seconds: 180.0),
+                (boss: FrostDrakeTrue, kills_to_lure: 65, seconds: 210.0),
             ],
             // The first through its broken gate, once the chain has fallen (#359, #553).
             encore: [IceSentinel],
@@ -250,9 +250,9 @@
             // Sinbek, the Tomb Guardian, and last Sahrak, the Sand Serpent,
             // whose fall wins the run.
             bosses: [
-                (boss: ScorpionQueen, kills_to_lure: 40, seconds: 330.0),
-                (boss: TombGuardian, kills_to_lure: 60, seconds: 390.0),
-                (boss: SandSerpent, kills_to_lure: 75, seconds: 420.0),
+                (boss: ScorpionQueen, kills_to_lure: 40, seconds: 150.0),
+                (boss: TombGuardian, kills_to_lure: 50, seconds: 200.0),
+                (boss: SandSerpent, kills_to_lure: 65, seconds: 240.0),
             ],
             // The first through its broken gate, once the chain has fallen (#359, #553).
             encore: [DuneBreaker],
@@ -326,10 +326,10 @@
             // Leech Mother, and last Yedra, the Hydra, whose fall wins the
             // run.
             bosses: [
-                (boss: DrownedCaptain, kills_to_lure: 40, seconds: 270.0),
-                (boss: BogWitch, kills_to_lure: 60, seconds: 285.0),
-                (boss: LeechMother, kills_to_lure: 75, seconds: 285.0),
-                (boss: Hydra, kills_to_lure: 90, seconds: 300.0),
+                (boss: DrownedCaptain, kills_to_lure: 40, seconds: 150.0),
+                (boss: BogWitch, kills_to_lure: 50, seconds: 160.0),
+                (boss: LeechMother, kills_to_lure: 65, seconds: 170.0),
+                (boss: Hydra, kills_to_lure: 75, seconds: 180.0),
             ],
             // The first through its broken gate, once the chain has fallen (#359, #553).
             encore: [ReedWatcher],
@@ -412,11 +412,11 @@
             // last Kulhan in his true form, the Ash Lord, whose fall wins the
             // run and ends the game.
             bosses: [
-                (boss: ObsidianColossus, kills_to_lure: 30, seconds: 220.0),
-                (boss: ImpLord, kills_to_lure: 60, seconds: 220.0),
-                (boss: WraithQueen, kills_to_lure: 75, seconds: 220.0),
-                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 90, seconds: 220.0),
-                (boss: AshenTyrantTrue, kills_to_lure: 105, seconds: 260.0),
+                (boss: ObsidianColossus, kills_to_lure: 30, seconds: 120.0),
+                (boss: ImpLord, kills_to_lure: 50, seconds: 80.0),
+                (boss: WraithQueen, kills_to_lure: 60, seconds: 80.0),
+                (boss: MossWyrm, with: [FrostDrake, SandSerpent], kills_to_lure: 70, seconds: 90.0),
+                (boss: AshenTyrantTrue, kills_to_lure: 75, seconds: 100.0),
             ],
             // The first through its broken gate, once the chain has fallen (#359, #553).
             encore: [CinderCaller],

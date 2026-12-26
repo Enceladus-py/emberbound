@@ -24,7 +24,8 @@ where it goes.
 
 ## Play stats (off unless you turn them on)
 
-Settings has *Share play stats*. It is off until you turn it on, and you can turn it off at any time.
+Settings has *Share play stats*. It is off until you turn it on, and you can turn it off at any time. The
+browser version also asks you once, after your first run; nothing is sent unless you say yes.
 
 - **On Android** nothing is sent, whatever the setting.
 - **In the browser**, while it is on, the game sends us what happened in play: runs (hero, realm, length, level, foes

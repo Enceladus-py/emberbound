@@ -116,6 +116,7 @@ crates/combat/src/flail.rs BALL_FPS cosmetic: animation rate
 crates/combat/src/halo.rs EMBER_FPS cosmetic: animation rate
 crates/combat/src/loot.rs BOB_HEIGHT cosmetic: pickup bob
 crates/combat/src/loot.rs BOB_SPEED cosmetic: pickup bob
+crates/combat/src/loot.rs EMBER_SCALE cosmetic: sprite size of an ember orb
 crates/combat/src/loot.rs FOLDED_SCALE cosmetic: sprite size of a folded orb
 crates/combat/src/loot.rs PICKUP_FPS cosmetic: animation rate
 crates/combat/src/meteor.rs IMPACT_FPS cosmetic: animation rate

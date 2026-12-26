@@ -31,9 +31,9 @@ mod stage;
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ChangeScreen, CommandQueue, DailyRun, FxRng, GameCue, GameState, Language, MainCamera, PlayerProfile,
-    RunSetup, SpriteId, SpriteLibrary, StartDaily, Tuning, VIEW_HEIGHT, ViewAngle, companion_sprite,
-    hero_cycle,
+    CanSendStats, ChangeScreen, CommandQueue, DailyRun, FxRng, GameCue, GameState, Language, MainCamera,
+    PlayerProfile, RunSetup, SpriteId, SpriteLibrary, StartDaily, Tuning, VIEW_HEIGHT, ViewAngle,
+    companion_sprite, hero_cycle,
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::daily::{Daily, status_line};
@@ -297,11 +297,13 @@ fn spawn_camp(
     daily: Res<DailyRun>,
     mut hero: ResMut<CampHero>,
     mut guide: ResMut<CampGuide>,
+    can_send: Option<Res<CanSendStats>>,
 ) {
     let lang = language.0;
     let hub = &tuning.hub;
-    // A new player hears the story first.
-    guide.show((!profile.guide.story).then_some(GuidePage::Story(0)));
+    // The first time here they hear the story.
+    let story = (!profile.guide.story).then_some(GuidePage::Story(0));
+    guide.show(story.or_else(|| guide::question(&profile, can_send.is_some())));
     if hero.at.is_none() {
         hero.at = Some(hub.start);
     }

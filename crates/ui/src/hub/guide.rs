@@ -7,10 +7,13 @@
 //! lexicon's.
 
 use bevy::prelude::*;
-use emberbound_core::{GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning};
+use emberbound_core::{
+    CanSendStats, GameCue, GameState, Language, MenuInput, PlayerProfile, SpriteLibrary, Tuning,
+};
 use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::lexicon::{Key, Lang};
+use emberbound_domain::profile::Profile;
 
 use crate::menu::{MenuFocus, MenuItem, MenuPressed, button};
 use crate::theme::{self, font};
@@ -39,6 +42,7 @@ const PAGE_WIDTH: f32 = 760.0;
 const TOPIC_HEIGHT: f32 = 470.0;
 const TAB_WIDTH: f32 = 220.0;
 const BUTTON_WIDTH: f32 = 200.0;
+const ANSWER_WIDTH: f32 = 260.0;
 
 /// A page that can lie open over the camp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +50,14 @@ pub enum GuidePage {
     Story(u8),
     Meet(NpcId),
     Topic(Topic),
+    /// The question whether to share play stats, asked once after a run.
+    Share,
+}
+
+/// The question about play stats, if it is still to be asked and this build
+/// can send them.
+pub(super) fn question(profile: &Profile, can_send: bool) -> Option<GuidePage> {
+    (can_send && profile.asks_to_share()).then_some(GuidePage::Share)
 }
 
 /// The page open over the camp, if any.
@@ -80,6 +92,8 @@ pub(super) enum Turn {
     On,
     Close,
     Open(GuidePage),
+    /// Answers [`GuidePage::Share`].
+    Share(bool),
 }
 
 /// The page on the screen, and its button that Enter presses first.
@@ -132,6 +146,7 @@ fn turn(
     intent: Res<MenuInput>,
     mut guide: ResMut<CampGuide>,
     mut profile: ResMut<PlayerProfile>,
+    can_send: Option<Res<CanSendStats>>,
 ) {
     let busy = guide.open.is_some();
     if guide.busy != busy {
@@ -142,7 +157,7 @@ fn turn(
     if intent.back {
         turned = Some(Turn::Close);
     } else if keys.is_some_and(|keys| keys.just_pressed(KeyCode::KeyE))
-        && !matches!(page, GuidePage::Topic(_))
+        && !matches!(page, GuidePage::Topic(_) | GuidePage::Share)
     {
         turned = Some(Turn::On);
     }
@@ -151,14 +166,19 @@ fn turn(
         guide.whole = true;
         return;
     }
-    let next = match (turned, page) {
+    let mut next = match (turned, page) {
         (Turn::Open(next), _) => Some(next),
         (Turn::On, GuidePage::Story(at)) if at + 1 < STORY_PAGES => Some(GuidePage::Story(at + 1)),
         _ => None,
     };
     if next.is_none() {
         match page {
-            GuidePage::Story(_) if !profile.guide.story => profile.guide.story = true,
+            GuidePage::Story(_) if !profile.guide.story => {
+                profile.guide.story = true;
+                next = question(&profile, can_send.is_some());
+            }
+            // Going back is a no.
+            GuidePage::Share => profile.settings.choose_analytics(turned == Turn::Share(true)),
             GuidePage::Meet(npc) => _ = profile.guide.meet(npc),
             _ => {}
         }
@@ -209,6 +229,19 @@ fn lay_out(
         .with_children(|root| match page {
             GuidePage::Story(line) => super::scene::story(root, &library, lang, line),
             GuidePage::Meet(npc) => super::scene::introduction(root, &library, lang, npc),
+            GuidePage::Share => {
+                root.spawn(column()).with_children(|side| {
+                    let text = say(lang, Key::ShareStatsText);
+                    side.spawn(parchment(say(lang, Key::ShareStatsTitle), text, 0.0));
+                    side.spawn(Node { column_gap: px(20), ..default() }).with_children(|row| {
+                        let yes = button(110, say(lang, Key::ShareStatsYes), font::BODY, ANSWER_WIDTH);
+                        row.spawn((Turn::Share(true), yes));
+                        let no = button(111, say(lang, Key::ShareStatsNo), font::BODY, ANSWER_WIDTH);
+                        // Enter pressed in passing shares nothing.
+                        row.spawn((Turn::Share(false), Main, no));
+                    });
+                });
+            }
             GuidePage::Topic(topic) => {
                 let runs = profile.camp_runs();
                 root.spawn(Node { row_gap: px(6), ..column() }).with_children(|tabs| {
@@ -357,6 +390,49 @@ mod tests {
         turn(&mut app, Turn::Close);
         assert_eq!(open(&app), None);
         assert!(app.world().resource::<PlayerProfile>().guide.story);
+    }
+
+    /// The camp after a first run, where play stats can be sent or not.
+    fn after_a_run(can_send: bool) -> App {
+        let mut app = newcomer();
+        app.world_mut().resource_mut::<PlayerProfile>().stats.runs = 1;
+        if can_send {
+            app.insert_resource(CanSendStats);
+        }
+        turn(&mut app, Turn::Close);
+        app
+    }
+
+    #[test]
+    fn sharing_is_asked_after_the_story_and_the_answer_holds() {
+        for (answer, shares) in [(Turn::Share(true), true), (Turn::Share(false), false)] {
+            let mut app = after_a_run(true);
+            assert_eq!(open(&app), Some(GuidePage::Share));
+            assert!(!app.world().resource::<PlayerProfile>().settings.analytics, "off until the answer");
+            app.update();
+            turn(&mut app, answer);
+            assert_eq!(open(&app), None);
+            assert_eq!(app.world().resource::<PlayerProfile>().settings.analytics, shares);
+            for screen in [GameState::Settings, GameState::Hearth] {
+                app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+                app.update();
+            }
+            assert_eq!(open(&app), None, "asked once");
+        }
+    }
+
+    #[test]
+    fn going_back_from_the_question_shares_nothing() {
+        let mut app = after_a_run(true);
+        app.world_mut().resource_mut::<MenuInput>().back = true;
+        app.update();
+        let settings = app.world().resource::<PlayerProfile>().settings;
+        assert_eq!((open(&app), settings.analytics, settings.analytics_asked), (None, false, true));
+    }
+
+    #[test]
+    fn nobody_is_asked_where_nothing_can_be_sent() {
+        assert_eq!(open(&after_a_run(false)), None);
     }
 
     #[test]

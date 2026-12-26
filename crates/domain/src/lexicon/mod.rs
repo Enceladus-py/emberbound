@@ -728,6 +728,11 @@ pub enum Key {
     SettingAnalytics,
     /// What sharing play stats sends, under the settings rows.
     AnalyticsNote,
+    /// The question about play stats, asked once in the camp, and its answers.
+    ShareStatsTitle,
+    ShareStatsText,
+    ShareStatsYes,
+    ShareStatsNo,
     SettingMasterVolume,
     SettingVolume(Bus),
     SettingMute,
@@ -1067,6 +1072,10 @@ impl Key {
             Key::AutoPicked,
             Key::SettingAnalytics,
             Key::AnalyticsNote,
+            Key::ShareStatsTitle,
+            Key::ShareStatsText,
+            Key::ShareStatsYes,
+            Key::ShareStatsNo,
             SettingMasterVolume,
             SettingMute,
             Percent,

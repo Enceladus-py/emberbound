@@ -326,8 +326,8 @@ mod tests {
         for (from, to) in [
             ("chance: 0.75", "chance: 1.5"),
             ("price: 45", "price: 0"),
-            ("from: 330.0", "from: 100.0"),
-            ("to: 200.0", "to: 90.0"),
+            ("from: 400.0", "from: 100.0"),
+            ("to: 250.0", "to: 90.0"),
             ("reach: 30.0", "reach: 80.0"),
             ("speed: 58.0", "speed: 0.0"),
             ("weight: 3.0", "weight: -1.0"),
