@@ -52,7 +52,7 @@ pub(super) struct KeepClear;
 
 /// The layer the pointers lie on, over the whole screen.
 #[derive(Component)]
-pub(super) struct Layer;
+pub(crate) struct Layer;
 
 /// One of the pool of pointers.
 #[derive(Component, Debug, Clone, Copy)]

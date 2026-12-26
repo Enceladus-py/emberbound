@@ -24,7 +24,7 @@ mod belt;
 mod boss;
 mod combo;
 mod cooldown;
-mod pointers;
+pub(crate) mod pointers;
 mod size;
 mod vitals;
 mod xp;
