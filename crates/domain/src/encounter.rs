@@ -1238,7 +1238,7 @@ mod tests {
     fn opens_with_slimes_only() {
         let (mut director, mut rng) = (Director::default(), TestRng(7));
         let mut seen = 0;
-        for _ in 0..200 {
+        for _ in 0..149 {
             for order in director.tick(0.1, 0, &mut rng) {
                 assert!(matches!(order, SpawnOrder::Monster { kind: MonsterKind::Slime, .. }));
                 seen += 1;
@@ -1655,8 +1655,8 @@ mod tests {
         let kinds = |slain, seconds| -> Vec<MonsterKind> {
             stage_of(&stages, slain, seconds).monsters.iter().map(|(kind, _)| *kind).collect()
         };
-        assert_eq!(kinds(0, 24.9), [MonsterKind::Slime]);
-        assert_eq!(kinds(0, 25.0).len(), 3);
+        assert_eq!(kinds(0, 14.9), [MonsterKind::Slime]);
+        assert_eq!(kinds(0, 15.0).len(), 3);
         assert!(kinds(1, 0.0).contains(&MonsterKind::Wyrmling));
         assert_eq!(stage_of(&stages, 5, 999.0), stages.last().unwrap());
     }

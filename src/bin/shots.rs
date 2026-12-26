@@ -252,6 +252,9 @@ fn camp() -> Vec<Step> {
         Step::Guide(Some(GuidePage::Topic(Topic::Wilds))),
         Step::Wait(10),
         shot("guide-later"),
+        Step::Guide(Some(GuidePage::Share)),
+        Step::Wait(10),
+        shot("share-stats"),
         Step::Guide(None),
         Step::Known,
         Step::Visit(NpcId::DragonKeeper),
@@ -1294,7 +1297,8 @@ struct NoSave;
 
 impl KeyValueStore for NoSave {
     fn read(&self, _key: &str) -> Option<String> {
-        None
+        // A new player's game opens into their first run, not the camp.
+        Some("tutorial_done=1\n".into())
     }
 
     fn write(&self, _key: &str, _text: &str) {}

@@ -34,8 +34,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorKind, AnalyticsSink, DamageApplied, Dragon, GameState, HeroState, Monster, Player, PlayerProfile,
-    Poisoned, RunPhase, RunStats,
+    ActorKind, AnalyticsSink, CanSendStats, DamageApplied, Dragon, GameState, HeroState, Monster, Player,
+    PlayerProfile, Poisoned, RunPhase, RunStats,
 };
 use emberbound_domain::analytics::{
     Analytics, Batch, BatchUploader, Collector, Foe, GameEvent, Holdings, NoUpload, likely_cause,
@@ -48,6 +48,9 @@ impl Plugin for AnalyticsPlugin {
         let gate = SharedCollector::default();
         if !app.world().contains_resource::<AnalyticsUpload>() {
             app.insert_resource(AnalyticsUpload(uploader_from_config()));
+            if sends_somewhere(crate::query::setting("analytics", "EMBERBOUND_ANALYTICS").as_deref()) {
+                app.insert_resource(CanSendStats);
+            }
         }
         // Every event the game records now passes the gate.
         app.insert_resource(AnalyticsSink(Box::new(gate.clone())))
@@ -178,6 +181,16 @@ fn uploader_from_config() -> Box<dyn BatchUploader + Send + Sync> {
             warn!("analytics: unknown destination {other:?}, using the log");
             Box::new(LogUpload)
         }
+    }
+}
+
+/// Whether batches leave the app's log with this `?analytics=` setting, so
+/// the player is worth asking ([`CanSendStats`]). Never on Android, whose
+/// default is the log.
+fn sends_somewhere(setting: Option<&str>) -> bool {
+    match setting.map(str::trim) {
+        None | Some("") => cfg!(target_arch = "wasm32") && stats_url(STATS_URL).is_some(),
+        Some(other) => cfg!(not(target_arch = "wasm32")) && other.starts_with("file:"),
     }
 }
 

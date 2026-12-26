@@ -140,5 +140,5 @@
     // `health` times their listed health, and each minute of the run gives
     // them this share of their listed health and damage more. After the clear
     // each point the gate adds counts as a minute too.
-    bosses: (health: 2.4, health_per_minute: 0.06, damage_per_minute: 0.03),
+    bosses: (health: 1.5, health_per_minute: 0.15, damage_per_minute: 0.04),
 )

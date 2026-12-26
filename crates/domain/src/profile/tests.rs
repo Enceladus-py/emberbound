@@ -25,6 +25,7 @@ fn rich_profile() -> Profile {
             show_fps: true,
             simple_menu: true,
             analytics: true,
+            analytics_asked: true,
             volumes: Volumes { master: 10, music: 0, effects: 3, interface: 9, muted: true },
             graphics: GraphicsQuality::Low,
             graphics_set_by: QualitySetBy::Player,

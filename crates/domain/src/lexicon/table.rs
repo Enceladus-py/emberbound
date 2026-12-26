@@ -775,6 +775,13 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, ¤ spent and tutorial steps. Off unless you turn it on.",
             "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, ekipman, başarımlar, harcanan ¤ ve eğitim adımları. Sen açmadıkça kapalı.",
         ],
+        ShareStatsTitle => ["Help us balance the game?", "Oyunu dengelememize yardım eder misin?"],
+        ShareStatsText => [
+            "May the game send us anonymous play stats: how long runs last, what ends them and what you pick? No name, account or ID goes with them. You can change your mind in Settings at any time.",
+            "Oyun bize anonim istatistikler gönderebilir mi: turların ne kadar sürdüğü, nasıl bittiği ve neler seçtiğin? Ad, hesap ya da kimlik gönderilmez. Fikrini istediğin zaman Ayarlar'dan değiştirebilirsin.",
+        ],
+        ShareStatsYes => ["Share", "Paylaş"],
+        ShareStatsNo => ["Don't share", "Paylaşma"],
         SettingMasterVolume => ["Volume", "Ses"],
         SettingVolume(bus) => match bus {
             profile::Bus::Music => ["Music and ambience", "Müzik ve ortam"],

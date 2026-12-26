@@ -434,6 +434,27 @@ fn the_shade_is_saved_and_an_old_save_holds_none() {
 }
 
 #[test]
+fn only_a_fresh_profile_is_a_newcomers() {
+    assert!(Profile::default().is_newcomer());
+    assert!(Profile::from_text(&Profile::default().to_text()).is_newcomer(), "closed before the first run");
+    assert!(!Profile { tutorial_done: true, ..Profile::default() }.is_newcomer(), "left the first run");
+    assert!(!Profile::from_text("stats.runs=1\n").is_newcomer());
+}
+
+#[test]
+fn sharing_play_stats_is_asked_once_after_a_run_and_stays_off_until_then() {
+    let mut profile = Profile::default();
+    assert!(!profile.asks_to_share(), "not before the first run");
+    profile.stats.runs = 1;
+    assert!(profile.asks_to_share() && !profile.settings.analytics);
+    profile.settings.choose_analytics(false);
+    let read = Profile::from_text(&profile.to_text());
+    assert!(!read.asks_to_share() && !read.settings.analytics, "no is an answer");
+    let sharing = Profile::from_text("stats.runs=4\nsettings.analytics=1\n");
+    assert!(!sharing.asks_to_share(), "they turned it on themselves");
+}
+
+#[test]
 fn the_guide_remembers_who_was_met_and_spares_returning_players() {
     use crate::hub::NpcId;
 

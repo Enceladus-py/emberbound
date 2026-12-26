@@ -673,8 +673,8 @@ mod tests {
         assert!(refused("\"seasoned\"", "\"not_a_feat\"").contains("unknown id"));
         assert!(refused("at_least: 1000)", "at_least: 0)").contains("at_least"));
         assert!(refused("level: 10", "level: 0").contains("level"));
-        assert!(refused("seconds: 480.0", "seconds: -1.0").contains("seconds"));
-        assert!(refused("seconds: 480.0", "seconds: inf").contains("seconds"));
+        assert!(refused("seconds: 240.0", "seconds: -1.0").contains("seconds"));
+        assert!(refused("seconds: 240.0", "seconds: inf").contains("seconds"));
         assert!(refused("Gold(100)", "Gold(0)").contains("gold"));
         assert!(refused("realms: [Emberwood, Frostfang]", "realms: []").contains("realms"));
         assert!(
@@ -739,7 +739,7 @@ mod tests {
         assert!(tracker.observe(&table, &gear(), &mut profile).is_empty());
         tracker.start_run(HeroId::Ranger, RealmId::Emberwood, &profile);
         let run = tracker.run_mut().unwrap();
-        run.seconds = 300.0;
+        run.seconds = 200.0;
         run.level = 10;
         run.kills = 120;
         run.boons_held = 5;
@@ -762,9 +762,9 @@ mod tests {
                 AchievementId::Taskmaster
             ]
         );
-        tracker.dragon_slain(470.0);
+        tracker.dragon_slain(230.0);
         tracker.dragon_slain(700.0);
-        assert_eq!(tracker.run().unwrap().first_dragon_at, Some(470.0));
+        assert_eq!(tracker.run().unwrap().first_dragon_at, Some(230.0));
         assert_eq!(tracker.observe(&table, &gear(), &mut profile), [AchievementId::SwiftHunter]);
         assert!(tracker.observe(&table, &gear(), &mut profile).is_empty(), "nothing unlocks twice");
         assert_eq!(profile.achievements[&AchievementId::Blazing].at_run, 1, "the first run");
@@ -814,11 +814,11 @@ mod tests {
         tracker.hero_hit(120.0);
         tracker.hero_hit(299.0);
         let run = tracker.run_mut().unwrap();
-        run.seconds = 850.0;
+        run.seconds = 700.0;
         run.dragons_slain = 2;
         profile.stats.runs = 1;
         profile.stats.victories = 1;
-        profile.realm_progress.entry(RealmId::Frostfang).or_default().best_time = Some(850.0);
+        profile.realm_progress.entry(RealmId::Frostfang).or_default().best_time = Some(700.0);
         let unlocked = tracker.end_run(RunOutcome::Victory, &table, &gear(), &mut profile);
         assert_eq!(
             unlocked,
@@ -1076,7 +1076,7 @@ mod tests {
     #[test]
     fn descriptions_fill_in_the_data() {
         assert_eq!(condition(AchievementId::MonsterBane).figure(), Some(Figure::Number(1000)));
-        assert_eq!(condition(AchievementId::SwiftHunter).figure(), Some(Figure::Minutes(8)));
+        assert_eq!(condition(AchievementId::SwiftHunter).figure(), Some(Figure::Minutes(4)));
         assert_eq!(condition(AchievementId::Hearthbound).figure(), Some(Figure::Minutes(60)));
         assert_eq!(condition(AchievementId::FrostWalker).figure(), Some(Figure::Realm(RealmId::Frostfang)));
         assert_eq!(condition(AchievementId::Taskmaster).figure(), None);
