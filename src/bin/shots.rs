@@ -280,6 +280,11 @@ fn meadow() -> Vec<Step> {
         Step::Wait(1_320),
         shot("result"),
         Step::Played,
+        Step::Go(GameState::Settings),
+        Step::Wait(20),
+        Step::Go(GameState::Hearth),
+        Step::Wait(240),
+        shot("at-home"),
         Step::Go(GameState::Dragons),
         Step::Wait(40),
     ]);

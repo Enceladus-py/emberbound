@@ -49,7 +49,7 @@ const HERO_FPS: f32 = 8.0;
 const IDLE_FPS: f32 = 2.5;
 const TALK_FPS: f32 = 6.0;
 const FIRE_FPS: f32 = 8.0;
-const DRAGON_FPS: f32 = 8.0;
+pub(super) const DRAGON_FPS: f32 = 8.0;
 const PROP_FPS: f32 = 4.0;
 const PORTAL_FPS: f32 = 5.0;
 /// The hero's sprite is centred this far above their feet.
@@ -216,7 +216,7 @@ fn stand(commands: &mut Commands, library: &SpriteLibrary, id: SpriteId, fps: f3
 }
 
 /// Raises the camp: its props, its people, the hero and their dragon.
-fn raise(
+pub(super) fn raise(
     mut commands: Commands,
     library: Res<SpriteLibrary>,
     tuning: Res<Tuning>,
