@@ -55,6 +55,7 @@ mod widgets;
 mod wishes;
 
 pub use hub::CampHero;
+pub use hub::guide::{CampGuide, GuidePage};
 
 use bevy::prelude::*;
 

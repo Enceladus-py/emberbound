@@ -112,3 +112,9 @@ impl Plugin for MonstersPlugin {
         merchant::plugin(app);
     }
 }
+
+/// How many times stronger the hero is than a run usually makes them by now
+/// (`Director::hero_ahead`), for the balance bots' journal.
+pub fn hero_ahead(world: &World) -> f32 {
+    world.get_resource::<director::RunDirector>().map_or(1.0, |director| director.0.hero_ahead())
+}

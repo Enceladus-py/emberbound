@@ -233,6 +233,27 @@ pub struct Companions {
     /// shipped numbers).
     #[serde(default)]
     pub growth: Growth,
+    /// How little a breath does to a boss the hero is not fighting (left
+    /// out: as much as ever).
+    #[serde(default)]
+    pub alone: Alone,
+}
+
+/// A dragon friend is a partner: to a boss its breath does only the share
+/// `bosses` of its damage, unless the hero has struck a boss themselves within
+/// the last `together` seconds. A companion weapon (the Dragon Whistle), whose
+/// blows are the dragon's, always counts as fighting together.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Alone {
+    pub bosses: f32,
+    pub together: f32,
+}
+
+impl Default for Alone {
+    fn default() -> Self {
+        Self { bosses: 1.0, together: 0.0 }
+    }
 }
 
 /// How a dragon friend flies at the hero's side, the same for every
@@ -442,6 +463,7 @@ impl Companions {
         if !self.dragons.contains_key(&DragonId::Cinder) {
             return Err(TuningError("dragons: Cinder must be listed".into()));
         }
+        self.validate_alone()?;
         self.validate_flight()?;
         self.validate_growth()?;
         for (dragon, spec) in &self.dragons {
@@ -511,6 +533,15 @@ impl Companions {
                     return Err(TuningError(format!("dragons.{dragon:?}.chill.slow must be below 1")));
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn validate_alone(&self) -> Result<(), TuningError> {
+        let Alone { bosses, together } = self.alone;
+        check_numbers("alone", &[("bosses", bosses, false), ("together", together, false)])?;
+        if bosses > 1.0 {
+            return Err(TuningError(format!("alone: bosses must be at most 1, got {bosses}")));
         }
         Ok(())
     }
@@ -673,8 +704,10 @@ mod tests {
         // The shipped file without them.
         let start = SHIPPED_COMPANIONS.find("    // How every dragon friend flies").expect("a flight block");
         let text = format!("{})\n", &SHIPPED_COMPANIONS[..start]);
-        assert!(!["    flight:", "    growth:"].iter().any(|key| text.contains(key)));
-        assert_eq!(Companions::from_ron(&text), Ok(companions.clone()));
+        assert!(!["    flight:", "    growth:", "    alone:"].iter().any(|key| text.contains(key)));
+        // Nor the rule about bosses: a breath bites them in full then.
+        let alone = Alone::default();
+        assert_eq!(Companions::from_ron(&text), Ok(Companions { alone, ..companions.clone() }));
 
         // A partial block keeps the shipped numbers it leaves out.
         let partial = SHIPPED_COMPANIONS.replacen("hover_bob_speed: 3.1,", "", 1).replacen(

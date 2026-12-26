@@ -48,6 +48,7 @@ use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
 use emberbound_domain::gear::{Found, GearId, Rarity};
+use emberbound_domain::guide::{STORY_PAGES, Topic};
 use emberbound_domain::hub::{NpcId, PlaceId};
 use emberbound_domain::hunt::Meal;
 use emberbound_domain::lexicon::Lang;
@@ -56,7 +57,7 @@ use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
-use emberbound_ui::CampHero;
+use emberbound_ui::{CampGuide, CampHero, GuidePage};
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -92,6 +93,10 @@ enum Step {
     Speak(Lang),
     /// The next run is a new player's first: it opens with the tutorial.
     Newcomer,
+    /// Everyone in camp was met before.
+    Known,
+    /// Opens a page of the camp's guide, or puts it away.
+    Guide(Option<GuidePage>),
     /// Runs from here on draw the finds (mirror shards, a caged eagle, a
     /// sealed hoard and, in the marsh, its light), all close by.
     FindsNear,
@@ -224,9 +229,28 @@ fn camp() -> Vec<Step> {
         Step::Go(GameState::Settings),
         Step::Wait(40),
         Step::Shot("menu-settings".into()),
+        // As a new player finds it: the story, a few people, an introduction.
+        Step::Newcomer,
         Step::Go(GameState::Hearth),
         Step::Wait(60),
+        shot("story"),
+        Step::Guide(Some(GuidePage::Story(STORY_PAGES - 1))),
+        Step::Wait(10),
+        shot("story-last"),
+        Step::Guide(None),
+        Step::Wait(10),
         shot("new"),
+        Step::Guide(Some(GuidePage::Meet(NpcId::RealmGate))),
+        Step::Wait(10),
+        shot("introduction"),
+        Step::Guide(Some(GuidePage::Topic(Topic::Dragon))),
+        Step::Wait(10),
+        shot("guide"),
+        Step::Guide(Some(GuidePage::Topic(Topic::Wilds))),
+        Step::Wait(10),
+        shot("guide-later"),
+        Step::Guide(None),
+        Step::Known,
         Step::Visit(NpcId::DragonKeeper),
         Step::Wait(20),
         shot("walk"),
@@ -1008,6 +1032,14 @@ fn menus(suffix: &str) -> Vec<Step> {
 fn turkish() -> Vec<Step> {
     let mut steps = vec![Step::Speak(Lang::Tr), Step::Go(GameState::MainMenu), Step::Wait(40)];
     steps.push(Step::Shot("menu-main-tr".into()));
+    for (page, name) in [
+        (GuidePage::Story(3), "story"),
+        (GuidePage::Meet(NpcId::DragonKeeper), "introduction"),
+        (GuidePage::Topic(Topic::Fight), "guide"),
+    ] {
+        steps.extend([Step::Guide(Some(page)), Step::Wait(10), Step::Shot(format!("camp-{name}-tr"))]);
+    }
+    steps.push(Step::Guide(None));
     steps.extend(menus("-tr"));
     steps.extend([
         Step::Go(GameState::MainMenu),
@@ -1268,6 +1300,7 @@ impl KeyValueStore for NoSave {
 /// and in English wherever it runs (`EMBERBOUND_LANG` for another language).
 fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
     profile.tutorial_done = true;
+    profile.guide = emberbound_domain::guide::Guide::known();
     profile.settings.follow_device(None);
     // Pictures need no sound.
     profile.settings.volumes.muted = true;
@@ -1381,6 +1414,18 @@ fn run_tour(
         }
         Step::Newcomer => {
             profile.tutorial_done = false;
+            profile.guide = default();
+            true
+        }
+        Step::Known => {
+            profile.guide = emberbound_domain::guide::Guide::known();
+            true
+        }
+        Step::Guide(page) => {
+            commands.queue(move |world: &mut World| {
+                world.resource_mut::<PlayerProfile>().guide.story = true;
+                world.resource_mut::<CampGuide>().open = page;
+            });
             true
         }
         Step::LairsAwake => {

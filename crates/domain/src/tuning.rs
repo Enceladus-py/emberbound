@@ -220,6 +220,8 @@ impl Tables {
     /// damage (`Scenario::boss_rush`, #596).
     pub fn rush_bosses(&mut self) {
         self.director.bosses = Default::default();
+        // A hero levelled up in the first second is ahead of any clock.
+        self.director.rivals = Default::default();
         self.director.gate.seconds = 0.0;
         for step in self.realms.realms.values_mut().flat_map(|realm| &mut realm.bosses) {
             step.seconds = 0.0;

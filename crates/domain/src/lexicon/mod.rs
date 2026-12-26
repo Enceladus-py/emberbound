@@ -17,6 +17,7 @@
 //! pixel font draws it as a coin and the UI paints it gold.
 
 mod calendar;
+mod guide;
 mod hunt;
 mod scrolls;
 mod table;
@@ -38,6 +39,7 @@ use crate::companion::{BondPerk, Breath, GrowthStage as Stage};
 use crate::forge::{ForgeNode, ForgeUpgrade};
 use crate::gear::{self, GearId, Slot};
 use crate::grudge::GrudgeName;
+use crate::guide::{STORY_PAGES, Topic};
 use crate::hub::NpcId;
 use crate::hunt::{Challenge, Meal, Mix};
 use crate::objective::{EliteTrait, ObjectiveKind};
@@ -740,6 +742,27 @@ pub enum Key {
     HowToPlay,
     /// Plays the first-run tutorial in the next run.
     SettingTutorial,
+
+    // The newcomers' guide to the camp (`crate::guide`).
+    /// The camp's button that opens the guide.
+    GuideOpen,
+    /// The guide's page that tells the opening story again.
+    GuideStory,
+    GuideNext,
+    GuideSkip,
+    /// Closes the story's last page and an introduction.
+    GuideDone,
+    /// `{0}`: the page, `{1}`: how many there are.
+    GuidePage,
+    /// A page not open yet; `{0}`: runs still to play.
+    GuideLater,
+    StoryTitle(u8),
+    StoryText(u8),
+    /// What someone in camp says the first time they are talked to.
+    NpcIntroduction(NpcId),
+    GuideTitle(Topic),
+    GuideText(Topic),
+
     Back,
     /// `{0}`: frames per second.
     FpsCounter,
@@ -1157,6 +1180,13 @@ impl Key {
             Key::GiveUp,
             Key::WalletHolds,
             Key::SettingTutorial,
+            Key::GuideOpen,
+            Key::GuideStory,
+            Key::GuideNext,
+            Key::GuideSkip,
+            Key::GuideDone,
+            Key::GuidePage,
+            Key::GuideLater,
             Key::TutorialHatched,
             Key::TutorialOffer,
             Key::TutorialShowMe,
@@ -1200,6 +1230,9 @@ impl Key {
         ];
         keys.extend(Synergy::ALL.into_iter().flat_map(|s| [Key::SynergyName(s), Key::SynergyBlurb(s)]));
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
+        keys.extend((0..STORY_PAGES).flat_map(|page| [Key::StoryTitle(page), Key::StoryText(page)]));
+        keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcIntroduction(npc)));
+        keys.extend(Topic::ALL.into_iter().flat_map(|topic| [Key::GuideTitle(topic), Key::GuideText(topic)]));
         keys.extend(Lang::ALL.map(Key::LanguageName));
         keys.extend(
             AchievementId::ALL.iter().flat_map(|&id| [Key::AchievementName(id), Key::AchievementBlurb(id)]),

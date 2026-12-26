@@ -31,7 +31,7 @@ It builds two apps, side by side on a phone with saves of their own:
 
 | Edition | App | What it is |
 |---|---|---|
-| `game` | *Alaz: Dragon Bond* | The game as players get it: everything is earned |
+| `game` | *Alaz* | The game as players get it: everything is earned |
 | `everything` | *Alaz TEST* | Everything owned and open, and a wallet filled again at every start (`Profile::open_everything`) |
 
 Both hold the same library, built without the `unlocked` feature: `MainActivity` tells it which edition it is in.

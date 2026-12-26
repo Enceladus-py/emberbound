@@ -11,6 +11,13 @@
     max_waves_per_tick: 3,
     // Fed into the bestiary: 1.0 + per_dragon * slain + seconds / plus_one_every.
     difficulty: (per_dragon: 0.3, plus_one_every: 420.0),
+    // Foes keep up with a hero who grows far beyond the usual. Strength is the
+    // damage hero and dragon could deal a second, against what the run began
+    // with; a run usually adds `per_minute` of that a minute. Someone N times
+    // stronger than that (at most `most`) meets bosses with N^boss_health the
+    // health and N^boss_damage the damage, and lesser monsters N^foes as hard.
+    // At or below the usual nothing changes.
+    rivals: (per_minute: 0.25, boss_health: 0.8, boss_damage: 0.15, foes: 0.35, most: 20.0),
     // Lesser monsters alive at once: base + per_dragon * slain + seconds /
     // plus_one_every, at most `max`; while a dragon is out, `during_dragon`.
     monster_cap: (

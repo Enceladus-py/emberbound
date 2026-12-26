@@ -8,7 +8,7 @@
 //! cargo run --release --bin sim -- balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N]
 //!     [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...]
 //!     [--gear common|rare|epic|legendary|item,...] [--seeds N..]
-//!     [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]
+//!     [--minutes M] [--undying] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]
 //! ```
 //!
 //! `balance` lets bots (`emberbound::balance`) play `--runs` seeded runs each,
@@ -30,6 +30,7 @@
 //! build (a whole branch by its name, or nodes by slug), so builds compare.
 //! `--baseline DIR` plays the same runs on the tuning files in `DIR` too and
 //! shows the change from them; `--csv` writes one line per run,
+//! `--undying` heals the bots every step, to time fights rather than deaths;
 //! `--journal` what each was like (see `emberbound::journal`).
 //!
 //! The script may also be a scenario file (`scenarios/*.ron`): its commands
@@ -72,7 +73,7 @@ use emberbound_domain::replay::Replay;
 use emberbound_domain::scenario::Scenario;
 use emberbound_domain::tuning::Tables;
 
-const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--forge blade|node,...] [--seeds N..] [--minutes M] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]";
+const USAGE: &str = "usage: sim <script.ron | scenario.ron | -> [--seed N] [--ticks N] [--dump every:N] [--data DIR] [--per-set]\n       sim --profile <script.ron | scenario.ron> [--per-set] [...]\n       sim --check [--data DIR] [--bless] [--verbose] [scenarios/ | scenario.ron ...]\n       sim --replay <replay.ron> [--until STEP]\n       sim balance [--bots kite,aggressive] [--boons first|priority:a,b] [--runs N] [--loadouts all|hero:weapon[:dragon],...] [--realms all|realm,...] [--gear legendary|item,...] [--forge blade|node,...] [--seeds N..] [--minutes M] [--undying] [--data DIR] [--baseline DIR] [--csv FILE] [--journal FILE] [--threads N]";
 
 #[derive(Debug)]
 struct Args {
@@ -403,6 +404,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
         first_seed: 1,
         max_ticks: 20 * 60 * 60,
         threads,
+        undying: false,
     };
     let mut all_loadouts = false;
     let mut all_realms = false;
@@ -508,6 +510,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                 }
             }
             "--minutes" => plan.max_ticks = whole("--minutes", value("--minutes")?)?.saturating_mul(60 * 60),
+            "--undying" => plan.undying = true,
             "--threads" => plan.threads = whole("--threads", value("--threads")?)?.max(1) as usize,
             "--data" => data = Some(value("--data")?),
             "--baseline" => baseline = Some(value("--baseline")?),

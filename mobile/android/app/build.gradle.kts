@@ -80,7 +80,9 @@ android {
         create("game") {
             dimension = "edition"
             buildConfigField("boolean", "TEST_EDITION", "false")
-            resValue("string", "app_name", "Alaz: Dragon Bond")
+            // Short enough for a home screen, which cuts names at about 11
+            // letters; the store title is the whole "Alaz: Dragon Bond".
+            resValue("string", "app_name", "Alaz")
         }
         create("everything") {
             dimension = "edition"

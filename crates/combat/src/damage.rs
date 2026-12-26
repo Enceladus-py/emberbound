@@ -36,6 +36,9 @@ pub struct Rebirths {
     spent: u32,
     revived: bool,
     blast_at: Option<Vec2>,
+    /// Seconds more the hero counts as fighting a boss themselves, so the
+    /// dragon's breath bites it in full (`alone` in `dragons.ron`).
+    together: f32,
 }
 
 pub fn reset_rebirths(mut rebirths: ResMut<Rebirths>) {
@@ -69,8 +72,10 @@ type Victim = (
 pub fn tick_invulnerability(
     time: Res<Time>,
     mut shielded: Query<(Entity, &mut Invulnerable)>,
+    mut rebirths: ResMut<Rebirths>,
     mut commands: Commands,
 ) {
+    rebirths.together = (rebirths.together - time.delta_secs()).max(0.0);
     for (entity, mut invulnerable) in &mut shielded {
         if invulnerable.0.tick(time.delta()).is_finished() {
             commands.entity(entity).try_remove::<Invulnerable>();
@@ -110,6 +115,9 @@ pub fn resolve(
     // Aurelion's bond: the share of health her free revive restores.
     let free_revive = tuning.companions.spec(hero_state.dragon).free_revive;
     let (hurt, rebirth) = (tuning.progression.hurt, tuning.progression.rebirth);
+    let alone = tuning.companions.alone;
+    // A companion weapon's blows are the dragon's.
+    let whistles = tuning.roster.specs(hero_state.hero, hero_state.weapon).1.dragon_haste_factor() > 1.0;
 
     // Blows are resolved in order of place (the victim's, then where the
     // blow came from), not the order they were written in: that follows the
@@ -185,6 +193,15 @@ pub fn resolve(
         // into elder dragons (a hydra's heads included).
         if request.attack.hero_blow && matches!(kind, ActorKind::Dragon(_)) {
             outcome.amount = (outcome.amount * powers::against_dragon(stats)).round();
+        }
+        // A dragon friend is a partner: a boss shrugs off most of its breath
+        // while the hero leaves the fight to it.
+        if matches!(kind, ActorKind::Dragon(_)) {
+            if request.attack.hero_blow {
+                rebirths.together = alone.together;
+            } else if request.attack.dragon_blow && !whistles && rebirths.together <= 0.0 {
+                outcome.amount = (outcome.amount * alone.bosses).round().max(1.0);
+            }
         }
         // The Fury Flask: the hero's own blows land harder.
         if request.attack.hero_blow && !is_hero && potions.fury > 0.0 {

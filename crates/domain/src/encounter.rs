@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::bestiary::{Bestiary, BossKind, MonsterKind};
+use crate::math;
 use crate::ports::RandomSource;
 use crate::realm::{RealmSpec, Realms};
 use crate::tuning::{TuningError, check_numbers};
@@ -44,6 +45,9 @@ pub struct Pacing {
     /// any backlog beyond it is dropped so the valley isn't flooded.
     pub max_waves_per_tick: u32,
     pub difficulty: DifficultyCurve,
+    /// How foes keep up with a hero grown very strong (left out: they do not).
+    #[serde(default)]
+    pub rivals: Rivals,
     pub monster_cap: MonsterCap,
     pub spawn_interval: SpawnInterval,
     pub packs: Packs,
@@ -97,6 +101,31 @@ pub struct BossGrowth {
 impl Default for BossGrowth {
     fn default() -> Self {
         Self { health: 1.0, health_per_minute: 0.0, damage_per_minute: 0.0 }
+    }
+}
+
+/// Foes keep up with a hero who has grown beyond what a run usually has by
+/// then. The hero's strength ([`crate::strength`]) is measured against what
+/// they began the run with; `per_minute` is how much of that a run usually
+/// adds each minute. How many times stronger than usual they are (at least 1,
+/// at most `most`), raised to `boss_health`, `boss_damage` and `foes`,
+/// multiplies a boss's health and damage as it comes, and the lesser
+/// monsters' difficulty. Powers below 1 leave a strong hero ahead, only not
+/// by so much; a hero at or below the usual meets the plain numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rivals {
+    pub per_minute: f32,
+    pub boss_health: f32,
+    pub boss_damage: f32,
+    pub foes: f32,
+    pub most: f32,
+}
+
+impl Default for Rivals {
+    /// Foes take no notice of how strong the hero is.
+    fn default() -> Self {
+        Self { per_minute: 0.0, boss_health: 0.0, boss_damage: 0.0, foes: 0.0, most: 1.0 }
     }
 }
 
@@ -423,6 +452,20 @@ impl Pacing {
                 ("damage_per_minute", self.bosses.damage_per_minute, false),
             ],
         )?;
+        let Rivals { per_minute, boss_health, boss_damage, foes, most } = self.rivals;
+        check_numbers(
+            "rivals",
+            &[
+                ("per_minute", per_minute, false),
+                ("boss_health", boss_health, false),
+                ("boss_damage", boss_damage, false),
+                ("foes", foes, false),
+                ("most", most, true),
+            ],
+        )?;
+        if most < 1.0 {
+            return fail(format!("rivals: most must be at least 1, got {most}"));
+        }
         if let Some(tides) = self.tides {
             check_numbers(
                 "tides",
@@ -662,6 +705,8 @@ pub struct Director {
     trial: u32,
     /// The hero's health as a share of their most, as last told.
     hero_health: f32,
+    /// The hero's strength when the run began, and as last told.
+    strength: Option<(f32, f32)>,
     /// How many foes stand at once, as a share of the usual (#615).
     crowd: f32,
     /// The run's realm's monster mix, as the run goes on.
@@ -724,6 +769,7 @@ impl Director {
             elapsed: 0.0,
             spawn_timer: pacing.first_wave_after,
             hero_health: 1.0,
+            strength: None,
             crowd: 1.0,
             trial: 0,
             kills_since_dragon: 0,
@@ -918,10 +964,35 @@ impl Director {
     /// Overall difficulty scalar fed into the bestiary.
     pub fn difficulty(&self) -> f32 {
         let curve = &self.pacing.difficulty;
-        1.0 + self.dragons_slain as f32 * curve.per_dragon
+        let usual = 1.0
+            + self.dragons_slain as f32 * curve.per_dragon
             + self.elapsed / curve.plus_one_every
             + self.trial as f32 * self.pacing.trials.difficulty
-            + self.beyond_the_gate()
+            + self.beyond_the_gate();
+        usual * self.rivalry(self.pacing.rivals.foes)
+    }
+
+    /// Tells the director how hard the hero and their dragon strike by now
+    /// ([`crate::strength`]). The first it hears is what the run began with.
+    pub fn set_hero_strength(&mut self, strength: f32) {
+        let began = self.strength.map_or(strength, |(began, _)| began);
+        self.strength = Some((began, strength));
+    }
+
+    /// How many times stronger the hero is than a run usually makes them by
+    /// now, from 1 to the [`Rivals`]' `most`.
+    pub fn hero_ahead(&self) -> f32 {
+        let rivals = &self.pacing.rivals;
+        let Some((began, now)) = self.strength.filter(|(began, _)| *began > 0.0) else { return 1.0 };
+        let usual = 1.0 + rivals.per_minute * self.elapsed / 60.0;
+        (now / began / usual).clamp(1.0, rivals.most)
+    }
+
+    /// What foes gain on a hero that far ahead, by one of the [`Rivals`]'
+    /// powers.
+    fn rivalry(&self, power: f32) -> f32 {
+        let ahead = self.hero_ahead();
+        if ahead > 1.0 { math::powf(ahead, power) } else { 1.0 }
     }
 
     /// What the time since the clear adds to the difficulty.
@@ -936,8 +1007,10 @@ impl Director {
         let growth = &self.pacing.bosses;
         let place = self.order.get(self.step).filter(|_| !self.cleared).map_or(1.0, |(_, share)| *share);
         (
-            (growth.health + growth.health_per_minute * minutes) * place,
-            1.0 + growth.damage_per_minute * minutes,
+            (growth.health + growth.health_per_minute * minutes)
+                * place
+                * self.rivalry(self.pacing.rivals.boss_health),
+            (1.0 + growth.damage_per_minute * minutes) * self.rivalry(self.pacing.rivals.boss_damage),
         )
     }
 
@@ -1488,6 +1561,34 @@ mod tests {
         // Three waves are due; the cap barely moves over 3 s.
         let spawned = director.tick(3.0, cap - 2, &mut rng).len();
         assert!(spawned <= 2, "only two free slots, got {spawned}");
+    }
+
+    #[test]
+    fn foes_keep_up_with_a_hero_far_ahead_and_leave_the_others_alone() {
+        let rivals = Pacing::shipped().rivals;
+        let plain = Director { elapsed: 300.0, ..Director::default() };
+        let mut usual = plain.clone();
+        usual.set_hero_strength(30.0);
+        usual.set_hero_strength(30.0);
+        assert_eq!((usual.difficulty(), usual.boss_might()), (plain.difficulty(), plain.boss_might()));
+        // Weaker than a run usually makes them: no easier, no harder.
+        usual.set_hero_strength(5.0);
+        assert_eq!(usual.boss_might(), plain.boss_might());
+
+        let by = |times: f32| {
+            let mut strong = plain.clone();
+            strong.set_hero_strength(30.0);
+            strong.set_hero_strength(30.0 * times * (1.0 + rivals.per_minute * 5.0));
+            strong
+        };
+        let (twice, four) = (by(2.0), by(4.0));
+        assert!((twice.hero_ahead() - 2.0).abs() < 1e-3);
+        for (more, less) in [(&twice, &plain), (&four, &twice)] {
+            assert!(more.difficulty() > less.difficulty());
+            assert!(more.boss_might().0 > less.boss_might().0 && more.boss_might().1 > less.boss_might().1);
+        }
+        assert!(four.boss_might().0 < 4.0 * plain.boss_might().0, "growing strong still pays");
+        assert!((by(1e6).hero_ahead() - rivals.most).abs() < 1e-3);
     }
 
     #[test]

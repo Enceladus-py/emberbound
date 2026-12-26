@@ -437,6 +437,17 @@ impl HubTable {
         self.npcs.iter().filter(move |spec| runs >= spec.after_runs)
     }
 
+    /// Whether a signpost stands for a player with `runs` runs: not while
+    /// nobody is yet where it leads.
+    pub fn sign_shown(&self, sign: &Sign, runs: u32) -> bool {
+        sign.to == PlaceId::Hearth || self.people_in(sign.to, runs).next().is_some()
+    }
+
+    /// Who is in `place` for a player with `runs` runs.
+    pub fn people_in(&self, place: PlaceId, runs: u32) -> impl Iterator<Item = NpcId> + '_ {
+        self.shown(runs).filter(move |spec| self.place_at(spec.at) == Some(place)).map(|spec| spec.npc)
+    }
+
     /// `npc`'s place, if the camp has them.
     pub fn spec(&self, npc: NpcId) -> Option<&NpcSpec> {
         self.npcs.iter().find(|spec| spec.npc == npc)
@@ -757,15 +768,33 @@ mod tests {
         for &npc in NpcId::ALL {
             assert!(hub.spec(npc).is_some(), "{npc:?}");
         }
-        assert_eq!(hub.in_reach(hub.start, 0), None, "the hero starts by the fire, talking to no one");
+        assert_eq!(hub.in_reach(hub.start, u32::MAX), None, "the hero starts by the fire, talking to no one");
+    }
+
+    /// The camp fills up run by run: a new player finds the way out, their
+    /// dragon's keeper and the storyteller, and each of the first runs brings
+    /// someone.
+    #[test]
+    fn people_arrive_a_few_at_a_time() {
+        let hub = HubTable::shipped();
+        let first: Vec<_> = hub.shown(0).map(|spec| spec.npc).collect();
+        assert_eq!(first, [NpcId::DragonKeeper, NpcId::RealmGate, NpcId::Storyteller]);
+        let last = hub.npcs.iter().map(|spec| spec.after_runs).max().unwrap();
+        for runs in 1..=last {
+            assert!(hub.shown(runs).count() > hub.shown(runs - 1).count(), "someone comes after run {runs}");
+        }
+        for sign in &hub.signs {
+            assert!(hub.sign_shown(sign, last));
+            assert_eq!(hub.sign_shown(sign, 0), matches!(sign.to, PlaceId::Hearth | PlaceId::Meadow));
+        }
     }
 
     #[test]
     fn the_nearest_npc_in_reach_is_the_one_to_talk_to() {
         let hub = HubTable::shipped();
         let smith = hub.spec(NpcId::Smith).unwrap().at;
-        assert_eq!(hub.in_reach((smith.0 + 10.0, smith.1), 0), Some(NpcId::Smith));
-        assert_eq!(hub.in_reach((smith.0 - hub.reach - 1.0, smith.1), 0), None);
+        assert_eq!(hub.in_reach((smith.0 + 10.0, smith.1), u32::MAX), Some(NpcId::Smith));
+        assert_eq!(hub.in_reach((smith.0 - hub.reach - 1.0, smith.1), u32::MAX), None);
     }
 
     #[test]
@@ -783,7 +812,7 @@ mod tests {
             steps += 1;
             assert!(steps < 10_000, "never arrived");
         }
-        assert_eq!(hub.in_reach(at, 0), Some(NpcId::Chronicler));
+        assert_eq!(hub.in_reach(at, u32::MAX), Some(NpcId::Chronicler));
     }
 
     /// Out along the path to the cliff and back, by the stick alone (#447).
@@ -850,7 +879,7 @@ mod tests {
                     assert!(walked < 14.0, "{start:?} to {to:?} at {seconds}: stuck at {at:?}");
                     assert!(hub.roomy(at, -GRAZE), "{start:?} to {to:?}: off the path at {at:?}");
                 }
-                assert_eq!(hub.in_reach(at, 0), Some(to));
+                assert_eq!(hub.in_reach(at, u32::MAX), Some(to));
             }
         };
         std::thread::scope(|threads| {
@@ -896,7 +925,7 @@ mod tests {
                 steps += 1;
                 assert!((steps as f32) * seconds < 12.0, "to {to:?}: stuck at {at:?}");
             }
-            assert_eq!(hub.in_reach(at, 0), Some(to));
+            assert_eq!(hub.in_reach(at, u32::MAX), Some(to));
             at
         };
         // At a quick and at a slow frame rate, and from wherever the hero
@@ -998,7 +1027,7 @@ mod tests {
         // A new keeper of the potions shop, placed by data alone, who shows
         // after the first run.
         let text = SHIPPED_HUB.replacen(
-            "(npc: Alchemist, at: (84.0, -200.0), greetings: 3),",
+            "(npc: Alchemist, at: (84.0, -200.0), greetings: 3, after_runs: 2),",
             "(npc: Alchemist, at: (160.0, 84.0), greetings: 1, after_runs: 1),",
             1,
         );
@@ -1013,7 +1042,7 @@ mod tests {
     fn a_bad_camp_is_refused() {
         let outside = SHIPPED_HUB.replacen("at: (-104.0, 30.0)", "at: (-999.0, 30.0)", 1);
         assert!(HubTable::from_ron(&outside).unwrap_err().0.contains("outside"));
-        let mute = SHIPPED_HUB.replacen("greetings: 1),\n    ],", "greetings: 0),\n    ],", 1);
+        let mute = SHIPPED_HUB.replacen("greetings: 1, after_runs: 3),\n    ],", "greetings: 0),\n    ],", 1);
         assert!(HubTable::from_ron(&mute).is_err());
         let twice = SHIPPED_HUB.replacen("npc: Tailor", "npc: Smith", 1);
         assert!(HubTable::from_ron(&twice).unwrap_err().0.contains("twice"));

@@ -261,7 +261,7 @@ pub(super) fn raise(
         let lamp = stand(&mut commands, &library, SpriteId::CampTorchLit, TORCH_FPS, foot.into());
         commands.entity(lamp).insert(TorchLight(1.0));
     }
-    for sign in &hub.signs {
+    for sign in hub.signs.iter().filter(|sign| hub.sign_shown(sign, profile.camp_runs())) {
         let post = library.sprite(SpriteId::CampSign);
         // Its arm points where it leads.
         let left = hub.arrival(sign.to).is_some_and(|to| to.0 < sign.at.0);
@@ -273,7 +273,7 @@ pub(super) fn raise(
             DespawnOnExit(GameState::Hearth),
         ));
     }
-    for spec in hub.shown(profile.stats.runs) {
+    for spec in hub.shown(profile.camp_runs()) {
         let at = Vec2::from(spec.at);
         let fps = match spec.npc {
             NpcId::RealmGate => 1.5,
@@ -296,7 +296,7 @@ pub(super) fn raise(
     }
     let at = camp.at.map_or(Vec2::from(hub.start), Vec2::from);
     // Back from someone's screen, the hero still faces them; else the player.
-    let near = hub.in_reach(at.into(), profile.stats.runs).and_then(|npc| hub.spec(npc));
+    let near = hub.in_reach(at.into(), profile.camp_runs()).and_then(|npc| hub.spec(npc));
     let look = near.map_or(Vec2::NEG_Y, |spec| Vec2::from(spec.at) - at);
     commands.spawn((
         Player,
@@ -508,7 +508,7 @@ fn gesture(
     mut folk: Query<(&Folk, &mut Sprite, &mut SpriteAnim)>,
 ) {
     let hub = &tuning.hub;
-    let near = camp.near(hub, profile.stats.runs);
+    let near = camp.near(hub, profile.camp_runs());
     for (&Folk(npc), mut sprite, mut anim) in &mut folk {
         if matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::SparkBowl) {
             continue;

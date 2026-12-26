@@ -154,7 +154,9 @@ pub struct BotRun {
 /// Plays one run of `bot` with `pick` (the default loadout if `None`) in
 /// `realm` (the first realm if `None`), wearing `gear`, with the Forge
 /// build of `forge` (a fixture, #423), from `seed` with
-/// `tables`, for at most `max_ticks` gameplay steps.
+/// `tables`, for at most `max_ticks` gameplay steps. An `undying` hero is
+/// healed every step: how long a strong player's fights last, not who survives.
+#[allow(clippy::too_many_arguments)]
 pub fn play(
     bot: &Bot,
     pick: Option<Pick>,
@@ -164,6 +166,7 @@ pub fn play(
     seed: u64,
     tables: &Tables,
     max_ticks: u64,
+    undying: bool,
 ) -> BotRun {
     let recorder = Recorder::default();
     let mut app = crate::headless_gameplay();
@@ -256,6 +259,13 @@ pub fn play(
                     world.resource_mut::<CommandQueue>().push_back(Command::Intent(intent));
                 }
                 _ => {}
+            }
+        }
+        if undying {
+            for mut health in
+                app.world_mut().query_filtered::<&mut Health, With<Player>>().iter_mut(app.world_mut())
+            {
+                health.heal(f32::MAX);
             }
         }
         app.update();
@@ -384,6 +394,8 @@ pub struct Plan {
     pub first_seed: u64,
     pub max_ticks: u64,
     pub threads: usize,
+    /// Heal the hero every step (see [`play`]).
+    pub undying: bool,
 }
 
 /// Plays the whole plan with `tables`, in parallel, and returns the runs in
@@ -420,6 +432,7 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
                         seed,
                         tables,
                         plan.max_ticks,
+                        plan.undying,
                     );
                     done.lock().expect("results lock")[index] = Some(run);
                 }
@@ -804,6 +817,7 @@ mod tests {
             first_seed: 5,
             max_ticks: 900,
             threads: 3,
+            undying: false,
         };
         let tables = Tables::shipped();
         let runs = play_all(&plan, &tables);
@@ -834,6 +848,7 @@ mod tests {
             first_seed: 3,
             max_ticks: 600,
             threads: 2,
+            undying: false,
         };
         // `play` checks that each run played its pick.
         let runs = play_all(&plan, &tables);
@@ -866,6 +881,7 @@ mod tests {
             first_seed: 3,
             max_ticks: 600,
             threads: 3,
+            undying: false,
         };
         // `play` checks that each run played its realm.
         let runs = play_all(&plan, &tables);
@@ -984,7 +1000,7 @@ mod tests {
     #[test]
     fn a_bot_picks_boons_when_it_levels_up() {
         let tables = Tables::shipped();
-        let run = play(&bot(Policy::Aggressive), None, None, &[], &[], 3, &tables, 3600);
+        let run = play(&bot(Policy::Aggressive), None, None, &[], &[], 3, &tables, 3600, false);
         assert!(run.level > 1 && !run.picks.is_empty(), "{run:?}");
         assert_eq!(run.picks.len() as u32, run.level - 1);
     }
@@ -994,7 +1010,7 @@ mod tests {
         // `play` checks that the run wore it.
         let tables = Tables::shipped();
         let gear = [GearId::SwiftBoots, GearId::BoneCharm];
-        let run = play(&bot(Policy::Kite), None, None, &gear, &[], 3, &tables, 120);
+        let run = play(&bot(Policy::Kite), None, None, &gear, &[], 3, &tables, 120, false);
         assert_eq!(run.seed, 3);
     }
 

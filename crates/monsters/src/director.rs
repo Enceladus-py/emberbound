@@ -8,6 +8,7 @@ use emberbound_core::{
 };
 use emberbound_domain::encounter::{BOSS_ORDER_SALT, Director, SpawnOrder};
 use emberbound_domain::lexicon::{Key, fill, text};
+use emberbound_domain::strength;
 
 use crate::AiStep;
 use crate::dragon::bring_in;
@@ -82,6 +83,16 @@ pub(crate) fn direct(
     let hero_pos = hero.translation.truncate();
     if let Ok(health) = vitals.single() {
         director.set_hero_health(health.fraction());
+    }
+    if let Some(hero) = &spawner.hero {
+        let tuning = &spawner.tuning;
+        let growth = &tuning.companions.growth;
+        let stage = growth.stage_for(hero.hero, hero.progress.level());
+        let whistle = tuning.roster.specs(hero.hero, hero.weapon).1.dragon_haste_factor();
+        let fed = tuning.hunt.power(&crowd.hunt.held);
+        director.set_hero_strength(
+            strength::of_hero(&hero.stats) + strength::of_dragon(&hero.stats, growth, stage, &fed, whistle),
+        );
     }
     director.set_crowd(crowd.wishes.now().foes);
     let orders = director.tick(time.delta_secs(), monsters.iter().len(), &mut *spawner.rng);
