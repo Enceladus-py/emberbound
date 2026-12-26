@@ -12,7 +12,7 @@ use emberbound_core::{
 const FLASH_SECONDS: f32 = 0.09;
 const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
 /// The hero's own shade (#627) is a shadow of them.
-const SHADE_TINT: Color = Color::srgb(0.38, 0.42, 0.75);
+const SHADE_TINT: Color = Color::srgb(0.6, 0.66, 1.0);
 const HERO_TINT: Color = Color::srgb(1.0, 0.2, 0.22);
 /// An actor chilled by a frost breath, between hit flashes.
 const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
