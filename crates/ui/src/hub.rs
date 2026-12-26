@@ -24,6 +24,7 @@
 
 mod chase;
 mod credits;
+mod herd;
 mod stage;
 
 use bevy::prelude::*;
@@ -50,7 +51,7 @@ use crate::widgets::{
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<CampHero>()
         .init_resource::<DragonsReturn>()
-        .add_plugins((stage::plugin, credits::plugin, chase::plugin))
+        .add_plugins((stage::plugin, credits::plugin, chase::plugin, herd::plugin))
         // Before the stage is set: it stands the hero where this says.
         .add_systems(OnEnter(GameState::Hearth), spawn_camp.in_set(RunSetup::Reset))
         .add_systems(
