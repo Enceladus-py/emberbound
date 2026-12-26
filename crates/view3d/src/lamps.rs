@@ -41,7 +41,7 @@ const LAMP_CHANCE: usize = 600;
 const LAMP_HEIGHT: f32 = 18.0;
 const LAMP_RANGE: f32 = 110.0;
 /// The side of the flame's cube in a lamp's lantern.
-const FLAME_SIDE: f32 = 4.0;
+const FLAME_SIDE: f32 = 5.0;
 /// How far past the view lamps are kept, so they light the edge before
 /// they come into it.
 const LAMP_MARGIN: f32 = 40.0;
@@ -95,11 +95,11 @@ fn lamp_post() -> Mesh {
     let mut lamp =
         Mesh::from(Cuboid::new(2.0, LAMP_HEIGHT, 2.0)).translated_by(Vec3::new(0.0, LAMP_HEIGHT / 2.0, 0.0));
     let top = LAMP_HEIGHT + FLAME_SIDE;
-    let bar = FLAME_SIDE / 2.0 + 0.5;
+    let bar = FLAME_SIDE / 2.0;
     let mut parts = vec![
-        (Vec3::new(7.0, 1.0, 7.0), Vec3::new(0.0, LAMP_HEIGHT - 0.5, 0.0)),
-        (Vec3::new(8.0, 1.5, 8.0), Vec3::new(0.0, top + 0.75, 0.0)),
-        (Vec3::new(4.0, 1.5, 4.0), Vec3::new(0.0, top + 2.25, 0.0)),
+        (Vec3::new(6.0, 1.0, 6.0), Vec3::new(0.0, LAMP_HEIGHT - 0.5, 0.0)),
+        (Vec3::new(6.0, 1.0, 6.0), Vec3::new(0.0, top + 0.5, 0.0)),
+        (Vec3::new(2.0, 1.5, 2.0), Vec3::new(0.0, top + 1.75, 0.0)),
     ];
     for (x, z) in [(-bar, -bar), (-bar, bar), (bar, -bar), (bar, bar)] {
         parts.push((Vec3::new(1.0, FLAME_SIDE, 1.0), Vec3::new(x, LAMP_HEIGHT + FLAME_SIDE / 2.0, z)));

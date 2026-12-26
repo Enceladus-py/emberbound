@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::prelude::*;
 use emberbound_core::{
-    AnalyticsSink, BoonOffer, CommandQueue, Dragon, GameState, HeroState, Interpolated, Monster, Player,
-    PlayerProfile, RunPhase, RunSeed, RunStats, Tuning,
+    AnalyticsSink, BoonOffer, CommandQueue, Dragon, GameState, Health, HeroState, Interpolated, Monster,
+    Player, PlayerProfile, RunPhase, RunSeed, RunStats, Tuning,
 };
 use emberbound_domain::analytics::{GameEvent, RunOutcome, boon_slug};
 use emberbound_domain::bestiary::BossKind;
@@ -306,6 +306,8 @@ fn see_bosses(world: &mut World, seen: &mut Vec<BossKind>) {
 
 /// A hunting bot goes to a wishing tree this near, in units.
 const RIBBON_NEAR: f32 = 500.0;
+/// Below this share of health a duelling bot thinks of itself first.
+const BADLY_HURT: f32 = 0.35;
 
 /// What the hero can see: where it is and where every monster and dragon is.
 fn sight(world: &mut World) -> Sight {
@@ -323,6 +325,11 @@ fn sight(world: &mut World) -> Sight {
         .iter(world)
         .map(|(transform, interpolated)| at(transform, interpolated))
         .collect();
+    let reach = world.resource::<HeroState>().stats.attack_reach;
+    let hurt = world
+        .query_filtered::<&Health, With<Player>>()
+        .iter(world)
+        .any(|health| health.fraction() < BADLY_HURT);
     // Query order is not part of the contract; keep ties deterministic.
     threats.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     // A lair whose morsel waits first, then the nearest; none while they
@@ -354,9 +361,9 @@ fn sight(world: &mut World) -> Sight {
         .map(|tree| tree.ribbon((world.resource::<RunSeed>().current % 2) as usize, rules))
         .filter(|at| emberbound_domain::math::hypot(at.0 - hero.0, at.1 - hero.1) < RIBBON_NEAR);
     if ribbon.is_some() {
-        return Sight { hero, threats, lair: ribbon, morsel: true };
+        return Sight { hero, threats, lair: ribbon, morsel: true, reach, hurt };
     }
-    Sight { hero, threats, lair: lair.map(|(at, ..)| at), morsel }
+    Sight { hero, threats, lair: lair.map(|(at, ..)| at), morsel, reach, hurt }
 }
 
 /// What to play: every bot with every pick in every realm on `runs` seeds

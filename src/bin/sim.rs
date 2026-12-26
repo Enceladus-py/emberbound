@@ -421,7 +421,7 @@ fn parse_balance(args: &[String]) -> Result<BalanceArgs, String> {
                     .split(',')
                     .map(|slug| {
                         Policy::from_slug(slug.trim())
-                            .ok_or(format!("unknown bot {slug:?}: idle, kite, aggressive or hunt"))
+                            .ok_or(format!("unknown bot {slug:?}: idle, kite, aggressive, hunt or duel"))
                     })
                     .collect::<Result<_, _>>()?
             }

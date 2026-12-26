@@ -13,6 +13,8 @@
 //! with commands already queued (a script, the stress test) never gets the
 //! tutorial. When it ends (played through, skipped, or the run left first)
 //! the profile marks it done; Settings can turn it back on for the next run.
+//! Until then the objectives, the minimap and the pointers stay away: a first
+//! lesson has one thing to say (#643).
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -27,7 +29,10 @@ use emberbound_domain::lexicon::{Key, Lang};
 use emberbound_domain::roster::Signature;
 use emberbound_domain::tutorial::{Lesson, Progress, Prompt, STRIKE_KILLS, Seen, Tutorial, TutorialOutcome};
 
+use crate::hud::pointers;
+use crate::map::minimap::MinimapSlot;
 use crate::menu::{MenuPressed, button};
+use crate::objectives::ObjectivesSlot;
 use crate::theme::{self, font};
 use crate::widgets::{DeviceText, label, panel, say, say_with, set_text, sprite_image, text_shadow};
 
@@ -36,7 +41,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(OnExit(GameState::InRun), leave)
         .add_systems(
             Update,
-            (answer_intro, skip_by_key, follow, show_bubble).chain().run_if(in_state(GameState::InRun)),
+            (answer_intro, skip_by_key, follow, show_bubble, clear_the_view)
+                .chain()
+                .run_if(in_state(GameState::InRun)),
         );
 }
 
@@ -288,6 +295,18 @@ fn follow(
     }
 }
 
+/// What waits for the end of the lesson: whatever sends the player somewhere.
+type LaterParts = Or<(With<ObjectivesSlot>, With<MinimapSlot>, With<pointers::Layer>)>;
+
+/// Hides what a new player does not need yet, and brings it back when the
+/// tutorial has ended.
+fn clear_the_view(run: Option<Res<TutorialRun>>, mut parts: Query<&mut Visibility, LaterParts>) {
+    let wanted = if run.is_some() { Visibility::Hidden } else { Visibility::Inherited };
+    for mut visibility in &mut parts {
+        visibility.set_if_neq(wanted);
+    }
+}
+
 /// The bubble's line: the prompt in the player's language, for their device
 /// and the hand they play with.
 fn words(prompt: Prompt, mode: InputMode, left_handed: bool, lang: Lang, signature: Signature) -> String {
@@ -473,6 +492,9 @@ mod tests {
         }
         assert_eq!(bubble(&mut app).as_deref(), Some("WELL DONE!"));
         app.world_mut().resource_mut::<PlayerIntent>().movement = Vec2::ZERO;
+        let slot = app.world_mut().spawn((ObjectivesSlot, Node::default())).id();
+        app.update();
+        assert_eq!(app.world().get::<Visibility>(slot), Some(&Visibility::Hidden), "one thing at a time");
         app.world_mut().resource_mut::<RunStats>().elapsed += CHEER_SECONDS + 0.1;
         app.update();
         app.update();
@@ -521,12 +543,14 @@ mod tests {
         carry_out_commands(&mut app);
         app.update();
         assert!(bubble(&mut app).is_some());
+        let slot = app.world_mut().spawn((MinimapSlot, Node::default())).id();
         app.world_mut().resource_mut::<MenuInput>().skip = true;
         app.update();
         app.world_mut().resource_mut::<MenuInput>().skip = false;
         app.update();
         assert_eq!(bubble(&mut app), None);
         assert!(app.world().resource::<PlayerProfile>().tutorial_done);
+        assert_eq!(app.world().get::<Visibility>(slot), Some(&Visibility::Inherited), "back again");
         assert!(events(&kept)[0].contains(r#""outcome":"skipped""#));
 
         // Turned back on, then the run is left before it ends.

@@ -22,12 +22,23 @@ pub enum Policy {
     /// Fights as the kiting bot, and goes from lair to lair feeding its
     /// dragon (#567).
     Hunt,
+    /// Knows the reach of the weapon in hand: steps in as far as its blows
+    /// land, circles there, and kites while badly hurt (#642).
+    Duel,
 }
 
 /// Closer than this, a kiting bot backs away.
 const KITE_TOO_CLOSE: f32 = 40.0;
 /// Within this, a kiting bot circles; beyond it, it closes in.
 const KITE_RANGE: f32 = 90.0;
+/// The share of its weapon's reach a duelling bot stands off at, and the least
+/// and most it does: past a sword's tip it hits nothing, and no bow is worth
+/// more than the view.
+const DUEL_STANDS: f32 = 0.9;
+const DUEL_FROM: f32 = 20.0;
+const DUEL_TO: f32 = KITE_RANGE;
+/// Closer than this share of where it stands, a duelling bot backs away.
+const DUEL_BACKS: f32 = 0.6;
 /// Nearer than this to a lair's middle, a hunting bot is there.
 const LAIR_BESIDE: f32 = 10.0;
 /// An aggressive bot dashes when its target is between these distances.
@@ -35,7 +46,7 @@ const DASH_FROM: f32 = 30.0;
 const DASH_TO: f32 = 80.0;
 
 impl Policy {
-    pub const ALL: [Policy; 4] = [Policy::Idle, Policy::Kite, Policy::Aggressive, Policy::Hunt];
+    pub const ALL: [Policy; 5] = [Policy::Idle, Policy::Kite, Policy::Aggressive, Policy::Hunt, Policy::Duel];
 
     pub fn slug(self) -> &'static str {
         match self {
@@ -43,6 +54,7 @@ impl Policy {
             Policy::Kite => "kite",
             Policy::Aggressive => "aggressive",
             Policy::Hunt => "hunt",
+            Policy::Duel => "duel",
         }
     }
 
@@ -55,13 +67,16 @@ impl Policy {
         if self == Policy::Hunt {
             return hunt(sight);
         }
+        if self == Policy::Duel {
+            return duel(sight);
+        }
         let Some((target, distance)) = sight.nearest() else {
             return Intent::default();
         };
         let toward = unit((target.0 - sight.hero.0, target.1 - sight.hero.1));
         match self {
             Policy::Idle => Intent::default(),
-            Policy::Kite | Policy::Hunt => {
+            Policy::Kite | Policy::Hunt | Policy::Duel => {
                 // Away from everything close, weighted by how close; around
                 // the nearest threat when nothing is; towards it when it is
                 // out of reach.
@@ -93,6 +108,23 @@ impl Policy {
             },
         }
     }
+}
+
+/// Stands where its blows just land: steps in while the nearest foe is
+/// farther, circles it there, and backs away from whatever comes nearer.
+fn duel(sight: &Sight) -> Intent {
+    let fight = Policy::Kite.intent(sight);
+    let Some((target, distance)) = sight.nearest().filter(|_| !sight.hurt) else { return fight };
+    let stands = (sight.reach * DUEL_STANDS).clamp(DUEL_FROM, DUEL_TO);
+    let toward = unit((target.0 - sight.hero.0, target.1 - sight.hero.1));
+    let movement = if distance > stands {
+        toward
+    } else if distance < stands * DUEL_BACKS {
+        fight.movement
+    } else {
+        (toward.1, -toward.0)
+    };
+    Intent { movement, ..fight }
 }
 
 /// Kites, on the way to the nearest lair and round it: straight on while
@@ -224,6 +256,9 @@ pub struct Sight {
     /// morsel lies there.
     pub lair: Option<Point>,
     pub morsel: bool,
+    /// How far the hero's blows reach, and whether they are badly hurt.
+    pub reach: f32,
+    pub hurt: bool,
 }
 
 impl Sight {
@@ -266,6 +301,18 @@ mod tests {
         let far = Policy::Kite.intent(&sight((200.0, 0.0)));
         assert!(far.movement.0 > 0.0, "closes in: {far:?}");
         assert_eq!(far.aim, Some((1.0, 0.0)));
+    }
+
+    #[test]
+    fn a_duelling_bot_stands_where_its_blows_land() {
+        let step = |away: f32, reach: f32, hurt: bool| {
+            Policy::Duel.intent(&Sight { reach, hurt, ..sight((away, 0.0)) }).movement
+        };
+        assert_eq!(step(60.0, 31.0, false), (1.0, 0.0), "steps in with a sword");
+        assert_eq!(step(26.0, 31.0, false).0, 0.0, "circles in reach");
+        assert!(step(10.0, 31.0, false).0 < 0.0, "backs away from what comes nearer");
+        assert_eq!(step(80.0, 200.0, false).0, 0.0, "a bow needs no step");
+        assert!(step(60.0, 31.0, true).0 < 0.0, "kites while hurt");
     }
 
     #[test]
