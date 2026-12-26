@@ -680,11 +680,12 @@ pub(crate) fn mirror(
             (Class::Body, Some(gait)) if Class::lives(id) => {
                 // On the screen, so a body leans the way it is seen to go.
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
-                // A hero's art breathes by itself, on whole pixels: stretched
-                // too, its rows would jump, the eyes with them. The same for
-                // every sheet they stand on, so a blow doesn't change their size.
-                let breath = if sprites.facings(id) > 1 { 0.0 } else { breath };
                 let motion = gait.step(on_screen, time.delta_secs(), breath);
+                // A hero's art breathes and walks by itself, on whole pixels:
+                // stretched or tilted too, its rows would jump, the eyes with
+                // them. The same for every sheet they stand on, so a blow
+                // doesn't change their size.
+                let motion = if sprites.facings(id) > 1 { motion.upright() } else { motion };
                 (motion.over(place), None)
             }
             _ => (place, Some(Gait::new(entity.index_u32()))),

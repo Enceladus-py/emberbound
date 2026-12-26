@@ -40,8 +40,20 @@ jobs:
       - name: Build
         # The harness profile: optimised, without the slow link-time step.
         run: PROFILE=sim scripts/ios-app.sh simulator
-      - name: Run it
-        run: scripts/ios-smoke.sh ios-run
+      # Kept so that it can be tried again without the build.
+      - run: ditto -c -k --keepParent target/ios/simulator/Alaz.app Alaz-simulator.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alaz-simulator-app
+          path: Alaz-simulator.zip
+          retention-days: 3
+      # Taps in the simulator, which Xcode has no command for.
+      - run: brew install cameroncooke/axe/axe
+      - name: Play it on an iPad
+        run: scripts/ios-smoke.sh ios-run/ipad iPad
+      - name: Play it on an iPhone
+        if: success() || failure()
+        run: scripts/ios-smoke.sh ios-run/iphone iPhone
       - uses: actions/upload-artifact@v7
         if: always()
         with:

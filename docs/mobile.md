@@ -158,14 +158,15 @@ It needs no Apple account, and keeps for 14 days:
 
 | Artifact | What it is |
 |---|---|
-| `ios-simulator-run` | Screenshots and logs of the game's first minute in an iPhone simulator. The job fails if the game stops |
+| `ios-simulator-run` | Screenshots and logs of a new player's first minutes on an iPad and an iPhone simulator. The job fails if the game stops, not if it looks wrong: look at them |
 | `alaz-unsigned-ipa` | The app for a real iPhone, which must be signed before it installs |
 
 On a Mac with Xcode 26:
 
 ```bash
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios
-scripts/ios-app.sh simulator && scripts/ios-smoke.sh ios-run
+brew install cameroncooke/axe/axe    # taps in the simulator, for the next line
+scripts/ios-app.sh simulator && scripts/ios-smoke.sh ios-run iPad
 scripts/ios-app.sh device
 ```
 
@@ -177,4 +178,4 @@ winit 0.30 does not, so they may not start. Check when Bevy is updated; until th
 do. With a free Apple ID, a tool such as Sideloadly or AltStore signs the `.ipa` for your own phone, for 7 days at a
 time. Builds for others (TestFlight, the App Store) need the paid Apple Developer Program.
 
-**Still missing** (#75): an icon, a loading screen, safe areas, vibration, sharing, and the silent switch.
+**Still missing** (#75): a loading screen, safe areas, vibration, sharing, and the silent switch.

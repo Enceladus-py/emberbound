@@ -89,6 +89,13 @@ pub(crate) struct Motion {
 }
 
 impl Motion {
+    /// Without the stretch and the lean, for art that has to keep its pixels
+    /// whole: tilted or squashed, its rows and columns no longer fall on the
+    /// picture's own, and it smears as it moves.
+    pub(crate) fn upright(self) -> Self {
+        Self { stretch: Vec2::ONE, lean: 0.0, ..self }
+    }
+
     /// `place` (the model's transform) with this motion laid over it: the
     /// model squashed and leaning about its feet, then lifted.
     pub(crate) fn over(self, place: Affine3A) -> Affine3A {
@@ -146,6 +153,14 @@ mod tests {
         gait.step(Vec2::ZERO, 1.0 / 60.0, 1.0);
         let motion = gait.step(Vec2::new(500.0, 0.0), 1.0 / 60.0, 1.0);
         assert_eq!(motion.lean, 0.0);
+    }
+
+    #[test]
+    fn an_upright_walker_keeps_its_pixels_square() {
+        for motion in walk(Vec2::new(60.0, 25.0), 1.0) {
+            let place = motion.upright().over(Affine3A::IDENTITY);
+            assert_eq!(place.matrix3, Affine3A::IDENTITY.matrix3);
+        }
     }
 
     #[test]
