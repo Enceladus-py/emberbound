@@ -1,0 +1,17 @@
+// Foes whose ground has no way to the hero come round instead of standing
+// behind the rock and filling the horde's cap (#640). Here, in Buzkar, a strip
+// shut off by rock lies 250 units east of the hero, just out of sight. A horde
+// comes in round it; all of it reaches the hero.
+(
+    seed: 2,
+    loadout: (Ranger, Cinder, Frostfang),
+    foes: [FrostSlime],
+    ticks: 1500,
+    commands: [
+        Wait(ticks: 5), Teleport(pos: (1112.0, 504.0)), Wait(ticks: 5), SpawnHorde(count: 60),
+        Wait(ticks: 2), Teleport(pos: (857.0, 501.0)),
+        Wait(ticks: 300), Heal, Wait(ticks: 150), Heal, Wait(ticks: 150), Heal, Wait(ticks: 150), Heal,
+        Wait(ticks: 150), Heal, Wait(ticks: 150), Heal, Wait(ticks: 150), Heal,
+    ],
+    expect: [At(tick: 1300, monsters_near: (within: 230.0, at_least: 50))],
+)

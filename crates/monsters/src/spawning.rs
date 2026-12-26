@@ -10,6 +10,7 @@ use emberbound_core::{
     Velocity, YSort, layer, monster_sprite,
 };
 use emberbound_domain::bestiary::{Behavior, MonsterSpec};
+use emberbound_domain::encounter::Spawning;
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::world::TILE_SIZE;
 
@@ -17,6 +18,7 @@ use crate::AiStep;
 use crate::ai::{PackHunt, attach_brain};
 use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
+use crate::route::Trail;
 
 // Where monsters appear (a ring just outside the ~384x216 view), where a
 // horde fills the view (from just outside sword reach out to the ring) and
@@ -60,6 +62,8 @@ pub(crate) struct Spawner<'w, 's> {
     pub tuning: Res<'w, Tuning>,
     /// The hero's run, for its Ember Trial (tougher bosses).
     pub hero: Option<Res<'w, HeroState>>,
+    /// The walking route to the hero, once there is one.
+    trail: Option<Res<'w, Trail>>,
 }
 
 impl Spawner<'_, '_> {
@@ -89,10 +93,29 @@ impl Spawner<'_, '_> {
         })
     }
 
-    /// A fitting spot on the off-screen ring around the hero.
+    /// Whether a creature at `position` can come to the hero: it flies, or
+    /// ground leads there.
+    fn comes(&self, position: Vec2, walks: bool) -> bool {
+        !walks || self.trail.as_ref().is_none_or(|trail| trail.reaches(position))
+    }
+
+    /// A fitting spot on the off-screen ring around the hero, for a walker
+    /// one with a way to the hero if any is found: behind rock or water it
+    /// would only take up a place in the horde (#640).
     pub fn ring_spot(&mut self, hero: Vec2, radius: f32, walks: bool) -> Option<Vec2> {
         let ring = self.tuning.director.spawning.ring;
-        self.spot_around(hero, ring, radius, walks)
+        let mut cut_off = None;
+        for _ in 0..SPOT_ATTEMPTS {
+            let spot = hero + self.rng.direction() * self.rng.range(ring.0, ring.1);
+            if !self.fits(spot, radius, walks) {
+                continue;
+            }
+            if self.comes(spot, walks) {
+                return Some(spot);
+            }
+            cut_off.get_or_insert(spot);
+        }
+        cut_off
     }
 
     /// Like [`Self::ring_spot`] for a flyer that must appear no matter what:
@@ -168,7 +191,8 @@ impl Spawner<'_, '_> {
 }
 
 /// Creatures the hero has left far behind quietly re-enter from the ring
-/// instead of being lost somewhere in the valley.
+/// instead of being lost somewhere in the valley, and so do walkers out of
+/// sight with no way to the hero (#640).
 pub(crate) fn recall_strays(
     hero: HeroPos,
     mut strays: Query<
@@ -178,12 +202,19 @@ pub(crate) fn recall_strays(
     mut spawner: Spawner,
 ) {
     let hero_pos = hero.translation.truncate();
-    let leash = spawner.tuning.director.spawning.leash;
+    let Spawning { leash, ring, .. } = spawner.tuning.director.spawning;
     for (mut transform, body, interpolated) in &mut strays {
-        if transform.translation.truncate().distance_squared(hero_pos) <= leash * leash {
+        let position = transform.translation.truncate();
+        let away = position.distance_squared(hero_pos);
+        let lost = away > leash * leash;
+        if !lost && (away < ring.0 * ring.0 || spawner.comes(position, body.walks)) {
             continue;
         }
-        if let Some(spot) = spawner.ring_spot(hero_pos, body.radius, body.walks) {
+        // One cut off moves only to where it can come from.
+        if let Some(spot) = spawner
+            .ring_spot(hero_pos, body.radius, body.walks)
+            .filter(|&spot| lost || spawner.comes(spot, body.walks))
+        {
             transform.translation.x = spot.x;
             transform.translation.y = spot.y;
             // Drawn at the ring at once, not sliding across the screen.
@@ -253,7 +284,7 @@ mod tests {
     use emberbound_domain::encounter::{Director, Pacing};
     use emberbound_domain::profile::RealmId;
     use emberbound_domain::realm::Realms;
-    use emberbound_domain::world::{self, WorldMap};
+    use emberbound_domain::world::{self, Tile, WorldMap};
 
     use super::*;
 
@@ -444,6 +475,43 @@ mod tests {
             assert!(in_ring(position(recalled), hero), "{} was not recalled", position(recalled));
         }
         assert_eq!(position(nearby), near, "a creature within the leash is left alone");
+    }
+
+    /// Behind a wall from top to bottom (#640).
+    #[test]
+    fn walkers_cut_off_out_of_sight_come_round_and_none_enter_there() {
+        const SIDE: u32 = 72;
+        const WALL: u32 = 48;
+        let tiles = (0..SIDE * SIDE).map(|i| if i % SIDE == WALL { Tile::Rock } else { Tile::Grass });
+        let mut app = app(12);
+        app.insert_resource(Terrain::Valley(WorldMap::from_tiles(SIDE, SIDE, tiles.collect())));
+        let hero = centre(&app);
+        app.world_mut().spawn((Player, Transform::from_translation(hero.extend(0.0)), Health::full(100.0)));
+        app.init_resource::<Trail>();
+        app.world_mut().run_system_once(crate::route::track_hero).unwrap();
+        let wall = WALL as f32 * TILE_SIZE;
+        let ring = Tuning::default().director.spawning.ring;
+
+        let mut stand = |away: f32, walks: bool| {
+            let body = Body { radius: 5.0, walks };
+            let at = actor_transform(hero + Vec2::new(away, 0.0));
+            app.world_mut().spawn((Monster { kind: MonsterKind::Goblin, xp_reward: 1 }, at, body)).id()
+        };
+        let (cut_off, in_sight) = (stand(ring.0 + 10.0, true), stand(ring.0 - 10.0, true));
+        let (flyer, open) = (stand(ring.0 + 10.0, false), stand(-ring.0 - 10.0, true));
+        app.update();
+        let x = |entity: Entity| app.world().get::<Transform>(entity).unwrap().translation.x - hero.x;
+        assert!(hero.x + ring.0 - 10.0 > wall, "all of them stand behind the wall");
+        assert!(x(cut_off) + hero.x < wall, "comes round to the hero's side");
+        assert_eq!((x(in_sight), x(flyer), x(open)), (ring.0 - 10.0, ring.0 + 10.0, -ring.0 - 10.0));
+
+        let spots = sample(&mut app, |spawner| {
+            let hero = Vec2::from(spawner.terrain.tiles().spawn_point());
+            spawner.ring_spot(hero, 5.0, true)
+        });
+        let entered = spots.into_iter().flatten().collect::<Vec<Vec2>>();
+        let behind = entered.iter().filter(|spot| spot.x > wall).count();
+        assert!(entered.len() > TRIES / 2 && behind * 20 < entered.len(), "{behind} of {}", entered.len());
     }
 
     #[test]
