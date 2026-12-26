@@ -36,6 +36,8 @@ crates/core/src/view.rs FLAT cosmetic: the straight-down view's angle
 crates/core/src/view.rs ISOMETRIC cosmetic: the isometric view's angle
 
 # world
+crates/world/src/camera.rs CAMP_VIEW_HEIGHT cosmetic: the most the camp's view steps back
+crates/world/src/camera.rs CAMP_WIDTH cosmetic: how much of the camp a view must show
 crates/world/src/camera.rs FALLBACK_ASPECT engine: the view's shape with no window
 crates/world/src/camera.rs PHONE_VIEW_HEIGHT cosmetic: how close the view comes in on a wide phone
 crates/world/src/camera.rs FOLLOW_RATE cosmetic: how the camera eases after the hero

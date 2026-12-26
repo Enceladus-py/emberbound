@@ -56,6 +56,16 @@ fn view_height_at(angle: ViewAngle, aspect: f32) -> f32 {
     (2.0 * TURNED_REACH / per_height).clamp(TURNED_VIEW_HEIGHT.0, TURNED_VIEW_HEIGHT.1)
 }
 
+/// Where everybody at the Hearth camp stands, with their names, across.
+const CAMP_WIDTH: f32 = 296.0;
+/// The most the camp's view steps back to show it, in world units tall.
+const CAMP_VIEW_HEIGHT: f32 = 240.0;
+
+/// The camp's view: a tablet's (4:3) steps back until the whole camp is in it.
+fn camp_view_height(height: f32, aspect: f32) -> f32 {
+    height.max((CAMP_WIDTH / aspect).min(CAMP_VIEW_HEIGHT))
+}
+
 /// The window's aspect, or the fallback while it has no usable size.
 fn aspect_of(window: Option<&Window>) -> f32 {
     window
@@ -63,12 +73,16 @@ fn aspect_of(window: Option<&Window>) -> f32 {
         .map_or(FALLBACK_ASPECT, |window| window.width() / window.height())
 }
 
-/// Fits the view to the window's shape (see [`view_height`]).
+/// Fits the view to the window's shape (see [`view_height`]), and to the camp
+/// while the hero is there.
 fn fit_view(
     window: Query<&Window, With<PrimaryWindow>>,
+    screen: Res<State<GameState>>,
     mut camera: Single<&mut Projection, With<MainCamera>>,
 ) {
-    let height = view_height(aspect_of(window.single().ok()));
+    let aspect = aspect_of(window.single().ok());
+    let run = view_height(aspect);
+    let height = if *screen.get() == GameState::Hearth { camp_view_height(run, aspect) } else { run };
     if let Projection::Orthographic(ortho) = camera.as_mut()
         && !matches!(ortho.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == height)
     {
@@ -199,6 +213,21 @@ mod tests {
         assert!(view_height(phone) < VIEW_HEIGHT && view_height(phone) >= PHONE_VIEW_HEIGHT);
         assert!(view_height(phone) * phone >= VIEW_HEIGHT * 16.0 / 9.0 - 0.01);
         assert_eq!(view_height(3.0), PHONE_VIEW_HEIGHT, "never closer than the phone's height");
+    }
+
+    /// The whole camp fits a tablet's view, and a wider screen sees it as
+    /// close as before.
+    #[test]
+    fn a_tablet_steps_back_to_see_the_whole_camp() {
+        let camp = |aspect: f32| {
+            let run = view_height_at(ViewAngle::ISOMETRIC, aspect);
+            (run, camp_view_height(run, aspect))
+        };
+        let tablet = 4.0 / 3.0;
+        assert!(camp(tablet).1 > camp(tablet).0 && camp(tablet).1 * tablet >= CAMP_WIDTH - 0.01);
+        let phone = 844.0 / 390.0;
+        assert_eq!(camp(phone).1, camp(phone).0);
+        assert_eq!(camp(0.5).1, CAMP_VIEW_HEIGHT, "never a speck, however narrow");
     }
 
     /// Turned, the view's corners stay inside the ring monsters come in on,
