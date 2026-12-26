@@ -348,7 +348,7 @@ pub fn coin_color(line: Color) -> Color {
 
 /// `line` cut into runs of text and runs of coins, in order, each with
 /// whether it is coins.
-fn coin_runs(line: &str) -> Vec<(&str, bool)> {
+pub(crate) fn coin_runs(line: &str) -> Vec<(&str, bool)> {
     let mut runs = Vec::new();
     let mut start = 0;
     let mut chars = line.char_indices().peekable();

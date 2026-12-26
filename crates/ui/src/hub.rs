@@ -26,6 +26,7 @@ mod chase;
 mod credits;
 pub(crate) mod guide;
 mod herd;
+mod scene;
 mod stage;
 
 use bevy::prelude::*;
@@ -300,7 +301,7 @@ fn spawn_camp(
     let lang = language.0;
     let hub = &tuning.hub;
     // A new player hears the story first.
-    guide.open = (!profile.guide.story).then_some(GuidePage::Story(0));
+    guide.show((!profile.guide.story).then_some(GuidePage::Story(0)));
     if hero.at.is_none() {
         hero.at = Some(hub.start);
     }
@@ -778,7 +779,7 @@ fn greet(
     hero.talking = Some((npc, rng.index(usize::from(lines)) as u8));
     cues.write(voice(npc));
     if !profile.guide.knows(npc) {
-        guide.open = Some(GuidePage::Meet(npc));
+        guide.show(Some(GuidePage::Meet(npc)));
     }
 }
 
@@ -829,7 +830,7 @@ fn choose(
                     hero.go(sign.to);
                 }
             }
-            Ok(Item::Guide) => guide.open = Some(GuidePage::Topic(Topic::Camp)),
+            Ok(Item::Guide) => guide.show(Some(GuidePage::Topic(Topic::Camp))),
             Ok(Item::Settings) => _ = screens.write(ChangeScreen(GameState::Settings)),
             Err(_) => {}
         }

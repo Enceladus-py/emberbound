@@ -750,13 +750,13 @@ pub enum Key {
     GuideStory,
     GuideNext,
     GuideSkip,
-    /// Closes the story's last page and an introduction.
+    /// Closes the story's last line and an introduction.
     GuideDone,
-    /// `{0}`: the page, `{1}`: how many there are.
+    /// `{0}`: the story's line, `{1}`: how many there are.
     GuidePage,
     /// A page not open yet; `{0}`: runs still to play.
     GuideLater,
-    StoryTitle(u8),
+    /// A line of the opening story, spoken by `crate::guide::STORY`.
     StoryText(u8),
     /// What someone in camp says the first time they are talked to.
     NpcIntroduction(NpcId),
@@ -1230,7 +1230,7 @@ impl Key {
         ];
         keys.extend(Synergy::ALL.into_iter().flat_map(|s| [Key::SynergyName(s), Key::SynergyBlurb(s)]));
         keys.extend(TutorialLine::ALL.map(Key::Tutorial));
-        keys.extend((0..STORY_PAGES).flat_map(|page| [Key::StoryTitle(page), Key::StoryText(page)]));
+        keys.extend((0..STORY_PAGES).map(Key::StoryText));
         keys.extend(NpcId::ALL.iter().map(|&npc| Key::NpcIntroduction(npc)));
         keys.extend(Topic::ALL.into_iter().flat_map(|topic| [Key::GuideTitle(topic), Key::GuideText(topic)]));
         keys.extend(Lang::ALL.map(Key::LanguageName));

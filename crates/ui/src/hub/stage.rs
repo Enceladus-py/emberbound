@@ -167,7 +167,7 @@ fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
 }
 
 /// Their idle and talking sheets; the gate, the stairs, the board and the bowl have one.
-fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
+pub(super) fn sheets(npc: NpcId) -> (SpriteId, SpriteId) {
     match npc {
         NpcId::Smith => (SpriteId::SmithIdle, SpriteId::SmithTalk),
         NpcId::Quartermaster => (SpriteId::QuartermasterIdle, SpriteId::QuartermasterTalk),

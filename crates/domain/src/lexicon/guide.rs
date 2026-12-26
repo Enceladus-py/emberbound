@@ -7,42 +7,37 @@
 use crate::guide::Topic;
 use crate::hub::NpcId;
 
-pub(super) fn story_title(page: u8) -> [&'static str; 2] {
-    match page {
-        0 => ["The first flame", "İlk alev"],
-        1 => ["The night it was taken", "Alındığı gece"],
-        2 => ["The lands forgot", "Diyarlar unuttu"],
-        3 => ["You and Kivo", "Sen ve Kivo"],
-        4 => ["Why we fight", "Neden savaşıyoruz"],
-        _ => ["The last hearth", "Son ocak"],
-    }
-}
-
-pub(super) fn story_text(page: u8) -> [&'static str; 2] {
-    match page {
+/// Spoken by `crate::guide::STORY`'s speakers.
+pub(super) fn story_text(line: u8) -> [&'static str; 2] {
+    match line {
         0 => [
-            "On a bare hill there once burned a flame that needed no wood. People called it Alaz. Five dragons each carried one ember of it home, and round those embers five lands came to life.",
-            "Bir zamanlar çıplak bir tepede odunsuz yanan bir alev vardı. Ona Alaz dediler. Beş ejder ondan birer köz alıp yurduna götürdü, o közlerin çevresinde beş diyar yeşerdi.",
+            "Sit, Tamrin. This fire once warmed five lands. Five dragons carried its embers home.",
+            "Otur Tamrin. Bu ateş bir zamanlar beş diyarı ısıtırdı. Közlerini yurtlarına beş ejder taşıdı.",
         ],
         1 => [
-            "Then the embers were taken. They say Kulhan, the dragon of smoke, swallowed the whole fire. His green mountain burned, and with it the hall of the Alazar, who had kept the flame.",
-            "Sonra közler alındı. Derler ki duman ejderi Kulhan bütün ateşi yuttu. Yeşil dağı yandı, alevi koruyan Alazar'ın ocağı da onunla birlikte.",
+            "Then Kulhan, the dragon of smoke, swallowed the flame. Or so the songs say.",
+            "Sonra duman ejderi Kulhan alevi yuttu. Türküler öyle der.",
         ],
         2 => [
-            "A land without its ember forgets its friends. Goblins who once traded with us draw knives, and the elder dragons rage in the lands they used to guard. A spark of the lost fire is caught in every one of them.",
-            "Közü alınan diyar dostlarını unutur. Bir zamanlar bizimle alışveriş eden goblinler bıçak çekiyor, ulu ejderler korudukları diyarları yakıp yıkıyor. Yitik ateşin bir kıvılcımı her birinin içinde.",
+            "Our hall burned that night. One child was carried out of the smoke, hugging a hatchling.",
+            "O gece ocağımız yandı. Dumanların içinden bir çocuk çıkarıldı, kucağında yavru bir ejderle.",
         ],
         3 => [
-            "That night a child was carried out of the smoke, holding an orange hatchling and not letting go. That child was you. You are Tamrin, last of the Alazar, and Kivo has never left your side.",
-            "O gece dumanların içinden bir çocuk çıkarıldı. Kucağında turuncu bir yavru ejder vardı, bir türlü bırakmıyordu. O çocuk sendin. Sen Tamrin'sin, Alazar'ın sonuncusu. Kivo da yanından hiç ayrılmadı.",
+            "That was me. And Kivo has never left my side.",
+            "O çocuk bendim. Kivo da yanımdan hiç ayrılmadı.",
         ],
-        4 => [
-            "We do not fight for revenge. When a foe falls, its ember goes free and finds its way back to the fire, and the land remembers a little more. Free the embers, face the elder dragons, and bring the five lands home.",
-            "Öç için savaşmıyoruz. Bir düşman yenilince içindeki köz özgür kalır, ateşe geri döner, diyar da biraz daha anımsar. Közleri kurtar, ulu ejderlerin karşısına çık, beş diyarı yuvasına kavuştur.",
+        4 => ["Prrrp!", "Mırrr!"],
+        5 => [
+            "Without their embers, the lands forgot us. Every foe out there holds a lost spark.",
+            "Közleri gidince diyarlar bizi unuttu. Dışarıdaki her düşman yitik bir kıvılcım taşıyor.",
+        ],
+        6 => [
+            "Then we beat them, set the sparks free, and bring all five lands home.",
+            "Öyleyse onları yener, kıvılcımları kurtarır, beş diyarı yuvasına kavuştururuz.",
         ],
         _ => [
-            "This small fire is what is left of Alaz, and these people keep it alive. Whoever has a ! over them has something to tell you, and more will come as you play. When you are ready, the gate stands behind the fire.",
-            "Bu küçük ateş Alaz'dan geriye kalan, bu insanlar da onu yaşatıyor. Başında ! olanın sana diyeceği var, sen oynadıkça yenileri de gelecek. Hazır olduğunda kapı ateşin ardında.",
+            "Spoken like the last of the Alazar. The gate is behind the fire. Whoever has a ! can help you.",
+            "İşte Alazar'ın sonuncusu! Kapı ateşin ardında. Başında ! olan herkes sana yardım eder.",
         ],
     }
 }
