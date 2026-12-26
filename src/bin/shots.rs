@@ -719,6 +719,9 @@ fn wishes() -> Vec<Step> {
         Step::Wait(130),
         Step::Send(vec![Command::Heal]),
         Step::Shot("wish-tied".into()),
+        // A run starts only from outside one.
+        Step::Go(GameState::MainMenu),
+        Step::Wait(20),
         Step::Clear,
         // The balbal (#627): the stone, and the shade beside it.
         Step::Fallen(WeaponId::Longbow),
