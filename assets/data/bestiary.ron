@@ -316,8 +316,8 @@
             xp_reward: 5,
             radius: 5.0,
             flies: true,
-            behavior: Skirmish(preferred_distance: 90.0, shot_cooldown: 2.5, shot_damage: 7.0, shot_speed: 112.0),
-            evades: Some((distance: 70.0, fade: 0.3, rest: 1.5)),
+            behavior: Skirmish(preferred_distance: 74.0, shot_cooldown: 2.8, shot_damage: 7.0, shot_speed: 112.0),
+            evades: Some((distance: 56.0, fade: 0.3, rest: 4.0)),
         ),
         // An obsidian golem is the slowest and most heavily armoured of the
         // lesser monsters, and its lunge shoves the hero hard.

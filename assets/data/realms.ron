@@ -280,16 +280,16 @@
             // then wisps, and drowned knights once a boss has fallen.
             stages: [
                 (dragons_slain: 0, after_seconds: 0.0, monsters: [(Leech, 1.0)]),
-                (dragons_slain: 0, after_seconds: 20.0, monsters: [(Leech, 3.0), (BogToad, 2.0)]),
+                (dragons_slain: 0, after_seconds: 20.0, monsters: [(Leech, 5.0), (BogToad, 1.0)]),
                 (
                     dragons_slain: 0,
                     after_seconds: 45.0,
-                    monsters: [(Leech, 3.0), (BogToad, 3.0), (Wisp, 2.0)],
+                    monsters: [(Leech, 5.0), (BogToad, 1.5), (Wisp, 1.0)],
                 ),
                 (
                     dragons_slain: 0,
                     after_seconds: 100.0,
-                    monsters: [(Leech, 3.0), (BogToad, 2.0), (Wisp, 2.0), (Mosquito, 0.8)],
+                    monsters: [(Leech, 4.0), (BogToad, 1.5), (Wisp, 1.5), (Mosquito, 0.8)],
                 ),
                 (
                     dragons_slain: 0,
@@ -305,7 +305,7 @@
                         (Wisp, 2.0),
                         (Mosquito, 0.8),
                         (Crocodile, 1.0),
-                        (DrownedKnight, 1.5),
+                        (DrownedKnight, 0.7),
                     ],
                 ),
                 (
