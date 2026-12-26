@@ -37,6 +37,7 @@ mod merchant;
 mod posture;
 mod route;
 mod sentinel;
+mod shade;
 mod spawning;
 mod split;
 mod summoner;

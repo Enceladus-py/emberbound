@@ -11,31 +11,48 @@ use emberbound_core::{
 };
 use emberbound_domain::lexicon::{Key, Lang, text};
 use emberbound_domain::objective::PLANNING_CHUNKS;
-use emberbound_domain::wishes::{Tree, WISH_SALT, Wish, WishEvent};
-use emberbound_domain::world::WorldMap;
+use emberbound_domain::wishes::{WISH_SALT, Wish, WishEvent, open_ground};
+use emberbound_domain::world::{TileSource, WorldMap};
 
 use crate::hero::HeroPos;
 
-/// The next tree, round the hero. It is looked for on a copy of the ground
-/// loaded farther out, so the run's own stays as it was.
-fn next_tree(
+/// Calls `find` with the ground round the hero and the tiles of the run's
+/// other places. It looks on a copy of the ground loaded farther out, so the
+/// run's own stays as it was.
+fn look_around<T>(
     stats: &RunStats,
-    tuning: &Tuning,
     terrain: &Terrain,
     at: Vec2,
-    rng: &mut GameRng,
-) -> Option<Tree> {
+    find: impl FnOnce(&dyn TileSource, &[(i32, i32)]) -> T,
+) -> T {
+    let tile = |(x, y): (f32, f32)| WorldMap::tile_coords(x, y);
     let mut taken: Vec<_> = stats.objectives.places().iter().map(|place| place.tile()).collect();
     taken.extend(stats.hunt.lairs.iter().map(|lair| lair.den));
+    taken.extend(stats.wishes.tree.map(|tree| tile(tree.at)));
+    taken.extend(stats.shade.stone.map(tile));
     match terrain {
-        Terrain::Valley(map) => tuning.wishes.plant(map, at.into(), &taken, rng),
+        Terrain::Valley(map) => find(map, &taken),
         Terrain::Endless(world) => {
             let mut wide = world.clone();
-            let (x, y) = WorldMap::tile_coords(at.x, at.y);
+            let (x, y) = tile(at.into());
             wide.load_around(x, y, PLANNING_CHUNKS);
-            tuning.wishes.plant(&wide, at.into(), &taken, rng)
+            find(&wide, &taken)
         }
     }
+}
+
+/// A tile for something to come upon ([`open_ground`]).
+pub(crate) fn place_near(
+    stats: &RunStats,
+    terrain: &Terrain,
+    at: Vec2,
+    distance: (f32, f32),
+    apart: f32,
+    rng: &mut GameRng,
+) -> Option<(i32, i32)> {
+    look_around(stats, terrain, at, |ground, taken| {
+        open_ground(ground, at.into(), distance, apart, taken, rng)
+    })
 }
 
 /// What the banner says of a bargain: its name, then its gift and price.
@@ -64,7 +81,9 @@ pub(crate) fn tend_tree(
         // The bosses slain are mixed in, so no two stretches throw the same.
         let mut dice =
             GameRng::new(seed.current ^ WISH_SALT.wrapping_mul(u64::from(stats.dragons_slain) + 1));
-        let tree = next_tree(&stats, &tuning, &terrain, at, &mut dice);
+        let tree = look_around(&stats, &terrain, at, |ground, taken| {
+            tuning.wishes.plant(ground, at.into(), taken, &mut dice)
+        });
         stats.wishes.stand(tree);
     }
     let slain = stats.dragons_slain;

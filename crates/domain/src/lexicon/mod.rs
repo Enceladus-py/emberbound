@@ -802,6 +802,13 @@ pub enum Key {
     WishName(Wish),
     WishGift(Wish),
     WishPrice(Wish),
+    /// The balbal (#627): found, the shade as it rises (`{0}` the kut it
+    /// holds) and as it falls.
+    Balbal,
+    BalbalHint,
+    ShadeRises,
+    ShadeHolds,
+    ShadeBeaten,
     /// The animal's year a run passes in (#624), and what it brings.
     YearName(Year),
     YearOmen(Year),
@@ -1181,6 +1188,7 @@ impl Key {
         keys.extend(BossKind::ALL.into_iter().flat_map(|k| [DragonName(k), DragonEpithet(k)]));
         keys.extend(MonsterKind::ALL.map(Monster));
         keys.extend(WeatherKind::ALL.into_iter().flat_map(|k| [Key::WeatherName(k), Key::WeatherHint(k)]));
+        keys.extend([Key::Balbal, Key::BalbalHint, Key::ShadeRises, Key::ShadeHolds, Key::ShadeBeaten]);
         keys.extend([Key::WishTree, Key::WishTreeHint, Key::WishOver]);
         for wish in Wish::ALL {
             keys.extend([Key::WishName(wish), Key::WishGift(wish), Key::WishPrice(wish)]);

@@ -6,11 +6,13 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use emberbound_core::{
     ActorKind, Chilled, Cursed, DamageApplied, Dazed, GameState, Guarding, Health, Invulnerable, Lunging,
-    Player, Poisoned,
+    Player, Poisoned, ShadeFoe,
 };
 
 const FLASH_SECONDS: f32 = 0.09;
 const MONSTER_TINT: Color = Color::srgb(1.0, 0.42, 0.22);
+/// The hero's own shade (#627) is a shadow of them.
+const SHADE_TINT: Color = Color::srgb(0.38, 0.42, 0.75);
 const HERO_TINT: Color = Color::srgb(1.0, 0.2, 0.22);
 /// An actor chilled by a frost breath, between hit flashes.
 const CHILL_TINT: Color = Color::srgb(0.55, 0.85, 1.0);
@@ -79,11 +81,11 @@ fn end_flashes(time: Res<Time>, mut flashes: ResMut<Flashes>, mut sprites: Query
 fn show_chill(
     flashes: Res<Flashes>,
     mut actors: Query<
-        (Entity, &mut Sprite, Has<Chilled>, Has<Cursed>, Has<Dazed>),
+        (Entity, &mut Sprite, Has<Chilled>, Has<Cursed>, Has<Dazed>, Has<ShadeFoe>),
         (With<Health>, Without<Player>),
     >,
 ) {
-    for (entity, mut sprite, chilled, cursed, dazed) in &mut actors {
+    for (entity, mut sprite, chilled, cursed, dazed, shade) in &mut actors {
         if flashes.0.contains_key(&entity) {
             continue;
         }
@@ -91,6 +93,7 @@ fn show_chill(
             (true, ..) => DAZE_TINT,
             (_, true, _) => CHILL_TINT,
             (_, _, true) => CURSE_TINT,
+            _ if shade => SHADE_TINT,
             _ => Color::WHITE,
         };
         if sprite.color != tint {

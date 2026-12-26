@@ -213,28 +213,7 @@ impl WishRules {
         if wishes.len() < 2 {
             return None;
         }
-        let middle = WorldMap::tile_coords(hero.0, hero.1);
-        let ways = FlowField::around(ground, middle, self.distance.1 as i32 + DETOUR);
-        // Room for the ribbons at its sides too.
-        let open = |(x, y): (i32, i32)| {
-            ways.steps(x, y).is_some()
-                && (-3..=3).all(|dx| (-1..=1).all(|dy| ground.tile(x + dx, y + dy).is_walkable()))
-        };
-        let clear = |(x, y): (i32, i32)| {
-            taken.iter().all(|other| math::hypot((other.0 - x) as f32, (other.1 - y) as f32) >= self.apart)
-        };
-        let tried: Vec<(i32, i32)> = (0..TRIES)
-            .map(|_| {
-                let way = rng.range(0.0, std::f32::consts::TAU);
-                let far = rng.range(self.distance.0, self.distance.1);
-                (
-                    middle.0 + (math::cos(way) * far).round() as i32,
-                    middle.1 + (math::sin(way) * far).round() as i32,
-                )
-            })
-            .filter(|&at| open(at))
-            .collect();
-        let at = tried.iter().copied().find(|&at| clear(at)).or(tried.first().copied())?;
+        let at = open_ground(ground, hero, self.distance, self.apart, taken, rng)?;
         let first = wishes.swap_remove(rng.index(wishes.len()));
         let second = wishes.swap_remove(rng.index(wishes.len()));
         Some(Tree {
@@ -244,6 +223,41 @@ impl WishRules {
             beside: None,
         })
     }
+}
+
+/// A tile for something to come upon, `distance` (least, most) tiles from a
+/// hero at `hero`: where they can walk to, with open ground at its sides, and
+/// `apart` tiles from those `taken` where that can be had. None without room.
+pub fn open_ground(
+    ground: &dyn TileSource,
+    hero: (f32, f32),
+    distance: (f32, f32),
+    apart: f32,
+    taken: &[(i32, i32)],
+    rng: &mut dyn RandomSource,
+) -> Option<(i32, i32)> {
+    let middle = WorldMap::tile_coords(hero.0, hero.1);
+    let ways = FlowField::around(ground, middle, distance.1 as i32 + DETOUR);
+    // Room for the ribbons at its sides too.
+    let open = |(x, y): (i32, i32)| {
+        ways.steps(x, y).is_some()
+            && (-3..=3).all(|dx| (-1..=1).all(|dy| ground.tile(x + dx, y + dy).is_walkable()))
+    };
+    let clear = |(x, y): (i32, i32)| {
+        taken.iter().all(|other| math::hypot((other.0 - x) as f32, (other.1 - y) as f32) >= apart)
+    };
+    let tried: Vec<(i32, i32)> = (0..TRIES)
+        .map(|_| {
+            let way = rng.range(0.0, std::f32::consts::TAU);
+            let far = rng.range(distance.0, distance.1);
+            (
+                middle.0 + (math::cos(way) * far).round() as i32,
+                middle.1 + (math::sin(way) * far).round() as i32,
+            )
+        })
+        .filter(|&at| open(at))
+        .collect();
+    tried.iter().copied().find(|&at| clear(at)).or(tried.first().copied())
 }
 
 /// A tree on the map, its two ribbons still loose.

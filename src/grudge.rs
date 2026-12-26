@@ -7,7 +7,7 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    ActorDied, ActorKind, Dragon, GrudgeFoe, Health, HeroState, Monster, RunStats, Terrain, Tuning,
+    ActorDied, ActorKind, Dragon, GrudgeFoe, Health, HeroState, Monster, RunStats, ShadeFoe, Terrain, Tuning,
 };
 use emberbound_domain::analytics::likely_cause;
 use emberbound_domain::bestiary::Foe;
@@ -20,7 +20,8 @@ use emberbound_domain::world::{Tile, WorldMap};
 pub(crate) fn track_grudge(
     mut deaths: MessageReader<ActorDied>,
     elites: Query<(), With<GrudgeFoe>>,
-    monsters: Query<(&Transform, &Monster, &Health)>,
+    // One's own shade (#627) is nobody to hold a grudge against.
+    monsters: Query<(&Transform, &Monster, &Health), Without<ShadeFoe>>,
     dragons: Query<(&Transform, &Dragon, &Health)>,
     hero: Res<HeroState>,
     tuning: Res<Tuning>,

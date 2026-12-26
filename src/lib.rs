@@ -52,6 +52,7 @@ mod replays;
 #[cfg(feature = "presentation")]
 mod scrolls;
 mod session;
+mod shade;
 pub mod sim;
 mod synergies;
 

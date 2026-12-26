@@ -165,8 +165,8 @@ impl Class {
             | IceSentinel | DuneBreaker | ReedWatcher | CinderCaller | EmberOrb | Heart | BossChest
             | LoreScroll | GoblinMerchant | GoblinMerchantIdle | GoblinMerchantRefuse | Relic | Hearth
             | EmberCoal | BeaconCold | BeaconLit | ShrineStone | WarBanner | TamgaStone | MirrorShard
-            | EagleCage | SealedHoard | MarshLight | Lair | Morsel | WishingTree | WishRibbon | GearIcons
-            | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
+            | EagleCage | SealedHoard | MarshLight | Lair | Morsel | WishingTree | WishRibbon | Balbal
+            | GearIcons | SmithIdle | SmithTalk | QuartermasterIdle | QuartermasterTalk | AlchemistIdle
             | AlchemistTalk | TailorIdle | TailorTalk | ChroniclerIdle | ChroniclerTalk | StorytellerIdle
             | StorytellerTalk | KeeperIdle | KeeperTalk | CampFire | CampAnvil | CampRack | CampCauldron
             | CampVats | CampLectern | CampRoost | CampGate | CampBoard | CampStairs | CampYurt
@@ -213,6 +213,7 @@ impl Class {
                 | Morsel
                 | WishingTree
                 | WishRibbon
+                | Balbal
                 | GearIcons
                 | IcePillar
                 | SandMound

@@ -414,3 +414,19 @@ fn the_grudge_is_saved_and_an_old_save_holds_none() {
     newer.grudge = Some(grudge);
     assert_eq!(Profile::from_text(&newer.to_text()).grudge, Some(grudge));
 }
+
+#[test]
+fn the_shade_is_saved_and_an_old_save_holds_none() {
+    use crate::boons::Boon;
+    use crate::roster::WeaponId;
+    use crate::shade::Shade;
+    let shade = Shade { weapon: WeaponId::Katana, boon: Boon::KeenEye };
+    let profile = Profile { shade: Some(shade), ..Profile::default() };
+    let saved = profile.to_text();
+    assert!(saved.contains("shade=katana:keen_eye\n"));
+    assert_eq!(Profile::from_text(&saved), profile);
+    assert_eq!(Profile::from_text("version=1\ngold=5\n").shade, None);
+    let newer = Profile::from_text("shade=lightsaber:keen_eye\n");
+    assert_eq!(newer.shade, None);
+    assert!(newer.to_text().contains("shade=lightsaber:keen_eye\n"));
+}

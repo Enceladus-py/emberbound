@@ -121,6 +121,9 @@ impl Profile {
         if let Some(grudge) = self.grudge {
             lines.push(format!("grudge={}", grudge.slug()));
         }
+        if let Some(shade) = self.shade {
+            lines.push(format!("shade={}", shade.slug()));
+        }
 
         if let Some(best) = self.best_run {
             lines.extend(best.to_text().lines().map(|line| format!("best_run.{line}")));
@@ -149,8 +152,12 @@ impl Profile {
         lines.extend(self.daily.to_lines());
         lines.extend(self.wardrobe.to_lines());
         lines.extend(self.satchel.to_lines());
-        // A newer build's grudge is kept until this one holds its own.
-        let kept = unknown.lines.iter().filter(|(key, _)| self.grudge.is_none() || key != "grudge");
+        // A newer build's grudge or shade is kept until this one holds its own.
+        let kept = unknown.lines.iter().filter(|(key, _)| match key.as_str() {
+            "grudge" => self.grudge.is_none(),
+            "shade" => self.shade.is_none(),
+            _ => true,
+        });
         lines.extend(kept.map(|(key, value)| format!("{key}={value}")));
         lines.push(String::new());
         lines.join("\n")
@@ -256,6 +263,10 @@ impl Profile {
             "gear_pity" => set(&mut self.gear_pity, value),
             "grudge" => match crate::grudge::Grudge::from_slug(value) {
                 Some(grudge) => self.grudge = Some(grudge),
+                None => self.unknown.remember(key, value),
+            },
+            "shade" => match crate::shade::Shade::from_slug(value) {
+                Some(shade) => self.shade = Some(shade),
                 None => self.unknown.remember(key, value),
             },
             "tutorial_done" => set_flag(&mut self.tutorial_done, value),

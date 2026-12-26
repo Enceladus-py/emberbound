@@ -57,6 +57,32 @@
     // kind's. Beaten, it drops an item of gear for sure and pays `gold` when
     // the run ends.
     grudge: (arrives_after: 90.0, health: 8.0, damage: 1.3, size: 1.7, xp: 8.0, gold: 150),
+    // The balbal (#627; left out, these same numbers): a hero who fell after
+    // `least_seconds` with a kut leaves a stone in the next run. It stands
+    // `after` seconds into it, `distance` tiles from the hero (least, most)
+    // and `apart` tiles from the run's other places. The hero finds it within
+    // `sight`; within `wakes` the shade rises, with `health` times an ash
+    // wraith's. One who bore a blade winds up and lunges, the others keep
+    // `keeps_off` away and shoot.
+    shade: (
+        least_seconds: 60.0,
+        after: 40.0,
+        distance: (22.0, 34.0),
+        apart: 12.0,
+        sight: 150.0,
+        wakes: 30.0,
+        health: 9.0,
+        speed: 46.0,
+        radius: 6.0,
+        damage: 12.0,
+        shot_damage: 11.0,
+        windup: 0.55,
+        lunge_speed: 215.0,
+        lunge_time: 0.4,
+        keeps_off: 54.0,
+        shot_cooldown: 1.3,
+        shot_speed: 125.0,
+    ),
     // Once a realm's chain has fallen its gate breaks: every `kills_to_lure`
     // kills bosses of any realm come through, `alone` times one, then two
     // together, each drawn from the `choose_from` weakest not met yet. The

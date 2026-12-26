@@ -375,6 +375,7 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
     belt_fixture(&mut app, &belt);
     app.world_mut().resource_mut::<PlayerProfile>().grudge = scenario.grudge;
     year_fixture(&mut app, scenario.year);
+    app.world_mut().resource_mut::<PlayerProfile>().shade = scenario.shade;
     app.world_mut().resource_mut::<CommandQueue>().push_back(Command::StartRun { seed: Some(scenario.seed) });
     for _ in 0..10 {
         app.update();
@@ -651,6 +652,8 @@ pub fn snapshot(world: &mut World, tick: u64) -> Snapshot {
         stranded_loot,
         grudge_arrived: stats.grudge.arrived,
         grudge_settled: stats.grudge.settled,
+        shade_risen: stats.shade.risen,
+        shade_beaten: stats.shade.beaten,
         perfect_dodges: stats.perfect_dodges,
         crashes: stats.crashes,
         duets: stats.duets,
@@ -679,6 +682,7 @@ pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     belt_fixture(&mut app, &replay.belt);
     app.world_mut().resource_mut::<PlayerProfile>().grudge = replay.grudge;
     year_fixture(&mut app, replay.year);
+    app.world_mut().resource_mut::<PlayerProfile>().shade = replay.shade;
     // The wallet the run started with: whether a fall offers the revive.
     app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
     // The Ember Trial it was played at, open as it was then.
@@ -904,6 +908,9 @@ pub fn dump(world: &mut World) -> String {
             format!("{{\"wish\":\"{:?}\",\"at\":[{x:.0},{y:.0}]}}", tree.ribbons[index])
         });
         let _ = write!(out, "\"tree\":[{}],", ribbons.join(","));
+    }
+    if let Some((x, y)) = stats.shade.stone {
+        let _ = write!(out, "\"balbal\":[{x:.0},{y:.0}],");
     }
     if let Some((year, _)) = wishes.year {
         let _ = write!(out, "\"year\":\"{year:?}\",");
@@ -1443,6 +1450,7 @@ mod tests {
             belt: vec![None, Some(PotionId::HealingDraught), None],
             grudge: None,
             year: None,
+            shade: None,
             gold: 0,
             trial: 0,
             cleared: false,

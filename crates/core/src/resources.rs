@@ -278,6 +278,9 @@ pub struct RunStats {
     /// The wishing tree and the bargain in force (#615). Moved on by
     /// `monsters`; whoever a bargain touches reads it. Here for the same reason.
     pub wishes: emberbound_domain::wishes::Wishes,
+    /// The balbal of the hero who fell last, and their shade (#627). Set at
+    /// run setup, moved on by `monsters`; the app marks it beaten.
+    pub shade: emberbound_domain::shade::RunShade,
     /// The death screen offered its revive this run, taken or not: it comes
     /// at most once a run. Maintained by the app.
     pub revive_offered: bool,

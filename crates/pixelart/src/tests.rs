@@ -64,6 +64,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         Lair => (20, 14),
         WishingTree => (30, 34),
         WishRibbon => (12, 16),
+        Balbal => (14, 22),
         ShrineStone => (6, 6),
         ForgeNodes => (16, 16),
         ForgeStones | ForgeRims => (40, 40),

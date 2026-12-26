@@ -32,7 +32,7 @@ const MAP_MARGIN: f32 = TILE_SIZE * 2.0;
 const FLYER_HOVER: f32 = 5.0;
 /// Shadow z relative to its owner: under every y-sorted actor, above pickups.
 const SHADOW_Z: f32 = -4.0;
-const WALK_FPS: f32 = 5.0;
+pub(crate) const WALK_FPS: f32 = 5.0;
 const FLAP_FPS: f32 = 10.0;
 
 /// A soft ground shadow to attach as a child, `drop` units below its owner.
@@ -238,7 +238,7 @@ pub(crate) fn plugin(app: &mut App) {
         FixedUpdate,
         (spawn_horde, recall_strays)
             .chain()
-            .after(crate::lairs::tend_lairs)
+            .after(crate::shade::tend_balbal)
             .run_if(hero_alive)
             .in_set(AiStep::Direct),
     );

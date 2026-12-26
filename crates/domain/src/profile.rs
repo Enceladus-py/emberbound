@@ -201,6 +201,9 @@ pub struct Profile {
     /// The foe that remembers the hero (#559), saved as
     /// `grudge=<kind>:<name>`; it comes back in the next run.
     pub grudge: Option<crate::grudge::Grudge>,
+    /// The hero who fell last and whose stone still stands (#627), saved as
+    /// `shade=<weapon>:<kut>`.
+    pub shade: Option<crate::shade::Shade>,
     pub best_run: Option<BestRun>,
     /// The achievements unlocked (`crate::achievements`), saved as
     /// `achievement.<slug>=<run>`.
@@ -255,6 +258,7 @@ impl Default for Profile {
             slain: crate::bestiary::Slain::default(),
             scrolls: crate::scrolls::Scrolls::default(),
             grudge: None,
+            shade: None,
             best_run: None,
             achievements: BTreeMap::new(),
             achievement_gold: 0,

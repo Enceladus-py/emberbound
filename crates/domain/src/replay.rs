@@ -59,6 +59,9 @@ pub struct Replay {
     /// The grudge the run started with (#559); none if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grudge: Option<crate::grudge::Grudge>,
+    /// The shade whose stone stood in it (#627); none if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shade: Option<crate::shade::Shade>,
     /// The animal's year it passed in (#624); none if absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<crate::calendar::Year>,
@@ -262,6 +265,7 @@ mod tests {
             belt: vec![],
             grudge: None,
             year: None,
+            shade: None,
             gold: 0,
             trial: 0,
             cleared: false,

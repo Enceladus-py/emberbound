@@ -105,6 +105,15 @@ pub(super) fn drawn(view: &View, sights: &Sights, monsters: usize, size: f32) ->
             drawn.push(spot);
         }
     }
+    // The balbal (#627) likewise, until its shade has risen.
+    let shade = &sights.stats.shade;
+    if let Some(at) = shade.stone.map(Vec2::from).filter(|_| !shade.risen) {
+        if shade.found {
+            drawn.push(pinned(MapIcon::Balbal, at));
+        } else if view.holds(view.spot(at)) {
+            drawn.push(mark(MapIcon::Balbal, view.spot(at)));
+        }
+    }
     // The nearest last, so it lies on top where two meet.
     drawn.extend(sights.lairs(hero).iter().rev().map(|(at, lair)| pinned(lair_icon(lair.challenge), *at)));
     drawn.extend(sights.places(hero).iter().rev().map(|(at, place)| pinned(place_icon(place), *at)));
