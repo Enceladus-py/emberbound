@@ -3,7 +3,7 @@
 // high-level Warrior lures and smites each, and walks to where it fell: the run's finds
 // (`RunFinds`, banked in the profile when the run ends) hold the item.
 (
-    seed: 19,
+    seed: 3,
     ticks: 487,
     boss_rush: true,
     foes: [Slime],

@@ -61,6 +61,18 @@ impl BoonSet {
     }
 }
 
+/// Kuts an offer deals more often than their rarity says: their weight counts
+/// `times` as much.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lean {
+    pub to: BoonSet,
+    pub times: f32,
+}
+
+impl Lean {
+    pub const NONE: Lean = Lean { to: BoonSet::EMPTY, times: 1.0 };
+}
+
 /// A permanent upgrade offered on level up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Boon {
@@ -799,12 +811,14 @@ impl BoonTable {
         level: u32,
         rng: &mut dyn RandomSource,
     ) -> Vec<Boon> {
-        self.offer_excluding(count, stats, pattern, level, BoonSet::EMPTY, rng)
+        self.offer_excluding(count, stats, pattern, level, BoonSet::EMPTY, Lean::NONE, rng)
     }
 
     /// Like [`Self::offer`], never dealing a boon in `excluded` (the run's
-    /// banished boons, and the cards already on the table). With nothing
-    /// excluded it draws exactly as `offer` does.
+    /// banished boons, and the cards already on the table) and leaning to
+    /// some. With nothing excluded or leant to it draws exactly as `offer`
+    /// does.
+    #[allow(clippy::too_many_arguments)]
     pub fn offer_excluding(
         &self,
         count: usize,
@@ -812,9 +826,13 @@ impl BoonTable {
         pattern: WeaponPattern,
         level: u32,
         excluded: BoonSet,
+        lean: Lean,
         rng: &mut dyn RandomSource,
     ) -> Vec<Boon> {
-        let weight = |boon: &Boon| self.rarity_weights.weight(self.rarity(*boon), level);
+        let weight = |boon: &Boon| {
+            let times = if lean.to.contains(*boon) { lean.times } else { 1.0 };
+            self.rarity_weights.weight(self.rarity(*boon), level) * times
+        };
         let mut pool: Vec<Boon> = Boon::ALL
             .into_iter()
             .filter(|boon| !excluded.contains(*boon) && self.dealt(*boon, stats, pattern))
@@ -851,12 +869,28 @@ mod tests {
         let table = BoonTable::shipped();
         let stats = HeroStats::default();
         let plain = table.offer(3, &stats, WeaponPattern::Arc, 5, &mut TestRng(9));
-        let same = table.offer_excluding(3, &stats, WeaponPattern::Arc, 5, BoonSet::EMPTY, &mut TestRng(9));
+        let same = table.offer_excluding(
+            3,
+            &stats,
+            WeaponPattern::Arc,
+            5,
+            BoonSet::EMPTY,
+            Lean::NONE,
+            &mut TestRng(9),
+        );
         assert_eq!(plain, same);
         let banished = BoonSet::EMPTY.with(plain[0]).with(plain[1]);
         assert_eq!(banished.len(), 2);
         for seed in 0..200 {
-            let offer = table.offer_excluding(3, &stats, WeaponPattern::Arc, 5, banished, &mut TestRng(seed));
+            let offer = table.offer_excluding(
+                3,
+                &stats,
+                WeaponPattern::Arc,
+                5,
+                banished,
+                Lean::NONE,
+                &mut TestRng(seed),
+            );
             assert!(offer.iter().all(|boon| !banished.contains(*boon)), "seed {seed}: {offer:?}");
         }
     }

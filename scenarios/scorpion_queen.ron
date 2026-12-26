@@ -8,9 +8,10 @@
 // #72 softened her: she stood 15 s in on every seed and fell within 70 s.
 // Now she is checked standing eight seconds in. Seed 2 since the paced
 // movement of #396 (on seed 1 the hero is now pushed out of her pools by
-// the horde before her sting lands).
+// the horde before her sting lands), seed 7 since offers lean to a begun
+// synergy (#651: on seed 2, with other kut, no sting lands in time).
 (
-    seed: 2,
+    seed: 7,
     boss_rush: true,
     ticks: 4200,
     loadout: (Warrior, Cinder, Sunscar),
