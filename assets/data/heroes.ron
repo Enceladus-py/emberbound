@@ -150,9 +150,9 @@
         TwinDaggers: (
             attack: (damage: 8.5, crit_chance: 0.15, crit_multiplier: 2.2, knockback: 50.0),
             cooldown: 0.24,
-            reach: 25.0,
+            reach: 30.0,
             // For a thrust, half the line's width in world units.
-            spread: 6.0,
+            spread: 9.0,
         ),
         // A dash-cut: the Duelist lunges along the aim as far as the reach,
         // cutting everything on the way.
@@ -177,10 +177,10 @@
         ),
         // A wide sword arc.
         Longsword: (
-            attack: (damage: 13.5, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
+            attack: (damage: 15.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 120.0),
             // Seconds between blows, and how far a blow reaches.
             cooldown: 0.42,
-            reach: 28.0,
+            reach: 31.0,
             // How wide a blow is: for an arc, half its sweep in degrees.
             spread: 75.0,
         ),
@@ -229,15 +229,15 @@
         // `combo.damage` times as hard (#507): with the plain blows at 13,
         // three make as much as three of 15.5 did before.
         ChainFlail: (
-            attack: (damage: 16.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
+            attack: (damage: 18.0, crit_chance: 0.05, crit_multiplier: 2.0, knockback: 130.0),
             cooldown: 0.5,
             // The radius of the ball's circle around her.
-            reach: 22.0,
+            reach: 27.0,
             // For an orbit, the ball's radius in world units.
             spread: 9.0,
             // How fast the ball flies round its circle, in world units per
             // second: about one turn every 0.57 s at this reach.
-            speed: 245.0,
+            speed: 300.0,
         ),
         // Arrows that fly far and pierce one enemy.
         Longbow: (
