@@ -154,9 +154,9 @@ struct BubbleText;
 struct NameOf(NpcId);
 #[derive(Component)]
 struct TalkCaption;
-/// The line in the bottom corner that says how to walk and talk.
+/// The line at the bottom that says how to walk and talk.
 #[derive(Component)]
-struct CornerHint;
+struct WalkHint;
 /// The Talk button's token: whether a finger or the mouse holds it down, and
 /// how many seconds more it stays sunk.
 #[derive(Component, Default)]
@@ -431,12 +431,19 @@ fn spawn_camp(
                     text_shadow(font::TITLE),
                 )],
             ));
-            // The hint keeps to the corner Talk leaves free.
-            let (left, right) = at_side(!left_handed, 24.0);
+            // The hint stands in the middle: in the corner it lay over the
+            // undercity's name (#637).
             root.spawn((
-                CornerHint,
+                WalkHint,
                 credits::Chrome,
-                Node { position_type: PositionType::Absolute, bottom: px(14), left, right, ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(14),
+                    left: px(0),
+                    right: px(0),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
                 Pickable::IGNORE,
                 children![(
                     label("", font::SMALL, theme::PARCHMENT),
@@ -1026,7 +1033,7 @@ pub(super) mod tests {
     }
 
     /// Left-handed players walk with the right thumb: Talk is under the
-    /// left, and the hint in the corner it leaves.
+    /// left, and the hint stays in the middle.
     #[test]
     fn the_talk_button_is_under_the_thumb_that_does_not_walk() {
         let mut app = app();
@@ -1045,13 +1052,15 @@ pub(super) mod tests {
             }
             let mut items = app.world_mut().query::<(&Item, &Node)>();
             let talk = items.iter(app.world()).find(|(item, _)| **item == Item::Talk).unwrap().1.clone();
-            let mut hints = app.world_mut().query_filtered::<&Node, With<CornerHint>>();
+            let mut hints = app.world_mut().query_filtered::<&Node, With<WalkHint>>();
             let hint = hints.single(app.world()).unwrap();
-            [(talk.left, talk.right), (hint.left, hint.right)]
+            assert_eq!((hint.left, hint.right), (px(0), px(0)));
+            assert_eq!(hint.justify_content, JustifyContent::Center);
+            (talk.left, talk.right)
         };
         let inset = px(talk_inset(Vec2::new(1280.0, 720.0)));
-        assert_eq!(sides(&mut app, false), [(Val::Auto, inset), (px(24), Val::Auto)]);
-        assert_eq!(sides(&mut app, true), [(inset, Val::Auto), (Val::Auto, px(24))]);
+        assert_eq!(sides(&mut app, false), (Val::Auto, inset));
+        assert_eq!(sides(&mut app, true), (inset, Val::Auto));
     }
 
     fn stand_by(app: &mut App, npc: NpcId) {
