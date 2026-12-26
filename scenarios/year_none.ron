@@ -1,0 +1,11 @@
+// The twelve-animal calendar (#624): a player's first runs pass in no year, so
+// the horde that mends the hero in the Dog's (`year_dog.ron`) does nothing here.
+(
+    seed: 3,
+    ticks: 60,
+    foes: [Slime],
+    commands: [
+        Wait(ticks: 5), SpawnHorde(count: 40), Wait(ticks: 2), SetHealth(value: 40.0), SmiteMonsters, Wait(ticks: 10),
+    ],
+    expect: [ At(tick: 12, hero_health_at_most: 45.0) ],
+)

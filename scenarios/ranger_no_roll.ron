@@ -1,9 +1,9 @@
 // The Ranger's run in ranger.ron without the Volley Roll: the same horde,
-// seed and heals, shooting along the aim alone. She makes 5 kills here
+// seed and heals, shooting along the aim alone. She makes 7 kills here
 // (14 with the rolls), so ranger.ron's check of 9 is out of reach without
 // the rolls; if both ever pass with too small a gap, move ranger.ron's seed.
 (
-    seed: 34,
+    seed: 41,
     foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 600,
     loadout: (Ranger, Cinder, Emberwood),

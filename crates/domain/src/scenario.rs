@@ -59,6 +59,10 @@ pub struct Scenario {
     /// (given to the profile as a fixture, #559); none if absent.
     #[serde(default)]
     pub grudge: Option<crate::grudge::Grudge>,
+    /// The animal's year the run passes in, e.g. `Leopard` (#624); none if
+    /// absent.
+    #[serde(default)]
+    pub year: Option<crate::calendar::Year>,
     /// The run's objectives, in place of the ones its seed draws (so a
     /// scenario can test one kind whatever the draw); the draw if absent.
     #[serde(default)]

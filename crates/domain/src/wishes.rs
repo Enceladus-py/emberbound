@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::Year;
 use crate::math;
 use crate::ports::RandomSource;
 use crate::tuning::{TuningError, check_numbers};
@@ -76,6 +77,56 @@ impl Bargain {
         foes: 1.0,
         mends: 0.0,
     };
+
+    /// Both at once: the shares multiply, what the kills give back adds up.
+    pub fn and(self, other: Bargain) -> Bargain {
+        Bargain {
+            blows: self.blows * other.blows,
+            wounds: self.wounds * other.wounds,
+            feet: self.feet * other.feet,
+            special: self.special * other.special,
+            breath: self.breath * other.breath,
+            embers: self.embers * other.embers,
+            hearts: self.hearts * other.hearts,
+            foes: self.foes * other.foes,
+            mends: self.mends + other.mends,
+        }
+    }
+
+    /// Whether anything in it helps the hero.
+    pub fn gives(&self) -> bool {
+        self.helps().iter().any(|share| *share > 1.0)
+            || self.wounds < 1.0
+            || self.foes < 1.0
+            || self.mends > 0.0
+    }
+
+    /// Whether anything in it hinders.
+    pub fn takes(&self) -> bool {
+        self.helps().iter().any(|share| *share < 1.0) || self.wounds > 1.0 || self.foes > 1.0
+    }
+
+    fn helps(&self) -> [f32; 6] {
+        [self.blows, self.feet, self.special, self.breath, self.embers, self.hearts]
+    }
+
+    /// Whether its numbers can be played, as `name` in its file.
+    pub(crate) fn check(&self, name: &str) -> Result<(), TuningError> {
+        check_numbers(
+            name,
+            &[
+                ("blows", self.blows, true),
+                ("wounds", self.wounds, true),
+                ("feet", self.feet, true),
+                ("special", self.special, true),
+                ("breath", self.breath, false),
+                ("embers", self.embers, false),
+                ("hearts", self.hearts, false),
+                ("foes", self.foes, true),
+                ("mends", self.mends, false),
+            ],
+        )
+    }
 }
 
 impl Default for Bargain {
@@ -143,20 +194,7 @@ impl WishRules {
             ));
         }
         for (wish, bargain) in &self.bargains {
-            check_numbers(
-                &format!("wishes.bargains.{wish:?}"),
-                &[
-                    ("blows", bargain.blows, true),
-                    ("wounds", bargain.wounds, true),
-                    ("feet", bargain.feet, true),
-                    ("special", bargain.special, true),
-                    ("breath", bargain.breath, false),
-                    ("embers", bargain.embers, false),
-                    ("hearts", bargain.hearts, false),
-                    ("foes", bargain.foes, true),
-                    ("mends", bargain.mends, false),
-                ],
-            )?;
+            bargain.check(&format!("wishes.bargains.{wish:?}"))?;
         }
         Ok(())
     }
@@ -243,6 +281,8 @@ pub enum WishEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Wishes {
     pub tree: Option<Tree>,
+    /// The year the run passes in, and what it does (#624).
+    pub year: Option<(Year, Bargain)>,
     /// The bargain in force, and what it does.
     pub bound: Option<(Wish, Bargain)>,
     /// How many ribbons were tied.
@@ -257,9 +297,11 @@ pub struct Wishes {
 }
 
 impl Wishes {
-    /// What the bargain in force does ([`Bargain::NONE`] without one).
+    /// What the bargain in force and the year do together
+    /// ([`Bargain::NONE`] without either).
     pub fn now(&self) -> Bargain {
-        self.bound.map_or(Bargain::NONE, |(_, bargain)| bargain)
+        let year = self.year.map_or(Bargain::NONE, |(_, bargain)| bargain);
+        self.bound.map_or(year, |(_, bargain)| bargain.and(year))
     }
 
     /// Whether the next tree should be planted now.
@@ -289,7 +331,7 @@ impl Wishes {
     ) -> Option<WishEvent> {
         if slain != self.slain {
             let loosened = self.bound.take().map(|(wish, _)| WishEvent::Loosened(wish));
-            *self = Wishes { tied: self.tied, slain, ..Wishes::default() };
+            *self = Wishes { tied: self.tied, year: self.year, slain, ..Wishes::default() };
             return loosened;
         }
         if boss {
@@ -364,10 +406,7 @@ mod tests {
         let rules = WishRules::shipped();
         for wish in Wish::ALL {
             let it = rules.bargains[&wish];
-            let gifts = [it.blows, it.feet, it.special, it.breath, it.embers, it.hearts];
-            let gift = gifts.iter().any(|share| *share > 1.0) || it.wounds < 1.0 || it.mends > 0.0;
-            let price = gifts.iter().any(|share| *share < 1.0) || it.wounds > 1.0 || it.foes > 1.0;
-            assert!(gift && price, "{wish:?}: {it:?}");
+            assert!(it.gives() && it.takes(), "{wish:?}: {it:?}");
         }
     }
 
@@ -421,6 +460,18 @@ mod tests {
         assert_eq!((wishes.now(), wishes.tied, wishes.tree), (rules.bargains[&wish], 1, None));
         assert_eq!(wishes.step(DT, there, 1, false, &rules), Some(WishEvent::Loosened(wish)));
         assert_eq!((wishes.now(), wishes.tied), (Bargain::NONE, 1));
+    }
+
+    #[test]
+    fn the_year_goes_with_a_ribbon_and_outlasts_it() {
+        let (mut wishes, rules) = planted();
+        let hard = Bargain { blows: 1.5, mends: 0.5, ..Bargain::NONE };
+        wishes.year = Some((Year::Leopard, hard));
+        assert_eq!(wishes.now(), hard);
+        wishes.bound = Some((Wish::Wrath, Bargain { blows: 2.0, wounds: 1.5, mends: 1.0, ..Bargain::NONE }));
+        assert_eq!(wishes.now(), Bargain { blows: 3.0, wounds: 1.5, mends: 1.5, ..Bargain::NONE });
+        wishes.step(DT, (0.0, 0.0), 1, false, &rules);
+        assert_eq!(wishes.now(), hard, "the boss took only the ribbon");
     }
 
     #[test]

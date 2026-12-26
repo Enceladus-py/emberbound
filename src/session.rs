@@ -200,6 +200,9 @@ fn reset_run(
     *stats = RunStats::default();
     // The daily challenge is the same for everyone: no grudge (#559).
     stats.grudge.foe = profile.grudge.filter(|_| daily.day.is_none());
+    // Nor has it a year (#624).
+    let year = tuning.calendar.year(profile.stats.runs).filter(|_| daily.day.is_none());
+    stats.wishes.year = year.map(|year| tuning.calendar.bargain(year));
     offer.0.clear();
     pending.0 = 0;
     aftermath.0 = None;

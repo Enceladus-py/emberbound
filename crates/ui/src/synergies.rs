@@ -3,12 +3,13 @@
 //! boon cards and the pause screen show about them.
 
 use bevy::prelude::*;
-use emberbound_core::{Announce, GameState, HeroState, Language, PauseScreen, RunPhase};
+use emberbound_core::{Announce, GameState, HeroState, Language, PauseScreen, RunPhase, RunStats};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::lexicon::{Key, Lang, fill, text};
 use emberbound_domain::progression::HeroStats;
 use emberbound_domain::synergy::{Awakened, SynergyTable};
 
+use crate::calendar::year_line;
 use crate::theme::{self, font};
 use crate::tutorial::IntroCard;
 use crate::widgets::{label, say_with};
@@ -27,15 +28,16 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// The pause screen's line of synergies.
+/// The pause screen's lines of the run's year (#624) and its synergies.
 #[derive(Component)]
 struct AwakeOnPause;
 
-/// Under the pause card, the synergies awake this run, if any; written anew
+/// Under the pause card, the year and the synergies awake this run, if any; written anew
 /// when the card comes back, in the language it comes back in.
 fn show_awake_on_pause(
     mut commands: Commands,
     hero: Res<HeroState>,
+    stats: Res<RunStats>,
     language: Res<Language>,
     intro: Query<(), With<IntroCard>>,
     screen: Res<PauseScreen>,
@@ -51,7 +53,11 @@ fn show_awake_on_pause(
     if !intro.is_empty() {
         return;
     }
-    let Some(line) = awake_line(&hero.stats, language.0) else { return };
+    let year = stats.wishes.year.map(|(year, _)| year_line(year, language.0));
+    let lines: Vec<String> = year.into_iter().chain(awake_line(&hero.stats, language.0)).collect();
+    if lines.is_empty() {
+        return;
+    }
     commands.spawn((
         AwakeOnPause,
         DespawnOnExit(RunPhase::Paused),
@@ -64,10 +70,11 @@ fn show_awake_on_pause(
             bottom: percent(14),
             left: px(0),
             width: percent(100),
-            justify_content: JustifyContent::Center,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
             ..default()
         },
-        children![label(line, font::SMALL, theme::XP)],
+        Children::spawn(SpawnIter(lines.into_iter().map(|line| label(line, font::SMALL, theme::XP)))),
     ));
 }
 

@@ -8,6 +8,7 @@ use crate::achievements::AchievementTable;
 use crate::bestiary::Bestiary;
 use crate::bestiary::MonsterKind;
 use crate::boons::BoonTable;
+use crate::calendar::Calendar;
 use crate::companion::Companions;
 use crate::encounter::Pacing;
 use crate::forge::ForgeTable;
@@ -65,6 +66,8 @@ pub struct Tables {
     pub weather: WeatherRules,
     /// Where the wishing tree stands, and what its bargains do (#615).
     pub wishes: WishRules,
+    /// What the year a run passes in does to it (#624).
+    pub calendar: Calendar,
 }
 
 /// The bestiary's file name in a data directory.
@@ -104,9 +107,11 @@ pub const MERCHANT_FILE: &str = "merchant.ron";
 pub const WEATHER_FILE: &str = "weather.ron";
 /// The wishing tree's file name in a data directory.
 pub const WISHES_FILE: &str = "wishes.ron";
+/// The calendar's file name in a data directory.
+pub const CALENDAR_FILE: &str = "calendar.ron";
 
 /// The file names in a data directory, one per table.
-pub const FILES: [&str; 17] = [
+pub const FILES: [&str; 19] = [
     BESTIARY_FILE,
     DIRECTOR_FILE,
     PROGRESSION_FILE,
@@ -124,6 +129,8 @@ pub const FILES: [&str; 17] = [
     HUNT_FILE,
     MERCHANT_FILE,
     WEATHER_FILE,
+    WISHES_FILE,
+    CALENDAR_FILE,
 ];
 
 impl Tables {
@@ -193,6 +200,9 @@ impl Tables {
         }
         if let Some(text) = read(WISHES_FILE) {
             tables.wishes = WishRules::from_ron(&text).map_err(|error| named(WISHES_FILE, error))?;
+        }
+        if let Some(text) = read(CALENDAR_FILE) {
+            tables.calendar = Calendar::from_ron(&text).map_err(|error| named(CALENDAR_FILE, error))?;
         }
         Ok(tables)
     }

@@ -45,6 +45,7 @@ mod shop;
 mod skins;
 mod undercity;
 // Run variety: synergies
+mod calendar;
 mod synergies;
 mod theme;
 mod tutorial;
@@ -78,7 +79,7 @@ impl Plugin for UiPlugin {
         .add_plugins((
             hud::plugin,
             map::plugin,
-            (objectives::plugin, hunt::plugin, wishes::plugin),
+            (objectives::plugin, hunt::plugin, wishes::plugin, calendar::plugin),
             pad::plugin,
             boons::plugin,
             pause::plugin,

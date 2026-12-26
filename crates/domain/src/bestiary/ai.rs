@@ -75,7 +75,9 @@ impl Default for SwoopAi {
 /// sides every `strafe_switch` (shortest, longest) seconds. It shoots only
 /// within `shot_range` times its preferred distance; its first shot comes
 /// after `first_shot` (a share of its cooldown, least and most) so a pack
-/// does not fire in volleys. Its shot (stone, arrow, spit or fireball)
+/// does not fire in volleys. It stands and stretches for `raise` seconds
+/// before it throws, and none raises its arm within `turns` seconds of
+/// another, so a crowd throws one by one (#626). Its shot (stone, arrow, spit or fireball)
 /// knocks back `shot_knockback`, is `shot_radius` wide and flies for
 /// `shot_lifetime` seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -90,6 +92,8 @@ pub struct SkirmishAi {
     pub shot_knockback: f32,
     pub shot_radius: f32,
     pub shot_lifetime: f32,
+    pub raise: f32,
+    pub turns: f32,
 }
 
 impl Default for SkirmishAi {
@@ -97,13 +101,15 @@ impl Default for SkirmishAi {
         Self {
             retreat_fraction: 0.7,
             approach_fraction: 1.05,
-            shot_range: 1.6,
+            shot_range: 1.3,
             strafe_weight: 0.45,
             strafe_switch: (1.5, 3.5),
             first_shot: (0.4, 1.2),
             shot_knockback: 60.0,
             shot_radius: 3.0,
             shot_lifetime: 2.0,
+            raise: 0.35,
+            turns: 0.45,
         }
     }
 }
@@ -274,6 +280,8 @@ impl MonsterAi {
                 ("shot_knockback", skirmish.shot_knockback, false),
                 ("shot_radius", skirmish.shot_radius, true),
                 ("shot_lifetime", skirmish.shot_lifetime, true),
+                ("raise", skirmish.raise, false),
+                ("turns", skirmish.turns, false),
             ],
         )?;
         if skirmish.retreat_fraction > skirmish.approach_fraction {
@@ -353,13 +361,15 @@ mod tests {
             skirmish: SkirmishAi {
                 retreat_fraction: 0.7,
                 approach_fraction: 1.05,
-                shot_range: 1.6,
+                shot_range: 1.3,
                 strafe_weight: 0.45,
                 strafe_switch: (1.5, 3.5),
                 first_shot: (0.4, 1.2),
                 shot_knockback: 60.0,
                 shot_radius: 3.0,
                 shot_lifetime: 2.0,
+                raise: 0.35,
+                turns: 0.45,
             },
             lunge: LungeAi { trigger_distance: 60.0, recover_seconds: 0.6 },
             pack: PackAi {

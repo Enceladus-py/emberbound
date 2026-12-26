@@ -11,6 +11,7 @@ pub mod analytics;
 pub mod bestiary;
 pub mod boons;
 pub mod bot;
+pub mod calendar;
 pub mod chunk;
 pub mod clash;
 pub mod combat;
