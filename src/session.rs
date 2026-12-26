@@ -365,6 +365,7 @@ pub(crate) fn draw_offer(hero: &HeroState, tuning: &Tuning, rng: &mut GameRng) -
         pattern,
         hero.progress.level(),
         excluded(hero, tuning),
+        tuning.synergies.lean(|boon| hero.stats.stacks(boon)),
         rng,
     ));
     offer
@@ -396,9 +397,10 @@ pub(crate) fn draw_replacement(
     rng: &mut GameRng,
 ) -> Option<Boon> {
     let excluded = table.iter().fold(excluded(hero, tuning), |set, boon| set.with(*boon));
+    let lean = tuning.synergies.lean(|boon| hero.stats.stacks(boon));
     tuning
         .boons
-        .offer_excluding(1, &hero.stats, pattern(hero, tuning), hero.progress.level(), excluded, rng)
+        .offer_excluding(1, &hero.stats, pattern(hero, tuning), hero.progress.level(), excluded, lean, rng)
         .pop()
 }
 

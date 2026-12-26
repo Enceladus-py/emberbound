@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::boons::{Boon, BoonTable, Effect, Stat};
+use crate::boons::{Boon, BoonSet, BoonTable, Effect, Lean, Stat};
 use crate::progression::HeroStats;
 use crate::tuning::{TuningError, check_numbers};
 
@@ -127,6 +127,10 @@ impl Layer {
     }
 }
 
+fn even() -> f32 {
+    1.0
+}
+
 fn one() -> u8 {
     1
 }
@@ -161,6 +165,10 @@ pub struct SynergySpec {
 #[serde(deny_unknown_fields)]
 pub struct SynergyTable {
     pub synergies: Vec<SynergySpec>,
+    /// How many times as often an offer deals a kut that a begun synergy
+    /// still lacks (1, or left out: as often as any other).
+    #[serde(default = "even")]
+    pub pull: f32,
     /// How far the powers reach and how hard they push (left out, the
     /// shipped numbers).
     #[serde(default)]
@@ -279,6 +287,7 @@ impl SynergyTable {
                 effect.validate(&name)?;
             }
         }
+        check_numbers("synergies", &[("pull", self.pull, true)])?;
         self.powers.validate()
     }
 
@@ -326,6 +335,19 @@ impl SynergyTable {
                     .then_some(Closer { synergy: spec.synergy, missing: after })
             })
             .collect()
+    }
+
+    /// What an offer leans to: the kuts still missing from every synergy
+    /// begun with the kuts `held`, so a build that found its first piece
+    /// tends to find the rest.
+    pub fn lean(&self, held: impl Fn(Boon) -> u8) -> Lean {
+        let to = self
+            .synergies_in_order()
+            .filter(|spec| spec.needs.iter().any(|need| held(need.boon) > 0))
+            .flat_map(|spec| &spec.needs)
+            .filter(|need| held(need.boon) < need.stacks)
+            .fold(BoonSet::EMPTY, |set, need| set.with(need.boon));
+        Lean { to, times: self.pull }
     }
 
     fn synergies_in_order(&self) -> impl Iterator<Item = &SynergySpec> {
@@ -430,6 +452,33 @@ mod tests {
 
     fn take(stats: &mut HeroStats, boon: Boon) -> Vec<Synergy> {
         SynergyTable::shipped().take(stats, boon, &BoonTable::shipped())
+    }
+
+    /// Nothing held, nothing leant to; one kut of a set held, its missing ones
+    /// are dealt more often; the set whole, no more.
+    #[test]
+    fn an_offer_leans_to_what_a_begun_synergy_lacks() {
+        let table = SynergyTable::shipped();
+        assert!(table.pull > 1.0 && table.lean(|_| 0).to.is_empty());
+        let begun = table.lean(|boon| u8::from(boon == Boon::Lodestone));
+        assert_eq!(begun.to, BoonSet::EMPTY.with(Boon::EmberTithe));
+        let whole = |boon| u8::from(matches!(boon, Boon::Lodestone | Boon::EmberTithe));
+        assert!(table.lean(whole).to.is_empty());
+
+        let boons = BoonTable::shipped();
+        let dealt = |lean: Lean| {
+            (0..600)
+                .filter(|&seed| {
+                    let (mut rng, stats) = (crate::ports::testing::TestRng(seed), HeroStats::default());
+                    let pattern = crate::roster::WeaponPattern::Arc;
+                    boons
+                        .offer_excluding(3, &stats, pattern, 4, BoonSet::EMPTY, lean, &mut rng)
+                        .contains(&Boon::EmberTithe)
+                })
+                .count()
+        };
+        let (plain, leant) = (dealt(Lean::NONE), dealt(begun));
+        assert!(leant > plain * 2, "{plain} offers of 600 with it, leant to {leant}");
     }
 
     #[test]

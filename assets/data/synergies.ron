@@ -22,6 +22,9 @@
 //   LastLight: share by which the wait between attacks is shorter in Last
 //     Stand (at most 0.8; 0 = none).
 (
+    // How many times as often an offer deals a kut that a synergy already begun
+    // still lacks (1: as often as any other).
+    pull: 3.0,
     synergies: [
         (
             synergy: CometTrail,
