@@ -6,7 +6,7 @@
     ticks: 2752,
     boss_rush: true,
     foes: [Scarab],
-    loadout: (Warrior, Cinder, Sunscar),
+    loadout: (Warrior, Mossback, Sunscar),
     commands: [
         Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300),
         Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal, Wait(ticks: 300), Heal,

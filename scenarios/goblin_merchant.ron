@@ -32,7 +32,7 @@
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
         Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal,
-        SmiteMonsters, Hold(intent: (movement: (-0.99, 0.15)), ticks: 24), Wait(ticks: 60), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, 
+        SmiteMonsters, Hold(intent: (movement: (0.94, -0.35)), ticks: 40), Wait(ticks: 60), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, Wait(ticks: 120), Heal, 
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),
         ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0), ChooseBoon(index: 0),

@@ -842,8 +842,23 @@ mod tests {
         let gear = GearTable::shipped();
         gear.equip(&Equipped::of([GearId::BoneCharm, GearId::SwiftBoots, GearId::AlazarSignet]), &mut stats);
         assert_eq!(stats.max_health, base.max_health + 8.0);
-        assert!((stats.move_speed - base.move_speed * 1.07 * 0.95).abs() < 1e-4, "the signet's drawback");
+        assert!((stats.move_speed - base.move_speed * 1.07).abs() < 1e-4);
         assert!((stats.attack.damage - base.attack.damage * 1.12).abs() < 1e-4);
+    }
+
+    /// Few items are found, so the best play differently (#623): each brings a
+    /// power the hero has none of, another for every one.
+    #[test]
+    fn every_legendary_brings_a_power_of_its_own() {
+        let gear = GearTable::shipped();
+        let base = HeroStats::default();
+        let mut powers = Vec::new();
+        for &item in GearId::ALL.iter().filter(|&&item| gear.rarity(item) == Rarity::Legendary) {
+            let new = gear.spec(item).effects.iter().find(|effect| effect.stat.get(&base) == 0.0);
+            powers.push(new.unwrap_or_else(|| panic!("{item:?} has no power")).stat);
+        }
+        assert_eq!(powers.len(), 8);
+        assert!(powers.iter().enumerate().all(|(at, stat)| !powers[..at].contains(stat)), "{powers:?}");
     }
 
     /// The design's power budget: a full Legendary set is a smaller boost

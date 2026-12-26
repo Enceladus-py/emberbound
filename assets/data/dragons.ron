@@ -10,7 +10,8 @@
 // distances are in world units (per second), times in seconds.
 (
     dragons: {
-        // Kivo, the spark hatchling: fire bolts spat at the horde.
+        // Kivo, the spark hatchling: fire bolts that burn through a foe into
+        // the next.
         Cinder: (
             // How fast a bolt flies, how far it throws an enemy back, how
             // wide it is and how long it flies.
@@ -20,6 +21,9 @@
             bolt_lifetime: 1.2,
             // Angle between neighbouring bolts of one volley, in radians.
             spread: 0.16,
+            // How many foes a bolt burns through on its way (left out: 0, it
+            // stops at the first).
+            pierce: 1,
         ),
         // Ayazel, the frost hatchling: ice shards that slow what they hit.
         // Bonded to her, the hero takes less harm from every touch.

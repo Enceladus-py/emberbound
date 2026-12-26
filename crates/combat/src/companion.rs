@@ -446,7 +446,7 @@ pub fn aim_and_fire(
             attack,
             radius: breath.bolt_radius,
             lifetime: breath.bolt_lifetime,
-            pierce: stats.companion_pierce + power.pierce,
+            pierce: breath.pierce + stats.companion_pierce + power.pierce,
             flight: breath_flight(&breath),
             chill: breath.chill,
             curse: breath.curse,
@@ -652,7 +652,7 @@ mod tests {
             assert_eq!(bolt.team, Team::Hero);
             assert_eq!(bolt.position, at);
             assert!((bolt.attack.damage - damage).abs() < 1e-5);
-            assert_eq!(bolt.pierce, 2);
+            assert_eq!(bolt.pierce, 3, "through one of its own fire, and the kuts' two");
             assert!((bolt.velocity.length() - breath.bolt_speed).abs() < 1e-3);
             assert_eq!((bolt.radius, bolt.lifetime), (breath.bolt_radius, breath.bolt_lifetime));
             assert_eq!(bolt.attack.knockback, breath.knockback);

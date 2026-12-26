@@ -11,7 +11,9 @@
 // `at_least`/`at_most` clamp the result.
 //
 // Gear is a smaller boost than boons: a full Legendary set is worth about
-// two common boons. Some rarer items carry a small drawback, so equipping
+// two common boons in numbers. But each Legendary also brings a weaker form of
+// a kut's power, seen at every blow or step (#623): few items are found, so
+// the best of them play differently, not just better. Some rarer items carry a small drawback, so equipping
 // is a choice of build.
 //
 // `drops` (#139) is how items are found once a run has ended: a fallen hero
@@ -40,7 +42,7 @@
         (
             item: AlazarSignet,
             rarity: Legendary,
-            effects: [(stat: Damage, change: Times(1.12)), (stat: MoveSpeed, change: Times(0.95))],
+            effects: [(stat: Damage, change: Times(1.12)), (stat: SkyfallDamage, change: Plus(16.0))],
         ),
         // Amulets: health and the dragon friend.
         (item: BoneCharm, rarity: Common, effects: [(stat: MaxHealth, change: Plus(8.0))]),
@@ -48,7 +50,7 @@
         (
             item: WyrmheartAmulet,
             rarity: Legendary,
-            effects: [(stat: MaxHealth, change: Plus(12.0)), (stat: CompanionDamage, change: Times(1.15))],
+            effects: [(stat: CompanionDamage, change: Times(1.15)), (stat: CompanionPierce, change: Plus(1.0))],
         ),
         // Boots: getting about.
         (item: LeatherBoots, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.04))]),
@@ -58,7 +60,7 @@
             rarity: Legendary,
             effects: [
                 (stat: MoveSpeed, change: Times(1.08)),
-                (stat: DashCooldown, change: Times(0.88), at_least: Some(0.3)),
+                (stat: DashTrailDamage, change: Plus(5.0)),
             ],
         ),
         // Bracers: guard and pace.
@@ -73,7 +75,7 @@
             rarity: Legendary,
             effects: [
                 (stat: AttackCooldown, change: Times(0.92), at_least: Some(0.12)),
-                (stat: MaxHealth, change: Plus(-8.0), at_least: Some(1.0)),
+                (stat: RushHaste, change: Plus(0.06), at_most: Some(0.24)),
             ],
         ),
         // The wider armoury (#422): about ten items a slot.
@@ -83,28 +85,28 @@
         (item: StormRing, rarity: Rare, effects: [(stat: AttackReach, change: Times(1.06))]),
         (item: FangRing, rarity: Epic, effects: [(stat: CritMultiplier, change: Plus(0.2))]),
         (item: BlazeRing, rarity: Epic, effects: [(stat: Damage, change: Times(1.1)), (stat: MaxHealth, change: Plus(-5.0), at_least: Some(1.0))]),
-        (item: WyrmEyeRing, rarity: Legendary, effects: [(stat: CritChance, change: Plus(0.06), at_most: Some(1.0)), (stat: Damage, change: Times(1.06))]),
+        (item: WyrmEyeRing, rarity: Legendary, effects: [(stat: CritChance, change: Plus(0.06), at_most: Some(1.0)), (stat: ArcShare, change: Plus(0.35))]),
         (item: FeatherCharm, rarity: Common, effects: [(stat: PickupRadius, change: Plus(5.0))]),
         (item: ClayAmulet, rarity: Common, effects: [(stat: MaxHealth, change: Plus(6.0))]),
         (item: SpiritTotem, rarity: Rare, effects: [(stat: CompanionDamage, change: Times(1.08))]),
         (item: MoonPendant, rarity: Rare, effects: [(stat: RegenPerSecond, change: Plus(0.25))]),
         (item: SunPendant, rarity: Rare, effects: [(stat: XpMultiplier, change: Times(1.06))]),
         (item: DragonTooth, rarity: Epic, effects: [(stat: CompanionCooldown, change: Times(0.92))]),
-        (item: PhoenixAmulet, rarity: Legendary, effects: [(stat: MaxHealth, change: Plus(10.0)), (stat: RegenPerSecond, change: Plus(0.4))]),
+        (item: PhoenixAmulet, rarity: Legendary, effects: [(stat: MaxHealth, change: Plus(10.0)), (stat: WardSeconds, change: Set(25.0))]),
         (item: TravelerBoots, rarity: Common, effects: [(stat: MoveSpeed, change: Times(1.03)), (stat: PickupRadius, change: Plus(3.0))]),
         (item: SoftSoles, rarity: Common, effects: [(stat: DashCooldown, change: Times(0.97), at_least: Some(0.3))]),
         (item: MarshWaders, rarity: Rare, effects: [(stat: Armor, change: Plus(0.5))]),
         (item: DuneRunners, rarity: Rare, effects: [(stat: MoveSpeed, change: Times(1.05)), (stat: DashCooldown, change: Times(0.96), at_least: Some(0.3))]),
         (item: ShadowTreads, rarity: Epic, effects: [(stat: DashCooldown, change: Times(0.9), at_least: Some(0.3))]),
         (item: IronGreaves, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MoveSpeed, change: Times(0.96))]),
-        (item: StormStriders, rarity: Legendary, effects: [(stat: MoveSpeed, change: Times(1.1)), (stat: DashCooldown, change: Times(0.92), at_least: Some(0.3))]),
+        (item: StormStriders, rarity: Legendary, effects: [(stat: MoveSpeed, change: Times(1.1)), (stat: ThunderDamage, change: Plus(10.0))]),
         (item: LeatherBracers, rarity: Common, effects: [(stat: Armor, change: Plus(0.3))]),
         (item: CordWraps, rarity: Common, effects: [(stat: AttackCooldown, change: Times(0.98), at_least: Some(0.12))]),
         (item: ScaleBracers, rarity: Rare, effects: [(stat: Armor, change: Plus(0.8))]),
         (item: HunterBracers, rarity: Rare, effects: [(stat: CritChance, change: Plus(0.03), at_most: Some(1.0)), (stat: AttackReach, change: Times(1.03))]),
         (item: BloodBracers, rarity: Rare, effects: [(stat: Damage, change: Times(1.05)), (stat: Armor, change: Plus(-0.3), at_least: Some(0.0))]),
         (item: WardenBracers, rarity: Epic, effects: [(stat: Armor, change: Plus(1.0)), (stat: MaxHealth, change: Plus(6.0))]),
-        (item: AshenGauntlets, rarity: Legendary, effects: [(stat: Damage, change: Times(1.08)), (stat: Armor, change: Plus(1.0))]),
+        (item: AshenGauntlets, rarity: Legendary, effects: [(stat: Damage, change: Times(1.08)), (stat: SmoulderDamage, change: Plus(3.0))]),
     ],
     drops: (
         min_seconds: 60.0,

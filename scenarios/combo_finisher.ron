@@ -4,11 +4,11 @@
 // west of it, and swings twice to the west at nothing, so the third blow,
 // the finisher, is the first to meet the horde as it comes on from the
 // east. A Longsword's plain blow (12) leaves a slime (18 health) standing;
-// the finisher (19.2) fells it outright. On this seed it fells five at once
+// the finisher (19.2) fells it outright. On this seed it fells six at once
 // (tick 293). Re-seeded for the woods' new ground (#437): the horde must
 // have closed in on the hero by the first blow, which it does on few seeds.
 (
-    seed: 7,
+    seed: 5,
     foes: [Slime, Bat, Goblin, Wyrmling],
     ticks: 330,
     weapon: Longsword,
