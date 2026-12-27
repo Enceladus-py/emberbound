@@ -29,7 +29,9 @@ const RING_FPS: f32 = 18.0;
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (kick_up_dust, burst, (light_marked, crown_dazed).chain()).run_if(in_state(GameState::InRun)),
+        (kick_up_dust, burst, (light_marked, crown_dazed).chain())
+            .run_if(in_state(GameState::InRun))
+            .run_if(not(emberbound_core::catching_up)),
     );
 }
 

@@ -31,7 +31,8 @@ const HEARTBEAT_SECONDS: f32 = 0.9;
 pub(crate) fn register(app: &mut App) {
     app.add_systems(
         Update,
-        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, dodges, clashes),
+        (play_cues, hits, deaths, embers, milestones, bolts, arrivals, heartbeat, dodges, clashes)
+            .run_if(not(emberbound_core::catching_up)),
     )
     .add_systems(Update, (hearth_fire, camp_night, fade_ambience).chain());
 }

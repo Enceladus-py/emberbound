@@ -41,6 +41,7 @@ impl Plugin for AchievementsPlugin {
             .init_resource::<RunGear>()
             .add_message::<AchievementUnlocked>()
             // After the drops, which start each run's list of gear empty.
+            .add_systems(FixedPostUpdate, stamp)
             .add_systems(Update, track.after(crate::gear_drops::drop_gear).in_set(AchievementsTracked));
     }
 }
@@ -66,6 +67,32 @@ impl Default for PlatformAchievements {
 struct Tracking {
     tracker: Tracker,
     reported: BTreeMap<AchievementId, u64>,
+    /// When this frame's last hit on the hero landed, and its first dragon
+    /// fell, in seconds of the run.
+    hit_at: Option<f32>,
+    dragon_at: Option<f32>,
+}
+
+/// Notes when in the run a feat's moments come, step by step: a frame may
+/// hold many steps, most of all while a run plays over (`crate::resume`).
+fn stamp(
+    stats: Res<RunStats>,
+    mut hits: MessageReader<DamageApplied>,
+    mut deaths: MessageReader<ActorDied>,
+    mut tracking: ResMut<Tracking>,
+) {
+    if hits.read().any(|hit| hit.victim == ActorKind::Hero) {
+        tracking.hit_at = Some(stats.elapsed);
+    }
+    if deaths.read().any(|death| matches!(death.kind, ActorKind::Dragon(_))) {
+        tracking.dragon_at.get_or_insert(stats.elapsed);
+    }
+}
+
+/// When the hero was last hit in the run under way.
+#[cfg(test)]
+pub(crate) fn last_hit_at(world: &World) -> Option<f32> {
+    world.resource::<Tracking>().tracker.run().and_then(|run| run.last_hit_at)
 }
 
 /// What a frame's unlocks are told to.
@@ -118,13 +145,16 @@ fn track(
     mut port: ResMut<PlatformAchievements>,
     mut analytics: ResMut<AnalyticsSink>,
     mut toasts: MessageWriter<AchievementUnlocked>,
+    resuming: Option<Res<crate::resume::Resuming>>,
 ) {
     let (table, gear) = (&tuning.achievements, &tuning.gear);
-    let Tracking { tracker, reported } = &mut *tracking;
+    let Tracking { tracker, reported, hit_at, dragon_at } = &mut *tracking;
     let mut outlets = Outlets { port: &mut port, analytics: &mut analytics, toasts: &mut toasts };
     let in_run = *state.get() == GameState::InRun;
     if in_run && tracker.run().is_none() {
-        tracker.start_run(hero.hero, hero.realm, &profile);
+        // A run cut short plays over on a stand-in: the player's own counts it.
+        let own = resuming.as_ref().map_or(&profile.0, |resuming| resuming.profile());
+        tracker.start_run(hero.hero, hero.realm, own);
     }
     // Read every message, so none is left over for a later run.
     let hero_hit = hits.read().any(|hit| hit.victim == ActorKind::Hero);
@@ -132,12 +162,17 @@ fn track(
     if let Some(feats) = tracker.run_mut() {
         fill(feats, &stats, &hero);
     }
-    // Read a frame after the step that wrote them: close enough for a feat.
+    let (hit_at, dragon_at) = (hit_at.take(), dragon_at.take());
     if hero_hit {
-        tracker.hero_hit(stats.elapsed);
+        tracker.hero_hit(hit_at.unwrap_or(stats.elapsed));
     }
     if dragon_fell {
-        tracker.dragon_slain(stats.elapsed);
+        tracker.dragon_slain(dragon_at.unwrap_or(stats.elapsed));
+    }
+
+    if resuming.is_some() {
+        // Its feats are followed, but nothing unlocks for the stand-in.
+        return;
     }
 
     let outcome = match state.get() {

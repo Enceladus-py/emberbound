@@ -11,8 +11,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use emberbound_core::{
-    ChangeScreen, DailyRun, GameState, Language, MenuInput, PlayerProfile, SpriteId, SpriteLibrary,
-    StartDaily, hero_cycle,
+    CatchingUp, ChangeScreen, DailyRun, GameState, Language, MenuInput, PlayerProfile, SpriteId,
+    SpriteLibrary, StartDaily, hero_cycle,
 };
 use emberbound_domain::daily::status_line;
 use emberbound_domain::lexicon::{Key, upper};
@@ -59,7 +59,12 @@ fn spawn_menu(
     daily: Res<DailyRun>,
     language: Res<Language>,
     mut next: ResMut<NextState<GameState>>,
+    resuming: Option<Res<CatchingUp>>,
 ) {
+    // A run cut short is on its way back: nothing opens before it.
+    if resuming.is_some() {
+        return;
+    }
     // The game opens into the Hearth camp (#424), and every Back to the
     // main menu lands there, unless the Simple menu setting asks for this.
     // A new player is put straight into a first run with the hero and dragon

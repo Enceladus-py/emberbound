@@ -67,6 +67,7 @@ pub(super) fn skirmish(
     tuning: Res<Tuning>,
     mut skirmishers: Query<
         (
+            Entity,
             &mut Transform,
             &Body,
             &Brain,
@@ -87,10 +88,31 @@ pub(super) fn skirmish(
     let (ai, steering) = (&tuning.bestiary.ai.skirmish, &tuning.bestiary.ai.steering);
     // Since any of them last drew itself up to throw.
     let mut since =
-        skirmishers.iter().map(|(_, _, _, _, sling, ..)| sling.since).fold(f32::INFINITY, f32::min) + dt;
-    for (mut transform, body, brain, mut detour, mut sling, mut velocity, spitter, evading, elite, guard) in
-        &mut skirmishers
-    {
+        skirmishers.iter().map(|(_, _, _, _, _, sling, ..)| sling.since).fold(f32::INFINITY, f32::min) + dt;
+    // The turn goes to the one that has been ready longest, so the stones come
+    // from all sides; of two as long, by place.
+    let mut order =
+        super::by_place(skirmishers.iter().map(|(entity, at, ..)| (entity, at.translation.truncate())));
+    let wait =
+        |entity| skirmishers.get(entity).map_or(f32::INFINITY, |(_, _, _, _, _, sling, ..)| sling.cooldown);
+    order.sort_by(|&a, &b| wait(a).total_cmp(&wait(b)));
+    for entity in order {
+        let Ok((
+            _,
+            mut transform,
+            body,
+            brain,
+            mut detour,
+            mut sling,
+            mut velocity,
+            spitter,
+            evading,
+            elite,
+            guard,
+        )) = skirmishers.get_mut(entity)
+        else {
+            continue;
+        };
         let Behavior::Skirmish { preferred_distance, shot_cooldown, shot_damage, shot_speed } =
             brain.behavior
         else {

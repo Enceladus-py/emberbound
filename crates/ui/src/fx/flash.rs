@@ -30,7 +30,13 @@ const BLINK_ALPHA: f32 = 0.35;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Flashes>().add_systems(OnExit(GameState::InRun), forget_flashes).add_systems(
         Update,
-        (start_flashes, end_flashes, show_chill, show_poison, blink_hero)
+        (
+            start_flashes.run_if(not(emberbound_core::catching_up)),
+            end_flashes,
+            show_chill,
+            show_poison,
+            blink_hero,
+        )
             .chain()
             .run_if(in_state(GameState::InRun)),
     );

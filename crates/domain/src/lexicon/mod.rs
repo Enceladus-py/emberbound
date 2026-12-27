@@ -728,6 +728,8 @@ pub enum Key {
     SettingAnalytics,
     /// What sharing play stats sends, under the settings rows.
     AnalyticsNote,
+    /// Over the screen while a run cut short is made ready to go on with.
+    BackToRun,
     /// The question about play stats, asked once in the camp, and its answers.
     ShareStatsTitle,
     ShareStatsText,
@@ -1072,6 +1074,7 @@ impl Key {
             Key::AutoPicked,
             Key::SettingAnalytics,
             Key::AnalyticsNote,
+            Key::BackToRun,
             Key::ShareStatsTitle,
             Key::ShareStatsText,
             Key::ShareStatsYes,

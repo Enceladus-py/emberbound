@@ -142,6 +142,8 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Going away** pauses the fight, saves the profile and silences the sounds. Closing the app ends its process: the
   game's event loop can start only once in a process (`MainActivity.onDestroy`).
 - **Vibration** goes through `MainActivity.vibrate` (`src/haptics.rs`).
+- **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
+  repository's `STATS_URL`. They are all the app's internet permission is for.
 - **Sharing** a daily run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu.
 - **App ID**: `io.github.enceladuspy.alaz`, with `.test` for the test edition and `.debug` for debug APKs. The ID for the stores is still to be chosen (#74).

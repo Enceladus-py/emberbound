@@ -47,14 +47,20 @@ impl Plugin for ProfilePlugin {
                 Update,
                 (
                     keep_selection_playable,
-                    schedule_save.run_if(resource_changed::<PlayerProfile>),
-                    save_when_settled,
+                    // While a run cut short is played over, the profile is a
+                    // stand-in for the one it began with (`resume`).
+                    (schedule_save.run_if(resource_changed::<PlayerProfile>), save_when_settled)
+                        .chain()
+                        .run_if(not(emberbound_core::catching_up)),
                 )
                     .chain(),
             )
             // After the window plugin turns a closed window into `AppExit`
             // (in `Last`): the runner stops right after this update.
-            .add_systems(Last, save_before_leaving.after(ExitSystems));
+            .add_systems(
+                Last,
+                save_before_leaving.after(ExitSystems).run_if(not(emberbound_core::catching_up)),
+            );
     }
 }
 
@@ -89,7 +95,7 @@ impl ProfileStore {
         Profile::load(self.0.read(PROFILE_KEY).as_deref(), self.0.read(LEGACY_BEST_RUN_KEY).as_deref())
     }
 
-    fn save(&self, profile: &Profile) {
+    pub(crate) fn save(&self, profile: &Profile) {
         self.0.write(PROFILE_KEY, &profile.to_text());
     }
 }

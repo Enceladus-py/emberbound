@@ -512,7 +512,7 @@ fn toggle_pause(
 
 /// The share more gold a run pays, in percent: the Forge's Greed and the
 /// run's Ember Trial.
-fn run_bonus_percent(profile: &PlayerProfile, hero: &HeroState, tuning: &Tuning) -> u64 {
+pub(crate) fn run_bonus_percent(profile: &Profile, hero: &HeroState, tuning: &Tuning) -> u64 {
     profile.forge.active().gold_percent(&tuning.forge) + tuning.director.trials.gold_percent_at(hero.trial)
 }
 

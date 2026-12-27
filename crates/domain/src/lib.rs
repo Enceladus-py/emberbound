@@ -30,6 +30,7 @@ pub mod guide;
 pub mod herd;
 pub mod hub;
 pub mod hunt;
+pub mod interrupted;
 pub mod lexicon;
 pub mod looks;
 pub mod math;

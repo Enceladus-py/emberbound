@@ -2,9 +2,9 @@
 // a moment later just ahead of him and throws back everything around the
 // impact. Standing in a 40-monster horde and slamming for 10 s (healed every
 // second: this tests the weapon, not the hero), he beats some of it down:
-// 15-25 kills on seeds 1-10.
+// 17-24 kills on seeds 1-30.
 (
-    seed: 1,
+    seed: 11,
     ticks: 600,
     loadout: (Bastion, Cinder, Emberwood),
     weapon: Warhammer,

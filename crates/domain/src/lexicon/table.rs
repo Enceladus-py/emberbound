@@ -775,6 +775,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             "Play stats are anonymous, with no ID: runs, deaths, kut picks, gear, achievements, ¤ spent and tutorial steps. Off unless you turn it on.",
             "Oyun istatistikleri anonimdir, kimlik yok: turlar, ölümler, kut seçimleri, ekipman, başarımlar, harcanan ¤ ve eğitim adımları. Sen açmadıkça kapalı.",
         ],
+        BackToRun => ["Back to your run...", "Turuna dönülüyor..."],
         ShareStatsTitle => ["Help us balance the game?", "Oyunu dengelememize yardım eder misin?"],
         ShareStatsText => [
             "May the game send us anonymous play stats: how long runs last, what ends them and what you pick? No name, account or ID goes with them. You can change your mind in Settings at any time.",

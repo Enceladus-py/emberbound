@@ -85,9 +85,13 @@ pub(super) fn blink(
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
     let arrive_distance = tuning.bestiary.ai.steering.arrive_distance;
-    for (entity, mut transform, brain, mut blinking, mut velocity, contact, interpolated, sprite, anim) in
-        &mut wisps
-    {
+    let order = super::by_place(wisps.iter().map(|(entity, at, ..)| (entity, at.translation.truncate())));
+    for entity in order {
+        let Ok((_, mut transform, brain, mut blinking, mut velocity, contact, interpolated, sprite, anim)) =
+            wisps.get_mut(entity)
+        else {
+            continue;
+        };
         let Behavior::Blink { rest, fade, distance, strike_speed, strike_time } = brain.behavior else {
             continue;
         };
@@ -229,9 +233,13 @@ pub(super) fn evade(
     // Read every hit, so none is left over for the next step.
     let struck: Vec<Entity> = hits.read().filter(|hit| !hit.fatal).map(|hit| hit.target).collect();
     let hero_pos = hero.translation.truncate();
-    for (entity, mut transform, mut evading, mut velocity, health, contact, interpolated, sprite, anim) in
-        &mut evaders
-    {
+    let order = super::by_place(evaders.iter().map(|(entity, at, ..)| (entity, at.translation.truncate())));
+    for entity in order {
+        let Ok((_, mut transform, mut evading, mut velocity, health, contact, interpolated, sprite, anim)) =
+            evaders.get_mut(entity)
+        else {
+            continue;
+        };
         if health.is_dead() {
             continue;
         }

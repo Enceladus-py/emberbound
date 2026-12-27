@@ -33,7 +33,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                collect.run_if(in_state(GameState::InRun)),
+                collect.run_if(in_state(GameState::InRun)).run_if(not(emberbound_core::catching_up)),
                 // Banners wait while a boon is chosen or the run is paused, so
                 // they never cover the cards or the pause screen.
                 (show_next, animate).run_if(in_state(RunPhase::Fighting)),

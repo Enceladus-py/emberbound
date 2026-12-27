@@ -10,7 +10,8 @@ const RING: f32 = 26.0;
 
 pub(crate) fn plugin(app: &mut App) {
     // Not only while fighting: leaving the fight must give time back.
-    app.init_resource::<SlowTime>().add_systems(Update, (slow_time, spread_ring));
+    app.init_resource::<SlowTime>()
+        .add_systems(Update, (slow_time, spread_ring).run_if(not(emberbound_core::catching_up)));
 }
 
 /// Seconds of the player's clock time stays slowed.

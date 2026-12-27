@@ -27,6 +27,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Where players who share their play stats send them (docs/systems.md). Not
+  # in pull requests, whose app only a test plays.
+  EMBERBOUND_STATS_URL: ${{ github.event_name != 'pull_request' && vars.STATS_URL || '' }}
 
 jobs:
   changed:

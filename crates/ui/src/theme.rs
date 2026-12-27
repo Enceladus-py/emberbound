@@ -67,6 +67,8 @@ pub mod z {
     /// An achievement's toast: over the banners, under the frame counter.
     pub const TOAST: i32 = 25;
     pub const FPS: i32 = 30;
+    /// Over all of it, while a run cut short is made ready.
+    pub const COVER: i32 = 40;
 }
 
 /// Window height the layouts are designed for.
