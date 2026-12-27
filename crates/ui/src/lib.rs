@@ -39,6 +39,7 @@ mod pause;
 mod potions;
 mod realms;
 mod records;
+mod resuming;
 mod revive;
 mod scrolls;
 mod settings;
@@ -103,6 +104,6 @@ impl Plugin for UiPlugin {
             shop::plugin,
             skins::plugin,
         ))
-        .add_plugins((potions::plugin, hub::plugin));
+        .add_plugins((potions::plugin, hub::plugin, resuming::plugin));
     }
 }

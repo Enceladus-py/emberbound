@@ -17,8 +17,8 @@
 //! No batch carries an install, device or player ID. Where a batch goes is
 //! configuration, not code: `?analytics=` on the web, `EMBERBOUND_ANALYTICS`
 //! natively, `log` (the app's log, nothing leaves the device), `off`, or
-//! natively `file:<path>` (one JSON line a batch). By default a web build
-//! sends each batch to the stats receiver at [`STATS_URL`] (the
+//! natively `file:<path>` (one JSON line a batch). By default the web build
+//! and the phone apps send each batch to the stats receiver at [`STATS_URL`] (the
 //! `EMBERBOUND_STATS_URL` the build was made with; see
 //! `tools/stats-worker/`), and keeps it in the log while that is empty. The
 //! address is the build's own: a page's query can't point the batches
@@ -34,8 +34,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bevy::prelude::*;
 use bevy::window::{AppLifecycle, WindowFocused, WindowOccluded};
 use emberbound_core::{
-    ActorKind, AnalyticsSink, CanSendStats, DamageApplied, Dragon, GameState, HeroState, Monster, Player,
-    PlayerProfile, Poisoned, RunPhase, RunStats,
+    ActorKind, AnalyticsSink, CanSendStats, CatchingUp, DamageApplied, Dragon, GameState, HeroState, Monster,
+    Player, PlayerProfile, Poisoned, RunPhase, RunStats,
 };
 use emberbound_domain::analytics::{
     Analytics, Batch, BatchUploader, Collector, Foe, GameEvent, Holdings, NoUpload, likely_cause,
@@ -126,9 +126,9 @@ impl BatchUploader for FileUpload {
     }
 }
 
-/// Where a web build sends the batches of players who share their play
-/// stats: the `EMBERBOUND_STATS_URL` the build was made with (the deploy
-/// workflow passes the repository's `STATS_URL` variable). Empty, nothing is
+/// Where the web build and the phone apps send the batches of players who share their play
+/// stats: the `EMBERBOUND_STATS_URL` the build was made with (the
+/// workflows pass the repository's `STATS_URL` variable). Empty, nothing is
 /// sent.
 pub const STATS_URL: &str = match option_env!("EMBERBOUND_STATS_URL") {
     Some(url) => url,
@@ -158,14 +158,51 @@ impl BatchUploader for BeaconUpload {
     }
 }
 
-/// The default destination: the stats receiver on the web when the build
-/// has one, else the log.
+/// Sends each batch to the stats receiver through the phone's own system,
+/// off the game's threads. One that does not get through is let go. Nothing
+/// goes with it that tells the phone or its owner.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+struct PhoneUpload(String);
+
+#[cfg(target_os = "android")]
+impl BatchUploader for PhoneUpload {
+    fn upload(&mut self, json: &str) {
+        emberbound_core::activity::send("sendStats", &format!("{}\n{json}", self.0));
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl BatchUploader for PhoneUpload {
+    fn upload(&mut self, json: &str) {
+        use objc2_foundation::{NSData, NSMutableURLRequest, NSString, NSURL, NSURLSession};
+
+        let Some(address) = NSURL::URLWithString(&NSString::from_str(&self.0)) else { return };
+        let request = NSMutableURLRequest::requestWithURL(&address);
+        request.setHTTPMethod(&NSString::from_str("POST"));
+        for (header, value) in [("Content-Type", "text/plain;charset=UTF-8"), ("User-Agent", "Alaz")] {
+            request
+                .setValue_forHTTPHeaderField(Some(&NSString::from_str(value)), &NSString::from_str(header));
+        }
+        request.setHTTPBody(Some(&NSData::with_bytes(json.as_bytes())));
+        NSURLSession::sharedSession().dataTaskWithRequest(&request).resume();
+    }
+}
+
+/// Whether this build's batches go to the stats receiver when it has one: the
+/// web's and the phones'.
+const SENDS: bool = cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios"));
+
+/// The default destination: the stats receiver on the web and on phones when
+/// the build has one, else the log.
 fn default_uploader() -> Box<dyn BatchUploader + Send + Sync> {
     #[cfg(target_arch = "wasm32")]
     if let Some(url) = stats_url(STATS_URL) {
         return Box::new(BeaconUpload(url.to_owned()));
     }
-    let _ = stats_url(STATS_URL);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    if let Some(url) = stats_url(STATS_URL) {
+        return Box::new(PhoneUpload(url.to_owned()));
+    }
     Box::new(LogUpload)
 }
 
@@ -185,24 +222,36 @@ fn uploader_from_config() -> Box<dyn BatchUploader + Send + Sync> {
 }
 
 /// Whether batches leave the app's log with this `?analytics=` setting, so
-/// the player is worth asking ([`CanSendStats`]). Never on Android, whose
-/// default is the log.
+/// the player is worth asking ([`CanSendStats`]).
 fn sends_somewhere(setting: Option<&str>) -> bool {
     match setting.map(str::trim) {
-        None | Some("") => cfg!(target_arch = "wasm32") && stats_url(STATS_URL).is_some(),
+        None | Some("") => SENDS && stats_url(STATS_URL).is_some(),
         Some(other) => cfg!(not(target_arch = "wasm32")) && other.starts_with("file:"),
     }
 }
 
 /// The gate follows the player's choice in Settings.
-fn follow_consent(profile: Res<PlayerProfile>, gate: Res<SharedCollector>) {
+///
+/// While a run cut short is played over nothing is kept: it was all told as
+/// it happened.
+fn follow_consent(
+    profile: Res<PlayerProfile>,
+    gate: Res<SharedCollector>,
+    resuming: Option<Res<CatchingUp>>,
+    mut resumed: Local<bool>,
+) {
     let mut collector = gate.lock();
-    let given = profile.settings.analytics;
+    let given = profile.settings.analytics && resuming.is_none();
+    let back = std::mem::replace(&mut *resumed, resuming.is_some()) && resuming.is_none();
     if collector.consent() != Some(given) {
         if given {
             info!("analytics: sharing play stats");
         }
         collector.set_consent(given);
+    }
+    if back {
+        // Dropped with the rest, but this one is new.
+        collector.record(&GameEvent::SessionStart);
     }
 }
 
@@ -252,7 +301,12 @@ fn note_spending(
     state: Res<State<GameState>>,
     mut seen: Local<Option<Holdings>>,
     mut analytics: ResMut<AnalyticsSink>,
+    resuming: Option<Res<CatchingUp>>,
 ) {
+    if resuming.is_some() {
+        *seen = None;
+        return;
+    }
     if !profile.is_changed() && seen.is_some() {
         return;
     }

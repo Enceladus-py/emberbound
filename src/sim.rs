@@ -31,7 +31,7 @@ use emberbound_domain::gear::GearId;
 use emberbound_domain::grudge::RunGrudge;
 use emberbound_domain::hunt::LairState;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
-use emberbound_domain::profile::Loadout;
+use emberbound_domain::profile::{Loadout, Profile};
 use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
 use emberbound_domain::tuning::Tables;
@@ -675,26 +675,46 @@ fn year_fixture(app: &mut App, year: Option<Year>) {
     app.world_mut().resource_mut::<PlayerProfile>().stats.runs = runs;
 }
 
+/// Gives `profile` what `replay`'s run was set up with, so that a run begun
+/// from it is that run.
+pub(crate) fn prepare(profile: &mut Profile, replay: &Replay, tuning: &Tables) {
+    let (hero, dragon, realm) = replay.loadout;
+    profile
+        .own_and_select(Loadout::new(hero, replay.weapon, dragon, realm), tuning.realms.objectives_to_unlock);
+    profile.equipped = Default::default();
+    for &item in &replay.gear {
+        profile.grant_gear(item);
+        profile.equip(item.slot(), Some(item));
+    }
+    profile.forge = ForgeBuilds::with_active(ForgeBuild::of(replay.forge.iter().copied()));
+    profile.satchel = Default::default();
+    for (slot, potion) in replay.belt.iter().enumerate() {
+        if let Some(potion) = *potion {
+            profile.satchel.add(potion, tuning.potions.stack_cap);
+        }
+        profile.satchel.set_belt(slot, *potion);
+    }
+    profile.grudge = replay.grudge;
+    profile.shade = replay.shade;
+    // Its year goes by the runs played before it.
+    profile.stats.runs = replay.year.map_or(0, |year| tuning.calendar.runs_before(year));
+    profile.bonds.remove(&dragon);
+    if replay.hearts > 0 {
+        profile.bonds.insert(dragon, tuning.bond.with_hearts(replay.hearts));
+    }
+    // The wallet the run started with: whether a fall offers the revive.
+    profile.gold = replay.gold;
+    // The Ember Trial it was played at, open as it was then.
+    profile.trial = replay.trial;
+    profile.open_trials(realm, replay.trial.max(u32::from(replay.cleared)));
+}
+
 /// Plays `replay` headless and returns the state hash and the state dump
 /// at its end, to compare with what the game recorded.
 pub fn play_replay(replay: &Replay) -> Result<(u64, String), String> {
     let mut app = crate::headless_gameplay();
-    let (hero, dragon, realm) = replay.loadout;
-    pick_fixture(&mut app, Loadout::new(hero, replay.weapon, dragon, realm), &replay.gear, &replay.forge);
-    belt_fixture(&mut app, &replay.belt);
-    app.world_mut().resource_mut::<PlayerProfile>().grudge = replay.grudge;
-    year_fixture(&mut app, replay.year);
-    app.world_mut().resource_mut::<PlayerProfile>().shade = replay.shade;
-    if replay.hearts > 0 {
-        let bond = app.world().resource::<Tuning>().bond.with_hearts(replay.hearts);
-        app.world_mut().resource_mut::<PlayerProfile>().bonds.insert(replay.loadout.1, bond);
-    }
-    // The wallet the run started with: whether a fall offers the revive.
-    app.world_mut().resource_mut::<PlayerProfile>().gold = replay.gold;
-    // The Ember Trial it was played at, open as it was then.
-    let mut profile = app.world_mut().resource_mut::<PlayerProfile>();
-    profile.trial = replay.trial;
-    profile.open_trials(realm, replay.trial.max(u32::from(replay.cleared)));
+    let tuning = app.world().resource::<Tuning>().clone();
+    prepare(&mut app.world_mut().resource_mut::<PlayerProfile>(), replay, &tuning);
     // A daily's day: one with orders plays them as its objectives.
     app.world_mut().resource_mut::<DailyRun>().day = replay.daily;
     // Queued with the start, so the run's very first step is a recorded one.

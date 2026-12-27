@@ -31,8 +31,12 @@ const SCALE: f32 = 0.22;
 const MOST: usize = 2;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_message::<ScrollFound>()
-        .add_systems(Update, (spawn_names, float_names).chain().run_if(in_state(GameState::InRun)));
+    app.add_message::<ScrollFound>().add_systems(
+        Update,
+        (spawn_names.run_if(not(emberbound_core::catching_up)), float_names)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
+    );
 }
 
 #[derive(Component)]

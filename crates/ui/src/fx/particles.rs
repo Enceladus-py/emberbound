@@ -59,7 +59,9 @@ pub(crate) fn budget(quality: GraphicsQuality) -> Budget {
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (play_requests, ring_on_level_up, move_embers).chain().run_if(in_state(GameState::InRun)),
+        ((play_requests, ring_on_level_up).chain().run_if(not(emberbound_core::catching_up)), move_embers)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
     );
 }
 

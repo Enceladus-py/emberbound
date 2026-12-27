@@ -17,7 +17,7 @@ pub struct HapticsPlugin;
 
 impl Plugin for HapticsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, buzz_on_hurt);
+        app.add_systems(PostUpdate, buzz_on_hurt.run_if(not(emberbound_core::catching_up)));
     }
 }
 

@@ -137,6 +137,21 @@ impl CommandQueue {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct CanSendStats;
 
+/// There while a run cut short is played over, at full speed and out of
+/// sight, up to where it was (the app's `resume`): `ui` covers the screen,
+/// and what answers a run's events with sounds, sparks and words keeps still
+/// ([`catching_up`]). Never in a headless app.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+pub struct CatchingUp {
+    /// How much of the way is behind it, 0 to 1.
+    pub done: f32,
+}
+
+/// Whether a run cut short is being played over (see [`CatchingUp`]).
+pub fn catching_up(run: Option<Res<CatchingUp>>) -> bool {
+    run.is_some()
+}
+
 /// Who the hero is, and their stats and progression, for the current run.
 /// Reset by the app on [`crate::RunSetup::Reset`]; boons are applied by the app.
 #[derive(Resource, Debug, Clone, Copy, Default)]

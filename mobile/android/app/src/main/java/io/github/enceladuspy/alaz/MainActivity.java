@@ -22,8 +22,14 @@ import com.google.androidgamesdk.GameActivity;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.net.ssl.HttpsURLConnection;
 
 /** The game's only screen. The game itself is Rust: see crates/android. */
 public class MainActivity extends GameActivity {
@@ -41,6 +47,12 @@ public class MainActivity extends GameActivity {
     /** Milliseconds the loading screen stays at most, should the game never
      * say that it draws. */
     private static final int LOADING_LONGEST = 45_000;
+
+    /** How long sending play stats may take to connect, and to be answered. */
+    private static final int STATS_PATIENCE = 10_000;
+
+    /** Sends play stats, one batch after another, off the game's threads. */
+    private final ExecutorService stats = Executors.newSingleThreadExecutor();
 
     /** The loading screen, over the game until it draws. */
     private LoadingScreen loading;
@@ -144,6 +156,38 @@ public class MainActivity extends GameActivity {
                 startActivity(view);
             } catch (ActivityNotFoundException noBrowser) {
                 Log.w("Alaz", "No browser for " + address);
+            }
+        });
+    }
+
+    /** Sends a batch of play stats, of a player who shares them: called by the
+     * game (src/analytics.rs) with the address, a line break and the batch. One
+     * that does not get through is let go. */
+    public void sendStats(String addressAndBatch) {
+        int end = addressAndBatch.indexOf('\n');
+        String address = addressAndBatch.substring(0, end);
+        byte[] batch = addressAndBatch.substring(end + 1).getBytes(StandardCharsets.UTF_8);
+        stats.execute(() -> {
+            HttpsURLConnection connection = null;
+            try {
+                connection = (HttpsURLConnection) new URL(address).openConnection();
+                connection.setConnectTimeout(STATS_PATIENCE);
+                connection.setReadTimeout(STATS_PATIENCE);
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Content-Type", "text/plain;charset=UTF-8");
+                // The system's own names the phone's model.
+                connection.setRequestProperty("User-Agent", "Alaz");
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(batch.length);
+                try (OutputStream body = connection.getOutputStream()) {
+                    body.write(batch);
+                }
+                int answer = connection.getResponseCode();
+                if (answer >= 300) Log.w("Alaz", "play stats refused: " + answer);
+            } catch (IOException | RuntimeException error) {
+                Log.w("Alaz", "play stats not sent", error);
+            } finally {
+                if (connection != null) connection.disconnect();
             }
         });
     }

@@ -118,13 +118,16 @@ fn track(
     mut port: ResMut<PlatformAchievements>,
     mut analytics: ResMut<AnalyticsSink>,
     mut toasts: MessageWriter<AchievementUnlocked>,
+    resuming: Option<Res<crate::resume::Resuming>>,
 ) {
     let (table, gear) = (&tuning.achievements, &tuning.gear);
     let Tracking { tracker, reported } = &mut *tracking;
     let mut outlets = Outlets { port: &mut port, analytics: &mut analytics, toasts: &mut toasts };
     let in_run = *state.get() == GameState::InRun;
     if in_run && tracker.run().is_none() {
-        tracker.start_run(hero.hero, hero.realm, &profile);
+        // A run cut short plays over on a stand-in: the player's own counts it.
+        let own = resuming.as_ref().map_or(&profile.0, |resuming| resuming.profile());
+        tracker.start_run(hero.hero, hero.realm, own);
     }
     // Read every message, so none is left over for a later run.
     let hero_hit = hits.read().any(|hit| hit.victim == ActorKind::Hero);
@@ -138,6 +141,11 @@ fn track(
     }
     if dragon_fell {
         tracker.dragon_slain(stats.elapsed);
+    }
+
+    if resuming.is_some() {
+        // Its feats are followed, but nothing unlocks for the stand-in.
+        return;
     }
 
     let outcome = match state.get() {

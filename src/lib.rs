@@ -50,6 +50,8 @@ mod query;
 #[cfg(feature = "presentation")]
 mod replays;
 #[cfg(feature = "presentation")]
+mod resume;
+#[cfg(feature = "presentation")]
 mod scrolls;
 mod session;
 mod shade;
@@ -111,6 +113,8 @@ impl PluginGroup for PresentationPlugins {
             .add(input::InputPlugin)
             // Before the language, which starts in the profile's.
             .add(profile::ProfilePlugin)
+            // Once the profile is loaded: a run cut short begins from it.
+            .add(resume::ResumePlugin)
             // Presentation and profile only: never part of a run.
             .add(achievements::AchievementsPlugin)
             .add(analytics::AnalyticsPlugin)

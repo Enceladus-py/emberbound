@@ -7,11 +7,18 @@ purchases or cloud saves are added (#76, #77), all of this and the privacy polic
 
 | Question | Answer | Why |
 |---|---|---|
-| Does the app collect or share any of the required user data types? | No | The app has no internet permission. Google counts data as collected when it leaves the device; the save and the play stats stay on it |
-| Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html`, once the policy is filled in ([README](README.md)) | Asked for even when nothing is collected. It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so once the policy is filled in |
+| Does the app collect or share any of the required user data types? | Yes, collects | Google counts data as collected when it leaves the device, and the play stats of a player who shares them do |
+| Which types? | App activity: App interactions, and Other actions | What happened in play. No ID goes with it, and the receiver never reads the sender's address |
+| Shared with others? | No | Cloudflare only stores it for us, which Google does not count as sharing |
+| Processed ephemerally? | No | Kept for 12 months |
+| Required or optional? | Optional | Off until the player says yes |
+| Why? | Analytics | To balance the game |
+| Encrypted in transit? | Yes | HTTPS only |
+| Can users ask for their data to be deleted? | No | Nothing in it says whose it is. The policy says so |
+| Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html`, once the policy is filled in ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so once the policy is filled in |
 | Account creation | None | |
 
-The browser version's opt-in play stats are no part of the Android app, so they are in the privacy policy and not here.
+An app built without the repository's `STATS_URL` sends nothing and never asks.
 
 ## Google Play: other declarations
 
@@ -25,7 +32,7 @@ The browser version's opt-in play stats are no part of the Android app, so they 
 
 ## App Store: App Privacy (when iOS comes, #75)
 
-Data Not Collected, as long as the iOS app sends nothing either.
+Usage Data: Product Interaction. Used for Analytics; not linked to the user; not used for tracking.
 
 ## Age rating (both stores)
 

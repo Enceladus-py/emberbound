@@ -15,7 +15,7 @@ pub const PER_REALM: u8 = 24;
 pub const SCROLL_DROP_SALT: u64 = 0x5C20_1150_0A1A_0548;
 
 /// One scroll: the `number`th of `realm`'s, from 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct ScrollId {
     pub realm: RealmId,
     pub number: u8,

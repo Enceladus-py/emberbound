@@ -34,7 +34,12 @@ pub(crate) fn cap(quality: GraphicsQuality) -> usize {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, (spawn_numbers, float_numbers).chain().run_if(in_state(GameState::InRun)));
+    app.add_systems(
+        Update,
+        (spawn_numbers.run_if(not(emberbound_core::catching_up)), float_numbers)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
+    );
 }
 
 #[derive(Component)]

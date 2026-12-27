@@ -123,6 +123,11 @@ impl RunRecording {
         }
     }
 
+    /// The gameplay steps recorded so far.
+    pub fn steps(&self) -> u64 {
+        self.recorder.steps()
+    }
+
     /// Whether the recording ran out of room and is incomplete.
     pub fn is_full(&self) -> bool {
         self.recorder.is_full()

@@ -18,9 +18,12 @@ const DRAGON_SQUASH: f32 = 0.08;
 const CRITICAL: f32 = 1.5;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<Recoils>()
-        .add_systems(OnExit(GameState::InRun), forget_recoils)
-        .add_systems(Update, (start_recoils, spring_back).chain().run_if(in_state(GameState::InRun)));
+    app.init_resource::<Recoils>().add_systems(OnExit(GameState::InRun), forget_recoils).add_systems(
+        Update,
+        (start_recoils.run_if(not(emberbound_core::catching_up)), spring_back)
+            .chain()
+            .run_if(in_state(GameState::InRun)),
+    );
 }
 
 /// Per struck body: seconds of recoil left, and how hard it was squashed.
