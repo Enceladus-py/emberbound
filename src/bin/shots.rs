@@ -24,6 +24,9 @@
 //! scenes of the store page (`docs/store/`), and with `store-tr` those in
 //! Turkish.
 //!
+//! Without a GPU the game soon finds itself slow and goes on in Low graphics
+//! quality, as on a slow phone; `SHOTS_GRAPHICS=high` keeps it on High.
+//!
 //! `frames` measures instead: what a frame of the camp, of its cliff and of a
 //! fight in the woods costs, on High and Low graphics, pass by pass ([`Measure`]). Two
 //! runs differ by what else the computer does, so compare runs made close
@@ -1326,6 +1329,9 @@ fn skip_tutorial(mut profile: ResMut<PlayerProfile>) {
     profile.settings.follow_device(None);
     // Pictures need no sound.
     profile.settings.volumes.muted = true;
+    if std::env::var("SHOTS_GRAPHICS").is_ok_and(|quality| quality == "high") {
+        profile.settings.choose_graphics(GraphicsQuality::High);
+    }
 }
 
 /// Makes `profile` one that has been played a while.

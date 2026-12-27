@@ -65,8 +65,8 @@ impl HudSize {
 }
 
 /// How much the game draws around the fight (#70). Low is for slow phones:
-/// fewer particles and damage numbers, a gentler screen shake and calmer HUD
-/// touches. It only changes what is drawn, never how a run plays.
+/// a coarser 3D picture, fewer particles and damage numbers, a gentler screen
+/// shake and calmer HUD touches. It only changes what is drawn, never how a run plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GraphicsQuality {
     Low,

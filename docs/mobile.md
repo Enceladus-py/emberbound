@@ -180,6 +180,9 @@ It needs no Apple account, and keeps for 14 days:
 | `ios-simulator-run` | Screenshots and logs of a new player's first minutes on an iPad and an iPhone simulator. The job fails if the game stops, not if it looks wrong: look at them |
 | `alaz-unsigned-ipa` | The app for a real iPhone, which must be signed before it installs |
 
+**Name and ID**: `Alazar` and `com.kozragames.alazar` (`mobile/ios/Info.plist`), the same as on Android. The ID cannot
+change once the app is in App Store Connect. Builds up to 451 had another ID: they stay beside a newer one, with their save.
+
 On a Mac with Xcode 26:
 
 ```bash

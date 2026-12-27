@@ -44,7 +44,7 @@ use emberbound_core::{
 
 use crate::life::Gait;
 use crate::voxel::{self, Puff};
-use crate::{COS_PITCH, SIN_PITCH, onto_grid};
+use crate::{COS_PITCH, Detail, SIN_PITCH};
 
 /// How high shots fly, in world units: high enough that a shot standing
 /// up at its drawn size clears the ground, its shadow falling under it.
@@ -649,7 +649,8 @@ pub(crate) fn mirror(
     sheets: Res<Sheets>,
     sprites: Res<SpriteLibrary>,
     mut library: ResMut<Library>,
-    body_light: Res<BodyLight>,
+    // One: a system takes 16 parameters at most.
+    (body_light, detail): (Res<BodyLight>, Res<Detail>),
     time: Res<Time>,
     screen: Res<State<GameState>>,
     hero: Query<(&Transform, Has<Riding>), With<Player>>,
@@ -745,7 +746,7 @@ pub(crate) fn mirror(
             _ => walks.then_some(at),
         };
         if let Some(with) = with {
-            place.translation += Vec3A::from(onto_grid(with));
+            place.translation += Vec3A::from(detail.step(with));
         }
         let place = GlobalTransform::from(place);
         let visibility =
@@ -1148,7 +1149,7 @@ mod tests {
     }
 
     /// Wherever a hero walks, every pixel of their art, however deep, shows on
-    /// exactly one texel of the picture, and always on the same one of theirs.
+    /// whole texels of the picture, and always on the same ones of theirs.
     #[test]
     fn a_walking_heros_pixels_keep_to_the_pictures_grid() {
         let size = Vec2::splat(16.0);
@@ -1157,8 +1158,8 @@ mod tests {
             let world = GlobalTransform::from(Transform::from_translation(at.extend(5.0)));
             let mut place = face_on(placement(Class::Body, &world, Vec2::ZERO, size, false));
             assert!(place.matrix3.determinant() > 0.0, "its faces still look out of it");
-            place.translation += Vec3A::from(onto_grid(at));
-            let hero = emberbound_core::ViewAngle::get().to_screen(at).round();
+            place.translation += Vec3A::from(Detail::default().step(at));
+            let hero = Detail::default().snap(emberbound_core::ViewAngle::get().to_screen(at));
             for (x, y, deep) in [(-8.0, 0.0, 1.0), (-2.0, 7.0, 3.0), (3.0, 9.0, 2.5), (8.0, 16.0, -1.5)] {
                 let shows = seen(place.transform_point3(Vec3::new(x, y, deep)));
                 let texel = hero + Vec2::new(x, y - 8.0);
