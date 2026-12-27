@@ -1,10 +1,8 @@
 # Alaz: Dragon Bond gizlilik politikası
 
-**Taslak.** Henüz yayımlanmadı: yalnızca iletişim e-postası doldurulacak.
-
 Son değişiklik: 27 Aralık 2026. Bu politika *Alaz: Dragon Bond* oyununun web, Android ve iOS sürümlerini kapsar. Oyunu
 yapan ve burada anlatılan verilerden sorumlu olan kişi (aşağıda "biz") Berat Dalsuna'dır. Sorular ve verilerinle ilgili
-istekler için: [TODO: iletişim e-postası].
+istekler için: alazdragonbond@gmail.com.
 
 ## Kısaca
 
