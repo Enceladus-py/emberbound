@@ -39,12 +39,12 @@ Both hold the same library, built without the `unlocked` feature: `MainActivity`
 ### A build for every merge
 
 `.github/workflows/android.yml` builds both after every merge to `main` that touches more than docs and scenarios, and
-puts `alaz.apk` and `alaz-test.apk` on the
+puts `alaz.apk`, `alaz-test.apk` and `alaz-play.aab` (the `game` edition for Google Play, below) on the
 [`android-latest` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/android-latest)
 (the link stays the same). When merges come faster than builds, only the last is built. They
 are signed with the key in the repository secrets `ANDROID_KEYSTORE` (the `.jks` file in base64, its key named `alaz`)
 and `ANDROID_KEYSTORE_PASSWORD`. **Keep a copy of that key**: with another one, no phone takes an update, and
-uninstalling deletes the save. Google Play is #74.
+uninstalling deletes the save.
 
 **Versions** (#446). `version` in the root `Cargo.toml` is the only place the version is written. A build's number is how
 many commits `main` has (`-Pbuild=512`): its `versionName` is `0.9.0-build.512`, which the game's settings show too, and
@@ -52,8 +52,20 @@ its `versionCode` 30,000,000 and the number, as the first builds took their date
 of `GAME_VERSION`: replays are refused when that differs.
 
 **A release**: change `version` in `Cargo.toml` and in `scenarios/replays/*.ron`, run `cargo update --workspace` for the
-lock file, and build with `-Pbuild` left out for the name alone (`1.0.0`); its version code must still be above the last
-one uploaded, which #74 has to settle.
+lock file. Always build with `-Pbuild`: Google Play takes each version code once, and only above the last one.
+
+### Google Play
+
+Uploads are by hand: download `alaz-play.aab` from the pre-release and add it to a track in the Play Console (*Test and
+release*). Google Play takes bundles (`.aab`), not APKs, and signs the APKs it makes of them itself.
+
+- **The key** in the repository secrets signs the bundle and becomes the *upload key* with the first upload. If it is
+  lost, Google can take a new one; the key players' phones check is Google's (Play App Signing).
+- **A phone holds the game from one place.** The APK from the pre-release and the game from Google Play have the same ID
+  but, with a key Google made, not the same signature: uninstall the one (its save goes too) before installing the other.
+  *Alaz TEST* is another app and can stay.
+- **`targetSdk`** must be recent for uploads: 36 (Android 16) since 31 August 2026
+  ([the rule](https://support.google.com/googleplay/android-developer/answer/11926878)); it goes up each year.
 
 ### What you need
 
@@ -64,12 +76,12 @@ one uploaded, which #74 has to settle.
   cargo install cargo-ndk --locked
   ```
 
-- The Android SDK with the platform 35, build tools 35 and NDK `28.2.13676358`. In Android Studio they are under
+- The Android SDK with the platform 36, build tools 35 and NDK `28.2.13676358`. In Android Studio they are under
   *SDK Manager* (the NDK is on the *SDK Tools* tab, with *Show Package Details*). With only Google's
   [command-line tools](https://developer.android.com/studio#command-line-tools-only):
 
   ```bash
-  for package in platform-tools platforms/android-35 build-tools/35.0.0 ndk/28.2.13676358; do
+  for package in platform-tools platforms/android-36 build-tools/35.0.0 ndk/28.2.13676358; do
       android sdk install "$package"
   done
   ```
@@ -123,7 +135,7 @@ uninstall the old one first, which also deletes its saves.
 
 ```bash
 adb logcat -s RustStdoutStderr:* bevy:* AndroidRuntime:* DEBUG:*
-adb shell run-as io.github.enceladuspy.alaz.debug cat files/emberbound-profile.txt    # the save
+adb shell run-as com.kozragames.dragonbond.debug cat files/emberbound-profile.txt    # the save
 ```
 
 **Without a cable**, use the screen a debug APK opens on (`TestActivity`, in `app/src/debug`, never in a release
@@ -145,8 +157,10 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Play stats** of players who share them go through `MainActivity.sendStats` (`src/analytics.rs`), when the build has the
   repository's `STATS_URL`. They are all the app's internet permission is for.
 - **Sharing** a daily run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
-- **Back** does what Escape does: it pauses a fight and leaves a menu.
-- **App ID**: `io.github.enceladuspy.alaz`, with `.test` for the test edition and `.debug` for debug APKs. The ID for the stores is still to be chosen (#74).
+- **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`
+  off for it: with a `targetSdk` of 36, Android 16 and later would not send the key.
+- **App ID**: `com.kozragames.dragonbond`, with `.test` for the test edition and `.debug` for debug APKs. It cannot change
+  once uploaded to Google Play. The Java package stays `io.github.enceladuspy.alaz`, which nobody sees.
 - **`androidx.games:games-activity`** must stay the version the `android-activity` crate in `Cargo.lock` was made for:
   its README names it. Check it when Bevy is updated.
 

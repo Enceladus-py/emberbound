@@ -38,16 +38,17 @@ val gameVersion = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
 
 android {
     namespace = "io.github.enceladuspy.alaz"
-    compileSdk = 35
+    compileSdk = 36
     // r28 and later align the library for phones with 16 KB memory pages.
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        // Not final: the store ID is chosen with the first store upload (#74).
-        applicationId = "io.github.enceladuspy.alaz"
+        // Google Play's ID of the game, for good once a build is uploaded (#74).
+        // The code's own package (`namespace`) need not match it.
+        applicationId = "com.kozragames.dragonbond"
         // The audio (AAudio) needs Android 8.
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionName = gameVersion.drop(1).joinToString(".") + if (buildNumber.isEmpty()) "" else "-build.$buildNumber"
         versionCode = if (buildNumber.isEmpty()) {
             gameVersion.drop(1).fold(0) { code, part -> code * 100 + part.toInt() }
