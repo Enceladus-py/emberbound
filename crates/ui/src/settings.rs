@@ -60,7 +60,7 @@ fn version_line(version: &str, build: Option<&str>) -> String {
 }
 
 /// The privacy policy has a page to link to, and the device a browser for it.
-const PRIVACY_LINKED: bool = crate::share::AVAILABLE && privacy::READY;
+const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
 
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;

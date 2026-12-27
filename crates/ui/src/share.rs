@@ -8,6 +8,10 @@ use emberbound_domain::lexicon::Key;
 /// where it does: on the web and in the Android app.
 pub(crate) const AVAILABLE: bool = cfg!(any(target_arch = "wasm32", target_os = "android"));
 
+/// Whether [`open_page`] has a browser to open.
+pub(crate) const OPENS_PAGES: bool =
+    cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios"));
+
 /// Where a text went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // Each device knows only some of them.
@@ -78,7 +82,7 @@ pub(crate) fn share(text: &str) -> Sent {
 }
 
 /// Opens a web page beside the game: a new tab of the browser, or the
-/// phone's browser (`MainActivity.openPage`). Whether it was asked for.
+/// phone's browser (on Android, `MainActivity.openPage`). Whether it was asked for.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn open_page(address: &str) -> bool {
     web_sys::window()
@@ -90,8 +94,27 @@ pub(crate) fn open_page(address: &str) -> bool {
     emberbound_core::activity::send("openPage", address)
 }
 
+/// iOS takes this only from the main thread, where the game's systems may not
+/// be: it is left for that thread's next turn.
+#[cfg(target_os = "ios")]
+pub(crate) fn open_page(address: &str) -> bool {
+    use objc2_foundation::{MainThreadMarker, NSDictionary, NSString, NSURL};
+    use objc2_ui_kit::UIApplication;
+
+    let address = address.to_owned();
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        let Some(main) = MainThreadMarker::new() else { return };
+        // SAFETY: a string that outlives the call.
+        let Some(url) = (unsafe { NSURL::URLWithString(&NSString::from_str(&address)) }) else { return };
+        let app = UIApplication::sharedApplication(main);
+        // SAFETY: on the main thread, with no options and nothing to call back.
+        unsafe { app.openURL_options_completionHandler(&url, &NSDictionary::new(), None) };
+    });
+    true
+}
+
 /// On a computer the address goes to the log.
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) fn open_page(address: &str) -> bool {
     bevy::log::info!("page: {address}");
     false
