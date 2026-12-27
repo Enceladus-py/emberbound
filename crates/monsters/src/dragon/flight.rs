@@ -10,6 +10,7 @@ use emberbound_domain::ports::RandomSource;
 
 use super::attacks::breathe;
 use super::{Action, DragonBrain};
+use crate::ai::by_place;
 use crate::hero::HeroPos;
 
 // How fast and how often an enraged dragon flies and breathes, how it
@@ -47,13 +48,15 @@ pub(super) fn fly(
     tuning: Res<Tuning>,
     hero: HeroPos,
     mut rng: ResMut<GameRng>,
-    mut dragons: Query<(&Transform, &mut DragonBrain, &mut Velocity), With<Dragon>>,
+    mut dragons: Query<(Entity, &Transform, &mut DragonBrain, &mut Velocity), With<Dragon>>,
     mut projectiles: MessageWriter<SpawnProjectile>,
 ) {
     let dt = time.delta_secs();
     let rules = &tuning.bestiary.boss_rules.dragon;
     let hero_pos = hero.translation.truncate();
-    for (transform, mut brain, mut velocity) in &mut dragons {
+    let order = by_place(dragons.iter().map(|(dragon, at, ..)| (dragon, at.translation.truncate())));
+    for dragon in order {
+        let Ok((_, transform, mut brain, mut velocity)) = dragons.get_mut(dragon) else { continue };
         let position = transform.translation.truncate();
         let offset = hero_pos - position;
         let distance = offset.length();
@@ -285,5 +288,22 @@ mod tests {
             }
         }
         panic!("no charge started");
+    }
+
+    /// Dragons out together draw the run's dice by place, not in the order
+    /// they came into the world in, which another app need not share.
+    #[test]
+    fn dragons_together_draw_the_same_whichever_came_first() {
+        let sides = |places: [f32; 2]| {
+            let mut app = app(fly);
+            let mut two = places
+                .map(|x| (x, spawn_dragon(&mut app, Vec2::new(x, 0.0), |brain| brain.reverse_in = 0.0)));
+            app.update();
+            two.sort_by(|a, b| a.0.total_cmp(&b.0));
+            two.map(|(_, dragon)| brain(&app, dragon).reverse_in)
+        };
+        let drawn = sides([80.0, 140.0]);
+        assert_ne!(drawn[0], drawn[1]);
+        assert_eq!(sides([140.0, 80.0]), drawn);
     }
 }

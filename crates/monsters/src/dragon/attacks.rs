@@ -13,6 +13,7 @@ use emberbound_domain::lexicon::{Key, fill, text};
 use emberbound_domain::ports::RandomSource;
 
 use super::{Action, DragonBrain};
+use crate::ai::by_place;
 use crate::director::RunDirector;
 use crate::spawning::Spawner;
 
@@ -164,10 +165,12 @@ pub(super) fn summon(
     time: Res<Time>,
     director: Res<RunDirector>,
     monsters: Query<(), With<Monster>>,
-    mut dragons: Query<(&Transform, &mut DragonBrain), With<Dragon>>,
+    mut dragons: Query<(Entity, &Transform, &mut DragonBrain), With<Dragon>>,
     mut spawner: Spawner,
 ) {
-    for (transform, mut brain) in &mut dragons {
+    let order = by_place(dragons.iter().map(|(dragon, at, _)| (dragon, at.translation.truncate())));
+    for dragon in order {
+        let Ok((_, transform, mut brain)) = dragons.get_mut(dragon) else { continue };
         if !brain.enraged {
             continue;
         }

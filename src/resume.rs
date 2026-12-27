@@ -96,6 +96,8 @@ pub(crate) struct Resuming {
     still: u32,
     /// Frames since it got there.
     settled: Option<u32>,
+    /// It never will: the menus are on their way.
+    lost: bool,
 }
 
 impl Resuming {
@@ -114,9 +116,9 @@ fn take_up(world: &mut World) {
         return;
     };
     if !run.fits(BUILD) {
-        info!("the run kept is another build's, or never got there: paying its {} gold", run.payout);
+        info!("the run kept is another build's, or never got there: paying its {} gold", run.owed());
         store.0.write(RUN_KEY, "");
-        world.resource_mut::<PlayerProfile>().earn(run.payout);
+        world.resource_mut::<PlayerProfile>().earn(run.owed());
         return;
     }
     // Counted before it starts, in case it is what closes the game.
@@ -149,6 +151,7 @@ fn take_up(world: &mut World) {
         left: (u64::MAX, 0),
         still: 0,
         settled: None,
+        lost: false,
     });
 }
 
@@ -165,6 +168,15 @@ fn catch_up(world: &mut World) {
     let last_frame = world.resource::<Time<Real>>().delta();
 
     let mut resuming = world.resource_mut::<Resuming>();
+    if resuming.lost {
+        if state == GameState::MainMenu {
+            let_go(world);
+        } else {
+            // Asked again, as the run may have asked for its own end since.
+            world.resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
+        }
+        return;
+    }
     if let Some(frames) = &mut resuming.settled {
         *frames += 1;
         if *frames >= SETTLE {
@@ -195,8 +207,11 @@ fn catch_up(world: &mut World) {
     }
     // It ended, stopped short of where it was, or got stuck.
     if there || matches!(state, GameState::GameOver | GameState::Victory) || resuming.still >= STALLED {
-        let resuming = world.remove_resource::<Resuming>().expect("it is being taken up");
-        let_go(world, resuming);
+        // Behind the cover and on the stand-in till the menus are there, so
+        // an end it came to on the way gives the player nothing.
+        resuming.lost = true;
+        world.resource_mut::<CommandQueue>().clear();
+        world.resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
         return;
     }
     // More steps while frames are short, fewer when they get long.
@@ -245,16 +260,15 @@ fn arrive(world: &mut World) {
 }
 
 /// The run can't be brought back: its gold is paid and the game opens as ever.
-fn let_go(world: &mut World, resuming: Resuming) {
-    warn!("the run kept did not get there: paying its {} gold", resuming.run.payout);
+fn let_go(world: &mut World) {
+    let Some(resuming) = world.remove_resource::<Resuming>() else { return };
+    warn!("the run kept did not get there: paying its {} gold", resuming.run.owed());
     let mut profile = resuming.profile;
-    profile.earn(resuming.run.payout);
+    profile.earn(resuming.run.owed());
     world.resource_mut::<PlayerProfile>().0 = profile;
-    world.resource_mut::<CommandQueue>().clear();
     world.resource_mut::<DailyRun>().day = None;
-    world.resource_mut::<NextState<GameState>>().set(GameState::MainMenu);
     world.remove_resource::<CatchingUp>();
-    write(world, "");
+    forget_run(world);
 }
 
 /// Whether the game may not get another frame.
@@ -275,6 +289,11 @@ fn may_be_going(
 /// Keeps the run under way as it is now.
 fn keep_run(world: &mut World) {
     let in_run = *world.resource::<State<GameState>>().get() == GameState::InRun;
+    if in_run && !matches!(world.resource::<NextState<GameState>>(), NextState::Unchanged) {
+        // It has ended in this very frame, and is paid: kept, it would be paid again.
+        forget_run(world);
+        return;
+    }
     // A recording out of room stops short of now: the run stays kept as it
     // was when it was last whole.
     let recording = world.resource::<RunRecording>();
@@ -568,7 +587,7 @@ mod tests {
         start(&mut app, 3);
         play(&mut app, 0..900);
         close(app);
-        let kept = device.run().unwrap();
+        let kept = Interrupted { spare_gold: 60, ..device.run().unwrap() };
         assert!(kept.payout > 0);
         let gold = device.profile().gold;
 
@@ -578,7 +597,7 @@ mod tests {
         let mut app = open(&other);
         app.update();
         assert_eq!(at(&app).0, GameState::MainMenu);
-        assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + kept.payout);
+        assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + kept.payout + 60);
         assert_eq!(other.run(), None);
 
         // One that stops short, and one that ends on the way.
@@ -594,9 +613,86 @@ mod tests {
                 app.update();
             }
             assert_eq!(at(&app).0, GameState::MainMenu);
-            assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + kept.payout);
+            assert_eq!(app.world().resource::<PlayerProfile>().gold, gold + kept.payout + 60);
             assert_eq!(lost_on.run(), None);
+            assert_eq!(lost_on.profile().gold, gold + kept.payout + 60, "saved before it is forgotten");
         }
+    }
+
+    /// Ending as it plays over, a run gives the player no gear, no feats and
+    /// no scrolls, only what it had earned.
+    #[test]
+    fn a_run_that_ends_as_it_plays_over_gives_its_gold_alone() {
+        let device = Device::default();
+        let mut app = open(&device);
+        start(&mut app, 21);
+        play(&mut app, 0..600);
+        close(app);
+        let own = device.profile();
+        let mut kept = device.run().unwrap();
+        kept.replay.commands.extend([
+            Command::SetHealth { value: 1.0 },
+            Command::Hurt { amount: 500.0 },
+            Command::GiveUp,
+            Command::Hold { intent: Intent::default(), ticks: 1200 },
+        ]);
+        kept.replay.steps += 1200;
+        device.write(RUN_KEY, &kept.to_text());
+        let mut back = open(&device);
+        // Any run's end finds an item here.
+        let drops = &mut back.world_mut().resource_mut::<Tuning>().gear.drops;
+        (drops.min_seconds, drops.chance) = (0.0, 1.0);
+        let mut ended = false;
+        while back.world().contains_resource::<CatchingUp>() {
+            back.update();
+            ended |= at(&back).0 == GameState::GameOver;
+        }
+        assert!(ended, "it came to its end on the way");
+        for _ in 0..5 {
+            back.update();
+        }
+        let mut paid = own;
+        paid.earn(kept.owed());
+        assert_eq!(back.world().resource::<PlayerProfile>().0, paid);
+    }
+
+    /// Hidden in the very frame its end is paid, a run is not kept as well.
+    #[test]
+    fn a_run_just_ended_is_not_kept() {
+        let device = Device::default();
+        let mut app = open(&device);
+        start(&mut app, 3);
+        play(&mut app, 0..300);
+        app.world_mut().write_message(AppLifecycle::WillSuspend);
+        app.update();
+        assert!(device.run().is_some());
+        app.world_mut().write_message(AppLifecycle::WillSuspend);
+        app.add_systems(PostUpdate, |mut next: ResMut<NextState<GameState>>| next.set(GameState::GameOver));
+        app.update();
+        assert_eq!(at(&app).0, GameState::InRun, "the end is only asked for");
+        assert_eq!(device.run(), None);
+    }
+
+    /// Many steps to a frame, a hit still counts from when it came.
+    #[test]
+    fn feats_keep_their_time_however_long_the_frames() {
+        let hit_at = |steps: u32| {
+            let mut app = open(&Device::default());
+            start(&mut app, 3);
+            let step = app.world().resource::<Time<Fixed>>().timestep();
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(step * steps));
+            let mut queue = app.world_mut().resource_mut::<CommandQueue>();
+            queue.push_back(Command::Hold { intent: Intent::default(), ticks: 30 });
+            queue.push_back(Command::Hurt { amount: 1.0 });
+            queue.push_back(Command::Hold { intent: Intent::default(), ticks: 90 });
+            for _ in 0..(130 / steps).max(3) {
+                app.update();
+            }
+            crate::achievements::last_hit_at(app.world())
+        };
+        let one = hit_at(1).expect("the hero was hit");
+        assert_eq!(hit_at(12), Some(one));
+        assert!(one < 1.0, "{one}");
     }
 
     #[test]
@@ -635,7 +731,7 @@ mod tests {
     #[test]
     fn a_run_does_not_hang_on_the_order_of_its_entities() {
         std::thread::scope(|scope| {
-            for (index, realm) in RealmId::ALL.into_iter().enumerate() {
+            for (index, realm) in RealmId::ALL.iter().enumerate() {
                 scope.spawn(move || {
                     let run = |more: bool| {
                         let mut app = crate::headless_gameplay();

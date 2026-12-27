@@ -133,7 +133,7 @@ fn fading_looks(kind: MonsterKind) -> (SpriteId, SpriteId) {
 /// turns, goes through them so: never in the order a query walks in, which
 /// changes with whatever else is in the world (#396). Two on the very same
 /// spot go by entity.
-fn by_place(monsters: impl Iterator<Item = (Entity, Vec2)>) -> Vec<Entity> {
+pub(crate) fn by_place(monsters: impl Iterator<Item = (Entity, Vec2)>) -> Vec<Entity> {
     let mut order: Vec<(Entity, Vec2)> = monsters.collect();
     order.sort_by(|(first, a), (second, b)| {
         a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)).then(first.cmp(second))

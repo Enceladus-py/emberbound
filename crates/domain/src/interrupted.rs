@@ -53,6 +53,11 @@ impl Interrupted {
         Some(run)
     }
 
+    /// What is paid when it can't be gone on with: all the gold it had earned.
+    pub fn owed(&self) -> u64 {
+        self.payout.saturating_add(self.spare_gold)
+    }
+
     /// Whether `build` can go on with it.
     pub fn fits(&self, build: &str) -> bool {
         self.build == build && self.tries < MOST_TRIES
