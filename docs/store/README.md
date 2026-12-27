@@ -38,7 +38,5 @@ Set the date at the top when the policy changes. To look at the pages before:
 
 ## Still to decide or do (the owner)
 
-- Deploy the stats receiver again (`npx wrangler deploy` in `tools/stats-worker`), so it deletes stats older than the
-  12 months the policy promises.
 - On iOS Settings has no link to the policy yet (`share::open_page` does nothing there), which the App Store asks for.
 - The app's ID, final with the first upload (#74), and a Google Play developer account.
