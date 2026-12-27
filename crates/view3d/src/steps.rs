@@ -74,7 +74,7 @@ pub(crate) fn kick_up(
     // The feet show below the middle on the screen, however it is turned.
     let feet = transform.translation.truncate() + crate::screen_to_ground(Vec2::Y * FEET_Y);
     let (tx, ty) = WorldMap::tile_coords(feet.x, feet.y);
-    let (kind, colors) = GroundLook::of(hero.realm).step_puff(terrain.tiles().tile(tx, ty));
+    let (kind, colors) = GroundLook::on(*screen.get(), hero.realm).step_puff(terrain.tiles().tile(tx, ty));
     let back = -ground_direction(velocity.0.normalize_or_zero()).normalize_or_zero();
     for i in 0..3 {
         let color = colors[i % 2];

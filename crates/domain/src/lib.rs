@@ -47,6 +47,7 @@ pub mod records;
 pub mod replay;
 pub mod ride;
 pub mod roster;
+pub mod route;
 pub mod scenario;
 pub mod scrolls;
 pub mod shade;

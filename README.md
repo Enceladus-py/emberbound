@@ -13,7 +13,8 @@ Kivo grows up alongside you. Between runs you walk the Hearth camp, from
 the fire to the dragon meadow, the bazaar and the old stones, and talk to its people: the Smith for the Forge's skill tree, the
 Quartermaster for your gear, the Alchemist for potions, the Dragon keeper
 for the dragon at your side, and the realm gate to set out; the stairs lead
-down to the undercity, where every foe you have beaten stands in stone. What
+down to the undercity, where you walk through a hall for each realm
+you have opened and every foe you have beaten stands in stone. What
 you pick shows in the camp (Settings has a Simple menu for the old grid).
 Your best run is remembered and shown on the end screens (in the browser's
 local storage on the web, in `emberbound-best-run.txt` natively).

@@ -1,3 +1,4 @@
+use crate::ViewAngle;
 use bevy::prelude::*;
 use emberbound_domain::analytics::{Analytics, GameEvent, NoAnalytics};
 use emberbound_domain::analytics::{GrudgeEnd, RunUses};
@@ -18,6 +19,7 @@ use emberbound_domain::progression::{HeroStats, Progress};
 use emberbound_domain::realm::TerrainMix;
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
+use emberbound_domain::undercity::Undercity;
 use emberbound_domain::world::{self, TileSource, WorldMap};
 
 /// What the player asks of the hero in this gameplay step. Gameplay reads
@@ -654,6 +656,29 @@ impl Default for FxRng {
 /// resources (and its replays) exactly as they were.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct View3d(pub bool);
+
+/// The undercity (#549) as the player has opened it, laid out as its screen
+/// opens. Never in a headless app.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct Halls(pub Undercity);
+
+impl Halls {
+    /// The middle of its map in the world.
+    fn middle() -> Vec2 {
+        let middle = Undercity::MAP_TILES as i32 / 2;
+        WorldMap::tile_center(middle, middle).into()
+    }
+
+    /// Where its point `at` is in the world, however the view turns it.
+    pub fn to_world(at: Vec2) -> Vec2 {
+        Self::middle() + ViewAngle::get().to_ground(at - Vec2::Y * Undercity::MIDDLE)
+    }
+
+    /// The point of it the world point `at` shows.
+    pub fn from_world(at: Vec2) -> Vec2 {
+        ViewAngle::get().to_screen(at - Self::middle()) + Vec2::Y * Undercity::MIDDLE
+    }
+}
 
 /// The seed of the current (or last) run, so a bug report can name it and
 /// the run can be played again.

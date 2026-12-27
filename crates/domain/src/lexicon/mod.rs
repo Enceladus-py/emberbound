@@ -398,6 +398,11 @@ pub enum Key {
     /// A foe not beaten yet: its name, and its plaque.
     FoeUnknown,
     FoeUnknownBlurb,
+    /// On the shut gate of a realm's hall: `{0}` is the realm.
+    HallShut,
+    /// How to get about down there.
+    HallHintKeys,
+    HallHintTouch,
 
     // Achievements.
     /// Achievements, as the Records screen's tab and over its list.
@@ -1350,6 +1355,9 @@ impl Key {
             Key::FoeSlain,
             Key::FoeUnknown,
             Key::FoeUnknownBlurb,
+            Key::HallShut,
+            Key::HallHintKeys,
+            Key::HallHintTouch,
             Key::MenuScrolls,
             Key::ScrollMissing,
             Key::ScrollsNone,

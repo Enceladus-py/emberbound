@@ -44,6 +44,7 @@ use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileSto
 use emberbound_core::{
     CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunStats, Tuning,
 };
+use emberbound_domain::bestiary::{BossKind, Foe, MonsterKind};
 use emberbound_domain::boons::Boon;
 use emberbound_domain::command::{Command, Intent};
 use emberbound_domain::forge::{ForgeBuild, ForgeBuilds, ForgeNode};
@@ -57,7 +58,7 @@ use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
-use emberbound_ui::{CampGuide, CampHero, GuidePage};
+use emberbound_ui::{CampGuide, CampHero, GuidePage, Visitor};
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -128,6 +129,9 @@ enum Step {
     Head(PlaceId),
     /// Wait until the camp's hero is where a visit or a sign sent them.
     Arrive,
+    /// Walks the hero over to a foe's statue in the undercity, or to its shut
+    /// gate, and waits until they are there.
+    Statue(Option<Foe>),
     /// Starts the game in the meadow, as the spark bowl does.
     Chase,
     /// Walk the hero to a place in the camp or on its path.
@@ -289,7 +293,17 @@ fn camp() -> Vec<Step> {
         steps.extend([Step::Visit(npc), Step::Arrive, Step::Wait(SETTLE), shot(npc.slug())]);
     }
     // Down there, where most of the first hall was beaten by now.
-    steps.extend([Step::Go(GameState::Undercity), Step::Wait(40), shot("undercity-hall")]);
+    steps.extend([Step::Go(GameState::Undercity), Step::Wait(SETTLE), shot("undercity-hall")]);
+    // Past a lesser foe, through the gates, to the last hall's tyrant.
+    let statues = [
+        (Foe::Monster(MonsterKind::Slime), "undercity-statue"),
+        (Foe::Boss(BossKind::MossWyrm), "undercity-boss"),
+        (Foe::Boss(BossKind::FrostDrakeTrue), "undercity-second-hall"),
+        (Foe::Boss(BossKind::AshenTyrantTrue), "undercity-last-hall"),
+    ];
+    for (foe, name) in statues {
+        steps.extend([Step::Statue(Some(foe)), Step::Wait(SETTLE), shot(name)]);
+    }
     steps.extend(cliff());
     // The last shot is saved a frame or two after it is taken.
     steps.push(Step::Wait(10));
@@ -1338,11 +1352,14 @@ fn played(profile: &mut Profile) {
     for (realm, found) in [(RealmId::Emberwood, 7), (RealmId::Marsh, 2)] {
         (profile.scrolls.found(realm)..found).for_each(|_| _ = profile.scrolls.find(realm));
     }
-    // All but the last two of the last hall's foes stand in the undercity: the
-    // hall the menus' tour leaves open.
+    // All but the last two of the last hall's foes stand in the undercity.
     let hall = emberbound_domain::undercity::hall(&Realms::default(), RealmId::Caldera);
     for (place, &foe) in hall.iter().rev().skip(2).rev().enumerate() {
         profile.slain.add(foe, 1280 >> place);
+    }
+    // And some of the first's.
+    for foe in [MonsterKind::Slime, MonsterKind::Bat].map(Foe::Monster) {
+        profile.slain.add(foe, 420);
     }
 }
 
@@ -1354,7 +1371,7 @@ fn run_tour(
     mut commands: Commands,
     mut hero: ResMut<HeroState>,
     mut profile: ResMut<PlayerProfile>,
-    mut camp: ResMut<CampHero>,
+    (mut camp, mut visitor): (ResMut<CampHero>, ResMut<Visitor>),
     tuning: Res<Tuning>,
     (time, diagnostics, run): (Res<Time<Real>>, Res<DiagnosticsStore>, Res<RunStats>),
     casters: Query<(), (With<Mesh3d>, With<ChildOf>, Without<NotShadowCaster>)>,
@@ -1544,6 +1561,15 @@ fn run_tour(
             true
         }
         Step::Arrive => camp.arrived() || tour.frames > 1_200,
+        Step::Statue(foe) => {
+            if tour.frames == 1 {
+                match foe {
+                    Some(foe) => visitor.visit(foe),
+                    None => visitor.try_gate(),
+                }
+            }
+            visitor.arrived() || tour.frames > 1_200
+        }
         Step::Chase => {
             camp.play();
             true

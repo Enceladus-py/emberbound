@@ -245,6 +245,27 @@ impl Mood {
         body: 1.7,
     };
 
+    /// The undercity (#549): dim blue light from nowhere, black all round, the
+    /// torches by each gate and the hero's lantern the warmth in it. Bright
+    /// enough to tell every statue by.
+    pub(crate) const HALLS: Self = Self {
+        sun: 1_500.0,
+        sun_color: Color::srgb(0.78, 0.8, 1.0),
+        travel: Vec3::new(0.45, -1.0, -0.6),
+        sky: 1_150.0,
+        sky_color: Color::srgb(0.6, 0.6, 0.86),
+        void: Color::srgb(0.018, 0.016, 0.028),
+        saturation: 1.05,
+        contrast: 1.06,
+        vignette: 0.3,
+        lift: 0.08,
+        shade: Vec4::new(0.0, 0.0, 0.025, 1.0),
+        glow: Vec4::new(0.025, 0.01, -0.01, 1.0),
+        lantern: 900.0,
+        body: 1.5,
+        ..Self::CAMP
+    };
+
     /// This light with the day `hour` on (#619): 0.0 as the realm has it,
     /// [`SUNSET`] and [`NIGHT`]. The sun keeps its place, so the shadows baked
     /// into the ground stay true; it turns red and then a pale moon. The night
@@ -296,9 +317,14 @@ impl Mood {
         }
     }
 
-    /// The light on `screen`: the camp's own, or in a run its `realm`'s.
+    /// The light on `screen`: the camp's or the undercity's own, or in a run its
+    /// `realm`'s.
     pub(crate) fn on(screen: GameState, realm: RealmId) -> Self {
-        if screen == GameState::Hearth { Self::CAMP } else { Self::of(realm) }
+        match screen {
+            GameState::Hearth => Self::CAMP,
+            GameState::Undercity => Self::HALLS,
+            _ => Self::of(realm),
+        }
     }
 
     /// The light of `realm`.

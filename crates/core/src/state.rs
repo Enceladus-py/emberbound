@@ -138,7 +138,7 @@ pub enum BoonStep {
 }
 
 /// Ordered phases of `OnEnter(GameState::InRun)`, and of entering the camp
-/// ([`GameState::Hearth`]), which is drawn as a run's world is.
+/// ([`GameState::Hearth`]) and the undercity, which are drawn as a run's world is.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunSetup {
     /// Run resources are reset (terrain generated, stats and progress zeroed).
@@ -147,8 +147,9 @@ pub enum RunSetup {
     Spawn,
 }
 
-/// The screens that show the world: a run, and the Hearth camp (#424).
-pub const WORLD_SCREENS: [GameState; 2] = [GameState::InRun, GameState::Hearth];
+/// The screens that show the world: a run, the Hearth camp (#424) and the
+/// undercity under it (#549).
+pub const WORLD_SCREENS: [GameState; 3] = [GameState::InRun, GameState::Hearth, GameState::Undercity];
 
 /// Whether the world is on screen ([`WORLD_SCREENS`]).
 pub fn world_shown(state: Option<Res<State<GameState>>>) -> bool {
@@ -196,5 +197,6 @@ pub(crate) fn register(app: &mut App) {
         .configure_sets(Update, (BoonStep::Choose, BoonStep::Apply).chain())
         .configure_sets(OnEnter(GameState::InRun), (RunSetup::Reset, RunSetup::Spawn).chain())
         // The camp is laid out the same way: its ground, then who stands on it.
-        .configure_sets(OnEnter(GameState::Hearth), (RunSetup::Reset, RunSetup::Spawn).chain());
+        .configure_sets(OnEnter(GameState::Hearth), (RunSetup::Reset, RunSetup::Spawn).chain())
+        .configure_sets(OnEnter(GameState::Undercity), (RunSetup::Reset, RunSetup::Spawn).chain());
 }

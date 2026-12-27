@@ -112,6 +112,15 @@ pub struct ShotSide(pub Team);
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct TorchLight(pub f32);
 
+/// The colour a [`TorchLight`] casts, where it is not a plain fire's.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TorchTint(pub Color);
+
+/// A sprite carved in stone (the undercity's statues): the 3D view draws it
+/// so, standing still.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stone;
+
 /// Intended velocity in world units per second. Integrated by `world`.
 /// Moving things are drawn smoothly between fixed steps ([`Interpolated`]).
 #[derive(Component, Debug, Clone, Copy, Default, Deref, DerefMut)]

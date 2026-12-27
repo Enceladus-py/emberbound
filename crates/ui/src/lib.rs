@@ -57,6 +57,7 @@ mod wishes;
 
 pub use hub::CampHero;
 pub use hub::guide::{CampGuide, GuidePage};
+pub use undercity::Visitor;
 
 use bevy::prelude::*;
 

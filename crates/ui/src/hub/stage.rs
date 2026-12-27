@@ -45,20 +45,20 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Frames a second of the hero, the people, the fire, the dragon, the slower
 /// props and the gate's light.
-const HERO_FPS: f32 = 8.0;
+pub(crate) const HERO_FPS: f32 = 8.0;
 const IDLE_FPS: f32 = 2.5;
 const TALK_FPS: f32 = 6.0;
 const FIRE_FPS: f32 = 8.0;
-pub(super) const DRAGON_FPS: f32 = 8.0;
+pub(crate) const DRAGON_FPS: f32 = 8.0;
 const PROP_FPS: f32 = 4.0;
 const PORTAL_FPS: f32 = 5.0;
 /// The hero's sprite is centred this far above their feet.
-const HERO_MIDDLE: f32 = 8.0;
+pub(crate) const HERO_MIDDLE: f32 = 8.0;
 /// How far behind the hero their dragon trots, how quickly it catches up,
 /// and how high it hovers and bobs (shares of its height).
 const DRAGON_BEHIND: f32 = 20.0;
 const DRAGON_RATE: f32 = 4.0;
-const HOVER: f32 = 0.28;
+pub(crate) const HOVER: f32 = 0.28;
 const BOB: f32 = 0.12;
 const BOB_RATE: f32 = 3.4;
 /// How much of the hero's way from the fire the camera follows, and how
@@ -78,7 +78,7 @@ const FOLLOW_RATE: f32 = 5.0;
 const LOOK_AT_SKY: f32 = 46.0;
 /// The torches' frames a second, how long one takes to catch, and the sparks
 /// it catches in (and on Low graphics quality), over its foot.
-const TORCH_FPS: f32 = 7.0;
+pub(crate) const TORCH_FPS: f32 = 7.0;
 const CATCH_SECONDS: f32 = 0.6;
 const CATCH_SPARKS: usize = 7;
 const CATCH_SPARKS_LOW: usize = 2;
@@ -106,7 +106,7 @@ pub(super) fn to_world(at: Vec2) -> Vec2 {
 }
 
 /// The camp point the world point `at` shows.
-pub(super) fn to_camp(at: Vec2) -> Vec2 {
+pub(crate) fn to_camp(at: Vec2) -> Vec2 {
     ViewAngle::get().to_screen(at - fire())
 }
 
@@ -125,9 +125,9 @@ enum Shows {
 }
 /// The hero's dragon, and where it hovers.
 #[derive(Component, Debug)]
-pub(super) struct Dragon {
-    pub(super) shown: SpriteId,
-    pub(super) at: Vec2,
+pub(crate) struct Dragon {
+    pub(crate) shown: SpriteId,
+    pub(crate) at: Vec2,
 }
 /// One of the path's torches, by its place in the row.
 #[derive(Component, Debug, Clone, Copy)]
@@ -153,7 +153,7 @@ fn lay_ground(
 }
 
 /// The hero as the profile has them picked.
-fn camp_hero(profile: &Profile, tuning: &Tuning) -> HeroState {
+pub(crate) fn camp_hero(profile: &Profile, tuning: &Tuning) -> HeroState {
     let picked = profile.playable(profile.selected, tuning.realms.objectives_to_unlock);
     let mut hero = HeroState::new(tuning, picked.hero, picked.weapon);
     hero.dragon = tuning.companions.resolve(picked.dragon);
@@ -161,7 +161,7 @@ fn camp_hero(profile: &Profile, tuning: &Tuning) -> HeroState {
 }
 
 /// The dragon at `hero`'s side, as young as it starts a run.
-fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
+pub(crate) fn dragon_of(hero: &HeroState, tuning: &Tuning) -> SpriteId {
     let stage = tuning.companions.growth.stage_for(hero.hero, hero.progress.level());
     companion_sprite(hero.dragon, stage)
 }
@@ -308,7 +308,7 @@ pub(super) fn raise(
         DespawnOnExit(GameState::Hearth),
     ));
     let shown = dragon_of(&hero, &tuning);
-    let beside = beside_hero(hub, at, look);
+    let beside = beside_hero(|spot| hub.open(spot), at, look);
     commands.spawn((
         Dragon { shown, at: beside },
         library.animated(shown, DRAGON_FPS),
@@ -337,7 +337,7 @@ fn forge_glow(profile: &Profile) -> usize {
 }
 
 /// The colour of the light in the gate: the picked realm's own.
-fn realm_light(realm: RealmId) -> Color {
+pub(crate) fn realm_light(realm: RealmId) -> Color {
     match realm {
         RealmId::Emberwood => Color::srgb(0.45, 1.0, 0.5),
         RealmId::Frostfang => Color::srgb(0.5, 0.8, 1.0),
@@ -430,21 +430,36 @@ fn move_hero(
     >,
 ) {
     let Some(at) = camp.at.map(Vec2::from) else { return };
-    let (mut transform, mut velocity, mut facing, mut sprite, mut anim) = player.into_inner();
+    // Standing, they face whoever they talk to.
+    let npc = camp.talking.and_then(|(npc, _)| tuning.hub.spec(npc));
+    let look = npc.map(|npc| Vec2::from(npc.at) - at);
     let to = to_world(at + Vec2::Y * HERO_MIDDLE);
+    stride(&library, &hero, to, look, time.delta_secs(), player.into_inner());
+}
+
+/// Moves the hero's figure to the world point `to`, walking and facing as it
+/// goes, or standing and facing `look` on the screen.
+pub(crate) fn stride(
+    library: &SpriteLibrary,
+    hero: &HeroState,
+    to: Vec2,
+    look: Option<Vec2>,
+    dt: f32,
+    (mut transform, mut velocity, mut facing, mut sprite, mut anim): (
+        Mut<Transform>,
+        Mut<Velocity>,
+        Mut<Facing>,
+        Mut<Sprite>,
+        Mut<SpriteAnim>,
+    ),
+) {
     let moved = to - transform.translation.truncate();
-    let dt = time.delta_secs();
     velocity.0 = if dt > 0.0 && moved.length() > 0.01 { moved / dt } else { Vec2::ZERO };
     if moved != Vec2::ZERO {
         transform.translation = to.extend(transform.translation.z);
     }
     let walking = velocity.0 != Vec2::ZERO;
-    let look = if walking {
-        Some(moved)
-    } else {
-        let npc = camp.talking.and_then(|(npc, _)| tuning.hub.spec(npc));
-        npc.map(|npc| ViewAngle::get().to_ground(Vec2::from(npc.at) - at))
-    };
+    let look = if walking { Some(moved) } else { look.map(|look| ViewAngle::get().to_ground(look)) };
     if let Some(look) = look.and_then(Vec2::try_normalize) {
         facing.0 = look;
     }
@@ -461,12 +476,12 @@ fn move_hero(
 /// Where the dragon keeps to while the hero at `at` looks along `ahead` (on
 /// the screen): behind them and a little to the fire's side, or wherever near
 /// them there is room, so it never hovers over someone or something.
-fn beside_hero(hub: &HubTable, at: Vec2, ahead: Vec2) -> Vec2 {
+pub(crate) fn beside_hero(open: impl Fn((f32, f32)) -> bool, at: Vec2, ahead: Vec2) -> Vec2 {
     let ahead = ahead.normalize_or(Vec2::NEG_Y);
     let side = if at.x > 0.0 { -1.0 } else { 1.0 };
     let behind = Vec2::new(-ahead.x * DRAGON_BEHIND + side * 9.0, -ahead.y * DRAGON_BEHIND * 0.5);
     // It is as wide as it is tall: room for its wings either side too.
-    let room = |by: Vec2| [-6.0, 0.0, 6.0].iter().all(|&x| hub.open((at + by + Vec2::X * x).into()));
+    let room = |by: Vec2| [-6.0, 0.0, 6.0].iter().all(|&x| open((at + by + Vec2::X * x).into()));
     [behind, Vec2::new(side * 19.0, -6.0), Vec2::new(-side * 19.0, -6.0), Vec2::new(side * 9.0, -13.0)]
         .into_iter()
         .find(|&by| room(by))
@@ -479,13 +494,28 @@ fn fly_dragon(
     tuning: Res<Tuning>,
     camp: Res<CampHero>,
     hero: Single<&Facing, With<Player>>,
-    mut dragon: Single<(&mut Dragon, &mut Transform, &mut Anchor, &mut Sprite)>,
+    dragon: Single<(&mut Dragon, &mut Transform, &mut Anchor, &mut Sprite)>,
 ) {
     let Some(at) = camp.at.map(Vec2::from) else { return };
-    let (dragon, transform, anchor, sprite) = &mut *dragon;
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
     // In the meadow's game it flies where the hero ran (#650).
-    let goal = if camp.playing { at } else { beside_hero(&tuning.hub, at, ahead) };
+    let goal = if camp.playing { at } else { beside_hero(|spot| tuning.hub.open(spot), at, ahead) };
+    flutter(&time, (at, goal), to_world, dragon.into_inner());
+}
+
+/// Flies the dragon after the hero at `at` to its `goal` beside them, bobbing;
+/// `to_world` is where a point of the place is in the world.
+pub(crate) fn flutter(
+    time: &Time,
+    (at, goal): (Vec2, Vec2),
+    to_world: impl Fn(Vec2) -> Vec2,
+    (mut dragon, mut transform, mut anchor, mut sprite): (
+        Mut<Dragon>,
+        Mut<Transform>,
+        Mut<Anchor>,
+        Mut<Sprite>,
+    ),
+) {
     let ease = 1.0 - (-DRAGON_RATE * time.delta_secs()).exp();
     dragon.at = dragon.at.lerp(goal, ease);
     let to = to_world(dragon.at + Vec2::Y * HERO_MIDDLE);
@@ -774,7 +804,7 @@ mod tests {
             }
             let hero = Vec2::from(at);
             for ahead in [Vec2::from(spec.at) - hero, Vec2::NEG_Y, Vec2::X, Vec2::NEG_X] {
-                let dragon = beside_hero(&hub, hero, ahead);
+                let dragon = beside_hero(|spot| hub.open(spot), hero, ahead);
                 assert!(hub.open(dragon.into()), "{:?}: {dragon}", spec.npc);
                 assert!((8.0..32.0).contains(&dragon.distance(hero)), "{:?}: {dragon}", spec.npc);
             }

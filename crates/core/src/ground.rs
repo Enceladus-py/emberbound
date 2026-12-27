@@ -16,7 +16,7 @@ use emberbound_domain::profile::RealmId;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource};
 use wgpu_types::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::{SpriteId, SpriteLibrary, Terrain, VIEW_HEIGHT};
+use crate::{GameState, SpriteId, SpriteLibrary, Terrain, VIEW_HEIGHT};
 
 /// Edge length of a baked ground chunk, in tiles.
 pub const CHUNK_TILES: i32 = 8;
@@ -105,6 +105,24 @@ impl GroundLook {
         rock: SpriteId::BasaltRock,
         ruin: SpriteId::AshenRuin,
     };
+
+    /// The undercity: worn flagstones all over (#549).
+    pub const HALL: Self = Self {
+        grass: SpriteId::TileHall,
+        tall_grass: SpriteId::TileHall,
+        flowers: SpriteId::TileHall,
+        dirt: SpriteId::TileHall,
+        sand: SpriteId::TileHall,
+        water: SpriteId::TileDarkWater,
+        tree: SpriteId::BasaltRock,
+        rock: SpriteId::BasaltRock,
+        ruin: SpriteId::AshenRuin,
+    };
+
+    /// How the ground of `screen` looks, with the run (or the camp) in `realm`.
+    pub fn on(screen: GameState, realm: RealmId) -> Self {
+        if screen == GameState::Undercity { Self::HALL } else { Self::of(realm) }
+    }
 
     /// How the run's realm looks.
     pub fn of(realm: RealmId) -> Self {
@@ -198,6 +216,9 @@ impl GroundLook {
     /// Buzkar, sand on Kumsar's dunes and green bits on its oasis rims,
     /// and mud and dark water in Sazkara, and ash and sparks in Kulzar.
     pub fn step_puff(&self, tile: Tile) -> (StepKind, [Color; 2]) {
+        if *self == Self::HALL {
+            return (StepKind::Dust, [ASH, BASALT]);
+        }
         if *self == Self::CALDERA {
             return match tile {
                 Tile::Water | Tile::Sand => (StepKind::Bits, [EMBER, LAVA_GLOW]),

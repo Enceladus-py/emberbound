@@ -37,7 +37,9 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::Affine3A;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use emberbound_core::{GameState, MainCamera, ShotSide, SpriteId, SpriteLibrary, Team, ViewAngle};
+use emberbound_core::{
+    GameState, MainCamera, ShotSide, SpriteId, SpriteLibrary, Stone, Team, ViewAngle, WORLD_SCREENS,
+};
 
 use crate::COS_PITCH;
 use crate::life::Gait;
@@ -76,7 +78,7 @@ const RING_HEIGHT: f32 = 4.0;
 
 /// The camp's props and people (#424). They stand still: its people move in
 /// their own art.
-const CAMP_THINGS: [SpriteId; 32] = [
+const CAMP_THINGS: [SpriteId; 36] = [
     SpriteId::SmithIdle,
     SpriteId::SmithTalk,
     SpriteId::QuartermasterIdle,
@@ -109,7 +111,13 @@ const CAMP_THINGS: [SpriteId; 32] = [
     SpriteId::CampBottles,
     SpriteId::CampTorch,
     SpriteId::CampTorchLit,
+    SpriteId::StatuePlinth,
+    SpriteId::StatueCloth,
+    SpriteId::HallWall,
+    SpriteId::HallGate,
 ];
+/// What stands as flat as it is drawn: walls, not bodies to round out.
+const WALLS: [SpriteId; 2] = [SpriteId::HallWall, SpriteId::HallGate];
 /// How deep the dragon breathes in the quiet of the camp, as a share
 /// of a run's breath.
 const CAMP_BREATH: f32 = 0.4;
@@ -180,7 +188,7 @@ impl Class {
             | StorytellerIdle | StorytellerTalk | KeeperIdle | KeeperTalk | CampFire | CampAnvil
             | CampRack | CampCauldron | CampVats | CampLectern | CampRoost | CampGate | CampBoard
             | CampStairs | CampYurt | CampBottles | CampTorch | CampTorchLit | CampSign | CampStall
-            | CampHay => Self::Body,
+            | CampHay | StatuePlinth | StatueCloth | HallWall | HallGate => Self::Body,
             SlingStone | Arrow | Bolt | Glaive | Knife | FlailBall | IceShard | FrostShard | MireDrop
             | SandSpit => Self::Shot,
             Firebolt | VenomSpit | AshFlame | FireOrb | Spore | CurseBolt => Self::Glowing,
@@ -278,8 +286,8 @@ pub(crate) struct Sheets(HashMap<AssetId<Image>, SpriteId>);
 
 /// A voxel model of one frame of one sprite, mirrored or not, as drawn at
 /// one revision ([`SpriteLibrary::revision`]: a hero redrawn in a new dye
-/// is built again).
-type ModelKey = (SpriteId, u32, usize, bool);
+/// is built again), and whether it is carved in [`Stone`].
+type ModelKey = (SpriteId, u32, usize, bool, bool);
 
 /// How a material shows a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -350,7 +358,7 @@ impl Library {
         self.models
             .entry(key)
             .or_insert_with(|| {
-                let (id, _, frame, flip) = key;
+                let (id, _, frame, flip, stone) = key;
                 let size = sprites.size(id).as_uvec2();
                 // Bodies and shots keep their dark rim; everything else is
                 // shaped by the light alone. Gear is drawn with a rim for the
@@ -362,7 +370,8 @@ impl Library {
                 };
                 // See-through, a puffed body would show its own far steps.
                 let faint = voxel::is_faint(&pixels);
-                let puff = if faint { Puff::FLAT } else { class.puff(size) };
+                let puff = if faint || WALLS.contains(&id) { Puff::FLAT } else { class.puff(size) };
+                let pixels = if stone { carved(&pixels) } else { pixels };
                 let model = voxel::model(&pixels, size.x, size.y, flip, puff);
                 (!model.is_empty()).then(|| Model { mesh: meshes.add(model.mesh()), faint })
             })
@@ -422,6 +431,17 @@ fn brighter(tint: Color, light: f32) -> Color {
         linear.blue * light,
         linear.alpha,
     ))
+}
+
+/// `pixels` in grey stone, a little of the light kept from each colour. What
+/// is seen through in life is as solid as the rest.
+fn carved(pixels: &[u8]) -> Vec<u8> {
+    let stone = |&[r, g, b, a]: &[u8; 4]| {
+        let light = (u32::from(r) * 30 + u32::from(g) * 59 + u32::from(b) * 11) / 100;
+        let shade = (62 + light * 150 / 255) as u8;
+        [shade, shade, shade.saturating_add(12), if a < 48 { 0 } else { 255 }]
+    };
+    pixels.as_chunks::<4>().0.iter().flat_map(stone).collect()
 }
 
 /// A 3D twin of the sprite `source`.
@@ -626,7 +646,7 @@ pub(crate) fn mirror(
     mut frame: Local<u32>,
     mut glows: ResMut<Glows>,
     sources: Query<
-        (Entity, &Sprite, &Anchor, &GlobalTransform, &InheritedVisibility, Option<&ShotSide>),
+        (Entity, &Sprite, &Anchor, &GlobalTransform, &InheritedVisibility, Option<&ShotSide>, Has<Stone>),
         (Without<Twin>, Without<ShotGlowTwin>),
     >,
     mut shown: Query<
@@ -646,7 +666,7 @@ pub(crate) fn mirror(
     // The glows to keep this frame: by shot, where, in what, and whether shown.
     let mut keep_glows: Vec<(Entity, GlobalTransform, Handle<StandardMaterial>, InheritedVisibility)> =
         Vec::new();
-    for (entity, sprite, anchor, world, visible, side) in &sources {
+    for (entity, sprite, anchor, world, visible, side, stone) in &sources {
         let Some(&id) = sheets.0.get(&sprite.image.id()) else { continue };
         let class = Class::of(id);
         match class {
@@ -661,7 +681,7 @@ pub(crate) fn mirror(
         let index = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
         let index = index % sprites.frames(id).max(1);
         let Some(model) = library.model(
-            (id, sprites.revision(id), index, sprite.flip_x ^ sprite.flip_y),
+            (id, sprites.revision(id), index, sprite.flip_x ^ sprite.flip_y, stone),
             class,
             &sprites,
             &mut meshes,
@@ -677,7 +697,7 @@ pub(crate) fn mirror(
         let place = placement(class, world, anchor.0, size, sprite.flip_y);
         let gait = twins.of.get_mut(&entity).map(|shown| &mut shown.gait);
         let (place, gait) = match (class, gait) {
-            (Class::Body, Some(gait)) if Class::lives(id) => {
+            (Class::Body, Some(gait)) if Class::lives(id) && !stone => {
                 // On the screen, so a body leans the way it is seen to go.
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
                 let motion = gait.step(on_screen, time.delta_secs(), breath);
@@ -754,7 +774,7 @@ pub(crate) fn mirror(
 
     // The glows round shots in flight: one mesh, a material for each side.
     if !keep_glows.is_empty() {
-        let key = (SpriteId::ShotGlow, sprites.revision(SpriteId::ShotGlow), 0, false);
+        let key = (SpriteId::ShotGlow, sprites.revision(SpriteId::ShotGlow), 0, false, false);
         if let Some(Model { mesh, .. }) = library.model(key, Class::Mote, &sprites, &mut meshes) {
             for (shot, place, material, visibility) in keep_glows {
                 if let Some((glow, seen)) = glows.0.get_mut(&shot)
@@ -819,9 +839,10 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<Sheets>()
         .init_resource::<Library>()
         .init_resource::<Twins>()
-        .init_resource::<Glows>()
-        .add_systems(OnEnter(GameState::InRun), (index_sheets, forget))
-        .add_systems(OnEnter(GameState::Hearth), (index_sheets, forget));
+        .init_resource::<Glows>();
+    for screen in WORLD_SCREENS {
+        app.add_systems(OnEnter(screen), (index_sheets, forget));
+    }
 }
 
 #[cfg(test)]
@@ -829,6 +850,14 @@ mod tests {
     use super::*;
 
     /// A whole fade shares a few materials, and none of it turns opaque.
+    #[test]
+    fn stone_keeps_its_shape_and_loses_its_colour() {
+        let stone = carved(&[255, 0, 0, 255, 255, 255, 255, 120, 9, 9, 9, 0]);
+        assert_eq!([stone[3], stone[7], stone[11]], [255, 255, 0], "solid, or not there");
+        assert_eq!(stone[0], stone[1], "grey");
+        assert!(stone[4] > stone[0], "white is lighter than red");
+    }
+
     #[test]
     fn a_fade_leaves_few_materials_behind() {
         let mut library = Library::default();
@@ -865,7 +894,7 @@ mod tests {
             }
             for frame in 0..sprites.frames(id) {
                 let drawn = sprites.pixels(id, frame).as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0);
-                let model = library.model((id, 0, frame, false), class, sprites, &mut meshes);
+                let model = library.model((id, 0, frame, false, false), class, sprites, &mut meshes);
                 assert_eq!(model.is_some(), drawn, "{id:?} frame {frame}");
                 if model.is_some_and(|model| model.finish(class) == Finish::Faint) {
                     faint.push(id);
@@ -983,9 +1012,6 @@ mod tests {
             BasaltRock,
             AshenRuin,
             MerchantWares,
-            StatuePlinth,
-            StatueCloth,
-            HallWall,
             ForgeNodes,
             ForgeStones,
             ForgeRims,

@@ -889,20 +889,69 @@ pub fn cloth() -> Vec<Canvas> {
 
 const CLOTH_SHADE: Rgba = rgb(0x551a30);
 
+/// The undercity's stone: its faces, the light along their tops and the dark
+/// between them.
+const HALL_FACE: [Rgba; 3] = [rgb(0x5a5568), rgb(0x635d72), rgb(0x514c5f)];
+const HALL_EDGE: Rgba = rgb(0x7d7690);
+const HALL_JOINT: Rgba = rgb(0x322e3d);
+
 /// 48x48 of the undercity's wall: four courses of dark dressed stone, each
 /// set half a block over from the last, so it tiles both ways.
 pub fn hall_wall() -> Vec<Canvas> {
-    const FACE: [Rgba; 3] = [rgb(0x2b2836), rgb(0x302c3c), rgb(0x272431)];
-    const EDGE: Rgba = rgb(0x3a3648);
-    let mut c = Canvas::filled(48, 48, rgb(0x1b1923));
+    let mut c = Canvas::filled(48, 48, HALL_JOINT);
     for course in 0..4 {
         for block in -1..2_i32 {
             let (x, y) = (block * 24 + course % 2 * 12, course * 12);
             // The two halves of a block cut by the edge are one stone.
-            let face = FACE[((block.rem_euclid(2) + course * 2) % 3) as usize];
+            let face = HALL_FACE[((block.rem_euclid(2) + course * 2) % 3) as usize];
             c.fill_rect(x, y, 23, 11, face);
-            c.fill_rect(x, y, 23, 1, EDGE);
+            c.fill_rect(x, y, 23, 1, HALL_EDGE);
         }
     }
     vec![c]
+}
+
+/// 48x48 gate in the undercity's wall: an arch of dressed stone, barred with
+/// iron, then open, the way through it clear.
+pub fn hall_gate() -> Vec<Canvas> {
+    const CLEAR: Rgba = [0, 0, 0, 0];
+    const IRON: Rgba = rgb(0x8a8798);
+    const IRON_DARK: Rgba = rgb(0x474455);
+    [true, false]
+        .into_iter()
+        .map(|shut| {
+            let mut c = hall_wall().remove(0);
+            // The arch round the way through, its keystone a carved eye.
+            c.ellipse(23.5, 20.0, 17.0, 16.0, STONE);
+            c.fill_rect(7, 20, 34, 28, STONE);
+            c.fill_rect(7, 20, 2, 28, STONE_LIGHT);
+            c.fill_rect(39, 20, 2, 28, STONE_DARK);
+            for y in [26, 33, 40] {
+                c.fill_rect(7, y, 34, 1, STONE_DARK);
+            }
+            let inside = if shut { HALL_JOINT } else { CLEAR };
+            for y in 9..48_i32 {
+                for x in 12..36_i32 {
+                    let (dx, dy) = (x as f32 - 23.5, (y as f32 - 20.0).min(0.0));
+                    if dx * dx + dy * dy <= 12.0 * 12.0 {
+                        c.set(x, y, inside);
+                    }
+                }
+            }
+            c.fill_rect(21, 3, 6, 7, STONE_LIGHT);
+            c.fill_rect(23, 5, 2, 2, GOLD);
+            if shut {
+                for x in [14, 19, 24, 29, 33] {
+                    let top = if x == 14 || x == 33 { 14 } else { 10 };
+                    c.fill_rect(x, top, 2, 48 - top, IRON);
+                    c.fill_rect(x + 1, top, 1, 48 - top, IRON_DARK);
+                }
+                for y in [20, 34] {
+                    c.fill_rect(12, y, 24, 2, IRON);
+                    c.fill_rect(12, y + 1, 24, 1, IRON_DARK);
+                }
+            }
+            c
+        })
+        .collect()
 }
