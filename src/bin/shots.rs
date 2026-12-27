@@ -298,8 +298,8 @@ fn camp() -> Vec<Step> {
     let statues = [
         (Foe::Monster(MonsterKind::Slime), "undercity-statue"),
         (Foe::Boss(BossKind::MossWyrm), "undercity-boss"),
-        (Foe::Boss(BossKind::FrostDrake), "undercity-second-hall"),
-        (Foe::Boss(BossKind::AshenTyrant), "undercity-last-hall"),
+        (Foe::Boss(BossKind::FrostDrakeTrue), "undercity-second-hall"),
+        (Foe::Boss(BossKind::AshenTyrantTrue), "undercity-last-hall"),
     ];
     for (foe, name) in statues {
         steps.extend([Step::Statue(Some(foe)), Step::Wait(SETTLE), shot(name)]);

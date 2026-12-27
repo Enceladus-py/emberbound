@@ -433,12 +433,13 @@ fn brighter(tint: Color, light: f32) -> Color {
     ))
 }
 
-/// `pixels` in grey stone, a little of the light kept from each colour.
+/// `pixels` in grey stone, a little of the light kept from each colour. What
+/// is seen through in life is as solid as the rest.
 fn carved(pixels: &[u8]) -> Vec<u8> {
     let stone = |&[r, g, b, a]: &[u8; 4]| {
         let light = (u32::from(r) * 30 + u32::from(g) * 59 + u32::from(b) * 11) / 100;
         let shade = (62 + light * 150 / 255) as u8;
-        [shade, shade, shade.saturating_add(12), a]
+        [shade, shade, shade.saturating_add(12), if a < 48 { 0 } else { 255 }]
     };
     pixels.as_chunks::<4>().0.iter().flat_map(stone).collect()
 }
@@ -851,8 +852,8 @@ mod tests {
     /// A whole fade shares a few materials, and none of it turns opaque.
     #[test]
     fn stone_keeps_its_shape_and_loses_its_colour() {
-        let stone = carved(&[255, 0, 0, 255, 255, 255, 255, 255, 9, 9, 9, 0]);
-        assert_eq!([stone[3], stone[7], stone[11]], [255, 255, 0], "what is clear stays clear");
+        let stone = carved(&[255, 0, 0, 255, 255, 255, 255, 120, 9, 9, 9, 0]);
+        assert_eq!([stone[3], stone[7], stone[11]], [255, 255, 0], "solid, or not there");
         assert_eq!(stone[0], stone[1], "grey");
         assert!(stone[4] > stone[0], "white is lighter than red");
     }

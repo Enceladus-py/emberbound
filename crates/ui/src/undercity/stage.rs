@@ -46,7 +46,9 @@ const BOSS_FITS: f32 = 50.0;
 /// How far either side of a gate its torches stand, and how far before the wall.
 const TORCH: Vec2 = Vec2::new(33.0, -3.0);
 /// How far a torch's light takes on the realm's colour.
-const TINT: f32 = 0.55;
+const TINT: f32 = 0.25;
+/// How brightly they burn, a camp's torch being 1.
+const TORCH_LIGHT: f32 = 2.5;
 /// How much of the hero's way from the middle of a hall the camera follows
 /// across, and how far up the screen from them it looks.
 const LEASH: f32 = 0.7;
@@ -89,7 +91,7 @@ fn stand(
     let tall = library.size(id).y * scale;
     // The 3D view stands what is anchored this way on the ground under its
     // middle, lifted by as much as its anchor is low.
-    let (anchor, up) = if raised > 0.0 {
+    let (anchor, up) = if raised != 0.0 {
         (Anchor(Vec2::new(0.0, -raised / tall)), tall * 0.5)
     } else {
         (Anchor::BOTTOM_CENTER, 0.0)
@@ -116,6 +118,14 @@ fn carved_at(statue: &Statue, size: Vec2) -> (f32, f32) {
     }
 }
 
+/// How many rows of `id`'s first frame are empty under its figure.
+fn clear_below(library: &SpriteLibrary, id: SpriteId) -> f32 {
+    let wide = library.size(id).x as usize * 4;
+    let rows = library.pixels(id, 0).chunks(wide).rev();
+    // As much as the carving leaves out.
+    rows.take_while(|row| row.iter().skip(3).step_by(4).all(|&alpha| alpha < 48)).count() as f32
+}
+
 fn raise_statue(commands: &mut Commands, library: &SpriteLibrary, statue: &Statue, beaten: bool) {
     let id = foe_sprite(statue.foe);
     let (scale, plinth) = carved_at(statue, library.size(id));
@@ -124,6 +134,8 @@ fn raise_statue(commands: &mut Commands, library: &SpriteLibrary, statue: &Statu
     // On the plinth, a step in from its front.
     let (at, height) = (at + Vec2::Y, library.size(SpriteId::StatuePlinth).y * plinth - 2.0);
     if beaten {
+        // What flies in life sits on its plinth in stone.
+        let height = height - clear_below(library, id) * scale;
         let figure = stand(commands, library, id, at, scale, height);
         commands.entity(figure).insert(Stone);
     } else {
@@ -164,7 +176,7 @@ fn raise(
             let glow = Color::srgb(1.0, 0.62, 0.3).mix(&realm_light(hall.realm), TINT);
             commands.entity(torch).insert((
                 SpriteAnim::looping(library.frames(SpriteId::CampTorchLit), TORCH_FPS),
-                TorchLight(1.0),
+                TorchLight(TORCH_LIGHT),
                 TorchTint(glow),
             ));
         }
