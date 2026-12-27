@@ -23,6 +23,7 @@ use crate::widgets::{
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RunGear>()
+        .init_resource::<ShowSeed>()
         .add_systems(OnEnter(GameState::GameOver), spawn_game_over)
         .add_systems(OnEnter(GameState::Victory), spawn_victory)
         .add_systems(OnEnter(GameState::GameOver), daily_banner.after(spawn_game_over))
@@ -178,6 +179,7 @@ fn spawn_game_over(
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
+    show_seed: Res<ShowSeed>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -197,7 +199,7 @@ fn spawn_game_over(
             ),
             profile.best_run,
             new_best.0,
-            seed.current,
+            show_seed.0.then_some(seed.current),
             lang,
         ),
     ));
@@ -211,6 +213,7 @@ fn spawn_victory(
     profile: Res<PlayerProfile>,
     new_best: Res<NewBest>,
     seed: Res<RunSeed>,
+    show_seed: Res<ShowSeed>,
     language: Res<Language>,
 ) {
     let lang = language.0;
@@ -230,7 +233,7 @@ fn spawn_victory(
             ),
             profile.best_run,
             new_best.0,
-            seed.current,
+            show_seed.0.then_some(seed.current),
             lang,
         ),
     ));
@@ -246,7 +249,7 @@ fn end_screen(
     paid: Payout,
     best: Option<BestRun>,
     new_best: bool,
-    seed: u64,
+    seed: Option<u64>,
     lang: Lang,
 ) -> impl Bundle {
     (
@@ -307,10 +310,27 @@ fn end_screen(
                         (After::MainMenu, button(1, say(lang, Key::MainMenu), font::TITLE, 320.0)),
                     ],
                 ),
-                // So a bug report names the run, and it can be played again.
-                centered_label(say_with(lang, Key::RunSeed, &[&seed]), font::SMALL, theme::MUTED),
+                seed_line(seed, lang),
             ],
         )],
+    )
+}
+
+/// Whether the end screens name the run's seed: with `?debug`, so a bug report
+/// can name the run and it can be played again. Players see none.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct ShowSeed(pub bool);
+
+#[derive(Component)]
+struct SeedLine;
+
+fn seed_line(seed: Option<u64>, lang: Lang) -> impl Bundle {
+    let line = seed.map(|seed| say_with(lang, Key::RunSeed, &[&seed]));
+    let display = if line.is_some() { Display::Flex } else { Display::None };
+    (
+        SeedLine,
+        Node { display, ..default() },
+        centered_label(line.unwrap_or_default(), font::SMALL, theme::MUTED),
     )
 }
 
@@ -341,7 +361,8 @@ pub(crate) fn best_run(best: Option<BestRun>, new_best: bool, lang: Lang) -> imp
     (
         BestLine,
         Node {
-            max_width: percent(100),
+            // As wide as it may be, so that both its lines are measured.
+            width: percent(100),
             flex_wrap: FlexWrap::Wrap,
             justify_content: JustifyContent::Center,
             column_gap: px(16),
@@ -524,6 +545,7 @@ fn list_run_gear(
         commands.spawn((label(say(lang, Key::GearFound), font::BODY, theme::XP), ChildOf(block)));
         commands.spawn((
             Node {
+                width: px(WON_COLUMN),
                 column_gap: px(24),
                 flex_wrap: FlexWrap::Wrap,
                 justify_content: JustifyContent::Center,
@@ -638,7 +660,10 @@ fn taken_boons() -> impl Bundle {
     (
         BoonStrip,
         Node {
-            max_width: px(WON_COLUMN),
+            // Not just at most: as wide as its icons, a screen's odd scale could
+            // round it too narrow for the last one, which then stood under the
+            // others, over what is below.
+            width: px(WON_COLUMN),
             flex_wrap: FlexWrap::Wrap,
             justify_content: JustifyContent::Center,
             column_gap: px(6),
@@ -808,7 +833,8 @@ mod tests {
 
     fn app(objectives: Vec<ObjectiveState>) -> App {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .init_resource::<ShowSeed>();
         app.world_mut().resource_mut::<RunStats>().objectives = RunObjectives(objectives);
         app.world_mut().run_system_once(spawn_game_over).unwrap();
         app.update();
@@ -865,6 +891,110 @@ mod tests {
                 ("SLAY THE ELITE: SHIELDED BOG SLIME".to_owned(), "MISSED".to_owned()),
             ]
         );
+    }
+
+    /// The whole screen laid out as the game does it, without a window or a
+    /// GPU: nothing in the right column lies over what is below it, however
+    /// many lines each part takes (#75).
+    #[test]
+    fn what_a_run_won_never_overlaps() {
+        use bevy::render::RenderPlugin;
+        use bevy::render::settings::{RenderCreation, WgpuSettings};
+
+        // An iPad (its scale no whole number, where a strip as wide as its icons
+        // came out too narrow for them), a phone and a computer.
+        let screens = [(2420, 1668, 2.0), (2556, 1179, 3.0), (1280, 720, 1.0)];
+        for ((width, height, scale), boons) in
+            screens.into_iter().flat_map(|screen| [1, 2, 3, 5, 15].map(|boons| (screen, boons)))
+        {
+            let mut app = App::new();
+            app.add_plugins(
+                DefaultPlugins
+                    .set(RenderPlugin {
+                        render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                            backends: None,
+                            ..default()
+                        })),
+                        ..default()
+                    })
+                    .set(WindowPlugin {
+                        primary_window: Some(Window {
+                            resolution: bevy::window::WindowResolution::new(width, height)
+                                .with_scale_factor_override(scale),
+                            ..default()
+                        }),
+                        ..default()
+                    })
+                    .disable::<bevy::log::LogPlugin>()
+                    .disable::<bevy::audio::AudioPlugin>()
+                    .disable::<bevy::gilrs::GilrsPlugin>()
+                    .disable::<bevy::winit::WinitPlugin>(),
+            );
+            app.add_plugins((emberbound_core::CorePlugin, theme::plugin)).init_resource::<ShowSeed>();
+            app.finish();
+            app.cleanup();
+            let world = app.world_mut();
+            world.spawn(Camera2d);
+            world.run_system_once(spawn_game_over).unwrap();
+            let best = BestRun { dragons_slain: 2, chain: 5, level: 14, kills: 1234, elapsed: 615.0 };
+            let line = world.query_filtered::<Entity, With<BestLine>>().single(world).unwrap();
+            let column = world.get::<ChildOf>(line).unwrap().parent();
+            world.entity_mut(line).despawn();
+            let line = world.spawn(best_run(Some(best), false, Lang::En)).id();
+            world.entity_mut(column).insert_children(0, &[line]);
+            let strip = world.query_filtered::<Entity, With<BoonStrip>>().single(world).unwrap();
+            for _ in 0..boons {
+                let icon =
+                    Node { width: px(ICON_SIZE), height: px(ICON_SIZE), flex_shrink: 0.0, ..default() };
+                world.spawn((icon, ChildOf(strip)));
+            }
+            let (mut text, mut node) =
+                world.query_filtered::<(&mut Text, &mut Node), With<RunUnlocks>>().single_mut(world).unwrap();
+            text.0 = "ACHIEVEMENTS UNLOCKED: FIRST STEPS".into();
+            node.display = Display::Flex;
+            for _ in 0..3 {
+                app.update();
+            }
+            let world = app.world();
+            // The top and the bottom of all that a part of the column shows.
+            let extent = |part: Entity| {
+                let mut span: Option<(f32, f32)> = None;
+                let held = world.get::<Children>(part).map(|held| held.to_vec()).unwrap_or_default();
+                for entity in held.into_iter().chain([part]) {
+                    let node = world.get::<ComputedNode>(entity).unwrap();
+                    let middle = world.get::<UiGlobalTransform>(entity).unwrap().translation.y;
+                    let (top, bottom) = (middle - node.size.y * 0.5, middle + node.size.y * 0.5);
+                    if node.size.y > 0.0 {
+                        span = Some(span.map_or((top, bottom), |(t, b)| (t.min(top), b.max(bottom))));
+                    }
+                }
+                span
+            };
+            let spans: Vec<_> = world.get::<Children>(column).unwrap().iter().filter_map(extent).collect();
+            assert!(spans.len() >= 3, "the best run, the boons and the achievements: {spans:?}");
+            for two in spans.windows(2) {
+                assert!(two[0].1 <= two[1].0 + 0.5, "{boons} boons at {width}x{height}: {spans:?}");
+            }
+        }
+    }
+
+    /// The seed is for bug reports: players never see one.
+    #[test]
+    fn the_seed_shows_only_when_asked_for() {
+        for asked in [false, true] {
+            let mut app = app(Vec::new());
+            let world = app.world_mut();
+            let lines: Vec<Entity> = world.query_filtered::<Entity, With<SeedLine>>().iter(world).collect();
+            for line in lines {
+                world.entity_mut(line).despawn();
+            }
+            world.insert_resource(ShowSeed(asked));
+            world.run_system_once(spawn_victory).unwrap();
+            let (text, node) =
+                world.query_filtered::<(&Text, &Node), With<SeedLine>>().single(world).unwrap();
+            assert_eq!(text.0.starts_with("SEED"), asked, "{}", text.0);
+            assert_eq!(node.display == Display::None, !asked);
+        }
     }
 
     /// A Share button that can only fail is worse than none: on a computer a
@@ -1042,7 +1172,8 @@ mod tests {
     fn the_fallen_screen_shows_the_gold_the_run_paid() {
         let hunt = Objective::Hunter { kind: MonsterKind::Bat, count: 3 };
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .init_resource::<ShowSeed>();
         {
             let mut stats = app.world_mut().resource_mut::<RunStats>();
             stats.objectives =
@@ -1062,7 +1193,8 @@ mod tests {
     #[test]
     fn gold_spent_at_the_merchant_is_a_row_and_off_the_total() {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin));
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .init_resource::<ShowSeed>();
         {
             let mut stats = app.world_mut().resource_mut::<RunStats>();
             stats.kills = 80;
@@ -1086,6 +1218,7 @@ mod tests {
         // On the screen: the total and every part count, then stop.
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .init_resource::<ShowSeed>()
             .add_systems(Update, count_up)
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_millis(100),

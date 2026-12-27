@@ -1,9 +1,8 @@
-//! A little life in every body on the field: heroes, monsters, bosses and
-//! dragons hop as they walk, squash as they land, lean into where they are
-//! going and breathe when they stand still.
+//! A little life in every body on the field: monsters, bosses and dragons hop
+//! as they walk, squash as they land, lean into where they are going and
+//! breathe when they stand still. Heroes do all that in their own art.
 //!
-//! The art carries the walk itself (heroes step foot by foot), so the hop
-//! is a gentle bob on top, never a second bounce, and it follows the body's
+//! The hop is a gentle bob on top of the art, and it follows the body's
 //! motion on the screen, however the ground is turned. Presentation only: it moves the
 //! 3D twin, never the sprite, and is driven by how far the sprite moved, so
 //! gameplay never sees it.
@@ -89,13 +88,6 @@ pub(crate) struct Motion {
 }
 
 impl Motion {
-    /// Without the stretch and the lean, for art that has to keep its pixels
-    /// whole: tilted or squashed, its rows and columns no longer fall on the
-    /// picture's own, and it smears as it moves.
-    pub(crate) fn upright(self) -> Self {
-        Self { stretch: Vec2::ONE, lean: 0.0, ..self }
-    }
-
     /// `place` (the model's transform) with this motion laid over it: the
     /// model squashed and leaning about its feet, then lifted.
     pub(crate) fn over(self, place: Affine3A) -> Affine3A {
@@ -153,14 +145,6 @@ mod tests {
         gait.step(Vec2::ZERO, 1.0 / 60.0, 1.0);
         let motion = gait.step(Vec2::new(500.0, 0.0), 1.0 / 60.0, 1.0);
         assert_eq!(motion.lean, 0.0);
-    }
-
-    #[test]
-    fn an_upright_walker_keeps_its_pixels_square() {
-        for motion in walk(Vec2::new(60.0, 25.0), 1.0) {
-            let place = motion.upright().over(Affine3A::IDENTITY);
-            assert_eq!(place.matrix3, Affine3A::IDENTITY.matrix3);
-        }
     }
 
     #[test]

@@ -159,8 +159,8 @@ the issue.
 
 ## Replaying a run
 
-Every run starts from a seed, shown at the bottom of the game-over and
-victory screens (and in the `?debug` overlay). Add `?seed=<number>` to the
+Every run starts from a seed. With `?debug` it is shown in the overlay and at
+the bottom of the game-over and victory screens; players never see it. Add `?seed=<number>` to the
 page URL (natively, `EMBERBOUND_SEED=<number>`) and every run starts from
 that seed: the same world and the same random rolls. Gameplay randomness is
 kept apart from cosmetic effects, so particles never change a run, and the

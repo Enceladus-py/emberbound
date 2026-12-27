@@ -285,8 +285,9 @@ pub(crate) fn follow_hero(
         lantern.translation = to_3d(at, LANTERN_HEIGHT) + Vec3::Z * LANTERN_FORWARD;
     }
     if let Ok(mut ring) = ring.single_mut() {
-        // A hair above the ground, so it never flickers into it.
-        ring.translation = to_3d(at, 0.2) + crate::on_screen(-Vec2::Y * RING_DROP);
+        // A hair above the ground, so it never flickers into it, and moving
+        // as the hero does.
+        ring.translation = to_3d(at, 0.2) + crate::on_screen(-Vec2::Y * RING_DROP) + crate::onto_grid(at);
     }
 }
 

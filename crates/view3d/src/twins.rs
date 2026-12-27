@@ -34,16 +34,17 @@ use std::collections::HashMap;
 
 use bevy::camera::visibility::{NoFrustumCulling, VisibleEntities};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::math::Affine3A;
+use bevy::math::{Affine3A, Vec3A};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    GameState, MainCamera, ShotSide, SpriteId, SpriteLibrary, Stone, Team, ViewAngle, WORLD_SCREENS,
+    Companion, GameState, MainCamera, Player, Riding, ShotSide, SpriteId, SpriteLibrary, Stone, Team,
+    ViewAngle, WORLD_SCREENS,
 };
 
-use crate::COS_PITCH;
 use crate::life::Gait;
 use crate::voxel::{self, Puff};
+use crate::{COS_PITCH, SIN_PITCH, onto_grid};
 
 /// How high shots fly, in world units: high enough that a shot standing
 /// up at its drawn size clears the ground, its shadow falling under it.
@@ -557,6 +558,17 @@ pub(crate) fn placement(
     }
 }
 
+/// `place` with its model leaning along the camera's line of sight, so that
+/// how deep a pixel is no longer moves it on the screen: every row of the art
+/// shows on a row of the picture. Upright, a hero's thicker middle shows up to
+/// two rows below its edges, and by a fraction of one, so rows double and
+/// vanish from frame to frame (an eye two pixels tall, the other one).
+fn face_on(mut place: Affine3A) -> Affine3A {
+    let depth = place.matrix3.z_axis;
+    place.matrix3.z_axis.y += depth.z * SIN_PITCH / COS_PITCH;
+    place
+}
+
 /// Stretches a model, one unit a pixel of its `art`, to the `size` its sprite
 /// is drawn in: a struck body squashes, wider (and deeper) and shorter.
 fn drawn_as(size: Vec2, art: Vec2) -> Affine3A {
@@ -640,13 +652,23 @@ pub(crate) fn mirror(
     body_light: Res<BodyLight>,
     time: Res<Time>,
     screen: Res<State<GameState>>,
+    hero: Query<(&Transform, Has<Riding>), With<Player>>,
     mut twins: ResMut<Twins>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut frame: Local<u32>,
     mut glows: ResMut<Glows>,
     sources: Query<
-        (Entity, &Sprite, &Anchor, &GlobalTransform, &InheritedVisibility, Option<&ShotSide>, Has<Stone>),
+        (
+            Entity,
+            &Sprite,
+            &Anchor,
+            &GlobalTransform,
+            &InheritedVisibility,
+            Option<&ShotSide>,
+            Has<Stone>,
+            Has<Companion>,
+        ),
         (Without<Twin>, Without<ShotGlowTwin>),
     >,
     mut shown: Query<
@@ -661,12 +683,13 @@ pub(crate) fn mirror(
     *frame = frame.wrapping_add(1);
     let now = *frame;
     let breath = if *screen.get() == GameState::Hearth { CAMP_BREATH } else { 1.0 };
+    let hero = hero.iter().next().map(|(hero, riding)| (hero.translation.truncate(), riding));
     let twins = &mut *twins;
     twins.hidden.clear();
     // The glows to keep this frame: by shot, where, in what, and whether shown.
     let mut keep_glows: Vec<(Entity, GlobalTransform, Handle<StandardMaterial>, InheritedVisibility)> =
         Vec::new();
-    for (entity, sprite, anchor, world, visible, side, stone) in &sources {
+    for (entity, sprite, anchor, world, visible, side, stone, companion) in &sources {
         let Some(&id) = sheets.0.get(&sprite.image.id()) else { continue };
         let class = Class::of(id);
         match class {
@@ -702,15 +725,29 @@ pub(crate) fn mirror(
                 let on_screen = emberbound_core::ViewAngle::get().to_screen(world.translation().truncate());
                 let motion = gait.step(on_screen, time.delta_secs(), breath);
                 // A hero's art breathes and walks by itself, on whole pixels:
-                // stretched or tilted too, its rows would jump, the eyes with
-                // them. The same for every sheet they stand on, so a blow
-                // doesn't change their size.
-                let motion = if sprites.facings(id) > 1 { motion.upright() } else { motion };
-                (motion.over(place), None)
+                // moved too, its rows would jump, the eyes with them. The same
+                // for every sheet they stand on, so a blow doesn't change
+                // their size.
+                (if sprites.facings(id) > 1 { face_on(place) } else { motion.over(place) }, None)
             }
             _ => (place, Some(Gait::new(entity.index_u32()))),
         };
-        let place = GlobalTransform::from(place * drawn_as(size, sprites.size(id)));
+        let mut place = place * drawn_as(size, sprites.size(id));
+        // What walks, and what goes with it. Pieces of one thing (walls, a line
+        // of fire) stay where they meet.
+        let at = world.translation().truncate();
+        let walks = (class == Class::Body && Class::lives(id) && !stone)
+            || matches!(id, SpriteId::AimMark | SpriteId::BulwarkWard);
+        let with = match hero {
+            // The dragon under its rider too: each with a step of its own, they
+            // would jump against each other.
+            Some((hero, riding)) if id == SpriteId::AimPointer || (companion && riding) => Some(hero),
+            _ => walks.then_some(at),
+        };
+        if let Some(with) = with {
+            place.translation += Vec3A::from(onto_grid(with));
+        }
+        let place = GlobalTransform::from(place);
         let visibility =
             if visible.get() { InheritedVisibility::VISIBLE } else { InheritedVisibility::HIDDEN };
         if let Some(ShotSide(side)) = side.filter(|_| class.flies()) {
@@ -1108,6 +1145,26 @@ mod tests {
             assert!((landed - middle - corner).length() < 1e-3, "{model} lands at {landed}");
         }
         assert_eq!(drawn_as(art, art), Affine3A::IDENTITY);
+    }
+
+    /// Wherever a hero walks, every pixel of their art, however deep, shows on
+    /// exactly one texel of the picture, and always on the same one of theirs.
+    #[test]
+    fn a_walking_heros_pixels_keep_to_the_pictures_grid() {
+        let size = Vec2::splat(16.0);
+        for step in 0..200 {
+            let at = Vec2::new(0.37, -0.61) * step as f32;
+            let world = GlobalTransform::from(Transform::from_translation(at.extend(5.0)));
+            let mut place = face_on(placement(Class::Body, &world, Vec2::ZERO, size, false));
+            assert!(place.matrix3.determinant() > 0.0, "its faces still look out of it");
+            place.translation += Vec3A::from(onto_grid(at));
+            let hero = emberbound_core::ViewAngle::get().to_screen(at).round();
+            for (x, y, deep) in [(-8.0, 0.0, 1.0), (-2.0, 7.0, 3.0), (3.0, 9.0, 2.5), (8.0, 16.0, -1.5)] {
+                let shows = seen(place.transform_point3(Vec3::new(x, y, deep)));
+                let texel = hero + Vec2::new(x, y - 8.0);
+                assert!((shows - texel).length() < 1e-3, "at {at}, ({x}, {y}) {deep} deep shows at {shows}");
+            }
+        }
     }
 
     /// A twin turned or mirrored any way stays right handed, so its faces

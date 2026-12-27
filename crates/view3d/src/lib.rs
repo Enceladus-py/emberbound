@@ -19,8 +19,9 @@
 //! screen. Models standing up are stretched by `1 / cos PITCH`, so their
 //! pixel art shows at exactly its own size, where the flat sprite would be.
 //!
-//! The camera snaps to whole world units and its image is laid in whole
-//! units too, so its texels sit on the same grid as the art's pixels.
+//! The camera snaps to whole world units, and so does everything that walks,
+//! so the image's texels sit on the same grid as the art's pixels. The image
+//! itself is laid where the hero glides over the screen ([`Glide`]).
 //!
 //! ## The look
 //!
@@ -42,7 +43,7 @@
 //! - [`finish`]: a light colour grade and vignette over the image.
 //! - [`ambience`]: a few motes of pollen or flakes of snow in the air.
 //! - [`steps`]: the puffs the hero's steps kick up.
-//! - [`life`]: bodies hop as they walk, lean into it and breathe standing.
+//! - [`life`]: creatures hop as they walk, lean into it and breathe standing.
 //!
 //! Everything is cheap on purpose, for phones: one shadow cascade, no
 //! anti-aliasing, one full-screen pass at the art's own resolution, models
@@ -75,7 +76,7 @@ use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
 use emberbound_core::{
-    GameState, HeroState, MainCamera, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer, world_shown,
+    GameState, HeroState, MainCamera, Player, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer, world_shown,
 };
 
 /// How steeply the 3D camera looks down: 35 degrees below the horizon, low
@@ -215,6 +216,15 @@ pub(crate) fn screen_to_ground(step: Vec2) -> Vec2 {
     ViewAngle::get().to_ground(step)
 }
 
+/// The step across the ground that puts what stands at `at` in the 2D world on
+/// a whole texel of the picture. Always there, its pixels meet the picture's
+/// the same way however far it has walked, and it keeps its shape; and all
+/// that stands at the same place takes the same step.
+pub(crate) fn onto_grid(at: Vec2) -> Vec3 {
+    let shows = ViewAngle::get().to_screen(at);
+    on_screen(shows.round() - shows)
+}
+
 /// The camera's turn: looking down at [`PITCH`].
 pub(crate) fn facing_camera() -> Quat {
     Quat::from_rotation_x(-PITCH)
@@ -311,9 +321,49 @@ pub(crate) fn ground_view(camera: (&Transform, &Projection)) -> (Vec2, Vec2) {
     (camera.0.translation.truncate(), area.size())
 }
 
+/// Keeps the hero gliding over the screen.
+///
+/// In the image the hero stands on whole texels, while the 2D camera follows
+/// where they truly are. Laid by the camera alone, the image would show them
+/// jumping back and forth by a whole art pixel, dozens of times a second: on
+/// a large, quick screen, a blur (#75). So the image is laid off by as much
+/// as the hero was moved to reach a texel, and it is the ground that passes in
+/// whole pixels. While the camera stays where it is, the ground has to as
+/// well: the step fades with how much of the hero's way the camera goes along.
+#[derive(Debug, Default)]
+struct Glide {
+    /// Where the hero and the camera were last seen, on the screen.
+    last: Option<(Vec2, Vec2)>,
+    /// How much of the hero's way the camera goes along, 0 to 1, eased.
+    along: f32,
+}
+
+impl Glide {
+    /// How quickly the camera's setting off or stopping is taken up.
+    const EASE_PER_SECOND: f32 = 15.0;
+
+    /// How far to lay the image from the texel grid, on the screen, with the
+    /// `hero` and the `camera` there now, `dt` seconds after the last time.
+    fn step(&mut self, hero: Vec2, camera: Vec2, dt: f32) -> Vec2 {
+        if let Some((hero_was, camera_was)) = self.last.replace((hero, camera)) {
+            let way = hero - hero_was;
+            // Standing still, whatever was kept up holds: nothing jumps.
+            if way.length_squared() > 1e-8 {
+                let along = ((camera - camera_was).dot(way) / way.length_squared()).clamp(0.0, 1.0);
+                self.along += (along - self.along) * (1.0 - (-Self::EASE_PER_SECOND * dt).exp());
+            }
+        }
+        (hero - hero.round()) * self.along
+    }
+}
+
 /// Points the 3D camera at what the 2D camera shows, snapped to whole world
-/// units, sizes its image to the 2D camera's view, and lays the image there.
+/// units, sizes its image to the 2D camera's view, and lays the image there
+/// ([`Glide`]).
 fn follow_camera(
+    time: Res<Time>,
+    hero: Query<&Transform, (With<Player>, Without<StageCamera>, Without<StageDisplay>)>,
+    mut glide: Local<Glide>,
     main: Query<(&Transform, &Projection), (With<MainCamera>, Without<StageCamera>, Without<StageDisplay>)>,
     mut stage: ResMut<Stage>,
     mut images: ResMut<Assets<Image>>,
@@ -350,7 +400,13 @@ fn follow_camera(
     // Snapped to whole texels on the screen, so the art's pixels sit on the
     // image's grid however the world is turned.
     let angle = ViewAngle::get();
-    let centre = angle.to_ground(angle.to_screen(centre).round());
+    let camera = angle.to_screen(centre);
+    let off = match hero.iter().next() {
+        Some(hero) => glide.step(angle.to_screen(hero.translation.truncate()), camera, time.delta_secs()),
+        None => Vec2::ZERO,
+    };
+    let laid = angle.to_ground(camera.round() + off);
+    let centre = angle.to_ground(camera.round());
     let rotation = facing_camera();
     transform.rotation = rotation;
     transform.translation = to_3d(centre, 0.0) + rotation * Vec3::Z * CAMERA_DISTANCE;
@@ -363,7 +419,7 @@ fn follow_camera(
     // Turned and squashed as the 2D camera is, so it shows square on
     // the screen.
     let (turn, squash) = angle.camera();
-    display.translation = centre.extend(layer::GROUND);
+    display.translation = laid.extend(layer::GROUND);
     display.rotation = turn;
     display.scale = stage.size.as_vec2().extend(1.0) * squash;
 }
@@ -410,6 +466,29 @@ mod tests {
             let size = texels(extent);
             assert_eq!(size % 2, 0);
             assert!(size as f32 >= extent + 2.0);
+        }
+    }
+
+    /// A hero walking with the camera behind them glides over the screen; one
+    /// walking past a camera that stays leaves the ground where it is.
+    #[test]
+    fn a_walking_hero_glides_and_a_still_view_stays_still() {
+        const DT: f32 = 1.0 / 120.0;
+        let pace = Vec2::new(61.0, -43.0) * DT;
+        let (mut hero, mut camera, mut glide) = (Vec2::ZERO, Vec2::ZERO, Glide::default());
+        let mut shown = Vec::new();
+        for _ in 0..360 {
+            hero += pace;
+            camera = camera.lerp(hero, 1.0 - (-9.0 * DT).exp());
+            // Where the image shows the hero, from the middle of the screen.
+            shown.push(hero.round() + glide.step(hero, camera, DT) - camera);
+        }
+        let jump = |at: &[Vec2]| at.windows(2).map(|two| (two[1] - two[0]).length()).fold(0.0, f32::max);
+        assert!(jump(&shown[180..]) < 0.05, "{}", jump(&shown[180..]));
+        let mut glide = Glide::default();
+        for _ in 0..360 {
+            hero += pace;
+            assert_eq!(glide.step(hero, camera, DT), Vec2::ZERO);
         }
     }
 
