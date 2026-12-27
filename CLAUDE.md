@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**Alaz: Dragon Bond**, a mobile-first pixel-art dragon action RPG in Rust + Bevy 0.20,
+**Alazar: Dragon of Embers**, a mobile-first pixel-art dragon action RPG in Rust + Bevy 0.20,
 shipped to the web as WebAssembly. The repository and crates keep the old `emberbound`
 name. Player-facing docs: [README.md](README.md). Each crate has a short `CLAUDE.md` with
 its key files; read the one for the crate you touch, not the whole tree.

@@ -1,6 +1,6 @@
-# Alaz: Dragon Bond gizlilik politikası
+# Alazar: Dragon of Embers gizlilik politikası
 
-Son değişiklik: 27 Aralık 2026. Bu politika *Alaz: Dragon Bond* oyununun web, Android ve iOS sürümlerini kapsar. Oyunu
+Son değişiklik: 27 Aralık 2026. Bu politika *Alazar: Dragon of Embers* oyununun web, Android ve iOS sürümlerini kapsar. Oyunu
 yapan ve burada anlatılan verilerden sorumlu olan kişi (aşağıda "biz") Berat Dalsuna'dır. Sorular ve verilerinle ilgili
 istekler için: alazdragonbond@gmail.com.
 

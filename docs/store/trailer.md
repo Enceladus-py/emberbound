@@ -11,6 +11,6 @@ Record the real game on a phone or at 1920x1080. No prices, awards or "play now"
 | 11-14 | A perfect dodge, time slowing, the counterblow | |
 | 14-19 | One cut each: snow, desert, marsh, lava, another hero in every one | Five realms, six heroes |
 | 19-23 | Kulhan spreads his wings, fire, Kivo grown beside the hero | |
-| 23-25 | The banner | Alaz: Dragon Bond |
+| 23-25 | The banner | Alazar: Dragon of Embers |
 
 Music: the game's own.

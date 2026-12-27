@@ -31,8 +31,8 @@ It builds two apps, side by side on a phone with saves of their own:
 
 | Edition | App | What it is |
 |---|---|---|
-| `game` | *Alaz* | The game as players get it: everything is earned |
-| `everything` | *Alaz TEST* | Everything owned and open, and a wallet filled again at every start (`Profile::open_everything`) |
+| `game` | *Alazar* | The game as players get it: everything is earned |
+| `everything` | *Alazar TEST* | Everything owned and open, and a wallet filled again at every start (`Profile::open_everything`) |
 
 Both hold the same library, built without the `unlocked` feature: `MainActivity` tells it which edition it is in.
 
@@ -63,7 +63,7 @@ release*). Google Play takes bundles (`.aab`), not APKs, and signs the APKs it m
   lost, Google can take a new one; the key players' phones check is Google's (Play App Signing).
 - **A phone holds the game from one place.** The APK from the pre-release and the game from Google Play have the same ID
   but, with a key Google made, not the same signature: uninstall the one (its save goes too) before installing the other.
-  *Alaz TEST* is another app and can stay.
+  *Alazar TEST* is another app and can stay.
 - **`targetSdk`** must be recent for uploads: 36 (Android 16) since 31 August 2026
   ([the rule](https://support.google.com/googleplay/android-developer/answer/11926878)); it goes up each year.
 
@@ -135,7 +135,7 @@ uninstall the old one first, which also deletes its saves.
 
 ```bash
 adb logcat -s RustStdoutStderr:* bevy:* AndroidRuntime:* DEBUG:*
-adb shell run-as com.kozragames.dragonbond.debug cat files/emberbound-profile.txt    # the save
+adb shell run-as com.kozragames.alazar.debug cat files/emberbound-profile.txt    # the save
 ```
 
 **Without a cable**, use the screen a debug APK opens on (`TestActivity`, in `app/src/debug`, never in a release
@@ -159,7 +159,7 @@ end of their logs, and *Share report* sends that text to an app you choose. Read
 - **Sharing** a daily run's result opens the system's share sheet through `MainActivity.share` (`crates/ui/src/share.rs`).
 - **Back** does what Escape does: it pauses a fight and leaves a menu. The manifest turns `enableOnBackInvokedCallback`
   off for it: with a `targetSdk` of 36, Android 16 and later would not send the key.
-- **App ID**: `com.kozragames.dragonbond`, with `.test` for the test edition and `.debug` for debug APKs. It cannot change
+- **App ID**: `com.kozragames.alazar`, with `.test` for the test edition and `.debug` for debug APKs. It cannot change
   once uploaded to Google Play. The Java package stays `io.github.enceladuspy.alaz`, which nobody sees.
 - **`androidx.games:games-activity`** must stay the version the `android-activity` crate in `Cargo.lock` was made for:
   its README names it. Check it when Bevy is updated.

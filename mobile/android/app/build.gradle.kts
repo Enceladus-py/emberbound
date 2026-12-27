@@ -45,7 +45,7 @@ android {
     defaultConfig {
         // Google Play's ID of the game, for good once a build is uploaded (#74).
         // The code's own package (`namespace`) need not match it.
-        applicationId = "com.kozragames.dragonbond"
+        applicationId = "com.kozragames.alazar"
         // The audio (AAudio) needs Android 8.
         minSdk = 26
         targetSdk = 36
@@ -82,14 +82,14 @@ android {
             dimension = "edition"
             buildConfigField("boolean", "TEST_EDITION", "false")
             // Short enough for a home screen, which cuts names at about 11
-            // letters; the store title is the whole "Alaz: Dragon Bond".
-            resValue("string", "app_name", "Alaz")
+            // letters; the store title is the whole "Alazar: Dragon of Embers".
+            resValue("string", "app_name", "Alazar")
         }
         create("everything") {
             dimension = "edition"
             applicationIdSuffix = ".test"
             buildConfigField("boolean", "TEST_EDITION", "true")
-            resValue("string", "app_name", "Alaz TEST")
+            resValue("string", "app_name", "Alazar TEST")
         }
     }
 

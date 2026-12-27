@@ -171,7 +171,7 @@ pub fn play_edition(edition: Edition) {
                 .set(ImagePlugin::default_nearest())
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Alaz: Dragon Bond".into(),
+                        title: "Alazar: Dragon of Embers".into(),
                         canvas: Some("#game".into()),
                         fit_canvas_to_parent: true,
                         prevent_default_event_handling: true,

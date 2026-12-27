@@ -38,4 +38,4 @@ Set the date at the top when the policy changes. To look at the pages before:
 
 ## Still to decide or do (the owner)
 
-- The game's name on the store page: another game there is called *ALAZ Horde Tower Defense*.
+- A trademark search for the name ([naming.md](../naming.md)).

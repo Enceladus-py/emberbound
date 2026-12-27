@@ -72,7 +72,7 @@ fn main() {
     for i in 0..90_i32 {
         let (x, y) = ((i * 97 + i * i * 13) % 256, (i * 41 + i * i * 7) % 84);
         // None behind the name.
-        if (44..142).contains(&x) && (14..72).contains(&y) {
+        if (26..158).contains(&x) && (14..72).contains(&y) {
             continue;
         }
         let glow = if i % 3 == 0 { [0xfd, 0xf1, 0xb0, 0xd0] } else { [0xa3, 0xc4, 0xee, 0x90] };
@@ -88,8 +88,8 @@ fn main() {
     picture.stand(SpriteId::CampFire, 0, (118, GROUND + 14), 1, false);
     picture.stand(SpriteId::HeroIdle, 0, (76, GROUND + 18), 1, false);
     picture.stand(SpriteId::CompanionDrake, 0, (54, GROUND + 14), 1, false);
-    picture.write("ALAZ", (92, 18), 4, [0xf7, 0xa2, 0x46]);
-    picture.write("DRAGON BOND", (92, 60), 1, [0xfd, 0xf1, 0xb0]);
+    picture.write("ALAZAR", (92, 18), 4, [0xf7, 0xa2, 0x46]);
+    picture.write("DRAGON OF EMBERS", (92, 60), 1, [0xfd, 0xf1, 0xb0]);
     let file = png::png((SIZE.0 * SCALE, SIZE.1 * SCALE), |x, y| picture.0[y / SCALE * SIZE.0 + x / SCALE]);
     std::fs::write(&path, file).expect("a file to write");
     println!("drew {path}");

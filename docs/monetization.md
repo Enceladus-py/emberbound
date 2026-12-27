@@ -1,6 +1,6 @@
 # Monetization plan
 
-How Alaz: Dragon Bond can earn on mobile without selling power, and what is
+How Alazar: Dragon of Embers can earn on mobile without selling power, and what is
 already in the code. Written 2026-12-20. Nothing here signs up for, connects
 or configures a store, payment provider, ad network or analytics service:
 each of those waits for a decision (see "Open questions").

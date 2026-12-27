@@ -361,11 +361,11 @@ mod tests {
         let text = share_text(Lang::En, 41, RealmId::Marsh, false, run, 3, None);
         assert_eq!(
             text,
-            "Alaz daily #42 - Sazkara\nFell at 06:11\n312 slain, 2/4 bosses\n3 days in a row\nhttps://enceladus-py.github.io/emberbound/"
+            "Alazar daily #42 - Sazkara\nFell at 06:11\n312 slain, 2/4 bosses\n3 days in a row\nhttps://enceladus-py.github.io/emberbound/"
         );
         let first = share_text(Lang::Tr, 0, RealmId::Emberwood, true, run, 1, None);
         assert!(
-            first.starts_with("Alaz günün sınavı #1 - Yarpak Ormanı\n06:11 içinde temizlendi"),
+            first.starts_with("Alazar günün sınavı #1 - Yarpak Ormanı\n06:11 içinde temizlendi"),
             "{first}"
         );
         assert!(!first.contains("gün üst üste"), "no streak on a first day: {first}");

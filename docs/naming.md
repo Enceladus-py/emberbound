@@ -1,6 +1,7 @@
 # Naming: the ALAZ lexicon
 
-The game is **ALAZ** (Turkish: "flame"); its store title is **Alaz: Dragon Bond**.
+The game is **Alazar: Dragon of Embers**, *Alazar* for short: "those of the flame", from *alaz*, Turkish for
+"flame". **Alaz** alone is the first flame of its story.
 Every hero, dragon, realm, boss and currency has an original name: an invented
 word built from Turkic roots, so it sounds Turkic and carries meaning, but is
 our own, unique, searchable and easy to say in English. Signed off in issue #79.
@@ -27,7 +28,8 @@ land.
 
 ## Lexicon
 
-**Game:** **Alaz** (flame). Store title *Alaz: Dragon Bond*.
+**Game:** **Alazar**. Store title *Alazar: Dragon of Embers*.
+**The first flame:** **Alaz** (flame).
 **The hero's order:** the **Alazar**, "those of the flame" (from *alaz*).
 
 Lore line: *Tamrin, last of the Alazar, and her hatchling Kivo against the
@@ -332,11 +334,12 @@ have to be done before launch.
 |---|---|
 | Games called "Alaz" on Google Play, the App Store, Steam | None found. Closest titles: *Alaa: Mogus Must Die* (Steam, Yakut mythology action game) and *Almazy* (Steam puzzle game); neither is a conflict. |
 | "Alaz: Dragon Bond" | No game found. **Note:** *Dragonbond: Lords of Vaala* (2022 board game) uses "Dragonbond" in its title; consider the overlap when finalising the store subtitle. |
+| Second pass, 2026-12-27 | *ALAZ Horde Tower Defense* (LCN Studio) is on Google Play now: pixel art, a roguelike, the last fire of the world. "Dragon Bond" is close to *Dragonbound: Wings of Magic* and the *Dragonbond* games. So the store title is **Alazar: Dragon of Embers**, after the hero's order. No game called "Alazar" was found on Google Play, the App Store (US) or Steam. |
 | Trademarks on "Alaz" | A Turkish woodworking company, Alaz Ahşap Teknolojileri, holds a US mark (TECHNOWOOD, display boards and frames). Different goods; no game or software mark found. |
 | Hero and dragon names (Tamrin, Kivo, Yosgar, Buzhan, Kulhan) | No well-known characters or brands found with these names. |
 
 Still to do before the store listing (v1.0):
 
-- [ ] TÜRKPATENT search for "Alaz" in classes 9 (software) and 41 (entertainment).
+- [ ] TÜRKPATENT search for "Alazar" (and "Alaz") in classes 9 (software) and 41 (entertainment).
 - [ ] EUIPO (eSearch plus) and USPTO searches for the same classes.
-- [ ] Re-check the stores for "Alaz" and the final subtitle right before submitting.
+- [ ] Re-check the stores for "Alazar" and the final subtitle right before submitting.

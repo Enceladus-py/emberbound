@@ -1,6 +1,6 @@
-# Privacy policy of Alaz: Dragon Bond
+# Privacy policy of Alazar: Dragon of Embers
 
-Last changed: 27 December 2026. This policy covers the game *Alaz: Dragon Bond* on the web, Android and iOS. It is made by
+Last changed: 27 December 2026. This policy covers the game *Alazar: Dragon of Embers* on the web, Android and iOS. It is made by
 Berat Dalsuna, who is responsible for the data described here ("we" below). Questions, and requests about your data:
 alazdragonbond@gmail.com.
 
