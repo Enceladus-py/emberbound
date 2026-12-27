@@ -38,4 +38,4 @@ Set the date at the top when the policy changes. To look at the pages before:
 
 ## Still to decide or do (the owner)
 
-- The app's ID, final with the first upload (#74), and a Google Play developer account.
+- The game's name on the store page: another game there is called *ALAZ Horde Tower Defense*.
