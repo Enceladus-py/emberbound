@@ -27,7 +27,7 @@ mod credits;
 pub(crate) mod guide;
 mod herd;
 mod scene;
-mod stage;
+pub(crate) mod stage;
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -64,7 +64,10 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .run_if(in_state(GameState::Hearth)),
         )
-        .add_systems(Update, lift_veil.run_if(in_state(GameState::Hearth)))
+        .add_systems(
+            Update,
+            lift_veil.run_if(in_state(GameState::Hearth).or_else(in_state(GameState::Undercity))),
+        )
         // After the menus have moved the focus for the frame.
         .add_systems(PostUpdate, keep_talk_focused.run_if(in_state(GameState::Hearth)));
 }
@@ -218,11 +221,30 @@ fn hold(tokens: &mut Query<&mut TalkToken>, held: bool) {
 /// The night over the camp as it opens, the same as behind every menu, so
 /// leaving one the camp fades in instead of popping up piece by piece.
 #[derive(Component)]
-struct Veil {
+pub(crate) struct Veil {
     /// Frames still to stay whole for, then the share of the fade left.
     frames: u8,
     left: f32,
 }
+
+/// Covers `screen` while it is raised.
+pub(crate) fn veil(screen: GameState) -> impl Bundle {
+    (
+        DespawnOnExit(screen),
+        Veil { frames: VEIL_FRAMES, left: 1.0 },
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        BackgroundColor(theme::NIGHT),
+        GlobalZIndex(theme::z::BANNER),
+        // Taps go through to what is under it.
+        Pickable::IGNORE,
+    )
+}
+
 /// Today's challenge, shown while the hero reads the board.
 #[derive(Component)]
 struct DailyCard {
@@ -260,30 +282,36 @@ fn target(npc: NpcId) -> Vec2 {
 
 /// Where the camp shows on the screen, in the UI's own pixels.
 #[derive(Debug, Clone, Copy)]
-struct Lens {
+pub(crate) struct Lens {
     /// The camp point in the middle of the screen, and the screen's size.
     middle: Vec2,
-    screen: Vec2,
+    pub(crate) screen: Vec2,
     /// Pixels to a camp unit.
-    scale: f32,
+    pub(crate) scale: f32,
 }
 
 impl Lens {
-    fn of(window: &Window, scale: f32, (transform, projection): (&Transform, &Projection)) -> Option<Self> {
+    /// The camera's view of a place whose own units `units` turns the world into.
+    pub(crate) fn of(
+        window: &Window,
+        scale: f32,
+        (transform, projection): (&Transform, &Projection),
+        units: fn(Vec2) -> Vec2,
+    ) -> Option<Self> {
         let screen = window.size() / scale;
         let height = match projection {
             Projection::Orthographic(ortho) if ortho.area.height() > 0.0 => ortho.area.height(),
             _ => VIEW_HEIGHT,
         };
         (screen.min_element() > 0.0).then(|| Lens {
-            middle: stage::to_camp(transform.translation.truncate()),
+            middle: units(transform.translation.truncate()),
             screen,
             scale: screen.y / height,
         })
     }
 
     /// Where camp point `at` shows, from the top left.
-    fn show(&self, at: Vec2) -> Vec2 {
+    pub(crate) fn show(&self, at: Vec2) -> Vec2 {
         self.screen * 0.5 + (at - self.middle) * self.scale * Vec2::new(1.0, -1.0)
     }
 }
@@ -315,20 +343,7 @@ fn spawn_camp(
     hero.talking = None;
     hero.playing = false;
     let runs = profile.camp_runs();
-    commands.spawn((
-        DespawnOnExit(GameState::Hearth),
-        Veil { frames: VEIL_FRAMES, left: 1.0 },
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            ..default()
-        },
-        BackgroundColor(theme::NIGHT),
-        GlobalZIndex(theme::z::BANNER),
-        // Taps go through to the camp.
-        Pickable::IGNORE,
-    ));
+    commands.spawn(veil(GameState::Hearth));
     commands
         .spawn((
             DespawnOnExit(GameState::Hearth),
@@ -852,6 +867,18 @@ fn choose(
     }
 }
 
+/// Which way the stick or the keys push, on the screen.
+pub(crate) fn pushed(queue: &CommandQueue) -> Vec2 {
+    // The input adapter turned the stick onto the slanted ground; camp units
+    // are the screen's, so turn it back.
+    let ground = Vec2::from(queue.live().movement);
+    if ground == Vec2::ZERO {
+        ground
+    } else {
+        ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
+    }
+}
+
 /// Walks the hero: by the stick or the keys, or towards whoever was tapped
 /// (then greets them on arrival). Walking off ends a talk.
 fn walk(
@@ -870,14 +897,7 @@ fn walk(
     let hub = &tuning.hub;
     let Some(at) = hero.at else { return };
     let dt = time.delta_secs().min(0.1);
-    // The input adapter turned the stick onto the slanted ground; camp units
-    // are the screen's, so turn it back.
-    let ground = Vec2::from(queue.live().movement);
-    let movement = if ground == Vec2::ZERO {
-        ground
-    } else {
-        ViewAngle::get().to_screen(ground).normalize_or_zero() * ground.length().min(1.0)
-    };
+    let movement = pushed(&queue);
     let next = if movement != Vec2::ZERO {
         hero.head_for(None);
         Some(hub.walk(at, (movement.x * hub.speed * dt, movement.y * hub.speed * dt)))
@@ -972,7 +992,9 @@ fn place(
     mut bubble: Query<&mut Node, With<Bubble>>,
 ) {
     let (Ok(window), Ok(camera)) = (window.single(), camera.single()) else { return };
-    let Some(lens) = Lens::of(window, ui_scale.map_or(1.0, |scale| scale.0), camera) else { return };
+    let Some(lens) = Lens::of(window, ui_scale.map_or(1.0, |scale| scale.0), camera, stage::to_camp) else {
+        return;
+    };
     let hub = &tuning.hub;
     for (item, mut node) in &mut items {
         if *item == Item::Talk {
@@ -1024,7 +1046,7 @@ fn talk_inset(screen: Vec2) -> f32 {
     TALK_CORNER.lerp(screen.x * TALK_INSET, share)
 }
 
-fn put(node: &mut Mut<Node>, at: Vec2) {
+pub(crate) fn put(node: &mut Mut<Node>, at: Vec2) {
     if (node.left, node.top) != (px(at.x), px(at.y)) {
         node.left = px(at.x);
         node.top = px(at.y);

@@ -24,10 +24,9 @@ use emberbound_core::ground::{
     CHUNK_TILES, GroundLook, bake_chunk, chunks_over, chunks_to_bake, shade_relief, tile_hash, view_area,
 };
 use emberbound_core::{
-    GameState, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain, Tuning,
-    ViewAngle,
+    GameState, Halls, HeroState, MainCamera, Player, PlayerProfile, SpriteId, SpriteLibrary, Terrain, Tuning,
+    ViewAngle, WORLD_SCREENS,
 };
-use emberbound_domain::hub::Trail;
 use emberbound_domain::world::{TILE_SIZE, Tile, TileSource, WorldMap};
 
 use crate::light::Mood;
@@ -333,10 +332,11 @@ pub(crate) struct Grass {
     turn: Quat,
 }
 
-/// The camp's ground as baked (#424), chunk by chunk: its map never changes,
+/// The camp's ground as baked (#424), chunk by chunk, and the undercity's by how
+/// many of its halls are open (0 is the camp): these maps never change,
 /// so coming back from a screen lays it again without baking a pixel.
 #[derive(Resource, Default)]
-pub(crate) struct CampGround(HashMap<(i32, i32), Handle<StandardMaterial>>);
+pub(crate) struct CampGround(HashMap<(usize, i32, i32), Handle<StandardMaterial>>);
 
 /// Bakes and lays the chunks coming into view, and drops those well out
 /// of it.
@@ -355,12 +355,15 @@ pub(crate) fn stream(
     mut shown: ResMut<Shown>,
     mut camp: ResMut<CampGround>,
     camera: Query<(&Transform, &Projection), With<MainCamera>>,
-    tuning: Res<Tuning>,
+    (tuning, halls): (Res<Tuning>, Option<Res<Halls>>),
 ) {
     let in_camp = *screen.get() == GameState::Hearth;
+    // The undercity, and how many of its halls are open: the more, the more floor.
+    let halls = halls.filter(|_| *screen.get() == GameState::Undercity);
+    let place = if in_camp { Some(0) } else { halls.as_ref().map(|halls| halls.0.halls.len()) };
     let tiles = terrain.tiles();
-    let look = GroundLook::of(hero.realm);
-    let lava = Mood::of(hero.realm).lava;
+    let look = GroundLook::on(*screen.get(), hero.realm);
+    let lava = Mood::on(*screen.get(), hero.realm).lava;
     let low = profile.settings.graphics.is_low();
     let view = view_area(camera.single().ok(), Vec2::from(tiles.spawn_point()));
     let (keep_min, keep_max) = chunks_over(view, KEEP_MARGIN);
@@ -375,7 +378,7 @@ pub(crate) fn stream(
         chunks_to_bake(&terrain, view, DRAW_MARGIN, |chunk| shown.0.contains_key(&chunk))
     {
         let (left, bottom) = (chunk_x * CHUNK_TILES, chunk_y * CHUNK_TILES);
-        let baked = in_camp.then(|| camp.0.get(&(chunk_x, chunk_y)).cloned()).flatten();
+        let baked = place.and_then(|place| camp.0.get(&(place, chunk_x, chunk_y)).cloned());
         let material = baked.unwrap_or_else(|| {
             let mut image = bake_chunk(tiles, &sprites, look, left, bottom);
             // Where two kinds of ground meet, the edge wanders and rounds off
@@ -389,7 +392,12 @@ pub(crate) fn stream(
             // Past the camp's cliff there is only sky (#447).
             if in_camp {
                 let fire = Vec2::from(tiles.spawn_point());
-                wet |= cut_sky(&mut image, &tuning.hub.trail, fire, left, bottom);
+                let past = |at: Vec2| tuning.hub.trail.past_rim(ViewAngle::get().to_screen(at - fire).into());
+                wet |= cut_off(&mut image, past, left, bottom);
+            }
+            // And round the undercity's halls only the dark.
+            if let Some(halls) = &halls {
+                wet |= cut_off(&mut image, |at| halls.0.off(Halls::from_world(at).into()), left, bottom);
             }
             // Molten ground glows where it is hot, even in the shade.
             let glow = (lava > 0.0).then(|| images.add(glow_mask(&image)));
@@ -403,8 +411,8 @@ pub(crate) fn stream(
                 ..default()
             })
         });
-        if in_camp {
-            camp.0.entry((chunk_x, chunk_y)).or_insert_with(|| material.clone());
+        if let Some(place) = place {
+            camp.0.entry((place, chunk_x, chunk_y)).or_insert_with(|| material.clone());
         }
         let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE;
         let origin = to_3d(corner, 0.0);
@@ -463,13 +471,13 @@ const RIM_STONE: [(f32, [u8; 3]); 4] =
 /// How far the edge wanders in and out, in world units.
 const RIM_WANDER: f32 = 5.0;
 
-/// Cuts away the ground past the cliff's edge in the baked chunk whose
-/// bottom-left tile is `(left, bottom)`, and lays bare stone along it.
-/// `fire` is the camp's middle in the world. Whether any was cut.
-fn cut_sky(image: &mut Image, trail: &Trail, fire: Vec2, left: i32, bottom: i32) -> bool {
-    let angle = ViewAngle::get();
-    let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE - fire;
-    let past = |at: Vec2| trail.past_rim(angle.to_screen(corner + at).into());
+/// Cuts away the ground past an edge (the camp's cliff, the undercity's
+/// floor) in the baked chunk whose bottom-left tile is `(left, bottom)`, and
+/// lays bare stone along it. `off` is how far past it a point of the world is,
+/// below zero on the ground. Whether any was cut.
+fn cut_off(image: &mut Image, off: impl Fn(Vec2) -> f32, left: i32, bottom: i32) -> bool {
+    let corner = Vec2::new(left as f32, bottom as f32) * TILE_SIZE;
+    let past = |at: Vec2| off(corner + at);
     let side = SIDE as f32;
     // Most chunks are nowhere near it: the edge is a line, so look coarsely.
     let steps = || (0..=8).map(|step| step as f32 / 8.0 * side);
@@ -768,8 +776,9 @@ pub(crate) fn set_up_water(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    // The camp has no water, and past its cliff the sky shows from below.
-    if *screen.get() == GameState::Hearth {
+    // The camp has no water, and past its cliff the sky shows from below, as the
+    // dark does round the undercity.
+    if *screen.get() != GameState::InRun {
         commands.remove_resource::<Water>();
         return;
     }
@@ -860,9 +869,10 @@ pub(crate) fn register(app: &mut App) {
     app.init_resource::<Shown>()
         .init_resource::<ChunkQuad>()
         .init_resource::<CampGround>()
-        .init_resource::<Models>()
-        .add_systems(OnExit(GameState::InRun), forget)
-        .add_systems(OnExit(GameState::Hearth), forget);
+        .init_resource::<Models>();
+    for screen in WORLD_SCREENS {
+        app.add_systems(OnExit(screen), forget);
+    }
 }
 
 #[cfg(test)]
@@ -925,7 +935,8 @@ mod tests {
                 RenderAssetUsages::RENDER_WORLD,
             );
             let (left, bottom) = (chunk.x as i32 * CHUNK_TILES, chunk.y as i32 * CHUNK_TILES);
-            cut_sky(&mut image, &hub.trail, fire, left, bottom);
+            let past = |at: Vec2| hub.trail.past_rim(angle.to_screen(at - fire).into());
+            cut_off(&mut image, past, left, bottom);
             let inside = at - chunk * side;
             let index = (SIDE - 1 - inside.y as usize) * SIDE + inside.x as usize;
             image.data.unwrap()[index * 4 + 3]

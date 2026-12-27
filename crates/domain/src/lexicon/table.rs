@@ -316,6 +316,11 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HallBeaten => ["{0} / {1} beaten", "{0} / {1} yenildi"],
         FoeSlain => ["Slain: {0}", "Yenilen: {0}"],
         FoeUnknown => ["Under the cloth", "Örtünün altında"],
+        HallShut => {
+            ["The gate is barred. It opens once {0} does.", "Kapı sürgülü. {0} açılınca bu kapı da açılır."]
+        }
+        HallHintKeys => ["Move with WASD, back up with Esc", "WASD ile yürü, Esc ile yukarı çık"],
+        HallHintTouch => ["Tap a statue to walk over to it", "Yanına gitmek için bir heykele dokun"],
         FoeUnknownBlurb => [
             "You have not beaten this one yet. Do, and the cloth comes off.",
             "Bunu henüz yenmedin. Yenersen örtüsü kalkar.",

@@ -266,6 +266,8 @@ pub enum SpriteId {
     TileCinderScrub,
     TileAshfall,
     TileScorched,
+    /// Worn flagstones: the undercity's floor.
+    TileHall,
     TileMoltenBank,
     TileLava,
     CharredTree,
@@ -425,6 +427,8 @@ pub enum SpriteId {
     StatueCloth,
     /// 48x48 of the undercity's wall, tiling both ways.
     HallWall,
+    /// 48x48 gate in that wall: its bars down, then open.
+    HallGate,
     /// 24x34 light in the realm gate, in greys, tinted by the realm.
     CampPortal,
     /// 40x32 felt yurt.
@@ -622,7 +626,7 @@ pub enum SpriteId {
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 314] = [
+    pub const ALL: [SpriteId; 316] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -792,6 +796,7 @@ impl SpriteId {
         SpriteId::TileCinderScrub,
         SpriteId::TileAshfall,
         SpriteId::TileScorched,
+        SpriteId::TileHall,
         SpriteId::TileMoltenBank,
         SpriteId::TileLava,
         SpriteId::CharredTree,
@@ -869,6 +874,7 @@ impl SpriteId {
         SpriteId::StatuePlinth,
         SpriteId::StatueCloth,
         SpriteId::HallWall,
+        SpriteId::HallGate,
         SpriteId::CampPortal,
         SpriteId::CampYurt,
         SpriteId::CampSign,

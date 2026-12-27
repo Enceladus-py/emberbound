@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use emberbound_core::ground::tile_hash;
-use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain, TorchLight};
+use emberbound_core::{GameState, HeroState, MainCamera, Player, Terrain, TorchLight, TorchTint};
 use emberbound_domain::world::{Tile, WorldMap};
 
 use crate::light::Mood;
@@ -142,8 +142,9 @@ pub(crate) fn set_up(
         HeroRing,
         DespawnOnExit(*screen.get()),
     ));
-    // In a run it is lit once the night falls (#619), if not before.
-    if *screen.get() == GameState::InRun {
+    // In a run it is lit once the night falls (#619), if not before. The camp
+    // has its fire.
+    if *screen.get() != GameState::Hearth {
         commands.spawn((
             PointLight {
                 intensity: lantern_light(&mood),
@@ -239,19 +240,20 @@ pub(crate) struct TorchLamp(Entity);
 pub(crate) fn light_torches(
     mut commands: Commands,
     time: Res<Time>,
-    torches: Query<(Entity, &TorchLight, &Transform)>,
+    torches: Query<(Entity, &TorchLight, &Transform, Option<&TorchTint>)>,
+    screen: Res<State<GameState>>,
     mut lamps: Query<(&TorchLamp, &mut PointLight)>,
 ) {
     let t = time.elapsed_secs();
     let mut lit = Vec::new();
     for (lamp, mut light) in &mut lamps {
         lit.push(lamp.0);
-        let glow = torches.get(lamp.0).map_or(0.0, |(_, torch, _)| torch.0);
+        let glow = torches.get(lamp.0).map_or(0.0, |(_, torch, ..)| torch.0);
         let phase = lamp.0.index_u32() as f32 * 1.7;
         let wave = (t * 8.1 + phase).sin() * 0.6 + (t * 13.3 + phase * 2.0).sin() * 0.4;
         light.intensity = lumens(TORCH_LUX, TORCH_LIT) * glow * (1.0 + FLICKER * wave);
     }
-    for (torch, light, foot) in &torches {
+    for (torch, light, foot, tint) in &torches {
         if light.0 <= 0.0 || lit.contains(&torch) {
             continue;
         }
@@ -260,13 +262,13 @@ pub(crate) fn light_torches(
             PointLight {
                 intensity: 0.0,
                 range: TORCH_RANGE,
-                color: FIRE_COLOR,
+                color: tint.map_or(FIRE_COLOR, |tint| tint.0),
                 shadow_maps_enabled: false,
                 ..default()
             },
             Transform::from_translation(at),
             TorchLamp(torch),
-            DespawnOnExit(GameState::Hearth),
+            DespawnOnExit(*screen.get()),
         ));
     }
 }
@@ -407,7 +409,9 @@ mod tests {
     #[test]
     fn a_torch_is_lit_once_and_as_brightly_as_it_burns() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins).add_systems(Update, light_torches);
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .init_state::<GameState>()
+            .add_systems(Update, light_torches);
         let dark = app.world_mut().spawn((TorchLight(0.0), Transform::default())).id();
         app.world_mut().spawn((TorchLight(1.0), Transform::from_xyz(50.0, 0.0, 0.0)));
         let lights = |app: &mut App| {

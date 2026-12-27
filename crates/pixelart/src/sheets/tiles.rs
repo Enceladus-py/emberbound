@@ -12,7 +12,7 @@
 //! out on it. The sun and sky shade it in 3D.
 
 use super::hash;
-use crate::canvas::{Canvas, Rgba};
+use crate::canvas::{Canvas, Rgba, rgb};
 use crate::palette::{
     BARK_DARK, BLUE, COAL, CORAL, CREAM, DRIFT, DRIFT_DEEP, DRIFT_SHADE, DUNE, DUNE_CREST, DUNE_TROUGH,
     FROST, GOLD, ICE, LAGOON, LAGOON_CREST, LAGOON_DEEP, LAGOON_FOAM, LEAF, MAROON, MEADOW, MEADOW_DEEP,
@@ -567,6 +567,31 @@ pub fn ashfall() -> Vec<Canvas> {
             tile.row(x, y, 3, BASALT_GLINT);
             tile.row(x - 1, y + 1, 4, BASALT_GLINT);
             tile.put(x + (bits % 2) as i32, y, ASH_PALE);
+        }
+        tile
+    })
+}
+
+/// Worn flagstones, the undercity's floor: a slab a tile, chipped here and
+/// there, dark joints between them.
+pub fn flagstones() -> Vec<Canvas> {
+    const SLABS: [Rgba; 3] = [rgb(0x5d586b), rgb(0x565164), rgb(0x625d70)];
+    const LIGHT: Rgba = rgb(0x6f697e);
+    const DARK: Rgba = rgb(0x4a4557);
+    const JOINT: Rgba = rgb(0x393545);
+    variants(|v| {
+        let mut tile = Tile::filled(SLABS[v as usize % SLABS.len()]);
+        for (x, y, bits) in spots(1700 + v, 3, 40) {
+            match bits % 3 {
+                0 => tile.row(x, y, 2, DARK),
+                1 => tile.put(x, y, LIGHT),
+                _ => tile.put(x, y, DARK),
+            }
+        }
+        for i in 0..16 {
+            tile.put(i, 1, LIGHT);
+            tile.put(i, 0, JOINT);
+            tile.put(0, i, JOINT);
         }
         tile
     })

@@ -86,7 +86,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         CampStairs => (32, 28),
         StatuePlinth => (36, 14),
         StatueCloth => (24, 30),
-        HallWall => (48, 48),
+        HallWall | HallGate => (48, 48),
         CampGate => (40, 48),
         CampPortal => (24, 34),
         CampYurt | CampStall => (40, 32),
@@ -240,6 +240,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         | TileCinderScrub
         | TileAshfall
         | TileScorched
+        | TileHall
         | TileMoltenBank
         | TileLava
         | BasaltRock
@@ -369,6 +370,7 @@ fn ground_tiles_are_fully_opaque() {
         TileCinderScrub,
         TileAshfall,
         TileScorched,
+        TileHall,
         TileMoltenBank,
         TileLava,
     ] {

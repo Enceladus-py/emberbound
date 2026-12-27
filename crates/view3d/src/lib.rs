@@ -103,7 +103,7 @@ impl Plugin for View3dPlugin {
         app.init_resource::<twins::BodyLight>().init_resource::<sky::Skies>();
         steps::register(app);
         finish::register(app);
-        // The world is on screen in a run and in the Hearth camp (#424).
+        // The world is on screen in a run, in the Hearth camp (#424) and in the undercity.
         for screen in WORLD_SCREENS {
             app.add_systems(OnEnter(screen), decide.after(RunSetup::Reset).before(RunSetup::Spawn))
                 .add_systems(
@@ -125,7 +125,11 @@ impl Plugin for View3dPlugin {
                     terrain::stream,
                     terrain::water,
                     // Gameplay frozen (a boon pick, a pause) keeps its velocity: no steps then.
-                    steps::kick_up.run_if(emberbound_core::fighting.or_else(in_state(GameState::Hearth))),
+                    steps::kick_up.run_if(
+                        emberbound_core::fighting
+                            .or_else(in_state(GameState::Hearth))
+                            .or_else(in_state(GameState::Undercity)),
+                    ),
                     steps::drift,
                     terrain::bend_grass,
                     terrain::cut_away,
