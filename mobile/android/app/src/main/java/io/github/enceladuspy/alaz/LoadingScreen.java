@@ -206,7 +206,7 @@ class LoadingScreen extends View {
         // Rounded up, it may reach a little past the right and bottom edges.
         place.set(0, 0, width * scale, height * scale);
         ground = (int) Math.round(height * 0.68);
-        moonX = (int) Math.round(width * 0.8);
+        moonX = (int) Math.round(width * 0.85);
         moonY = (int) Math.round(height * 0.26);
         picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         backdrop = Bitmap.createBitmap(standing(), width, height, Bitmap.Config.ARGB_8888)
@@ -217,12 +217,12 @@ class LoadingScreen extends View {
         canvas.drawBitmap(shaded(yurt, 0x1a1428, 0.2f), width / 2 - 78, ground - 25, null);
         mirrored(canvas, shaded(yurt, 0x1a1428, 0.53f), width / 2 + 100, ground - 28);
         // The title.
-        int x = Math.round((width - measure("ALAZ", 4)) / 2f);
-        write(canvas, "ALAZ", x + 1, 12, 4, NIGHT);
-        write(canvas, "ALAZ", x, 10, 4, TITLE);
-        x = Math.round((width - measure("DRAGON BOND", 1)) / 2f);
-        write(canvas, "DRAGON BOND", x + 1, 45, 1, NIGHT);
-        write(canvas, "DRAGON BOND", x, 44, 1, 0xffefdba6);
+        int x = Math.round((width - measure("ALAZAR", 3)) / 2f);
+        write(canvas, "ALAZAR", x + 1, 16, 3, NIGHT);
+        write(canvas, "ALAZAR", x, 14, 3, TITLE);
+        x = Math.round((width - measure("DRAGON OF EMBERS", 1)) / 2f);
+        write(canvas, "DRAGON OF EMBERS", x + 1, 42, 1, NIGHT);
+        write(canvas, "DRAGON OF EMBERS", x, 41, 1, 0xffefdba6);
     }
 
     /** The sky, the moon, the mountains and the steppe. */
@@ -325,7 +325,7 @@ class LoadingScreen extends View {
         for (int i = 0; i < 40; i++) {
             int x = (int) (noise(i) * width);
             int y = (int) (noise(i + 60) * ground * 0.55);
-            boolean title = y > 6 && y < 52 && Math.abs(x - middle) < 52;
+            boolean title = y > 6 && y < 52 && Math.abs(x - middle) < 58;
             if (title || Math.hypot(x - moonX, y - moonY) < 24) continue;
             boolean bright = noise(i + Math.floor(now / 700.0 + noise(i) * 9)) > 0.25;
             box(canvas, bright ? 0xffefdba6 : 0xff5b3a55, x, y, 1, 1);

@@ -20,7 +20,7 @@ use crate::{companion, forge, objective, profile};
 pub(super) fn entry(key: Key) -> [&'static str; 2] {
     use Key::*;
     match key {
-        GameName => same("Alaz"),
+        GameName => same("Alazar"),
         HeroName => same("Tamrin"),
         HeroOrder => same("Alazar"),
         CompanionName => same("Kivo"),
@@ -359,7 +359,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ShareButton => ["Share", "Paylaş"],
         ShareCopied => ["Copied!", "Kopyalandı!"],
         ShareFailed => ["Can't share here", "Burada paylaşılamıyor"],
-        ShareDaily => ["Alaz daily #{0} - {1}", "Alaz günün sınavı #{0} - {1}"],
+        ShareDaily => ["Alazar daily #{0} - {1}", "Alazar günün sınavı #{0} - {1}"],
         ShareCleared => ["Cleared in {0}", "{0} içinde temizlendi"],
         ShareFell => ["Fell at {0}", "{0} anında düştü"],
         ShareTally => ["{0} slain, {1}/{2} bosses", "{0} canavar, {1}/{2} boss"],

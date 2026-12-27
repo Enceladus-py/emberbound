@@ -1652,7 +1652,7 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()).set(WindowPlugin {
             primary_window: Some(Window {
-                title: "Alaz: Dragon Bond (shots)".into(),
+                title: "Alazar: Dragon of Embers (shots)".into(),
                 resolution: WindowResolution::new(width, height).with_scale_factor_override(1.0),
                 // Measured frames do not wait for the screen.
                 present_mode: if measure { PresentMode::AutoNoVsync } else { PresentMode::default() },

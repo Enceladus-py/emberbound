@@ -7,9 +7,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Alaz" />
-    <title>Alaz: Dragon Bond</title>
-    <meta name="description" content="Alaz: Dragon Bond - a pixel-art dragon action RPG that runs in your browser." />
+    <meta name="apple-mobile-web-app-title" content="Alazar" />
+    <title>Alazar: Dragon of Embers</title>
+    <meta name="description" content="Alazar: Dragon of Embers - a pixel-art dragon action RPG that runs in your browser." />
     <script>
       // Browsers start audio suspended until the player does something. Keep
       // every AudioContext the game makes (before it loads, so none is missed)
@@ -73,8 +73,8 @@
   </head>
   <body>
     <div id="frame"><canvas id="game" tabindex="0"></canvas></div>
-    <div id="loading" role="progressbar" aria-label="Alaz: Dragon Bond" aria-valuemin="0" aria-valuemax="100" data-wasm-bytes="0"><canvas></canvas></div>
-    <div id="rotate" class="notice"><div>TURN YOUR DEVICE SIDEWAYS<span>ALAZ IS PLAYED IN LANDSCAPE</span></div></div>
+    <div id="loading" role="progressbar" aria-label="Alazar: Dragon of Embers" aria-valuemin="0" aria-valuemax="100" data-wasm-bytes="0"><canvas></canvas></div>
+    <div id="rotate" class="notice"><div>TURN YOUR DEVICE SIDEWAYS<span>ALAZAR IS PLAYED IN LANDSCAPE</span></div></div>
     <script>
       // The loading screen (#438): the camp at night in the game's own
       // sprites, over a bar that follows the download. Drawn in code on a
@@ -159,7 +159,7 @@
           : { load: "KINDLING THE EMBERS", wake: "WAKING THE DRAGON", fail: "COULD NOT LOAD - TAP TO TRY AGAIN" };
         if (turkish) {
           document.documentElement.lang = "tr";
-          document.querySelector("#rotate div").innerHTML = "CİHAZINI YAN ÇEVİR<span>ALAZ YATAY EKRANDA OYNANIR</span>";
+          document.querySelector("#rotate div").innerHTML = "CİHAZINI YAN ÇEVİR<span>ALAZAR YATAY EKRANDA OYNANIR</span>";
         }
 
         // --- How far it has come -------------------------------------------
@@ -303,12 +303,12 @@
           c.drawImage(yurt, fx - 78, ground - 25);
           c.save(); c.translate(fx + 100, ground - 28); c.scale(-1, 1); c.drawImage(farYurt, 0, 0); c.restore();
           // The title.
-          const title = "ALAZ", size = 4, left = Math.round((W - measure(title, size)) / 2), top = 10;
+          const title = "ALAZAR", size = 3, left = Math.round((W - measure(title, size)) / 2), top = 14;
           write(c, title, left + 1, top + 2, "#12101a", size);
           write(c, title, left, top, (row) => ["#fdf1b0", "#facd4e", "#facd4e", "#f5932e", "#f5932e", "#ee6a4c", "#c23a3e"][row], size);
-          const under = "DRAGON BOND", start = Math.round((W - measure(under)) / 2);
-          write(c, under, start + 1, top + 35, "#12101a");
-          write(c, under, start, top + 34, "#efdba6");
+          const under = "DRAGON OF EMBERS", start = Math.round((W - measure(under)) / 2);
+          write(c, under, start + 1, top + 28, "#12101a");
+          write(c, under, start, top + 27, "#efdba6");
         };
         const resize = () => {
           const { innerWidth: w, innerHeight: h } = window;
@@ -317,7 +317,7 @@
           Object.assign(canvas, { width: W, height: H });
           Object.assign(canvas.style, { width: `${W * scale}px`, height: `${H * scale}px` });
           ground = Math.round(H * 0.68);
-          moon = [Math.round(W * 0.8), Math.round(H * 0.26)];
+          moon = [Math.round(W * 0.85), Math.round(H * 0.26)];
           paint();
         };
 
@@ -326,7 +326,7 @@
           c.drawImage(backdrop, 0, 0);
           for (let i = 0; i < 40; i++) {
             const x = Math.floor(noise(i) * W), y = Math.floor(noise(i + 60) * ground * 0.55);
-            if (Math.hypot(x - moon[0], y - moon[1]) < 24 || (y > 6 && y < 52 && Math.abs(x - fx) < 52)) continue;
+            if (Math.hypot(x - moon[0], y - moon[1]) < 24 || (y > 6 && y < 52 && Math.abs(x - fx) < 58)) continue;
             c.fillStyle = noise(i + Math.floor(now / 700 + noise(i) * 9)) > 0.25 ? "#efdba6" : "#5b3a55";
             c.fillRect(x, y, 1, 1);
           }

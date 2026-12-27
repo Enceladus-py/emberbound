@@ -1,4 +1,4 @@
-# Alaz: Dragon Bond
+# Alazar: Dragon of Embers
 
 A pixel-art dragon action RPG that runs in the browser, written in Rust with
 [Bevy](https://bevyengine.org) and compiled to WebAssembly.
