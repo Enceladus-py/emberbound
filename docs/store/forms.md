@@ -15,7 +15,7 @@ purchases or cloud saves are added (#76, #77), all of this and the privacy polic
 | Why? | Analytics | To balance the game |
 | Encrypted in transit? | Yes | HTTPS only |
 | Can users ask for their data to be deleted? | No | Nothing in it says whose it is. The policy says so |
-| Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html` ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so on the web and Android, not yet on iOS |
+| Privacy policy | `https://enceladus-py.github.io/emberbound/privacy.html` ([README](README.md)) | It must be a public web page, not a PDF, and linked **inside the app** too: Settings does so |
 | Account creation | None | |
 
 An app built without the repository's `STATS_URL` sends nothing and never asks.
