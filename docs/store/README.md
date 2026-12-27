@@ -32,11 +32,10 @@ The same screenshots do for tablets there (16:9, sides of at least 1080 px). The
 ## The privacy policy's page
 
 Each web build puts the policy up beside the game (`https://enceladus-py.github.io/emberbound/privacy.html`,
-`privacy-tr.html`), and Settings links to it on the web and Android. A blank (`[…]`) left in either language stops both.
+`privacy-tr.html`), and Settings links to it on the web, Android and iOS. A blank (`[…]`) left in either language stops both.
 Set the date at the top when the policy changes. To look at the pages before:
 `cargo run -p emberbound_domain --example privacy -- target/privacy`.
 
 ## Still to decide or do (the owner)
 
-- On iOS Settings has no link to the policy yet (`share::open_page` does nothing there), which the App Store asks for.
 - The app's ID, final with the first upload (#74), and a Google Play developer account.
