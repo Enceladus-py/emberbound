@@ -45,10 +45,10 @@ jobs:
         run: |
           build=true
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            # The commit of the .ipa that is out, if one is.
-            out="$(gh release view nightly --json assets,targetCommitish \
-              -q 'select(any(.assets[]; .name == "Alaz-unsigned.ipa")) | .targetCommitish' || true)"
-            if [ "$out" = "$GITHUB_SHA" ]; then build=false; fi
+            # The notes of the .ipa that is out, if one is, link to its commit.
+            out="$(gh release view nightly --json assets,body \
+              -q 'select(any(.assets[]; .name == "Alaz-unsigned.ipa")) | .body' || true)"
+            if [[ "$out" == *"/commit/$GITHUB_SHA"* ]]; then build=false; fi
           fi
           echo "build=$build" | tee -a "$GITHUB_OUTPUT"
 
@@ -139,12 +139,21 @@ jobs:
           build="$(git rev-list --count HEAD)"
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           cat > notes.md <<END
-          Version $version, build $build. Built $(date -u +%Y-%m-%d) from ${GITHUB_SHA:0:7}, for iPhone and iPad with iOS 16 and newer.
+          Version $version, build $build. Built $(date -u +%Y-%m-%d) from [${GITHUB_SHA:0:7}](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA), for iPhone and iPad with iOS 16 and newer.
 
           **Alaz-unsigned.ipa** is not signed, so it does not install by itself: a tool such as Sideloadly or AltStore signs it with your own Apple ID. With a free one it runs for 7 days, then has to be signed again.
 
           The Android apps are on [android-latest](https://github.com/$GITHUB_REPOSITORY/releases/tag/android-latest).
           END
-          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
-          gh release create nightly Alaz-unsigned.ipa --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "iOS $version-build.$build" --notes-file notes.md
+          title="iOS $version-build.$build"
+          # Changed in place, so that a failure leaves the page up. The notes
+          # name the commit, not the tag: GitHub refuses this token a tag on a
+          # commit whose workflow files main has changed since, and main moves
+          # on while this builds. The notes come last: they say it is out.
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly Alaz-unsigned.ipa --clobber
+            gh release edit nightly --prerelease --title "$title" --notes-file notes.md
+          else
+            gh release create nightly Alaz-unsigned.ipa --prerelease --latest=false \
+              --title "$title" --notes-file notes.md
+          fi
