@@ -275,6 +275,7 @@ pub(crate) fn light_torches(
 
 /// Keeps the lantern over the hero and the ring under their feet.
 pub(crate) fn follow_hero(
+    detail: Res<crate::Detail>,
     player: Query<&Transform, (With<Player>, Without<Lantern>, Without<HeroRing>)>,
     mut lantern: Query<&mut Transform, (With<Lantern>, Without<HeroRing>)>,
     mut ring: Query<&mut Transform, (With<HeroRing>, Without<Lantern>)>,
@@ -287,7 +288,7 @@ pub(crate) fn follow_hero(
     if let Ok(mut ring) = ring.single_mut() {
         // A hair above the ground, so it never flickers into it, and moving
         // as the hero does.
-        ring.translation = to_3d(at, 0.2) + crate::on_screen(-Vec2::Y * RING_DROP) + crate::onto_grid(at);
+        ring.translation = to_3d(at, 0.2) + crate::on_screen(-Vec2::Y * RING_DROP) + detail.step(at);
     }
 }
 

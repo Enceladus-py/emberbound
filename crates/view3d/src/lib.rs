@@ -8,7 +8,7 @@
 //! ## How it lines up with the 2D game
 //!
 //! A 3D scene is rendered by an angled orthographic camera into a small
-//! image, [`DETAIL`] texels to a world unit (one art pixel), and that image
+//! image, [`Detail`] texels to a world unit (one art pixel), and that image
 //! is laid in the 2D world under everything else ([`Stage`]). What the 3D
 //! view does not draw itself (the interface, damage numbers) stays 2D on top.
 //!
@@ -76,7 +76,8 @@ use bevy::render::view::{DebandDither, Msaa, Tonemapping};
 use bevy::transform::TransformSystems;
 use emberbound_core::ground::FALLBACK_HALF_VIEW;
 use emberbound_core::{
-    GameState, HeroState, MainCamera, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer, world_shown,
+    GameState, HeroState, MainCamera, PlayerProfile, RunSetup, View3d, ViewAngle, WORLD_SCREENS, layer,
+    world_shown,
 };
 
 /// Texels of the 3D image to a world unit (one art pixel), each way.
@@ -85,7 +86,39 @@ use emberbound_core::{
 /// smoothly, so walking they jump back and forth on the screen by a texel. With
 /// one to an art pixel that was a blur on a large, quick screen (#75), and
 /// keeping the hero still instead made the whole ground jump.
-const DETAIL: u32 = 3;
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Detail(u32);
+
+impl Detail {
+    const HIGH: Self = Self(3);
+    /// On Low graphics quality, for slow phones: a ninth of the texels to draw.
+    const LOW: Self = Self(1);
+
+    /// The whole texel nearest to `at`, in screen units.
+    pub(crate) fn snap(self, at: Vec2) -> Vec2 {
+        (at * self.0 as f32).round() / self.0 as f32
+    }
+
+    /// The step across the ground that puts what stands at `at` in the 2D world
+    /// on a whole texel of the picture. Always there, its pixels meet the
+    /// picture's the same way however far it has walked, and it keeps its
+    /// shape; and all that stands at the same place takes the same step.
+    pub(crate) fn step(self, at: Vec2) -> Vec3 {
+        let shows = ViewAngle::get().to_screen(at);
+        on_screen(self.snap(shows) - shows)
+    }
+}
+
+impl Default for Detail {
+    fn default() -> Self {
+        Self::HIGH
+    }
+}
+
+/// Follows the player's graphics quality, changed mid-run too.
+fn choose_detail(profile: Res<PlayerProfile>, mut detail: ResMut<Detail>) {
+    detail.set_if_neq(if profile.settings.graphics.is_low() { Detail::LOW } else { Detail::HIGH });
+}
 
 /// How steeply the 3D camera looks down: 35 degrees below the horizon, low
 /// enough that models show their bodies, high enough to see the field.
@@ -106,7 +139,7 @@ pub struct View3dPlugin;
 
 impl Plugin for View3dPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<View3d>();
+        app.init_resource::<View3d>().init_resource::<Detail>();
         terrain::register(app);
         twins::register(app);
         app.init_resource::<twins::BodyLight>().init_resource::<sky::Skies>();
@@ -130,6 +163,7 @@ impl Plugin for View3dPlugin {
             PostUpdate,
             (
                 (
+                    choose_detail,
                     follow_camera,
                     terrain::stream,
                     terrain::water,
@@ -224,31 +258,18 @@ pub(crate) fn screen_to_ground(step: Vec2) -> Vec2 {
     ViewAngle::get().to_ground(step)
 }
 
-/// The step across the ground that puts what stands at `at` in the 2D world on
-/// a whole texel of the picture. Always there, its pixels meet the picture's
-/// the same way however far it has walked, and it keeps its shape; and all
-/// that stands at the same place takes the same step.
-pub(crate) fn onto_grid(at: Vec2) -> Vec3 {
-    let shows = ViewAngle::get().to_screen(at);
-    on_screen(onto_texels(shows) - shows)
-}
-
-/// The whole texel nearest to `at`, in screen units.
-pub(crate) fn onto_texels(at: Vec2) -> Vec2 {
-    (at * DETAIL as f32).round() / DETAIL as f32
-}
-
 /// The camera's turn: looking down at [`PITCH`].
 pub(crate) fn facing_camera() -> Quat {
     Quat::from_rotation_x(-PITCH)
 }
 
-/// The image the 3D scene is drawn into, and its size in world units:
-/// [`DETAIL`] texels each.
+/// The image the 3D scene is drawn into, its size in world units and how many
+/// texels each has.
 #[derive(Resource, Debug)]
 struct Stage {
     target: Handle<Image>,
     size: UVec2,
+    detail: Detail,
 }
 
 /// The camera that draws the 3D scene into the [`Stage`].
@@ -270,8 +291,9 @@ fn set_up(
 ) {
     let scope = DespawnOnExit(*screen.get());
     // Sized on the first frame, from the 2D camera's view.
-    let target = images.add(stage_image(UVec2::splat(2)));
-    commands.insert_resource(Stage { target: target.clone(), size: UVec2::splat(2) });
+    let (size, detail) = (UVec2::splat(2), Detail::default());
+    let target = images.add(stage_image(size, detail));
+    commands.insert_resource(Stage { target: target.clone(), size, detail });
     let mood = light::Mood::on(*screen.get(), hero.realm);
 
     commands.spawn((
@@ -305,8 +327,8 @@ fn set_up(
 }
 
 /// An image of `size` world units for the 3D scene to be drawn into.
-fn stage_image(size: UVec2) -> Image {
-    let size = size * DETAIL;
+fn stage_image(size: UVec2, detail: Detail) -> Image {
+    let size = size * detail.0;
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.sampler = ImageSampler::nearest();
     image
@@ -339,6 +361,7 @@ pub(crate) fn ground_view(camera: (&Transform, &Projection)) -> (Vec2, Vec2) {
 /// Points the 3D camera at what the 2D camera shows, snapped to whole texels,
 /// sizes its image to the 2D camera's view, and lays the image there.
 fn follow_camera(
+    detail: Res<Detail>,
     main: Query<(&Transform, &Projection), (With<MainCamera>, Without<StageCamera>, Without<StageDisplay>)>,
     mut stage: ResMut<Stage>,
     mut images: ResMut<Assets<Image>>,
@@ -360,13 +383,15 @@ fn follow_camera(
     else {
         return;
     };
-    if size != stage.size {
+    let detail = *detail;
+    if (size, detail) != (stage.size, stage.detail) {
         // A new image, handed to both the camera that draws it and the finish
         // that shows it. One resized in place stays blank on the screen: the
         // finish goes on showing the texture it was first bound to (#433: a
         // phone turning, or going fullscreen, as the game opens).
-        stage.target = images.add(stage_image(size));
+        stage.target = images.add(stage_image(size, detail));
         stage.size = size;
+        stage.detail = detail;
         *target = RenderTarget::Image(stage.target.clone().into());
         if let Some(mut finish) = finishes.get_mut(&finish.0) {
             finish.stage = stage.target.clone();
@@ -375,7 +400,7 @@ fn follow_camera(
     // Snapped to whole texels on the screen, so the art's pixels sit on the
     // image's grid however the world is turned.
     let angle = ViewAngle::get();
-    let centre = angle.to_ground(onto_texels(angle.to_screen(centre)));
+    let centre = angle.to_ground(detail.snap(angle.to_screen(centre)));
     let rotation = facing_camera();
     transform.rotation = rotation;
     transform.translation = to_3d(centre, 0.0) + rotation * Vec3::Z * CAMERA_DISTANCE;
@@ -395,6 +420,8 @@ fn follow_camera(
 
 #[cfg(test)]
 mod tests {
+    use emberbound_domain::profile::GraphicsQuality;
+
     use super::*;
 
     #[test]
@@ -449,6 +476,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .insert_resource(Assets::<Image>::default())
             .insert_resource(Assets::<finish::Finish>::default())
+            .init_resource::<Detail>()
             .add_systems(Update, follow_camera);
         let (main, ..) = staged(app.world_mut(), view_of(300.0, 150.0));
         // There for whatever would lay the image by the hero.
@@ -472,7 +500,7 @@ mod tests {
                 in_image + view.to_screen(laid.translation.truncate() - camera)
             };
             ground.push(shows(to_3d(Vec2::ZERO, 0.0)));
-            stands.push(shows(to_3d(hero, 0.0) + onto_grid(hero)));
+            stands.push(shows(to_3d(hero, 0.0) + Detail::HIGH.step(hero)));
         }
         let step = view.to_screen(pace);
         for two in ground[180..].windows(2) {
@@ -481,22 +509,26 @@ mod tests {
         let middle = stands[180..].iter().sum::<Vec2>() / 180.0;
         for at in &stands[180..] {
             let off = (at - middle).abs().max_element();
-            assert!(off <= 0.5 / DETAIL as f32 + 0.02, "the hero is {off} off");
+            assert!(off <= 0.5 / Detail::HIGH.0 as f32 + 0.02, "the hero is {off} off");
         }
     }
 
-    /// A change of the window's size gives the camera and the finish one and
-    /// the same new image (#433).
+    /// A change of the window's size, or of the detail, gives the camera and
+    /// the finish one and the same new image (#433).
     #[test]
     fn a_change_of_size_hands_out_one_new_image() {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(Assets::<Image>::default())
             .insert_resource(Assets::<finish::Finish>::default())
+            .init_resource::<Detail>()
             .add_systems(Update, follow_camera);
         let world = app.world_mut();
         let (main, mut seen, finish) = staged(world, view_of(300.0, 150.0));
-        for (width, height) in [(300.0, 150.0), (260.0, 170.0)] {
+        for (width, height, detail) in
+            [(300.0, 150.0, Detail::HIGH), (260.0, 170.0, Detail::HIGH), (260.0, 170.0, Detail::LOW)]
+        {
+            app.insert_resource(detail);
             *app.world_mut().get_mut::<Projection>(main).unwrap() = view_of(width, height);
             app.update();
             let world = app.world_mut();
@@ -505,7 +537,7 @@ mod tests {
             let drawn = world.query_filtered::<&RenderTarget, With<StageCamera>>().single(world).unwrap();
             assert!(matches!(drawn, RenderTarget::Image(image) if image.handle == shown), "drawn into");
             let size = world.resource::<Assets<Image>>().get(&shown).unwrap().size();
-            assert_eq!(size, UVec2::new(covering(width), covering(height)) * DETAIL);
+            assert_eq!(size, UVec2::new(covering(width), covering(height)) * detail.0);
             app.update();
             assert_eq!(app.world().resource::<Stage>().target, shown, "kept while the size is");
             seen = shown;
@@ -515,10 +547,11 @@ mod tests {
     /// The 2D camera with this `view`, and the [`Stage`] with its camera and
     /// quad: the 2D camera, the image and the quad's finish.
     fn staged(world: &mut World, view: Projection) -> (Entity, Handle<Image>, Handle<finish::Finish>) {
-        let image = world.resource_mut::<Assets<Image>>().add(stage_image(UVec2::splat(2)));
+        let (size, detail) = (UVec2::splat(2), Detail::default());
+        let image = world.resource_mut::<Assets<Image>>().add(stage_image(size, detail));
         let finish = finish::Finish::new(image.clone(), light::Mood::CAMP);
         let finish = world.resource_mut::<Assets<finish::Finish>>().add(finish);
-        world.insert_resource(Stage { target: image.clone(), size: UVec2::splat(2) });
+        world.insert_resource(Stage { target: image.clone(), size, detail });
         let main = world.spawn((MainCamera, Transform::default(), view)).id();
         world.spawn((
             StageCamera,
@@ -528,6 +561,18 @@ mod tests {
         ));
         world.spawn((StageDisplay, Transform::default(), MeshMaterial2d(finish.clone())));
         (main, image, finish)
+    }
+
+    /// Low graphics quality draws no more texels than there are art pixels.
+    #[test]
+    fn low_quality_draws_the_least() {
+        let mut app = App::new();
+        app.init_resource::<PlayerProfile>().init_resource::<Detail>().add_systems(Update, choose_detail);
+        for (graphics, texels) in [(GraphicsQuality::Low, 1), (GraphicsQuality::High, 3)] {
+            app.world_mut().resource_mut::<PlayerProfile>().settings.graphics = graphics;
+            app.update();
+            assert_eq!(app.world().resource::<Detail>().0, texels, "{graphics:?}");
+        }
     }
 
     /// A 2D camera's view of `width` by `height`.

@@ -15,7 +15,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::ground::tile_hash;
 use emberbound_core::{GameState, MainCamera, PlayerProfile, Terrain, Tuning, ViewAngle};
 
-use crate::{CAMERA_DISTANCE, CAMERA_FAR, facing_camera, onto_texels, to_3d};
+use crate::{CAMERA_DISTANCE, CAMERA_FAR, Detail, facing_camera, to_3d};
 
 /// The sky's picture: wider and taller than any view, lag and all.
 const SIZE: UVec2 = UVec2::new(640, 300);
@@ -98,6 +98,7 @@ pub(crate) fn set_up(
 /// Keeps the sky behind the view, a little slower than the camera, and its
 /// stars twinkling.
 pub(crate) fn follow(
+    detail: Res<Detail>,
     time: Res<Time>,
     tuning: Res<Tuning>,
     terrain: Res<Terrain>,
@@ -110,11 +111,11 @@ pub(crate) fn follow(
     };
     let angle = ViewAngle::get();
     // Snapped as the 3D camera is, so the two share a grid.
-    let middle = onto_texels(angle.to_screen(main.translation.truncate()));
+    let middle = detail.snap(angle.to_screen(main.translation.truncate()));
     let fire = angle.to_screen(Vec2::from(terrain.tiles().spawn_point()));
     let rest = Vec2::from(tuning.hub.trail.ledge) + Vec2::Y * LOOK;
     let lag = ((rest - (middle - fire)) * LAG).clamp(-LAG_MOST, LAG_MOST);
-    let lag = onto_texels(lag);
+    let lag = detail.snap(lag);
     let turn = facing_camera();
     let eye = to_3d(angle.to_ground(middle), 0.0) + turn * Vec3::Z * CAMERA_DISTANCE;
     transform.translation = eye + turn * lag.extend(-DEPTH);
