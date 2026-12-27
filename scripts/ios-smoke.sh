@@ -1,47 +1,88 @@
 #!/usr/bin/env bash
-# Starts target/ios/simulator/Alaz.app in an iPhone simulator, takes screenshots while it
-# runs, and fails if the game stops. Pictures and logs go to the folder given.
+# Plays the first minute of target/ios/simulator/Alaz.app in a simulator as a new player:
+# starts the first run and taps through its boons, with a screenshot of each step.
+# Fails if the game stops, not if a tap does not arrive. Pictures and logs go to the folder given.
 #
-#   scripts/ios-smoke.sh ios-run
+#   scripts/ios-smoke.sh ios-run/ipad iPad    # or iPhone
+#
+# The taps need AXe (`brew install cameroncooke/axe/axe`).
 set -euo pipefail
-out="${1:?usage: scripts/ios-smoke.sh OUT_DIR}"
+usage="usage: scripts/ios-smoke.sh OUT_DIR iPhone|iPad"
+out="${1:?$usage}"
+kind="${2:?$usage}"
 app="$(dirname "$0")/../target/ios/simulator/Alaz.app"
 id=io.github.enceladuspy.alaz
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
-# The last iPhone listed: of the newest iOS installed.
-device="$(xcrun simctl list devices available | grep -E '^ +iPhone' | tail -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')"
-xcrun simctl list devices available | grep "$device"
+# The last one listed: of the newest iOS installed.
+listed="$(xcrun simctl list devices available | grep -E "^ +$kind" | tail -1)"
+echo "$listed"
+device="$(echo "$listed" | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 
-launched="$(SIMCTL_CHILD_RUST_BACKTRACE=1 xcrun simctl launch \
-    --stdout="$out/stdout.txt" --stderr="$out/stderr.txt" "$device" "$id")"
-echo "$launched"
-pid="${launched##*: }"
+# Starts the game; what it prints, a panic's message too, goes to files of that name.
+launch() {
+    local launched
+    launched="$(SIMCTL_CHILD_RUST_BACKTRACE=1 xcrun simctl launch \
+        --stdout="$out/$1-stdout.txt" --stderr="$out/$1-stderr.txt" "$device" "$id")"
+    echo "$launched"
+    pid="${launched##*: }"
+}
+launch first-start
 
-alive=yes
-for seconds in 10 20 40 60; do
-    sleep $((seconds - ${before:-0}))
-    before=$seconds
+shots=0
+# Waits, checks the game still runs, and takes a picture of the step just made.
+step() {
+    sleep "$2"
     # A simulated app is a process of the Mac's.
     if ! kill -0 "$pid" 2>/dev/null; then
-        alive=no
-        break
+        echo "::error::The game stopped at: $1 ($kind)."
+        exit 1
     fi
-    xcrun simctl io "$device" screenshot "$out/after-${seconds}s.png"
-    # Taken as the phone is held upright: turned to how the game is played.
-    sips -r 270 "$out/after-${seconds}s.png" > /dev/null
-done
+    shots=$((shots + 1))
+    local picture
+    picture="$out/$(printf %02d "$shots")-$1.png"
+    xcrun simctl io "$device" screenshot "$picture" 2>/dev/null
+    # Taken as the device is held upright: turned to how the game is played.
+    sips -r 270 "$picture" > /dev/null
+}
 
-xcrun simctl spawn "$device" log show --last 5m --style compact \
-    --predicate 'process == "emberbound"' > "$out/log.txt" || true
-cp ~/Library/Logs/DiagnosticReports/emberbound*.ips "$out/" 2>/dev/null || true
-if [ "$alive" = no ]; then
-    echo "::error::The game stopped within $seconds seconds."
-    tail -50 "$out/stdout.txt" "$out/stderr.txt" "$out/log.txt" || true
-    exit 1
-fi
+finish() {
+    xcrun simctl spawn "$device" log show --last 10m --style compact \
+        --predicate 'process == "emberbound"' > "$out/log.txt" || true
+    cp ~/Library/Logs/DiagnosticReports/emberbound*.ips "$out/" 2>/dev/null || true
+    xcrun simctl shutdown "$device" || true
+}
+# However this ends: a simulator left running slows the next one.
+trap finish EXIT
+
+# The middle of the screen, which is the same spot however the device is held.
+size="$(sips -g pixelWidth -g pixelHeight "$(xcrun simctl io "$device" screenshot "$out/size.png" > /dev/null 2>&1; echo "$out/size.png")")"
+rm "$out/size.png"
+scale=3
+[ "$kind" = iPad ] && scale=2
+x=$(($(echo "$size" | awk '/pixelWidth/ {print $2}') / scale / 2))
+y=$(($(echo "$size" | awk '/pixelHeight/ {print $2}') / scale / 2))
+# On a busy Mac AXe may lose the simulator. That says nothing of the game, which then plays on untouched.
+taps=yes
+tap() {
+    [ "$taps" = yes ] || return 0
+    if ! perl -e 'alarm 90; exec @ARGV' axe tap -x "$x" -y "$y" --udid "$device" > /dev/null; then
+        taps=no
+        echo "::warning::A tap failed, so the rest runs without any ($kind)."
+    fi
+}
+
+step opening 20
+# A new player starts in a run. Tapping the middle picks a boon when one is offered.
+for part in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    tap
+    step "run-$part" 10
+done
+# Again from the start.
 xcrun simctl terminate "$device" "$id"
-echo "The game ran for $seconds seconds."
+launch second-start
+step reopened 20
+echo "The game ran through on the $kind."

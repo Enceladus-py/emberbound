@@ -1,7 +1,7 @@
 name: Android APKs
 
 # Every merge to main builds the two Android apps and puts them on the
-# `nightly` pre-release (a fixed link), in place of the last ones: the game as
+# `android-latest` pre-release (a fixed link), in place of the last ones: the game as
 # players get it, and one with everything open. See docs/mobile.md.
 on:
   push:
@@ -17,7 +17,7 @@ permissions:
 
 # One at a time; of the merges that come meanwhile, only the last is built.
 concurrency:
-  group: nightly
+  group: android
   cancel-in-progress: false
 
 env:
@@ -89,6 +89,6 @@ jobs:
 
           They install side by side, each with a save of its own.
           END
-          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
-          gh release create nightly apks/alaz.apk apks/alaz-test.apk --prerelease --latest=false \
+          gh release delete android-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create android-latest apks/alaz.apk apks/alaz-test.apk --prerelease --latest=false \
             --target "$GITHUB_SHA" --title "Android $VERSION-build.$BUILD" --notes-file notes.md

@@ -27,6 +27,8 @@ rm -rf "$out"
 mkdir -p "$app"
 cp "${CARGO_TARGET_DIR:-target}/$target/$profile/emberbound" "$app/"
 cp mobile/ios/Info.plist "$app/Info.plist"
+# As the web version's are: the repository keeps no image files.
+cargo run --locked --quiet -p emberbound_pixelart --example icon -- "$app" ios
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Info.plist"

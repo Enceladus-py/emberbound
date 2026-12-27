@@ -133,7 +133,7 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# Fixes for Android phones that no release has yet: see third_party/README.md.
+# Fixes for phones and tablets that no release has yet: see third_party/README.md.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
 bevy_render = { path = "third_party/bevy_render" }

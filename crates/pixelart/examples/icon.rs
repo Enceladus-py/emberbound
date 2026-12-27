@@ -1,9 +1,10 @@
-//! Draws the web version's icons from the Android app's, so there is one
+//! Draws the web version's icons, or the iOS app's, from the Android app's, so there is one
 //! picture of it: Kivo with embers round him, over the steppe at night.
 //! Trunk runs it after a build (`Trunk.toml`), as the repository keeps no
 //! image files.
 //!
-//! `cargo run -p emberbound_pixelart --example icon -- dist`
+//! `cargo run -p emberbound_pixelart --example icon -- dist`, and with `ios`
+//! after the folder for the app's (`scripts/ios-app.sh`).
 
 #[path = "support/png.rs"]
 mod png;
@@ -21,7 +22,8 @@ const GRID: usize = 30;
 /// the row of the drawing in the middle. The middle 20 of the grid are what a
 /// phone's launcher shows of it; the browser's tab, being tiny, gets Kivo
 /// with less of the sky.
-const ICONS: [(&str, usize, usize, i32); 4] = [
+type Icon = (&'static str, usize, usize, i32);
+const WEB: [Icon; 4] = [
     // Android and desktop browsers ask for these two to install the game.
     ("icon-192.png", 192, 9, 15),
     ("icon-512.png", 512, 25, 15),
@@ -29,17 +31,26 @@ const ICONS: [(&str, usize, usize, i32); 4] = [
     ("apple-touch-icon.png", 180, 9, 15),
     ("favicon.png", 64, 4, 18),
 ];
+/// The iOS app's, named as `mobile/ios/Info.plist` and iOS look for them: an
+/// iPhone's at two densities, an iPad's and a large iPad's.
+const IOS: [Icon; 4] = [
+    ("AppIcon60x60@2x.png", 120, 6, 15),
+    ("AppIcon60x60@3x.png", 180, 9, 15),
+    ("AppIcon76x76@2x~ipad.png", 152, 8, 15),
+    ("AppIcon83.5x83.5@2x~ipad.png", 167, 8, 15),
+];
 
 use png::Rgb;
 
 fn main() {
     let folder = std::env::args().nth(1).expect("the folder to write into, dist");
+    let icons = if std::env::args().nth(2).as_deref() == Some("ios") { IOS } else { WEB };
     let mut grid = [[None; GRID]; GRID];
     for layer in LAYERS {
         draw(layer, &mut grid);
     }
     let grid = grid.map(|row| row.map(|color| color.expect("the background covers the icon")));
-    for (name, side, scale, middle_row) in ICONS {
+    for (name, side, scale, middle_row) in icons {
         // Centred, with the outermost pixels carried on to the edge.
         let cell = |at: usize, middle: i32| {
             let from_middle = (at as i32 - side as i32 / 2).div_euclid(scale as i32);

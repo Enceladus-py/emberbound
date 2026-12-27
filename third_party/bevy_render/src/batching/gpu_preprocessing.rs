@@ -1581,7 +1581,7 @@ impl FromWorld for GpuPreprocessingSupport {
         let adapter_info = RenderAdapterInfo::new(adapter.get_info());
 
         // Alaz: never on phones, see `third_party/README.md`.
-        let max_supported_mode = if cfg!(target_os = "android")
+        let max_supported_mode = if cfg!(any(target_os = "android", target_os = "ios"))
             || device.limits().max_compute_workgroup_size_x == 0
             || is_non_supported_android_device(&adapter_info)
             || adapter_info.backend == wgpu::Backend::Gl

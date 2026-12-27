@@ -2,9 +2,13 @@ name: iOS
 
 # Builds the iOS app, runs it in an iPhone simulator and keeps screenshots,
 # and packs an unsigned .ipa for a phone. Needs no Apple account. Runs by
-# hand, and on pull requests that change the iOS side. See docs/mobile.md.
+# hand, on pull requests that change the iOS side, and each night, when main
+# has changed. From main, an app that ran goes on the `nightly` pre-release
+# (a fixed link), in place of the last one. See docs/mobile.md.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "17 1 * * *"
   pull_request:
     paths:
       - 'mobile/ios/**'
@@ -16,7 +20,8 @@ permissions:
 
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  # Not while it may be publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Not macos-latest: an app built with Xcode 27 may not start (docs/mobile.md).
 env:
@@ -24,8 +29,30 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  changed:
+    name: Anything new
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # The commit of the .ipa that is out, if one is.
+            out="$(gh release view nightly --json assets,targetCommitish \
+              -q 'select(any(.assets[]; .name == "Alaz-unsigned.ipa")) | .targetCommitish' || true)"
+            if [ "$out" = "$GITHUB_SHA" ]; then build=false; fi
+          fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+
   simulator:
     name: Simulator
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -40,8 +67,20 @@ jobs:
       - name: Build
         # The harness profile: optimised, without the slow link-time step.
         run: PROFILE=sim scripts/ios-app.sh simulator
-      - name: Run it
-        run: scripts/ios-smoke.sh ios-run
+      # Kept so that it can be tried again without the build.
+      - run: ditto -c -k --keepParent target/ios/simulator/Alaz.app Alaz-simulator.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alaz-simulator-app
+          path: Alaz-simulator.zip
+          retention-days: 3
+      # Taps in the simulator, which Xcode has no command for.
+      - run: brew install cameroncooke/axe/axe
+      - name: Play it on an iPad
+        run: scripts/ios-smoke.sh ios-run/ipad iPad
+      - name: Play it on an iPhone
+        if: success() || failure()
+        run: scripts/ios-smoke.sh ios-run/iphone iPhone
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -52,20 +91,57 @@ jobs:
 
   device:
     name: Unsigned .ipa
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The build's number is how many commits main has, as on Android.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: BUILD=${{ github.run_number }} scripts/ios-app.sh device
+      - run: BUILD="$(git rev-list --count HEAD)" scripts/ios-app.sh device
       - uses: actions/upload-artifact@v7
         with:
           name: alaz-unsigned-ipa
           path: target/ios/device/Alaz-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: Publish
+    # Only an app that ran in the simulator.
+    needs: [simulator, device]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: alaz-unsigned-ipa
+      - name: Publish
+        run: |
+          build="$(git rev-list --count HEAD)"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          cat > notes.md <<END
+          Version $version, build $build. Built $(date -u +%Y-%m-%d) from ${GITHUB_SHA:0:7}, for iPhone and iPad with iOS 16 and newer.
+
+          **Alaz-unsigned.ipa** is not signed, so it does not install by itself: a tool such as Sideloadly or AltStore signs it with your own Apple ID. With a free one it runs for 7 days, then has to be signed again.
+
+          The Android apps are on [android-latest](https://github.com/$GITHUB_REPOSITORY/releases/tag/android-latest).
+          END
+          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
+          gh release create nightly Alaz-unsigned.ipa --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "iOS $version-build.$build" --notes-file notes.md
