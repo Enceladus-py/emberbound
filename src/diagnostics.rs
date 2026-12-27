@@ -36,7 +36,8 @@ impl Plugin for DiagnosticsPlugin {
             })
             .add_systems(Update, probe_quality.run_if(measured).run_if(not(emberbound_core::catching_up)));
         if debug_requested() {
-            app.init_resource::<FrameTimes>()
+            app.insert_resource(emberbound_ui::ShowSeed(true))
+                .init_resource::<FrameTimes>()
                 .add_systems(Startup, (spawn_frame_time_text, spawn_seed_text))
                 .add_systems(Last, report_frame_times)
                 .add_systems(Last, show_seed.run_if(resource_changed::<RunSeed>));

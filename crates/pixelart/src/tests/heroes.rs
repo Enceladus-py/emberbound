@@ -369,3 +369,14 @@ fn a_dye_names_only_colours_the_outfit_has() {
         }
     }
 }
+
+/// A sprite stands about its middle, and the 3D view puts a hero's middle on a
+/// corner between pixels: an odd size would put every edge halfway over one,
+/// and its rows would flicker as it walks (#75).
+#[test]
+fn heroes_are_an_even_number_of_pixels_wide_and_tall() {
+    for &id in SpriteId::ALL.iter().filter(|&&id| facings(id) > 1) {
+        let sheet = sheet(id);
+        assert_eq!((sheet.frame_width % 2, sheet.frame_height % 2), (0, 0), "{id:?}");
+    }
+}

@@ -55,6 +55,7 @@ mod tutorial;
 mod widgets;
 mod wishes;
 
+pub use end_screens::ShowSeed;
 pub use hub::CampHero;
 pub use hub::guide::{CampGuide, GuidePage};
 pub use undercity::Visitor;
