@@ -102,6 +102,8 @@ enum Item {
     Gate,
     Stairs,
     Back,
+    /// The open plaque: a tap on it is no tap on what it covers.
+    Plaque,
     /// Holds the keyboard's focus and does nothing: the walk keys are the
     /// menus' keys too, and Enter must not press Back.
     Rest,
@@ -229,7 +231,7 @@ fn choose(
             Ok(Item::Gate) => visitor.try_gate(),
             Ok(Item::Stairs) => visitor.head_for(Some(Goal::Stairs)),
             Ok(Item::Back) => leaves = true,
-            Ok(Item::Rest) | Err(_) => {}
+            Ok(Item::Plaque | Item::Rest) | Err(_) => {}
         }
     }
     if leaves {
@@ -289,7 +291,7 @@ fn place(
             Item::Statue(foe) => halls.0.statue(foe).map(|statue| statue.at),
             Item::Gate => halls.0.before_gate(),
             Item::Stairs => Some(STAIRS),
-            Item::Back | Item::Rest => None,
+            Item::Back | Item::Plaque | Item::Rest => None,
         };
         let Some(foot) = foot else { continue };
         let size = (TARGET * lens.scale).max(Vec2::splat(TARGET_LEAST));
@@ -355,7 +357,11 @@ fn plaque(near: Near, profile: &PlayerProfile, left: bool, lang: Lang) -> impl B
     let (aside, auto) = (px(PLAQUE_ASIDE), Val::Auto);
     (
         DespawnOnExit(GameState::Undercity),
-        Pickable::IGNORE,
+        Item::Plaque,
+        MenuItem { order: 1001, adjustable: false },
+        // It keeps its own frame, focused or not.
+        FocusRing(Entity::PLACEHOLDER),
+        GlobalZIndex(1),
         panel(Node {
             position_type: PositionType::Absolute,
             top: px(PLAQUE_DOWN),
@@ -484,6 +490,10 @@ mod tests {
         assert!(shows(&mut app, Key::FoeUnknownBlurb));
         assert!(!shows(&mut app, Key::FoeLore(WYRM)), "its story waits until it is beaten");
         assert!(!shows(&mut app, Key::FoeLore(SLIME)), "one plaque at a time");
+        let at = app.world().resource::<Visitor>().at;
+        tap(&mut app, Item::Plaque);
+        assert_eq!(app.world().resource::<Visitor>().at, at, "a tap on the plaque sends nobody off");
+        assert!(shows(&mut app, Key::FoeUnknownBlurb), "and leaves it open");
         assert_eq!(app.world_mut().query::<&Stone>().iter(app.world()).count(), 1, "one is uncovered");
         assert!(screens(&mut app).is_empty());
     }

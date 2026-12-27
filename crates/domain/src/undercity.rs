@@ -57,6 +57,9 @@ const PIECES: (u32, u32) = (3, 4);
 /// its wall the hero stops.
 const PASSAGE: f32 = 23.0;
 const KEEP: f32 = 9.0;
+/// How far a passage's floor runs on into the halls it joins, so no edge is
+/// near where they meet.
+const SEAM: f32 = 26.0;
 /// Where the lesser foes and the bosses stand: the first one's place from the
 /// aisle, how far on the next is, and how far up the hall.
 const LESSER: (f32, f32, f32) = (36.0, 44.0, -30.0);
@@ -200,7 +203,7 @@ impl Undercity {
         self.halls.iter().enumerate().flat_map(move |(index, hall)| {
             let room = ((0.0, hall.up + (FRONT + WALL) * 0.5), (hall.half(), (WALL - FRONT) * 0.5));
             let next = APART + FRONT;
-            let on = ((0.0, hall.up + (WALL + next) * 0.5), (PASSAGE, (next - WALL) * 0.5 + 1.0));
+            let on = ((0.0, hall.up + (WALL + next) * 0.5), (PASSAGE, (next - WALL) * 0.5 + SEAM));
             [Some(room), (index < last).then_some(on)].into_iter().flatten()
         })
     }
@@ -316,6 +319,17 @@ mod tests {
         }
         assert_eq!(opened(RealmId::ALL.len()).shut, None);
         assert_eq!(opened(RealmId::ALL.len()).before_gate(), None);
+    }
+
+    /// The view lays bare stone along the floor's edge, up to 11.2 units in.
+    #[test]
+    fn no_edge_shows_across_the_way_through_a_gate() {
+        let undercity = opened(RealmId::ALL.len());
+        let far = undercity.halls.last().unwrap().up as i32;
+        for y in 0..=far {
+            let off = undercity.off((0.0, y as f32));
+            assert!(off < -12.0, "{off} from an edge at {y}");
+        }
     }
 
     #[test]
