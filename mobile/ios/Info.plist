@@ -11,13 +11,13 @@
         <string>tr</string>
     </array>
     <key>CFBundleDisplayName</key>
-    <string>Alaz</string>
+    <string>Alazar</string>
     <key>CFBundleName</key>
-    <string>Alaz</string>
+    <string>Alazar</string>
     <key>CFBundleExecutable</key>
     <string>emberbound</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.enceladuspy.alaz</string>
+    <string>com.kozragames.alazar</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundlePackageType</key>

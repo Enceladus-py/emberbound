@@ -1148,7 +1148,7 @@ mod tests {
     }
 
     /// Wherever a hero walks, every pixel of their art, however deep, shows on
-    /// exactly one texel of the picture, and always on the same one of theirs.
+    /// whole texels of the picture, and always on the same ones of theirs.
     #[test]
     fn a_walking_heros_pixels_keep_to_the_pictures_grid() {
         let size = Vec2::splat(16.0);
@@ -1158,7 +1158,7 @@ mod tests {
             let mut place = face_on(placement(Class::Body, &world, Vec2::ZERO, size, false));
             assert!(place.matrix3.determinant() > 0.0, "its faces still look out of it");
             place.translation += Vec3A::from(onto_grid(at));
-            let hero = emberbound_core::ViewAngle::get().to_screen(at).round();
+            let hero = crate::onto_texels(emberbound_core::ViewAngle::get().to_screen(at));
             for (x, y, deep) in [(-8.0, 0.0, 1.0), (-2.0, 7.0, 3.0), (3.0, 9.0, 2.5), (8.0, 16.0, -1.5)] {
                 let shows = seen(place.transform_point3(Vec3::new(x, y, deep)));
                 let texel = hero + Vec2::new(x, y - 8.0);

@@ -1,5 +1,5 @@
 // The finish pass over the 3D scene: a colour grade and a vignette, one
-// texture read a texel. See `finish.rs`.
+// texture read a pixel. See `finish.rs`.
 
 // x: saturation, y: contrast, z: vignette strength, w: lift.
 @group(2) @binding(0) var<uniform> grade: vec4<f32>;

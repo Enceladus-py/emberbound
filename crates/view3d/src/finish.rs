@@ -10,9 +10,9 @@
 //! danger) are left alone, so they stand out. A soft warm pool of light
 //! sits round the hero.
 //!
-//! One texture read a texel at the art's own resolution, so it costs next
-//! to nothing. No palette snapping, dithering, bloom or blur: the look is
-//! clean and calm, and the art's colours stay its own.
+//! One texture read a pixel, so it costs next to nothing. No palette
+//! snapping, dithering, bloom or blur: the look is clean and calm, and the
+//! art's colours stay its own.
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;

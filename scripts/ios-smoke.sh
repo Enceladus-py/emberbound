@@ -11,7 +11,7 @@ usage="usage: scripts/ios-smoke.sh OUT_DIR iPhone|iPad"
 out="${1:?$usage}"
 kind="${2:?$usage}"
 app="$(dirname "$0")/../target/ios/simulator/Alaz.app"
-id=io.github.enceladuspy.alaz
+id=com.kozragames.alazar
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
