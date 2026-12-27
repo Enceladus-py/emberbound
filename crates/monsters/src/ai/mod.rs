@@ -129,6 +129,18 @@ fn fading_looks(kind: MonsterKind) -> (SpriteId, SpriteId) {
     }
 }
 
+/// `monsters` in order of place. What draws from the run's rng, or takes
+/// turns, goes through them so: never in the order a query walks in, which
+/// changes with whatever else is in the world (#396). Two on the very same
+/// spot go by entity.
+fn by_place(monsters: impl Iterator<Item = (Entity, Vec2)>) -> Vec<Entity> {
+    let mut order: Vec<(Entity, Vec2)> = monsters.collect();
+    order.sort_by(|(first, a), (second, b)| {
+        a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)).then(first.cmp(second))
+    });
+    order.into_iter().map(|(entity, _)| entity).collect()
+}
+
 /// How much larger than its kind a monster is drawn.
 fn drawn_size(elite: Option<&Elite>, guard: Option<&LairGuard>) -> f32 {
     elite.map(|elite| elite.size).or(guard.map(|guard| guard.size)).unwrap_or(1.0)
