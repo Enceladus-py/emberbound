@@ -365,8 +365,12 @@ fn spawn_settings(
                 children![
                     label(say(lang, Key::CreditsAuthor), font::SMALL, theme::PARCHMENT),
                     thanks(&library, lang),
-                    label(build_version(), font::SMALL, theme::MUTED),
                 ],
+            ));
+            // Out of the way of the credits and the columns.
+            root.spawn((
+                label(build_version(), font::SMALL, theme::MUTED),
+                Node { position_type: PositionType::Absolute, bottom: px(12), right: px(24), ..default() },
             ));
             // Between the title and the credits: the columns below fill a
             // phone's height.
