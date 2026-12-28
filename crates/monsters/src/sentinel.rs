@@ -339,7 +339,10 @@ mod tests {
     /// An app running the sentinel's systems, with a hero (of radius 5) at
     /// the origin.
     fn sentinel_app() -> App {
-        let mut app = app((act, telegraph).chain());
+        give_hero_a_body(app((act, telegraph).chain()))
+    }
+
+    fn give_hero_a_body(mut app: App) -> App {
         let world = app.world_mut();
         let hero = world.query_filtered::<Entity, With<Player>>().single(world).unwrap();
         world.entity_mut(hero).insert(Body { radius: 5.0, walks: true });
@@ -458,7 +461,7 @@ mod tests {
         use crate::posture::face_hero;
         use emberbound_core::{Facing, SpriteAnim, ViewAngle, facing_toward};
 
-        let mut app = app((act, telegraph, pose, face_hero).chain());
+        let mut app = give_hero_a_body(app((act, telegraph, pose, face_hero).chain()));
         let sentinel = spawn(&mut app, Vec2::new(60.0, 0.0), |_| {});
         let id = SpriteId::TombGuardian;
         let library = app.world().resource::<SpriteLibrary>();
