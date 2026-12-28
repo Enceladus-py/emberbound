@@ -340,10 +340,11 @@ impl Default for BodyLight {
 }
 
 /// How often (seconds) the library is tidied, how long unseen a model goes,
-/// and from which width (pixels) on.
+/// and from which width (pixels) on: every turning boss's, wider than the
+/// heroes and the dragon friends.
 const TIDY_EVERY: f32 = 5.0;
 const UNSEEN: f32 = 20.0;
-const BIG: f32 = 40.0;
+const BIG: f32 = 32.0;
 
 /// The models and materials built so far, kept for the whole session: a
 /// frame looks the same in every run. All but the bosses drawn from every
@@ -989,15 +990,21 @@ mod tests {
         let see = |library: &mut Library, meshes: &mut Assets<Mesh>, id| {
             library.model((id, 0, 0, false, false), Class::Body, sprites, meshes);
         };
-        for id in [SpriteId::DragonAshen, SpriteId::DragonMoss, SpriteId::HeroIdle] {
+        for id in [SpriteId::DragonAshen, SpriteId::BogWitch, SpriteId::DragonMoss, SpriteId::HeroIdle] {
             see(&mut library, &mut meshes, id);
         }
         library.tidy(UNSEEN - 1.0, sprites);
-        assert_eq!(library.models.len(), 3, "not yet");
+        assert_eq!(library.models.len(), 4, "not yet");
         see(&mut library, &mut meshes, SpriteId::DragonMoss);
         library.tidy(UNSEEN + TIDY_EVERY, sprites);
         let left: Vec<SpriteId> = library.models.keys().map(|key| key.0).collect();
-        assert!(left.len() == 2 && !left.contains(&SpriteId::DragonAshen), "{left:?}");
+        assert!(left.len() == 2 && left.contains(&SpriteId::HeroIdle), "{left:?}");
+        assert!(left.contains(&SpriteId::DragonMoss), "{left:?}");
+        // What is by the hero all the time is never big enough to go.
+        for id in SpriteId::ALL.into_iter().filter(|&id| sprites.facings(id) > 1) {
+            let hero = format!("{id:?}").starts_with("Hero");
+            assert!(!hero || sprites.size(id).x < BIG, "{id:?}");
+        }
     }
 
     /// Only the living breathe (#424): nothing of the camp sways but the hero

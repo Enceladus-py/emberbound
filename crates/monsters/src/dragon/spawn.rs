@@ -27,7 +27,7 @@ use crate::summoner::SummonerBrain;
 
 const WING_FPS: f32 = 7.0;
 const STOMP_FPS: f32 = 8.0;
-const CHANT_FPS: f32 = 3.0;
+const CHANT_FPS: f32 = 6.0;
 const HEAVE_FPS: f32 = 2.0;
 const GLOW_FPS: f32 = 2.0;
 /// Width of the shadow relative to the body diameter.
@@ -186,6 +186,9 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                 DespawnOnExit(GameState::InRun),
                 children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
             ));
+            if let Some(turns) = Turns::of(id, &spawner.sprites) {
+                summoner.insert(turns);
+            }
             // The Bog witch veils the valley in fog while she lives.
             if let Some(view) = pattern.fog_view {
                 summoner.insert(Fog { view });

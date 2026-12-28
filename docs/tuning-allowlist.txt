@@ -242,6 +242,7 @@ crates/monsters/src/spawning.rs MAP_MARGIN engine: the solid forest at the map's
 crates/monsters/src/spawning.rs SHADOW_Z cosmetic: z layer
 crates/monsters/src/spawning.rs SPOT_ATTEMPTS engine: spawn spot search limit
 crates/monsters/src/spawning.rs WALK_FPS cosmetic: animation rate
+crates/monsters/src/summoner.rs CALLS cosmetic: attack poses
 crates/monsters/src/summoner.rs CHANT_PULSE cosmetic: telegraph swell
 crates/monsters/src/summoner.rs CHANT_SWELL cosmetic: telegraph swell
 crates/monsters/src/summoner.rs ENRAGE_SHAKE cosmetic: screen shake

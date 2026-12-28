@@ -6,7 +6,7 @@
 //! close, drifts in towards one who strays far, and between the two circles
 //! the hero, wading through reeds and water rather than around them. It
 //! throws fans of bolts at the hero, and when its rest is over it stands
-//! still and chants (it swells and shrinks as it does), then raises lesser
+//! still and chants (it rears up, swells and shrinks), then raises lesser
 //! monsters round itself, its two kinds in turn, so long as fewer than its
 //! cap of the ones it raised itself are alive (another summoner's count
 //! against that one's cap); pack hunters it raises together (the shaman's
@@ -46,6 +46,7 @@ use crate::AiStep;
 use crate::ai::Latcher;
 use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 use crate::spawning::Spawner;
 
 // How the bolts fly, how a summoner keeps its distance, where the raised
@@ -60,6 +61,8 @@ const RAISE_DUST: f32 = 4.0;
 /// times a second.
 const CHANT_SWELL: f32 = 0.08;
 const CHANT_PULSE: f32 = 6.0;
+/// How long (seconds) it holds the pose of its call after a chant.
+const CALLS: f32 = 0.4;
 /// A portal lies on the ground, under everything standing on it.
 const PORTAL_Z: f32 = layer::SHADOW + 0.3;
 const PORTAL_FPS: f32 = 6.0;
@@ -98,6 +101,8 @@ pub(crate) struct SummonerBrain {
     next_kind: usize,
     /// How long it has chanted, for the swell.
     chanted: f32,
+    /// Seconds since a chant of its ended, for the pose of its call.
+    since_call: f32,
     /// Seconds left before it next steps through a portal, if it has them.
     hop_in: f32,
 }
@@ -115,6 +120,7 @@ impl SummonerBrain {
             to_raise: 0,
             next_kind: 0,
             chanted: 0.0,
+            since_call: f32::MAX,
             hop_in: pattern.portals.map_or(0.0, |portals| portals.every),
         }
     }
@@ -241,6 +247,7 @@ fn act(
                 // Never past its cap, counting the ones alive now.
                 brain.to_raise = brain.raise_count().min(pattern.minion_cap.saturating_sub(alive));
                 brain.raise_in = pattern.raise_cooldown;
+                brain.since_call = 0.0;
                 Action::Drift
             }
             Action::Chant { left } => {
@@ -437,10 +444,22 @@ fn telegraph(mut summoners: Query<(&SummonerBrain, &mut Transform), With<Dragon>
     }
 }
 
+/// Rears up while it chants, and calls as the chant ends.
+fn pose(time: Res<Time>, mut summoners: Query<(&mut SummonerBrain, &mut Turns), With<Dragon>>) {
+    for (mut brain, mut turns) in &mut summoners {
+        let calls = brain.since_call < CALLS;
+        brain.since_call += time.delta_secs();
+        turns.deed = match brain.action {
+            Action::Chant { .. } => Some(REARING_FRAME),
+            Action::Drift => calls.then_some(STRIKING_FRAME),
+        };
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (act, raise, portals, feed, telegraph).chain().run_if(hero_alive).in_set(AiStep::Summoner),
+        (act, raise, portals, feed, telegraph, pose).chain().run_if(hero_alive).in_set(AiStep::Summoner),
     );
 }
 
@@ -635,6 +654,57 @@ mod tests {
         for _ in 0..40 {
             app.update();
             assert_eq!(brain(&app, boss).action, Action::Drift, "no chant at the cap");
+        }
+    }
+
+    /// Every summoner turns to the hero, never flips, rears up while it
+    /// chants, calls as the chant ends, and drifts on.
+    #[test]
+    fn it_turns_rears_up_and_calls() {
+        use crate::posture::face_hero;
+        use emberbound_core::{Facing, SpriteAnim, boss_sprite, facing_toward};
+
+        for kind in [
+            BossKind::FrostShaman,
+            BossKind::BogWitch,
+            BossKind::LeechMother,
+            BossKind::ImpLord,
+            BossKind::GoblinKing,
+            BossKind::CinderCaller,
+        ] {
+            let mut app = app((act, pose, face_hero).chain());
+            let (_, pattern) = summoner(kind);
+            let boss = spawn(&mut app, kind, Vec2::new(pattern.keep_away, 0.0), |_| {});
+            let id = boss_sprite(kind);
+            let library = app.world().resource::<SpriteLibrary>();
+            let per = library.frames(id) / library.facings(id);
+            assert_eq!((REARING_FRAME, STRIKING_FRAME), (library.cycle(id), per - 1), "{kind:?}");
+            let look = library.animated(id, 6.0);
+            let turns = Turns::of(id, library).expect("drawn from every side");
+            app.world_mut().entity_mut(boss).insert((look, turns, Facing::default()));
+            let shown = |app: &App| {
+                let sprite = app.world().get::<Sprite>(boss).unwrap();
+                assert!(!sprite.flip_x, "{kind:?}");
+                let index = sprite.texture_atlas.as_ref().unwrap().index;
+                (index / per, index % per)
+            };
+            let to_hero = facing_toward(emberbound_core::ViewAngle::get().to_screen(Vec2::NEG_X));
+
+            app.update();
+            let (side, frame) = shown(&app);
+            assert!(side == to_hero && frame < REARING_FRAME, "{kind:?} drifts, looking at the hero");
+            app.world_mut().get_mut::<SummonerBrain>(boss).unwrap().action = Action::Chant { left: DT * 2.5 };
+            app.update();
+            assert_eq!(shown(&app), (to_hero, REARING_FRAME), "{kind:?}");
+            assert!(app.world().get::<SpriteAnim>(boss).unwrap().held);
+            for _ in 0..2 {
+                app.update();
+            }
+            assert_eq!(shown(&app).1, STRIKING_FRAME, "{kind:?} calls as the chant ends");
+            for _ in 0..(CALLS / DT) as usize + 2 {
+                app.update();
+            }
+            assert!(shown(&app).1 < REARING_FRAME, "{kind:?} drifts on");
         }
     }
 
