@@ -21,7 +21,8 @@ The app (`src/`: a library plus the `emberbound`, `sim` and `shots` binaries) wi
 
 | Crate | Role | May depend on |
 |---|---|---|
-| `domain` | Pure game rules: combat, boons, economy, Forge, progression, bestiary, director, world gen, profile, records, achievements, analytics, lexicon (EN/TR), commands, scenarios, replays | `serde`, `ron`; **no engine** |
+| `domain` | Pure game rules: combat, boons, economy, Forge, progression, bestiary, director, world gen, profile, records, achievements, analytics, lexicon (EN/TR), commands, scenarios, replays | `serde`, `ron`, `simharness`; **no engine** |
+| `simharness` | The game-agnostic part of the harness: checks scenarios tick by tick, compares kept outcomes. To become its own library | `serde`; **no engine, no `emberbound` crate** |
 | `pixelart` | Every sprite and the pixel font, drawn in code | nothing |
 | `sound` | Every sound effect and the music (a small tracker), synthesised in code | nothing |
 | `core` | Shared kernel: states, `GameSet`s, components, messages, resources | `domain`, `pixelart`, Bevy |
@@ -36,7 +37,7 @@ The app (`src/`: a library plus the `emberbound`, `sim` and `shots` binaries) wi
 
 ## Rules
 
-- `domain`, `pixelart` and `sound` stay **engine-free**: they build and test without Bevy and hold the logic worth unit-testing.
+- `domain`, `pixelart`, `sound` and `simharness` stay **engine-free**: they build and test without Bevy and hold the logic worth unit-testing.
 - Gameplay crates (`world`, `combat`, `monsters`, `ui`, `audio`) **never depend on each other**; they cooperate through `core`. The "who owns what" table in `crates/core/src/lib.rs` says which crate owns which concern.
 - `src/` owns input devices, the command handler, the profile store, run setup, XP and levels, applying boons and state transitions.
 - Two plugin groups (`src/lib.rs`): `GameplayPlugins` (core, session, commands, objectives, `WorldPlugin`, `CombatPlugin`, `MonstersPlugin`) and `PresentationPlugins` (devices, profile store, language, diagnostics, haptics, the `*ViewPlugin`s, 3D, UI, sound, cheats; behind the default `presentation` feature). Gameplay runs without a window, renderer, assets, audio or devices: what it needs from them goes behind a message or a resource with a headless default. Gameplay crates use only Bevy's API features: no `bevy::render`, materials or windows outside a `view`/presentation feature (CI's lean-sim job checks).

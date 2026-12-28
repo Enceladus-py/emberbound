@@ -21,6 +21,7 @@
 //! expectation holds, without an engine.
 
 use serde::{Deserialize, Serialize};
+pub use simharness::SeenEvent;
 
 use crate::bestiary::MonsterKind;
 use crate::command::Command;
@@ -162,23 +163,9 @@ impl std::fmt::Display for ScenarioError {
 
 impl std::error::Error for ScenarioError {}
 
-/// Something that must be true.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Expect {
-    /// The game at `tick` matches every field given.
-    At(Box<Conditions>),
-    /// An analytics event `name` (with this `outcome`, if given) happens,
-    /// by `by_tick` if given, else by the end.
-    Event {
-        name: String,
-        #[serde(default)]
-        outcome: Option<String>,
-        #[serde(default)]
-        by_tick: Option<u64>,
-    },
-    /// No analytics event `name` happens in the whole scenario.
-    NoEvent { name: String },
-}
+/// Something that must be true: [`Conditions`] at a tick, or an analytics
+/// event that happens or doesn't.
+pub type Expect = simharness::Expect<Conditions>;
 
 /// Conditions on the game at one tick; absent fields are not checked.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -541,39 +528,19 @@ impl Conditions {
     }
 }
 
-/// An analytics event as the runner saw it: its name and `outcome`, if any.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SeenEvent {
-    pub tick: u64,
-    pub name: String,
-    pub outcome: Option<String>,
-}
+impl simharness::Conditions for Conditions {
+    type Snapshot = Snapshot;
 
-impl Expect {
-    /// For an event expectation: what is wrong with the events of a whole
-    /// scenario, if anything. `None` for [`Expect::At`].
-    pub fn event_failure(&self, events: &[SeenEvent]) -> Option<String> {
-        match self {
-            Expect::At(_) => None,
-            Expect::Event { name, outcome, by_tick } => {
-                let found = events.iter().any(|event| {
-                    &event.name == name
-                        && outcome.as_ref().is_none_or(|outcome| event.outcome.as_ref() == Some(outcome))
-                        && by_tick.is_none_or(|by| event.tick <= by)
-                });
-                let seen: Vec<String> = events
-                    .iter()
-                    .filter(|event| &event.name == name)
-                    .map(|event| format!("{} at tick {} ({:?})", event.name, event.tick, event.outcome))
-                    .collect();
-                (!found)
-                    .then(|| format!("expected event {name} {outcome:?} by tick {by_tick:?}; saw {seen:?}"))
-            }
-            Expect::NoEvent { name } => events
-                .iter()
-                .find(|event| &event.name == name)
-                .map(|event| format!("unexpected event {name} at tick {} ({:?})", event.tick, event.outcome)),
-        }
+    fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    fn until(&self) -> Option<u64> {
+        self.until
+    }
+
+    fn failures(&self, snapshot: &Snapshot) -> Vec<String> {
+        Conditions::failures(self, snapshot)
     }
 }
 
