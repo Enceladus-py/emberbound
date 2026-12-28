@@ -1449,6 +1449,8 @@ fn run_tour(
             true
         }
         Step::Known => {
+            // The tutorial's offer would lie over every fight that follows.
+            profile.tutorial_done = true;
             profile.guide = emberbound_domain::guide::Guide::known();
             true
         }
