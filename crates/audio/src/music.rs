@@ -130,6 +130,7 @@ pub(crate) fn wanted(screen: &GameState, realm: RealmId, fight: Option<DragonPha
     match screen {
         GameState::MainMenu
         | GameState::Settings
+        | GameState::Licences
         | GameState::Forge
         | GameState::Equipment
         | GameState::Records
@@ -292,6 +293,7 @@ mod tests {
         for screen in [
             GameState::MainMenu,
             GameState::Settings,
+            GameState::Licences,
             GameState::Forge,
             GameState::Equipment,
             GameState::Records,

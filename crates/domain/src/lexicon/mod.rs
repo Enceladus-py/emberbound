@@ -753,6 +753,8 @@ pub enum Key {
     /// once pressed; `{0}`: the address.
     Contact,
     ContactAt,
+    /// The notices of the open-source software in the game.
+    Licences,
     ResetProgress,
     ResetConfirm,
     ProgressErased,
@@ -1100,6 +1102,7 @@ impl Key {
             PrivacyPolicy,
             Key::Contact,
             Key::ContactAt,
+            Key::Licences,
             HowToPlay,
             Back,
             FpsCounter,

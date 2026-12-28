@@ -1118,6 +1118,7 @@ fn menus(suffix: &str) -> Vec<Step> {
         (GameState::Shop, "shop"),
         (GameState::Skins, "skins"),
         (GameState::Potions, "potions"),
+        (GameState::Licences, "licences"),
     ];
     let shot = |(state, name)| [Step::Go(state), Step::Wait(40), Step::Shot(format!("menu-{name}{suffix}"))];
     screens.into_iter().flat_map(shot).collect()

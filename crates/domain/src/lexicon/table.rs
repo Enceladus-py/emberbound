@@ -801,6 +801,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         PrivacyPolicy => ["Privacy policy", "Gizlilik politikası"],
         Contact => ["Contact us", "Bize ulaş"],
         ContactAt => ["Write to us: {0}", "Bize yaz: {0}"],
+        Licences => ["Licences", "Lisanslar"],
         ResetProgress => ["Reset progress", "İlerlemeyi sıfırla"],
         ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
         ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],

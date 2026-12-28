@@ -48,6 +48,7 @@ The app (`src/`: a library plus the `emberbound`, `sim` and `shots` binaries) wi
 - All player-facing text goes through the lexicon (`crates/domain/src/lexicon`), in English and Turkish. New names follow [docs/naming.md](docs/naming.md).
 - Every hero look (`HeroIdle…` in `pixelart` sheets) comes with its strike pose (`HeroStrike…`, mapped by `core::hero_strike`) and its signature visuals (after-image tint in `world/src/hero.rs`, `HeroTumble…` for a Volley Roll look, …), in the same PR; `every_weapon_strikes_in_its_own_look` and `every_hero_look_has_its_own_strike_pose` fail without them. Animation is presentation (`Update`, driven by messages such as `GameCue`).
 - No asset files: sprites, fonts and sounds are generated in code. Tuning numbers are data in `assets/data/*.ron` ([docs/tuning-data.md](docs/tuning-data.md)), never gameplay `const`s: `gameplay_crates_gain_no_tuning_consts` (`src/checks/tuning.rs`) fails on a new numeric const in `core`, `world`, `combat` or `monsters` unless `docs/tuning-allowlist.txt` lists it as cosmetic, engine plumbing or `rule`, with a reason (and fails on stale entries).
+- The code is proprietary (`LICENSE`). After a change of `Cargo.lock`, run `python tools/licences.py`: it writes the notices the game shows (`docs/licences/third-party.txt`), and CI checks them.
 - Every gameplay bug fix adds a regression scenario; a new weapon or signature needs a scenario too ([docs/harness.md](docs/harness.md)).
 
 ## Checking a change

@@ -1,0 +1,10 @@
+Copyright (c) 2026 Berat Dalsuna. All rights reserved.
+
+This source code is published for viewing only. No permission is given to
+copy, modify, distribute or sell it, or any part of it, including the game's
+art, sound, text and name, without written permission from the copyright
+holder.
+
+Third-party components keep their own licences. Those inside the game are
+listed in docs/licences/third-party.txt; third_party/ holds changed copies of
+two of them with their licences.

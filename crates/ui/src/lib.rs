@@ -30,6 +30,7 @@ mod heroes;
 mod hub;
 mod hud;
 mod hunt;
+mod licences;
 mod main_menu;
 mod map;
 mod menu;
@@ -72,7 +73,7 @@ impl Plugin for UiPlugin {
             menu::plugin,
             hearth::plugin,
             main_menu::plugin,
-            settings::plugin,
+            (settings::plugin, licences::plugin),
             forge::plugin,
             equipment::plugin,
             (records::plugin, scrolls::plugin, undercity::plugin),
