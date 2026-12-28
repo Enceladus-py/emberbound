@@ -30,6 +30,7 @@ emberbound_ui = { path = "crates/ui" }
 emberbound_sound = { path = "crates/sound" }
 emberbound_audio = { path = "crates/audio" }
 emberbound_view3d = { path = "crates/view3d" }
+simharness = { path = "crates/simharness" }
 
 [package]
 name = "emberbound"
@@ -47,6 +48,7 @@ emberbound_core.workspace = true
 emberbound_world.workspace = true
 emberbound_combat.workspace = true
 emberbound_monsters.workspace = true
+simharness.workspace = true
 emberbound_ui = { workspace = true, optional = true }
 emberbound_audio = { workspace = true, optional = true }
 emberbound_view3d = { workspace = true, optional = true }

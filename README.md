@@ -218,6 +218,7 @@ engine depends on the rules, never the reverse.
 | Crate | Role |
 |---|---|
 | `crates/domain` | The rules: combat maths, XP and boons, the bestiary, the encounter director, companion growth, valley generation. No dependencies; randomness is a port (`RandomSource`). |
+| `crates/simharness` | Plays a game step by step and checks what came of it; knows nothing of this game. |
 | `crates/pixelart` | Every sprite, authored as palette-indexed grids and rasterised to RGBA. No dependencies. |
 | `crates/core` | The contract the gameplay crates cooperate through, and the adapters for the domain's ports (`GameRng`) and the art (`SpriteLibrary`). |
 | `crates/world` | Camera, tile map, the hero, movement and terrain collision. |

@@ -1,6 +1,6 @@
 # emberbound_domain
 
-Pure game rules, **no engine** (only `serde`, `ron`). Most logic worth unit-testing lives here.
+Pure game rules, **no engine** (only `serde`, `ron`, `simharness`). Most logic worth unit-testing lives here.
 Check: `scripts/check.sh domain` (seconds).
 
 - Tuning tables: `tuning.rs` (`Tables`, the file names) reads `assets/data/*.ron` into `bestiary`, `encounter` (`Pacing`), `progression`, `roster`, `boons`, `companion`, `realm`, `objective/rules.rs`. Each validates its file (`*/validate.rs`). See `docs/tuning-data.md`.

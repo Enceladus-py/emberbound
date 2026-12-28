@@ -33,9 +33,10 @@ use emberbound_domain::hunt::LairState;
 use emberbound_domain::objective::{Objective, ObjectiveState, RunObjectives};
 use emberbound_domain::profile::{Loadout, Profile};
 use emberbound_domain::replay::{Replay, tick_count};
-use emberbound_domain::scenario::{Expect, Scenario, SeenEvent, Snapshot};
+use emberbound_domain::scenario::{Conditions, Scenario, SeenEvent, Snapshot};
 use emberbound_domain::tuning::Tables;
 use emberbound_domain::world::WorldMap;
+pub use simharness::{LOOSE, OUTCOMES_FILE, bless, outcome_changes, read_outcomes};
 
 /// Keeps every analytics event for the simulator to print.
 #[derive(Clone, Default)]
@@ -284,26 +285,7 @@ pub fn run_timed(
 }
 
 /// An expectation that did not hold.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Failure {
-    /// The tick it was checked at (the last tick for event expectations).
-    pub tick: u64,
-    pub expectation: Expect,
-    /// What was wrong, one line each.
-    pub problems: Vec<String>,
-    /// The state dump at that tick (see [`dump`]).
-    pub dump: String,
-}
-
-impl std::fmt::Display for Failure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "at tick {}: {:?}", self.tick, self.expectation)?;
-        for problem in &self.problems {
-            writeln!(f, "  - {problem}")?;
-        }
-        write!(f, "  state: {}", self.dump)
-    }
-}
+pub type Failure = simharness::Failure<Conditions>;
 
 /// Selects `loadout`, wears `gear` and makes `forge` the active Forge build for
 /// the next run, owning all they need: a test fixture, not a player's pick,
@@ -389,83 +371,45 @@ pub fn play_scenario(scenario: &Scenario, tuning: Option<&Tables>) -> ScenarioRu
     }
     app.world_mut().resource_mut::<CommandQueue>().extend(scenario.commands.iter().copied());
 
-    let seen = |tick, events: Vec<GameEvent>| -> Vec<SeenEvent> {
-        events
-            .into_iter()
-            .map(|event| SeenEvent {
-                tick,
-                name: event.name().to_owned(),
-                outcome: event.props().into_iter().find(|(key, _)| *key == "outcome").and_then(
-                    |(_, value)| match value {
-                        Value::Text(text) => Some(text),
-                        _ => None,
-                    },
-                ),
-            })
-            .collect()
-    };
-    let mut events = seen(0, recorder.take());
-    let mut failures = Vec::new();
-    // Which expectations that need only hold once (`until`) already have.
-    let mut held = vec![false; scenario.expect.len()];
-    let mut check = |tick: u64, world: &mut World, failures: &mut Vec<Failure>| {
-        for (index, expectation) in scenario.expect.iter().enumerate() {
-            let Expect::At(conditions) = expectation else { continue };
-            let last = conditions.until.unwrap_or(conditions.tick);
-            if !(conditions.tick..=last).contains(&tick) || held[index] {
-                continue;
-            }
-            let problems = conditions.failures(&snapshot(world, tick));
-            if problems.is_empty() {
-                held[index] = true;
-            } else if tick == last {
-                let problems = if conditions.until.is_some() {
-                    let mut all = vec![format!("never held from tick {}; at the last:", conditions.tick)];
-                    all.extend(problems);
-                    all
-                } else {
-                    problems
-                };
-                failures.push(Failure {
-                    tick,
-                    expectation: expectation.clone(),
-                    problems,
-                    dump: dump(world),
-                });
-            }
-        }
-    };
-    check(0, app.world_mut(), &mut failures);
-    for tick in 1..=scenario.ticks {
-        app.update();
-        events.extend(seen(tick, recorder.take()));
-        check(tick, app.world_mut(), &mut failures);
+    let played = simharness::play(&mut Playing { app, recorder }, scenario.ticks, &scenario.expect);
+    ScenarioRun { failures: played.failures, outcome: outcome(&played.end) }
+}
+
+/// A run under way, as the harness plays it.
+struct Playing {
+    app: App,
+    recorder: Recorder,
+}
+
+impl simharness::Game for Playing {
+    type Snapshot = Snapshot;
+
+    fn step(&mut self) {
+        self.app.update();
     }
 
-    let world = app.world_mut();
-    let end = scenario.ticks;
-    for expectation in &scenario.expect {
-        let problem = match expectation {
-            Expect::At(conditions) if conditions.until.unwrap_or(conditions.tick) > end => Some(format!(
-                "tick {} is past the scenario's {end} ticks",
-                conditions.until.unwrap_or(conditions.tick)
-            )),
-            Expect::At(conditions) if conditions.until.is_some_and(|until| until < conditions.tick) => {
-                Some(format!("until {:?} comes before tick {}", conditions.until, conditions.tick))
-            }
-            other => other.event_failure(&events),
-        };
-        if let Some(problem) = problem {
-            failures.push(Failure {
-                tick: end,
-                expectation: expectation.clone(),
-                problems: vec![problem],
-                dump: dump(world),
-            });
-        }
+    fn snapshot(&mut self, tick: u64) -> Snapshot {
+        snapshot(self.app.world_mut(), tick)
     }
-    let outcome = outcome(&snapshot(world, end));
-    ScenarioRun { failures, outcome }
+
+    fn dump(&mut self) -> String {
+        dump(self.app.world_mut())
+    }
+
+    fn take_events(&mut self, tick: u64) -> Vec<SeenEvent> {
+        let outcome = |event: &GameEvent| {
+            let (_, value) = event.props().into_iter().find(|(key, _)| *key == "outcome")?;
+            match value {
+                Value::Text(text) => Some(text),
+                _ => None,
+            }
+        };
+        self.recorder
+            .take()
+            .iter()
+            .map(|event| SeenEvent { tick, name: event.name().to_owned(), outcome: outcome(event) })
+            .collect()
+    }
 }
 
 /// How a run stands, in one short line of what a player would see: the
@@ -498,87 +442,14 @@ pub fn outcome(snapshot: &Snapshot) -> String {
     )
 }
 
-/// Where each scenario's [`outcome`] is kept, next to the scenarios.
-pub const OUTCOMES_FILE: &str = "outcomes.txt";
-
-/// Reads an outcomes file: `name.ron: outcome` a line; `#` lines are notes.
-/// A name marked `~` (`~name.ron: ...`) is kept under that marked name.
-pub fn read_outcomes(text: &str) -> std::collections::BTreeMap<String, String> {
-    text.lines()
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
-        .filter_map(|line| line.split_once(": "))
-        .map(|(name, outcome)| (name.trim().to_owned(), outcome.trim().to_owned()))
-        .collect()
-}
-
-/// Marks a kept outcome as machine-sensitive: shown, never enforced. Long,
-/// chaotic fights can end differently on another CPU, because the system's
-/// `sin`, `cos`, `exp` and friends may differ there in the last bit.
-pub const LOOSE: &str = "~";
-
-/// Writes an outcomes file from `name -> outcome`, sorted by name.
+/// Writes `scenarios/outcomes.txt` from `name -> outcome`, sorted by name.
 pub fn write_outcomes(outcomes: &std::collections::BTreeMap<String, String>) -> String {
-    let mut text = String::from(
-        "# How each scenario ends (`sim::outcome`). A gameplay change that moves one shows as a\n\
-         # diff here. Check it makes sense, then refresh with `scripts/sim.sh --check --bless`.\n\
-         # `~name`: may end differently on another machine (CPU maths); shown, not enforced.\n",
-    );
-    for (name, outcome) in outcomes {
-        let _ = writeln!(text, "{name}: {outcome}");
-    }
-    text
-}
-
-/// The kept outcome of `name`, and whether it is marked [`LOOSE`].
-fn kept_outcome<'a>(
-    kept: &'a std::collections::BTreeMap<String, String>,
-    name: &str,
-) -> Option<(&'a String, bool)> {
-    kept.get(name)
-        .map(|outcome| (outcome, false))
-        .or_else(|| kept.get(&format!("{LOOSE}{name}")).map(|outcome| (outcome, true)))
-}
-
-/// The differences between the kept outcomes and the ones just played, one
-/// line each (`name: kept -> now`), for the names in `played` only: those
-/// that count, then those of scenarios marked [`LOOSE`].
-pub fn outcome_changes(
-    kept: &std::collections::BTreeMap<String, String>,
-    played: &std::collections::BTreeMap<String, String>,
-) -> (Vec<String>, Vec<String>) {
-    let (mut changes, mut loose) = (Vec::new(), Vec::new());
-    for (name, now) in played {
-        match kept_outcome(kept, name) {
-            Some((before, _)) if before == now => {}
-            Some((before, is_loose)) => {
-                let line = format!("{name}: {before}\n  -> {now}");
-                if is_loose { loose.push(line) } else { changes.push(line) }
-            }
-            None => changes.push(format!("{name}: (not kept yet)\n  -> {now}")),
-        }
-    }
-    (changes, loose)
-}
-
-/// `kept` with the outcomes just `played` written in, keeping `~` marks.
-/// With `whole` (a whole directory was played), scenarios that are gone go.
-pub fn bless(
-    kept: &std::collections::BTreeMap<String, String>,
-    played: &std::collections::BTreeMap<String, String>,
-    whole: bool,
-) -> std::collections::BTreeMap<String, String> {
-    let mut merged = kept.clone();
-    for (name, now) in played {
-        let key = match kept_outcome(kept, name) {
-            Some((_, true)) => format!("{LOOSE}{name}"),
-            _ => name.clone(),
-        };
-        merged.insert(key, now.clone());
-    }
-    if whole {
-        merged.retain(|name, _| played.contains_key(name.trim_start_matches(LOOSE)));
-    }
-    merged
+    let notes = [
+        "How each scenario ends (`sim::outcome`). A gameplay change that moves one shows as a",
+        "diff here. Check it makes sense, then refresh with `scripts/sim.sh --check --bless`.",
+        "`~name`: may end differently on another machine (CPU maths); shown, not enforced.",
+    ];
+    simharness::write_outcomes(&notes, outcomes)
 }
 
 /// The game at `tick`, as scenario expectations see it.

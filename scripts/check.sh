@@ -7,7 +7,7 @@
 #   scripts/check.sh sim               # the app's gameplay lib: scenarios, replays, determinism
 #   scripts/check.sh game              # the whole app with presentation (needs the native libs)
 #
-# Crates: domain pixelart sound stats core world combat monsters ui audio view3d sim game.
+# Crates: simharness domain pixelart sound stats core world combat monsters ui audio view3d sim game.
 # `ui`, `audio`, `view3d` and `game` need pkg-config libasound2-dev libudev-dev
 # libwayland-dev libxkbcommon-dev; everything else builds without them.
 # `world` checks gameplay only; its drawing (the `view` feature) is checked by `game`.
@@ -24,6 +24,7 @@ for crate in "$@"; do
     case "$crate" in
         sim)  pkg=emberbound; flags=(--no-default-features --features unlocked --lib) ;;
         game) pkg=emberbound; flags=(--all-features) ;;
+        simharness) pkg=simharness; flags=() ;;
         domain|pixelart|sound|stats|core|world|combat|monsters|ui|audio|view3d)
               pkg="emberbound_$crate"; flags=() ;;
         *) echo "unknown crate: $crate"; status=2; continue ;;

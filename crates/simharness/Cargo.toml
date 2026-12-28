@@ -1,0 +1,15 @@
+[package]
+name = "simharness"
+description = "Scenario checks and black-box outcome diffs for games that step deterministically"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
+
+[lints]
+workspace = true
