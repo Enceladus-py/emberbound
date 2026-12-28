@@ -32,6 +32,7 @@ use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
 use crate::hero::hero_alive;
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 
 // How far a beam throws the hero back is data: `boss_rules.sentinel` in
 // `assets/data/bestiary.ron` (`emberbound_domain::bestiary::SentinelRules`).
@@ -304,8 +305,21 @@ fn telegraph(
     }
 }
 
+/// Kindles its eyes before a sweep and blazes through it, looking along its
+/// first beam: where that shows first, then round with it.
+fn pose(mut sentinels: Query<(&SentinelBrain, &mut Turns), With<Dragon>>) {
+    for (brain, mut turns) in &mut sentinels {
+        turns.looks = brain.beams_now().and_then(|(_, mut beams)| beams.next()).map(Vec2::from_angle);
+        turns.deed = match brain.action {
+            Action::Plod => None,
+            Action::Windup { .. } => Some(REARING_FRAME),
+            Action::Sweep { .. } => Some(STRIKING_FRAME),
+        };
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(FixedUpdate, (act, telegraph).chain().run_if(hero_alive).in_set(AiStep::Sentinel));
+    app.add_systems(FixedUpdate, (act, telegraph, pose).chain().run_if(hero_alive).in_set(AiStep::Sentinel));
 }
 
 #[cfg(test)]
@@ -325,7 +339,10 @@ mod tests {
     /// An app running the sentinel's systems, with a hero (of radius 5) at
     /// the origin.
     fn sentinel_app() -> App {
-        let mut app = app((act, telegraph).chain());
+        give_hero_a_body(app((act, telegraph).chain()))
+    }
+
+    fn give_hero_a_body(mut app: App) -> App {
         let world = app.world_mut();
         let hero = world.query_filtered::<Entity, With<Player>>().single(world).unwrap();
         world.entity_mut(hero).insert(Body { radius: 5.0, walks: true });
@@ -435,6 +452,56 @@ mod tests {
         let after = brain(&app, sentinel);
         assert_eq!(after.turn, -1.0, "the next sweep turns the other way");
         assert!((after.sweep_in - pattern.sweep_cooldown).abs() < 1e-5);
+    }
+
+    /// It plods looking at the hero, kindles as it winds up, and turns with
+    /// its first beam as it sweeps.
+    #[test]
+    fn it_turns_and_looks_along_its_first_beam() {
+        use crate::posture::face_hero;
+        use emberbound_core::{Facing, SpriteAnim, ViewAngle, facing_toward};
+
+        let mut app = give_hero_a_body(app((act, telegraph, pose, face_hero).chain()));
+        let sentinel = spawn(&mut app, Vec2::new(60.0, 0.0), |_| {});
+        let id = SpriteId::TombGuardian;
+        let library = app.world().resource::<SpriteLibrary>();
+        let per = library.frames(id) / library.facings(id);
+        assert_eq!((REARING_FRAME, STRIKING_FRAME), (library.cycle(id), per - 1));
+        let look = library.animated(id, 6.0);
+        let turns = Turns::of(id, library).expect("drawn from every side");
+        app.world_mut().entity_mut(sentinel).insert((look, turns, Facing::default()));
+        let shown = |app: &App| {
+            let sprite = app.world().get::<Sprite>(sentinel).unwrap();
+            assert!(!sprite.flip_x);
+            let index = sprite.texture_atlas.as_ref().unwrap().index;
+            (index / per, index % per, app.world().get::<SpriteAnim>(sentinel).unwrap().held)
+        };
+        let side = |ground: Vec2| facing_toward(ViewAngle::get().to_screen(ground));
+        app.update();
+        let (facing, frame, held) = shown(&app);
+        assert!(facing == side(Vec2::NEG_X) && frame < REARING_FRAME && !held, "it plods at the hero");
+
+        app.world_mut().get_mut::<SentinelBrain>(sentinel).unwrap().sweep_in = 0.0;
+        app.update();
+        let mut faced = std::collections::BTreeSet::new();
+        let mut wound_up = false;
+        while let Some(angle) = brain(&app, sentinel).beams_now().and_then(|(_, mut beams)| beams.next()) {
+            let (facing, frame, held) = shown(&app);
+            assert!(held);
+            if matches!(brain(&app, sentinel).action, Action::Windup { .. }) {
+                assert_eq!(frame, REARING_FRAME);
+                wound_up = true;
+            } else {
+                assert_eq!(frame, STRIKING_FRAME);
+                // At most a facing off: a heading lags a little at each turn.
+                let off = facing.abs_diff(side(Vec2::from_angle(angle)));
+                assert!(off.min(8 - off) <= 1, "{facing} for a beam at {angle}");
+                faced.insert(facing);
+            }
+            app.update();
+        }
+        assert!(wound_up && faced.len() > 1, "it turns with the beam: {faced:?}");
+        assert!(shown(&app).1 < REARING_FRAME, "and it plods on");
     }
 
     #[test]

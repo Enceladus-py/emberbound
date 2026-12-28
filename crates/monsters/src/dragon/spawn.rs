@@ -29,7 +29,7 @@ const WING_FPS: f32 = 7.0;
 const STOMP_FPS: f32 = 8.0;
 const CHANT_FPS: f32 = 6.0;
 const HEAVE_FPS: f32 = 2.0;
-const GLOW_FPS: f32 = 2.0;
+const GLOW_FPS: f32 = 6.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
 /// Width of the shadow sprite in pixels.
@@ -254,6 +254,9 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                     children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
                 ))
                 .id();
+            if let Some(turns) = Turns::of(id, &spawner.sprites) {
+                spawner.commands.entity(sentinel).insert(turns);
+            }
             for beam in beams(&spawner.sprites, pattern.beam) {
                 spawner.commands.spawn((beam, ChildOf(sentinel)));
             }

@@ -1,86 +1,9 @@
-//! Kumsar's bosses (#193): Sinbek, the Tomb guardian, and the beams it sweeps; Sahrak, the Sand serpent, and the
-//! sand it spits. The Scorpion queen is drawn in `brutes`.
+//! Kumsar's bosses (#193): the beams Sinbek, the Tomb guardian, sweeps;
+//! Sahrak, the Sand serpent, and the sand it spits. The Tomb guardian is
+//! drawn in `sentinels` and the Scorpion queen in `brutes`.
 
 use crate::canvas::Canvas;
 use crate::palette::{BARK, CREAM, GOLD, ORANGE, OUTLINE, SAND, SAND_LIGHT, TAN, WHITE, outlined_art};
-
-/// Sinbek, the Tomb guardian (32x32), facing right: a sphinx of dark
-/// slate lying on a stone plinth, its forepaws stretched out, bands of gold
-/// across its back and glowing cracks in its flank, its stern face framed
-/// by a headdress striped gold and navy with a cobra at its brow and a
-/// braided beard. Its eyes glow; in its second frame they blaze white, the
-/// glow spills down its cheeks and its cracks flare.
-pub fn tomb_guardian() -> Vec<Canvas> {
-    const WATCHING: [&str; 32] = [
-        "................................",
-        "................................",
-        "........................r.......",
-        ".......................rOr......",
-        ".....................yyyyyy.....",
-        "....................yyyyyyyy....",
-        "...................ynnnnnnnny...",
-        "...................yyyyyyyyyy...",
-        "..................ynn222222nny..",
-        "..................yy2333332yy...",
-        "..................ynnOkkOk3nny..",
-        ".................yyy2333332yyy..",
-        ".................ynn2332332nnny.",
-        ".................yyy2322232yyyy.",
-        ".................ynny22222ynnny.",
-        "....1111.........yyyy.2y2.yyyy..",
-        "...122221........ynny..y..ynny..",
-        "...222222y222y222yyyy.....yyyy..",
-        "..1222222y222y222nn1111111nnnn..",
-        "..1222222y222y222y21222221......",
-        "..1222222y222y2O2y21222221......",
-        "..1122221yO22y222y21122211......",
-        ".2.111111yOO2y222y1111111111....",
-        ".12111111y1O1y111y1222222222....",
-        ".11.11111y11Oy111y12222222223...",
-        "..................1yy1111yy11...",
-        "..2222222222222222222222222222..",
-        ".111111111111111111111111111111.",
-        ".k1k1k1k1k1k1k1k1k1k1k1k1k1k1k..",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    const BLAZING: [&str; 32] = [
-        "................................",
-        "................................",
-        "........................r.......",
-        ".......................rOr......",
-        ".....................yyyyyy.....",
-        "....................yyyyyyyy....",
-        "...................ynnnnnnnny...",
-        "...................yyyyyyyyyy...",
-        "..................ynn222222nny..",
-        "..................yy2333332yy...",
-        "..................ynnwkkwk3nny..",
-        ".................yyy2Y33Y32yyy..",
-        ".................ynn2y32y32nnny.",
-        ".................yyy2322232yyyy.",
-        ".................ynny22222ynnny.",
-        "....1111.........yyyy.2y2.yyyy..",
-        "...122221........ynny..y..ynny..",
-        "...222222y222y222yyyy.....yyyy..",
-        "..1222222y222y222nn1111111nnnn..",
-        "..1222222y222y222y21222221......",
-        "..1222222y222y2y2y21222221......",
-        "..1122221yy22y222y21122211......",
-        ".2.111111yyy2y222y1111111111....",
-        ".12111111y1y1y111y1222222222....",
-        ".11.11111y11yy111y12222222223...",
-        "..................1yy1111yy11...",
-        "..2222222222222222222222222222..",
-        ".111111111111111111111111111111.",
-        ".k1k1k1k1k1k1k1k1k1k1k1k1k1k1k..",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&WATCHING), outlined_art(&BLAZING)]
-}
 
 /// One of the Tomb guardian's beams (32x8), lying along +x from its eyes:
 /// a white-hot core in a band of gold and orange light. It shimmers: the

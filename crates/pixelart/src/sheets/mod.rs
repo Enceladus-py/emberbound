@@ -5,7 +5,6 @@ mod camp;
 mod companion;
 mod dragons;
 mod effects;
-mod encore_bosses;
 mod evrenya;
 mod foes;
 mod forge_tree;
@@ -23,6 +22,7 @@ mod pad;
 mod portrait;
 mod projectiles;
 mod props;
+mod sentinels;
 pub(crate) mod skin_dyes;
 mod storm;
 mod summoners;
@@ -105,8 +105,7 @@ pub fn facings(id: SpriteId) -> usize {
     if TURNING.contains(&id) || is_friend(id) || turns_as_boss(id) { crate::FACINGS } else { 1 }
 }
 
-/// The bosses drawn from every side so far: the elder dragons, those that
-/// charge and slam, and the summoners.
+/// The bosses drawn from every side.
 pub fn turns_as_boss(id: SpriteId) -> bool {
     use SpriteId::*;
     matches!(
@@ -127,6 +126,10 @@ pub fn turns_as_boss(id: SpriteId) -> bool {
             | ImpLord
             | GoblinKing
             | CinderCaller
+            | TombGuardian
+            | WraithQueen
+            | IceSentinel
+            | ReedWatcher
     )
 }
 
@@ -475,7 +478,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::HydraStump => hydra::stump(),
         SpriteId::HydraScar => hydra::scar(),
         SpriteId::ScorpionQueen => brutes::scorpion_queen(),
-        SpriteId::TombGuardian => kumsar_bosses::tomb_guardian(),
+        SpriteId::TombGuardian => sentinels::tomb_guardian(),
         SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
         SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
@@ -483,15 +486,15 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::LavaCrack => kulzar_bosses::lava_crack(),
         SpriteId::ImpLord => summoners::imp_lord(),
         SpriteId::ImpPortal => kulzar_bosses::imp_portal(),
-        SpriteId::WraithQueen => kulzar_bosses::wraith_queen(),
+        SpriteId::WraithQueen => sentinels::wraith_queen(),
         SpriteId::AshGale => kulzar_bosses::ash_gale(),
         SpriteId::DragonAshenTrue => dragons::ashen_true(),
         SpriteId::LavaFlood => kulzar_bosses::lava_flood(),
         SpriteId::SafeRing => kulzar_bosses::safe_ring(),
         SpriteId::GoblinKing => summoners::goblin_king(),
-        SpriteId::IceSentinel => encore_bosses::ice_sentinel(),
+        SpriteId::IceSentinel => sentinels::ice_sentinel(),
         SpriteId::DuneBreaker => brutes::dune_breaker(),
-        SpriteId::ReedWatcher => encore_bosses::reed_watcher(),
+        SpriteId::ReedWatcher => sentinels::reed_watcher(),
         SpriteId::CinderCaller => summoners::cinder_caller(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),

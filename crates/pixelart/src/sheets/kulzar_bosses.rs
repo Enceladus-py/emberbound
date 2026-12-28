@@ -1,15 +1,13 @@
 //! Kulzar's bosses (#195): the cracks of lava the Obsidian colossus's slams
-//! split (he is drawn in [`super::brutes`]) and the portals the Imp lord
-//! steps between (drawn in [`super::summoners`]); Yeltun, the Ash wraith
-//! queen, and the gales of ash she sweeps;
-//! and the floor of lava Kulhan's true form calls up, with the rings of
-//! cool stone that stay safe in it. Kulhan himself is drawn with the other
-//! dragons (`dragons::ashen_true`).
+//! split (the colossus is drawn in `brutes`); the portals the Imp lord steps
+//! between (he is drawn in `summoners`); the gales of ash Yeltun, the wraith
+//! queen, sweeps (she is drawn in `sentinels`); and the floor of lava
+//! Kulhan's true form calls up, with the rings of cool stone that stay safe
+//! in it. Kulhan himself is drawn with the other dragons
+//! (`dragons::ashen_true`).
 
 use crate::canvas::Canvas;
-use crate::palette::{
-    COAL, CREAM, GOLD, MAROON, ORANGE, PLUM, RED, STONE, STONE_LIGHT, VIOLET, outlined_art,
-};
+use crate::palette::{COAL, CREAM, GOLD, MAROON, ORANGE, PLUM, RED, STONE, STONE_LIGHT, VIOLET};
 
 /// A colour at a given opacity.
 fn alpha(color: [u8; 4], a: u8) -> [u8; 4] {
@@ -68,85 +66,6 @@ pub fn imp_portal() -> Vec<Canvas> {
             portal
         })
         .collect()
-}
-
-/// Yeltun, the Ash wraith queen (32x32), facing the hero: a tall shade
-/// in a gown of pale ash that darkens and frays to tatters at its hem,
-/// embers drifting up from it, wide ragged sleeves draped from her
-/// shoulders to bony hands, a gold clasp at her throat, and under a crown
-/// of embers a hood with only dark and two burning eyes in it. In her
-/// second frame she raises her arms to call the wind, her hem sways and her
-/// eyes flare.
-pub fn wraith_queen() -> Vec<Canvas> {
-    const HOVERING: [&str; 32] = [
-        "................................",
-        "............O.y.O...............",
-        "...........yOyOyOy..............",
-        "...........yyyyyyy..............",
-        ".............3443...............",
-        "............344443..............",
-        "...........34kkkk43.............",
-        "...........3kykkyk3.............",
-        "...........3kkkkkk3.............",
-        "...........34kOOk43.............",
-        "........344334kk43..3443........",
-        "......3444334344322.334443......",
-        "....3344433.43yy322..3344433....",
-        "..334443332443Oy3232.233344433..",
-        ".3444333221443233232.1223334443.",
-        "34433222.143432332342.1.22233443",
-        "3w32.21.1.43432332342..1.12.23w3",
-        "w3.1..1..4334323323432...1..1.3w",
-        "..1......4334323323432.......1..",
-        "........433343233234322.........",
-        "........43334323323432O.........",
-        ".......43333432332343232........",
-        ".......43O33432332343232........",
-        "......4333334323323432332.......",
-        "......2222224222222422221.......",
-        ".....222222222222222O22221......",
-        ".....2222222O2222222222221......",
-        "....21.11111.11111.11111.11.....",
-        "....21.11.11.11.11.11.11.11.....",
-        ".......1..1..1..1..1..1..1......",
-        "................................",
-        "................................",
-    ];
-    const SWEEPING: [&str; 32] = [
-        "................................",
-        "...........O.y.y.O..............",
-        "...........yOyYyOy..............",
-        "...........yyyyyyy..............",
-        ".............3443...............",
-        "............344443..............",
-        "...........34kkkk43.............",
-        "...........3kYkkYk3.............",
-        "..3........3kkkkkk3..........3..",
-        "..33....34434kOOk43.3443....33..",
-        "..343.34443334kk43..334443.343..",
-        "...3443443..4344322...3443443...",
-        "....3443332243yy322.22333443....",
-        "....3332.21443Oy3232.12.2333....",
-        "....2.2.1..443233232...1.2.2....",
-        "....1..1..43432332342...1..1....",
-        "..........43432332342...........",
-        ".........4334323323432..........",
-        ".........4334323323432..........",
-        "........43334323323432O.........",
-        "........433343233234322.........",
-        ".......43O33432332343232........",
-        ".......43333432332343232........",
-        "......4333334323323432332.......",
-        "......22222242222224O2221.......",
-        ".....2222222O2222222222221......",
-        ".....222222222222222222221......",
-        "....2.11111.11111.11111.111.....",
-        "....2.11.11.11.11.11.11.11......",
-        "......1..1..1..1..1..1..1.......",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&HOVERING), outlined_art(&SWEEPING)]
 }
 
 /// One of the wraith queen's gales (32x8), lying along +x from her: a band
