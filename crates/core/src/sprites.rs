@@ -231,6 +231,11 @@ impl Heading {
     /// the other one shows, so it never flickers between them.
     const HOLD: f32 = 0.12;
 
+    /// The facing it shows now.
+    pub fn facing(&self) -> usize {
+        self.facing
+    }
+
     /// Turns toward `screen`, a direction on the screen with y up, for `dt`
     /// seconds, and returns the facing to show. With nowhere to look it
     /// stays as it is.
