@@ -31,6 +31,11 @@ LICENCE_FILE = re.compile(r"(?i)^(licen[cs]e|copying|copyright|notice|unlicense)
 # Notices beside the licence itself, of code a library took from elsewhere.
 EXTRA_FILE = re.compile(r"(?i)(notice|third|libm|unicode|copyright)")
 
+UNSHIPPED = {"tests", "test", "examples", "benches", "benchmarks", "fuzz", "docs", "ci", "target"}
+
+# Of a picture in the package that the game does not hold.
+LOGOS = {("petgraph", "assets/images/LICENSE.md")}
+
 INTRO = """Alazar: Dragon of Embers
 Copyright (c) 2026 Berat Dalsuna. All rights reserved.
 
@@ -89,6 +94,20 @@ def plain(text):
             text = text.replace(char, ours)
     text = unicodedata.normalize("NFKD", text)
     return "".join(char for char in text if char == "\n" or " " <= char <= "~")
+
+
+def licence_files(folder):
+    """The licence files of a package, those of code bundled in its folders
+    too: path in the package -> text. What only its tests use does not ship."""
+    files = {}
+    for at, folders, names in os.walk(folder):
+        folders[:] = sorted(name for name in folders if name not in UNSHIPPED and not name.startswith("."))
+        for name in sorted(names):
+            if LICENCE_FILE.match(name) and not name.endswith((".rs", ".py")):
+                path = os.path.join(at, name)
+                with open(path, encoding="utf-8", errors="replace") as text:
+                    files[os.path.relpath(path, folder).replace(os.sep, "/")] = tidy(text.read())
+    return files
 
 
 def tidy(text):
@@ -171,20 +190,20 @@ def notices():
             continue
         picks = chosen(package["license"] or "none")
         licence_of[name] = " and ".join(picks)
-        files = {}
-        for file in sorted(os.listdir(folder)):
-            path = os.path.join(folder, file)
-            if LICENCE_FILE.match(file) and os.path.isfile(path):
-                with open(path, encoding="utf-8", errors="replace") as text:
-                    files[file] = tidy(text.read())
+        files = {file: text for file, text in licence_files(folder).items() if (name, file) not in LOGOS}
+        # Its own, rather than those of code it took from elsewhere.
+        own = [file for file in files if "/" not in file and not EXTRA_FILE.search(file)]
+        used = set()
         kinds = {file: kind(text) for file, text in files.items()}
         for pick in picks:
             wanted = "BSD" if pick.startswith("BSD") else pick
-            texts = [files[file] for file in files if kinds[file] == wanted and not EXTRA_FILE.search(file)]
-            texts = texts or [files[file] for file in files if kinds[file] == wanted]
-            if not texts:
-                # One file for several licences, or none that says which.
-                texts = [files[file] for file in files if kinds[file] is None and not EXTRA_FILE.search(file)]
+            # Failing that, one file for several licences, or one that says it
+            # by another name.
+            by = ([file for file in own if kinds[file] == wanted]
+                  or [file for file in files if "/" not in file and kinds[file] == wanted]
+                  or [file for file in own if kinds[file] is None])
+            used.update(by)
+            texts = [files[file] for file in by]
             if not texts:
                 unnamed.append((name, pick, makers(package)))
             for text in texts:
@@ -197,7 +216,7 @@ def notices():
                 else:
                     others[text].add(name)
         for file, text in files.items():
-            if EXTRA_FILE.search(file) and kinds[file] not in picks:
+            if file not in used and file not in own and text not in (files[each] for each in used):
                 others[text].add(name)
 
     usual = mit_terms.most_common(1)[0][0]
