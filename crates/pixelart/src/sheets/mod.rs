@@ -1,5 +1,6 @@
 //! Sprite definitions, grouped by what they depict.
 
+mod brutes;
 mod camp;
 mod companion;
 mod dragons;
@@ -100,13 +101,26 @@ const TURNING: &[SpriteId] = &[
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {
-    if TURNING.contains(&id) || is_friend(id) || is_elder(id) { crate::FACINGS } else { 1 }
+    if TURNING.contains(&id) || is_friend(id) || turns_as_boss(id) { crate::FACINGS } else { 1 }
 }
 
-/// The elder dragons, in the woods and in their true forms.
-pub fn is_elder(id: SpriteId) -> bool {
+/// The bosses drawn from every side so far: the elder dragons, and those that
+/// charge and slam.
+pub fn turns_as_boss(id: SpriteId) -> bool {
     use SpriteId::*;
-    matches!(id, DragonMoss | DragonFrost | DragonAshen | DragonFrostTrue | DragonAshenTrue)
+    matches!(
+        id,
+        DragonMoss
+            | DragonFrost
+            | DragonAshen
+            | DragonFrostTrue
+            | DragonAshenTrue
+            | YetiChieftain
+            | DrownedCaptain
+            | ScorpionQueen
+            | ObsidianColossus
+            | DuneBreaker
+    )
 }
 
 /// The dragon friends, at every age.
@@ -150,7 +164,7 @@ pub fn margin(id: SpriteId) -> u32 {
 /// The frames of a facing that go round, for a sheet that holds more
 /// (see [`crate::cycle`]).
 pub fn cycle(id: SpriteId) -> Option<usize> {
-    (is_friend(id) || is_elder(id)).then_some(companion::FLIGHT)
+    (is_friend(id) || turns_as_boss(id)).then_some(companion::FLIGHT)
 }
 
 pub fn sheet(id: SpriteId) -> SpriteSheet {
@@ -285,9 +299,9 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::DragonFrost => dragons::frost(),
         SpriteId::DragonAshen => dragons::ashen(),
         SpriteId::DragonFrostTrue => dragons::frost_true(),
-        SpriteId::YetiChieftain => monsters::yeti_chieftain(),
+        SpriteId::YetiChieftain => brutes::yeti_chieftain(),
         SpriteId::FrostShaman => monsters::frost_shaman(),
-        SpriteId::DrownedCaptain => monsters::drowned_captain(),
+        SpriteId::DrownedCaptain => brutes::drowned_captain(),
         SpriteId::BogWitch => monsters::bog_witch(),
         SpriteId::LeechMother => monsters::leech_mother(),
         SpriteId::TileGrass => tiles::grass(),
@@ -453,12 +467,12 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::HydraHead => hydra::head(),
         SpriteId::HydraStump => hydra::stump(),
         SpriteId::HydraScar => hydra::scar(),
-        SpriteId::ScorpionQueen => kumsar_bosses::scorpion_queen(),
+        SpriteId::ScorpionQueen => brutes::scorpion_queen(),
         SpriteId::TombGuardian => kumsar_bosses::tomb_guardian(),
         SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
         SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
-        SpriteId::ObsidianColossus => kulzar_bosses::obsidian_colossus(),
+        SpriteId::ObsidianColossus => brutes::obsidian_colossus(),
         SpriteId::LavaCrack => kulzar_bosses::lava_crack(),
         SpriteId::ImpLord => kulzar_bosses::imp_lord(),
         SpriteId::ImpPortal => kulzar_bosses::imp_portal(),
@@ -469,7 +483,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::SafeRing => kulzar_bosses::safe_ring(),
         SpriteId::GoblinKing => encore_bosses::goblin_king(),
         SpriteId::IceSentinel => encore_bosses::ice_sentinel(),
-        SpriteId::DuneBreaker => encore_bosses::dune_breaker(),
+        SpriteId::DuneBreaker => brutes::dune_breaker(),
         SpriteId::ReedWatcher => encore_bosses::reed_watcher(),
         SpriteId::CinderCaller => encore_bosses::cinder_caller(),
         SpriteId::HeroPortraits => portrait::portraits(),

@@ -48,6 +48,7 @@ use crate::AiStep;
 use crate::ai::spill;
 use crate::director::RunDirector;
 use crate::hero::{HeroPos, hero_alive};
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 use crate::sentinel::beam_touches;
 use crate::spawning::Spawner;
 
@@ -538,10 +539,24 @@ fn telegraph(
     }
 }
 
+/// Raises its fists (or anchor, or sting) before a blow and brings them down
+/// with it, looking along the line it charges.
+fn pose(mut brutes: Query<(&BruteBrain, &mut Turns), With<Dragon>>) {
+    for (brain, mut turns) in &mut brutes {
+        (turns.deed, turns.looks) = match brain.action {
+            Action::Stalk => (None, None),
+            Action::SlamWindup { .. } => (Some(REARING_FRAME), None),
+            Action::ChargeWindup { direction, .. } => (Some(REARING_FRAME), Some(direction)),
+            Action::Charge { direction, .. } => (Some(STRIKING_FRAME), Some(direction)),
+            Action::Slam { .. } => (Some(STRIKING_FRAME), None),
+        };
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         FixedUpdate,
-        (act, trail_and_call, crack, telegraph).chain().run_if(hero_alive).in_set(AiStep::Brute),
+        (act, trail_and_call, crack, telegraph, pose).chain().run_if(hero_alive).in_set(AiStep::Brute),
     );
 }
 
@@ -629,6 +644,49 @@ mod tests {
             }
         }
         panic!("not done in {limit} frames: {:?}", brain(app, brute).action);
+    }
+
+    /// It walks looking at the hero, raises its fists before a blow, brings
+    /// them down with it, and looks along the line it charges.
+    #[test]
+    fn it_turns_and_raises_its_fists_for_a_blow() {
+        use crate::posture::face_hero;
+        use emberbound_core::{Facing, SpriteAnim, ViewAngle, facing_toward};
+
+        let mut app = app((pose, face_hero).chain());
+        let id = SpriteId::YetiChieftain;
+        let brute = spawn_brute(&mut app, Vec2::new(60.0, 0.0), |_| ());
+        let library = app.world().resource::<SpriteLibrary>();
+        let per = library.frames(id) / library.facings(id);
+        assert_eq!((REARING_FRAME, STRIKING_FRAME), (library.cycle(id), per - 1));
+        let look = library.animated(id, 8.0);
+        let turns = Turns::of(id, library).expect("drawn from every side");
+        app.world_mut().entity_mut(brute).insert((look, turns, Facing::default()));
+        let mut shown = |action: Action| {
+            app.world_mut().get_mut::<BruteBrain>(brute).unwrap().action = action;
+            // Long enough to turn right round.
+            for _ in 0..60 {
+                app.update();
+            }
+            let world = app.world();
+            let index = world.get::<Sprite>(brute).unwrap().texture_atlas.as_ref().unwrap().index;
+            (index / per, index % per, world.get::<SpriteAnim>(brute).unwrap().held)
+        };
+        let side = |ground: Vec2| facing_toward(ViewAngle::get().to_screen(ground));
+        let hero = side(Vec2::NEG_X);
+
+        let (facing, frame, held) = shown(Action::Stalk);
+        assert!(facing == hero && frame < REARING_FRAME && !held, "it walks at the hero");
+        assert_eq!(shown(Action::SlamWindup { left: 1.0 }), (hero, REARING_FRAME, true));
+        assert_eq!(shown(Action::Slam { rings_left: 1, next_in: 1.0 }), (hero, STRIKING_FRAME, true));
+        let along = side(Vec2::Y);
+        assert_eq!(
+            shown(Action::ChargeWindup { left: 1.0, direction: Vec2::Y }),
+            (along, REARING_FRAME, true)
+        );
+        assert_eq!(shown(Action::Charge { left: 1.0, direction: Vec2::Y }), (along, STRIKING_FRAME, true));
+        let (facing, frame, held) = shown(Action::Stalk);
+        assert!(facing == hero && frame < REARING_FRAME && !held, "and walks on");
     }
 
     /// Kulzar's Obsidian colossus (#195): its slam splits lava cracks out

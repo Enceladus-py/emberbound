@@ -103,9 +103,11 @@ fn kumsars_bosses_tower_over_its_monsters() {
     let scorpion = opaque(&sheet(DuneScorpion).frames[0]);
     for boss in [ScorpionQueen, TombGuardian, SandSerpent] {
         let boss = sheet(boss);
-        assert_eq!(boss.frames.len(), 2);
+        assert!(boss.frames.len() >= 2);
         assert_ne!(boss.frames[0], boss.frames[1]);
-        assert!(opaque(&boss.frames[0]) > scorpion * 3);
+        // The queen is narrow head on: her side is what towers.
+        let most = boss.frames.iter().map(|frame| opaque(frame)).max();
+        assert!(most > Some(scorpion * 3));
     }
     let beam = sheet(TombBeam);
     assert_ne!(beam.frames[0], beam.frames[1]);
@@ -208,7 +210,7 @@ fn kulzars_bosses_tower_over_its_golems() {
     let golem = opaque(&sheet(ObsidianGolem).frames[0]);
     for boss in [ObsidianColossus, ImpLord, WraithQueen] {
         let boss = sheet(boss);
-        assert_eq!(boss.frames.len(), 2);
+        assert!(boss.frames.len() >= 2);
         assert_ne!(boss.frames[0], boss.frames[1]);
         assert!(opaque(&boss.frames[0]) > golem, "{boss:?}");
     }

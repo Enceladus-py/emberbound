@@ -26,7 +26,7 @@ use crate::spawning::{Spawner, actor_transform, shadow};
 use crate::summoner::SummonerBrain;
 
 const WING_FPS: f32 = 7.0;
-const STOMP_FPS: f32 = 4.0;
+const STOMP_FPS: f32 = 8.0;
 const CHANT_FPS: f32 = 3.0;
 const HEAVE_FPS: f32 = 2.0;
 const GLOW_FPS: f32 = 2.0;
@@ -159,6 +159,9 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                     charge_lane(&spawner.sprites)
                 ],
             ));
+            if let Some(turns) = Turns::of(id, &spawner.sprites) {
+                brute.insert(turns);
+            }
             // The Drowned captain charges behind a shield.
             if let Some(shield) = brute_shield(&pattern) {
                 brute.insert(shield);

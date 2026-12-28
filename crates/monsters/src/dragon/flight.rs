@@ -12,7 +12,7 @@ use super::attacks::breathe;
 use super::{Action, DragonBrain};
 use crate::ai::by_place;
 use crate::hero::HeroPos;
-use crate::posture::Turns;
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 
 // How fast and how often an enraged dragon flies and breathes, how it
 // keeps to its orbit and catches up, its telegraphs' seconds and its
@@ -28,9 +28,6 @@ const CHARGE_TREMBLE_RATE: f32 = 45.0;
 const CHARGE_STRETCH: Vec3 = Vec3::new(1.12, 0.92, 1.0);
 /// How long (seconds) its jaws stay open after a breath or a nova.
 const ROARS: f32 = 0.35;
-/// Its frames past those of its flight: reared back, and striking.
-const REARING_FRAME: usize = 6;
-const STRIKING_FRAME: usize = 7;
 
 /// Velocity that brings the dragon to its orbit distance and circles there.
 fn orbit_velocity(brain: &DragonBrain, rules: &DragonRules, to_hero: Vec2, distance: f32) -> Vec2 {
@@ -333,7 +330,7 @@ mod tests {
     /// the hero has stepped aside.
     #[test]
     fn it_turns_rears_back_and_strikes() {
-        use crate::posture::{Turns, face_hero};
+        use crate::posture::face_hero;
         use emberbound_core::{Facing, SpriteAnim, SpriteId, SpriteLibrary, facing_toward};
 
         let mut app = app((fly, pose, face_hero).chain());

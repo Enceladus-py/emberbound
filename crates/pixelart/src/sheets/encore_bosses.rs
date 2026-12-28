@@ -1,9 +1,9 @@
 //! The encore's own bosses (#359, drawn in #348), one a realm: Tokmak,
-//! the Goblin King, of Yarpak; Buzgoz, the Ice Watcher, of Buzkar; Kumkan,
-//! the Dune Breaker, of Kumsar; Sazgoz, the Reed Watcher, of Sazkara; and
-//! Kozhan, the Cinder Caller, of Kulzar. Each is drawn at the size and
-//! frame count of the boss whose fighting pattern it shares, and stands
-//! apart from every other boss by its shape alone.
+//! the Goblin King, of Yarpak; Buzgoz, the Ice Watcher, of Buzkar;
+//! Sazgoz, the Reed Watcher, of Sazkara; and Kozhan, the Cinder Caller, of
+//! Kulzar (Kumkan, the Dune Breaker, of Kumsar, is drawn in `brutes`). Each
+//! is drawn at the size of the boss whose fighting pattern it shares, and
+//! stands apart from every other boss by its shape alone.
 
 use crate::canvas::Canvas;
 use crate::palette::outlined_art;
@@ -165,86 +165,6 @@ pub fn ice_sentinel() -> Vec<Canvas> {
         "................................",
     ];
     vec![outlined_art(&WATCHING), outlined_art(&BLAZING)]
-}
-
-/// Kumkan, the Dune Breaker (32x32): a hulking brute of dark sandstone
-/// banded in bronze, its ram's head low between great bronze pauldrons
-/// under a bronze brow plate, red eyes, a pale muzzle and a bronze nose
-/// ring, two grey ridged horns curling round from its brow, a bronze disc
-/// on its chest and a bronze belt, short bowed legs, and long arms down to
-/// two huge fists banded at the knuckles. In its second frame it heaves
-/// its fists up to slam, its shoulders rise, its eyes flare and it bares
-/// its maw.
-pub fn dune_breaker() -> Vec<Canvas> {
-    const PLANTED: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....3334..............4222.....",
-        "...33444431..bbbbbb..13444422...",
-        "..3422211...bOyyyyOb...1111142..",
-        ".342b......bbOOOOOObb......b142.",
-        ".32b..33...bRYbttbYRb...22..b12.",
-        ".32..3421..btsstttBBb..1142..12.",
-        ".321.3.1....bsttttBb....1.2.112.",
-        "..3211b.....btstttBb.....b1112..",
-        "...111bbbb...bttttb...bbbb111...",
-        "...bOyyyOObbBbktBkbBbbOOyyyOb...",
-        "..bOyYyOOObBtBbOObBBBbOOOyYyOb..",
-        "..bOyyOOOmbBBBOyyOBBBbmOOOyyOb..",
-        "..bmOOOOmmbBBOyYyyOBBbmmOOOOmb..",
-        "...bbmmmbbBBBOyyyyOBBbbbmmmbb...",
-        "..bBtBb.bBtBBmOyyOmBBbbb.bbbbb..",
-        "..bBtBb..bBBBBmmmmBBBbb..bbbbb..",
-        "..bBtBb..bBtBBBBBBBBbbb..bbbbb..",
-        "..bBtBb..bOyOyOyOyOyOmb..bbbbb..",
-        "..bBtBb...bbbbbbbbbbbbb..bbbbb..",
-        "..bBtBb...bBBb....bBbb...bbbbb..",
-        ".bbbbbbb..bBtb....bBbb..bbbbbbb.",
-        "bBtBtBBbb.bBBb....bbbb.bbbbBbBbb",
-        "bOyOyOyOb.bBtb....bBbb.bOyOyOyOb",
-        "bBBBBBBbbbBBBbb..bbBbbbbbbbbbbbb",
-        "bBtBtBbbbbbbbbb..bbbbbbbbbbBbBbb",
-        "bbBBBBbbb..............bbbbbbbbb",
-        ".bbbbbbb................bbbbbbb.",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    const RAISED: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....3334..............4222.....",
-        "...33444431..bbbbbb..13444422...",
-        "..3422211...bOyyyyOb...1111142..",
-        ".342b......bbOOOOOObb......b142.",
-        ".32b..33...bYwbBBbwYb...22..b12.",
-        ".32..3421..btsstttBBb..1142..12.",
-        ".321.3b1bb..bsttttBb..bb1b2.112.",
-        "..3211byOOb.btstttBb.bOOyb1112..",
-        "..b111yOOObbBbttttbBbbOOOy111b..",
-        "..bOyyOOOmbBtbkmmkbBBbmOOOyyOb..",
-        "..bmOOOOmmbBBBbOObBBBbmmOOOOmb..",
-        "...bbmmmbbtBBOyYyyOBBBbbmmmbb...",
-        "..bBtBb.bBBBBOyyyyOBBbbb.bbbbb..",
-        ".bbbbbbbbBtBBmOyyOmBBbbbbbbbbbb.",
-        "bBtBtBBbbbBBBBmmmmBBBbbbbbbBbBbb",
-        "bOyOyOyObbBtBBBBBBBBbbbbOyOyOyOb",
-        "bBBBBBBbbbOyOyOyOyOyOmbbbbbbbbbb",
-        "bBtBtBbbb.bbbbbbbbbbbbbbbbbBbBbb",
-        "bbBBBBbbb..............bbbbbbbbb",
-        ".bbbbbbb..bBBb....bBbb..bbbbbbb.",
-        "..........bBtb....bBbb..........",
-        "..........bBBb....bbbb..........",
-        "..........bBtb....bBbb..........",
-        ".........bBBBbb..bbBbbb.........",
-        ".........bbbbbb..bbbbbb.........",
-        "................................",
-        "................................",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&PLANTED), outlined_art(&RAISED)]
 }
 
 /// Sazgoz, the Reed Watcher (32x32): a drowned idol, a great stone head

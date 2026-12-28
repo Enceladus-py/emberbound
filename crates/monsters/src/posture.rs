@@ -11,6 +11,11 @@ use crate::hero::{HeroPos, hero_alive};
 /// Horizontal dead zone so sprites do not flicker when right above/below.
 const FLIP_DEAD_ZONE: f32 = 1.0;
 
+/// The frames of a boss drawn from every side past those of its moving:
+/// reared up for a blow, and striking it ([`Turns::deed`]).
+pub(crate) const REARING_FRAME: usize = 6;
+pub(crate) const STRIKING_FRAME: usize = 7;
+
 type Horde = Or<(With<Monster>, With<Dragon>)>;
 
 /// A creature drawn from every side: it turns, where the others flip.

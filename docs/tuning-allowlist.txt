@@ -215,9 +215,9 @@ crates/monsters/src/dragon/spawn.rs HEAVE_FPS cosmetic: animation rate
 crates/monsters/src/dragon/spawn.rs SHADOW_SPRITE_WIDTH cosmetic: sprite size
 crates/monsters/src/dragon/spawn.rs SHADOW_WIDTH_FACTOR cosmetic: shadow size
 crates/monsters/src/dragon/spawn.rs STOMP_FPS cosmetic: animation rate
-crates/monsters/src/dragon/flight.rs REARING_FRAME cosmetic: attack poses
+crates/monsters/src/posture.rs REARING_FRAME cosmetic: attack poses
 crates/monsters/src/dragon/flight.rs ROARS cosmetic: attack poses
-crates/monsters/src/dragon/flight.rs STRIKING_FRAME cosmetic: attack poses
+crates/monsters/src/posture.rs STRIKING_FRAME cosmetic: attack poses
 crates/monsters/src/dragon/spawn.rs WING_FPS cosmetic: animation rate
 crates/monsters/src/hydra.rs ENRAGE_SHAKE cosmetic: screen shake
 crates/monsters/src/hydra.rs GUARD_SECONDS engine: forever sentinel, lifted by hand
