@@ -46,9 +46,12 @@ fn look(kind: WeatherKind) -> Look {
 pub(crate) struct Speck;
 
 /// Brings the weather's specks in, fades them with its strength and takes
-/// them away when it is over.
+/// them away when it is over. A run's last weather hangs on over the camp;
+/// none of it comes down into the undercity. Each screen has specks of its
+/// own, spread over its own view.
 pub(crate) fn blow(
     stats: Res<RunStats>,
+    screen: Res<State<GameState>>,
     profile: Res<PlayerProfile>,
     specks: Query<(Entity, &MeshMaterial3d<StandardMaterial>), With<Speck>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -56,7 +59,7 @@ pub(crate) fn blow(
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {
-    let Some(now) = stats.weather.now else {
+    let Some(now) = stats.weather.now.filter(|_| *screen.get() != GameState::Undercity) else {
         for (speck, _) in &specks {
             commands.entity(speck).despawn();
         }
@@ -84,6 +87,7 @@ pub(crate) fn blow(
         base_color_texture: mist.then(|| images.add(soft_disc())),
         ..default()
     });
+    let screen = *screen.get();
     let count = if profile.settings.graphics.is_low() { look.count / 2 } else { look.count };
     commands.spawn_batch(
         (0..count as u32)
@@ -97,7 +101,7 @@ pub(crate) fn blow(
                     transform,
                     NotShadowCaster,
                     NotShadowReceiver,
-                    DespawnOnExit(GameState::InRun),
+                    DespawnOnExit(screen),
                 )
             })
             .collect::<Vec<_>>(),
@@ -129,7 +133,46 @@ fn speck(i: u32, now: &Now, look: &Look, mist: bool) -> (Mote, Transform) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::state::app::StatesPlugin;
+    use emberbound_core::GameRng;
+    use emberbound_domain::profile::RealmId;
+    use emberbound_domain::weather::WeatherRules;
+
     use super::*;
+
+    /// The weather a run ended in falls on the camp too, but never in the
+    /// undercity, and each screen gets fresh specks rather than the last one's.
+    #[test]
+    fn no_weather_falls_in_the_undercity_and_the_camp_gets_its_own() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<GameState>()
+            .init_resource::<RunStats>()
+            .init_resource::<PlayerProfile>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(PostUpdate, blow);
+        let (rules, mut rng) = (WeatherRules::shipped(), GameRng::new(3));
+        let mut stats = app.world_mut().resource_mut::<RunStats>();
+        for dt in [rules.after, rules.lasts / 2.0] {
+            stats.weather.step(dt, &rules, RealmId::Sunscar, None, false, &mut rng);
+        }
+        assert!(stats.weather.now.is_some());
+        let mut specks = |screen: GameState| {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+            app.update();
+            let world = app.world_mut();
+            world.query_filtered::<Entity, With<Speck>>().iter(world).collect::<Vec<_>>()
+        };
+        let run = specks(GameState::InRun);
+        let camp = specks(GameState::Hearth);
+        assert!(!run.is_empty());
+        assert_eq!(camp.len(), run.len());
+        assert!(camp.iter().all(|speck| !run.contains(speck)), "the run's specks stayed behind");
+        assert!(specks(GameState::Undercity).is_empty(), "it rains under the ground");
+        assert_eq!(specks(GameState::Hearth).len(), camp.len(), "back up the stairs it still falls");
+    }
 
     #[test]
     fn rain_snow_and_embers_fall_and_the_sand_blows_level() {
