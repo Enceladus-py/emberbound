@@ -132,6 +132,7 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         HeroPortraits | CooldownSweep => (32, 32),
         ChargeRing | FrostRing => (48, 48),
         TalkButton => (40, 40),
+        ThanksName => (78, 20),
         ChainArc => (32, 8),
         SkyBolt => (16, 48),
         AimPointer => (7, 7),

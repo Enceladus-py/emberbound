@@ -22,6 +22,7 @@ use emberbound_domain::privacy;
 use emberbound_domain::profile::{
     Bus, GraphicsQuality, HudSize, Profile, QualitySetBy, Settings, StickSize, Volumes,
 };
+use emberbound_pixelart::SpriteId;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
 use crate::menu::{MenuItem, MenuPressed, back_button};
@@ -101,6 +102,8 @@ enum Row {
     /// Opens the privacy policy's page (#593): the stores want it linked in
     /// the app. Beside the title.
     Privacy,
+    /// Opens a mail to who made the game, and shows the address. Beside it.
+    Contact,
     Back,
 }
 
@@ -118,6 +121,7 @@ impl Row {
         if PRIVACY_LINKED {
             rows.push(Row::Privacy);
         }
+        rows.push(Row::Contact);
         rows.push(Row::Back);
         rows
     }
@@ -125,7 +129,7 @@ impl Row {
     /// The rows worth showing over a paused run: those that act on it.
     fn shown_over_run(mode: InputMode) -> Vec<Row> {
         let mut rows = Row::shown(mode);
-        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset | Row::Privacy));
+        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact));
         rows
     }
 
@@ -137,6 +141,11 @@ impl Row {
         Row::BusVolume(Bus::Interface),
         Row::Mute,
     ];
+
+    /// A small button beside the title, out of the columns.
+    fn is_link(self) -> bool {
+        matches!(self, Row::Privacy | Row::Contact)
+    }
 
     fn is_sound(self) -> bool {
         Row::SOUND.contains(&self)
@@ -166,6 +175,7 @@ impl Row {
             Row::Tutorial => Key::SettingTutorial,
             Row::Reset => Key::ResetProgress,
             Row::Privacy => Key::PrivacyPolicy,
+            Row::Contact => Key::Contact,
             Row::Back => Key::Back,
         }
     }
@@ -202,12 +212,12 @@ impl Row {
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
             Row::Tutorial => flag(!profile.tutorial_done),
-            Row::Reset | Row::Privacy | Row::Back => None,
+            Row::Reset | Row::Privacy | Row::Contact | Row::Back => None,
         }
     }
 
     fn adjustable(self) -> bool {
-        !matches!(self, Row::Reset | Row::Privacy | Row::Back)
+        !matches!(self, Row::Reset | Row::Privacy | Row::Contact | Row::Back)
     }
 }
 
@@ -238,7 +248,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
-        Row::Tutorial | Row::Reset | Row::Privacy | Row::Back => {}
+        Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact | Row::Back => {}
     }
 }
 
@@ -302,11 +312,11 @@ fn spawn_settings(
     let shown = if over_run { Row::shown_over_run(*mode) } else { Row::shown(*mode) };
     // Back is the corner pill, not a row: every screen keeps it there.
     let back = shown.iter().position(|&row| row == Row::Back).unwrap_or(shown.len()) as u32;
-    let policy = shown.iter().position(|&row| row == Row::Privacy);
+    let links: Vec<(u32, Row)> = (0..).zip(shown.iter().copied()).filter(|(_, row)| row.is_link()).collect();
     let (sound, general): (Vec<_>, Vec<_>) = shown
         .into_iter()
         .enumerate()
-        .filter(|&(_, row)| !matches!(row, Row::Back | Row::Privacy))
+        .filter(|&(_, row)| row != Row::Back && !row.is_link())
         .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
         .partition(|(is_sound, _)| *is_sound);
     let night = if over_run { theme::NIGHT.with_alpha(VEIL) } else { theme::NIGHT };
@@ -346,22 +356,32 @@ fn spawn_settings(
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    top: px(18),
+                    top: px(8),
                     right: px(24),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::FlexEnd,
-                    row_gap: px(4),
                     ..default()
                 },
                 children![
                     label(say(lang, Key::CreditsAuthor), font::SMALL, theme::PARCHMENT),
-                    label(say(lang, Key::CreditsThanks), font::SMALL, theme::MUTED),
+                    thanks(&library, lang),
                     label(build_version(), font::SMALL, theme::MUTED),
                 ],
             ));
-            if let Some(order) = policy {
-                root.spawn(policy_button(order as u32, lang));
-            }
+            // Between the title and the credits: the columns below fill a
+            // phone's height.
+            root.spawn(Node {
+                position_type: PositionType::Absolute,
+                top: px(22),
+                left: px(396),
+                column_gap: px(10),
+                ..default()
+            })
+            .with_children(|beside| {
+                for (order, row) in links {
+                    beside.spawn(link_button(order, row, lang));
+                }
+            });
         }
         root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
             .with_children(|columns| {
@@ -398,23 +418,34 @@ fn column() -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: px(5), ..default() }
 }
 
-/// A small button between the title and the credits: the columns below fill
-/// a phone's height, and this fits the 960 design pixel minimum width.
-fn policy_button(order: u32, lang: Lang) -> impl Bundle {
+/// The thanks, and the name they go to in its own lettering.
+fn thanks(library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
+    let size = library.size(SpriteId::ThanksName) * 2.0;
     (
-        Row::Privacy,
+        Node { align_items: AlignItems::Center, column_gap: px(8), ..default() },
+        children![
+            label(say(lang, Key::CreditsThanks), font::SMALL, theme::MUTED),
+            (
+                ImageNode::from_atlas_image(
+                    library.image(SpriteId::ThanksName),
+                    TextureAtlas { layout: library.layout(SpriteId::ThanksName), index: 0 },
+                ),
+                // Its letters are lower than its heart and its tail: the
+                // lines beside it may come closer.
+                Node { width: px(size.x), height: px(size.y), margin: UiRect::vertical(px(-3)), ..default() },
+            ),
+        ],
+    )
+}
+
+fn link_button(order: u32, row: Row, lang: Lang) -> impl Bundle {
+    (
+        row,
         MenuItem { order, adjustable: false },
-        Node {
-            position_type: PositionType::Absolute,
-            top: px(22),
-            left: px(396),
-            padding: UiRect::axes(px(10), px(6)),
-            border: px(2).all(),
-            ..default()
-        },
+        Node { padding: UiRect::axes(px(10), px(6)), border: px(2).all(), ..default() },
         BackgroundColor(theme::PANEL),
         BorderColor::all(theme::PANEL_BORDER),
-        children![label(say(lang, Row::Privacy.name()), font::SMALL, theme::PARCHMENT)],
+        children![label(say(lang, row.name()), font::SMALL, theme::PARCHMENT)],
     )
 }
 
@@ -486,10 +517,13 @@ fn adjust(
 ) {
     for press in pressed.read() {
         let Ok(&row) = rows.get(press.item) else { continue };
-        let say_notice = |notice: &mut Query<&mut Text, With<Notice>>, key: Key| {
+        let write_notice = |notice: &mut Query<&mut Text, With<Notice>>, words: String| {
             if let Ok(mut text) = notice.single_mut() {
-                set_text(&mut text, say(language.0, key));
+                set_text(&mut text, words);
             }
+        };
+        let say_notice = |notice: &mut Query<&mut Text, With<Notice>>, key: Key| {
+            write_notice(notice, say(language.0, key));
         };
         match row {
             Row::Back => leaving.leave(),
@@ -504,6 +538,13 @@ fn adjust(
             }
             Row::Privacy => {
                 crate::share::open_page(&privacy::address(language.0));
+            }
+            Row::Contact => {
+                crate::share::open_page(&privacy::contact_mail(&build_version()));
+                // For a device with no mail app. An armed reset stands down
+                // with its warning.
+                commands.remove_resource::<ResetArmed>();
+                write_notice(&mut notice, say_with(language.0, Key::ContactAt, &[&privacy::CONTACT]));
             }
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
@@ -617,9 +658,36 @@ mod tests {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             let over_run = Row::shown_over_run(mode);
             let gone: Vec<Row> = Row::shown(mode).into_iter().filter(|row| !over_run.contains(row)).collect();
-            assert_eq!(gone, [Row::Tutorial, Row::Reset]);
+            assert_eq!(gone, [Row::Tutorial, Row::Reset, Row::Contact]);
             assert_eq!(over_run.last(), Some(&Row::Back));
         }
+    }
+
+    /// The address shows even where no mail app opens, and a reset armed
+    /// before it does not go off later without its warning.
+    #[test]
+    fn contact_shows_the_address_and_disarms_a_reset() {
+        use bevy::state::app::StatesPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .add_message::<MenuPressed>()
+            .insert_resource(crate::hearth::light_hearth(&mut Assets::default()))
+            .add_plugins(plugin);
+        app.insert_state(GameState::Settings);
+        app.update();
+        let press = |app: &mut App, wanted: Row| {
+            let mut rows = app.world_mut().query::<(Entity, &Row)>();
+            let item = rows.iter(app.world()).find(|(_, row)| **row == wanted).unwrap().0;
+            app.world_mut().write_message(MenuPressed { item, step: 1 });
+            app.update();
+        };
+        press(&mut app, Row::Reset);
+        assert!(app.world().contains_resource::<ResetArmed>());
+        press(&mut app, Row::Contact);
+        assert!(!app.world().contains_resource::<ResetArmed>());
+        let mut notice = app.world_mut().query_filtered::<&Text, With<Notice>>();
+        assert!(notice.single(app.world()).unwrap().0.to_lowercase().contains(privacy::CONTACT));
     }
 
     #[test]

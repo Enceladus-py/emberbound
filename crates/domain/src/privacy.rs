@@ -9,6 +9,16 @@ use crate::lexicon::Lang;
 const EN: &str = include_str!("../../../docs/store/privacy-policy.md");
 const TR: &str = include_str!("../../../docs/store/privacy-policy-tr.md");
 
+/// Where players write to: the policy names it, and Settings opens a mail to
+/// it.
+pub const CONTACT: &str = "alazdragonbond@gmail.com";
+
+/// A new mail to [`CONTACT`], as an address a device opens. Its subject names
+/// the `version` played, so that a report of a bug does.
+pub fn contact_mail(version: &str) -> String {
+    format!("mailto:{CONTACT}?subject=Alazar%20{version}")
+}
+
 /// Whether the policy is finished in every language: no blank is left.
 pub const READY: bool = !has_blank(EN) && !has_blank(TR);
 
@@ -107,6 +117,15 @@ mod tests {
         assert_eq!(has_blank(EN), has_blank(TR), "both languages are filled in together");
         // Once it is ready, nothing in it calls it a draft.
         assert!(!READY || !(EN.contains("Draft") || TR.contains("Taslak")));
+    }
+
+    #[test]
+    fn the_policy_names_the_address_the_settings_write_to() {
+        assert!(EN.contains(CONTACT) && TR.contains(CONTACT));
+        assert_eq!(
+            contact_mail("v0.9.0-build.512"),
+            "mailto:alazdragonbond@gmail.com?subject=Alazar%20v0.9.0-build.512"
+        );
     }
 
     #[test]

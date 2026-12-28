@@ -37,6 +37,12 @@ pub use icons::{BoonGlyph, GearGlyph, GearIcon, MapIcon, PadGlyph, UiIcon};
 pub use loading::with_loading_art;
 pub use sprite_id::SpriteId;
 
+/// The name the credits thank, in its own lettering with a red heart, and
+/// without the outline [`SpriteId::ThanksName`] has: for drawing in the sky.
+pub fn thanks_name() -> Canvas {
+    sheets::thanks::name()
+}
+
 /// The radius, in pixels, of the clear hole in the middle of
 /// [`SpriteId::FogVeil`].
 pub const FOG_CLEAR: f32 = 16.0;

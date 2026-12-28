@@ -1135,6 +1135,7 @@ mod tests {
             CooldownSweep,
             ChargeRing,
             TalkButton,
+            ThanksName,
         ];
         for id in left {
             assert!(meant.contains(&id), "{id:?} would lie flat: give it a class");

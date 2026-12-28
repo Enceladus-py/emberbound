@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use emberbound_core::{GameState, Language, PlayerProfile, RunSetup, Tuning};
 use emberbound_domain::lexicon::{Key, Lang, upper};
-use emberbound_pixelart::{Canvas, draw_text};
+use emberbound_pixelart::{Canvas, draw_text, thanks_name};
 
 use super::CampHero;
 use crate::widgets::say;
@@ -39,18 +39,21 @@ const TALL: f32 = 0.0145;
 const SMALLER: f32 = 0.55;
 const DOWN: f32 = 0.09;
 
-const GOLD: [u8; 3] = [255, 236, 178];
-const PALE: [u8; 3] = [190, 214, 255];
-const FLARE: [u8; 3] = [255, 255, 255];
+const GOLD: [u8; 4] = [255, 236, 178, 255];
+const PALE: [u8; 4] = [190, 214, 255, 255];
+/// Between the thanks and the name they go to, and how far down that name's
+/// line the words begin, so that both stand on the same row.
+const APART: i32 = 7;
+const LOWER: i32 = 7;
+const FLARE: [u8; 4] = [255; 4];
 /// The night drawn round each letter, so no star runs into it.
 const NIGHT: [u8; 4] = [14, 17, 42, 190];
 
 /// One line of the credits.
 #[derive(Component, Debug)]
 struct Line {
-    /// Its words, a pixel of the canvas for each of the font.
+    /// Its words in their colours, a pixel of the canvas for each of the font.
     words: Canvas,
-    color: [u8; 3],
     scale: f32,
     image: Handle<Image>,
     /// What it shows now: how far it has come out, and the twinkle's step.
@@ -65,9 +68,16 @@ struct Sky(f32);
 #[derive(Component, Debug)]
 pub(super) struct Chrome;
 
-/// The words of each line, large then small.
-fn lines(lang: Lang) -> [String; 2] {
-    [Key::CreditsAuthor, Key::CreditsThanks].map(|key| upper(lang, &say(lang, key)))
+/// Each line, large then small: who made the game, then the thanks with the
+/// name they go to in its own lettering.
+fn lines(lang: Lang) -> [Canvas; 2] {
+    let words = |key, color| draw_text(&upper(lang, &say(lang, key)), color);
+    let (thanks, name) = (words(Key::CreditsThanks, PALE), thanks_name());
+    let left = thanks.width() as i32 + APART;
+    let mut line = Canvas::new(left as u32 + name.width(), name.height());
+    line.blit(&thanks, 0, LOWER);
+    line.blit(&name, left, 0);
+    [words(Key::CreditsAuthor, GOLD), line]
 }
 
 /// Readies the credits, unseen.
@@ -88,8 +98,7 @@ fn write(mut commands: Commands, language: Res<Language>, mut images: ResMut<Ass
             },
         ))
         .with_children(|sky| {
-            for (words, (color, scale)) in lines(language.0).iter().zip([(GOLD, 1.0), (PALE, SMALLER)]) {
-                let words = draw_text(words, [255; 4]);
+            for (words, scale) in lines(language.0).into_iter().zip([1.0, SMALLER]) {
                 // A pixel to spare all round, for the night about it.
                 let size =
                     Extent3d { width: words.width() + 2, height: words.height() + 2, ..Default::default() };
@@ -103,7 +112,7 @@ fn write(mut commands: Commands, language: Res<Language>, mut images: ResMut<Ass
                 image.sampler = ImageSampler::nearest();
                 let image = images.add(image);
                 sky.spawn((
-                    Line { words, color, scale, image: image.clone(), drawn: (0.0, 0) },
+                    Line { words, scale, image: image.clone(), drawn: (0.0, 0) },
                     ImageNode::new(image),
                     Node::default(),
                     Pickable::IGNORE,
@@ -120,8 +129,8 @@ fn roll(x: i32, y: i32, salt: u32) -> u32 {
 }
 
 /// Draws `words` into `data`, `out` of the way out (0 to 1): each pixel comes
-/// at its own time, flaring white, then settles to `color`.
-fn draw(words: &Canvas, color: [u8; 3], out: f32, twinkle: u32, data: &mut [u8]) {
+/// at its own time, flaring white, then settles to its colour.
+fn draw(words: &Canvas, out: f32, twinkle: u32, data: &mut [u8]) {
     let (w, h) = (words.width() as i32 + 2, words.height() as i32 + 2);
     // How long ago a pixel of the letters came out; below zero, not yet.
     let age = |x: i32, y: i32| {
@@ -135,8 +144,7 @@ fn draw(words: &Canvas, color: [u8; 3], out: f32, twinkle: u32, data: &mut [u8])
         *pixel = match age(x, y) {
             Some(age) => {
                 let flare = age < FLARES || (twinkle > 0 && roll(x, y, twinkle).is_multiple_of(TWINKLES));
-                let [r, g, b] = if flare { FLARE } else { color };
-                [r, g, b, 255]
+                if flare { FLARE } else { words.get(x - 1, y - 1) }
             }
             None if (-1..=1).any(|dx| (-1..=1).any(|dy| age(x + dx, y + dy).is_some())) => NIGHT,
             None => [0; 4],
@@ -179,7 +187,7 @@ fn come_out(
         if let Some(mut image) = images.get_mut(&line.image)
             && let Some(data) = image.data.as_mut()
         {
-            draw(&line.words, line.color, out, twinkle, data);
+            draw(&line.words, out, twinkle, data);
         }
     }
 }
@@ -237,7 +245,9 @@ mod tests {
     #[test]
     fn the_credits_fit_every_screen_above_the_hero() {
         for lang in Lang::ALL {
-            let wide = lines(lang).map(|line| draw_text(&line, [255; 4]).width() as f32 + 2.0);
+            let lines = lines(lang);
+            let wide = lines.each_ref().map(|line| line.width() as f32 + 2.0);
+            let tall = lines.each_ref().map(|line| line.height() as f32 + 2.0);
             for size in [(568, 320), (640, 360), (844, 390), (1280, 720), (2532, 1170), (3440, 1440)] {
                 let size = Vec2::new(size.0 as f32, size.1 as f32);
                 let [large, small] = cells(size, wide);
@@ -246,7 +256,7 @@ mod tests {
                     "{lang:?} {size}"
                 );
                 assert!(large > small && small >= 1.0, "{lang:?} {size}: {large}, {small}");
-                let bottom = size.y * DOWN + 12.0 * (large + small);
+                let bottom = size.y * DOWN + large * tall[0] + small * tall[1];
                 assert!(bottom < size.y * 0.42, "{lang:?} {size}: down to {bottom}");
             }
         }
@@ -254,20 +264,25 @@ mod tests {
 
     #[test]
     fn the_names_are_the_same_in_both_languages() {
+        let name = thanks_name();
         for lang in Lang::ALL {
-            let [author, thanks] = lines(lang);
-            assert!(author.ends_with("BERAT DALSUNA") && thanks.ends_with("EDALUPTUS"), "{author}, {thanks}");
+            assert!(say(lang, Key::CreditsAuthor).ends_with("Berat Dalsuna"), "{lang:?}");
+            let [_, thanks] = lines(lang);
+            let left = (thanks.width() - name.width()) as i32;
+            let drawn = |x: i32, y: i32| thanks.get(left + x, y) == name.get(x, y);
+            let whole = (0..name.height() as i32).all(|y| (0..name.width() as i32).all(|x| drawn(x, y)));
+            assert!(whole, "{lang:?}");
         }
     }
 
     #[test]
     fn letters_light_up_pixel_by_pixel() {
-        let words = draw_text("Ala", [255; 4]);
+        let words = draw_text("Ala", GOLD);
         let ink = (0..10).flat_map(|y| (0..40).map(move |x| (x, y))).filter(|&(x, y)| words.get(x, y)[3] > 0);
         let ink = ink.count();
         let lit = |out: f32| {
             let mut data = vec![0; ((words.width() + 2) * (words.height() + 2) * 4) as usize];
-            draw(&words, GOLD, out, 0, &mut data);
+            draw(&words, out, 0, &mut data);
             data.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] == 255).count()
         };
         assert_eq!((lit(0.0), lit(1.0)), (0, ink));

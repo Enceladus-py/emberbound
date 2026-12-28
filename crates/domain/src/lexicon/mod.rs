@@ -461,7 +461,8 @@ pub enum Key {
     HubHintKeys,
     HubHintTouch,
     /// The credits, written in the stars at the camp's cliff (#447): who made
-    /// the game, then the thanks under it. The names are the same in both.
+    /// the game, then the thanks under it. Whom they go to is drawn beside them
+    /// (`emberbound_pixelart::thanks_name`).
     CreditsAuthor,
     CreditsThanks,
     /// The setting that brings back the old grid menu.
@@ -748,6 +749,10 @@ pub enum Key {
     On,
     Off,
     PrivacyPolicy,
+    /// The settings' way to write to who made the game, and what it says
+    /// once pressed; `{0}`: the address.
+    Contact,
+    ContactAt,
     ResetProgress,
     ResetConfirm,
     ProgressErased,
@@ -1093,6 +1098,8 @@ impl Key {
             ResetConfirm,
             ProgressErased,
             PrivacyPolicy,
+            Key::Contact,
+            Key::ContactAt,
             HowToPlay,
             Back,
             FpsCounter,
