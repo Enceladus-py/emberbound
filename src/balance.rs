@@ -11,8 +11,6 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -29,6 +27,7 @@ use emberbound_domain::hunt::LairState;
 use emberbound_domain::profile::{DragonId, HeroId, Loadout, RealmId};
 use emberbound_domain::roster::WeaponId;
 use emberbound_domain::tuning::Tables;
+use simharness::{grouped, percentile, table_head, table_row, versus};
 
 use crate::sim::Recorder;
 
@@ -415,31 +414,19 @@ pub fn play_all(plan: &Plan, tables: &Tables) -> Vec<BotRun> {
             })
         })
         .collect();
-    let next = AtomicUsize::new(0);
-    let done = Mutex::new(vec![None; jobs.len()]);
-    std::thread::scope(|scope| {
-        for _ in 0..plan.threads.clamp(1, jobs.len().max(1)) {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(bot, pick, realm, seed)) = jobs.get(index) else { break };
-                    let run = play(
-                        &plan.bots[bot],
-                        pick,
-                        realm,
-                        &plan.gear,
-                        &plan.forge,
-                        seed,
-                        tables,
-                        plan.max_ticks,
-                        plan.undying,
-                    );
-                    done.lock().expect("results lock")[index] = Some(run);
-                }
-            });
-        }
-    });
-    done.into_inner().expect("results lock").into_iter().map(|run| run.expect("every job ran")).collect()
+    simharness::play_all(&jobs, plan.threads, |&(bot, pick, realm, seed)| {
+        play(
+            &plan.bots[bot],
+            pick,
+            realm,
+            &plan.gear,
+            &plan.forge,
+            seed,
+            tables,
+            plan.max_ticks,
+            plan.undying,
+        )
+    })
 }
 
 /// One bot's numbers, with one loadout, in one realm.
@@ -469,12 +456,6 @@ pub struct Summary {
     pub boons: BTreeMap<String, (usize, usize, f32)>,
 }
 
-/// The `p`-th percentile (`0..=100`) of sorted values, nearest rank.
-fn percentile<T: Copy>(sorted: &[T], p: usize) -> T {
-    let rank = (p * sorted.len()).div_ceil(100).max(1);
-    sorted[rank - 1]
-}
-
 /// What a run is summed up under: its bot, its loadout if one was picked,
 /// and its realm if one was named.
 fn row(run: &BotRun) -> String {
@@ -490,17 +471,9 @@ fn row(run: &BotRun) -> String {
 
 /// Sums up the runs of each bot and loadout, in the order they first appear.
 pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
-    let mut order: Vec<String> = Vec::new();
-    for run in runs {
-        let label = row(run);
-        if !order.contains(&label) {
-            order.push(label);
-        }
-    }
-    order
+    grouped(runs, |run| row(run))
         .into_iter()
-        .map(|label| {
-            let mine: Vec<&BotRun> = runs.iter().filter(|run| row(run) == label).collect();
+        .map(|(label, mine)| {
             let won = |run: &BotRun| run.outcome == Some(RunOutcome::Victory);
             let mut seconds: Vec<f32> = mine.iter().map(|run| run.seconds).collect();
             seconds.sort_by(f32::total_cmp);
@@ -545,14 +518,6 @@ pub fn summarize(runs: &[BotRun]) -> Vec<Summary> {
         .collect()
 }
 
-/// A headline number, with the change from the baseline if there is one.
-fn versus(value: f32, baseline: Option<f32>, digits: usize) -> String {
-    match baseline {
-        Some(base) => format!("{value:.digits$} ({:+.digits$})", value - base),
-        None => format!("{value:.digits$}"),
-    }
-}
-
 /// The report as Markdown. With `baseline` (the same plan on other data),
 /// headline numbers show their change from it.
 pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
@@ -560,24 +525,30 @@ pub fn markdown(summaries: &[Summary], baseline: Option<&[Summary]>) -> String {
     if baseline.is_some() {
         out.push_str("Numbers in brackets are the change from the baseline.\n\n");
     }
-    out.push_str("| bot | runs | clear rate % | timeouts | length p10 / p50 / p90 (s) | level p10 / p50 / p90 | kills p50 | dragons slain (mean) |\n");
-    out.push_str("|---|---|---|---|---|---|---|---|\n");
+    out += &table_head(&[
+        "bot",
+        "runs",
+        "clear rate %",
+        "timeouts",
+        "length p10 / p50 / p90 (s)",
+        "level p10 / p50 / p90",
+        "kills p50",
+        "dragons slain (mean)",
+    ]);
     for summary in summaries {
         let base = baseline.and_then(|base| base.iter().find(|other| other.bot == summary.bot));
         let [s10, s50, s90] = summary.seconds;
         let [l10, l50, l90] = summary.level;
-        let _ = writeln!(
-            out,
-            "| {} | {} | {} | {} | {s10:.0} / {} / {s90:.0} | {l10} / {} / {l90} | {} | {} |",
-            summary.bot,
-            summary.runs,
+        out += &table_row(&[
+            summary.bot.clone(),
+            summary.runs.to_string(),
             versus(summary.clear_rate * 100.0, base.map(|b| b.clear_rate * 100.0), 1),
-            summary.timeouts,
-            versus(s50, base.map(|b| b.seconds[1]), 0),
-            versus(l50 as f32, base.map(|b| b.level[1] as f32), 0),
+            summary.timeouts.to_string(),
+            format!("{s10:.0} / {} / {s90:.0}", versus(s50, base.map(|b| b.seconds[1]), 0)),
+            format!("{l10} / {} / {l90}", versus(l50 as f32, base.map(|b| b.level[1] as f32), 0)),
             versus(summary.kills_median as f32, base.map(|b| b.kills_median as f32), 0),
             versus(summary.dragons_mean, base.map(|b| b.dragons_mean), 2),
-        );
+        ]);
     }
     for summary in summaries {
         let _ = writeln!(out, "\n## {}\n", summary.bot);
@@ -639,37 +610,22 @@ pub struct RealmSummary {
 /// Sums up the runs of each named realm, in the order the realms first
 /// appear; runs in no named realm are left out.
 pub fn summarize_realms(runs: &[BotRun], tables: &Tables) -> Vec<RealmSummary> {
-    let mut order: Vec<RealmId> = Vec::new();
-    for realm in runs.iter().filter_map(|run| run.realm) {
-        if !order.contains(&realm) {
-            order.push(realm);
-        }
-    }
     let won = |run: &&&BotRun| run.outcome == Some(RunOutcome::Victory);
     let mean = |runs: &[&BotRun], of: fn(&BotRun) -> u32| {
         runs.iter().map(|run| of(run) as f32).sum::<f32>() / runs.len().max(1) as f32
     };
-    order
+    grouped(runs.iter().filter(|run| run.realm.is_some()), |run| run.realm)
         .into_iter()
-        .map(|realm| {
-            let mine: Vec<&BotRun> = runs.iter().filter(|run| run.realm == Some(realm)).collect();
+        .filter_map(|(realm, mine)| Some((realm?, mine)))
+        .map(|(realm, mine)| {
             let median = |of: fn(&BotRun) -> f32| {
                 let mut values: Vec<f32> = mine.iter().map(|run| of(run)).collect();
                 values.sort_by(f32::total_cmp);
                 percentile(&values, 50)
             };
-            let mut bots: Vec<String> = Vec::new();
-            for run in &mine {
-                let label = run.bot.label();
-                if !bots.contains(&label) {
-                    bots.push(label);
-                }
-            }
-            let by_bot = bots
+            let by_bot = grouped(mine.iter().copied(), |run| run.bot.label())
                 .into_iter()
-                .map(|label| {
-                    let theirs: Vec<&BotRun> =
-                        mine.iter().copied().filter(|run| run.bot.label() == label).collect();
+                .map(|(label, theirs)| {
                     let clear = theirs.iter().filter(won).count() as f32 / theirs.len() as f32;
                     (label, clear, mean(&theirs, |run| run.dragons_slain))
                 })
@@ -697,8 +653,20 @@ pub fn summarize_realms(runs: &[BotRun], tables: &Tables) -> Vec<RealmSummary> {
 pub fn realm_markdown(realms: &[RealmSummary], baseline: Option<&[RealmSummary]>) -> String {
     let mut out = String::from("\n## By realm\n\n");
     out.push_str("Every bot and loadout together, realm by realm. Bosses: reached and slain per run, of the realm's chain.\n\n");
-    out.push_str("| realm | runs | clear rate % | lost | timeouts | length p50 (s) | level p50 | kills p50 | bosses reached | bosses slain | chain | clear % / slain by bot |\n");
-    out.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    out += &table_head(&[
+        "realm",
+        "runs",
+        "clear rate %",
+        "lost",
+        "timeouts",
+        "length p50 (s)",
+        "level p50",
+        "kills p50",
+        "bosses reached",
+        "bosses slain",
+        "chain",
+        "clear % / slain by bot",
+    ]);
     for summary in realms {
         let base = baseline.and_then(|base| base.iter().find(|other| other.realm == summary.realm));
         let by_bot: Vec<String> = summary
@@ -706,22 +674,20 @@ pub fn realm_markdown(realms: &[RealmSummary], baseline: Option<&[RealmSummary]>
             .iter()
             .map(|(bot, clear, slain)| format!("{bot} {:.1} / {slain:.2}", clear * 100.0))
             .collect();
-        let _ = writeln!(
-            out,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
-            summary.realm.slug(),
-            summary.runs,
+        out += &table_row(&[
+            summary.realm.slug().to_owned(),
+            summary.runs.to_string(),
             versus(summary.clear_rate * 100.0, base.map(|b| b.clear_rate * 100.0), 1),
-            summary.lost,
-            summary.timeouts,
+            summary.lost.to_string(),
+            summary.timeouts.to_string(),
             versus(summary.seconds_median, base.map(|b| b.seconds_median), 0),
-            summary.level_median,
+            summary.level_median.to_string(),
             versus(summary.kills_median as f32, base.map(|b| b.kills_median as f32), 0),
             versus(summary.bosses_reached_mean, base.map(|b| b.bosses_reached_mean), 2),
             versus(summary.dragons_mean, base.map(|b| b.dragons_mean), 2),
-            summary.chain,
+            summary.chain.to_string(),
             by_bot.join(", "),
-        );
+        ]);
     }
     out
 }

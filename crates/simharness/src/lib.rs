@@ -14,17 +14,23 @@
 //! [`take_tick`] feeds a queue of them to the game a tick at a time, and a
 //! [`Recorder`] turns a run back into one, to replay.
 //!
+//! To measure a change over many runs, [`play_all`] plays them in parallel
+//! and in order, and [`grouped`], [`percentile`], [`versus`] (a number
+//! against its baseline) and [`table_row`] sum them up as a report.
+//!
 //! It only means something for a game that plays out the same from the same
 //! start: seeded randomness, ordered systems, and no wall clock.
 
 mod expect;
 mod outcomes;
 mod run;
+mod runs;
 mod script;
 
 pub use expect::{Conditions, Expect, SeenEvent};
 pub use outcomes::{LOOSE, OUTCOMES_FILE, bless, outcome_changes, read_outcomes, write_outcomes};
 pub use run::{Failure, Game, Played, play};
+pub use runs::{Spread, grouped, percentile, play_all, table_head, table_row, versus};
 pub use script::{
     MAX_RECORDED, Recorder, ReplayError, TimedCommand, Timing, take_tick, tick_count, truncated,
 };
