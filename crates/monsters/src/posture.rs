@@ -33,7 +33,32 @@ pub(crate) struct Turns {
 impl Turns {
     /// For a creature showing `id`; `None` if that is drawn from one side only.
     pub fn of(id: SpriteId, sprites: &SpriteLibrary) -> Option<Self> {
-        (sprites.facings(id) > 1).then(|| Self { id, heading: Heading::default(), looks: None, deed: None })
+        (sprites.facings(id) > 1).then(|| Self::showing(id))
+    }
+
+    /// For a creature showing `id` now, that turns once it shows a sheet
+    /// drawn from every side ([`Turns::show`]).
+    pub fn showing(id: SpriteId) -> Self {
+        Self { id, heading: Heading::default(), looks: None, deed: None }
+    }
+
+    /// It shows `id` from now on, still heading the same way.
+    pub fn show(&mut self, id: SpriteId) {
+        self.id = id;
+    }
+
+    /// Turns its sprite where it looks, or along `toward` on the ground.
+    pub fn face(
+        &mut self,
+        sprites: &SpriteLibrary,
+        sprite: &mut Sprite,
+        anim: &mut SpriteAnim,
+        toward: Vec2,
+        dt: f32,
+    ) {
+        let toward = ViewAngle::get().to_screen(self.looks.unwrap_or(toward));
+        let side = self.heading.turn(toward, dt);
+        sprites.face(sprite, anim, self.id, side, self.deed);
     }
 }
 
@@ -57,9 +82,7 @@ pub(crate) fn face_hero(
         }
         let looks = shield.map(|shield| shield.facing).filter(|facing| *facing != Vec2::ZERO);
         if let Some((mut turns, mut anim)) = turns {
-            let toward = ViewAngle::get().to_screen(turns.looks.or(looks).unwrap_or(to_hero));
-            let side = turns.heading.turn(toward, time.delta_secs());
-            sprites.face(&mut sprite, &mut anim, turns.id, side, turns.deed);
+            turns.face(&sprites, &mut sprite, &mut anim, looks.unwrap_or(to_hero), time.delta_secs());
             continue;
         }
         let toward = looks.map_or(to_hero, |facing| facing * FLIP_DEAD_ZONE * 2.0);
@@ -78,7 +101,7 @@ pub(crate) fn face_hero(
 fn stand_still(
     sprites: Res<SpriteLibrary>,
     mut horde: Query<&mut Velocity, Horde>,
-    mut turning: Query<(&mut Turns, &mut Sprite, &mut SpriteAnim), Horde>,
+    mut turning: Query<(&mut Turns, &mut Sprite, &mut SpriteAnim)>,
 ) {
     for mut velocity in &mut horde {
         velocity.0 = Vec2::ZERO;

@@ -33,6 +33,7 @@ use emberbound_domain::lexicon::{Key, fill, text};
 
 use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 
 // How the spit flies and how near the hero a burrower breaks out and stops
 // are data: `boss_rules.burrower` in `assets/data/bestiary.ron`
@@ -52,6 +53,11 @@ const TREMBLE: f32 = 0.12;
 const TREMBLE_RATE: f32 = 50.0;
 /// At the top of its arc the serpent is drawn this much larger.
 const ARC_RISE: f32 = 0.35;
+/// Its frame past those of its strike, clear of the sand.
+const LEAPING_FRAME: usize = 8;
+/// How long (seconds) it draws back before it spits, and hisses after.
+const DRAWS_BACK: f32 = 0.4;
+const HISSES: f32 = 0.35;
 
 /// Where a burrower is in its cycle.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,6 +84,8 @@ pub(crate) struct BurrowerBrain {
     enraged: bool,
     /// The way the mound was last going, which the arc carries on.
     heading: Vec2,
+    /// Seconds since it last spat, for the look of it.
+    since_spit: f32,
 }
 
 impl BurrowerBrain {
@@ -89,6 +97,7 @@ impl BurrowerBrain {
             phase: Phase::Under { left: pattern.max_under },
             enraged: false,
             heading: Vec2::X,
+            since_spit: f32::INFINITY,
         }
     }
 
@@ -196,6 +205,7 @@ fn act(
         let to_hero = offset.normalize_or_zero();
         let pattern = brain.pattern;
         let haste = brain.haste();
+        brain.since_spit += dt;
         // The sheet to show, when it changes.
         let mut show = None;
 
@@ -232,6 +242,7 @@ fn act(
             Phase::Arc { left, direction, spat } => {
                 let top = left <= pattern.arc_seconds * 0.5;
                 if top && !spat && to_hero != Vec2::ZERO {
+                    brain.since_spit = 0.0;
                     spit(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                 }
                 velocity.0 = arc_velocity(direction, &pattern);
@@ -246,6 +257,7 @@ fn act(
             }
             Phase::Surfaced { left, spit_in } => {
                 let spit_in = if spit_in <= 0.0 && to_hero != Vec2::ZERO {
+                    brain.since_spit = 0.0;
                     spit(&brain.spec, &pattern, rules, position, to_hero, &mut projectiles);
                     pattern.spit_every / haste
                 } else {
@@ -291,8 +303,30 @@ fn telegraph(mut burrowers: Query<(&BurrowerBrain, &mut Transform), With<Dragon>
     }
 }
 
+/// Turns the mound under the sand unseen, leaps along its arc, and above the
+/// sand draws back before it spits and hisses as it does.
+fn pose(mut burrowers: Query<(&BurrowerBrain, &mut Turns), With<Dragon>>) {
+    for (brain, mut turns) in &mut burrowers {
+        let (shown, deed, looks) = match brain.phase {
+            // A mound is the same from every side.
+            Phase::Under { .. } | Phase::Windup { .. } => (SpriteId::SandMound, None, None),
+            Phase::Arc { direction, .. } => (SpriteId::SandSerpent, Some(LEAPING_FRAME), Some(direction)),
+            Phase::Surfaced { spit_in, .. } => {
+                let deed = if brain.since_spit < HISSES {
+                    Some(STRIKING_FRAME)
+                } else {
+                    (spit_in < DRAWS_BACK).then_some(REARING_FRAME)
+                };
+                (SpriteId::SandSerpent, deed, None)
+            }
+        };
+        turns.show(shown);
+        (turns.deed, turns.looks) = (deed, looks);
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(FixedUpdate, (act, telegraph).chain().run_if(hero_alive).in_set(AiStep::Burrower));
+    app.add_systems(FixedUpdate, (act, telegraph, pose).chain().run_if(hero_alive).in_set(AiStep::Burrower));
 }
 
 #[cfg(test)]
@@ -427,6 +461,58 @@ mod tests {
         app.update();
         assert!(matches!(brain(&app, serpent).phase, Phase::Under { .. }));
         assert!(!open_to_blows(&app, serpent) && !bites(&app, serpent), "dived out of reach");
+    }
+
+    /// The mound keeps to its own frames; it leaps looking along its arc, turns
+    /// to the hero above the sand, draws back before it spits and hisses as
+    /// it does.
+    #[test]
+    fn it_leaps_turns_draws_back_and_hisses() {
+        use crate::posture::face_hero;
+        use emberbound_core::{Facing, ViewAngle, facing_toward};
+
+        let mut app = app((walk, act, telegraph, pose, face_hero).chain());
+        let (_, pattern) = serpent();
+        let serpent = spawn(&mut app, Vec2::new(60.0, 0.0));
+        app.world_mut().entity_mut(serpent).insert((Turns::showing(SpriteId::SandMound), Facing::default()));
+        let library = app.world().resource::<SpriteLibrary>();
+        let id = SpriteId::SandSerpent;
+        let (per, mound) = (library.frames(id) / library.facings(id), library.frames(SpriteId::SandMound));
+        assert_eq!((library.cycle(id), per), (REARING_FRAME, LEAPING_FRAME + 1));
+        let index = |app: &App| {
+            let sprite = app.world().get::<Sprite>(serpent).unwrap();
+            assert!(!sprite.flip_x);
+            sprite.texture_atlas.as_ref().unwrap().index
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..((pattern.max_under + pattern.arc_seconds + pattern.surface_seconds) / DT) as usize {
+            app.update();
+            match brain(&app, serpent).phase {
+                Phase::Under { .. } | Phase::Windup { .. } if seen.is_empty() => {
+                    assert!(index(&app) < mound, "the mound's own frames");
+                }
+                // It dived again.
+                Phase::Under { .. } | Phase::Windup { .. } => {
+                    assert!(index(&app) < mound);
+                    break;
+                }
+                Phase::Arc { direction, .. } => {
+                    let along = facing_toward(ViewAngle::get().to_screen(direction));
+                    assert_eq!((index(&app) / per, index(&app) % per), (along, LEAPING_FRAME));
+                    seen.insert(LEAPING_FRAME);
+                }
+                Phase::Surfaced { .. } => {
+                    seen.insert(index(&app) % per);
+                    if !shots(&mut app).is_empty() {
+                        assert_eq!(index(&app) % per, STRIKING_FRAME, "it hisses as it spits");
+                    }
+                }
+            }
+        }
+        for frame in [LEAPING_FRAME, REARING_FRAME, STRIKING_FRAME] {
+            assert!(seen.contains(&frame), "{frame} not in {seen:?}");
+        }
+        assert!(seen.iter().any(|&frame| frame < REARING_FRAME), "and it sways between: {seen:?}");
     }
 
     #[test]

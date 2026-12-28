@@ -12,7 +12,6 @@ mod forge_tree;
 mod gear;
 mod glyphs;
 mod hero;
-mod hydra;
 mod kulzar_bosses;
 mod kumsar_bosses;
 mod map_icons;
@@ -24,6 +23,7 @@ mod portrait;
 mod projectiles;
 mod props;
 mod sentinels;
+mod serpents;
 pub(crate) mod skin_dyes;
 mod storm;
 mod summoners;
@@ -158,6 +158,9 @@ pub fn turns_as_boss(id: SpriteId) -> bool {
             | WraithQueen
             | IceSentinel
             | ReedWatcher
+            | Hydra
+            | HydraHead
+            | SandSerpent
     )
 }
 
@@ -501,14 +504,14 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::GearIcons => gear::items(),
         SpriteId::UiIcons => ui_icons::icons(),
         SpriteId::MapIcons => map_icons::icons(),
-        SpriteId::Hydra => hydra::body(),
-        SpriteId::HydraHead => hydra::head(),
-        SpriteId::HydraStump => hydra::stump(),
-        SpriteId::HydraScar => hydra::scar(),
+        SpriteId::Hydra => serpents::hydra_body(),
+        SpriteId::HydraHead => serpents::hydra_head(),
+        SpriteId::HydraStump => serpents::hydra_stump(),
+        SpriteId::HydraScar => serpents::hydra_scar(),
         SpriteId::ScorpionQueen => brutes::scorpion_queen(),
         SpriteId::TombGuardian => sentinels::tomb_guardian(),
         SpriteId::TombBeam => kumsar_bosses::tomb_beam(),
-        SpriteId::SandSerpent => kumsar_bosses::sand_serpent(),
+        SpriteId::SandSerpent => serpents::sand_serpent(),
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
         SpriteId::ObsidianColossus => brutes::obsidian_colossus(),
         SpriteId::LavaCrack => kulzar_bosses::lava_crack(),
