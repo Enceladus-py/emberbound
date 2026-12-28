@@ -1,9 +1,9 @@
-//! Kumsar's bosses (#193): the beams Sinbek, the Tomb guardian, sweeps;
-//! Sahrak, the Sand serpent, and the sand it spits. The Tomb guardian is
-//! drawn in `sentinels` and the Scorpion queen in `brutes`.
+//! Kumsar's bosses (#193): the beams Sinbek, the Tomb guardian, sweeps, and
+//! the sand Sahrak, the Sand serpent, spits. The two of them are drawn in
+//! `sentinels` and `serpents`, and the Scorpion queen in `brutes`.
 
 use crate::canvas::Canvas;
-use crate::palette::{BARK, CREAM, GOLD, ORANGE, OUTLINE, SAND, SAND_LIGHT, TAN, WHITE, outlined_art};
+use crate::palette::{BARK, CREAM, GOLD, ORANGE, OUTLINE, SAND, SAND_LIGHT, TAN, WHITE};
 
 /// One of the Tomb guardian's beams (32x8), lying along +x from its eyes:
 /// a white-hot core in a band of gold and orange light. It shimmers: the
@@ -31,83 +31,6 @@ pub fn tomb_beam() -> Vec<Canvas> {
             beam
         })
         .collect()
-}
-
-/// Sahrak, the Sand serpent (32x32): a great cobra reared out of a mound
-/// of sand, facing the hero, its body banded gold and black, a dark hood
-/// spread wide behind its head over a pale barred throat, and red eyes.
-/// In its second frame its hood flares wider and it hisses, jaws open on
-/// its fangs and forked tongue.
-pub fn sand_serpent() -> Vec<Canvas> {
-    const SWAYING: [&str; 32] = [
-        "................................",
-        "..............bbbb..............",
-        ".............byyyyb.............",
-        "............byryyryb............",
-        "............bykyykyb............",
-        "...........bbyyyyyybb...........",
-        "..........bBBbykkybBBb..........",
-        ".........bBtBBbbbbBBtBb.........",
-        ".........bBBBBYYYYBBBBb.........",
-        "........bBtBBBkkkkBBBtBb........",
-        "........bBBBBBYYYYBBBBBb........",
-        ".........bBtBBYYYYBBtBb.........",
-        ".........bBBBBkkkkBBBBb.........",
-        "..........bBBBYYYYBBBb..........",
-        "...........bbbYYYYbbb...........",
-        "..............byybkbb...........",
-        "...............bbyyybb..........",
-        "................bbyyyb..........",
-        ".............bbbbbykkk..........",
-        "..........bbbbyyyyyybb..........",
-        "........bbbyyyyyykkkb...........",
-        ".......bbyykkkyybbbb............",
-        ".......byyyybbbbb...............",
-        ".......bkkkbb...................",
-        ".......byyyb....................",
-        "......BbbyybsssssssstttttB......",
-        "...BttssbyybssssssssssssttttB...",
-        "..BBttttbbbbssssssssttttttttBB..",
-        "...BbBBttbttttttttttttbttBBbB...",
-        "......BBBBBBBBBBBBBBBBBBBB......",
-        "................................",
-        "................................",
-    ];
-    const HISSING: [&str; 32] = [
-        "................................",
-        "..............bbbb..............",
-        ".............byyyyb.............",
-        "............byryyryb............",
-        "............bykyykyb............",
-        "...........bbwkkkkwbb...........",
-        "..........bBbkrrrrkbBb..........",
-        "........bbbBtbwkkwbBBtBbbb......",
-        "........bbbBBBBrrYYBBBBbbb......",
-        "........bBtBBBrkkrBBBtBb........",
-        "........bBBBBBYYYYBBBBBb........",
-        "........bbbBtBBYYYYBBtBbbb......",
-        "........bbbBBBBkkkkBBBBbbb......",
-        "..........bBBBYYYYBBBb..........",
-        "...........bbbYYYYbbb...........",
-        "..............byybkbb...........",
-        "...............bbyyybb..........",
-        "................bbyyyb..........",
-        ".............bbbbbykkk..........",
-        "..........bbbbyyyyyybb..........",
-        "........bbbyyyyyykkkb...........",
-        ".......bbyykkkyybbbb............",
-        ".......byyyybbbbb...............",
-        ".......bkkkbb...................",
-        ".......byyyb....................",
-        "......BbbyybsssssssstttttB......",
-        "...BttssbyybssssssssssssttttB...",
-        "..BBttttbbbbssssssssttttttttBB..",
-        "...BbBBttbttttttttttttbttBBbB...",
-        "......BBBBBBBBBBBBBBBBBBBB......",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&SWAYING), outlined_art(&HISSING)]
 }
 
 /// A clot of sand Sahrak spits (8x8): a lump of pale and dark grains.

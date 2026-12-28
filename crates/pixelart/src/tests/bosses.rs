@@ -73,7 +73,7 @@ fn sazkara_bosses_tower_over_the_marsh() {
 }
 
 /// Yedra, the Hydra (#194): its body towers over the drowned knight and
-/// heaves from frame to frame; a head gapes in its second frame and is
+/// heaves from frame to frame; a head sways from frame to frame and is
 /// smaller than the body; a stump bleeds, and a burned one is charred
 /// apart from the raw stump.
 #[test]
@@ -85,7 +85,7 @@ fn the_hydra_has_a_body_heads_and_stumps() {
     assert!(body.frame_height > knight.frame_height);
     assert!(opaque(&body.frames[0]) > opaque(&knight.frames[0]) * 2);
     for animated in [&body, &head, &stump] {
-        assert_eq!(animated.frames.len(), 2);
+        assert!(animated.frames.len() > 2);
         assert_ne!(animated.frames[0], animated.frames[1]);
     }
     assert!(opaque(&head.frames[0]) < opaque(&body.frames[0]));

@@ -183,7 +183,10 @@ crates/monsters/src/brute.rs SLAM_SHAKE cosmetic: screen shake
 crates/monsters/src/burrower.rs ARC_RISE cosmetic: squash and stretch
 crates/monsters/src/burrower.rs BREACH_DUST cosmetic: particles
 crates/monsters/src/burrower.rs BREACH_SHAKE cosmetic: screen shake
+crates/monsters/src/burrower.rs DRAWS_BACK cosmetic: attack poses
 crates/monsters/src/burrower.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/burrower.rs HISSES cosmetic: attack poses
+crates/monsters/src/burrower.rs LEAPING_FRAME cosmetic: attack poses
 crates/monsters/src/burrower.rs MOUND_SCALE cosmetic: sprite size
 crates/monsters/src/burrower.rs TREMBLE cosmetic: telegraph tremble
 crates/monsters/src/burrower.rs TREMBLE_RATE cosmetic: telegraph tremble
@@ -219,7 +222,9 @@ crates/monsters/src/posture.rs REARING_FRAME cosmetic: attack poses
 crates/monsters/src/dragon/flight.rs ROARS cosmetic: attack poses
 crates/monsters/src/posture.rs STRIKING_FRAME cosmetic: attack poses
 crates/monsters/src/dragon/spawn.rs WING_FPS cosmetic: animation rate
+crates/monsters/src/hydra.rs DRAWS_BACK cosmetic: attack poses
 crates/monsters/src/hydra.rs ENRAGE_SHAKE cosmetic: screen shake
+crates/monsters/src/hydra.rs GAPES cosmetic: attack poses
 crates/monsters/src/hydra.rs GUARD_SECONDS engine: forever sentinel, lifted by hand
 crates/monsters/src/hydra.rs HEAD_FPS cosmetic: animation rate
 crates/monsters/src/ice_wall.rs GLINT_FPS cosmetic: animation rate

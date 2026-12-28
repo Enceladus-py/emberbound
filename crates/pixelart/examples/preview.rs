@@ -2,7 +2,7 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|friends|elders|brutes|summoners|sentinels|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|friends|elders|brutes|summoners|sentinels|serpents|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
 
 use emberbound_pixelart::{
     BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, dyed_outfit_sheet, dyes, outfit_sheet, sheet,
@@ -360,7 +360,7 @@ fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args
         .next()
-        .expect("usage: preview <out.bmp> [all|actors|friends|elders|brutes|summoners|sentinels|dragons|camp|forge|world|scene|glyphs|storm|idle]");
+        .expect("usage: preview <out.bmp> [all|actors|friends|elders|brutes|summoners|sentinels|serpents|dragons|camp|forge|world|scene|glyphs|storm|idle]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -731,6 +731,12 @@ fn main() -> std::io::Result<()> {
     }
     if group == "sentinels" {
         picture.append(turning_sheet(&[TombGuardian, WraithQueen, IceSentinel, ReedWatcher], 4));
+    }
+    if group == "serpents" {
+        picture.append(turning_sheet(&[SandSerpent], 4));
+        picture.append(turning_sheet(&[Hydra], 4));
+        picture.append(turning_sheet(&[HydraHead], 8));
+        picture.append(contact_sheet(&[HydraStump, HydraScar, SandMound], 6, 1120));
     }
     if wants("storm") {
         picture.append(storm_sheet(6));

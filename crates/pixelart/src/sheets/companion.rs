@@ -154,9 +154,20 @@ impl Figure<'_> {
 /// Draws a dragon of every age's build (or an elder, see [`super::dragons`])
 /// from every side.
 pub(super) fn dragon(age: Age, ground: f32, pose: impl Fn(&mut Figure, Pose)) -> Vec<Canvas> {
-    turned((age.size, age.size), ground, FLIGHT + BREATH, |s, frame| {
+    creature(age, ground, FLIGHT + BREATH, |f, _, stands| pose(f, stands))
+}
+
+/// Draws a creature with `frames` frames a side, each posed by `pose` (given
+/// the frame too): of its moving alone, or with more deeds than a dragon's.
+pub(super) fn creature(
+    age: Age,
+    ground: f32,
+    frames: usize,
+    pose: impl Fn(&mut Figure, usize, Pose),
+) -> Vec<Canvas> {
+    turned((age.size, age.size), ground, frames, |s, frame| {
         let stands = Pose::of(frame);
-        pose(&mut Figure { s, age, lift: stands.lift }, stands);
+        pose(&mut Figure { s, age, lift: stands.lift }, frame, stands);
     })
     .into_iter()
     .map(|frame| frame.outlined(OUTLINE))

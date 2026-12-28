@@ -39,7 +39,8 @@ Measured on 2026-12-20:
 
 The heroes are drawn by hand in eight facings. The dragon friends, the
 elder dragons, the charging bosses (`sheets/brutes.rs`), the summoner bosses
-(`sheets/summoners.rs`) and the sentinels (`sheets/sentinels.rs`) are
+(`sheets/summoners.rs`), the sentinels (`sheets/sentinels.rs`) and the great
+serpents (`sheets/serpents.rs`) are
 sculpted instead (`crates/pixelart/src/sculpt.rs`): each is posed once out of
 balls, limbs, fins and single pixels, and drawn from every side in flat
 palette colours, so a new frame is a new pose rather than eight new
@@ -57,7 +58,7 @@ them.
 
 ## Looking at the art
 
-`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|friends|elders|brutes|summoners|sentinels|camp|forge|world|scene|glyphs]`
+`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|friends|elders|brutes|summoners|sentinels|serpents|camp|forge|world|scene|glyphs]`
 writes a contact sheet of every sprite (or a group), so the art can be
 looked at without running the game. The Screenshots workflow shows it in
 play.

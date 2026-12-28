@@ -39,6 +39,7 @@ use emberbound_domain::math;
 
 use crate::AiStep;
 use crate::hero::{HeroPos, hero_alive};
+use crate::posture::{REARING_FRAME, STRIKING_FRAME, Turns};
 use crate::spawning::actor_transform;
 
 // How the heads' spit flies and how far beyond their reach the body stops
@@ -49,7 +50,10 @@ const ENRAGE_SHAKE: f32 = 0.5;
 /// How long the body's guard is laid on for: it is lifted by hand when
 /// no head stands, so it never runs out on its own.
 const GUARD_SECONDS: f32 = 1.0e6;
-const HEAD_FPS: f32 = 3.0;
+const HEAD_FPS: f32 = 7.0;
+/// How long (seconds) a head draws back before it spits, and gapes after.
+const DRAWS_BACK: f32 = 0.4;
+const GAPES: f32 = 0.35;
 
 /// What a neck carries now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -71,13 +75,26 @@ pub(crate) struct Neck {
     state: NeckState,
     /// Rest left before it spits again.
     spit_in: f32,
+    /// Seconds since it last spat, for the look of it.
+    since_spit: f32,
 }
 
 impl Neck {
     fn new(index: u32, pattern: &HydraPattern) -> Self {
         // The heads spit in turn, the first a little after the hydra rises.
         let turn = index as f32 / pattern.heads.max(1) as f32;
-        Self { index, state: NeckState::Head, spit_in: pattern.spit_cooldown * (1.0 + turn) }
+        let spit_in = pattern.spit_cooldown * (1.0 + turn);
+        Self { index, state: NeckState::Head, spit_in, since_spit: f32::INFINITY }
+    }
+
+    /// The frame it holds: drawn back about to spit (it spits `haste` times as
+    /// fast as when calm), or gaping after; none while it only sways.
+    fn deed(&self, haste: f32) -> Option<usize> {
+        match self.state {
+            NeckState::Head if self.since_spit < GAPES => Some(STRIKING_FRAME),
+            NeckState::Head if self.spit_in < DRAWS_BACK * haste => Some(REARING_FRAME),
+            _ => None,
+        }
     }
 }
 
@@ -143,7 +160,7 @@ pub(crate) fn head(
         (HydraHead { hydra, kind }, Neck::new(index, pattern)),
         (Health::full(pattern.head_health), Team::Horde, ContactDamage::new(pattern.bite_damage)),
         (Body { radius: pattern.head_radius, walks: false }, Interpolated::default(), YSort),
-        sprites.animated(SpriteId::HydraHead, HEAD_FPS),
+        (sprites.animated(SpriteId::HydraHead, HEAD_FPS), Turns::showing(SpriteId::HydraHead)),
         actor_transform(at),
         DespawnOnExit(GameState::InRun),
     )
@@ -196,6 +213,7 @@ type Necks<'w, 's> = Query<
         Option<&'static mut Health>,
         &'static mut Sprite,
         &'static mut SpriteAnim,
+        &'static mut Turns,
     ),
     (Without<Dragon>, Without<Player>),
 >;
@@ -218,7 +236,7 @@ fn grow(
 ) {
     let dt = time.delta_secs();
     let hero_pos = hero.translation.truncate();
-    for (entity, head, mut neck, mut transform, health, mut sprite, mut anim) in &mut necks {
+    for (entity, head, mut neck, mut transform, health, mut sprite, mut anim, mut turns) in &mut necks {
         let Ok((body, brain)) = bodies.get(head.hydra) else {
             commands.entity(entity).try_despawn();
             continue;
@@ -228,12 +246,9 @@ fn grow(
         let spot = head_spot(&pattern, rules, neck.index, body.translation.truncate(), hero_pos, brain.clock);
         transform.translation.x = spot.x;
         transform.translation.y = spot.y;
-        let flip = emberbound_core::ViewAngle::get().to_screen(hero_pos - spot).x < 0.0;
-        if sprite.flip_x != flip {
-            sprite.flip_x = flip;
-        }
         let haste = brain.haste();
         let Some(mut health) = health else { continue };
+        neck.since_spit += dt;
         neck.state = match neck.state {
             NeckState::Head if health.is_dead() => {
                 *health = Health::full(pattern.stump_health);
@@ -248,6 +263,7 @@ fn grow(
                 {
                     projectiles.write(spit(&pattern, &tuning.bestiary.boss_rules.hydra, spot, to_hero));
                     neck.spit_in = pattern.spit_cooldown;
+                    neck.since_spit = 0.0;
                 }
                 NeckState::Head
             }
@@ -269,6 +285,11 @@ fn grow(
             NeckState::Stump { left } => NeckState::Stump { left: left - dt * haste },
             NeckState::Scar => NeckState::Scar,
         };
+        turns.deed = neck.deed(haste);
+        // A stump and a scar are the same from every side.
+        if neck.state == NeckState::Head {
+            turns.face(&sprites, &mut sprite, &mut anim, hero_pos - spot, dt);
+        }
     }
 }
 
@@ -437,6 +458,60 @@ mod tests {
         let (_, pattern) = yedra();
         let waits: Vec<_> = (0..pattern.heads).map(|i| Neck::new(i, &pattern).spit_in).collect();
         assert!(waits.windows(2).all(|pair| pair[0] < pair[1]), "{waits:?}");
+    }
+
+    /// The body and its heads turn to the hero; a head draws back before it
+    /// spits and gapes as it does; and its stump, the same from every
+    /// side, keeps to its own frames.
+    #[test]
+    fn its_heads_turn_draw_back_and_gape() {
+        use crate::posture::face_hero;
+        use emberbound_core::{Facing, ViewAngle, facing_toward};
+
+        let mut app = app((grow, act, face_hero).chain());
+        let (body, heads) = spawn_hydra(&mut app, Vec2::new(0.0, 60.0));
+        let library = app.world().resource::<SpriteLibrary>();
+        let per = |id| library.frames(id) / library.facings(id);
+        let (body_per, head_per) = (per(SpriteId::Hydra), per(SpriteId::HydraHead));
+        assert_eq!((REARING_FRAME, STRIKING_FRAME), (library.cycle(SpriteId::HydraHead), head_per - 1));
+        let stump_frames = library.frames(SpriteId::HydraStump);
+        let look = library.animated(SpriteId::Hydra, 6.0);
+        let turns = Turns::of(SpriteId::Hydra, library).expect("drawn from every side");
+        app.world_mut().entity_mut(body).insert((look, turns, Facing::default()));
+        let index = |app: &App, entity: Entity| {
+            let sprite = app.world().get::<Sprite>(entity).unwrap();
+            assert!(!sprite.flip_x);
+            sprite.texture_atlas.as_ref().unwrap().index
+        };
+        let side =
+            |app: &App, entity: Entity| facing_toward(ViewAngle::get().to_screen(-position(app, entity)));
+        for _ in 0..30 {
+            app.update();
+        }
+        assert_eq!(index(&app, body) / body_per, side(&app, body), "the body looks at the hero");
+        // A head lags a facing at most, as it sways.
+        let head = heads[1];
+        let off = (index(&app, head) / head_per).abs_diff(side(&app, head));
+        assert!(off.min(8 - off) <= 1 && index(&app, head) % head_per < REARING_FRAME);
+
+        app.world_mut().get_mut::<Neck>(head).unwrap().spit_in = DRAWS_BACK * 0.9;
+        app.update();
+        assert_eq!(index(&app, head) % head_per, REARING_FRAME, "drawn back");
+        while shots(&mut app).is_empty() {
+            assert_eq!(index(&app, head) % head_per, REARING_FRAME);
+            app.update();
+        }
+        assert_eq!(index(&app, head) % head_per, STRIKING_FRAME, "gaping as it spits");
+        for _ in 0..(GAPES / DT) as usize + 2 {
+            app.update();
+        }
+        assert!(index(&app, head) % head_per < REARING_FRAME, "and it sways on");
+
+        fell(&mut app, head);
+        for _ in 0..5 {
+            app.update();
+            assert!(index(&app, head) < stump_frames, "a stump's own frames");
+        }
     }
 
     #[test]

@@ -28,7 +28,7 @@ use crate::summoner::SummonerBrain;
 const WING_FPS: f32 = 7.0;
 const STOMP_FPS: f32 = 8.0;
 const CHANT_FPS: f32 = 6.0;
-const HEAVE_FPS: f32 = 2.0;
+const HEAVE_FPS: f32 = 6.0;
 const GLOW_FPS: f32 = 6.0;
 /// Width of the shadow relative to the body diameter.
 const SHADOW_WIDTH_FACTOR: f32 = 1.3;
@@ -222,6 +222,9 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                     children![shadow(&spawner.sprites, shadow_drop - 1.0, shadow_scale)],
                 ))
                 .id();
+            if let Some(turns) = Turns::of(id, &spawner.sprites) {
+                spawner.commands.entity(hydra).insert(turns);
+            }
             let rules = spawner.tuning.bestiary.boss_rules.hydra;
             spawn_heads(
                 &mut spawner.commands,
@@ -275,7 +278,7 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                 (Velocity::default(), Facing::default(), YSort),
                 spawner.sprites.animated(id, HEAVE_FPS),
                 actor_transform(position),
-                BurrowerBrain::new(spec, pattern),
+                (BurrowerBrain::new(spec, pattern), Turns::showing(id)),
                 DespawnOnExit(GameState::InRun),
             ));
             Key::SerpentSurfaces

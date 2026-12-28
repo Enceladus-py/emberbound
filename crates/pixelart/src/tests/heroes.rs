@@ -258,10 +258,15 @@ fn turning_sheets_hold_one_run_per_facing() {
                     8
                 }
             }
-            // A dragon friend's: six of flight and two of breath.
+            // A creature's: six of moving, and two of breath or of a blow. The
+            // Hydra's heads strike for its body, and the Sand serpent leaps.
             () => {
                 assert_eq!(crate::cycle(id, frames), 6, "{id:?}");
-                8
+                match id {
+                    Hydra => 6,
+                    SandSerpent => 9,
+                    _ => 8,
+                }
             }
         };
         assert_eq!(per, expected, "{id:?}");
