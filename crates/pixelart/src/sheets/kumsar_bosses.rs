@@ -1,87 +1,8 @@
-//! Kumsar's bosses (#193): Akratun, the Scorpion queen; Sinbek, the Tomb
-//! guardian, and the beams it sweeps; Sahrak, the Sand serpent, and the
-//! sand it spits.
+//! Kumsar's bosses (#193): Sinbek, the Tomb guardian, and the beams it sweeps; Sahrak, the Sand serpent, and the
+//! sand it spits. The Scorpion queen is drawn in `brutes`.
 
 use crate::canvas::Canvas;
 use crate::palette::{BARK, CREAM, GOLD, ORANGE, OUTLINE, SAND, SAND_LIGHT, TAN, WHITE, outlined_art};
-
-/// Akratun, the Scorpion queen (32x32), facing right: a great crimson
-/// scorpion on four pairs of splayed, jointed legs, her back plated in
-/// bands, a gold crown on her head, two heavy pincers held forward and her
-/// segmented tail arched high over her back to a swollen sting dripping
-/// venom. In her second frame the tail draws back to strike, the claws
-/// open and her legs take a step.
-pub fn scorpion_queen() -> Vec<Canvas> {
-    const POISED: [&str; 32] = [
-        "................................",
-        "................................",
-        "................................",
-        "...............mmm..............",
-        "........mrrrrrmRRRm.............",
-        "......mrrrrkrrmRvRm.............",
-        ".....mrrrrrmmmmmRRm.............",
-        ".....rrkrm......mww.............",
-        "....mrrrm.........w.............",
-        "....rrrm........................",
-        "....rrr...........v.....mmmmmm..",
-        "....rkm................mrRRRRRmm",
-        "....rrm................mrRmmmmmR",
-        "....rrm.............y.ymrrrrrRm.",
-        "....rrm.............yyyymmmmmm..",
-        "....rkr...mmmmmmmm..yRyRmmm.....",
-        "....rrrmrkrrkrrkrrkrmmmmmm......",
-        "....mrmrrkRrkRrkRrkRmrrYmm......",
-        ".....mrrrkrrkrrkrrkrrrrmmm......",
-        ".....mmrrkrrkrrkrrkrmrrmmm......",
-        ".....mmmrkrrkrrkrrkrmmmmmm......",
-        "......mmmkmmkmmkmmkmmmmmm.......",
-        ".......mmkmmkmmkmmkmm..mmmmmmm..",
-        ".......mmmmmmmmmmmm..mmmrRRRRRmm",
-        "......mm..mm.......m...mrRmmmmmR",
-        "......m..mm........m...mrrrrrRm.",
-        "......m..m.........m....mmmmmm..",
-        "......m..k.........m.....k......",
-        "......k.............k...........",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    const STRIKING: [&str; 32] = [
-        "................................",
-        "................................",
-        "...............mmm..............",
-        "........mrrrrrmRRRm.............",
-        "......mrrrrkrrmRvRm.............",
-        ".....mrrrrrmmmmmRRm.............",
-        ".....rrkrm......mww.............",
-        "....mrrrm.........w.............",
-        "....mrrm........................",
-        "....rrrm..........v.....mmmmm..R",
-        "....rrr................mrRRRRmR.",
-        "....rkm................mrRm.....",
-        "....rrm................mrrrmmR..",
-        "....rrm.............y.y.mmmmmRR.",
-        "....rrm.............yyyyymm.....",
-        "....rkr...mmmmmmmm..yRyRmmm.....",
-        "....rrrmrkrrkrrkrrkrmmmmmm......",
-        "....mrmrrkRrkRrkRrkRmrrYmm......",
-        ".....mrrrkrrkrrkrrkrrrrmmm......",
-        ".....mmrrkrrkrrkrrkrmrrmmm......",
-        ".....mmmrkrrkrrkrrkrmmmmmm......",
-        "......mmmkmmkmmkmmkmmmmmm.......",
-        ".......mmkmmkmmkmmkmm..mmm......",
-        ".......mmmmmmmmmmmm..mm.mmmmm..R",
-        "......mm..mm.......m...mrRRRRmR.",
-        ".....mm...m........mm..mrRm.....",
-        ".....m....m.........m..mrrrmmR..",
-        ".....k....m..........k.mmmmmmRR.",
-        "..........k.............k.......",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&POISED), outlined_art(&STRIKING)]
-}
 
 /// Sinbek, the Tomb guardian (32x32), facing right: a sphinx of dark
 /// slate lying on a stone plinth, its forepaws stretched out, bands of gold

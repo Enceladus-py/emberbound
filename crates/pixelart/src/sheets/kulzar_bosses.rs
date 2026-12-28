@@ -1,5 +1,5 @@
-//! Kulzar's bosses (#195): Kordag, the Obsidian colossus, and the cracks of
-//! lava its slams split; Cinkagan, the Imp lord, and the portals he steps
+//! Kulzar's bosses (#195): the cracks of lava the Obsidian
+//! colossus's slams split (the colossus is drawn in `brutes`); Cinkagan, the Imp lord, and the portals he steps
 //! between; Yeltun, the Ash wraith queen, and the gales of ash she sweeps;
 //! and the floor of lava Kulhan's true form calls up, with the rings of
 //! cool stone that stay safe in it. Kulhan himself is drawn with the other
@@ -13,85 +13,6 @@ use crate::palette::{
 /// A colour at a given opacity.
 fn alpha(color: [u8; 4], a: u8) -> [u8; 4] {
     [color[0], color[1], color[2], a]
-}
-
-/// Kordag, the Obsidian colossus (32x32), facing the hero: a hulking
-/// giant of black volcanic glass on two thick pillars of legs, its top
-/// planes catching the light, shards of obsidian jutting from its
-/// shoulders, a small head sunk between them with two ember eyes, a molten
-/// core in its chest and veins of lava running from it. Its fists hang at
-/// its sides; in its second frame it raises both over its head to slam and
-/// its veins and core flare.
-pub fn obsidian_colossus() -> Vec<Canvas> {
-    const BRACED: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....2....................2.....",
-        ".....32..................23.....",
-        "....232.3................232....",
-        "....23212..............31232....",
-        "...1222121....2332....1212221...",
-        "...11211.....213312.....11211...",
-        ".............1O11O1.............",
-        "........23322k1111k.............",
-        ".1221.223333223333322.....1221..",
-        ".12221333221111223332....12221..",
-        ".k122132O111kk1111232.OO.1221k..",
-        ".k112121Ok11kpp1k1121.O..1211k..",
-        ".k1121111Okkpyyp11111O...1211k..",
-        ".k1121k11Okpyyyyp11k1O...1211k..",
-        ".k1111k11OOkpOOp111k1O....111k..",
-        "..12211k1O111pp1111k1O....1221..",
-        ".123321kkO1111111kk1.O...123321.",
-        ".1k22k11kOk11OOkkO11..O..1k22k1.",
-        ".1kO1k111kkkkOkkkO1......1k1Ok1.",
-        "..kkkk..11111O111O........kkkk..",
-        ".........1111O111.O.............",
-        "........k1221k...k1221k.........",
-        "........k1111k...k1111k.........",
-        "........k1O11k...k11O1k.........",
-        "........k1111k...k1111k.........",
-        "........k1111k...k1111k.........",
-        "........kkkkkkk..kkkkkkk........",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    const SLAMMING: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....2....................2.....",
-        ".....32..................23.....",
-        ".122132.3................231221.",
-        "123321212..............312123321",
-        "1ky2k12121....2332....12121k2yk1",
-        "1k11k111.....213312.....111k11k1",
-        ".kkkk........1y11y1........kkkk.",
-        ".k1221..23322k1111k.......1221k.",
-        ".k1221223333223333322.....1221k.",
-        ".k1122333221111223332......211k.",
-        ".....232y111kk1111232.yy........",
-        ".....121yk11kpp1k1121.y.........",
-        ".....1111ykkpyyp11111y..........",
-        ".....1k11ykpYYYYp11k1y..........",
-        ".....1k11yykpyyp111k1y..........",
-        ".....11k1y111pp1111k1y..........",
-        "......1kky1111111kk1.y..........",
-        "......11kyk11yykky11..y.........",
-        ".......11kkkkykkky1.............",
-        "........11111y111y..............",
-        ".........1111y111.y.............",
-        "........k1221k...k1221k.........",
-        "........k1111k...k1111k.........",
-        "........k1O11k...k11O1k.........",
-        "........k1111k...k1111k.........",
-        "........k1111k...k1111k.........",
-        "........kkkkkkk..kkkkkkk........",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&BRACED), outlined_art(&SLAMMING)]
 }
 
 /// A crack of lava split in the ground (32x8), running along +x from where

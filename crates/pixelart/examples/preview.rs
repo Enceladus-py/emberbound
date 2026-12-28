@@ -2,7 +2,7 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|friends|elders|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|friends|elders|brutes|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
 
 use emberbound_pixelart::{
     BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, dyed_outfit_sheet, dyes, outfit_sheet, sheet,
@@ -360,7 +360,7 @@ fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args
         .next()
-        .expect("usage: preview <out.bmp> [all|actors|friends|elders|dragons|camp|forge|world|scene|glyphs|storm|idle]");
+        .expect("usage: preview <out.bmp> [all|actors|friends|elders|brutes|dragons|camp|forge|world|scene|glyphs|storm|idle]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -712,6 +712,10 @@ fn main() -> std::io::Result<()> {
     if group == "elders" {
         let elders = [DragonMoss, DragonFrost, DragonAshen, DragonFrostTrue, DragonAshenTrue];
         picture.append(turning_sheet(&elders, 3));
+    }
+    if group == "brutes" {
+        let brutes = [YetiChieftain, DrownedCaptain, ScorpionQueen, ObsidianColossus, DuneBreaker];
+        picture.append(turning_sheet(&brutes, 5));
     }
     if wants("storm") {
         picture.append(storm_sheet(6));
