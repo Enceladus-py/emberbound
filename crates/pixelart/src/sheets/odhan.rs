@@ -849,6 +849,53 @@ pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
         .collect()
 }
 
+/// `grip` moved `by` pixels across and behind him.
+fn under(grip: Grip, by: i32) -> Grip {
+    let across = |(x, y): (i32, i32)| (x + by, y);
+    Grip { butt: across(grip.butt), hand: across(grip.hand), tip: across(grip.tip), front: false }
+}
+
+/// Dash, flinch and fall (see [`super::deeds`]), from every side.
+pub fn deeds(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    let poses: Vec<super::deeds::Poses> = (0..SIDES.len())
+        .map(|i| {
+            let side = SIDES[i];
+            let blown = |by: i32| match side.trail {
+                0 => Billow { sway: 0, lift: 2, flare: 1 },
+                trail => Billow { sway: by * trail, lift: 1, flare: 0 },
+            };
+            let grip = side.grips[weapon_index(arm)][0];
+            let pose = |legs: usize, bob, sway: i32, billow, burn| {
+                let legs = &side.legs[legs];
+                frame(i, wear, arm, Pose { legs, bob, sway: sway * side.trail, billow, grip, burn })
+            };
+            super::deeds::Poses {
+                ready: pose(0, DOWN, 1, blown(1), Fire::Rest(0)),
+                stride: pose(5, DOWN, 2, blown(3), Fire::Rest(1)),
+                reel: pose(5, UP, -1, blown(-2), Fire::Rest(2)),
+                // His fire goes out as he does.
+                limp: pose(0, UP, 0, REST, Fire::Embers),
+                // What he held lies under him, not across his face.
+                down: frame(
+                    i,
+                    wear,
+                    arm,
+                    Pose {
+                        legs: &side.legs[0],
+                        bob: UP,
+                        sway: 0,
+                        billow: REST,
+                        grip: under(grip, 4 * side.trail),
+                        burn: Fire::Embers,
+                    },
+                ),
+            }
+        })
+        .collect();
+    super::deeds::frames(&poses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

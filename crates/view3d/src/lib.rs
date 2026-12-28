@@ -62,6 +62,7 @@ mod sky;
 mod steps;
 mod storm;
 mod terrain;
+mod through;
 mod twins;
 mod voxel;
 
@@ -142,6 +143,7 @@ impl Plugin for View3dPlugin {
         app.init_resource::<View3d>().init_resource::<Detail>();
         terrain::register(app);
         twins::register(app);
+        through::register(app);
         app.init_resource::<twins::BodyLight>().init_resource::<sky::Skies>();
         steps::register(app);
         finish::register(app);
@@ -189,7 +191,8 @@ impl Plugin for View3dPlugin {
                     .before(TransformSystems::Propagate),
                 // The twins copy where their sprites ended up, parents
                 // and all, and whether they are shown.
-                twins::mirror
+                (twins::mirror, through::follow.run_if(in_state(GameState::InRun)))
+                    .chain()
                     .after(TransformSystems::Propagate)
                     .after(VisibilitySystems::VisibilityPropagate)
                     .before(VisibilitySystems::CheckVisibility),

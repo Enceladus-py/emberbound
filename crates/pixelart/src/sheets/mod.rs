@@ -3,6 +3,7 @@
 mod brutes;
 mod camp;
 mod companion;
+pub mod deeds;
 mod dragons;
 mod effects;
 mod evrenya;
@@ -122,7 +123,30 @@ const TURNING: &[SpriteId] = &[
     SpriteId::HeroIdleRangerGlaive,
     SpriteId::HeroWalkRangerGlaive,
     SpriteId::HeroStrikeRangerGlaive,
+    SpriteId::HeroDeed,
+    SpriteId::HeroDeedGreatsword,
+    SpriteId::HeroDeedSpear,
+    SpriteId::HeroDeedRanger,
+    SpriteId::HeroDeedRangerCrossbow,
+    SpriteId::HeroDeedRangerGlaive,
+    SpriteId::HeroDeedEmberseer,
+    SpriteId::HeroDeedEmberseerTome,
+    SpriteId::HeroDeedEmberseerRod,
+    SpriteId::HeroDeedDuelist,
+    SpriteId::HeroDeedDuelistKatana,
+    SpriteId::HeroDeedDuelistKnives,
+    SpriteId::HeroDeedBastion,
+    SpriteId::HeroDeedBastionHammer,
+    SpriteId::HeroDeedBastionHalberd,
+    SpriteId::HeroDeedWyrmcaller,
+    SpriteId::HeroDeedWyrmcallerWhistle,
+    SpriteId::HeroDeedWyrmcallerFlail,
 ];
+
+/// Whether `id` holds a hero's deeds ([`deeds`]).
+pub fn is_deed(id: SpriteId) -> bool {
+    format!("{id:?}").starts_with("HeroDeed")
+}
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {
@@ -198,6 +222,7 @@ pub fn margin(id: SpriteId) -> u32 {
         | AurelionHatchling => 3,
         CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => 4,
         _ if is_friend(id) => 5,
+        _ if is_deed(id) => deeds::ROOM as u32,
         _ => 0,
     }
 }
@@ -270,6 +295,24 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::HeroStrikeWyrmcaller => hero::strike_wyrmcaller(),
         SpriteId::HeroStrikeWyrmcallerWhistle => hero::strike_wyrmcaller_whistle(),
         SpriteId::HeroStrikeWyrmcallerFlail => hero::strike_wyrmcaller_flail(),
+        SpriteId::HeroDeed
+        | SpriteId::HeroDeedGreatsword
+        | SpriteId::HeroDeedSpear
+        | SpriteId::HeroDeedRanger
+        | SpriteId::HeroDeedRangerCrossbow
+        | SpriteId::HeroDeedRangerGlaive
+        | SpriteId::HeroDeedEmberseer
+        | SpriteId::HeroDeedEmberseerTome
+        | SpriteId::HeroDeedEmberseerRod
+        | SpriteId::HeroDeedDuelist
+        | SpriteId::HeroDeedDuelistKatana
+        | SpriteId::HeroDeedDuelistKnives
+        | SpriteId::HeroDeedBastion
+        | SpriteId::HeroDeedBastionHammer
+        | SpriteId::HeroDeedBastionHalberd
+        | SpriteId::HeroDeedWyrmcaller
+        | SpriteId::HeroDeedWyrmcallerWhistle
+        | SpriteId::HeroDeedWyrmcallerFlail => drawn_by(id).map(|(draw, _)| draw(None)).unwrap_or_default(),
         SpriteId::HeroTumbleRanger => hero::tumble_ranger(),
         SpriteId::HeroTumbleRangerCrossbow => hero::tumble_ranger_crossbow(),
         SpriteId::HeroTumbleRangerGlaive => hero::tumble_ranger_glaive(),
@@ -678,6 +721,24 @@ pub(crate) fn drawn_by(id: SpriteId) -> Option<(Dressed, Wearer)> {
         HeroIdleWyrmcallerFlail => by!(evrenya, Evrenya, idle, Wyrm::Flail),
         HeroWalkWyrmcallerFlail => by!(evrenya, Evrenya, walk, Wyrm::Flail),
         HeroStrikeWyrmcallerFlail => by!(evrenya, Evrenya, strike, Wyrm::Flail),
+        HeroDeed => by!(tamrin, Tamrin, deeds, Warden::Sword),
+        HeroDeedGreatsword => by!(tamrin, Tamrin, deeds, Warden::Greatsword),
+        HeroDeedSpear => by!(tamrin, Tamrin, deeds, Warden::Spear),
+        HeroDeedRanger => by!(tozgun, Tozgun, deeds, Ranger::Longbow),
+        HeroDeedRangerCrossbow => by!(tozgun, Tozgun, deeds, Ranger::Crossbow),
+        HeroDeedRangerGlaive => by!(tozgun, Tozgun, deeds, Ranger::Glaive),
+        HeroDeedEmberseer => by!(odhan, Odhan, deeds, Focus::Staff),
+        HeroDeedEmberseerTome => by!(odhan, Odhan, deeds, Focus::Tome),
+        HeroDeedEmberseerRod => by!(odhan, Odhan, deeds, Focus::Rod),
+        HeroDeedDuelist => by!(yildra, Yildra, deeds, Duel::Daggers),
+        HeroDeedDuelistKatana => by!(yildra, Yildra, deeds, Duel::Katana),
+        HeroDeedDuelistKnives => by!(yildra, Yildra, deeds, Duel::Knives),
+        HeroDeedBastion => by!(taskurt, Taskurt, deeds, Bastion::Mace),
+        HeroDeedBastionHammer => by!(taskurt, Taskurt, deeds, Bastion::Hammer),
+        HeroDeedBastionHalberd => by!(taskurt, Taskurt, deeds, Bastion::Halberd),
+        HeroDeedWyrmcaller => by!(evrenya, Evrenya, deeds, Wyrm::Staff),
+        HeroDeedWyrmcallerWhistle => by!(evrenya, Evrenya, deeds, Wyrm::Whistle),
+        HeroDeedWyrmcallerFlail => by!(evrenya, Evrenya, deeds, Wyrm::Flail),
         _ => return None,
     })
 }

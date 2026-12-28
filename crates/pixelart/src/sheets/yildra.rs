@@ -963,6 +963,25 @@ pub fn strike(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
         .collect()
 }
 
+/// Dash, flinch and fall (see [`super::deeds`]), from every side.
+pub fn deeds(arms: Arms, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    let poses: Vec<super::deeds::Poses> = (0..SIDES.len())
+        .map(|i| {
+            let side = SIDES[i];
+            let pose = |legs: usize, bob, tails| frame(i, wear, arms, &side.legs[legs], bob, tails, 0, None);
+            super::deeds::Poses {
+                ready: pose(0, DOWN, STIR),
+                stride: pose(5, DOWN, FLUTTER_B),
+                reel: pose(5, UP, FLUTTER_A),
+                limp: pose(0, UP, HANG),
+                down: pose(0, UP, HANG),
+            }
+        })
+        .collect();
+    super::deeds::frames(&poses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

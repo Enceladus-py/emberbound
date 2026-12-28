@@ -10,7 +10,7 @@ use emberbound_domain::looks::{Dye, Skin};
 use emberbound_domain::profile::HeroId;
 use emberbound_pixelart::{Outfit, Rgba, SpriteId, SpriteSheet, dyes};
 
-use crate::{PlayerProfile, SpriteLibrary, hero_cycle, hero_strike, hero_tumble};
+use crate::{PlayerProfile, SpriteLibrary, hero_cycle, hero_deeds, hero_strike, hero_tumble};
 
 /// The colours of `dye`, light then deep.
 pub fn dye_colors(dye: Dye) -> [Rgba; 2] {
@@ -58,13 +58,13 @@ pub fn look_sheet(id: SpriteId, outfit: Option<Outfit>, dye: Option<[Rgba; 2]>) 
     })
 }
 
-/// Every sprite `hero` is drawn with: each weapon's idle, walk, strike and
-/// tumble.
+/// Every sprite `hero` is drawn with: each weapon's idle, walk, strike,
+/// deeds and tumble.
 pub fn hero_sprites(hero: HeroId) -> Vec<SpriteId> {
     hero.armory()
         .into_iter()
         .flat_map(|weapon| {
-            [hero_cycle(weapon, false), hero_cycle(weapon, true), hero_strike(weapon)]
+            [hero_cycle(weapon, false), hero_cycle(weapon, true), hero_strike(weapon), hero_deeds(weapon)]
                 .into_iter()
                 .chain(hero_tumble(weapon))
         })

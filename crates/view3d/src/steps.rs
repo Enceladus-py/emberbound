@@ -1,14 +1,15 @@
 //! Step puffs in 3D: each stride kicks up little cubes of the ground under
 //! the hero's feet, in the realm's own colours ([`GroundLook::step_puff`]):
 //! grass bits that hop and fall, dust that rises and spreads, spray that
-//! arcs. The flat game kicks up its own (`world`).
+//! arcs. A hero who falls throws up a ring of the same. The flat game kicks
+//! up its own steps (`world`).
 
 use std::collections::HashMap;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use emberbound_core::ground::{GroundLook, StepKind};
-use emberbound_core::{FxRng, GameState, HeroState, Player, Terrain, Velocity};
+use emberbound_core::{FxRng, GameState, HeroLanded, HeroState, Player, Terrain, Velocity};
 use emberbound_domain::ports::RandomSource;
 use emberbound_domain::world::WorldMap;
 
@@ -21,6 +22,9 @@ const STRIDE: f32 = 11.0;
 const MIN_SPEED: f32 = 8.0;
 /// How strongly bits and spray fall back, in world units per second squared.
 const GRAVITY: f32 = 160.0;
+/// Specks thrown up around a hero who falls, and how fast they fly out.
+const LANDING_SPECKS: usize = 16;
+const LANDING_SPEED: f32 = 30.0;
 
 /// A speck of a puff: a tiny cube that moves itself and fades by shrinking.
 #[derive(Component, Debug)]
@@ -48,7 +52,8 @@ impl FromWorld for Steps {
     }
 }
 
-/// Kicks up a puff at the hero's feet every [`STRIDE`] walked.
+/// Kicks up a puff at the hero's feet every [`STRIDE`] walked, and a ring
+/// of it all around them where they fall.
 pub(crate) fn kick_up(
     time: Res<Time>,
     terrain: Res<Terrain>,
@@ -56,27 +61,31 @@ pub(crate) fn kick_up(
     screen: Res<State<GameState>>,
     mut steps: ResMut<Steps>,
     mut rng: ResMut<FxRng>,
+    mut landings: MessageReader<HeroLanded>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     player: Query<(&Transform, &Velocity), With<Player>>,
     mut commands: Commands,
 ) {
     let Ok((transform, velocity)) = player.single() else { return };
-    let speed = velocity.0.length();
-    if speed < MIN_SPEED {
-        steps.walked = 0.0;
-        return;
+    let landed = landings.read().last().map(|landing| landing.0);
+    if landed.is_none() {
+        let speed = velocity.0.length();
+        if speed < MIN_SPEED {
+            steps.walked = 0.0;
+            return;
+        }
+        steps.walked += speed * time.delta_secs();
+        if steps.walked < STRIDE {
+            return;
+        }
+        steps.walked -= STRIDE;
     }
-    steps.walked += speed * time.delta_secs();
-    if steps.walked < STRIDE {
-        return;
-    }
-    steps.walked -= STRIDE;
     // The feet show below the middle on the screen, however it is turned.
-    let feet = transform.translation.truncate() + crate::screen_to_ground(Vec2::Y * FEET_Y);
+    let feet = landed.unwrap_or(transform.translation.truncate()) + crate::screen_to_ground(Vec2::Y * FEET_Y);
     let (tx, ty) = WorldMap::tile_coords(feet.x, feet.y);
     let (kind, colors) = GroundLook::on(*screen.get(), hero.realm).step_puff(terrain.tiles().tile(tx, ty));
     let back = -ground_direction(velocity.0.normalize_or_zero()).normalize_or_zero();
-    for i in 0..3 {
+    for i in 0..if landed.is_some() { LANDING_SPECKS } else { 3 } {
         let color = colors[i % 2];
         let key = color.to_srgba().to_u8_array();
         let material = steps
@@ -88,11 +97,16 @@ pub(crate) fn kick_up(
             .clone();
         let spread = Vec2::new(rng.range(-3.0, 3.0), rng.range(-1.5, 1.5));
         let sideways = Vec3::new(rng.range(-6.0, 6.0), 0.0, rng.range(-5.0, 5.0));
-        let (velocity, life, size) = match kind {
+        let (mut velocity, life, size) = match kind {
             StepKind::Bits => (back * 10.0 + sideways + Vec3::Y * rng.range(30.0, 44.0), 0.45, 1.6),
             StepKind::Dust => (back * 6.0 + sideways * 0.6 + Vec3::Y * rng.range(6.0, 10.0), 0.6, 1.4),
             StepKind::Splash => (sideways * 1.4 + Vec3::Y * rng.range(34.0, 48.0), 0.35, 1.2),
         };
+        if landed.is_some() {
+            let around = std::f32::consts::TAU * i as f32 / LANDING_SPECKS as f32;
+            let out = LANDING_SPEED * rng.range(0.7, 1.3);
+            velocity = Vec3::new(around.cos() * out, velocity.y, around.sin() * out);
+        }
         commands.spawn((
             Speck { kind, velocity, age: 0.0, life: life * rng.range(0.85, 1.15), size },
             Mesh3d(steps.cube.clone()),
@@ -130,5 +144,5 @@ pub(crate) fn drift(
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.init_resource::<Steps>();
+    app.init_resource::<Steps>().add_message::<HeroLanded>();
 }

@@ -155,6 +155,31 @@ pub fn hero_strike(weapon: WeaponId) -> SpriteId {
     }
 }
 
+/// The hero's deeds with `weapon` ([`pixelart::Deed`]: a dash, a flinch, a
+/// fall), of the look [`hero_cycle`] shows for that weapon.
+pub fn hero_deeds(weapon: WeaponId) -> SpriteId {
+    match hero_cycle(weapon, false) {
+        SpriteId::HeroIdleGreatsword => SpriteId::HeroDeedGreatsword,
+        SpriteId::HeroIdleSpear => SpriteId::HeroDeedSpear,
+        SpriteId::HeroIdleRanger => SpriteId::HeroDeedRanger,
+        SpriteId::HeroIdleRangerCrossbow => SpriteId::HeroDeedRangerCrossbow,
+        SpriteId::HeroIdleRangerGlaive => SpriteId::HeroDeedRangerGlaive,
+        SpriteId::HeroIdleEmberseer => SpriteId::HeroDeedEmberseer,
+        SpriteId::HeroIdleEmberseerTome => SpriteId::HeroDeedEmberseerTome,
+        SpriteId::HeroIdleEmberseerRod => SpriteId::HeroDeedEmberseerRod,
+        SpriteId::HeroIdleDuelist => SpriteId::HeroDeedDuelist,
+        SpriteId::HeroIdleDuelistKatana => SpriteId::HeroDeedDuelistKatana,
+        SpriteId::HeroIdleDuelistKnives => SpriteId::HeroDeedDuelistKnives,
+        SpriteId::HeroIdleBastion => SpriteId::HeroDeedBastion,
+        SpriteId::HeroIdleBastionHammer => SpriteId::HeroDeedBastionHammer,
+        SpriteId::HeroIdleBastionHalberd => SpriteId::HeroDeedBastionHalberd,
+        SpriteId::HeroIdleWyrmcaller => SpriteId::HeroDeedWyrmcaller,
+        SpriteId::HeroIdleWyrmcallerWhistle => SpriteId::HeroDeedWyrmcallerWhistle,
+        SpriteId::HeroIdleWyrmcallerFlail => SpriteId::HeroDeedWyrmcallerFlail,
+        _ => SpriteId::HeroDeed,
+    }
+}
+
 /// The hero tumbling through a Volley Roll with `weapon`, if their look
 /// tumbles (the Ranger's three looks).
 pub fn hero_tumble(weapon: WeaponId) -> Option<SpriteId> {

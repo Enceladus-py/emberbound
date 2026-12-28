@@ -249,6 +249,8 @@ fn turning_sheets_hold_one_run_per_facing() {
         let name = format!("{id:?}");
         let expected = match () {
             () if name.starts_with("HeroStrike") => 3,
+            // A dash, a flinch and a fall.
+            () if name.starts_with("HeroDeed") => 12,
             () if name.starts_with("Hero") => 4,
             // The camp's people: at work and talking.
             () if sheets::is_folk(id) => {
@@ -341,8 +343,9 @@ fn heroes_and_dragons_are_drawn_from_every_side() {
             assert_eq!(crate::facings(id), FACINGS, "{id:?}");
             continue;
         }
-        let hero =
-            ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
+        let hero = ["HeroIdle", "HeroWalk", "HeroStrike", "HeroDeed"]
+            .iter()
+            .any(|sheet| format!("{id:?}").starts_with(sheet));
         let creature = sheets::is_friend(id) || sheets::turns_as_boss(id);
         assert_eq!(crate::facings(id) > 1, hero || creature, "{id:?}");
     }
@@ -410,5 +413,40 @@ fn heroes_are_an_even_number_of_pixels_wide_and_tall() {
     for &id in SpriteId::ALL.iter().filter(|&&id| facings(id) > 1) {
         let sheet = sheet(id);
         assert_eq!((sheet.frame_width % 2, sheet.frame_height % 2), (0, 0), "{id:?}");
+    }
+}
+
+/// Every hero look has its deeds, from every side: no two frames running are
+/// alike, so each deed moves, and the fall ends lying down, lower than the
+/// hero stands and with their soles' row still under them.
+#[test]
+fn every_hero_look_dashes_flinches_and_falls() {
+    use crate::Deed;
+    let looks = SpriteId::ALL.into_iter().filter_map(|id| {
+        let name = format!("{id:?}");
+        name.strip_prefix("HeroIdle").map(|look| format!("HeroDeed{look}"))
+    });
+    let rows = |frame: &[u8]| {
+        let filled = |y: &usize| frame[y * 24 * 4..][..24 * 4].chunks(4).any(|pixel| pixel[3] > 0);
+        ((0..24).find(filled).unwrap(), (0..24).rev().find(filled).unwrap())
+    };
+    for name in looks {
+        let id = SpriteId::ALL.into_iter().find(|id| format!("{id:?}") == name);
+        let sheet = sheet(id.unwrap_or_else(|| panic!("no {name}")));
+        let per = sheet.frames.len() / FACINGS;
+        for facing in 0..FACINGS {
+            let frames = &sheet.frames[facing * per..][..per];
+            for deed in [Deed::Dash, Deed::Flinch, Deed::Fall] {
+                let (first, count) = deed.frames();
+                for pair in frames[first..first + count].windows(2) {
+                    assert_ne!(pair[0], pair[1], "{name} {facing}: {deed:?} stands still");
+                }
+            }
+            let (first, count) = Deed::Fall.frames();
+            assert_eq!(first + count, per, "{name}");
+            let ((up, _), (top, bottom)) = (rows(&frames[first]), rows(&frames[per - 1]));
+            assert!(top >= up + 3, "{name} {facing}: lies as high as they stood");
+            assert_eq!(bottom, 18, "{name} {facing}: lies off the ground");
+        }
     }
 }

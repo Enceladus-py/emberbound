@@ -17,7 +17,8 @@
 //! objectives to find on the ground, near enough to see; with `hunt`, the lairs'
 //! challenges, a morsel and the dragon fed; with `feast`, a lair of every other realm
 //! and the dragon eating and growing, step by step; with `clash`, foes thrown
-//! into each other and dragon duets; with `ride`, the hero carried by three
+//! into each other and dragon duets; with `deeds`, every hero hurt, on their
+//! signature move, in a crowd and falling; with `ride`, the hero carried by three
 //! dragons; with `weather`, each realm's; with `foes`, a horde of every realm and the undercity's halls; with `turkish`, the
 //! menus, a level-up and the ends of a run in Turkish; with `tutorial`, a new
 //! player's first run, taught by the dragon friend; with `store`, the eight
@@ -111,6 +112,8 @@ enum Step {
     Aged(f32),
     /// Moves the hero this far over the ground.
     Aside(Vec2),
+    /// A blow lands on the hero, for this much.
+    Hurt(f32),
     /// Put the hero so many units below the wishing tree's right ribbon.
     ToTree { off: f32 },
     /// Have a hero with this weapon have fallen last (#627).
@@ -701,6 +704,64 @@ fn ride() -> Vec<Step> {
         }
         steps.extend([Step::Clear, run(-0.4, -1.0), Step::Wait(60), Step::Shot(format!("ride-{name}-back"))]);
         steps.push(Step::Clear);
+    }
+    steps
+}
+
+/// What the heroes do now and then: each flinches from a blow, makes their
+/// signature move and falls, a picture every few frames.
+fn deeds() -> Vec<Step> {
+    let mut steps = vec![Step::Wait(60)];
+    for (name, hero) in [
+        ("tamrin", HeroId::Warrior),
+        ("tozgun", HeroId::Ranger),
+        ("odhan", HeroId::Emberseer),
+        ("yildra", HeroId::Duelist),
+        ("taskurt", HeroId::Bastion),
+        ("evrenya", HeroId::Wyrmcaller),
+    ] {
+        let start = || {
+            [
+                Step::Go(GameState::MainMenu),
+                Step::Wait(20),
+                Step::Clear,
+                Step::Send(vec![
+                    Command::SetLoadout {
+                        hero,
+                        weapon: None,
+                        dragon: DragonId::Cinder,
+                        realm: RealmId::Emberwood,
+                    },
+                    Command::StartRun { seed: Some(1) },
+                ]),
+                Step::Reach(GameState::InRun),
+            ]
+        };
+        steps.extend(start());
+        steps.extend([Step::Wait(150), Step::Send(vec![Command::SmiteMonsters]), Step::Hurt(5.0)]);
+        let shots = |deed: &'static str, count: usize, apart: u32| {
+            (1..=count).flat_map(move |i| [Step::Wait(apart), Step::Shot(format!("{name}-{deed}-{i}"))])
+        };
+        steps.extend(shots("flinch", 3, 3));
+        steps.push(Step::Wait(60));
+        let dash = Intent { movement: (1.0, 0.0), dash: true, ..default() };
+        steps.push(Step::Send(vec![Command::SmiteMonsters, Command::Hold { intent: dash, ticks: 14 }]));
+        steps.extend(shots("dash", 6, 2));
+        // Past the mercy of the blow before.
+        steps.extend([Step::Wait(60), Step::Clear, Step::Hurt(100_000.0)]);
+        steps.extend(shots("fall", 9, 5));
+        // In the thick of a horde, seen through whoever covers them: in a run
+        // of its own, whose boons could save them from the fall.
+        steps.extend(start());
+        steps.extend([Step::Wait(60), Step::Send(vec![Command::SpawnHorde { count: 60 }])]);
+        for shot in 1..=6 {
+            steps.extend([
+                Step::Send(vec![Command::Heal]),
+                Step::Wait(25),
+                Step::Shot(format!("{name}-crowd-{shot}")),
+            ]);
+        }
+        steps.push(Step::Wait(10));
     }
     steps
 }
@@ -1506,6 +1567,17 @@ fn run_tour(
             profile.shade = Some(emberbound_domain::shade::Shade { weapon, boon: Boon::WhettedEdge });
             true
         }
+        Step::Hurt(amount) => {
+            commands.queue(move |world: &mut World| {
+                let mut hero = world.query_filtered::<(Entity, &Transform), With<emberbound_core::Player>>();
+                if let Ok((target, at)) = hero.single(world) {
+                    let origin = at.translation.truncate() + Vec2::X;
+                    let attack = emberbound_domain::combat::AttackProfile::flat(amount, 0.0);
+                    world.write_message(emberbound_core::DamageRequest { target, attack, origin });
+                }
+            });
+            true
+        }
         // One that has gone by is not waited for.
         Step::HerdAt(age) => {
             let there = run.herd.now.map_or(run.herd.came > 0, |herd| herd.age >= age);
@@ -1664,6 +1736,7 @@ fn main() {
         Some("feast") => feast(),
         Some("clash") => clash(),
         Some("ride") => ride(),
+        Some("deeds") => deeds(),
         Some("weather") => weather(),
         Some("wishes") => wishes(),
         Some("meadow") => meadow(),

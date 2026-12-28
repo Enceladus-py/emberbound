@@ -43,7 +43,7 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
     use crate::SpriteId::*;
     match id {
         HeroIdle | HeroWalk | HeroStrike | HeroIdleGreatsword | HeroWalkGreatsword | HeroStrikeGreatsword
-        | HeroIdleSpear | HeroWalkSpear | HeroStrikeSpear => {
+        | HeroIdleSpear | HeroWalkSpear | HeroStrikeSpear | HeroDeed | HeroDeedGreatsword | HeroDeedSpear => {
             Some(&[(RED, 0), (MAROON, 1), (SKY, 0), (BLUE, 1)])
         }
         HeroIdleRanger
@@ -57,7 +57,10 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroIdleRangerGlaive
         | HeroWalkRangerGlaive
         | HeroStrikeRangerGlaive
-        | HeroTumbleRangerGlaive => Some(&[(HOOD, 0), (HOOD_DEEP, 1), (HOOD_LIGHT, 0)]),
+        | HeroTumbleRangerGlaive
+        | HeroDeedRanger
+        | HeroDeedRangerCrossbow
+        | HeroDeedRangerGlaive => Some(&[(HOOD, 0), (HOOD_DEEP, 1), (HOOD_LIGHT, 0)]),
         HeroIdleEmberseer
         | HeroWalkEmberseer
         | HeroStrikeEmberseer
@@ -66,7 +69,10 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroStrikeEmberseerTome
         | HeroIdleEmberseerRod
         | HeroWalkEmberseerRod
-        | HeroStrikeEmberseerRod => Some(&[(VIOLET, 0), (PLUM, 1)]),
+        | HeroStrikeEmberseerRod
+        | HeroDeedEmberseer
+        | HeroDeedEmberseerTome
+        | HeroDeedEmberseerRod => Some(&[(VIOLET, 0), (PLUM, 1)]),
         HeroIdleDuelist
         | HeroWalkDuelist
         | HeroStrikeDuelist
@@ -75,7 +81,10 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroStrikeDuelistKatana
         | HeroIdleDuelistKnives
         | HeroWalkDuelistKnives
-        | HeroStrikeDuelistKnives => Some(&[(SKY, 0), (BLUE, 1)]),
+        | HeroStrikeDuelistKnives
+        | HeroDeedDuelist
+        | HeroDeedDuelistKatana
+        | HeroDeedDuelistKnives => Some(&[(SKY, 0), (BLUE, 1)]),
         HeroIdleBastion
         | HeroWalkBastion
         | HeroStrikeBastion
@@ -84,7 +93,10 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroStrikeBastionHammer
         | HeroIdleBastionHalberd
         | HeroWalkBastionHalberd
-        | HeroStrikeBastionHalberd => Some(&[(STONE, 0), (STONE_DARK, 1)]),
+        | HeroStrikeBastionHalberd
+        | HeroDeedBastion
+        | HeroDeedBastionHammer
+        | HeroDeedBastionHalberd => Some(&[(STONE, 0), (STONE_DARK, 1)]),
         HeroIdleWyrmcaller
         | HeroWalkWyrmcaller
         | HeroStrikeWyrmcaller
@@ -93,7 +105,10 @@ pub fn cloth_parts(id: crate::SpriteId) -> Option<&'static [(Rgba, usize)]> {
         | HeroStrikeWyrmcallerWhistle
         | HeroIdleWyrmcallerFlail
         | HeroWalkWyrmcallerFlail
-        | HeroStrikeWyrmcallerFlail => Some(&[(JADE, 0), (JADE_DEEP, 1)]),
+        | HeroStrikeWyrmcallerFlail
+        | HeroDeedWyrmcaller
+        | HeroDeedWyrmcallerWhistle
+        | HeroDeedWyrmcallerFlail => Some(&[(JADE, 0), (JADE_DEEP, 1)]),
         _ => None,
     }
 }
