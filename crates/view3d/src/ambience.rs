@@ -331,22 +331,35 @@ pub(crate) fn drift(
         } else if mote.height > mote.top {
             mote.height = 0.5;
         }
-        // Out of view on one side: back in on the other.
-        let half = view * 0.5 + Vec2::splat(mote.margin);
-        let from = mote.at - centre;
-        if from.x.abs() > half.x {
-            mote.at.x = centre.x - from.x.signum() * (half.x - 1.0);
-        }
-        if from.y.abs() > half.y {
-            mote.at.y = centre.y - from.y.signum() * (half.y - 1.0);
-        }
+        mote.at = wrapped(mote.at, centre, view * 0.5 + Vec2::splat(mote.margin));
         transform.translation = to_3d(mote.at, mote.height);
     }
+}
+
+/// `at`, brought back in on the other side when it is more than `half` out
+/// from `centre`. As far in as it was out, so that specks stay spread out
+/// when the view jumps rather than lining up along its edge.
+fn wrapped(at: Vec2, centre: Vec2, half: Vec2) -> Vec2 {
+    let from = at - centre;
+    if from.abs().cmple(half).all() { at } else { centre + (from + half).rem_euclid(half * 2.0) - half }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn specks_stay_spread_out_when_the_view_jumps() {
+        let half = Vec2::new(100.0, 60.0);
+        assert_eq!(wrapped(Vec2::new(99.0, -59.0), Vec2::ZERO, half), Vec2::new(99.0, -59.0));
+        assert_eq!(wrapped(Vec2::new(103.0, 0.0), Vec2::ZERO, half), Vec2::new(-97.0, 0.0));
+        let far = Vec2::new(5_000.0, -3_000.0);
+        let landed = [-80.0, -10.0, 45.0].map(|x| wrapped(Vec2::new(x, x / 2.0), far, half) - far);
+        for (i, a) in landed.iter().enumerate() {
+            assert!(a.abs().cmple(half).all(), "{a} is out of view");
+            assert!(landed[i + 1..].iter().all(|b| a.distance(*b) > 10.0), "{landed:?} bunched up");
+        }
+    }
 
     /// Each realm has its own air: snow, sand, embers, and in Kulzar ash
     /// falling with embers rising through it.
