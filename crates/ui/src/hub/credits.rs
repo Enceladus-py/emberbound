@@ -266,7 +266,7 @@ mod tests {
     fn the_names_are_the_same_in_both_languages() {
         let name = thanks_name();
         for lang in Lang::ALL {
-            assert!(say(lang, Key::CreditsAuthor).ends_with("Berat Dalsuna"), "{lang:?}");
+            assert!(say(lang, Key::CreditsAuthor).ends_with("BERAT DALSUNA"), "{lang:?}");
             let [_, thanks] = lines(lang);
             let left = (thanks.width() - name.width()) as i32;
             let drawn = |x: i32, y: i32| thanks.get(left + x, y) == name.get(x, y);

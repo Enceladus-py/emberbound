@@ -816,7 +816,7 @@ mod tests {
             )
         };
         assert_eq!(line(Lang::En), "LOCKED: 3/5 OBJECTIVES IN YARPAK WOODS");
-        assert_eq!(line(Lang::Tr), "KİLİTLİ: YARPAK ORMANI BÖLGESİNDE 3/5 GÖREV");
+        assert_eq!(line(Lang::Tr), "KİLİTLİ: YARPAK ORMANI DİYARINDA 3/5 GÖREV");
     }
 
     #[test]
