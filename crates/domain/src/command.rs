@@ -14,6 +14,7 @@
 //! ```
 
 use serde::{Deserialize, Serialize};
+use simharness::{TimedCommand, Timing};
 
 use crate::boons::Boon;
 use crate::forge::ForgeNode;
@@ -213,6 +214,27 @@ impl Command {
                 | Command::SetHealth { .. }
                 | Command::Hurt { .. }
         )
+    }
+}
+
+impl TimedCommand for Command {
+    type Input = Intent;
+
+    fn timing(&self) -> Option<Timing<Intent>> {
+        match *self {
+            Command::Intent(intent) => Some(Timing::Tick(intent)),
+            Command::Hold { intent, ticks } => Some(Timing::Hold { input: intent, ticks }),
+            Command::Wait { ticks } => Some(Timing::Wait { ticks }),
+            _ => None,
+        }
+    }
+
+    fn timed(timing: Timing<Intent>) -> Self {
+        match timing {
+            Timing::Tick(intent) => Command::Intent(intent),
+            Timing::Hold { input, ticks } => Command::Hold { intent: input, ticks },
+            Timing::Wait { ticks } => Command::Wait { ticks },
+        }
     }
 }
 

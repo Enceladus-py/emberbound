@@ -26,8 +26,9 @@
 //! replay was saved.
 
 use serde::{Deserialize, Serialize};
+pub use simharness::{ReplayError, tick_count};
 
-use crate::command::{Command, Intent};
+use crate::command::Command;
 use crate::forge::ForgeNode;
 use crate::gear::GearId;
 use crate::profile::{DragonId, HeroId, RealmId};
@@ -97,31 +98,6 @@ fn is_none(trial: &u32) -> bool {
     *trial == 0
 }
 
-/// Why a replay could not be read.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ReplayError {
-    /// Not a replay at all.
-    Malformed(String),
-    /// Recorded by another version of the game, which may play out
-    /// differently.
-    WrongVersion { recorded: String, running: String },
-}
-
-impl std::fmt::Display for ReplayError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ReplayError::Malformed(error) => write!(f, "not a replay: {error}"),
-            ReplayError::WrongVersion { recorded, running } => write!(
-                f,
-                "this replay was recorded with version {recorded}, but this is version {running}; \
-                 replays only play back on the version that recorded them"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for ReplayError {}
-
 impl Replay {
     /// Writes the replay as pretty RON, one command per line.
     pub fn to_ron(&self) -> String {
@@ -133,125 +109,27 @@ impl Replay {
     pub fn from_ron(text: &str, running: &str) -> Result<Replay, ReplayError> {
         let replay: Replay =
             ron::from_str(text).map_err(|error| ReplayError::Malformed(error.to_string()))?;
-        if replay.version != running {
-            return Err(ReplayError::WrongVersion { recorded: replay.version, running: running.to_owned() });
-        }
+        ReplayError::check_version(&replay.version, running)?;
         Ok(replay)
     }
 
     /// The first `steps` gameplay steps only, with what came before the
     /// next step (picks, debug commands) left out.
     pub fn truncated(&self, steps: u64) -> Replay {
-        let mut left = steps;
-        let mut commands = Vec::new();
-        for command in &self.commands {
-            // State right after the last step kept: what came after it waits.
-            if left == 0 {
-                break;
-            }
-            let ticks = tick_count(command);
-            match *command {
-                Command::Hold { intent, ticks } if u64::from(ticks) > left => {
-                    commands.push(Command::Hold { intent, ticks: left as u32 });
-                    left = 0;
-                    break;
-                }
-                Command::Wait { ticks } if u64::from(ticks) > left => {
-                    commands.push(Command::Wait { ticks: left as u32 });
-                    left = 0;
-                    break;
-                }
-                _ => {
-                    commands.push(*command);
-                    left -= ticks.min(left);
-                }
-            }
-        }
-        Replay { steps: steps - left, hash: None, commands, ..self.clone() }
+        let (commands, steps) = simharness::truncated(&self.commands, steps);
+        Replay { steps, hash: None, commands, ..self.clone() }
     }
 }
 
-/// How many gameplay steps `command` takes.
-pub fn tick_count(command: &Command) -> u64 {
-    match command {
-        Command::Intent(_) => 1,
-        Command::Hold { ticks, .. } | Command::Wait { ticks } => u64::from(*ticks),
-        _ => 0,
-    }
-}
-
-/// Builds a replay's command list step by step, run-length encoding steps
-/// with the same input into a `Hold`.
-///
-/// It keeps at most its cap of commands ([`MAX_RECORDED`] by default). Once
-/// full it is frozen: later steps and commands are neither kept nor
-/// counted, so [`Recorder::steps`] always equals the steps its commands
-/// play, and the recording is a correct (if short) start of the run.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Recorder {
-    commands: Vec<Command>,
-    steps: u64,
-    cap: usize,
-}
-
-/// Commands kept at most (about a megabyte); recording stops beyond it.
-pub const MAX_RECORDED: usize = 100_000;
-
-impl Default for Recorder {
-    fn default() -> Self {
-        Recorder::with_cap(MAX_RECORDED)
-    }
-}
-
-impl Recorder {
-    /// A recorder that keeps at most `cap` commands.
-    pub fn with_cap(cap: usize) -> Self {
-        Recorder { commands: Vec::new(), steps: 0, cap }
-    }
-
-    /// A debug command or boon pick carried out before the next step.
-    pub fn command(&mut self, command: Command) {
-        if !self.is_full() {
-            self.commands.push(command);
-        }
-    }
-
-    /// One gameplay step played with `intent`.
-    pub fn step(&mut self, intent: Intent) {
-        if self.is_full() {
-            return;
-        }
-        self.steps += 1;
-        match self.commands.last_mut() {
-            Some(Command::Hold { intent: held, ticks }) if *held == intent && *ticks < u32::MAX => {
-                *ticks += 1
-            }
-            Some(last @ Command::Intent(_)) if *last == Command::Intent(intent) => {
-                *last = Command::Hold { intent, ticks: 2 };
-            }
-            _ => self.commands.push(Command::Intent(intent)),
-        }
-    }
-
-    /// Steps recorded so far (all of them until the recorder is full).
-    pub fn steps(&self) -> u64 {
-        self.steps
-    }
-
-    /// Whether the recording hit its cap: it stops at [`Recorder::steps`]
-    /// and the run went on without it.
-    pub fn is_full(&self) -> bool {
-        self.commands.len() >= self.cap
-    }
-
-    pub fn commands(&self) -> &[Command] {
-        &self.commands
-    }
-}
+/// Builds a replay's command list as the run is played.
+pub type Recorder = simharness::Recorder<Command>;
 
 #[cfg(test)]
 mod tests {
+    use simharness::MAX_RECORDED;
+
     use super::*;
+    use crate::command::Intent;
 
     fn walk(x: f32) -> Intent {
         Intent { movement: (x, 0.0), attack: true, ..Default::default() }
