@@ -173,7 +173,8 @@ An early build, to see that the game runs: the release through TestFlight is #75
 `.github/workflows/ios.yml` runs by hand (*Actions → iOS → Run workflow*), on pull requests that change these files, and
 each night if `main` has changed. From `main`, once the app has run in the simulator, it puts `Alaz-unsigned.ipa` on the
 [`nightly` pre-release](https://github.com/Enceladus-py/emberbound/releases/tag/nightly) (the link stays the same).
-It needs no Apple account, and keeps for 14 days:
+When a run on `main` fails, `ios-retry.yml` runs its failed jobs again after 20 minutes, and once more after another 40:
+GitHub sometimes has no Mac free. It needs no Apple account, and keeps for 14 days:
 
 | Artifact | What it is |
 |---|---|
