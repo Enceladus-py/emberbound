@@ -45,7 +45,8 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{PresentMode, WindowResolution};
 use emberbound::{GameplayPlugins, KeyValueStore, PresentationPlugins, ProfileStore};
 use emberbound_core::{
-    CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunStats, Tuning,
+    CommandQueue, GameState, HeroState, InputMode, PauseScreen, PlayerProfile, RunGear, RunPhase, RunStats,
+    Tuning,
 };
 use emberbound_domain::bestiary::{BossKind, Foe, MonsterKind};
 use emberbound_domain::boons::Boon;
@@ -930,6 +931,17 @@ fn fighting(ticks: u32) -> Step {
     Step::Send(vec![Command::Heal, Command::Hold { intent, ticks }])
 }
 
+/// Has a run that stopped for a boon or a fallen hero go on, so a step that
+/// waits for something in it never waits for good.
+fn keep_fighting(world: &mut World) {
+    let answer = match world.get_resource::<State<RunPhase>>().map(|phase| *phase.get()) {
+        Some(RunPhase::ChoosingBoon) => Command::ChooseBoon { index: 0 },
+        Some(RunPhase::Fallen) => Command::Revive,
+        _ => return,
+    };
+    world.resource_mut::<CommandQueue>().push_back(answer);
+}
+
 /// Answers the offers of a few level-ups.
 fn picks() -> Vec<Command> {
     vec![Command::ChooseBoon { index: 0 }; 6]
@@ -1495,7 +1507,13 @@ fn run_tour(
             true
         }
         // One that has gone by is not waited for.
-        Step::HerdAt(age) => run.herd.now.map_or(run.herd.came > 0, |herd| herd.age >= age),
+        Step::HerdAt(age) => {
+            let there = run.herd.now.map_or(run.herd.came > 0, |herd| herd.age >= age);
+            if !there {
+                commands.queue(keep_fighting);
+            }
+            there
+        }
         Step::ToStone { off } => {
             commands.queue(move |world: &mut World| {
                 if let Some((x, y)) = world.resource::<RunStats>().shade.stone {
