@@ -123,17 +123,17 @@ fn minus_way(from: Point, to: Point) -> [f32; 2] {
 /// drip. It sways; it draws back with its jaws shut before it spits, then
 /// gapes on a red maw and fangs.
 pub fn hydra_head() -> Vec<Canvas> {
-    creature(sized(16), 3.0, FLIGHT + BREATH, |f, frame, pose| {
+    creature(sized(16), 4.0, FLIGHT + BREATH, |f, frame, pose| {
         let (sway, late) = (pose.swing * 0.5, pose.late * 0.4);
         f.lift = 0.0;
-        let reach = pose.thrust * 1.3;
-        let head = [1.0 + reach, sway, 8.4 + late + if frame == FLIGHT { 0.8 } else { 0.0 }];
+        let reach = pose.thrust * 0.8;
+        let head = [1.0 + reach, sway, 6.9 + late + if frame == FLIGHT { 0.6 } else { 0.0 }];
         let [x, y, z] = head;
         f.chain(
             &[
-                ([-4.6, 0.0, 0.0], 1.7),
-                ([-5.0 + reach * 0.4, sway * 0.4, 3.6], 1.6),
-                ([-2.6 + reach * 0.8, sway * 0.8, 6.8], 1.6),
+                ([-3.8, 0.0, 0.2], 1.6),
+                ([-4.4 + reach * 0.4, sway * 0.4, 3.2], 1.6),
+                ([-2.6 + reach * 0.8, sway * 0.8, 5.8], 1.6),
                 (head, 1.8),
             ],
             SCALES,
@@ -155,7 +155,7 @@ pub fn hydra_head() -> Vec<Canvas> {
             f.dot([x + 1.9, y + side * 1.8, z + 1.1], GOLD);
             f.dot([x + 1.1, y + side * 2.3, z + 1.1], COAL);
         }
-        for (back, tall) in [(0.4, 2.0), (2.0, 1.6)] {
+        for (back, tall) in [(0.6, 1.5), (2.0, 1.4)] {
             f.line([x - back, y, z + 2.0], [x - back - 1.2, y, z + 2.0 + tall], VENOM);
         }
     })
@@ -210,7 +210,7 @@ const LEAP: usize = FLIGHT + BREATH;
 /// with its hood flared before it spits, then strikes, hissing, jaws open on
 /// its fangs; and it leaps from the sand in one long arc.
 pub fn sand_serpent() -> Vec<Canvas> {
-    creature(sized(32), 7.0, LEAP + 1, |f, frame, pose| {
+    creature(sized(32), 7.8, LEAP + 1, |f, frame, pose| {
         f.lift = 0.0;
         if frame == LEAP {
             return leaping(f);
@@ -219,26 +219,26 @@ pub fn sand_serpent() -> Vec<Canvas> {
         // The sand it lies in, heaped up and rolling.
         for (i, (x, y)) in ROUND.into_iter().enumerate() {
             let heave = [sway, late, -sway, -late][i % 4];
-            f.ball([x * 7.4 - 2.0, y * 8.6, 0.2 + heave * 0.4], 2.6 + heave * 0.3, DUNE);
+            f.ball([x * 6.2 - 1.0, y * 8.6, 0.4 + heave * 0.4], 2.6 + heave * 0.3, DUNE);
         }
-        f.ball([-2.0, 0.0, -1.0], 6.4, DUNE);
+        f.ball([-1.0, 0.0, -0.4], 6.0, DUNE);
         // A coil and the tail's tip breaking the sand behind.
         let coil = [
             ([-1.0, 5.6, 1.4], 2.4),
-            ([-6.0, 5.0 + sway * 0.4, 3.4], 2.3),
-            ([-9.0, 0.0, 3.6 + late * 0.5], 2.1),
-            ([-7.0, -5.4 - sway * 0.4, 2.4], 1.8),
+            ([-5.0, 5.0 + sway * 0.4, 3.4], 2.3),
+            ([-7.4, 0.0, 3.8 + late * 0.5], 2.1),
+            ([-5.8, -5.4 - sway * 0.4, 2.4], 1.8),
             ([-3.0, -8.4, 2.6 + late * 0.6], 1.2),
             ([-1.6, -9.6, 5.0 + late], 0.6),
         ];
         banded(f, &coil, 0);
         // It rears in an S out of the middle.
-        let head = [3.4 + reach * 3.4, sway * 1.9, 21.0 - reach.max(0.0) * 2.4 + reach.min(0.0) * -0.6];
+        let head = [3.4 + reach * 3.4, sway * 1.9, 19.4 - reach.max(0.0) * 2.4 + reach.min(0.0) * -0.6];
         let neck = [
             ([-1.0, 1.0, 1.4], 3.2),
             ([1.6, sway * 0.4, 6.0], 3.1),
-            ([-1.6 + reach, late * 1.0, 12.0], 2.8),
-            ([0.0 + reach * 2.4, sway * 1.6, 17.4 - reach.max(0.0) * 1.4], 2.6),
+            ([-1.6 + reach, late * 1.0, 11.2], 2.8),
+            ([0.0 + reach * 2.4, sway * 1.6, 16.0 - reach.max(0.0) * 1.4], 2.6),
         ];
         banded(f, &neck, 0);
         cobra(f, neck[3].0, head, if reach == 0.0 { late * 0.4 } else { 1.6 }, pose.roars);
