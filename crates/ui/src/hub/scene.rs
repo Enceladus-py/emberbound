@@ -258,7 +258,7 @@ fn speech(
             Pickable::IGNORE,
             children![(
                 Face { rest },
-                sprite_image(library, talk, face_scale(library.size(talk)), FPS),
+                sprite_image(library, talk, face_scale(library.body(talk)), FPS),
                 Pickable::IGNORE
             )],
         ));
@@ -353,7 +353,7 @@ pub(super) fn speak(
             *visibility = Visibility::Inherited;
         }
         for (face, &Face { rest }) in &faces {
-            let still = sprite_image(&library, rest, face_scale(library.size(rest)), 2.5);
+            let still = sprite_image(&library, rest, face_scale(library.body(rest)), 2.5);
             commands.entity(face).insert(still);
         }
     }

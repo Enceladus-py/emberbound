@@ -100,7 +100,51 @@ const TURNING: &[SpriteId] = &[
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {
-    if TURNING.contains(&id) { crate::FACINGS } else { 1 }
+    if TURNING.contains(&id) || is_friend(id) { crate::FACINGS } else { 1 }
+}
+
+/// The dragon friends, at every age.
+pub fn is_friend(id: SpriteId) -> bool {
+    use SpriteId::*;
+    matches!(
+        id,
+        CompanionHatchling
+            | CompanionFledgling
+            | CompanionDrake
+            | RimeHatchling
+            | RimeFledgling
+            | RimeDrake
+            | VoltaHatchling
+            | VoltaFledgling
+            | VoltaDrake
+            | MossbackHatchling
+            | MossbackFledgling
+            | MossbackDrake
+            | UmbraHatchling
+            | UmbraFledgling
+            | UmbraDrake
+            | AurelionHatchling
+            | AurelionFledgling
+            | AurelionDrake
+    )
+}
+
+/// See [`crate::margin`].
+pub fn margin(id: SpriteId) -> u32 {
+    use SpriteId::*;
+    match id {
+        CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling
+        | AurelionHatchling => 3,
+        CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => 4,
+        _ if is_friend(id) => 5,
+        _ => 0,
+    }
+}
+
+/// The frames of a facing that go round, for a sheet that holds more
+/// (see [`crate::cycle`]).
+pub fn cycle(id: SpriteId) -> Option<usize> {
+    is_friend(id).then_some(companion::FLIGHT)
 }
 
 pub fn sheet(id: SpriteId) -> SpriteSheet {

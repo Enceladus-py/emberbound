@@ -5,8 +5,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    FxRng, GameState, HeroState, PlayerProfile, RunSetup, SpriteLibrary, Tuning, YSort, companion_sprite,
-    layer,
+    FxRng, GameState, Heading, HeroState, PlayerProfile, RunSetup, SpriteAnim, SpriteLibrary, Tuning, YSort,
+    companion_sprite, layer,
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::hub::PlaceId;
@@ -58,6 +58,7 @@ fn settle(
         commands.spawn((
             Resident { dragon, at, goal: at, rest: rng.range(0.0, REST.1) },
             library.animated(companion_sprite(dragon, GrowthStage::Hatchling), stage::DRAGON_FPS),
+            Heading::default(),
             Anchor(Vec2::new(0.0, -HOVER)),
             Transform::from_translation(stage::to_world(at).extend(layer::ACTORS)),
             YSort,
@@ -74,22 +75,33 @@ fn roam(
     camp: Res<CampHero>,
     hero: Res<HeroState>,
     mut rng: ResMut<FxRng>,
-    mut residents: Query<(&mut Resident, &mut Transform, &mut Anchor, &mut Sprite, &mut Visibility)>,
+    library: Res<SpriteLibrary>,
+    mut residents: Query<(
+        &mut Resident,
+        &mut Transform,
+        &mut Anchor,
+        &mut Sprite,
+        &mut SpriteAnim,
+        &mut Heading,
+        &mut Visibility,
+    )>,
 ) {
     let dt = time.delta_secs().min(0.1);
     let hero_at = camp.at.map(Vec2::from);
-    for (mut resident, mut transform, mut anchor, mut sprite, mut visibility) in &mut residents {
+    for (mut resident, mut transform, mut anchor, mut sprite, mut anim, mut heading, mut visibility) in
+        &mut residents
+    {
         let home = resident.dragon != hero.dragon;
         visibility.set_if_neq(if home { Visibility::Inherited } else { Visibility::Hidden });
         let way = resident.goal - resident.at;
         let mut look = None;
         if way.length() > 0.5 {
             resident.at += way.clamp_length_max(SPEED * dt);
-            look = Some(way.x);
+            look = Some(way);
         } else {
             resident.rest -= dt;
             let near = |at: &Vec2| camp.playing || at.distance(resident.at) < NOTICE;
-            look = hero_at.filter(near).map(|at| at.x - resident.at.x).or(look);
+            look = hero_at.filter(near).map(|at| at - resident.at).or(look);
             // Nobody flies into the game.
             if resident.rest <= 0.0 && !camp.playing {
                 resident.rest = rng.range(REST.0, REST.1);
@@ -102,9 +114,9 @@ fn roam(
         transform.translation = to.extend(transform.translation.z);
         let phase = resident.dragon as usize as f32 * 1.7;
         anchor.0.y = -(HOVER + (time.elapsed_secs() * BOB_RATE + phase).sin() * BOB);
-        if let Some(look) = look.filter(|look| look.abs() > 1.0) {
-            sprite.flip_x = look < 0.0;
-        }
+        let facing = heading.turn(look.unwrap_or_default(), dt);
+        let shown = companion_sprite(resident.dragon, GrowthStage::Hatchling);
+        library.face(&mut sprite, &mut anim, shown, facing, None);
     }
 }
 

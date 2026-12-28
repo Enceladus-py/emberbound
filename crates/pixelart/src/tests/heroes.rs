@@ -242,7 +242,15 @@ fn turning_sheets_hold_one_run_per_facing() {
         assert_eq!(frames % FACINGS, 0, "{id:?} has {frames} frames");
         let per = frames / FACINGS;
         let name = format!("{id:?}");
-        let expected = if name.starts_with("HeroStrike") { 3 } else { 4 };
+        let expected = match () {
+            () if name.starts_with("HeroStrike") => 3,
+            () if name.starts_with("Hero") => 4,
+            // A dragon friend's: six of flight and two of breath.
+            () => {
+                assert_eq!(crate::cycle(id, frames), 6, "{id:?}");
+                8
+            }
+        };
         assert_eq!(per, expected, "{id:?}");
     }
     for id in [
@@ -305,14 +313,14 @@ fn turning_sheets_hold_one_run_per_facing() {
     }
 }
 
-/// Every sheet of a hero on their feet, and no other, is drawn from every side: the 3D view
-/// tells heroes by it, and stretches none of their sheets with a breath.
+/// Every sheet of a hero on their feet and of a dragon friend, and no other, is
+/// drawn from every side: the 3D view stretches none of their sheets with a breath.
 #[test]
-fn only_heroes_are_drawn_from_every_side() {
+fn heroes_and_dragon_friends_are_drawn_from_every_side() {
     for id in SpriteId::ALL {
         let hero =
             ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
-        assert_eq!(crate::facings(id) > 1, hero, "{id:?}");
+        assert_eq!(crate::facings(id) > 1, hero || sheets::is_friend(id), "{id:?}");
     }
 }
 

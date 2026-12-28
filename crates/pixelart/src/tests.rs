@@ -39,8 +39,10 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         ThrustStreak => (24, 8),
         GroundSlam | FlameNova | HammerQuake | HalberdSpin => (32, 32),
         CompanionHatchling | RimeHatchling | VoltaHatchling | MossbackHatchling | UmbraHatchling
-        | AurelionHatchling => (12, 12),
-        CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (20, 20),
+        | AurelionHatchling => (18, 18),
+        CompanionFledgling | RimeFledgling | VoltaFledgling | MossbackFledgling | UmbraFledgling
+        | AurelionFledgling => (26, 26),
+        CompanionDrake | RimeDrake | VoltaDrake | MossbackDrake | UmbraDrake | AurelionDrake => (28, 28),
         SunBeam => (32, 8),
         DragonMoss | DragonFrost => (48, 48),
         DragonAshen | DragonFrostTrue | DragonAshenTrue => (64, 64),
@@ -174,12 +176,6 @@ fn documented_size(id: SpriteId) -> (u32, u32) {
         | HeroTumbleRangerCrossbow
         | HeroTumbleRangerGlaive
         | MeteorMark
-        | CompanionFledgling
-        | RimeFledgling
-        | VoltaFledgling
-        | MossbackFledgling
-        | UmbraFledgling
-        | AurelionFledgling
         | Slime
         | Bat
         | Goblin

@@ -16,8 +16,8 @@ use bevy::color::Mix as _;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Companion, GameState, HeroState, Player, Riding, RunSetup, RunStats, SpriteAnim, SpriteId, SpriteLibrary,
-    Tuning, ViewAngle, companion_sprite, fed_tint, layer, meal_tint,
+    Companion, GameState, Heading, HeroState, Player, Riding, RunSetup, RunStats, SpriteAnim, SpriteId,
+    SpriteLibrary, Tuning, ViewAngle, companion_sprite, fed_tint, layer, meal_tint,
 };
 use emberbound_domain::companion::GrowthStage;
 use emberbound_domain::hunt::{LairState, Meal};
@@ -192,11 +192,11 @@ fn watch(
 }
 
 /// Draws the dragon on its way down to the morsel, or nodding over it.
-fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<(&mut Transform, &mut Sprite), With<Companion>>) {
+fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<&mut Transform, With<Companion>>) {
     if feast.down <= 0.0 {
         return;
     }
-    let Ok((mut dragon, mut sprite)) = dragon.single_mut() else { return };
+    let Ok(mut dragon) = dragon.single_mut() else { return };
     let view = ViewAngle::get();
     let place = dragon.translation;
     let side = feast.side;
@@ -205,10 +205,6 @@ fn swoop(mut feast: ResMut<Feast>, mut dragon: Query<(&mut Transform, &mut Sprit
     let to = feast.at + view.to_ground(sits);
     dragon.translation = place.truncate().lerp(to, ease(feast.down)).extend(place.z);
     feast.moved = Some((place, dragon.translation));
-    // It looks at its meal.
-    if feast.down > 0.5 && sprite.flip_x != (side > 0.0) {
-        sprite.flip_x = side > 0.0;
-    }
 }
 
 /// How wide and how tall it is drawn, `t` of the way through its gulp: the
@@ -240,15 +236,22 @@ fn between(from: Color, to: Color, t: f32) -> Color {
     from.mix(&to, (t.clamp(0.0, 1.0) * TINT_STEPS).round() / TINT_STEPS)
 }
 
-/// Gives the dragon its size, shape and colour: a rallied one glows warm, and
+/// Gives the dragon its size, shape, facing and colour: a rallied one glows warm, and
 /// one that has eaten takes the colours of its meals.
 pub(crate) fn show(
+    time: Res<Time>,
     feast: Res<Feast>,
     hero: Res<HeroState>,
     library: Res<SpriteLibrary>,
-    mut dragon: Query<(&mut Transform, &mut Sprite, &mut Anchor, &mut SpriteAnim, &Flight), With<Companion>>,
+    mut dragon: Query<
+        (&mut Transform, &mut Sprite, &mut Anchor, &mut SpriteAnim, &mut Heading, &Flight),
+        With<Companion>,
+    >,
 ) {
-    let Ok((mut transform, mut sprite, mut anchor, mut anim, flight)) = dragon.single_mut() else { return };
+    let Ok((mut transform, mut sprite, mut anchor, mut anim, mut heading, flight)) = dragon.single_mut()
+    else {
+        return;
+    };
     let mut scale = Vec2::splat(1.0 + CARRY_SWELL * ease(feast.carries));
     let mut tint = fed_tint(&feast.held);
     if let Some((meal, since)) = feast.gulp {
@@ -273,11 +276,21 @@ pub(crate) fn show(
         tint = between(GROW_TINT, tint, (t - BURST_AT) / (1.0 - BURST_AT));
     }
     // Does nothing while it is in that shape already.
-    library.switch(&mut sprite, &mut anim, companion_sprite(hero.dragon, shape));
+    let id = companion_sprite(hero.dragon, shape);
+    library.switch(&mut sprite, &mut anim, id);
+    // Down at a morsel it looks at its meal.
+    let eats = feast.down > 0.5;
+    let looks = if eats { Vec2::NEG_X * feast.side } else { ViewAngle::get().to_screen(flight.looks()) };
+    let breath = flight.breath_frame().filter(|_| !eats);
+    library.face(&mut sprite, &mut anim, id, heading.turn(looks, time.delta_secs()), breath);
+    if breath.is_some() {
+        // The breath sets the frame, not the animator.
+        anim.timer.reset();
+    }
     if sprite.color != tint {
         sprite.color = tint;
     }
-    let tall = library.size(companion_sprite(hero.dragon, shape)).y * scale.y;
+    let tall = library.size(id).y * scale.y;
     let up = Anchor(Vec2::new(0.0, -feast.up / tall));
     if *anchor != up {
         *anchor = up;

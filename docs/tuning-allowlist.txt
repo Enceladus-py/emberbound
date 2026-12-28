@@ -30,6 +30,8 @@ crates/core/src/lib.rs SHADOW cosmetic: z layer
 crates/core/src/lib.rs VIEW_HEIGHT engine: the camera's view height in world units
 crates/core/src/resources.rs CHUNK_CAPACITY engine: chunks kept in memory
 crates/core/src/resources.rs LOADED_RADIUS engine: chunks kept loaded round the hero
+crates/core/src/sprites.rs HOLD cosmetic: how far a figure turns before its next facing shows
+crates/core/src/sprites.rs RATE cosmetic: how quickly a figure turns
 crates/core/src/touch.rs AIM_DEAD_ZONE engine: touch input dead zone
 crates/core/src/touch.rs SLOP engine: how far round the HUD pause button a finger still hits it
 crates/core/src/view.rs FLAT cosmetic: the straight-down view's angle
@@ -85,7 +87,11 @@ crates/combat/src/companion.rs COMPANION_Z cosmetic: z layer
 crates/combat/src/companion.rs LEADS_ON engine: search window for ground to be set down on
 crates/combat/src/companion.rs LOOK_AHEAD cosmetic: when the carrying dragon climbs
 crates/combat/src/companion.rs SHADOW_SCALE cosmetic: shadow size
-crates/combat/src/companion.rs TURN_SPEED cosmetic: when the sprite flips
+crates/combat/src/companion.rs BREATHES cosmetic: breath animation
+crates/combat/src/companion.rs BREATHING_FRAME cosmetic: breath animation
+crates/combat/src/companion.rs DRAWING_FRAME cosmetic: breath animation
+crates/combat/src/companion.rs DRAWS_BREATH cosmetic: breath animation
+crates/combat/src/companion.rs TURN_SPEED cosmetic: when it looks where it flies
 crates/combat/src/feast.rs ASIDE cosmetic: where it sits by its meal as drawn
 crates/combat/src/feast.rs BITES cosmetic: bites as drawn
 crates/combat/src/feast.rs BURST_AT cosmetic: growing animation

@@ -212,6 +212,50 @@ pub fn facing_toward(screen: Vec2) -> usize {
     eighths.rem_euclid(pixelart::FACINGS as i32) as usize
 }
 
+/// The way a figure drawn from every side looks on the screen, turning there
+/// through the facings between rather than at a jump. Looks only.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Heading {
+    /// Radians round the screen from south, as [`facing_toward`] goes.
+    angle: f32,
+    facing: usize,
+    /// Whether it has looked anywhere yet: the first look is no turn.
+    set: bool,
+}
+
+impl Heading {
+    /// How quickly it turns: the share of the way left it goes in a second,
+    /// as a rate.
+    const RATE: f32 = 11.0;
+    /// How far past the border between two facings (radians) it turns before
+    /// the other one shows, so it never flickers between them.
+    const HOLD: f32 = 0.12;
+
+    /// Turns toward `screen`, a direction on the screen with y up, for `dt`
+    /// seconds, and returns the facing to show. With nowhere to look it
+    /// stays as it is.
+    pub fn turn(&mut self, screen: Vec2, dt: f32) -> usize {
+        use std::f32::consts::{FRAC_PI_4, FRAC_PI_8, PI, TAU};
+        if screen.length_squared() < 1e-6 {
+            return self.facing;
+        }
+        let around = |angle: f32| (angle + PI).rem_euclid(TAU) - PI;
+        let wanted = math::atan2(screen.x, -screen.y);
+        if !self.set {
+            *self = Self { angle: wanted, facing: facing_toward(screen), set: true };
+            return self.facing;
+        }
+        let share = 1.0 - math::exp(-Self::RATE * dt);
+        self.angle = around(self.angle + around(wanted - self.angle) * share);
+        let off = around(self.angle - self.facing as f32 * FRAC_PI_4);
+        if off.abs() > FRAC_PI_8 + Self::HOLD {
+            self.facing =
+                ((self.angle / FRAC_PI_4).round() as i32).rem_euclid(pixelart::FACINGS as i32) as usize;
+        }
+        self.facing
+    }
+}
+
 struct Entry {
     /// CPU copy of the frames, for baking sprites into bigger images.
     sheet: pixelart::SpriteSheet,
@@ -220,6 +264,8 @@ struct Entry {
     frames: usize,
     /// How many facings it is drawn in ([`pixelart::facings`]).
     facings: usize,
+    /// How many frames of a facing go round ([`pixelart::cycle`]).
+    cycle: usize,
     /// The pace it keeps ([`pixelart::breath_fps`]).
     fps: Option<f32>,
     size: Vec2,
@@ -259,7 +305,7 @@ impl SpriteLibrary {
 
     /// A looping animated sprite: spawn both components together.
     pub fn animated(&self, id: SpriteId, fps: f32) -> (Sprite, SpriteAnim) {
-        (self.sprite(id), SpriteAnim { fps: self.fps(id), ..SpriteAnim::looping(self.frames(id), fps) })
+        (self.sprite(id), SpriteAnim { fps: self.fps(id), ..SpriteAnim::looping(self.cycle(id), fps) })
     }
 
     /// A sprite that plays once and then despawns its entity.
@@ -276,7 +322,7 @@ impl SpriteLibrary {
         }
         sprite.image = entry.image.clone();
         sprite.texture_atlas = Some(TextureAtlas { layout: entry.layout.clone(), index: 0 });
-        anim.frames = entry.frames / entry.facings;
+        anim.frames = entry.cycle;
         anim.first = 0;
         anim.fps = entry.fps;
     }
@@ -287,10 +333,17 @@ impl SpriteLibrary {
         self.entry(id).facings
     }
 
+    /// How many frames of `id` go round as it moves: those of one facing,
+    /// less any it holds for a deed ([`pixelart::cycle`]).
+    pub fn cycle(&self, id: SpriteId) -> usize {
+        self.entry(id).cycle
+    }
+
     /// Turns an animated sprite showing `id` to `facing` (one of
     /// [`pixelart::FACINGS`], see [`facing_toward`]), keeping its place in
-    /// the cycle, or putting it at `phase` of the cycle if given. Does
-    /// nothing for a sprite drawn in one facing.
+    /// the cycle, or putting it at `phase` of the facing's frames if given (past
+    /// the cycle: a deed's, such as a dragon's breath). Does nothing for a
+    /// sprite drawn in one facing.
     pub fn face(
         &self,
         sprite: &mut Sprite,
@@ -305,8 +358,9 @@ impl SpriteLibrary {
         }
         let per = (entry.frames / entry.facings).max(1);
         let Some(atlas) = sprite.texture_atlas.as_mut() else { return };
-        let phase = phase.unwrap_or_else(|| atlas.index.saturating_sub(anim.first) % per).min(per - 1);
-        anim.frames = per;
+        let phase =
+            phase.unwrap_or_else(|| atlas.index.saturating_sub(anim.first) % entry.cycle).min(per - 1);
+        anim.frames = entry.cycle;
         anim.first = (facing % entry.facings) * per;
         atlas.index = anim.first + phase;
     }
@@ -324,6 +378,17 @@ impl SpriteLibrary {
     /// Size of one frame in pixels (= world units).
     pub fn size(&self, id: SpriteId) -> Vec2 {
         self.entry(id).size
+    }
+
+    /// Size of the body in one frame, without the room round it for wings
+    /// ([`pixelart::margin`]): what a layout goes by.
+    pub fn body(&self, id: SpriteId) -> Vec2 {
+        self.size(id) - Vec2::splat(self.margin(id) * 2.0)
+    }
+
+    /// The room on each side of the body ([`Self::body`]).
+    pub fn margin(&self, id: SpriteId) -> f32 {
+        pixelart::margin(id) as f32
     }
 
     /// The whole strip image, e.g. for UI `ImageNode`s (see [`Self::layout`]).
@@ -486,6 +551,7 @@ pub(crate) fn build_library(world: &mut World) -> SpriteLibrary {
                 .unwrap_or_default(),
             frames: sheet.frames.len(),
             facings: pixelart::facings(id),
+            cycle: pixelart::cycle(id, sheet.frames.len()),
             fps: pixelart::breath_fps(id),
             size: Vec2::new(sheet.frame_width as f32, sheet.frame_height as f32),
             sheet,
@@ -531,6 +597,36 @@ pub(crate) fn register(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heading_turns_through_the_facings_between() {
+        let mut heading = Heading::default();
+        assert_eq!(heading.turn(Vec2::X, 1.0 / 60.0), 2, "the first look is no turn");
+        let mut shown = vec![2];
+        for _ in 0..120 {
+            let facing = heading.turn(Vec2::new(-1.0, 0.1), 1.0 / 60.0);
+            if shown.last() != Some(&facing) {
+                shown.push(facing);
+            }
+        }
+        assert!(shown == [2, 3, 4, 5, 6] || shown == [2, 1, 0, 7, 6], "{shown:?}");
+        assert_eq!(heading.turn(Vec2::ZERO, 1.0), 6, "nowhere to look: it stays");
+    }
+
+    /// A look wavering about the border between two facings shows only one.
+    #[test]
+    fn a_heading_does_not_flicker_between_two_facings() {
+        let mut heading = Heading::default();
+        let border = |by: f32| {
+            let angle = std::f32::consts::FRAC_PI_8 + by;
+            Vec2::new(math::sin(angle), -math::cos(angle))
+        };
+        let first = heading.turn(border(-0.05), 0.1);
+        for step in 0..40 {
+            let by = if step % 2 == 0 { 0.08 } else { -0.08 };
+            assert_eq!(heading.turn(border(by), 0.1), first);
+        }
+    }
 
     #[test]
     fn facings_go_round_the_screen_from_the_camera() {
