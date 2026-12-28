@@ -25,7 +25,7 @@ fn the_yeti_chieftain_towers_over_its_yetis() {
 }
 
 /// Buzkar's later bosses (#192): the Frost shaman towers over the snow
-/// wolves it calls, its crystal blazes in its second frame, and Buzhan's
+/// wolves it calls and sways as it drifts, and Buzhan's
 /// true form is the Frost Drake grown to the Ashen Tyrant's size, in
 /// colours of its own. An ice pillar stands on its bottom edge.
 #[test]

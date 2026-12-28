@@ -1,6 +1,7 @@
-//! Kulzar's bosses (#195): the cracks of lava the Obsidian
-//! colossus's slams split (the colossus is drawn in `brutes`); Cinkagan, the Imp lord, and the portals he steps
-//! between; Yeltun, the Ash wraith queen, and the gales of ash she sweeps;
+//! Kulzar's bosses (#195): the cracks of lava the Obsidian colossus's slams
+//! split (he is drawn in [`super::brutes`]) and the portals the Imp lord
+//! steps between (drawn in [`super::summoners`]); Yeltun, the Ash wraith
+//! queen, and the gales of ash she sweeps;
 //! and the floor of lava Kulhan's true form calls up, with the rings of
 //! cool stone that stay safe in it. Kulhan himself is drawn with the other
 //! dragons (`dragons::ashen_true`).
@@ -36,84 +37,6 @@ pub fn lava_crack() -> Vec<Canvas> {
             crack
         })
         .collect()
-}
-
-/// Cinkagan, the Imp lord (32x32), facing the hero: a fat red imp with a
-/// coral pot belly and a gold belt, a wide grin of fangs, great horns
-/// sweeping out from under a crown of fire, bat wings spread behind him, an
-/// arrow-tipped tail and a gold sceptre crowned with a fire orb. In his
-/// second frame he lifts the sceptre, its orb and his crown blaze and his
-/// goat legs step.
-pub fn imp_lord() -> Vec<Canvas> {
-    const BECKONING: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....YY......O.O.O.......YY.....",
-        ".....SYY.....OyOyO......YYS.....",
-        "......SYYY..yyyyyyy...YYYrOr....",
-        ".......SSYYm.mmmmmm.mYYSrOyOr...",
-        "k...........mrrrrrrm....OyYyO..k",
-        "mk.........mrrrrrrrrm...rOyOr.km",
-        "rmk...k....mrykrrkyrm....rOr.kmr",
-        "rrmk.km....mrrrrrrrrm....mb.kmrr",
-        "Rrrmkmrk...mrkwkwkwrm...krykmrrR",
-        ".Rrrmrrmk...mrkkkkrm...kmrbmrrR.",
-        ".RrrrmRrmk...mmmmmm...kmrRyrrrR.",
-        "..RrrrmRrm.mrrrrrrrrm.mmmmbrrR..",
-        "..k.RrmmmmmrrrRRRRrrrmmrmfyR.k..",
-        "....k.mrmmrrRRRRRRRRrrmrrmbk....",
-        "......kmrmrRRRRRRRRRRrmRmry.....",
-        "........mmrRRRRRRRRRRrm...b.....",
-        ".........mrRRRRRRRRRRrm...y.....",
-        ".........myyyyyOyyyyyym...b.....",
-        "..........mrrRRRRRRrrm....y.....",
-        "...........mmrrrrrrmm.....b.....",
-        "...r.........mmmmmm.......y.....",
-        "..rmr.....................b.....",
-        "..mmm......mmm...mmm......y.....",
-        "....m......mrm...mrm......b.....",
-        ".....m...mmmmm...mm.......y.....",
-        "......mmmm.mm.....mm......b.....",
-        ".......m...kk.....kk......y.....",
-        "..........................b.....",
-        "................................",
-        "................................",
-    ];
-    const BLAZING: [&str; 32] = [
-        "................................",
-        "................................",
-        ".....YY.....O.y.y.O.....rYO.r...",
-        ".....SYY.....yYyYy......YOyO....",
-        "......SYYY..yyyyyyy...YYOyYYy...",
-        ".......SSYYm.mmmmmm.mYYSSOyO....",
-        "k...........mrrrrrrm....r.O.r..k",
-        "mk.........mrrrrrrrrm.....b...km",
-        "rmk...k....mrykrrkyrm....ky..kmr",
-        "rrmk.km....mrrrrrrrrm....mb.kmrr",
-        "Rrrmkmrk...mrkwkwkwrm...krykmrrR",
-        ".Rrrmrrmk...mrkkkkrm...mmrbmrrR.",
-        ".RrrrmRrmk...mmmmmm...krmfyrrrR.",
-        "..RrrrmRrm.mrrrrrrrrm.mrrmbrrR..",
-        "..k.RrmmmmmrrrRRRRrrrmmRmryR.k..",
-        "....k.mrmmrrRRRRRRRRrrmrrRbk....",
-        "......kmrmrRRRRRRRRRRrmR.ky.....",
-        "........mmrRRRRRRRRRRrm...b.....",
-        ".........mrRRRRRRRRRRrm...y.....",
-        ".........myyyyyOyyyyyym...b.....",
-        "..........mrrRRRRRRrrm....y.....",
-        "...........mmrrrrrrmm.....b.....",
-        "...r.........mmmmmm.......y.....",
-        "..rmr.....................b.....",
-        "..mmm......mmm...mmm......y.....",
-        "....m......mrm...mrm......b.....",
-        ".....m...mmmm.....mm......y.....",
-        "......mmmm..mm...mm.......b.....",
-        ".......m....kk...kk.............",
-        "................................",
-        "................................",
-        "................................",
-    ];
-    vec![outlined_art(&BECKONING), outlined_art(&BLAZING)]
 }
 
 /// A portal of the Imp lord (16x16) lying on the ground: a ring of violet

@@ -25,6 +25,7 @@ mod projectiles;
 mod props;
 pub(crate) mod skin_dyes;
 mod storm;
+mod summoners;
 mod talk;
 mod tamrin;
 mod taskurt;
@@ -104,8 +105,8 @@ pub fn facings(id: SpriteId) -> usize {
     if TURNING.contains(&id) || is_friend(id) || turns_as_boss(id) { crate::FACINGS } else { 1 }
 }
 
-/// The bosses drawn from every side so far: the elder dragons, and those that
-/// charge and slam.
+/// The bosses drawn from every side so far: the elder dragons, those that
+/// charge and slam, and the summoners.
 pub fn turns_as_boss(id: SpriteId) -> bool {
     use SpriteId::*;
     matches!(
@@ -120,6 +121,12 @@ pub fn turns_as_boss(id: SpriteId) -> bool {
             | ScorpionQueen
             | ObsidianColossus
             | DuneBreaker
+            | FrostShaman
+            | BogWitch
+            | LeechMother
+            | ImpLord
+            | GoblinKing
+            | CinderCaller
     )
 }
 
@@ -300,10 +307,10 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::DragonAshen => dragons::ashen(),
         SpriteId::DragonFrostTrue => dragons::frost_true(),
         SpriteId::YetiChieftain => brutes::yeti_chieftain(),
-        SpriteId::FrostShaman => monsters::frost_shaman(),
+        SpriteId::FrostShaman => summoners::frost_shaman(),
         SpriteId::DrownedCaptain => brutes::drowned_captain(),
-        SpriteId::BogWitch => monsters::bog_witch(),
-        SpriteId::LeechMother => monsters::leech_mother(),
+        SpriteId::BogWitch => summoners::bog_witch(),
+        SpriteId::LeechMother => summoners::leech_mother(),
         SpriteId::TileGrass => tiles::grass(),
         SpriteId::TileTallGrass => tiles::tall_grass(),
         SpriteId::TileFlowers => tiles::flowers(),
@@ -474,18 +481,18 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::SandSpit => kumsar_bosses::sand_spit(),
         SpriteId::ObsidianColossus => brutes::obsidian_colossus(),
         SpriteId::LavaCrack => kulzar_bosses::lava_crack(),
-        SpriteId::ImpLord => kulzar_bosses::imp_lord(),
+        SpriteId::ImpLord => summoners::imp_lord(),
         SpriteId::ImpPortal => kulzar_bosses::imp_portal(),
         SpriteId::WraithQueen => kulzar_bosses::wraith_queen(),
         SpriteId::AshGale => kulzar_bosses::ash_gale(),
         SpriteId::DragonAshenTrue => dragons::ashen_true(),
         SpriteId::LavaFlood => kulzar_bosses::lava_flood(),
         SpriteId::SafeRing => kulzar_bosses::safe_ring(),
-        SpriteId::GoblinKing => encore_bosses::goblin_king(),
+        SpriteId::GoblinKing => summoners::goblin_king(),
         SpriteId::IceSentinel => encore_bosses::ice_sentinel(),
         SpriteId::DuneBreaker => brutes::dune_breaker(),
         SpriteId::ReedWatcher => encore_bosses::reed_watcher(),
-        SpriteId::CinderCaller => encore_bosses::cinder_caller(),
+        SpriteId::CinderCaller => summoners::cinder_caller(),
         SpriteId::HeroPortraits => portrait::portraits(),
         SpriteId::CooldownSweep => pad::sweep(),
         SpriteId::ChargeRing => pad::charge_ring(),
