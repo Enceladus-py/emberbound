@@ -41,6 +41,10 @@ pub use sprite_id::SpriteId;
 /// [`SpriteId::FogVeil`].
 pub const FOG_CLEAR: f32 = 16.0;
 
+/// The widest image a sheet is laid out in, in pixels: what every WebGL 2
+/// device can hold.
+const WIDEST: u32 = 2048;
+
 /// The frames of one sprite. All frames are `frame_width` x `frame_height`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpriteSheet {
@@ -61,18 +65,31 @@ impl SpriteSheet {
         Self { frame_width, frame_height, frames: frames.into_iter().map(Canvas::into_rgba).collect() }
     }
 
-    /// All frames side by side as one RGBA8 strip: `(width, height, pixels)`.
-    pub fn to_strip(&self) -> (u32, u32, Vec<u8>) {
-        let (fw, fh, n) = (self.frame_width as usize, self.frame_height as usize, self.frames.len());
-        let mut strip = vec![0u8; fw * n * fh * 4];
+    /// How [`Self::to_image`] lays the frames out: columns and rows. One row,
+    /// but for a sheet too wide for a phone's GPU ([`WIDEST`]).
+    pub fn grid(&self) -> (u32, u32) {
+        let frames = self.frames.len() as u32;
+        let columns = (WIDEST / self.frame_width).clamp(1, frames);
+        (columns, frames.div_ceil(columns))
+    }
+
+    /// All frames as one RGBA8 image, row after row in a [`Self::grid`]:
+    /// `(width, height, pixels)`.
+    pub fn to_image(&self) -> (u32, u32, Vec<u8>) {
+        let (fw, fh) = (self.frame_width as usize, self.frame_height as usize);
+        let (columns, rows) = self.grid();
+        let (columns, rows) = (columns as usize, rows as usize);
+        let width = fw * columns;
+        let mut image = vec![0u8; width * fh * rows * 4];
         for (i, frame) in self.frames.iter().enumerate() {
+            let (left, top) = (i % columns * fw, i / columns * fh);
             for row in 0..fh {
                 let src = row * fw * 4;
-                let dst = (row * fw * n + i * fw) * 4;
-                strip[dst..dst + fw * 4].copy_from_slice(&frame[src..src + fw * 4]);
+                let dst = ((top + row) * width + left) * 4;
+                image[dst..dst + fw * 4].copy_from_slice(&frame[src..src + fw * 4]);
             }
         }
-        ((fw * n) as u32, fh as u32, strip)
+        (width as u32, (fh * rows) as u32, image)
     }
 }
 

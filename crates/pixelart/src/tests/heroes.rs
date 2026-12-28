@@ -313,14 +313,15 @@ fn turning_sheets_hold_one_run_per_facing() {
     }
 }
 
-/// Every sheet of a hero on their feet and of a dragon friend, and no other, is
-/// drawn from every side: the 3D view stretches none of their sheets with a breath.
+/// Every sheet of a hero on their feet, of a dragon friend and of an elder
+/// dragon, and no other, is drawn from every side: the 3D view stretches none of their sheets with a breath.
 #[test]
-fn heroes_and_dragon_friends_are_drawn_from_every_side() {
+fn heroes_and_dragons_are_drawn_from_every_side() {
     for id in SpriteId::ALL {
         let hero =
             ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
-        assert_eq!(crate::facings(id) > 1, hero || sheets::is_friend(id), "{id:?}");
+        let dragon = sheets::is_friend(id) || sheets::is_elder(id);
+        assert_eq!(crate::facings(id) > 1, hero || dragon, "{id:?}");
     }
 }
 

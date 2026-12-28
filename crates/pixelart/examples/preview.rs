@@ -2,7 +2,7 @@
 //! writes it as an uncompressed 24-bit BMP, so the art can be looked at
 //! without running the game.
 //!
-//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
+//! `cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|friends|elders|dragons|camp|forge|world|scene|glyphs|storm|idle|dyes]`
 
 use emberbound_pixelart::{
     BoonGlyph, FACINGS, Outfit, SpriteId, SpriteSheet, dyed_outfit_sheet, dyes, outfit_sheet, sheet,
@@ -336,14 +336,20 @@ fn friends_sheet(scale: i32) -> Picture {
         [UmbraHatchling, UmbraFledgling, UmbraDrake],
         [AurelionHatchling, AurelionFledgling, AurelionDrake],
     ];
-    let cell = 29 * scale;
-    let per = sheet(CompanionHatchling).frames.len() / FACINGS;
-    let mut picture = Picture::new(((FACINGS + per) as i32 * cell) as usize, 18 * cell as usize);
-    for (row, id) in friends.into_iter().flatten().enumerate() {
-        let look = sheet(id);
+    turning_sheet(friends.as_flattened(), scale)
+}
+
+/// A row for each figure: its first frame from every side, then all the
+/// frames of its south-east side.
+fn turning_sheet(ids: &[SpriteId], scale: i32) -> Picture {
+    let looks: Vec<SpriteSheet> = ids.iter().map(|&id| sheet(id)).collect();
+    let cell = looks.iter().map(|look| look.frame_width as i32 + 1).max().unwrap_or(1) * scale;
+    let per = looks[0].frames.len() / FACINGS;
+    let mut picture = Picture::new(((FACINGS + per) as i32 * cell) as usize, looks.len() * cell as usize);
+    for (row, look) in looks.iter().enumerate() {
         let sides = (0..FACINGS).map(|side| side * per);
         for (column, frame) in sides.chain((0..per).map(|frame| per + frame)).enumerate() {
-            picture.draw(&look, frame, column as i32 * cell, row as i32 * cell, scale);
+            picture.draw(look, frame, column as i32 * cell, row as i32 * cell, scale);
         }
     }
     picture
@@ -354,7 +360,7 @@ fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args
         .next()
-        .expect("usage: preview <out.bmp> [all|actors|dragons|camp|forge|world|scene|glyphs|storm|idle]");
+        .expect("usage: preview <out.bmp> [all|actors|friends|elders|dragons|camp|forge|world|scene|glyphs|storm|idle]");
     let group = args.next().unwrap_or_else(|| "all".into());
     let wants = |name: &str| group == "all" || group == name;
 
@@ -702,6 +708,10 @@ fn main() -> std::io::Result<()> {
     }
     if group == "friends" {
         picture.append(friends_sheet(5));
+    }
+    if group == "elders" {
+        let elders = [DragonMoss, DragonFrost, DragonAshen, DragonFrostTrue, DragonAshenTrue];
+        picture.append(turning_sheet(&elders, 3));
     }
     if wants("storm") {
         picture.append(storm_sheet(6));

@@ -20,11 +20,12 @@ use crate::brute::{BruteBrain, brute_shield, charge_lane};
 use crate::burrower::{BurrowerBrain, arrives_under};
 use crate::hydra::{HydraBrain, guard, spawn_heads};
 use crate::ice_wall::WallRaiser;
+use crate::posture::Turns;
 use crate::sentinel::{SentinelBrain, beams};
 use crate::spawning::{Spawner, actor_transform, shadow};
 use crate::summoner::SummonerBrain;
 
-const WING_FPS: f32 = 4.0;
+const WING_FPS: f32 = 7.0;
 const STOMP_FPS: f32 = 4.0;
 const CHANT_FPS: f32 = 3.0;
 const HEAVE_FPS: f32 = 2.0;
@@ -123,6 +124,9 @@ fn spawn_dragon(spawner: &mut Spawner, kind: BossKind, might: (f32, f32), hero: 
                 DespawnOnExit(GameState::InRun),
                 children![shadow(&spawner.sprites, shadow_drop, shadow_scale)],
             ));
+            if let Some(turns) = Turns::of(id, &spawner.sprites) {
+                dragon.insert(turns);
+            }
             // Buzhan's true form fights a last phase in a blizzard.
             if let Some(blizzard) = BlizzardBrain::of(spec, pattern) {
                 dragon.insert(blizzard);

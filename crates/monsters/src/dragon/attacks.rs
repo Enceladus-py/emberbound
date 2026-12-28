@@ -140,6 +140,7 @@ pub(super) fn nova(
             continue;
         }
         brain.nova_in = brain.pattern.nova_cooldown;
+        brain.since_breath = 0.0;
         let count = brain.pattern.nova_projectiles.max(1);
         let step = TAU / count as f32;
         let start = brain.nova_angle;

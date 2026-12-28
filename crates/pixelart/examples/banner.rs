@@ -84,7 +84,7 @@ fn main() {
     for (x, scale) in [(8, 1), (24, 1), (246, 1), (232, 1)] {
         picture.stand(SpriteId::Tree, 0, (x, GROUND + 4), scale, false);
     }
-    picture.stand(SpriteId::DragonAshenTrue, 0, (198, GROUND + 18), 1, true);
+    picture.stand(SpriteId::DragonAshenTrue, 48, (198, GROUND + 18), 1, false);
     picture.stand(SpriteId::CampFire, 0, (118, GROUND + 14), 1, false);
     picture.stand(SpriteId::HeroIdle, 0, (76, GROUND + 18), 1, false);
     picture.stand(SpriteId::CompanionDrake, 0, (54, GROUND + 14), 1, false);

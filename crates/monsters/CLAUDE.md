@@ -7,5 +7,5 @@ The run director, spawning, and every monster's and boss's AI. Gameplay only. Ch
 - `merchant.rs`: the wandering goblin merchant (#558), who is no monster: their visits, walk and trade.
 - `wishes.rs`: the wishing tree between bosses and the bargain tied there (#615).
 - `weather.rs`: what rolls in between bosses (#608): its fire, and what comes down.
-- Bosses by pattern: `dragon/` (elder dragons: `flight.rs`, `attacks.rs`, `spawn.rs`, `blizzard.rs`, `ash.rs`), `brute.rs`, `summoner.rs`, `sentinel.rs`, `hydra.rs`, `burrower.rs`. Shared numbers: `boss_rules` in `assets/data/bestiary.ron`.
+- Bosses by pattern: `dragon/` (elder dragons: `flight.rs`, `attacks.rs`, `spawn.rs`, `blizzard.rs`, `ash.rs`), `brute.rs`, `summoner.rs`, `sentinel.rs`, `hydra.rs`, `burrower.rs`. Those drawn from every side carry `posture::Turns`. Shared numbers: `boss_rules` in `assets/data/bestiary.ron`.
 - A new or changed boss gets a scenario; check `scripts/sim.sh --check` for changed outcomes.

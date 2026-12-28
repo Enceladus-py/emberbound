@@ -1,844 +1,469 @@
-//! The three elder dragons, and Buzhan's and Kulhan's true forms.
+//! The three elder dragons, and Buzhan's and Kulhan's true forms, sculpted
+//! once and drawn from every side ([`crate::sculpt`]) as the dragon friends
+//! are ([`super::companion`]), each facing holding the same frames: a cycle
+//! of moving, then rearing back and striking.
 //!
-//! They share one anatomy, assembled from parts (tail, body, neck, legs,
-//! head, wings) in a 48x48 design space and scaled to the sprite size. A
-//! [`Look`] gives each dragon its colours, proportions and ornaments.
+//! Each has a shape of its own: the Moss Wyrm, wingless, rears out of its
+//! coils under a crown of antlers (#269); the Frost Wyrm flies on fans of
+//! ice shards over a long coiled tail (#267), and Buzhan's true form is that
+//! wyrm grown and crowned; the Ashen Tyrant, wingless and armoured, walks on
+//! pillar legs with lava in its cracks (#268); and Kulhan's true form has
+//! shed the armour and spread burning wings.
+//!
+//! Measures are in 48ths of the picture's side.
 
-use super::hash;
+use super::companion::{Age, Figure, Pose, dragon};
 use crate::canvas::{Canvas, Rgba};
 use crate::palette::{
     BARK, BLUE, COAL, CREAM, FROST, GOLD, GRASS, GREEN, GREEN_DEEP, ICE, LIME, MAROON, NAVY, ORANGE, OUTLINE,
-    RED, SAND, SKY, STEEL, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE,
+    RED, SAND, SKY, STONE, STONE_DARK, STONE_LIGHT, TAN, WHITE,
 };
+use crate::sculpt::{Point, Ramp, between};
 
-type Point = (f32, f32);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Moss,
-    Frost,
-    Ashen,
+/// An elder in a picture `size` pixels a side, drawn `grown` times as big as
+/// its measures.
+const fn elder(size: u32, grown: f32) -> Age {
+    Age { size, scale: size as f32 / 48.0 * grown, head: 1.0, neck: 0.0, wing: 1.0 }
 }
 
-struct Look {
-    kind: Kind,
-    /// Sprite size in pixels; the design space is 48 units.
-    size: u32,
-    /// Scales: dark, mid, light.
-    hide: [Rgba; 3],
-    /// Belly plates and the seams between them.
-    belly: [Rgba; 2],
-    /// Wing membrane: dark, mid, light.
-    membrane: [Rgba; 3],
-    /// Wing membrane of the far wing.
-    far_membrane: Rgba,
-    /// Wing finger bones.
-    bone: Rgba,
-    /// Horns and claws: base, highlight.
-    horn: [Rgba; 2],
-    /// Dorsal spikes.
-    spike: Rgba,
-    eye: Rgba,
-    /// How far dorsal spikes stick out, in design units.
-    spike_reach: f32,
-    horn_length: f32,
-    horn_width: f32,
-    wing_scale: f32,
-}
-
-/// One part of the dragon, drawn in design units.
-struct Layer {
-    canvas: Canvas,
-    scale: f32,
-    /// Raises the part (the body heaves up on the wing downstroke).
-    lift: f32,
-}
-
-impl Layer {
-    fn new(look: &Look, lift: f32) -> Self {
-        Self { canvas: Canvas::new(look.size, look.size), scale: look.size as f32 / 48.0, lift }
-    }
-
-    fn at(&self, p: Point) -> Point {
-        (p.0 * self.scale, (p.1 - self.lift) * self.scale)
-    }
-
-    fn ellipse(&mut self, centre: Point, rx: f32, ry: f32, color: Rgba) {
-        let c = self.at(centre);
-        self.canvas.ellipse(c.0, c.1, rx * self.scale, ry * self.scale, color);
-    }
-
-    fn disc(&mut self, centre: Point, r: f32, color: Rgba) {
-        self.ellipse(centre, r, r, color);
-    }
-
-    fn polygon(&mut self, points: &[Point], color: Rgba) {
-        let points: Vec<Point> = points.iter().map(|&p| self.at(p)).collect();
-        self.canvas.polygon(&points, color);
-    }
-
-    fn line(&mut self, from: Point, to: Point, thickness: f32, color: Rgba) {
-        let (from, to) = (self.at(from), self.at(to));
-        self.canvas.line(from, to, thickness * self.scale, color);
-    }
-
-    /// A small square detail of `size` design units (at least one pixel).
-    fn dot(&mut self, p: Point, size: f32, color: Rgba) {
-        let (x, y) = self.at(p);
-        let px = (size * self.scale).round().max(1.0) as i32;
-        self.canvas.fill_rect(x.floor() as i32, y.floor() as i32, px, px, color);
-    }
-
-    /// A tapering tube along `curve`, e.g. a horn.
-    fn taper(&mut self, curve: [Point; 4], from: f32, to: f32, color: Rgba) {
-        for (t, p, _) in samples(curve, 24) {
-            self.disc(p, from + (to - from) * t, color);
-        }
-    }
-
-    /// A triangular spike standing on `base` and pointing along `normal`.
-    fn spike(&mut self, base: Point, normal: Point, reach: f32, half_width: f32, color: Rgba) {
-        let side = (-normal.1 * half_width, normal.0 * half_width);
-        self.polygon(
-            &[
-                (base.0 + side.0, base.1 + side.1),
-                (base.0 + normal.0 * reach, base.1 + normal.1 * reach),
-                (base.0 - side.0, base.1 - side.1),
-            ],
-            color,
+/// Both eyes of an elder: a glowing slit under a dark brow, on the front
+/// corners of a head `r` round at `head`.
+fn glare(f: &mut Figure, [x, y, z]: Point, r: f32, color: Rgba) {
+    for side in [-1.0, 1.0] {
+        let eye = [x + r * 0.72, y + side * r * 0.6, z + r * 0.25];
+        f.line(
+            [eye[0] - 0.7, eye[1] + side * 0.6, eye[2] + 1.2],
+            [eye[0] + 0.8, eye[1], eye[2] + 0.8],
+            OUTLINE,
         );
-    }
-
-    fn shade(&mut self, [dark, mid, light]: [Rgba; 3]) {
-        let depth = if self.scale > 1.2 { 2 } else { 1 };
-        self.canvas = self.canvas.bevel(mid, light, dark, depth, depth + 1);
+        f.line(eye, [eye[0] - 0.9, eye[1] + side * 0.7, eye[2] + 0.1], color);
     }
 }
 
-fn bezier(curve: [Point; 4], t: f32) -> Point {
-    let u = 1.0 - t;
-    let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
-    (
-        w[0] * curve[0].0 + w[1] * curve[1].0 + w[2] * curve[2].0 + w[3] * curve[3].0,
-        w[0] * curve[0].1 + w[1] * curve[1].1 + w[2] * curve[2].1 + w[3] * curve[3].1,
-    )
+/// A flat spike or scale standing on `base`, `wide` along the body and
+/// pointing at `tip`.
+fn spike(f: &mut Figure, base: Point, tip: Point, wide: f32, colors: [Rgba; 2]) {
+    let [x, y, z] = base;
+    f.fin([[x + wide * 0.5, y, z], tip, [x - wide * 0.5, y, z]], colors);
 }
 
-/// `(t, point, unit tangent)` at `count + 1` steps along a curve.
-fn samples(curve: [Point; 4], count: usize) -> Vec<(f32, Point, Point)> {
-    (0..=count)
-        .map(|i| {
-            let t = i as f32 / count as f32;
-            let (a, b) = (bezier(curve, (t - 0.02).max(0.0)), bezier(curve, (t + 0.02).min(1.0)));
-            let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-4);
-            (t, bezier(curve, t), ((b.0 - a.0) / len, (b.1 - a.1) / len))
-        })
-        .collect()
-}
-
-/// Spine curves, from the body outwards.
-const TAIL: [Point; 4] = [(15.0, 33.0), (7.0, 41.0), (-1.0, 38.0), (4.5, 28.5)];
-const NECK: [Point; 4] = [(28.0, 28.0), (35.5, 27.0), (30.5, 19.0), (36.0, 14.5)];
-const BODY: Point = (22.0, 31.0);
-/// The line the belly plates follow under the body.
-const UNDERSIDE: [Point; 4] = [(14.5, 35.5), (19.0, 39.0), (26.0, 38.5), (29.5, 31.5)];
-
-fn tail_radius(t: f32) -> f32 {
-    4.6 - 3.6 * t
-}
-
-fn neck_radius(t: f32) -> f32 {
-    5.4 - 2.0 * t
-}
-
-fn torso(look: &Look, lift: f32, pulse: bool) -> Canvas {
-    let mut layer = Layer::new(look, lift);
-    let [_, mid, light] = look.hide;
-    let (tail, neck) = (samples(TAIL, 30), samples(NECK, 18));
-
-    // Tail tip ornament and dorsal spikes go first: the body covers their roots.
-    let (_, tip, tip_dir) = tail[30];
-    match look.kind {
-        Kind::Moss => {
-            layer.ellipse((tip.0 + tip_dir.0 * 2.0, tip.1 + tip_dir.1 * 2.5), 2.2, 3.2, LIME);
-            layer.line(tip, (tip.0 + tip_dir.0 * 4.0, tip.1 + tip_dir.1 * 5.0), 1.0, GREEN);
+/// The head of an elder `r` round at `at`: a long muzzle, and a jaw that
+/// drops as it roars over a glowing maw. `ramp` is its hide, `jaw` its throat.
+fn head(f: &mut Figure, at: Point, r: f32, roars: bool, ramp: Ramp, jaw: Ramp, maw: Rgba) {
+    let [x, y, z] = at;
+    f.ball(at, r, ramp);
+    let nose = [x + r * 1.75, y, z - r * 0.3];
+    f.chain(&[([x + r * 0.5, y, z - r * 0.1], r * 0.75), (nose, r * 0.5)], ramp);
+    let drop = if roars { 1.25 } else { 0.62 };
+    let chin = [x + r * if roars { 1.25 } else { 1.45 }, y, z - r * drop];
+    f.chain(&[([x + r * 0.2, y, z - r * 0.55], r * 0.55), (chin, r * 0.34)], jaw);
+    if roars {
+        for ahead in [0.9, 1.3, 1.6] {
+            f.ball([x + r * ahead, y, z - r * 0.72], r * 0.24, [maw; 3]);
         }
-        Kind::Frost => {
-            layer.spike(tip, tip_dir, 6.5, 2.4, FROST);
-            layer.spike(tip, (-tip_dir.0, -tip_dir.1), 2.5, 2.4, ICE);
-        }
-        Kind::Ashen => {
-            layer.spike(tip, tip_dir, 7.0, 2.8, ORANGE);
-            layer.spike(tip, tip_dir, 4.5, 1.4, GOLD);
+        for side in [-1.0, 1.0] {
+            f.dot([nose[0] + r * 0.1, y + side * r * 0.3, nose[2] - r * 0.5], WHITE);
         }
     }
-    for &(t, p, dir) in tail.iter().skip(2).step_by(4).take(4) {
-        layer.spike(p, (-dir.1, dir.0), tail_radius(t) + look.spike_reach * (1.0 - t * 0.6), 1.5, look.spike);
+    for side in [-1.0, 1.0] {
+        f.dot([nose[0] + r * 0.35, y + side * r * 0.25, nose[2] + r * 0.25], OUTLINE);
     }
-    for &(t, p, dir) in neck.iter().skip(2).step_by(4).take(4) {
-        layer.spike(p, (dir.1, -dir.0), neck_radius(t) + look.spike_reach, 1.5, look.spike);
-    }
-    for angle in [62.0_f32, 86.0, 108.0, 130.0] {
-        let (sin, cos) = angle.to_radians().sin_cos();
-        layer.spike(
-            (BODY.0 + 8.0 * cos, BODY.1 - 5.0 * sin),
-            (cos * 0.5, -sin.max(0.9)),
-            3.0 + look.spike_reach,
-            1.6,
-            look.spike,
-        );
-    }
-
-    for &(t, p, _) in &tail {
-        layer.disc(p, tail_radius(t), mid);
-    }
-    layer.ellipse(BODY, 10.8, 7.6, mid);
-    for &(t, p, _) in &neck {
-        layer.disc(p, neck_radius(t), mid);
-    }
-
-    // Belly plates run under the tail root, the body and up the throat.
-    // Overlapping discs painted in spine order leave a crescent seam
-    // between one plate and the next.
-    let mut plates: Vec<(Point, f32)> = Vec::new();
-    for &(t, p, dir) in tail.iter().take(14).rev() {
-        let r = tail_radius(t);
-        plates.push(((p.0 + dir.1 * r * 0.7, p.1 - dir.0 * r * 0.7), r * 0.55));
-    }
-    for (_, p, _) in samples(UNDERSIDE, 24) {
-        plates.push((p, 3.5));
-    }
-    for &(t, p, dir) in &neck {
-        let r = neck_radius(t);
-        plates.push(((p.0 - dir.1 * r * 0.62, p.1 + dir.0 * r * 0.62), r * 0.6));
-    }
-    let mut belly = Layer::new(look, lift);
-    let (mut travelled, mut previous) = (0.0_f32, plates[0].0);
-    for (centre, r) in plates {
-        travelled += (centre.0 - previous.0).hypot(centre.1 - previous.1);
-        previous = centre;
-        belly.disc(centre, r, look.belly[usize::from(travelled % 3.0 < 1.0)]);
-    }
-    layer.canvas.blit_inside(&belly.canvas, 0, 0);
-    layer.shade(look.hide);
-
-    let size = look.size as i32;
-    match look.kind {
-        Kind::Moss => {
-            // Moss clings to the sunlit back.
-            for y in 0..size {
-                for x in 0..size {
-                    let c = layer.canvas.get(x, y);
-                    let near_top = (1..=3).any(|d| {
-                        layer.canvas.get(x, y - d)[3] == 0 || layer.canvas.get(x, y - d) == look.spike
-                    });
-                    if (c == mid || c == light)
-                        && near_top
-                        && hash(x as u32 / 2, y as u32 / 2, 9).is_multiple_of(3)
-                    {
-                        layer.canvas.set(x, y, LIME);
-                    }
-                }
-            }
-        }
-        Kind::Frost => {
-            // Rime glitters on the scales.
-            for y in 0..size {
-                for x in 0..size {
-                    if layer.canvas.get(x, y) == mid && hash(x as u32, y as u32, 4).is_multiple_of(11) {
-                        layer.canvas.set(x, y, FROST);
-                    }
-                }
-            }
-        }
-        Kind::Ashen => {
-            // Ember cracks wander across the charred hide.
-            const STARTS: [Point; 9] = [
-                (12.0, 30.0),
-                (17.0, 27.0),
-                (22.0, 25.5),
-                (26.0, 28.0),
-                (20.0, 31.0),
-                (31.0, 24.0),
-                (33.0, 19.0),
-                (8.0, 36.0),
-                (4.0, 34.0),
-            ];
-            for (i, start) in STARTS.into_iter().enumerate() {
-                let (mut x, mut y) = layer.at(start);
-                for step in 0..(7.0 * layer.scale) as u32 {
-                    let (px, py) = (x as i32, y as i32);
-                    if look.hide.contains(&layer.canvas.get(px, py)) || layer.canvas.get(px, py) == GOLD {
-                        let hot = (step < 2) == pulse;
-                        layer.canvas.set(px, py, if hot { GOLD } else { ORANGE });
-                    }
-                    let h = hash(i as u32, step, 21);
-                    x += [1.0, 1.0, 0.0, 1.0, -1.0][(h % 5) as usize];
-                    y += [0.0, 1.0, 1.0, -1.0, 1.0][((h >> 8) % 5) as usize];
-                }
-            }
-        }
-    }
-    layer.canvas
 }
 
-/// A hind and a fore leg; `shift` moves the pair (for the far side).
-fn legs(look: &Look, shift: Point, colors: [Rgba; 3]) -> Canvas {
-    let mut layer = Layer::new(look, 0.0);
-    let mid = colors[1];
-    let at = |x: f32, y: f32| (x + shift.0, y + shift.1);
-    // Hind leg: big thigh, shin, splayed foot.
-    layer.ellipse(at(16.5, 35.0), 4.9, 5.4, mid);
-    layer.polygon(&[at(14.4, 38.0), at(18.8, 38.0), at(18.6, 44.0), at(14.8, 44.0)], mid);
-    layer.ellipse(at(17.8, 43.8), 3.7, 1.7, mid);
-    // Fore leg.
-    layer.ellipse(at(27.6, 35.0), 3.2, 4.6, mid);
-    layer.polygon(&[at(26.0, 37.0), at(29.8, 37.0), at(29.6, 44.0), at(26.2, 44.0)], mid);
-    layer.ellipse(at(29.4, 43.8), 3.5, 1.7, mid);
-    layer.shade(colors);
-    for foot in [19.0, 30.4] {
-        for claw in 0..3 {
-            layer.dot(at(foot - 2.6 + claw as f32 * 1.6, 44.6), 1.0, look.horn[1]);
-        }
-    }
-    layer.canvas
-}
+const MOSSY: Ramp = [GREEN_DEEP, GREEN, GRASS];
+const BARKED: Ramp = [BARK, TAN, SAND];
 
-fn head(look: &Look, lift: f32, pulse: bool) -> Canvas {
-    let mut layer = Layer::new(look, lift);
-    let [dark, mid, _] = look.hide;
-    let [horn, horn_light] = look.horn;
-    let (len, girth) = (look.horn_length, look.horn_width);
-
-    // Far horn (the Moss Wyrm's antlers stay a single clean beam), then
-    // the near horn sweeping back over the neck.
-    if look.kind != Kind::Moss {
-        layer.taper(
-            [(38.0, 10.0), (36.0, 7.0), (34.0, 6.0), (38.5 - len * 0.8, 9.5 - len * 0.75)],
-            girth * 0.8,
-            0.5,
-            horn,
-        );
-    }
-    match look.kind {
-        Kind::Moss => {
-            // Antlers: a main beam with two tines.
-            layer.line((33.4, 9.8), (33.0, 5.2), 1.0, horn);
-            layer.line((30.8, 7.8), (31.4, 3.2), 1.0, horn);
-            // A leafy frill behind the jaw.
-            layer.spike((35.2, 16.0), (-0.8, 0.6), 4.0, 1.6, LIME);
-            layer.spike((35.0, 13.8), (-1.0, 0.1), 3.6, 1.4, GRASS);
-        }
-        Kind::Frost => {
-            // A crown of ice shards.
-            for (base, dir, reach) in [
-                ((35.6, 10.6), (-0.5, -0.86), 6.0),
-                ((34.6, 12.6), (-0.95, -0.3), 5.5),
-                ((34.8, 15.2), (-0.9, 0.42), 4.5),
-            ] {
-                layer.spike(base, dir, reach, 1.5, ICE);
-                layer.spike(base, dir, reach - 1.6, 0.7, WHITE);
-            }
-        }
-        Kind::Ashen => {
-            // A second, lower pair of horns and chin barbs.
-            layer.taper([(35.5, 14.0), (32.5, 15.0), (30.5, 14.0), (29.0, 10.5)], 1.3, 0.5, horn);
-            layer.spike((40.5, 18.2), (-0.3, 0.95), 3.0, 1.0, horn);
-            layer.spike((43.0, 18.0), (-0.2, 0.98), 2.4, 0.9, horn);
-        }
-    }
-    layer.taper([(36.5, 11.2), (33.5, 10.6), (31.5, 9.0), (36.0 - len, 10.2 - len * 0.7)], girth, 0.5, horn);
-    layer.canvas = layer.canvas.bevel(horn, horn_light, horn, 1, 0);
-
-    // Skull, snout and lower jaw.
-    layer.ellipse((38.0, 13.4), 4.7, 4.1, mid);
-    layer.ellipse((42.4, 14.4), 4.3, 2.8, mid);
-    layer.ellipse((41.4, 17.2), 3.8, 1.5, look.belly[0]);
-    layer.shade(look.hide);
-
-    // Mouth line with fangs; the Ashen Tyrant's maw glows.
-    let mouth = if look.kind == Kind::Ashen { if pulse { GOLD } else { ORANGE } } else { OUTLINE };
-    layer.line((39.4, 16.4), (46.0, 16.1), 1.0, mouth);
-    for fang in [41.0, 43.0, 45.0] {
-        layer.dot((fang, 16.1), 0.7, WHITE);
-    }
-    // Brow ridge over a slit eye, and a nostril.
-    layer.line((37.6, 11.2), (41.2, 12.3), 1.0, dark);
-    layer.dot((39.0, 12.4), 1.0, look.eye);
-    layer.dot((40.0, 12.6), 1.0, look.eye);
-    layer.dot((45.0, 13.4), 0.8, dark);
-    layer.canvas
-}
-
-/// A wing hinged on `shoulder`. `flap` runs from 1 (raised) to -1 (swept down).
-fn wing(
-    look: &Look,
-    lift: f32,
-    shoulder: Point,
-    flap: f32,
-    scale: f32,
-    membrane: [Rgba; 3],
-    near: bool,
-) -> Canvas {
-    let mut layer = Layer::new(look, lift);
-    let turn = (flap - 1.0) * 0.5 * 44.0;
-    // Fold the fingers together a little on the downstroke.
-    let fan = 0.82 + 0.18 * (flap + 1.0) * 0.5;
-    let pt = |angle: f32, reach: f32| {
-        let (sin, cos) = (angle * fan + turn).to_radians().sin_cos();
-        let reach = reach * scale * look.wing_scale;
-        (shoulder.0 - reach * cos, shoulder.1 - reach * sin)
-    };
-    let (elbow, wrist) = (pt(108.0, 8.5), pt(84.0, 16.5));
-    let tips = [pt(64.0, 25.0), pt(40.0, 24.0), pt(17.0, 20.5)];
-    let outline = [
-        shoulder,
-        elbow,
-        wrist,
-        tips[0],
-        pt(52.0, 17.0),
-        tips[1],
-        pt(28.0, 15.0),
-        tips[2],
-        pt(4.0, 10.5),
-        pt(-14.0, 7.0),
-    ];
-    layer.polygon(&outline, membrane[1]);
-    layer.canvas = layer.canvas.bevel(membrane[1], membrane[2], membrane[0], 1, 2);
-    let arm = if near { look.hide[1] } else { look.hide[0] };
-    for tip in tips {
-        layer.line(wrist, tip, 1.0, look.bone);
-    }
-    layer.line(shoulder, elbow, 2.4, arm);
-    layer.line(elbow, wrist, 2.0, arm);
-    if near {
-        layer.line(shoulder, elbow, 1.0, look.hide[2]);
-        // The wing claw at the wrist.
-        layer.spike(wrist, (0.5, -0.86), 2.6, 0.9, look.horn[1]);
-    }
-    layer.canvas
-}
-
-fn frame(look: &Look, flap: f32, lift: f32, pulse: bool) -> Canvas {
-    let mut sprite = Canvas::new(look.size, look.size);
-    let far_hide = [look.hide[0]; 3];
-    let parts = [
-        wing(look, lift, (28.5, 23.5), flap * 0.85 + 0.15, 0.9, [look.far_membrane; 3], false),
-        legs(look, (4.0, -1.0), far_hide),
-        torso(look, lift, pulse),
-        legs(look, (0.0, 0.0), look.hide),
-        head(look, lift, pulse),
-        wing(look, lift, (24.0, 25.0), flap, 1.0, look.membrane, true),
-    ];
-    for part in parts {
-        sprite.blit(&part.outlined(OUTLINE), 0, 0);
-    }
-    sprite
-}
-
-/// Wings raised, level, swept down (the body heaves up), level again.
-fn flap_cycle(look: &Look) -> Vec<Canvas> {
-    [(1.0, 0.0, false), (0.1, 0.0, false), (-0.8, 1.0, true), (0.1, 0.0, true)]
-        .into_iter()
-        .map(|(flap, lift, pulse)| frame(look, flap, lift, pulse))
-        .collect()
-}
-
-/// The Moss Wyrm: a shape of its own (#269), not the elders' winged
-/// anatomy. A great wingless serpent risen from its coils, swaying, with a
-/// mane of moss down its back, bark plates on its belly and antlers;
-/// forest green, antlered, overgrown.
+/// The Moss Wyrm: a serpent of the deep woods, reared out of its coils.
 pub fn moss() -> Vec<Canvas> {
-    let look = moss_look();
-    [(0.0, false), (1.6, false), (0.0, true), (-1.6, true)]
-        .into_iter()
-        .map(|(sway, pulse)| wyrm_frame(&look, sway, pulse))
-        .collect()
-}
-
-/// The side of `tangent` the wyrm faces (right, towards the hero it rears
-/// at), as a unit normal.
-fn front(tangent: Point) -> Point {
-    let normal = (tangent.1, -tangent.0);
-    if normal.0 >= 0.0 { normal } else { (-normal.0, -normal.1) }
-}
-
-/// One frame of the Moss Wyrm, its neck swayed `sway` design units.
-fn wyrm_frame(look: &Look, sway: f32, pulse: bool) -> Canvas {
-    let [dark, mid, _] = look.hide;
-    // The coils on the ground, and the tail's tip with a tuft of leaves.
-    let mut coil = Layer::new(look, 0.0);
-    coil.taper([(9.0, 40.0), (3.0, 42.0), (0.5, 37.5), (3.5, 33.5)], 3.4, 1.2, mid);
-    coil.ellipse((22.0, 39.5), 15.5, 6.5, mid);
-    coil.shade(look.hide);
-    coil.ellipse((22.0, 38.0), 8.5, 2.6, dark);
-    coil.disc((3.2, 32.8), 1.8, look.spike);
-    coil.disc((4.8, 31.8), 1.2, look.hide[2]);
-
-    // The body rising from the coils into the neck.
-    let rise = [(27.0, 37.0), (12.0 + sway * 0.5, 31.0), (34.0 + sway, 24.0), (27.0 + sway, 17.0)];
-    let radius = |t: f32| 6.0 - 3.0 * t;
-    let mut body = Layer::new(look, 0.0);
-    for (t, p, _) in samples(rise, 48) {
-        body.disc(p, radius(t), mid);
-    }
-    body.shade(look.hide);
-    // Bark plates down the belly, and moss down the back.
-    for (t, p, d) in samples(rise, 12).into_iter().skip(1) {
-        let n = front(d);
-        let r = radius(t);
-        body.dot((p.0 + n.0 * (r - 1.6), p.1 + n.1 * (r - 1.6)), 1.6, look.belly[0]);
-        body.dot((p.0 + n.0 * (r - 0.6), p.1 + n.1 * (r - 0.6)), 1.0, look.belly[1]);
-        let back = (p.0 - n.0 * (r + 0.4), p.1 - n.1 * (r + 0.4));
-        body.disc(back, 1.3 + 0.6 * (1.0 - t), look.spike);
-        body.dot(back, 1.0, look.hide[2]);
-    }
-
-    // The head, its antlers and a beard of moss.
-    let (hx, hy) = rise[3];
-    let mut head = Layer::new(look, 0.0);
-    let antler = |head: &mut Layer, root: Point, reach: f32, color: Rgba| {
-        // The beam sweeps back, then up; two tines rise from it.
-        let tip = (root.0 - reach * 0.9, root.1 - reach * 0.9);
-        let beam = [root, (root.0 - reach * 0.5, root.1 - reach * 0.2), (tip.0, tip.1 + reach * 0.4), tip];
-        head.taper(beam, 1.2, 0.6, color);
-        for (at, rise) in [(0.35, 0.45), (0.65, 0.4)] {
-            let base = (root.0 - reach * 0.9 * at, root.1 - reach * 0.45 * at - 0.5);
-            let end = (base.0 + 1.0, base.1 - reach * rise);
-            head.taper([base, (base.0 + 0.5, base.1 - 1.0), (end.0, end.1 + 1.0), end], 0.8, 0.5, color);
+    const D: f32 = 0.707;
+    /// Round the coils, from under its breast to the tail.
+    const RING: [(f32, f32); 8] =
+        [(1.0, 0.0), (D, D), (0.0, 1.0), (-D, D), (-1.0, 0.0), (-D, -D), (0.0, -1.0), (D, -D)];
+    dragon(elder(48, 0.95), 8.5, |f, pose| {
+        f.lift = 0.0;
+        // The coils heave one after the other as it glides.
+        let heave = [pose.swing, pose.late, -pose.swing, -pose.late];
+        let mut coils: Vec<(Point, f32)> = RING
+            .iter()
+            .enumerate()
+            .map(|(i, (x, y))| ([x * 9.0 - 2.0, y * 9.5, 3.6 + heave[i % 4] * 0.6], 4.4 - i as f32 * 0.16))
+            .collect();
+        // The tail leaves them, its tip up with a tuft of leaves.
+        let tip = [-15.5, -7.0 + pose.late * 1.5, 8.5];
+        coils.extend([([-3.0, -13.0, 2.6], 2.6), ([-11.5, -12.0 + pose.swing, 3.0], 1.9), (tip, 0.9)]);
+        f.chain(&coils, MOSSY);
+        f.ball([tip[0], tip[1], tip[2] + 1.0], 1.7, [GREEN, GRASS, LIME]);
+        f.ball([tip[0] - 1.0, tip[1] + 1.0, tip[2] + 2.4], 1.2, [GRASS, LIME, LIME]);
+        // Moss in tufts on the coils.
+        for (i, (x, y)) in RING.iter().enumerate() {
+            f.ball([x * 9.4 - 2.0, y * 9.9, 7.2 + heave[i % 4] * 0.6], 1.7, [GRASS, LIME, LIME]);
         }
-    };
-    antler(&mut head, (hx - 1.0, hy - 3.0), look.horn_length, look.horn[0]);
-    head.ellipse((hx + 1.5, hy - 0.5), 5.5, 4.2, mid);
-    head.polygon(
-        &[(hx + 4.0, hy - 3.5), (hx + 12.5, hy - 1.0), (hx + 12.0, hy + 1.5), (hx + 4.0, hy + 2.0)],
-        mid,
-    );
-    // The jaw, open a little on the breath frames.
-    let gape = if pulse { 1.5 } else { 0.5 };
-    head.polygon(
-        &[
-            (hx + 3.0, hy + 2.0),
-            (hx + 11.0, hy + 1.5 + gape),
-            (hx + 9.5, hy + 3.5 + gape),
-            (hx + 2.5, hy + 4.0),
-        ],
-        dark,
-    );
-    head.shade(look.hide);
-    antler(&mut head, (hx + 2.0, hy - 3.5), look.horn_length * 0.85, look.horn[1]);
-    head.dot((hx + 4.5, hy - 2.0), 1.5, look.eye);
-    head.dot((hx + 11.0, hy - 1.0), 1.0, dark);
-    for i in 0..3 {
-        let x = hx + 3.0 + i as f32 * 2.2;
-        head.disc((x, hy + 5.0 + gape + (i % 2) as f32), 1.2, look.spike);
-    }
-
-    let mut sprite = Canvas::new(look.size, look.size);
-    for part in [coil, body, head] {
-        sprite.blit(&part.canvas.outlined(OUTLINE), 0, 0);
-    }
-    sprite
-}
-
-fn moss_look() -> Look {
-    Look {
-        kind: Kind::Moss,
-        size: 48,
-        hide: [GREEN_DEEP, GREEN, GRASS],
-        belly: [SAND, TAN],
-        membrane: [BARK, TAN, SAND],
-        far_membrane: BARK,
-        bone: GREEN_DEEP,
-        horn: [BARK, SAND],
-        spike: LIME,
-        eye: GOLD,
-        spike_reach: 2.0,
-        horn_length: 8.0,
-        horn_width: 1.0,
-        wing_scale: 0.94,
-    }
-}
-
-/// Buzhan, the Frost Wyrm, a shape of its own (#267), not the elders'
-/// anatomy: hunched upright on two hind legs, with fans of ice crystals
-/// for wings, a crown of icicles, icicles down its back and a long tail
-/// coiled on the ice; glacier blue.
-pub fn frost() -> Vec<Canvas> {
-    crystal_cycle(&frost_look())
-}
-
-/// Wings raised, level, swept down (the body heaves up), level again.
-fn crystal_cycle(look: &Look) -> Vec<Canvas> {
-    [(1.0, 0.0, false), (0.1, 0.0, false), (-0.8, 1.0, true), (0.1, 0.0, true)]
-        .into_iter()
-        .map(|(flap, lift, pulse)| crystal_frame(look, flap, lift, pulse))
-        .collect()
-}
-
-/// A wing of ice shards fanned from `shoulder`, `flap` from raised (1) to
-/// swept down (-1).
-fn shard_wing(look: &Look, lift: f32, shoulder: Point, flap: f32, scale: f32, shades: [Rgba; 3]) -> Canvas {
-    let mut layer = Layer::new(look, lift);
-    let turn = (flap - 1.0) * 0.5 * 40.0;
-    for (i, (angle, reach)) in
-        [(112.0, 15.0), (84.0, 23.0), (56.0, 21.0), (30.0, 14.0)].into_iter().enumerate()
-    {
-        let (sin, cos) = (angle + turn).to_radians().sin_cos();
-        let reach = reach * scale * look.wing_scale;
-        let tip = (shoulder.0 - reach * cos, shoulder.1 - reach * sin);
-        let side = (-sin * 3.8 * scale, cos * 3.8 * scale);
-        layer.polygon(
-            &[(shoulder.0 + side.0, shoulder.1 + side.1), tip, (shoulder.0 - side.0, shoulder.1 - side.1)],
-            shades[1 + i % 2],
-        );
-        // A bright edge down each crystal.
-        layer.line(shoulder, tip, 0.6, shades[2]);
-    }
-    layer.canvas
-}
-
-fn crystal_frame(look: &Look, flap: f32, lift: f32, pulse: bool) -> Canvas {
-    let [dark, mid, light] = look.hide;
-    let far = [dark; 3];
-    let wings = [
-        shard_wing(look, lift, (21.0, 21.0), flap * 0.85 + 0.15, 0.9, [dark, dark, look.membrane[0]]),
-        shard_wing(look, lift, (18.0, 23.0), flap, 1.0, look.membrane),
-    ];
-    // The tail, coiled on the ice behind.
-    let mut tail = Layer::new(look, 0.0);
-    tail.taper([(18.0, 40.0), (8.0, 45.0), (1.0, 41.0), (4.5, 34.5)], 4.2, 1.0, mid);
-    tail.shade(look.hide);
-    tail.spike((4.5, 34.5), (0.2, -1.0), 3.5, 1.1, look.spike);
-    // Two hind legs, the far one in shadow.
-    let leg = |shift: f32, shades: [Rgba; 3]| {
-        let mut layer = Layer::new(look, 0.0);
-        let at = |x: f32, y: f32| (x + shift, y);
-        layer.ellipse(at(20.0, 36.0), 5.2, 5.6, shades[1]);
-        layer.polygon(&[at(18.0, 38.5), at(22.6, 38.5), at(22.4, 44.0), at(18.4, 44.0)], shades[1]);
-        layer.ellipse(at(21.6, 44.0), 3.8, 1.6, shades[1]);
-        layer.shade(shades);
-        for claw in 0..3 {
-            layer.dot(at(19.4 + claw as f32 * 1.6, 44.8), 1.0, look.horn[1]);
+        // Rearing: back in an S, then forward to the head.
+        let (sway, reach) = (pose.swing * 1.3, pose.thrust);
+        let rise = [
+            ([-1.0, 0.0, 6.0], 5.2),
+            ([-4.0, sway * 0.5, 13.0], 4.9),
+            ([-1.5 + reach * 1.5, sway, 20.0], 4.0),
+            ([3.5 + reach * 4.0, sway, 25.0 - reach.max(0.0) * 3.0], 3.4),
+        ];
+        f.chain(&rise, MOSSY);
+        for pair in rise.windows(2) {
+            for t in [0.15, 0.5, 0.85] {
+                let [x, y, z] = between(pair[0].0, pair[1].0, t);
+                let r = pair[0].1 + (pair[1].1 - pair[0].1) * t;
+                // Scales that catch the light down its flanks.
+                for side in [-1.0, 1.0] {
+                    f.dot([x - r * 0.1, y + side * r, z + 1.0], LIME);
+                    f.dot([x + r * 0.3, y + side * r * 0.95, z - 1.4], GRASS);
+                }
+                // Bark plates down its front, a mane of leaves down its back.
+                f.ball([x + r * 0.42, y, z - 0.6], r * 0.68, BARKED);
+                f.line([x + r * 1.08, y - r * 0.4, z - 1.6], [x + r * 1.08, y + r * 0.4, z - 1.6], BARK);
+                spike(f, [x - r * 0.7, y, z + 0.4], [x - r - 3.6, y, z + 2.8], 3.4, [GRASS, LIME]);
+            }
         }
-        layer
-    };
-    let far_leg = leg(5.0, far);
-    let near_leg = leg(0.0, look.hide);
-    // The body, hunched upright, with icicles down its back.
-    let mut body = Layer::new(look, lift);
-    for (i, y) in [18.0, 22.0, 26.0, 30.0, 34.0].into_iter().enumerate() {
-        body.spike(
-            (17.5 - i as f32 * 0.6, y),
-            (-0.85, -0.5),
-            look.spike_reach + 1.0 - i as f32 * 0.4,
-            1.2,
-            look.spike,
-        );
-    }
-    body.ellipse((24.0, 29.0), 7.5, 10.0, mid);
-    body.taper([(25.0, 21.0), (27.5, 17.0), (29.0, 15.0), (31.0, 13.0)], 4.6, 3.4, mid);
-    body.shade(look.hide);
-    for y in [23.0, 26.5, 30.0, 33.5] {
-        body.ellipse((29.0, y), 2.4, 1.4, look.belly[0]);
-        body.dot((28.0, y + 0.6), 1.0, look.belly[1]);
-    }
-    // A short fore arm and its claws at the chest.
-    body.line((28.0, 28.0), (31.5, 32.0), 1.8, light);
-    body.dot((31.5, 32.5), 1.2, look.horn[1]);
-    // The head, its crown of icicles and its breath.
-    let mut head = Layer::new(look, lift);
-    for (base, normal, reach) in [
-        ((29.0, 9.5), (-0.55, -0.85), look.horn_length),
-        ((31.5, 8.5), (-0.2, -1.0), look.horn_length * 0.8),
-        ((27.0, 11.0), (-0.9, -0.45), look.horn_length * 0.7),
-    ] {
-        head.spike(base, normal, reach, look.horn_width, look.horn[0]);
-    }
-    head.ellipse((32.0, 12.0), 4.8, 3.8, mid);
-    head.polygon(&[(34.0, 9.5), (41.5, 12.0), (41.0, 14.0), (34.0, 15.5)], mid);
-    let gape = if pulse { 1.6 } else { 0.4 };
-    head.polygon(&[(33.5, 14.5), (40.0, 14.5 + gape), (39.0, 16.5 + gape), (33.0, 16.5)], dark);
-    head.shade(look.hide);
-    head.dot((34.5, 11.0), 1.4, look.eye);
-    if pulse {
-        head.disc((42.5, 15.0), 1.6, look.belly[1]);
-        head.dot((44.5, 14.5), 1.0, look.spike);
-    }
-    let mut sprite = Canvas::new(look.size, look.size);
-    let [far_wing, near_wing] = wings;
-    for part in [far_wing, near_wing, tail.canvas, far_leg.canvas, body.canvas, near_leg.canvas, head.canvas]
-    {
-        sprite.blit(&part.outlined(OUTLINE), 0, 0);
-    }
-    sprite
-}
-
-/// The Frost Wyrm: glacier blue with a crown of ice.
-fn frost_look() -> Look {
-    Look {
-        kind: Kind::Frost,
-        size: 48,
-        hide: [BLUE, SKY, ICE],
-        belly: [FROST, ICE],
-        membrane: [SKY, ICE, FROST],
-        far_membrane: BLUE,
-        bone: BLUE,
-        horn: [STEEL, WHITE],
-        spike: FROST,
-        eye: GOLD,
-        spike_reach: 3.4,
-        horn_length: 5.0,
-        horn_width: 1.4,
-        wing_scale: 1.0,
-    }
-}
-
-/// Buzhan in his true form, at home in Buzkar: the Frost Wyrm's own shape
-/// (upright, crystal wings) grown to the Ashen Tyrant's size, his hide gone the deep blue of glacier shadow, a
-/// taller crown of ice, longer white horns and eyes as pale as frost.
-pub fn frost_true() -> Vec<Canvas> {
-    crystal_cycle(&frost_true_look())
-}
-
-fn frost_true_look() -> Look {
-    Look {
-        kind: Kind::Frost,
-        size: 64,
-        hide: [NAVY, BLUE, SKY],
-        belly: [ICE, FROST],
-        membrane: [NAVY, BLUE, ICE],
-        far_membrane: NAVY,
-        bone: FROST,
-        horn: [WHITE, FROST],
-        spike: ICE,
-        eye: FROST,
-        spike_reach: 4.2,
-        horn_length: 7.5,
-        horn_width: 1.8,
-        wing_scale: 1.05,
-    }
-}
-
-/// The Ashen Tyrant: charcoal hide split by glowing ember cracks.
-pub fn ashen() -> Vec<Canvas> {
-    let look = ashen_look();
-    [(0.0, false), (1.0, false), (0.0, true), (-1.0, true)]
-        .into_iter()
-        .map(|(step, pulse)| armoured_frame(&look, step, pulse))
-        .collect()
-}
-
-/// The Ashen Tyrant, a shape of its own (#268), not the elders' anatomy:
-/// wingless, heavy and armoured, low on four pillar legs, plates of basalt
-/// down its back, a clubbed tail, horns swept forward and lava glowing in
-/// the cracks of its hide (brighter as it breathes). `step` moves its legs.
-fn armoured_frame(look: &Look, step: f32, pulse: bool) -> Canvas {
-    let [dark, mid, light] = look.hide;
-    let crack = if pulse { ORANGE } else { look.belly[1] };
-    let leg = |layer: &mut Layer, x: f32, shades: [Rgba; 3]| {
-        layer.polygon(&[(x - 3.6, 30.0), (x + 3.6, 30.0), (x + 3.8, 43.5), (x - 3.8, 43.5)], shades[1]);
-        layer.ellipse((x, 43.6), 4.2, 1.8, shades[1]);
-    };
-    let mut far = Layer::new(look, 0.0);
-    leg(&mut far, 16.0 - step, [dark; 3]);
-    leg(&mut far, 32.0 + step, [dark; 3]);
-    // The clubbed tail, low behind.
-    let mut tail = Layer::new(look, 0.0);
-    tail.taper([(10.0, 29.0), (5.0, 31.0), (2.0, 28.0), (3.0, 23.0)], 5.0, 2.8, mid);
-    tail.disc((3.0, 22.5), 4.0, mid);
-    tail.shade(look.hide);
-    for normal in [(-0.7, -0.7), (0.0, -1.0), (-1.0, 0.1)] {
-        tail.spike((3.0, 22.5), normal, 5.5, 1.2, look.spike);
-    }
-    // The body, its plates and its cracks.
-    let mut body = Layer::new(look, 0.0);
-    body.ellipse((22.0, 27.5), 15.5, 12.5, mid);
-    body.shade(look.hide);
-    for (i, x) in [10.0, 15.5, 21.0, 26.5, 32.0].into_iter().enumerate() {
-        let y = 17.0 + (i as f32 - 2.0).abs() * 1.4;
-        body.ellipse((x, y), 4.4, 3.6, dark);
-        body.ellipse((x - 0.6, y - 0.9), 2.9, 1.9, light);
-        body.spike((x, y - 2.4), (0.1, -1.0), look.spike_reach + 1.5, 1.3, look.horn[0]);
-    }
-    for path in [
-        [(9.0, 27.0), (13.0, 31.0), (16.0, 28.0)],
-        [(18.0, 34.0), (22.5, 29.5), (27.0, 34.5)],
-        [(28.5, 24.5), (32.5, 28.5), (35.0, 26.0)],
-    ] {
-        body.line(path[0], path[1], 0.9, crack);
-        body.line(path[1], path[2], 0.9, crack);
-    }
-    let mut near = Layer::new(look, 0.0);
-    leg(&mut near, 13.0 + step, look.hide);
-    leg(&mut near, 29.0 - step, look.hide);
-    near.shade(look.hide);
-    for foot in [13.0 + step, 29.0 - step] {
-        for claw in 0..3 {
-            near.dot((foot - 2.8 + claw as f32 * 2.0, 44.5), 1.2, look.horn[1]);
+        let skull = [6.5 + reach * 4.5, sway, 28.0 - reach * 2.6];
+        head(f, skull, 4.1, pose.roars, MOSSY, BARKED, LIME);
+        glare(f, skull, 4.1, GOLD);
+        for side in [-1.0, 1.0] {
+            // Antlers, sweeping out and up, three tines on each.
+            let root = [skull[0] - 0.8, skull[1] + side * 2.0, skull[2] + 3.2];
+            let fork = [root[0] - 2.4, root[1] + side * 3.4, root[2] + 2.6];
+            let top = [fork[0] - 0.4, fork[1] + side * 2.8, fork[2] + 4.6];
+            f.chain(&[(root, 0.9), (fork, 0.8), (top, 0.5)], [BARK, SAND, CREAM]);
+            f.chain(
+                &[(fork, 0.6), ([fork[0] + 2.4, fork[1] + side * 0.4, fork[2] + 3.6], 0.5)],
+                [BARK, SAND, CREAM],
+            );
+            let high = between(fork, top, 0.55);
+            f.chain(&[(high, 0.6), ([high[0] - 2.4, high[1], high[2] + 2.4], 0.5)], [BARK, SAND, CREAM]);
+            // A beard of moss.
+            f.ball([skull[0] + 1.8, skull[1] + side * 1.6, skull[2] - 3.8], 1.4, [GRASS, LIME, LIME]);
         }
-    }
-    // The head, low and forward, horns swept ahead.
-    let mut head = Layer::new(look, 0.0);
-    head.spike((40.0, 21.0), (0.55, -0.83), look.horn_length * 1.2, look.horn_width * 1.2, look.horn[0]);
-    head.ellipse((39.0, 27.0), 7.5, 6.5, mid);
-    head.polygon(&[(42.0, 23.0), (47.5, 27.0), (47.0, 31.5), (41.0, 33.5)], mid);
-    head.shade(look.hide);
-    head.spike((36.0, 21.5), (-0.1, -1.0), look.horn_length * 0.8, look.horn_width, look.horn[1]);
-    head.dot((41.5, 24.5), 1.8, look.eye);
-    head.line((41.0, 31.5), (47.0, 30.0), 1.2, if pulse { GOLD } else { crack });
-    let mut sprite = Canvas::new(look.size, look.size);
-    for part in [far, tail, body, near, head] {
-        sprite.blit(&part.canvas.outlined(OUTLINE), 0, 0);
-    }
-    sprite
-}
-
-/// The Ashen Tyrant: charcoal hide split by glowing ember cracks.
-fn ashen_look() -> Look {
-    Look {
-        kind: Kind::Ashen,
-        size: 64,
-        hide: [COAL, STONE_DARK, STONE],
-        belly: [MAROON, RED],
-        membrane: [COAL, MAROON, RED],
-        far_membrane: COAL,
-        bone: ORANGE,
-        horn: [STONE_LIGHT, CREAM],
-        spike: STONE_LIGHT,
-        eye: GOLD,
-        spike_reach: 2.8,
-        horn_length: 9.5,
-        horn_width: 1.6,
-        wing_scale: 1.0,
-    }
-}
-
-/// Kulhan's true form, the Ash Lord (#195): the Ashen Tyrant come home to
-/// Kulzar, his charcoal hide split wide by lava, his wings rimmed in fire,
-/// longer horns and a crest of molten spikes.
-pub fn ashen_true() -> Vec<Canvas> {
-    flap_cycle(&Look {
-        kind: Kind::Ashen,
-        size: 64,
-        hide: [COAL, MAROON, STONE_DARK],
-        belly: [ORANGE, RED],
-        membrane: [COAL, RED, ORANGE],
-        far_membrane: MAROON,
-        bone: GOLD,
-        horn: [STONE_DARK, GOLD],
-        spike: ORANGE,
-        eye: CREAM,
-        spike_reach: 4.0,
-        horn_length: 11.0,
-        horn_width: 1.9,
-        wing_scale: 1.08,
     })
+}
+
+/// The colours of a wyrm of ice.
+struct Ice {
+    size: u32,
+    grown: f32,
+    hide: Ramp,
+    belly: Ramp,
+    shard: [Rgba; 2],
+    edge: Rgba,
+    eye: Rgba,
+    /// Whether it wears the crown of its true form.
+    crowned: bool,
+}
+
+/// The Frost Wyrm of the woods.
+pub fn frost() -> Vec<Canvas> {
+    wyrm(&Ice {
+        size: 48,
+        grown: 1.1,
+        hide: [BLUE, SKY, ICE],
+        belly: [ICE, FROST, WHITE],
+        shard: [SKY, ICE],
+        edge: WHITE,
+        eye: NAVY,
+        crowned: false,
+    })
+}
+
+/// Buzhan at home: grown, darker, and crowned with ice.
+pub fn frost_true() -> Vec<Canvas> {
+    wyrm(&Ice {
+        size: 64,
+        grown: 1.08,
+        hide: [NAVY, BLUE, SKY],
+        belly: [SKY, ICE, FROST],
+        shard: [BLUE, ICE],
+        edge: FROST,
+        eye: WHITE,
+        crowned: true,
+    })
+}
+
+fn wyrm(ice: &Ice) -> Vec<Canvas> {
+    dragon(elder(ice.size, ice.grown), 9.0 * ice.size as f32 / 48.0, |f, pose| {
+        f.lift *= 1.5;
+        let (sway, reach) = (pose.swing, pose.thrust);
+        // The tail, long and coiling behind, a shard at its tip.
+        let tip = [-16.0, 5.0 + pose.late * 2.0, 8.0];
+        let tail = [
+            ([-4.0, 0.0, 8.0], 4.0),
+            ([-9.0, -3.0 - sway, 5.0], 3.2),
+            ([-14.0, -2.0 - sway * 1.5, 4.0], 2.3),
+            ([-16.5, 2.0 + pose.late, 5.0], 1.6),
+            (tip, 0.9),
+        ];
+        f.chain(&tail, ice.hide);
+        f.fin(
+            [
+                [tip[0], tip[1] - 1.2, tip[2]],
+                [tip[0] - 0.5, tip[1] + 1.5, tip[2] + 6.0],
+                [tip[0], tip[1] + 1.6, tip[2]],
+            ],
+            ice.shard,
+        );
+        // The body, its pale breast, and the forelegs held under it.
+        f.chain(&[([-4.0, 0.0, 9.0], 5.0), ([2.0, 0.0, 12.0], 5.4)], ice.hide);
+        f.chain(&[([0.0, 0.0, 8.5], 4.4), ([4.6, 0.0, 12.5], 4.0)], ice.belly);
+        for side in [-1.0, 1.0] {
+            let paw = [5.5 + pose.late * side * 0.8, side * 4.6, 4.0];
+            f.chain(&[([1.5, side * 4.4, 9.0], 2.0), ([3.0, side * 5.2, 5.8], 1.5), (paw, 1.4)], ice.hide);
+            for claw in [-0.9, 0.0, 0.9] {
+                f.dot([paw[0] + 1.4, paw[1] + claw, paw[2] - 0.8], ice.edge);
+            }
+            let heel = [-4.5 - sway * side, side * 4.6, 2.6];
+            f.chain(&[([-4.5, side * 4.0, 7.5], 2.4), (heel, 1.5)], ice.hide);
+        }
+        // Neck and head.
+        let skull = [9.0 + reach * 2.2, sway * 0.6, 24.0 - reach.abs() * 1.0 - reach * 1.4];
+        let neck = [([3.0, 0.0, 14.5], 3.9), ([4.0 + reach, sway * 0.4, 19.5], 2.9), (skull, 2.7)];
+        f.chain(&neck, ice.hide);
+        f.ball([5.6 + reach, sway * 0.4, 17.4], 2.3, ice.belly);
+        // Icicles down its spine, longest between the wings.
+        for (x, z, tall) in [
+            (-8.0, 8.6, 3.0),
+            (-5.0, 13.0, 4.2),
+            (-1.6, 15.8, 5.0),
+            (0.6, 19.0, 4.0),
+            (2.0 + reach, 22.0, 3.4),
+        ] {
+            spike(f, [x, 0.0, z], [x - 2.4, 0.0, z + tall], 2.6, ice.shard);
+        }
+        head(f, skull, 3.8, pose.roars, ice.hide, ice.belly, ice.edge);
+        glare(f, skull, 3.8, ice.eye);
+        for side in [-1.0, 1.0] {
+            let brow = [skull[0] - 1.2, skull[1] + side * 2.2, skull[2] + 2.6];
+            f.chain(
+                &[(brow, 1.0), ([brow[0] - 4.6, brow[1] + side * 1.8, brow[2] + 3.4], 0.5)],
+                [SKY, FROST, WHITE],
+            );
+        }
+        if ice.crowned {
+            for (y, tall) in [(-2.4, 3.4), (-1.2, 5.0), (0.0, 6.4), (1.2, 5.0), (2.4, 3.4)] {
+                let foot = [skull[0] - 0.4, skull[1] + y, skull[2] + 3.2];
+                f.chain(
+                    &[(foot, 0.8), ([foot[0] - 1.0, foot[1] * 1.0 + y * 0.6, foot[2] + tall], 0.4)],
+                    [ICE, FROST, WHITE],
+                );
+            }
+        }
+        // Wings: four shards fanned from each shoulder, the beat in them all.
+        let out = 1.0 - pose.beat * pose.beat * 0.25;
+        for side in [-1.0, 1.0] {
+            let root = [-0.5, side * 4.0, 15.0];
+            for (i, (back, wide, up, long)) in [
+                (1.0, 3.6, 1.15, 14.0),
+                (-3.5, 6.4, 0.6, 16.0),
+                (-7.0, 7.0, -0.1, 15.0),
+                (-9.0, 5.0, -0.75, 12.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let long = if ice.crowned { long * 1.16 } else { long };
+                let rise = (up + pose.beat * 0.6) * long * 0.62;
+
+                let tip = [root[0] + back, side * (4.0 + wide * 2.0 * out), root[2] + rise];
+                let mid = between(root, tip, 0.5);
+                let colors = if i % 2 == 0 { ice.shard } else { [ice.shard[0], ice.edge] };
+                f.fin([root, tip, [mid[0] + 1.6, mid[1] - side * 1.4, mid[2] + 1.8]], colors);
+                f.fin(
+                    [root, tip, [mid[0] - 1.6, mid[1] + side * 1.4, mid[2] - 1.8]],
+                    [ice.shard[0], ice.shard[1]],
+                );
+                f.line(root, tip, ice.edge);
+            }
+        }
+    })
+}
+
+/// The Ashen Tyrant: basalt plates, a clubbed tail, horns swept ahead and
+/// lava glowing in the cracks of its hide, brighter as it breathes in.
+pub fn ashen() -> Vec<Canvas> {
+    const HIDE: Ramp = [COAL, STONE_DARK, STONE];
+    const PLATE: Ramp = [STONE_DARK, STONE, STONE_LIGHT];
+    const HORN: Ramp = [STONE, STONE_LIGHT, CREAM];
+    dragon(elder(64, 0.93), 9.0, |f, pose| {
+        f.lift = 0.0;
+        let hot = pose.roars || pose.swing > 0.5 || pose.thrust < 0.0;
+        let crack = if hot { ORANGE } else { RED };
+        let heave = pose.late * 0.4;
+        // Pillar legs: two by two across, a foot lifted as it passes.
+        for (x, side, step) in [(6.5, 1.0, 1.0), (-7.0, 1.0, -1.0), (6.5, -1.0, -1.0), (-7.0, -1.0, 1.0)] {
+            let stride = if pose.thrust == 0.0 { pose.swing * step * 2.2 } else { 0.0 };
+            let foot = [x + stride, side * 6.8, 2.6 + (pose.late * step).max(0.0) * 1.4];
+            f.chain(&[([x, side * 5.6, 11.0], 4.4), (foot, 3.3)], HIDE);
+            f.line(
+                [foot[0] + 3.2, foot[1] - 1.0, foot[2] + 3.4],
+                [foot[0] + 3.0, foot[1] + 0.6, foot[2] + 1.0],
+                crack,
+            );
+            for claw in [-1.8, 0.0, 1.8] {
+                f.ball([foot[0] + 3.0, foot[1] + claw, foot[2] - 1.8], 0.9, HORN);
+            }
+        }
+        // The clubbed tail, swinging low.
+        let club = [-18.5, pose.late * 3.0, 9.0];
+        f.chain(&[([-9.0, 0.0, 12.0], 5.2), ([-14.5, pose.swing * 1.6, 8.6], 3.4), (club, 2.8)], HIDE);
+        f.ball(club, 3.6, PLATE);
+        for (y, z) in [(3.2, 0.6), (-3.2, 0.6), (0.0, 3.6)] {
+            let from = [club[0], club[1] + y * 0.7, club[2] + z * 0.8];
+            f.chain(&[(from, 1.0), ([club[0] - 1.6, club[1] + y * 1.8, club[2] + z * 1.9], 0.4)], HORN);
+        }
+        // The body, heavy at the shoulder.
+        f.chain(&[([-7.0, 0.0, 14.0 + heave], 7.4), ([5.0, 0.0, 15.0 + heave], 8.4)], HIDE);
+        // Cracks along its flanks and across its breast.
+        for side in [-1.0, 1.0] {
+            for path in [
+                [[-11.0, 5.2, 14.0], [-8.4, 7.0, 11.6], [-6.0, 7.2, 14.6]],
+                [[-3.0, 7.7, 11.0], [-0.6, 7.9, 14.6], [2.0, 8.2, 12.2]],
+                [[4.6, 8.3, 17.0], [7.0, 8.0, 13.6], [9.8, 6.6, 15.8]],
+            ] {
+                for pair in path.windows(2) {
+                    let at = |[x, y, z]: Point| [x, y * side, z + heave];
+                    f.line(at(pair[0]), at(pair[1]), crack);
+                }
+            }
+        }
+        // Plates of basalt over its back, a spine on each.
+        for (x, r) in [(-11.0, 3.4), (-6.0, 4.2), (-0.5, 4.8), (5.0, 5.0)] {
+            let top = 20.6 + (x + 11.0) * 0.12 + heave;
+            for side in [-1.0, 1.0] {
+                f.ball([x, side * 3.8, top - 2.4], r * 0.86, PLATE);
+            }
+            f.ball([x, 0.0, top - 1.2], r, PLATE);
+            f.chain(&[([x - 0.6, 0.0, top + r - 1.6], 1.4), ([x - 2.6, 0.0, top + r + 3.6], 0.5)], HORN);
+        }
+        // The head, low and forward: thrown up, then thrust out to roar.
+        let reach = pose.thrust;
+        let skull = [12.6 + reach * 0.6, pose.swing * 0.5, 15.6 - reach * 2.4 + heave];
+        f.chain(&[([8.0, 0.0, 16.0 + heave], 6.4), (skull, 4.6)], HIDE);
+        head(f, skull, 5.0, pose.roars, PLATE, [MAROON, RED, crack], GOLD);
+        glare(f, skull, 5.0, GOLD);
+        for side in [-1.0, 1.0] {
+            // Great horns out from the brow and swept ahead, a small one behind.
+            let brow = [skull[0] - 1.0, skull[1] + side * 3.6, skull[2] + 3.4];
+            let bend = [brow[0] + 0.4, brow[1] + side * 4.2, brow[2] + 3.0];
+            f.chain(
+                &[(brow, 1.6), (bend, 1.3), ([bend[0] + 4.6, bend[1] - side * 0.4, bend[2] + 5.0], 0.5)],
+                HORN,
+            );
+            f.chain(
+                &[
+                    ([brow[0] - 2.0, brow[1], brow[2]], 1.1),
+                    ([brow[0] - 4.6, brow[1] + side * 1.4, brow[2] + 3.4], 0.4),
+                ],
+                HORN,
+            );
+        }
+    })
+}
+
+/// Kulhan at home: the armour burnt away, wings of ember spread.
+pub fn ashen_true() -> Vec<Canvas> {
+    const HIDE: Ramp = [COAL, MAROON, RED];
+    const BREAST: Ramp = [RED, ORANGE, GOLD];
+    const HORN: Ramp = [STONE_DARK, STONE_LIGHT, GOLD];
+    dragon(elder(64, 1.04), 10.0, |f, pose| {
+        f.lift *= 1.5;
+        let (sway, reach) = (pose.swing, pose.thrust);
+        // A long tail with a blade of flame.
+        let tip = [-15.0, sway * 2.0 + pose.late, 19.0];
+        f.chain(
+            &[
+                ([-4.0, 0.0, 9.0], 4.2),
+                ([-10.5, sway, 6.4], 3.1),
+                ([-15.6, sway * 1.6, 11.0], 2.1),
+                (tip, 1.0),
+            ],
+            HIDE,
+        );
+        spike(f, tip, [tip[0] - 2.4, tip[1], tip[2] + 6.0 + pose.late * 0.8], 3.4, [RED, ORANGE]);
+        spike(f, tip, [tip[0] - 1.0, tip[1], tip[2] + 3.6], 1.8, [ORANGE, GOLD]);
+        f.chain(&[([-4.0, 0.0, 10.0], 5.2), ([2.5, 0.0, 13.0], 5.8)], HIDE);
+        f.chain(&[([0.5, 0.0, 9.4], 4.4), ([5.0, 0.0, 13.0], 4.2)], BREAST);
+        for z in [9.0_f32, 11.6, 14.2] {
+            f.line([8.8 - (13.0 - z).abs() * 0.3, -2.4, z], [8.8 - (13.0 - z).abs() * 0.3, 2.4, z], MAROON);
+        }
+        for side in [-1.0, 1.0] {
+            let paw = [6.5 - sway * side * 0.8, side * 5.6, 4.0];
+            f.chain(&[([2.0, side * 4.8, 10.0], 2.3), ([3.4, side * 6.0, 6.4], 1.7), (paw, 1.5)], HIDE);
+            let heel = [-4.0 + sway * side, side * 5.0, 1.8];
+            f.chain(&[([-4.5, side * 4.2, 8.0], 2.9), (heel, 1.8)], HIDE);
+            for claw in [-1.0, 0.0, 1.0] {
+                f.dot([paw[0] + 1.6, paw[1] + claw, paw[2] - 0.8], GOLD);
+                f.dot([heel[0] + 1.9, heel[1] + claw, heel[2] - 0.8], GOLD);
+            }
+        }
+        // The neck in an S, spines of flame down it and the back.
+        let skull = [10.0 + reach * 2.4, sway * 0.6, 26.0 - reach.abs() * 1.0 - reach * 1.6];
+        f.chain(&[([3.0, 0.0, 16.0], 4.2), ([3.4 + reach, sway * 0.4, 21.4], 3.1), (skull, 2.9)], HIDE);
+        f.ball([5.4 + reach, sway * 0.4, 18.6], 2.3, BREAST);
+        for (x, z, tall) in [
+            (-9.0, 8.8, 2.8),
+            (-5.4, 14.0, 3.8),
+            (-1.6, 17.2, 4.4),
+            (0.0, 21.0, 4.0),
+            (1.6 + reach, 24.6, 3.4),
+        ] {
+            spike(f, [x, 0.0, z], [x - 2.6, 0.0, z + tall], 2.6, [RED, ORANGE]);
+        }
+        head(f, skull, 4.0, pose.roars, HIDE, BREAST, GOLD);
+        glare(f, skull, 4.0, CREAM);
+        for side in [-1.0, 1.0] {
+            let brow = [skull[0] - 1.4, skull[1] + side * 2.4, skull[2] + 2.8];
+            let bend = [brow[0] - 4.0, brow[1] + side * 2.4, brow[2] + 1.8];
+            f.chain(&[(brow, 1.2), (bend, 0.9), ([bend[0] - 1.8, bend[1], bend[2] + 4.4], 0.4)], HORN);
+        }
+        burning_wings(f, pose);
+    })
+}
+
+/// A great pair of wings: an arm to the wrist, three fingers fanned from it
+/// and burning skin between them.
+fn burning_wings(f: &mut Figure, pose: Pose) {
+    let out = 1.0 - pose.beat * pose.beat * 0.2;
+    for side in [-1.0, 1.0] {
+        let at = |x: f32, y: f32, z: f32| [x, side * (4.2 + y * out), 16.0 + z + pose.beat * y * 0.7];
+        let (root, wrist) = (at(0.0, 0.0, 0.0), at(1.6, 7.5, 5.0));
+        let tips = [at(-3.0, 17.5, 4.0), at(-7.0, 15.5, -5.0), at(-10.0, 9.5, -9.0)];
+        let hip = [-6.0, side * 3.6, 9.5];
+        f.fin([wrist, tips[0], tips[1]], [RED, ORANGE]);
+        f.fin([wrist, tips[1], tips[2]], [MAROON, RED]);
+        f.fin([wrist, tips[2], hip], [RED, ORANGE]);
+        f.fin([root, wrist, hip], [MAROON, RED]);
+        f.chain(&[(root, 1.5), (wrist, 1.0)], [COAL, MAROON, RED]);
+        for tip in tips {
+            f.line(wrist, tip, GOLD);
+        }
+        f.chain(
+            &[(wrist, 0.8), ([wrist[0] + 1.6, wrist[1], wrist[2] + 2.0], 0.5)],
+            [STONE_LIGHT, GOLD, GOLD],
+        );
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FACINGS;
+    use crate::sheets::companion::{BREATH, FLIGHT};
+
+    const PER: usize = FLIGHT + BREATH;
+
+    fn elders() -> [(&'static str, Vec<Canvas>); 5] {
+        [
+            ("moss", moss()),
+            ("frost", frost()),
+            ("ashen", ashen()),
+            ("frost true", frost_true()),
+            ("ashen true", ashen_true()),
+        ]
+    }
 
     /// The pixels a frame covers.
     fn shape(canvas: &Canvas) -> Vec<bool> {
@@ -846,41 +471,53 @@ mod tests {
         (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| canvas.get(x, y)[3] > 0).collect()
     }
 
-    /// `ours` is a shape of its own, not the elders' winged `template` in
-    /// its colours: in every frame, a third or more of the pixels either
-    /// covers is covered by only one.
-    fn assert_own_shape(ours: &[Canvas], template: &[Canvas]) {
-        assert_eq!(ours.len(), template.len(), "the same number of frames");
-        for (ours, elder) in ours.iter().zip(template) {
-            assert_eq!((ours.width(), ours.height()), (elder.width(), elder.height()));
-            let (ours, theirs) = (shape(ours), shape(elder));
-            let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
-            let one = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
-            assert!(one * 3 >= either, "only {one} of {either} pixels differ");
+    /// The elders share a tool, not a shape (#267, #268, #269): seen from the
+    /// side, a quarter or more of the pixels either of two covers is covered by
+    /// only one.
+    #[test]
+    fn each_elder_has_a_shape_of_its_own() {
+        let elders = elders();
+        for (i, (one, ours)) in elders.iter().enumerate() {
+            for (two, theirs) in &elders[i + 1..] {
+                if ours[0].width() != theirs[0].width() {
+                    continue;
+                }
+                for facing in [2, 6] {
+                    let (ours, theirs) = (shape(&ours[facing * PER]), shape(&theirs[facing * PER]));
+                    let either = ours.iter().zip(&theirs).filter(|(a, b)| **a || **b).count();
+                    let differ = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
+                    assert!(differ * 4 >= either, "{one} and {two}, facing {facing}: {differ} of {either}");
+                }
+            }
         }
     }
 
+    /// Nothing is cut off at the picture's edge, whichever way it turns.
     #[test]
-    fn the_moss_wyrm_has_a_shape_of_its_own() {
-        // #269
-        assert_own_shape(&moss(), &flap_cycle(&moss_look()));
+    fn every_elder_fits_its_picture() {
+        for (name, frames) in elders() {
+            assert_eq!(frames.len(), FACINGS * PER, "{name}");
+            for (i, frame) in frames.iter().enumerate() {
+                let (w, h) = (frame.width() as i32, frame.height() as i32);
+                let rim = (0..w)
+                    .flat_map(|x| [(x, 0), (x, h - 1)])
+                    .chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]))
+                    .filter(|&(x, y)| ![[0, 0, 0, 0], OUTLINE].contains(&frame.get(x, y)))
+                    .count();
+                assert_eq!(rim, 0, "{name}: facing {}, frame {}", i / PER, i % PER);
+            }
+        }
     }
 
+    /// Rearing back and striking are poses of their own on every side.
     #[test]
-    fn the_frost_wyrm_has_a_shape_of_its_own() {
-        // #267
-        assert_own_shape(&frost(), &flap_cycle(&frost_look()));
-    }
-
-    #[test]
-    fn buzhans_true_form_keeps_the_frost_wyrms_own_shape() {
-        // #267
-        assert_own_shape(&frost_true(), &flap_cycle(&frost_true_look()));
-    }
-
-    #[test]
-    fn the_ashen_tyrant_has_a_shape_of_its_own() {
-        // #268
-        assert_own_shape(&ashen(), &flap_cycle(&ashen_look()));
+    fn every_elder_strikes_as_it_never_moves() {
+        for (name, frames) in elders() {
+            for side in frames.chunks(PER) {
+                for deed in &side[FLIGHT..] {
+                    assert!(side.iter().filter(|frame| *frame == deed).count() == 1, "{name}");
+                }
+            }
+        }
     }
 }

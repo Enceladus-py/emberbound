@@ -324,6 +324,7 @@ impl SpriteLibrary {
         sprite.texture_atlas = Some(TextureAtlas { layout: entry.layout.clone(), index: 0 });
         anim.frames = entry.cycle;
         anim.first = 0;
+        anim.held = false;
         anim.fps = entry.fps;
     }
 
@@ -358,6 +359,7 @@ impl SpriteLibrary {
         }
         let per = (entry.frames / entry.facings).max(1);
         let Some(atlas) = sprite.texture_atlas.as_mut() else { return };
+        anim.held = phase.is_some();
         let phase =
             phase.unwrap_or_else(|| atlas.index.saturating_sub(anim.first) % entry.cycle).min(per - 1);
         anim.frames = entry.cycle;
@@ -421,7 +423,7 @@ impl SpriteLibrary {
         if let Some(images) = images
             && let Some(mut image) = images.get_mut(&entry.image)
         {
-            *image = strip_image(&sheet);
+            *image = frames_image(&sheet);
         }
         entry.sheet = sheet;
         entry.revision = entry.revision.wrapping_add(1);
@@ -444,6 +446,9 @@ pub struct SpriteAnim {
     pub frames: usize,
     /// The first frame of the cycle: where the facing shown starts.
     pub first: usize,
+    /// Whether it stays on its frame: a deed's, held until
+    /// [`SpriteLibrary::face`] is given none.
+    pub held: bool,
     pub timer: Timer,
     /// The sheet's own pace in frames a second, kept instead of the timer's
     /// ([`SpriteLibrary::fps`]).
@@ -457,6 +462,7 @@ impl SpriteAnim {
         Self {
             frames,
             first: 0,
+            held: false,
             timer: Timer::from_seconds(1.0 / fps.max(0.1), TimerMode::Repeating),
             fps: None,
             despawn_when_done: false,
@@ -476,6 +482,9 @@ pub fn animate_sprites(
     mut sprites: Query<(Entity, &mut Sprite, &mut SpriteAnim)>,
 ) {
     for (entity, mut sprite, mut anim) in &mut sprites {
+        if anim.held {
+            continue;
+        }
         // At a pace of its own, the timer runs that much slower or quicker.
         let rate = anim.fps.map_or(1.0, |fps| fps * anim.timer.duration().as_secs_f32());
         if !anim.timer.tick(time.delta().mul_f32(rate)).just_finished() {
@@ -500,25 +509,29 @@ pub fn first_frame_image(sheet: &pixelart::SpriteSheet) -> Image {
         frame_height: sheet.frame_height,
         frames: sheet.frames.iter().take(1).cloned().collect(),
     };
-    strip_image(&first)
+    frames_image(&first)
 }
 
 /// A whole sheet as a UI image and its atlas, one cell a frame: for showing
 /// a look no sprite wears yet, such as a skin previewed before it is worn.
 pub fn sheet_image(sheet: &pixelart::SpriteSheet) -> (Image, TextureAtlasLayout) {
-    let layout = TextureAtlasLayout::from_grid(
-        UVec2::new(sheet.frame_width, sheet.frame_height),
-        sheet.frames.len() as u32,
-        1,
-        None,
-        None,
-    );
-    (strip_image(sheet), layout)
+    let layout = frames_layout(sheet);
+    (frames_image(sheet), layout)
 }
 
-/// A sheet's frames side by side, as an image for the GPU.
-fn strip_image(sheet: &pixelart::SpriteSheet) -> Image {
-    let (width, height, pixels) = sheet.to_strip();
+/// Where each frame lies in [`frames_image`]. A sheet's last row may end
+/// early: its empty cells are left out.
+fn frames_layout(sheet: &pixelart::SpriteSheet) -> TextureAtlasLayout {
+    let (columns, rows) = sheet.grid();
+    let frame = UVec2::new(sheet.frame_width, sheet.frame_height);
+    let mut layout = TextureAtlasLayout::from_grid(frame, columns, rows, None, None);
+    layout.textures.truncate(sheet.frames.len());
+    layout
+}
+
+/// A sheet's frames as an image for the GPU ([`pixelart::SpriteSheet::to_image`]).
+fn frames_image(sheet: &pixelart::SpriteSheet) -> Image {
+    let (width, height, pixels) = sheet.to_image();
     Image::new(
         Extent3d { width, height, depth_or_array_layers: 1 },
         TextureDimension::D2,
@@ -532,14 +545,8 @@ pub(crate) fn build_library(world: &mut World) -> SpriteLibrary {
     let mut entries = HashMap::new();
     for id in SpriteId::ALL {
         let sheet = pixelart::sheet(id);
-        let image = strip_image(&sheet);
-        let layout = TextureAtlasLayout::from_grid(
-            UVec2::new(sheet.frame_width, sheet.frame_height),
-            sheet.frames.len() as u32,
-            1,
-            None,
-            None,
-        );
+        let image = frames_image(&sheet);
+        let layout = frames_layout(&sheet);
         let entry = Entry {
             image: world
                 .get_resource_mut::<Assets<Image>>()
