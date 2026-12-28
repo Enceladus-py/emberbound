@@ -36,7 +36,7 @@ use emberbound_domain::replay::{Replay, tick_count};
 use emberbound_domain::scenario::{Conditions, Scenario, SeenEvent, Snapshot};
 use emberbound_domain::tuning::Tables;
 use emberbound_domain::world::WorldMap;
-pub use simharness::{LOOSE, OUTCOMES_FILE, bless, outcome_changes, read_outcomes};
+pub use simharness::{LOOSE, OUTCOMES_FILE, Spread, bless, outcome_changes, read_outcomes};
 
 /// Keeps every analytics event for the simulator to print.
 #[derive(Clone, Default)]
@@ -90,46 +90,10 @@ pub struct TickTimes {
     pub sets: Vec<(GameSet, Vec<f64>)>,
 }
 
-/// Percentiles of a list of durations, in microseconds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Spread {
-    pub p50: f64,
-    pub p95: f64,
-    pub p99: f64,
-    pub worst: f64,
-    pub mean: f64,
-}
-
-impl Spread {
-    /// Nearest-rank percentiles of `values` (all zero if there are none).
-    pub fn of(values: &[f64]) -> Spread {
-        if values.is_empty() {
-            return Spread { p50: 0.0, p95: 0.0, p99: 0.0, worst: 0.0, mean: 0.0 };
-        }
-        let mut sorted = values.to_vec();
-        sorted.sort_by(f64::total_cmp);
-        let at = |p: usize| sorted[(p * sorted.len()).div_ceil(100).max(1) - 1];
-        Spread {
-            p50: at(50),
-            p95: at(95),
-            p99: at(99),
-            worst: sorted[sorted.len() - 1],
-            mean: sorted.iter().sum::<f64>() / sorted.len() as f64,
-        }
-    }
-
-    fn json(&self) -> String {
-        format!(
-            "{{\"p50\":{:.1},\"p95\":{:.1},\"p99\":{:.1},\"worst\":{:.1},\"mean\":{:.1}}}",
-            self.p50, self.p95, self.p99, self.worst, self.mean
-        )
-    }
-}
-
 impl TickTimes {
     /// One JSON object: `{"tick_time":{"unit":"us","ticks":N,"p50":...,"sets":{...}}}`.
     pub fn to_json(&self) -> String {
-        let total = Spread::of(&self.ticks).json();
+        let total = Spread::of(&self.ticks).to_json();
         let mut out = format!(
             "{{\"tick_time\":{{\"unit\":\"us\",\"ticks\":{},{}",
             self.ticks.len(),
@@ -139,7 +103,7 @@ impl TickTimes {
             let sets: Vec<String> = self
                 .sets
                 .iter()
-                .map(|(set, times)| format!("\"{set:?}\":{}", Spread::of(times).json()))
+                .map(|(set, times)| format!("\"{set:?}\":{}", Spread::of(times).to_json()))
                 .collect();
             let _ = write!(out, ",\"sets\":{{{}}}", sets.join(","));
         }
