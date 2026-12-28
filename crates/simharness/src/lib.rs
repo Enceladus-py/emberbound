@@ -10,13 +10,21 @@
 //! [`bless`], ...) keep a one-line result per scenario in a text file, so a
 //! change to gameplay shows up as a plain diff.
 //!
+//! A game played by commands says how each spends ticks ([`TimedCommand`]):
+//! [`take_tick`] feeds a queue of them to the game a tick at a time, and a
+//! [`Recorder`] turns a run back into one, to replay.
+//!
 //! It only means something for a game that plays out the same from the same
 //! start: seeded randomness, ordered systems, and no wall clock.
 
 mod expect;
 mod outcomes;
 mod run;
+mod script;
 
 pub use expect::{Conditions, Expect, SeenEvent};
 pub use outcomes::{LOOSE, OUTCOMES_FILE, bless, outcome_changes, read_outcomes, write_outcomes};
 pub use run::{Failure, Game, Played, play};
+pub use script::{
+    MAX_RECORDED, Recorder, ReplayError, TimedCommand, Timing, take_tick, tick_count, truncated,
+};

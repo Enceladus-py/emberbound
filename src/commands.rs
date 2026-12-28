@@ -43,6 +43,7 @@ use emberbound_domain::potions::{Belt, BeltEffects, PotionId};
 use emberbound_domain::profile::Loadout;
 use emberbound_domain::replay::{Recorder, Replay};
 use emberbound_domain::shade::Shade;
+use simharness::take_tick;
 
 pub struct CommandsPlugin;
 
@@ -210,25 +211,6 @@ enum Turn {
     Freeze,
 }
 
-/// Takes one step's worth of the tick command at the front of the queue:
-/// an `Intent`, or one tick of a `Hold` or `Wait`.
-fn take_tick(queue: &mut CommandQueue) -> Option<Intent> {
-    let front = queue.front_mut()?;
-    let (intent, ticks) = match front {
-        Command::Intent(intent) => (*intent, None),
-        Command::Hold { intent, ticks } => (*intent, Some(ticks)),
-        Command::Wait { ticks } => (Intent::default(), Some(ticks)),
-        _ => return None,
-    };
-    match ticks {
-        Some(ticks) if *ticks > 1 => *ticks -= 1,
-        _ => {
-            queue.pop_front();
-        }
-    }
-    Some(intent)
-}
-
 /// The messages debug commands send, as one parameter, so
 /// [`apply_commands`] keeps room under Bevy's limit of 16.
 #[derive(SystemParam)]
@@ -277,12 +259,8 @@ pub(crate) fn apply_commands(
     mut analytics: ResMut<AnalyticsSink>,
 ) {
     let step = loop {
-        // A zero-tick `Hold` or `Wait` takes no step.
-        if matches!(queue.front(), Some(Command::Hold { ticks: 0, .. } | Command::Wait { ticks: 0 })) {
-            queue.pop_front();
-            continue;
-        }
-        if let Some(scripted) = take_tick(&mut queue) {
+        // An `Intent`, or one tick of a `Hold` or `Wait`.
+        if let Some(scripted) = take_tick(&mut **queue) {
             break Turn::Step(scripted);
         }
         let Some(command) = queue.pop_front() else {
