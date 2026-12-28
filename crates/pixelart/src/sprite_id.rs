@@ -643,10 +643,12 @@ pub enum SpriteId {
     /// 40x40 button to talk to someone of the Hearth camp with: each
     /// [`TalkFace`], up and pressed; [`talk_frame`] finds one.
     TalkButton,
+    /// 78x20 name the credits thank, in its own lettering with a red heart.
+    ThanksName,
 }
 
 impl SpriteId {
-    pub const ALL: [SpriteId; 334] = [
+    pub const ALL: [SpriteId; 335] = [
         SpriteId::HeroIdle,
         SpriteId::HeroWalk,
         SpriteId::HeroIdleGreatsword,
@@ -981,5 +983,6 @@ impl SpriteId {
         SpriteId::CooldownSweep,
         SpriteId::ChargeRing,
         SpriteId::TalkButton,
+        SpriteId::ThanksName,
     ];
 }

@@ -31,6 +31,7 @@ mod summoners;
 mod talk;
 mod tamrin;
 mod taskurt;
+pub(crate) mod thanks;
 mod tiles;
 mod tozgun;
 mod ui_icons;
@@ -575,6 +576,7 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::ChargeRing => pad::charge_ring(),
         SpriteId::WishRing => pad::wish_ring(),
         SpriteId::TalkButton => talk::button(),
+        SpriteId::ThanksName => thanks::sheet(),
     };
     let frames = match (dye, cloth_parts(id)) {
         (Some(to), Some(parts)) => {

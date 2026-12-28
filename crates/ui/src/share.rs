@@ -82,7 +82,9 @@ pub(crate) fn share(text: &str) -> Sent {
 }
 
 /// Opens a web page beside the game: a new tab of the browser, or the
-/// phone's browser (on Android, `MainActivity.openPage`). Whether it was asked for.
+/// phone's browser (on Android, `MainActivity.openPage`). A `mailto:` address
+/// opens the mail app instead, or a browser's mail page: never in the game's
+/// own tab, which would end it. Whether it was asked for.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn open_page(address: &str) -> bool {
     web_sys::window()

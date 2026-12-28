@@ -1138,6 +1138,7 @@ fn turkish() -> Vec<Step> {
     }
     steps.push(Step::Guide(None));
     steps.extend(menus("-tr"));
+    steps.extend([Step::Go(GameState::Settings), Step::Wait(40), Step::Shot("menu-settings-tr".into())]);
     steps.extend([
         Step::Go(GameState::MainMenu),
         Step::Wait(20),

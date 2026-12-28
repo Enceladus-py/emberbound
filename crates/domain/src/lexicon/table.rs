@@ -185,7 +185,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
 
         Tagline => [
             "{0}, last of the {1}, and her hatchling {2} against the elder dragons",
-            "{1} soyunun sonu {0} ve yavru ejderi {2}, kadim ejderhalara karşı",
+            "{1} soyunun sonu {0} ve yavru ejderi {2}, kadim ejderlere karşı",
         ],
         MenuPlay => ["Play", "Oyna"],
         MenuSettings => ["Settings", "Ayarlar"],
@@ -215,7 +215,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         StatArmor => ["Armor", "Zırh"],
         SignatureMove => ["Signature", "Özel hamle"],
         ComingSoon => ["Coming soon", "Yakında"],
-        RealmLocked => ["Locked: {0}/{1} objectives in {2}", "Kilitli: {2} bölgesinde {0}/{1} görev"],
+        RealmLocked => ["Locked: {0}/{1} objectives in {2}", "Kilitli: {2} diyarında {0}/{1} görev"],
         Selected => ["Selected", "Seçili"],
         UnlockFor => ["Unlock ¤{0}", "¤{0} ile aç"],
         SwipeHint => ["Swipe to see the others", "Diğerlerini görmek için kaydır"],
@@ -273,7 +273,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         LairsOpenHint => ["Look for them on your map", "Yerleri haritanda"],
         LairShuts => ["The other lair shuts", "Öbür in kapandı"],
         LairShutsHint => ["New ones open once a boss falls", "Bir boss yenilince yenileri açılır"],
-        NewObjectives => ["New objectives", "Yeni hedefler"],
+        NewObjectives => ["New objectives", "Yeni görevler"],
         NewObjectivesHint => ["The old ones made way for others", "Eskilerin yerini başkaları aldı"],
         WeatherName(kind) => super::weather::name(kind),
         WeatherHint(kind) => super::weather::hint(kind),
@@ -312,7 +312,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ],
         DragonAte => ["{0} has eaten: {1}", "{0} yedi: {1}"],
         LairLine => ["{0} lair: {1}. Reward: {2}", "{0} ini: {1}. Ödül: {2}"],
-        MorselReplaces => ["instead of: {0}", "yerine geçeceği: {0}"],
+        MorselReplaces => ["instead of: {0}", "şunun yerine: {0}"],
         HallBeaten => ["{0} / {1} beaten", "{0} / {1} yenildi"],
         FoeSlain => ["Slain: {0}", "Yenilen: {0}"],
         FoeUnknown => ["Under the cloth", "Örtünün altında"],
@@ -345,7 +345,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         TrialLocked => ["Trials: clear it first", "Sınav: önce temizle"],
         DailyStreak => ["{0} days in a row", "{0} gün üst üste"],
         DailyNewBest => ["Today's best!", "Günün rekoru!"],
-        DailyNextIn => ["Done! Next in {0}h {1}m", "Tamam! Yenisi {0}s {1}dk sonra"],
+        DailyNextIn => ["Done! Next in {0}h {1}m", "Tamam! Yenisi {0}sa {1}dk sonra"],
         DailyKeepStreak => ["Keep your {0}-day streak", "{0} günlük seriyi sürdür"],
         DailyToday => ["Today: {0}", "Bugün: {0}"],
         DailyTodayTwist => ["Today: {0}, with {1}", "Bugün: {0}, {1} ile"],
@@ -361,9 +361,9 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         ShareFailed => ["Can't share here", "Burada paylaşılamıyor"],
         ShareDaily => ["Alazar daily #{0} - {1}", "Alazar günün sınavı #{0} - {1}"],
         ShareCleared => ["Cleared in {0}", "{0} içinde temizlendi"],
-        ShareFell => ["Fell at {0}", "{0} anında düştü"],
+        ShareFell => ["Fell at {0}", "{0} dayandı"],
         ShareTally => ["{0} slain, {1}/{2} bosses", "{0} canavar, {1}/{2} boss"],
-        MenuShop => ["Shop", "Dükkan"],
+        MenuShop => ["Shop", "Dükkân"],
         ScalesAmount => ["{0} Scales", "{0} Pul"],
         DyeName(dye) => match dye {
             Dye::Ember => ["Ember", "Köz"],
@@ -510,7 +510,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         HubHintKeys => ["Move with WASD, talk with E or Enter", "WASD ile yürü, E ya da Enter ile konuş"],
         HubHintTouch => ["Tap someone to walk over and talk", "Konuşmak için birine dokun"],
         CreditsAuthor => ["Developed by Berat Dalsuna", "Geliştiren: Berat Dalsuna"],
-        CreditsThanks => ["Special thanks to edaluptus", "Özel teşekkürler: edaluptus"],
+        CreditsThanks => ["Special thanks", "Özel teşekkür"],
         SettingSimpleMenu => ["Simple menu", "Sade menü"],
         ForgeBuildTab => ["Build {0}", "Dizilim {0}"],
         ForgeTake => ["Take: {0} pt", "Al: {0} puan"],
@@ -660,7 +660,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
             ["Level {0}  -  choose a kut, it counts x{1}", "Seviye {0}  -  bir kut seç, x{1} sayılır"]
         }
         RerollBoons => ["Reroll ({0} left)", "Yeniden çek ({0} hak)"],
-        BanishBoons => ["Banish ({0} left)", "Kovma ({0} hak)"],
+        BanishBoons => ["Banish ({0} left)", "Kov ({0} hak)"],
         BanishPick => ["Pick a card to banish", "Kovulacak kartı seç"],
         OncePerRun => ["Once per run", "Turda bir kez"],
         New => ["New", "Yeni"],
@@ -799,13 +799,15 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         On => ["On", "Açık"],
         Off => ["Off", "Kapalı"],
         PrivacyPolicy => ["Privacy policy", "Gizlilik politikası"],
+        Contact => ["Contact us", "Bize ulaş"],
+        ContactAt => ["Write to us: {0}", "Bize yaz: {0}"],
         ResetProgress => ["Reset progress", "İlerlemeyi sıfırla"],
         ResetConfirm => ["Select again to erase all progress", "Tüm ilerlemeyi silmek için tekrar seç"],
         ProgressErased => ["Progress reset", "İlerleme sıfırlandı"],
         HowToPlay => ["How to play", "Nasıl oynanır"],
         SettingTutorial => ["Tutorial next run", "Sonraki turda eğitim"],
         GuideOpen => ["Guide", "Rehber"],
-        GuideStory => ["The story", "Hikaye"],
+        GuideStory => ["The story", "Hikâye"],
         GuideNext => ["Next", "İleri"],
         GuideSkip => ["Skip", "Geç"],
         GuideDone => ["Go on", "Devam"],
@@ -876,7 +878,7 @@ pub(super) fn entry(key: Key) -> [&'static str; 2] {
         }
         GuestsArrive => ["Two through the gate", "Kapıdan iki boss geçti"],
         LavaFloorRises => ["The ground melts", "Toprak eriyor"],
-        LavaFloorFlows => ["{0} floods the caldera with lava", "{0} kazanı lavla dolduruyor"],
+        LavaFloorFlows => ["{0} floods the caldera with lava", "{0} krateri lavla dolduruyor"],
         HudMoreBosses => ["{0} and {1} more", "{0} ve {1} tane daha"],
         // HUD size (#66).
         SettingHudSize => ["HUD size", "Arayüz boyutu"],
@@ -968,7 +970,7 @@ fn weapon_name(weapon: WeaponId) -> [&'static str; 2] {
         WeaponId::Spear => ["Spear", "Mızrak"],
         WeaponId::TwinDaggers => ["Twin Daggers", "İkiz Hançer"],
         WeaponId::Katana => ["Katana", "Katana"],
-        WeaponId::ThrowingKnives => ["Throwing Knives", "Atma Bıçakları"],
+        WeaponId::ThrowingKnives => ["Throwing Knives", "Fırlatma Bıçağı"],
         WeaponId::EmberStaff => ["Ember Staff", "Köz Asası"],
         WeaponId::FlameTome => ["Flame Tome", "Alev Kitabı"],
         WeaponId::MeteorRod => ["Meteor Rod", "Göktaşı Değneği"],
@@ -1191,7 +1193,7 @@ fn stat_name(stat: boons::Stat) -> [&'static str; 2] {
         Stat::SkyfallDamage => ["falling star damage", "kayan yıldız hasarı"],
         Stat::RushHaste => ["attack speed per recent kill", "son öldürme başına saldırı hızı"],
         Stat::BossDamage => ["damage to bosses", "bosslara hasar"],
-        Stat::WardSeconds => ["seconds for the ember ward to rekindle", "köz kalkanının yenilenme süresi"],
+        Stat::WardSeconds => ["seconds for the ember ward to rekindle", "köz siperinin yenilenme süresi"],
         Stat::ArcShare => ["of critical damage arcing on", "kritik hasarın sıçrayan payı"],
         Stat::LevelHeal => ["health healed per level", "seviye başına iyileşen can"],
         Stat::Knockback => ["knockback", "geri itme"],
@@ -1329,7 +1331,7 @@ fn boon_title(boon: Boon) -> [&'static str; 2] {
         Boon::HeavyHand => ["Heavy Hand", "Ağır El"],
         Boon::BloodPact => ["Blood Pact", "Kan Ahdi"],
         Boon::WindbornPact => ["Windborn Pact", "Yel Ahdi"],
-        Boon::Tailwind => ["Tailwind", "Arka Rüzgar"],
+        Boon::Tailwind => ["Tailwind", "Arka Rüzgâr"],
         Boon::DeepRoots => ["Deep Roots", "Derin Kökler"],
         Boon::EmberHoard => ["Ember Hoard", "Köz Hazinesi"],
         Boon::KinshipOfWyrms => ["Kinship of Wyrms", "Ejder Kardeşliği"],
@@ -1433,9 +1435,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
             "+5% critical chance, and critical hits arc to a nearby monster for 60% of their damage",
             "+%5 kritik vuruş şansı ve kritik vuruşlar hasarlarının %60'ıyla yakındaki bir canavara sıçrar",
         ],
-        Boon::SecondWind => {
-            ["Each level you gain heals you for 20", "Kazandığın her seviye seni 20 iyileştirir"]
-        }
+        Boon::SecondWind => ["Each level you gain heals you for 20", "Kazandığın her seviye 20 can yeniler"],
         Boon::RamsHorn => {
             ["Your blows throw monsters 50% harder", "Vuruşların canavarları %50 daha sert savurur"]
         }
@@ -1485,7 +1485,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         ],
         Boon::InfernoMaw => [
             "Your cone evolves: +30% damage, +20% reach, burns hotter",
-            "Konin evrilir: +%30 hasar, +%20 menzil, daha sıcak yakar",
+            "Alevin evrilir: +%30 hasar, +%20 menzil, daha kızgın yakar",
         ],
         Boon::StormVolley => [
             "Your shots evolve: 30% faster attacks, +20% damage",
@@ -1501,7 +1501,7 @@ fn boon_description(boon: Boon) -> [&'static str; 2] {
         ],
         Boon::ShadowRend => [
             "Your dash-cut evolves: 30% shorter dash wait, +30% damage, a burning trail",
-            "Atılma kesişin evrilir: %30 daha kısa atılma beklemesi, +%30 hasar, yanan iz",
+            "Atılma vuruşun evrilir: atılman %30 daha hızlı dolar, +%30 hasar, yanan iz",
         ],
         Boon::ElderBond => [
             "Your dragon evolves: +50% damage, 25% faster breath, pierces one more",
@@ -1547,7 +1547,7 @@ fn achievement_name(id: Feat) -> [&'static str; 2] {
         Feat::AshWalker => ["Ash Walker", "Kül Yolcusu"],
         Feat::FiveRealms => ["Khan of Five Realms", "Beş Diyarın Hanı"],
         Feat::FirstSpoils => ["First Spoils", "İlk Ganimet"],
-        Feat::Heirloom => ["Heirloom", "Ata Yadigarı"],
+        Feat::Heirloom => ["Heirloom", "Ata Yadigârı"],
         Feat::FullyGirded => ["Fully Girded", "Tam Kuşanmış"],
         Feat::KurganHoard => ["Kurgan Hoard", "Kurgan Hazinesi"],
         Feat::DailyDevotee => ["Daily Devotee", "Her Gün Ocakta"],
@@ -1624,7 +1624,7 @@ fn objective_title(kind: objective::ObjectiveKind, title: u8) -> [&'static str; 
         (Homecoming, 1) => ["The hearth's ember: {0}", "Ocağın közü: {0}"],
         (Homecoming, _) => ["Back to the yurt: {0}", "Yurda dönüş: {0}"],
         (Untouched, 0) => ["Stay unhurt: {0}/{1} s", "Yara almadan dayan: {0}/{1} sn"],
-        (Untouched, 1) => ["Dance with the wind: {0}/{1} s", "Rüzgarla dans: {0}/{1} sn"],
+        (Untouched, 1) => ["Dance with the wind: {0}/{1} s", "Rüzgârla dans: {0}/{1} sn"],
         (Untouched, _) => ["Not a scratch: {0}/{1} s", "Tek çizik yok: {0}/{1} sn"],
         (Frenzy, 0) => ["Frenzy: {0}/{1} slain, {2} s apart", "Öfke nöbeti: {0}/{1} leş, {2} sn arayla"],
         (Frenzy, 1) => ["Blood rush: {0}/{1} slain, {2} s apart", "Kan coşkusu: {0}/{1} leş, {2} sn arayla"],

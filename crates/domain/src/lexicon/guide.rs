@@ -63,7 +63,7 @@ pub(super) fn introduction(npc: NpcId) -> [&'static str; 2] {
         ],
         NpcId::Quartermaster => [
             "Rings, amulets, boots and bracers: what you find in the realms ends up on my table. Wear one of each before you set out, and sell me the spares.",
-            "Yüzük, kolye, çizme, bileklik: diyarlarda bulduğun her şey masama gelir. Yola çıkmadan her birinden birer tane kuşan, fazlasını bana sat.",
+            "Yüzük, tılsım, çizme, bileklik: diyarlarda bulduğun her şey masama gelir. Yola çıkmadan her birinden birer tane kuşan, fazlasını bana sat.",
         ],
         NpcId::Alchemist => [
             "I brew potions for ¤. Put up to three in your belt before a run. There is nothing to press out there: each does its work by itself, once, and is gone.",
