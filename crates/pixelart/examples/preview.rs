@@ -570,22 +570,30 @@ fn main() -> std::io::Result<()> {
         ));
     }
     if wants("camp") {
+        for folk in [
+            [
+                SmithIdle,
+                QuartermasterIdle,
+                AlchemistIdle,
+                TailorIdle,
+                ChroniclerIdle,
+                StorytellerIdle,
+                KeeperIdle,
+            ],
+            [
+                SmithTalk,
+                QuartermasterTalk,
+                AlchemistTalk,
+                TailorTalk,
+                ChroniclerTalk,
+                StorytellerTalk,
+                KeeperTalk,
+            ],
+        ] {
+            picture.append(turning_sheet(&folk, 4));
+        }
         picture.append(contact_sheet(
             &[
-                SmithIdle,
-                SmithTalk,
-                QuartermasterIdle,
-                QuartermasterTalk,
-                AlchemistIdle,
-                AlchemistTalk,
-                TailorIdle,
-                TailorTalk,
-                ChroniclerIdle,
-                ChroniclerTalk,
-                StorytellerIdle,
-                StorytellerTalk,
-                KeeperIdle,
-                KeeperTalk,
                 GoblinMerchant,
                 GoblinMerchantIdle,
                 GoblinMerchantRefuse,

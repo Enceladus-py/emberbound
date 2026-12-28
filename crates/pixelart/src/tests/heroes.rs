@@ -202,29 +202,34 @@ fn the_face_keeps_still_as_a_hero_breathes() {
 }
 
 /// The camp's people may glance aside, but never up or down, and both eyes
-/// go together, by a pixel.
+/// go together, by a pixel, from every side that shows their face.
 #[test]
 fn the_camps_people_move_their_eyes_as_one() {
     use SpriteId::*;
-    // Only the topmost row: under his eyes the Quartermaster has a black moustache.
-    let eyes = |frame: &[u8]| {
-        let mut seen = eyes(frame);
-        let row = seen.first().map(|&(_, y)| y);
-        seen.retain(|&(_, y)| Some(y) == row);
-        seen
+    // Theirs are drawn in the outline's own dark, as the world lifts it: hair,
+    // scarves and the Quartermaster's moustache are not.
+    const EYE: [u8; 4] = [0x38, 0x2b, 0x47, 255];
+    let eyes = |frame: &[u8]| -> Vec<(usize, usize)> {
+        let face = (3..7).flat_map(|y| (0..16).map(move |x| (x, y)));
+        face.filter(|&(x, y)| frame[(y * 16 + x) * 4..][..4] == EYE).collect()
     };
     for id in
         [SmithIdle, QuartermasterIdle, AlchemistIdle, TailorIdle, ChroniclerIdle, StorytellerIdle, KeeperIdle]
     {
         let frames = sheet(id).frames;
-        let rest = eyes(&frames[0]);
-        assert_eq!(rest.len(), 2, "{id:?}: {rest:?}");
-        for frame in &frames {
-            let now = eyes(frame);
-            let step = now[0].0 as i32 - rest[0].0 as i32;
-            assert!(step.abs() <= 1, "{id:?}: {now:?}");
-            let moved: Vec<_> = rest.iter().map(|&(x, y)| ((x as i32 + step) as usize, y)).collect();
-            assert_eq!(now, moved, "{id:?}");
+        for (side, run) in frames.chunks(frames.len() / FACINGS).enumerate() {
+            let seen: Vec<_> = run.iter().map(|frame| eyes(frame)).collect();
+            // Both to the front, one side on, none from behind.
+            let expected = [2, 2, 1, 0, 0, 0, 1, 2][side];
+            for now in &seen {
+                assert_eq!(now.len(), expected, "{id:?} from side {side}: {now:?}");
+                let Some(first) = now.first() else { continue };
+                let step = first.0 as i32 - seen[0][0].0 as i32;
+                // From one glance to the other is two pixels.
+                assert!(step.abs() <= 2, "{id:?} from side {side}: {now:?}");
+                let moved: Vec<_> = seen[0].iter().map(|&(x, y)| ((x as i32 + step) as usize, y)).collect();
+                assert_eq!(*now, moved, "{id:?} from side {side}");
+            }
         }
     }
 }
@@ -245,6 +250,14 @@ fn turning_sheets_hold_one_run_per_facing() {
         let expected = match () {
             () if name.starts_with("HeroStrike") => 3,
             () if name.starts_with("Hero") => 4,
+            // The camp's people: at work and talking.
+            () if sheets::is_folk(id) => {
+                if name.ends_with("Talk") {
+                    4
+                } else {
+                    8
+                }
+            }
             // A dragon friend's: six of flight and two of breath.
             () => {
                 assert_eq!(crate::cycle(id, frames), 6, "{id:?}");
@@ -318,6 +331,11 @@ fn turning_sheets_hold_one_run_per_facing() {
 #[test]
 fn heroes_and_dragons_are_drawn_from_every_side() {
     for id in SpriteId::ALL {
+        // So are the camp's people.
+        if sheets::is_folk(id) {
+            assert_eq!(crate::facings(id), FACINGS, "{id:?}");
+            continue;
+        }
         let hero =
             ["HeroIdle", "HeroWalk", "HeroStrike"].iter().any(|sheet| format!("{id:?}").starts_with(sheet));
         let creature = sheets::is_friend(id) || sheets::turns_as_boss(id);

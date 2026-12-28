@@ -7,6 +7,7 @@ mod dragons;
 mod effects;
 mod evrenya;
 mod foes;
+mod folk;
 mod forge_tree;
 mod gear;
 mod glyphs;
@@ -40,6 +41,29 @@ use crate::{Outfit, SpriteId, SpriteSheet, palette};
 
 pub use hero::cloth;
 use hero::cloth_parts;
+
+/// The people of the Hearth camp, at work and talking.
+const FOLK: &[SpriteId] = &[
+    SpriteId::SmithIdle,
+    SpriteId::SmithTalk,
+    SpriteId::QuartermasterIdle,
+    SpriteId::QuartermasterTalk,
+    SpriteId::AlchemistIdle,
+    SpriteId::AlchemistTalk,
+    SpriteId::TailorIdle,
+    SpriteId::TailorTalk,
+    SpriteId::ChroniclerIdle,
+    SpriteId::ChroniclerTalk,
+    SpriteId::StorytellerIdle,
+    SpriteId::StorytellerTalk,
+    SpriteId::KeeperIdle,
+    SpriteId::KeeperTalk,
+];
+
+/// Whether `id` is one of the camp's people.
+pub fn is_folk(id: SpriteId) -> bool {
+    FOLK.contains(&id)
+}
 
 /// The sprites drawn from every side of the isometric view, in
 /// [`crate::FACINGS`] facings.
@@ -102,7 +126,11 @@ const TURNING: &[SpriteId] = &[
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {
-    if TURNING.contains(&id) || is_friend(id) || turns_as_boss(id) { crate::FACINGS } else { 1 }
+    if TURNING.contains(&id) || is_folk(id) || is_friend(id) || turns_as_boss(id) {
+        crate::FACINGS
+    } else {
+        1
+    }
 }
 
 /// The bosses drawn from every side.
@@ -379,20 +407,20 @@ pub fn dyed(id: SpriteId, dye: Option<[Rgba; 2]>) -> SpriteSheet {
         SpriteId::Horse => foes::horse(),
         SpriteId::Hoofprint => effects::hoofprint(),
         SpriteId::MarshLight => waymarks::marsh_light(),
-        SpriteId::SmithIdle => camp::smith_idle(),
-        SpriteId::SmithTalk => camp::smith_talk(),
-        SpriteId::QuartermasterIdle => camp::quartermaster_idle(),
-        SpriteId::QuartermasterTalk => camp::quartermaster_talk(),
-        SpriteId::AlchemistIdle => camp::alchemist_idle(),
-        SpriteId::AlchemistTalk => camp::alchemist_talk(),
-        SpriteId::TailorIdle => camp::tailor_idle(),
-        SpriteId::TailorTalk => camp::tailor_talk(),
-        SpriteId::ChroniclerIdle => camp::chronicler_idle(),
-        SpriteId::ChroniclerTalk => camp::chronicler_talk(),
-        SpriteId::StorytellerIdle => camp::storyteller_idle(),
-        SpriteId::StorytellerTalk => camp::storyteller_talk(),
-        SpriteId::KeeperIdle => camp::keeper_idle(),
-        SpriteId::KeeperTalk => camp::keeper_talk(),
+        SpriteId::SmithIdle => folk::smith_idle(),
+        SpriteId::SmithTalk => folk::smith_talk(),
+        SpriteId::QuartermasterIdle => folk::quartermaster_idle(),
+        SpriteId::QuartermasterTalk => folk::quartermaster_talk(),
+        SpriteId::AlchemistIdle => folk::alchemist_idle(),
+        SpriteId::AlchemistTalk => folk::alchemist_talk(),
+        SpriteId::TailorIdle => folk::tailor_idle(),
+        SpriteId::TailorTalk => folk::tailor_talk(),
+        SpriteId::ChroniclerIdle => folk::chronicler_idle(),
+        SpriteId::ChroniclerTalk => folk::chronicler_talk(),
+        SpriteId::StorytellerIdle => folk::storyteller_idle(),
+        SpriteId::StorytellerTalk => folk::storyteller_talk(),
+        SpriteId::KeeperIdle => folk::keeper_idle(),
+        SpriteId::KeeperTalk => folk::keeper_talk(),
         SpriteId::CampFire => camp::fire(),
         SpriteId::CampAnvil => camp::anvil(),
         SpriteId::CampRack => camp::rack(),
@@ -771,7 +799,7 @@ fn is_character(id: SpriteId) -> bool {
 fn is_camp(id: SpriteId) -> bool {
     use SpriteId::*;
     let name = format!("{id:?}");
-    ["Smith", "Quartermaster", "Alchemist", "Tailor", "Chronicler", "Keeper", "Camp"]
+    ["Smith", "Quartermaster", "Alchemist", "Tailor", "Chronicler", "Storyteller", "Keeper", "Camp"]
         .iter()
         .any(|kin| name.starts_with(kin))
         && id != CampPortal

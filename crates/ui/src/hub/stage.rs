@@ -47,7 +47,6 @@ pub(super) fn plugin(app: &mut App) {
 /// props and the gate's light.
 pub(crate) const HERO_FPS: f32 = 8.0;
 const IDLE_FPS: f32 = 2.5;
-const TALK_FPS: f32 = 6.0;
 const FIRE_FPS: f32 = 8.0;
 pub(crate) const DRAGON_FPS: f32 = 8.0;
 const PROP_FPS: f32 = 4.0;
@@ -282,8 +281,12 @@ pub(super) fn raise(
             NpcId::SparkBowl => PROP_FPS,
             _ => IDLE_FPS,
         };
-        let folk = stand(&mut commands, &library, sheets(spec.npc).0, fps, at);
+        let id = sheets(spec.npc).0;
+        let folk = stand(&mut commands, &library, id, fps, at);
         commands.entity(folk).insert(Folk(spec.npc));
+        if library.facings(id) > 1 {
+            commands.entity(folk).insert((library.animated(id, fps), Heading::default()));
+        }
         if spec.npc == NpcId::NoticeBoard {
             commands.entity(folk).insert(Shows::Daily);
         }
@@ -541,37 +544,45 @@ pub(crate) fn flutter(
     library.face(&mut sprite, &mut anim, dragon.shown, facing, None);
 }
 
+/// Where on the screen `npc`, who stands at `at`, looks while alone: at what
+/// they work on. The Storyteller plays for the fire and the player both.
+fn work_of(hub: &HubTable, npc: NpcId, at: Vec2) -> Vec2 {
+    let prop = match npc {
+        NpcId::Smith => CampProp::Anvil,
+        NpcId::Quartermaster => CampProp::Rack,
+        NpcId::Alchemist => CampProp::Cauldron,
+        NpcId::Tailor => CampProp::Vats,
+        NpcId::Chronicler => CampProp::Lectern,
+        NpcId::DragonKeeper => CampProp::Roost,
+        _ => return Vec2::new(-1.0, -1.0),
+    };
+    let work = hub.props.iter().find(|spec| spec.prop == prop);
+    work.map_or(Vec2::NEG_Y, |spec| Vec2::from(spec.at) - at)
+}
+
 /// The people talk while they greet the hero, and turn to them when they are
-/// near; else they see to their work.
+/// near; else they turn back to their work.
 fn gesture(
+    time: Res<Time>,
     tuning: Res<Tuning>,
     profile: Res<PlayerProfile>,
     camp: Res<CampHero>,
     library: Res<SpriteLibrary>,
-    mut folk: Query<(&Folk, &mut Sprite, &mut SpriteAnim)>,
+    mut folk: Query<(&Folk, &mut Sprite, &mut SpriteAnim, &mut Heading)>,
 ) {
     let hub = &tuning.hub;
     let near = camp.near(hub, profile.camp_runs());
-    for (&Folk(npc), mut sprite, mut anim) in &mut folk {
-        if matches!(npc, NpcId::RealmGate | NpcId::NoticeBoard | NpcId::SparkBowl) {
-            continue;
-        }
+    for (&Folk(npc), mut sprite, mut anim, mut heading) in &mut folk {
         let Some(spec) = hub.spec(npc) else { continue };
         let talking = camp.talking.is_some_and(|(who, _)| who == npc);
         let (idle, talk) = sheets(npc);
-        let (id, fps) = if talking { (talk, TALK_FPS) } else { (idle, IDLE_FPS) };
-        if sprite.image != library.image(id) {
-            *sprite = library.sprite(id);
-            *anim = SpriteAnim::looping(library.frames(id), fps);
-        }
-        // Drawn facing right; at work they face the middle of their place, and
-        // their props.
-        let middle = hub.middle_of(spec.at).0;
-        let towards = if near == Some(npc) { camp.at.map_or(middle, |at| at.0) } else { middle };
-        let flip = towards < spec.at.0;
-        if sprite.flip_x != flip {
-            sprite.flip_x = flip;
-        }
+        let id = if talking { talk } else { idle };
+        library.switch(&mut sprite, &mut anim, id);
+        let at = Vec2::from(spec.at);
+        let hero = camp.at.filter(|_| talking || near == Some(npc));
+        let look = hero.map_or_else(|| work_of(hub, npc, at), |hero| Vec2::from(hero) - at);
+        let facing = heading.turn(look, time.delta_secs());
+        library.face(&mut sprite, &mut anim, id, facing, None);
     }
 }
 
@@ -873,6 +884,51 @@ mod tests {
             profile.forge = ForgeBuilds::with_active(ForgeBuild::of([ForgeNode::EmberSpark]));
         });
         assert_eq!(shown(&mut app, Shows::Forge), (true, 3), "glowing in the Ember branch's gold");
+    }
+
+    /// Alone they face their work; the hero comes near and they turn to them,
+    /// a facing at a time, wherever the hero stands; and back once they go.
+    #[test]
+    fn people_turn_to_the_hero_and_back_to_their_work() {
+        let mut app = super::super::tests::app();
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(16),
+        ));
+        let hub = HubTable::shipped();
+        let smith = Vec2::from(hub.spec(NpcId::Smith).unwrap().at);
+        // The facing the frame shown belongs to.
+        let facing = |app: &mut App| {
+            let library = app.world().resource::<SpriteLibrary>();
+            let per = library.frames(SpriteId::SmithIdle) / library.facings(SpriteId::SmithIdle);
+            let mut folk = app.world_mut().query::<(&Folk, &Sprite, &SpriteAnim)>();
+            let (_, sprite, anim) = folk.iter(app.world()).find(|(folk, ..)| folk.0 == NpcId::Smith).unwrap();
+            let index = sprite.texture_atlas.as_ref().unwrap().index;
+            assert!((anim.first..anim.first + per).contains(&index), "frame {index} of another facing");
+            assert!(!sprite.flip_x);
+            index / per
+        };
+        let settle = |app: &mut App, at: Vec2| {
+            app.world_mut().resource_mut::<CampHero>().at = Some(at.into());
+            let mut seen = vec![facing(app)];
+            for _ in 0..60 {
+                app.update();
+                seen.push(facing(app));
+            }
+            seen.dedup();
+            seen
+        };
+        let away = Vec2::from(hub.start);
+        let work = facing_toward(work_of(&hub, NpcId::Smith, smith));
+        assert_eq!(settle(&mut app, away).last(), Some(&work), "at the anvil");
+        assert_eq!(work, 2, "which is to his right");
+        assert_eq!(
+            settle(&mut app, smith + Vec2::new(-14.0, 0.0)).last(),
+            Some(&6),
+            "to the hero on his left"
+        );
+        let turn = settle(&mut app, smith + Vec2::new(0.0, -14.0));
+        assert_eq!(turn, [6, 7, 0], "through the facing between, to the hero below");
+        assert_eq!(settle(&mut app, away), [0, 1, 2], "and back to work");
     }
 
     #[test]

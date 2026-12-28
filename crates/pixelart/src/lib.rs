@@ -136,12 +136,17 @@ pub fn margin(id: SpriteId) -> u32 {
     sheets::margin(id)
 }
 
-/// How many frames a second `id` moves at when it stands breathing: a
-/// hero's idle, one slow breath every two seconds. `None` for everything
-/// else, which moves at the pace of whoever shows it.
+/// How many frames a second `id` moves at, for what keeps a pace of its own: a
+/// hero's idle, one slow breath every two seconds, and the camp's people at
+/// work and talking. `None` for everything else, which moves at the pace of
+/// whoever shows it.
 pub fn breath_fps(id: SpriteId) -> Option<f32> {
-    let standing = facings(id) > 1 && format!("{id:?}").starts_with("HeroIdle");
-    standing.then_some(2.0)
+    let name = format!("{id:?}");
+    match () {
+        () if sheets::is_folk(id) => Some(if name.ends_with("Talk") { 4.0 } else { 5.0 }),
+        () if facings(id) > 1 && name.starts_with("HeroIdle") => Some(2.0),
+        () => None,
+    }
 }
 
 /// An outfit a hero can wear instead of their own look (a skin): drawn

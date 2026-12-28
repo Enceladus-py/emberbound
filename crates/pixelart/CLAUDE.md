@@ -8,4 +8,5 @@ Every sprite and the pixel font, drawn in code (no deps, engine-free). Check: `s
 - `sculpt.rs`: creatures posed once in 3D (balls, limbs, fins, dots) and drawn from all eight sides, frame by frame; `sheets/companion.rs`, `sheets/dragons.rs`, `sheets/brutes.rs`, `sheets/summoners.rs` and `sheets/sentinels.rs` use it. New turning creatures should too (list a boss in `sheets::turns_as_boss`).
 - `canvas.rs` (RGBA surface, ASCII-art loader), `palette.rs` (the 32 shared colours: use these), `font.rs`, `fire.rs` (menu bonfire).
 - Tests (`tests.rs`, `tests/`): frames not empty, outlines, every look distinct. Art direction: `docs/art.md`.
+- `sheets/folk.rs`: the camp's people, 8 directions: bodies drawn by hand, arms and tools posed in 3D.
 - `examples/icon.rs`: the web version's icons, drawn from the Android app's vector files as Trunk builds the page.
