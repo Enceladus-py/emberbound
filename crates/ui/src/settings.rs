@@ -63,6 +63,12 @@ fn version_line(version: &str, build: Option<&str>) -> String {
 /// The privacy policy has a page to link to, and the device a browser for it.
 const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
 
+/// Where to write to. The address stays out of the capitals: Turkish ones
+/// would dot the I of "gmail", which is another address.
+fn contact_line(lang: Lang) -> String {
+    say(lang, Key::ContactAt).replace("{0}", privacy::CONTACT)
+}
+
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
 /// Two columns of this fit the 960 design pixel minimum width.
@@ -548,7 +554,7 @@ fn adjust(
                 // For a device with no mail app. An armed reset stands down
                 // with its warning.
                 commands.remove_resource::<ResetArmed>();
-                write_notice(&mut notice, say_with(language.0, Key::ContactAt, &[&privacy::CONTACT]));
+                write_notice(&mut notice, contact_line(language.0));
             }
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
@@ -691,7 +697,10 @@ mod tests {
         press(&mut app, Row::Contact);
         assert!(!app.world().contains_resource::<ResetArmed>());
         let mut notice = app.world_mut().query_filtered::<&Text, With<Notice>>();
-        assert!(notice.single(app.world()).unwrap().0.to_lowercase().contains(privacy::CONTACT));
+        assert_eq!(notice.single(app.world()).unwrap().0, contact_line(Lang::En));
+        for lang in Lang::ALL {
+            assert!(contact_line(lang).ends_with(privacy::CONTACT), "{lang:?}");
+        }
     }
 
     #[test]
