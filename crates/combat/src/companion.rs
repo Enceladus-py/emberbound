@@ -32,8 +32,9 @@ use crate::beam::Sweep;
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
 const COMPANION_Z: f32 = layer::PROJECTILE - 1.0;
-/// Below this speed on the screen it looks where the hero does, not where it drifts.
-const TURN_SPEED: f32 = 6.0;
+/// Below this speed over the ground it looks where the hero does, not where
+/// it goes: well over the drift of its hovering beside them (about 12).
+const TURN_SPEED: f32 = 25.0;
 /// Seconds it draws its head back before a breath, and holds its jaws open after.
 const DRAWS_BREATH: f32 = 0.16;
 const BREATHES: f32 = 0.24;
@@ -621,6 +622,29 @@ mod tests {
             assert!(run_east(&mut app, hero, 1), "down at column {}", column(&app));
         }
         assert!(!run_east(&mut app, hero, 6), "on the far shore");
+    }
+
+    /// Hovering beside a hero who stands still, it looks where they look and
+    /// doesn't turn round with its drift; flying after them, where it goes.
+    #[test]
+    fn hovering_it_looks_where_the_hero_does() {
+        let (mut app, hero, cinder) = app((follow, aim_and_fire).chain());
+        // The run's clock, which its wander goes by.
+        app.add_systems(PreUpdate, |mut run: ResMut<RunStats>| run.elapsed += DT);
+        for _ in 0..60 {
+            app.update();
+        }
+        for _ in 0..200 {
+            app.update();
+            assert_eq!(flight(&mut app, cinder).looks, Vec2::X);
+        }
+        app.world_mut().get_mut::<Facing>(hero).unwrap().0 = Vec2::NEG_Y;
+        for _ in 0..30 {
+            app.world_mut().get_mut::<Transform>(hero).unwrap().translation.y += 80.0 * DT;
+            app.update();
+        }
+        let looks = flight(&mut app, cinder).looks.normalize();
+        assert!(looks.y > 0.9, "it looks where it flies: {looks}");
     }
 
     /// It turns to its foe on the screen, draws its head back before a breath
