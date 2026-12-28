@@ -182,6 +182,11 @@ pub struct Announce {
     pub subtitle: String,
 }
 
+/// Written by `world`'s view as the fallen hero hits the ground there, for the
+/// 3D view to throw up what lies on it. Presentation only: the views add it.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct HeroLanded(pub Vec2);
+
 /// One-shot visual effects, rendered by `ui`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FxKind {

@@ -149,6 +149,29 @@ pub fn breath_fps(id: SpriteId) -> Option<f32> {
     }
 }
 
+/// What a hero's sheet of deeds shows (`HeroDeed` and its kin), each some of a
+/// facing's frames, played once through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deed {
+    /// The spring, two frames of the stride and the skid.
+    Dash,
+    /// Thrown back by a blow, and catching themselves.
+    Flinch,
+    /// Struck down: reeling, the knees giving, over, down, a bounce, still.
+    Fall,
+}
+
+impl Deed {
+    /// Its frames of a facing: the first, and how many.
+    pub const fn frames(self) -> (usize, usize) {
+        match self {
+            Deed::Dash => (0, 4),
+            Deed::Flinch => (4, 2),
+            Deed::Fall => (6, 6),
+        }
+    }
+}
+
 /// An outfit a hero can wear instead of their own look (a skin): drawn
 /// from every side like the hero's own look, holding the same weapons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

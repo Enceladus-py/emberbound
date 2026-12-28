@@ -50,17 +50,24 @@ crates/world/src/camera.rs TURNED_REACH cosmetic: how far a turned view's corner
 crates/world/src/camera.rs TURNED_VIEW_HEIGHT cosmetic: the turned view's least and most height
 crates/world/src/hero.rs ANIMATION_FPS cosmetic: animation rate
 crates/world/src/hero.rs CAST_SECONDS cosmetic: how long the casting pose shows
+crates/world/src/hero.rs DASH_FRAMES cosmetic: when each frame of a dash shows
+crates/world/src/hero.rs FALL_FRAMES cosmetic: when each frame of the fall shows
+crates/world/src/hero.rs FLINCH_EVERY cosmetic: how often a flinch shows
+crates/world/src/hero.rs FLINCH_SECONDS cosmetic: how long a flinch shows
 crates/world/src/hero.rs GHOST_ALPHA cosmetic: after-image alpha
 crates/world/src/hero.rs GHOST_EVERY cosmetic: after-images along a dash
 crates/world/src/hero.rs GHOST_SECONDS cosmetic: an after-image's fade
 crates/world/src/hero.rs GLINT_OFFSET cosmetic: where a primed weapon glints
 crates/world/src/hero.rs GLINT_TWINKLE cosmetic: the glint's twinkle
+crates/world/src/hero.rs LANDING cosmetic: the frame of the fall that hits the ground
 crates/world/src/hero.rs RAPID_COOLDOWN cosmetic: when the strike pose is held between blows
 crates/world/src/hero.rs RAPID_SLACK cosmetic: how long the strike pose is held
+crates/world/src/hero.rs REEL_SECONDS cosmetic: how long a flinch leans back
 crates/world/src/hero.rs SEAT cosmetic: how high a rider is drawn
 crates/world/src/hero.rs SEAT_SECONDS cosmetic: animation time
 crates/world/src/hero.rs SHADOW_OFFSET_Y cosmetic: where the shadow is drawn
 crates/world/src/hero.rs SHADOW_OFFSET_Z cosmetic: z layer
+crates/world/src/hero.rs SKID_SECONDS cosmetic: how long a dash skids to a stop
 crates/world/src/hero.rs STRIKE_SECONDS cosmetic: how long the strike pose shows
 crates/world/src/hero.rs STRIKE_SHARE cosmetic: how long the strike pose shows
 crates/world/src/hero.rs WARD_FPS cosmetic: animation rate

@@ -1148,6 +1148,37 @@ pub fn strike(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
         .collect()
 }
 
+/// Dash, flinch and fall (see [`super::deeds`]), from every side.
+pub fn deeds(arm: Arm, outfit: Option<Outfit>) -> Vec<Canvas> {
+    let wear = wear(outfit);
+    let poses: Vec<super::deeds::Poses> = (0..SIDES.len())
+        .map(|i| {
+            let side = SIDES[i];
+            let blown = |by: i32| match side.trail {
+                0 => Billow { sway: 0, lift: 2, flare: 1 },
+                trail => Billow { sway: by * trail, lift: 1, flare: 0 },
+            };
+            let held = side.grips[weapon_index(arm)][0];
+            // The staff falls along her body, under her.
+            let laid = match arm {
+                Arm::Staff => grip(if side.trail < 0 { 9 } else { 6 }, 10, 0, -1, false),
+                _ => held,
+            };
+            let pose = |hem: usize, bob, billow| {
+                frame(i, wear, arm, &side.hems[hem], bob, billow, held, 0, Flourish::None, 0)
+            };
+            super::deeds::Poses {
+                ready: pose(0, DOWN, blown(1)),
+                stride: pose(5, DOWN, blown(3)),
+                reel: pose(5, UP, blown(-2)),
+                limp: pose(0, UP, REST),
+                down: frame(i, wear, arm, &side.hems[0], UP, REST, laid, 0, Flourish::None, 0),
+            }
+        })
+        .collect();
+    super::deeds::frames(&poses)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

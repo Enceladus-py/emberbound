@@ -52,6 +52,14 @@ holding a deed's frame while it is given one. In 3D a big figure's sheet is
 16 to 33 MB of models, so `view3d` lets go of those not seen for a while: look
 at the size before adding frames or sides to a boss.
 
+What a hero does now and then, a dash, a flinch and a fall (`HeroDeed…`,
+`crates/pixelart/src/sheets/deeds.rs`), is posed from the hero's own hand-drawn
+layers and then leaned, sunk or laid down, so every weapon and outfit moves
+alike without being drawn again.
+
+Where a horde or a tree covers the hero in a run, they show through it in
+their own colours with a golden rim (`crates/view3d/src/through.rs`).
+
 The camp's people (`sheets/folk.rs`) stand between the two: bodies drawn by hand
 from five sides and mirrored for the rest, with arms and tools posed in 3D over
 them.

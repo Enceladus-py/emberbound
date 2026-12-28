@@ -25,7 +25,10 @@ const DAZE_TINT: Color = Color::srgb(0.62, 0.62, 0.68);
 const POISON_TINT: Color = Color::srgb(0.62, 1.0, 0.5);
 /// Blinks per second while the hero is invulnerable.
 const BLINK_RATE: f32 = 12.0;
-const BLINK_ALPHA: f32 = 0.35;
+const BLINK_ALPHA: f32 = 0.6;
+/// Seconds of cover before the blink starts: the flinch from the blow is
+/// seen first.
+const BLINK_AFTER: f32 = 0.2;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Flashes>().add_systems(OnExit(GameState::InRun), forget_flashes).add_systems(
@@ -125,12 +128,19 @@ fn show_poison(flashes: Res<Flashes>, mut hero: Single<(Entity, &mut Sprite, Has
 /// Runs after the flash systems so the blink keeps whatever tint is active.
 /// A lunge's cover (the Katana's cut, [`Lunging`]) is a move made, not a hit
 /// taken: no blink for it, nor for the Bastion's Bulwark ([`Guarding`]), a
-/// block shown by its own ward.
+/// block shown by its own ward. The fallen lie still.
 fn blink_hero(
     time: Res<Time>,
-    mut hero: Single<(&mut Sprite, Has<Invulnerable>, Has<Lunging>, Has<Guarding>), With<Player>>,
+    mut hero: Single<
+        (&mut Sprite, Option<&Invulnerable>, Has<Lunging>, Has<Guarding>, Option<&Health>),
+        With<Player>,
+    >,
 ) {
-    let blink_off = hero.1 && !hero.2 && !hero.3 && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
+    let fallen = hero.4.is_some_and(|health| health.is_dead());
+    // By the cover's own clock: one may follow another without a gap.
+    let covered = hero.1.is_some_and(|cover| cover.0.elapsed_secs() > BLINK_AFTER);
+    let blinks = covered && !hero.2 && !hero.3 && !fallen;
+    let blink_off = blinks && (time.elapsed_secs() * BLINK_RATE).fract() < 0.5;
     let alpha = if blink_off { BLINK_ALPHA } else { 1.0 };
     if hero.0.color.alpha() != alpha {
         hero.0.color.set_alpha(alpha);
@@ -145,12 +155,19 @@ mod tests {
 
     use super::*;
 
+    /// Runs the cover's clock, as `combat` does in the game.
+    fn run_out(time: Res<Time>, mut covers: Query<&mut Invulnerable>) {
+        for mut cover in &mut covers {
+            cover.0.tick(time.delta());
+        }
+    }
+
     /// Alpha of the hero over a second of frames, with `bundle` on them.
     fn alphas(bundle: impl Bundle) -> Vec<f32> {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.01)))
-            .add_systems(Update, blink_hero);
+            .add_systems(Update, (run_out, blink_hero).chain());
         let hero = app.world_mut().spawn((Player, Sprite::default(), bundle)).id();
         (0..100)
             .map(|_| {
@@ -158,6 +175,23 @@ mod tests {
                 app.world().get::<Sprite>(hero).unwrap().color.alpha()
             })
             .collect()
+    }
+
+    #[test]
+    fn the_blink_waits_for_the_flinch() {
+        let alphas = alphas(Invulnerable::seconds(10.0));
+        // 0.01 s a frame.
+        assert!(alphas[..20].iter().all(|a| *a == 1.0), "{alphas:?}");
+        assert!(alphas[20..40].contains(&BLINK_ALPHA), "{alphas:?}");
+    }
+
+    #[test]
+    fn a_fallen_hero_does_not_blink() {
+        let mercy = || Invulnerable::seconds(10.0);
+        let mut dead = Health::full(10.0);
+        dead.damage(10.0);
+        assert!(alphas((mercy(), Health::full(10.0))).contains(&BLINK_ALPHA), "the hurt blink");
+        assert!(!alphas((mercy(), dead)).contains(&BLINK_ALPHA), "the fallen lie still");
     }
 
     #[test]

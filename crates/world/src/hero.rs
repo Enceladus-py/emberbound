@@ -7,10 +7,10 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Aim, Armor, Body, DashCooldown, Facing, GameCue, GameSet, GameState, Guarding, Health, HeroState,
-    Invulnerable, Knockback, Lunge, Lunging, Owner, Player, PlayerIntent, Primed, Riding, RunSetup,
-    SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, Velocity, YSort,
-    facing_toward, hero_cycle, hero_strike, hero_tumble,
+    ActorKind, Aim, Armor, Body, DamageApplied, DashCooldown, Deed, Facing, GameCue, GameSet, GameState,
+    Guarding, Health, HeroLanded, HeroState, Invulnerable, Knockback, Lunge, Lunging, Owner, Player,
+    PlayerIntent, Primed, Riding, RunSetup, SignatureUsed, SpriteAnim, SpriteId, SpriteLibrary, Team,
+    Terrain, Tuning, Velocity, YSort, facing_toward, hero_cycle, hero_deeds, hero_strike, hero_tumble,
 };
 use emberbound_domain::math;
 use emberbound_domain::roster::{Signature, WeaponPattern};
@@ -306,6 +306,92 @@ fn strike_hold(cooldown: f32) -> f32 {
 #[derive(Resource, Default)]
 struct StrikePose(f32, f32);
 
+/// How far along its way the dash's spring and first stride end; the second
+/// stride lasts until it is over, and the skid this many seconds past it.
+const DASH_FRAMES: [f32; 2] = [0.2, 0.6];
+const SKID_SECONDS: f32 = 0.09;
+/// Seconds a flinch shows, how many of them thrown back, and the least
+/// from one to the next: a poison's bites don't keep the hero reeling.
+const FLINCH_SECONDS: f32 = 0.2;
+const REEL_SECONDS: f32 = 0.11;
+const FLINCH_EVERY: f32 = 0.6;
+/// Seconds after the deadly blow at which each frame of the fall but the
+/// first begins, and which of them is the landing.
+const FALL_FRAMES: [f32; 5] = [0.14, 0.32, 0.44, 0.52, 0.62];
+const LANDING: usize = 3;
+
+/// The deed ([`Deed`]) the hero is seen doing. Presentation only.
+#[derive(Resource, Default)]
+struct Acting {
+    /// The way a dash goes on the screen, and the seconds of skid left.
+    skid: (usize, f32),
+    /// Seconds since the last flinch began, if there was one.
+    flinch: Option<f32>,
+    /// The facing the hero fell in, and for how long they have been falling.
+    fall: Option<(usize, f32)>,
+}
+
+impl Acting {
+    /// The frame of the fall `seconds` after the deadly blow.
+    fn fall_frame(seconds: f32) -> usize {
+        FALL_FRAMES.iter().filter(|&&begins| seconds >= begins).count()
+    }
+
+    /// The deed to show, if any but a dash under way: its facing (the
+    /// hero's own for none) and its frame.
+    fn shown(&self) -> Option<(Option<usize>, Deed, usize)> {
+        if let Some((facing, seconds)) = self.fall {
+            return Some((Some(facing), Deed::Fall, Self::fall_frame(seconds)));
+        }
+        if self.skid.1 > 0.0 {
+            return Some((Some(self.skid.0), Deed::Dash, 3));
+        }
+        None
+    }
+
+    /// The flinch's frame, while it lasts.
+    fn flinching(&self) -> Option<usize> {
+        self.flinch.filter(|&seconds| seconds < FLINCH_SECONDS).map(|s| usize::from(s >= REEL_SECONDS))
+    }
+}
+
+/// Follows what the hero does and what is done to them, for [`animate_hero`]
+/// to show: the dash and its skid, the flinch from a blow, and the fall,
+/// told of ([`HeroLanded`]) as they land.
+fn follow_deeds(
+    time: Res<Time>,
+    mut hits: MessageReader<DamageApplied>,
+    mut acting: ResMut<Acting>,
+    mut landing: MessageWriter<HeroLanded>,
+    player: Single<(&Transform, &Facing, &Dash, &Health, Has<Riding>), With<Player>>,
+) {
+    let (transform, facing, dash, health, riding) = *player;
+    let dt = time.delta_secs();
+    let view = emberbound_core::ViewAngle::get();
+    acting.skid.1 = (acting.skid.1 - dt).max(0.0);
+    acting.flinch = acting.flinch.map(|seconds| seconds + dt);
+    let struck = hits.read().any(|hit| hit.victim == ActorKind::Hero && hit.amount > 0.0);
+    if health.is_dead() {
+        let (side, before) = acting
+            .fall
+            .map_or((facing_toward(view.to_screen(facing.0)), None), |(side, age)| (side, Some(age)));
+        let now = before.map_or(0.0, |age| age + dt);
+        let landed = |seconds: f32| Acting::fall_frame(seconds) >= LANDING;
+        if landed(now) && !before.is_some_and(landed) {
+            landing.write(HeroLanded(transform.translation.truncate()));
+        }
+        *acting = Acting { fall: Some((side, now)), ..default() };
+        return;
+    }
+    acting.fall = None;
+    if struck && !riding && acting.flinch.is_none_or(|seconds| seconds >= FLINCH_EVERY) {
+        acting.flinch = Some(0.0);
+    }
+    if dash.remaining > 0.0 && !dash.lunge && !dash.keep_facing && !riding {
+        acting.skid = (facing_toward(view.to_screen(dash.direction)), SKID_SECONDS);
+    }
+}
+
 /// Picks the pose, the weapon's strike for a moment after each blow
 /// (`GameCue::SwordSwing`), else the idle or walk cycle, and turns it to
 /// look where the hero faces: one of eight facings for a look drawn from
@@ -324,6 +410,7 @@ fn animate_hero(
     tuning: Res<Tuning>,
     mut cues: MessageReader<GameCue>,
     mut strike: ResMut<StrikePose>,
+    acting: Res<Acting>,
     mut player: Single<
         (&Velocity, &Facing, &Dash, Option<&Health>, Has<Riding>, &mut Sprite, &mut SpriteAnim),
         With<Player>,
@@ -355,8 +442,32 @@ fn animate_hero(
         anim.timer.reset();
         return;
     }
+    let deeds = hero_deeds(hero.weapon);
+    let mut act = |deed: Deed, side: Option<usize>, frame: usize| {
+        library.switch(sprite, anim, deeds);
+        sprite.flip_x = false;
+        let side = side.unwrap_or_else(|| facing_toward(on_screen));
+        library.face(sprite, anim, deeds, side, Some(deed.frames().0 + frame));
+        anim.timer.reset();
+    };
+    // The dash's stride is set by how far it has gone, like the roll.
+    if dash.remaining > 0.0 && !dash.lunge && !*riding {
+        let done = 1.0 - dash.remaining / tuning.roster.movement.dash_seconds;
+        let frame = DASH_FRAMES.iter().filter(|&&ends| done >= ends).count();
+        act(Deed::Dash, Some(acting.skid.0), frame);
+        return;
+    }
+    if let Some((side, deed, frame)) = acting.shown() {
+        act(deed, side, frame);
+        return;
+    }
     let striking =
         if whirls { intent.attack && !health.is_some_and(|health| health.is_dead()) } else { strike.0 > 0.0 };
+    // A blow of their own shows over one they take.
+    if let Some(frame) = acting.flinching().filter(|_| !striking && !*riding) {
+        act(Deed::Flinch, None, frame);
+        return;
+    }
     let pose = if striking { hero_strike(hero.weapon) } else { hero_cycle(hero.weapon, walks) };
     library.switch(sprite, anim, pose);
     if library.facings(pose) > 1 {
@@ -601,10 +712,16 @@ fn fade_afterimages(
 pub(crate) fn register_view(app: &mut App) {
     app.init_resource::<StrikePose>()
         .init_resource::<Trail>()
-        .add_systems(OnEnter(GameState::InRun), |mut strike: ResMut<StrikePose>, mut trail: ResMut<Trail>| {
-            strike.0 = 0.0;
-            trail.0 = 0.0;
-        })
+        .init_resource::<Acting>()
+        .add_message::<HeroLanded>()
+        .add_systems(
+            OnEnter(GameState::InRun),
+            |mut strike: ResMut<StrikePose>, mut trail: ResMut<Trail>, mut acting: ResMut<Acting>| {
+                strike.0 = 0.0;
+                trail.0 = 0.0;
+                *acting = Acting::default();
+            },
+        )
         .add_systems(
             Update,
             (
@@ -617,12 +734,12 @@ pub(crate) fn register_view(app: &mut App) {
                 show_ward,
             )
                 .chain()
-                .before(animate_hero)
+                .before(follow_deeds)
                 .run_if(in_state(GameState::InRun)),
         )
         .add_systems(
             Update,
-            (animate_hero, take_seat)
+            (follow_deeds, animate_hero, take_seat)
                 .chain()
                 .before(emberbound_core::animate_sprites)
                 .run_if(in_state(GameState::InRun)),
@@ -1009,15 +1126,128 @@ mod tests {
             .add_plugins(CorePlugin)
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(0.05)))
             .init_resource::<StrikePose>()
-            .add_systems(Update, animate_hero);
+            .init_resource::<Acting>()
+            .add_message::<HeroLanded>()
+            .add_systems(Update, (follow_deeds, animate_hero).chain());
         let tuning = app.world().resource::<Tuning>().clone();
         *app.world_mut().resource_mut::<HeroState>() = HeroState::new(&tuning, who, weapon);
         let (sprite, anim) = app.world().resource::<SpriteLibrary>().animated(hero_cycle(weapon, false), 8.0);
         let hero = app
             .world_mut()
-            .spawn((Player, Dash::default(), Velocity(Vec2::X), Facing(Vec2::X), sprite, anim))
+            .spawn((
+                Player,
+                Dash::default(),
+                Velocity(Vec2::X),
+                Facing(Vec2::X),
+                Health::full(100.0),
+                Transform::default(),
+                sprite,
+                anim,
+            ))
             .id();
         (app, hero)
+    }
+
+    /// The frame of its facing `hero` shows.
+    fn phase(app: &App, hero: Entity) -> usize {
+        let hero = app.world().entity(hero);
+        let atlas = hero.get::<Sprite>().unwrap().texture_atlas.as_ref().unwrap();
+        atlas.index - hero.get::<SpriteAnim>().unwrap().first
+    }
+
+    /// A blow on `hero` for `amount`, taken off their health.
+    fn struck(app: &mut App, hero: Entity, amount: f32) {
+        let mut health = app.world_mut().get_mut::<Health>(hero).unwrap();
+        health.damage(amount);
+        let fatal = health.is_dead();
+        app.world_mut().write_message(DamageApplied {
+            target: hero,
+            victim: ActorKind::Hero,
+            amount,
+            critical: false,
+            position: Vec2::ZERO,
+            fatal,
+        });
+    }
+
+    /// A deadly blow plays the fall once, frame after frame, the way the
+    /// hero looked as it landed, and leaves them lying there until they are
+    /// revived.
+    #[test]
+    fn a_fallen_hero_falls_and_stays_down() {
+        let (mut app, hero) = posing(HeroId::Warrior, WeaponId::Spear);
+        app.update();
+        struck(&mut app, hero, 1000.0);
+        let (first, count) = Deed::Fall.frames();
+        let (mut seen, mut landings) = (Vec::new(), 0);
+        for _ in 0..28 {
+            app.update();
+            landings += app.world_mut().resource_mut::<Messages<HeroLanded>>().drain().count();
+            assert!(shows(&app, hero, hero_deeds(WeaponId::Spear)));
+            seen.push(phase(&app, hero));
+            // Turning the aim about turns no body.
+            app.world_mut().get_mut::<Facing>(hero).unwrap().0 = Vec2::NEG_X;
+        }
+        assert_eq!(landings, 1, "they hit the ground once");
+        assert!(seen.is_sorted(), "{seen:?}");
+        assert_eq!((seen[0], seen[27]), (first, first + count - 1), "{seen:?}");
+        seen.dedup();
+        assert_eq!(seen.len(), count, "every frame shows: {seen:?}");
+
+        app.world_mut().get_mut::<Health>(hero).unwrap().revive(0.5);
+        app.update();
+        assert!(shows(&app, hero, hero_cycle(WeaponId::Spear, true)), "revived, on their feet");
+    }
+
+    /// A blow makes the hero flinch for a moment, but a poison's bites one
+    /// after another do not keep them reeling.
+    #[test]
+    fn a_blow_makes_the_hero_flinch_now_and_then() {
+        let (mut app, hero) = posing(HeroId::Warrior, WeaponId::Spear);
+        app.update();
+        let flinching = (0..12)
+            .filter(|_| {
+                struck(&mut app, hero, 1.0);
+                app.update();
+                shows(&app, hero, hero_deeds(WeaponId::Spear))
+            })
+            .count();
+        assert!((3..=6).contains(&flinching), "{flinching} of 12");
+    }
+
+    /// The dash strides the way it goes, wherever the hero aims, and ends in
+    /// a skid; a blow's lunge keeps its strike pose.
+    #[test]
+    fn a_dash_strides_and_skids() {
+        let (mut app, hero) = posing(HeroId::Warrior, WeaponId::Spear);
+        let dash_seconds = app.world().resource::<Tuning>().roster.movement.dash_seconds;
+        let mut seen = Vec::new();
+        for left in [0.95, 0.5, 0.1] {
+            let mut dash = app.world_mut().get_mut::<Dash>(hero).unwrap();
+            (dash.remaining, dash.direction) = (dash_seconds * left, Vec2::NEG_X);
+            app.update();
+            assert!(shows(&app, hero, hero_deeds(WeaponId::Spear)), "{left}");
+            seen.push(phase(&app, hero));
+        }
+        let side = app.world().get::<SpriteAnim>(hero).unwrap().first;
+        app.world_mut().get_mut::<Dash>(hero).unwrap().remaining = 0.0;
+        app.update();
+        seen.push(phase(&app, hero));
+        assert_eq!(seen, [0, 1, 2, 3]);
+        let way = facing_toward(emberbound_core::ViewAngle::get().to_screen(Vec2::NEG_X));
+        assert_eq!(
+            side,
+            way * app.world().resource::<SpriteLibrary>().frames(hero_deeds(WeaponId::Spear)) / 8
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(shows(&app, hero, hero_cycle(WeaponId::Spear, true)), "and on their way");
+
+        let mut dash = app.world_mut().get_mut::<Dash>(hero).unwrap();
+        (dash.remaining, dash.lunge) = (dash_seconds, true);
+        app.update();
+        assert!(!shows(&app, hero, hero_deeds(WeaponId::Spear)), "a lunge is a blow's");
     }
 
     #[test]

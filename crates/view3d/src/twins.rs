@@ -485,6 +485,13 @@ pub(crate) struct Twins {
     hidden: Vec<Entity>,
 }
 
+impl Twins {
+    /// The twin of `sprite`, if it has one.
+    pub(crate) fn of(&self, sprite: Entity) -> Option<Entity> {
+        self.of.get(&sprite).map(|shown| shown.twin)
+    }
+}
+
 /// The glow drawn round each shot in flight ([`Class::flies`]), by its
 /// sprite, and the frame it was last kept on.
 #[derive(Resource, Debug, Default)]

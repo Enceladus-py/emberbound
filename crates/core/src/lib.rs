@@ -56,7 +56,7 @@ pub use state::*;
 pub use touch::*;
 pub use view::ViewAngle;
 
-pub use emberbound_pixelart::{BoonGlyph, SpriteId};
+pub use emberbound_pixelart::{BoonGlyph, Deed, SpriteId};
 
 use bevy::prelude::*;
 

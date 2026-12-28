@@ -34,6 +34,24 @@ fn every_sprite_rasterises_with_consistent_frames() {
 fn documented_size(id: SpriteId) -> (u32, u32) {
     use SpriteId::*;
     match id {
+        HeroDeed
+        | HeroDeedGreatsword
+        | HeroDeedSpear
+        | HeroDeedRanger
+        | HeroDeedRangerCrossbow
+        | HeroDeedRangerGlaive
+        | HeroDeedEmberseer
+        | HeroDeedEmberseerTome
+        | HeroDeedEmberseerRod
+        | HeroDeedDuelist
+        | HeroDeedDuelistKatana
+        | HeroDeedDuelistKnives
+        | HeroDeedBastion
+        | HeroDeedBastionHammer
+        | HeroDeedBastionHalberd
+        | HeroDeedWyrmcaller
+        | HeroDeedWyrmcallerWhistle
+        | HeroDeedWyrmcallerFlail => (24, 24),
         SlashArc | FlameCone | ShieldBash | BulwarkWard | ComboArc | ComboBurst => (24, 24),
         ShotGlow => (24, 12),
         ThrustStreak => (24, 8),
