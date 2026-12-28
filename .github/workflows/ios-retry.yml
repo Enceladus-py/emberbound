@@ -1,0 +1,63 @@
+name: iOS retry
+
+# GitHub sometimes has no Mac free for a job of the iOS workflow, and the job
+# fails without having started. When a run on main fails, this waits and runs
+# its failed jobs again, twice at most; what passed is kept. The app still has
+# to run in the simulator before it is published. See docs/mobile.md.
+on:
+  workflow_run:
+    workflows: [iOS]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Run the failed jobs again
+    # Only a first attempt: the loop below follows the later ones itself.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Wait, then try again
+        run: |
+          # Asks again when GitHub does not answer, so that a gap never reads as a result.
+          ask() { until gh api "$1" -q "$2"; do sleep 30; done; }
+          attempt() { ask "repos/$GH_REPO/actions/runs/$RUN" "$1"; }
+          newest() {
+            ask "repos/$GH_REPO/actions/workflows/ios.yml/runs?branch=main&per_page=20" \
+              '[.workflow_runs[] | select(.event != "pull_request") | .id] | max'
+          }
+          for wait in 20 40; do
+            before="$(attempt .run_attempt)"
+            echo "Attempt $before failed. Trying again in $wait minutes."
+            sleep "${wait}m"
+            # Someone may have run it again by hand meanwhile.
+            if [ "$(attempt .run_attempt)" != "$before" ]; then
+              echo "It was already run again."
+              exit 0
+            fi
+            # An older app must not take the place of a newer one.
+            if [ "$(newest)" != "$RUN" ]; then
+              echo "A newer run has taken over."
+              exit 0
+            fi
+            gh run rerun "$RUN" --failed
+            # Until the new attempt is the one that shows.
+            until [ "$(attempt .run_attempt)" != "$before" ]; do sleep 10; done
+            until [ "$(attempt .status)" = completed ]; do sleep 60; done
+            result="$(attempt .conclusion)"
+            echo "Attempt $((before + 1)): $result"
+            if [ "$result" != failure ]; then exit 0; fi
+          done
+          echo "::error::The iOS run still fails after two more tries."
+          exit 1
