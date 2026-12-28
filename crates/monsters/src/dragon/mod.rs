@@ -54,6 +54,8 @@ pub(crate) struct DragonBrain {
     /// Start angle of the next nova, rotated after each one.
     nova_angle: f32,
     summon_in: f32,
+    /// Seconds since it last breathed or burst, for the look of it.
+    since_breath: f32,
 }
 
 impl DragonBrain {
@@ -70,6 +72,7 @@ impl DragonBrain {
             nova_in: pattern.nova_cooldown * 0.5,
             nova_angle: 0.0,
             summon_in: rules.first_summon_delay,
+            since_breath: f32::INFINITY,
         }
     }
 }
@@ -86,6 +89,7 @@ pub(crate) fn plugin(app: &mut App) {
             ash::flood,
             attacks::summon,
             flight::telegraph,
+            flight::pose,
         )
             .chain()
             .run_if(hero_alive)

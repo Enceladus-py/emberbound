@@ -12,6 +12,7 @@ use super::attacks::breathe;
 use super::{Action, DragonBrain};
 use crate::ai::by_place;
 use crate::hero::HeroPos;
+use crate::posture::Turns;
 
 // How fast and how often an enraged dragon flies and breathes, how it
 // keeps to its orbit and catches up, its telegraphs' seconds and its
@@ -25,6 +26,11 @@ const CHARGE_COIL: f32 = 0.14;
 const CHARGE_TREMBLE: f32 = 0.04;
 const CHARGE_TREMBLE_RATE: f32 = 45.0;
 const CHARGE_STRETCH: Vec3 = Vec3::new(1.12, 0.92, 1.0);
+/// How long (seconds) its jaws stay open after a breath or a nova.
+const ROARS: f32 = 0.35;
+/// Its frames past those of its flight: reared back, and striking.
+const REARING_FRAME: usize = 6;
+const STRIKING_FRAME: usize = 7;
 
 /// Velocity that brings the dragon to its orbit distance and circles there.
 fn orbit_velocity(brain: &DragonBrain, rules: &DragonRules, to_hero: Vec2, distance: f32) -> Vec2 {
@@ -83,6 +89,7 @@ pub(super) fn fly(
             }
             Action::BreathWindup { left } if left <= dt => {
                 breathe(&brain.spec, &brain.pattern, rules, position, to_hero, &mut projectiles);
+                brain.since_breath = 0.0;
                 let rate = if brain.enraged { rules.enraged_breath_rate } else { 1.0 };
                 brain.breath_in = brain.pattern.breath_cooldown / rate;
                 Action::Orbit
@@ -140,6 +147,20 @@ pub(super) fn telegraph(
         if transform.scale != scale {
             transform.scale = scale;
         }
+    }
+}
+
+/// Rears back before a breath or a charge, and strikes with its jaws open as
+/// it breathes, bursts or charges, looking where it charges.
+pub(super) fn pose(time: Res<Time>, mut dragons: Query<(&mut DragonBrain, &mut Turns), With<Dragon>>) {
+    for (mut brain, mut turns) in &mut dragons {
+        let roars = brain.since_breath < ROARS;
+        brain.since_breath += time.delta_secs();
+        (turns.deed, turns.looks) = match brain.action {
+            Action::BreathWindup { .. } | Action::ChargeWindup { .. } => (Some(REARING_FRAME), None),
+            Action::Charge { direction, .. } => (Some(STRIKING_FRAME), Some(direction)),
+            Action::Orbit => (roars.then_some(STRIKING_FRAME), None),
+        };
     }
 }
 
@@ -305,5 +326,51 @@ mod tests {
         let drawn = sides([80.0, 140.0]);
         assert_ne!(drawn[0], drawn[1]);
         assert_eq!(sides([140.0, 80.0]), drawn);
+    }
+
+    /// It turns to the hero, never flips, rears back before a breath and
+    /// opens its jaws as it breathes, and looks where it charges even when
+    /// the hero has stepped aside.
+    #[test]
+    fn it_turns_rears_back_and_strikes() {
+        use crate::posture::{Turns, face_hero};
+        use emberbound_core::{Facing, SpriteAnim, SpriteId, SpriteLibrary, facing_toward};
+
+        let mut app = app((fly, pose, face_hero).chain());
+        let dragon = spawn_dragon(&mut app, Vec2::new(60.0, 0.0), |_| ());
+        let library = app.world().resource::<SpriteLibrary>();
+        let per = library.frames(SpriteId::DragonMoss) / library.facings(SpriteId::DragonMoss);
+        assert_eq!((REARING_FRAME, STRIKING_FRAME, per), (library.cycle(SpriteId::DragonMoss), per - 1, per));
+        let look = library.animated(SpriteId::DragonMoss, 7.0);
+        let turns = Turns::of(SpriteId::DragonMoss, library).expect("drawn from every side");
+        app.world_mut().entity_mut(dragon).insert((look, turns, Facing::default()));
+        let shown = |app: &App| {
+            let sprite = app.world().get::<Sprite>(dragon).unwrap();
+            assert!(!sprite.flip_x);
+            let index = sprite.texture_atlas.as_ref().unwrap().index;
+            (index / per, index % per)
+        };
+        let facing = |ground: Vec2| facing_toward(emberbound_core::ViewAngle::get().to_screen(ground));
+
+        app.update();
+        let (side, frame) = shown(&app);
+        assert!(side == facing(Vec2::NEG_X) && frame < REARING_FRAME, "it flies, looking at the hero");
+        brain_mut(&mut app, dragon).action = Action::BreathWindup { left: DT * 2.5 };
+        app.update();
+        assert_eq!(shown(&app).1, REARING_FRAME);
+        assert!(app.world().get::<SpriteAnim>(dragon).unwrap().held);
+        for _ in 0..2 {
+            app.update();
+        }
+        assert_eq!(shown(&app).1, STRIKING_FRAME, "its jaws open as it breathes");
+        for _ in 0..(ROARS / DT) as usize + 2 {
+            app.update();
+        }
+        assert!(shown(&app).1 < REARING_FRAME, "and it flies on");
+        brain_mut(&mut app, dragon).action = Action::Charge { left: 5.0, direction: Vec2::Y };
+        for _ in 0..30 {
+            app.update();
+        }
+        assert_eq!(shown(&app), (facing(Vec2::Y), STRIKING_FRAME));
     }
 }

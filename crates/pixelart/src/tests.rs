@@ -511,10 +511,34 @@ fn strips_place_frames_side_by_side() {
     a.set(0, 0, [1, 2, 3, 255]);
     let mut b = Canvas::new(2, 1);
     b.set(1, 0, [9, 8, 7, 255]);
-    let (w, h, px) = SpriteSheet::from_frames(vec![a, b]).to_strip();
+    let (w, h, px) = SpriteSheet::from_frames(vec![a, b]).to_image();
     assert_eq!((w, h), (4, 1));
     assert_eq!(&px[0..4], &[1, 2, 3, 255]);
     assert_eq!(&px[12..16], &[9, 8, 7, 255]);
+}
+
+/// A sheet too wide for a phone's GPU goes on in rows below, and none is
+/// larger than every device can hold.
+#[test]
+fn wide_sheets_are_laid_out_in_rows() {
+    let frames = (0..5u8)
+        .map(|i| {
+            let mut frame = Canvas::new(1000, 1);
+            frame.set(1, 0, [i + 1, 0, 0, 255]);
+            frame
+        })
+        .collect();
+    let sheet = SpriteSheet::from_frames(frames);
+    assert_eq!(sheet.grid(), (2, 3));
+    let (w, h, px) = sheet.to_image();
+    assert_eq!((w, h), (2000, 3));
+    let at = |x: usize, y: usize| px[(y * 2000 + x) * 4];
+    assert_eq!([at(1, 0), at(1001, 0), at(1, 1), at(1001, 1), at(1, 2), at(1001, 2)], [1, 2, 3, 4, 5, 0]);
+    for id in SpriteId::ALL {
+        let sheet = crate::sheet(id);
+        let (columns, rows) = sheet.grid();
+        assert!(columns * sheet.frame_width <= 2048 && rows * sheet.frame_height <= 2048, "{id:?}");
+    }
 }
 
 /// The Talk button's faces all differ, only the lit ones glow past the

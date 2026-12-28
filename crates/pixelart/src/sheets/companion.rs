@@ -34,14 +34,14 @@ const SWING: [f32; FLIGHT] = [0.0, 0.87, 0.87, 0.0, -0.87, -0.87];
 
 /// How grown a dragon is: what changes of its build.
 #[derive(Clone, Copy)]
-struct Age {
+pub(super) struct Age {
     /// The picture's side, in pixels.
-    size: u32,
+    pub size: u32,
     /// The whole's scale, and what the head, the neck and the wings add.
-    scale: f32,
-    head: f32,
-    neck: f32,
-    wing: f32,
+    pub scale: f32,
+    pub head: f32,
+    pub neck: f32,
+    pub wing: f32,
 }
 
 const HATCHLING: Age = Age { size: 18, scale: 1.12, head: 1.08, neck: 0.0, wing: 1.0 };
@@ -50,17 +50,17 @@ const DRAKE: Age = Age { size: 28, scale: 1.62, head: 0.88, neck: 1.3, wing: 1.2
 
 /// How a frame stands.
 #[derive(Clone, Copy)]
-struct Pose {
+pub(super) struct Pose {
     /// The wings, from raised to swept down.
-    beat: f32,
-    lift: f32,
+    pub beat: f32,
+    pub lift: f32,
     /// The tail's swing, and the same a little later.
-    swing: f32,
-    late: f32,
+    pub swing: f32,
+    pub late: f32,
     /// How far the head is thrust forward (back if below 0).
-    thrust: f32,
+    pub thrust: f32,
     /// Whether the jaws are open.
-    roars: bool,
+    pub roars: bool,
 }
 
 impl Pose {
@@ -82,10 +82,10 @@ impl Pose {
 }
 
 /// A figure at an age: its measures in a hatchling's pixels.
-struct Figure<'a> {
+pub(super) struct Figure<'a> {
     s: &'a mut Sculpt,
     age: Age,
-    lift: f32,
+    pub lift: f32,
 }
 
 impl Figure<'_> {
@@ -94,24 +94,24 @@ impl Figure<'_> {
         [x * k, y * k, z * k + self.lift]
     }
 
-    fn ball(&mut self, at: Point, r: f32, ramp: Ramp) {
+    pub fn ball(&mut self, at: Point, r: f32, ramp: Ramp) {
         self.s.ball(self.at(at), r * self.age.scale, ramp);
     }
 
-    fn chain(&mut self, joints: &[(Point, f32)], ramp: Ramp) {
+    pub fn chain(&mut self, joints: &[(Point, f32)], ramp: Ramp) {
         let joints: Vec<_> = joints.iter().map(|&(at, r)| (self.at(at), r * self.age.scale)).collect();
         self.s.chain(&joints, ramp);
     }
 
-    fn line(&mut self, from: Point, to: Point, color: Rgba) {
+    pub fn line(&mut self, from: Point, to: Point, color: Rgba) {
         self.s.line(self.at(from), self.at(to), color);
     }
 
-    fn fin(&mut self, corners: [Point; 3], colors: [Rgba; 2]) {
+    pub fn fin(&mut self, corners: [Point; 3], colors: [Rgba; 2]) {
         self.s.fin(corners.map(|corner| self.at(corner)), colors);
     }
 
-    fn dot(&mut self, at: Point, color: Rgba) {
+    pub fn dot(&mut self, at: Point, color: Rgba) {
         self.s.dot(self.at(at), color);
     }
 
@@ -151,8 +151,9 @@ impl Figure<'_> {
     }
 }
 
-/// Draws a dragon of every age's build from every side.
-fn dragon(age: Age, ground: f32, pose: impl Fn(&mut Figure, Pose)) -> Vec<Canvas> {
+/// Draws a dragon of every age's build (or an elder, see [`super::dragons`])
+/// from every side.
+pub(super) fn dragon(age: Age, ground: f32, pose: impl Fn(&mut Figure, Pose)) -> Vec<Canvas> {
     turned((age.size, age.size), ground, FLIGHT + BREATH, |s, frame| {
         let stands = Pose::of(frame);
         pose(&mut Figure { s, age, lift: stands.lift }, stands);

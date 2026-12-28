@@ -123,8 +123,10 @@ impl Builder {
         self.indices.len() / 6
     }
 
+    /// The mesh, for the GPU alone: a boss's frames are tens of megabytes, and
+    /// nothing reads them back once they are uploaded.
     pub(crate) fn mesh(self) -> Mesh {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)

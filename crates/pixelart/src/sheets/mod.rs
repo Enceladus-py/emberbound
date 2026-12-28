@@ -100,7 +100,13 @@ const TURNING: &[SpriteId] = &[
 
 /// How many facings `id` is drawn in (see [`crate::facings`]).
 pub fn facings(id: SpriteId) -> usize {
-    if TURNING.contains(&id) || is_friend(id) { crate::FACINGS } else { 1 }
+    if TURNING.contains(&id) || is_friend(id) || is_elder(id) { crate::FACINGS } else { 1 }
+}
+
+/// The elder dragons, in the woods and in their true forms.
+pub fn is_elder(id: SpriteId) -> bool {
+    use SpriteId::*;
+    matches!(id, DragonMoss | DragonFrost | DragonAshen | DragonFrostTrue | DragonAshenTrue)
 }
 
 /// The dragon friends, at every age.
@@ -144,7 +150,7 @@ pub fn margin(id: SpriteId) -> u32 {
 /// The frames of a facing that go round, for a sheet that holds more
 /// (see [`crate::cycle`]).
 pub fn cycle(id: SpriteId) -> Option<usize> {
-    is_friend(id).then_some(companion::FLIGHT)
+    (is_friend(id) || is_elder(id)).then_some(companion::FLIGHT)
 }
 
 pub fn sheet(id: SpriteId) -> SpriteSheet {

@@ -339,12 +339,23 @@ impl Default for BodyLight {
     }
 }
 
+/// How often (seconds) the library is tidied, how long unseen a model goes,
+/// and from which width (pixels) on.
+const TIDY_EVERY: f32 = 5.0;
+const UNSEEN: f32 = 20.0;
+const BIG: f32 = 40.0;
+
 /// The models and materials built so far, kept for the whole session: a
-/// frame looks the same in every run.
+/// frame looks the same in every run. All but the bosses drawn from every
+/// side, whose sheets are tens of megabytes as models: theirs go once they
+/// haven't been seen for a while ([`Library::tidy`]).
 #[derive(Resource, Default)]
 pub(crate) struct Library {
-    /// `None` for a frame with nothing in it.
-    models: HashMap<ModelKey, Option<Model>>,
+    /// `None` for a frame with nothing in it. With when it was last asked for.
+    models: HashMap<ModelKey, (Option<Model>, f32)>,
+    /// Seconds the app has run, and when the models were last tidied.
+    clock: f32,
+    tidied: f32,
     materials: HashMap<MaterialKey, Handle<StandardMaterial>>,
 }
 
@@ -356,27 +367,42 @@ impl Library {
         sprites: &SpriteLibrary,
         meshes: &mut Assets<Mesh>,
     ) -> Option<Model> {
-        self.models
-            .entry(key)
-            .or_insert_with(|| {
-                let (id, _, frame, flip, stone) = key;
-                let size = sprites.size(id).as_uvec2();
-                // Bodies and shots keep their dark rim; everything else is
-                // shaped by the light alone. Gear is drawn with a rim for the
-                // interface, and loses it lying in the world (#434).
-                let pixels = if class.keeps_outline() && id != SpriteId::GearIcons {
-                    sprites.pixels(id, frame).to_vec()
-                } else {
-                    voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)
-                };
-                // See-through, a puffed body would show its own far steps.
-                let faint = voxel::is_faint(&pixels);
-                let puff = if faint || WALLS.contains(&id) { Puff::FLAT } else { class.puff(size) };
-                let pixels = if stone { carved(&pixels) } else { pixels };
-                let model = voxel::model(&pixels, size.x, size.y, flip, puff);
-                (!model.is_empty()).then(|| Model { mesh: meshes.add(model.mesh()), faint })
-            })
-            .clone()
+        let clock = self.clock;
+        let kept = self.models.entry(key).or_insert_with(|| {
+            let (id, _, frame, flip, stone) = key;
+            let size = sprites.size(id).as_uvec2();
+            // Bodies and shots keep their dark rim; everything else is
+            // shaped by the light alone. Gear is drawn with a rim for the
+            // interface, and loses it lying in the world (#434).
+            let pixels = if class.keeps_outline() && id != SpriteId::GearIcons {
+                sprites.pixels(id, frame).to_vec()
+            } else {
+                voxel::peel_outline(sprites.pixels(id, frame), size.x, size.y)
+            };
+            // See-through, a puffed body would show its own far steps.
+            let faint = voxel::is_faint(&pixels);
+            let puff = if faint || WALLS.contains(&id) { Puff::FLAT } else { class.puff(size) };
+            let pixels = if stone { carved(&pixels) } else { pixels };
+            let model = voxel::model(&pixels, size.x, size.y, flip, puff);
+            ((!model.is_empty()).then(|| Model { mesh: meshes.add(model.mesh()), faint }), clock)
+        });
+        kept.1 = clock;
+        kept.0.clone()
+    }
+
+    /// Lets go of the models of big creatures drawn from every side that
+    /// nobody has seen for [`UNSEEN`] seconds. A twin still wearing one
+    /// keeps its mesh alive by its own handle.
+    fn tidy(&mut self, clock: f32, sprites: &SpriteLibrary) {
+        self.clock = clock;
+        if clock - self.tidied < TIDY_EVERY {
+            return;
+        }
+        self.tidied = clock;
+        self.models.retain(|(id, ..), (_, seen)| {
+            let big = sprites.facings(*id) > 1 && sprites.size(*id).x >= BIG;
+            !big || clock - *seen < UNSEEN
+        });
     }
 
     fn material(
@@ -683,6 +709,7 @@ pub(crate) fn mirror(
 ) {
     *frame = frame.wrapping_add(1);
     let now = *frame;
+    library.tidy(time.elapsed_secs(), &sprites);
     let breath = if *screen.get() == GameState::Hearth { CAMP_BREATH } else { 1.0 };
     let hero = hero.iter().next().map(|(hero, riding)| (hero.translation.truncate(), riding));
     let twins = &mut *twins;
@@ -945,6 +972,32 @@ mod tests {
         let fading = library.material(Color::WHITE, Finish::Faint, 1.3, &mut materials);
         let fading = materials.get(&fading).unwrap();
         assert!(fading.alpha_mode == AlphaMode::Blend && !fading.unlit);
+    }
+
+    /// A boss's models go once it hasn't been seen for a while; those of the
+    /// small and the common stay.
+    #[test]
+    fn a_boss_long_gone_leaves_no_models_behind() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<TextureAtlasLayout>>()
+            .add_plugins(emberbound_core::CorePlugin);
+        app.update();
+        let sprites = app.world().resource::<SpriteLibrary>();
+        let (mut library, mut meshes) = (Library::default(), Assets::<Mesh>::default());
+        let see = |library: &mut Library, meshes: &mut Assets<Mesh>, id| {
+            library.model((id, 0, 0, false, false), Class::Body, sprites, meshes);
+        };
+        for id in [SpriteId::DragonAshen, SpriteId::DragonMoss, SpriteId::HeroIdle] {
+            see(&mut library, &mut meshes, id);
+        }
+        library.tidy(UNSEEN - 1.0, sprites);
+        assert_eq!(library.models.len(), 3, "not yet");
+        see(&mut library, &mut meshes, SpriteId::DragonMoss);
+        library.tidy(UNSEEN + TIDY_EVERY, sprites);
+        let left: Vec<SpriteId> = library.models.keys().map(|key| key.0).collect();
+        assert!(left.len() == 2 && !left.contains(&SpriteId::DragonAshen), "{left:?}");
     }
 
     /// Only the living breathe (#424): nothing of the camp sways but the hero
