@@ -110,6 +110,8 @@ enum Row {
     Privacy,
     /// Opens a mail to who made the game, and shows the address. Beside it.
     Contact,
+    /// Opens the notices of the open-source software in the game.
+    Licences,
     Back,
 }
 
@@ -127,15 +129,14 @@ impl Row {
         if PRIVACY_LINKED {
             rows.push(Row::Privacy);
         }
-        rows.push(Row::Contact);
-        rows.push(Row::Back);
+        rows.extend([Row::Contact, Row::Licences, Row::Back]);
         rows
     }
 
     /// The rows worth showing over a paused run: those that act on it.
     fn shown_over_run(mode: InputMode) -> Vec<Row> {
         let mut rows = Row::shown(mode);
-        rows.retain(|row| !matches!(row, Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact));
+        rows.retain(|row| !row.is_link() && !matches!(row, Row::Tutorial | Row::Reset));
         rows
     }
 
@@ -150,7 +151,7 @@ impl Row {
 
     /// A small button beside the title, out of the columns.
     fn is_link(self) -> bool {
-        matches!(self, Row::Privacy | Row::Contact)
+        matches!(self, Row::Privacy | Row::Contact | Row::Licences)
     }
 
     fn is_sound(self) -> bool {
@@ -182,6 +183,7 @@ impl Row {
             Row::Reset => Key::ResetProgress,
             Row::Privacy => Key::PrivacyPolicy,
             Row::Contact => Key::Contact,
+            Row::Licences => Key::Licences,
             Row::Back => Key::Back,
         }
     }
@@ -218,12 +220,12 @@ impl Row {
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
             Row::Tutorial => flag(!profile.tutorial_done),
-            Row::Reset | Row::Privacy | Row::Contact | Row::Back => None,
+            Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back => None,
         }
     }
 
     fn adjustable(self) -> bool {
-        !matches!(self, Row::Reset | Row::Privacy | Row::Contact | Row::Back)
+        !self.is_link() && !matches!(self, Row::Reset | Row::Back)
     }
 }
 
@@ -254,7 +256,7 @@ fn adjusted(row: Row, settings: &mut Settings, step: i32) {
         Row::Volume => volume(&mut settings.volumes.master),
         Row::BusVolume(bus) => volume(settings.volumes.bus_mut(bus)),
         Row::Mute => settings.volumes.muted = !settings.volumes.muted,
-        Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact | Row::Back => {}
+        Row::Tutorial | Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back => {}
     }
 }
 
@@ -556,6 +558,7 @@ fn adjust(
                 commands.remove_resource::<ResetArmed>();
                 write_notice(&mut notice, contact_line(language.0));
             }
+            Row::Licences => leaving.read_licences(),
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
             _ => adjusted(row, &mut profile.settings, press.step),
         }
@@ -578,6 +581,10 @@ struct Leaving<'w> {
 }
 
 impl Leaving<'_> {
+    fn read_licences(&mut self) {
+        self.screens.write(ChangeScreen(GameState::Licences));
+    }
+
     fn leave(&mut self) {
         if *self.state.get() == GameState::InRun {
             self.pause.set_if_neq(PauseScreen::Card);
@@ -668,7 +675,7 @@ mod tests {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
             let over_run = Row::shown_over_run(mode);
             let gone: Vec<Row> = Row::shown(mode).into_iter().filter(|row| !over_run.contains(row)).collect();
-            assert_eq!(gone, [Row::Tutorial, Row::Reset, Row::Contact]);
+            assert_eq!(gone, [Row::Tutorial, Row::Reset, Row::Contact, Row::Licences]);
             assert_eq!(over_run.last(), Some(&Row::Back));
         }
     }

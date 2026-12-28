@@ -233,4 +233,7 @@ device-independent `PlayerIntent` rather than key codes.
 
 ## License
 
-MIT
+Copyright (c) 2026 Berat Dalsuna. All rights reserved: the code is here to be read, not reused. See [LICENSE](LICENSE).
+
+The open-source software inside the game keeps its own licences:
+[docs/licences/third-party.txt](docs/licences/third-party.txt), also shown in the game under Settings.

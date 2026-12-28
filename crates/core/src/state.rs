@@ -13,6 +13,9 @@ pub enum GameState {
     Hearth,
     /// Preferences, reached from the main menu.
     Settings,
+    /// The notices of the open-source software in the game, reached from the
+    /// settings.
+    Licences,
     /// The Forge, reached from the main menu: lasting upgrades bought with
     /// gold between runs.
     Forge,

@@ -244,6 +244,7 @@ fn by_the_fire(screen: &GameState) -> bool {
         screen,
         GameState::MainMenu
             | GameState::Settings
+            | GameState::Licences
             | GameState::Forge
             | GameState::Equipment
             | GameState::Records

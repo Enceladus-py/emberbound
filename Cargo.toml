@@ -6,7 +6,8 @@ exclude = ["third_party"]
 [workspace.package]
 version = "0.9.0"
 edition = "2024"
-license = "MIT"
+# All rights reserved: see LICENSE.
+license = "LicenseRef-Proprietary"
 
 # Bevy systems routinely take many parameters and nested query types.
 [workspace.lints.clippy]
