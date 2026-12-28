@@ -7,10 +7,10 @@
 
 use bevy::prelude::*;
 use emberbound_core::{
-    Announce, Body, Companion, Dragon, DragonCharge, Facing, FxKind, FxRequest, GameState, Health, HeroState,
-    Interpolated, Invulnerable, Language, Player, RideTurned, Riding, RunStats, ShotFlight, SignatureUsed,
-    SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning, breath_sprite,
-    companion_sprite, layer,
+    Announce, Body, Companion, Dragon, DragonCharge, Facing, FxKind, FxRequest, GameState, Heading, Health,
+    HeroState, Interpolated, Invulnerable, Language, Player, RideTurned, Riding, RunStats, ShotFlight,
+    SignatureUsed, SpawnProjectile, SpriteAnim, SpriteId, SpriteLibrary, Team, Terrain, Tuning,
+    breath_sprite, companion_sprite, layer,
 };
 use emberbound_domain::combat::AttackProfile;
 use emberbound_domain::companion::{CompanionSpec, GrowthStage};
@@ -32,8 +32,15 @@ use crate::beam::Sweep;
 const COMPANION_FPS: f32 = 6.0;
 /// Drawn above every y-sorted actor because it flies.
 const COMPANION_Z: f32 = layer::PROJECTILE - 1.0;
-/// Below this horizontal speed the travel direction does not flip the sprite.
-const TURN_SPEED: f32 = 6.0;
+/// Below this speed over the ground it looks where the hero does, not where
+/// it goes: well over the drift of its hovering beside them (about 12).
+const TURN_SPEED: f32 = 25.0;
+/// Seconds it draws its head back before a breath, and holds its jaws open after.
+const DRAWS_BREATH: f32 = 0.16;
+const BREATHES: f32 = 0.24;
+/// The frames of those in a facing, after its flight's.
+const DRAWING_FRAME: usize = 6;
+const BREATHING_FRAME: usize = 7;
 const SHADOW_SCALE: f32 = 0.7;
 /// The warm glow a rallied dragon is drawn in.
 pub(crate) const RALLY_TINT: Color = Color::srgb(1.0, 0.82, 0.45);
@@ -56,6 +63,11 @@ pub struct Flight {
     seat: Vec2,
     /// How far the hero went in the last step.
     hero_moved: Vec2,
+    /// Where it looks, on the ground.
+    looks: Vec2,
+    /// Whether a foe is in sight, and the seconds since it last breathed at one.
+    hunts: bool,
+    since_breath: f32,
     /// Breaths taken this run, for the HUD's charge ring ([`show_charge`]).
     breaths: u32,
 }
@@ -72,6 +84,21 @@ impl Flight {
 
     pub(crate) fn carries(&self) -> bool {
         self.ride.riding()
+    }
+
+    /// Where it looks, on the ground.
+    pub(crate) fn looks(&self) -> Vec2 {
+        self.looks
+    }
+
+    /// The frame of its breath it shows, if it is at one: its head drawn back
+    /// as the next comes up, then its jaws open as it goes out.
+    pub(crate) fn breath_frame(&self) -> Option<usize> {
+        if self.since_breath < BREATHES {
+            Some(BREATHING_FRAME)
+        } else {
+            (self.hunts && self.cooldown < DRAWS_BREATH).then_some(DRAWING_FRAME)
+        }
     }
 
     #[cfg(test)]
@@ -122,8 +149,12 @@ pub fn spawn(
             hero_was: None,
             seat: Vec2::ZERO,
             hero_moved: Vec2::ZERO,
+            looks: Vec2::X,
+            hunts: false,
+            since_breath: f32::INFINITY,
             breaths: 0,
         },
+        Heading::default(),
         Interpolated::default(),
         DespawnOnExit(GameState::InRun),
         children![(
@@ -372,14 +403,15 @@ pub fn aim_and_fire(
     hero_state: Res<HeroState>,
     tuning: Res<Tuning>,
     run: Res<RunStats>,
-    mut companion: Single<(&Transform, &mut Sprite, &mut Flight), With<Companion>>,
+    hero_facing: Single<&Facing, With<Player>>,
+    mut companion: Single<(&Transform, &mut Flight), With<Companion>>,
     // A burrowed sand wurm can't be hurt, so the dragon friend doesn't waste breath on its mound.
     horde: Query<(&Transform, &Team, &Health), (Without<Companion>, Without<Invulnerable>)>,
     mut shots: MessageWriter<SpawnProjectile>,
     library: Res<SpriteLibrary>,
     mut commands: Commands,
 ) {
-    let (transform, sprite, flight) = &mut *companion;
+    let (transform, flight) = &mut *companion;
     let dt = time.delta_secs();
     // A Rally makes the cooldown run out faster while it lasts, and a
     // companion weapon (the Dragon Whistle) while it is held.
@@ -396,6 +428,7 @@ pub fn aim_and_fire(
         * run.wishes.now().breath;
     flight.rally = (flight.rally - dt).max(0.0);
     flight.cooldown = (flight.cooldown - dt * haste).max(0.0);
+    flight.since_breath += dt;
 
     let muzzle = transform.translation.truncate();
     let growth = &tuning.companions.growth;
@@ -407,17 +440,15 @@ pub fn aim_and_fire(
         .filter(|offset| offset.length() <= sight)
         .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
 
-    let Some(offset) = nearest else {
-        let across = emberbound_core::ViewAngle::get().to_screen(flight.velocity).x;
-        if across.abs() > TURN_SPEED {
-            sprite.flip_x = across < 0.0;
-        }
-        return;
+    flight.hunts = nearest.is_some();
+    // Looks at its target; carrying the hero or with none in sight, the way
+    // it goes; and hovering, where the hero looks.
+    flight.looks = match nearest {
+        Some(offset) if !flight.ride.riding() => offset,
+        _ if flight.velocity.length() > TURN_SPEED => flight.velocity,
+        _ => hero_facing.0,
     };
-    // Faces its target's side of the screen, however the world is turned (#339);
-    // carrying the hero, the way it goes.
-    let looks = if flight.ride.riding() { flight.velocity } else { offset };
-    sprite.flip_x = emberbound_core::ViewAngle::get().to_screen(looks).x < 0.0;
+    let Some(offset) = nearest else { return };
     if flight.cooldown > 0.0 {
         return;
     }
@@ -427,6 +458,7 @@ pub fn aim_and_fire(
     let (breath, more_bolts) = power.in_breath(tuning.companions.spec(hero_state.dragon));
     flight.cooldown = stats.companion_cooldown;
     flight.breaths = flight.breaths.wrapping_add(1);
+    flight.since_breath = 0.0;
     let aim = offset.normalize_or(Vec2::X);
     let bolts = growth.bolts(flight.stage) + more_bolts;
     let damage = stats.companion_damage * growth.damage(flight.stage) * power.damage;
@@ -590,6 +622,54 @@ mod tests {
             assert!(run_east(&mut app, hero, 1), "down at column {}", column(&app));
         }
         assert!(!run_east(&mut app, hero, 6), "on the far shore");
+    }
+
+    /// Hovering beside a hero who stands still, it looks where they look and
+    /// doesn't turn round with its drift; flying after them, where it goes.
+    #[test]
+    fn hovering_it_looks_where_the_hero_does() {
+        let (mut app, hero, cinder) = app((follow, aim_and_fire).chain());
+        // The run's clock, which its wander goes by.
+        app.add_systems(PreUpdate, |mut run: ResMut<RunStats>| run.elapsed += DT);
+        for _ in 0..60 {
+            app.update();
+        }
+        for _ in 0..200 {
+            app.update();
+            assert_eq!(flight(&mut app, cinder).looks, Vec2::X);
+        }
+        app.world_mut().get_mut::<Facing>(hero).unwrap().0 = Vec2::NEG_Y;
+        for _ in 0..30 {
+            app.world_mut().get_mut::<Transform>(hero).unwrap().translation.y += 80.0 * DT;
+            app.update();
+        }
+        let looks = flight(&mut app, cinder).looks.normalize();
+        assert!(looks.y > 0.9, "it looks where it flies: {looks}");
+    }
+
+    /// It turns to its foe on the screen, draws its head back before a breath
+    /// and opens its jaws with it, then flies on.
+    #[test]
+    fn it_turns_to_its_foe_and_shows_its_breath() {
+        let (mut app, _, cinder) = app((aim_and_fire, crate::feast::show).chain());
+        app.init_resource::<crate::feast::Feast>();
+        let at = muzzle(&app, cinder);
+        // Left on the screen, however the world is turned.
+        let left = emberbound_core::ViewAngle::get().to_ground(Vec2::NEG_X).normalize();
+        spawn_actor(&mut app, at + left * 20.0, Team::Horde, true);
+        flight(&mut app, cinder).cooldown = 1.0;
+        let per = DRAWING_FRAME + 2;
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            app.update();
+            let sprite = app.world().get::<Sprite>(cinder).unwrap();
+            seen.push((sprite.texture_atlas.as_ref().unwrap().index, shots(&mut app).len()));
+        }
+        assert!(seen[20..].iter().all(|(index, _)| index / per == 6), "it looks west: {seen:?}");
+        let fired = seen.iter().position(|&(_, shots)| shots > 0).expect("it breathes");
+        assert_eq!(seen[fired].0 % per, BREATHING_FRAME, "{seen:?}");
+        assert_eq!(seen[fired - 1].0 % per, DRAWING_FRAME, "{seen:?}");
+        assert!(seen[fired..].iter().any(|(index, _)| index % per < DRAWING_FRAME), "it flies on: {seen:?}");
     }
 
     #[test]

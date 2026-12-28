@@ -111,7 +111,7 @@ pub(crate) fn stages_reached(stage: GrowthStage) -> usize {
 /// The dragon at `stage`, scaled to sit inside the window.
 fn figure(library: &SpriteLibrary, dragon: DragonId, stage: GrowthStage) -> impl Bundle + use<> {
     let id = companion_sprite(dragon, stage);
-    let scale = (BADGE - 10.0) / library.size(id).max_element().max(1.0);
+    let scale = (BADGE - 10.0) / library.body(id).max_element().max(1.0);
     (tinted_sprite_image(library, id, scale, BADGE_FPS, Color::WHITE), Pickable::IGNORE)
 }
 

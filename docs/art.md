@@ -35,9 +35,19 @@ Measured on 2026-12-20:
 - Image files would add asset loading on the web (a frame or more before a
   sprite exists), and the game would no longer start fully drawn.
 
+## Creatures seen from every side
+
+The heroes are drawn by hand in eight facings. The dragon friends are
+sculpted instead (`crates/pixelart/src/sculpt.rs`): each is posed once out of
+balls, limbs, fins and single pixels, and drawn from every side in flat
+palette colours, so a new frame is a new pose rather than eight new
+pictures. A facing holds six frames of flight and two of breath
+(`pixelart::cycle` says how many go round). In the game a `Heading` turns a
+figure through the facings between, and `SpriteLibrary::face` shows them.
+
 ## Looking at the art
 
-`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|camp|forge|world|scene|glyphs]`
+`cargo run -p emberbound_pixelart --example preview -- out.bmp [all|actors|dragons|friends|camp|forge|world|scene|glyphs]`
 writes a contact sheet of every sprite (or a group), so the art can be
 looked at without running the game. The Screenshots workflow shows it in
 play.

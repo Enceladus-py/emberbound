@@ -19,13 +19,18 @@ pub const LOADING_ART_TO: &str = "      // </loading-art>\n";
 /// Colours are numbered by these, in order; `.` is see-through.
 const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+/// A dragon friend's wingbeat seen from its right side (east): it flies right.
+const EAST: [usize; 6] = [16, 17, 18, 19, 20, 21];
+/// The same half turned to the camera (south-east): it looks at the fire.
+const SOUTH_EAST: [usize; 6] = [8, 9, 10, 11, 12, 13];
+
 /// The scene's sprites: the page's name for each, the sheet, and its frames.
 const SCENE: [(&str, SpriteId, &[usize]); 5] = [
     ("fire", SpriteId::CampFire, &[0, 1, 2, 3]),
     ("yurt", SpriteId::CampYurt, &[0]),
     ("hero", SpriteId::HeroIdle, &[2, 3]),
-    ("hatchling", SpriteId::CompanionHatchling, &[0, 1]),
-    ("drake", SpriteId::CompanionDrake, &[0, 1]),
+    ("hatchling", SpriteId::CompanionHatchling, &SOUTH_EAST),
+    ("drake", SpriteId::CompanionDrake, &EAST),
 ];
 
 /// The lines that belong between [`LOADING_ART_FROM`] and [`LOADING_ART_TO`]:

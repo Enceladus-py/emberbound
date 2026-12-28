@@ -20,6 +20,7 @@ mod hud;
 mod icons;
 mod loading;
 mod palette;
+mod sculpt;
 mod sheets;
 mod sprite_id;
 #[cfg(test)]
@@ -102,6 +103,20 @@ pub const FACINGS: usize = 8;
 /// mirrored to look left.
 pub fn facings(id: SpriteId) -> usize {
     sheets::facings(id)
+}
+
+/// How many frames of a facing of `id` go round as it moves. A dragon friend's
+/// facing holds more after those: its breath at a foe, shown only as it
+/// breathes. For everything else, all of a facing's frames.
+pub fn cycle(id: SpriteId, frames: usize) -> usize {
+    sheets::cycle(id).unwrap_or(frames / facings(id))
+}
+
+/// How many pixels on each side of `id`'s picture are only there for what
+/// reaches out of its body now and then: a dragon friend's wings. Layouts
+/// go by the body, without them.
+pub fn margin(id: SpriteId) -> u32 {
+    sheets::margin(id)
 }
 
 /// How many frames a second `id` moves at when it stands breathing: a

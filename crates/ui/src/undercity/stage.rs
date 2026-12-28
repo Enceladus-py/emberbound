@@ -7,8 +7,8 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    Facing, GameState, Halls, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim, SpriteId,
-    SpriteLibrary, Stone, Terrain, TorchLight, TorchTint, Tuning, Velocity, ViewAngle, YSort,
+    Facing, GameState, Halls, Heading, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim,
+    SpriteId, SpriteLibrary, Stone, Terrain, TorchLight, TorchTint, Tuning, Velocity, ViewAngle, YSort,
     animate_sprites, foe_sprite, hero_cycle, layer,
 };
 use emberbound_domain::bestiary::Foe;
@@ -19,8 +19,8 @@ use emberbound_domain::world::{Tile, WorldMap};
 
 use super::Visitor;
 use crate::hub::stage::{
-    DRAGON_FPS, Dragon, HERO_FPS, HERO_MIDDLE, HOVER, TORCH_FPS, beside_hero, camp_hero, dragon_of, flutter,
-    realm_light, stride,
+    DRAGON_FPS, Dragon, Flown, HERO_FPS, HERO_MIDDLE, HOVER, TORCH_FPS, beside_hero, camp_hero, dragon_of,
+    flutter, realm_light, stride,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -204,6 +204,7 @@ fn raise(
     commands.spawn((
         Dragon { shown, at: beside },
         library.animated(shown, DRAGON_FPS),
+        Heading::default(),
         Anchor(Vec2::new(0.0, -HOVER)),
         Transform::from_translation(Halls::to_world(beside).extend(layer::ACTORS)),
         YSort,
@@ -237,12 +238,13 @@ fn fly_dragon(
     halls: Res<Halls>,
     visitor: Res<Visitor>,
     hero: Single<&Facing, With<Player>>,
-    dragon: Single<(&mut Dragon, &mut Transform, &mut Anchor, &mut Sprite)>,
+    library: Res<SpriteLibrary>,
+    dragon: Single<Flown>,
 ) {
     let at = Vec2::from(visitor.at);
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
     let goal = beside_hero(|spot| halls.0.roomy(spot, 0.0), at, ahead);
-    flutter(&time, (at, goal), Halls::to_world, dragon.into_inner());
+    flutter(&time, &library, (at, goal), Halls::to_world, dragon.into_inner());
 }
 
 /// Whether the hero at `at` is behind the piece of wall at `wall`.

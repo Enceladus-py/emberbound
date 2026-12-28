@@ -14,9 +14,9 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use emberbound_core::{
-    DailyRun, Facing, FxRng, GameState, HeroState, MainCamera, Player, PlayerProfile, RunSetup, SpriteAnim,
-    SpriteId, SpriteLibrary, Terrain, TorchLight, Tuning, Velocity, ViewAngle, YSort, animate_sprites,
-    companion_sprite, facing_toward, gear_icon_frame, hero_cycle, layer,
+    DailyRun, Facing, FxRng, GameState, Heading, HeroState, MainCamera, Player, PlayerProfile, RunSetup,
+    SpriteAnim, SpriteId, SpriteLibrary, Terrain, TorchLight, Tuning, Velocity, ViewAngle, YSort,
+    animate_sprites, companion_sprite, facing_toward, gear_icon_frame, hero_cycle, layer,
 };
 use emberbound_domain::forge::Branch;
 use emberbound_domain::gear::Slot;
@@ -312,6 +312,7 @@ pub(super) fn raise(
     commands.spawn((
         Dragon { shown, at: beside },
         library.animated(shown, DRAGON_FPS),
+        Heading::default(),
         Anchor(Vec2::new(0.0, -HOVER)),
         Transform::from_translation(to_world(beside).extend(layer::ACTORS)),
         YSort,
@@ -494,26 +495,40 @@ fn fly_dragon(
     tuning: Res<Tuning>,
     camp: Res<CampHero>,
     hero: Single<&Facing, With<Player>>,
-    dragon: Single<(&mut Dragon, &mut Transform, &mut Anchor, &mut Sprite)>,
+    library: Res<SpriteLibrary>,
+    dragon: Single<Flown>,
 ) {
     let Some(at) = camp.at.map(Vec2::from) else { return };
     let ahead = ViewAngle::get().to_screen(hero.0).normalize_or(Vec2::X);
     // In the meadow's game it flies where the hero ran (#650).
     let goal = if camp.playing { at } else { beside_hero(|spot| tuning.hub.open(spot), at, ahead) };
-    flutter(&time, (at, goal), to_world, dragon.into_inner());
+    flutter(&time, &library, (at, goal), to_world, dragon.into_inner());
 }
+
+/// The parts of the hero's dragon that [`flutter`] moves.
+pub(crate) type Flown = (
+    &'static mut Dragon,
+    &'static mut Transform,
+    &'static mut Anchor,
+    &'static mut Sprite,
+    &'static mut SpriteAnim,
+    &'static mut Heading,
+);
 
 /// Flies the dragon after the hero at `at` to its `goal` beside them, bobbing;
 /// `to_world` is where a point of the place is in the world.
 pub(crate) fn flutter(
     time: &Time,
+    library: &SpriteLibrary,
     (at, goal): (Vec2, Vec2),
     to_world: impl Fn(Vec2) -> Vec2,
-    (mut dragon, mut transform, mut anchor, mut sprite): (
+    (mut dragon, mut transform, mut anchor, mut sprite, mut anim, mut heading): (
         Mut<Dragon>,
         Mut<Transform>,
         Mut<Anchor>,
         Mut<Sprite>,
+        Mut<SpriteAnim>,
+        Mut<Heading>,
     ),
 ) {
     let ease = 1.0 - (-DRAGON_RATE * time.delta_secs()).exp();
@@ -522,10 +537,8 @@ pub(crate) fn flutter(
     transform.translation = to.extend(transform.translation.z);
     let bob = (time.elapsed_secs() * BOB_RATE).sin() * BOB;
     anchor.0.y = -(HOVER + bob);
-    let beside = at.x - dragon.at.x;
-    if beside.abs() > 2.0 {
-        sprite.flip_x = beside < 0.0;
-    }
+    let facing = heading.turn(at - dragon.at, time.delta_secs());
+    library.face(&mut sprite, &mut anim, dragon.shown, facing, None);
 }
 
 /// The people talk while they greet the hero, and turn to them when they are

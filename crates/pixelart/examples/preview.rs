@@ -324,6 +324,31 @@ fn idle_sheet(scale: i32) -> Picture {
     picture
 }
 
+/// Every dragon friend at every age, a row each: from every side, then the
+/// frames of one side in turn.
+fn friends_sheet(scale: i32) -> Picture {
+    use SpriteId::*;
+    let friends = [
+        [CompanionHatchling, CompanionFledgling, CompanionDrake],
+        [VoltaHatchling, VoltaFledgling, VoltaDrake],
+        [RimeHatchling, RimeFledgling, RimeDrake],
+        [MossbackHatchling, MossbackFledgling, MossbackDrake],
+        [UmbraHatchling, UmbraFledgling, UmbraDrake],
+        [AurelionHatchling, AurelionFledgling, AurelionDrake],
+    ];
+    let cell = 29 * scale;
+    let per = sheet(CompanionHatchling).frames.len() / FACINGS;
+    let mut picture = Picture::new(((FACINGS + per) as i32 * cell) as usize, 18 * cell as usize);
+    for (row, id) in friends.into_iter().flatten().enumerate() {
+        let look = sheet(id);
+        let sides = (0..FACINGS).map(|side| side * per);
+        for (column, frame) in sides.chain((0..per).map(|frame| per + frame)).enumerate() {
+            picture.draw(&look, frame, column as i32 * cell, row as i32 * cell, scale);
+        }
+    }
+    picture
+}
+
 fn main() -> std::io::Result<()> {
     use SpriteId::*;
     let mut args = std::env::args().skip(1);
@@ -674,6 +699,9 @@ fn main() -> std::io::Result<()> {
     }
     if group == "idle" {
         picture.append(idle_sheet(4));
+    }
+    if group == "friends" {
+        picture.append(friends_sheet(5));
     }
     if wants("storm") {
         picture.append(storm_sheet(6));

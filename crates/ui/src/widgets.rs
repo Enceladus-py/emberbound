@@ -549,11 +549,18 @@ pub fn tinted_sprite_image(
     (
         ImageNode::from_atlas_image(library.image(id), TextureAtlas { layout: library.layout(id), index: 0 })
             .with_color(tint),
-        Node { width: px(size.x), height: px(size.y), flex_shrink: 0.0, ..default() },
+        // Wings reach out over what stands beside it.
+        Node {
+            width: px(size.x),
+            height: px(size.y),
+            margin: UiRect::all(px(-library.margin(id) * scale)),
+            flex_shrink: 0.0,
+            ..default()
+        },
         // A figure drawn from every side faces the camera: the frames of
         // its first facing.
         SpriteImageAnim {
-            frames: library.frames(id) / library.facings(id),
+            frames: library.cycle(id),
             timer: Timer::from_seconds(1.0 / fps, TimerMode::Repeating),
         },
     )
