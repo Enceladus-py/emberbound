@@ -28,7 +28,7 @@ An app built without the repository's `STATS_URL` sends nothing and never asks.
 | App access | Everything is open without an account |
 | Category | Game, Role Playing |
 | Target audience | The owner's choice. 13 and over keeps the app out of the extra rules for children's apps |
-| Contact email | Needed, and shown on the page: alazdragonbond@gmail.com, as in the policy and under *Contact us* in Settings (`privacy::CONTACT`) |
+| Contact email | Needed, and shown on the page: alazdragonbond@gmail.com, as in the policy and under *About* in Settings (`privacy::CONTACT`) |
 
 ## App Store: App Privacy (when iOS comes, #75)
 
