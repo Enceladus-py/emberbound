@@ -63,7 +63,7 @@ use emberbound_domain::potions::PotionId;
 use emberbound_domain::profile::{DragonId, GraphicsQuality, HeroId, Profile, RealmId};
 use emberbound_domain::realm::Realms;
 use emberbound_domain::roster::WeaponId;
-use emberbound_ui::{CampGuide, CampHero, GuidePage, Visitor};
+use emberbound_ui::{CampGuide, CampHero, GuidePage, SettingsTab, Visitor};
 
 /// One step of the tour.
 #[derive(Debug, Clone)]
@@ -126,6 +126,8 @@ enum Step {
     BossesSoon,
     /// Have the dragon friend hold the powers of these meals.
     Fed(Vec<Meal>),
+    /// Open a tab of the settings.
+    Tab(SettingsTab),
     /// Show this over the paused run.
     Pause(PauseScreen),
     /// Give the player a skin in a dye, or its own colours, and wear it.
@@ -235,17 +237,15 @@ const SETTLE: u32 = 45;
 /// back from the Dragon keeper's screen with other picks made.
 fn camp() -> Vec<Step> {
     let shot = |name: &str| Step::Shot(format!("camp-{name}"));
-    let mut steps = vec![
-        Step::Wait(60),
-        Step::Go(GameState::Settings),
-        Step::Wait(40),
-        Step::Shot("menu-settings".into()),
+    let mut steps = vec![Step::Wait(60)];
+    steps.extend(settings(""));
+    steps.extend([
         // As a new player finds it: the story, a few people, an introduction.
         Step::Newcomer,
         Step::Go(GameState::Hearth),
         Step::Wait(60),
         shot("story"),
-    ];
+    ]);
     for line in 0..STORY_PAGES {
         steps.extend([Step::Guide(Some(GuidePage::Story(line))), Step::Wait(10)]);
         steps.push(shot(&format!("story-{}", line + 1)));
@@ -454,7 +454,8 @@ fn pause() -> Vec<Step> {
         Step::Touch,
         Step::Send(vec![Command::StartRun { seed: Some(11) }, Command::SpawnHorde { count: 24 }]),
         Step::Reach(GameState::InRun),
-        Step::Wait(150),
+        // Not long: on a slow machine the horde slays a hero who only stands.
+        Step::Wait(50),
         Step::Send(vec![Command::Pause]),
         Step::Wait(30),
         shot("card"),
@@ -1103,6 +1104,16 @@ fn store(lang: Lang) -> Vec<Step> {
     steps
 }
 
+/// Each tab of the settings, its name followed by `suffix`.
+fn settings(suffix: &str) -> Vec<Step> {
+    let mut steps = vec![Step::Go(GameState::Settings), Step::Wait(40)];
+    for tab in SettingsTab::ALL {
+        let name = format!("menu-settings-{tab:?}{suffix}").to_lowercase();
+        steps.extend([Step::Tab(tab), Step::Wait(20), Step::Shot(name)]);
+    }
+    steps
+}
+
 /// Every menu screen, its name followed by `suffix`.
 fn menus(suffix: &str) -> Vec<Step> {
     let screens = [
@@ -1139,7 +1150,7 @@ fn turkish() -> Vec<Step> {
     }
     steps.push(Step::Guide(None));
     steps.extend(menus("-tr"));
-    steps.extend([Step::Go(GameState::Settings), Step::Wait(40), Step::Shot("menu-settings-tr".into())]);
+    steps.extend(settings("-tr"));
     steps.extend([
         Step::Go(GameState::MainMenu),
         Step::Wait(20),
@@ -1635,6 +1646,10 @@ fn run_tour(
         }
         Step::Pause(screen) => {
             commands.insert_resource(screen);
+            true
+        }
+        Step::Tab(tab) => {
+            commands.queue(move |world: &mut World| *world.resource_mut::<SettingsTab>() = tab);
             true
         }
         Step::Dress(skin, dye) => {

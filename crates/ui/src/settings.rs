@@ -1,16 +1,14 @@
-//! Settings: the player's preferences, kept in the profile. General rows on
-//! the left; sound rows, the row that plays the first-run tutorial again in
-//! the next run, and a "How to play" panel on the right. Each row
-//! steps through its values with Enter, a click, a tap or left/right (volumes
-//! wrap from full back to silent, so a finger can reach every step, but left
-//! stops at silent). Rows
-//! that would do nothing on this device (touch controls on a keyboard) are
-//! left out.
+//! Settings: the player's preferences, kept in the profile, in tabs
+//! ([`SettingsTab`]) so that each shows a few rows. A row steps through its
+//! values with Enter, a click, a tap or left/right (volumes wrap from full
+//! back to silent, so a finger can reach every step, but left stops at
+//! silent). Rows that would do nothing on this device (touch controls on a
+//! keyboard) are left out.
 //!
-//! Over a paused run ([`PauseScreen::Settings`]) the same rows show on a veil
-//! over the frozen fight, but for the two that are about other runs (the
-//! tutorial, reset progress), and Back leads to the pause card. The run's
-//! state never changes, so nothing of it is lost.
+//! Over a paused run ([`PauseScreen::Settings`]) the same tabs show on a veil
+//! over the frozen fight, but for what is not about that run (the tutorial,
+//! reset progress, the About tab), and Back leads to the pause card. The
+//! run's state never changes, so nothing of it is lost.
 
 use bevy::prelude::*;
 use emberbound_core::{
@@ -25,7 +23,7 @@ use emberbound_domain::profile::{
 use emberbound_pixelart::SpriteId;
 
 use crate::hearth::{HearthFire, MENU_DIM, backdrop};
-use crate::menu::{MenuItem, MenuPressed, back_button};
+use crate::menu::{MenuFocus, MenuItem, MenuPressed, MenuRow, RowEntry, back_button};
 use crate::theme::{self, font};
 use crate::widgets::{
     DeviceText, TITLE_ROOM, device_label, label, panel, say, say_with, set_text, text_shadow,
@@ -33,14 +31,21 @@ use crate::widgets::{
 };
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(GameState::Settings), spawn_settings)
-        .add_systems(OnExit(GameState::Settings), |mut commands: Commands| {
+    app.init_resource::<SettingsTab>()
+        .add_systems(OnEnter(GameState::Settings), spawn_settings)
+        .add_systems(OnExit(GameState::Settings), |mut commands: Commands, mut open: ResMut<SettingsTab>| {
             commands.remove_resource::<ResetArmed>();
+            *open = SettingsTab::Game;
         })
+        // Back where they were opened from.
+        .add_systems(
+            OnTransition { exited: GameState::Licences, entered: GameState::Settings },
+            |mut open: ResMut<SettingsTab>| *open = SettingsTab::About,
+        )
         .add_systems(Update, over_the_run.run_if(resource_exists_and_changed::<PauseScreen>))
         .add_systems(
             Update,
-            (adjust, go_back, disarm_reset, refresh_values, respawn_on_language)
+            (adjust, go_back, disarm_reset, refresh_values, respawn_on_change)
                 .chain()
                 .before(over_the_run)
                 .run_if(any_with_component::<SettingsRoot>),
@@ -63,16 +68,50 @@ fn version_line(version: &str, build: Option<&str>) -> String {
 /// The privacy policy has a page to link to, and the device a browser for it.
 const PRIVACY_LINKED: bool = crate::share::OPENS_PAGES && privacy::READY;
 
-/// Where to write to. The address stays out of the capitals: Turkish ones
-/// would dot the I of "gmail", which is another address.
-fn contact_line(lang: Lang) -> String {
-    say(lang, Key::ContactAt).replace("{0}", privacy::CONTACT)
-}
-
 /// Seconds Reset progress stays armed, waiting for a second press.
 const RESET_ARM_SECONDS: f32 = 4.0;
-/// Two columns of this fit the 960 design pixel minimum width.
-const ROW_WIDTH: f32 = 460.0;
+/// Wide enough for the address to write to beside its row's name.
+const ROW_WIDTH: f32 = 680.0;
+/// Five of these, with their gaps, fit the narrowest layout.
+const TAB_WIDTH: f32 = 216.0;
+/// The tallest tab: the tabs stay where they are as others open.
+const BODY_HEIGHT: f32 = 500.0;
+
+/// A tab of the screen; as a resource, the one open.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsTab {
+    #[default]
+    Game,
+    Display,
+    Sound,
+    Controls,
+    /// Who made the game, how to write to them, and the legal pages.
+    About,
+}
+
+/// The button that opens a tab.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+struct TabButton(SettingsTab);
+
+impl SettingsTab {
+    pub const ALL: [SettingsTab; 5] = [
+        SettingsTab::Game,
+        SettingsTab::Display,
+        SettingsTab::Sound,
+        SettingsTab::Controls,
+        SettingsTab::About,
+    ];
+
+    fn name(self) -> Key {
+        match self {
+            SettingsTab::Game => Key::TabGame,
+            SettingsTab::Display => Key::TabDisplay,
+            SettingsTab::Sound => Key::TabSound,
+            SettingsTab::Controls => Key::TabControls,
+            SettingsTab::About => Key::TabAbout,
+        }
+    }
+}
 
 /// Action, keyboard binding, touch binding.
 const CONTROLS: [(Key, Key, Key); 4] = [
@@ -106,9 +145,9 @@ enum Row {
     Tutorial,
     Reset,
     /// Opens the privacy policy's page (#593): the stores want it linked in
-    /// the app. Beside the title.
+    /// the app.
     Privacy,
-    /// Opens a mail to who made the game, and shows the address. Beside it.
+    /// Shows where to write to who made the game, and opens a mail to it.
     Contact,
     /// Opens the notices of the open-source software in the game.
     Licences,
@@ -116,52 +155,33 @@ enum Row {
 }
 
 impl Row {
-    /// The rows worth showing to a player on `mode`.
-    fn shown(mode: InputMode) -> Vec<Row> {
-        let touch = mode == InputMode::Touch;
-        let mut rows = vec![Row::Language, Row::ScreenShake, Row::HudSize];
-        if touch {
-            rows.extend([Row::Haptics, Row::StickSize, Row::LeftHanded]);
-        }
-        rows.extend([Row::Analytics, Row::SimpleMenu, Row::ShowFps, Row::Graphics]);
-        rows.extend(Row::SOUND);
-        rows.extend([Row::Tutorial, Row::Reset]);
-        if PRIVACY_LINKED {
-            rows.push(Row::Privacy);
-        }
-        rows.extend([Row::Contact, Row::Licences, Row::Back]);
+    /// The rows of `tab` worth showing to a player on `mode`; over a paused
+    /// run, those that act on it.
+    fn shown(tab: SettingsTab, mode: InputMode, over_run: bool) -> Vec<Row> {
+        let mut rows = match tab {
+            SettingsTab::Game => {
+                vec![Row::Language, Row::SimpleMenu, Row::Tutorial, Row::Analytics, Row::Reset]
+            }
+            SettingsTab::Display => vec![Row::Graphics, Row::HudSize, Row::ScreenShake, Row::ShowFps],
+            SettingsTab::Sound => vec![
+                Row::Volume,
+                Row::BusVolume(Bus::Music),
+                Row::BusVolume(Bus::Effects),
+                Row::BusVolume(Bus::Interface),
+                Row::Mute,
+            ],
+            SettingsTab::Controls if mode == InputMode::Touch => {
+                vec![Row::StickSize, Row::LeftHanded, Row::Haptics]
+            }
+            SettingsTab::Controls => Vec::new(),
+            SettingsTab::About => vec![Row::Contact, Row::Privacy, Row::Licences],
+        };
+        rows.retain(|row| match row {
+            Row::Privacy => PRIVACY_LINKED,
+            Row::Tutorial | Row::Reset => !over_run,
+            _ => true,
+        });
         rows
-    }
-
-    /// The rows worth showing over a paused run: those that act on it.
-    fn shown_over_run(mode: InputMode) -> Vec<Row> {
-        let mut rows = Row::shown(mode);
-        rows.retain(|row| !row.is_link() && !matches!(row, Row::Tutorial | Row::Reset));
-        rows
-    }
-
-    /// The sound rows, shown in their own column.
-    const SOUND: [Row; 5] = [
-        Row::Volume,
-        Row::BusVolume(Bus::Music),
-        Row::BusVolume(Bus::Effects),
-        Row::BusVolume(Bus::Interface),
-        Row::Mute,
-    ];
-
-    /// A small button beside the title, out of the columns.
-    fn is_link(self) -> bool {
-        matches!(self, Row::Privacy | Row::Contact | Row::Licences)
-    }
-
-    fn is_sound(self) -> bool {
-        Row::SOUND.contains(&self)
-    }
-
-    /// Shown in the right column, which has the room: graphics over the
-    /// sound rows, then the tutorial's row over the "How to play" panel.
-    fn on_the_right(self) -> bool {
-        self.is_sound() || matches!(self, Row::Graphics | Row::Tutorial)
     }
 
     fn name(self) -> Key {
@@ -220,12 +240,15 @@ impl Row {
             Row::BusVolume(bus) => percent(volumes.bus(bus)),
             Row::Mute => flag(volumes.muted),
             Row::Tutorial => flag(!profile.tutorial_done),
-            Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back => None,
+            // In small letters, which the font draws as capitals: Turkish ones
+            // would dot the I of "gmail", which is another address.
+            Row::Contact => Some(privacy::CONTACT.to_owned()),
+            Row::Reset | Row::Privacy | Row::Licences | Row::Back => None,
         }
     }
 
     fn adjustable(self) -> bool {
-        !self.is_link() && !matches!(self, Row::Reset | Row::Back)
+        !matches!(self, Row::Reset | Row::Privacy | Row::Contact | Row::Licences | Row::Back)
     }
 }
 
@@ -284,11 +307,13 @@ fn over_the_run(
     screen: Res<PauseScreen>,
     phase: Option<Res<State<RunPhase>>>,
     roots: Query<Entity, (With<SettingsRoot>, With<DespawnOnExit<RunPhase>>)>,
+    mut open: ResMut<SettingsTab>,
     mut commands: Commands,
 ) {
     for root in &roots {
         commands.entity(root).despawn();
     }
+    open.set_if_neq(SettingsTab::Game);
     if *screen == PauseScreen::Settings && phase.is_some_and(|phase| *phase.get() == RunPhase::Paused) {
         commands.run_system_cached(spawn_settings);
     }
@@ -298,7 +323,7 @@ fn over_the_run(
 #[derive(Component)]
 struct RowValue(Row);
 
-/// The line under the rows: the reset warning, then its outcome.
+/// The line under the game's rows: the reset warning, then its outcome.
 #[derive(Component)]
 struct Notice;
 
@@ -314,19 +339,16 @@ fn spawn_settings(
     language: Res<Language>,
     library: Res<SpriteLibrary>,
     state: Res<State<GameState>>,
+    open: Res<SettingsTab>,
+    old_rows: Query<&Row>,
+    mut focus: ResMut<MenuFocus>,
 ) {
     let lang = language.0;
+    let open = *open;
     let over_run = *state.get() == GameState::InRun;
-    let shown = if over_run { Row::shown_over_run(*mode) } else { Row::shown(*mode) };
-    // Back is the corner pill, not a row: every screen keeps it there.
-    let back = shown.iter().position(|&row| row == Row::Back).unwrap_or(shown.len()) as u32;
-    let links: Vec<(u32, Row)> = (0..).zip(shown.iter().copied()).filter(|(_, row)| row.is_link()).collect();
-    let (sound, general): (Vec<_>, Vec<_>) = shown
-        .into_iter()
-        .enumerate()
-        .filter(|&(_, row)| row != Row::Back && !row.is_link())
-        .map(|(order, row)| (row.on_the_right(), row_bundle(order as u32, row, &profile, lang)))
-        .partition(|(is_sound, _)| *is_sound);
+    // Built anew in another language, the same row stays in focus.
+    let focused = focus.0.and_then(|entity| old_rows.get(entity).ok()).copied();
+    let mut focus_on = None;
     let night = if over_run { theme::NIGHT.with_alpha(VEIL) } else { theme::NIGHT };
     let mut root = commands.spawn_empty();
     if over_run {
@@ -358,106 +380,102 @@ fn spawn_settings(
             TextShadow { color: theme::FLAME, ..text_shadow(font::TITLE) },
             title_beside_back(),
         ));
-        root.spawn((Row::Back, back_button(back, say(lang, Key::Back), &library)));
-        if !over_run {
-            // Who made the game, for those who never walk to the camp's cliff.
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(8),
-                    right: px(24),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::FlexEnd,
-                    ..default()
-                },
-                children![
-                    label(say(lang, Key::CreditsAuthor), font::SMALL, theme::PARCHMENT),
-                    thanks(&library, lang),
-                ],
-            ));
-            // Out of the way of the credits and the columns.
-            root.spawn((
-                label(build_version(), font::SMALL, theme::MUTED),
-                Node { position_type: PositionType::Absolute, bottom: px(12), right: px(24), ..default() },
-            ));
-            // Between the title and the credits: the columns below fill a
-            // phone's height.
-            root.spawn(Node {
-                position_type: PositionType::Absolute,
-                top: px(22),
-                left: px(396),
-                column_gap: px(10),
-                ..default()
-            })
-            .with_children(|beside| {
-                for (order, row) in links {
-                    beside.spawn(link_button(order, row, lang));
+        root.spawn((Row::Back, back_button(1000, say(lang, Key::Back), &library)));
+        root.spawn(Node { column_gap: px(10), ..default() }).with_children(|tabs| {
+            for (order, tab) in (0..).zip(SettingsTab::ALL) {
+                if over_run && tab == SettingsTab::About {
+                    continue;
                 }
-            });
-        }
-        root.spawn(Node { column_gap: px(28), align_items: AlignItems::FlexStart, ..default() })
-            .with_children(|columns| {
-                columns.spawn(column()).with_children(|list| {
-                    for (_, row) in general {
-                        list.spawn(row);
-                    }
+                let mut button = tabs.spawn(tab_button(order, tab, tab == open, lang));
+                if tab == open {
+                    button.insert(RowEntry);
+                    focus_on = Some(button.id());
+                }
+            }
+        });
+        root.spawn(Node { min_height: px(BODY_HEIGHT), ..column() }).with_children(|list| {
+            for (order, row) in (10..).zip(Row::shown(open, *mode, over_run)) {
+                let id = list.spawn(row_bundle(order, row, &profile, lang)).id();
+                if focused == Some(row) {
+                    focus_on = Some(id);
+                }
+            }
+            match open {
+                SettingsTab::Game => {
                     // What sharing play stats sends, in plain words.
-                    list.spawn((
-                        label(say(lang, Key::AnalyticsNote), font::SMALL, theme::MUTED),
-                        Node { max_width: px(ROW_WIDTH), ..default() },
-                    ));
-                    list.spawn((
-                        Notice,
-                        label("", font::SMALL, theme::HEALTH),
-                        Node { max_width: px(ROW_WIDTH), ..default() },
-                    ));
-                });
-                columns.spawn(column()).with_children(|list| {
-                    for (_, row) in sound {
-                        list.spawn(row);
-                    }
-                    list.spawn(how_to_play(lang));
-                });
-            });
+                    list.spawn(note(say(lang, Key::AnalyticsNote), theme::MUTED));
+                    list.spawn((Notice, note(String::new(), theme::HEALTH)));
+                }
+                SettingsTab::Controls => _ = list.spawn(how_to_play(lang)),
+                SettingsTab::About => _ = list.spawn(credits(&library, lang)),
+                SettingsTab::Display | SettingsTab::Sound => {}
+            }
+        });
         root.spawn((
             label("", font::SMALL, theme::MUTED),
             DeviceText { keyboard: Key::MenuKeys, touch: None },
         ));
     });
+    focus.0 = focus_on;
 }
 
 fn column() -> Node {
-    Node { flex_direction: FlexDirection::Column, row_gap: px(5), ..default() }
+    Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() }
 }
 
-/// The thanks, and the name they go to in its own lettering.
-fn thanks(library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
-    let size = library.size(SpriteId::ThanksName) * 2.0;
+fn note(words: String, color: Color) -> impl Bundle {
+    (label(words, font::SMALL, color), Node { max_width: px(ROW_WIDTH), ..default() })
+}
+
+fn tab_button(order: u32, tab: SettingsTab, open: bool, lang: Lang) -> impl Bundle {
+    let caption = if open { theme::EMBER } else { theme::PARCHMENT };
     (
-        Node { align_items: AlignItems::Center, column_gap: px(8), ..default() },
-        children![
-            label(say(lang, Key::CreditsThanks), font::SMALL, theme::MUTED),
-            (
-                ImageNode::from_atlas_image(
-                    library.image(SpriteId::ThanksName),
-                    TextureAtlas { layout: library.layout(SpriteId::ThanksName), index: 0 },
-                ),
-                // Its letters are lower than its heart and its tail: the
-                // lines beside it may come closer.
-                Node { width: px(size.x), height: px(size.y), margin: UiRect::vertical(px(-3)), ..default() },
-            ),
-        ],
+        TabButton(tab),
+        MenuRow(0),
+        MenuItem { order, adjustable: false },
+        Node {
+            width: px(TAB_WIDTH),
+            padding: UiRect::axes(px(8), px(10)),
+            border: px(3).all(),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        BorderColor::all(theme::PANEL_BORDER),
+        children![label(say(lang, tab.name()), font::BODY, caption)],
     )
 }
 
-fn link_button(order: u32, row: Row, lang: Lang) -> impl Bundle {
+/// Who made the game, for those who never walk to the camp's cliff: the
+/// thanks go to a name in its own lettering. Then the version.
+fn credits(library: &SpriteLibrary, lang: Lang) -> impl Bundle + use<> {
+    let size = library.size(SpriteId::ThanksName) * 3.0;
     (
-        row,
-        MenuItem { order, adjustable: false },
-        Node { padding: UiRect::axes(px(10), px(6)), border: px(2).all(), ..default() },
-        BackgroundColor(theme::PANEL),
-        BorderColor::all(theme::PANEL_BORDER),
-        children![label(say(lang, row.name()), font::SMALL, theme::PARCHMENT)],
+        Node {
+            width: px(ROW_WIDTH),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(16),
+            margin: UiRect::top(px(28)),
+            ..default()
+        },
+        children![
+            label(say(lang, Key::CreditsAuthor), font::BODY, theme::PARCHMENT),
+            (
+                Node { align_items: AlignItems::Center, column_gap: px(14), ..default() },
+                children![
+                    label(say(lang, Key::CreditsThanks), font::BODY, theme::MUTED),
+                    (
+                        ImageNode::from_atlas_image(
+                            library.image(SpriteId::ThanksName),
+                            TextureAtlas { layout: library.layout(SpriteId::ThanksName), index: 0 },
+                        ),
+                        Node { width: px(size.x), height: px(size.y), ..default() },
+                    ),
+                ],
+            ),
+            label(build_version(), font::SMALL, theme::MUTED),
+        ],
     )
 }
 
@@ -469,9 +487,7 @@ fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundl
         MenuItem { order, adjustable: row.adjustable() },
         Node {
             width: px(ROW_WIDTH),
-            // A little less than it was, so the HUD size row (#66) still
-            // leaves the touch layout's ten rows within 720 design pixels.
-            padding: UiRect::axes(px(16), px(6)),
+            padding: UiRect::axes(px(16), px(10)),
             border: px(3).all(),
             justify_content: JustifyContent::SpaceBetween,
             ..default()
@@ -485,8 +501,7 @@ fn row_bundle(order: u32, row: Row, profile: &Profile, lang: Lang) -> impl Bundl
     )
 }
 
-/// The controls, for keys or fingers: one line each, to fit under the
-/// sound rows.
+/// The controls, for keys or fingers: one line each.
 fn how_to_play(lang: Lang) -> impl Bundle {
     (
         panel(Node {
@@ -520,6 +535,8 @@ fn how_to_play(lang: Lang) -> impl Bundle {
 fn adjust(
     mut pressed: MessageReader<MenuPressed>,
     rows: Query<&Row>,
+    tabs: Query<&TabButton>,
+    mut open: ResMut<SettingsTab>,
     armed: Option<Res<ResetArmed>>,
     mut commands: Commands,
     mut profile: ResMut<PlayerProfile>,
@@ -528,14 +545,17 @@ fn adjust(
     language: Res<Language>,
 ) {
     for press in pressed.read() {
+        if let Ok(&TabButton(tab)) = tabs.get(press.item)
+            && open.set_if_neq(tab)
+        {
+            // The warning goes with its tab, so the reset it is about does too.
+            commands.remove_resource::<ResetArmed>();
+        }
         let Ok(&row) = rows.get(press.item) else { continue };
-        let write_notice = |notice: &mut Query<&mut Text, With<Notice>>, words: String| {
-            if let Ok(mut text) = notice.single_mut() {
-                set_text(&mut text, words);
-            }
-        };
         let say_notice = |notice: &mut Query<&mut Text, With<Notice>>, key: Key| {
-            write_notice(notice, say(language.0, key));
+            if let Ok(mut text) = notice.single_mut() {
+                set_text(&mut text, say(language.0, key));
+            }
         };
         match row {
             Row::Back => leaving.leave(),
@@ -553,10 +573,6 @@ fn adjust(
             }
             Row::Contact => {
                 crate::share::open_page(&privacy::contact_mail(&build_version()));
-                // For a device with no mail app. An armed reset stands down
-                // with its warning.
-                commands.remove_resource::<ResetArmed>();
-                write_notice(&mut notice, contact_line(language.0));
             }
             Row::Licences => leaving.read_licences(),
             Row::Tutorial => profile.tutorial_done = !profile.tutorial_done,
@@ -625,25 +641,28 @@ fn refresh_values(
     }
 }
 
-/// A new language rewrites every line, so the screen is built again.
-fn respawn_on_language(
+/// Another tab, or a new language, which rewrites every line: the screen is
+/// built again.
+fn respawn_on_change(
     language: Res<Language>,
+    open: Res<SettingsTab>,
     state: Res<State<GameState>>,
     screen: Option<Res<PauseScreen>>,
     roots: Query<Entity, With<SettingsRoot>>,
     mut commands: Commands,
 ) {
-    if !language.is_changed() || language.is_added() {
+    if !(language.is_changed() && !language.is_added() || open.is_changed() && !open.is_added()) {
         return;
     }
     // Closed over a run in this very frame: `over_the_run` clears them away.
     if *state.get() == GameState::InRun && screen.is_none_or(|screen| *screen != PauseScreen::Settings) {
         return;
     }
+    // The new one first, while the row in focus can still be told.
+    commands.run_system_cached(spawn_settings);
     for root in &roots {
         commands.entity(root).despawn();
     }
-    commands.run_system_cached(spawn_settings);
 }
 
 #[cfg(test)]
@@ -659,66 +678,123 @@ mod tests {
 
     use super::*;
 
+    fn rows(mode: InputMode, over_run: bool) -> Vec<Row> {
+        SettingsTab::ALL.into_iter().flat_map(|tab| Row::shown(tab, mode, over_run)).collect()
+    }
+
     #[test]
     fn touch_rows_only_show_for_touch_players() {
-        let keyboard = Row::shown(InputMode::Keyboard);
+        let keyboard = rows(InputMode::Keyboard, false);
         assert!(!keyboard.contains(&Row::StickSize) && !keyboard.contains(&Row::Haptics));
-        assert!(Row::shown(InputMode::Touch).contains(&Row::LeftHanded));
-        for mode in [InputMode::Keyboard, InputMode::Touch] {
-            assert_eq!(Row::shown(mode).first(), Some(&Row::Language));
-            assert_eq!(Row::shown(mode).last(), Some(&Row::Back));
+        assert!(rows(InputMode::Touch, false).contains(&Row::LeftHanded));
+        for tab in SettingsTab::ALL {
+            assert!(Row::shown(tab, InputMode::Touch, false).len() <= 5, "{tab:?} stays short");
         }
     }
 
     #[test]
     fn over_a_run_the_same_rows_show_but_for_those_about_other_runs() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
-            let over_run = Row::shown_over_run(mode);
-            let gone: Vec<Row> = Row::shown(mode).into_iter().filter(|row| !over_run.contains(row)).collect();
-            assert_eq!(gone, [Row::Tutorial, Row::Reset, Row::Contact, Row::Licences]);
-            assert_eq!(over_run.last(), Some(&Row::Back));
+            let over_run = rows(mode, true);
+            let gone: Vec<Row> =
+                rows(mode, false).into_iter().filter(|row| !over_run.contains(row)).collect();
+            assert_eq!(gone, [Row::Tutorial, Row::Reset]);
         }
     }
 
-    /// The address shows even where no mail app opens, and a reset armed
-    /// before it does not go off later without its warning.
-    #[test]
-    fn contact_shows_the_address_and_disarms_a_reset() {
+    fn settings_app() -> App {
         use bevy::state::app::StatesPlugin;
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
+            .init_resource::<MenuFocus>()
             .add_message::<MenuPressed>()
             .insert_resource(crate::hearth::light_hearth(&mut Assets::default()))
             .add_plugins(plugin);
+        app
+    }
+
+    fn press<T: Component + PartialEq>(app: &mut App, wanted: T) {
+        let mut items = app.world_mut().query::<(Entity, &T)>();
+        let item = items.iter(app.world()).find(|(_, each)| **each == wanted).unwrap().0;
+        app.world_mut().resource_mut::<MenuFocus>().0 = Some(item);
+        app.world_mut().write_message(MenuPressed { item, step: 1 });
+        app.update();
+        app.update();
+    }
+
+    fn on_show(app: &mut App) -> Vec<Row> {
+        let mut rows: Vec<_> = app
+            .world_mut()
+            .query::<(&MenuItem, &Row)>()
+            .iter(app.world())
+            .map(|(at, row)| (at.order, *row))
+            .collect();
+        rows.sort_by_key(|(order, _)| *order);
+        rows.into_iter().map(|(_, row)| row).filter(|row| *row != Row::Back).collect()
+    }
+
+    #[test]
+    fn a_tab_shows_its_own_rows_and_leaving_it_disarms_a_reset() {
+        let mut app = settings_app();
         app.insert_state(GameState::Settings);
         app.update();
-        let press = |app: &mut App, wanted: Row| {
-            let mut rows = app.world_mut().query::<(Entity, &Row)>();
-            let item = rows.iter(app.world()).find(|(_, row)| **row == wanted).unwrap().0;
-            app.world_mut().write_message(MenuPressed { item, step: 1 });
-            app.update();
-        };
+        app.update();
+        assert!(on_show(&mut app).contains(&Row::Language));
         press(&mut app, Row::Reset);
         assert!(app.world().contains_resource::<ResetArmed>());
-        press(&mut app, Row::Contact);
+        press(&mut app, TabButton(SettingsTab::Sound));
         assert!(!app.world().contains_resource::<ResetArmed>());
-        let mut notice = app.world_mut().query_filtered::<&Text, With<Notice>>();
-        assert_eq!(notice.single(app.world()).unwrap().0, contact_line(Lang::En));
+        assert_eq!(on_show(&mut app), Row::shown(SettingsTab::Sound, InputMode::Keyboard, false));
+        let focus = app.world().resource::<MenuFocus>().0.unwrap();
+        assert_eq!(
+            app.world().get::<TabButton>(focus),
+            Some(&TabButton(SettingsTab::Sound)),
+            "the tab keeps the focus"
+        );
+    }
+
+    #[test]
+    fn a_new_language_keeps_its_row_in_focus() {
+        let mut app = settings_app();
+        app.insert_state(GameState::Settings);
+        app.update();
+        app.update();
+        press(&mut app, Row::Language);
+        app.world_mut().resource_mut::<Language>().0 = Lang::Tr;
+        app.update();
+        let focus = app.world().resource::<MenuFocus>().0.unwrap();
+        assert_eq!(app.world().get::<Row>(focus), Some(&Row::Language));
+    }
+
+    #[test]
+    fn the_licences_lead_back_to_the_about_tab() {
+        let mut app = settings_app();
+        app.insert_state(GameState::Licences);
+        app.update();
+        let go = |app: &mut App, screen| {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(screen);
+            app.update();
+            app.update();
+        };
+        go(&mut app, GameState::Settings);
+        assert!(on_show(&mut app).contains(&Row::Licences));
+        go(&mut app, GameState::MainMenu);
+        go(&mut app, GameState::Settings);
+        assert!(on_show(&mut app).contains(&Row::Language), "opened anew, they start from the first");
+    }
+
+    /// Seen without pressing it, and never with a Turkish capital.
+    #[test]
+    fn the_address_to_write_to_is_written_out() {
         for lang in Lang::ALL {
-            assert!(contact_line(lang).ends_with(privacy::CONTACT), "{lang:?}");
+            assert_eq!(Row::Contact.value(&Profile::default(), lang).as_deref(), Some(privacy::CONTACT));
         }
     }
 
     #[test]
     fn closing_them_over_a_run_leaves_none_behind_even_as_the_language_changes() {
-        use bevy::state::app::StatesPlugin;
-
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin, emberbound_core::CorePlugin))
-            .add_message::<MenuPressed>()
-            .insert_resource(crate::hearth::light_hearth(&mut Assets::default()))
-            .add_plugins(plugin);
+        let mut app = settings_app();
         app.insert_state(GameState::InRun);
         app.update();
         app.world_mut().resource_mut::<NextState<RunPhase>>().set(RunPhase::Paused);
@@ -761,7 +837,7 @@ mod tests {
     #[test]
     fn graphics_quality_is_shown_to_everyone_and_marked_once_the_player_picks_it() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
-            assert!(Row::shown(mode).contains(&Row::Graphics) && Row::Graphics.on_the_right());
+            assert!(rows(mode, false).contains(&Row::Graphics));
         }
         let mut profile = Profile::default();
         let high = say(Lang::En, Key::GraphicsQuality(GraphicsQuality::High));
@@ -786,7 +862,7 @@ mod tests {
     #[test]
     fn the_hud_size_is_shown_to_everyone_and_steps_both_ways() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
-            assert!(Row::shown(mode).contains(&Row::HudSize) && !Row::HudSize.on_the_right());
+            assert!(rows(mode, false).contains(&Row::HudSize));
         }
         let mut profile = Profile::default();
         let medium = say(Lang::En, Key::HudSize(HudSize::Medium));
@@ -805,7 +881,7 @@ mod tests {
     #[test]
     fn sharing_play_stats_is_shown_to_everyone_off_and_toggles() {
         for mode in [InputMode::Keyboard, InputMode::Touch] {
-            assert!(Row::shown(mode).contains(&Row::Analytics));
+            assert!(rows(mode, false).contains(&Row::Analytics));
         }
         let mut profile = Profile::default();
         assert_eq!(Row::Analytics.value(&profile, Lang::En), Some(say(Lang::En, Key::Off)));
@@ -814,19 +890,6 @@ mod tests {
         assert_eq!(Row::Analytics.value(&profile, Lang::En), Some(say(Lang::En, Key::On)));
         adjusted(Row::Analytics, &mut profile.settings, -1);
         assert!(!profile.settings.analytics, "left turns it off again");
-    }
-
-    #[test]
-    fn sound_rows_show_for_everyone_between_the_general_rows_and_reset() {
-        for mode in [InputMode::Keyboard, InputMode::Touch] {
-            let rows = Row::shown(mode);
-            let first = rows.iter().position(|row| row.is_sound()).unwrap();
-            assert_eq!(rows[first..first + Row::SOUND.len()], Row::SOUND);
-            // Graphics heads the right column, over the sound rows.
-            assert_eq!(rows[first - 2..first], [Row::ShowFps, Row::Graphics]);
-            assert_eq!(rows[first + Row::SOUND.len()], Row::Tutorial);
-            assert_eq!(rows[first + Row::SOUND.len() + 1], Row::Reset);
-        }
     }
 
     #[test]
@@ -874,9 +937,9 @@ mod tests {
         );
         profile.tutorial_done = true;
         assert_eq!(Row::Tutorial.value(&profile, Lang::En), Some(say(Lang::En, Key::Off)));
-        assert!(Row::Tutorial.adjustable() && Row::Tutorial.on_the_right() && !Row::Tutorial.is_sound());
+        assert!(Row::Tutorial.adjustable());
         for mode in [InputMode::Keyboard, InputMode::Touch] {
-            assert!(Row::shown(mode).contains(&Row::Tutorial));
+            assert!(rows(mode, false).contains(&Row::Tutorial));
         }
         assert!(!erased(&profile).tutorial_done, "a fresh start plays it again");
     }

@@ -749,12 +749,16 @@ pub enum Key {
     On,
     Off,
     PrivacyPolicy,
-    /// The settings' way to write to who made the game, and what it says
-    /// once pressed; `{0}`: the address.
+    /// The settings' way to write to who made the game.
     Contact,
-    ContactAt,
     /// The notices of the open-source software in the game.
     Licences,
+    /// The settings' tabs.
+    TabGame,
+    TabDisplay,
+    TabSound,
+    TabControls,
+    TabAbout,
     ResetProgress,
     ResetConfirm,
     ProgressErased,
@@ -1101,7 +1105,11 @@ impl Key {
             ProgressErased,
             PrivacyPolicy,
             Key::Contact,
-            Key::ContactAt,
+            Key::TabGame,
+            Key::TabDisplay,
+            Key::TabSound,
+            Key::TabControls,
+            Key::TabAbout,
             Key::Licences,
             HowToPlay,
             Back,
