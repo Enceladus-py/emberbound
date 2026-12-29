@@ -454,7 +454,8 @@ fn pause() -> Vec<Step> {
         Step::Touch,
         Step::Send(vec![Command::StartRun { seed: Some(11) }, Command::SpawnHorde { count: 24 }]),
         Step::Reach(GameState::InRun),
-        Step::Wait(150),
+        // Not long: on a slow machine the horde slays a hero who only stands.
+        Step::Wait(50),
         Step::Send(vec![Command::Pause]),
         Step::Wait(30),
         shot("card"),
